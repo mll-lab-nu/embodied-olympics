@@ -31,7 +31,8 @@ public world).
   batter      the bat to a loaded slot at each placing (motions.json swing: slot), on a pitch it predicts to cross
               the zone it picks the recorded swing (variant and start step) whose barrel meets the predicted flight,
               else takes the pitch; after contact it drops the bat and runs through first
-  runners     forced runners run to the next base, others while the batted ball is far from it
+  runners     forced runners run to the next base, others while the batted ball is far from it (mode strong: only
+              forced runners: a tie goes to more hits)
   timing      it observes every 2 control steps (its legs' 50 Hz) and reads the images every 4
 
     Partner(spec, seat, seed=0).act(view) -> an act body or None     (core/local.py's player interface)
@@ -351,8 +352,11 @@ class Partner:
     """The practice partner's whole side (one seat): its batting lineup or its five fielders, by the game's state."""
 
     SWING_MARGIN = 0.03                  # m: it swings at pitches predicted this far outside the zone (2 strikes: 0.07)
+    REACH = 0.15                         # m: mode strong's margin (a ball taken is no hit; a tie goes to more hits)
     BAT_S = (0.43, 0.686)                # the barrel along the bat from the knob (m)
     BEHIND = 0.1                         # m: the latest contact behind the plate's middle plane (the catcher behind)
+    HIT_MPS = 8.0                        # m/s: mode strong's least sweet-spot speed at contact (the swing's middle: the
+    # ball's impulse takes some 3-5 m/s off it, and a contact slower than 3 m/s is a bunt, a two-strike foul bunt out)
     LIFT_N = 20                          # mode strong: the latest true states (20 ms apart) its lift is fitted from
     LOOK = 4                             # control steps between the images it reads (it observes every 2: its legs)
     HOLD_WAIT_S = 4.0                    # s: how long after a placing it waits for a robot to settle before holding it
@@ -360,9 +364,16 @@ class Partner:
     GO_M = 6.0                           # m: a runner takes the next base when the batted ball is this far from it
     LEAD_M = 0.8                         # m: the batter-runner's goal this far ahead of it along the line to first
     OVERRUN = 1.5                        # m: the batter-runner's goal past first along the line (the lane: 2.5 m)
-    AIMS = ((-0.12, 0.42, 0.5), (-0.20, 0.53, 0.2), (-0.12, 0.64, 0.15), (0.0, 0.64, 0.15))
-    # its spots (y, z at the zone's plane, m; the batter stands at +y) and their shares: low and away, away on the edge,
-    # high and away, high in the middle
+    LANE = 0.2                           # m: mode strong's way to first this far off the line to the foul side: on
+    # the line its run drifts some 0.1 m inside (a bench: 72 of 72 runs on the bag, the pelvis 0.03-0.06 m from its
+    # centre), and in a match 0.3 m inside into the first baseman covering 0.9 m inside: bumped off the bag, out at time
+    CLEAR, AHEAD_S = 1.5, 1.5            # m, s: mode strong's runner keeps this far off the free batted ball's way
+    # (detour; interference, a runner touching the fielder fielding it, was the most of its outs: 0.71 a match)
+    PAST = 0.5                           # m: mode strong's batter-runner this far past first's bag stops where it is
+    # (chasing a goal past the bag it circled it 0.3-0.5 m off for seconds at its turning speed, never there)
+    AIMS = ((-0.17, 0.60, 0.3), (-0.24, 0.50, 0.25), (-0.23, 0.42, 0.25), (-0.20, 0.70, 0.2))
+    # its spots (y, z at the zone's plane, m; the batter stands at +y) and their shares: along the away edge, middle
+    # height, low, lower, high
     AIM_GAIN, AIM_MAX = 0.4, 0.5         # its pitch's aim: the share of each miss it corrects, the largest bias (m)
     LEARN_S = 0.5                        # s: the part of its pitch's flight it learns from (the flight about 0.8 s)
 
@@ -378,6 +389,9 @@ class Partner:
         self.swing = mot["swing" if self.mode == "strong" else "swing_l1"]
         self.variants = [{**v, "traj": np.asarray(v["traj"], float), "rows": np.asarray(v["rows"], float)}
                          for v in self.swing["variants"]]
+        cells = (mot.get("catch") or {}).get("cells") or []
+        self.catch_q = np.asarray([c["q"] for c in cells], float) if cells else None    # the catcher's table:
+        self.catch_p = np.asarray([c["pocket"] for c in cells], float) if cells else None   # targets, settled pockets
         self.legs = RunLegs(spec)
         self.aim_bias = np.zeros(2)      # m (y, z): where its pitches have crossed off its aim, learned (learn_pitch)
         self.pitched = None              # (y, z): the aim of the pitch it sent last, until it has learned from it
@@ -399,6 +413,9 @@ class Partner:
         self.t_cross = None
         self.crossing = None
         self.truth = []                  # mode strong: the pitch's true states (t, velocity) so far
+        self.glove = None                # mode strong: the catcher's pocket sent this pitch (world x, y, z)
+        self.contact_k = None            # the control step of the swing's planned contact
+        self.ball_now = None             # mode strong: the ball's truth while its side bats (detour)
 
     def context(self, g) -> tuple:
         return (g.get("inning"), g.get("half"), g.get("outs"), g.get("balls"), g.get("strikes"), g.get("batter"),
@@ -430,11 +447,16 @@ class Partner:
         if g.get("stage") in ("pitch", "play"):
             if ball is not None:                          # mode strong: the ball's truth at every observation
                 self.see_truth(g, ball, t)
+                if g.get("batting") == "you":
+                    self.run_on_contact(g, ball, robots)
+                if g.get("stage") == "pitch" and g.get("batting") != "you":
+                    cmds += self.catching(robots, t)
             if look:
                 if ball is None:
                     self.see(g, robots, self.eyes.rays(view), t)
                 cmds += (self.batting(g, robots, k, t) if g.get("batting") == "you" else
                          self.fielding(g, robots, k, t))
+            self.ball_now = ball if g.get("batting") == "you" and g.get("batted") != "foul" else None
             cmds += self.steer(robots)
         cmds += self.settle(robots, k)
         if g.get("stage") == "ready" and look and ball is None:
@@ -483,10 +505,10 @@ class Partner:
     # ------------------------------------------------------------------ pitching
     def pitch_aim(self, g) -> tuple[float, float]:
         """Where its next pitch is aimed at the zone's plane (y, z; m). Mode strong: one of its spots (AIMS, all in the
-        zone, drawn by their shares from its own stream), a little off it (its spot study, 4 half-innings a spot
-        against the reference: low and away 0.25 runs a half-inning, away on the edge 0.5, high in the middle 1.75,
-        high and away 2.0, away 2.5, the zone's middle 4.0, low 3.75). Mode l1: the zone's middle (with no balls a
-        little off it)."""
+        zone, drawn by their shares from its own stream), a little off it (its spot study, 4 half-innings a spot, 12
+        spots, against the reference: along the away edge 0.5-1.25 runs a half-inning, low and away 1.75, the rest
+        2.0-4.0; against the BOSS every spot about its 4-run cap). Mode l1: the zone's middle (with no balls a little
+        off it)."""
         if self.mode == "strong":
             w = np.array([a[2] for a in self.AIMS])
             y, z, _ = self.AIMS[int(self.rng.choice(len(w), p=w / w.sum()))]
@@ -672,7 +694,7 @@ class Partner:
         """A swing at a pitch it predicts in the zone (with its margin): the recorded variant and start step whose
         barrel passes nearest the predicted flight; None to take the pitch (or when no swing meets it)."""
         _, p = self.crossing
-        m = self.SWING_MARGIN + (0.04 if g.get("strikes", 0) >= 2 else 0.0)
+        m = (self.REACH if self.mode == "strong" else self.SWING_MARGIN) + (0.04 if g.get("strikes", 0) >= 2 else 0.0)
         lo, hi, half = self.field.zone
         r = self.field.r_ball
         if abs(p[1]) > half + r + m or not lo - r - m <= p[2] <= hi + r + m:
@@ -698,61 +720,98 @@ class Partner:
             ax = np.c_[c * tj[:, 3] - s * tj[:, 4], s * tj[:, 3] + c * tj[:, 4], tj[:, 5]]
             sw = kn + 0.536 * ax
             spd = np.r_[0.0, np.linalg.norm(np.diff(sw, axis=0), axis=1) / DT]   # the sweet spot's speed per row
-            for k0 in range(k + 1, k + 60):
-                f = (ts / DT) - (k0 + 1)                  # the bat's row (fraction) at each time
-                ok = (f >= 0) & (f < len(tj) - 1)
-                if not ok.any():
-                    continue
-                j = np.floor(f[ok]).astype(int)
-                w = (f[ok] - j)[:, None]
-                a = kn[j] * (1 - w) + kn[j + 1] * w
-                u = ax[j] * (1 - w) + ax[j + 1] * w
-                u = u / np.linalg.norm(u, axis=1, keepdims=True)
-                d, sv = seg_dist(P[ok], a, u, *self.BAT_S)
-                i = int(np.argmin(d))
-                speed = float(spd[min(j[i] + 1, len(spd) - 1)])
-                if speed < 5.0:
-                    continue
-                score = d[i] + 0.1 * abs(sv[i] - 0.536) - 0.004 * speed
-                if self.swung is not None and (vi, k0) == self.swung:
-                    score -= 0.02                         # keep the swing sent unless another is clearly better
-                if best is None or score < best[0]:
-                    best = (score, d[i], vi, k0)
+            last = len(tj) - 1                            # mode strong: a contact within the turn (run_on_contact)
+            if self.mode == "strong":
+                last = min(last, int(round(v["turn_s"] / DT)))
+            K0 = np.arange(k + 1, k + 60)
+            F = ts[None, :] / DT - (K0[:, None] + 1)      # the bat's row (fraction) per start step and time
+            ok = (F >= 0) & (F < last)
+            if not ok.any():
+                continue
+            rr, cc = np.nonzero(ok)
+            f = F[rr, cc]
+            j = np.floor(f).astype(int)
+            w = (f - j)[:, None]
+            a = kn[j] * (1 - w) + kn[j + 1] * w
+            u = ax[j] * (1 - w) + ax[j + 1] * w
+            u = u / np.linalg.norm(u, axis=1, keepdims=True)
+            d, sv = seg_dist(P[cc], a, u, *self.BAT_S)
+            D = np.full(F.shape, np.inf)
+            D[rr, cc] = d
+            i = np.argmin(D, axis=1)                      # per start step: its time nearest the flight
+            n = np.arange(len(K0))
+            dmin = D[n, i]
+            SV, J = np.zeros(F.shape), np.zeros(F.shape, int)
+            SV[rr, cc], J[rr, cc] = sv, j
+            speed = spd[np.minimum(J[n, i] + 1, len(spd) - 1)]
+            score = dmin + 0.1 * np.abs(SV[n, i] - 0.536) - 0.004 * speed
+            if self.swung is not None and self.swung[0] == vi:
+                score[K0 == self.swung[1]] -= 0.02        # keep the swing sent unless another is clearly better
+            score[~np.isfinite(dmin) | (speed < (self.HIT_MPS if self.mode == "strong" else 5.0))] = np.inf
+            b = int(np.argmin(score))
+            if np.isfinite(score[b]) and (best is None or score[b] < best[0]):
+                best = (float(score[b]), float(dmin[b]), vi, int(K0[b]), int(K0[b]) + 1 + int(J[b, i[b]]))
         if best is None or best[1] > 0.045:
             return None
-        _, dist, vi, k0 = best
+        _, dist, vi, k0, kc = best
         if self.swung == (vi, k0):
             return None                                   # the same swing: nothing to send
         if self.swung is not None and k0 <= k + 1:
             return None
-        self.swung = (vi, k0)
+        self.swung, self.contact_k = (vi, k0), kc
         self.log.append({"k": k, "swing": vi, "k0": k0, "miss": round(float(dist), 3),
                          "cross": [round(float(x), 3) for x in p[1:]], "t_cross": round(self.t_cross, 3)})
         return {"type": "plan", "entity": g["batter"], "groups": ["waist", "arms"],
                 "q": self.variants[vi]["rows"].tolist(), "k0": int(k0)}
 
+    def run_on_contact(self, g, ball, robots):
+        """Mode strong: the batter off for first as soon as its true ball leaves the bat out to the field (its swing
+        sent, the planned contact step at most 2 ahead), not when the game reports the batted ball: the legs take over
+        within a few rows of the turn's end (the contact is within the turn, swing_cmd). Later, from the
+        follow-through's twist, the batter falls or goes over the power cap (bench: _out/runstart.py). A foul: it
+        stops where it is (its goal there: the legs stop)."""
+        b = g.get("batter")
+        if g.get("batted") == "foul" and self.goals.get(b, (None,))[-1] == 1 and b in robots:
+            self.goals[b] = (robots[b]["x"], robots[b]["y"], "stop")
+            return
+        if self.swung is None or self.contact_k is None or b in self.goals or self.k < self.contact_k - 2:
+            return
+        if ball.get("held_by") is None and float(ball["vel"][0]) > 1.0:
+            x, y = self.field.bases[1]
+            self.goals[b] = (x, y, 1)
+
     def running(self, g, robots) -> list:
-        """The runners: the batter-runner to first, a forced runner to the next base, one that must retouch back;
+        """The runners, the lead runner first: the batter-runner to first, a forced runner to the next base, one that
+        must retouch back, another to the next base while the ball is far from it and the runners ahead leave it;
         each goal once (the navigator stands it there)."""
         out = []
-        runners = g.get("runners") or []
+        runners = sorted(g.get("runners") or [], key=lambda r: -int(r["base"]))
         live = g.get("phase") == "live" and (g.get("batted") is not None   # a batted ball, or a batter-runner
                                              or any(int(r["base"]) == 0 for r in runners))   # (a dropped third strike)
+        ends: set = set()                                 # the bases the runners ahead will hold
         for r in runners:
             name = r["name"]
-            if name not in robots or robots[name].get("fallen"):
-                continue
             base = int(r["base"])
+            if name not in robots or robots[name].get("fallen"):
+                ends.add(base)
+                continue
             goal = None
             if r.get("must_retouch") and base >= 1:
                 goal = base
             elif live and (r.get("forced") or base == 0) and g.get("batted") != "caught" and base < 4:
                 goal = base + 1
-            elif live and g.get("batted") == "fair" and 1 <= base < 4 and self.ball_far(base + 1):
-                goal = base + 1                           # the next base while the ball is far from it (at time a
-                                                          # runner off its base goes back: D6; only a tag or a force
-                                                          # puts it out)
-            if goal is None or self.goals.get(name, (None,))[-1] == goal:
+            elif self.mode != "strong" and (
+                    live and g.get("batted") == "fair" and 1 <= base < 3 and self.ball_far(base + 1) and
+                    base + 1 not in ends or live and g.get("batted") == "fair" and base == 3 and self.ball_far(4)):
+                goal = base + 1                           # the next base while the ball is far from it and no runner
+                                                          # ahead holds it (at time a runner off its base goes back,
+                                                          # D6, and the following of two on one base is out); mode
+                                                          # strong takes no base it is not forced to: a tie at the run
+                                                          # cap goes to more hits (D3), and each base taken without a
+                                                          # hit is a hit fewer to the cap
+            held = self.goals.get(name, (None,))[-1]
+            ends.add(goal if goal is not None else held if held is not None else base)
+            if goal is None or held == goal:
                 continue
             x, y = self.field.bases[goal]
             self.goals[name] = (x, y, goal)               # (the batter-runner: on through first, steer)
@@ -768,6 +827,41 @@ class Partner:
         return math.hypot(p[0] - x, p[1] - y) >= self.GO_M
 
     # ------------------------------------------------------------------ fielding
+    CATCH_LEAD = 0.06                    # s: the catcher's glove there this long before the pitch
+    CATCH_MOVE = (0.12, 0.35)            # s: the glove's move, its shortest and longest
+    CATCH_RESEND = 0.04                  # m: a new pocket this far from the one sent: sent again
+
+    def catching(self, robots, t) -> list:
+        """Mode strong: the catcher's waist and glove arm to the table's cell (fit.py catch: targets and where its
+        pocket settles, from the crouch) whose pocket the pitch's true flight passes nearest, arriving CATCH_LEAD
+        before the ball (a minimum-jerk move, then held); again when the flight's estimate moves the best pocket
+        CATCH_RESEND. A pitch it holds is a strike caught (a third strike: out) and no passed ball."""
+        tr, st = self.track, robots.get("catcher")
+        if self.catch_q is None or tr is None or not getattr(tr, "true", False) or st is None or st.get("fallen"):
+            return []
+        W = self.catch_p + (st["x"], st["y"], 0.0)          # the cells' pockets in the world
+        p, v, tt, pts = tr.p0.copy(), tr.v0.copy(), tr.t0, []
+        x_end = float(W[:, 0].min()) - 0.1
+        while p[0] > x_end and tt < tr.t0 + 1.5 and p[2] > 0.0:
+            p, v = fly(p, v, 0.005, 0.005, tr.acc)
+            tt += 0.005
+            pts.append((tt, p))
+        if not pts:
+            return []
+        T = np.array([q for q, _ in pts])
+        P = np.array([q for _, q in pts])
+        d = np.linalg.norm(W[:, None, :] - P[None, :, :], axis=2)         # cell x flight point
+        j = int(np.argmin(d.min(axis=1)))
+        t_at = float(T[int(np.argmin(d[j]))])
+        if t_at - t < self.CATCH_MOVE[0] or (self.glove is not None and
+                                              np.linalg.norm(W[j] - self.glove) < self.CATCH_RESEND):
+            return []
+        self.glove = W[j]
+        sec = float(np.clip(t_at - t - self.CATCH_LEAD, *self.CATCH_MOVE))
+        start = np.asarray((st.get("targets") or st["joints"])[12:], float)
+        q = keyrows(start, [(self.catch_q[j], sec), (self.catch_q[j], 0.5)])
+        return [{"type": "plan", "entity": "catcher", "groups": ["waist", "arms"], "q": np.round(q, 4).tolist()}]
+
     def fielding(self, g, robots, k, t) -> list:
         """While a batted ball is live its fielders keep off the base paths a runner may still take: a fielder nearer
         than CLEAR_PATH to one steps straight away from it, once a play (it never fields the ball, so a fielder there
@@ -802,21 +896,56 @@ class Partner:
         for name, (gx, gy, what) in list(self.goals.items()):
             st = robots.get(name)
             if st is not None and not st.get("fallen"):
+                brake = what != 1
                 if what == 1:                             # the batter-runner: at the bag, then on through it
                     gx, gy = self.through_first(name, st, gx, gy)
-                out.append(self.legs.go(name, st, gx, gy, self.k, brake=what != 1))
+                elif what in (2, 3, 4) and self.mode == "strong":
+                    w = self.detour(st, gx, gy)
+                    if w is not None:
+                        (gx, gy), brake = w, False
+                out.append(self.legs.go(name, st, gx, gy, self.k, brake=brake))
         return out
+
+    def detour(self, st, gx, gy):
+        """Mode strong: a runner's waypoint CLEAR off the free batted ball's way (where it is to where it would be
+        AHEAD_S on at its speed; the fielder fielding it has its glove within 1 m of that way, and a runner touching
+        that fielder is out: interference) where its straight way to its base (gx, gy) passes nearer, short of the
+        base; None if it does not (or the ball is held)."""
+        b = self.ball_now
+        if b is None or b.get("held_by") is not None:
+            return None
+        p = np.asarray(b["pos"][:2], float)
+        q = p + np.asarray(b["vel"][:2], float) * self.AHEAD_S
+        r, g = np.array([st["x"], st["y"]]), np.array([gx, gy])
+        s = np.linspace(0.0, 1.0, 21)[:, None]
+        R, B = r + s * (g - r), p + s * (q - p)
+        d = np.linalg.norm(R[:, None] - B[None], axis=2)
+        i, j = np.unravel_index(int(np.argmin(d)), d.shape)
+        L = float(np.linalg.norm(g - r))
+        if d[i, j] >= self.CLEAR or L < 1e-6 or (1.0 - s[i, 0]) * L < self.CLEAR:
+            return None                                   # clear, or where it passes is at the base itself
+        u = (g - r) / L
+        n = np.array([-u[1], u[0]])
+        if (B[j] - R[i]) @ n > 0:
+            n = -n                                        # the side away from the ball's way
+        return tuple(R[i] + n * self.CLEAR)
 
     def through_first(self, name, st, x, y) -> tuple[float, float]:
         """The batter-runner's goal: the point of the line from home through first's bag (x, y) LEAD_M ahead of where
-        it is along it, at most OVERRUN past the bag (it may overrun first): it comes onto the line and runs over the
-        bag (a goal at the bag or past it, its way from the box curving, led it beside the bag or round it)."""
+        it is along it, at most OVERRUN past the bag (it may overrun first): it comes onto the line (mode strong: a way
+        LANE to its foul side) and runs over the bag (a goal at the bag or past it, its way from the box curving, led
+        it beside the bag or round it)."""
         hx, hy = self.field.home
         L = math.hypot(x - hx, y - hy)
         ux, uy = (x - hx) / L, (y - hy) / L
         s = (st["x"] - hx) * ux + (st["y"] - hy) * uy
         a = min(max(s, 0.0) + self.LEAD_M, L + self.OVERRUN)
-        return hx + a * ux, hy + a * uy
+        if self.mode != "strong":
+            return hx + a * ux, hy + a * uy
+        if s > L + self.PAST:                             # past the bag: there (it stops where it is)
+            return st["x"], st["y"]
+        nx, ny = uy, -ux                                  # mode strong: LANE to the line's foul side
+        return hx + a * ux + self.LANE * nx, hy + a * uy + self.LANE * ny
 
 
 ARRIVE, LEAVE = 0.12, 0.6                # m: a robot is there this near its goal, and walks again only this far off
@@ -896,15 +1025,29 @@ class LegPolicy:
 class RunLegs:
     """The partner's locomotion on its own leg policy (LegPolicy) while a robot runs to a goal; there, the walking
     policy runs a zero command STOP_S and then its legs are held where they are at 1000 / 20 (the platform's own stance
-    gains, robots.HOLD_KP: a swaying runner keeps a play alive; there is no walking policy to stand on): go(name, state, x,
-    y, k) -> one act body or None. Its commands: forward at most SPEED, no sideways or backward steps (where the
-    policy's power runs over the meter's caps), turns at most 1.2 rad/s."""
+    gains, robots.HOLD_KP: a swaying runner keeps a play alive; there is no walking policy to stand on; mode strong:
+    they stay on the zero command): go(name, state, x, y, k) -> one act body or None. Its commands: forward at most
+    SPEED, no sideways or backward steps (where the policy's power runs over the meter's caps), turns at most 1.2
+    rad/s."""
     SPEED = 3.0                          # m/s (2 ms: home to first in 5.4 s, no fall; its power at most 1.2 kW over a
     STOP_S = 1.0                         # control step and 0.51 kW over 1 s, the caps 2.7 and 1.0)
+    # mode strong never holds: its legs stay on the policy's zero command (held in the policy's stepping pose a robot
+    # tipped over slowly, off its goal past LEAVE, and ran again from the tipping pose over the power cap: a runner
+    # out; a bench past first, 8 runs of 15 s: held 3 fell, on the zero command none, drifting at most 0.15 m in 1 s,
+    # under the referee's moving runner, 0.3 m)
+    STEP = 0.9 * 0.01 * np.tile([32.0, 20.0, 32.0, 20.0, 37.0, 37.0], 2)
+    # rad: mode strong's largest leg target change per command, under the arbiter's continuity limit (a joint's speed
+    # limit x the 10 ms control step; the G1's leg speeds, rad/s): beyond it the whole command is refused
+    LO = np.array([-2.5307, -0.5236, -2.7576, -0.0873, -0.8727, -0.2618,
+                   -2.5307, -2.9671, -2.7576, -0.0873, -0.8727, -0.2618]) + 0.005
+    HI = np.array([2.8798, 2.9671, 2.7576, 2.8798, 0.5236, 0.2618,
+                   2.8798, 0.5236, 2.7576, 2.8798, 0.5236, 0.2618]) - 0.005
+    # rad: the G1's leg joint ranges (left leg, right leg; the arbiter refuses a row outside them)
 
     def __init__(self, spec=None):
         self.policy = LegPolicy()
         self.kp, self.kd = [1000.0] * 12, [20.0] * 12
+        self.smooth = mode_of(spec) == "strong"
         self.state: dict = {}                            # robot -> "run" | ("stop", k) | "held"
 
     def go(self, name, st, gx, gy, k=0, brake=True) -> dict | None:
@@ -912,25 +1055,45 @@ class RunLegs:
         v = steer(st, gx, gy, self.SPEED, now is not None and now != "run", brake)
         if v is not None:
             self.state[name] = "run"
-            legs = self.policy.legs(name, st, v)
-            upper = (st.get("targets") or st["joints"])[12:]
-            return {"type": "joints", "entity": name, "q": [round(float(a), 5) for a in [*legs, *upper]]}
+            return self.command(name, st, now, self.policy.legs(name, st, v))
         if now == "run":                                 # there: its legs run a zero command STOP_S
             now = self.state[name] = ("stop", k)
-        if isinstance(now, tuple) and (k - now[1]) * DT >= self.STOP_S:
+        if isinstance(now, tuple) and (k - now[1]) * DT >= self.STOP_S and not self.smooth:
             self.policy.forget(name)
             return self.hold(name, st)                   # then its legs held still where they are
         if isinstance(now, tuple):
-            legs = self.policy.legs(name, st, [0.0, 0.0, 0.0])
-            upper = (st.get("targets") or st["joints"])[12:]
-            return {"type": "joints", "entity": name, "q": [round(float(a), 5) for a in [*legs, *upper]]}
+            return self.command(name, st, now, self.policy.legs(name, st, [0.0, 0.0, 0.0]))
         return None
 
+    def command(self, name, st, now, legs) -> dict:
+        """The legs' targets, the waist and arms kept at theirs: a joints command; mode strong, of two rows (one a
+        control step; it commands every 2) each within STEP of the one before from the arbiter's reference (its own
+        latest targets once it commands the legs, else where they are), in the joints' ranges: beyond STEP or a range
+        the whole command is refused."""
+        upper = list((st.get("targets") or st["joints"])[12:])
+        if not self.smooth:
+            return {"type": "joints", "entity": name, "q": [round(float(a), 5) for a in [*legs, *upper]]}
+        ref = np.asarray((st["joints"] if now is None or not st.get("targets") else st["targets"])[:12], float)
+        legs = np.clip(legs, self.LO, self.HI)
+        a = np.clip(ref + np.clip((legs - ref) / 2, -self.STEP, self.STEP), self.LO, self.HI)
+        b = np.clip(a + np.clip(legs - a, -self.STEP, self.STEP), self.LO, self.HI)
+        return {"type": "joints", "entity": name, "q": [[round(float(x), 5) for x in [*r, *upper]] for r in (a, b)]}
+
     def hold(self, name, st) -> dict:
-        """Robot `name`'s legs held still where they are (the caps' gains)."""
+        """Robot `name`'s legs held still where they are (the caps' gains); mode strong, from its own latest targets:
+        rows to there within STEP each."""
+        now = self.state.get(name)
         self.state[name] = "held"
+        q = np.asarray(st["joints"][:12], float)
+        rows = [q]
+        if self.smooth:
+            q = rows[0] = np.clip(q, self.LO, self.HI)
+        if self.smooth and now is not None and st.get("targets"):
+            ref = np.asarray(st["targets"][:12], float)
+            n = int(np.ceil(np.max(np.abs(q - ref) / self.STEP))) + 1
+            rows = [ref + (q - ref) * (j / n) for j in range(1, n + 1)]
         return {"type": "plan", "entity": name, "groups": ["legs"],
-                "q": [[round(float(a), 5) for a in st["joints"][:12]]], "kp": self.kp, "kd": self.kd}
+                "q": [[round(float(a), 5) for a in r] for r in rows], "kp": self.kp, "kd": self.kd}
 
     def forget(self, name):
         self.state.pop(name, None)

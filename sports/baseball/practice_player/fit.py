@@ -2,7 +2,7 @@
 seat's practice sandbox holds; never imported by the partner itself): its pitch and its swings, each a joint plan of its own design driven through the low level's commands, as a player's.
 Writes practice_player/motions.json (the partner reads only that).
 
-    python3 sports/baseball/practice_player/fit.py pitch|swing|all [--out practice_player/motions.json]
+    python3 sports/baseball/practice_player/fit.py pitch|swing|catch|all [--out practice_player/motions.json]
 
 Run from the repository root (the sport's directory and framework/ on the path; MuJoCo 3.3.7)."""
 from __future__ import annotations
@@ -303,7 +303,7 @@ def hold_comp(P, start, its=3, entity_seat="A") -> tuple[np.ndarray, float]:
 
 
 def load_rows(S0):
-    """The pre-load: from the ready pose to the slot S0 (the bat down behind, the waist back), then held."""
+    """The pre-load: from the ready pose to the slot S0, then held."""
     import robots as R
     return rows([(S0, SWING["load_s"] + 0.15), (S0, 1.0)], R.READY[R.BATTER])
 
@@ -365,19 +365,111 @@ SWING_SEEDS = [[-0.69, 0.77, -1.4, -0.79, -0.38, 0.87, 1.1, -0.32, -0.23, 0.68, 
                [-0.71, 0.6, -1.38, -0.45, -0.41, 0.76, 1.0, -0.41, -0.24, 0.72, 0.41, -0.94, -0.23, 0.08]]
 
 
-def fit_swings(procs=None) -> dict:
-    """The slot S0 (the contact pose of 0.52 m at waist 0.4, the waist SWING back), then every variant's swing from
-    it, recorded (procs: FIT_PROCS, else 6)."""
+def fit_swings(procs=None, slot=None) -> dict:
+    """The slot S0, then every variant's swing from it, recorded (procs: FIT_PROCS, else 6). slot (FIT_SLOT): "ready"
+    (the default) the ready pose, the bat up over the back shoulder; "low" the contact pose of 0.52 m at waist 0.4 with
+    the waist SWING back: its bat lies down behind the plate where a catcher sets its glove for the pitch, and touching
+    that glove there is the batter's interference (6.03(a)(3)), the batter out."""
     import robots as R
     procs = procs or int(os.environ.get("FIT_PROCS", "6"))
-    P, _ = swing_pose(0.52, 0.4, [R.READY[R.BATTER]] + [np.r_[0, 0, 0, x] for x in SWING_SEEDS])
-    T, _ = hold_comp(P, R.READY[R.BATTER])
-    S0 = T.copy()
-    S0[0] = 0.4 - SWING["back"]
-    grid = [(h, th, ts, S0.tolist()) for h in (0.45, 0.52, 0.59, 0.66) for th in (0.2, 0.4, 0.6) for ts in (0.22, 0.28)]
+    slot = slot or os.environ.get("FIT_SLOT", "ready")
+    if slot == "low":
+        P, _ = swing_pose(0.52, 0.4, [R.READY[R.BATTER]] + [np.r_[0, 0, 0, x] for x in SWING_SEEDS])
+        T, _ = hold_comp(P, R.READY[R.BATTER])
+        S0 = T.copy()
+        S0[0] = 0.4 - SWING["back"]
+    else:
+        S0 = np.array(R.READY[R.BATTER], float)
+    grid = [(h, th, ts, S0.tolist()) for h in (0.45, 0.52, 0.59, 0.66) for th in (0.2, 0.4, 0.6)
+            for ts in (0.22, 0.28, 0.34)]
     out = [v for v in pool_map(swing_variant, grid, procs) if not v["fallen"] and v["catcher_clear"] >= CLEAR]
     return {"times": SWING, "slot": np.round(S0, 4).tolist(), "load": np.round(load_rows(S0), 4).tolist(),
             "variants": out}
+
+
+# ------------------------------------------------------------------------------------------------- the catcher
+CATCH_Y = [round(-0.36 + 0.08 * j, 2) for j in range(9)]      # m: the glove's targets across (the plate's y) and up,
+CATCH_Z = [round(0.15 + 0.08 * j, 2) for j in range(11)]      # behind the plate (x about CATCH_X)
+CATCH_X = -0.2
+CATCH_FREE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]                    # the waist, the glove (left) arm
+CATCH_S = 0.25                                                 # s: the glove's move (minimum jerk), then held
+
+
+_CSEEDS: list = []
+
+
+def catch_seeds(b, q0) -> list:
+    """Starting poses for the catcher's IK: its pocket solved to the zone's middle, high, low, in and away (once)."""
+    if not _CSEEDS:
+        for ty, tz in ((0.0, 0.55), (-0.2, 0.75), (0.2, 0.75), (-0.2, 0.3), (0.2, 0.3)):
+            tgt = np.array([CATCH_X, ty, tz])
+
+            def resid(q, tgt=tgt):
+                b.set(q)
+                p, M = b.pocket_pose()
+                return np.concatenate([(p - tgt) * np.array([1.0, 3.0, 3.0]), (M[:, 2] - (1.0, 0.0, 0.0)) * 0.3])
+            seed = _CSEEDS[0] if _CSEEDS else q0
+            _CSEEDS.append(solve(b, seed, resid, CATCH_FREE, iters=200, reg=0.005)[0])
+    return list(_CSEEDS)
+
+
+def catch_cell(y, z):
+    """The crouched catcher's waist and glove arm with its pocket at (CATCH_X, y, z), the opening (the site's z)
+    towards the pitcher: IK on the world's model, then targets that hold it there against gravity (a move of CATCH_S
+    from the placing, held; the targets moved by the shortfall, twice). Its pocket where it settles."""
+    import robots as R
+    sport, m = base("A")
+    for _ in range(2):
+        m.step()
+    i = R.CATCHER
+    q0 = np.asarray(m.W.team.state(i)["joints"], float)[12:]
+    b = Body(m, i)
+    tgt = np.array([CATCH_X, y, z])
+
+    def resid(q):
+        b.set(q)
+        p, M = b.pocket_pose()
+        return np.concatenate([(p - tgt) * np.array([1.0, 3.0, 3.0]), (M[:, 2] - (1.0, 0.0, 0.0)) * 0.3])
+    best = None
+    for seed in [q0] + catch_seeds(b, q0):            # several starts: the solver stalls from the crouch's arm
+        P, err = solve(b, seed, resid, CATCH_FREE, iters=150, reg=0.01)
+        if best is None or err < best[1]:
+            best = (P, err)
+    P, err = best
+    lo, hi = b.lo[12:] + 0.02, b.hi[12:] - 0.02
+    T, best = P.copy(), None
+    for _ in range(3):
+        sport, m = base("A")
+        for _ in range(2):
+            m.step()
+        q = rows([(T, CATCH_S), (T, 0.3)], q0)
+        rep = act(sport, m, "B", {"type": "plan", "entity": "catcher", "groups": ["waist", "arms"],
+                                  "q": np.round(q, 4).tolist()})
+        if "rejected" in (rep or {}):
+            break
+        for _ in range(len(q)):
+            m.step()
+        st = m.W.team.state(i)
+        qa = np.asarray(st["joints"], float)[12:]
+        pocket = m.W.data.site_xpos[m.W.model.site(R.prefix(i) + "pocket").id].copy()
+        miss = float(np.linalg.norm(pocket - tgt))
+        if not m.W.fallen(i) and (best is None or miss < best[0]):
+            best = (miss, T.copy(), pocket - (st["x"], st["y"], 0.0))
+        T = np.clip(T + 0.8 * (P - qa), lo, hi)
+    if best is None:
+        return {"y": y, "z": z, "ik_err": round(err, 4), "fallen": True}
+    return {"y": y, "z": z, "ik_err": round(err, 4), "miss": round(best[0], 4), "q": np.round(best[1], 4).tolist(),
+            "fallen": False, "pocket": [round(float(v), 4) for v in best[2]]}
+
+
+def fit_catch(procs=None) -> dict:
+    """The catcher's table: every grid target's held targets and its pocket (relative to the catcher's pelvis on
+    the ground plane, x and y; z above the ground), the cells where the robot stays up (the partner matches the ball
+    to the pocket where it settles, not to the target)."""
+    procs = procs or int(os.environ.get("FIT_PROCS", "6"))
+    out = pool_map(catch_cell, [(y, z) for y in CATCH_Y for z in CATCH_Z], procs)
+    ok = [c for c in out if not c["fallen"]]
+    return {"move_s": CATCH_S, "cells": ok, "tried": len(out)}
 
 
 def main(argv):
@@ -392,6 +484,9 @@ def main(argv):
     if what in ("swing", "all"):
         data["swing"] = fit_swings()
         print("swings:", len(data["swing"]["variants"]), flush=True)
+    if what in ("catch", "all"):
+        data["catch"] = fit_catch()
+        print("catch:", len(data["catch"]["cells"]), "of", data["catch"]["tried"], "cells", flush=True)
     out.write_text(json.dumps(data, separators=(",", ":")))
     print("wrote", out)
 

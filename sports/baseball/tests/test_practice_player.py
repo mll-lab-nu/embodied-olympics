@@ -234,7 +234,10 @@ def test_partner_reads_field_from_spec():
     q.running(g, robots)
     assert q.goals["b1"][:2] == new["first"]
     act = q.steer(robots)[0]                          # running: its own leg policy's 12 targets (+ the upper body)
-    assert act["type"] == "joints" and act["entity"] == "b1" and len(act["q"]) == 29
+    import lowcmd
+    rows = np.atleast_2d(act["q"])                    # (mode strong: rows, each within the continuity limit)
+    assert act["type"] == "joints" and act["entity"] == "b1" and rows.shape[1] == 29
+    assert 1 <= rows.shape[0] <= lowcmd.MAX_ROWS
 
 
 def test_machine_scatter():
