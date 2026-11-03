@@ -367,6 +367,8 @@ class Partner:
     LANE = 0.2                           # m: mode strong's way to first this far off the line to the foul side: on
     # the line its run drifts some 0.1 m inside (a bench: 72 of 72 runs on the bag, the pelvis 0.03-0.06 m from its
     # centre), and in a match 0.3 m inside into the first baseman covering 0.9 m inside: bumped off the bag, out at time
+    CLEAR, AHEAD_S = 1.5, 1.5            # m, s: mode strong's runner keeps this far off the free batted ball's way
+    # (detour; interference, a runner touching the fielder fielding it, was the most of its outs: 0.71 a match)
     PAST = 0.5                           # m: mode strong's batter-runner this far past first's bag stops where it is
     # (chasing a goal past the bag it circled it 0.3-0.5 m off for seconds at its turning speed, never there)
     AIMS = ((-0.17, 0.60, 0.3), (-0.24, 0.50, 0.25), (-0.23, 0.42, 0.25), (-0.20, 0.70, 0.2))
@@ -413,6 +415,7 @@ class Partner:
         self.truth = []                  # mode strong: the pitch's true states (t, velocity) so far
         self.glove = None                # mode strong: the catcher's pocket sent this pitch (world x, y, z)
         self.contact_k = None            # the control step of the swing's planned contact
+        self.ball_now = None             # mode strong: the ball's truth while its side bats (detour)
 
     def context(self, g) -> tuple:
         return (g.get("inning"), g.get("half"), g.get("outs"), g.get("balls"), g.get("strikes"), g.get("batter"),
@@ -453,6 +456,7 @@ class Partner:
                     self.see(g, robots, self.eyes.rays(view), t)
                 cmds += (self.batting(g, robots, k, t) if g.get("batting") == "you" else
                          self.fielding(g, robots, k, t))
+            self.ball_now = ball if g.get("batting") == "you" and g.get("batted") != "foul" else None
             cmds += self.steer(robots)
         cmds += self.settle(robots, k)
         if g.get("stage") == "ready" and look and ball is None:
@@ -892,10 +896,39 @@ class Partner:
         for name, (gx, gy, what) in list(self.goals.items()):
             st = robots.get(name)
             if st is not None and not st.get("fallen"):
+                brake = what != 1
                 if what == 1:                             # the batter-runner: at the bag, then on through it
                     gx, gy = self.through_first(name, st, gx, gy)
-                out.append(self.legs.go(name, st, gx, gy, self.k, brake=what != 1))
+                elif what in (2, 3, 4) and self.mode == "strong":
+                    w = self.detour(st, gx, gy)
+                    if w is not None:
+                        (gx, gy), brake = w, False
+                out.append(self.legs.go(name, st, gx, gy, self.k, brake=brake))
         return out
+
+    def detour(self, st, gx, gy):
+        """Mode strong: a runner's waypoint CLEAR off the free batted ball's way (where it is to where it would be
+        AHEAD_S on at its speed; the fielder fielding it has its glove within 1 m of that way, and a runner touching
+        that fielder is out: interference) where its straight way to its base (gx, gy) passes nearer, short of the
+        base; None if it does not (or the ball is held)."""
+        b = self.ball_now
+        if b is None or b.get("held_by") is not None:
+            return None
+        p = np.asarray(b["pos"][:2], float)
+        q = p + np.asarray(b["vel"][:2], float) * self.AHEAD_S
+        r, g = np.array([st["x"], st["y"]]), np.array([gx, gy])
+        s = np.linspace(0.0, 1.0, 21)[:, None]
+        R, B = r + s * (g - r), p + s * (q - p)
+        d = np.linalg.norm(R[:, None] - B[None], axis=2)
+        i, j = np.unravel_index(int(np.argmin(d)), d.shape)
+        L = float(np.linalg.norm(g - r))
+        if d[i, j] >= self.CLEAR or L < 1e-6 or (1.0 - s[i, 0]) * L < self.CLEAR:
+            return None                                   # clear, or where it passes is at the base itself
+        u = (g - r) / L
+        n = np.array([-u[1], u[0]])
+        if (B[j] - R[i]) @ n > 0:
+            n = -n                                        # the side away from the ball's way
+        return tuple(R[i] + n * self.CLEAR)
 
     def through_first(self, name, st, x, y) -> tuple[float, float]:
         """The batter-runner's goal: the point of the line from home through first's bag (x, y) LEAD_M ahead of where
