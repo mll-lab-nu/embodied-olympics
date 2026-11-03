@@ -757,8 +757,12 @@ class Partner:
         """Mode strong: the batter off for first as soon as its true ball leaves the bat out to the field (its swing
         sent, the planned contact step at most 2 ahead), not when the game reports the batted ball: the legs take over
         within a few rows of the turn's end (the contact is within the turn, swing_cmd). Later, from the
-        follow-through's twist, the batter falls or goes over the power cap (bench: _out/runstart.py)."""
+        follow-through's twist, the batter falls or goes over the power cap (bench: _out/runstart.py). A foul: it
+        stops where it is (its goal there: the legs stop, then hold)."""
         b = g.get("batter")
+        if g.get("batted") == "foul" and self.goals.get(b, (None,))[-1] == 1 and b in robots:
+            self.goals[b] = (robots[b]["x"], robots[b]["y"], "stop")
+            return
         if self.swung is None or self.contact_k is None or b in self.goals or self.k < self.contact_k - 2:
             return
         if ball.get("held_by") is None and float(ball["vel"][0]) > 1.0:
