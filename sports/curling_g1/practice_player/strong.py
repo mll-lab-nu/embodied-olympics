@@ -22,11 +22,13 @@ sys.path.insert(0, str(HERE))
 import lower  # noqa: E402
 import refplan  # noqa: E402
 
-SEARCH = {"my_axes": 0, "reply_level": "mine"}  # its search with its draw cancelled (refplan.search ctx): its shot
-                                              # alone (no scatter points), the other team's reply from every kind of
-                                              # shot (the reference's own candidates: freezes, come-arounds, taps too);
-                                              # against the BOSS 62-38 on seeds 1-100 (the reference's search: 53-47;
-                                              # top 12 or 20 no better: 62, 60), screen/practice_player_strength.py
+SEARCH = {"my_axes": 0, "reply_level": "mine", "fine": True, "top": 12}
+                                              # its search with its draw cancelled (refplan.search ctx): its shot alone
+                                              # (no scatter points), the other team's reply from every kind of shot (the
+                                              # reference's own candidates: freezes, come-arounds, taps too), finer shots
+                                              # of its own (refplan.shots fine), the best 12 answered; against the BOSS
+                                              # 129 of 200 (seeds 1-200; the reference's search 53 of 100, without fine
+                                              # and top 121 of 200): screen/practice_player_strength.py
 MY_NOISE = (0.0012, 0.03)                     # 1 sigma (m/s, deg) left with the draw cancelled: the robot's joint
                                               # sensors (sport.toml execution_noise_1sigma: about 1 mm/s and 0.02 deg
                                               # for a draw) and the hands' rehearsal (lower: about 0.1 mm/s, 0.02 deg)
