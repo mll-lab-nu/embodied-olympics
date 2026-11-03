@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:fffad666c09a669f9452223b69ad025aefb264bd82d5f8f0c17e35af7764a174",
+   "digest": "sha256:843a2c97d00fef8b9637598af4e012c2296a92710941e9813b6559d3d25a0adc",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
@@ -34,21 +34,21 @@
    "ref": "billiards-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7bdd58ccace608ebc803b71e49a11081096f04177a3dc0616c86271fa81076a4",
+   "digest": "sha256:0fce2c7c66a99312f70f5b015b5b1446e8f362f2af2a01f98f832cd0199cd194",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:ad4ec29b5008d0312f5d10fa696eb7643d16ed8d8e4728c1b849ece6871b7583",
+   "digest": "sha256:8ae54ee8cf78b582cc81b4185186d4bbfe08f31b80e8d3622e9862222a045fd6",
    "in": "seat_runtime",
    "ref": "billiards_g1-toolkit@billiards_g1-8"
   },
   "world_decl": {
-   "digest": "sha256:cf020180b289ce18b6e6320699ab05ac0ae145800ed05ac45ac64f844900b94b",
+   "digest": "sha256:401d05be099e88fa602f005a41f331a43158be18fa909289b23ebfe972d76456",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-8"
   },
   "world_plugin": {
-   "digest": "sha256:ef09546cd62edf97c26061748d0b0599b1f19f9db63996b7b96b1f90ba81550f",
+   "digest": "sha256:23dd7f85c9e6587e3b8b3af98affb2e8b738e6b3fabc0ed5a4e4f47e772460e2",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-8"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:914516770934fdb6cf309da393ceadbc4cddd65424ab75672b5edb6f6fe428cf",
+  "digest": "sha256:853d6a7b33ffad0f0fd326dfd3f7e84cbab4b6170aaa9babff8a79e98d365983",
   "path": "instruction.md"
  },
  "private": {},

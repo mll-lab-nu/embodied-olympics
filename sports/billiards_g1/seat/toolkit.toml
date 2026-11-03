@@ -10,7 +10,7 @@
 
 [toolkit]
 id = "billiards-g1-low"
-version = "1.0.7"   # 1.0.7 (2026-11-03, standard C4, Chi 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only)
+version = "1.1.0"   # 1.1.0 (2026-11-03, standard C4 layer 2): the stroke twin (stroke_gpu.py: cue, bridge, table, balls; events up to the tip-ball contact), the table batch (table_batch.py, the rules copy eightball.py, the table's Python /opt/table); 1.0.7 (2026-11-03, standard C4, Chi 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only)
 sport = "billiards_g1"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controllers arbiter, kinematics): the cue in the right hand (welded while carried, a pivot at the grip point once it lies in the bridge's V: stage.PIVOT), the bridge (the hand's V-guide or the rest) in the left"
@@ -293,6 +293,55 @@ sha256 = "3b033f9c05ccb9eb3929abf2810e520dcd621ed2230070e4d58ba401e9008cfa"
 api = ["run(model, chain, cpu='chain', seconds=4.0) -> report", "check(report) -> failures"]
 module = "bodies.gpu.parity"
 license = "the repository's"
+
+[[tools]]
+name = "stroke_twin"
+kind = "library"
+version = "1.0.0"
+file = "/opt/robot/stroke_gpu.py"
+source = "seat/stroke_gpu.py"
+sha256 = "dc8d69fb9089f80c57f8efb0b61115e9ed2fba3c3dde796f1f1bbf3e8b5d3d94"
+api = ["StrokeTwin(bridge, ext_m=0.0, num_envs=1024, device='cuda:0', touch=True, cap_s=15.0): the official twin (gpu_twin) with the stroke scene of stage.world_xml(bridge, ext_m) in every world: the cue in the right hand (the pivot, the sleeve's ring), the bridge in the left, the table (bed, rails), the 16 balls", ".place(env_ids, stance, pos, grip_m=None, ready=None): World.place (CARRY at the stance, the cue and bridge in the hands, the grip loosened); .step(rows, n=1, qd, tau, kp, kd): control steps of the stroke's columns (World.run: the seated cue, the ring, the arbiter's plan through the chain)", "events, no rewards: .end (NONE, CONTACT, FELL, TIMEOUT, UNSTABLE), .measure (t_contact_s, V0, phi, theta, a, b, v_lateral, in_groove, bridge_load_n: World._measure at the dome meeting the cue ball), .touch (the first part-ball touch), .fault (eightball.stroke_fault's order: TOUCHED, NO_CONTACT, NO_GROOVE, BRIDGE_FLOAT); .results(ids) / .result(i): stage.run's result dicts (for table_batch)"]
+module = "stroke_gpu"
+class = "StrokeTwin"
+needs = ["/opt/train/bin/python"]
+algorithm = "the stroke stage's own model and numbers (stage.py: world_xml, holds, constants; eightball.BRIDGE_LOAD_MIN_N) on MuJoCo Warp; the tip-ball contact, the bridge's load, the touches (a contact-free copy of the scene: parts against balls) and the fall checks batched in torch every 1 ms physics step; parity with stage.run: seat/stroke_parity.py (not in the seat; numbers in sport.toml [seat.low.train_kit])"
+license = "the repository's"
+
+[[tools]]
+name = "table_batch"
+kind = "library"
+version = "1.0.0"
+file = "/opt/robot/table_batch.py"
+source = "seat/table_batch.py"
+sha256 = "21793da29de520f353496b6b1f1830cfac1c741ee1b181b6c722f5ae87200b28"
+api = ["TableBatch(workers=None): the match's table and rules (table_rules) in a pool of the table's Python (/opt/table/bin/python); any Python can drive it (numpy and the standard library)", ".shots([{game, player, decision {cue_xy, call}, stroke}]): each shot as the match plays it (Game.check, Game.shoot with the stroke as the robot's, the execution scatter of the shot's number): the shot record (first_hit, potted, pockets, cue_ball_pocketed, off_table, foul, call_made, group_assigned, keeps_turn, game_over, result) and the game state after it, or {refused}", ".game(seed, breaker), .racks(seeds): the match's racks; .layouts(n, seed, balls, ids, cue, kitchen, region, cue_region): legal tables of resting balls (placement_error's rules), the ranges as arguments; .constants(): the table's geometry and the rule numbers"]
+module = "table_batch"
+class = "TableBatch"
+algorithm = "events only, no rewards: the match's own eightball.py functions run unchanged, one shot per worker call"
+license = "the repository's"
+
+[[tools]]
+name = "table_rules"
+kind = "library"
+version = "billiards_g1-5"
+file = "/opt/robot/eightball.py"
+source = "seat/eightball.py"
+sha256 = "e334ff8c9ded350f5ebd7442dc9f3c8fb3d7a703ac3bfe6d449aa0cb89a2887f"
+api = ["the match's table and eight-ball rules (sports/billiards_g1/eightball.py) as the practice sandbox has them, the scripted opponent cut out (seat/make_twin.py): Game (check, shoot, execute), rack, simulate (pooltool), stroke_fault, placement_error, the table's geometry and the rule constants"]
+module = "eightball"
+needs = ["/opt/table/bin/python"]
+license = "the repository's"
+
+[[tools]]
+name = "table_env"
+kind = "library"
+version = "eai-olympiad-billiards-g1 0.1.0"
+file = "/opt/robot/table_requirements.txt"
+source = "../../tools/images/olympiad-billiards-g1/requirements.txt"
+sha256 = "506d729b0eb6fa504a67e77c35e63fac1f3827ae04362a42392157e53310af39"
+api = ["/opt/table/bin/python: the simulator's own Python stack (pooltool 0.6.0, numpy 2.3.5, numba 0.62.1, MuJoCo 3.3.7: this file), pooltool's numba kernels compiled at the build (/opt/table/numba-cache; table_batch copies it to a writable place)"]
+license = "pooltool: Apache-2.0; numpy, numba, scipy: BSD-3-Clause; MuJoCo: Apache-2.0; panda3d: BSD-3-Clause"
 
 [[tools]]
 name = "gpu_training_env"
