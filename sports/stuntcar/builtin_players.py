@@ -890,6 +890,7 @@ class FlatPilot:
         self.LIFT, self.YAW, self.MAIN = g["lift"], g["yaw"], g["main"]
         self.A = np.array([self.F[k] * np.array([dirs[k][2], pos[k][1] * dirs[k][2], -pos[k][0] * dirs[k][2]]) for k in self.LIFT]).T
         self.yaw_arm = {k: float(pos[k][0] * dirs[k][1] - pos[k][1] * dirs[k][0]) for k in self.YAW}
+        self.main_py = np.array([pos[k][1] for k in self.MAIN])     # stuntcar-17: the rear bells' arms (yaw)
         self.yaw_name = {noz[k]["name"]: k for k in self.YAW}
         self.At = np.array([math.pi * (n["throat_d_m"] / 2) ** 2 for n in noz])
         self.At_lift = float(self.At[self.LIFT].sum())
@@ -914,6 +915,8 @@ class FlatPilot:
         self.pitch_acc = self.pitch_base = 0.0
         self.pitch_pending = None
         self.tilt = None            # a held bank: dict(deg, dur, at_vz, t0)
+        self.seq = None             # stuntcar-17: an attitude sequence (rotations about body axes and holds), see "moves"
+        self.seq_pending = None
         self.roll_drift = None      # its predicted side drift (y(t), v(t))
         self.roll_sy = None
         self.main = None            # the rear bells: (t_end, throttle)
@@ -976,6 +979,21 @@ class FlatPilot:
         elif k == "tilt":                              # (11-01, measurement) hold a bank of deg for dur from the climb's top
             self.tilt = dict(deg=float(cmd.get("deg", 30.0)), dur=float(cmd.get("duration", 1.0)),
                              at_vz=float(cmd.get("at_vz", 3.0)), t0=None, vz_top=-1e9)
+        elif k == "moves":                             # stuntcar-17 (STUNTHOLD): from the climb's top (vz below at_vz,
+            # past its top speed) a sequence of moves on a reference attitude: ("rot", body axis (3), deg, seconds): a
+            # minimum-jerk rotation about the axis (the body axis at the move's start); ("hold", seconds): the attitude
+            # held. Tracked on all three axes (the corners: roll and pitch; the front yaw nozzles: yaw), the wheels free
+            mv = []
+            for m_ in cmd["moves"]:
+                if m_[0] == "hold":                     # ("hold", seconds[, "hover"]): hover = the rear bells hold the
+                    mv.append(("hover" if len(m_) > 2 and m_[2] == "hover" else "hold", None, 0.0, float(m_[1])))  # height
+                else:
+                    a_ = np.asarray(m_[1], float)
+                    mv.append(("rot", a_ / max(float(np.linalg.norm(a_)), 1e-9), math.radians(float(m_[2])), float(m_[3])))
+            if cmd.get("aim") and getattr(self, "seq_aim", None) is None:
+                self.seq_aim = self._seq_drift(mv)
+            self.seq_pending = dict(moves=mv, at_vz=float(cmd.get("at_vz", 6.0)), vz_top=-1e9, t0=None,
+                                    keep_vx=bool(cmd.get("keep_vx", False)), support=bool(cmd.get("support", False)))
         elif k == "release":
             self.fan_kg = 0.0
             self.speed = None
@@ -988,6 +1006,7 @@ class FlatPilot:
             self.main = (t + float(cmd.get("duration", 1.0)), float(cmd.get("throttle", 1.0)))
         elif k == "cut":
             self.vert = self.land = self.roll_prof = self.push = self.yawj = self.main = self.yawt = None
+            self.seq = self.seq_pending = None
 
     # ------------------------------------------------------------------ helpers
     def supply_scale(self, p_tank):
@@ -1053,10 +1072,44 @@ class FlatPilot:
         self.roll_prof = (t, dur, ang)
         self.roll_pending = None
 
+    def _seq_drift(self, moves, dt=0.02):
+        """stuntcar-17 (aim): the side drift (course frame, from wheels-down along +x) the corners' own push gives an
+        attitude sequence: every torque about body x / y comes with a push along body z of at least |tx| / 0.7 m +
+        |ty| / 1.41 m (one side's / one end's corners) -> (y(t), vy(t)) at dt."""
+        m = self.m_dry + 250.0
+        q, ys, vs, y, v = np.array([1.0, 0.0, 0.0, 0.0]), [0.0], [0.0], 0.0, 0.0
+        for kind, ax, ang, dur in moves:
+            n = max(1, int(round(dur / dt)))
+            for i in range(1, n + 1):
+                if kind == "rot":
+                    s_, ds, dds = min_jerk(i / n)
+                    a = ang * s_
+                    qq = quat_mul(q, np.concatenate([[math.cos(a / 2)], math.sin(a / 2) * ax]))
+                    al = ax * ang * dds / dur ** 2
+                    F = abs(self.Ix * self.ROLL_IX_SCALE * al[0]) / 0.70 + abs(self.Iy * al[1]) / 1.41
+                    v += F * quat_mat(qq)[1, 2] / m * dt
+                y += v * dt
+                ys.append(y)
+                vs.append(v)
+            if kind == "rot":
+                q = quat_mul(q, np.concatenate([[math.cos(ang / 2)], math.sin(ang / 2) * ax]))
+        return dict(ys=np.array(ys), vs=np.array(vs), dt=dt)
+
     def line_ref(self, t, R):
         """The lateral reference (y, vy) now: the line, aimed off before a planned roll, following the roll's drift."""
         if self.line_y is None:
             return None, 0.0
+        sa = getattr(self, "seq_aim", None)
+        if sa is not None and self.seq_pending is not None and self.airborne_once and abs(float(sa["vs"][-1])) > 0.3:
+            return None, -0.5 * (1.0 if R[0, 0] >= 0 else -1.0) * float(sa["vs"][-1])   # the climb: side speed
+        if sa is not None and "y_s" in sa:            # stuntcar-17 (aim): during the sequence along its predicted drift
+            sy_ = 1.0 if R[0, 0] >= 0 else -1.0       # (from where it started); after it, back to the line
+            if self.seq is not None:
+                k = min(int((t - sa["t_s"]) / sa["dt"]), len(sa["ys"]) - 1)
+                tau = t - sa["t_s"]
+                return (sa["y_s"] + sa["vy_s"] * tau + sy_ * float(sa["ys"][k]), sa["vy_s"] + sy_ * float(sa["vs"][k]))
+            self.line_y = sa.get("line0", 0.0)
+            self.seq_aim = None
         dr = self.roll_drift
         if dr is None or not self.AIM_OFF:
             return self.line_y, 0.0
@@ -1134,6 +1187,15 @@ class FlatPilot:
             yc["vz_top"] = max(yc["vz_top"], vz)
             if yc["vz_top"] > 3.0 and vz <= min(yc["at_vz"], yc["vz_top"] - 0.3):
                 yc["t0"] = t
+        if self.seq_pending is not None and air:             # stuntcar-17: the attitude sequence, at the climb's top
+            sp_ = self.seq_pending
+            sp_["vz_top"] = max(sp_["vz_top"], vz)
+            if sp_["vz_top"] > 3.0 and vz <= min(sp_["at_vz"], sp_["vz_top"] - 0.3):
+                self._vx_now = float(vel[0])
+                if getattr(self, "seq_aim", None) is not None:
+                    self.seq_aim.update(y_s=float(y), vy_s=float(vel[1]), t_s=t)
+                psi0 = 0.0 if R[0, 0] >= 0 else math.pi      # from wheels-down along the course axis (forward or
+                self._start_seq(t, np.array([math.cos(psi0 / 2), 0.0, 0.0, math.sin(psi0 / 2)]))   # switch)
         for nm in ("pitch_pending", "yaw_pending", "tilt"):  # (11-01) the measurement tricks, at the climb's top
             pp = getattr(self, nm, None)
             if pp is None or not air or pp.get("t0") is not None:
@@ -1190,13 +1252,17 @@ class FlatPilot:
         # heading): outside a roll the lift is tilted towards the wanted force (bank / pitch); during a roll the corners
         # add an even push whenever the turning lift points the way the line needs (projection of the wanted side force
         # on the body z axis), so the roll's own side push is taken out while it happens.
+        self._seq_hover = False
+        seq_ref = self._seq_ref(t, R) if self.seq is not None else None
         rolling = (self.roll_prof is not None and t <= self.roll_prof[0] + self.roll_prof[1]) or (
-            self.pitch_prof is not None and t <= self.pitch_prof[0] + self.pitch_prof[1])
+            self.pitch_prof is not None and t <= self.pitch_prof[0] + self.pitch_prof[1]) or seq_ref is not None
         heading = 1.0 if R[0, 0] >= 0 else -1.0
         sy = 1.0 if R[1, 1] >= 0 else -1.0
         ay = 0.0
         y_ref, vy_ref = self.line_ref(t, R)
-        if y_ref is not None and (air or self.vert is not None):
+        if y_ref is None and vy_ref != 0.0 and (air or self.vert is not None):   # stuntcar-17 (aim): side speed only
+            ay = float(np.clip(self.KD_Y * (vy_ref - float(vel[1])), -self.AY_MAX, self.AY_MAX))
+        elif y_ref is not None and (air or self.vert is not None):
             vy = float(vel[1])
             T = self.time_to_go(h, vz) if (self.vert is None and self.land is not None and vz < 0 and not rolling) else None
             if T is not None and T > 0.35 and h > self.ZEM_MIN_H:
@@ -1259,6 +1325,23 @@ class FlatPilot:
             ty = self.Iy * (-wn * wn * (pitch_ref - pitch_up) - 2 * ze * wn * om[1])
         else:
             ty = -self.Iy * 2 * ze * wn * om[1]
+        self._seq_tz = None
+        if seq_ref is not None:                          # stuntcar-17: the attitude sequence on all three axes
+            qr, wr, ar = seq_ref
+            q = np.array(ins["quat"], float)
+            if self._seq_hover and self.line_y is not None:   # hovering: the bells' thrust tilted towards the line
+                ay_w = float(np.clip(self.KP_Y * (self.line_y - y) - self.KD_Y * float(vel[1]), -2.0, 2.0))
+                dl = float(np.clip(-ay_w / G, -math.radians(1.0), math.radians(1.0)))   # about the course axis
+                qr = quat_mul(np.array([math.cos(dl / 2), math.sin(dl / 2), 0.0, 0.0]), qr)
+            qe = quat_mul(np.array([qr[0], -qr[1], -qr[2], -qr[3]]), q)     # the error rotation, body frame
+            e = 2.0 * qe[1:] * (1.0 if qe[0] >= 0 else -1.0)
+            I = np.array([self.Ix * self.ROLL_IX_SCALE, self.Iy, self.Iz])
+            wn2, kd = self.SEQ_WN ** 2, 2 * self.ZETA * self.SEQ_WN
+            tau = I * (ar - wn2 * e - kd * (om - wr)) + np.cross(om, I * om)
+            tx = float(np.clip(tau[0], -self.TX_MAX, self.TX_MAX))
+            ty = float(tau[1])
+            self._seq_tz = float(tau[2])
+            wheels = np.zeros(4)                           # the wheels free (their reaction torque would pitch the car)
         active = air or pushing or (fz is not None and fz > 0) or (self.vert is not None)
         if not active:
             self._yaw(u, R, om, t, air)
@@ -1281,12 +1364,68 @@ class FlatPilot:
             u[self.LIFT] = nnls_box(Aw, bw)
         if pushing:
             u[self.LIFT] = np.maximum(u[self.LIFT], self.push[1])
+        if seq_ref is not None and air:                  # stuntcar-17: the rear bells in an attitude sequence
+            T_main = 0.0
+            if (self._seq_hover or self.seq.get("support")) and R[2, 0] > 0.3:   # a hover hold, nose up: they hold
+                T_main = m * (G + self.K_V * (0.0 - vz)) / R[2, 0]                # the height (vz = 0)
+            elif self.seq.get("keep_vx") and R[0, 0] > 0.3:  # rotating: they keep the run's speed along the course
+                T_main = m * 4.0 * (self.seq["vx0"] - float(vel[0])) / R[0, 0]
+            if T_main > 0.0:
+                sc_m = min(1.0, ins.get("main_tank_bar", 690.0) * 1e5 / self.p_reg)
+                Fm = self.F[self.MAIN] * sc_m
+                pm = self.main_py
+                A = np.vstack([Fm / 2e4, -pm * Fm / 2e3, 0.01 * np.eye(len(Fm))])
+                b = np.concatenate([[T_main / 2e4, (self._seq_tz or 0.0) / 2e3], np.zeros(len(Fm))])
+                um = nnls_box(A, b)
+                u[self.MAIN] = um
+                self._seq_tz = (self._seq_tz or 0.0) + float(pm @ (Fm * um))   # the rest to the yaw nozzles
         self._yaw(u, R, om, t, air)
         return u, np.clip(wheels * self.drv, -self.Tw, self.Tw), steer, self.fan_kg
+
+    SEQ_WN = 6.0              # rad/s: the attitude sequence's loop (all three axes)
+
+    def _start_seq(self, t, q0):
+        """stuntcar-17: the sequence's reference: each move's start attitude, from the attitude at its start."""
+        sp_, qs, t_ = self.seq_pending, [q0 / np.linalg.norm(q0)], t
+        plan = []
+        for kind, ax, ang, dur in sp_["moves"]:
+            plan.append((t_, dur, kind, ax, ang, qs[-1]))
+            if kind == "rot":
+                qs.append(quat_mul(qs[-1], np.concatenate([[math.cos(ang / 2)], math.sin(ang / 2) * ax])))
+            t_ += dur
+        self.seq = dict(plan=plan, t_end=t_, q_end=qs[-1], keep_vx=sp_["keep_vx"], vx0=self._vx_now,
+                        support=sp_["support"])
+        self.seq_pending = None
+        self.vert, self.descent = None, True            # the rest of the climb is ballistic (no hop law while tilted)
+
+    def _seq_ref(self, t, R):
+        """-> (reference attitude, body rate, body acceleration) of the sequence now, or None once it is over (after
+        its last move, when the car is within 45 deg of wheels-down: the normal attitude law takes over)."""
+        sq = self.seq
+        if t >= sq["t_end"]:
+            if R[2, 2] > 0.7:
+                self.seq = None
+                return None
+            return sq["q_end"], np.zeros(3), np.zeros(3)
+        for t0, dur, kind, ax, ang, q0 in sq["plan"]:
+            if t0 <= t < t0 + dur:
+                if kind in ("hold", "hover"):
+                    self._seq_hover = kind == "hover"
+                    return q0, np.zeros(3), np.zeros(3)
+                s, ds, dds = min_jerk((t - t0) / dur)
+                a = ang * s
+                return (quat_mul(q0, np.concatenate([[math.cos(a / 2)], math.sin(a / 2) * ax])), ax * ang * ds / dur,
+                        ax * ang * dds / dur ** 2)
+        return sq["q_end"], np.zeros(3), np.zeros(3)
 
     def _yaw(self, u, R, om, t, air):
         """The front yaw nozzles: a requested opening (yaw_jets) or, in the air, the heading held along the track axis
         (the nearer of +x / -x; wheels-down: PD on the heading, otherwise rate damping)."""
+        if getattr(self, "_seq_tz", None) is not None and air:     # stuntcar-17: the attitude sequence's yaw torque
+            for k in self.YAW:
+                arm = self.yaw_arm[k] * self.F[k]
+                u[k] = float(np.clip(self._seq_tz / arm, 0.0, 1.0)) if arm * self._seq_tz > 0 else 0.0
+            return
         if self.yawj is not None and t < self.yawj[0]:
             u[self.yaw_name["yaw_l"]] = self.yawj[1]
             u[self.yaw_name["yaw_r"]] = self.yawj[2]
@@ -1414,6 +1553,15 @@ TRICKS = {     # the scripted tricks: hop height H (CG rise, m), climb speed, ro
     "flip": dict(H=7.0, v_up=13.0, roll=None, yaw=None, flip=("front", 1.0, 1.6, 7.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
     "flip_back": dict(H=7.0, v_up=13.0, roll=None, yaw=None, flip=("back", 1.0, 1.6, 7.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
     "tilt30": dict(H=5.0, v_up=13.0, roll=None, yaw=None, tilt=(30.0, 1.0, 3.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
+    # hold80 (stuntcar-17, STUNTHOLD 11-03): a held attitude, nose up 80 deg ("rocket"): from vz 5 m/s in the climb the
+    # nose comes up over 1.2 s, the rear bells hold the height for 1.6 s (they point down at that attitude and also push
+    # the car on along the course; a nose-down or banked hold has no lift and falls, see screening/stunthold_1103), then
+    # the nose comes down over 1.2 s and the car lands from ~8 m as after a straight hop. Moves (FlatPilot "moves"):
+    # (start vz, [moves], keep_vx, support, aim). In-process L1-L3 x seeds 1-6 (run 1): 18/18 landed, every one a
+    # substantial hold (>= 1.0 s at >= 75 deg), ~27.5 points, ~266 kg of the ~330 kg fill
+    "hold80": dict(H=8.0, v_up=13.0, roll=None, yaw=None, moves=(5.0, [("rot", (0.0, 1.0, 0.0), -80.0, 1.2), ("hold", 1.6, "hover"),
+                                                                    ("rot", (0.0, 1.0, 0.0), 80.0, 1.2)], 0, 0, 0),
+                   land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
 }
 S6 = dict(v0=4.0, v_to=15.0, a_burn=8.0, post_throttle=0.2, post_s=1.3, H=6.0, v_up=7.3, F_main=84e3)
 
@@ -1426,6 +1574,8 @@ class FlatReference:
     HOLD_LOOPS, HOLD_MAX_S = 4.0, 0.30   # HOLD_S, at most HOLD_MAX_S (a later command replaces it)
     DRIVE_K, DRIVE_A = 3.0, 5.0  # the run-up: m/s^2 per m/s of speed error, at most (11-01: the rear motors' 5,880 N m;
                                  # was 1.5 and 3.5 with the 8 m/s cap of the slow hops)
+    HOLD_PLAN = True             # stuntcar-17: the trick show's plan with the nose-up hold (False: the stuntcar-16 plan)
+    AIM_MAX = 1.8                # m: stuntcar-17 (aim): the most the run-up line may be off the centreline
     CALIBRATE = True             # stuntcar-13: the straight practice hop measures each front yaw jet (FlatPilot yaw_cal)
     LEAD = None                  # s: the state is rolled forward by the act's lead before the controller sees it; None:
                                  # /spec action.layer_delay_steps x control dt (core 0.5.0, e = r + L; it was the
@@ -1445,6 +1595,7 @@ class FlatReference:
         self.lead = float(self.LEAD if lead is None else lead)
         self.run, self.pilot, self.st = None, None, None
         self.yaw_cal = None          # stuntcar-13: {front jet index: yaw acceleration (rad/s^2)}, from a practice run
+        self.flown = {}              # stuntcar-17: {run: the trick flown}
 
     # ------------------------------------------------------------------ the event's plan
     def trick_for(self, run, practice_runs, results):
@@ -1456,6 +1607,20 @@ class FlatReference:
             return ("straight", "roll")[(run - 1) % 2]
         landed = {r.get("trick") for r in results if not r.get("practice") and not r.get("fail") and r.get("points", 0) > 0}
         k = run - practice_runs
+        flown = {self.flown.get(r.get("run")) for r in results if not r.get("practice") and not r.get("fail") and r.get("points", 0) > 0}
+        if self.fmt == "trickopen" and self.HOLD_PLAN:
+            # stuntcar-17 (STUNTHOLD, Chi 11-03: a long hold is worth ~1-1.5 turns and a substantial hold is part of the
+            # trick in novelty): a left roll, the nose-up hold (hold80; full novelty against the roll), then the one that
+            # did not land, else the yaw 360 (a third different trick; it counts if it scores more than one of the two)
+            if k == 1:
+                return "roll_left"
+            if k == 2:
+                return "hold80"
+            if "roll_left" not in flown:
+                return "roll_left"
+            if "hold80" not in flown:
+                return "hold80"
+            return "yaw360"
         if self.fmt == "trickopen":                 # Chi 11-01 (FIS Big Air): 3 scored runs, the best two different
             # tricks count (novelty: a roll and a yaw rotation are far apart; a left-right mirror is the same trick): a
             # left roll (it lands softer than the right one with the centre of mass right of the centreline), a yaw 360,
@@ -1542,6 +1707,15 @@ class FlatReference:
             s["x_to"], s["v"], s["H"] = self._hop_plan(tr)
             P.request({"type": "drive", "speed": s["v"]}, t)
             s["phase"] = "approach"
+            mv = tr.get("moves")
+            if mv and len(mv) > 4 and mv[4]:              # stuntcar-17 (aim): the run-up off the centreline by half the
+                P.request({"type": "moves", "at_vz": 1e9, "moves": mv[1]}, t)      # sequence's predicted side drift
+                P.seq_aim = P._seq_drift(P.seq_pending["moves"])
+                P.seq_pending = None
+                dv, T_ = float(P.seq_aim["vs"][-1]), (len(P.seq_aim["ys"]) - 1) * P.seq_aim["dt"]
+                off = float(np.clip(-0.5 * (float(P.seq_aim["ys"][-1]) - 0.5 * dv * T_), -self.AIM_MAX, self.AIM_MAX))
+                P.seq_aim["line0"] = P.line_y if P.line_y is not None else 0.0
+                P.line_y = (P.line_y or 0.0) + off
         elif s["phase"] == "approach" and x >= s["x_to"] - self.lead * ins["vel"][0]:
             P.request({"type": "hop", "height": s["H"], "v_up": tr["v_up"]}, t)
             P.request({"type": "land", **tr["land"]}, t)
@@ -1559,6 +1733,11 @@ class FlatReference:
             if tr.get("yaw_turn"):                      # stuntcar-12: a closed-loop yaw turn from lift-off (side, turns)
                 P.request({"type": "yaw_turn", "side": tr["yaw_turn"][0], "turns": tr["yaw_turn"][1],
                            "a_brake": self.a_brake(tr["yaw_turn"][0])}, t)
+            if tr.get("moves"):                         # stuntcar-17: an attitude sequence (at_vz, [moves])
+                P.request({"type": "moves", "at_vz": tr["moves"][0], "moves": tr["moves"][1],
+                           "keep_vx": len(tr["moves"]) > 2 and bool(tr["moves"][2]),
+                           "support": len(tr["moves"]) > 3 and bool(tr["moves"][3]),
+                           "aim": len(tr["moves"]) > 4 and bool(tr["moves"][4])}, t)
             if s.get("calibrate"):                      # stuntcar-13: the practice hop measures the yaw jets
                 P.request({"type": "yaw_cal"}, t)
             s["phase"], s["t_hop"] = "launch", t
@@ -1641,6 +1820,7 @@ class FlatReference:
             for k_, v_ in self.tune.items():
                 setattr(self.pilot, k_, v_)
             trick = self.trick_for(st["run"], st.get("practice_runs", 0), st.get("results") or [])
+            self.flown[st["run"]] = trick
             cal = self.CALIBRATE and trick == "straight" and st["run"] <= st.get("practice_runs", 0)
             self.st = dict(trick="straight_cal" if cal else trick, phase="start", calibrate=cal)
         s = self.st
