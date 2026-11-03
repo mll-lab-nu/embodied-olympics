@@ -1141,7 +1141,12 @@ class RealtimeService(Service):
         HEAVY_EVERY_S and reused in between, with the counts and maxima current (light_final): their cost grows with
         the match and held the GIL off the world thread. The graded final.json computes everything."""
         now = time.monotonic()
-        if not (self.finalized or self.grading) and self.heavy["t"] is not None and \
+        # X1RT 11-03: once the match is over (finalizing) the percentiles are those of its last step: the reporter's
+        # first write after the end (phase over) kept those of up to HEAVY_EVERY_S before it (a 25 s practice match:
+        # step 0's, no frames), and a reader taking the first phase-over final.json read them. The world no longer
+        # steps then, so this is computed once and reused
+        stale = self.finalizing and (self.heavy["integrity"] or {}).get("as_of_step") != self.run_steps
+        if not (self.finalized or self.grading) and self.heavy["t"] is not None and not stale and \
                 now - self.heavy["t"] < HEAVY_EVERY_S and self.heavy["integrity"] is not None:
             return self.light_final()
         if not (self.finalized or self.grading):

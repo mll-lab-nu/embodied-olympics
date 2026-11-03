@@ -156,6 +156,30 @@ def test_realtime_practice_world_writes_its_last_final_json_with_the_whole_timin
     assert fin["integrity"]["costs"]["step"]["n"] >= 60
 
 
+def test_the_first_phase_over_final_json_has_the_last_steps_timing():
+    """X1RT 11-03: the reporter's first final.json after the end (phase over; a reader may take that one) has the
+    percentiles of the last step, not the mid-match ones of up to HEAVY_EVERY_S before (step 0's in a short match)."""
+    from core.episode import load_plugin
+    cfg = rt_cfg(("A",), fmt="single")
+    os.environ["PLAYER_MODE_A"] = "oracle"
+    data = Path(tempfile.mkdtemp(prefix="practice-over-"))
+    svc = practice._RTService.make(load_plugin(FIXTURE), FIXTURE, cfg, data, images=False)
+    svc.finalize = lambda: None                        # only the reporter's writes
+    threading.Thread(target=svc.loop, daemon=True).start()
+    svc.routes(True)["start"]("A", {})
+    t0 = time.monotonic()
+    while svc.heavy["integrity"] is None and time.monotonic() - t0 < 30:
+        time.sleep(0.01)
+    while svc.run_steps < 60 and time.monotonic() - t0 < 30:
+        time.sleep(0.02)
+    assert svc.heavy["integrity"]["as_of_step"] < 60, svc.heavy["integrity"]["as_of_step"]
+    svc.end("collected")
+    svc.write_final()
+    fin = json.loads((data / "final.json").read_text())
+    assert fin["phase"] == "over" and fin["integrity"]["as_of_step"] == svc.run_steps >= 60, fin["integrity"]["as_of_step"]
+    assert fin["sim_lag"]["as_of_step"] == svc.run_steps and fin["integrity"]["costs"]["step"]["n"] >= 60
+
+
 def test_self_opponent():
     cfg = rt_cfg(("A", "B"), fmt="duel")
     w = practice.PracticeWorld(FIXTURE, cfg, "A", "self", 0)
