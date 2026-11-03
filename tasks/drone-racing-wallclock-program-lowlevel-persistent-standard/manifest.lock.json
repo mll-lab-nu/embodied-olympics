@@ -111,7 +111,7 @@
   },
   "legacy_task_id": "drone-racing-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:2806d57c59972d54da8391c5cade089ed03a6d2abfca6317ce6595d165a9dd7d",
+   "source": "sha256:395d1a8fb9f033145f3315d6d5f07e5d25328ded6bfd119a9bf538f55281fffb",
    "stale": null
   },
   "resolver": "framework.task.lock",
