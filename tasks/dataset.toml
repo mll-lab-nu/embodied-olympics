@@ -175,7 +175,7 @@ digest = "sha256:fc7f2aee5f5d74f5f79728ea7e2ce3d6bc272208b4a506b9f6e51f7d26b070a
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-team-program-standard"
-digest = "sha256:877cc91cb5cabc6ea24c3cabf2c38a782b2810a4257a070e41efbb73a8882ca6"
+digest = "sha256:199a0aa76daae50946ce015b0513541dabbbd9683015751a342785b6d5ef8ac8"
 
 [[tasks]]
 name = "robot-coding-bench/racing-alpine-duel-wallclock-program-standard"
