@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:b86fa388bae06f1c5a576389d57ba48b3fd00aeeb4ec02f33e6958ba8f76e853",
+   "digest": "sha256:24442de5c80fb742b2fa129e78220f6cddc342758f4bacce77103fa85ad0e16f",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-6+core-0.4"
   },
@@ -24,7 +24,7 @@
    "ref": "badminton_g1-practice-player@badminton-g1-6+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:54723baacd05c2b05e67ff38c61eb6e532ed7601ab6f073e3dfb74ca18e4154a",
+   "digest": "sha256:ac4f82e9aeec88990b56067792dff25b62f6b0c0fcba49ec02d87da96d5bacf8",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-6+core-0.4"
   },
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f5d4f745936aaea89e3a1fa2c73c0c7f8299242f334043fb70dcabfa3dd4e276",
+   "digest": "sha256:af2456d36115775c1c54866c98cc16905b6ff3ba3fe0bd2933358a3ba84e9c50",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "badminton_g1-toolkit@badminton-g1-6+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:ccd39d12d15a247e368a21e4e649b49023b3eb76107e81106ba7a0145e998d36",
+   "digest": "sha256:40f4fec07c0dcbe7dace650c73efd9908227b456257ed7bd804ff2b117c3d046",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-6+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:7236a89df8017c66ceb70c4730004a058113b19c605ddc48f167672f68937288",
+   "digest": "sha256:0e5cb87b8ef3d1b5e7405c2383523acba448881bff46b59b126d8d4416f513b5",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-6+core-0.4"
   }
@@ -124,8 +124,8 @@
   },
   "legacy_task_id": "badminton_g1-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:81b37663adbf1c5e7e7a1745ea0ab435cb89553659bf8555fbd2d52f58625ae6",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:593f75ef01bc90788e038a622bfe2a4b6fcd3fa86bfeae899b47d6e2a6578410",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "badminton-g1-6+core-0.4"
