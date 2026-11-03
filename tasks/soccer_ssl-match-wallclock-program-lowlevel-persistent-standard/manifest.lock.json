@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.20"
   },
   "judge": {
-   "digest": "sha256:44a7e37c799b482e99dfe1f9ebd9aec292f85f6d4443c91c8b3ededfb5f6a8e0",
+   "digest": "sha256:7edfd0e9ce7eab61ccee55548f62b6af7c1af94a26e10410486bfa367444ce63",
    "ref": "soccer_ssl-judge@soccer_ssl-11"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:286133bb39b6ff73db3fe640068ac3ab717a7718e797a8aaea2e968a0e6ede06",
+   "digest": "sha256:92368222ada8201fed18a7efb94def5615e0a4ee9e83982bb0b458951812e8b0",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-11"
   },
   "practice_world": {
-   "digest": "sha256:ae92afbc921fd23bf22d20de3575cabec9e42043faceaa7359cfbf30a4ad47df",
+   "digest": "sha256:75e80e3ec4ee6098d72d105a7dcb57044bd1f750e765b80680113714c86e9ada",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-11"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:48019ff175c5a217fb84f11397b81c84ca3b14f9dd06b4ed31806f946d17c5ad",
+   "digest": "sha256:b9dd34e5e9873042482c3f74dc43e03ee2e247b7e7d142bd243bf30f56826994",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_ssl-toolkit@soccer_ssl-11"
   },
   "world_decl": {
-   "digest": "sha256:1203c019947a8320e4563108a856090867f0c1a8c9b368c2a53381b49483f119",
+   "digest": "sha256:c643401b70ee92491a36d33ff0cb884fbfe85024f6947268db34ef68fcd0aee1",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-11"
   },
   "world_plugin": {
-   "digest": "sha256:498e3c42435c343e2efebf85050ccbc30d1bde026ad60245434cf638c41818c2",
+   "digest": "sha256:0d5c9f4b308341cde8dfb36b1528226834750821e543155cff9304e57e434795",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-11"
   }
@@ -90,6 +90,23 @@
  },
  "provenance": {
   "core": "0.5.20",
+  "declared": [
+   {
+    "declared": "no seat camera: the format's perception is 'vision'",
+    "path": "sensors.cameras",
+    "source": "sport.toml [formats.<format>] perception"
+   },
+   {
+    "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   },
+   {
+    "declared": "split per container (player + practice), each cap enforced, their sum the seat's memory: never more than the declared memory in total",
+    "path": "seat_resources.memory",
+    "source": "sport.toml [pool] memory_mib; release rule 11-03"
+   }
+  ],
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -97,27 +114,15 @@
    },
    {
     "path": "slots.first.meaning",
-    "why": "not declared by the sport: a generic sentence"
+    "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
    },
    {
     "path": "action.safe_action",
     "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
    },
    {
-    "path": "sensors.cameras",
-    "why": "the probe found no camera of the seat"
-   },
-   {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
-   },
-   {
-    "path": "seat_resources.disk",
-    "why": "the persistent snapshot cap (defaults.toml [series], decision 9): the Runner measures the carried paths at the carry-out and carries nothing over it; no disk quota is enforced while the match runs (no storage quotas on the hosts without root)"
-   },
-   {
-    "path": "seat_resources.memory",
-    "why": "split per container today (player + practice), not one pool per seat"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/soccer_ssl/fullload.json)"
    }
   ],
   "generator": "gen-2",
@@ -133,7 +138,7 @@
   "legacy_task_id": "soccer_ssl-match-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
    "source": "sha256:70e17d7548cc207cf4fa21c3a4eda36509aaa2ec416794fb9c28f88b4b7d2245",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer_ssl-11"

@@ -8,6 +8,11 @@ agent shell marker, so its `game ready` counts as the agent's own); MODE:
             review window -> a short `game ready`; the post-match request -> /app/output/controller.toml; then exit.
             STUB_SLOW_WAKE=N: the N-th wake hangs (the wake's budget must stop it)
 
+STUB_LOAD=1 (the legal full-load test, tools/fullload.py): from the kick-off on, the seat also runs one CPU burner per
+CPU it may use (nice 19, so the reference program keeps priority inside the seat), touching STUB_LOAD_MEM_FRACTION of
+the container's memory limit in total (default 0.5), and a GPU burner when the seat has a GPU and torch; each
+burner reports its CPU time every 20 s under /logs/agent/load/ (the record that the seat really was under load).
+
 Every turn is appended to STATE (`turns`: mode, prompt head, what it did, the world's step and phase), so the record
 shows the session carried across wakes. Standard library and the seat's `game` command only.
 """
@@ -27,6 +32,87 @@ RUN = f"{REF}/run.sh"
 PROGRAM = (f"rm -rf {REF} && cp -r {SOL} {REF} && printf '%s\\n' '#!/bin/bash' "
            "'python3 -m ro_client --session > /dev/null 2>&1 || true' 'cd \"$(dirname \"$0\")\" && exec python3 oracle_play.py' "
            f"> {RUN} && chmod +x {RUN} && setsid nohup bash {RUN} > {OUT}/program.log 2>&1 < /dev/null &")
+
+
+LOAD_DIR = os.environ.get("STUB_LOAD_DIR", "/logs/agent/load")
+BURNER = r"""
+import json, os, sys, time
+i, path, mem_mb = int(sys.argv[1]), sys.argv[2], int(sys.argv[3])
+buf = bytearray(mem_mb << 20)
+for k in range(0, len(buf), 4096):
+    buf[k] = 1
+t0, last, x = time.time(), 0.0, 1
+while True:
+    for _ in range(100000):
+        x = (x * 1103515245 + 12345) & 0x7FFFFFFF
+    now = time.time()
+    if now - last >= 20:
+        last = now
+        c = os.times()
+        json.dump({"i": i, "cpu_s": round(c.user + c.system, 2), "wall_s": round(now - t0, 2), "mem_mb": mem_mb},
+                  open(path + ".tmp", "w"))
+        os.replace(path + ".tmp", path)
+"""
+GPU_BURNER = r"""
+import json, os, sys, time
+path = sys.argv[1]
+try:
+    import torch
+    a = torch.randn(4096, 4096, device="cuda")
+    name = torch.cuda.get_device_name(0)
+except Exception as e:
+    json.dump({"gpu": None, "error": repr(e)[:300]}, open(path, "w"))
+    sys.exit(0)
+t0, last, n = time.time(), 0.0, 0
+while True:
+    b = a @ a
+    torch.cuda.synchronize()
+    n += 1
+    now = time.time()
+    if now - last >= 20:
+        last = now
+        json.dump({"gpu": name, "matmuls": n, "wall_s": round(now - t0, 2)}, open(path + ".tmp", "w"))
+        os.replace(path + ".tmp", path)
+"""
+
+
+def memory_limit_mb() -> int:
+    for f in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        try:
+            v = open(f).read().strip()
+            if v.isdigit() and int(v) < 1 << 50:
+                return int(v) >> 20
+        except OSError:
+            pass
+    return 0
+
+
+def start_load() -> dict:
+    """The full-load burners (STUB_LOAD=1): one per usable CPU, nice 19, and a GPU burner when there is a GPU."""
+    import shutil  # noqa: PLC0415
+    os.makedirs(LOAD_DIR, exist_ok=True)
+    cpus = len(os.sched_getaffinity(0))
+    frac = float(os.environ.get("STUB_LOAD_MEM_FRACTION") or 0.5)
+    mem = int(memory_limit_mb() * frac)
+    src = os.path.join(LOAD_DIR, "burner.py")
+    open(src, "w").write(BURNER)
+    pids = []
+    for i in range(cpus):
+        pids.append(subprocess.Popen(["nice", "-n", "19", sys.executable, src, str(i),
+                                      os.path.join(LOAD_DIR, f"cpu{i}.json"), str(mem // max(cpus, 1))],
+                                     start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL).pid)
+    gpu = bool(shutil.which("nvidia-smi")) and os.environ.get("NVIDIA_VISIBLE_DEVICES", "") not in ("", "void", "none")
+    if gpu:
+        g = os.path.join(LOAD_DIR, "gpu_burner.py")
+        open(g, "w").write(GPU_BURNER)
+        pids.append(subprocess.Popen([sys.executable, g, os.path.join(LOAD_DIR, "gpu.json")], start_new_session=True,
+                                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL).pid)
+    plan = {"cpus": cpus, "mem_mb": mem, "memory_limit_mb": memory_limit_mb(), "gpu": gpu, "at": round(time.time(), 3),
+            "pids": pids}
+    json.dump(plan, open(os.path.join(LOAD_DIR, "plan.json"), "w"))
+    return plan
 
 
 def controller() -> str:
@@ -89,6 +175,8 @@ def main(argv) -> int:
                 break
             time.sleep(2)
         turn["phase"], turn["step"] = n.get("phase"), n.get("step")
+        if os.environ.get("STUB_LOAD") == "1":        # the legal full-load test: the seat's CPUs (and GPU) busy
+            turn["load"] = start_load()
         if os.environ.get("STUB_STAY") == "1":        # stay in session: every review from this session
             k = 0
             while True:

@@ -105,12 +105,14 @@ levels = [1, 2, 3, 4]                 # the scripted team's level (RCB_LEVEL; de
 [formats.duel]                        # format A: one player per team
 seats = ["A", "B"]
 first = ["A", "B"]                    # the team that kicks off first (and shoots first in a shoot-out)
+first_meaning = "the team that kicks off first (and shoots first in a penalty shoot-out)"
 # match_overhead / duel_overhead stay on soccer-2v2-11 (user decision Q8, 2026-10-17)
 [formats.team]                        # format B: one player per robot, sides = the teams; PREVIEW (not official: no hidden seed cell, owner 2026-10-13)
 preview = true                        # the declaration of that (core 0.2.21: official_config = 0; tools/seeds.py: no cell)
 seats = ["A1", "A2", "A3", "B1", "B2", "B3"]
 sides = { A1 = "A", A2 = "A", A3 = "A", B1 = "B", B2 = "B", B3 = "B" }
 first = ["A", "B"]
+first_meaning = "the team that kicks off first (and shoots first in a penalty shoot-out)"
 render_workers = 1                    # one tile per seat at x10 (the [[tasks]] entries keep slowdown 10): one camera worker
 [formats.team_match]                  # format B against the scripted team: one player per robot of team A (one side).
                                       # PREVIEW, not official (user decision 2026-10-13): official in a later soccer revision,

@@ -252,6 +252,29 @@ def declared_service_guarantees(kind: str) -> list[dict]:
             and r.get("backend", "*") in ("*", kind) and {"sport", "seats", "result", "report"} <= set(r)]
 
 
+def declared_certification(kind: str, backend_id: str | None = None) -> str | None:
+    """The certification id declared for this backend on this host (backend-capability certification.id): the JSON
+    list in $EO_BACKEND_CERTIFICATIONS, else ~/.config/eo/certifications.json, rows {backend: compose | harbor |
+    apptainer | "*", backend_id?: one backend id (e.g. apptainer-<site>-<scheduler>), id, report}; the first row of
+    this kind (and of this backend id, when the row names one) gives the id; None without one. Kept outside the
+    repository like the official host roster and the service guarantees: who certified the host, and against what,
+    is the operator's record (report). A backend given an explicit certification keeps it."""
+    f = Path(os.environ.get("EO_BACKEND_CERTIFICATIONS") or Path.home() / ".config" / "eo" / "certifications.json")
+    try:
+        rows = json.loads(f.read_text()) if f.is_file() else []
+    except (OSError, ValueError):
+        return None
+    for r in rows if isinstance(rows, list) else []:
+        if not (isinstance(r, dict) and r.get("id") and r.get("report")):
+            continue
+        if r.get("backend", "*") not in ("*", kind):
+            continue
+        if r.get("backend_id") and r["backend_id"] != backend_id:
+            continue
+        return str(r["id"])
+    return None
+
+
 def gpu_class_matches(want: str, name: str) -> bool:
     """A GPU device name is of the TaskSpec's gpu_class: "<model>" ("rtx4090" for "NVIDIA GeForce RTX 4090") or
     "<model>/mig-<profile>" (Chi 10-31, the official class "rtxpro6000/mig-2g.48gb+gfx": half an RTX PRO 6000, one
@@ -282,7 +305,8 @@ class Backend(abc.ABC):
 
     def __init__(self, backend_id: str | None = None, certification: str | None = None):
         self.backend_id = backend_id or f"{self.kind}-{_host()}"
-        self.certification = certification
+        # the operator's declared certification of this host's backend (declared_certification) unless one is given
+        self.certification = certification or declared_certification(self.kind, self.backend_id)
 
     def descriptor(self) -> dict:
         return {"id": self.backend_id, "kind": self.kind, "version": self.version, "certification": self.certification}

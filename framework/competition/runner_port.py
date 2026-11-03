@@ -16,11 +16,15 @@ for tests and dry runs.
 from __future__ import annotations
 
 import importlib
+import json
+import re
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
 from . import canon
+from .model import entrant_of
 
 
 @dataclass
@@ -111,12 +115,19 @@ class FrameworkRunner:
     for the callers and not passed on."""
 
     def __init__(self, backend: str = "compose", runs_dir: Path | str | None = None, options: dict | None = None,
-                 backend_options: dict | None = None, disk: dict | None = None):
+                 backend_options: dict | None = None, disk: dict | None = None, credentials: dict | None = None,
+                 entry_records: list | None = None):
         self.backend = backend
         self.backend_options = dict(backend_options or {})
         self.options = dict(options or {})
         self.disk = dict(disk or {})
         self._runs_dir = Path(runs_dir) if runs_dir else None
+        # entrant -> a list of credential sets, each [{"var", "file", "from"}] (load_credentials); a fixture's seat
+        # gets its entrant's next set in turn (several accounts of one model share the load)
+        self.credentials = {k: list(v) for k, v in (credentials or {}).items()}
+        self._turn: dict = {}
+        self.entry_records = list(entry_records or [])
+        self._lock = threading.Lock()
 
     @property
     def runs_dir(self) -> Path:
@@ -125,16 +136,71 @@ class FrameworkRunner:
         runner = importlib.import_module("framework.run.runner")
         return Path(runner.runs_root())
 
+    def seat_credentials(self, fixture: dict) -> list:
+        """eo run --credential rows for this fixture: each seat its entrant's next credential set (none: [])."""
+        out = []
+        with self._lock:
+            for seat, ref in sorted((fixture.get("seats") or {}).items()):
+                entrant = entrant_of(str((ref or {}).get("entry", "")))
+                sets = self.credentials.get(entrant) or []
+                if not sets:
+                    continue
+                k = self._turn.get(entrant, 0)
+                self._turn[entrant] = k + 1
+                out += [{"seat": seat, **c} for c in sets[k % len(sets)]]
+        return out
+
+    def keep_entries(self) -> None:
+        """The competition's Entry records in the Runner's Entry store (entrants players.toml does not list)."""
+        if not self.entry_records:
+            return
+        entries = importlib.import_module("framework.run.entries")
+        for rec in self.entry_records:
+            entries.keep(entries.from_record(rec), self.runs_dir / "_entries")
+
     def run(self, fixture: dict) -> FixtureReport:
         runner = importlib.import_module("framework.run.runner")
         backends = importlib.import_module("framework.backends")
-        r = runner.Runner(backends.make(self.backend, **self.backend_options), runs_dir=self.runs_dir,
-                          options=self.options)
+        self.keep_entries()
+        opts = dict(self.backend_options)
+        creds = self.seat_credentials(fixture)
+        if creds:
+            if self.backend == "harbor":
+                raise RuntimeError("per-entrant credentials need the compose or apptainer backend (harbor: --env-file)")
+            opts["credentials"] = list(opts.get("credentials") or []) + creds
+        r = runner.Runner(backends.make(self.backend, **opts), runs_dir=self.runs_dir, options=self.options)
         r.run(fixture)
         return self.collect(fixture["fixture_id"]) or FixtureReport(fixture["fixture_id"], [])
 
     def collect(self, fixture_id: str) -> FixtureReport | None:
         return report_from_dir(self.runs_dir, fixture_id)
+
+
+CRED = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.+?)(?::([A-Za-z_][A-Za-z0-9_]*))?$")
+
+
+def load_credentials(path) -> dict:
+    """`eo comp run --credentials FILE`: a JSON object entrant -> credential specs, each "VAR=FILE[:VARIABLE]" (as
+    `eo run --credential`, without the seat): a list of specs (one set) or a list of lists (several sets, used in turn
+    by the entrant's fixtures: one model on several accounts). Only paths and variable names are read here; the
+    backend reads each value from its file for that seat alone."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: an object entrant -> credential specs")
+    out = {}
+    for entrant, v in data.items():
+        sets = v if v and all(isinstance(x, list) for x in v) else [v]
+        parsed = []
+        for one in sets:
+            rows = []
+            for spec in one or []:
+                m = CRED.match(str(spec))
+                if not m:
+                    raise ValueError(f"{path}: {entrant}: {spec!r} is not VAR=FILE[:VARIABLE]")
+                rows.append({"var": m.group(1), "file": m.group(2), "from": m.group(3) or m.group(1)})
+            parsed.append(rows)
+        out[entrant] = parsed
+    return out
 
 
 class DirRunner:
