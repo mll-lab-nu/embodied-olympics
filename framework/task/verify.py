@@ -57,7 +57,7 @@ def verify_package(task: Path, check_images: bool = False, inspect=None) -> dict
             problems.append(f"{name}: in the package, not in the lock")
         elif want != dg:
             problems.append(f"{name}: the package has {dg}, the lock {want}")
-    for name in sorted(set(arts) - set(comp) - {"official_runtime", "world_decl"}):
+    for name in sorted(set(arts) - set(comp) - {"official_runtime", "practice_player_runtime", "world_decl"}):
         problems.append(f"{name}: in the lock, not in the package")
     tests = task / "tests" / "task"
     if tests.is_dir():

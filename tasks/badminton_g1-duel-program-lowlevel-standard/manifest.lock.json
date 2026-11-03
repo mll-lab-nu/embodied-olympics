@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:6d6337fd0a3ac00b73881e6c844998277bf83341db8641d16c39e2d391fdafb3",
+   "digest": "sha256:ff6825786bff2d8a3dcd768f99cdd4c557212d871228a0e15bb5a8d73c16adba",
    "in": "official_runtime",
    "ref": "eo-host@0.5.20"
   },
   "judge": {
-   "digest": "sha256:211a2010b0b34eb6abc11b3ba33af8ed3333b119b77c4871148bbd0c9398de1d",
-   "ref": "badminton_g1-judge@badminton-g1-8+core-0.4"
+   "digest": "sha256:fa9cff21d5939400024b1b01351277fc69953a71df9801f75dbf73f664be41ef",
+   "ref": "badminton_g1-judge@badminton-g1-7+core-0.4"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:77a65b946c7c29a195b19ec1a34bf7ef86e72fbf4e7926dd2db6a25f59cd5141",
+   "digest": "sha256:1dcb9b757e647027b6ae3ff6a830daf8f65d12c9073292339c86719872c09e33",
    "in": "seat_runtime",
-   "ref": "badminton_g1-practice@badminton-g1-8+core-0.4"
+   "ref": "badminton_g1-practice@badminton-g1-7+core-0.4"
   },
   "practice_player": {
-   "digest": "sha256:9069e5cc7fe4353103e9dce88527a8cd61fc12ad7fb75b3e2228e42ee8452c2f",
+   "digest": "sha256:842a6bae9fdf5f09244e5c77c9bf2897d9c5408b8764dbc51d2f5d9906674aad",
    "in": "official_runtime",
-   "ref": "badminton_g1-practice-player@badminton-g1-8+core-0.4"
+   "ref": "badminton_g1-practice-player@badminton-g1-7+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:9dfc69f1c79e75234b1b21a772562177415ed73105214ce866efc3d30580e1dc",
+   "digest": "sha256:1fab3ac457de4d703509f5f0956101f9e9b9933ec18bc6b848c8bca11a8650d4",
    "in": "official_runtime",
-   "ref": "badminton_g1-practice-world@badminton-g1-8+core-0.4"
+   "ref": "badminton_g1-practice-world@badminton-g1-7+core-0.4"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
@@ -39,28 +39,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:2863d57a0f993069983b553fde75ac454cf9294296ea0105217fcb0029120c8f",
+   "digest": "sha256:7245f441e6c8fc0c6e34b44a3260252600ba77b320cfdf0756526d47c4b098c1",
    "in": "seat_runtime",
    "ref": "badminton-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:61f2952e2057977bfa43691c6d2e2c55607ef4181c706e5ba2c4d8e022b45249",
+   "digest": "sha256:1674a4b96b7c45182953a3d33dd9e29da96b05dcf0ce235263b9e542d11c8671",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:4df0f536ae192b1a7a3c170df42df045025d465fe4b98eea418fbba13ba1cbcd",
+   "digest": "sha256:ab6df3c43201d90e1fc8840817cf028c3279149c26f5926a4f709343480c8e5f",
    "in": "seat_runtime",
-   "ref": "badminton_g1-toolkit@badminton-g1-8+core-0.4"
+   "ref": "badminton_g1-toolkit@badminton-g1-7+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:07e0f6c5359a9eddd3e7e3aec77d7bab16d3528c0c02d723571674281b17d4dd",
+   "digest": "sha256:bc7acafb2dfd1224371b17cef0b4a4b2aea426c7807426bcabbe2b2d0333051f",
    "in": "official_runtime",
-   "ref": "badminton_g1-world-decl@badminton-g1-8+core-0.4"
+   "ref": "badminton_g1-world-decl@badminton-g1-7+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:36d5741058bf62dee64de692694a01ae0693bc86f631a017eb610619d8681dd7",
+   "digest": "sha256:625f606deae4eface62b5bc873674747d4a637d24aaafc639730fccc1ce09e3c",
    "in": "official_runtime",
-   "ref": "badminton_g1-world@badminton-g1-8+core-0.4"
+   "ref": "badminton_g1-world@badminton-g1-7+core-0.4"
   }
  },
  "compat": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:1f4bb76195424f164a7c82085f901aa343bbab341b25bd4b962a6a33d1bf061e",
+  "digest": "sha256:38508963ae3cf6df4a9c00fd60795a85a60c53961e793b7343fee742a2a3ec08",
   "path": "instruction.md"
  },
  "private": {
@@ -116,16 +116,16 @@
   },
   "legacy_task_id": "badminton_g1-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:c77e488bc20ab7099509c5a1d667fea884d4f8eff3bd892d06e55ce33e114cff",
+   "source": "sha256:02f261609337042b2d676de557d0ab93aac11efa7cc813b99edfc8917cff0f19",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "badminton-g1-8+core-0.4"
+  "sport_revision": "badminton-g1-7+core-0.4"
  },
  "schema": "eo-task-lock/1",
  "task_key": "badminton-g1-duel-engineer",
  "taskspec": {
-  "digest": "sha256:b9e5060ed194755c7b4d525b950e06664e6fc9959ad7da8d8d878f196cb9eaf3",
+  "digest": "sha256:2c63fb212ccacfa87d58fdaf256acdc3be38d2328f6a2e602b0a019fa4e9da2c",
   "path": "taskspec.json"
  }
 }
