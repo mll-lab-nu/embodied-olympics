@@ -114,7 +114,13 @@ def test_practice_player_world_runs():
             r = w.step({"acts": [], "n": 10})
         assert r["practice_player"]["acts"] >= 1 and r["practice_player"]["refused"] == 0 and r["practice_player"]["faults"] == 0, r["practice_player"]
         assert w.m.ump.released is not None or w.m.pitches, "the partner's pitcher has not pitched"
-        view = w.pp_view("B")
+        # core 0.5.21: the practice world gives the match's delayed frames (step k - L's, none in a pitch's first L
+        # steps, drawn at the practice player's image steps): look at its next image steps until one has a frame
+        for _ in range(4):
+            view = w.pp_view("B")
+            if view["observation"].get("tiles"):
+                break
+            w.step({"acts": [], "n": w.pp_every})
         assert "game" in view["state"] and "robots" in view["state"] and view["observation"].get("tiles")
         w.close()
     finally:
