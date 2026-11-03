@@ -160,6 +160,26 @@ def test_realtime_practice_world_writes_its_last_final_json_with_the_whole_timin
     assert fin["integrity"]["costs"]["step"]["n"] == svc.run_steps >= 60
 
 
+def test_a_slow_gate_write_at_the_start_is_no_lag():
+    """X1RT 11-03: the run's first step is due a period after the development-world gate's write (a slow write of
+    that file, 70 ms once on a g4, was counted as the world's lag and caught up step after step)."""
+    from core.episode import load_plugin
+    cfg = rt_cfg(("A",), fmt="single")
+    os.environ["PLAYER_MODE_A"] = "oracle"
+    data = Path(tempfile.mkdtemp(prefix="practice-gate-"))
+    svc = practice._RTService.make(load_plugin(FIXTURE), FIXTURE, cfg, data, images=False)
+    gate = svc.devgate
+    svc.devgate = lambda state, **kw: (time.sleep(0.15) if state == "running" else None, gate(state, **kw))
+    threading.Thread(target=svc.loop, daemon=True).start()
+    svc.routes(True)["start"]("A", {})
+    t0 = time.monotonic()
+    while svc.run_steps < 30 and time.monotonic() - t0 < 30:
+        time.sleep(0.02)
+    lag = max(svc.costs.mx["lag"], 0.0)
+    svc.end("collected")
+    assert svc.run_steps >= 30 and lag < 0.1, lag
+
+
 def test_the_first_phase_over_final_json_has_the_last_steps_timing():
     """X1RT 11-03: the reporter's first final.json after the end (phase over; a reader may take that one) has the
     percentiles of the last step, not the mid-match ones of up to HEAVY_EVERY_S before (step 0's in a short match)."""

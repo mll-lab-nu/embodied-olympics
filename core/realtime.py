@@ -1002,6 +1002,9 @@ class RealtimeService(Service):
                                 self.mark_match_start()     # snapshot point (a); devworld gate (core 0.2.38)
                             else:
                                 self.devgate("running")     # a resume
+                            # X1RT 11-03: the run's steps count from after the gate's file write (it once took 70 ms
+                            # at a beach-volleyball resume: the world started that far behind and caught it up)
+                            now = time.monotonic()
                             self.phase, self.anchor, self.segment_start = "running", (now, self.m.k), now
                             if starting:                                # D2: the match starts
                                 self.match_t0 = now
