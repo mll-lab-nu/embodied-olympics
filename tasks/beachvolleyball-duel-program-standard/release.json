@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "beachvolleyball-duel-athlete/c3428a615c4c",
+  "class": "beachvolleyball-duel-athlete/3e3e45a40ab5",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
   "instruction": "sha256:985522d721709e54a7d84357496aa38bf23813878b70781e4972539c5d403837",
-  "lock": "sha256:69cba2736666754f0c530afeab50b8c9f57a1129b8e2b8aa00de32a50f7e16a1",
+  "lock": "sha256:c32bb2613c815a94d0664219755bbc81f1d7012e81a9697e2894a995ccc3a891",
   "taskspec": "sha256:7464c2561787ddf79694594c24b61930552db6ad83adcf58d820344c0c38d33d"
  },
- "release": "sha256:c3428a615c4c05e9a3a1e802fa27aa129bf8c0e81611085dadb6aa59042ae2b9",
+ "release": "sha256:3e3e45a40ab5eabf1affc8ecd113c9d8af9ad15007ae9434c1d6aa329cde8600",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,

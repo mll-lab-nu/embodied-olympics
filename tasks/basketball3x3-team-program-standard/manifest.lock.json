@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e32c5c52fffb811ebc43698289a060cc84ca5f5192bb8cc0fb94d3ed5c7453fa",
+   "digest": "sha256:d9da1128c9ef62861a8d4128b76b774255761694d5556bf0747d5186ce124e1a",
    "in": "official_runtime",
    "ref": "eo-host@0.5.19"
   },
@@ -34,7 +34,7 @@
    "ref": "basketball3x3-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b1e536444c689edc1df013b0260ecf6a772f137e670b319aed15e8c19db6e012",
+   "digest": "sha256:1994c3aad1a79e004d8ce07a70ef4aee8c86b696ee98b3dad434bfd1afd2aaf8",
    "ref": "build:environment/seat"
   },
   "toolkit": {
