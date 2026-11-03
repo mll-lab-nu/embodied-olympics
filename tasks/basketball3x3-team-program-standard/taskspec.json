@@ -7,7 +7,7 @@
   "safe_action": {
    "on_exit": "park",
    "on_silence": "finish_then_ready",
-   "text": "If your program sends no command for 2 s of world time (100 world steps, 20 s of real time at the official slowdown; the world frozen for a review does not count), each of your robots finishes the rows of its legs and waist (a plan's or a joints command's), then stands on the walking policy (FALCON on the legs, walking command [0, 0, 0]); its waist and arms hold their last targets and its hands stay open or closed as they are; your next command takes over at once. If your side leaves a match that goes on, every robot of it stands on the walking policy at once (never zero torque) for the rest of the match. A task without the walking service stands them the same way (the standing is the platform's)."
+   "text": "If your program sends no command for 2 s of world time (100 world steps, 10 s of real time at the official slowdown; the world frozen for a review does not count), each of your robots finishes the rows of its legs and waist (a plan's or a joints command's), then stands on the walking policy (FALCON on the legs, walking command [0, 0, 0]); its waist and arms hold their last targets and its hands stay open or closed as they are; your next command takes over at once. If your side leaves a match that goes on, every robot of it stands on the walking policy at once (never zero torque) for the rest of the match. A task without the walking service stands them the same way (the standing is the platform's)."
   }
  },
  "action_layer": "joint",
@@ -248,10 +248,10 @@
   "max_unit_sim_s": 480,
   "max_units": 41,
   "rule": {
-   "ref": "basketball3x3/team@basketball3x3-low-13+core-0.5.7",
+   "ref": "basketball3x3/team@basketball3x3-low-14+core-0.5.19",
    "text": "16 check balls decide the game, 8 for each team in turn, the first team's first (game spec match.first_possession): more points after the 16th wins, and a match that reaches 480 s of world time first ends there by the same rule; if level, in a fixture that allows a draw (a round-robin match: game spec result.draws) the match is a draw, otherwise (the last resort, not from the rulebook) a seeded fair coin toss decides it, also at 0 : 0."
   },
-  "wall_bound_s": 11520.2
+  "wall_bound_s": 9120.2
  },
  "timing": {
   "clock_s": null,
@@ -260,14 +260,14 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.2,
+  "period_s": 0.1,
   "prepare_s": 1800.0,
-  "slowdown": 10.0,
+  "slowdown": 5.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 12097.0
+  "wall_cap_s": 9577.0
  },
  "title": "Robot basketball 3x3 · Team (3 v 3) · Engineer",
  "tools": {
