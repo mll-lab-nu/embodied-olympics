@@ -1,0 +1,370 @@
+"""soccer_hsl's practice player, mode "tactic" (PPTRAIN 11-02): the strong mode's plan (ref_plan.py, the truth
+reference's plan on the declared true state) with RoboCup-style team play added and its decision parameters LEARNED by
+black-box search in the official world (matches against a league of the current practice player, the scripted levels
+and the truth reference; review doc pptrainsoccerhsl). Its own code: it imports none of the sport's modules (only the
+practice player's ref_plan.py) and copies no official level's file.
+
+What it adds to the strong plan (each switched and tuned by the parameter set P; DEFAULT = the strong mode exactly):
+  lead_s       chase the ball where it will be in lead_s seconds (the true ball velocity), not where it is
+  drib         carry the ball: walk through it toward the goal while the lane ahead is free and the goal far; the
+               in-walk kick (a shot) near the goal or when an opponent stands in the lane
+  wait         an opponent at the ball and this robot goal-side of it: wait on the carrier's lane wait_d before the
+               ball, the in-walk kick through the ball when it comes within reach (a tackle)
+  press_moving the press on an opponent at the ball does not time out while the ball moves (no game-stuck risk)
+  keeper_arc   the goalkeeper on the line from its goal's centre to the ball (keeper_m out), not on a fixed line
+  keeper_rush  the goalkeeper steps out to a carrier within rush_x of its goal line, from the goal side
+  second       "chase" (both field robots go for the ball, the strong plan) or "cover": while the robot nearest the
+               ball (time to reach it) has it, the other waits on the rebound spot ahead of it
+  vmax / vlat / wmax   the walking command's caps (the practice world's gait: forward up to 1.0 m/s)
+  opp_rep      extra repulsion (m/s at contact) from opponents within opp_rep_r; no_charge 1: never walk on toward an
+               opponent within 0.75 m (pushing is a foul) unless pressing the ball
+  prio         which robot gets the one act of a call: 0 round robin (the strong mode); 1 the robot whose command is
+               stalest, weighted prio_ball for the robot nearest the ball (a kick always first)
+numpy only, deterministic.
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+
+import numpy as np
+
+import ref_plan as RP
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+DEFAULT = dict(vmax=0.8, vlat=0.4, wmax=1.0, shoot_m=7.5, power_far=0.6, lead_s=0.0,
+               drib=0, drib_goal_m=3.0, drib_block_m=1.5, drib_block_w=0.6, drib_lat=0.22, drib_through=0.8,
+               drib_v=0.0,
+               wait=0, wait_d=0.55, wait_reach=0.6, wait_v=0.15,
+               press_moving=0, press_s=4.0, rest_s=3.0,
+               keeper_arc=0, keeper_m=1.0, keeper_rush=0, rush_x=4.0, rush_opp_m=0.8,
+               second="chase", switch_s=0.5, cover_ahead=1.6, cover_side=1.0,
+               stage_m=0.8, window_m=0.15, approach_v=0.5, yaw_tol=0.15, lat_tol=0.05, opp_press_m=0.7,
+               prio=0, prio_ball=2.0, opp_rep=0.0, opp_rep_r=0.85, no_charge=0)
+
+
+def load_params(name="tactic.json"):
+    """The learned parameter set shipped with the practice player (practice_player/tactic.json), else DEFAULT."""
+    p = os.path.join(HERE, name)
+    P = dict(DEFAULT)
+    if os.path.isfile(p):
+        with open(p) as f:
+            P.update(json.load(f).get("params", {}))
+    return P
+
+
+def tgo(p, yaw, tgt, others, P, face=None, vmax=None, avoid=None, opps=()):
+    """ref_plan.cp_go with the parameter set's caps: walk to tgt (team frame), repelled by the other robots."""
+    HALF_L, HALF_W = RP.HALF_L, RP.HALF_W
+    vmax = vmax or P["vmax"]
+    own = np.array([-HALF_L, 0.0])
+    tgt = np.array([np.clip(tgt[0], -(HALF_L + 0.4), HALF_L + 0.4), np.clip(tgt[1], -(HALF_W + 0.4), HALF_W + 0.4)])
+    if avoid is not None:
+        c, rad, gk = avoid
+        u = tgt - c
+        dd = float(np.hypot(*u))
+        if dd < rad + 0.35:
+            u = u / dd if dd > 1e-6 else (own - c) / max(np.hypot(*(own - c)), 1e-6)
+            tgt = c + (rad + 0.5) * u
+        if gk and tgt[0] > RP.PEN_AREA_L_X() - 0.5 and abs(tgt[1]) < RP.PEN_AREA_W / 2 + 0.5:
+            tgt[0] = RP.PEN_AREA_L_X() - 0.6
+    e = tgt - p
+    dist = float(np.hypot(*e))
+    if face is None:
+        face = math.atan2(e[1], e[0]) if dist > 0.25 else yaw
+    elif dist > 0.8:
+        face = math.atan2(e[1], e[0])
+    v = 1.6 * e
+    for o in others:
+        rel = p - o
+        dd = float(np.hypot(*rel))
+        if 1e-6 < dd < 0.75:
+            v += 0.8 * (0.75 - dd) / 0.75 * rel / dd * 1.5
+    if avoid is not None:
+        rel = p - avoid[0]
+        dd = float(np.hypot(*rel))
+        if 1e-6 < dd < avoid[1] + 0.6:
+            v += 2.5 * (avoid[1] + 0.6 - dd) * rel / dd
+        if avoid[2] and p[0] > RP.PEN_AREA_L_X() - 0.5 and abs(p[1]) < RP.PEN_AREA_W / 2 + 0.5:
+            v[0] -= 1.5
+    if P["opp_rep"] > 0:
+        for o in opps:
+            rel = p - o
+            dd = float(np.hypot(*rel))
+            if 1e-6 < dd < P["opp_rep_r"]:
+                v += P["opp_rep"] * (P["opp_rep_r"] - dd) / P["opp_rep_r"] * rel / dd
+    sp = float(np.hypot(*v))
+    if sp > vmax:
+        v *= vmax / sp
+    if P["no_charge"]:
+        for o in opps:
+            rel = o - p
+            dd = float(np.hypot(*rel))
+            if 1e-6 < dd < 0.75:
+                n = rel / dd
+                toward = float(np.dot(v, n))
+                if toward > 0:
+                    v = v - toward * n
+    c, s = math.cos(yaw), math.sin(yaw)
+    vx, vy = c * v[0] + s * v[1], -s * v[0] + c * v[1]
+    err = float(RP.wrap(face - yaw))
+    if abs(err) > 0.9:
+        vx *= RP.CP_TURN_TRANS
+        vy *= RP.CP_TURN_TRANS
+    vx = float(np.clip(vx, -0.5 * vmax, vmax))
+    vy = float(np.clip(vy, -P["vlat"], P["vlat"]))
+    wz = float(np.clip(1.8 * err, -P["wmax"], P["wmax"]))
+    if abs(vx) < 0.04 and abs(vy) < 0.04 and abs(wz) < 0.06:
+        return dict(type="stand")
+    return dict(type="walk", v=RP.walk_api([vx, vy, wz]))
+
+
+def step_kick(p, yaw, ball, u, left, lat, ry, foot_s, power, P):
+    err_y = float(RP.wrap(math.atan2(u[1], u[0]) - yaw))
+    c, s_ = math.cos(yaw), math.sin(yaw)
+    vy = float(np.clip(1.5 * (ry - lat) * float(-s_ * left[0] + c * left[1]), -P["vlat"], P["vlat"]))
+    cmd = dict(type="kick", style="step", power=power,
+               v=[round(min(P["vmax"], P["approach_v"]), 3), round(vy, 3),
+                  round(float(np.clip(1.8 * err_y, -P["wmax"], P["wmax"])), 3)])
+    if foot_s != "right":
+        cmd["foot"] = foot_s
+    return cmd
+
+
+def tp_plan(me, ball, others, opps, role, ref, P):
+    """The plan of one robot (team frame): roles striker, keeper, keeper_arc, support, cover, idle."""
+    HALF_L = RP.HALF_L
+    p, yaw = np.array([me["pose"]["x"], me["pose"]["y"]]), float(me["pose"]["yaw"])
+    goal, own = np.array([HALF_L, 0.0]), np.array([-HALF_L, 0.0])
+    avoid = ref.get("avoid")
+    face_ball = math.atan2(ball[1] - p[1], ball[0] - p[0])
+    allo = list(others) + list(opps)
+    if role == "idle":
+        return dict(type="stand")
+    if role == "keeper":
+        y = float(np.clip(0.45 * ball[1], -RP.GOAL_W / 2 + 0.3, RP.GOAL_W / 2 - 0.3))
+        return tgo(p, yaw, np.array([-HALF_L + P["keeper_m"], y]), allo, P, face=face_ball, avoid=avoid, opps=opps)
+    if role == "keeper_arc":
+        u0 = ball - own
+        n0 = float(np.hypot(*u0))
+        u0 = u0 / n0 if n0 > 1e-6 else np.array([1.0, 0.0])
+        tgt = own + min(P["keeper_m"], 0.35 * n0) * u0
+        tgt[0] = max(tgt[0], -HALF_L + 0.35)
+        tgt[1] = float(np.clip(tgt[1], -RP.GOAL_W / 2 + 0.25, RP.GOAL_W / 2 - 0.25))
+        return tgo(p, yaw, tgt, allo, P, face=face_ball, avoid=avoid, opps=opps)
+    if role == "support":
+        tgt = own + 0.42 * (ball - own)
+        tgt[0] = min(tgt[0], -0.6)
+        return tgo(p, yaw, tgt, allo, P, face=face_ball, avoid=avoid, opps=opps)
+    if role == "cover":
+        g0 = goal - ball
+        g0 = g0 / max(float(np.hypot(*g0)), 1e-6)
+        sd = np.array([-g0[1], g0[0]])
+        if float(np.dot(sd, -ball)) < 0:
+            sd = -sd
+        return tgo(p, yaw, ball + P["cover_ahead"] * g0 + P["cover_side"] * sd, allo, P, face=face_ball, avoid=avoid, opps=opps)
+    aim = goal.copy()
+    gd = float(np.hypot(*(goal - ball)))
+    if gd < P["shoot_m"]:                                # a shot at the corner farther from the opponents
+        best, gap = goal.copy(), -1.0
+        for y in (RP.CP_SHOT_AIM_Y, -RP.CP_SHOT_AIM_Y):
+            c = np.array([HALF_L, y])
+            v = c - ball
+            n = float(np.hypot(*v))
+            d = min([abs(float(np.cross(v / n, o - ball))) for o in opps if 0 < float(np.dot(o - ball, v)) < n * n]
+                    or [9.0])
+            if d > gap:
+                best, gap = c, d
+        aim = best
+    u = aim - ball
+    u /= max(np.hypot(*u), 1e-6)
+    left = np.array([-u[1], u[0]])
+    rel = p - ball
+    behind, lat = float(np.dot(rel, u)), float(np.dot(rel, left))
+    face = math.atan2(u[1], u[0])
+    if avoid is not None:                                # their free kick: wait outside the region
+        return tgo(p, yaw, ball + (avoid[1] + 0.5) * (own - ball) / max(np.hypot(*(own - ball)), 1e-6), allo, P,
+                   face=face_ball, avoid=avoid)
+    opp_d = min([float(np.hypot(*(o - ball))) for o in opps] or [9.0])
+    if ref.get("rest"):                                  # back off out of the stuck radius, on the line
+        return tgo(p, yaw, ball - RP.CP_UNSTICK["back_m"] * u, allo, P, face=face)
+    my_d = float(np.hypot(*rel))
+    foot_s, ry = ("right", RP.CP_STEP["line_m"]) if lat >= 0 else ("left", -RP.CP_STEP["line_m"])
+    if P["wait"] and not ref.get("kickoff_touch"):
+        # an opponent at the ball, this robot goal-side of it: wait on the carrier's lane, tackle when it comes
+        if opp_d < 0.8 and my_d < 1.6 and behind < -0.25 and my_d >= P["wait_reach"]:
+            w_ = own - ball
+            w_ = w_ / max(float(np.hypot(*w_)), 1e-6)
+            return tgo(p, yaw, ball + P["wait_d"] * w_, allo, P, face=face_ball)
+        if opp_d < 0.8 and my_d < P["wait_reach"] and behind < -0.25:
+            err_y = float(RP.wrap(face - yaw))
+            if abs(err_y) < 0.5:
+                cmd = dict(type="kick", style="step", power=1.0,
+                           v=[round(min(P["vmax"], P["wait_v"]), 3), 0.0,
+                              round(float(np.clip(1.8 * err_y, -P["wmax"], P["wmax"])), 3)])
+                if lat < 0:
+                    cmd["foot"] = "left"
+                return cmd
+            return tgo(p, yaw, ball - 0.5 * u, allo, P, face=face)
+    if opp_d < P["opp_press_m"] and my_d < 1.4 and behind < -0.2:
+        ref["_act"] = "press"
+        return tgo(p, yaw, ball - 0.2 * u, allo, P, face=face)
+    if P["drib"] and not ref.get("kickoff_touch"):
+        ug = (goal - ball) / max(gd, 1e-6)
+        blocked = False
+        for o in opps:
+            q = o - ball
+            along_, across_ = float(q @ ug), abs(float(q[0] * ug[1] - q[1] * ug[0]))
+            if 0.0 < along_ < P["drib_block_m"] and across_ < P["drib_block_w"]:
+                blocked = True
+        if gd > P["drib_goal_m"] and not blocked:        # carry: behind the ball on the line, then walk through it
+            ug_l = np.array([-ug[1], ug[0]])
+            b2, l2 = float(np.dot(rel, ug)), float(np.dot(rel, ug_l))
+            fg = math.atan2(ug[1], ug[0])
+            if b2 > -0.15:
+                side = 1.0 if l2 >= 0 else -1.0
+                tgt = ball - RP.CP_UNSTICK["round_m"] * ug + side * RP.CP_UNSTICK["round_m"] * ug_l
+                return tgo(p, yaw, tgt, allo, P, face=fg if np.hypot(*(p - tgt)) < 0.8 else None, opps=opps)
+            if abs(l2) > P["drib_lat"] or b2 < -1.0:
+                return tgo(p, yaw, ball - 0.45 * ug, allo, P, face=fg, opps=opps)
+            return tgo(p, yaw, ball + P["drib_through"] * ug, [], P, face=fg, vmax=P["drib_v"] or None)
+    Ps = ball - P["stage_m"] * u + ry * left
+    err_y = float(RP.wrap(face - yaw))
+    if -P["stage_m"] - P["window_m"] < behind < -0.35 and abs(lat - ry) < P["lat_tol"] and abs(err_y) < P["yaw_tol"]:
+        power = 1.0 if gd < P["shoot_m"] else P["power_far"]
+        if ref.get("kickoff_touch"):
+            power = 0.0
+        return step_kick(p, yaw, ball, u, left, lat, ry, foot_s, power, P)
+    if behind > -0.2:                                    # not behind the ball: go round it
+        side = 1.0 if lat >= 0 else -1.0
+        tgt = ball - RP.CP_UNSTICK["round_m"] * u + side * RP.CP_UNSTICK["round_m"] * left
+        return tgo(p, yaw, tgt, allo, P, face=face if np.hypot(*(p - tgt)) < 0.8 else None, opps=opps)
+    return tgo(p, yaw, Ps, allo, P, face=face, vmax=min(P["vmax"], 0.3) if np.hypot(*(Ps - p)) < 0.3 else None, opps=opps)
+
+
+class TacticMixin:
+    """decide(): in open play tp_plan with the parameter set self.P; every other state: the camera reference's own.
+    act(): the camera reference's act (one act per call) with the robot chosen by P["prio"]."""
+
+    def act(self, view):
+        if not self.P.get("prio"):
+            return super().act(view)
+        now = self.localize(view["state"])
+        if now.get("stoppages") != self.unit:
+            self.unit = now.get("stoppages")
+            self.ball = self.own = None
+            self.unit_t = float(now.get("t_sim", 0.0))
+        self.perceive(view.get("observation") or {}, now)
+        want = self.decide(now)
+        rs = now["robots"]
+        todo = [r for r, cmd in want.items() if cmd["type"] == "kick" or cmd != self.last_cmd.get(r)
+                or rs[r]["command"].get("type") != cmd["type"]]
+        if not todo:
+            return None
+        k = int(now.get("step") or 0)
+        sent = self.__dict__.setdefault("tp_sent", {})
+        b = np.array(self.ball[0], float) if self.ball is not None else None
+        near = min(todo, key=lambda r: float(np.hypot(rs[r]["pose"]["x"] - b[0], rs[r]["pose"]["y"] - b[1]))) \
+            if b is not None else None
+
+        def score(r):
+            if want[r]["type"] == "kick" or want[r]["type"] != rs[r]["command"].get("type"):
+                return 1e9
+            return (k - sent.get(r, -10 ** 6)) * (self.P["prio_ball"] if r == near else 1.0)
+        r = max(todo, key=lambda x: (score(x), -self.robots.index(x)))
+        sent[r] = k
+        self.last_cmd[r] = want[r]
+        body = {**want[r], "entity": r}
+        self.stats["acts"] += 1
+        self.stats["kicks"] += int(body.get("type") == "kick")
+        return body
+
+    def ttb(self, st, ball):
+        p, yaw = np.array([st["pose"]["x"], st["pose"]["y"]]), float(st["pose"]["yaw"])
+        e = ball - p
+        t = float(np.hypot(*e)) / self.P["vmax"] + abs(float(RP.wrap(math.atan2(e[1], e[0]) - yaw))) / self.P["wmax"]
+        g = np.array([RP.HALF_L, 0.0]) - ball
+        g = g / max(float(np.hypot(*g)), 1e-6)
+        if float(np.dot(p - ball, g)) > -0.2:
+            t += 1.5 / self.P["vmax"]
+        return t
+
+    def decide(self, now):
+        P = self.P
+        ref = now["referee"]
+        pk = ref.get("penalty_kick")
+        if ref.get("state") != "play" or ref.get("shootout") or (pk and not pk.get("striker_touched")) \
+                or self.ball is None:
+            return super().decide(now)
+        rs = now["robots"]
+        mine = {r: np.array([rs[r]["pose"]["x"], rs[r]["pose"]["y"]]) for r in self.robots}
+        ball = np.array(self.ball[0], float)
+        bv = np.asarray(getattr(self, "ball_v", np.zeros(2)), float)
+        if P["lead_s"] > 0 and float(np.hypot(*bv)) > 0.3:
+            ball = ball + P["lead_s"] * bv
+            ball = np.array([np.clip(ball[0], -RP.HALF_L, RP.HALF_L), np.clip(ball[1], -RP.HALF_W, RP.HALF_W)])
+        opps = [o for (o, t) in self.opps if now["t_sim"] - t < 1.0]
+        k = int(now.get("step") or 0)
+        press = self.__dict__.setdefault("cp_press", {})
+        press_b = self.__dict__.setdefault("cp_press_b", {})
+        rest = self.__dict__.setdefault("cp_rest", {})
+        ko, fk = ref.get("kickoff"), ref.get("free_kick")
+        their_ko = bool(ko and not ko.get("ball_in_play") and not ko.get("ours"))
+        avoid = (np.array(ball, float), RP.CENTER_R, fk.get("kind") == "goal_kick") \
+            if fk and not fk.get("ball_in_play") and not fk.get("ours") else None
+        kickoff_touch = bool(ko and ko.get("ours") and float(np.hypot(*ball)) < RP.CENTER_R + 0.2)
+        avail = [r for r in self.robots if not rs[r]["fallen"] and not rs[r]["penalized"]]
+        dist = {r: float(np.hypot(*(mine[r] - ball))) for r in avail}
+        roles = {r: "idle" for r in self.robots}
+        gk = RP.KEEPER if RP.KEEPER in avail and RP.N_TEAM >= 3 else None
+        field = [r for r in avail if r != gk]
+        if gk is not None:
+            roles[gk] = "keeper_arc" if P["keeper_arc"] else "keeper"
+            if RP.in_own_area(ball) and all(dist[gk] <= dist[r] for r in field) and not their_ko and \
+                    float(mine[gk][0]) < float(ball[0]) - RP.CP_UNSTICK["keeper_goal_side_m"]:
+                roles[gk] = "striker"
+            if P["keeper_rush"] and not their_ko and float(ball[0]) < -RP.HALF_L + P["rush_x"]:
+                od = [float(np.hypot(*(o - ball))) for o in opps]
+                if od and min(od) < P["rush_opp_m"] and float(mine[gk][0]) < float(ball[0]) - 0.2:
+                    roles[gk] = "striker"
+        for r in field:                                  # every field robot goes for the ball
+            roles[r] = "support" if their_ko else "striker"
+        if P["second"] == "cover" and len(field) >= 2 and not their_ko:
+            t = {r: self.ttb(rs[r], ball) for r in field}
+            s = self.__dict__.get("tp_striker") if self.__dict__.get("tp_striker") in field else None
+            best = min(field, key=lambda r: (t[r], r))
+            if s is None or t[best] + P["switch_s"] < t[s]:
+                s = best
+            self.tp_striker = s
+            d_s = dist[s]
+            d_op = min([float(np.hypot(*(o - ball))) for o in opps] or [9.0])
+            if d_s < 0.8 and d_s + 0.3 < d_op:
+                for r in field:
+                    if r != s:
+                        roles[r] = "cover"
+        out = {}
+        for r in self.robots:
+            st = rs[r]
+            if st["fallen"] or st["penalized"] or st["command"]["type"] == "kick":
+                continue
+            role = roles[r]
+            if ko and not ko.get("ball_in_play") and (not ko.get("ours") or role != "striker"):
+                role = "idle"
+            others = [mine[o] for o in self.robots if o != r and o in avail]
+            rr = dict(avoid=avoid, kickoff_touch=kickoff_touch, rest=k < rest.get(r, -1))
+            cmd = tp_plan(st, ball, others, opps, role, rr, P)
+            if rr.get("_act") == "press":                # at most press_s pressing (a moving ball restarts it)
+                if P["press_moving"] and press.get(r) is not None and press_b.get(r) is not None and \
+                        float(np.hypot(*(ball - press_b[r]))) > 0.3:
+                    press[r], press_b[r] = k, ball.copy()
+                if press.get(r) is None:
+                    press[r], press_b[r] = k, ball.copy()
+                elif (k - press[r]) * 0.02 > P["press_s"]:
+                    rest[r] = k + int(round(P["rest_s"] / 0.02))
+                    press[r] = None
+            else:
+                press[r] = None
+            out[r] = cmd
+        return out

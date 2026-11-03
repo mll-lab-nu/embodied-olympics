@@ -214,6 +214,29 @@ class Instruction(unittest.TestCase):
         self.assertIn("starts from a clean seat", fresh)
         self.assertIn("This is a persistent series", pers)
         self.assertIn("up to 20 GB", pers)
+        # mechanism C (PERSISTIMPL 11-02): from match 2, what the seat has and what is asked; never how
+        self.assertIn("From your second match on, you start with: your previous match in `/app/series/prev/`", pers)
+        self.assertIn("the `DIAGNOSIS.md` you wrote at the end of that match, and the code, weights and notes you "
+                      "carried over", pers)
+        self.assertIn("You are asked to review your previous match, check your diagnosis against its recording, "
+                      "decide what to improve, and verify each improvement", pers)
+        self.assertIn("How you do it is up to you.", pers)
+        self.assertIn("gives two post-match steps", pers)
+        for x in ("DIAGNOSIS", "/app/series/prev", "two post-match steps"):
+            self.assertNotIn(x, fresh)
+
+    def test_persistent_preparation_names_the_tools_the_task_has(self):
+        """Mechanism C's tool list follows the Task: practice, short scenes (/set), the seat's own programs (self)."""
+        ctx = {"pkg_open": True, "sidecar_opponents": ["none", "practice_player", "self"],
+               "decl": {"devworld": {"set": True}}}
+        self.assertEqual(instruction.verify_where(ctx, True),
+                         " in practice, in short scenes you set up or against your own programs")
+        self.assertEqual(instruction.verify_where({"sidecar_opponents": ["none"]}, True), " in practice")
+        self.assertEqual(instruction.verify_where({}, True), "")
+        for ts_dir in sorted((REPO / "tasks").glob("*-persistent-*")):
+            md = (ts_dir / "instruction.md").read_text()
+            self.assertIn("From your second match on, you start with", md, ts_dir)
+            self.assertIn("You are asked to review your previous match", md, ts_dir)
 
     def test_compose(self):
         d, t, ctx, ts, _ = built()

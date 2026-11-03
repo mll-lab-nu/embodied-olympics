@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:7cf4da60ce5acba9730a96b4cb5424c50440de40db28216d25bfebd2af73e2a2",
+   "digest": "sha256:a0d3c8f24034f2cae235181190c1bf8122e881a0a88ad89212f11883d47d62c2",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.18"
+   "ref": "eo-host@0.5.19"
   },
   "judge": {
-   "digest": "sha256:103774148eb4a1978ef96e389ae6335a525e5132b69228332d3120f0b0d56c95",
+   "digest": "sha256:cda7df464d9c338e12d501004635effe8303db82bba7e51eeaa4a654c5e899ac",
    "ref": "soccer_ssl-judge@soccer_ssl-11"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:87023ceac59857465aca47460fe440ff9f0e341b2bfa3993d44bab59caf4ab82",
+   "digest": "sha256:57905d865caf2b2ef0224ef359890c1e38b1767fdfa777941ce70b27c7c22e95",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
@@ -26,10 +26,10 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.18"
+   "ref": "renderers@0.5.19"
   },
   "robot_assets": {
-   "digest": "sha256:e2162f7e28649fb9ed91926f7e0dbcf75a3f2b94d60b7026cc93dda840a3abaa",
+   "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
    "in": "official_runtime",
    "ref": "ssl_robot"
   },
@@ -39,7 +39,7 @@
    "ref": "soccer-ssl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7b79149552059a9c13291f1aa0403551728dac12cbad9b1883243321fbf2c53c",
+   "digest": "sha256:819f4458bb5fb1982008395c91a423213562584b627aa0163d9c2a020b79f33c",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:34f01cde62368024a52cf3938fa970b534b8cf8ec4369831865b742f02d088ce",
+  "digest": "sha256:2b465ff20622029b9367d12b7da017268f53a9e0b72b53a859bf7c5cbc2324c1",
   "path": "instruction.md"
  },
  "private": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.18",
+  "core": "0.5.19",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -127,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-duel-athlete-persistent",
  "taskspec": {
-  "digest": "sha256:d69dbfdcbb9bbf983b060bc5c08afc3796a03745e0735522e8915d02262fa236",
+  "digest": "sha256:8cff0c2b27fd9ba9967b96051ad079741c71e05f216be86599adfe470e86e0ea",
   "path": "taskspec.json"
  }
 }

@@ -14,6 +14,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPORT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(SPORT, "practice_player"))   # the Engineer reference (G1FIX 11-02)
 for p in (SPORT, os.path.join(SPORT, "..", ".."), os.path.join(SPORT, "..", "..", "framework")):
     sys.path.insert(0, os.path.abspath(p))
 import numpy as np  # noqa: E402

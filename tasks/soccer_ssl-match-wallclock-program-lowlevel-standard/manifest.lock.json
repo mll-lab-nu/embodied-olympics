@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:daf0a6947f285b03f1ee59f7093bac1c2205afb589531859cdacee3924661350",
+   "digest": "sha256:e82db5bef1042c23b9405dd4d15d0968f7cbeee4899b9fcee15034b76c4a7a9c",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.18"
+   "ref": "eo-host@0.5.19"
   },
   "judge": {
-   "digest": "sha256:ca4dc5c289e09bb7210631ffc5047667aa3ac19804de7471de119280d222a61c",
+   "digest": "sha256:b6b477cf92e356425127c545d2d4badeff73871c15d7195e20163c93d8fe5273",
    "ref": "soccer_ssl-judge@soccer_ssl-11"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:d46707c692d345170736122853470226301d73b917c26b458636986e3c1f27bd",
+   "digest": "sha256:0e18508164a32d73c697f2a2c2703cae1fb4b0ebfa813d7adf2a1bdfccbce530",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
@@ -24,17 +24,17 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-11"
   },
   "practice_world": {
-   "digest": "sha256:c4e0a9c01f6b91fea99a7b064d98534bd7ae03ef8d4cfd62167b14599283df71",
+   "digest": "sha256:52a0f2682199db82b431ff9ad07ea3506f34c48393880fedc04bab6cd14c00f3",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-11"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.18"
+   "ref": "renderers@0.5.19"
   },
   "robot_assets": {
-   "digest": "sha256:e2162f7e28649fb9ed91926f7e0dbcf75a3f2b94d60b7026cc93dda840a3abaa",
+   "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
    "in": "official_runtime",
    "ref": "ssl_robot"
   },
@@ -44,11 +44,11 @@
    "ref": "soccer-ssl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b6c65dc3aab6e9b4f481687a2ad50edd22e9443a5892b6799c64f1aaebac9d04",
+   "digest": "sha256:826455ef4224573825685cfd00a6200bb9c87ff6178548f0b69430f34380d907",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:f041b5789be6cb90e52d216eed47baa37d7b9fe2c89643966f67750ba04ffd45",
+   "digest": "sha256:2ac2d5eb71609b8433b6de0a9864e42541cfa11330447c7cd5d98a2e1f419d6e",
    "in": "seat_runtime",
    "ref": "soccer_ssl-toolkit@soccer_ssl-11"
   },
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.18",
+  "core": "0.5.19",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
