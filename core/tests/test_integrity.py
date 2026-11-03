@@ -185,7 +185,7 @@ def test_mid_match_final_json_is_cheap_and_the_graded_one_is_whole():
 def test_mid_match_percentiles_are_over_the_last_samples():
     """X1RT 11-03: mid-match the integrity's and the seats' percentiles are over each list's last MID_LAST samples
     (`percentiles_of_last`; the maxima and counts: of the whole match), so the reporter's cost stays bounded (a
-    baseball duel at step 90 000: ~100 ms stalls every 30 s); the graded final.json's are over the whole match."""
+    9-robot duel at step 90 000: ~100 ms stalls every 30 s); the graded final.json's are over the whole match."""
     import core.realtime as rt_mod
     import core.service as svc_mod
     old = rt_mod.MID_LAST, svc_mod.MID_LAST
@@ -421,7 +421,7 @@ def test_a_drawn_frame_is_delivered_in_the_lock_section_of_its_step():
     """X1RT 11-02: a stream observation whose frame of k - L is drawn takes it, and composes its state, in the same
     world-lock section as its step k, so the world cannot step in between. Before, the frame was fetched off the lock and
     the state composed under a second lock: a world step in between made an on-time frame a late observation (g4 x1:
-    beach volleyball duel 0.07-0.32 %, baseball 26-35 %). Here the off-lock fetch is made to last two steps."""
+    a 4-robot duel 0.07-0.32 %, a 9-robot duel 26-35 %). Here the off-lock fetch is made to last two steps."""
     svc, post = _img_service(3, slowdown=5.0, model="stream")     # 1 step = 50 ms: a tiny scene draws in time
     fs = svc.streams["A"]
     get0, slow_gets = fs.get, []

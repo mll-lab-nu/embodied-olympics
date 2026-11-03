@@ -235,7 +235,7 @@ class PracticeWorld(Views):
             self.pp_every = int(nd["every"])
             # X1RT 11-03: the control steps between the images it is given (images_every; default: at every
             # observation; 0: never): an observation without them draws nothing (a stepped practice world waits
-            # for each drawing: baseball's practice ran at 0.4x real time, 87 % of it drawing)
+            # for each drawing: a 9-robot sport's practice ran at 0.4x real time, 87 % of it drawing)
             self.pp_images_every = max(0, int(nd.get("images_every", self.pp_every)))
             self.pp_level = str(nd.get("level") or self.cfg.action_level)
             self.pp_info = {"name": nd["name"], "seats": list(self.pp_seats), "acts": 0, "refused": 0,
@@ -951,7 +951,7 @@ def _world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first):
     from .sport import MatchConfig
     taskspec.process_default("OMP_NUM_THREADS", "1")
     # X1RT 11-03: the match's drawing (its tile processes, its lossless PNG level), as a realtime practice world's:
-    # javelin's frame took 21 ms here at the default level 6, 7 ms in the match at its level 0
+    # a single-seat sport's frame took 21 ms here at the default level 6, 7 ms in the match at its level 0
     ob = spec_mod.load(plugin).get("observation") or {}
     for name, val in (("RO_CAMERA_PROCS", ob.get("render_procs")), ("RO_PNG_LEVEL", ob.get("png_level"))):
         if val is not None:

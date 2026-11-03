@@ -782,7 +782,7 @@ class RealtimeService(Service):
                 # section, so the world cannot step in between: it used to be taken after the lock was let go and
                 # the state composed under a second lock, and a world step in between (the world holds the lock ~80 %
                 # of each period at x1) made an on-time frame a late observation (beach volleyball duel 0.07-0.32 %,
-                # baseball 26-35 %: every late one a right frame handed over a step late)
+                # a 9-robot duel 26-35 %: every late one a right frame handed over a step late)
                 hit = fs.now(k_obs - L, unit)
                 if hit is not None:
                     k_f, out, meta = hit
@@ -1198,7 +1198,7 @@ class RealtimeService(Service):
         """With the lock held: every realtime field (percentiles over the whole match, computed after, as Later).
         X1RT 11-03: while the world steps (mid-match, not graded) the percentiles are over each list's last MID_LAST
         samples (`percentiles_of_last`): over the whole match their copies, conversions and sorts grew with it (a
-        baseball duel at step 90 000: ~100 ms every HEAVY_EVERY_S, held the lock or the GIL, the world fell behind)."""
+        9-robot duel at step 90 000: ~100 ms every HEAVY_EVERY_S, held the lock or the GIL, the world fell behind)."""
         heavy, as_of, mid = self.heavy, self.run_steps, not (self.finalized or self.grading)
         last = MID_LAST if mid and not self.finalizing else None
         lates = np.asarray(tail(self.lates, last), dtype=float)
