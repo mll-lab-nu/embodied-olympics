@@ -166,10 +166,12 @@ def test_practice_player_is_a_black_box():
              if p.is_file() and PP_DIR not in p.parents and "__pycache__" not in p.parts}
     assert not [p.name for p in PP_DIR.rglob("*") if p.is_file() and digest(p) in sport]
     assert DECL["devworld"]["practice_player"]["official"] is False
-    mine = json.loads((PP_DIR / "technique.json").read_text())
     official = technique.load(str(HERE / "techniques.json"))
-    for k in ("far", "safe"):
-        assert all(list(t.keys) != mine[k]["keys"] for t in official.values()), k
+    for name in ("technique.json", "strong.json"):             # mode l1's and mode strong's
+        mine = json.loads((PP_DIR / name).read_text())
+        for k, t in mine.items():
+            if isinstance(t, dict) and "keys" in t:
+                assert all(list(o.keys) != t["keys"] for o in official.values()), (name, k)
 
 
 @with_pp
@@ -229,13 +231,14 @@ def test_practice_player_expands_its_technique_as_the_kit_does():
 
 @with_pp
 def test_practice_player_reads_the_wind_and_throws_in_a_practice_final():
-    """In a final of two (the practice player first) it reads the round's wind off the windsocks, throws its trial and nothing
-    on the player's; the trial is judged as in the match."""
+    """Mode l1: in a final of two (the practice player first) it reads the round's wind off the windsocks, throws its trial
+    and nothing on the player's; the trial is judged as in the match."""
     _pp_env("partner:Partner")
     sys.path.insert(0, str(PP_DIR))
     try:
         for seed in (3, 8):
-            w = practice.PracticeWorld(PLUGIN, SINGLE, "A", "practice_player", seed, first="opponent")
+            w = practice.PracticeWorld(PLUGIN, SINGLE, "A", "practice_player", seed, scene={"practice_player": "l1"},
+                                       first="opponent")
             try:
                 n = 0
                 while not (r := w.step({"acts": [], "n": 50}))["stoppages"]:
@@ -270,3 +273,62 @@ def test_practice_final_alone_ends_with_its_marks():
     assert m.phase().state == FINISHED and m.scores() == {"A": 0.0}
     o = decide(m, None, None, ["A"], lambda s: s)
     assert o.solo and o.winner is None and np.isfinite(m.continuous_score()["A"])
+
+
+# ------------------------------------------------------------------------------- mode strong: its own side's truth only
+TRUTH_KEYS = {"practice_truth", "truth", "jitter", "jitter_s", "jitters", "wind", "winds"}
+
+
+def _keys(x) -> set:
+    """Every key of a nested observation."""
+    if isinstance(x, dict):
+        return set(x) | {k for v in x.values() for k in _keys(v)}
+    if isinstance(x, list):
+        return {k for v in x for k in _keys(v)}
+    return set()
+
+
+def test_player_seat_never_reads_the_truth():
+    """C3.3, D1.2: the player's seat reads no wind and no timing error, in the match and in every practice world (opponent
+    none, practice_player in both modes; self is refused); only the practice player's robot, on its own trial against the
+    player in mode strong, reads its own side's truth (body.practice_truth: the round's wind, its own timing error)."""
+    match = SPORT.match(SPORT.ev, SINGLE)
+    assert not _keys(match.observe("A")) & TRUTH_KEYS
+    assert "practice_player" not in seat_spec(SPORT, SINGLE, "A", plugin=PLUGIN)
+    alone = SPORT.build(SPORT.practice_config(SINGLE, "A", "none", 3, None))
+    assert not _keys(alone.observe("A")) & TRUTH_KEYS
+    with _raises(Refused):
+        SPORT.practice_config(SINGLE, "A", "self", 3, None)
+    with _raises(Refused):
+        SPORT.practice_config(SINGLE, "A", "none", 3, {"practice_player": "l1"})
+    for mode, first in (("strong", "you"), ("strong", "opponent"), ("l1", "opponent")):
+        cfg = SPORT.practice_config(SINGLE, "A", "practice_player", 3, {"practice_player": mode}, first=first)
+        assert "practice_player" not in seat_spec(SPORT, cfg, "A", plugin=PLUGIN)
+        assert seat_spec(SPORT, cfg, "B", plugin=PLUGIN)["practice_player"] == {"mode": mode}
+        m = SPORT.build(cfg)
+        assert not _keys(m.observe("A")) & TRUTH_KEYS, (mode, first)
+        truth = (m.observe("B")["body"]).get("practice_truth")
+        if mode == "strong" and first == "opponent":          # its own trial: the round's wind, its own timing error
+            rnd, bib = m.current
+            wind, jitter = m.conditions(rnd, bib)
+            assert truth == {"wind": [round(float(w), 4) for w in wind[:2]], "jitter_s": round(float(jitter), 6)}
+        else:
+            assert truth is None, (mode, first)
+
+
+def test_strong_practice_player_cancels_its_timing_error():
+    """Mode strong: on its trial it throws in the round's true wind, its release sent its own timing error earlier."""
+    partner = _partner()
+    cfg = SPORT.practice_config(SINGLE, "A", "practice_player", 3, None, first="opponent")
+    p = partner.Partner(seat_spec(SPORT, cfg, "B", plugin=PLUGIN), "B", 3)
+    assert isinstance(p, partner.Strong)
+    st = {"round": 1, "step": 0, "trial": {"yours": True}, "standings": [],
+          "body": {"last_release": None, "practice_truth": {"wind": [1.5, -0.5], "jitter_s": 0.004}}}
+    first = p.act({"state": st, "observation": {}})
+    assert first == p.stance(p.pick) and p.log[-1] == {"round": 1, "wind": [1.5, -0.5], "jitter_s": 0.004,
+                                                         "pick": p.pick}
+    parts = [x for x in (p.act({"state": st}) for _ in range(8)) if x]
+    rel = [x for x in parts if x["release_s"] >= 0]
+    rows, speeds, release_s = p.motion[p.pick]
+    assert len(rel) == 1 and abs(rel[0]["release_s"] + (rel[0]["k0"] - parts[0]["k0"]) / partner.RATE
+                                  - (release_s - 0.004)) < 1e-6
