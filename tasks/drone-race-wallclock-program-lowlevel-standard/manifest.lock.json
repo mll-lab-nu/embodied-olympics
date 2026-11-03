@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e189dd95057f87edfbe01918b7552c163dc8696c441f702c9ae42ba7180d3779",
+   "digest": "sha256:db2ca4afcdfdc1498f1d4d55ac4b149d1ec5282c9d090d67a250f51dc3e044c2",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "drone-practice-player@drone-race-21+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:61d18641b3f5ffd25a3172257b76ad84ae9ce61a97af87028df548ff42a7065b",
+   "digest": "sha256:d9790b432623681e7b9ad7be5a281e098fb4939a49c89927257609ecf70f50cd",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "drone-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9b3d14c89eb81c0b9235f0d977d9e0ac55209bc1b5608c85f87f7cae5b4f5206",
+   "digest": "sha256:6f7d2b91d00c441094aca1b19f063a9de2d169e72fea0fa8a280f0c674d7ca02",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "drone-toolkit@drone-race-21+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:ac93df4242de467c4f4fa0a6d88d81c6805bce4fee48446eb4aeee4c46c7a141",
+   "digest": "sha256:a4d694d7aace818425e4298f2d2d72d688ee03ca7b3aa57276f5961e27717397",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-21+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:1a4ff8bb7c06633a6de7cf8a683862efdbfb531081aec11ba9ff26831dbf8e8d",
+   "digest": "sha256:8924ee988424a65c3098e05ba07c5a395b478d9e1ffd59176d82a6eaedd4a64a",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-21+core-0.2"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:be648b73ec22f2c782c08e48d4147dde71e9b8a6540ccb948cbb7f0347eeeb35",
+  "digest": "sha256:d4dcc29ee5e5f85c30e86cdd29eda3a898eee07b9ba25e003b8292a95913782b",
   "path": "instruction.md"
  },
  "private": {
@@ -120,7 +120,7 @@
   },
   "legacy_task_id": "drone-race-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:2ce86369b426623167d0727430ffbc89d7e49f450cac07f6200e0a26e66da9a3",
+   "source": "sha256:7dbb63569e4328e5a53b07dfd1d30d6457fda2171d897570516979a39804aa7a",
    "stale": null
   },
   "resolver": "framework.task.lock",
