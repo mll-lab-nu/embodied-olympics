@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:90a6e05400716c14ffb66001b5e4d600c0c5163dc143a6ff2a0489f069250dcc",
+   "digest": "sha256:90a5c7e278d5bc42160ab062d377be13f9122c0ac7d825b44acd3c015a684f94",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.19"
+   "ref": "eo-host@0.5.20"
   },
   "judge": {
-   "digest": "sha256:300bfdf74dbac1ffec95ff0a626d58ad9d5680d7f797dd446575fcdfd7846c04",
+   "digest": "sha256:e61721556411c9a110084a1b02fce834697e0324f88a83cec7e8fd54eb7f1f0a",
    "ref": "soccer_hsl-judge@soccer-rc-15+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.19"
+   "ref": "renderers@0.5.20"
   },
   "robot_assets": {
    "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:92c04bcefef1ecce30f549212c2140cdb27fa56202dbf06b7a73ea61cfc97149",
+  "digest": "sha256:0e1415e4e461ae8b961f1fd067b7e2ded0af320dc0f816d7ef5d67b85087e827",
   "path": "instruction.md"
  },
  "private": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.19",
+  "core": "0.5.20",
   "gaps": [
    {
     "path": "slots.first.meaning",

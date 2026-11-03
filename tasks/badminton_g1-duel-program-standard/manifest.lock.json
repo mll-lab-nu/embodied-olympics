@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:58c2f44d2bae1ad7c0b9bc11855364132ae22f03ee177618914a400132bacc1b",
+   "digest": "sha256:7c60f9293a8b0381096dd326c6723a546dd5f0e66386d4db6ec96640c16b570b",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.19"
+   "ref": "eo-host@0.5.20"
   },
   "judge": {
-   "digest": "sha256:528dd768d6bc2048aa70e70518d4234f4ed981c92d818f50df2946aa71846581",
+   "digest": "sha256:b5ee126a90abd8eb59ab32071e291c80bec09358bbc323a21c2964868a61e9af",
    "ref": "badminton_g1-judge@badminton-g1-6+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:94ced91a1aeae87b3276f2e73384ebc5c76fabe2420f231decde0331d5f4d67d",
+   "digest": "sha256:3ea56661ec01cea1d37656f61f50aaffd52da6bfcda4ce3a1d47c482b242fc4e",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-6+core-0.4"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.19"
+   "ref": "renderers@0.5.20"
   },
   "robot_assets": {
    "digest": "sha256:be7e12b045f665279e7151f9a531b3d8bfc6fd42e7f8cb83daebd9b4c716815d",
@@ -39,7 +39,7 @@
    "ref": "badminton-g1-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:979193b932f4f562045f4564c96f1bba5819930df2b6e43af49830c3f0923368",
+   "digest": "sha256:a03d923dfad2c22c3413cdf98232e0af5a261e244adb95886a7f0fab604f04b9",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:08f3c5ea2e33402e4c38ef3aac2bd8d2a1dc804343ffc83491ca5379527803ed",
+  "digest": "sha256:e9e33376ece7daad64de431f0e4b40453486667e2ad14c209fedf205e053b591",
   "path": "instruction.md"
  },
  "private": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.19",
+  "core": "0.5.20",
   "gaps": [
    {
     "path": "slots.first.meaning",

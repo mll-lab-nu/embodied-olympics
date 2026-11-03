@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:3c75d707ee58489414edb1fa66d2eb62295baa02e0500731436a8fc3fe6d798e",
+   "digest": "sha256:f2b83f1f77ef2371e5c1a74d5d1d3108931564c654f908638f2ae8407eb91340",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.19"
+   "ref": "eo-host@0.5.20"
   },
   "judge": {
-   "digest": "sha256:d53685b03e660ed93b8cf72c89a01043570155d252051b920d677cd990e865cf",
+   "digest": "sha256:c01d9a01ec3d7e16015b3d975937d3794f838ab128f53fd0faef89e272ff0935",
    "ref": "javelin-judge@javelin-12"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.19"
+   "ref": "renderers@0.5.20"
   },
   "robot_assets": {
    "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:600a6d4b927d07b36a56d74d794172c6083cb7c439c00d0379bccaff26a4dca0",
+  "digest": "sha256:52e6af7ae28f314447bfae5eeb18155272c1b41eb7eb8478cf6d8b7f92d0f4e1",
   "path": "instruction.md"
  },
  "private": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.19",
+  "core": "0.5.20",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

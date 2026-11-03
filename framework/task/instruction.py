@@ -934,7 +934,9 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
            "session ends.",
            f"- By hand, the same start is `{DETACH.format(command='YOUR_COMMAND', log=PROGRAM_LOG)}`. A process your "
            "session still holds (a command it is still running, or one put in the background with `&` alone) can end "
-           "with it."]
+           "with it.",
+           f"- Your seat's environment holds the match's address in `SIM_URL` (`{seat_default('SIM_URL')}`) and the "
+           "seat's id in `SEAT`: `game`, `ro_client` and the programs you start reach the match through them."]
     mon = ["- `game program status` shows what runs; `game program restart \"NEW_COMMAND\"` replaces a program: it stops "
            "the running program's process group, never your own shell, and starts the new one the same way; `game "
            "program stop` stops it; `--name` keeps several programs apart.",
@@ -1042,6 +1044,13 @@ def request_kib(d: dict) -> int | None:
     from core import spec as spec_mod
     kib = spec_mod.request_max_kib(d)
     return None if kib == spec_mod.REQUEST_KIB_DEFAULT else kib
+
+
+def seat_default(name: str) -> str:
+    """A seat setting's declared default (core/taskspec.py ENV, the value tools/generate.py writes into every seat's
+    environment)."""
+    from core import taskspec  # noqa: PLC0415  (standard library only)
+    return taskspec.ENV[name].default
 
 
 def fast_line(f: dict, tm: dict, act: dict, n_robots: int) -> str:
