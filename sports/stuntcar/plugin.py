@@ -353,6 +353,12 @@ class StuntSport:
         return SkillLayer() if level == "high" else ThrustLayer()
 
     def scene(self, cfg):
+        """The players' scene (the chase camera): stuntcar-16, the floor without its mirror reflection (stunt.FLOOR_CHASE)."""
+        from renderers.base import Scene
+        return Scene(xml=S.scene_xml(C.generate(int(cfg.seed), level_of(cfg), fmt_of(cfg)), physics=False, chase=True))
+
+    def spectator_scene(self, cfg):
+        """The replay video's scene (core 0.2.28): the course as before stuntcar-16, the reflective floor included."""
         from renderers.base import Scene
         return Scene(xml=S.scene_xml(C.generate(int(cfg.seed), level_of(cfg), fmt_of(cfg)), physics=False))
 

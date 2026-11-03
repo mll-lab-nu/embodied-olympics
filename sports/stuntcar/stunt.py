@@ -493,9 +493,19 @@ def _arena(c):
     return out
 
 
-def scene_xml(c, physics=True):
+# stuntcar-16 (STUNTCAM 11-03): the seat's chase image draws the floor without its mirror reflection (MuJoCo draws a
+# reflective plane's scene twice: about 11 of the 27 ms of a 320 x 240 image on 12 llvmpipe CPUs) and with a coarser
+# concrete repeat, so its speckle stays visible as the ground reference the reflected lamps gave. Look only: contact,
+# geometry and the spectators' scene (videos) unchanged; the MSAA and floor grid cuts are sport.toml
+# [observation.camera_lod].
+FLOOR = dict(texrepeat="80 30", reflectance=0.08)
+FLOOR_CHASE = dict(texrepeat="16 6", reflectance=0.0)
+
+
+def scene_xml(c, physics=True, chase=False):
     """The course (kickers, parked rows, landing decks / hills / pad, arena) and the car. physics=True: the simulated
-    car (free chassis, suspended wheels); False: the players' render scene (car and wheels as mocap bodies)."""
+    car (free chassis, suspended wheels); False: the render scene (car and wheels as mocap bodies). chase=True (with
+    physics=False): the players' chase-camera scene, the floor material of FLOOR_CHASE (stuntcar-16)."""
     world = []
     hw = c["corridor_half_w"]
     for i, j in enumerate(c["jumps"]):
@@ -545,6 +555,7 @@ def scene_xml(c, physics=True):
                                      for w in WHEELS) + "".join(f'<position name="steer_{w}" joint="steer_{w}" kp="3000" '
                                                                 f'ctrlrange="-{STEER_MAX} {STEER_MAX}"/>' for w in ("fl", "fr")) + "</actuator>"
     floor_x = max(200.0, c["arena"]["x1"] + 10)
+    fl = FLOOR_CHASE if (chase and not physics) else FLOOR
     return f"""<mujoco model="stuntcar">
   <compiler angle="radian" autolimits="true"/>
   <option timestep="{DT / SUB}" integrator="implicitfast" cone="elliptic" density="1.2"/>
@@ -558,7 +569,7 @@ def scene_xml(c, physics=True):
   </visual>
   <asset>
     <texture name="concrete" type="2d" builtin="flat" rgb1="0.30 0.30 0.31" rgb2="0.26 0.26 0.27" width="256" height="256" mark="random" random="0.08" markrgb="0.36 0.36 0.37"/>
-    <material name="floor" texture="concrete" texrepeat="80 30" reflectance="0.08"/>
+    <material name="floor" texture="concrete" texrepeat="{fl['texrepeat']}" reflectance="{fl['reflectance']}"/>
     <material name="lamp" emission="2.0" rgba="1 1 0.95 1"/>
   </asset>
   <default>
