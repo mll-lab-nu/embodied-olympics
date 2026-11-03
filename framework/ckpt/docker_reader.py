@@ -65,8 +65,8 @@ class DockerReader:
             prune += [f"-path {_q(p)}"]
         for m in rules.markers:
             if rules.home:
-                prune.append(f"-path {_q(rules.home + '/.' + m)}*")
-            prune += [f"-path {_q('/tmp/' + m)}*", f"-path {_q('/tmp/.' + m)}*"]
+                prune.append(f"-path {_q(rules.home + '/.' + m + '*')}")   # quoted whole: the shell must not
+            prune += [f"-path {_q('/tmp/' + m + '*')}", f"-path {_q('/tmp/.' + m + '*')}"]   # expand the glob
         roots = " ".join(_q(r) for r in rules.roots)
         self.find = (f"find {roots} \\( {' -o '.join(prune)} \\) -prune -o -type f "
                      f"-printf 'F\\t%p\\t%s\\t%T@\\t%m\\t%A@\\n' -o -type l -printf 'L\\t%p\\t%l\\n' 2>/dev/null")
