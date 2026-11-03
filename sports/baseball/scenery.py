@@ -59,7 +59,7 @@ MAX_LOW = 0.5                                     # every colour off the ground 
 # the flat layers' tops above the ground (m), 3 mm apart (no z-fighting in the far views)
 DIRT_Z, GRASS_Z, CUT_Z, CHALK_Z, PLATE_Z, BAG_H = 0.003, 0.006, 0.009, 0.012, 0.015, 0.04
 # the field's shapes are a Little League field's (60 ft bases: 18.29 m) scaled to F.BASE: FT is its foot here
-FT = 0.3048 * F.BASE / 18.29                      # m
+FT = 0.3048 * F.SCALE                             # m
 SKIN_C, SKIN_R = 46 * FT, 50 * FT                 # the infield skin's arc: 50 ft about Little League's pitching plate
                                                   # (46 ft from home; F.PITCH is the batter's, D1)
 PATH, SKIN_FOUL = 3 * FT, 3 * FT                  # the base paths' clay inside the lines; the skin's reach outside
@@ -73,7 +73,7 @@ LANE = (3 * FT, F.BASE / 2)                       # the runner's lane: its line'
 COACH = (8 * FT, 15 * FT, 4 * FT)                 # the coach's boxes: from the lines, long, deep
 CATCHER_HW = 0.546                                # m: the catcher's box's half width (OBR 2.01: 43 in)
 WARNING, FENCE_T = 1.0, 0.15                      # m: the warning track's width; the fence's thickness (scene.py)
-NET_HALF = 3.0                                    # m: the backstop net's half width (scene.py)
+NET_HALF = F.NET_HALF                             # m: the backstop net's half width (scene.py)
 STRIPE = F.BASE / 5                               # m: a mowing pass's width (the outfield: stripes from home out)
 CHECKS = 12                                       # the infield grass's fine checker: squares along a side
 CLAY_TILE = 2.0                                   # m: the clay's and the track's texture tile

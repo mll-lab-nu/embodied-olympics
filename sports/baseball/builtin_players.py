@@ -70,7 +70,8 @@ BODY_X = 0.14                           # m: the batter's pelvis's x in the box 
 BODY_Y, BODY_Z = (0.25, 0.68), (0.0, 1.35)   # m: a pitch through it within these meets the batter's body: out of
                                         # the strike zone it bails (a pitch touching a batter that did not try to
                                         # avoid it is a ball, not a hit by pitch)
-DEEP_M = 19.0                           # m from home: a fair ball seen beyond (past second base) sends every runner on
+DEEP_M = 34.7                           # m from home: a fair ball seen beyond (past second base) sends every runner on
+                                        # (19 m on the 10 m diamond, x the base path's 1.83 on Little League's)
 RELEASE0 = np.array([-0.2, 0.25, 0.7])  # the release from the pitcher's pelvis before any pitch was seen
 GAIN = 0.5                              # of a pitch's seen miss corrected in the next aim
 SEEN_MIN = 6                            # points: a pitch seen at fewer teaches nothing (a flight glimpsed at 4 fitted a

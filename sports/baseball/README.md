@@ -2,8 +2,8 @@
 
 Five a side of the robot library's Unitree G1 (`bodies/unitree_g1`: real joint, speed and motor limits through the
 library's servo, self-collision on; the players' robots walk on FALCON, the scripted team's on the platform's
-runner) play baseball on a diamond scaled to the robot (bases 10 m, set by the
-throw; the pitcher 6.5 m): the fielding side's pitcher, catcher, first baseman, shortstop and centre fielder (youth
+runner) play baseball on Little League's diamond (bases 18.29 m, the fence 61 m; the
+pitcher 6.5 m, by the pitch's flight time): the fielding side's pitcher, catcher, first baseman, shortstop and centre fielder (youth
 gloves, a Dex3-1 throwing hand) against the batting side's lineup b1-b5 (the batter with a youth bat; the runners on
 the bases are robots). Little League Majors rules over MLB's Official Baseball Rules 2026 (`rules.py`), the deviations
 D1-D12 of `sport.toml`: two innings, a half-inning over at 3 outs, 5 runs, 32 pitches or 745 s of match time, up to 2 extra

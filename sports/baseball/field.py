@@ -1,39 +1,37 @@
 """The field (Little League Baseball, Major Division (ages 9-12), 2026, after MLB Official Baseball Rules 2026 rule 2,
-scaled to the G1 by time ratios: deviation D1). Pure constants and geometry.
+Little League's own size but the pitching distance: deviation D1). Pure constants and geometry.
 
 Frame: the origin on the ground at home plate's back point (its apex), +x from home towards second base (centre
-field), +y towards third base, z up. The base path is set by the throw: the defence's longest routine throw, the
-catcher's to second (1.414 x the base path), stays catchable with one hop under the release-timing scatter (D1, D9);
-the pitching distance by Little League's flight time (the same time: the same drop under gravity); the backstop kept
-at 5 m; the plate, the batter's box, the bases and the strike zone keep their size (they are about the body, not the
-speed). Flat ground (no mound).
+field), +y towards third base, z up. The base path, the fence and the backstop are Little League's (the user's
+decision of 2026-11-03); the pitching distance is set by Little League's flight time (the same time: the same drop
+under gravity); the plate, the batter's box, the bases and the strike zone keep their size. Flat ground (no mound).
 """
 from __future__ import annotations
 
 import math
 
 LL_BASE, LL_PITCH = 18.288, 14.021              # m: Little League Majors' base path (60 ft) and pitching distance (46 ft)
-BASE = 10.0                                     # m: home to first, first to second, ... (the bases' back corners; set
-                                                # by the throw, D1: the catcher's to second, 1.414 x BASE, caught 90 %
-                                                # with one hop up to 14.5 m under D9's 1.5 ms timing scatter)
-SCALE = BASE / LL_BASE                          # the diamond's scale (0.547)
+BASE = LL_BASE                                  # m: home to first, first to second, ... (the bases' back corners;
+                                                # Little League's 60 ft, the user's decision of 2026-11-03: was 10 m,
+                                                # set by the throw; the catcher's to second is now 25.9 m, past the
+                                                # G1's one-hop throw, 14.5 m: it comes in on more hops or run in)
+SCALE = BASE / LL_BASE                          # the diamond's scale (1)
 PITCH = 6.5                                     # m: the pitcher's plate's front edge to the plate's apex (D1: Little
                                                 # League's flight time, 14.02 m at about 22 m/s, 0.64 s, at the G1's
-                                                # 10 m/s; not the scale: 46 ft x SCALE = 7.7 m)
+                                                # 10 m/s; at 14.02 m a 10 m/s pitch flies 1.4 s and drops 9.6 m)
 RUBBER = (0.61, 0.15)                           # m: the pitcher's plate, wide x deep (OBR 2.02: 24 x 6 in), flat ground
 PLATE_W = 0.432                                 # m: home plate's front edge (OBR 2.02: 17 in)
 PLATE_FRONT = 0.431                             # m: the apex to the front edge (8.5 in + the 12 in sides' run)
 BAG = 0.381                                     # m: a base's side (OBR 2.03: 15 in)
-FENCE = round(200 * 0.3048 * SCALE, 1)          # m: the outfield fence's radius from the apex, 33.3 (D1: Little
-                                                # League's recommended 200 ft for the Major Division and below, x
-                                                # SCALE; the platform's swings send a squared-up ball off at a median
-                                                # 16.4 m/s, so the fence is the field's, not 25 m)
+FENCE = round(200 * 0.3048 * SCALE, 1)          # m: the outfield fence's radius from the apex, 61.0 (D1: Little
+                                                # League's recommended 200 ft for the Major Division and below; the
+                                                # platform's swings send no ball past 24 m in the air: no home run
+                                                # over it)
 FENCE_H = 1.0                                   # m: its height
-BACKSTOP = -5.0                                 # m: the backstop net's x (Little League about 25 ft; x 0.656, the
-                                                # first 12 m diamond's scale, kept: the catcher's room for a loose ball)
+BACKSTOP = -7.62                                # m: the backstop net's x (Little League: 25 ft behind the plate)
 BACKSTOP_H = 2.5
-NET_HALF = 3.0                                  # m: the net's half width (scene.py; scenery.NET_HALF draws the stands
-                                                # beside it)
+NET_HALF = 4.6                                  # m: the net's half width (scene.py, scenery.py: the stands beside it;
+                                                # 3 m on the first 12 m diamond, x 0.656, now unscaled)
 LINE_W = 0.05                                   # m: the foul lines and the boxes' chalk
 
 # the strike zone as MLB's automated ball-strike system (2026) draws it: from 27 % to 53.5 % of the batter's height
