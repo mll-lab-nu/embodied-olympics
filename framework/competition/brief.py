@@ -148,6 +148,25 @@ def knockout_sentence(n: int | None) -> str:
             "medals, so a match you have won does not finish your work: the next one still counts.")
 
 
+def heats_counts(comp: dict) -> tuple[int | None, int]:
+    """(trial runs per line, places per heat that fly the final) of a heats_final@1 board."""
+    p = ((comp.get("schedule") or {}).get("params") or {})
+    from . import seeds as seeds_mod  # noqa: PLC0415
+    try:
+        n = len(seeds_mod.parse((p.get("trial") or {}).get("seeds"))) or None
+    except (seeds_mod.SeedError, TypeError):
+        n = None
+    return n, int(p.get("advance", 2))
+
+
+def heats_sentence(n: int | None, advance: int) -> str:
+    """The series of a persistent time trial -> heats -> final board."""
+    runs = (f"{n} time-trial runs" if n and n > 1 else "a time-trial run") if n else "the time trial"
+    return (f"The series has {runs} for you, then a heat, then the final if you finish in the first {advance} of "
+            "your heat. The time trial seeds the heats and the final decides the places, so a good result in one "
+            "match does not finish your work: the next one still counts.")
+
+
 def series_sentence(n: int | None, solo: bool = False) -> str:
     """Mechanism A: the series' length and that every match of it counts (goals, never technique). `solo`: a series
     with no agent opponent (a time trial, a trick show): nothing is won against anyone, a good result is."""
@@ -187,6 +206,8 @@ def brief(comp: dict, ts: dict) -> dict:
                 "fresh competition: every match starts from a clean seat.")]
     if persistent and strategy == "round_robin_knockout_serial@1":
         setup.append(knockout_sentence(series_length(comp)))
+    elif persistent and strategy == "heats_final@1":
+        setup.append(heats_sentence(*heats_counts(comp)))
     elif persistent:                                # PERSISTIMPL 11-02, mechanism A: the tournament objective
         setup.append(series_sentence(series_length(comp), solo=not agents))
     if agents:
@@ -236,7 +257,12 @@ def part_b(comp: dict, ts: dict) -> str:
         if _agent_opponents(ts):
             lines.append("- Your opponents carry their own state over in the same way.")
         n = series_length(comp)
-        if strategy == "round_robin_knockout_serial@1":
+        if strategy == "heats_final@1":
+            n, adv = heats_counts(comp)
+            lines.append(f"- The series: {n or 'the'} time-trial run{'s' if (n or 2) > 1 else ''} for each entrant, "
+                         f"then a heat, then the final for the first {adv} of each heat; every match continues "
+                         "from your last carried state.")
+        elif strategy == "round_robin_knockout_serial@1":
             lines.append((f"- The series: {n} round-robin matches for each entrant" if n else
                           "- The series: the round robin's matches for each entrant")
                          + ", then a semi-final and the final or the bronze match for the top four; each knockout "

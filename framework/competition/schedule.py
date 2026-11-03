@@ -1087,9 +1087,18 @@ class HeatsFinal(Strategy):
     6). Stages are planned as the previous one resolves (advance()); the time trial stays the main score (its own
     table); this strategy's table is the event's classification.
 
+    Persistent mode (EVALOPS E2, 11-03; continuity.mode persistent, the three Tasks' persistent releases): one line
+    per entrant through all three stages, each fixture waiting for the previous fixture of every line it seats
+    (depends_on), so its carry_in is the line's last commit: the trial runs in seed order, then the entrant's heat,
+    then the final for the qualifiers (the others stop after their heat). A line never plays a seed twice: the trial
+    seeds, the heat seeds and the final seed are all different (policy persistent_seeds unique_per_line; the same
+    trial seeds for every entrant).
+
     params: trial {task, seeds}, heat {task, seeds: one per heat, or one for all}, final {task, seeds: [one]},
-            heats (2), advance (2), first (a side, default each Task's first)."""
+            heats (2), advance (2), first (a side, default each Task's first), materialize (persistent:
+            on_predecessors_resolved)."""
     name = "heats_final"
+    persistent = True                           # fresh or persistent (continuity.mode)
 
     STAGES = ("trial", "heat", "final")
 
@@ -1106,8 +1115,27 @@ class HeatsFinal(Strategy):
 
     def check(self, ctx: Context) -> tuple[list, list]:
         errs, warns = [], []
-        if ctx.comp.mode != "fresh":
-            errs.append(f"{self.id} is a fresh format")
+        if ctx.comp.mode == "persistent":
+            if ctx.comp.params.get("materialize", "on_predecessors_resolved") != "on_predecessors_resolved":
+                errs.append("params.materialize: on_predecessors_resolved (a persistent fixture's carry_in is known "
+                            "only after the previous fixture of each of its lines has its result)")
+            if ctx.comp.policies.persistent_seeds == "distinct":
+                errs.append(f"{self.id} flies the same trial seeds for every entrant: policy persistent_seeds "
+                            "unique_per_line")
+            if ctx.comp.admission:
+                errs.append("admission over time is for fresh competitions only")
+            try:
+                keys = {st: [seeds_mod.key(x) for x in self._seeds(ctx, self._stage(ctx, st)[2].get("seeds"),
+                                                                    self._stage(ctx, st)[1])]
+                        for st in self.STAGES}
+                line_keys = keys["trial"] + [keys["heat"][0]] + keys["final"]      # what one line may play
+                if len(set(keys["trial"])) != len(keys["trial"]) or \
+                        set(keys["trial"]) & set(keys["heat"] + keys["final"]) or \
+                        set(keys["heat"]) & set(keys["final"]):
+                    errs.append("persistent: a line never plays a seed twice; the trial, heat and final seeds must all "
+                                f"differ ({len(line_keys)} per line)")
+            except StrategyError:
+                pass                                                    # reported below
         try:
             heats, adv, fsize = self._numbers(ctx)
             tk, tt, tp = self._stage(ctx, "trial")
@@ -1150,11 +1178,30 @@ class HeatsFinal(Strategy):
         w = width_for(self._total(ctx))
         rows, n = [], 0
         for e in ctx.entrants:
+            prev = None
             for i, seed in enumerate(self._seeds(ctx, p.get("seeds"), task), 1):
                 n += 1
-                rows.append(Planned(fixture_id(ctx.comp, n, w), key, seats_for(task, {task.entrant_sides[0].id: e}),
-                                    seed, self._first(ctx, task), {"stage": "trial", "entrant": e, "seed_index": i}))
+                r = Planned(fixture_id(ctx.comp, n, w), key, seats_for(task, {task.entrant_sides[0].id: e}),
+                            seed, self._first(ctx, task), {"stage": "trial", "entrant": e, "seed_index": i})
+                if ctx.comp.mode == "persistent":           # the entrant's trial runs one after another
+                    r.lines = {seat: line_name(e) for seat in r.seats}
+                    r.depends_on = [prev] if prev else []
+                    prev = r.fixture_id
+                rows.append(r)
         return rows
+
+    @staticmethod
+    def _continue_lines(ctx: Context, row: Planned) -> Planned:
+        """Persistent: the row's seats continue their entrants' lines, after each line's last fixture."""
+        if ctx.comp.mode != "persistent":
+            return row
+        row.lines = {seat: line_name(e) for seat, e in row.seats.items()}
+        last = {}
+        for r in ctx.state.ordered_rows():
+            for e in r.seats.values():
+                last[e] = r.fixture_id
+        row.depends_on = list(dict.fromkeys(last[e] for e in row.seats.values() if e in last))
+        return row
 
     @staticmethod
     def _rows(ctx: Context, stage: str) -> list:
@@ -1200,10 +1247,9 @@ class HeatsFinal(Strategy):
             out = []
             for h, group in enumerate(snake(ranked, heats), 1):
                 seats = {seat: e for seat, e in zip(task.seats, group)}
-                out.append(Planned(fixture_id(ctx.comp, n0 + h, w), key, seats, sd[(h - 1) % len(sd)],
-                                   self._first(ctx, task),
-                                   {"stage": "heat", "heat": h, "seeding": ",".join(str(ranked.index(e) + 1)
-                                                                                    for e in group)}))
+                out.append(self._continue_lines(ctx, Planned(
+                    fixture_id(ctx.comp, n0 + h, w), key, seats, sd[(h - 1) % len(sd)], self._first(ctx, task),
+                    {"stage": "heat", "heat": h, "seeding": ",".join(str(ranked.index(e) + 1) for e in group)})))
             return out
         if len(heat_rows) == heats and all(r.terminal for r in heat_rows) and not final_rows:
             key, task, p = self._stage(ctx, "final")
@@ -1212,8 +1258,9 @@ class HeatsFinal(Strategy):
             trank = [e for e, _ in self.trial_ranking(ctx)]
             lineup = [e for i in range(adv)                             # heat winners first, then the seconds,
                       for e in sorted((pl[i] for pl in places if i < len(pl)), key=trank.index)]   # each by trial rank
-            return [Planned(fixture_id(ctx.comp, n0 + heats + 1, w), key, dict(zip(task.seats, lineup)), sd[0],
-                            self._first(ctx, task), {"stage": "final"})]
+            return [self._continue_lines(ctx, Planned(fixture_id(ctx.comp, n0 + heats + 1, w), key,
+                                                      dict(zip(task.seats, lineup)), sd[0], self._first(ctx, task),
+                                                      {"stage": "final"}))]
         return []
 
     def classification(self, ctx: Context) -> list[dict]:
