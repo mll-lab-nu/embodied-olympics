@@ -789,11 +789,15 @@ class _RTService:
     """A realtime practice world: the match's RealtimeService on the practice config, no replay check at the end."""
 
     @staticmethod
-    def make(sport, plugin, cfg_p, data, images=True, **kw):
+    def make(sport, plugin, cfg_p, data, images=True, stream_seats=None, **kw):
         from .realtime import RealtimeService
+        streamed = None if stream_seats is None else frozenset(stream_seats)
 
         class PracticeMatch(RealtimeService):
             draw_images = bool(images)           # core 0.5.4: False = a world without cameras (state only)
+            # X1RT 11-03: the every-step camera for the practising seat only (the other side, which nobody drives, drew
+            # its frames every step for nobody: a baseball practice world's other half of the drawing)
+            stream_seats = streamed
 
             def finalize(self):                  # practice: nothing graded, replayed or filmed
                 # X1RT 11-03: but one last final.json (not graded) with the whole match's timing (phase over;
@@ -876,7 +880,7 @@ def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first, s
         fx = taskspec.fixture(cfg_p.seats, env)
         fx["modes"] = {s: "oracle" for s in cfg_p.seats}           # no metering in practice
         data = Path(tempfile.mkdtemp(prefix="rtworld-"))
-        svc = _RTService.make(sport, plugin, cfg_p, data, ts=ts, fixture=fx, environ=env,
+        svc = _RTService.make(sport, plugin, cfg_p, data, ts=ts, fixture=fx, environ=env, stream_seats=mine,
                               images=speed.get("cameras", True))
         if scene:
             hk = getattr(sport, "practice_scene", None)

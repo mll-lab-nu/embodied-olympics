@@ -10,6 +10,8 @@ VERSION = "0.5.22"  # 0.5.22 (X1RT 11-03, task 44): the world's vCPUs lent to th
 # every one back (POST /lend/return: the service pins its whole process tree to the seat's own vCPUs and checks each
 # task), records the replies (final.json integrity.lend) and a share not given back within lend.RETURN_S is a technical
 # failure. Only platform code runs in a practice container; a seat's own container never holds a world vCPU.
+# A realtime practice world draws the every-step frames of the practising seat only (stream_seats; the other side's,
+# which nobody drives, were drawn every step for nobody).
 # 0.5.21 (X1RT 11-03, task 44): real time at x1 for the G1 sports. (1) A stream observation whose
 # frame of k - L is drawn takes it and composes its state in the same world-lock section (realtime.observe_stream): a
 # right frame is no longer handed over a step late (beach volleyball duel's late observations 0.07-0.32 % -> 0). (2) A

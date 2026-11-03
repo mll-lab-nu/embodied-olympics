@@ -329,6 +329,38 @@ def _cam_fixture(tmp: Path, latency: int, extra: str = "") -> str:
     return str(plugin)
 
 
+def test_a_realtime_practice_world_streams_the_practising_seat_only():
+    """X1RT 11-03: a realtime practice world draws the every-step frames of the practising seat only (the other side,
+    which nobody drives, drew every step for nobody); the other seat's observation is drawn on request; a match (no
+    stream_seats) streams every seat."""
+    from core import taskspec
+    from core.episode import load_plugin
+    with tempfile.TemporaryDirectory() as tmp:
+        plugin = _cam_fixture(Path(tmp), 2)
+        taskspec.reset()
+        for s in ("A", "B"):
+            os.environ[f"PLAYER_MODE_{s}"] = "oracle"
+        cfg = rt_cfg(("A", "B"), fmt="duel")
+        both = practice._RTService.make(load_plugin(plugin), plugin, cfg, Path(tempfile.mkdtemp(prefix="pst-")))
+        assert set(both.streams) == {"A", "B"}, set(both.streams)
+        both.end("collected")
+        svc = practice._RTService.make(load_plugin(plugin), plugin, cfg, Path(tempfile.mkdtemp(prefix="pst-")),
+                                       stream_seats=["A"])
+        assert set(svc.streams) == {"A"}, set(svc.streams)
+        threading.Thread(target=svc.loop, daemon=True).start()
+        r = svc.routes(True)
+        r["start"]("A", {})
+        r["start"]("B", {})
+        t0 = time.monotonic()
+        while svc.run_steps < 20 and time.monotonic() - t0 < 30:
+            time.sleep(0.02)
+        code_b, rep_b = svc.observe("B", {})
+        code_a, rep_a = svc.observe("A", {})
+        svc.end("collected")
+        assert svc.run_steps >= 20 and code_a == 200 and code_b == 200, (code_a, code_b, rep_b)
+        taskspec.reset()
+
+
 def test_stepped_world_gives_the_match_frame_timing():
     """X1RT 11-03 (5b): a stepped practice world of a stream-camera task gives an observation at step k the frame of
     step k - L (the match's observe_stream keys), none in a unit's first L steps; a fresh world answers as the match's

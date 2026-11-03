@@ -240,6 +240,8 @@ class RealtimeService(Service):
     protocol = "realtime"
     protocol_id = "eai-standard-realtime/1.0"
     draw_images = True                           # core 0.5.4: False (a practice world without cameras): no images
+    stream_seats = None                          # X1RT 11-03: the seats with an every-step camera (None: every
+                                                 # seat; a realtime practice world: the practising seat only)
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
@@ -316,6 +318,8 @@ class RealtimeService(Service):
         k = max(1, int(self.setting("RO_CAMERA_WORKERS") or 1))
         out = {}
         for s in self.cfg.seats:
+            if self.stream_seats is not None and s not in self.stream_seats:
+                continue                                # nobody looks at its frames: drawn on request if asked
             if ("render", s) in self.workers:          # the sport's render workers: K camera worker processes, started
                 make = (lambda i, s=s: ProcessWorker(self.plugin, kind, s, self.cfg.to_json()))   # and warmed
                 try:                                   # up now (the preparation), never at the first frame
@@ -783,7 +787,7 @@ class RealtimeService(Service):
                     return 200, {"call": "observe", "now": self.state(seat, query_of(body), self.team_since(body)),
                                  "observation": {"frames": [], "note": "this practice world draws no images "
                                                                        "(cameras: false)"}}
-            if self.streams and self.phase == "running":
+            if seat in self.streams and self.phase == "running":
                 return self.observe_stream(seat, body)
             return self.observe_request(seat, body)
         finally:
