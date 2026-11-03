@@ -306,14 +306,14 @@
  "sport": "baseball",
  "task_key": "baseball-duel-engineer",
  "termination": {
-  "max_sim_s": 2600.0,
-  "max_unit_sim_s": 650.0,
-  "max_units": 4,
+  "max_sim_s": 5960.0,
+  "max_unit_sim_s": 745.0,
+  "max_units": 8,
   "rule": {
-   "ref": "baseball/duel@baseball-g1-11+core-0.5",
+   "ref": "baseball/duel@baseball-g1-12+core-0.5",
    "text": "The winner: more runs; level after the two innings (not from the rulebook): more hits; then fewer walks issued (the pitching's control); then (last resort) a drawing of lots made from the match seed before the game; there are no draws."
   },
-  "wall_bound_s": 10280.2
+  "wall_bound_s": 14120.2
  },
  "timing": {
   "clock_s": null,
@@ -329,7 +329,7 @@
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 10795.0
+  "wall_cap_s": 14827.0
  },
  "title": "Robot baseball · Duel · Engineer",
  "tools": {
