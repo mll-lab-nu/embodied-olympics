@@ -43,7 +43,7 @@
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:13bc2d37c8a2cd9fca6767fb9f91cb4b1080f7fbcf53d3b8b8f65bb29b91a4c9",
+   "digest": "sha256:572a9fdb2a9a1b0673e9576bfaf5d6060d8cfe8ac4531c3de2e59107e4466227",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -117,7 +117,7 @@
   },
   "legacy_task_id": "athletics-100m-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:22d2550f1bebfa7d8202d67fb36f1e19cf65f095f7b6f83c08d863328a5c7347",
+   "source": "sha256:983c532013661b9a6ad6dbfa7153414a040bba510f722ae98e04c38a839361b2",
    "stale": null
   },
   "resolver": "framework.task.lock",

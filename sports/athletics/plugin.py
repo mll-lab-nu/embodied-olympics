@@ -105,7 +105,8 @@ SCHEMA_LOW = {
                                                              "simulator's stability bound, clipped to it)"},
         "kd": {"type": "vector", "unit": "N m s / rad", "doc": "optional velocity gains, one per column (default: "
                                                                "`default_kd`; any >= 0, above `kd_max`, the "
-                                                               "simulator's stability bound, clipped to it)"},
+                                                               "simulator's stability bound, clipped to it; "
+                                                               "null in `kd_max`: no bound)"},
     },
     "withdraw": {},
 }
@@ -494,7 +495,9 @@ class Athletics:
                       "effect step: logged, nothing changes)",
             "default_kp": r4(np.r_[LIM["walk_kp"], LIM["servo_kp"][12:]]),
             "default_kd": r4(np.r_[LIM["walk_kd"], LIM["servo_kd"][12:]]),
-            "kp_max": r4(LIM["kp_max"]), "kd_max": r4(LIM["kd_max"]),
+            # implicit PD (g1-7): no kd bound, kd_max = inf in the arbiter; JSON has no inf (the skill evaluator's
+            # context and strict JSON clients refuse it), so a joint without a bound shows null
+            "kp_max": r4(LIM["kp_max"]), "kd_max": [None if not np.isfinite(x) else round(float(x), 4) for x in LIM["kd_max"]],
             "gravity": "a group that is not planned holds its target with gravity compensation; a planned group "
                        "gets none (send tau)"}
         plan_act = ('{"type": "plan", "groups": ["legs", "waist", "arms"] (any of them, in order), "q": [[...], '
