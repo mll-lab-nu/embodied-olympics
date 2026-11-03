@@ -52,7 +52,8 @@
    "vcpu": null
   },
   "platform_seat": {
-   "vcpu": 0
+   "basis": "the engineer track's seat size (not measured)",
+   "vcpu": 16
   },
   "practice_players": {
    "count": 0,
@@ -67,7 +68,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 30,
+  "total_vcpu": 46,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
