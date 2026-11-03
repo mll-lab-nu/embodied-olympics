@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:69955a13893299b6981c38e52e7539976a77773a25206c5fd5cbfe37d683ba62",
+   "digest": "sha256:85bcc8791e1841dbdb6a1579e7fc524f2409ad369cc5492f3462ce0aab3409ad",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.20"
+   "ref": "eo-host@0.5.21"
   },
   "judge": {
-   "digest": "sha256:4b2e69e64c11edd4ac1203ccbfc0add84f175975fb22b7e79be5a801169ea62e",
+   "digest": "sha256:c9f9baad53a8ffdd63b91f6a4fe677c85359099d9f35d4804914e4d8f6d476e5",
    "ref": "soccer_hsl-judge@soccer-rc-17+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:d1ef600e4c105947f228dede5f4e629947202f3e989243968db427035b15e247",
+   "digest": "sha256:e5290631a55c486e6374a10f2f14609236fc2755c070c5b3ea80f771586abf37",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-17+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-17+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:84cf989d91a114d971f141111965cb24d54da13ac28e14afbc5067eb779e8afe",
+   "digest": "sha256:ed53cdc460141f57870af8208a9c2475b76b4d2e9c5fd634c6e09d1cfbe64bf1",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-17+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.20"
+   "ref": "renderers@0.5.21"
   },
   "robot_assets": {
    "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a9468413cbf333273ce1a72ed8fa8ad7e22c710e2cce20a4c6ec16aa86191f7f",
+   "digest": "sha256:b256e67b83695d67eb556f16de48eefca568e4e72e5925739bfcfbdb7687caca",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.20",
+  "core": "0.5.21",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
