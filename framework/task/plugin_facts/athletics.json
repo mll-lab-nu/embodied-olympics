@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:f68a453d7377b744cb8f0d114f3ff12b39b5cb94ea8100c1f3e31c2adc6dc78c",
+ "source": "sha256:22d2550f1bebfa7d8202d67fb36f1e19cf65f095f7b6f83c08d863328a5c7347",
  "sport": "athletics",
  "tasks": {
   "athletics-100m-duel-wallclock-program-lowlevel-standard": {

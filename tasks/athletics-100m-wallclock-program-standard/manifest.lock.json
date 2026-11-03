@@ -38,12 +38,12 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:4ad6833032a84b78a0eb5eb26f29062b33264cd53bfaf809e5880842ff7ea0bf",
+   "digest": "sha256:d1a6b55c8ba291168242cd7f3d87c5582b255d9f0fe4125da14e20f70a31a0a6",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:70b1d9ac577581e8fbd825d9462f6cd6a8e9c8d06def4c4ddc80ac3920feb888",
+   "digest": "sha256:13bc2d37c8a2cd9fca6767fb9f91cb4b1080f7fbcf53d3b8b8f65bb29b91a4c9",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -117,7 +117,7 @@
   },
   "legacy_task_id": "athletics-100m-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:f68a453d7377b744cb8f0d114f3ff12b39b5cb94ea8100c1f3e31c2adc6dc78c",
+   "source": "sha256:22d2550f1bebfa7d8202d67fb36f1e19cf65f095f7b6f83c08d863328a5c7347",
    "stale": null
   },
   "resolver": "framework.task.lock",
