@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:9405346d1548b74c174e47685d3907e1c231b6c59566ca70cc81f4cc3a923965",
+   "digest": "sha256:0d742dc0380c8df082eef83c608dad3aeac5c6a5696aeffb7adc6352161dfbf1",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.20"
+   "ref": "eo-host@0.5.22"
   },
   "judge": {
-   "digest": "sha256:0c74bbef32d574bf25782b606d94fb17004b009031a0c55241cc2c4fd6e6ee75",
+   "digest": "sha256:6b7957b1129295936f81fb6b18259eda7e3ec932e9b8e208de49fc9a42a7a16d",
    "ref": "soccer_ssl-judge@soccer_ssl-11"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:c4dae9a316d727cbb1623026b3d6602485b60de4dc4a837162095a0e40a4745e",
+   "digest": "sha256:b5c0c03f838d9485adf02f21aa405c03f5c9f066073e3dd448254938064a2e75",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
@@ -28,14 +28,14 @@
    "ref": "eao-internal/ssl-tigers"
   },
   "practice_world": {
-   "digest": "sha256:a7ea8ac5e25483e5a74120d97ed6e288d1777ac7f0ea8ac877adb90713dc7790",
+   "digest": "sha256:878ce3327463cc27c41ecaf22e6d27b437131d4b48277f0ba1dd559dc4770a24",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-11"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.20"
+   "ref": "renderers@0.5.22"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -48,7 +48,7 @@
    "ref": "soccer-ssl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:107a9905b77672ef9c6b37e714cfc84d2e1cb3af31012ba4c097561c04017603",
+   "digest": "sha256:21c8dfc91b80c06aec88312dd64ac02a3bfb35943b5e176377e1b1be509985ef",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -93,7 +93,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.20",
+  "core": "0.5.22",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",
