@@ -160,9 +160,11 @@ seats = ["A"]
 opponent = true
 opponent_name = "a G1 driven by the platform (the same robot, racket, joint interface and cameras as yours, its commands 2 control steps after the state they answer by design; levels 1-3 and the BOSS, level 4: see `opponent` below)"
 levels = [1, 2, 3, 4]                 # 1-3: the trained players on the cameras (L1 F1, L2 F2b, L3 F3; tennis_g1-5); 4: the BOSS (F3 on truth)
+first_meaning = "the player who serves the first point, then the serve passes after one point and every two points after it (in this format always side A, the entrant)"
 [formats.duel]
 seats = ["A", "B"]
 first = ["A", "B"]
+first_meaning = "the player who serves the first point, then the serve passes after one point and every two points after it"
 
 [tracks]                              # the joint layer serves the Engineer track; no Athlete track
 engineer = "low"
