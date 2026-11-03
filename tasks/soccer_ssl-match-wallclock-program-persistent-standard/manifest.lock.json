@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:6f81132a426f2d99d591a7792fcfb681365938f8a6cb26ae5492361210842f54",
+   "digest": "sha256:06e9b617415d58a47d5c792d47f375d9b1aaf1a5f91d5588c8265ebb51d3c663",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.20"
+   "ref": "eo-host@0.5.21"
   },
   "judge": {
-   "digest": "sha256:d6fc68eb7417fcd55d43b34cc10d9147b1338e097a5560c69baa6daf785db3d1",
+   "digest": "sha256:bd2c2d44ca20ac5597074b48e6d5ca2c76ff4eb556778062e234104da5eaf737",
    "ref": "soccer_ssl-judge@soccer_ssl-11"
   },
   "official_runtime": {
@@ -14,19 +14,23 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ae609a79cc25f8e917145cfb336ff9c0b3ee9b5bcc352c66f3804b95e2ccc697",
+   "digest": "sha256:18041e805a1fffa8a32bf6f5ffa03136eba7900619aa7bf5d257cca2a87dc7f4",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
   "practice_player": {
-   "digest": "sha256:bdb9497e9b3e02984e36fbb5b40cc7372015d807712ee74d0c42e1bf078bf97a",
-   "in": "official_runtime",
+   "digest": "sha256:be85f401f52b28542a6c4c648dfffc5481cc95eaff3c35b9780261f7416b4933",
+   "in": "practice_player_runtime",
    "ref": "soccer_ssl-practice-player@soccer_ssl-11"
+  },
+  "practice_player_runtime": {
+   "digest": "sha256:fc2e5841b16cfde7cb49f26ba1a72242830db3fe12524a773e2ce5711caef8a9",
+   "ref": "eao-internal/ssl-tigers"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.20"
+   "ref": "renderers@0.5.21"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -34,21 +38,21 @@
    "ref": "ssl_robot"
   },
   "rules": {
-   "digest": "sha256:73c186493ef1333d4d49400076925c5b70416df327fdb06c2bf1309604924914",
+   "digest": "sha256:dcfc56d5762d0fdab9658d1eaaebdcbbe93b75eff2e163f0e25e5fc834c210a6",
    "in": "seat_runtime",
    "ref": "soccer-ssl-match-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b0ff191b29416c612325735ab41dd6d6e0d788f9ff9b13782ce115cb15a1d4fd",
+   "digest": "sha256:0aab5c9cfe196b2caf5907f6af8440289e747c8eeaa938644dcb061ab9c38c01",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:b04d7ff086253e154f373976f596293232df63311e8c5d53f7db4aa34a875d19",
+   "digest": "sha256:cef5eeb6f79857074f77f91a74eb8671944dd855694dad035b7f473d3ec3de6c",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-11"
   },
   "world_plugin": {
-   "digest": "sha256:1d643ab93b7c078fd2d2d54590c0da3bc35413a9ce599fbec41b0c8707df1352",
+   "digest": "sha256:65072d6b1cec635fda2d55894f988cb0db97b66c403eacfa65f0ce4395286ae8",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-11"
   }
@@ -59,7 +63,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:6cf9860fd66a261ef17e78618b933f9ae9f6fc3fbfdbfb891994adf54b9586ba",
+  "digest": "sha256:976d619f24e8fd60c76ccc003a1292d2a9a8016b02bab3d4f2ba4b88fd73eac3",
   "path": "instruction.md"
  },
  "private": {
@@ -79,7 +83,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.20",
+  "core": "0.5.21",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",
@@ -122,11 +126,15 @@
      "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
     ],
     "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+   },
+   "practice_player_runtime": {
+    "repo_digests": [],
+    "tag": "eao-internal/ssl-tigers:0.1.0"
    }
   },
   "legacy_task_id": "soccer_ssl-match-wallclock-program-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:5eeffa990cdd90c55176e36b797c990fffb505e75ae6fb03d8f9e0c61b43f6e5",
+   "source": "sha256:794e90bcba7e964bce68b44ee16f219ea8f3712de459dcc3068cec5e6c6c6c38",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -135,7 +143,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-match-athlete-persistent",
  "taskspec": {
-  "digest": "sha256:c5fe33de9675d7efdb7f969b3fac6cdbc556171cdb3f91fdb16495a22e138fbf",
+  "digest": "sha256:279d9decddd0eae349321024edaccb5a1bfa086336428322ca44cf5e28c4f039",
   "path": "taskspec.json"
  }
 }

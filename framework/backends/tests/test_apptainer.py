@@ -404,6 +404,39 @@ class GpuPlan(unittest.TestCase):
         self.assertNotIn("--nv", b.files["steps/practice_player.sh"])
         self.assertNotIn("agent_output", seat)                       # /app/output is the backend's own
 
+    def test_practice_player_own_image(self):
+        """A sidecar whose compose image is not the world's (sport.toml [devworld.practice_player] image, e.g. an
+        internal image with a third-party program) runs its own SIF; without one it runs the world's (SSLCHAMP 11-03:
+        the champion practice player got 409 in every seat because its container ran the official image)."""
+        try:
+            import yaml  # noqa: F401,PLC0415
+        except ImportError:
+            if not shutil.which("docker"):
+                self.skipTest("needs PyYAML or docker compose to read a compose file")
+        d = Path(tempfile.mkdtemp(prefix="eo-own-plan-"))
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "environment").mkdir()
+        (d / "task.toml").write_text('[agent]\nuser = "player"\n')
+        t = SimpleNamespace(path=d, services={"A": "player"}, seats=["A"], per_seat={"cpus": 6})
+        (d / "environment" / "docker-compose.yaml").write_text(GPU_COMPOSE)
+        self.assertEqual(ap.own_images(t), [])
+        own = GPU_COMPOSE.replace("  practice_player:\n    image: sha256:aaaa", "  practice_player:\n    image: sha256:bbbb")
+        (d / "environment" / "docker-compose.yaml").write_text(own)
+        self.assertEqual(ap.own_images(t), ["sha256:bbbb"])
+        ent = entries.resolve("oracle")
+        plan = SimpleNamespace(world_env={}, seat_env={"A": entries.seat_env(ent, "A")}, entries={"A": ent},
+                               reservation={}, run_dir=Path("/tmp/x/run-1"), run_id="X/run-1", options={})
+        site = site_mod.Site(name="t", scheduler="local", workdir="/shared")
+        sifs = {"world": "/i/w.sif", "seat": "/i/s.sif", "seat:A": "/i/s.sif"}
+        with self.assertRaises(KeyError):                            # its SIF is required, never the world's
+            ap.build(t, plan, sifs=sifs, entry_kinds={"A": "oracle"}, egress={}, site=site)
+        b = ap.build(t, plan, sifs={**sifs, ap.OWN_IMAGE + "sha256:bbbb": "/i/pp.sif"}, entry_kinds={"A": "oracle"},
+                     egress={}, site=site)
+        self.assertEqual(b.containers["practice_player"].image, "image:sha256:bbbb")
+        self.assertIn("/i/pp.sif", b.files["steps/practice_player.sh"])
+        self.assertNotIn("/i/w.sif", b.files["steps/practice_player.sh"])
+        self.assertIn("/i/w.sif", b.files["steps/world.sh"])
+
     def test_local_gpu_device(self):
         b = self.build(scheduler="local", reservation={"env": {"RCB_POOL_GPU_A": "1", "RCB_POOL_CPUS_A": "4-9"}})
         st = next(x for x in b.steps if x["name"] == "seat_A")

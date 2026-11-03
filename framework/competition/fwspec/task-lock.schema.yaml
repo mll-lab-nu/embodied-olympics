@@ -37,6 +37,9 @@ properties:
       renderer: {$ref: "#/definitions/Component", description: "给选手画图的渲染器。"}
       rules: {$ref: "#/definitions/Component", description: "座位里的 RULES.md（完整规则加全部规则偏离，Task 的公开部分）；经 d_lock 计入发布摘要。"}
       toolkit: {$ref: "#/definitions/Component", description: "toolkit 档工具清单。"}
+      practice_world: {$ref: "#/definitions/Component", description: "练习 sidecar 的完整练习世界（不进座位）。"}
+      practice_player: {$ref: "#/definitions/Component", description: "练习选手容器挂载的目录（黑盒，不进座位）。"}
+      practice_player_runtime: {$ref: "#/definitions/Image", description: "练习选手容器自己的镜像（sport.toml [devworld.practice_player] image；没有时用官方镜像）。"}
   private:
     type: object
     description: "私有资源：私有引用 + 摘要；公开的只有承诺。"
@@ -91,4 +94,4 @@ definitions:
     properties:
       ref: {type: string, description: "组件名和版本。"}
       digest: {$ref: "common.schema.yaml#/definitions/Digest", description: "组件内容摘要。"}
-      in: {enum: [official_runtime, seat_runtime], description: "装在哪个镜像里；镜像摘要已覆盖它。"}
+      in: {enum: [official_runtime, seat_runtime, practice_player_runtime], description: "装在哪个镜像里；镜像摘要已覆盖它。"}

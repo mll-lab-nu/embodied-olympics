@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "soccer-hsl-team-athlete/d2cefd6ec3a0",
+  "class": "soccer-hsl-team-athlete/c64b20e3c625",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
-  "instruction": "sha256:15c26c214e8650238567687ac6a2ed86cb310b9ed171fcb350af6d9d07fe71ef",
-  "lock": "sha256:d00834bed3be0138e8bf5da800e4e02571279709f16647d80edf58fb87654b1e",
-  "taskspec": "sha256:11ad907e13a343e3d5e261de8d4dba09e57706bb4734c426b0b61919ecccfe1c"
+  "instruction": "sha256:6756fcf831c77eaf245fdbe750271f71e3d3edbb254ba5d2a42b9815a8f033db",
+  "lock": "sha256:5e2168dc2f92c8dbea1ff53d6e1150acfcda7790fea674e0d55d77de14944659",
+  "taskspec": "sha256:b935eaebf9a0d07894d63d2de0209baca328c63443d2059d6ccabe03f8de6e55"
  },
- "release": "sha256:d2cefd6ec3a0852c86b3f1078d0e167e49ad84ed014cd95458a64cb020792e2d",
+ "release": "sha256:c64b20e3c62559a9a05ec88447b573ae9c8f80c6fe9332735df844c8ed42cff0",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,
