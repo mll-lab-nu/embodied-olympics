@@ -1,5 +1,5 @@
 """PPTRAIN (11-02): the strength check of the practice racer (practice_player/racer.py, sport.toml
-[devworld.practice_player.variants.practice_racer]) with tools/screen/play.py, at the LOW level (acro), `--every 1`:
+[devworld.practice_player], the default practice player since drone-race-21) with tools/screen/play.py, at the LOW level (acro), `--every 1`:
 every pilot paces itself as it is paced in its own world.
 
   racer            the practice racer (weights practice_player/racer_v1.npz, or --opt racer_A=/path.npz /

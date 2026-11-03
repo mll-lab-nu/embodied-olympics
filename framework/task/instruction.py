@@ -256,7 +256,8 @@ def _hours(s: float) -> str:
     return f"{h:g} hours"
 
 
-def _practice_opponents(sandbox: list, sidecar: list, pp: str | None = None, variants: dict | None = None) -> str:
+def _practice_opponents(sandbox: list, sidecar: list, pp: str | None = None, variants: dict | None = None,
+                        pp_describe: str | None = None) -> str:
     names = []
     for x in [*sandbox, *sidecar]:
         if x in names:
@@ -269,7 +270,8 @@ def _practice_opponents(sandbox: list, sidecar: list, pp: str | None = None, var
         elif x == "self":
             text.append("your own program")
         elif pp is not None and x == pp:        # the sport's black-box practice player (decided 10-21)
-            text.append("the practice player (a program of the platform's, not the official opponent; in the "
+            text.append("the practice player (" + (f"{pp_describe}; " if pp_describe else "")   # its describe, if declared
+                        + "a program of the platform's, not the official opponent; in the "
                         "practice service `game practice` only, which names its opponent id)")
         elif x in (variants or {}):              # its variants (core 0.5.17): [devworld.practice_player.variants.<x>] describe
             d = str((variants[x] or {}).get("describe") or "another practice player of the platform's, not the official "
@@ -880,7 +882,8 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     sc_opp = ctx.get("sidecar_opponents") or []
     pp = ((ctx.get("decl") or {}).get("devworld") or {}).get("practice_player")
     opp_names = _practice_opponents(sb_opp, sc_opp, "practice_player" if isinstance(pp, dict) else None,
-                                    (pp.get("variants") or {}) if isinstance(pp, dict) else None)
+                                    (pp.get("variants") or {}) if isinstance(pp, dict) else None,
+                                    str(pp.get("describe") or "") or None if isinstance(pp, dict) else None)
     access = ts["practice"]["access"]
     service_when = {"throughout": "",
                     "preparation": " The practice service next to your seat (`game practice`) closes when the match "

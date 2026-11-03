@@ -341,17 +341,17 @@ class Drone(MatchBase):
     def observe(self, seat, query=None):
         pr = (getattr(self.cfg, "params", None) or {}).get("practice") or {}
         if pr.get("opponent") in PP_KINDS and seat != pr.get("seat") and pr.get("mode") != "fair":
-            # practice only: the black-box practice player's drone (the seat you do not fly) reads its true state
-            # and the per-gate calls (declared, sport.toml [devworld.practice_player]); your seat never does; mode
+            # practice only: a practice player's drone (a seat you do not fly) reads its true state and the per-gate
+            # calls (declared, sport.toml [devworld.practice_player]); your seat never does; the practice pilot's mode
             # fair (drone-race-19): the player's own telemetry, as yours
             out = self._observe(seat, truth=True)
-            if pr.get("opponent") == PP_RACER:
-                out["truth_world"] = self.truth_world(seat)   # drone-race-20 (PPTRAIN): the racer's declared world truth
+            if pr.get("opponent") == PP_NAME:
+                out["truth_world"] = self.truth_world(seat)   # drone-race-21: the practice racer's declared world truth
             return out
         return self._observe(seat)
 
     def truth_world(self, seat):
-        """The practice racer's declared world truth (sport.toml [devworld.practice_player.variants.practice_racer];
+        """The practice racer's declared world truth (sport.toml [devworld.practice_player], drone-race-21;
         practice worlds only, its own drone's seat only, never a practising seat's observation): this heat's true
         course (gates: centre and yaw; panels: centre and yaw; shutters: gate number, amplitude, width, period, phase)
         and the other drones' true position and velocity (flying: not yet out of this heat)."""
@@ -724,10 +724,10 @@ class DroneSport:
                                    "loop, if any, runs in your own program"}
         out["skill_contract"] = FLY.describe()
         pr = (getattr(cfg, "params", None) or {}).get("practice") or {}
-        if pr.get("opponent") == PP_NAME and seat != pr.get("seat"):
-            # practice only (PRACTICEMAX 11-02): the practice player's drone learns its mode (scene practice_player)
+        if pr.get("opponent") == PP_PILOT and seat != pr.get("seat"):
+            # practice only (PRACTICEMAX 11-02): the practice pilot's drone learns its mode (scene practice_player)
             out["practice_player"] = {"mode": pr.get("mode") or "strong"}
-        elif pr.get("opponent") == PP_RACER and seat != pr.get("seat"):
+        elif pr.get("opponent") == PP_NAME and seat != pr.get("seat"):
             out["practice_player"] = {"mode": "racer"}
         if cfg.action_level == "low":
             out["skill_contract"]["status"] = ("low level: an optional diagnostic (the post-match test of your fly.py, "
@@ -798,14 +798,17 @@ class DroneSport:
           none   a solo time trial (format racing, seat A): 3 qualifying rounds, then the world is over (/new)
           practice_player the duel's shared world (seats A and B; heats until two wins, at most 5, mid-air collisions and the
                  referee's fault calls as in the duel): you fly your seat (format duel: your duel seat; format match:
-                 A), the practice player (sport.toml [devworld.practice_player], its own container) the other drone; scene
+                 A), the practice player (sport.toml [devworld.practice_player], its own container; since drone-race-21
+                 the practice racer, the RL policy of practice_player/racer.py) the other drone; scene
                  {"first": "you" | "opponent"}: who starts from the left slot in heat 1 (default you)
+          practice_pilot the same world against the scripted pilot of drone-race-19 (practice_player/partner.py, a variant
+                 of the practice player); scene {"practice_player": "strong" (default) | "fair" | "moderate"}: its mode
           self   format duel only: the duel's world with both drones yours (acts {"A": [...], "B": [...]})
 
-        Revision 20: formats heat and race against the practice player: the format's own world (three or four drones,
-        its heats, points and rules), you on your seat, the practice player (mode: scene practice_player; default
-        strong, the strongest pilot we have) on every other drone; scene {"first": "you" | "opponent"}: who starts
-        from the leftmost slot in heat 1.
+        Revision 20: formats heat and race against practice players: the format's own world (three or four drones,
+        its heats, points and rules), you on your seat, the practice player of the opponent named (practice_player:
+        the practice racer; practice_pilot: the scripted pilot, its mode by scene) on every other drone; scene
+        {"first": "you" | "opponent"}: who starts from the leftmost slot in heat 1.
 
         No official opponent (the match's scripted pilot at any level) is ever a practice opponent (decided 10-21)."""
         if opponent in (None, "none"):
@@ -813,8 +816,8 @@ class DroneSport:
         elif opponent in (*PP_KINDS, "self"):
             kind = opponent
         else:
-            raise Refused(f"drone practice opponents: none, {PP_NAME} and {PP_RACER} (format duel and match) and self "
-                          "(format duel)")
+            raise Refused(f"drone practice opponents: none, {PP_NAME} (the practice racer, the default practice player) "
+                          f"and {PP_PILOT} (formats duel, match, heat and race) and self (format duel)")
         own = kind_of(cfg)
         if kind == "self" and own != "duel":
             raise Refused("opponent self: format duel only (both drones yours)")
@@ -823,7 +826,7 @@ class DroneSport:
         if type(seed) is not int or not 0 <= seed < PRACTICE_SEEDS:
             raise Refused(f"seed must be an integer in [0, {PRACTICE_SEEDS})")
         scene = dict(scene or {})
-        allowed = {"level"} | ({"first"} if kind != "none" else set()) | ({"practice_player"} if kind == PP_NAME else set())
+        allowed = {"level"} | ({"first"} if kind != "none" else set()) | ({"practice_player"} if kind == PP_PILOT else set())
         bad = sorted(set(scene) - allowed)
         if bad:
             raise Refused(f"scene: unknown keys {bad} (only {', '.join(sorted(allowed))})")
@@ -957,9 +960,9 @@ class DroneSport:
 
 
 PRACTICE_SEED0 = 1_000_000        # the practice world's seed = PRACTICE_SEED0 + S (D1 spec §0.2)
-PP_NAME = "practice_player"                  # sport.toml [devworld.practice_player] name: the black-box practice player (practice_player/partner.py)
-PP_RACER = "practice_racer"                  # its variant (core 0.5.17; drone-race-20, PPTRAIN 11-02): the RL racing policy (practice_player/racer.py)
-PP_KINDS = (PP_NAME, PP_RACER)
+PP_NAME = "practice_player"                  # sport.toml [devworld.practice_player]: the default practice player, since drone-race-21 the practice racer (practice_player/racer.py, PPTRAIN 11-02)
+PP_PILOT = "practice_pilot"                  # its variant (core 0.5.17; drone-race-21): the scripted pilot of drone-race-19, modes strong / fair / moderate (practice_player/partner.py)
+PP_KINDS = (PP_NAME, PP_PILOT)
 PRACTICE_SEEDS = 1_000_000
 
 

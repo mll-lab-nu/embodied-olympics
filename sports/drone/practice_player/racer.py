@@ -1,8 +1,8 @@
 """Drone racing's practice racer (PPTRAIN 11-02, drone-race-20): a racing policy trained with reinforcement learning on
 GPU (PPO on progress toward the next gate, the Swift method) in a vectorised copy of this world's physics
 (screen/pp_train/: race.py's rigid body, rotors, battery, rate loop, wind and gusts, moving shutters, panels, the
-referee's contacts, gate crossings and fault rules). It is a variant of the practice player (sport.toml
-[devworld.practice_player.variants.practice_racer], opponent "practice_racer"): a program of the platform's in the
+referee's contacts, gate crossings and fault rules). Since drone-race-21 it is the practice player (sport.toml
+[devworld.practice_player], opponent "practice_player"; PPTRAIN's draft had it as the variant "practice_racer"): a program of the platform's in the
 practice player's container, never an official opponent. Trained from scratch: none of the official L3's weights or
 files (rl_pilot.py, rl/); it imports none of the sport's modules.
 
@@ -10,8 +10,8 @@ Its interface: the low level's acro command (throttle 0-1, body rates within the
 one decision every 3 control steps (sport.toml every = 3), taking effect at once (L = 0, as the practice service
 applies it). Declared (sport.toml truth_state and the variant's text): its observation is its own drone's true state
 (position, velocity, attitude, body rates, battery) and the referee's crossings, plus `truth_world`: this heat's true
-course (gates, panels, each shutter's period and phase) and the other drone's true position and velocity. The
-practising seat never gets any of these.
+course (gates, panels, each shutter's period and phase) and the other drones' true position and velocity (the policy
+takes the nearest flying one; a duel has one). The practising seat never gets any of these.
 
     Racer(spec, seat, seed=0).act(view) -> an acro body or None    (core/local.py's player interface)
 
@@ -144,7 +144,9 @@ class Racer:
         if self.pending is None:                      # the hover command in force at the start of a heat
             thr = float((st.get("command") or {}).get("throttle", 0.42))
             self.pending = np.array([2 * thr - 1, 0.0, 0.0, 0.0])
-        other = next((o for o in tw.get("others") or [] if o.get("flying")), None)
+        pos = np.asarray(robot["position"], float)        # the nearest flying drone (one in a duel; heat and race:
+        flying = [o for o in tw.get("others") or [] if o.get("flying")]   # up to three, the policy sees one)
+        other = min(flying, key=lambda o: float(np.linalg.norm(np.asarray(o["position"], float) - pos)), default=None)
         passed = int(st.get("gates_passed") or 0)
         obs = observe(self.course, robot, passed, float(st.get("time_s") or 0.0), self.pending,
                       None if other is None else (other["position"], other["velocity"]))
