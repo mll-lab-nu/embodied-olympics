@@ -176,6 +176,11 @@ levels = [1, 2, 3, 4]                 # the scripted team's levels (the default,
 seats = ["A", "B"]
 first = ["A", "B"]                    # the runner plays both first orders
 
+[limits]                              # core 0.5.20 (REQLIMIT): a legal deliver act is up to 210.6 KiB (300 rows + 300 tau
+                                      # rows of 17, 17 kp / kd, at full float precision), over the 64 KiB default
+request_max_kib = 256
+measured = "report 34-curling-card (11-03): the largest legal deliver act (300 rows, 300 tau rows, 17 kp and kd, full float precision, json.dumps default separators) is 215621 B = 210.6 KiB; turn-based, so no x1; a duel in which both seats send it on every throw: episode.jsonl 15.0 MB, its fresh-process replay peaks at 256 MB RSS (local)"
+
 [platform_seat]                       # STANDARDS v0.1 1.4 (our branch: core/platform_seat.py TurnSeat, Chi's question 53
                                       # assumed yes): the scripted team (levels 1-4) plays as a player seat, its planner
                                       # in a process of its own on the platform seat's CPUs (the track's seat size, 16),
