@@ -49,6 +49,8 @@
    "core/",
    "renderers/",
    "sports/tennis_g1/plugin.py",
+   "sports/tennis_g1/seat/ball_gpu.py",
+   "sports/tennis_g1/seat/ball_parity.py",
    "sports/tennis_g1/seat/g1_robot_only.xml",
    "sports/tennis_g1/seat/g1_tennis_chain.json",
    "sports/tennis_g1/seat/g1_tennis_robot_only.xml",
