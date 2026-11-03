@@ -278,13 +278,13 @@ render_procs = 2                      # each, plugin._TilePool: pixel-identical 
 render_threads = 1                    # level 1 (lossless, 118 kB). Measured 2026-10-31 (sim image, osmesa llvmpipe, the
 png_level = 1                         # camera-only simplification below; a bench of core's FrameStream +
                                       # the sport's render workers, 2 seats at 100 frames/s for 40 s, the world's steps on
-                                      # 2 CPUs and both seats' drawing on 10): cluster A qnode2067, Xeon Gold 6338 2.0 GHz,
+                                      # 2 CPUs and both seats' drawing on 10): a cluster node (Xeon Gold 6338 2.0 GHz),
                                       # node load 16-28: a frame's drawing p50 24.4 ms (a tile 16 ms, PNG 6.4 ms), ready
                                       # p50 24.5 / p99 33.1 / p99.95 36.4 / max 38.0 ms: 98.1 % within L = 2, every frame
                                       # within 3 steps (8000 frames). procs 1 (6 workers): 40 ms, none within 2 steps;
                                       # LP 2 threads: no gain under the load of 2 seats (11 % past L = 2). Per tile on a
-                                      # Ryzen 9 7950X (host-1, load 17): 8.5 ms render (9.2 with the marks as 36 boxes)
-                                      # Live x1 on cluster A Xeon Platinum 8592+ (2026-11-01, the world pinned to 12 vCPU): workers 3:
+                                      # Ryzen 9 7950X (a shared workstation, load 17): 8.5 ms render (9.2 with the marks as 36 boxes)
+                                      # Live x1 on a cluster node (Xeon Platinum 8592+; 2026-11-01, the world pinned to 12 vCPU): workers 3:
                                       # match 0 / 145 k frames late, but the duel's 2 seats 0.09 % (> 0.05 %); duel with workers
                                       # 2: 1.7 %, procs 1 x workers 5: 35 %, workers 4: 0.024 % -> 4 (g1tt-10)
 
