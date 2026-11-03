@@ -763,7 +763,7 @@ class Partner:
         sent, the planned contact step at most 2 ahead), not when the game reports the batted ball: the legs take over
         within a few rows of the turn's end (the contact is within the turn, swing_cmd). Later, from the
         follow-through's twist, the batter falls or goes over the power cap (bench: _out/runstart.py). A foul: it
-        stops where it is (its goal there: the legs stop, then hold)."""
+        stops where it is (its goal there: the legs stop)."""
         b = g.get("batter")
         if g.get("batted") == "foul" and self.goals.get(b, (None,))[-1] == 1 and b in robots:
             self.goals[b] = (robots[b]["x"], robots[b]["y"], "stop")
@@ -986,11 +986,16 @@ class LegPolicy:
 class RunLegs:
     """The partner's locomotion on its own leg policy (LegPolicy) while a robot runs to a goal; there, the walking
     policy runs a zero command STOP_S and then its legs are held where they are at 1000 / 20 (the platform's own stance
-    gains, robots.HOLD_KP: a swaying runner keeps a play alive; there is no walking policy to stand on): go(name, state, x,
-    y, k) -> one act body or None. Its commands: forward at most SPEED, no sideways or backward steps (where the
-    policy's power runs over the meter's caps), turns at most 1.2 rad/s."""
+    gains, robots.HOLD_KP: a swaying runner keeps a play alive; there is no walking policy to stand on; mode strong:
+    they stay on the zero command): go(name, state, x, y, k) -> one act body or None. Its commands: forward at most
+    SPEED, no sideways or backward steps (where the policy's power runs over the meter's caps), turns at most 1.2
+    rad/s."""
     SPEED = 3.0                          # m/s (2 ms: home to first in 5.4 s, no fall; its power at most 1.2 kW over a
     STOP_S = 1.0                         # control step and 0.51 kW over 1 s, the caps 2.7 and 1.0)
+    # mode strong never holds: its legs stay on the policy's zero command (held in the policy's stepping pose a robot
+    # tipped over slowly, off its goal past LEAVE, and ran again from the tipping pose over the power cap: a runner
+    # out; a bench past first, 8 runs of 15 s: held 3 fell, on the zero command none, drifting at most 0.15 m in 1 s,
+    # under the referee's moving runner, 0.3 m)
     STEP = 0.9 * 0.01 * np.tile([32.0, 20.0, 32.0, 20.0, 37.0, 37.0], 2)
     # rad: mode strong's largest leg target change per command, under the arbiter's continuity limit (a joint's speed
     # limit x the 10 ms control step; the G1's leg speeds, rad/s): beyond it the whole command is refused
@@ -1014,7 +1019,7 @@ class RunLegs:
             return self.command(name, st, now, self.policy.legs(name, st, v))
         if now == "run":                                 # there: its legs run a zero command STOP_S
             now = self.state[name] = ("stop", k)
-        if isinstance(now, tuple) and (k - now[1]) * DT >= self.STOP_S:
+        if isinstance(now, tuple) and (k - now[1]) * DT >= self.STOP_S and not self.smooth:
             self.policy.forget(name)
             return self.hold(name, st)                   # then its legs held still where they are
         if isinstance(now, tuple):
