@@ -52,7 +52,7 @@ def fly_race(seed, level, steps, speed, wind_level=None):
             if pending is not None:
                 r.act(pending)
                 cmds.append((k, pending))
-            st = r.status()["robot"]
+            st = r.status(truth=True)["robot"]
             t = k * R.DT
             om = speed / 9.0
             tgt = centre + np.array([14 * math.sin(om * t), 8 * math.sin(2 * om * t), 0.3 * math.sin(0.7 * t)])

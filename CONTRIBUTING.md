@@ -4,6 +4,8 @@ Setup and the everyday commands: [docs/QUICKSTART.md](docs/QUICKSTART.md); what 
 
 **Framework v0.1 (sport owners)**: hard rules and the release PR checklist: [docs/UPDATE_v0.1.en.md](docs/UPDATE_v0.1.en.md) ([中文](docs/UPDATE_v0.1.md)).
 
+**Before you submit (every sport PR)**: the common standards and the shared resource settings: [docs/STANDARDS.en.md](docs/STANDARDS.en.md) ([中文](docs/STANDARDS_zh.md)).
+
 The design is [docs/framework_zh.md](docs/framework_zh.md) (v0.2): four parts (`players/`, `sports/`, `core/`,
 `tools/`), the engines underneath (one physics engine per sport, pluggable `renderers/`), and three contracts between
 them: ① the player protocol, ② the sport interface, ③ the match record. **Each kind of change touches one place**, and
@@ -357,3 +359,4 @@ legacy metering reference copies were removed on 2026-10-10; they are in the git
   agent transcripts in the repository (`tools/ci/check-no-host-paths.sh` for the v0.2 parts).
 - New Python code is formatted with `ruff format` (line length 120).
 - Before any PR: `bash tools/ci/run_all.sh` (all checks passed).
+- A sport PR also goes through [docs/STANDARDS.en.md](docs/STANDARDS.en.md) item by item (evidence in the PR description).

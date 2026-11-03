@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:90d2ddfb1ba03c8717922cd2bb7e1edc183d6ea53edbe59a1b148361a201db82",
+   "digest": "sha256:867c6d4c332e474e3fdf78077f21c0c066a75b8256ecbbe71f4dc2a7d3a21dc0",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.7"
+   "ref": "eo-host@0.5.19"
   },
   "judge": {
-   "digest": "sha256:cf11dee15bd426d5bd783341143e61f1dd8e9c076ca02aa839ebc2766292a00b",
+   "digest": "sha256:366e324c939d7da1f3ba45040bf0abf27e135854b8cfd7452ef3101bfb5077fc",
    "ref": "racing_full-judge@racing-full-4+core-0.5"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.7"
+   "ref": "renderers@0.5.19"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "racing-full-time-trial-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b89b2ad6e0c9e146b703b4d763cec1b20f6fdb74c7dd43d0489711deff4501bf",
+   "digest": "sha256:a6d9e9972ed1400c479d6c758ce4abc531529c28e675760c4e1637fe204cfcac",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:9f3f2ee0e561c9af6571227dad2e57b76d0b8b87d6c7f14e14637204a9a83e45",
+  "digest": "sha256:b504ce44aa763f89fd7705b682aceda424a965f0ffb2b7071e9d7834a56c03bb",
   "path": "instruction.md"
  },
  "private": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.7",
+  "core": "0.5.19",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -83,10 +83,6 @@
    {
     "path": "seat_resources.disk",
     "why": "defaults.toml [seat] disk; no quota is enforced today"
-   },
-   {
-    "path": "seat_resources",
-    "why": "no seat pool ([pool]): the player container's own limits"
    },
    {
     "path": "practice",
@@ -114,7 +110,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-time-trial-engineer",
  "taskspec": {
-  "digest": "sha256:e489130e84ae1e836193b185cbaad954e869690855e3f69c7760ec79968845cb",
+  "digest": "sha256:bb17e45c0e5b48641e148f38a102669240be182283e7bea59a1eea9ef4040e9a",
   "path": "taskspec.json"
  }
 }

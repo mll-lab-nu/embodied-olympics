@@ -42,6 +42,10 @@
  "machine": {
   "fits": true,
   "machine_vcpu": 48,
+  "min_seat": {
+   "source": "platform",
+   "vcpu": 8
+  },
   "min_world": {
    "render": {
     "procs": 1,
@@ -60,13 +64,14 @@
   },
   "seats": {
    "count": 1,
-   "vcpu_each": 8
+   "l3_domain": true,
+   "vcpu_each": 16
   },
   "status": "set",
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 22,
+  "total_vcpu": 30,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -135,17 +140,17 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 8,
+  "cpus": 16,
   "disk": "40GiB",
   "gpu_class": null,
   "gpu_slice": null,
   "gpus": 0,
-  "memory": "16GiB",
+  "memory": "32GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
   },
-  "pids": 512,
+  "pids": 8192,
   "pool": "shared_per_seat"
  },
  "seeds": {
@@ -168,6 +173,7 @@
     "width": 320
    }
   ],
+  "delivery": "every_step",
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -216,10 +222,10 @@
   "max_unit_sim_s": 180,
   "max_units": 3,
   "rule": {
-   "ref": "drone/racing@drone-race-11+core-0.2",
-   "text": "You play alone; success is a valid, complete match with a score of at least 1."
+   "ref": "drone/racing@drone-race-19+core-0.2",
+   "text": "You play alone; your score is your best round's course progress: a finished round (3 laps, then gate 1) scores 1 + (180 s - its time) / 180 s, so every finish beats every unfinished round and a faster finish scores more; an unfinished round scores (its gate crossings in order + 0.5 x (180 s - the time at the last of them) / 180 s) / (3 N + 1), where N is the circuit's number of gates and 3 N + 1 the crossings of a full flight, below 1: more gates first, at equal gates the earlier time; a round without a gate scores 0; success is a valid, complete match with a score of at least 1."
   },
-  "wall_bound_s": 8100.2
+  "wall_bound_s": 3240.2
  },
  "timing": {
   "clock_s": null,
@@ -228,14 +234,14 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.1,
+  "period_s": 0.01,
   "prepare_s": 1800.0,
-  "slowdown": 10.0,
+  "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 8506.0
+  "wall_cap_s": 3403.0
  },
  "title": "Drone racing · Solo · Engineer",
  "tools": {

@@ -3,9 +3,9 @@
 
 A task with a [pool] pins every container of a seat (player, practice_<seat>, skill_<seat>) to ONE cpuset
 ($RCB_POOL_CPUS_<SEAT>) and the simulator to its own ($RCB_SIM_CPUS); the GPU tier gives seat S the GPU
-$RCB_POOL_GPU_<SEAT> (player + practice). The compose defaults are fixed blocks from CPU 0 (fine for ONE trial on a
-host); with several trials on a host the runner allocates disjoint sets here before `harbor run` and releases them
-afterwards:
+$RCB_POOL_GPU_<SEAT> (player + practice): a GPU's index, or for a GPU in MIG mode one MIG instance's UUID (Chi
+10-31). The compose defaults are fixed blocks from CPU 0 (fine for ONE trial on a host); with several trials on a
+host the runner allocates disjoint sets here before `harbor run` and releases them afterwards:
 
     eval "$(python3 tools/pool_alloc.py alloc --trial T1 --compose TASK/environment/docker-compose.yaml)"
     harbor run ...
@@ -18,6 +18,9 @@ afterwards:
             with another seat or the sim); a group stays inside one L3 domain when it fits. CPUs already held by the
             ledger or pinned by any running container (docker inspect CpusetCpus) are never handed out. Exit 3 when the
             host has no room (try another host; --allow-smt-share relaxes the whole-core rule).
+            --platform N (core 0.5.13): the platform seat's CPUs instead of the compose's, for a run of a level with a
+            size of its own (sport.toml [platform_seat] level_cpus, TaskSpec machine.platform_seat.by_level; e.g. a
+            held-out opponent); the world's own CPUs stay the compose's. A compose without a platform seat refuses it.
   release   frees the trial's CPUs / GPUs.   show   prints the ledger.
 
 Ledger: $RCB_POOL_LEDGER (default /tmp/rcb_pool_ledger.json, flock-protected); entries older than --ttl-h (default 12)
@@ -95,24 +98,75 @@ def docker_pinned() -> set[int]:
     return {c for line in out.split() for c in parse_list(line)}
 
 
-def gpus() -> list[dict]:
-    try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=index,memory.used,utilization.gpu",
-                              "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=30).stdout
-    except (OSError, subprocess.TimeoutExpired):
-        return []
-    rows = [[x.strip() for x in line.split(",")] for line in out.strip().splitlines() if line.strip()]
-    return [{"index": r[0], "mem": int(r[1]), "util": int(r[2])} for r in rows if len(r) == 3]
+def gpus(listing: str | None = None, table: str | None = None) -> list[dict]:
+    """The host's allocatable GPU units: a whole GPU, or for a GPU in MIG mode each of its MIG instances (Chi 10-31:
+    the official seat GPU is one MIG 2g.48gb+gfx instance, half an RTX PRO 6000). Each unit: {"index": the id a seat
+    is given (the GPU's index, or the instance's MIG UUID: CUDA_VISIBLE_DEVICES and the compose device_ids take
+    both), "gpu": the GPU's index, "name": the GPU's name (+ " MIG <profile>"), "profile": the MIG profile or None,
+    "mem", "util": the GPU's (a MIG instance has no reading of its own here)}. `listing` / `table`: nvidia-smi -L and
+    the --query-gpu CSV, for tests."""
+    if table is None:
+        try:
+            table = subprocess.run(["nvidia-smi", "--query-gpu=index,memory.used,utilization.gpu,name",
+                                    "--format=csv,noheader,nounits"], capture_output=True, text=True,
+                                   timeout=30).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return []
+    rows = [[x.strip() for x in line.split(",", 3)] for line in table.strip().splitlines() if line.strip()]
+    whole = [{"index": r[0], "gpu": r[0], "name": r[3] if len(r) > 3 else "", "profile": None,
+              "mem": int(r[1]) if r[1].isdigit() else 0, "util": int(r[2]) if r[2].isdigit() else 0}
+             for r in rows if len(r) >= 3]
+    migs = mig_instances(listing)
+    out = []
+    for g in whole:
+        mine = [m for m in migs if m["gpu"] == g["gpu"]]
+        out += [{**g, "index": m["uuid"], "name": f"{g['name']} MIG {m['profile']}", "profile": m["profile"]}
+                for m in mine] or [g]
+    return out
 
 
-def sizes_from_compose(path: Path) -> tuple[dict, int, list[str]]:
-    """({seat: cpus}, sim_cpus, gpu_seats) from a generated compose file's ${RCB_POOL_CPUS_<S>:-a-b} defaults."""
+def mig_instances(text: str | None = None) -> list[dict]:
+    """[{"gpu": index, "profile", "device", "uuid"}] of the MIG instances (`nvidia-smi -L`; [] without MIG, GPUs or
+    the tool). A line "  MIG 2g.48gb     Device  0: (UUID: MIG-...)" belongs to the "GPU i: ..." line above it (the
+    real listing of an RTX PRO 6000 in halves, 10-31)."""
+    if text is None:
+        try:
+            text = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True, timeout=30).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return []
+    out, gpu = [], None
+    for line in (text or "").splitlines():
+        g = re.match(r"\s*GPU\s+(\d+):", line)
+        if g:
+            gpu = g.group(1)
+            continue
+        m = re.match(r"\s*MIG\s+(\S+)\s+Device\s+(\d+):\s*\(UUID:\s*([^)]+)\)", line)
+        if m and gpu is not None:
+            out.append({"gpu": gpu, "profile": m.group(1), "device": m.group(2), "uuid": m.group(3).strip()})
+    return out
+
+
+def _var_size(text: str, name: str) -> int | None:
+    """The size of a compose cpuset variable: its default's CPUs (${NAME:-a-b,c-d}) or the vCPUs its stop names
+    (${NAME:?N vCPU: ...}, a task with no default on the official machine); None when absent."""
+    m = re.search(re.escape(name) + r":-([0-9,-]+)\}", text)
+    if m:
+        return len(parse_list(m.group(1)))
+    m = re.search(re.escape(name) + r":\?(\d+) vCPU", text)
+    return int(m.group(1)) if m else None
+
+
+def sizes_from_compose(path: Path) -> tuple[dict, int, list[str], int]:
+    """({seat: cpus}, sim_cpus (the world's own, without the platform seat's), gpu_seats, platform_cpus) from a
+    generated compose file's cpuset variables."""
     text = path.read_text()
-    seats = {s: len(parse_list(v)) for s, v in re.findall(r"RCB_POOL_CPUS_([A-Z0-9]+):-([0-9,-]+)\}", text)}
-    sim = re.search(r"RCB_SIM_CPUS:-([0-9,-]+)\}", text)
-    if not seats or not sim:
+    names = sorted(set(re.findall(r"RCB_POOL_CPUS_([A-Z0-9]+):[-?]", text)))
+    seats = {s: _var_size(text, f"RCB_POOL_CPUS_{s}") for s in names}
+    sim = _var_size(text, "RCB_SIM_CPUS")
+    if not seats or sim is None:
         sys.exit(f"{path}: no per-seat pool in this task (no RCB_POOL_CPUS_<SEAT> / RCB_SIM_CPUS)")
-    return seats, len(parse_list(sim.group(1))), sorted(set(re.findall(r"RCB_POOL_GPU_([A-Z0-9]+):-", text)))
+    plat = _var_size(text, "RCB_PLATFORM_CPUS") or 0
+    return seats, sim - plat, sorted(set(re.findall(r"RCB_POOL_GPU_([A-Z0-9]+):-", text))), plat
 
 
 class Ledger:
@@ -136,7 +190,8 @@ class Ledger:
 
 
 def take(cores: list[dict], free: set[int], n: int, smt_share: bool) -> list[int] | None:
-    """n logical CPUs from whole free physical cores (one L3 domain if possible); None: no room."""
+    """n logical CPUs from whole free physical cores (one L3 domain if possible: the official machine's 16-vCPU seats
+    each get a whole domain, the world core 0's, Chi 10-31 SEATCPU B); None: no room."""
     whole = [c for c in cores if all(t in free for t in c["threads"])]
     need = n
     by_l3: dict[str, list[dict]] = {}
@@ -169,10 +224,14 @@ class NoRoom(RuntimeError):
 
 
 def allocate(trial: str, seats: dict, sim: int, gseats=(), smt_share: bool = False, gpu_share: bool = False,
-             ttl_h: float = 12) -> dict:
-    """Allocate disjoint whole-core cpusets for the sim and each seat ({seat: cpus}) and a GPU per gpu seat, record
-    them in the ledger under `trial` and return {"RCB_SIM_CPUS": ..., "RCB_POOL_CPUS_<seat>": ...,
-    "RCB_POOL_GPU_<seat>": ...}. Raises NoRoom. (The framework Runner's allocator: framework/run/alloc.py.)"""
+             ttl_h: float = 12, platform: int = 0) -> dict:
+    """Allocate disjoint whole-core cpusets for the world (`sim` CPUs), each seat ({seat: cpus}) and the platform seat
+    (`platform` CPUs, 0: none) and a GPU per gpu seat, record them in the ledger under `trial` and return
+    {"RCB_SIM_CPUS": the world's + the platform seat's, "RCB_PLATFORM_CPUS": the platform seat's,
+    "RCB_POOL_CPUS_<seat>": ..., "RCB_POOL_GPU_<seat>": ...}. Each group is whole cores of one L3 domain when one
+    holds it (take: the world first, so it lands on the first domain, core 0's; then the seats, then the platform
+    seat, each a domain of its own on the official machine, Chi 10-31). Raises NoRoom. (The framework Runner's
+    allocator: framework/run/alloc.py.)"""
     cores = topology()
     with Ledger() as L:
         now = time.time()
@@ -180,7 +239,9 @@ def allocate(trial: str, seats: dict, sim: int, gseats=(), smt_share: bool = Fal
         held = {c for v in L.data.values() for c in v["cpus"]} | docker_pinned()
         free = {t for c in cores for t in c["threads"]} - held
         out, mine = {}, []
-        for name, n in [("RCB_SIM_CPUS", sim)] + [(f"RCB_POOL_CPUS_{s}", n) for s, n in seats.items()]:
+        groups = [("RCB_SIM_CPUS", sim)] + [(f"RCB_POOL_CPUS_{s}", n) for s, n in seats.items()] + \
+            ([("RCB_PLATFORM_CPUS", int(platform))] if platform else [])
+        for name, n in groups:
             got = take(cores, free, n, smt_share)
             if got is None:
                 raise NoRoom(f"pool_alloc: no room for {name} ({n} CPUs; {len(free)} free logical CPUs, whole-core "
@@ -192,6 +253,9 @@ def allocate(trial: str, seats: dict, sim: int, gseats=(), smt_share: bool = Fal
                 mine += got
             free -= set(mine)
             out[name] = fmt_list(got)
+        if platform:                               # the world's container holds the platform seat's domain too
+            out["RCB_SIM_CPUS"] = fmt_list(sorted(set(parse_list(out["RCB_SIM_CPUS"])) |
+                                                  set(parse_list(out["RCB_PLATFORM_CPUS"]))))
         gheld = {g for v in L.data.values() for g in v.get("gpus", [])}
         mine_g = []
         for s in gseats:
@@ -218,12 +282,18 @@ def release(trial: str) -> bool:
 
 def cmd_alloc(a) -> int:
     if a.compose:
-        seats, sim, gseats = sizes_from_compose(Path(a.compose))
+        seats, sim, gseats, plat = sizes_from_compose(Path(a.compose))
     else:
         seats = {s: a.cpus for s in a.seats.split(",")}
-        sim, gseats = a.sim_cpus, [s for s in (a.gpu_seats or "").split(",") if s]
+        sim, gseats, plat = a.sim_cpus, [s for s in (a.gpu_seats or "").split(",") if s], 0
+    if a.platform is not None:                     # core 0.5.13: the run's level's platform seat (level_cpus)
+        if a.platform < 1 or (a.compose and not plat):
+            print(f"--platform {a.platform}: a whole number >= 1, for a task with a platform seat (its compose names "
+                  "RCB_PLATFORM_CPUS)", file=sys.stderr)
+            return 2
+        plat = a.platform
     try:
-        out = allocate(a.trial, seats, sim, gseats, a.allow_smt_share, a.allow_gpu_share, a.ttl_h)
+        out = allocate(a.trial, seats, sim, gseats, a.allow_smt_share, a.allow_gpu_share, a.ttl_h, plat)
     except NoRoom as e:
         print(str(e), file=sys.stderr)
         return 3
@@ -253,6 +323,7 @@ def main(argv=None) -> int:
     p.add_argument("--cpus", type=int, default=6)
     p.add_argument("--sim-cpus", type=int, default=4)
     p.add_argument("--gpu-seats", default="")
+    p.add_argument("--platform", type=int, default=None)
     p.add_argument("--allow-smt-share", action="store_true")
     p.add_argument("--allow-gpu-share", action="store_true")
     p.add_argument("--ttl-h", type=float, default=12)
