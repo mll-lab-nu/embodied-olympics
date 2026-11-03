@@ -27,6 +27,23 @@ What it adds to the strong plan (each switched and tuned by the parameter set P;
   calm_s       (PPTRAIN-HSL2) for calm_s after a robot is up again (a get-up, a return from a removal) its walk is
                capped at calm_v m/s and calm_w rad/s: the platform's walking skill takes a robot over from the
                get-up for its first seconds, and full-rate turns then were another third of the falls (0: off)
+PPTRAIN-HSL3 (mode tactic3; every one off by default, so tactic and tactic2 play exactly as before):
+  mate_nc      explicit yielding: a robot never walks on toward a team-mate within mate_nc_r that has the right of way
+               (the team-mates ranked by time to the ball; the goalkeeper first in its own penalty area)
+  mate_lead_s  the team-mates' repulsion and yielding use where they will be in mate_lead_s seconds (their velocity)
+  charge_r     the no_charge radius (m; 0.75 before)
+  opp_side     going round the ball: on the side away from the opponent nearest the ball (else: the nearer side)
+  shield       carrying the ball with an opponent within shield_r of it: carry it turned away from that opponent by
+               up to shield_a rad
+  aim_k        the kick's own aim (the kick command's `aim`, at most aim_tol rad) corrects the heading error: the robot
+               kicks once it is lined up on the kick line with the heading within aim_tol (else yaw_tol)
+  aim_y        the shot's aim: this far from the goal's centre, the corner farther from the opponents (0.8 before)
+  pass_on      a pass instead of a shot or a long kick when the lane to the goal is blocked (an opponent within
+               pass_lane_w of it, nearer than pass_lane_m) and a field team-mate is pass_ahead_m nearer to the goal,
+               free (no opponent within pass_free_m) and its lane clear; ball speed pass_k m/s per m (0.5-3.5 m/s)
+  def_back     an opponent at the ball before any of ours: the field robot second nearest to the ball goes goal-side of
+               it, def_d from the ball on the line to its own goal
+  keeper_lead_s the goalkeeper places itself on where a ball rolling toward its goal will be in keeper_lead_s seconds
 numpy only, deterministic.
 """
 from __future__ import annotations
@@ -50,7 +67,11 @@ DEFAULT = dict(vmax=0.8, vlat=0.4, wmax=1.0, shoot_m=7.5, power_far=0.6, lead_s=
                second="chase", switch_s=0.5, cover_ahead=1.6, cover_side=1.0,
                stage_m=0.8, window_m=0.15, approach_v=0.5, yaw_tol=0.15, lat_tol=0.05, opp_press_m=0.7,
                prio=0, prio_ball=2.0, opp_rep=0.0, opp_rep_r=0.85, no_charge=0,
-               mate_rep=0.0, mate_rep_r=1.0, yield_m=0.0, calm_s=0.0, calm_v=0.3, calm_w=0.4)
+               mate_rep=0.0, mate_rep_r=1.0, yield_m=0.0, calm_s=0.0, calm_v=0.3, calm_w=0.4,
+               mate_nc=0, mate_nc_r=0.8, mate_lead_s=0.0, charge_r=0.75, opp_side=0, shield=0, shield_r=1.0,
+               shield_a=0.5, aim_k=0, aim_tol=0.4, aim_y=0.8, pass_on=0, pass_lane_w=0.6, pass_lane_m=2.5,
+               pass_ahead_m=1.0, pass_free_m=1.2, pass_max_m=5.0, pass_k=0.6, def_back=0, def_d=1.2,
+               keeper_lead_s=0.0)
 
 
 def load_params(name="tactic.json"):
@@ -63,7 +84,7 @@ def load_params(name="tactic.json"):
     return P
 
 
-def _tgo(p, yaw, tgt, others, P, face=None, vmax=None, avoid=None, opps=(), mates=()):
+def _tgo(p, yaw, tgt, others, P, face=None, vmax=None, avoid=None, opps=(), mates=(), yield_to=()):
     """ref_plan.cp_go with the parameter set's caps: walk to tgt (team frame), repelled by the other robots."""
     HALF_L, HALF_W = RP.HALF_L, RP.HALF_W
     vmax = vmax or P["vmax"]
@@ -116,7 +137,16 @@ def _tgo(p, yaw, tgt, others, P, face=None, vmax=None, avoid=None, opps=(), mate
         for o in opps:
             rel = o - p
             dd = float(np.hypot(*rel))
-            if 1e-6 < dd < 0.75:
+            if 1e-6 < dd < P.get("charge_r", 0.75):
+                n = rel / dd
+                toward = float(np.dot(v, n))
+                if toward > 0:
+                    v = v - toward * n
+    if P.get("mate_nc"):                                # yield: never walk on toward a team-mate with the right of way
+        for o in yield_to:
+            rel = o - p
+            dd = float(np.hypot(*rel))
+            if 1e-6 < dd < P["mate_nc_r"]:
                 n = rel / dd
                 toward = float(np.dot(v, n))
                 if toward > 0:
@@ -138,7 +168,7 @@ def _tgo(p, yaw, tgt, others, P, face=None, vmax=None, avoid=None, opps=(), mate
 tgo = _tgo
 
 
-def step_kick(p, yaw, ball, u, left, lat, ry, foot_s, power, P):
+def step_kick(p, yaw, ball, u, left, lat, ry, foot_s, power, P, speed=None):
     err_y = float(RP.wrap(math.atan2(u[1], u[0]) - yaw))
     c, s_ = math.cos(yaw), math.sin(yaw)
     vy = float(np.clip(1.5 * (ry - lat) * float(-s_ * left[0] + c * left[1]), -P["vlat"], P["vlat"]))
@@ -147,6 +177,10 @@ def step_kick(p, yaw, ball, u, left, lat, ry, foot_s, power, P):
                   round(float(np.clip(1.8 * err_y, -P["wmax"], P["wmax"])), 3)])
     if foot_s != "right":
         cmd["foot"] = foot_s
+    if P.get("aim_k") and abs(err_y) > 1e-3:              # the kick's own aim takes the heading error
+        cmd["aim"] = round(float(np.clip(err_y, -min(P["aim_tol"], 0.6), min(P["aim_tol"], 0.6))), 3)
+    if speed is not None:                                 # a pass: its launch speed
+        cmd["speed"] = round(float(speed), 2)
     return cmd
 
 
@@ -156,7 +190,12 @@ def tp_plan(me, ball, others, opps, role, ref, P):
     p, yaw = np.array([me["pose"]["x"], me["pose"]["y"]]), float(me["pose"]["yaw"])
 
     def tgo(*a, **k):                                   # the team-mates' repulsion (mate_rep) on every walk
-        return _tgo(*a, mates=others, **k)
+        return _tgo(*a, mates=ref.get("mates_pred", others), yield_to=ref.get("yield_to", ()), **k)
+    bv = np.asarray(ref.get("bv", (0.0, 0.0)), float)
+    kb = ball                                           # keeper_lead_s: where a ball rolling at its goal will be
+    if P.get("keeper_lead_s", 0) > 0 and bv[0] < -0.2:
+        kb = ball + P["keeper_lead_s"] * bv
+        kb = np.array([max(float(kb[0]), -HALF_L + 0.2), float(np.clip(kb[1], -RP.HALF_W, RP.HALF_W))])
     goal, own = np.array([HALF_L, 0.0]), np.array([-HALF_L, 0.0])
     avoid = ref.get("avoid")
     face_ball = math.atan2(ball[1] - p[1], ball[0] - p[0])
@@ -164,10 +203,10 @@ def tp_plan(me, ball, others, opps, role, ref, P):
     if role == "idle":
         return dict(type="stand")
     if role == "keeper":
-        y = float(np.clip(0.45 * ball[1], -RP.GOAL_W / 2 + 0.3, RP.GOAL_W / 2 - 0.3))
+        y = float(np.clip(0.45 * kb[1], -RP.GOAL_W / 2 + 0.3, RP.GOAL_W / 2 - 0.3))
         return tgo(p, yaw, np.array([-HALF_L + P["keeper_m"], y]), allo, P, face=face_ball, avoid=avoid, opps=opps)
     if role == "keeper_arc":
-        u0 = ball - own
+        u0 = kb - own
         n0 = float(np.hypot(*u0))
         u0 = u0 / n0 if n0 > 1e-6 else np.array([1.0, 0.0])
         tgt = own + min(P["keeper_m"], 0.35 * n0) * u0
@@ -178,6 +217,10 @@ def tp_plan(me, ball, others, opps, role, ref, P):
         tgt = own + 0.42 * (ball - own)
         tgt[0] = min(tgt[0], -0.6)
         return tgo(p, yaw, tgt, allo, P, face=face_ball, avoid=avoid, opps=opps)
+    if role == "defend":                                # goal-side of the opponent at the ball
+        w_ = own - ball
+        w_ = w_ / max(float(np.hypot(*w_)), 1e-6)
+        return tgo(p, yaw, ball + P["def_d"] * w_, allo, P, face=face_ball, avoid=avoid, opps=opps)
     if role == "cover":
         g0 = goal - ball
         g0 = g0 / max(float(np.hypot(*g0)), 1e-6)
@@ -189,7 +232,8 @@ def tp_plan(me, ball, others, opps, role, ref, P):
     gd = float(np.hypot(*(goal - ball)))
     if gd < P["shoot_m"]:                                # a shot at the corner farther from the opponents
         best, gap = goal.copy(), -1.0
-        for y in (RP.CP_SHOT_AIM_Y, -RP.CP_SHOT_AIM_Y):
+        ay = P.get("aim_y", RP.CP_SHOT_AIM_Y)
+        for y in (ay, -ay):
             c = np.array([HALF_L, y])
             v = c - ball
             n = float(np.hypot(*v))
@@ -198,6 +242,37 @@ def tp_plan(me, ball, others, opps, role, ref, P):
             if d > gap:
                 best, gap = c, d
         aim = best
+    pass_v = None
+    if P.get("pass_on") and not ref.get("kickoff_touch") and avoid is None and ref.get("pass_mates"):
+        ua = aim - ball
+        na = max(float(np.hypot(*ua)), 1e-6)
+        ua = ua / na
+
+        def lane_blocked(d_, n_, w_, m_):
+            for o in opps:
+                q = o - ball
+                al, ac = float(q @ d_), abs(float(q[0] * d_[1] - q[1] * d_[0]))
+                if 0.0 < al < min(m_, n_) and ac < w_:
+                    return True
+            return False
+        if lane_blocked(ua, na, P["pass_lane_w"], P["pass_lane_m"]):
+            best_m, best_g = None, 1e9
+            for q in ref["pass_mates"]:
+                dq = q - ball
+                nq = float(np.hypot(*dq))
+                gq = float(np.hypot(*(goal - q)))
+                if not (1.0 < nq < P["pass_max_m"]) or gq > gd - P["pass_ahead_m"]:
+                    continue
+                if min([float(np.hypot(*(o - q))) for o in opps] or [9.0]) < P["pass_free_m"]:
+                    continue
+                if lane_blocked(dq / nq, nq, 0.5, nq):
+                    continue
+                if gq < best_g:
+                    best_m, best_g = q, gq
+            if best_m is not None:
+                gm = (goal - best_m) / max(float(np.hypot(*(goal - best_m))), 1e-6)
+                aim = best_m + 0.3 * gm
+                pass_v = float(np.clip(0.5 + P["pass_k"] * float(np.hypot(*(aim - ball))), 0.5, 3.5))
     u = aim - ball
     u /= max(np.hypot(*u), 1e-6)
     left = np.array([-u[1], u[0]])
@@ -211,6 +286,11 @@ def tp_plan(me, ball, others, opps, role, ref, P):
     if ref.get("rest"):                                  # back off out of the stuck radius, on the line
         return tgo(p, yaw, ball - RP.CP_UNSTICK["back_m"] * u, allo, P, face=face)
     my_d = float(np.hypot(*rel))
+    o_side = None                                       # opp_side: the side away from the opponent nearest the ball
+    if P.get("opp_side") and opps:
+        on = min(opps, key=lambda o: float(np.hypot(*(o - ball))))
+        if float(np.hypot(*(on - ball))) < 2.0:
+            o_side = -1.0 if float(np.dot(on - ball, left)) >= 0 else 1.0
     foot_s, ry = ("right", RP.CP_STEP["line_m"]) if lat >= 0 else ("left", -RP.CP_STEP["line_m"])
     if P["wait"] and not ref.get("kickoff_touch"):
         # an opponent at the ball, this robot goal-side of it: wait on the carrier's lane, tackle when it comes
@@ -243,8 +323,21 @@ def tp_plan(me, ball, others, opps, role, ref, P):
             ug_l = np.array([-ug[1], ug[0]])
             b2, l2 = float(np.dot(rel, ug)), float(np.dot(rel, ug_l))
             fg = math.atan2(ug[1], ug[0])
+            if P.get("shield") and opps:                # shield: carry turned away from the opponent nearest the ball
+                on = min(opps, key=lambda o: float(np.hypot(*(o - ball))))
+                do = float(np.hypot(*(on - ball)))
+                if do < P["shield_r"]:
+                    so = 1.0 if float(np.dot(on - ball, ug_l)) >= 0 else -1.0
+                    a_ = -so * P["shield_a"] * (1.0 - do / P["shield_r"])
+                    ca, sa = math.cos(a_), math.sin(a_)
+                    ug = np.array([ca * ug[0] - sa * ug[1], sa * ug[0] + ca * ug[1]])
+                    ug_l = np.array([-ug[1], ug[0]])
+                    b2, l2 = float(np.dot(rel, ug)), float(np.dot(rel, ug_l))
+                    fg = math.atan2(ug[1], ug[0])
             if b2 > -0.15:
                 side = 1.0 if l2 >= 0 else -1.0
+                if o_side is not None:
+                    side = o_side
                 tgt = ball - RP.CP_UNSTICK["round_m"] * ug + side * RP.CP_UNSTICK["round_m"] * ug_l
                 return tgo(p, yaw, tgt, allo, P, face=fg if np.hypot(*(p - tgt)) < 0.8 else None, opps=opps)
             if abs(l2) > P["drib_lat"] or b2 < -1.0:
@@ -252,13 +345,17 @@ def tp_plan(me, ball, others, opps, role, ref, P):
             return tgo(p, yaw, ball + P["drib_through"] * ug, [], P, face=fg, vmax=P["drib_v"] or None)
     Ps = ball - P["stage_m"] * u + ry * left
     err_y = float(RP.wrap(face - yaw))
-    if -P["stage_m"] - P["window_m"] < behind < -0.35 and abs(lat - ry) < P["lat_tol"] and abs(err_y) < P["yaw_tol"]:
+    ytol = P["aim_tol"] if P.get("aim_k") else P["yaw_tol"]
+    if -P["stage_m"] - P["window_m"] < behind < -0.35 and abs(lat - ry) < P["lat_tol"] and abs(err_y) < ytol:
         power = 1.0 if gd < P["shoot_m"] else P["power_far"]
         if ref.get("kickoff_touch"):
             power = 0.0
-        return step_kick(p, yaw, ball, u, left, lat, ry, foot_s, power, P)
+        return step_kick(p, yaw, ball, u, left, lat, ry, foot_s, power, P,
+                         speed=pass_v if pass_v is not None and not ref.get("kickoff_touch") else None)
     if behind > -0.2:                                    # not behind the ball: go round it
         side = 1.0 if lat >= 0 else -1.0
+        if o_side is not None:
+            side = o_side
         tgt = ball - RP.CP_UNSTICK["round_m"] * u + side * RP.CP_UNSTICK["round_m"] * left
         return tgo(p, yaw, tgt, allo, P, face=face if np.hypot(*(p - tgt)) < 0.8 else None, opps=opps)
     return tgo(p, yaw, Ps, allo, P, face=face, vmax=min(P["vmax"], 0.3) if np.hypot(*(Ps - p)) < 0.3 else None, opps=opps)
@@ -370,6 +467,26 @@ class TacticMixin:
                 a_, b_ = sorted(st_, key=lambda r: (self.ttb(rs[r], ball), r))[:2]
                 if float(np.hypot(*(mine[a_] - mine[b_]))) < P["yield_m"]:
                     roles[b_] = "cover"
+        if P.get("def_back") and len(field) >= 2 and not their_ko:
+            d_op = min([float(np.hypot(*(o - ball))) for o in opps] or [9.0])
+            byd = sorted(field, key=lambda r: (dist[r], r))
+            if d_op + 0.3 < dist[byd[0]] and roles[byd[1]] in ("striker", "cover"):
+                roles[byd[1]] = "defend"
+        vel = self.__dict__.setdefault("tp_vel", {})       # mate_lead_s: the team-mates' velocities (true positions)
+        prev = self.__dict__.setdefault("tp_prev", {})
+        tn = float(now.get("t_sim", 0.0))
+        for r in self.robots:
+            q0 = prev.get(r)
+            if q0 is not None and 0 < tn - q0[1] < 1.0:
+                v_ = (mine[r] - q0[0]) / (tn - q0[1])
+                vel[r] = v_ if float(np.hypot(*v_)) < 3.0 else np.zeros(2)
+            else:
+                vel[r] = np.zeros(2)
+            prev[r] = (mine[r].copy(), tn)
+        rank = []                                        # mate_nc: the right of way (keeper in its area, time to ball)
+        if P.get("mate_nc"):
+            rank = sorted(avail, key=lambda r: (0 if (r == gk and RP.in_own_area(mine[r])) else 1,
+                                                self.ttb(rs[r], ball), r))
         up = self.__dict__.setdefault("tp_up", {})          # calm_s: the step each robot was up again
         down = self.__dict__.setdefault("tp_down", {})
         for r in self.robots:
@@ -386,7 +503,13 @@ class TacticMixin:
             if ko and not ko.get("ball_in_play") and (not ko.get("ours") or role != "striker"):
                 role = "idle"
             others = [mine[o] for o in self.robots if o != r and o in avail]
-            rr = dict(avoid=avoid, kickoff_touch=kickoff_touch, rest=k < rest.get(r, -1))
+            rr = dict(avoid=avoid, kickoff_touch=kickoff_touch, rest=k < rest.get(r, -1), bv=bv)
+            if P.get("mate_lead_s", 0) > 0:
+                rr["mates_pred"] = [mine[o] + P["mate_lead_s"] * vel[o] for o in self.robots if o != r and o in avail]
+            if rank and r in rank:
+                rr["yield_to"] = [mine[o] + P.get("mate_lead_s", 0) * vel[o] for o in rank[:rank.index(r)]]
+            if P.get("pass_on"):
+                rr["pass_mates"] = [mine[o] for o in field if o != r]
             cmd = tp_plan(st, ball, others, opps, role, rr, P)
             if rr.get("_act") == "press":                # at most press_s pressing (a moving ball restarts it)
                 if P["press_moving"] and press.get(r) is not None and press_b.get(r) is not None and \
