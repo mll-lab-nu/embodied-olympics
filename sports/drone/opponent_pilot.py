@@ -189,9 +189,16 @@ class Courteous(bp.Persistent):
         self.t.tracks = [list(x) for x in seen] + [[p + vo * (t - ts), vo, ts] for p, vo, ts in mem]
         return out
 
-    def adjust(self, v, pos, gate=None):
+    def adjust(self, v, pos, gate=None, corr=None, skip=None):
         v = np.asarray(v, float)
-        f = keep_clear_peer(v, pos, [(p, vo) for p, vo, _ in self.t.tracks])
+        others = [(np.asarray(p, float), vo) for p, vo, _ in self.t.tracks]
+        f_skip = 1.0
+        if skip is not None and others:            # revision 20: the drone it is passing (Reference._overtake): only
+            k = min(range(len(others)), key=lambda i: float(np.linalg.norm(others[i][0] - skip)))   # its close rule
+            if float(np.linalg.norm(others[k][0] - skip)) < 1.0:
+                f_skip = bp.keep_clear(v, pos, [others[k]], clear=bp.PASS_CLEAR_M, stop=1.0)
+                others = others[:k] + others[k + 1:]
+        f = min(f_skip, keep_clear_peer(v, pos, others))
         used, self.prev = max(f, self.prev), f
         return v * used
 
@@ -230,6 +237,7 @@ def _peer_player(spec, level, action_level, seed, lv=None):
                 self.next_t = 0.0
                 if self.traffic is not None:
                     self.traffic = Courteous(getattr(self.traffic, "t", self.traffic))
+                    self.traffic.t.MEMORY_S = 0.0     # Courteous keeps its own memory of drones out of view
                 if self.shared:                       # gate 1 is exact from /spec start: its slot's half exactly
                     lane, _ = bp.start_lane(int(st.get("start_slot") or 0),
                                             int((self.spec.get("other_drones") or {}).get("count", 1)) + 1, exact=True)

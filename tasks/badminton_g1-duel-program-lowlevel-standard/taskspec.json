@@ -7,7 +7,7 @@
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
-   "text": "If you send nothing, your robot keeps its last command."
+   "text": "If your program sends nothing, every joint holds the last row of your last plan (the last row stays the goal, as Unitree's LowCmd is held); there is no walking policy, hold service or get-up, so a robot left on fixed targets may fall, and a fallen robot lies there until the rally ends (at the start of the next rally every robot is stood up at its spot). A server that does not toss within 3 s after the receiver is ready loses the point (undue delay, Law 9.1.1), and a side that does not play the shuttle within 6 s of the last hit loses the rally. When your side resigns or leaves, the match ends."
   }
  },
  "action_layer": "joint",
@@ -204,7 +204,7 @@
     "A",
     "B"
    ],
-   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+   "meaning": "the side that serves first (Law 6)"
   },
   "robots": [
    {
@@ -254,14 +254,14 @@
  "sport": "badminton_g1",
  "task_key": "badminton-g1-duel-engineer",
  "termination": {
-  "max_sim_s": null,
-  "max_unit_sim_s": null,
-  "max_units": null,
+  "max_sim_s": 2800,
+  "max_unit_sim_s": 2410,
+  "max_units": 40,
   "rule": {
-   "ref": "badminton_g1/duel@badminton-g1-6+core-0.4",
+   "ref": "badminton_g1/duel@badminton-g1-7+core-0.4",
    "text": "The winner: the side with more points; at equal points (the match limit) the side that won the last point; if no point was won, the side that received first (format match: the opponent); there are no draws."
   },
-  "wall_bound_s": null
+  "wall_bound_s": 22000.2
  },
  "timing": {
   "clock_s": null,
@@ -277,7 +277,7 @@
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 23400.0
+  "wall_cap_s": 23101.0
  },
  "title": "Robot badminton (Unitree G1) · Duel · Engineer",
  "tools": {

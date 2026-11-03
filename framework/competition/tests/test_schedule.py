@@ -323,6 +323,18 @@ class Seeds(unittest.TestCase):
         bad = seeds.problems(seeds.parse(["hidden-pool/x/20"]), official=True, task=task)
         self.assertTrue(any("indices 0..19" in p for p in bad), bad)
 
+    def test_levelled_sub_cells(self):
+        """A sport that registers its hidden seeds per level (drone racing/L1, stunt car trickopen/L1) while the task's
+        lock commits to the whole cell: references into a sub-cell of the task's cell are the task's seeds."""
+        import types  # noqa: PLC0415
+        task = types.SimpleNamespace(seed_cell="racing", pool_size=60, key="drone-racing", dev_seeds=[1, 2, 3])
+        ok = seeds.parse({"pool": "hidden", "cell": "racing/l1", "indices": [18, 19]})
+        self.assertEqual(seeds.problems(ok, official=True, task=task), [])
+        self.assertTrue(seeds.in_cell("racing/L1", "racing"))
+        self.assertFalse(seeds.in_cell("racingx/l1", "racing"))
+        bad = seeds.problems(seeds.parse(["hidden-pool/duel/3"]), official=True, task=task)
+        self.assertTrue(any("not from the task's cell racing" in p for p in bad), bad)
+
     def test_official_and_unofficial_seed_rules(self):
         s = seeds.parse(["hidden-pool/x/1", 2])
         self.assertTrue(any("public dev seeds" in p for p in seeds.problems(s, official=False)))

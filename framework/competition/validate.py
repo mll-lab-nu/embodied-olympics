@@ -158,9 +158,10 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
             elif info.continuity != comp.mode:
                 rep.error(f"task {info.key} is the {info.continuity} release but the competition is {comp.mode} "
                           "(decision 6: fresh and persistent are two releases; policy persistent_release)")
-    if len(classes) > 1 and comp.strategy != "ladder@1":
+    if len(classes) > 1 and comp.strategy not in ("ladder@1", "heats_final@1"):
         rep.error(f"tasks in {len(classes)} equivalence classes {sorted(classes)}: one Competition is one ranking, "
-                  "results merge within one class only; use one competition per Task condition (or ladder@1)")
+                  "results merge within one class only; use one competition per Task condition (or ladder@1, "
+                  "heats_final@1)")
 
     # continuity
     mode = comp.continuity.get("mode")

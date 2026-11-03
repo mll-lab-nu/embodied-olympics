@@ -9,7 +9,7 @@ one with /new scene {"practice_player": MODE}, its view's state.practice_player.
   strong  (default) the table's true state (sport.toml truth_state: the practice world gives its own seat every
           ball's position, state.practice_player.truth), its own shot choice (pp_plan: pooltool look-ahead) and its
           strokes with the 11-02 improvements (the side correction, the hand above the ball's centre near a cushion,
-          the break rehearsed, a legal stroke rather than a held one). Measured 11-02 on cluster A, 40 games each, it
+          the break rehearsed, a legal stroke rather than a held one). Measured 11-02 on a cluster, 40 games each, it
           beat the platform reference's shot choice played with the same strokes (a copy, then dropped) against the
           reference and levels 1-3 (sport.toml strength)
   l1      about level 1 (the version of 11-02 3a21e5a77): the head camera's looks (pp_eyes: 6 views from both long
@@ -73,7 +73,7 @@ RESCUE_S, RESCUE_WORK, RESCUE_SPOTS = 60.0, 40, 4   # s, work, places: the rescu
                                                     # (MODES rescue_s, a third of a shorter turn at most): half its
                                                     # look-ahead, half its rehearsals
 RESCUE_MIN_S = 30.0                                 # s: no rescue with a smaller share (a turn under 90 s: its time
-                                                    # all to the ranked candidates; one is 25-40 s on a cluster A core)
+                                                    # all to the ranked candidates; one is 25-40 s on one cluster core)
 BIAS_N, BIAS_MIN = 8, 3                             # first rehearsals' aim misses a bridge's bias is the median of
 WORKERS = os.environ.get("PP_WORKERS")              # worker processes (else MODES workers at most, one a core it may
                                                     # use: pp_pool.cores; one: none, its candidates rehearsed here)

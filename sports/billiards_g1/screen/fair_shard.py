@@ -1,4 +1,4 @@
-"""tools/check stage 4 (core.testkit.fairness) for a turn-based sport (curling_g1's, as used there on cluster A), split by seed for cluster A array jobs.
+"""tools/check stage 4 (core.testkit.fairness) for a turn-based sport (curling_g1's, as used there on a cluster), split by seed for slurm array jobs.
 
   python3 fair_shard.py play SPORT_DIR LO HI OUT.json     # seeds LO..HI, both first orders, as testkit.fairness
   python3 fair_shard.py sum OUT_DIR                       # all shards -> the stage-4 verdicts (testkit.advantage)
