@@ -20,7 +20,9 @@ import math
 
 import numpy as np
 
-RATE = 100                                       # control steps per second
+import simplify
+
+RATE = int(round(1.0 / simplify.CTRL_S))         # control steps per second (RCB_BB_CTRL_MS)
 ARRIVED = 0.05                                   # m: there this close (and facing `face` within FACE_TOL)
 LEAVE = 0.15                                     # m: once there, it walks again only this far away
 FACE_TOL = 0.04                                  # rad: it turns to its facing this closely (a G1 sways ~1 deg)

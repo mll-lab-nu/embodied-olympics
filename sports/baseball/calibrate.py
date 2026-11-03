@@ -93,6 +93,13 @@ from g1team import lead_in
 from bodies.unitree_g1.body import quat_z
 from world import DT, HOLD, SUB, World
 
+
+def ksteps(seconds: float) -> int:
+    """Control steps of `seconds` (RCB_BB_CTRL_MS: the constants below are times at the 10 ms step)."""
+    return int(round(seconds / DT))
+
+
+
 PJ = [0, 2, 3, 4, 5, 6, 7, 8, 9]                # the swing's own columns (of the 17): waist yaw, pitch, left arm
 RJ = list(range(10, 17))                        # the right arm: on the handle
 FORCE_N, DEPTH_M, GRIP_M = 20.0, 0.02, 0.02     # the hard limits
@@ -102,12 +109,12 @@ CLIMB = (-5.0, 25.0)                            # deg: the sweet spot's path at 
                                                 # bat coming down drives the ball into the ground)
 SQUARE = 15.0                                   # deg: the bat's heading at the contact from square (the world's -y):
                                                 # the ball leaves along the bat's normal, so up to this from centre
-THROW_POST = 500                                # control steps standing after a throw's rows (its legs handed back:
+THROW_POST = ksteps(5.0)                         # control steps (5 s) standing after a throw's rows (its legs handed back:
                                                 # a fall up to 3 s later counts)
-POST = 250                                      # control steps standing after the swing's rows (before them:
+POST = ksteps(2.5)                               # control steps (2.5 s) standing after the swing's rows (before them:
                                                 # World.stand_ready)
-SETTLE = 100                                    # control steps a thrower stands after its walk
-WALKED = 350                                    # control steps for a thrower's turn in place and its stop (SIDES)
+SETTLE = ksteps(1.0)                             # control steps (1 s) a thrower stands after its walk
+WALKED = ksteps(3.5)                             # control steps (3.5 s) for a thrower's turn in place and its stop (SIDES)
 KEEP_SPREAD = (0.4, 4.0, 4.0)                   # m/s, deg, deg: a release's speed, elevation and azimuth agreeing
                                                 # this well in every stance (Thrower)
 SWING_STAND, SWING_TURN = 0.62, 60.0            # m, deg: through a swing and POST after, the pelvis above this and
@@ -117,7 +124,7 @@ SPEED_KEEP = 0.97                               # a swing's search keeps its joi
                                                 # the batter over: the low inside swing)
 POWER_KEEP = 0.95                               # and its power this far within the cap (power_pen): an optimum
                                                 # grazing it, run again elsewhere, may go over
-SETTLED_TURN, SETTLED = 5.0, 50                 # deg, steps: and turning at most this over POST's last steps: still
+SETTLED_TURN, SETTLED = 5.0, ksteps(0.5)         # deg, steps (0.5 s): and turning at most this over POST's last steps: still
 STAND = F.BATTER_SPOT                                # the batter's place in the box
 LEG_BOX = np.array([                            # a swing's legs' parameters (Swing.legs): from, to
     (-0.3, 1.0),                                # rad: the pelvis turned towards the pitcher at the legs' drive pose
@@ -142,7 +149,7 @@ BAIL_BACK, BAIL_DOWN, BAIL_S = 0.05, 0.09, 0.3  # m, m, s: the batter's bail (ba
                                                 # back fell in 5 of 8 runs; rising instead of dropping fell in all 4)
 BAIL_LEAN, BAIL_HOLD = 0.3, 0.8                 # rad, s: the waist pitched forward with it (the balance), then held
 BAIL_M, BAIL_BY = 0.1, 0.4                      # m, s: the trunk at least this far from where it stood by then
-BAIL_POST = 250                                 # control steps watched from the bail's first row (a fall counts)
+BAIL_POST = ksteps(2.5)                          # control steps (2.5 s) watched from the bail's first row (a fall counts)
 FALL_PEN, BOX_PEN = 20.0, 500.0                 # a fall's penalty; a foot outside the box's, per m
 
 
@@ -186,16 +193,16 @@ def peer_world(n: int, seed, robots=(R.PITCHER,)) -> World:
     return w
 
 
-QUICK_STANCES = [dict(settle=40 + 7 * k, at=(2.0 + 0.11 * (k % 4), 0.07 * (k % 3) - 0.07), yaw=0.1 * ((k % 5) - 2),
+QUICK_STANCES = [dict(settle=ksteps(0.4 + 0.07 * k), at=(2.0 + 0.11 * (k % 4), 0.07 * (k % 3) - 0.07), yaw=0.1 * ((k % 5) - 2),
                       move=None if k % 4 == 0 else ((0.3, 0.6, 0.0, 0.45)[k % 4] * (1 if k % 3 else -0.5),
                                                     (0.0, 0.3, -0.3, 0.0)[(k // 4) % 4],
                                                     (0.0, 0.0, 0.8, -0.8)[(k + 1) % 4] * (k % 2),
-                                                    50 + 10 * (k % 4), 40 + 10 * (k % 3)))
+                                                    ksteps(0.5 + 0.1 * (k % 4)), ksteps(0.4 + 0.1 * (k % 3))))
                  for k in range(16)]            # a fielder after moving to a ball (still, runs, shuffles, turns, then
                                                 # stopped: the throw study's 16 unseen stances, final.py STANCES16_F)
-QUICK_POST = 300                                # control steps standing after the quick throw's rows (a fall counts)
+QUICK_POST = ksteps(3.0)                         # control steps (3 s) standing after the quick throw's rows (a fall counts)
 QUICK_LAST = 800                                # physics steps from the motion's row 0: past its last release
-QUICK_TURN = 60                                 # control steps of the body's turn recorded from the aim on (its
+QUICK_TURN = ksteps(0.6)                         # control steps (0.6 s) of the body's turn recorded from the aim on (its
                                                 # median: throwing.QuickThrow's tracking)
 
 
@@ -409,7 +416,7 @@ def hop_fit(workers: int):
     print(Q["hop"])
 
 
-SETTLED_HOLD_2MS = 900                          # control steps the placed robots stand for robots.SETTLED_2MS: at a
+SETTLED_HOLD_2MS = ksteps(9.0)                   # control steps (9 s) the placed robots stand for robots.SETTLED_2MS: at a
                                                 # 2 ms physics step the pitcher held in its stance sways about 9 s (its
                                                 # pelvis 16 mm at first, a period of about 1 s; after HOLD steps still
                                                 # 1 mm/s); at 1 ms HOLD is enough (its sway then 0.06 mm)
@@ -606,7 +613,7 @@ class Swing:
         more, at most 300 rows."""
         _, _, _, T1, T2 = self.decode(u)
         back = LEG_BACK_S if self.decode_legs(u) is not None else 0.0
-        return (np.arange(1, int(math.ceil((T1 + T2 + back) / DT)) + 11) * DT)[:300]
+        return (np.arange(1, int(math.ceil((T1 + T2 + back) / DT)) + 1 + ksteps(0.1)) * DT)[:ksteps(3.0)]
 
     def pelvis_path(self, u, t) -> np.ndarray:
         """The pelvis's turn, shift and drop (LEG_BOX) at times t: from the stance through the drive pose (LEG_LEAD
@@ -957,7 +964,7 @@ TJ = [0, 2] + list(range(10, 17))               # the hand throw's own columns: 
 # slow ones and a fielder's long throws, about 25 deg up)
 YAWS = np.linspace(-0.2, 0.2, 17)                # rad: the waist's turns about the facing; the pitcher's also
 #                                                  0.25-1.0 rad to the right: its slow pitches leave early
-SIDES = {"hand": {"cols": TJ, "el": (6.0, 20.0), "z": (0.6, 1.2), "turn": 60.0, "pause": 20,
+SIDES = {"hand": {"cols": TJ, "el": (6.0, 20.0), "z": (0.6, 1.2), "turn": 60.0, "pause": ksteps(0.2),
                   "lead_s": 0.5, "legs": "hold", "walk": None, "scales": np.linspace(0.45, 1.0, 12),
                   "tilts": np.linspace(-0.6, 0.1, 15), "yaws": np.r_[np.linspace(-1.0, -0.25, 16), YAWS],
                   "at": ((0.0, 0.0), (0.37, 0.21))}}   # placed at both (their float sums differ): a motion that
@@ -1005,10 +1012,10 @@ class ThrowBase:
         x, cols, pause = self.params(u), self.spec["cols"], self.spec["pause"]
         load, end, t0, T = self.ready.copy(), x[9:18], x[18:27], x[27:36]
         load[cols] = x[:9]
-        t = np.arange(1, int(math.ceil(float(np.max(t0 + T)) / DT)) + 31) * DT
+        t = np.arange(1, int(math.ceil(float(np.max(t0 + T)) / DT)) + 1 + ksteps(0.3)) * DT
         Q = np.repeat(load[None], pause + len(t), axis=0)
         Q[pause:, cols] = load[cols] + (end - load[cols]) * minjerk((t[:, None] - t0) / T)
-        return np.clip(Q, self.lo, self.hi)[:250]
+        return np.clip(Q, self.lo, self.hi)[:ksteps(2.5)]
 
     def x0(self) -> np.ndarray:
         lo, hi = self.box
@@ -2220,9 +2227,86 @@ def reference_tables(workers: int, rebase: bool = False, pitch_only: bool = Fals
     print("written", path, f"{time.time() - t0:.0f} s")
 
 
+def rows_ctrl(rows, hold: int = 0, k: int = 2) -> list:
+    """Rows of one control step (row j held over step j) as rows of a
+    control step k times as long, reached at the same times: the first `hold` rows (a constant hold) every k-th, then
+    rows hold + k - 1, hold + 2k - 1, ... and the last row (the motion's end) if it falls between."""
+    R = np.asarray(rows, float)
+    if R.ndim == 0 or not len(R):
+        return np.asarray(rows).tolist()
+    out = [R[:hold][::k]] if hold else []
+    tail = R[hold:]
+    out.append(tail[k - 1::k])
+    if len(tail) % k:
+        out.append(tail[-1:])
+    return np.round(np.concatenate(out), 6).tolist()
+
+
+LEAD_20 = 1.2                                   # s: a table throw's lead-in at the 20 ms step (min-jerk from the set
+                                                # position to the load pose; 0.5 s at 10 ms): each row's step of the
+                                                # throwing arm jolts the held ball, at 0.5 s 44 N against the hold's
+                                                # SLIP_N 30 (10 ms: 27 N), at 1.2 s 23 N (task 46)
+
+
+def ctrl20():
+    """The 2 ms, 10 ms tables as 2 ms, 20 ms ones (task 46; RCB_BB_CTRL_MS=20, simplify.table: NAME_20ms.EXT), their
+    rows every other one at the same times (rows_ctrl), their step indices halved; the rest (cells, releases, samples,
+    contacts in s or 1 ms steps) as they were, to be run again in the 20 ms world (throws-check, swings-check, quick,
+    hop, catcher, reference, bail): python3 calibrate.py ctrl20."""
+    import gzip
+    import shutil
+    assert simplify.CTRL_MS == 20 and simplify.PHYS_MS == 2, "RCB_BB_CTRL_MS=20 at 2 ms"
+    here = os.path.dirname(os.path.abspath(__file__))
+    src = lambda name: os.path.join(here, name.replace(".", "_2ms.", 1))
+    dst = lambda name: simplify.table(os.path.join(here, name))
+    for name in ("throws.json", "throws_peer.json", "throws_fielder.json"):
+        T = json.load(open(src(name)))
+        a = int(T["swing_row"])
+        T["base"], T["swing_row"] = rows_ctrl(T["base"], a), -(-a // 2)
+        T["ctrl_ms"], T["lead_s"] = 20, max(float(T["lead_s"]), LEAD_20)
+        json.dump(T, open(dst(name), "w"), separators=(",", ":"))
+    Q = json.load(open(src("throws_quick.json")))
+    Q["base"], Q["drive_k"], Q["ctrl_ms"] = rows_ctrl(Q["base"]), (int(Q["drive_k"]) + 1) // 2 - 1, 20
+    for r in Q["releases"].values():
+        if r.get("turn") is not None:
+            r["turn"] = r["turn"][1::2]
+    json.dump(Q, open(dst("throws_quick.json"), "w"), separators=(",", ":"))
+    S = json.load(open(src("swings.json")))
+    for sw in S["swings"]:
+        sw["rows"] = rows_ctrl(sw["rows"])
+        if sw.get("legs") is not None:
+            sw["legs"] = rows_ctrl(sw["legs"])
+    S["ctrl_ms"] = 20
+    json.dump(S, open(dst("swings.json"), "w"), separators=(",", ":"))
+    shutil.copyfile(src("catcher.npz"), dst("catcher.npz"))
+    B = json.load(open(os.path.join(here, "bail.json")))
+    B["legs"], B["lean"] = rows_ctrl(B["legs"]), rows_ctrl(B["lean"])
+    json.dump(B, open(dst("bail.json"), "w"), indent=None, separators=(",", ":"))
+    ref = os.path.join(REF, "tables.json.gz")
+    T = json.load(gzip.open(ref.replace(".json", "_2ms.json")))
+    a = int(T["pitch"]["swing_row"])
+    T["pitch"]["base"], T["pitch"]["swing_row"] = rows_ctrl(T["pitch"]["base"], a), -(-a // 2)
+    T["pitch"]["lead_s"] = max(float(T["pitch"]["lead_s"]), LEAD_20)
+    for sw in T["swing"]:
+        for e in (sw if isinstance(sw, list) else [sw]):
+            e["rows"] = rows_ctrl(e["rows"])
+            if e.get("legs") is not None:
+                e["legs"] = rows_ctrl(e["legs"])
+    T["bail"]["legs"], T["bail"]["lean"] = rows_ctrl(T["bail"]["legs"]), rows_ctrl(T["bail"]["lean"])
+    T["still"], T["sub"], T["ctrl_ms"] = int(round(T["still"] / 2)), int(T["sub"]) * 2, 20
+    with gzip.open(simplify.table(ref), "wt") as f:
+        json.dump(T, f, separators=(",", ":"))
+    print("ctrl20: written", [os.path.basename(dst(n)) for n in ("throws.json", "throws_peer.json",
+          "throws_fielder.json", "throws_quick.json", "swings.json", "catcher.npz", "bail.json")],
+          os.path.basename(simplify.table(ref)))
+
+
 if __name__ == "__main__":
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     kind = sys.argv[1]
+    if kind == "ctrl20":
+        ctrl20()
+        sys.exit()
     if kind == "reference":
         reference_tables(int(sys.argv[2]) if len(sys.argv) > 2 else 4, "--rebase" in sys.argv[3:],
                          "--pitch" in sys.argv[3:])

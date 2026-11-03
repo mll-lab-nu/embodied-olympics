@@ -45,9 +45,10 @@ HOLD_MARGIN = 10                                 # physics steps: and at least t
                                                  # hold ended (the ball slipped)
 COLUMNS = {"hand": 11, "fielder": 11}            # a sample's: n, speed, elevation, azimuth, x, y, z, load, its spin
                                                  # in the robot's frame
-SUB = 10                                         # physics steps per row
-STILL = 30                                       # control steps the thrower stands still before (its legs settle)
-LEGS_BACK = 20                                   # control steps after the release the held legs go back to the
+DT = simplify.CTRL_S                             # s: the control step (a row; RCB_BB_CTRL_MS)
+SUB = int(round(DT / 0.001))                     # a table's physics steps (1 ms: its samples' n) per row
+STILL = int(round(0.3 / DT))                     # control steps the thrower stands still before (0.3 s: its legs settle)
+LEGS_BACK = int(round(0.2 / DT))                 # control steps after the release (0.2 s) the held legs go back to the
                                                  # walking policy (it takes the throw's recoil in its stride; held to
                                                  # the motion's end, it tipped the pitcher over in 3 pitches of 45)
 SET_S, SET_TOL = 0.4, 0.05                       # s: the arms to the set position for a throw; rad: arms this near
@@ -102,7 +103,7 @@ def safe(c: dict, side: str) -> np.ndarray:
 
 
 def motion(base: list, swing_row: int, scale: float, tilt: float, yaw: float) -> np.ndarray:
-    """The base motion's rows (17 waist and arm targets per 10 ms) with its swing (from swing_row on) stretched by
+    """The base motion's rows (17 waist and arm targets per control step) with its swing (from swing_row on) stretched by
     1 / scale, the waist pitched by `tilt` and turned by `yaw` (rad) from the wind-up on (ramped over the rows before
     the swing)."""
     B = np.asarray(base, float)
@@ -137,7 +138,7 @@ def _columns(T: dict) -> tuple:
     if got is None or got[0] is not T:
         S = stacked(T)[0]
         got = _COLUMNS[id(T)] = (T, *(np.ascontiguousarray(S[:, i]) for i in (1, 2, 3)),
-                                 SOON_W[T["side"]] * S[:, 0] / (SUB * 100))
+                                 SOON_W[T["side"]] * S[:, 0] * 0.001)
     return got[1:]
 
 
@@ -286,7 +287,7 @@ QUICK_LEAD_S = 0.3                               # s: the arms led from where th
 QUICK_SHARE = 0.75                               # a release the calibration's stances held safely at least this often
 MAX_ROWS = R.B.decl["lowlevel"]["max_rows"]      # a command's rows at most
 AIM_MAX = 0.35                                   # rad: the waist turned at most this to aim (farther: turn first)
-TRACK, TRACK_EVERY = True, 5                     # the aim kept on after the drive's start to the release
+TRACK, TRACK_EVERY = True, max(1, int(round(0.05 / DT)))   # the aim kept on after the drive's start to the release
                                                  # (QuickThrow.step), every this many control steps: on the runner,
                                                  # the catcher's throws to second through the receiver's reach 8 / 40
                                                  # without, 37 / 40 with (screen/quickthrow.py; the walker turns the
@@ -338,8 +339,8 @@ class InvDyn:
         """Rows Q (n x 17, from the next control step; q_now the targets now): their velocities (central differences,
         within the speed limits) and torques (gravity's x grav_gain, the rest of the inverse dynamics x gain)."""
         P = np.vstack([np.asarray(q_now, float)[None], Q])
-        V = np.gradient(P, 0.01, axis=0)
-        A = np.gradient(V, 0.01, axis=0)
+        V = np.gradient(P, DT, axis=0)
+        A = np.gradient(V, DT, axis=0)
         V = np.clip(V, -speed, speed)
         tau = np.empty_like(np.asarray(Q, float))
         d = self.d
@@ -369,7 +370,7 @@ def quick_command(arb, now, yaw: float = 0.0) -> tuple[dict, int]:
     Q0 = QUICK["base"]
     B = np.asarray(Q0, float)
     now = np.asarray(now, float)
-    lead_s = None if np.abs(now - B[0]).max() > SET_TOL else 0.01
+    lead_s = None if np.abs(now - B[0]).max() > SET_TOL else DT
     Q, lead = lead_in(arb, now, B, QUICK_LEAD_S if lead_s is None else lead_s)
     C = Q[1:].copy()                                     # from the next control step
     k_drive = lead - 1 + QUICK["drive_k"]

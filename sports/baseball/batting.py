@@ -67,7 +67,7 @@ def load_valid() -> dict | None:
 
 GRID = load()
 VALID = load_valid()
-BAIL_PATH = os.path.join(HERE, "bail.json")
+BAIL_PATH = os.path.join(HERE, "bail_20ms.json" if simplify.CTRL_MS == 20 else "bail.json")   # RCB_BB_CTRL_MS
 
 
 def load_bail() -> dict | None:

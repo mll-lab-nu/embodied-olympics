@@ -488,7 +488,7 @@ class Arbiter:
             self._settle_check(d)
         req = np.zeros(3) if self.settle is not None else self.cmd_req
         self.cmd = self.cmd + np.clip(req - self.cmd, -self.cmd_step, self.cmd_step)
-        if self.k_walk % 2 == 0:
+        if self.k_walk % max(1, int(round(0.02 / self.dt))) == 0:   # the walking policy at 50 Hz (every 20 ms)
             j, v = rig.fqadr, rig.fvadr
             if self.whole_body:                 # all 29 joints, this step's arm targets and waist yaw (falcon.py;
                                                 # agile.py reads the joints only)

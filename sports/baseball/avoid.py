@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import numpy as np
 
+import simplify
+
 CLEAR = 0.6                                      # m: two G1 half widths and a margin (field.PATH_CLEAR)
 SIDE = 0.7                                       # m: the detour point beside the robot in the way
 NEAR = 0.3                                       # m: within this of the detour point, on to the goal
-REPLAN = 50                                      # control steps between checks of the way
+REPLAN = int(round(0.5 / simplify.CTRL_S))       # control steps between checks of the way (0.5 s)
 
 
 def detour(p, goal, others) -> np.ndarray | None:

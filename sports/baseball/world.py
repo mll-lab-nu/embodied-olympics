@@ -21,18 +21,19 @@ import ball as BL
 import field as F
 import robots as R
 import scene as S
-import simplify  # noqa: F401  (RCB_BB_PHYS_MS: S.H)
+import simplify  # RCB_BB_PHYS_MS (S.H), RCB_BB_CTRL_MS (DT)
 from bodies.unitree_g1.body import quat_z
 from core.spec import load
 from g1team import Players
 from hands import Hands
 
-DT = 0.01                                        # s: the control step
+DT = simplify.CTRL_S                             # s: the control step (20 ms; RCB_BB_CTRL_MS: simplify.py)
 SUB = 10 if S.H == 0.001 else int(round(DT / S.H))   # physics steps per control step (RCB_BB_PHYS_MS: simplify.py)
+PEAK_SUB = 10 if S.H == 0.001 else int(round(0.01 / S.H))   # physics steps of the power cap's peak window (10 ms, D16)
 WALKING = {"vx_max_m_s": 0.8, "vy_max_m_s": 0.5, "wz_max_rad_s": 1.0, "accel_m_s2": 2.0, "vy_gain": 0.76,
            "min_speed_m_s": 0.2, "min_turn_rad_s": 0.8, "heading_gain_1_s": 3.0}   # navigate.py (field hockey's)
 GROUND_TOL = 0.003                               # m: a ball whose centre is this near its radius is on the ground
-HOLD = 300                                       # control steps placed robots stood in frozen time, the batter's,
+HOLD = int(round(3.0 / DT))                      # control steps (3 s) placed robots stood in frozen time, the batter's,
                                                  # the pitcher's and the catcher's legs held: their trunks still by
                                                  # then (held from a shallow stance they sway for 2 s; a pitch at
                                                  # once and one 1 s later left 5 deg apart). Their state then is
@@ -43,8 +44,8 @@ FALL_DAMPING = FALLS["damping"]                  # "all": every fallen robot's; 
 DAMP_KD = float(FALLS["kd_n_m_s_rad"])           # N m s / rad: each motor's torque -DAMP_KD qd while it is down
 assert FALL_DAMPING in ("all", "opponents"), FALL_DAMPING
 GETUP_S = 3.0                                    # s: a fallen robot is stood up where it stands this long after
-SUPPORT_STEPS = int(round(R.SUPPORT_S / 0.01))   # control steps: down()'s window of the ground force on the body
-POWER_STEPS = int(round(R.POWER_WINDOW_S / 0.01))  # control steps: the power meter's sustained window
+SUPPORT_STEPS = int(round(R.SUPPORT_S / DT))     # control steps: down()'s window of the ground force on the body
+POWER_STEPS = int(round(R.POWER_WINDOW_S / DT))    # control steps: the power meter's sustained window
 BAT_R = [(R.BAT["s"][k][1], R.BAT["r"][k]) for k in ("handle", "taper", "barrel")]   # (end s, radius) along the bat
 BAT_REACH = abs(R.BAT["grip_left"]) + R.BAT["length"] + max(r for _, r in BAT_R) + BL.RADIUS + 0.05   # m: a ball
 # centre farther than this from the bat's origin is off every point of it by more than any radius (_off_the_bat)
@@ -574,7 +575,7 @@ class World:
         after each physics step (calibration)."""
         m, d, team = self.model, self.data, self.team
         self.events, bumps = [], {}
-        acc, pw = np.zeros(self.n), np.zeros(self.n)
+        acc, pw, pk, win = np.zeros(self.n), np.zeros(self.n), np.zeros(self.n), np.zeros(self.n)
         self.reacher.step(team, d, team.k)
         team.begin_step()
         self._damp()
@@ -606,8 +607,10 @@ class World:
                     bumps.setdefault(pair, n)
             if ((either & F_SUPPORT) == F_SUPPORT).any():  # the ground and a part other than the feet or glove
                 self._ground_support(acc, g)
-            pw += np.maximum(d.actuator_force[self.p_aid] * d.qvel[self.p_vadr], 0.0).sum(axis=1)   # the applied
+            win += np.maximum(d.actuator_force[self.p_aid] * d.qvel[self.p_vadr], 0.0).sum(axis=1)   # the applied
             # torque: under the implicit PD (#489) ctrl = tau + kd qd and the actuator's bias takes kd qd off again
+            if sub % PEAK_SUB == 0:                     # the peak's 10 ms window (D16) over
+                pw, pk, win = pw + win, np.maximum(pk, win / PEAK_SUB), np.zeros(self.n)
             if probe is not None:
                 probe(n)
                 team.changed()
@@ -615,24 +618,27 @@ class World:
         self.support = np.roll(self.support, 1, axis=1)
         self.support[:, 0] = acc / SUB
         if self.metering:
-            self.meter_power(pw / SUB)
+            self.meter_power(pw / SUB, pk)
         self._falls()
         team.end_step()
         return self.events
 
-    def meter_power(self, p: np.ndarray):
+    def meter_power(self, p: np.ndarray, peak: np.ndarray | None = None):
         """This control step's mean positive mechanical power per robot (the sum over its 29 joints of max(tau qd, 0),
-        the motors' applied torques (MuJoCo's actuator_force) and the joints' speeds every physics step): into power and the 1 s ring (power_1s); an
-        event when a robot's goes over a cap (robots.POWER_PEAK_W, POWER_SUSTAINED_W; the umpire judges it a foul, D20)."""
+        the motors' applied torques (MuJoCo's actuator_force) and the joints' speeds every physics step) into the 1 s
+        ring (power_1s), and its largest 10 ms mean (`peak`, PEAK_SUB physics steps; None: p) into power; an event
+        when a robot's goes over a cap (robots.POWER_PEAK_W over 10 ms, POWER_SUSTAINED_W; the umpire judges it a
+        foul, D20)."""
+        peak = p if peak is None else peak
         for i in self.team.parked:
-            p[i] = 0.0
+            p[i] = peak[i] = 0.0
         before = self.power_1s()
-        self.power = p
+        self.power = peak
         self.power_ring = np.roll(self.power_ring, 1, axis=1)
         self.power_ring[:, 0] = p
         now = self.power_1s()
-        for i in np.flatnonzero(p > R.POWER_PEAK_W):
-            self.events.append({"ev": "power", "robot": int(i), "cap": "peak", "w": round(float(p[i]), 1),
+        for i in np.flatnonzero(peak > R.POWER_PEAK_W):
+            self.events.append({"ev": "power", "robot": int(i), "cap": "peak", "w": round(float(peak[i]), 1),
                                 "n": self.step_n})
         for i in np.flatnonzero((now > R.POWER_SUSTAINED_W) & (before <= R.POWER_SUSTAINED_W)):
             self.events.append({"ev": "power", "robot": int(i), "cap": "sustained", "w": round(float(now[i]), 1),

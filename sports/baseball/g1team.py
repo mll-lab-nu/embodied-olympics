@@ -33,6 +33,7 @@ from bodies.unitree_g1.body import STAND_Z, quat_z
 
 import avoid
 import robots as R
+import simplify
 from waiting import Waiting
 from walkplan import WalkPlan
 
@@ -43,8 +44,8 @@ LEGS_KP, LEGS_KD = [1000.0] * 12, [20.0] * 12        # legs held where they are 
 JOIN = 0.8                                           # rows joining a plan to the targets: this share of the speed limit
 HANDOFF_TILT = 0.30                                  # rad: a platform team's robot (held_plain) gives its legs to its
 HANDOFF_OMEGA = 1.0                                  # walker (the open-control arbiter's walk: at once, no blend and no
-HANDOFF_STEPS = 3                                    # gate, as a player's) once its pelvis tilts less than this and
-HANDOFF_TIMEOUT = 100                                # turns slower (rad/s) for this many control steps running, or
+HANDOFF_STEPS = max(1, int(round(0.03 / simplify.CTRL_S)))   # gate, as a player's) once its pelvis tilts less than
+HANDOFF_TIMEOUT = int(round(1.0 / simplify.CTRL_S))  # this and turns slower (rad/s) for 30 ms running, or
                                                      # this many steps after it asked (the runner v2's own standing:
                                                      # tilt p95 0.27 rad, turn p99 0.79 rad/s; screen/handoff.py)
 ARBITER_STATE = ("owner", "plans", "q_a", "q_b", "qd_des", "ff", "wrist_ff", "kp", "kd", "bias_mask", "cmd", "cmd_req",
@@ -835,7 +836,7 @@ class Players:
         return None
 
     def plan_ready(self, i) -> bool:
-        """Does player i's arbiter take a plan now (one per 20 ms)?"""
+        """Does player i's arbiter take a plan now (one per 20 ms: [lowlevel] min_plan_interval_steps)?"""
         arb = self.arbs[i]
         return arb.step_i - arb.last_plan_step >= arb.min_plan
 

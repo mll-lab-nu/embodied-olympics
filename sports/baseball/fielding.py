@@ -21,7 +21,7 @@ import robots as R
 import simplify
 from bodies.control.kinematics import Kinematics
 
-DT = 0.01
+DT = simplify.CTRL_S                                       # s: the control step (RCB_BB_CTRL_MS)
 CROUCH_S, STAND_S = 1.0, 1.0                               # s: down and up (0.8 s falls; at 1.5 s each the
                                                            # throw to first came too late)
 STAND_HOLD_S = 0.3                                         # s: stood up, the legs held still this long before the
@@ -43,7 +43,7 @@ SCOOP_BEHIND = 0.03                                        # m: and its point th
 LOW_Z, SCOOP_TILT = 0.3, math.radians(20.0)                # m: a reach this low scoops: the glove's fingers down on
                                                            # the ground, tilted forwards this much, its opening
                                                            # forwards (an infielder's glove on a ground ball)
-RESOLVE = 10                                               # control steps between a reach's IK solves
+RESOLVE = int(round(0.1 / DT))                             # control steps between a reach's IK solves (0.1 s)
 ARM, WRIST_ROLL = [12, 14, *range(15, 22)], 19                 # the reach's joints: waist yaw, pitch, the left arm
 ARM_CROUCHED = list(range(15, 22))                         # crouched: the left arm only (the waist kept: balance)
 SEED_MISS = 0.05                                           # m: a reach's IK this far off tries the ready pose's seed

@@ -41,7 +41,7 @@ import simplify
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PATH = os.path.join(HERE, "receiver.npz")
-DT = 0.01
+DT = simplify.CTRL_S                    # s: the control step (RCB_BB_CTRL_MS)
 UPPER = slice(12, 29)
 IK_JOINTS = np.array([12, 13, 14, *range(15, 22)])   # the IK's joints: the waist (yaw, roll, pitch), the glove arm
 YAW_MAX, ROLL_MAX = 1.2, 0.12                       # rad: the waist's yaw and roll within these (the table: a quick
@@ -351,7 +351,7 @@ def join(raw: dict, parts: list[dict]) -> dict:
 
 # ---------------------------------------------------------------------------------------------- at play
 # the plan
-REPLAN = 2                       # control steps between plans (a new command only when the point moves)
+REPLAN = max(1, int(round(0.02 / DT)))   # control steps between plans (20 ms) (a new command only when the point moves)
 LEAD_S = 0.06                    # s: the glove at its point this long before the ball
 MOVE_S = (0.12, 0.6)             # s: a glove's move at least, at most (0.2 s and 0.6 s per m of the pocket's way)
 SPEED_SHARE = 0.6                # a move's peak joint speed at most this share of the limit (a minimum-jerk move's
@@ -399,7 +399,7 @@ CROUCH_C0 = (0.012, 0.0)         # m: FALCON's standing centre of mass as its le
                                  # same from any stance; the runner's stand leans 0.25 rad forward: its centre 0.074)
 TILT_ABORT = math.radians(10.0)  # rad: planted legs pitching more than this from their stance's (as it came in force)
                                  # in spite of the balance go back to the walker (it steps)
-SETTLE_STEPS = 5                 # control steps after a held stance comes in force its tilt is taken
+SETTLE_STEPS = int(round(0.05 / DT))     # control steps (50 ms) after a held stance comes in force its tilt is taken
 BALANCE, BALANCE_EVERY = (1.0, 0.5, 0.1, 0.2), 2   # the crouch's balance: ankle and hip pitch per rad of the pelvis's
                                  # pitch from the crouch's, per rad/s of its rate, at most (rad); every this many steps
                                  # (held legs tipped forwards slowly with the glove out low: 10 degrees in 0.5 s)
@@ -1129,7 +1129,7 @@ class Receiver:
         p0, _ = models().pocket(*self._base(), np.r_[self._legs(), q_now])
         cap = SPEED_SHARE * arb.speed[UPPER]
         cap[1] = min(cap[1], ROLL_SPEED)
-        fast = max(3, math.ceil(1.875 * float(np.max(np.abs(q17 - q_now) / cap)) / DT))
+        fast = max(math.ceil(0.03 / DT - 1e-9), math.ceil(1.875 * float(np.max(np.abs(q17 - q_now) / cap)) / DT))
         pref = math.ceil(min(MOVE_S[1], max(MOVE_S[0], 0.1 + 0.6 * float(np.linalg.norm(p_fk - p0)))) / DT)
         return fast, max(fast, pref)
 

@@ -15,6 +15,9 @@ from robot_model import *  # noqa: F401,F403  (the model: slots, equipment, moun
 from robot_model import B, BATTER, CATCHER, PITCHER, OFFENCE, bat_body, dress, static_leg_torques, GRIP, PALM
 import simplify
 
+if simplify.CTRL_MS != 10:                   # RCB_BB_CTRL_MS (simplify.py): every rig's arbiter at this control step
+    B.dt = simplify.CTRL_S                   # (one plan row a step, its targets interpolated over the physics steps)
+    B.decl["lowlevel"]["min_plan_interval_steps"] = max(1, int(round(0.02 / B.dt)))   # a plan at most every 20 ms
 if simplify.PHYS_MS != 1:                    # RCB_BB_PHYS_MS (simplify.py): every rig's arbiter and servo at this
     B.substeps = int(round(B.dt / simplify.PHYS_S))   # physics step (the library reads body.substeps per rig)
 

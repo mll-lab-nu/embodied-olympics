@@ -40,12 +40,15 @@ import numpy as np  # noqa: E402
 
 from bodies.control.kinematics import Kinematics  # noqa: E402  (the toolkit's kinematics library)
 
-T = json.load(gzip.open(HERE / ("tables_2ms.json.gz" if (os.environ.get("RCB_BB_PHYS_MS") or "2").strip() == "2"
-                                 else "tables.json.gz"), "rt"))   # the 2 ms tables by default (the platform's RCB_BB_PHYS_MS)
+_PHYS = (os.environ.get("RCB_BB_PHYS_MS") or "2").strip()   # the platform's RCB_BB_PHYS_MS, RCB_BB_CTRL_MS (defaults:
+_CTRL = (os.environ.get("RCB_BB_CTRL_MS") or ("10" if _PHYS == "1" else "20")).strip()   # 2 ms, 20 ms)
+T = json.load(gzip.open(HERE / ("tables.json.gz" if _PHYS == "1" else "tables_2ms.json.gz" if _CTRL == "10"
+                                 else "tables_20ms.json.gz"), "rt"))
 BODY = tomllib.loads((ROOT / "bodies" / "unitree_g1" / "body.toml").read_text())
-DT, SUB = 0.01, T["sub"]
-LEGS_BACK = 20                                  # control steps after a pitch's release its legs go back to the walker
-SLACK = 30                                      # rows holding the arms before a swing's (its command's lateness)
+DT, SUB = int(T.get("ctrl_ms", 10)) / 1000.0, T["sub"]   # s: the control step (a row); 1 ms steps per row
+LEGS_BACK = int(round(0.2 / DT))                # control steps after a pitch's release (0.2 s) its legs go back to the
+                                                # walker
+SLACK = int(round(0.3 / DT))                    # rows holding the arms before a swing's (0.3 s: its command's lateness)
 JOIN = 0.8                                      # rows joining a motion to the targets: this share of the speed limit
 UPPER = slice(12, 29)                           # the waist and the arms (the joint order of /spec robot joints)
 L = BODY["limits"]

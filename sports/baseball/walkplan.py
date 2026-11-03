@@ -19,10 +19,12 @@ from __future__ import annotations
 
 import numpy as np
 
+import simplify
 from navigate import Navigator
 
-STILL_STEPS = 60                                     # control steps a robot stands still before rows that waited
-WAIT_MAX = 500                                       # control steps a robot turns at most before its rows start
+STILL_S, WAIT_MAX_S = 0.6, 5.0                       # s: a robot stands still before rows that waited; turns at most
+STILL_STEPS = int(round(STILL_S / simplify.CTRL_S))  # control steps: the same (RCB_BB_CTRL_MS)
+WAIT_MAX = int(round(WAIT_MAX_S / simplify.CTRL_S))  # before its rows start
 ARM = ("groups", "q", "qd", "tau", "kp", "kd")       # the arm part's fields (the arbiter's plan)
 
 

@@ -12,17 +12,20 @@ from __future__ import annotations
 import numpy as np
 
 import robots as R
+import simplify
 from core.sport import LowLayer, Refused, check_command
 
 GROUPS = ("legs", "waist", "arms")                  # the arbiter's joint groups
 PLAN_FIELDS = ("groups", "q", "qd", "tau", "kp", "kd", "k0", "open")
 MAX_ROWS = R.B.decl["lowlevel"]["max_rows"]
+DT, MS = simplify.CTRL_S, simplify.CTRL_MS          # s, ms: the control step (one row each)
+from walkplan import STILL_S  # noqa: E402
 MAX_BATCH = 9                                       # commands in one batch: one for each of the robots on the field
 
 
 JOINTS_DOC = ("open robot control (bodies/control/opencontrol.py OpenArbiter.command, passed unchanged): q = joint "
               "targets in /spec open_control joints order, all 29 (the legs become yours) or the 17 of the waist and "
-              "arms (the legs keep their owner), one row or up to 300 rows (one per 10 ms control step from the next; "
+              f"arms (the legs keep their owner), one row or up to {MAX_ROWS} rows (one per {MS} ms control step from the next; "
               "the last row stays the target); walk = the walking service's command [vx, vy, wz] (the legs to the "
               "walker from the next step; with 29 targets their leg values are ignored); qd = optional velocity "
               "targets (q's shape or one row); open = optional: the robot lets the ball go this long after the next "
@@ -40,9 +43,9 @@ def schema(entities, open_control: bool = False, walker: bool = True) -> dict:
     ents = list(entities) or ["b1"]
     ent = {"type": "enum", "values": ents, "default": ents[0], "doc": "which of your robots (its role)"}
     rows = {"type": "rows", "max_rows": MAX_ROWS}
-    plan = {"q": {**rows, "unit": "rad", "doc": "one row of joint targets per 10 ms control step (each held for its "
-                                                 "step) from the next one, or from step k0: the groups' joints side by "
-                                                 "side"},
+    plan = {"q": {**rows, "unit": "rad", "doc": f"one row of joint targets per {MS} ms control step (each held for "
+                                                 "its step) from the next one, or from step k0: the groups' joints "
+                                                 "side by side"},
             "qd": {**rows, "unit": "rad/s", "doc": "optional velocity targets"},
             "tau": {**rows, "unit": "N m", "doc": "optional feed-forward torques"},
             "kp": {"type": "number or list", "doc": "optional: one gain or one per joint"},
@@ -84,8 +87,8 @@ def schema(entities, open_control: bool = False, walker: bool = True) -> dict:
                           "face": {"type": "number", "unit": "rad", "doc": "optional with goal: the heading to turn "
                                                                            "to there"},
                           "hold_face": {"type": "bool", "doc": "optional with face: face it all the way"},
-                          "wait": {"type": "bool", "doc": "optional with goal, face and q: the rows start 60 steps "
-                                                          "after it has been there facing face"},
+                          "wait": {"type": "bool", "doc": "optional with goal, face and q: the rows start "
+                                                          f"{STILL_S:g} s after it has been there facing face"},
                           "groups": {"type": "list", "doc": "the arm part (optional): some of waist, arms"},
                           **plan},
             "drop_bat": {"entity": ent, "k0": {"type": "integer", "default": None,
@@ -116,8 +119,8 @@ def numbers(v, what, rows=False):
 def open_part(body) -> float:
     """A command's `open` (s after its row 0), or Refused."""
     t = numbers(body["open"], "open")
-    if np.ndim(t) != 0 or not 0.0 <= t <= MAX_ROWS * 0.01:
-        raise Refused(f"open must be a time within the rows: 0 to {MAX_ROWS * 0.01:g} s")
+    if np.ndim(t) != 0 or not 0.0 <= t <= MAX_ROWS * DT:
+        raise Refused(f"open must be a time within the rows: 0 to {MAX_ROWS * DT:g} s")
     return t
 
 
