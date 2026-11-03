@@ -174,10 +174,6 @@ name = "robot-coding-bench/drone-racing-wallclock-program-lowlevel-standard"
 digest = "sha256:fc7f2aee5f5d74f5f79728ea7e2ce3d6bc272208b4a506b9f6e51f7d26b070a7"
 
 [[tasks]]
-name = "robot-coding-bench/basketball3x3-team-program-standard"
-digest = "sha256:30656a7101258720c683efabfa6bec77d5d088dac640e212bf5a1c1b53b897a6"
-
-[[tasks]]
 name = "robot-coding-bench/racing-alpine-duel-wallclock-program-standard"
 digest = "sha256:d0e4368dcbce34fdc72b1a811b39739f66d051847cb836ff7e323366275b8c9d"
 
@@ -387,28 +383,17 @@ digest = "sha256:5e6bb1141ceb6f7910756590dabfc9c3d48ab28833675be2bfbf859077f732a
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-duel-program-persistent-standard"
-digest = "sha256:8eda52cee6f0c21de043357a6eb2a7ed7d20460f0ca5a8859eb3fcc62dbeb59b"
+digest = "sha256:e0e87ec211c2f18b5d50e2e512da1b05324310a1886edaac6d7588a8570cd4eb"
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-duel-program-standard"
-digest = "sha256:3d1dc8a4a040df229f48e6834ed72ddbb3266a1e56d545e34e9eb40147243f09"
+digest = "sha256:c044e33b1534092adfa2742f1c1fc26f60f6382f6020378a8f28c4bae8d01111"
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-match-program-persistent-standard"
-digest = "sha256:f44bfb3341cb81865fabc49252f98baa59d6e58ab150335b9340c35b68ef6cb1"
+digest = "sha256:50b4bf34f5f1b626644818d73059b8061d499a8fd00b1df2cc19bbab408c94a6"
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-match-program-standard"
-digest = "sha256:f736f2855ea7ad8c799c1aa45b494120649ef70c93d41044ebf01c17855cd651"
+digest = "sha256:34dfcb010f2c4fce210fe8076402404ab315ac84d3c22de22ca04bdf90d68e3c"
 
-[[tasks]]
-name = "robot-coding-bench/basketball3x3-match-program-tier-gpu-standard"
-digest = "sha256:68aaf3a02e866f7e2f253b02884d329f853dd6bb010ad2f73676786f49b9d115"
-
-[[tasks]]
-name = "robot-coding-bench/basketball3x3-match-program-walker-none-standard"
-digest = "sha256:8191a20fc231217a596842f313ead3821a48a57ab9f075c394fc7adc53045798"
-
-[[tasks]]
-name = "robot-coding-bench/basketball3x3-match-program-walker-none-tier-gpu-standard"
-digest = "sha256:7b4248d1d72dfdb052c8f27141acdb2ee78c69bc03775909710306449317a521"
