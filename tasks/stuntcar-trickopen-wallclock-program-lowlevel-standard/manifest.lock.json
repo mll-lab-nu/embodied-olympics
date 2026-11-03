@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:d3f373dda59e668c92bef9370c894f8057027b3c71a89038e84e57d1b244d196",
+   "digest": "sha256:3381711b3de7836b0c799bb29614a8d75dd1d50d84148de4f79de0c8d7765a8e",
    "in": "official_runtime",
    "ref": "eo-host@0.5.21"
   },
@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:7df62b05c586ca9b3ec3d6f31387e1b2cfb866db33679d6670f806e7bdbbe358",
+   "digest": "sha256:ceeb1355e02298f22bc46a6c03ae3cafaab9cfb3f1fe89a703d6a2d339cf6828",
    "in": "seat_runtime",
    "ref": "stuntcar-practice@stuntcar-17+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:13476a43cb5b043de9e5d2f5b152755de453261eb857609722ea805df502b2b0",
+   "digest": "sha256:11141940cf27a388cb63e26f4b20af35eae3eb2d7749ee277d8f5df82860ae6e",
    "in": "official_runtime",
    "ref": "stuntcar-practice-world@stuntcar-17+core-0.4"
   },
@@ -39,7 +39,7 @@
    "ref": "stuntcar-trickopen-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f65aaa48f67067d50abedda7f363cf81fdc8aa60c55322e0b2effca8cf230aa6",
+   "digest": "sha256:5d9689e9cf0b1386052d7c5d58cf168af907ba6c5271aee2c6a56f80aab1d71a",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "stuntcar-toolkit@stuntcar-17+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:d5177f72de20c93228f0b682f223a3d1305b4cb1664782904844d13c8f1db9e4",
+   "digest": "sha256:53c4fe1975e732ccb62bb3d70a950f2ee7e2324c863a9bf91b98794212ea4d61",
    "in": "official_runtime",
    "ref": "stuntcar-world-decl@stuntcar-17+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:5d5076a2d011b4c27edb9d4730913bcb23b7876e573d12ff5ef33d1d13696faf",
+   "digest": "sha256:bfb92ea280f320be83c610c1e42f87099eac28077c915fd624d722ab43c79e49",
    "in": "official_runtime",
    "ref": "stuntcar-world@stuntcar-17+core-0.4"
   }
@@ -111,7 +111,7 @@
   },
   "legacy_task_id": "stuntcar-trickopen-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:93f0a726c91f4f6f032045e226c5f6a571812c76a66bc5572d3431c663e51ad3",
+   "source": "sha256:cdb6e723848a72bcb49fe9e506fef59fe295c677446dce9b805573c740838aa5",
    "stale": null
   },
   "resolver": "framework.task.lock",
