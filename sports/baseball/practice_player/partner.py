@@ -31,7 +31,8 @@ public world).
   batter      the bat to a loaded slot at each placing (motions.json swing: slot), on a pitch it predicts to cross
               the zone it picks the recorded swing (variant and start step) whose barrel meets the predicted flight,
               else takes the pitch; after contact it drops the bat and runs through first
-  runners     forced runners run to the next base, others while the batted ball is far from it
+  runners     forced runners run to the next base, others while the batted ball is far from it (mode strong: only
+              forced runners: a tie goes to more hits)
   timing      it observes every 2 control steps (its legs' 50 Hz) and reads the images every 4
 
     Partner(spec, seat, seed=0).act(view) -> an act body or None     (core/local.py's player interface)
@@ -794,11 +795,15 @@ class Partner:
                 goal = base
             elif live and (r.get("forced") or base == 0) and g.get("batted") != "caught" and base < 4:
                 goal = base + 1
-            elif live and g.get("batted") == "fair" and 1 <= base < 3 and self.ball_far(base + 1) and \
-                    base + 1 not in ends or live and g.get("batted") == "fair" and base == 3 and self.ball_far(4):
+            elif self.mode != "strong" and (
+                    live and g.get("batted") == "fair" and 1 <= base < 3 and self.ball_far(base + 1) and
+                    base + 1 not in ends or live and g.get("batted") == "fair" and base == 3 and self.ball_far(4)):
                 goal = base + 1                           # the next base while the ball is far from it and no runner
                                                           # ahead holds it (at time a runner off its base goes back,
-                                                          # D6, and the following of two on one base is out)
+                                                          # D6, and the following of two on one base is out); mode
+                                                          # strong takes no base it is not forced to: a tie at the run
+                                                          # cap goes to more hits (D3), and each base taken without a
+                                                          # hit is a hit fewer to the cap
             held = self.goals.get(name, (None,))[-1]
             ends.add(goal if goal is not None else held if held is not None else base)
             if goal is None or held == goal:
