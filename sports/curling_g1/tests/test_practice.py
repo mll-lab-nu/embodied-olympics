@@ -169,8 +169,8 @@ def test_practice_player():
     process: PRACTICE_PLAYER_LOCAL), which plays its turns inside /new and /step at the low level, as a seat: a G1
     delivery with a handle turn (a spin, no delivery fault); framework/task/practice.py finds no problem (not official,
     no official module or file). Its mode (/new scene {"practice_player": MODE}): strong by default, its own seat's
-    state carries its truth (the practice ice's kd, the stones in play), never yours; l1 gets the mode only; another
-    mode, or the key with another opponent, is refused. A duel seat B gets seat A's practice player."""
+    state carries its truth (the practice ice's kd, the stones in play, its own next draw), never yours; l1 gets the
+    mode only; another mode, or the key with another opponent, is refused. A duel seat B gets seat A's practice player."""
     from core import practice as P, taskspec
     from framework.task import practice as task_practice
     assert task_practice.practice_player_problems("curling_g1", DECL) == []
@@ -199,6 +199,7 @@ def test_practice_player():
             assert mine["mode"] == "strong" and mine["truth"]["kd"] == truth["kd"], mine
             assert sorted((round(t["x"], 6), round(t["y"], 6)) for t in mine["truth"]["stones"]) == sorted(
                 (round(t["x"], 6), round(t["y"], 6)) for t in truth["stones"])
+            assert mine["truth"]["noise"] == [float(z) for z in w.m.g._noise(1)], mine    # its own next draw
         assert next(iter(w.pp.players.values())).mode == "strong"
         w.close()
         w = P.PracticeWorld(PLUGIN, low, "A", "practice_player", 5, first="opponent", scene={"practice_player": "l1"})
