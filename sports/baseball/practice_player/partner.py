@@ -360,9 +360,9 @@ class Partner:
     GO_M = 6.0                           # m: a runner takes the next base when the batted ball is this far from it
     LEAD_M = 0.8                         # m: the batter-runner's goal this far ahead of it along the line to first
     OVERRUN = 1.5                        # m: the batter-runner's goal past first along the line (the lane: 2.5 m)
-    AIMS = ((-0.12, 0.42, 0.5), (-0.20, 0.53, 0.2), (-0.12, 0.64, 0.15), (0.0, 0.64, 0.15))
-    # its spots (y, z at the zone's plane, m; the batter stands at +y) and their shares: low and away, away on the edge,
-    # high and away, high in the middle
+    AIMS = ((-0.17, 0.60, 0.3), (-0.24, 0.50, 0.25), (-0.23, 0.42, 0.25), (-0.20, 0.70, 0.2))
+    # its spots (y, z at the zone's plane, m; the batter stands at +y) and their shares: along the away edge, middle
+    # height, low, lower, high
     AIM_GAIN, AIM_MAX = 0.4, 0.5         # its pitch's aim: the share of each miss it corrects, the largest bias (m)
     LEARN_S = 0.5                        # s: the part of its pitch's flight it learns from (the flight about 0.8 s)
 
@@ -492,10 +492,10 @@ class Partner:
     # ------------------------------------------------------------------ pitching
     def pitch_aim(self, g) -> tuple[float, float]:
         """Where its next pitch is aimed at the zone's plane (y, z; m). Mode strong: one of its spots (AIMS, all in the
-        zone, drawn by their shares from its own stream), a little off it (its spot study, 4 half-innings a spot
-        against the reference: low and away 0.25 runs a half-inning, away on the edge 0.5, high in the middle 1.75,
-        high and away 2.0, away 2.5, the zone's middle 4.0, low 3.75). Mode l1: the zone's middle (with no balls a
-        little off it)."""
+        zone, drawn by their shares from its own stream), a little off it (its spot study, 4 half-innings a spot, 12
+        spots, against the reference: along the away edge 0.5-1.25 runs a half-inning, low and away 1.75, the rest
+        2.0-4.0; against the BOSS every spot about its 4-run cap). Mode l1: the zone's middle (with no balls a little
+        off it)."""
         if self.mode == "strong":
             w = np.array([a[2] for a in self.AIMS])
             y, z, _ = self.AIMS[int(self.rng.choice(len(w), p=w / w.sum()))]
