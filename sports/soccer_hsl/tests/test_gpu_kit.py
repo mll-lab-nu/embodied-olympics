@@ -14,6 +14,11 @@ for p in (HERE, ROOT, os.path.join(HERE, "seat"), os.path.join(HERE, "seat", "li
     if p not in sys.path:
         sys.path.insert(0, p)
 
+try:                                   # the kit's Python: torch and torch._dynamo first (bodies/gpu/_imports.py; with
+    import torch  # noqa: F401,E402     # mujoco first the run ended in a segmentation fault, 11-03)
+    import torch._dynamo  # noqa: F401,E402
+except ImportError:                    # the match's python3: no torch
+    pass
 import mujoco  # noqa: E402
 
 BODIES = ("booster_t1_23dof", "booster_t2")
