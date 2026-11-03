@@ -13,6 +13,14 @@ CPU it may use (nice 19, so the reference program keeps priority inside the seat
 the container's memory limit in total (default 0.5), and a GPU burner when the seat has a GPU and torch; each
 burner reports its CPU time every 20 s under /logs/agent/load/ (the record that the seat really was under load).
 
+STUB_PRACTICE=OPPONENT (e.g. the sport's champion practice player): from the start of the seat's session (the
+preparation) on, a practice process of its own opens one practice world against that opponent (`game practice new`)
+and plays it with no acts of its own (`game practice step ID [] STUB_PRACTICE_N`, default 50 control steps a call)
+for STUB_PRACTICE_S wall seconds (default 600; 0: until the match is over), opening a new world when one ends; it
+reports every call under /logs/agent/practice/ (practice.json: the opponent, the worlds, the calls, their wall and
+game time, the practice player's reply, the errors: a refused /new is an HTTP 409 with its reason), so the platform
+test shows that the practice opponent begins and plays, and with STUB_LOAD=1 what it costs the seat's slot.
+
 Every turn is appended to STATE (`turns`: mode, prompt head, what it did, the world's step and phase), so the record
 shows the session carried across wakes. Standard library and the seat's `game` command only.
 """
@@ -148,6 +156,97 @@ def start_load() -> dict:
     return plan
 
 
+PRACTICE_DIR = os.environ.get("STUB_PRACTICE_DIR", "/logs/agent/practice")
+
+
+def practice_loop(opponent: str, seconds: float, n: int, out_dir: str = PRACTICE_DIR, call=None) -> dict:
+    """Play practice worlds against `opponent` with no acts of the seat's own (STUB_PRACTICE); record every call in
+    out_dir/practice.json. call(*args, timeout): the `game` command (tests pass their own)."""
+    call = call or game
+    os.makedirs(out_dir, exist_ok=True)
+    path = os.path.join(out_dir, "practice.json")
+    rec = {"opponent": opponent, "n": n, "seconds": seconds, "at": round(time.time(), 3), "worlds": [],
+           "errors": [], "steps": 0, "wall_s": 0.0, "game_s": 0.0}
+    t_end = time.time() + seconds if seconds > 0 else None
+
+    def dump():
+        tmp = path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(rec, f, indent=1)
+        os.replace(tmp, path)
+
+    def match_over() -> bool:
+        st = state()
+        return bool(st.get("done")) or st.get("phase") in ("over", "finished")
+
+    while (t_end is None or time.time() < t_end) and not (t_end is None and match_over()):
+        t0 = time.time()
+        r = call("practice", "new", json.dumps({"seed": 1 + len(rec["worlds"]), "opponent": opponent}), timeout=600)
+        w = {"id": r.get("id"), "new_s": round(time.time() - t0, 2), "steps": 0, "wall_s": 0.0, "game_s": 0.0,
+             "first_t": None, "last_t": None, "practice_player": None, "score": None}
+        if not r.get("id"):
+            w["error"] = {k: r.get(k) for k in ("error", "http_status") if k in r} or {"reply": str(r)[:300]}
+            rec["worlds"].append(w)
+            rec["errors"].append(w["error"])
+            dump()
+            if len(rec["errors"]) >= 5:
+                break
+            time.sleep(10)
+            continue
+        rec["worlds"].append(w)
+        s = {}
+        while t_end is None or time.time() < t_end:
+            if t_end is None and w["steps"] % 30 == 29 and match_over():
+                break
+            t1 = time.time()
+            s = call("practice", "step", str(w["id"]), "[]", str(n), timeout=600)
+            dt = time.time() - t1
+            now = s.get("now") if isinstance(s.get("now"), dict) else {}
+            if s.get("error") or not now:
+                w["error"] = {k: s.get(k) for k in ("error", "http_status") if k in s} or {"reply": str(s)[:300]}
+                rec["errors"].append(w["error"])
+                break
+            t = now.get("t")
+            if isinstance(t, (int, float)):
+                if w["first_t"] is None:
+                    w["first_t"] = t
+                if w["last_t"] is not None:
+                    w["game_s"] = round(w["game_s"] + t - w["last_t"], 3)
+                    rec["game_s"] = round(rec["game_s"] + t - w["last_t"], 3)
+                w["last_t"] = t
+            w["steps"] += 1
+            w["wall_s"] = round(w["wall_s"] + dt, 3)
+            rec["steps"] += 1
+            rec["wall_s"] = round(rec["wall_s"] + dt, 3)
+            w["practice_player"] = s.get("practice_player")
+            ref = now.get("ref") if isinstance(now.get("ref"), dict) else {}
+            w["score"] = ref.get("score", now.get("score"))
+            if w["steps"] % 10 == 0:
+                dump()
+            if s.get("done"):
+                w["result"] = s.get("result")
+                break
+        call("practice", "close", str(w["id"]), timeout=120)
+        if not s.get("done"):
+            break
+    rec["ended"] = round(time.time(), 3)
+    dump()
+    return rec
+
+
+def start_practice() -> int:
+    """STUB_PRACTICE: the practice loop in a process of its own (the seat's session goes on)."""
+    opp = os.environ.get("STUB_PRACTICE", "")
+    secs = float(os.environ.get("STUB_PRACTICE_S") or 600)
+    n = int(os.environ.get("STUB_PRACTICE_N") or 50)
+    code = (f"import sys; sys.path.insert(0, {os.path.dirname(os.path.abspath(__file__))!r}); import stub_agent as a; "
+            f"a.practice_loop({opp!r}, {secs!r}, {n!r})")
+    os.makedirs(PRACTICE_DIR, exist_ok=True)
+    return subprocess.Popen([sys.executable, "-c", code], start_new_session=True, stdin=subprocess.DEVNULL,
+                            stdout=open(os.path.join(PRACTICE_DIR, "practice.log"), "a"),
+                            stderr=subprocess.STDOUT).pid
+
+
 def controller() -> str:
     """controller.toml for the reference program this seat fielded: every file under /solution is a dependency."""
     deps = sorted(os.path.join(d, f) for d, _, fs in os.walk(REF) for f in fs
@@ -199,6 +298,8 @@ def main(argv) -> int:
     st = load(path)
     turn = {"mode": mode, "at": round(time.time(), 3)}
     if mode == "start":
+        if os.environ.get("STUB_PRACTICE"):           # practice against an opponent from the preparation on
+            turn["practice_pid"] = start_practice()
         os.makedirs(OUT, exist_ok=True)
         subprocess.run(PROGRAM, shell=True)
         turn["did"] = f"deployed the reference program from {REF}"
