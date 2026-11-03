@@ -704,26 +704,35 @@ class Partner:
             ax = np.c_[c * tj[:, 3] - s * tj[:, 4], s * tj[:, 3] + c * tj[:, 4], tj[:, 5]]
             sw = kn + 0.536 * ax
             spd = np.r_[0.0, np.linalg.norm(np.diff(sw, axis=0), axis=1) / DT]   # the sweet spot's speed per row
-            for k0 in range(k + 1, k + 60):
-                f = (ts / DT) - (k0 + 1)                  # the bat's row (fraction) at each time
-                ok = (f >= 0) & (f < len(tj) - 1)
-                if not ok.any():
-                    continue
-                j = np.floor(f[ok]).astype(int)
-                w = (f[ok] - j)[:, None]
-                a = kn[j] * (1 - w) + kn[j + 1] * w
-                u = ax[j] * (1 - w) + ax[j + 1] * w
-                u = u / np.linalg.norm(u, axis=1, keepdims=True)
-                d, sv = seg_dist(P[ok], a, u, *self.BAT_S)
-                i = int(np.argmin(d))
-                speed = float(spd[min(j[i] + 1, len(spd) - 1)])
-                if speed < 5.0:
-                    continue
-                score = d[i] + 0.1 * abs(sv[i] - 0.536) - 0.004 * speed
-                if self.swung is not None and (vi, k0) == self.swung:
-                    score -= 0.02                         # keep the swing sent unless another is clearly better
-                if best is None or score < best[0]:
-                    best = (score, d[i], vi, k0)
+            last = len(tj) - 1
+            K0 = np.arange(k + 1, k + 60)
+            F = ts[None, :] / DT - (K0[:, None] + 1)      # the bat's row (fraction) per start step and time
+            ok = (F >= 0) & (F < last)
+            if not ok.any():
+                continue
+            rr, cc = np.nonzero(ok)
+            f = F[rr, cc]
+            j = np.floor(f).astype(int)
+            w = (f - j)[:, None]
+            a = kn[j] * (1 - w) + kn[j + 1] * w
+            u = ax[j] * (1 - w) + ax[j + 1] * w
+            u = u / np.linalg.norm(u, axis=1, keepdims=True)
+            d, sv = seg_dist(P[cc], a, u, *self.BAT_S)
+            D = np.full(F.shape, np.inf)
+            D[rr, cc] = d
+            i = np.argmin(D, axis=1)                      # per start step: its time nearest the flight
+            n = np.arange(len(K0))
+            dmin = D[n, i]
+            SV, J = np.zeros(F.shape), np.zeros(F.shape, int)
+            SV[rr, cc], J[rr, cc] = sv, j
+            speed = spd[np.minimum(J[n, i] + 1, len(spd) - 1)]
+            score = dmin + 0.1 * np.abs(SV[n, i] - 0.536) - 0.004 * speed
+            if self.swung is not None and self.swung[0] == vi:
+                score[K0 == self.swung[1]] -= 0.02        # keep the swing sent unless another is clearly better
+            score[~np.isfinite(dmin) | (speed < 5.0)] = np.inf
+            b = int(np.argmin(score))
+            if np.isfinite(score[b]) and (best is None or score[b] < best[0]):
+                best = (float(score[b]), float(dmin[b]), vi, int(K0[b]))
         if best is None or best[1] > 0.045:
             return None
         _, dist, vi, k0 = best
