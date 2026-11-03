@@ -149,6 +149,59 @@ def rot(roll, pitch, yaw):
     )
 
 
+def sight(cam, radius, joints, obs, st):
+    """The ball in a robot's head-camera tile (obs), from its state st: its court position, or None (no image, the
+    robot holds the ball, its waist turned more than 0.6 rad, no ball found). Reference.perceive, and the live loop's
+    eyes process (CoachReference.play)."""
+    if not (obs.get("image_png_b64") or obs.get("rgb") is not None) or st["has_ball"]:
+        return None
+    if abs(st["joints"]["q"][joints.index("waist_yaw_joint")]) > 0.6:
+        return None
+    det = find_ball(image_of(obs))
+    if not det:
+        return None
+    b = cam.ball(det, st, radius)
+    if b[2] < 0.3:  # a low ball: where the pixel's ray meets the plane of a ball on the floor (more exact than its
+        o, d = cam.ray(det[0], det[1], st)  # apparent size)
+        if d[2] < -1e-3:
+            b = o + (radius - o[2]) / d[2] * d
+    return b
+
+
+def _eyes(seat_cls, base, seat, spec, robots, out, stop):
+    """The live loop's eyes (a process of its own, low-15): observe the seat's image as often as it comes, find the
+    ball in each robot's tile on that observation's state, and hand the sightings [(robot, xyz, t)] to the loop, which
+    meanwhile reads the state every world step and sends every robot's command (its legs plan among them) without
+    waiting for an image."""
+    c = seat_cls(base, seat)
+    cam = Camera(spec["camera"], spec["robot"]["joints"])
+    radius, joints = float(spec["ball"]["radius_m"]), spec["robot"]["joints"]
+    while not stop.is_set():
+        try:
+            v = c.call("observe", {})
+        except Exception:  # noqa: BLE001 - the service went away: the loop ends too
+            return
+        now = v.get("now") or {}
+        if now.get("done"):
+            return
+        if now.get("world") != "running":
+            stop.wait(0.05)
+            continue
+        tiles = CoachReference.tiles(v.get("observation") or {})
+        rs = now.get("robots") or {}
+        t = float(now.get("t", now.get("t_sim", 0.0)))
+        seen = []
+        for n in robots:
+            st = rs.get(str(n))
+            if st is None or n not in tiles:
+                continue
+            b = sight(cam, radius, joints, tiles[n], st)
+            if b is not None:
+                seen.append((n, [float(x) for x in b], t, now.get("stoppages")))
+        if seen:
+            out.put(seen)
+
+
 class Camera:
     """The head camera's ray for a pixel, from the robot's state (pose, IMU, the waist's yaw) and /spec's camera."""
 
@@ -7734,21 +7787,14 @@ class Reference:
         # false: every Engineer seat); the scripted team's players (coach.py) keep the platform's (walker offered)
         offered = (spec.get("open_control") or {}).get("walker_offered", True)
         self.legs = own_legs(spec.get("robot"), lambda q, quat: gravity().upper(q, quat)) if offered is False else None
+        from collections import deque as _deque
+
+        self.walk_log = _deque(maxlen=4096)  # (the state's step, v) of each walking command it gave its walker
 
     # -------------------------------------------------------------- perception
     def perceive(self, view, st, t):
-        obs = view.get("observation") or {}
-        if not (obs.get("image_png_b64") or obs.get("rgb") is not None) or st["has_ball"]:
-            return
-        if abs(st["joints"]["q"][self.joints.index("waist_yaw_joint")]) > 0.6:
-            return
-        det = find_ball(image_of(obs))
-        if det:
-            b = self.cam.ball(det, st, self.radius)
-            if b[2] < 0.3:  # a low ball: where the pixel's ray meets the plane of a ball on the floor (more exact
-                o, d = self.cam.ray(det[0], det[1], st)  # than its apparent size)
-                if d[2] < -1e-3:
-                    b = o + (self.radius - o[2]) / d[2] * d
+        b = sight(self.cam, self.radius, self.joints, view.get("observation") or {}, st)
+        if b is not None:
             self.note_ball(b, t)
 
     def note_ball(self, b, t):
@@ -7854,7 +7900,10 @@ class Reference:
         self.placement(now, float(now.get("t", now.get("t_sim", 0.0))))
         if self.legs is None:  # the platform's walker (the scripted team; a study seat that offers it)
             return self.decide(view)
-        return self.legs.step(st, self.decide(view))
+        body = self.decide(view)
+        if isinstance(body, dict) and body.get("type") == "walk":  # its walking commands by the step they answer
+            self.walk_log.append((now.get("step"), list(body.get("v") or ())))
+        return self.legs.step(st, body)
 
     def decide(self, view):
         now = view["state"]
@@ -8408,6 +8457,7 @@ class CoachReference:
         for its reaction delay); 0 at the official x5 and x10 (every act took effect at the step it read: the VM's x5 games, 2026-11-02)."""
 
     every_s = 0.02  # the live client's cadence (game seconds): a call every world step
+    perception = "process"  # low-15: the live loop's images in a process of their own (_eyes); "inline": in the loop
 
     def __init__(self, spec, seat, seed=0, players=None):
         self.spec, self.seat = spec, seat
@@ -8452,7 +8502,7 @@ class CoachReference:
         for n, p in self.players.items():
             st = robots.get(str(n))
             p.ack_lead_s = lead
-            if st is None:
+            if st is None or (e is not None and self.sent_at.get(n, -1) >= e):  # (live: one act a robot a step)
                 continue
             sub = {k: v for k, v in now.items() if k not in ("robots", "your_robots")}
             sub.update(robot=st, your_robot=n)
@@ -8535,7 +8585,109 @@ class CoachReference:
         return {**body, "entity": str(n)}
 
     def play(self, c):
-        """The live loop (the class text): c is core/client.py's Seat; returns the final state."""
+        """The live loop (the class text): c is core/client.py's Seat; returns the final state. low-15 (its players on
+        their own walkers): with batches the loop reads the state every world step (`wait`) and sends one batch of
+        every robot's command (each legs plan among them) at once; the images are observed and decoded in a process of
+        its own (_eyes; perception "process"), whose ball sightings the players take as they come; "inline": the image
+        in this loop, as before low-15 (the tests' fake service)."""
+        if not self.batch:
+            return self._play_one(c)
+        import multiprocessing as mp
+        import queue as _queue
+        import sys
+        from collections import deque
+
+        self.live = True
+        lats = deque(maxlen=LAT_WINDOW)
+        try:  # the seat's own request rate (/spec request_limits), as Seat.senders paces: one step's calls closer
+            rate = float(((c.call("spec") or {}).get("request_limits") or {}).get("rate_per_s") or 0.0)
+            if rate > 0.0 and hasattr(c, "MIN_GAP_S"):
+                c.MIN_GAP_S = min(float(c.MIN_GAP_S), 1.0 / rate)
+        except Exception:  # noqa: BLE001 - the client's own pacing then
+            pass
+        eyes, sights, stop = None, None, None
+        if self.perception == "process":
+            try:
+                ctx = mp.get_context("fork")
+                sights, stop = ctx.Queue(), ctx.Event()
+                eyes = ctx.Process(target=_eyes, args=(type(c), c.base, c.seat, self.spec, self.robots, sights, stop),
+                                   daemon=True)
+                eyes.start()
+            except Exception as exc:  # noqa: BLE001 - no process: the image in this loop
+                print("coach reference: no eyes process, inline perception:", exc, file=sys.stderr, flush=True)
+                eyes = None
+        now, obs = None, {}
+        try:
+            while True:
+                if now is None:
+                    if eyes is None and not self.timed():
+                        v = c.call("observe", {})
+                        now, obs = v.get("now") or {}, v.get("observation") or {}
+                        self.log["observe"] += 1
+                    else:
+                        now, obs = c.call("status"), {}
+                        self.log["status"] += 1
+                if sights is not None:
+                    while True:
+                        try:
+                            got = sights.get_nowait()
+                        except _queue.Empty:
+                            break
+                        for n, b, t, unit in got:
+                            if n in self.players and unit == now.get("stoppages"):
+                                self.players[n].note_ball(np.asarray(b, float), t)
+                                self.log["sightings"] = self.log.get("sightings", 0) + 1
+                if now.get("done"):
+                    print(json.dumps({"coach_reference_live": {**self.log, "lat_now": self.lat}}), file=sys.stderr,
+                          flush=True)
+                    return now
+                if (now.get("world") == "frozen" and now.get("phase") == "review"
+                        and not (now.get("ready") or {}).get(c.seat)):
+                    why, plan = self.review(now)
+                    c.call("ready", {"why": why, "plan": plan})
+                    c.call("wait", {"dt": self.dt})
+                    now = None
+                    continue
+                if now.get("world") == "running":
+                    seen = now.get("step")
+                    body = self.act({"state": now, "observation": obs})
+                    if body is not None:
+                        rep = c.call("act", body)
+                        self.log["acts"] += 1
+                        res = rep.get("results")
+                        effs = ([r.get("effect_step") for r in res if r.get("effect_step") is not None]
+                                if isinstance(res, list) else [rep.get("effect_step")])
+                        bad = (rep.get("http_status") or not effs or effs[0] is None
+                               or (isinstance(res, list) and any("error" in r for r in res)))
+                        if bad or seen is None:
+                            self.log["refused"] += 1
+                            if self.log["refused"] <= 5:
+                                print("coach reference: act refused", json.dumps(rep)[:300], file=sys.stderr,
+                                      flush=True)
+                        if effs and effs[0] is not None and seen is not None:
+                            lats.append(int(effs[0]) - int(seen))
+                            self.log["lat"][str(lats[-1])] = self.log["lat"].get(str(lats[-1]), 0) + 1
+                            self.lat = max(0, sorted(lats)[len(lats) // 2])
+                    r_now = rep.get("now") if body is not None else None
+                    if (isinstance(r_now, dict) and r_now.get("step") is not None and seen is not None
+                            and int(r_now["step"]) > int(seen)):
+                        now, obs = r_now, {}  # the act's reply came after the world moved on: its state is the next
+                        continue
+                nxt = c.call("wait", {"dt": self.dt})  # the next world step's state (every robot acts every step)
+                now = nxt.get("now") if isinstance(nxt.get("now"), dict) else None
+                obs = {}
+                if now is not None:
+                    self.log["status"] += 1
+        finally:
+            if stop is not None:
+                stop.set()
+            if eyes is not None:
+                eyes.join(timeout=2.0)
+                if eyes.is_alive():
+                    eyes.terminate()
+
+    def _play_one(self, c):
+        """The live loop of low-14 (one act a call; the scripted L3's queue never plays live)."""
         import sys
         from collections import deque
 

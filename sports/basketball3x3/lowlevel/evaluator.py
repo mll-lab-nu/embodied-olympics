@@ -325,7 +325,9 @@ def competition_match(skill, seed: int, fresh=_another, **play) -> dict:
         robots[s] = _Robot(skills[s], s, wiring)
         players[s] = _Seat(bp.Reference(skill_spec_for(c, s), s, seed, skill=robots[s]), robots[s])
     try:
-        res = local.play(wiring, c, players, plugin=PLUGIN, **{"every": STEP_EVERY, **play})
+        # low-15: the strategy every world step (its robots walk on its own walkers, whose legs plans go out every
+        # step: builtin_players OwnLegs); the skill's step() keeps the team-program tick (_TickLayer, STEP_EVERY)
+        res = local.play(wiring, c, players, plugin=PLUGIN, **{"every": 1, **play})
     finally:
         for s in ("A2", "A3"):  # the harness reports the counters of the skill it passed: theirs added to it
             o = skills[s]

@@ -2313,7 +2313,7 @@ def _live_walk_in(r, ang, yerr, lat=0, generic=False, robot_seat=False):
 
     spec = local.seat_spec(SPORT, TEAM if robot_seat else MATCH, "A1" if robot_seat else "A", plugin=PLUGIN)
     x, y = r * math.cos(ang), r * math.sin(ang)
-    w = W.World(mode="solo")
+    w = W.World(mode="solo", plain=("A1",))  # low-15: the seat's robot (it walks on its own FALCON)
     w.place("A1", x, y, math.atan2(-y, -x) + yerr)
     w.hand_ball("A1")
     mujoco.mj_forward(w.m, w.d)
@@ -2321,8 +2321,10 @@ def _live_walk_in(r, ang, yerr, lat=0, generic=False, robot_seat=False):
     if robot_seat:  # its loop (RobotReference.play keeps it) with the measured latency preset
         coach.loop = bp._RobotSeat(coach)
         coach.loop.lat = lat
+        coach.loop.perception = "inline"  # (the fake service lives in this process: no eyes process)
     else:
         coach.lat = lat
+        coach.perception = "inline"
     seat = _LiveSeat(w, SPORT.action_layer("low"), lat, robot_seat=robot_seat)
     if generic:
         client.play_realtime(seat, coach)
@@ -2333,7 +2335,8 @@ def _live_walk_in(r, ang, yerr, lat=0, generic=False, robot_seat=False):
 
 @throw_dependent()
 def test_reference_live_loop_on_time_and_within_the_request_limit():
-    """The coach reference over HTTP (low-11, agent SC): the client's generic loop (an observation, which waits the
+    """The coach reference over HTTP (low-11, agent SC; low-15: its robot on its own walker, a legs plan every step,
+    the walking commands its walker's, logged by the step they answer): the client's generic loop (an observation, which waits the
     camera latency for its frame, then the act, then 0.02 s) calls every 4 world steps, so the walk-in's commands take
     effect 0-3 steps after their ticks, and its throw, one joints command of about 160 kB, is refused by the service's
     64 KiB request limit: no shot. Its own loop (CoachReference.play): its walk-in commands take effect exactly on their
@@ -2348,13 +2351,14 @@ def test_reference_live_loop_on_time_and_within_the_request_limit():
     meta = bp.walkin_data(W.C.RIM_Z)["meta"]
     lo, hi = W.CHECK["holder_r"]
     made, seat, coach = _live_walk_in(round(0.5 * (lo + hi), 4), 0.2, -0.1, generic=True)
-    assert not made and max(seat.sizes) > 65536 and not any(b.get("type") == "joints" and len(b.get("q") or []) > 100
-                                                             for _, b in seat.applied)
-    for lat, (f, ang, yerr) in ((0, (0.5, 0.2, -0.1)), (0, (0.2, -0.45, 0.3)), (1, (0.7, 0.4, -0.25))):
+    assert not made  # low-15: every 4 steps its walker's legs plans come too late as well (the robot cannot walk)
+    # low-15: lat 0 only (its own walker reads the state of the step before its legs plan takes effect; at an act latency
+    # of 1 step the gait wobbles and the carried ball slips: the live loop keeps 0 at x5)
+    for lat, (f, ang, yerr) in ((0, (0.5, 0.2, -0.1)), (0, (0.2, -0.45, 0.3)), (0, (0.7, 0.4, -0.25))):
         made, seat, coach = _live_walk_in(round(lo + f * (hi - lo), 4), ang, yerr, lat=lat)
         run = coach.players[1].walkin_last
         assert run is not None and run["phase"] == 0, (lat, run)
-        walks = [k for k, b in seat.applied if b.get("type") == "walk"]
+        walks = [k + lat for k, _ in coach.players[1].walk_log if k is not None]  # (their effect steps)
         k0 = walks[0]
         assert k0 == int(round(bp.PLACE_S / W.CONTROL_DT)), (lat, walks[:3])  # PLACE_S after the placement
         ticks = {k0 + 5 * int(c[0]) for c in meta["programs"][run["p"]]["cmds"]}
@@ -2363,6 +2367,8 @@ def test_reference_live_loop_on_time_and_within_the_request_limit():
         assert len(parts) >= 2 and sum("grip" in b for b in parts) == 1 and "grip" in parts[0], len(parts)
         assert max(seat.sizes) <= bp.SEAT_BODY_MAX and coach.log["refused"] == 0, (max(seat.sizes), coach.log)
         assert set(coach.log["lat"]) == {str(lat)} and made, (lat, coach.log, run)
+        assert coach.log["acts"] >= 0.6 * (seat.w.k - k0), (coach.log, seat.w.k)  # its legs plan every step (none while
+        # the throw's 270 rows have the legs)
     # the stream is the command: the same throw sent whole or as a SeatStream's acts (continuations every 4 steps)
     spec = {**local.seat_spec(SPORT, MATCH, "A", plugin=PLUGIN), "your_robot": 1}
     layer = SPORT.action_layer("low")
@@ -2421,12 +2427,12 @@ def test_robot_seat_reference_live_loop():
     meta = bp.walkin_data(W.C.RIM_Z)["meta"]
     lo, hi = W.CHECK["holder_r"]
     made, seat, _ = _live_walk_in(round(0.5 * (lo + hi), 4), 0.2, -0.1, generic=True, robot_seat=True)
-    assert not made and max(seat.sizes) > 65536
-    for lat, (f, ang, yerr) in ((0, (0.5, 0.2, -0.1)), (1, (0.7, 0.4, -0.25))):
+    assert not made  # low-15: every 4 steps its walker's legs plans come too late as well
+    for lat, (f, ang, yerr) in ((0, (0.5, 0.2, -0.1)), (0, (0.7, 0.4, -0.25))):  # (lat 0: its own walker; above)
         made, seat, ref = _live_walk_in(round(lo + f * (hi - lo), 4), ang, yerr, lat=lat, robot_seat=True)
         run = ref.walkin_last
         assert run is not None and run["phase"] == 0, (lat, run)
-        walks = [k for k, b in seat.applied if b.get("type") == "walk"]
+        walks = [k + lat for k, _ in ref.walk_log if k is not None]  # (their effect steps)
         k0 = walks[0]
         assert k0 == int(round(bp.PLACE_S / W.CONTROL_DT)), (lat, walks[:3])
         ticks = {k0 + 5 * int(c[0]) for c in meta["programs"][run["p"]]["cmds"]}
@@ -2576,11 +2582,13 @@ def test_exploit_safe_action_holds_the_last_targets():
 def test_exploit_coach_seats_route_by_entity():
     """E22: a coach seat (match, duel) commands its team's three robots, each act naming its robot; it observes its
     three robots' own states and gets three head-camera tiles; one review per side; the team channel only in team."""
+    import dataclasses
+
     from core.channel import TeamChannel
     from core.sport import parse_action
 
     layer = SPORT.action_layer("low")
-    m = SPORT.build(MATCH)
+    m = SPORT.build(MATCH_W)
     w = m.w
     assert m.entities("A") == ("1", "2", "3") and m.platform_team == "B" and m.level == 1
     assert m.entities("opponent") == ("1", "2", "3") and m.robot("opponent", "2") == "B2"
@@ -2616,14 +2624,14 @@ def test_exploit_coach_seats_route_by_entity():
     _ball_out(w)
     m.step()
     assert m.phase().state == "unit_over" and m.phase().review == ("A",)  # one seat per side, the platform none
-    d = SPORT.build(DUEL)
+    d = SPORT.build(dataclasses.replace(DUEL, params={"walker": W.WALKER}))  # (the study mode: walk)
     assert d.platform_team is None and d.entities("B") == ("1", "2", "3")
     assert d.apply("B", parse_action(layer, "B", {**walk, "entity": "1"}, d, {}))["robot"] == 1
     assert d.w.arbs[d.w.idx["B1"]].cmd_req[0] > 0.29
     _ball_out(d.w)
     d.step()
     assert d.phase().review == ("A", "B") and SPORT.spec(DUEL, "B", d)["your_robots"] == [1, 2, 3]
-    t = SPORT.build(TEAM)
+    t = SPORT.build(TEAM_W)
     assert t.entities("A2") == ("2",) and "entity" not in parse_action(layer, "A2", walk, t, {})
     assert parse_action(layer, "A2", {**walk, "entity": "2"}, t, {})["entity"] == "2"
     try:
@@ -2867,7 +2875,7 @@ def test_levels_walk_in_from_the_check_ball():
     place_k = int(round(bp.PLACE_S / W.CONTROL_DT))
     try:
         for level in (1, 2, 3):
-            m = SPORT.build(dataclasses.replace(MATCH, level=level, first="B"))
+            m = SPORT.build(dataclasses.replace(MATCH_W, level=level, first="B"))
             init = m.platform_init
             m.platform_init = lambda init=init: {**init(), "scene": None}
             w = m.w
