@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:7436b182b0b1edabfc6517ad569a09c387827681e82876c75ffe65df984c9b42",
+   "digest": "sha256:a17ec405a3a999ca4bc733ad3f6748107498fd366ec624d7fe44b7c0858d122b",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-7+core-0.4"
   },
@@ -39,7 +39,7 @@
    "ref": "badminton-g1-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:eec3927bd3c539439c379327470de400be986d5c49780edddde2e79491e3a1d0",
+   "digest": "sha256:8ff47a923c9e14dc867a085973c9ea5bc113557492a58f6f928e0b2fe4d18b67",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,7 +53,7 @@
    "ref": "badminton_g1-world-decl@badminton-g1-7+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:625f606deae4eface62b5bc873674747d4a637d24aaafc639730fccc1ce09e3c",
+   "digest": "sha256:bd710712d637c06244abbbaf24725235e397c18fca2ca579e1268dfe3464a851",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-7+core-0.4"
   }

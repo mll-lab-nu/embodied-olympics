@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:4ec7e847997418cc25fd450dd1ab047ad57ed1db0ba10658a72f9468b992b735",
+   "digest": "sha256:a92cdfd83a5452ec9865dc5f6d04fd763f1b80b695e0904a6492c2621dbee7ad",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21+core-0.2"
   },
@@ -39,7 +39,7 @@
    "ref": "drone-race-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:06cfb204f350353ed448c4793b84630ec4a77c32ee5c2da574f493d70ab74d57",
+   "digest": "sha256:fdfa4d97b0b81b9882677721919b4ce34fcbdbe8dccef02e14c491445576049c",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -48,7 +48,7 @@
    "ref": "drone-world-decl@drone-race-21+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:faa7b9159d75ce11b6b0f9146269c2984b9a0d9395f61ed9477e3f1a7f05f5de",
+   "digest": "sha256:c2d163f4c5d257f6b3eef2dfcd6885a022580466fd58a96521663bd8393cade1",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-21+core-0.2"
   }
