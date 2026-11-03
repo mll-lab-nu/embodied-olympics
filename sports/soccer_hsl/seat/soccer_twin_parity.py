@@ -10,6 +10,8 @@ the referee's hold), the same initial conditions and the same rows, over a fixed
            impulse, the ball's velocity 0.3 s after the touch, its position at the end (1.4 s)
   robots   two robots face to face, 0.25 m of distances from the nearest without contact (trunks held) swing their arms into each other (1.4 s): the
            normal impulse between them, the first contact step, the joint paths
+  robots_free  the same, the trunks held only the referee's 1 s after the placement (2.5 s): the robots push, stagger
+           and fall; single paths part, so the statistics (falls, impulses) are compared
 
     /opt/train/bin/python seat/soccer_twin_parity.py --body booster_t1_23dof --n 512 --out R.json
         (RO_MATCH_PYTHON: a python3 with MuJoCo 3.3.7 and numpy; the CPU side runs there in --procs processes)
@@ -31,8 +33,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SPORT = os.path.dirname(HERE)
 ROOT = os.path.abspath(os.path.join(SPORT, "..", ".."))
 LIB = os.path.join(HERE, "lib")
-K = {"roll": 150, "bounce": 150, "kick": 70, "robots": 70}       # control steps per trial
-ROBOTS = {"roll": ["A1"], "bounce": ["A1"], "kick": ["A1"], "robots": ["A1", "B1"]}
+K = {"roll": 150, "bounce": 150, "kick": 70, "robots": 70, "robots_free": 125}   # control steps per trial
+ROBOTS = {"roll": ["A1"], "bounce": ["A1"], "kick": ["A1"], "robots": ["A1", "B1"], "robots_free": ["A1", "B1"]}
+KINDS = ("roll", "bounce", "kick", "robots", "robots_free")
 FAR = (-6.0, 4.0)                                                  # where the roll / bounce robot stands (held)
 CLEAR = {"booster_t1_23dof": 0.36, "booster_t2": 0.47}             # the nearest two robots face to face stand at rest
                                                                    # without touching (T1 0.30 m and T2 0.40 m touch)
@@ -51,7 +54,7 @@ def make_samples(kind: str, body: str, n: int, seed: int, device="cuda:0") -> di
     """The trial's initial conditions and rows (numpy); the kick's ball is aimed on a dry run of the twin."""
     sys.path.insert(0, LIB)
     import soccer_twin_model as STM
-    rng = np.random.default_rng([seed, ["roll", "bounce", "kick", "robots"].index(kind)])
+    rng = np.random.default_rng([seed, KINDS.index(kind)])
     chain, one = STM.chain_of(body, ROBOTS[kind])
     rest = np.asarray(one.rest_q, float)
     lo, hi = np.asarray(one.lo, float), np.asarray(one.hi, float)
@@ -129,7 +132,7 @@ def make_samples(kind: str, body: str, n: int, seed: int, device="cuda:0") -> di
                     rows[i, :, r, rl] = np.clip(rest[rl] + w * (rt[i] - rest[rl]), lo[rl], hi[rl])
         S.update(ball_p=np.broadcast_to(np.array([FAR[0], -FAR[1], STM.BALL_R]), (n, 3)).copy(), ball_v=np.zeros((n, 3)))
     S["rows"] = rows
-    S["hold_steps"] = np.array(10 ** 6)
+    S["hold_steps"] = np.array(50 if kind == "robots_free" else 10 ** 6)   # robots_free: the referee's 1 s only
     return S
 
 
@@ -146,12 +149,12 @@ def run_gpu(S: dict, device="cuda:0") -> dict:
                         device=device)
     tw.reset()
     xyy = torch.as_tensor(S["robot_xyyaw"], dtype=torch.float32, device=tw.dev)
-    tw.place_robots(None, robots, xyy[..., 0], xyy[..., 1], xyy[..., 2], hold_s=100.0)
+    tw.place_robots(None, robots, xyy[..., 0], xyy[..., 1], xyy[..., 2], hold_s=float(S["hold_steps"]) * 0.02)
     tw.place_ball(None, torch.as_tensor(S["ball_p"], dtype=torch.float32, device=tw.dev),
                   vel=torch.as_tensor(S["ball_v"], dtype=torch.float32, device=tw.dev))
     Rw = torch.as_tensor(rows, dtype=torch.float32, device=tw.dev)
     out = {x: [] for x in ("ball_p", "ball_v", "joint_pos", "trunk_pos", "ball_contact", "ball_impulse", "robot_impulse",
-                           "goal", "ball_out", "touch")}
+                           "goal", "ball_out", "touch", "fallen")}
     over = 0
     for kk in range(k):
         st = tw.step(Rw[:, kk])
@@ -166,6 +169,7 @@ def run_gpu(S: dict, device="cuda:0") -> dict:
         out["goal"].append(e["goal"])
         out["ball_out"].append(e["ball_out"])
         out["touch"].append(e["touch"])
+        out["fallen"].append(st["fallen"])
         if kk % 10 == 0:
             o = tw.overflow()
             over = max(over, o["nefc_max"] / o["njmax"], o["contacts"] / o["naconmax"])
@@ -220,7 +224,7 @@ def _cpu_chunk(args):
     out = {x: np.zeros((hi_i - lo_i, k) + s) for x, s in (("ball_p", (3,)), ("ball_v", (3,)), ("joint_pos", (R, nj)),
                                                           ("trunk_pos", (R, 3)), ("ball_contact", (R,)),
                                                           ("ball_impulse", (R,)), ("robot_impulse", ()), ("goal", ()),
-                                                          ("ball_out", ()), ("touch", (R,)))}
+                                                          ("ball_out", ()), ("touch", (R,)), ("fallen", (R,)))}
     for o, i in enumerate(range(lo_i, hi_i)):
         for j, r in enumerate(robots):
             x, y, yaw = S["robot_xyyaw"][i, j]
@@ -264,6 +268,7 @@ def _cpu_chunk(args):
                 out["trunk_pos"][o, kk, j] = d.qpos[rb.rq:rb.rq + 3]
                 out["ball_contact"][o, kk, j] = r in by
                 out["touch"][o, kk, j] = r in start
+                out["fallen"][o, kk, j] = w._down(r)
             out["ball_impulse"][o, kk] = acc["ball"]
             out["robot_impulse"][o, kk] = acc["robot"]
             out["goal"][o, kk] = goal if prev_goal == 0 else 0
@@ -352,6 +357,18 @@ def compare(kind: str, S: dict, G: dict, C: dict) -> dict:
         pre = np.where(hc, kc, S["rows"].shape[1])
         pre_err = [ej[i, :max(1, pre[i])].max() for i in range(n)]
         rep["joint_err_rad_before_touch"] = {"median": _pct(pre_err, 50), "max": float(np.max(pre_err))}
+    elif kind == "robots_free":
+        ig, ic = G["robot_impulse"].sum(1), C["robot_impulse"].sum(1)
+        hg, hc = (G["robot_impulse"] > 0).any(1), (C["robot_impulse"] > 0).any(1)
+        fg, fc = G["fallen"][:, -1].astype(bool), C["fallen"][:, -1].astype(bool)
+        rep["contact_agree"] = float((hg == hc).mean())
+        rep["fallen_end_frac"] = [float(fg.mean()), float(fc.mean())]
+        rep["fallen_agree"] = float((fg == fc).all(1).mean())
+        q = (10, 50, 90)
+        rep["robot_impulse_Ns_quantiles"] = {"gpu": [_pct(ig, x) for x in q], "cpu": [_pct(ic, x) for x in q]}
+        rep["robot_impulse_corr"] = float(np.corrcoef(ig, ic)[0, 1])
+        d = np.linalg.norm(G["trunk_pos"][:, -1] - C["trunk_pos"][:, -1], axis=-1).max(1)
+        rep["trunk_pos_err_m_end"] = {"median": _pct(d, 50), "p95": _pct(d, 95)}
     else:
         ig, ic = G["robot_impulse"].sum(1), C["robot_impulse"].sum(1)
         cg, cc = G["robot_impulse"] > 0, C["robot_impulse"] > 0
@@ -378,7 +395,7 @@ def main():
     ap.add_argument("--body", default="booster_t1_23dof")
     ap.add_argument("--n", type=int, default=256)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--kinds", default="roll,bounce,kick,robots")
+    ap.add_argument("--kinds", default=",".join(KINDS))
     ap.add_argument("--procs", type=int, default=8)
     ap.add_argument("--out", default="")
     ap.add_argument("--save", default="", help="a directory for the raw arrays")

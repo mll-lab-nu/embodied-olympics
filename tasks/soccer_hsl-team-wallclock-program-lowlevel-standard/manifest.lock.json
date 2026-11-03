@@ -43,12 +43,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-17+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:56deb6cb9fffb3d2c349508bc34a7b8663ea2965df40feb3255d052b2286d258",
+   "digest": "sha256:5426d774e1cfe75417d0d410dd9cd2563f01f06bb2431deae118ac15c8e417d2",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-17+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:655cfd4d88189f2d1b3d7e0b0d2340fa07f99f4ded68db0457d93bfe16ea6853",
+   "digest": "sha256:289ff946ad92a9127acc781cad1ae0dfc8e30affbc8f6afb427c5514dfd6370c",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-17+core-0.2"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:8c5b6ed745a1fc14699bb3cc6b76a10c95e351f9914d37eb0a63a0eb6c518703",
+  "digest": "sha256:cf336c2f403f23c267a11a7fefaa1e15610f3be4a81ca2f19a2153991d4fc491",
   "path": "instruction.md"
  },
  "private": {
