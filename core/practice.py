@@ -668,14 +668,13 @@ class _RTService:
                 # integrity and sim_lag recomputed now, not the reporter's percentiles of up to HEAVY_EVERY_S ago:
                 # a short practice match kept those of step 0, and the reporter's write after the end raced with
                 # this finalizer), so a practice world's x1 can be measured as a match's is
+                with self.cond:                  # finalized first: this write is the last (the reporter stops) and
+                    self.finalized = True        # says so (finalized true)
                 try:
-                    with self.cond:
-                        self.heavy["t"] = None
                     self.write_final()
                 except Exception as exc:  # noqa: BLE001
                     self.errors.append({"where": "practice_final", "error": str(exc)[:300]})
                 with self.cond:
-                    self.finalized = True
                     self.cond.notify_all()
                 for w in self.workers.values():
                     w.close()

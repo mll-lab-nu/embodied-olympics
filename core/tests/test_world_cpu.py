@@ -116,5 +116,34 @@ class WorldGil(unittest.TestCase):
             mujoco.mj_step = bound
 
 
+
+class WorldGc(unittest.TestCase):
+    def test_young_mode_starts_no_full_collection_and_times_every_one(self):
+        """X1RT 11-03: RO_WORLD_GC = young (default): gen 2's threshold out of reach while the match runs, every
+        collection timed by generation; close gives Python's back. auto: as is."""
+        import gc
+        before = gc.get_threshold()
+        with mock.patch.dict(os.environ, {"RO_WORLD_GC": "auto"}):
+            w = workers.world_gc()
+        self.assertEqual(gc.get_threshold(), before)
+        w.close()
+        with mock.patch.dict(os.environ, {"RO_WORLD_GC": ""}):
+            w = workers.world_gc()
+        try:
+            self.assertEqual(gc.get_threshold()[2], workers.FULL_GC_NEVER)
+            self.assertEqual(gc.get_threshold()[:2], before[:2])
+            gc.collect(0)
+            gc.collect()
+            r = w.report()
+            self.assertEqual(r["mode"], "young")
+            self.assertGreaterEqual(r["collections"][0], 1)
+            self.assertEqual(r["collections"][2], 1)
+            self.assertGreater(r["max_s"][2], 0.0)
+        finally:
+            w.close()
+        self.assertNotIn(w, gc.callbacks)
+        self.assertEqual(gc.get_threshold()[:2], before[:2])
+        self.assertEqual(gc.get_threshold()[2], 10)
+
 if __name__ == "__main__":
     unittest.main()

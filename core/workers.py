@@ -362,6 +362,59 @@ def hold_gil_in_physics() -> str:
     return "hold"
 
 
+FULL_GC_NEVER = 1 << 30                # gen 2's threshold out of reach: no automatic full collection
+
+
+class GcWatch:
+    """X1RT 11-03: how long Python's cyclic collector stopped the world's process (a gc.callbacks entry): per
+    generation the collections, their total and their longest time (s). A full collection walks every tracked object
+    with the GIL held: a beach-volleyball duel's world stopped 84 ms once (k 3107, 40 s in, no event), and the frames of
+    the steps it then caught up counted as drawn late."""
+
+    def __init__(self, mode: str):
+        self.mode, self.t0 = mode, None
+        self.n, self.total, self.max = [0, 0, 0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]
+
+    def __call__(self, phase, info):
+        if phase == "start":
+            self.t0 = time.perf_counter()
+        elif self.t0 is not None:
+            d, g = time.perf_counter() - self.t0, min(2, int(info.get("generation", 0)))
+            self.t0 = None
+            self.n[g] += 1
+            self.total[g] += d
+            self.max[g] = max(self.max[g], d)
+
+    def report(self) -> dict:
+        return {"mode": self.mode, "collections": list(self.n), "total_s": [round(x, 4) for x in self.total],
+                "max_s": [round(x, 4) for x in self.max]}
+
+    def close(self):
+        import gc
+        if self in gc.callbacks:
+            gc.callbacks.remove(self)
+        if self.mode == "young" and gc.get_threshold()[2] == FULL_GC_NEVER:
+            t0, t1, _ = gc.get_threshold()
+            gc.set_threshold(t0, t1, 10)
+
+
+def world_gc() -> GcWatch:
+    """X1RT 11-03, the world's process (RO_WORLD_GC): young (the default) = no automatic full collection while the
+    match runs (the young generations as before, ~0.1-1 ms each; the reporter's gc.freeze every 10 s keeps the
+    long-lived objects out of them, so cyclic garbage that got old stays until the end, as the frozen does; a full
+    collection between units stopped the HTTP threads up to 150 ms and made late observations); auto = Python's own.
+    -> the GcWatch, in gc.callbacks (final.json integrity.gc)."""
+    import gc
+    from . import taskspec
+    mode = "auto" if (taskspec.setting("RO_WORLD_GC") or "young").strip() == "auto" else "young"
+    if mode == "young":
+        t0, t1, _ = gc.get_threshold()
+        gc.set_threshold(t0, t1, FULL_GC_NEVER)
+    w = GcWatch(mode)
+    gc.callbacks.append(w)
+    return w
+
+
 class ProcessWorker:
     def __init__(self, plugin: str, kind: str, seat: str, cfg: dict, timeout: float = 30.0):
         self.timeout, self.lock = timeout, threading.Lock()

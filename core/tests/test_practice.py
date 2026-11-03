@@ -148,12 +148,16 @@ def test_realtime_practice_world_writes_its_last_final_json_with_the_whole_timin
     while svc.run_steps < 60 and time.monotonic() - t0 < 30:
         time.sleep(0.02)
     svc.end("collected")
-    while not svc.finalized and time.monotonic() - t0 < 30:
+    fin = {}
+    while not fin.get("finalized") and time.monotonic() - t0 < 30:
         time.sleep(0.02)
-    fin = json.loads((data / "final.json").read_text())
-    assert fin["phase"] == "over" and svc.finalized, fin.get("phase")
-    assert fin["integrity"]["as_of_step"] >= 60 and fin["sim_lag"]["as_of_step"] >= 60, fin["integrity"]["as_of_step"]
-    assert fin["integrity"]["costs"]["step"]["n"] >= 60
+        try:
+            fin = json.loads((data / "final.json").read_text())
+        except (OSError, ValueError):
+            pass
+    assert fin["phase"] == "over" and fin["finalized"] and svc.finalized, fin.get("phase")
+    assert "as_of_step" not in fin["integrity"] and "as_of_step" not in fin["sim_lag"]     # the whole match's
+    assert fin["integrity"]["costs"]["step"]["n"] == svc.run_steps >= 60
 
 
 def test_the_first_phase_over_final_json_has_the_last_steps_timing():

@@ -966,9 +966,10 @@ class RealtimeService(Service):
 
     def loop(self):
         threading.Thread(target=self.reporter, daemon=True).start()     # core 0.4.0: final.json off the world thread
-        from .workers import hold_gil_in_physics, pin_world_thread
+        from .workers import hold_gil_in_physics, pin_world_thread, world_gc
         self.world_cpu = pin_world_thread()                             # core 0.5.10: RO_WORLD_CPU (None: not pinned)
         self.world_gil = hold_gil_in_physics()                          # X1RT 11-02: RO_WORLD_GIL (default hold)
+        self.gc_watch = world_gc()                                      # X1RT 11-03: RO_WORLD_GC (default young)
         try:
             while True:
                 with self.cond:
@@ -1077,6 +1078,8 @@ class RealtimeService(Service):
                         self.report_now.set()           # core 0.4.0: final.json from the reporter thread
         except Exception as exc:  # noqa: BLE001
             self.failure("world", exc)
+        finally:
+            self.gc_watch.close()
 
     def reporter(self):
         """The mid-match final.json (core 0.4.0): written by this thread every REPORT_EVERY_S and at once when the
@@ -1208,6 +1211,7 @@ class RealtimeService(Service):
         planw_raw = self.plan_workers_raw()
 
         heavy, as_of, mid = self.heavy, self.run_steps, not (self.finalized or self.grading)
+        gcw = getattr(self, "gc_watch", None)
 
         def sim_lag():
             out = {"late_max_s": float(lates.max()) if lates.size else 0,
@@ -1243,6 +1247,7 @@ class RealtimeService(Service):
                     **({"plan_workers": plan_workers_report(planw_raw)} if planw_raw else {}),   # core 0.5.6
                     "world_cpu": getattr(self, "world_cpu", None),       # core 0.5.10: the world thread's own CPU
                     "world_gil": getattr(self, "world_gil", None),       # X1RT 11-02: hold / release (mj_step)
+                    "gc": gcw.report() if gcw is not None else None,     # X1RT 11-03: the collector's stops
                     **({"camera_stream": {s: fs.report() for s, fs in streams.items()}} if streams else {})}
             if mid:
                 out = heavy["integrity"] = dict(out, as_of_step=as_of)

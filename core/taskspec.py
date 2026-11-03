@@ -235,6 +235,9 @@ ENV: dict = {
     "RO_WORLD_GIL": Var("deploy", "hold", "X1RT 11-02: hold = the world process's mujoco.mj_step keeps Python's GIL "
                         "(the same C function, the same bits; core/workers.hold_gil_in_physics); release = the binding's "
                         "own, which gives the GIL up at every physics step"),
+    "RO_WORLD_GC": Var("deploy", "young", "X1RT 11-03: young = the world process starts no full collection of Python's "
+                       "cyclic collector by itself while the match runs (one between units; core/workers.world_gc); "
+                       "auto = Python's own (a full collection stopped the world up to ~84 ms)"),
     "RO_WORLD_CORE": Var("deploy", "1", "X1RT 11-02: with the world thread on its own CPU (RO_WORLD_CPU), 1 = its SMT "
                          "siblings stay free too (the world's whole core, core/workers.world_core); 0 = its CPU only"),
     "RO_HOST_CPUS": Var("deploy", "1", "core 0.5.5: with the world thread on its own CPU (RO_WORLD_CPU), how many CPUs "
