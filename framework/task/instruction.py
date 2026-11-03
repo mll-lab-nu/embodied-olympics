@@ -866,6 +866,9 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                    f"late your {robot_s} {v('respond')}. A command taking effect does not mean the motion is done: the "
                    "robot's motors and dynamics decide that.")
         ctl.append(fast_line(f, tm, act, n_robots))
+        note = (d.get("timing") or {}).get("live_note")    # a sport's own facts line on the live loop (sport.toml
+        if note:                                            # [timing] live_note; tennis_g1-7: the seat's request limit)
+            ctl.append(f"- {str(note).strip()}")
     else:
         ctl.append("- Control: one action at a time, on your turn.")
     ctl.append("- Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.")

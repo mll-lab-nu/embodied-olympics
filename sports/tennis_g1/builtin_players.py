@@ -361,53 +361,61 @@ class TrainedReference:
         endpoint and process together). Up to tennis_g1-6 it called status and wait every control step (about 250 a
         second at x1: throttled, it ran every 2-4 steps, its commands landed late, it fell and never served; the
         observer was a thread whose decoding held this process's interpreter lock)."""
-        import multiprocessing as mp
+        import json
         import time
         obs = type(c)(c.base, c.seat, c.timeout)
         tracker = self.player.tracker
-        ctx = mp.get_context("fork")               # numpy, Pillow and the HTTP client only: no thread exists yet here
-        conn, child = ctx.Pipe(duplex=False)
-        stop = ctx.Event()
-
-        def observer():
-            seen = set()
-            while not stop.is_set():
-                try:
-                    v = obs.call("observe", {})
-                except Exception:  # noqa: BLE001
-                    time.sleep(0.2)
-                    continue
-                now = v.get("now") or {}
-                if now.get("done"):
-                    return
-                new = [(k, t) for k, t in self._frames(v.get("observation") or {}) if k not in seen]
-                dets = []
-                for k, tiles in sorted(new, key=lambda x: x[0]):
-                    seen.add(k)
-                    uvs = tracker.detect_frame(tiles)
-                    dets.append((int(k), [None if uv is None else (float(uv[0]), float(uv[1])) for uv in uvs]))
-                if len(seen) > 256:
-                    seen = set(sorted(seen)[-128:])
-                if dets:
-                    child.send(dets)
-                if now.get("world") != "running":
-                    time.sleep(0.1)
-
-        proc = ctx.Process(target=observer, name="tennis-ref-observer", daemon=True)
-        proc.start()
-        child.close()
-        got: list = []
+        parent = os.getpid()
+        r, w = os.pipe()
+        pid = os.fork()                            # numpy, Pillow and the HTTP client only: no thread exists yet here
+        if pid == 0:                               # the observer: detections as JSON lines (exact floats) on the pipe
+            try:
+                os.close(r)
+                seen = set()
+                while os.getppid() == parent:      # (it ends with the match, or when the control loop is gone)
+                    try:
+                        v = obs.call("observe", {})
+                    except Exception:  # noqa: BLE001
+                        time.sleep(0.2)
+                        continue
+                    now = v.get("now") or {}
+                    if now.get("done"):
+                        break
+                    new = [(k, t) for k, t in self._frames(v.get("observation") or {}) if k not in seen]
+                    dets = []
+                    for k, tiles in sorted(new, key=lambda x: x[0]):
+                        seen.add(k)
+                        uvs = tracker.detect_frame(tiles)
+                        dets.append([int(k), [None if uv is None else [float(uv[0]), float(uv[1])] for uv in uvs]])
+                    if len(seen) > 256:
+                        seen = set(sorted(seen)[-128:])
+                    if dets:
+                        data = (json.dumps(dets) + "\n").encode()
+                        while data:
+                            data = data[os.write(w, data):]
+                    if now.get("world") != "running":
+                        time.sleep(0.1)
+            except BaseException:  # noqa: BLE001  (never back into the control loop's code)
+                pass
+            finally:
+                os._exit(0)
+        os.close(w)
+        os.set_blocking(r, False)
+        buf = [b""]
 
         def take():
-            """The detections received so far (and cleared)."""
-            try:
-                while conn.poll():
-                    got.extend(conn.recv())
-            except (EOFError, OSError):
-                pass
-            out = list(got)
-            got.clear()
-            return out
+            """The detections received so far: [(k, [(u, v) | None per camera])]."""
+            while True:
+                try:
+                    chunk = os.read(r, 1 << 16)
+                except BlockingIOError:
+                    break
+                if not chunk:
+                    break
+                buf[0] += chunk
+            *lines, buf[0] = buf[0].split(b"\n")
+            return [(int(k), [None if uv is None else (uv[0], uv[1]) for uv in uvs])
+                    for line in lines if line for k, uvs in json.loads(line)]
 
         def state_of(reply):
             return reply.get("now") if isinstance(reply, dict) and isinstance(reply.get("now"), dict) else c.call("status")
@@ -441,10 +449,12 @@ class TrainedReference:
                         continue
                 now = state_of(c.call("wait", {"dt": step_s}))
         finally:
-            stop.set()
-            proc.join(timeout=1.0)
-            if proc.is_alive():
-                proc.terminate()
+            try:
+                os.kill(pid, 15)                   # SIGTERM
+                os.waitpid(pid, 0)
+            except OSError:
+                pass
+            os.close(r)
 
 
 class Stand:
