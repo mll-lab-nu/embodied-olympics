@@ -6,7 +6,7 @@ lowlevel/reference/throw.py), plays
        first in end 1, even S: the practice player does;
   l1 .. l4   the scripted team at that level (4: the BOSS) in the match format at the low level (as refcheck.py, camera
        perception: the reference reviews the reply image of each of its throws), seed S;
-  vs1 .. vs3 the practice player itself on seat A against the scripted team at that level, as l1 .. l3 (no reply image:
+  vs1 .. vs4 the practice player itself on seat A against the scripted team at that level, as l1 .. l4 (no reply image:
        it never gets one in a practice world either; mode strong: its state carries its truth, as in a practice world);
 --pp-mode: the practice player's mode (strong, the default, or l1: /new scene {"practice_player": MODE}).
 One match per seed, one JSON row per match.
@@ -148,7 +148,7 @@ def level_match(seed: int, level: int, pp_mode: str | None = None) -> dict:
 
 def summary(paths):
     rows = [json.loads(x) for p in paths for x in Path(p).read_text().splitlines() if x.strip()]
-    for mode, pm in [(m, pm) for m in ("pp", "l1", "l2", "l3", "l4", "vs1", "vs2", "vs3") for pm in (None, "strong", "l1")]:
+    for mode, pm in [(m, pm) for m in ("pp", "l1", "l2", "l3", "l4", "vs1", "vs2", "vs3", "vs4") for pm in (None, "strong", "l1")]:
         R = [r for r in rows if r["mode"] == mode and r.get("pp_mode", "l1" if mode == "pp" else None) == pm]
         if not R:
             continue
@@ -168,7 +168,7 @@ def summary(paths):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=["pp", "l1", "l2", "l3", "l4", "vs1", "vs2", "vs3", "summary"])
+    ap.add_argument("mode", choices=["pp", "l1", "l2", "l3", "l4", "vs1", "vs2", "vs3", "vs4", "summary"])
     ap.add_argument("--pp-mode", default="strong", choices=["strong", "l1"])
     ap.add_argument("files", nargs="*")
     ap.add_argument("--seeds", default="1-40")
