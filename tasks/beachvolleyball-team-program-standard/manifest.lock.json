@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c87906ff09584cefb3d92ec4e94779ffb3de39aadbfd9cf4145bb3127ae792d6",
+   "digest": "sha256:433c941a4e84885f9f2788e30f146baeae8ad8cd15950f65c7ab9d20db1e2148",
    "in": "official_runtime",
    "ref": "eo-host@0.5.19"
   },
