@@ -417,7 +417,7 @@ truth_state = true                    # C3 11-02: mode strong, in a practice wor
                                       # seat (never yours) reads every ball's true position and its own coming shot's
                                       # scatter at contact (eightball.scatter: the draw the table adds to its stroke;
                                       # state.practice_player.truth {balls, scatter}); never yours, never your commands
-strength = "STRENGTH"
+strength = "measured 11-03 on a cluster, one core a game (screen/practice_player_strength.py, turn-based games; mode strong, the default, 600 s a turn at most): the reference beats it 5 of 40 (seeds 1-40); it beats level 3 34 of 40 and the BOSS 54 of 100 (seeds 1-100): above the BOSS; with think_s 60 it beats the BOSS 13 of 40. Its turn: mean 104 s, at most 603 s (think_s 60: 43 s, 68 s); a game against the BOSS about an hour. Mode l1 (11-02): the reference beats it 20 of 37; it beats levels 1-3 20, 18 and 15 of 39"
 
 [options]                             # this sport's TaskSpec option defaults (core/taskspec.py)
 practice_package = "api"              # the practice service only (the world on the platform side), not package 1: the
