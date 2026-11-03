@@ -10,7 +10,7 @@ would learn (IceFit); without a truth (outside a practice world) it plays as the
 ice fits. Its throw (release speed, direction, spin, released where the reference's planner puts the release) becomes
 one deliver command of lower.Hands (for_release) that cancels the draw (the command's push less dv, its angle less da)
 and is corrected once by the toolkit's rehearsal; the planner then judges its own shots under the scatter that is left,
-MY_NOISE, not the player's documented one.
+MY_NOISE, not the player's documented one, and searches as SEARCH says.
 """
 from __future__ import annotations
 
@@ -22,8 +22,11 @@ sys.path.insert(0, str(HERE))
 import lower  # noqa: E402
 import refplan  # noqa: E402
 
-SEARCH = {}                                   # the planner's search beyond the reference's (refplan.search ctx:
-                                              # top, reply_level, my_axes)
+SEARCH = {"my_axes": 0, "reply_level": "mine"}  # its search with its draw cancelled (refplan.search ctx): its shot
+                                              # alone (no scatter points), the other team's reply from every kind of
+                                              # shot (the reference's own candidates: freezes, come-arounds, taps too);
+                                              # against the BOSS 62-38 on seeds 1-100 (the reference's search: 53-47;
+                                              # top 12 or 20 no better: 62, 60), screen/practice_player_strength.py
 MY_NOISE = (0.0012, 0.03)                     # 1 sigma (m/s, deg) left with the draw cancelled: the robot's joint
                                               # sensors (sport.toml execution_noise_1sigma: about 1 mm/s and 0.02 deg
                                               # for a draw) and the hands' rehearsal (lower: about 0.1 mm/s, 0.02 deg)
@@ -47,7 +50,8 @@ class Strong(refplan.Reference):
             if ctx is not None:
                 ctx.update(kd_sd=0.0, kd_fits=99, opp_noise=self.opp_noise,    # the ice known, its draw cancelled
                            my_noise=MY_NOISE if truth.get("noise") is not None else refplan.NOISE_ME)
-                ctx.update(SEARCH)
+                if truth.get("noise") is not None:
+                    ctx.update(SEARCH)
             v, a, spin, self.last = refplan.plan(stones, self.mine, fgz=(st.get("throw_in_end") or 99) <= 5,
                                                  kd=float(truth["kd"]), ctx=ctx)
             return self.hands.for_release(v, a, spin, scatter=truth.get("noise"), refine=1)
