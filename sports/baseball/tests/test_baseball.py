@@ -29,7 +29,8 @@ import scripted  # noqa: E402
 import skills  # noqa: E402
 import tactics  # noqa: E402
 import throwing  # noqa: E402
-from world import DT, GROUND, World  # noqa: E402
+from world import DT, GROUND, SUB, World, bat_radius, swept_touch  # noqa: E402
+import ball as BL  # noqa: E402
 
 _BASE: dict = {}
 
@@ -374,6 +375,47 @@ def test_bail_avoids_a_pitch_at_the_batter():
                                      e["result"] == "ball" and not e.get("touched")), (moved, e)
         else:
             assert e["result"] == "ball" and e.get("touched"), e
+
+
+def test_bat_meets_the_ball_on_the_step():
+    """world._off_the_bat meets the ball on the physics step's motion (world.swept_touch): a ball met square at the
+    barrel is met when its flight's line first touches it, its normal straight back along the flight, off the middle
+    the normal the touch's (not the step's end, deep in the barrel); a ball passing through the barrel between two
+    physics steps, clear of it at both, is met (at the step's end only it went through), the ball put at the touch
+    and parting from the bat there at the bat's restitution (the impulse's lever on the ball its radius)."""
+    knob, a, s = np.array([0.0, 0.0, 1.0]), np.array([0.0, 1.0, 0.0]), 0.55     # a bat along y, its barrel at s
+    p, rho = knob + s * a, bat_radius(s) + BL.RADIUS
+    x, z = np.array([1.0, 0.0, 0.0]), np.array([0.0, 0.0, 1.0])
+    tau, s1, g = swept_touch(p + 0.10 * x, knob, a, p + 0.02 * x, knob, a)        # square: met at x = rho
+    assert abs(tau - (0.10 - rho) / 0.08) < 1e-9 and abs(s1 - s) < 1e-9 and np.allclose(g, rho * x, atol=1e-9)
+    tau, _, g = swept_touch(p + 0.10 * x + 0.03 * z, knob, a, p + 0.02 * x + 0.03 * z, knob, a)   # 0.03 m high
+    xt = math.sqrt(rho * rho - 0.03 * 0.03)
+    assert abs(tau - (0.10 - xt) / 0.08) < 1e-9 and np.allclose(g, xt * x + 0.03 * z, atol=1e-9)
+    assert swept_touch(p + 0.10 * x + 0.07 * z, knob, a, p - 0.10 * x + 0.07 * z, knob, a) is None   # passes over it
+    w = b9.setup()                                     # the batter holding the bat in its stance
+    knob, a = w.bat_axis()
+    n0 = np.cross(a, z)
+    n0 /= np.linalg.norm(n0)
+    u = np.cross(n0, a)
+    p = knob + s * a
+    c0, c1 = p + 0.08 * n0 + 0.05 * u, p - 0.08 * n0 + 0.05 * u                   # through the barrel in one step
+    assert min(np.linalg.norm(c - p) for c in (c0, c1)) > rho
+    for last in (None, (c0, knob, a)):
+        v = w.copy()
+        v.hands.reset()
+        v.put_ball(c1, 20.0 * (c1 - c0) / np.linalg.norm(c1 - c0))   # 20 m/s (the step's 0.16 m: the test's)
+        v.bat_last = last
+        hit = v._off_the_bat()
+        if last is None:
+            assert hit is None                         # at the step's end only: through
+        else:
+            xt = math.sqrt(rho * rho - 0.05 * 0.05)
+            assert hit is not None and abs(hit["s"] - s) < 1e-3, hit
+            n = (xt * n0 + 0.05 * u) / rho
+            assert np.allclose(v.ball_pos(), p + rho * n, atol=1e-3)               # put out at the touch's normal
+            q = p + bat_radius(s) * n                                             # parting there at its restitution
+            rel = (BL._jac(v.model, v.data, v.ball, q) - BL._jac(v.model, v.data, v.bat, q)) @ v.data.qvel
+            assert abs(rel @ n - hit["cor"] * 20.0 * (n0 @ n)) < 0.01, (rel @ n, hit)
 
 
 def test_batted_ball_fair_foul_and_caught():
@@ -746,6 +788,21 @@ def test_b9_feasible():
     assert pitches >= b9.PITCH_MIN and swings >= b9.SWING_MIN, (pitches, swings)
 
 
+def test_pitch_table_by_the_joint_sensing():
+    """throwing.hand: a pitcher with its joint sensing on (the open-control arbiter: a player's and every official
+    level's robots) pitches from the peers' table, one without (the plain arbiter: the high level's own robots) from
+    the platform's; at 2 ms two tables, at 1 ms throws.json for both."""
+    import simplify
+    peer, plain = (b9.setup(sense=x).team.arbs[R.PITCHER] for x in (1, None))
+    assert peer.sense is not None and plain.sense is None
+    assert throwing.hand(False) is throwing.TABLES["hand"]
+    if simplify.PHYS_MS == 2:
+        assert throwing.hand(True) is throwing.TABLES["hand_peer"] is not None
+        assert throwing.TABLES["hand_peer"]["cells"] != throwing.TABLES["hand"]["cells"]
+    else:
+        assert throwing.hand(True) is throwing.TABLES["hand"]
+
+
 def test_aim_pitch_faster_than_the_table():
     """A pitch asked faster than every hand-table release reaching the plate (levels 3-4: 10.5 m/s) is aimed from the
     band about the nearest speed one has, each spot its own release crossing the zone's plane in the air near it (it
@@ -763,13 +820,15 @@ def _released(base, ms: float):
     step, the ball's state at each physics step from 2 before the scheduled one: position and velocity)."""
     w = base.copy()
     team, i = w.team, R.PITCHER
-    el, az, c, _ = throwing.aim_pitch(9.25, (0.0, 0.53), team.pos(i), team.heading(i))
+    T = throwing.hand(team.arbs[i].sense is not None)
+    el, az, c, _ = throwing.aim_pitch(9.25, (0.0, 0.53), team.pos(i), team.heading(i), T=T)
     (plan, n, _), _ = throwing.plan(c["speed"], el, math.degrees(az), team.heading(i), team.k, team.arbs[i],
-                                    team.arbs[i].target()[12:29], throwing.TABLES["hand"])
+                                    team.arbs[i].target()[12:29], T)
     for cmd in throwing.commands(team, i, plan):
         team.command(i, cmd)
+    n = b9.phys_steps(n)                                    # the table's 1 ms rows in the world's physics steps
     w.release_after(i, n, plan["k0"], ms / (1000.0 * hands.SIGMA_T))
-    at = w.step_n + (plan["k0"] - team.k) * 10 + n
+    at = w.step_n + (plan["k0"] - team.k) * SUB + n
     states, rel = {}, []
     while not rel or w.step_n < rel[0] + 2:
         rel += [e["n"] for e in w.step(lambda k: states.__setitem__(k, (w.ball_pos(), w.ball_vel()))
@@ -784,11 +843,12 @@ def test_release_timing_scatter():
     often as a major-league pitcher's (0.63) at every pitching speed."""
     base = b9.setup()
     at, n0, S0, _ = _released(base, 0.0)
-    _, n1, S1, w = _released(base, 1.0)                     # 1 ms late: still held at `at`, let go a step later
-    _, nh, Sh, _ = _released(base, 0.4)
+    H = 1000.0 * scene.H                                    # ms: the physics step
+    _, n1, S1, w = _released(base, H)                       # a step late: still held at `at`, let go a step later
+    _, nh, Sh, _ = _released(base, 0.4 * H)
     assert (n0, n1, nh) == (at, at + 1, at + 1)
     assert np.allclose(S0[at][1], S1[at][1]) and not np.allclose(S0[at + 1][1], S1[at + 1][1])
-    dt = 0.6e-3                                             # released at at + 0.4: 0.6 ms of free flight to at + 1
+    dt = 0.6 * scene.H                                      # released at at + 0.4: 0.6 of a step's free flight to at + 1
     v = S1[at][1] + 0.4 * (S1[at + 1][1] - S1[at][1]) + dt * hands.G
     p = S1[at][0] + 0.4 * (S1[at + 1][0] - S1[at][0]) + dt * (S1[at][1] + 0.4 * (S1[at + 1][1] - S1[at][1]))
     assert np.allclose(Sh[at + 1][1], v, atol=1e-9) and np.allclose(Sh[at + 1][0], p + 0.5 * dt * dt * hands.G,
@@ -822,7 +882,7 @@ def test_quick_throw_reaches_a_receiver_on_the_hop():
     P = np.array(P)
     j = int(np.argmax(P[:, 0] >= 12.0))
     c = throwing._cross(throwing._flights(p[None], v[None], np.array(spin)[None]), 12.0)[0]
-    assert c[3] == 1 and abs(c[2] - P[j, 2]) < 0.1 and abs(c[0] - j * 0.001) < 0.03, (c, j, P[j])
+    assert c[3] == 1 and abs(c[2] - P[j, 2]) < 0.1 and abs(c[0] - j * scene.H) < 0.03, (c, j, P[j])
     w = World(2, looks=False)
     w.place(R.BATTER, -8.0, 8.0, 0.0)
     w.set_control(R.PITCHER, True, scripted.runner_legs(3), plain_hold=True)
@@ -1346,10 +1406,40 @@ def test_robot_sim_needs_no_walking_policy():
         sys.modules.update(saved)
 
 
+def test_players_scene_merge_draws_the_same():
+    """[observation.camera_lod] merge (scene.merge_meshes): each body's boxes and meshes of one material as one mesh,
+    the bodies fixed to the world as the world's, draw every camera of a seat as the geoms one by one, with fewer geoms
+    (the CPU renderer pays per geom) and the same kinematics. The same surfaces, but the merged vertices are moved into
+    their body's frame in floating point, so a pixel on an edge can round the other way: at most 1 in 10 000 pixels of
+    a camera may differ (2 ms, the pitcher's head 11-02: 1 pixel by 1 level)."""
+    import plugin as PL
+    import renderers
+    from core.observe import camera_opts, camera_scene
+    from renderers.base import CameraDef, Scene
+    m = SPORT.build(DUEL)
+    for _ in range(20):
+        m.step()
+    st, cams = m.render_state(), [CameraDef.from_dict(c) for c in m.cameras("B")]
+    look = {k: v for k, v in PL.PLAYERS_LOOK.items() if k != "merge"}
+    drawn, geoms = [], []
+    for lk in (look, {**look, "merge": True}):
+        xml = scene.players_xml(lk, PL.LOD_MESHES)
+        r = renderers.load("mujoco")(camera_scene(Scene(xml=xml, assets=scene.scene_assets(xml)),
+                                                  str(HERE / "plugin.py"), PL.DECL), **camera_opts(PL.DECL))
+        drawn.append(r.render(st, cams))
+        geoms.append(sum(1 for g in range(r.m.ngeom) if r.m.geom_group[g] < 3 and r.m.geom_rgba[g, 3] > 0))
+        assert r.m.nq == len(st["qpos"])
+        r.close()
+    assert geoms[1] <= geoms[0] - 9 * 3 - 35          # each G1's torso and wrists, the fence's 36 pads
+    for a, b in zip(*drawn):
+        a, b = np.asarray(a), np.asarray(b)
+        assert a.shape == b.shape and (a != b).any(-1).sum() <= a.shape[0] * a.shape[1] // 10000, (a != b).any(-1).sum()
+
+
 def test_head_camera_is_the_real_g1s():
     """A seat sees its robots' head cameras and the broadcast's two cameras only (the user's decisions of 2026-10-29
     and 2026-10-30); a head camera is the real G1's D435i (Unitree's URDF place on torso_link, its colour camera's 42.5
-    deg, 424 x 240), level on the trunk, whose orientation is the pelvis's (observation pelvis_quat) x the waist's yaw,
+    deg, 320 x 180), level on the trunk, whose orientation is the pelvis's (observation pelvis_quat) x the waist's yaw,
     roll and pitch."""
     import mujoco
     import match as M
@@ -1366,7 +1456,7 @@ def test_head_camera_is_the_real_g1s():
     T, st = team.data.xmat[team.torso[i]].reshape(3, 3), team.state(i)
     assert np.allclose(cam["pos"], team.data.xpos[team.torso[i]] + T @ M.D435I_POS)
     assert np.allclose(np.subtract(cam["lookat"], cam["pos"]), T[:, 0]) and np.allclose(cam["up"], T[:, 2])
-    assert (cam["fovy_deg"], cam["width"], cam["height"]) == (42.5, 424, 240)
+    assert (cam["fovy_deg"], cam["width"], cam["height"]) == (42.5, 320, 180)
     P = np.zeros(9)
     mujoco.mju_quat2Mat(P, np.array(st["pelvis_quat"]))
     y, r, p = st["joints"][12:15]

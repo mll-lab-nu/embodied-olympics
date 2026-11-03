@@ -4,7 +4,7 @@ are applied. Under open robot control (sport.toml [modes.low] official = "open":
 library's OpenArbiter, bodies/control/opencontrol.py) also `joints` (OpenArbiter.command, passed unchanged: every
 joint's target, or the walker). Baseball's own: a plan's, walk_plan's or joints' `open` (the robot lets the ball go
 that many seconds after its row 0: its throwing hand opens, or its glove turns the ball out; the hand's own actuator,
-1 ms resolution) and `drop_bat` (the batter's hands let the bat go). No skill: the platform's reach (the glove's
+2 ms resolution: the physics step) and `drop_bat` (the batter's hands let the bat go). No skill: the platform's reach (the glove's
 pocket by IK, fielding.Reacher) is the high level's and the scripted team's, not a low-level command.
 """
 from __future__ import annotations
@@ -50,7 +50,7 @@ def schema(entities, open_control: bool = False, walker: bool = True) -> dict:
             "k0": {"type": "integer", "doc": "optional: the control step of row 0 (rows of steps past are skipped)"},
             "open": {"type": "number", "unit": "s",
                      "doc": "optional: the robot lets the ball go this long after row 0 starts (its throwing hand "
-                            "opens, or its glove turns it out; 1 ms resolution; its timing "
+                            "opens, or its glove turns it out; 2 ms resolution; its timing "
                             "scattered, D9): a throw"}}
     v = {"type": "vector", "len": 3, "unit": "[m/s, m/s, rad/s]",
          "doc": "the walking policy's velocity command [vx forward, vy left, wz] in the robot's frame"}
@@ -63,7 +63,7 @@ def schema(entities, open_control: bool = False, walker: bool = True) -> dict:
                          "kd": {"type": "number or list", "doc": "optional: one gain or one per joint of q (>= 0)"},
                          "open": {**plan["open"], "doc": "optional: the robot lets the ball go this long after the "
                                                          "next control step starts (its throwing hand opens, or its "
-                                                         "glove turns it out; 1 ms resolution; its timing "
+                                                         "glove turns it out; 2 ms resolution; its timing "
                                                          "scattered, D9)"}}}
     if not walker:
         joints["joints"].pop("walk")

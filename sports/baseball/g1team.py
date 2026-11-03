@@ -544,12 +544,18 @@ class Players:
     def place(self, i, x, y, yaw, upper=None, stance=None):
         """Player i standing still at (x, y) facing yaw in `stance` (a robots.STANDS entry: its legs, pelvis height and
         tilt, moved as standing moves it) or (None) in its walking policy's own stance, its soles on the ground, its
-        waist and arms at `upper` (17: the arbiter's waist and arm joints; default robots.placed_pose), no plan."""
+        waist and arms at `upper` (17: the arbiter's waist and arm joints; default robots.placed_pose), no plan; its
+        walkers' memory reset (rig.place) and their pelvis height input at its nominal (a runner's, v2: held until
+        changed; a scoop's lower left in force crouched it from the stance on its first step, 2.7 kW at 2 ms physics,
+        over the power cap at each pitch's placing: 124 of 134 audits over 2 kW in 8 L2 matches, 11-02)."""
         rig, arb, d = self.rigs[i], self.arbs[i], self.data
         s = stance
         if s is not None:               # where its stance has taken it
             (dx, dy, dyaw), c, sn = s["moved"], math.cos(yaw), math.sin(yaw)
             x, y, yaw = x + c * dx - sn * dy, y + sn * dx + c * dy, yaw + dyaw
+        for pol in [rig.policy] + [w["policy"] for w in (self.walkers[i] or {}).values()]:
+            if getattr(pol, "height_nominal", None) is not None:
+                pol.set_height(pol.height_nominal)
         rig.place(d, rig.rest, pos=(x, y, STAND_Z), yaw=yaw)
         if s is not None:
             q = np.zeros(4)

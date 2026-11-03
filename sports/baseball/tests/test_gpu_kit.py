@@ -34,13 +34,14 @@ def test_twin_files_are_the_match():
     if _skip():
         return
     import make_twin as MT
+    import scene as S
     from bodies.gpu.chain import Chain
     for role in MT.SLOTS:
         assert open(MT.MODEL[role]).read() == MT.model_xml(role), role
         shipped = Chain.from_json(MT.CHAIN[role])
         assert shipped.same_as(MT.chain_of(role)) == [], role
         assert shipped.prefix == "" and sum(shipped.agent) == 29 and shipped.latency_physics_steps == 0
-        assert shipped.control_dt == 0.01 and shipped.physics_dt == 0.001 and shipped.sensing is not None
+        assert shipped.control_dt == 0.01 and shipped.physics_dt == S.H and shipped.sensing is not None
 
 
 def test_twin_robot_is_the_match_robot():

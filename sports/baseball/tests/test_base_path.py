@@ -52,7 +52,7 @@ def test_the_base_path_is_one_parameter():
     first, after, cover, run_to = moved["player"]
     sp = moved["spec"]
     assert first == sp["first"] and after == {1: tuple(sp["second"]), 2: tuple(sp["third"]), 3: (BP.ZONE_X, 0.0)}
-    assert np.allclose(cover, first + 0.6 * BP.FAIR) and np.allclose(run_to, first - 0.12 * BP.FAIR)
+    assert np.allclose(cover, BP.cover_spot(first, (BP.ZONE_X, 0.0))[0]) and np.allclose(run_to, first - 0.12 * BP.FAIR)
     (x, y), yaw = moved["stations"][0], M.facing_home(*moved["stations"][0])
     assert moved["seat"] == (x, y, yaw) != now["seat"]          # the match's place of the first baseman
 

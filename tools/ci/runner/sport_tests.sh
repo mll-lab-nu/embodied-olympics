@@ -20,7 +20,7 @@ declare -A FILES=(
   [stuntcar]="tests/test_specleak.py"
   [soccer_ssl]="tests/test_specleak.py"
   [badminton_g1]="tests/test_specleak.py"
-  [baseball]="tests/test_rules.py tests/test_base_path.py tests/test_batting.py tests/test_receiving.py tests/test_practice_player.py tests/test_opponents.py tests/test_baseball.py tests/test_gpu_kit.py tests/test_platform_seat.py tests/test_calibrate.py tests/test_end_pitch.py tests/test_one_move.py tests/test_exploits.py tests/test_repitch.py tests/test_specleak.py"
+  [baseball]="tests/test_rules.py tests/test_base_path.py tests/test_batting.py tests/test_receiving.py tests/test_practice_player.py tests/test_opponents.py tests/test_baseball.py tests/test_gpu_kit.py tests/test_platform_seat.py tests/test_calibrate.py tests/test_end_pitch.py tests/test_one_move.py tests/test_exploits.py tests/test_repitch.py tests/test_open_repitch.py tests/test_reference_cover.py tests/test_runner_height.py tests/test_specleak.py"
 )
 # test_specleak.py (SPECLEAK 11-02, core 0.5.15): nothing a seat reads in play (/spec, the observation) follows a true
 # pose the observation contract withholds; a few hundred steps each, seconds

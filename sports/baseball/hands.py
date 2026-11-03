@@ -29,6 +29,7 @@ import numpy as np
 
 import ball as BL
 import robots as R
+import simplify
 from scene import BALL
 
 EXCLUDE_S = 0.2                                  # s: a robot's glove ignores the ball it has just let go
@@ -40,8 +41,8 @@ CAPTURE_R = 0.06                                 # m: the pocket's catching radi
 CATCH_MPS = 25.0                                 # m/s: the fastest catch (relative): the ball's momentum over the
                                                  # catch's 0.05 s at the pocket's 0.1 m from the wrist within the
                                                  # wrist's peak torque, 8.6 N m (W4010-25: about 30 m/s), with margin
-GLOVE_WINDOW = 10                                # physics steps: the glove's hold judged on its load's mean over
-                                                 # 10 ms
+GLOVE_WINDOW = round(0.010 / simplify.PHYS_S)    # physics steps: the glove's hold judged on its load's mean over
+                                                 # 10 ms (10 steps; RCB_BB_PHYS_MS, simplify.py)
 STILL_MPS = 0.3                                  # m/s: a ball this slow relative to the pocket is caught from any side
 TRANSFER_R = 0.09                                # m: the throwing palm's hold point this near the ball takes it
                                                  # (before the hand presses on it: its fingers about the ball)

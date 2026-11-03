@@ -32,9 +32,10 @@ import os
 import numpy as np
 
 from g1team import lead_in
+import simplify
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PATH = os.path.join(HERE, "swings.json")
+PATH = simplify.table(os.path.join(HERE, "swings.json"))   # RCB_BB_PHYS_MS: simplify.py
 
 
 def _data() -> dict:

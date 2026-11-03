@@ -34,6 +34,7 @@ from bodies.control.arbiter import OWNERS
 import field as F
 import robots as R
 import rules
+import simplify
 from core import parity
 from core.rng import stream
 from core.spec import load
@@ -63,9 +64,10 @@ PLAYER_FIXED = [dict(c, up=[0.0, 0.0, 1.0]) if BROADCAST_SCALE == 1 else dict(  
                                                 # (sport.toml [observation.camera_lod] broadcast_scale, baseball's own:
                                                 # the same pose and field of view, fewer pixels; the spectators' video and
                                                 # the peer levels' sight (scripted.Sight) keep BROADCAST and CENTREFIELD)
-HEAD = {"fovy_deg": R.D435I_FOVY, "width": 424, "height": 240}  # the real G1's head camera: the D435i's colour camera
-                                                                # (69.4 x 42.5 deg, Intel's D435 brief), 16:9 at 240
-                                                                # lines (nine G1s' tiles within the frame budget)
+HEAD = {"fovy_deg": R.D435I_FOVY, "width": 320, "height": 180}  # the real G1's head camera: the D435i's colour camera
+                                                                # (69.4 x 42.5 deg, Intel's D435 brief) in its 320 x 180
+                                                                # mode (16:9, the same field of view; 424 x 240 up to
+                                                                # 2026-11-02: x1, task 31, the user's decision)
 D435I_POS = R.D435I_POS                         # m: the D435i on torso_link (Unitree g1_29dof.urdf d435_joint), mounted
                                                 # level (the real one looks 47.6 deg down: the pitch and the fly balls
                                                 # out of sight; the user's decision of 2026-10-29)
@@ -683,7 +685,8 @@ class Baseball(MatchBase):
                 **({"level": int(self.cfg.level or 1), "opponent": self.opponent_record()} if self.single else {}),
                 "self_collision": {str(i): self.W.team.self_collisions(i) for i in range(R.N)},
                 "power": self.power_record(),
-                **({"walker_usage": self.walker_usage()} if self.open else {})}
+                **({"walker_usage": self.walker_usage()} if self.open else {}),
+                **({"simplify": simplify.active()} if simplify.active() else {})}
 
     # ------------------------------------------------------------------ actions
     def schema(self, seat):

@@ -10,7 +10,7 @@ the hand taking the ball). The pitcher's holds its legs where they stand (placed
 would step against the throw) and hands them back just after the release (LEGS_BACK); a fielder's throws on the
 walking policy, which keeps its balance in whatever stance its fielding left it (a table's "legs"). A request takes
 the safe release nearest in speed, elevation and azimuth (the robot does not turn: a target outside the waist's reach
-needs a turn first); the robot stands still, then throws, letting go at that step (1 ms resolution; the release's
+needs a turn first); the robot stands still, then throws, letting go at that step (2 ms resolution: the physics step; the release's
 scatter, D9: hands.py).
 """
 from __future__ import annotations
@@ -24,13 +24,17 @@ import numpy as np
 import ball as BL
 import field as F
 import robots as R
+import simplify
 from fielding import ease
 from g1team import lead_in
 import hands
 from hands import SLIP_N
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PATHS = {"hand": os.path.join(HERE, "throws.json"), "fielder": os.path.join(HERE, "throws_fielder.json")}
+PATHS = {side: simplify.table(os.path.join(HERE, name))       # RCB_BB_PHYS_MS: simplify.py
+         for side, name in (("hand", "throws.json"), ("fielder", "throws_fielder.json"))}
+PEER_PATH = simplify.table(os.path.join(HERE, "throws_peer.json"))   # the pitcher's table for robots with the joint
+# sensing on (hand(): 2 ms only, throws_peer_2ms.json; at 1 ms throws.json serves both)
 SPEED_W, ELEV_W, AZ_W = 0.1, 1.0, 1.0            # m/s, deg, deg: the matching's units
 TOLERANCE = (0.3, 3.0, 3.0)                      # m/s, deg, deg: the nearest calibrated release at most this far
 SOON_W = {"hand": 0.0, "fielder": 10.0}          # per s: a release this much later weighs as far as a unit of the
@@ -58,6 +62,24 @@ def load(side: str) -> dict | None:
 
 
 TABLES = {side: load(side) for side in PATHS}    # "hand": the pitcher's, "fielder": a fielder's (set_up first)
+if os.path.exists(PEER_PATH):
+    with open(PEER_PATH) as f:
+        TABLES["hand_peer"] = json.load(f)           # "hand_peer": the pitcher's with the joint sensing on (hand)
+else:
+    TABLES["hand_peer"] = None
+
+
+def hand(sensing: bool) -> dict:
+    """The pitcher's table for a robot with its joint sensing on (sensing: on the open-control arbiter: a player's
+    robots and every official level's, the BOSS's too, in the high level's matches as in the low level's) or off (the
+    plain arbiter: the high level's own robots, the truth reference's in the ladder, b9's platform and exact). At 2 ms
+    two tables: the peers' (throws_peer_2ms.json, its releases the mean of peer_world's sensing seeds 1-4) and the
+    platform's (throws_2ms.json, its releases the platform world's where the peers' agree: calibrate.py
+    throws-update platform:1+2+3+4). b9's lateral miss of the 9 points: on its own table a peer -0.094 / +0.023 /
+    +0.121 / -0.086 m (seeds 1-4), the platform -0.019 m; on the other's a peer +0.003 / +0.165 / +0.173 / -0.013 m
+    (towards the batter), the platform -0.136 m. At 1 ms throws.json for both (the platform +0.009 m, a peer -0.062 /
+    +0.059 / -0.011 / -0.054 m)."""
+    return TABLES["hand_peer"] if sensing and TABLES["hand_peer"] else TABLES["hand"]
 
 
 def set_up(team, i) -> tuple[list[dict], np.ndarray, int]:
@@ -209,11 +231,12 @@ _CROSS: dict = {}
 CROSS_NEAR = (0.01, 0.002)                        # m, rad: a pitcher this near a pose already flown reuses its crossings
 
 
-def crossings_at(pitcher_xy, facing: float) -> dict:
-    """The pitcher's table's releases' crossings (_crossings) for a pitcher at pitcher_xy facing `facing`: those of a
-    pose within CROSS_NEAR already flown (2 s of flights: World placing puts the pitcher at its settled pose each
-    pitch; scripted.Team flies it before the match), else flown now."""
-    T = TABLES["hand"]
+def crossings_at(pitcher_xy, facing: float, T: dict | None = None) -> dict:
+    """The pitcher's table's releases' crossings (_crossings) for a pitcher at pitcher_xy facing `facing` (T: its
+    table, hand(); the platform's by default): those of a pose within CROSS_NEAR already flown (2 s of flights: World
+    placing puts the pitcher at its settled pose each pitch; scripted.Team flies it before the match), else flown
+    now."""
+    T = T or TABLES["hand"]
     for (x, y, f, t), X in _CROSS.items():
         if t == id(T) and max(abs(x - pitcher_xy[0]), abs(y - pitcher_xy[1])) <= CROSS_NEAR[0] and \
                 abs(f - facing) <= CROSS_NEAR[1]:
@@ -223,14 +246,15 @@ def crossings_at(pitcher_xy, facing: float) -> dict:
     return X
 
 
-def aim_pitch(speed: float, target, pitcher_xy, facing: float, band: float = 0.5):
+def aim_pitch(speed: float, target, pitcher_xy, facing: float, band: float = 0.5, T: dict | None = None):
     """The calibrated hand throw nearest `target` (y, z at the zone's plane) among those within `band` of `speed`
     that reach the plane in the air, thrown by a pitcher at pitcher_xy facing `facing` (each release's flight:
     _crossings, cached by pose): (elevation, azimuth (rad), cell, miss (m)): a request plan() makes exactly. A speed
     no such release has within `band` (faster than the table's: levels 3-4 ask 10.5 m/s) takes the band about the
-    nearest speed one has (before: the first release of all, or one landing before the plate, each pitch alike)."""
-    T = TABLES["hand"]
-    X = crossings_at(pitcher_xy, facing)
+    nearest speed one has (before: the first release of all, or one landing before the plate, each pitch alike).
+    T: the pitcher's table (hand(); the platform's by default)."""
+    T = T or TABLES["hand"]
+    X = crossings_at(pitcher_xy, facing, T)
     d = np.hypot(X["cross"][:, 0] - target[0], X["cross"][:, 1] - target[1])
     air = np.isfinite(d) & (X["cross"][:, 1] > -1.0)            # (a ball landing first: z -1)
     gap = np.abs(X["speed"] - speed)
@@ -254,7 +278,7 @@ def _flight(speed, el, az, p):
 
 
 # ------------------------------------------------------------------ the quick throw (after fielding, open control)
-QUICK_PATH = os.path.join(HERE, "throws_quick.json")
+QUICK_PATH = simplify.table(os.path.join(HERE, "throws_quick.json"))
 AIR_Z, HOP_Z, REACH_Y = (0.45, 1.4), (0.15, 1.2), 0.6   # m: a standing receiver's pocket heights for a throw in the air
                                                  # and on the hop (a low reach), its reach across (fielding.py)
 QUICK_LEAD_S = 0.3                               # s: the arms led from where they are to the motion's start (none

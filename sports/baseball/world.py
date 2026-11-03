@@ -21,12 +21,14 @@ import ball as BL
 import field as F
 import robots as R
 import scene as S
+import simplify  # noqa: F401  (RCB_BB_PHYS_MS: S.H)
 from bodies.unitree_g1.body import quat_z
 from core.spec import load
 from g1team import Players
 from hands import Hands
 
-DT, SUB = 0.01, 10                               # s: the control step; physics steps per control step
+DT = 0.01                                        # s: the control step
+SUB = 10 if S.H == 0.001 else int(round(DT / S.H))   # physics steps per control step (RCB_BB_PHYS_MS: simplify.py)
 WALKING = {"vx_max_m_s": 0.8, "vy_max_m_s": 0.5, "wz_max_rad_s": 1.0, "accel_m_s2": 2.0, "vy_gain": 0.76,
            "min_speed_m_s": 0.2, "min_turn_rad_s": 0.8, "heading_gain_1_s": 3.0}   # navigate.py (field hockey's)
 GROUND_TOL = 0.003                               # m: a ball whose centre is this near its radius is on the ground
@@ -46,12 +48,42 @@ POWER_STEPS = int(round(R.POWER_WINDOW_S / 0.01))  # control steps: the power me
 BAT_R = [(R.BAT["s"][k][1], R.BAT["r"][k]) for k in ("handle", "taper", "barrel")]   # (end s, radius) along the bat
 BAT_REACH = abs(R.BAT["grip_left"]) + R.BAT["length"] + max(r for _, r in BAT_R) + BL.RADIUS + 0.05   # m: a ball
 # centre farther than this from the bat's origin is off every point of it by more than any radius (_off_the_bat)
+BAT_JUMP = 0.2                                   # m: the ball or the bat moved farther in a physics step jumped (placed),
+# not flown: a 40 m/s ball moves 0.08 m a 2 ms step (_off_the_bat then meets the bat at the step's end only)
 BAT_DOWN = (0.7071068, 0.7071068, 0.0, 0.0)      # the bat lying on the ground, its axis along y (a dropped bat's pose)
 PARK = (-40.0, -20.0, 5.0, 3.0)                  # m: parked slot k at (x, y0 + k dy), depth under the ground
 
 
 def bat_radius(s: float) -> float:
     return next(r for end, r in BAT_R if s <= end + 1e-9)
+
+
+def swept_touch(c0, k0, a0, c1, k1, a1):
+    """The ball's first touch of the bat within a physics step, the ball's centre moved linearly from c0 to c1 and the
+    bat's knob and axis from (k0, a0) to (k1, a1): (tau, s, g) at the touch, tau its share of the step, s its point
+    on the bat (the ball's centre's projection on the axis then), g the ball's centre less the axis's point at s
+    (|g| = bat_radius(s) + BL.RADIUS: the normal). None if they do not touch on the way, or touch at the step's start
+    already (met then, or parting)."""
+    L = R.BAT["length"]
+    s = float(np.clip((c1 - k1) @ a1, 0.0, L))
+    for i in range(4):                               # s at the touch (it moves little within a step)
+        g0 = c0 - (k0 + s * a0)
+        dg = c1 - (k1 + s * a1) - g0
+        rho = bat_radius(s) + BL.RADIUS
+        A, B, C = dg @ dg, g0 @ dg, g0 @ g0 - rho * rho
+        if C <= 0.0 or A < 1e-12:
+            return None
+        disc = B * B - A * C
+        tau = (-B - math.sqrt(disc)) / A if disc >= 0.0 else -B / A    # the touch, or else the closest pass
+        t = min(max(tau, 0.0), 1.0)
+        at = a0 + t * (a1 - a0)
+        st = float(np.clip((c0 + t * (c1 - c0) - (k0 + t * (k1 - k0))) @ at / np.linalg.norm(at), 0.0, L))
+        if abs(st - s) < 1e-5 or i == 3:
+            break
+        s = st
+    if disc < 0.0 or not 0.0 <= tau <= 1.0:
+        return None
+    return tau, s, g0 + tau * dg
 
 
 class NoReach:
@@ -105,6 +137,7 @@ class World:
         j = m.body_jntadr[self.ball]
         self.bq, self.bv = m.jnt_qposadr[j], m.jnt_dofadr[j]
         self.has_bat = n > R.BATTER
+        self.bat_last = None                       # the ball's centre and the bat's (knob, axis) at the last physics step
         self.batter_slot = None                  # the offence slot holding the bat (arm_bat), or None
         if self.has_bat:
             self.bat = m.body(R.BAT_P + "bat").id
@@ -398,29 +431,49 @@ class World:
         return knob, -Rb[:, 2]
 
     def _off_the_bat(self) -> dict | None:
-        """The ball meeting the bat this physics step (the bat's capsules against the ball's sphere): the impulse."""
+        """The ball meeting the bat this physics step (the bat's capsules against the ball's sphere): the impulse. Met
+        on the step's motion (swept_touch: the ball and the bat moved linearly from the last physics step) at its first
+        touch, its point s and normal the touch's; a pass through the bat between two steps is met too (at 2 ms a pitch
+        and a swung bat close by about 4 cm a step: met at the step's end only, the ball sat deep in the barrel, its
+        normal turned aside and the ball sent off foul or backward, slower, and a grazing pass went through). Without
+        the last step (the ball just let go, or placed: BAT_JUMP) at the step's end only. The ball is put at the touch
+        (out of the barrel along its normal, at the bat's point now: the impulse's lever on the ball its radius), the
+        impulse the bodies' velocities now."""
+        last, self.bat_last = self.bat_last, None
         if not self.has_bat or self.hands.holder is not None:
             return None
         d = self.data
-        c = d.qpos[self.bq:self.bq + 3]
+        c = d.qpos[self.bq:self.bq + 3].copy()
         far = c - d.qpos[self.batq:self.batq + 3]
         if far @ far > BAT_REACH * BAT_REACH:
             return None
         knob, a = self.bat_axis()
-        s = float(np.clip((c - knob) @ a, 0.0, R.BAT["length"]))
+        self.bat_last = (c, knob, a)
+        touch = None
+        if last is not None and max(np.linalg.norm(c - last[0]), np.linalg.norm(knob - last[1])) < BAT_JUMP:
+            touch = swept_touch(*last, c, knob, a)
+        if touch is not None:
+            _, s, gap = touch
+            if 0.0 < s < R.BAT["length"]:
+                gap = gap - (gap @ a) * a                  # off the axis as it is now (it turned since the touch)
+        else:
+            s = float(np.clip((c - knob) @ a, 0.0, R.BAT["length"]))
+            gap = c - (knob + s * a)
         p = knob + s * a
-        gap = c - p
         dist = float(np.linalg.norm(gap))
         r = bat_radius(s)
-        if dist > r + BL.RADIUS or dist < 1e-9:
+        if dist < 1e-9 or (touch is None and dist > r + BL.RADIUS):
             return None
         n = gap / dist
+        d.qpos[self.bq:self.bq + 3] = p + (r + BL.RADIUS) * n           # at the touch: out of the barrel
         mujoco.mj_fwdPosition(self.model, d)
         e = BL.cor(s, R.SWEET)
         P = BL.impact(self.model, d, self.ball, self.bat, p + r * n, n, e)
-        if P is None:
+        if P is None:                                                  # parting: the ball where it was
+            d.qpos[self.bq:self.bq + 3] = c
+            mujoco.mj_fwdPosition(self.model, d)
             return None
-        d.qpos[self.bq:self.bq + 3] = p + (r + BL.RADIUS) * n           # out of the barrel
+        self.bat_last = (d.qpos[self.bq:self.bq + 3].copy(), knob, a)   # where it left the bat
         v = d.qvel[self.bv:self.bv + 3]
         return {"ev": "bat", "s": round(s, 4), "cor": round(e, 3), "exit": [round(float(x), 3) for x in v]}
 
@@ -570,7 +623,7 @@ class World:
     def meter_power(self, p: np.ndarray):
         """This control step's mean positive mechanical power per robot (the sum over its 29 joints of max(tau qd, 0),
         the motors' applied torques (MuJoCo's actuator_force) and the joints' speeds every physics step): into power and the 1 s ring (power_1s); an
-        event when a robot's goes over a cap (robots.POWER_PEAK_W, POWER_SUSTAINED_W: audited, not enforced)."""
+        event when a robot's goes over a cap (robots.POWER_PEAK_W, POWER_SUSTAINED_W; the umpire judges it a foul, D20)."""
         for i in self.team.parked:
             p[i] = 0.0
         before = self.power_1s()

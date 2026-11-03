@@ -18,8 +18,13 @@ from world import World  # noqa: E402
 
 
 def test_predict_follows_the_world_ball_through_a_hop():
-    """receiving.predict (drag, lift, the spin decaying, throwing.HOP_FIT's hop) against the world's ball: within 1 cm
-    before the hop and 5 cm 0.4 s after it."""
+    """receiving.predict (drag, lift, the spin decaying, the turf's hop: HOP) against the world's ball: within 1.5 cm
+    before the hop and 12 cm 0.4 s after it, the world's step's own errors (measured 2026-11-01, 2 ms; 1 ms in
+    brackets): before the hop MuJoCo's semi-implicit Euler puts a flying ball h g t / 2 off its exact flight (this
+    1.2 s flight: 11.8 mm (5.9) off predict at h = 0.2 ms; predict at the test's 5 ms 1.1 mm off it): 10.8 mm here
+    (4.9); after it the hop's outcome turns with where the contact falls on the physics steps (a landing started
+    tenths of a step apart: vz' sd 0.08-0.15 m/s (0.03-0.07), vh' up to 0.07, as HOP's residuals' rms 0.128 / 0.067
+    (0.064 / 0.046)), 0.4 s on about 2 sd: 9.7 cm here (2.7)."""
     w = World(2, looks=False)
     w.place(R.BATTER, -20.0, 15.0, 0.0)
     w.place(R.PITCHER, -20.0, -15.0, 0.0)
@@ -36,7 +41,7 @@ def test_predict_follows_the_world_ball_through_a_hop():
     at = lambda t: np.array([np.interp(t, tr[:, 0], tr[:, c]) for c in (1, 2, 3)])   # noqa: E731
     pre = max(np.linalg.norm(P[j, 1:] - at(P[j, 0])) for j in range(len(P)) if P[j, 0] < hop - 0.02)
     post = np.linalg.norm(P[-1, 1:] - at(P[-1, 0]))
-    assert pre < 0.01 and post < 0.05, (pre, post)
+    assert pre < 0.015 and post < 0.12, (pre, post)
 
 
 def test_table_pose_puts_the_pocket_on_its_point():
@@ -66,7 +71,8 @@ def test_table_pose_puts_the_pocket_on_its_point():
 def test_catches_a_throw_in_the_air_and_on_the_hop():
     """catch_throw at first base on FALCON (the players' upper bound, its legs held): a high throw in the air and a
     long hop (screen/receive.py launches, seeds 22 and 28) are caught and held, a foot on the bag, the receiver up,
-    each step's planning under 50 ms."""
+    each step's planning under 50 ms of CPU time (screen/receive.py times it by thread_time: a loaded node's waits do
+    not count)."""
     import receive as SCR
     for seed in (22, 28):
         out = SCR.launch_trial("first", "falcon", seed)
