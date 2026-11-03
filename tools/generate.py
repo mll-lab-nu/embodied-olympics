@@ -696,6 +696,18 @@ def core_platform_seat():
     return platform_seat
 
 
+def request_max_kib(d) -> int:
+    """core 0.5.20 (REQLIMIT, Chi 11-02): the sport's request body limit in KiB (sport.toml [limits]
+    request_max_kib, core/spec.py: 64 undeclared, at most 1024, with `measured`); ValueError naming the sport for a
+    declaration the core would refuse, so no task of it is generated."""
+    core_taskspec()
+    from core import spec as core_spec
+    try:
+        return core_spec.request_max_kib(d)
+    except ValueError as e:
+        raise ValueError(f"{(d.get('sport') or {}).get('name')}: {e}") from None
+
+
 def core_version() -> str:
     """The core's VERSION (core/__init__.py), read without importing the package."""
     m = re.search(r'^VERSION = "([^"]+)"', (REPO / "core" / "__init__.py").read_text(), re.M)
@@ -1264,6 +1276,13 @@ def toolkit_kinds(d) -> dict:
             if x.get("name")}
 
 
+def _read_json(path: Path):
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return None
+
+
 def task_context(d, t, tid) -> dict:
     """What framework/task needs to build the Task's records for one task (TaskSpec v1, instruction, lock)."""
     persistent_seating(d, t)
@@ -1315,6 +1334,9 @@ def task_context(d, t, tid) -> dict:
         "public_allow": allow, "public_deny": deny,
         "opponent_digest": task_canon.digest_files(secret_rows),
         "core_version": core_version(), "generator": GENERATOR,
+        # the sport's legal full-load record (sports/<sport>/fullload.json, tools/fullload.py): its passing row for a
+        # Task closes the integrity.tolerance gap (framework/task/spec.py fullload_row)
+        "fullload": _read_json(sportlib.SPORTS / d["sport"]["name"] / task_spec.FULLLOAD_FILE),
         # the Engineer seat's preset platform policies (sport.toml [seat.low] policies, bodies/policies.toml)
         **policy_context(d, t, list(seat0.get("actions") or [])),
     }
@@ -2135,6 +2157,7 @@ def compose(d, t) -> str:
               f"    networks: [{', '.join(nets)}]", "    environment:"]
     lines += [f"      {k}: {v}" for k, v in env.items()]
     lines += [f"      {k}: null" for k in FLOAT_ENV]          # the Runner's float mode, passed through when set
+    sim_url = core_taskspec().ENV["SIM_URL"].default    # the seat's match address (the compose service `sim`)
     for s in seats:
         name = "player" if single else f"seat_{s.lower()}"
         lines += [f"  {name}:", "    build:", f"      context: {'.' if single else './seat'}", "    depends_on: [sim]",
@@ -2149,6 +2172,8 @@ def compose(d, t) -> str:
                 lines.append(f"    volumes: [output_{s.lower()}:/app/output]")
             lines += [f"    networks: [net_{s.lower()}, egress_{s.lower()}]"]
         lines += ["    environment:", f"      SEAT: {s}",
+                  f"      SIM_URL: {json.dumps(sim_url)}",     # the match service, as `game` and ro_client reach it:
+                                                               # a program reads it from $SIM_URL (core/taskspec.py ENV)
                   f'      RO_AGENT_SHELLS: "${{RO_AGENT_SHELLS_{s}:-}}"']   # the harness's shell markers (core/client.py;
                                                                              # the runner: players/adapters.toml)
     if il is not None:
@@ -2323,6 +2348,7 @@ def _conventions():
 
 def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     d = task_decl(sportlib.decl(sport), t)
+    request_max_kib(d)                             # core 0.5.20: refuse a [limits] declaration the core refuses
     src = sportlib.SPORTS / sport
     out = root / tid
     if out.exists():
