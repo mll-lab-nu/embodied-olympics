@@ -106,8 +106,8 @@
   },
   "legacy_task_id": "basketball3x3-team-program-standard",
   "plugin_facts": {
-   "source": "sha256:ed619739d092eacbd345a469367c8ffb016cbb128c2998cc17a1b799cd5770fe",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:4cde251602e0533a0caac0e004714bba48dd87ae8344e11e856652735efbfad3",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "basketball3x3-low-14+core-0.5.19"
