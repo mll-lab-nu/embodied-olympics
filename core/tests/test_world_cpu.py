@@ -81,40 +81,33 @@ class WorldCpu(unittest.TestCase):
             self.assertIsNone(workers.world_cpu())
 
 
-class WorldGil(unittest.TestCase):
-    def test_held_gil_physics_is_the_same_bits_and_keeps_the_gil(self):
-        """X1RT 11-02: RO_WORLD_GIL = hold: mujoco.mj_step keeps the GIL (a busy thread no longer runs during it) and
-        gives the binding's bits; release keeps the binding's own."""
+class WorldGc(unittest.TestCase):
+    def test_young_mode_starts_no_full_collection_and_times_every_one(self):
+        """X1RT 11-03: RO_WORLD_GC = young (default): gen 2's threshold out of reach while the match runs, every
+        collection timed by generation; close gives Python's back. auto: as is."""
+        import gc
+        before = gc.get_threshold()
+        with mock.patch.dict(os.environ, {"RO_WORLD_GC": "auto"}):
+            w = workers.world_gc()
+        self.assertEqual(gc.get_threshold(), before)
+        w.close()
+        with mock.patch.dict(os.environ, {"RO_WORLD_GC": ""}):
+            w = workers.world_gc()
         try:
-            import mujoco
-            import numpy as np
-        except ImportError:
-            self.skipTest("no mujoco")
-        xml = ("<mujoco><worldbody><geom type='plane' size='5 5 .1'/>" + "".join(
-            f"<body pos='{i * 0.15} 0 {0.2 + 0.1 * i}'><freejoint/><geom type='box' size='.1 .1 .1'/></body>"
-            for i in range(6)) + "</worldbody></mujoco>")
-        m = mujoco.MjModel.from_xml_string(xml)
-        bound = mujoco.mj_step
-        try:
-            with mock.patch.dict(os.environ, {"RO_WORLD_GIL": "release"}):
-                self.assertEqual(workers.hold_gil_in_physics(), "release")
-                self.assertIs(mujoco.mj_step, bound)
-            with mock.patch.dict(os.environ, {"RO_WORLD_GIL": ""}):
-                self.assertEqual(workers.hold_gil_in_physics(), "hold")
-            held = mujoco.mj_step
-            self.assertIsNot(held, bound)
-            out = []
-            for step in (bound, held):
-                d = mujoco.MjData(m)
-                for k in range(300):
-                    d.qfrc_applied[:] = np.sin(0.01 * k + np.arange(m.nv))
-                    step(m, d)
-                step(m, d, nstep=3)
-                out.append((d.qpos.copy(), d.qvel.copy()))
-            self.assertTrue(np.array_equal(out[0][0], out[1][0]) and np.array_equal(out[0][1], out[1][1]))
+            self.assertEqual(gc.get_threshold()[2], workers.FULL_GC_NEVER)
+            self.assertEqual(gc.get_threshold()[:2], before[:2])
+            gc.collect(0)
+            gc.collect()
+            r = w.report()
+            self.assertEqual(r["mode"], "young")
+            self.assertGreaterEqual(r["collections"][0], 1)
+            self.assertEqual(r["collections"][2], 1)
+            self.assertGreater(r["max_s"][2], 0.0)
         finally:
-            mujoco.mj_step = bound
-
+            w.close()
+        self.assertNotIn(w, gc.callbacks)
+        self.assertEqual(gc.get_threshold()[:2], before[:2])
+        self.assertEqual(gc.get_threshold()[2], 10)
 
 if __name__ == "__main__":
     unittest.main()

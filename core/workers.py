@@ -237,8 +237,8 @@ def host_cpus() -> set:
     (the HTTP handlers, the frame threads, the reporter, the episode writer, a sport's helper threads): the
     container's next RO_HOST_CPUS CPUs after the world's (not a platform planner's), when at least 3 others remain
     for the workers; else none (those threads then share the workers' CPUs). X1RT 11-02: first the world's SMT
-    siblings (world_core: the world's physics keeps the GIL, so these threads run mostly between its steps), then
-    whole cores after it, up to RO_HOST_CPUS CPUs."""
+    siblings (world_core: these threads share the GIL with the world thread, so they load its core less than a
+    drawing process would), then whole cores after it, up to RO_HOST_CPUS CPUs."""
     from . import taskspec
     w = world_cpu()
     if w is None:
@@ -328,38 +328,57 @@ def pin_world_thread() -> int | None:
     return c
 
 
-def hold_gil_in_physics() -> str:
-    """X1RT 11-02: with RO_WORLD_GIL = hold (the default), mujoco.mj_step in this process (the world's) runs without
-    releasing Python's GIL: the same C function (libmujoco's mj_step through ctypes.PyDLL, so the same bits), called
-    on the model's and data's addresses. Why: the binding releases the GIL for every physics step (5-10 per control
-    step) and must take it back after each; with any other thread of the process busy in Python (the HTTP handlers,
-    the frame threads, the reporter) each take waited up to the switch interval (5 ms): a 9-G1 control step of 1.8 ms
-    took 28 ms beside one busy thread (3.0 ms with the GIL held; core-x1 report). The other threads then run between
-    the world's steps, or after the switch interval. -> "hold" or "release" (as asked or as it fell back)."""
-    from . import taskspec
-    if (taskspec.setting("RO_WORLD_GIL") or "hold").strip() != "hold":
-        return "release"
-    try:
-        import ctypes
-        import glob
-        import mujoco
-        if getattr(mujoco.mj_step, "_ro_holds_gil", False):
-            return "hold"
-        libs = sorted(glob.glob(os.path.join(os.path.dirname(mujoco.__file__), "libmujoco.so*")))
-        fn = ctypes.PyDLL(libs[0]).mj_step                  # PyDLL: the GIL is kept during the call
-        fn.argtypes, fn.restype = [ctypes.c_void_p, ctypes.c_void_p], None
-    except (ImportError, OSError, IndexError, AttributeError):
-        return "release"
-    bound = mujoco.mj_step
+FULL_GC_NEVER = 1 << 30                # gen 2's threshold out of reach: no automatic full collection
 
-    def mj_step(m, d, nstep=1):
-        if not isinstance(m, mujoco.MjModel) or not isinstance(d, mujoco.MjData):
-            return bound(m, d, nstep)
-        for _ in range(int(nstep)):
-            fn(m._address, d._address)
-    mj_step._ro_holds_gil = True
-    mujoco.mj_step = mj_step
-    return "hold"
+
+class GcWatch:
+    """X1RT 11-03: how long Python's cyclic collector stopped the world's process (a gc.callbacks entry): per
+    generation the collections, their total and their longest time (s). A full collection walks every tracked object
+    with the GIL held: a beach-volleyball duel's world stopped 84 ms once (k 3107, 40 s in, no event), and the frames of
+    the steps it then caught up counted as drawn late."""
+
+    def __init__(self, mode: str):
+        self.mode, self.t0 = mode, None
+        self.n, self.total, self.max = [0, 0, 0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]
+
+    def __call__(self, phase, info):
+        if phase == "start":
+            self.t0 = time.perf_counter()
+        elif self.t0 is not None:
+            d, g = time.perf_counter() - self.t0, min(2, int(info.get("generation", 0)))
+            self.t0 = None
+            self.n[g] += 1
+            self.total[g] += d
+            self.max[g] = max(self.max[g], d)
+
+    def report(self) -> dict:
+        return {"mode": self.mode, "collections": list(self.n), "total_s": [round(x, 4) for x in self.total],
+                "max_s": [round(x, 4) for x in self.max]}
+
+    def close(self):
+        import gc
+        if self in gc.callbacks:
+            gc.callbacks.remove(self)
+        if self.mode == "young" and gc.get_threshold()[2] == FULL_GC_NEVER:
+            t0, t1, _ = gc.get_threshold()
+            gc.set_threshold(t0, t1, 10)
+
+
+def world_gc() -> GcWatch:
+    """X1RT 11-03, the world's process (RO_WORLD_GC): young (the default) = no automatic full collection while the
+    match runs (the young generations as before, ~0.1-1 ms each; the reporter's gc.freeze every 10 s keeps the
+    long-lived objects out of them, so cyclic garbage that got old stays until the end, as the frozen does; a full
+    collection between units stopped the HTTP threads up to 150 ms and made late observations); auto = Python's own.
+    -> the GcWatch, in gc.callbacks (final.json integrity.gc)."""
+    import gc
+    from . import taskspec
+    mode = "auto" if (taskspec.setting("RO_WORLD_GC") or "young").strip() == "auto" else "young"
+    if mode == "young":
+        t0, t1, _ = gc.get_threshold()
+        gc.set_threshold(t0, t1, FULL_GC_NEVER)
+    w = GcWatch(mode)
+    gc.callbacks.append(w)
+    return w
 
 
 class ProcessWorker:

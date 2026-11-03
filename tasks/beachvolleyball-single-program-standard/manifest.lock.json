@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:bb34f81c395741b42b2f8ced7a4db0ae2fd5b788b2c069a2e82213ca87e59a72",
+   "digest": "sha256:9d3eaf9166defbe7ecffddf0c246bb8a1c2af7274d2cb0827773d1a41f985d65",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.20"
+   "ref": "eo-host@0.5.19"
   },
   "judge": {
-   "digest": "sha256:c41ea7acaab8666045eb52e857002edb6982e2a8d61a983fc181d581fa193b3f",
+   "digest": "sha256:152dff3943516ab434f2db306e4ef4ccd2f4aacff3872cb93c31cc7b967742d3",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -21,10 +21,10 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.20"
+   "ref": "renderers@0.5.19"
   },
   "robot_assets": {
-   "digest": "sha256:04f3a7d4f572e7ddeb293b03237e8f2929f26cb1e070274a0bbb6bfba8ab6774",
+   "digest": "sha256:5a527ec6b76b1f1936754e58498e6ea4d35cdbbc921b04e7e24ae7e4ff2e12df",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-single-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4a1ead93e5e6998c7aa30944fcfd804d2076d3bb867282df0cf628a41e03b9e5",
+   "digest": "sha256:32b235f53177abf0d9be8e718ce196a92d802b93ef9980712d7b14d27f260807",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -43,7 +43,7 @@
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:d7c48c75ebb5c43659d28b3d5fb287035a73cb603cdbfcbfe437f7db2cefe519",
+   "digest": "sha256:6dce5060fddbe9b040b3beb45313f9293c790c2e16b37a18f08e8bdf6e2566d8",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:1dc9a7bf1a01ac9bd524472b8d7513d97e229d8e1ff3d02c067e20a4351bc821",
+  "digest": "sha256:9878bc8648c93b67496eaba41fa374763cf6d3bc471940745f2f8f5910f0fb64",
   "path": "instruction.md"
  },
  "private": {
@@ -74,14 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.20",
-  "declared": [
-   {
-    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
-    "path": "seat_resources.disk",
-    "source": "decisions 9 and 14 (10-21); release rule 11-02"
-   }
-  ],
+  "core": "0.5.19",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -89,7 +82,7 @@
    },
    {
     "path": "slots.first.meaning",
-    "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
+    "why": "not declared by the sport: a generic sentence"
    },
    {
     "path": "action.layer_delay_steps",
@@ -117,7 +110,11 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/beachvolleyball/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
+   },
+   {
+    "path": "seat_resources.disk",
+    "why": "defaults.toml [seat] disk; no quota is enforced today"
    },
    {
     "path": "practice",

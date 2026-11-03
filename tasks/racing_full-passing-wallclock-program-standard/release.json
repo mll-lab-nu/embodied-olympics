@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "racing-full-passing-engineer/f9b88d8496d6",
+  "class": "racing-full-passing-engineer/1afe6aafdbab",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
-  "instruction": "sha256:b30b6b3383154ac0356186c6cc8f119a4a60d259bb8183b5e799620ac2111a70",
-  "lock": "sha256:1a8590befef221ec438318562e8c3e38eae1a43beff42e190be9e9c4cdcd63c2",
+  "instruction": "sha256:4fb45d192349095ab3b64e5d6bea71609a6a3c19d4fe0c0f78a4cd943c79007f",
+  "lock": "sha256:4ea5ebee98f51fe83f9139b38484a1dcd740bcdae095cfeeb0f7b4ebff1fbbf9",
   "taskspec": "sha256:011ac6f3bc911c0af83ffb34a5ba230b157340249dec31e2339e4a982e91d2aa"
  },
- "release": "sha256:f9b88d8496d6f9ed33259b7a455574580762b313d0a754cb0589ec964178c244",
+ "release": "sha256:1afe6aafdbab9396c38e4f3ca36cea6709e2d6b35394405218914c99cd18bcb8",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,

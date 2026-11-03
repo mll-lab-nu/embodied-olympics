@@ -23,7 +23,9 @@ the drawing ended minus k; a frame later than L steps is a miss whether or not a
 final.json integrity.camera_stream."""
 from __future__ import annotations
 
+import bisect
 import collections
+import itertools
 import threading
 import time
 
@@ -37,6 +39,29 @@ def pct(xs, ps=(50, 90, 99)) -> dict | None:
     out = {f"p{p}": s[min(len(s) - 1, int(round(p / 100 * (len(s) - 1))))] for p in ps}
     out.update(max=s[-1], n=len(s))
     return out
+
+
+def pct_hist(h: dict, ps=(50, 90, 99)) -> dict | None:
+    """pct of the values a histogram {value: count} holds, without listing them (X1RT 11-03: a 90 000-item list, built
+    and sorted in the reporter thread, held the GIL off the world thread for ~20 ms)."""
+    n = sum(h.values())
+    if not n:
+        return None
+    keys = sorted(h)
+    cum = list(itertools.accumulate(h[k] for k in keys))
+    out = {f"p{p}": keys[bisect.bisect_right(cum, min(n - 1, int(round(p / 100 * (n - 1)))))] for p in ps}
+    out.update(max=keys[-1], n=n)
+    return out
+
+
+def rounded(d: dict | None, nd: int = 4) -> dict | None:
+    """pct's values rounded (the same as pct of the rounded values: rounding keeps the order)."""
+    return None if d is None else {k: (v if k == "n" else round(v, nd)) for k, v in d.items()}
+
+
+def tail(d, last: int | None) -> list:
+    """The last `last` items of a list or deque (all when last is None)."""
+    return list(d) if not last else list(itertools.islice(d, max(0, len(d) - last), None))
 
 
 class FrameStream:
@@ -219,18 +244,18 @@ class FrameStream:
             return dict(self.metas.get(k) or {})
 
     # ------------------------------------------------------------------ report
-    def report(self) -> dict:
+    def report(self, last: int | None = None) -> dict:
+        """The stream's final.json report; `last` (the mid-match final.json): draw_s and observe_wait_s over the last
+        this many (ready_steps: the histogram, over all)."""
         with self.cond:
             st = dict(self.stats)
             rs = dict(self.ready_steps)
-            draw = list(self.draw_s)
-            wait = list(self.wait_s)
+            draw = tail(self.draw_s, last)
+            wait = tail(self.wait_s, last)
         n = sum(rs.values())
         hist = {str(k): rs[k] for k in sorted(rs)}
-        flat = [k for k, c in rs.items() for _ in range(c)] if n <= 200000 else []
         return {**st, "workers": self.k, "latency_steps": self.L, "ready_steps_hist": hist,
-                "ready_steps": pct(flat), "draw_s": pct([round(x, 4) for x in draw]),
-                "observe_wait_s": pct([round(x, 4) for x in wait]),
+                "ready_steps": pct_hist(rs), "draw_s": rounded(pct(draw)), "observe_wait_s": rounded(pct(wait)),
                 "miss_fraction": round(st["frames_ready_late"] / n, 6) if n else None}
 
     def close(self):
