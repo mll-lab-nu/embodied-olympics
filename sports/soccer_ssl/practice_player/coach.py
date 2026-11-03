@@ -17,7 +17,10 @@ substitute, one batch per decision). No ground truth, no simulator import: numpy
               team's centre dots: yellow or blue), each pixel mapped to the ground (the ball's centre height, the
               robots' top height) and merged across the tiles' overlap; the ball's velocity from the last detections
               (least squares over 0.15 s); a ball hidden under a robot is taken at that robot's front
-  team        a zone team: the keeper on its goal line facing the ball; one ball-winner (the field robot that reaches
+  team        a zone team: the keeper on the bisector of the goal's angle from the ball, 0.45 m out of its goal (on its
+              goal line in stops and placements), meeting a shot at the first point of its path it reaches in time
+              (at most 0.8 m out), facing it with an armed chip (SSLKEEPER 11-03: on its line it let far-post shots in
+              off its side, the 'own goals' of the 11-03 video); one ball-winner (the field robot that reaches
               the ball first along its path); a wall of up to three defenders just outside the defense area on the
               ball's line to the goal; a support robot diagonally ahead of the ball; markers goal-side of the most
               advanced opponents seen; two wide outlets; slots assigned greedily (nearest robot, a little stickiness)
