@@ -31,7 +31,7 @@ declare -A FILES=(
 # skill's stand creeps forward ~7 cm/s and turns ~5 deg/s, and lurches forward after a backward walk, so the keeper
 # moves more than 0.1 m in set, gets the in-place penalty and stands off its line (TESTFIX3 10-31; the T1 holds).
 # billiards_g1 test_exploit_out_of_turn: slow, not failing: it plays a service match per configuration, about 22 min
-# alone on 4 cluster A CPUs, over the runner's 20 min a file (tools/check stage 2 runs it with the other exploit tests).
+# alone on 4 CPUs of a cluster node, over the runner's 20 min a file (tools/check stage 2 runs it with the other exploit tests).
 declare -A SKIP=(
   [billiards_g1:tests/test_billiards_g1.py]="test_exploit_out_of_turn"
   [soccer_hsl:tests/test_soccer_hsl.py]="test_scripted_keeper_holds_its_line_at_a_penalty_kick"
