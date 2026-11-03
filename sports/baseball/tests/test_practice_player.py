@@ -213,6 +213,7 @@ def test_partner_reads_field_from_spec():
         assert np.allclose(p.field.bases[b], F.base_xy(b), atol=1e-3), (b, p.field.bases[b], F.base_xy(b))
     assert abs(p.field.zone_x - F.ZONE_X) < 1e-9 and abs(p.field.mound[0] - F.MOUND[0]) < 1e-9
     assert abs(p.field.zone[1] - F.ZONE_HI) < 1e-9
+    assert p.field.fence == F.FENCE and p.field.backstop == F.BACKSTOP     # its ball gates (Field.x_in)
     r, k = 13.0 / math.sqrt(2), F.BAG / math.sqrt(2)
     new = {"first": (round(r, 3), round(-r + k, 3)), "second": (round(2 * r, 3), 0),
            "third": (round(r, 3), round(r - k, 3))}

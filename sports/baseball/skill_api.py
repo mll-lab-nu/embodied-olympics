@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from skilleval.contract import SkillContract, Tolerance
 
+import field as F
+
 SPEED = (2.0, 16.0)                              # m/s: the throws' speeds (the calibrations' range)
 SWING_MIN_MPS = 6.0                              # m/s: a swing's sweet spot at the contact at least this fast
 HIGH_ONLY = "not measured (a high-level act: no API test)"
@@ -23,8 +25,13 @@ def num(lo, hi, unit, doc) -> dict:
     return {"type": "number", "min": lo, "max": hi, "unit": unit, "doc": doc}
 
 
-XY = {"x": num(-5, 25, "m", "where to"), "y": num(-25, 25, "m", "where to")}
-POCKET = {"x": num(-5, 25, "m", "the pocket's point"), "y": num(-25, 25, "m", "the pocket's point")}
+X, Y = (F.BACKSTOP, F.FENCE), (-F.FENCE, F.FENCE)  # m: a point on the field: the backstop net to the fence (was -5 to
+                                                   # 25 on the 10 m diamond: second base on Little League's, 25.9 m,
+                                                   # was out of a move's range)
+
+
+XY = {"x": num(*X, "m", "where to"), "y": num(*Y, "m", "where to")}
+POCKET = {"x": num(*X, "m", "the pocket's point"), "y": num(*Y, "m", "the pocket's point")}
 RELEASE = {"speed": num(*SPEED, "m/s", "the ball's speed at the release"),
            "elevation": num(-20.0, 45.0, "deg", "the ball's elevation at the release"),
            "azimuth": num(-180.0, 180.0, "deg", "the ball's heading at the release (the field's frame: 0 = from home "
@@ -57,8 +64,7 @@ GLOVE = SkillContract(
 SCOOP = SkillContract(
     name="scoop",
     call="scoop(entity, x, y)",
-    args={"x": num(-5, 25, "m", "the ball's point on the ground"), "y": num(-25, 25, "m", "the ball's point on the "
-                                                                                   "ground")},
+    args={"x": num(*X, "m", "the ball's point on the ground"), "y": num(*Y, "m", "the ball's point on the ground")},
     returns="crouched (a crouch first if standing: 1.0 s), the glove down on the ground just behind the ball in "
     "0.65 s (its fingers down, open forwards: the left arm alone, the waist kept); crouched, the glove takes a ball "
     "0.25-0.5 m in front of the pelvis and 0.22-0.36 m to its left",

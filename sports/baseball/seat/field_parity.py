@@ -162,7 +162,7 @@ def geometry_cpu(n: int = 4000, seed: int = 0) -> dict:
     import robot_model as RM
     import world as WD
     rng = np.random.default_rng(seed)
-    xy = np.c_[rng.uniform(-6, 40, n), rng.uniform(-30, 30, n)]
+    xy = np.c_[rng.uniform(F.BACKSTOP - 1.0, F.FENCE + 7.0, n), rng.uniform(-F.FENCE, F.FENCE, n)]   # the field and past it
     near = np.array([F.base_xy(b) for b in (1, 2, 3, 4)])[rng.integers(0, 4, n)] + rng.normal(0, 0.3, (n, 2))
     pts = np.r_[xy, near]
     out = {"pts": pts.tolist(),
