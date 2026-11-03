@@ -297,6 +297,9 @@ def seat_route(ev) -> str:
     """The model API a seat's gateway calls: the Entry's gateway route (players.toml `route`); `default` is the
     provider's own API (the metering proxy routes Anthropic-style requests to Anthropic, the rest to OpenRouter)."""
     m = ev.record.get("model") or {}
+    if ev.player.get("vendor"):                 # a native harness: the user's mode decides the route
+        from framework.run.entries import pl  # noqa: PLC0415
+        return pl().vendor_plan(ev.player).route
     route = str(ev.player.get("route") or (m.get("route") or {}).get("gateway_route") or "default")
     if route == "default":
         return "anthropic" if (m.get("provider") or str(ev.player.get("model") or "").split("/")[0]) == "anthropic" \
