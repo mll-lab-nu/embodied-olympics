@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:3f07dc291a356337cebfca23efc295acd3190de6b38d68ed8d4d6b78cc64eef3",
+   "digest": "sha256:d75caad2429bc0585b7403793b1ef979346574d70fa9126f73117f33d2a2c245",
    "in": "official_runtime",
    "ref": "eo-host@0.5.19"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:02b1daca593f42c6fe338f3ed30bcc63eb497acca2af6d89e9f9ea0462eedc04",
+   "digest": "sha256:3be5f4b16b9cb3dbbc7ee566c11459fa708e7de17e87411f1fd123c41bfe6b55",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-19+core-0.2"
   },
@@ -34,7 +34,7 @@
    "ref": "drone-racing-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2d2fd2442cbae0fc7304af304f770de68f720771ac30f1fec9a9fc4ef1ef95f6",
+   "digest": "sha256:e488c3ca6f9403a9c6a5ecf8c65b1b03eff6df09701fd04a7545370476f0bfb6",
    "ref": "build:environment"
   },
   "world_decl": {

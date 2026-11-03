@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ce0cad9eb78d2f63ff5144fd653952b9d59058fb81cb4ad34497106d948d6823",
+   "digest": "sha256:a7368273edc78445c0f11c974c3dc5886bdb7bd778dc2eb5fdd014100672092b",
    "in": "official_runtime",
    "ref": "eo-host@0.5.19"
   },
@@ -34,7 +34,7 @@
    "ref": "racing-full-time-trial-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:be92585b784493b4f3533824dd1a84e2b359ade49d931a3c6b1556d80a16d193",
+   "digest": "sha256:3280c1e7e84bbbcfb074fd082b6693734940528c6c2f36ec5b0bfd0ce8a88bbe",
    "ref": "build:environment"
   },
   "world_decl": {

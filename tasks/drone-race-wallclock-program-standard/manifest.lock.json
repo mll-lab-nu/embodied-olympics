@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:15518021de44671fa2490e2e035757eac843e501c20ac0deab20f2c8d668ba5b",
+   "digest": "sha256:83d6e5be516b0d3f6ef5f54f1f17565f76e92fdf331b3c893d9fc42b7f6fe325",
    "in": "official_runtime",
    "ref": "eo-host@0.5.19"
   },
@@ -34,7 +34,7 @@
    "ref": "drone-race-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b27bdeacd37bc2275575f50abc1fcef4e8adf8c365390794c58dc95639938dcc",
+   "digest": "sha256:bfe246a339bd54564888604bc4787db36729ac06630630064ad9888a540ad1c9",
    "ref": "build:environment/seat"
   },
   "world_decl": {
