@@ -2817,6 +2817,21 @@ def test_scripted_brain_starts_on_the_platform_cpus(monkeypatch):
         m.scripted.close()
 
 
+def test_brain_cpus_are_the_platform_domain(monkeypatch):
+    """[platform_seat] (low-14): the brain's CPUs are RO_PLATFORM_CPUS within the world container's
+    (core/workers.platform_cpus). With the match tasks' compose defaults (the world container 1-6,25-30 plus the
+    platform domain 16-23,40-47; RO_PLATFORM_CPUS 16-23,40-47, as a reservation gives it) they are that whole L3 domain
+    and no world CPU; none declared: none (the brain shares the world's CPUs, as before)."""
+    import coach
+
+    assert isinstance(DECL.get("platform_seat"), dict)  # declared (the formats with opponent = true: the match)
+    monkeypatch.setenv("RO_CPUS_ALL", "1-6,25-30,16-23,40-47")
+    monkeypatch.setenv("RO_PLATFORM_CPUS", "16-23,40-47")
+    assert coach.brain_cpus() == list(range(16, 24)) + list(range(40, 48))
+    monkeypatch.delenv("RO_PLATFORM_CPUS")
+    assert coach.brain_cpus() == []
+
+
 def test_levels_walk_in_from_the_check_ball():
     """The scripted levels (coach.py, low-11): with the first check ball (its holder 8.4-8.6 m from the ring, beyond any
     standing throw) each level's holder walks in, its first walking command in effect exactly PLACE_S after the
