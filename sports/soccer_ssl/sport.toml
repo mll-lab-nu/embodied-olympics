@@ -181,6 +181,10 @@ official = false                      # none of the scripted levels (opponents/)
 player = "coach:Coach"                # module:class with core/local.py's player interface (Coach(spec, seat, seed).act(view)): a coach of the whole team (11 robots in Division A, 5 in B)
 level = "high"                        # its action level: the skill level (move, kick, dribble, substitute, batch)
 every = 5                             # it observes every 5 control steps (50 ms) when it has no act in flight; its act takes effect at the next control step (core 0.5.0: e = r + L, L = 0)
+image = "eao-internal/ssl-tigers:0.1.0"   # its container's image (SSLCHAMP 11-03): the official image plus Sumatra and the
+                                      # SSL protobuf modules (tools/ssl_tigers/docker), so the champion variant can begin
+                                      # (11-02 model round: every seat got 409 in the official image); INTERNAL ONLY,
+                                      # never pushed or published (TIGERs' licence; tools/images/digests.json internal)
 resources = { cpus = 8, memory = "6g", pids = 1024, cpuset = "seat" }   # its container (compose practice_player[_<seat>]), sized
                                       # for the champion (PRACTICESSL 11-02: Sumatra's JVM, -Xmx3g, about 4 of its 8 vCPU busy at real
                                       # time) and pinned to the seat's own vCPUs (cpuset "seat": the seat's practice costs the seat's

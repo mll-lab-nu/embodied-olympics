@@ -1038,8 +1038,17 @@ def practice_player_resources(d) -> dict:
     return r
 
 
+def practice_player_image(d) -> str:
+    """The practice player container's image as compose names it: [devworld.practice_player] image (a pinned tag of
+    tools/images/digests.json, e.g. an internal image that holds a third-party program a variant runs), by its digest;
+    default the sport's official image."""
+    n = task_practice.practice_player_decl(d)
+    tag = (n or {}).get("image")
+    return task_images.compose_ref(task_images.resolve(str(tag))) if tag else official_image(d)
+
+
 def practice_player_service(d, t, s, single) -> list[str]:
-    """The compose lines of seat s's practice player container: the official image, its tree read-only, its own internal
+    """The compose lines of seat s's practice player container: its image (practice_player_image), its tree read-only, its own internal
     network shared only with that seat's practice service (the seat cannot reach it), small limits."""
     n = task_practice.practice_player_decl(d)
     r = practice_player_resources(d)
@@ -1049,7 +1058,7 @@ def practice_player_service(d, t, s, single) -> list[str]:
     lay = cpu_layout(d, t) if r.get("cpuset") == "seat" else None
     pin = ([f'    cpuset: "{cpuset_var(f"RCB_POOL_CPUS_{s}", None if lay is None else lay["seats"][s], seat_cpus(d, t))}"']
            if r.get("cpuset") == "seat" else [])
-    return [f"  {name}:", f"    image: {official_image(d)}", "    volumes:", "      - ./practice_player:/srv:ro",
+    return [f"  {name}:", f"    image: {practice_player_image(d)}", "    volumes:", "      - ./practice_player:/srv:ro",
             "    working_dir: /srv", '    command: ["python3", "/srv/practice_player_server.py", "serve"]',
             f"    cpus: {r['cpus']}", *pin, f"    mem_limit: {r['memory']}", f"    memswap_limit: {r['memory']}",
             f"    pids_limit: {r['pids']}", "    cap_drop: [NET_RAW]", '    security_opt: ["no-new-privileges:true"]',

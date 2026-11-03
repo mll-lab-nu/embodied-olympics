@@ -705,6 +705,46 @@ class PracticePublicOnly(unittest.TestCase):
             hits = [v for v in practice.violations(out) if v["kind"] == "practice_player"]
             self.assertTrue(hits and "practice player" in hits[0]["what"], hits)
 
+    def test_practice_player_own_image(self):
+        """[devworld.practice_player] image (SSLCHAMP 11-03): the practice player container runs that pinned image (by
+        digest) and the lock pins it as practice_player_runtime; an unpinned tag or a variant's own image is refused;
+        without the key it runs the official image."""
+        from framework.task import images, practice
+        from framework.task import lock as task_lock
+        d = sportlib.decl(TT)
+        self.assertNotIn("image", d["devworld"]["practice_player"])
+        self.assertEqual(g.practice_player_image(d), g.official_image(d))
+        tag = next(iter(images.load()["images"]))                       # any pinned tag stands in for it
+        own = copy.deepcopy(d)
+        own["devworld"]["practice_player"]["image"] = tag
+        self.assertEqual(practice.practice_player_problems(TT, own), [])
+        self.assertEqual(g.practice_player_image(own), images.load()["images"][tag]["digest"])
+        bad = copy.deepcopy(d)
+        bad["devworld"]["practice_player"]["image"] = "example.invalid/not-pinned:0"
+        self.assertTrue(any("image" in x and "no pin" in x for x in practice.practice_player_problems(TT, bad)))
+        bad = copy.deepcopy(own)
+        bad["devworld"]["practice_player"]["variants"] = {"v": {"player": "partner:Partner", "image": tag}}
+        self.assertTrue(any("variants.v] image" in x for x in practice.practice_player_problems(TT, bad)))
+        t = dict(dict(g.tasks_of(TT))[TT_HIGH])
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_HIGH, t, Path(tmp))
+            arts = json.loads((out / "manifest.lock.json").read_text())["artifacts"]
+            self.assertEqual(arts["practice_player"]["in"], "official_runtime")
+            self.assertNotIn("practice_player_runtime", arts)
+        ssl = sportlib.decl("soccer_ssl")                              # the sport that declares one (the champion)
+        tag = ssl["devworld"]["practice_player"]["image"]
+        tid, t = next((k, dict(v)) for k, v in g.tasks_of("soccer_ssl") if "duel" in k)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task("soccer_ssl", tid, t, Path(tmp))
+            lk = json.loads((out / "manifest.lock.json").read_text())
+            pin = images.resolve(tag)
+            self.assertEqual(lk["artifacts"]["practice_player"]["in"], "practice_player_runtime")
+            self.assertEqual(lk["artifacts"]["practice_player_runtime"], {"ref": pin["ref"], "digest": pin["digest"]})
+            self.assertIn("practice_player_runtime", images.lock_images(lk))      # the Runner checks it at the start
+            comp = (out / "environment" / "docker-compose.yaml").read_text()
+            self.assertIn(f"image: {pin['digest']}", comp)
+            self.assertNotIn("practice_player_runtime", task_lock.components(out))
+
     def test_public_task_passes(self):
         from framework.task import practice
         tid = "drone-racing-wallclock-program-standard"                # a practice service with public opponents only
