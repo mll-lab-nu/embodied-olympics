@@ -993,26 +993,23 @@ def test_camera_worker_tile_pool_is_pixel_identical():
     assert many.pool is None
 
 
-def test_worker_pipe_reads_a_large_frame():
-    """core/workers: a reply pipe made large (_big_pipe) and a message of several MB read into one buffer (_read)
-    arrive whole and equal."""
-    import fcntl
-    from core import workers
-    r, w = os.pipe()
-    with os.fdopen(r, "rb", buffering=0) as fr, os.fdopen(w, "wb") as fw:
-        workers._big_pipe(fr)
-        try:
-            with open("/proc/sys/fs/pipe-max-size") as fh:
-                want = min(workers.PIPE_BYTES, int(fh.read()))
-            assert fcntl.fcntl(fr.fileno(), getattr(fcntl, "F_GETPIPE_SZ", 1032)) >= want
-        except OSError:
-            pass                                    # not Linux: the pipe stays as it is
-        obj = {"png": os.urandom(3_000_017), "tiles": [{"name": "c0"}]}
-        t = threading.Thread(target=workers._send, args=(fw, obj))
-        t.start()
-        got = workers._recv(fr, time.monotonic() + 30)
-        t.join()
-    assert got == obj
+def test_camera_worker_warm_job_draws_every_size_and_the_same_images():
+    """A stream's warm-up job (`warm`, core/realtime.py init_streams): every tile process draws each image size of
+    the job once (TilePool.warm), and the reply is the job's images, the same as without the mark."""
+    from core.observe import CameraWorker
+    from renderers.base import CameraDef, Scene
+    cams = [CameraDef(f"c{i}", pos=p, lookat=(0, 0, 0.2), width=w, height=h).to_dict()
+            for i, (p, w, h) in enumerate([((1.2, -1.2, 0.8), 64, 48), ((0.0, 2.0, 1.0), 64, 48),
+                                           ((-1.0, 0.5, 0.4), 96, 54)])]
+    job = {"state": {"qpos": [0.3]}, "cams": cams, "columns": 2}
+    one = CameraWorker(Scene(xml=_ARM), None)
+    many = CameraWorker(Scene(xml=_ARM), None, procs=3)
+    try:
+        assert many.draw_job({**job, "warm": True})["png"] == one.draw_job(job)["png"]
+        assert {(64, 48), (96, 54)} <= set(many.pool.renderer._r)    # this process drew both sizes (and each helper)
+        assert many.draw_job(job)["png"] == one.draw_job(job)["png"]
+    finally:
+        many.close()
 
 
 def test_png_is_lossless_with_either_deflate():
@@ -1044,6 +1041,28 @@ def test_png_is_lossless_with_either_deflate():
         assert idat(observe.png(img, 1)) == rows
     finally:
         observe._deflate, observe.DEFLATE_MAX = keep
+
+
+def test_worker_pipe_reads_a_large_frame():
+    """core/workers: a reply pipe made large (_big_pipe) and a message of several MB read into one buffer (_read)
+    arrive whole and equal."""
+    import fcntl
+    from core import workers
+    r, w = os.pipe()
+    with os.fdopen(r, "rb", buffering=0) as fr, os.fdopen(w, "wb") as fw:
+        workers._big_pipe(fr)
+        try:
+            with open("/proc/sys/fs/pipe-max-size") as fh:
+                want = min(workers.PIPE_BYTES, int(fh.read()))
+            assert fcntl.fcntl(fr.fileno(), getattr(fcntl, "F_GETPIPE_SZ", 1032)) >= want
+        except OSError:
+            pass                                    # not Linux: the pipe stays as it is
+        obj = {"png": os.urandom(3_000_017), "tiles": [{"name": "c0"}]}
+        t = threading.Thread(target=workers._send, args=(fw, obj))
+        t.start()
+        got = workers._recv(fr, time.monotonic() + 30)
+        t.join()
+    assert got == obj
 
 
 def test_players_scene_is_the_presentation_scene_only_when_declared():
