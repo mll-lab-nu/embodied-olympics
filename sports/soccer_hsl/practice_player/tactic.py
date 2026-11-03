@@ -49,6 +49,8 @@ PPTRAIN-HSL3 (mode tactic3; every one off by default, so tactic and tactic2 play
   back_v       in contact range (back_r) of an opponent: step away from it at back_v m/s (the pushing rule judges who
                moves toward whom during a contact)
   fk_hurry     their free kick: no calm_s cap (a robot inside the avoidance region has 5 s to leave it)
+  drib_skill   carry the ball with the learned dribble skill (the `dribble` command, ball speed drib_sv m/s toward the
+               carry direction) instead of walking through it
 numpy only, deterministic.
 """
 from __future__ import annotations
@@ -76,7 +78,7 @@ DEFAULT = dict(vmax=0.8, vlat=0.4, wmax=1.0, shoot_m=7.5, power_far=0.6, lead_s=
                mate_nc=0, mate_nc_r=0.8, mate_lead_s=0.0, charge_r=0.75, opp_side=0, shield=0, shield_r=1.0,
                shield_a=0.5, aim_k=0, aim_tol=0.4, aim_y=0.8, pass_on=0, pass_lane_w=0.6, pass_lane_m=2.5,
                pass_ahead_m=1.0, pass_free_m=1.2, pass_max_m=5.0, pass_k=0.6, def_back=0, def_d=1.2,
-               keeper_lead_s=0.0, nc_all=0, back_v=0.0, back_r=0.6, fk_hurry=0)
+               keeper_lead_s=0.0, nc_all=0, back_v=0.0, back_r=0.6, fk_hurry=0, drib_skill=0, drib_sv=1.0)
 
 
 def load_params(name="tactic.json"):
@@ -353,6 +355,11 @@ def tp_plan(me, ball, others, opps, role, ref, P):
                 return tgo(p, yaw, tgt, allo, P, face=fg if np.hypot(*(p - tgt)) < 0.8 else None, opps=opps)
             if abs(l2) > P["drib_lat"] or b2 < -1.0:
                 return tgo(p, yaw, ball - 0.45 * ug, allo, P, face=fg, opps=opps)
+            if P.get("drib_skill"):                     # the learned dribble: the ball's velocity in the robot's frame
+                c_, s_ = math.cos(yaw), math.sin(yaw)
+                sv = float(P["drib_sv"])
+                return dict(type="dribble", v=[round(sv * (c_ * ug[0] + s_ * ug[1]), 3),
+                                               round(sv * (-s_ * ug[0] + c_ * ug[1]), 3)])
             return tgo(p, yaw, ball + P["drib_through"] * ug, [], P, face=fg, vmax=P["drib_v"] or None,
                        opps=opps if P.get("nc_all") else ())
     Ps = ball - P["stage_m"] * u + ry * left
