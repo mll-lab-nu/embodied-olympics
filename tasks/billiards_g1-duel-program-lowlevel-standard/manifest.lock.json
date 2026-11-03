@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1af959e2c20ab7db2903d650da44d0dc5d67aeffb0e533fcd3d9c8e1b611edd9",
+   "digest": "sha256:b591e76fe4bd8b92fad61fb3e4251b0f53b42cf66898fd688c53c729f83c16d1",
    "in": "official_runtime",
    "ref": "eo-host@0.5.20"
   },
@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:5570d0044dbb0bc476e2238b0b6fcb78da17d678a22a9fe81ac03c11de0fb785",
+   "digest": "sha256:2065a0711e282a04e648a31a4fcbe4793cce3290465581a43afc0055de9751fa",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
   "practice_player": {
-   "digest": "sha256:0d58e2375676aa5d998122cc23fc97141d7a870a2b58137d3507585b6e88cd79",
+   "digest": "sha256:718b6af48f2ca038b8169fd3c7e66e88f6cd496a19b16e75606dc58d2c33a63b",
    "in": "official_runtime",
    "ref": "billiards_g1-practice-player@billiards_g1-8"
   },
@@ -39,21 +39,21 @@
    "ref": "billiards-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7bdd58ccace608ebc803b71e49a11081096f04177a3dc0616c86271fa81076a4",
+   "digest": "sha256:dba4ef9ba5ab589f8b70c0db5436fff2504e5047146c87910f6e0a08e91c57da",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:ad4ec29b5008d0312f5d10fa696eb7643d16ed8d8e4728c1b849ece6871b7583",
+   "digest": "sha256:c2710bae1e3c22e34674303df6cfd3905eeb4ad2abf9e5c60035e84824b992ec",
    "in": "seat_runtime",
    "ref": "billiards_g1-toolkit@billiards_g1-8"
   },
   "world_decl": {
-   "digest": "sha256:ceb4132441d986e2467eca8f67bdd5531d9368f9a259923574cb2a79fecdd4e2",
+   "digest": "sha256:52f7f58e923df1a016b1d7427b08502ba09dfb7c7505c0a0153f2e7a25b339a4",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-8"
   },
   "world_plugin": {
-   "digest": "sha256:86a01f8a02130b4e965fff9f7e8fb330ddf9e9aa0b9e9bcd782aa587f82f8a34",
+   "digest": "sha256:87701703fee09827c3738d9bc918fa4d673ef15c18c9660e42d4a9a9e3a4c506",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-8"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:37536e47a3c11f6c6ba1850fb06b25c060c6ac76dbaf3cba0ea061b3a47f44d3",
+  "digest": "sha256:c72c38e6079e0ec392be3865886039fc50e68f3c851d635b6d3b4e07649c97f8",
   "path": "instruction.md"
  },
  "private": {
