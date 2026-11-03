@@ -948,10 +948,19 @@ class RunLegs:
     policy's power runs over the meter's caps), turns at most 1.2 rad/s."""
     SPEED = 3.0                          # m/s (2 ms: home to first in 5.4 s, no fall; its power at most 1.2 kW over a
     STOP_S = 1.0                         # control step and 0.51 kW over 1 s, the caps 2.7 and 1.0)
+    STEP = 0.9 * 0.01 * np.tile([32.0, 20.0, 32.0, 20.0, 37.0, 37.0], 2)
+    # rad: mode strong's largest leg target change per command, under the arbiter's continuity limit (a joint's speed
+    # limit x the 10 ms control step; the G1's leg speeds, rad/s): beyond it the whole command is refused
+    LO = np.array([-2.5307, -0.5236, -2.7576, -0.0873, -0.8727, -0.2618,
+                   -2.5307, -2.9671, -2.7576, -0.0873, -0.8727, -0.2618]) + 0.005
+    HI = np.array([2.8798, 2.9671, 2.7576, 2.8798, 0.5236, 0.2618,
+                   2.8798, 0.5236, 2.7576, 2.8798, 0.5236, 0.2618]) - 0.005
+    # rad: the G1's leg joint ranges (left leg, right leg; the arbiter refuses a row outside them)
 
     def __init__(self, spec=None):
         self.policy = LegPolicy()
         self.kp, self.kd = [1000.0] * 12, [20.0] * 12
+        self.smooth = mode_of(spec) == "strong"
         self.state: dict = {}                            # robot -> "run" | ("stop", k) | "held"
 
     def go(self, name, st, gx, gy, k=0, brake=True) -> dict | None:
@@ -959,25 +968,45 @@ class RunLegs:
         v = steer(st, gx, gy, self.SPEED, now is not None and now != "run", brake)
         if v is not None:
             self.state[name] = "run"
-            legs = self.policy.legs(name, st, v)
-            upper = (st.get("targets") or st["joints"])[12:]
-            return {"type": "joints", "entity": name, "q": [round(float(a), 5) for a in [*legs, *upper]]}
+            return self.command(name, st, now, self.policy.legs(name, st, v))
         if now == "run":                                 # there: its legs run a zero command STOP_S
             now = self.state[name] = ("stop", k)
         if isinstance(now, tuple) and (k - now[1]) * DT >= self.STOP_S:
             self.policy.forget(name)
             return self.hold(name, st)                   # then its legs held still where they are
         if isinstance(now, tuple):
-            legs = self.policy.legs(name, st, [0.0, 0.0, 0.0])
-            upper = (st.get("targets") or st["joints"])[12:]
-            return {"type": "joints", "entity": name, "q": [round(float(a), 5) for a in [*legs, *upper]]}
+            return self.command(name, st, now, self.policy.legs(name, st, [0.0, 0.0, 0.0]))
         return None
 
+    def command(self, name, st, now, legs) -> dict:
+        """The legs' targets, the waist and arms kept at theirs: a joints command; mode strong, of two rows (one a
+        control step; it commands every 2) each within STEP of the one before from the arbiter's reference (its own
+        latest targets once it commands the legs, else where they are), in the joints' ranges: beyond STEP or a range
+        the whole command is refused."""
+        upper = list((st.get("targets") or st["joints"])[12:])
+        if not self.smooth:
+            return {"type": "joints", "entity": name, "q": [round(float(a), 5) for a in [*legs, *upper]]}
+        ref = np.asarray((st["joints"] if now is None or not st.get("targets") else st["targets"])[:12], float)
+        legs = np.clip(legs, self.LO, self.HI)
+        a = np.clip(ref + np.clip((legs - ref) / 2, -self.STEP, self.STEP), self.LO, self.HI)
+        b = np.clip(a + np.clip(legs - a, -self.STEP, self.STEP), self.LO, self.HI)
+        return {"type": "joints", "entity": name, "q": [[round(float(x), 5) for x in [*r, *upper]] for r in (a, b)]}
+
     def hold(self, name, st) -> dict:
-        """Robot `name`'s legs held still where they are (the caps' gains)."""
+        """Robot `name`'s legs held still where they are (the caps' gains); mode strong, from its own latest targets:
+        rows to there within STEP each."""
+        now = self.state.get(name)
         self.state[name] = "held"
+        q = np.asarray(st["joints"][:12], float)
+        rows = [q]
+        if self.smooth:
+            q = rows[0] = np.clip(q, self.LO, self.HI)
+        if self.smooth and now is not None and st.get("targets"):
+            ref = np.asarray(st["targets"][:12], float)
+            n = int(np.ceil(np.max(np.abs(q - ref) / self.STEP))) + 1
+            rows = [ref + (q - ref) * (j / n) for j in range(1, n + 1)]
         return {"type": "plan", "entity": name, "groups": ["legs"],
-                "q": [[round(float(a), 5) for a in st["joints"][:12]]], "kp": self.kp, "kd": self.kd}
+                "q": [[round(float(a), 5) for a in r] for r in rows], "kp": self.kp, "kd": self.kd}
 
     def forget(self, name):
         self.state.pop(name, None)
