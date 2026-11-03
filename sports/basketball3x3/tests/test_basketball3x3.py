@@ -1507,15 +1507,12 @@ def test_exploit_level_score_is_a_draw_where_the_fixture_allows_one():
     the world-time cap (D23), also 0 : 0, ends the match as a draw: no coin is tossed (the world's end_reason "draw",
     winner None; core/outcome.decide: winner None, decided_by "draw"), the record says level (level_score, level_end,
     grade end_draw), the screening's summary a draw, the observation's result no winner; a score that is not level is decided by points as in any fixture; the coin toss stays the last resort elsewhere (E8,
-    E38). The players' winner line is the fixture's (framework/task/instruction.win_sentence, prompt_lint's rule)."""
+    E38). (The players' winner line, the fixture's, is the generator's: framework/task/instruction.win_sentence and
+    prompt_lint's rule, tested there; a sport imports no framework module, tools/ci/check-sport-isolation.sh.)"""
     import dataclasses
 
     from core import outcome
 
-    try:  # the repository's task tooling (the players' winner line): the host's suite (no framework/ in the image)
-        from framework.task import instruction as ins, prompt_lint
-    except ModuleNotFoundError:
-        ins = prompt_lint = None
     hooks = _screen_hooks()  # (None in the image: the summary's part runs with the host's suite)
     grade = _mod(HERE / "grade.py", "bb3_grade")
     assert outcome.draw_point(DECL) == "points" and outcome.with_draws(TEAM, DECL, False).draws is None
@@ -1568,13 +1565,6 @@ def test_exploit_level_score_is_a_draw_where_the_fixture_allows_one():
         _ball_out(m.w)
         m.step()
     assert m1.w.end_reason == "coin_toss" and m1.w.winner in ("A", "B") and m2.w.end_reason == "draw"
-    # the players' winner line: the fixture's (a round robin's names the draw and no coin toss; any other the coin)
-    text = DECL["spec"]["game_format"]
-    ts = {"termination": {"rule": {"text": text[:1].upper() + text[1:] + "."}}, "scoring": {"draws": {"after": "points"}}}
-    if ins is not None:
-        decided, drawn = ins.win_sentence(ts, False), ins.win_sentence(ts, True)
-        assert "coin toss" in decided and decided.endswith("there are no draws.") and "16th" in decided, decided
-        assert "ends as a draw" in drawn and not prompt_lint.TIEBREAK_WORDS.search(drawn) and "16th" in drawn, drawn
     for t in (DECL["tiebreaks"]["text"], DECL["spec"]["game_format"]):
         assert "coin toss" in t and "draw" in t and "last resort" in t and "0 : 0" in t
 
