@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2ab5e3c857ef770cebc6a592ea717b82c2e297648ec7d0dcae6473a73b828719",
+   "digest": "sha256:ee443bac0ed526faa36eef74c8fb111d200e3f1b9904fdfafea05120f01b3c4c",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.21"
+   "ref": "eo-host@0.5.23"
   },
   "judge": {
-   "digest": "sha256:6feb315ca144681c729f0dbdee20d1536835945efb3ae033ffd1f0b0accae3d7",
+   "digest": "sha256:f06f7213a421913c948f24333aa4595dbeaf6eb9298500ec1c55c15efeb2e5fd",
    "ref": "badminton_g1-judge@badminton-g1-9+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:c4284ba47250d83aeaff43adf789e212c9ecb967852027c2ebf16d172857be3a",
+   "digest": "sha256:884cd492db9c80b3c355ef294a2a9fa273b987b0ba28cb089d708568ba54a08f",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-9+core-0.4"
   },
@@ -24,14 +24,14 @@
    "ref": "badminton_g1-practice-player@badminton-g1-9+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:60fa3a68aeb1cb158a899aa966bc39b64aa8992286cbb902b82a8d048a4054fd",
+   "digest": "sha256:de87ad74f298266e83e9a1bc1a688e171b729fe06c0eb6088df549a5d37a03b9",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-9+core-0.4"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.21"
+   "ref": "renderers@0.5.23"
   },
   "robot_assets": {
    "digest": "sha256:be7e12b045f665279e7151f9a531b3d8bfc6fd42e7f8cb83daebd9b4c716815d",
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8198a1a6881adcea1b4570f11213587c62b33f04e83eb406ff144608afd5623e",
+   "digest": "sha256:5f372a515584f69fae437c5386778b0930e7db63582fe91c9e204f7f7989a18a",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.21",
+  "core": "0.5.23",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",

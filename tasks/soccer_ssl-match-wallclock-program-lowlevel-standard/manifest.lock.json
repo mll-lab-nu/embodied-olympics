@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:cce27d1682c1b61e30abfbe87f60a95a66dbbc4027e8eb9cd9e8c180aacf9e24",
+   "digest": "sha256:b2c858f2467c6e49ed570ed2f8cbade3036b110bbec668a0829d807210c581da",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.21"
+   "ref": "eo-host@0.5.23"
   },
   "judge": {
-   "digest": "sha256:98e83160a6526eb3f9d00ddc595886e89473ef96b3b3f6e064a661a20690752a",
+   "digest": "sha256:7a5140dbe12b3c120c559ea28e0e5b496468ace10fedb74534b25ca3c8214bd2",
    "ref": "soccer_ssl-judge@soccer_ssl-11a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:44c44df34039dc7be99ceb93b602b97a92a22965802280724ada120e17802dad",
+   "digest": "sha256:0eb0c0e3595c2898bb3f815b709e494454c4fec40d4e7d1d5f9048548c729c74",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11a"
   },
@@ -28,14 +28,14 @@
    "ref": "eao-internal/ssl-tigers"
   },
   "practice_world": {
-   "digest": "sha256:f64276b210cabe104bc583d052dd48c63ec5667d61db3b1212cf310ce77bef18",
+   "digest": "sha256:285d173ca1cb23512b1cdedd0a1b33b04e6204380e5b58805de76ab0647b6363",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-11a"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.21"
+   "ref": "renderers@0.5.23"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -48,7 +48,7 @@
    "ref": "soccer-ssl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b9e05a6b6b51f9d65a947248baffda83720fa2618ff5c80e493af945bcc74afa",
+   "digest": "sha256:1a7a96367320b7bfc59d94f0962955c7c32b2b70190cc2c1da61f45248aa2980",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -57,12 +57,12 @@
    "ref": "soccer_ssl-toolkit@soccer_ssl-11a"
   },
   "world_decl": {
-   "digest": "sha256:edbd5c8f10b95c0685a0e20ca2cfe101dfcafb42af43c763a7168b99c8a4919f",
+   "digest": "sha256:3129799a63b83f1a9f3a18936f95741d3b154c5524c58c82007c4fb048f7201c",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-11a"
   },
   "world_plugin": {
-   "digest": "sha256:fd52406c3d451b958055494ab39544a6b6c3bdc010dd680738dde4240861f6d1",
+   "digest": "sha256:250dea114d3234371647d4a9fa53d828b4d632f7e7f7cce1477fe5d61d0f42c3",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-11a"
   }
@@ -93,7 +93,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.21",
+  "core": "0.5.23",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",
@@ -142,7 +142,7 @@
   "legacy_task_id": "soccer_ssl-match-wallclock-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:035ba0ca351b4e084ad8d128be093a6dedf33f44a40c313fed37ba79c9cbdf06",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer_ssl-11a"

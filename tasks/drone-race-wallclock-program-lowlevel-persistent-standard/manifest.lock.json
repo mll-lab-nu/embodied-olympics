@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e2a8ec896cf4eaf1bebc159d10e40abdeb6cf4f2d7ffb5e8f063f8cbfcebf505",
+   "digest": "sha256:6c44c02e13b31e418e2b3fbb5ea91db56d87cd88d565cdd3526f8b2bbc7ede9d",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.21"
+   "ref": "eo-host@0.5.23"
   },
   "judge": {
-   "digest": "sha256:66ba3c241d6cc883b13c796760591dc41482c8a5efb1445278e10e95ea74573a",
+   "digest": "sha256:4f5e427469936d8a40ad3b899681eb766f1168776f4cc42b0ca228de5a53abdb",
    "ref": "drone-judge@drone-race-21a+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6ea7c4a146e5858762f6e396c0b551a55e93ff6f106b74c4c33e5f778179ec9e",
+   "digest": "sha256:637a735435d290eee74b34dbe471a77bb24ab4eafe1bb15638e2f175c6ba8e19",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21a+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-21a+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:537a61765c4503050934c3e4bad748a63a4d3697a692e3e3df6c19d102f48884",
+   "digest": "sha256:ac6b2ac541b08b4faafe4dcea7f6e1b5b9a5d5a11371d62478459eee89427669",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21a+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.21"
+   "ref": "renderers@0.5.23"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "drone-race-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:0e2b1124352e29dbc75dc9f4ff0ddc688cd49df466f34f25973613672d017604",
+   "digest": "sha256:0a70f1d024306e4af4991b7dcaa727de315714778a928bdc0fe8ac1a8841b7e5",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.21",
+  "core": "0.5.23",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",

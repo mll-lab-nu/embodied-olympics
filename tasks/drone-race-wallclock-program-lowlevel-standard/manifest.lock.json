@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:9a659002c6487fbed718933ddb9f8c87a640bdd903a23a8a00dbde222b487ead",
+   "digest": "sha256:20afd23da7609db7716151670bcca7a636031ae72d49770b9dc0c73bc3635cea",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.21"
+   "ref": "eo-host@0.5.23"
   },
   "judge": {
-   "digest": "sha256:e2d584edd73d4c61c3acb827a5ff4c93c52ffb0cbdbc33eee2e91c2bc245740d",
+   "digest": "sha256:cc6e9e3423a087a23c30e7b97312d7443ea1d1a4d28a3bc389d4403f98cd7542",
    "ref": "drone-judge@drone-race-21a+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:d830b63da233db809a9bf9183a7f6ff0432d9da5e108f7c00294b184df88a3a8",
+   "digest": "sha256:756cbb99f05c341b4117569b0aaad087ea899d8d03644b388f3a55e016a975d9",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21a+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-21a+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:b5f88a368bee81cb113a66d04b3856efb92d0921396358508fd13089e7b6d665",
+   "digest": "sha256:30b42868ae69bb6f85666ecd886931f8f82c25e7c96a8352e211c23d808b6d53",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21a+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.21"
+   "ref": "renderers@0.5.23"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "drone-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:08e1d6776d2db242dc283b1d256d8f14b7aac5276bd559d33dc3be22b45ee70e",
+   "digest": "sha256:d15baa3a9c3017c54ff332bc06d58e4dfe1d32a5e29850f361c8315c9618c592",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.21",
+  "core": "0.5.23",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
