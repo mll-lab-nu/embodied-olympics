@@ -128,7 +128,7 @@ def run(a):
     layer_schema = P.LOW_SCHEMA if low else P.SCHEMA
     acc = {"A": Acc(), "opp": Acc()}
     t0 = time.time()
-    inflight = None          # (k_effect, body)
+    inflight = None          # (k_effect, [bodies]): the scripted team's commands one by one, as the world takes its own
     next_obs = 0
     acts = refused = 0
     max_k = int(a.max_world / m.dt)
@@ -139,29 +139,27 @@ def run(a):
         if m.phase().state == UNIT_OVER:
             m.resume()
         if inflight is not None and inflight[0] <= m.k:
-            try:
-                cmd = P.check_act(layer_schema, inflight[1], P.robots_of("A"), m.on_field_fn(team))
-                r = m.apply("A", cmd)
-                if isinstance(r, dict) and "rejected" in r:
+            for body in inflight[1]:
+                try:
+                    cmd = P.check_act(layer_schema, body, P.robots_of("A"), m.on_field_fn(team))
+                    r = m.apply("A", cmd)
+                    if isinstance(r, dict) and "rejected" in r:
+                        refused += 1
+                except P.Refused:
                     refused += 1
-            except P.Refused:
-                refused += 1
             inflight = None
             next_obs = m.k + wait
         if inflight is None and m.k >= next_obs:
             obs = m.observe("A")
             if seat_team is not None:
                 obs = dict(obs, _t=float(m.w.data.time), _k=m.k)
-                bodies = seat_team.act(scripted_view(obs))
-                body = None
-                if bodies:
-                    body = bodies[0] if len(bodies) == 1 else {"type": "batch", "commands": bodies[:P.N]}
+                body = list(seat_team.act(scripted_view(obs)) or []) or None
             else:
                 body = player.act({"state": {"seat": "A", "t_sim": float(m.w.data.time), "step": m.k, **obs},
                                    "observation": {}})
             if body is not None:
                 acts += 1
-                inflight = (m.k + L, body)
+                inflight = (m.k + L, body if isinstance(body, list) else [body])
             else:
                 next_obs = m.k + wait
         # tracker accuracy: both teams' estimates against the truth (vision mode)
