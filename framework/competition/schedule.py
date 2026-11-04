@@ -1077,9 +1077,9 @@ def snake(ranked: list, groups: int) -> list[list]:
 
 class HeatsFinal(Strategy):
     """Multi-drone racing after FAI F9U / MultiGP (Chi 11-01, plan 1): a time trial ranks the entrants (stage `trial`:
-    every entrant alone on the trial Task's seeds, ranked by its mean continuous score, else its mean score, higher
-    first); snake seeding puts them into `heats` heats of the heat Task's seat count (6 entrants: [1, 4, 5] and
-    [2, 3, 6]; the heat's seats in seeding order: seat A the best seed, which the sport's heat format uses to break a
+    every entrant alone on the trial Task's seeds, ranked by its time-trial score: the mean continuous score, else the
+    mean score, over all its trial matches, one without a valid result counted 0; higher first); snake seeding puts
+    them into `heats` heats of the heat Task's seat count (6 entrants: [1, 4, 5] and [2, 3, 6]; the heat's seats in seeding order: seat A the best seed, which the sport's heat format uses to break a
     points tie, F9U C.6.4); the first `advance` of each heat fly the final (the final Task: heats x advance seats; heat
     winners first, then the seconds, each tier in time-trial order, F9U Annex C.1 3: the better performer starts
     first); the final's places are places 1..F, the heat places below the advancing
@@ -1094,7 +1094,12 @@ class HeatsFinal(Strategy):
     seeds, the heat seeds and the final seed are all different (policy persistent_seeds unique_per_line; the same
     trial seeds for every entrant).
 
-    params: trial {task, seeds}, heat {task, seeds: one per heat, or one for all}, final {task, seeds: [one]},
+    The time-trial score (Chi 11-04): each line flies N trial matches (params.trial.matches, the drone 3; one per
+    trial seed, the same seeds for every entrant) and scores the mean over all N, a match without a valid result
+    counted 0 (trial_scores), so a voided bad match never raises it.
+
+    params: trial {task, seeds, matches (optional: the number of trial seeds, stated)}, heat {task, seeds: one per
+            heat, or one for all}, final {task, seeds: [one]},
             heats (2), advance (2), first (a side, default each Task's first), materialize (persistent:
             on_predecessors_resolved)."""
     name = "heats_final"
@@ -1139,6 +1144,11 @@ class HeatsFinal(Strategy):
         try:
             heats, adv, fsize = self._numbers(ctx)
             tk, tt, tp = self._stage(ctx, "trial")
+            if "matches" in tp:
+                m, nseeds = tp["matches"], len(self._seeds(ctx, tp.get("seeds"), tt))
+                if not isinstance(m, int) or isinstance(m, bool) or m < 1 or m != nseeds:
+                    errs.append(f"params.trial.matches {m!r}: the time-trial matches per line, one per trial seed "
+                                f"({nseeds} seeds)")
             hk, ht, hp = self._stage(ctx, "heat")
             fk, ft, fp = self._stage(ctx, "final")
             if tt is not None and (len(tt.entrant_sides) != 1 or tt.platform_sides):
@@ -1207,23 +1217,57 @@ class HeatsFinal(Strategy):
     def _rows(ctx: Context, stage: str) -> list:
         return [r for r in ctx.state.ordered_rows() if r.labels.get("stage") == stage]
 
-    def trial_ranking(self, ctx: Context) -> list[tuple[str, float | None]]:
-        """(entrant, mean trial value) best first: the continuous metric when the results carry it, else the score;
-        an entrant without a valid trial result last; ties by the order of admission."""
+    def trial_matches(self, ctx: Context) -> int:
+        """The time-trial matches of each line (each entrant flies every trial seed once): params.trial.matches when
+        the definition states it (Chi 11-04, the drone: 3), else the number of trial seeds; check() holds the two
+        equal."""
+        _, task, p = self._stage(ctx, "trial")
+        m = p.get("matches")
+        if isinstance(m, int) and not isinstance(m, bool) and m > 0:
+            return m
+        return len(self._seeds(ctx, p.get("seeds"), task))
+
+    def trial_scores(self, ctx: Context) -> dict:
+        """entrant -> {"trial": its time-trial score or None, "matches": N, "valid", "no_result", "pending" (matches
+        still to fly)}.
+
+        The time-trial score (Chi 11-04) is the mean over the line's N trial matches with a match that ended without
+        a valid result for the entrant (no_result once its reruns are used up, or its side invalid) counted 0: the sum
+        of the valid values / N, so a voided bad match never raises the mean. A run voided for a platform fault and
+        replayed under the competition's rerun rule counts as its replay's result (the ledger keeps the fixture's
+        final valid Verdict); only a final no_result counts 0. A value is the continuous metric when the results
+        carry it, else the score. While trial matches are still to fly the score is the sum so far / N; None while
+        none of the entrant's trial matches is decided."""
         _, task, _ = self._stage(ctx, "trial")
         metric = getattr(task, "continuous_metric", None) if task is not None else None
-        vals: dict = {e: [] for e in ctx.entrants}
+        n = self.trial_matches(ctx)
+        acc: dict = {e: {"sum": 0.0, "valid": 0, "no_result": 0} for e in ctx.entrants}
         for r in self._rows(ctx, "trial"):
             e, res = r.labels.get("entrant"), r.result
-            if r.status != "resolved" or not res or not (res.get("valid") or {}).get(e):
+            a = acc.setdefault(e, {"sum": 0.0, "valid": 0, "no_result": 0})
+            if not r.terminal:
                 continue
-            v = ((res.get("metrics") or {}).get(e) or {}).get(metric) if metric else None
-            v = v if v is not None else (res.get("scores") or {}).get(e)
-            if v is not None:
-                vals.setdefault(e, []).append(float(v))
-        mean = {e: (sum(v) / len(v) if v else None) for e, v in vals.items()}
-        order = sorted(ctx.entrants, key=lambda e: (mean[e] is None, -(mean[e] or 0.0), ctx.entrants.index(e)))
-        return [(e, mean[e]) for e in order]
+            v = None
+            if r.status == "resolved" and res and (res.get("valid") or {}).get(e):
+                v = ((res.get("metrics") or {}).get(e) or {}).get(metric) if metric else None
+                v = v if v is not None else (res.get("scores") or {}).get(e)
+            if v is None:
+                a["no_result"] += 1                                     # counts 0
+            else:
+                a["sum"] += float(v)
+                a["valid"] += 1
+        return {e: {"trial": (a["sum"] / n if a["valid"] + a["no_result"] else None), "matches": n,
+                    "valid": a["valid"], "no_result": a["no_result"],
+                    "pending": max(0, n - a["valid"] - a["no_result"])}
+                for e, a in acc.items()}
+
+    def trial_ranking(self, ctx: Context) -> list[tuple[str, float | None]]:
+        """(entrant, time-trial score) best first (trial_scores: the mean over the N trial matches, a match without a
+        valid result counted 0); an entrant with no decided trial match last; ties by the order of admission."""
+        sc = {e: s["trial"] for e, s in self.trial_scores(ctx).items()}
+        order = sorted(sc, key=lambda e: (sc[e] is None, -(sc[e] or 0.0),
+                                          ctx.entrants.index(e) if e in ctx.entrants else len(ctx.entrants)))
+        return [(e, sc[e]) for e in order]
 
     @staticmethod
     def placing(row) -> list:

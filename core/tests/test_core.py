@@ -1820,9 +1820,110 @@ def test_replay_video_appears_only_when_complete():
         pass
     finally:
         episode.replay = replay
-    assert (data / "replay.part.mp4").exists() and not (data / "replay.mp4").exists()
+    assert not (data / "replay.mp4").exists()            # core 0.5.24: frames are drawn after the replay
     info = spectator.render_video(PLUGIN_IMG, data)
     assert info["video"] and (data / "replay.mp4").stat().st_size and not (data / "replay.part.mp4").exists(), info
+
+
+def test_video_live_frames_parallel_and_budget():
+    """core 0.5.24 (SERIESFEED): with the video on, StateLog records the video's frames during the match and
+    render_video draws them without a replay (source live, the same frames as the replay path, the record removed once
+    drawn); RO_VIDEO_PROCS spawned processes draw contiguous parts joined in order. Core 0.5.25 (Chi 11-04: always the
+    whole match): every frame or no video; a bounded render out of budget, before or while drawing, leaves no
+    replay.mp4 (never the start of a match, never every n-th frame); the kept file is checked (frame count, first and
+    last step) and its sha256 recorded; RO_VIDEO_COMPLETE=1 has no budget of its own; a check that fails keeps
+    nothing."""
+    os.environ.setdefault("MUJOCO_GL", "osmesa")
+    import hashlib
+    from core import local, spectator
+    from core.episode import EpisodeRows, _first, header_cfg, replay
+    sport = load_plugin(PLUGIN_IMG)
+    cfg = MatchConfig(sport="fixture_images", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+
+    class Mover:
+        def act(self, view):
+            return {"type": "add", "v": 0.5}
+    data = Path(tempfile.mkdtemp(prefix="core-test-"))
+    local.play(sport, cfg, {"A": Mover(), "B": Mover()}, data=data, render=False, plugin=PLUGIN_IMG)
+    base = spectator.render_video(PLUGIN_IMG, data, environ={})
+    assert base["video"] and base["complete"] and base["source"] == "replay", base
+    assert base["k_last"] == base["k_end"] and base["file_frames"] == base["frames"], base
+    assert base["sha256"] == "sha256:" + hashlib.sha256((data / "replay.mp4").read_bytes()).hexdigest()
+    decl = __import__("core.spec", fromlist=["load"]).load(PLUGIN_IMG)
+    env = {"RCB_RENDER_VIDEO": "1", "RCB_DATA": str(data)}
+    rows = EpisodeRows(data / "episode.jsonl")
+    hc = header_cfg(_first(rows, lambda r: r["ev"] == "header"))
+
+    def record():
+        log = []
+
+        def live(match, *_):                             # the match loop calls Broadcast.frame() after each step
+            if not log:
+                log.append(spectator.StateLog(sport, hc, match, decl, environ=env))
+            log[0].frame()
+        replay(sport, EpisodeRows(data / "episode.jsonl"), observer=live)
+        log[0].close()
+    record()
+    assert (data / spectator.STATES).exists()
+    info = spectator.render_video(PLUGIN_IMG, data, environ={"RO_VIDEO_PROCS": "2"})
+    assert info["video"] and info["complete"] and info["source"] == "live" and info["procs"] == 2, info
+    assert info["frames"] == base["frames"] and "stride" not in info and "partial" not in info, (info, base)
+    assert not (data / spectator.STATES).exists()        # drawn: the record goes
+    import imageio.v2 as imageio
+    assert sum(1 for _ in imageio.get_reader(str(data / "replay.mp4"))) == info["frames"]
+    tight = spectator.render_video(PLUGIN_IMG, data, environ={"RCB_VIDEO_TIMEOUT_S": str(spectator.MARGIN_S - 1)})
+    assert not tight["video"] and "ran out of its budget" in tight["why"] and not (data / "replay.mp4").exists(), tight
+    whole = spectator.render_video(PLUGIN_IMG, data, environ={"RCB_VIDEO_TIMEOUT_S": str(spectator.MARGIN_S - 1),
+                                                              "RO_VIDEO_COMPLETE": "1"})
+    assert whole["video"] and whole["complete"] and whole["frames"] == base["frames"], whole    # no budget of its own
+    # out of time while drawing: nothing is kept (never the start of the match)
+    import time as time_mod
+    real, draw, late = time_mod.monotonic, spectator._draw_segment, []
+    seg = spectator.SEGMENT
+
+    def slow(job):                                       # after the first segment the clock jumps past the budget
+        out = draw(job)
+        late.append(1)
+        return out
+    spectator._draw_segment, spectator.SEGMENT = slow, 5
+    time_mod.monotonic = lambda: real() + (10 ** 6 if late else 0)
+    try:
+        part = spectator.render_video(PLUGIN_IMG, data, environ={"RO_VIDEO_PROCS": "1"})
+    finally:
+        time_mod.monotonic, spectator._draw_segment, spectator.SEGMENT = real, draw, seg
+    assert not part["video"] and part["frames"] == 0 and "ran out of its budget" in part["why"], part
+    assert not (data / "replay.mp4").exists()
+    # the check: a file that lost a frame is never kept
+    count = spectator.count_frames
+    spectator.count_frames = lambda p: count(p) - 1
+    try:
+        bad = spectator.render_video(PLUGIN_IMG, data, environ={"RO_VIDEO_COMPLETE": "1"})
+    finally:
+        spectator.count_frames = count
+    assert not bad["video"] and not bad["complete"] and "frames of the" in bad["why"], bad
+    assert not (data / "replay.mp4").exists() and not list(data.glob("*.part.mp4"))
+    chk = spectator.check_video
+    assert chk(data / "none.mp4", 3, [2, 4, 6], 6, 2, True)["why"].startswith("the video's frames could not be counted")
+    spectator.count_frames = lambda p: 3
+    try:
+        assert chk(data / "x.mp4", 3, [2, 4, 6], 6, 2, True)["why"] is None
+        assert "ends at step 6" in chk(data / "x.mp4", 3, [2, 4, 6], 8, 2, True)["why"]
+        assert "skips 4 steps" in chk(data / "x.mp4", 3, [2, 6, 8], 8, 2, True)["why"]
+        assert "starts at step 4" in chk(data / "x.mp4", 3, [4, 6, 8], 8, 2, True)["why"]
+    finally:
+        spectator.count_frames = count
+
+
+def test_video_needs_a_broadcast_camera():
+    """core 0.5.24 (LEAKAUDIT H2): a sport without a [broadcast] camera has no video; never a seat's own camera, which
+    a persistent feed would show the other seat."""
+    from core import spectator
+    assert spectator.video_camera(None, None, None, {"broadcast": {"camera": {"name": "b"}}}) == {"name": "b"}
+
+    class M:
+        def cameras(self, seat, q):
+            return [{"name": "seat_cam"}]
+    assert spectator.video_camera(None, MatchConfig(sport="x", format="duel", seats=("A", "B"), seed=1), M(), {}) is None
 
 
 def test_realtime_resume_time_is_not_game_time():
@@ -2252,7 +2353,8 @@ def test_video_fps_from_sport_toml_and_event_frames():
     tmp = Path(tempfile.mkdtemp(prefix="core-test-"))
     plugin = tmp / "plugin.py"
     plugin.write_text(_EVENT_PLUGIN)
-    (tmp / "sport.toml").write_text((Path(PLUGIN_IMG).parent / "sport.toml").read_text() + "\n[broadcast]\nfps = 12\n")
+    (tmp / "sport.toml").write_text((Path(PLUGIN_IMG).parent / "sport.toml").read_text()
+                                    .replace("[broadcast]", "[broadcast]\nfps = 12", 1))
     log = tmp / "spectator.log"
     os.environ["RO_TEST_FIXTURE_IMAGES"] = PLUGIN_IMG
     os.environ["RO_TEST_SPECTATOR_LOG"] = str(log)

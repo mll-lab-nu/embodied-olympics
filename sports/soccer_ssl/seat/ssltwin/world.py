@@ -21,7 +21,8 @@ One step = one 10 ms control step of the official world (sim/world.py). Inside i
      counters for crashes (> 1.5 m/s relative speed) and kicks over 6.5 m/s.
 
 Everything is in the world frame (blue attacks +x, the first half's ends; the twin has no half time). Commands are in
-each robot's own frame, as RobotControl's local_velocity. Shapes: B envs, R = n_blue + n_yellow robots (blue first).
+each robot's own frame, as RobotControl's local_velocity. Shapes: B envs, R = n_blue + n_yellow robots (blue first;
+by default the match's 11 v 11).
 """
 from __future__ import annotations
 
@@ -71,11 +72,15 @@ def _sqrtn(err, k, d):
 
 
 class TwinWorld:
-    def __init__(self, num_envs: int, n_blue: int = 1, n_yellow: int = 1, device="cpu", dtype=torch.float32,
-                 seed: int = 0, params: P.TwinParams | None = None, division: str = "A", ball_substeps: int = 5,
-                 kick_noise: bool = True):
+    def __init__(self, num_envs: int, n_blue: int | None = None, n_yellow: int | None = None, device="cpu",
+                 dtype=torch.float32, seed: int = 0, params: P.TwinParams | None = None, division: str = "A",
+                 ball_substeps: int = 5, kick_noise: bool = True):
+        """n_blue, n_yellow: the robots per team, by default the match's (the division's team size: 11 v 11 in
+        Division A); 0 to the team size each can be set, at least one robot."""
         self.p = p = params or P.load(division, ball_substeps)
-        self.B, self.nb, self.ny = int(num_envs), int(n_blue), int(n_yellow)
+        self.B = int(num_envs)
+        self.nb = p.max_robots if n_blue is None else int(n_blue)
+        self.ny = p.max_robots if n_yellow is None else int(n_yellow)
         self.R = self.nb + self.ny
         if self.R < 1 or self.nb > p.max_robots or self.ny > p.max_robots:
             raise ValueError(f"team sizes 0..{p.max_robots}, at least one robot")

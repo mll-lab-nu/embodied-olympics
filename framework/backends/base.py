@@ -91,24 +91,30 @@ class Refused(RuntimeError):
 
 
 
-SERIES_DIR = "/app/series/prev"     # a persistent seat's previous-match feed (framework/run/series_feed.py SEAT_DIR)
+SERIES_DIR = "/app/series"          # a persistent seat's feed: prev/ (its previous match) and library/ (every earlier one)
+#                                     (framework/run/series_feed.py SERIES_ROOT)
 
 
 def series_tar(local_dir) -> bytes:
-    """A seat's previous-match feed as a tar for `docker cp - CONTAINER:/`: app/series and app/series/prev (never an
-    entry for /app itself), owned by root, directories 0755 and files 0644, so the seat reads it and cannot change
-    it."""
+    """A seat's series feed (prev/, library/<match>/) as a tar for `docker cp - CONTAINER:/`: app/series and everything
+    under it (never an entry for /app itself), owned by root, directories 0755 and files 0644, so the seat reads it and
+    cannot change it."""
     import io  # noqa: PLC0415
     import tarfile  # noqa: PLC0415
     buf = io.BytesIO()
+    root = Path(local_dir)
     with tarfile.open(fileobj=buf, mode="w") as tf:
-        for d in ("app/series", "app/series/prev"):
-            ti = tarfile.TarInfo(d)
-            ti.type, ti.mode, ti.uid, ti.gid = tarfile.DIRTYPE, 0o755, 0, 0
-            tf.addfile(ti)
-        for f in sorted(Path(local_dir).iterdir()):
-            if f.is_file():
-                ti = tarfile.TarInfo(f"app/series/prev/{f.name}")
+        ti = tarfile.TarInfo("app/series")
+        ti.type, ti.mode, ti.uid, ti.gid = tarfile.DIRTYPE, 0o755, 0, 0
+        tf.addfile(ti)
+        for f in sorted(root.rglob("*")):
+            rel = "app/series/" + f.relative_to(root).as_posix()
+            if f.is_dir() and not f.is_symlink():
+                ti = tarfile.TarInfo(rel)
+                ti.type, ti.mode, ti.uid, ti.gid = tarfile.DIRTYPE, 0o755, 0, 0
+                tf.addfile(ti)
+            elif f.is_file() and not f.is_symlink():
+                ti = tarfile.TarInfo(rel)
                 ti.size, ti.mode, ti.uid, ti.gid = f.stat().st_size, 0o644, 0, 0
                 with open(f, "rb") as x:
                     tf.addfile(ti, x)
@@ -130,10 +136,12 @@ class Plan:
     snapshot_paths: dict = field(default_factory=dict)  # seat -> {"include": [...], "exclude": [...]} ($HOME as is)
     snapshot_store: object = None                  # framework.run.carry.SnapshotStore
     controllers: dict | None = None                # controller checkpoints (framework/ckpt config()); None: off
-    series_feed: dict = field(default_factory=dict)  # seat -> local dir: its previous match's feed (persistent, from
+    series_feed: dict = field(default_factory=dict)  # seat -> local dir: its series feed (prev/, library/; persistent, from
     #                                                  match 2 on; framework/run/series_feed.py), put at SERIES_DIR
     wall_cap_s: float = 7200.0
-    grace_s: float = 120.0
+    grace_s: float = 120.0                         # the seats live this long after the match (persistent: after the video)
+    video_wait_s: float = 0.0                      # persistent (Chi 11-04): the most a backend waits after the match for
+    #                                                the world's complete broadcast video before the grace (0: none)
     inject: list = field(default_factory=list)     # fault injections: [{"fault", "after_s"}] (tests)
     hooks: dict = field(default_factory=dict)      # test hooks: {"running": fn(backend, handle)}
     options: dict = field(default_factory=dict)    # backend-specific (env_file, harbor, ...)
@@ -143,6 +151,41 @@ class Plan:
 
 
 CONTAINER_EVENTS = ("container_exit", "container_kill", "oom_kill")
+
+VIDEO_PENDING = ("pending", "drawing")      # core 0.5.25: final.json video_state while the series video is not ready
+VIDEO_POLL_S = 2.0
+
+
+def await_series_video(plan: Plan, events, read_final, alive, poll_harness, pause=time.sleep) -> dict:
+    """After the match of a persistent Run (Chi 11-04: the broadcast video is the platform's output, always complete):
+    while the world's final.json says the video is pending or being drawn, the seats wait in platform time (their
+    post-match window has not opened; the world tells them so), the harness exits are still noted (poll_harness),
+    and the grace starts only after it. Ends when the world says ready or failed, the world stops, or plan.video_wait_s
+    runs out. Events series_video_wait (when there was something to wait for) and series_video {state, waited_s,
+    why}. -> {"state", "waited_s"}; a world that names no video state (another core, no series video): no wait."""
+    t = time.time()
+    fin = read_final() or {}
+    state = fin.get("video_state")
+    if not plan.video_wait_s or state not in VIDEO_PENDING:
+        return {"state": state, "waited_s": 0.0}
+    events.add("series_video_wait", state=state)
+    while True:
+        poll_harness()
+        fin = read_final() or {}
+        state = fin.get("video_state")
+        if state not in VIDEO_PENDING:
+            break
+        if not alive():
+            state = "world_exited"
+            break
+        if time.time() - t > plan.video_wait_s:
+            state = "timeout"
+            break
+        pause(VIDEO_POLL_S)
+    waited = round(time.time() - t, 1)
+    why = None if state == "ready" else ((fin.get("video_info") or {}).get("why") or state)
+    events.add("series_video", state=state, waited_s=waited, **({"why": str(why)[:300]} if why else {}))
+    return {"state": state, "waited_s": waited}
 
 
 class EventLog:
@@ -335,6 +378,8 @@ def gpu_class_matches(want: str, name: str) -> bool:
 class Backend(abc.ABC):
     kind = "abstract"
     version = "0.0.0"
+    delivers_series_feed = True      # puts a persistent seat's series feed at SERIES_DIR (and waits for the world's
+    #                                  series video after the match: await_series_video)
 
     def __init__(self, backend_id: str | None = None, certification: str | None = None):
         self.backend_id = backend_id or f"{self.kind}-{_host()}"

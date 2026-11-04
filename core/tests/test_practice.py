@@ -574,6 +574,15 @@ def test_http_service():
     assert call("close", {"id": w1["id"]}) == (200, {"closed": w1["id"]})
     assert call("step", {"id": w1["id"]})[0] == 404
     assert call("close", {"id": w2["id"]})[0] == 200
+    # core 0.5.24 (LEAKAUDIT): no replay worlds: a seat-written recording is never built into a world
+    assert "/replay" not in call("")[1]
+    for ep in ("replay/new", "replay/info", "replay/truth", "replay/close"):
+        assert call(ep, {"id": w1["id"]})[0] in (400, 404), ep
+    from core import sandbox
+    assert not hasattr(sandbox, "replay") and not hasattr(sandbox, "Replay")
+    game_src = (Path(practice.__file__).parent / "game.py").read_text()   # (a template: the generator fills it)
+    assert "def replay(" not in game_src and '["replay"]' not in game_src and "/replay/" not in game_src
+    assert not (Path(practice.__file__).parent / "replayworld.py").exists()
     srv.shutdown()
 
 

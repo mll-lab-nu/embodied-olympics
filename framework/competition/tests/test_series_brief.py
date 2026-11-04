@@ -123,6 +123,7 @@ class RuleAwareObjective(unittest.TestCase):
                                    "params": {"seeds": [f"hidden-pool/t/{i}" for i in (1, 2, 3)]}}}
         return {
             "last_round@1": (dict(solo_board, aggregate={"rule": "last_round@1"}), solo),
+            "best_round@1": (dict(solo_board, aggregate={"rule": "best_round@1"}), solo),
             "mean_score@1": (dict(solo_board, aggregate={"rule": "mean_score@1"}), solo),
             "points_table@1 (knockout)": ({"competition_id": "c-ko", "title": "the duel board", "official": True,
                                            "entrants": six, "continuity": PERSISTENT,
@@ -150,6 +151,13 @@ class RuleAwareObjective(unittest.TestCase):
                                   "match of the series breaks a tie there", t)
                     self.assertIn("the ranking is your result in the last of them, your best one breaking a tie", t)
                     for x in self.EQUAL + ("mean score",):
+                        self.assertNotIn(x, t)
+                elif name == "best_round@1":           # Chi 11-04 (the stunt car's series)
+                    self.assertIn("ranked by their best match of the series", t)
+                    self.assertIn("Your final ranking is your best match of the series, and your second-best match "
+                                  "breaks a tie there", t)
+                    self.assertIn("the ranking is your best result among them, your second best breaking a tie", t)
+                    for x in self.EQUAL + self.LAST + ("mean score",):
                         self.assertNotIn(x, t)
                 elif name in ("mean_score@1", "pairwise_matrix+bradley_terry@1"):
                     self.assertIn("every match as much as the others", t)

@@ -33,12 +33,15 @@ RULE_TEXT = {
     "mean_score@1": "entrants are ranked by their mean score over their matches",
     "ladder@1": "entrants climb the opponent levels; a level counts as cleared at the win rate `game rules` states",
     "heats_final@1": ("the final's places come first, then the heat places below the qualifying ones; the time "
-                      "trial stays the main score"),
+                      "trial stays the main score: the mean over all of an entrant's time-trial runs, a run without "
+                      "a valid result counting 0"),
     "points_table@1": ("a win scores 3 points in the standings, a draw 1 (only where a match may end level), a loss 0; "
                        "entrants level on points are separated by their score difference, then by the results "
                        "between them, then by a lot fixed before the start"),
     "last_round@1": ("entrants are ranked by their result in the last match of the series; entrants level there are "
                      "separated by their best match of the series"),
+    "best_round@1": ("entrants are ranked by their best match of the series; entrants level there are separated by "
+                     "their second-best match"),
 }
 SCHEDULE_TEXT = {
     "round_robin@1": "a round robin: every pair of entrants meets",
@@ -152,6 +155,9 @@ def knockout_sentence(n: int | None) -> str:
 def heats_counts(comp: dict) -> tuple[int | None, int]:
     """(trial runs per line, places per heat that fly the final) of a heats_final@1 board."""
     p = ((comp.get("schedule") or {}).get("params") or {})
+    m = (p.get("trial") or {}).get("matches")
+    if isinstance(m, int) and not isinstance(m, bool) and m > 0:   # stated (Chi 11-04: the drone's 3)
+        return m, int(p.get("advance", 2))
     from . import seeds as seeds_mod  # noqa: PLC0415
     try:
         n = len(seeds_mod.parse((p.get("trial") or {}).get("seeds"))) or None
@@ -163,18 +169,21 @@ def heats_counts(comp: dict) -> tuple[int | None, int]:
 def heats_sentence(n: int | None, advance: int) -> str:
     """The series of a persistent time trial -> heats -> final board."""
     runs = (f"{n} time-trial runs" if n and n > 1 else "a time-trial run") if n else "the time trial"
+    score = (f"Your time-trial score is the mean over all {n} runs, a run without a valid result counting 0. "
+             if n and n > 1 else "")
     return (f"The series has {runs} for you, then a heat, then the final if you finish in the first {advance} of "
-            "your heat. The time trial seeds the heats and the final decides the places, so a good result in one "
-            "match does not finish your work: the next one still counts.")
+            "your heat. " + score + "The time trial seeds the heats and the final decides the places, so a good "
+            "result in one match does not finish your work: the next one still counts.")
 
 
 LAST_ROUND = "last_round@1"
+BEST_ROUND = "best_round@1"
 
 
 def series_sentence(n: int | None, solo: bool = False, rule: str | None = None) -> str:
     """Mechanism A: the series' length and how its matches count (goals, never technique), by the aggregation rule:
-    last_round@1 ranks by the last match (the best match breaks a tie there); every other rule counts every match the
-    same. `solo`: a series with no agent opponent (a time trial, a trick show): nothing is won against anyone, a good
+    last_round@1 ranks by the last match (the best match breaks a tie there); best_round@1 by the best match (the
+    second best breaks a tie there); every other rule counts every match the same. `solo`: a series with no agent opponent (a time trial, a trick show): nothing is won against anyone, a good
     result is."""
     head = (f"The series has {n} official matches for you" if n else "The series has several official matches for "
             "you")
@@ -183,6 +192,10 @@ def series_sentence(n: int | None, solo: bool = False, rule: str | None = None) 
         return (head + "; `game spec` says which one this is. Your final ranking is your result in the last match of "
                 "the series, and your best match of the series breaks a tie there, so " + done + " before the last "
                 "does not finish your work: the last match decides.")
+    if rule == BEST_ROUND:
+        return (head + "; `game spec` says which one this is. Your final ranking is your best match of the series, and "
+                "your second-best match breaks a tie there, so a weak match costs you nothing once a better one is in, "
+                "and every match is a chance to improve your best: the next one can still raise it.")
     return (head + "; `game spec` says which one this is. Your final ranking counts the results of the whole series, "
             f"every match as much as the others, so {done} does not finish your work: the next one still counts.")
 
@@ -281,7 +294,9 @@ def part_b(comp: dict, ts: dict) -> str:
             lines.append(f"- The series: {n} official matches for each entrant" if n else
                          "- The series: several official matches for each entrant")
             lines[-1] += ("; the ranking is your result in the last of them, your best one breaking a tie there."
-                          if rule == LAST_ROUND else "; the ranking counts every one of them the same.")
+                          if rule == LAST_ROUND else
+                          "; the ranking is your best result among them, your second best breaking a tie there."
+                          if rule == BEST_ROUND else "; the ranking counts every one of them the same.")
     else:
         lines.append("- Fresh: every match starts from a clean seat; nothing carries over between matches.")
     lines += ["", "A side that resigns or does not show loses the match."]

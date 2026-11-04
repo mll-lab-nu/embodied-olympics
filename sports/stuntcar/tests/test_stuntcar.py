@@ -102,6 +102,25 @@ def test_exploit_hidden_state_not_observed():
     shown = _numbers([spec, obs], [])
     for h in hidden:
         assert not any(abs(h - v) < 1e-9 for v in shown), h
+    # stuntcar-19 (LEAKAUDIT 11-04): the gas gauges are instruments with a per-run bias, noise and a resolution: neither
+    # the air fill nor a circuit's regulator set point (both hidden) can be estimated from many readings. Over 16
+    # events, the mean of 60 readings at rest (step 0 on: the regulator already holds its set point) misses the true
+    # value by an RMS error of at least half the hidden value's own spread across events (and at least 2 kg / 2 bar)
+    est_fill, true_fill, est_reg, true_reg = [], [], [], []
+    for seed in range(1, 17):
+        ev = S.Event(seed, 2, "trickopen")
+        run = ev.run
+        reads = []
+        for _ in range(60):
+            run.step()
+            reads.append(run.ins())
+        est_fill.append(float(np.mean([r["air_kg"] for r in reads])))
+        true_fill.append(float(run.cond["m_air"]))
+        est_reg += [float(np.mean([r["manifold_bar"] for r in reads])), float(np.mean([r["main_manifold_bar"] for r in reads]))]
+        true_reg += [run.thr.p_reg["flight"] / 1e5, run.thr.p_reg["thrust"] / 1e5]
+    for est, true, floor in ((est_fill, true_fill, 2.0), (est_reg, true_reg, 2.0)):
+        rms = float(np.sqrt(np.mean((np.array(est) - np.array(true)) ** 2)))
+        assert rms >= max(floor, 0.5 * float(np.std(true))), (rms, float(np.std(true)))
 
 
 def test_exploit_contact_and_zone_rules():
@@ -708,4 +727,75 @@ def test_exploit_tumble_and_repeated_turns():
     assert abs(roll5["rotation"] - (0.8 * 3 + 0.4 * 2)) < 0.03         # 3.2, not 4.0
     link = S.content_value(stopped)
     assert link["axis_changes"] == S.SCORE["per_axis_change"] == 4.0 and abs(link["rotation"] - 1.6) < 0.03
+
+
+def test_exploit_stacked_reversals_count_once():
+    """E18 (stuntcar-18, STUNTREV, Chi 11-04): a +1 / -1 / +1 roll (each turn stopped before the next) has two
+    reversals, but only one counts: its D's reversal term is one reversal's weight; the same three turns as a roll then a
+    flip then a roll (two axis changes) keep both links."""
+    stop = ((0.0, 0, 0), 0.05)
+    rock = _content([((10.0, 0, 0), 2 * math.pi / 10.0), stop, ((-10.0, 0, 0), 2 * math.pi / 10.0), stop,
+                     ((10.0, 0, 0), 2 * math.pi / 10.0)])
+    assert rock["reversals"] == 2                                      # measured as before
+    v = S.content_value(rock)
+    assert v["reversals"] == S.SCORE["per_reversal"] == 3.0            # ... one counts (max_reversals 1)
+    mixed = _content([((10.0, 0, 0), 2 * math.pi / 10.0), stop, ((0, 6.0, 0), 2 * math.pi / 6.0), stop,
+                      ((10.0, 0, 0), 2 * math.pi / 10.0)])
+    assert mixed["axis_changes"] == 2 and S.content_value(mixed)["axis_changes"] == 2 * S.SCORE["per_axis_change"]
+
+
+def _flown_jump(ev, segments):
+    """_flat_jump with a hand-made flight in the air (segments = [(body rate (rad/s, 3), seconds), ...] every control
+    step): the attitude and body rates the judge measures, the net rotation from their integral."""
+    ws = []
+    for w, sec in segments:
+        ws += [np.array(w, dtype=float)] * int(round(sec / S.DT))
+    j = _flat_jump(ev, [math.degrees(float(v)) for v in np.sum(ws, axis=0) * S.DT], airtime=len(ws) * S.DT)
+    j.ws, j.qs = ws, S.integrate_body_rates((1.0, 0.0, 0.0, 0.0), ws, S.DT)
+    return j
+
+
+def test_reversal_jumps_are_labelled_as_reversals():
+    """stuntcar-21 (STUNTLABEL 11-04): a +1 / -1 roll nets 0 turns and was labelled "straight" (its D was right); a jump
+    whose counted segments turn about opposite axes is labelled the reversal family with its segments in flight order.
+    The label never scores: the judged jump is the same with the old label in every other field."""
+    ev = S.Event(3, 1, "trick")
+    stop = ((0.0, 0, 0), 0.05)
+    R1, R_1, F1 = ((10.0, 0, 0), 2 * math.pi / 10.0), ((-10.0, 0, 0), 2 * math.pi / 10.0), ((0, 6.0, 0), 2 * math.pi / 6.0)
+    cases = {"roll_reversal(roll_left_1,roll_right_1)": [R1, stop, R_1],
+             "roll_reversal(roll_left_1,roll_right_1,roll_left_1)": [R1, stop, R_1, stop, R1],
+             "reversal(roll_left_1,pitch_back_1,roll_right_1)": [R1, stop, F1, stop, R_1],
+             "roll_left_1": [R1], "roll_left_1+pitch_back_1": [R1, stop, F1]}
+    for label, segs in cases.items():
+        new = ev.run.judge_jump(_flown_jump(ev, segs))
+        assert new["trick"] == label, (new["trick"], label)
+        real = S.trick_label
+        S.trick_label = lambda sig, content: S.trick_name(sig)        # the label before stuntcar-21
+        try:
+            old = ev.run.judge_jump(_flown_jump(ev, segs))
+        finally:
+            S.trick_label = real
+        assert {k: v for k, v in new.items() if k != "trick"} == {k: v for k, v in old.items() if k != "trick"}
+        if label == "roll_reversal(roll_left_1,roll_right_1)":
+            assert old["trick"] == "straight" and new["signature"] == ["straight"] and new["content"]["reversals"] == 1
+            assert new["points"] > 0 and new["dd_terms"]["reversals"] == S.SCORE["per_reversal"]
+
+
+def test_exploit_second_link_bonus_once():
+    """E19 (stuntcar-20, Chi 11-04): +3.0 once for a jump with two counted links: roll-flip-roll (two axis changes) and
+    roll-roll back-flip (a reversal + an axis change) get it; a +1 / -1 / +1 rocking roll (reversals capped at one), a
+    single link, a free tumble and a four-link jump get no more than one bonus."""
+    stop = ((0.0, 0, 0), 0.05)
+    R1, R_1, F1 = ((10.0, 0, 0), 2 * math.pi / 10.0), ((-10.0, 0, 0), 2 * math.pi / 10.0), ((0, 6.0, 0), 2 * math.pi / 6.0)
+    rfr = S.content_value(_content([R1, stop, F1, stop, R1]))
+    rrf = S.content_value(_content([R1, stop, R_1, stop, F1]))
+    rock = S.content_value(_content([R1, stop, R_1, stop, R1]))
+    rf = S.content_value(_content([R1, stop, F1]))
+    rfrf = S.content_value(_content([R1, stop, F1, stop, R1, stop, F1]))
+    assert rfr["second_link"] == rrf["second_link"] == rfrf["second_link"] == S.SCORE["per_second_link"] == 3.0
+    assert rock["second_link"] == 0.0 and rf["second_link"] == 0.0
+    drift = [np.array((8.0 * math.cos(min(1.0, max(0.0, (k - 70) / 60.0)) * math.pi / 2),
+                       8.0 * math.sin(min(1.0, max(0.0, (k - 70) / 60.0)) * math.pi / 2), 0.0)) for k in range(200)]
+    tumble = S.flight_content(S.integrate_body_rates((1.0, 0.0, 0.0, 0.0), drift, 0.01), drift, 0.01)
+    assert S.content_value(tumble)["second_link"] == 0.0
 

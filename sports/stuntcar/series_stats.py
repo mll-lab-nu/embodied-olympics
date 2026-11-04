@@ -40,3 +40,17 @@ def series_stats(ctx: dict) -> dict:
         if _plain(v) and v is not None:
             out[k] = _r(v)
     return out
+
+
+# the world events a seat reads after the match (framework/run/series_feed.py public_events): the judges' calls
+PUBLIC_EVENTS = {"airborne", "touchdown", "crash", "run_over"}
+TOP_PUBLIC = ("version", "format", "level", "results", "total", "skill_air_runs", "success", "event_over", "n_jumps")
+
+
+def feed_fields(ctx: dict) -> dict:
+    """The part of final.json sport_fields the seat sees (SERIESFEED / LEAKAUDIT, Chi 11-04), an allow-list: the
+    trick show's results (each run: its air, its jumps as the judges measured them, its points) and the event's
+    total; the stunt car is alone on its course, so every run is the seat's own. A new world field reaches no seat
+    until it is listed here."""
+    sf = ((ctx.get("final") or {}).get("sport_fields")) or {}
+    return {k: sf[k] for k in TOP_PUBLIC if k in sf} if isinstance(sf, dict) else {}
