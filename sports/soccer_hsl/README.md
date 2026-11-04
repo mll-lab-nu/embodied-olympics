@@ -71,6 +71,7 @@ in the referee called global game stuck and dropped the ball on the centre mark.
   remove and place penalized robots (Law 12.2) and expects robots to recover by themselves; it has no help for one
   that cannot, so this is our rule (up to soccer-rc-22 such a robot lay there until the half's end). A robot that
   gets up by itself returns at its time. `test_handler_stands_up_a_robot_lying_past_its_penalty`.
+- Goldens re-recorded on this world (`expected.json` keeps the old values under `re_recorded`): `match-L1-s101` 5:0 k 70745 -> 1:2 (L1 wins) k 64850; `duel-ref-s1-A` 1:1 (A on the shoot-out) k 87057 -> 0:1 k 88700.
 
 ## The practice player from the continual league search (soccer-rc-16, PPTRAIN-HSL2 11-02, review doc pptrainhsl2)
 
