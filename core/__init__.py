@@ -4,7 +4,16 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.24"  # 0.5.24 (SERIESFEED 11-04, Chi: a persistent series shows each seat a broadcast video of its
+VERSION = "0.5.25"  # 0.5.25 (TEAMHSL 11-04, Chi: the Engineer team format, one seat per robot): (1) the team
+# channel reads from per-side and per-reader indexes (TEAMFIX's #581, never merged: O(log n + returned) instead of a
+# scan of the log under the world lock; a 3v3 at x1 fell 230 s behind); (2) a frozen world's messages (preparation,
+# reviews) follow the sport's wall-clock rule when declared ([team_channel] freeze_min_interval_s,
+# freeze_max_messages per seat and freeze), outside the match's budget (before: one message per seat per freeze);
+# (3) [team_channel] side_max_messages: a per-side budget shared by its seats (HSL Law 3: 12 000 per team); (4) the
+# team workspace (core/teamspace.py, RO_TEAM_SPACE): each seat's own copy, synced with its teammates' by the world
+# during the preparation, frozen (read-only, manifest in /data/team_space.json, final.json team_space) at the kick-off;
+# nothing shared during the match. No match, replay or score changes.
+# 0.5.24 (SERIESFEED 11-04, Chi: a persistent series shows each seat a broadcast video of its
 # previous match, never the other seat's commands): the spectators' video (core/spectator.py) records its frames live
 # when it is on (StateLog: the spectator state every video frame, ~0.3 ms a frame, /data/spectator_states.pkl) and
 # draws them after the match without a second replay (a long match's replay alone took most of the post-match window),

@@ -148,7 +148,8 @@ LEGACY_ENV = {**{n: f"options.{k}" for k, ns in OPTION_ENV.items() for n in ns},
               **{n: f"match.{k}" for k, n in MATCH_ENV.items()}, TEAM_CHANNEL_ENV: "team_channel",
               **{n: f"sensors.{k}" for k, n in SENSOR_ENV.items()}}
 # deployment settings carried on the TaskSpec (no task option)
-RUNTIME_ENV: dict = {"act_rule": ("RCB_ACT_RULE", "per_response"), "devgate": ("RO_DEVWORLD_GATE", None)}
+RUNTIME_ENV: dict = {"act_rule": ("RCB_ACT_RULE", "per_response"), "devgate": ("RO_DEVWORLD_GATE", None),
+                     "teamspace": ("RO_TEAM_SPACE", None), "teamspace_uid": ("RO_TEAM_SPACE_UID", None)}
 # what each protocol reads: an environment value outside it is not an override (e.g. CLOCK_S in a realtime task)
 RELEVANT: dict = {
     "realtime": {"timing.prepare_s", "timing.review_s", "timing.match_s", "timing.wall_cap_s",
@@ -190,6 +191,8 @@ ENV: dict = {
     "RO_TASKSPEC": Var("deploy", None, "the TaskSpec file (default: taskspec.json next to core/)"),
     "RCB_ACT_RULE": Var("deploy", "per_response", "per_response | program: the metering's decision rule"),
     "RO_DEVWORLD_GATE": Var("deploy", None, "the practice gate file the sim writes (devworld access)"),
+    "RO_TEAM_SPACE": Var("deploy", None, "the team workspace root the sim syncs until the kick-off (core 0.5.25)"),
+    "RO_TEAM_SPACE_UID": Var("deploy", None, "the seats' user id, owner of the team workspace copies (core 0.5.25)"),
     # the Run's binding of this match (the Fixture, resolved by the Runner)
     "RO_SEED": Var("fixture", "1", "the match seed (a hidden official seed: with RO_SEED_SALT)"),
     "RO_SEED_SALT": Var("fixture", "", "a hidden official seed's salt (core/seeds.py; the sim only)"),

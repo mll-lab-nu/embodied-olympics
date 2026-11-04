@@ -227,6 +227,11 @@ def build(ctx: dict) -> tuple[dict, list]:
     if track not in TRACK_LAYER:
         raise ValueError(f"track {track!r}: every Task declares athlete or engineer (decided 10-21)")
     slots = slots_of(d, fmt, facts, gaps)
+    if ctx.get("team_space"):                    # core 0.5.25 (TEAMHSL): the sides with one seat per robot
+        for side in slots["sides"]:
+            if side["kind"] == "entrant" and len(side["seats"]) > 1:
+                side["team_space"] = {"path": ctx["team_space"], "shared": "preparation",
+                                      "match": "own_copy_read_only"}
     dt = facts.get("control_dt") if realtime else None
     if realtime and not dt:
         gaps.append({"path": "timing.control_dt_s", "why": "no plugin facts (framework/task/facts.py probe)"})

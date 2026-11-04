@@ -228,6 +228,8 @@ class PhaseRules:
         diagnostic `match_start` row (never replayed; tools/snapshot_watch.py freezes the seats' programs on it: the
         match-start snapshot), and the development-world gate says "running" (Service.devgate)."""
         self.diag("match_start", k=self.m.k, wall_s=round(time.monotonic() - self.t0, 3))
+        if getattr(self, "teamspace", None) is not None:      # core 0.5.25: the team workspace freezes at the kick-off
+            self.teamspace.freeze()
         self.devgate("running")
 
     def devgate(self, state, **extra):

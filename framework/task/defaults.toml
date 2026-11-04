@@ -111,6 +111,8 @@ seats_over = 2                     # c4d-highcpu-96 class: 6 L3 domains x 16 vCP
 vcpu = 96                          # whole domain), the world its 12; duels and single-seat formats stay on the 48-vCPU
 class = "c4d-highcpu-96"           # machine (core/machine.py). tools/generate.py machine(): a task with more than
 l3_domains = 6                     # seats_over player seats gets machine_vcpu = vcpu, machine_class = class, and fits
+gpu_class = "g4-standard-96"       # TEAMHSL 11-04 (Chi): such a task with GPU seats: 96 vCPU + 2 RTX PRO 6000
+gpu_halves = 4                     # = 4 MIG 2g.48gb halves (one per seat; the team_match's 3 fit)
                                    # against it; its compose has no default cpusets (tools/pool_alloc.py places the
                                    # seats on the host's L3 domains)
 

@@ -621,6 +621,7 @@ def sim_env(d, t) -> dict:
            "RO_SEED_INDEX": "${RCB_SEED_INDEX:-}",        # and its index in the match's cell (information)
            **({"RO_SIDES": ",".join(f"{s}={x}" for s, x in sides.items())} if sides else {}),
            **({"RO_TEAM_CHANNEL": "${RO_TEAM_CHANNEL:-on}"} if d.get("team_channel") else {}),
+           **({"RO_TEAM_SPACE": TEAM_SPACE_ROOT, "RO_TEAM_SPACE_UID": str(SEAT_UID)} if team_space(d, t) else {}),
            "RO_FIRST": "${FIRST_PLAYER:-A}", "RO_LEVEL": "${RCB_LEVEL:-}",
            **({"RO_SLOWDOWN": "${RCB_SLOWDOWN:-" + str(jsonable(opts["timing.slowdown"])) + "}"}
               if d["sport"]["protocol"] == "realtime" else {}),
@@ -828,7 +829,7 @@ def resource(d, t) -> dict:
     p = pool_decl(d, t)
     if p is None:
         return {"cpus": seat_cpus(d, t), "memory": "4g", "gpus": 0}
-    if int(p["gpus"]) and per_robot_team(d, t):    # Chi 10-31: an untuned per-robot team format gets no GPU yet
+    if int(p["gpus"]) and untuned_team(d, t):      # Chi 10-31: an untuned per-robot team format gets no GPU yet
         raise ValueError(f"{t.get('id')}: a per-robot Engineer team format has no GPU yet (machine not set, Chi 10-31)")
     return {"cpus": seat_cpus(d, t), "memory": str(p["memory"]), "gpus": int(p["gpus"])}
 
@@ -1341,7 +1342,7 @@ def task_context(d, t, tid) -> dict:
                    "review_s": float(tm.get("ready_timeout_s", 300)),
                    "match_s": float(te["MATCH_TIMEOUT_S"]) if te.get("MATCH_TIMEOUT_S") else None,
                    "clock_s": float(tm.get("clock_s", 3600)), "agent_timeout_s": float(agent_timeout(t))},
-        "resource": resource(d, t), "pool": pool(d, t), "machine": machine(d, t), "devworld": devworld(d, t) if has_sidecar(d, t) else None,
+        "resource": resource(d, t), "pool": pool(d, t), "machine": machine(d, t), "team_space": team_space(d, t), "devworld": devworld(d, t) if has_sidecar(d, t) else None,
         "sidecar_opponents": sidecar_opponents(d, t), "pkg_open": pkg_open(d, t),
         "practice_official": task_practice.declared_official(d, t, has_sidecar(d, t) or pkg_open(d, t)),
         "sandbox_opponents": sandbox_opponents(d, t, devworld(d, t)) if pkg_open(d, t) else [],
@@ -2044,7 +2045,7 @@ def machine(d, t) -> dict:
     outside users. The TaskSpec's `machine` block records it all."""
     cm = core_machine()
     seats = d["formats"][t["format"]]["seats"]
-    if per_robot_team(d, t):                       # Chi 10-31: left blank (never tuned)
+    if untuned_team(d, t):                         # Chi 10-31: left blank (never tuned)
         return {"status": "not_set", "note": MACHINE_NOT_SET}
     pw, pc = plan_layout(d, t)
     split = cm.world_split(len(seats) if pw else 0)
@@ -2068,13 +2069,19 @@ def machine(d, t) -> dict:
                         m["practice_players"]["count"] * m["practice_players"]["vcpu_each"])
     multi = task_defaults.get("machine.multi")
     if len(seats) > int(multi["seats_over"]):      # Chi 11-02: more than 2 player seats -> one 96-vCPU machine
-        m.update(machine_vcpu=int(multi["vcpu"]), machine_class=str(multi["class"]),
+        gpu = int(resource(d, t).get("gpus") or 0)
+        m.update(machine_vcpu=int(multi["vcpu"]), machine_class=str(multi["gpu_class" if gpu else "class"]),
                  machine_rule=MACHINE_MULTI_RULE, fits=m["total_vcpu"] <= int(multi["vcpu"]))
+        if gpu:                                    # TEAMHSL 11-04 (Chi): one GPU half per seat on a 2-card machine
+            halves = int(multi["gpu_halves"])
+            m["gpu_halves"] = {"needed": gpu * len(seats), "machine": halves}
+            m["fits"] = m["fits"] and gpu * len(seats) <= halves
     return {"status": "set", **m}
 
 
 MACHINE_MULTI_RULE = ("Chi 11-02: formats with more than 2 player seats use one 96-vCPU machine (c4d-highcpu-96 class, "
-                      "6 L3 domains x 16 vCPU); every seat keeps its 16 vCPU, the world its 12; duels and single-seat "
+                      "6 L3 domains x 16 vCPU; with GPU seats the g4-standard-96 class, 2 RTX PRO 6000 = 4 MIG "
+                      "halves, Chi 11-04); every seat keeps its 16 vCPU, the world its 12; duels and single-seat "
                       "formats use the 48-vCPU machine")
 
 
@@ -2083,12 +2090,51 @@ MACHINE_NOT_SET = ("not set (untuned): an Engineer team format with one seat per
                    "team)")
 
 
+def untuned_team(d, t) -> bool:
+    """A per-robot Engineer team task whose machine is still left blank (Chi 10-31): every per-robot team task but one
+    whose [[tasks]] entry declares `per_robot_machine = true` (TEAMHSL 11-04, Chi: the Engineer team_match, three
+    seats with one GPU half each on one 96-vCPU two-card machine)."""
+    return per_robot_team(d, t) and not t.get("per_robot_machine")
+
+
 def per_robot_team(d, t) -> bool:
     """An Engineer task whose format gives a side more than one seat (one seat per robot): its machine is left blank
     (Chi 10-31: never tuned; no GPU)."""
     f = d["formats"][t["format"]]
     sides = f.get("sides") or {x: x for x in f.get("seats", [])}
     return track(d, t) == "engineer" and any(list(sides.values()).count(v) > 1 for v in set(sides.values()))
+
+
+TEAM_SPACE_ROOT = "/teamspace"       # the world's mount of every seat's team workspace copy (core/teamspace.py)
+
+
+def team_space(d, t) -> str | None:
+    """The seat path of the team workspace (core 0.5.25, sport.toml [team_space] path, e.g. "/team") when the task's
+    format gives a side more than one seat and the task's track is listed ([team_space] tracks), else None. Each seat
+    mounts its own volume there; the world syncs the copies of a side until the kick-off (core/teamspace.py)."""
+    ts_decl = d.get("team_space")
+    if not isinstance(ts_decl, dict) or not ts_decl.get("path"):
+        return None
+    if ts_decl.get("tracks") and track(d, t) not in ts_decl["tracks"]:
+        return None
+    if ts_decl.get("formats") and t["format"] not in ts_decl["formats"]:
+        return None
+    f = d["formats"][t["format"]]
+    sides = f.get("sides") or {x: x for x in f.get("seats", [])}
+    if not any(list(sides.values()).count(v) > 1 for v in set(sides.values())):
+        return None
+    path = str(ts_decl["path"])
+    if not path.startswith("/") or path.rstrip("/") in ("", "/app", "/app/output", "/opt", "/tmp", "/home"):
+        raise ValueError(f"{d['sport']['name']}: [team_space] path = {path!r}: an absolute folder of its own")
+    return path.rstrip("/")
+
+
+def team_space_seats(d, t) -> list:
+    """The seats with a team workspace copy: the seats of every side with more than one seat."""
+    f = d["formats"][t["format"]]
+    sides = f.get("sides") or {x: x for x in f.get("seats", [])}
+    vals = list(sides.values())
+    return [s for s in f["seats"] if vals.count(sides[s]) > 1]
 
 
 def machine_line(m: dict) -> str:
@@ -2214,6 +2260,9 @@ def compose(d, t) -> str:
         env["RO_DEVWORLD_GATE"] = json.dumps(DEVWORLD_GATE)
     if il is not None:
         lines += [f"      - skillipc_{s.lower()}_trusted:/skillipc/{s}" for s in seats]
+    tsp = team_space(d, t)                          # core 0.5.25: every seat's team workspace copy, synced by the world
+    ts_seats = team_space_seats(d, t) if tsp else []
+    lines += [f"      - team_{s.lower()}:{TEAM_SPACE_ROOT}/{s}" for s in ts_seats]
     lines += ["    working_dir: /srv", f"    command: {command}",
               *pool_lines(d, t, "sim", "", [f"    cpus: {sim_cpus(d, t)}", "    mem_limit: 8g", "    pids_limit: 256"]),
               "    cap_drop: [NET_RAW]", "    sysctls:", '      net.ipv4.ip_forward: "0"',
@@ -2231,8 +2280,10 @@ def compose(d, t) -> str:
         if single:
             lines += ["    volumes: [agent_output:/app/output]", "    networks: [play, egress]"]
         else:
-            if il is not None:                      # the seat's output, read by its skill container
-                lines.append(f"    volumes: [output_{s.lower()}:/app/output]")
+            vols = ([f"output_{s.lower()}:/app/output"] if il is not None else []) + \
+                ([f"team_{s.lower()}:{tsp}"] if s in ts_seats else [])   # its own team workspace copy (core 0.5.25)
+            if vols:                                # the seat's output (read by its skill container), its team copy
+                lines.append(f"    volumes: [{', '.join(vols)}]")
             lines += [f"    networks: [net_{s.lower()}, egress_{s.lower()}]"]
         lines += ["    environment:", f"      SEAT: {s}",
                   f"      SIM_URL: {json.dumps(sim_url)}",     # the match service, as `game` and ro_client reach it:
@@ -2255,8 +2306,9 @@ def compose(d, t) -> str:
         lines += [line for s in seats for line in (f"  net_{s.lower()}:", "    internal: true", *isolated)]
         lines += pp_lines
         lines += [f"  egress_{s.lower()}: {{}}" for s in seats]
-        if il is not None or gated:
-            lines += ["volumes:", *([f"  output_{s.lower()}: {{}}" for s in seats] if il is not None else []), *ipc]
+        if il is not None or gated or ts_seats:
+            lines += ["volumes:", *([f"  output_{s.lower()}: {{}}" for s in seats] if il is not None else []), *ipc,
+                      *[f"  team_{s.lower()}: {{}}" for s in ts_seats]]
     return "\n".join(lines) + "\n"
 
 

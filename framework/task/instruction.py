@@ -581,6 +581,7 @@ def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
     return {
         "realtime": realtime, "persistent": ts["continuity"] == "persistent", "track": ts["track"],
         "n_robots": len(seat0["robots"]), "team": len(my_side["seats"]) > 1, "n_seats": len(seats),
+        "team_space": (my_side.get("team_space") or {}).get("path"),
         "teammates": len(my_side["seats"]) - 1, "seat": seat0["id"], "opponent": opponent_kind(ts),
         "platform": bool(platform), "bodies": bodies, "body": body, "body_text": ctx.get("body_text"),
         "joints": len(joint_names) or None, "joint_text": bodyfacts.joint_text(joint_names),
@@ -682,6 +683,21 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                      "- Your opponent's pseudonym for this match is in `game spec`.")
     if team:
         setup.append("- Talk to your teammates with `game say` (read with `game team`); only your side can read it.")
+        tc = d.get("team_channel") or {}
+        if tc.get("freeze_min_interval_s") is not None:      # core 0.5.25: the frozen world's chat rule
+            setup.append(f"- While the world stands still (preparation and review windows) each seat may send one "
+                         f"message every {float(tc['freeze_min_interval_s']):g} s of real time, at most "
+                         f"{int(tc.get('freeze_max_messages', 600))} per seat in each such period, outside the "
+                         "match's message budget; during play the budget and limits in `game spec` "
+                         "(`team_channel`) apply.")
+        if f["team_space"]:
+            p = f["team_space"]
+            setup.append(f"- Team workspace `{p}`: during preparation it is shared with your teammates (a file any "
+                         f"seat writes, changes or deletes there appears the same way in the others' `{p}` within "
+                         "about a second; when two seats change the same file, the newer change wins). When the "
+                         f"match starts each seat keeps its own read-only copy of `{p}` as it is at that moment; from "
+                         "then on nothing is shared between seats and the team channel is the only link to your "
+                         "teammates. Everything outside it (your other files, programs, GPU) is your seat's own.")
     lv = platform and ((platform[0].get("controller") or {}).get("params") or {}).get("levels")
     setup.append("- `game spec` gives this match's details (your side and your robots"
                  + (", the opponent's level" if lv else "") + ").")

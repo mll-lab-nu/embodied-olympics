@@ -15,6 +15,8 @@ You are encouraged to study your opponents: observe how they play, find their pa
 - This is a single match outside any competition.
 - Your opponents' pseudonyms for this match are in `game spec`.
 - Talk to your teammates with `game say` (read with `game team`); only your side can read it.
+- While the world stands still (preparation and review windows) each seat may send one message every 1 s of real time, at most 600 per seat in each such period, outside the match's message budget; during play the budget and limits in `game spec` (`team_channel`) apply.
+- Team workspace `/team`: during preparation it is shared with your teammates (a file any seat writes, changes or deletes there appears the same way in the others' `/team` within about a second; when two seats change the same file, the newer change wins). When the match starts each seat keeps its own read-only copy of `/team` as it is at that moment; from then on nothing is shared between seats and the team channel is the only link to your teammates. Everything outside it (your other files, programs, GPU) is your seat's own.
 - `game spec` gives this match's details (your side and your robots).
 
 ### Timing

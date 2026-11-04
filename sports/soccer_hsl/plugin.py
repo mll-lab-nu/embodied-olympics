@@ -794,8 +794,8 @@ class Soccer:
 
     def practice_config(self, cfg, seat, opponent, seed, scene):
         import dataclasses
-        if cfg.format not in ("match", "duel"):
-            raise Refused(f"no practice worlds for the {cfg.format} format")
+        if cfg.format not in ("match", "duel", "team_match"):    # TEAMHSL 11-04: a team_match seat's practice world
+            raise Refused(f"no practice worlds for the {cfg.format} format")   # gives it all three robots of team A
         seed = int(seed)
         if not 0 <= seed < self.PRACTICE_SEED_BASE:
             raise Refused(f"seed must be an integer in [0, {self.PRACTICE_SEED_BASE})")

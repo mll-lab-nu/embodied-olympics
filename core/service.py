@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from . import VERSION
+from . import teamspace as teamspace_mod
 from . import floatmode
 from . import deploys as deploys_mod
 from . import parity as parity_mod
@@ -409,6 +410,11 @@ class Service(Views, PhaseRules):
         self.acts = Acts(cfg.seats)
         self.deploys = deploys_mod.Deploys()     # D3: the deployment record (final.json `deploys`; record only)
         self.gate_path = self.ts.runtime.get("devgate") or None     # the development-world gate (Service.devgate)
+        # core 0.5.25 (TEAMHSL): the team workspace, synced between teammates' copies until the kick-off
+        self.teamspace = teamspace_mod.from_env(cfg, self.data, self.ts.runtime.get("teamspace"),
+                                                self.ts.runtime.get("teamspace_uid"), log=self.diag)
+        if self.teamspace is not None:
+            self.teamspace.start()
         self.ep.write("header", cfg=self.cfg_json(), sport=sport.name, revision=sport.revision, protocol=self.protocol,
                       source_sha=self.source_sha, versions=self.versions, numeric=floatmode.current(),
                       player_modes={s: st.mode for s, st in self.seats.items()},
@@ -478,10 +484,32 @@ class Service(Views, PhaseRules):
         with self.cond:
             if self.phase == "over":
                 return 409, {"error": "the match is over"}
-            code, out = self.channel.say(seat, body.get("text"), self.m.k, self.m.dt or 1.0)
+            frozen = self.channel_freeze()
+            code, out = self.channel.say(seat, body.get("text"), self.m.k, self.m.dt or 1.0, frozen=frozen,
+                                         now=time.monotonic())
             if code == 200:
-                self.ep.write("team", seat=seat, k=self.m.k, seq=out["sent"]["seq"], text=body.get("text"))
+                self.ep.write("team", seat=seat, k=self.m.k, seq=out["sent"]["seq"], text=body.get("text"),
+                              **({"frozen": True} if out["sent"].get("frozen") else {}))
             return code, out
+
+    def team_space_final(self) -> dict:
+        """final.json `team_space` (core 0.5.25): frozen or not, and per side whether the copies were identical at
+        the kick-off (the manifests: <data>/team_space.json)."""
+        ts = self.teamspace
+        if self.phase == "over":                 # a match that ends without a kick-off (no-show) stops the sync too
+            ts.freeze()
+        res = ts.result or {}
+        return {"frozen": ts.frozen.is_set(), "sealed": bool(res), "stats": dict(ts.stats),
+                "identical": {side: v.get("identical") for side, v in (res.get("sides") or {}).items()}}
+
+    def channel_freeze(self):
+        """With the lock held: the id of the current freeze of the world for the team channel's frozen rule (core
+        0.5.25): "prepare" before the match starts, "review@<k>" in a review window, None while the world runs."""
+        if self.phase == "prepare":
+            return "prepare"
+        if self.phase == "review":
+            return f"review@{self.m.k}"
+        return None
 
     def refused_invalid(self, seat, exc):
         """With the lock held: a malformed action (core.sport.parse_action) -- the player's own error, counted and
@@ -781,6 +809,7 @@ class Service(Views, PhaseRules):
                  "technical_failure": not valid, "errors": self.errors, "seats": seats,
                  "joined": {s: st.joined for s, st in self.seats.items()}, "reviews": self.reviews,
                  "renderer": self.renderer_used(), "team_messages": len(self.channel.log),
+                 **({"team_space": self.team_space_final()} if getattr(self, "teamspace", None) is not None else {}),
                  "video": bool(self.video_info.get("video")), "video_info": self.video_info, "elapsed_s": round(time.monotonic() - self.t0, 1), **v, **self.extra_final(),
                  "continuous": cont, "seed_proof": self.seed_proof(),
                  "deploys": self.deploys.final(), "control_sources": self.deploys.sources(),
@@ -1111,6 +1140,14 @@ class Service(Views, PhaseRules):
             out["team_channel"] = {"say": "POST /<seat>/say {'text': ...}", "max_bytes": self.channel.max_bytes,
                                    "min_interval_s": self.channel.min_interval_s,
                                    "max_messages": self.channel.max_messages,
+                                   **({"side_max_messages": self.channel.side_max_messages}
+                                      if self.channel.side_max_messages is not None else {}),
+                                   **({"frozen": {"min_interval_wall_s": self.channel.freeze_min_interval_s,
+                                                  "max_messages_per_freeze": self.channel.freeze_max_messages,
+                                                  "rule": "while the world stands still (preparation, a review) "
+                                                          "messages follow this wall-clock rule and do not count "
+                                                          "against the match's budget"}}
+                                      if self.channel.freeze_min_interval_s is not None else {}),
                                    "read": ("observe / status show `team_messages` (from, seq, k, text) and `team_seq` "
                                             "(the newest seq); reading never consumes: send team_since = the "
                                             "largest seq you have (observe / wait body, status ?team_since=N) to get "
