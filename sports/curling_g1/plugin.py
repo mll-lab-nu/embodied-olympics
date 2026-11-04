@@ -535,7 +535,8 @@ class CurlingMatch(MatchBase):
         """The house camera and the robot's head camera (render.head_camera: the real G1's D435i where it stands
         ready in the hack; the user's decisions of 10-22, every sport gives the player the G1's head camera, and of
         10-29, the head camera as the real robot's and of the arena cameras only the house camera). The house camera
-        stays: in curling the skip at the far end reads the house, and from the hack the head camera does not see it.
+        stays: in curling the skip at the far end reads the house, and from the hack the head camera (the robot waits with its
+        trunk leaned back, render.WAIT_WAIST_PITCH) shows it only as a thin band near the image's top, 38 m away.
         The hack camera draws only the replay videos."""
         return [c for c in CAMERAS if c["name"] == "house"] + [render.head_camera()]
 

@@ -720,8 +720,9 @@ def test_robot_drawn_scene_deterministic_and_within_budget():
     head) are the same pixels from two renderers (the arena, scenery.py, is drawn the same every time) and the same
     with the robot hidden (it is far from the house camera's view; its own body is not in its head camera's view); the
     head camera (curling_g1-11) is the scene's head_left where the robot stands, the real G1's D435i (in torso_link at
-    render.D435I_POS, tilted render.HEAD_PITCH down), and sees the ice ahead of the hack, not the far house (the house
-    camera shows it); the replay videos' scene of render.Renderer (the ice reflects) has
+    render.D435I_POS, tilted render.HEAD_PITCH down on the trunk, the trunk leaned back render.WAIT_WAIST_PITCH while
+    it waits), and faces down the sheet: the ice 3 m ahead of the hack and the far tee in the image (11-03); the
+    replay videos' scene of render.Renderer (the ice reflects) has
     the same bodies, joints and stone slots; each camera and the observation stay well inside [observation]
     frame_budget_ms."""
     import math
@@ -757,7 +758,7 @@ def test_robot_drawn_scene_deterministic_and_within_budget():
     ahead = np.subtract(head["lookat"], head["pos"])
     assert np.allclose(head["pos"], pos, atol=1e-6) and np.allclose(ahead, -Rc[:, 2], atol=2e-6)
     assert (head["fovy_deg"], head["width"], head["height"]) == (42.5, 640, 360)
-    assert abs(math.asin(-Rc[2, 2]) + render.HEAD_PITCH) < 0.02                 # the tilt, the robot upright
+    assert abs(math.asin(-Rc[2, 2]) + render.HEAD_PITCH + render.WAIT_WAIST_PITCH) < 0.02   # the tilt, trunk back
     t = model.body("torso_link").id
     assert np.allclose(d.xmat[t].reshape(3, 3).T @ (pos - d.xpos[t]), render.D435I_POS, atol=1e-9)
     f = head["height"] / 2 / math.tan(math.radians(head["fovy_deg"] / 2))
@@ -765,9 +766,10 @@ def test_robot_drawn_scene_deterministic_and_within_budget():
     def uv(p):                                                                  # camera frame: x right, y up, -z ahead
         c = np.subtract(p, pos) @ Rc
         return head["width"] / 2 + f * c[0] / -c[2], head["height"] / 2 - f * c[1] / -c[2]
-    u, v = uv([0.0, 1.5, 0.0])                                                  # the ice 1.5 m ahead of the hack
+    u, v = uv([0.0, 3.0, 0.0])                                                  # the ice 3 m ahead of the hack
     assert abs(u - head["width"] / 2) < 20 and 0 < v < head["height"], (u, v)
-    assert uv([0.0, C.TEE_Y, 0.0])[1] < 0                                       # the far tee: above the image
+    u, v = uv([0.0, C.TEE_Y, 0.0])                                              # the far tee: in the image, near
+    assert abs(u - head["width"] / 2) < 20 and 20 < v < head["height"] / 4, (u, v)   # its top
     shown = mujoco.MjModel.from_xml_string(render.scene_xml(spectators=True))
     assert (shown.nq, shown.nmocap, shown.nbody) == (model.nq, model.nmocap, model.nbody)
     assert [shown.joint(j).name for j in range(shown.njnt)] == [model.joint(j).name for j in range(model.njnt)]

@@ -48,7 +48,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Send commands with `game act`.
 
 ### Observations
-- What you see: two cameras (`house`, `head`); the head camera is the real G1's Intel RealSense D435i colour camera (69.4 x 42.5 deg), fixed on the trunk where the real robot has it, tilted 47.6 deg down: the G1 has no neck; your robot stands ready in the hack whenever you observe, so its head camera shows the ice just ahead of the hack and the house camera shows the far house; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- What you see: two cameras (`house`, `head`); the head camera is the real G1's Intel RealSense D435i colour camera (69.4 x 42.5 deg), fixed on the trunk where the real robot has it, tilted 47.6 deg down on the trunk: the G1 has no neck; your robot stands ready in the hack whenever you observe, its trunk leaned back 0.52 rad at the waist so that the camera faces down the sheet (17.8 deg down): it shows the sheet from about 1.5 m ahead to the far end, the far house 38 m away as a thin band near the image's top (about 46 x 2 pixels); the house camera shows the far house from above; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 - `game status` returns your robot's state at once, without images; `game observe` adds the camera images.
 
 ### Control timing and latency

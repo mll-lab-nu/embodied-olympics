@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:2bc75466964588d78e485af3f0f54ed6582e6c3d1c87b1d115cac48a9a6b3580",
+   "digest": "sha256:836cab3c1516b6c9ee808f63896950e64764ad4a7cb926f077f0182dbae96a4a",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-13"
   },
@@ -24,7 +24,7 @@
    "ref": "curling_g1-practice-player@curling_g1-13"
   },
   "practice_world": {
-   "digest": "sha256:2fbf076e278cc4df47c1d765137fcabead6e4dbaab8573f2b0eb3a38e355afa0",
+   "digest": "sha256:fd870e2a09453372fb57c70a2e406ddb1bdde5b8bf0b294dd622b27a4bf96326",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-13"
   },
@@ -39,12 +39,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:a018bbe5a59985d587302ae2e7cf5a83824cd05d8f7f2a26b151c78ecaf5feed",
+   "digest": "sha256:459a50216cdc1ee2ae4e068485f209e4a3ae7e2f263bd21b75389fac6faf640b",
    "in": "seat_runtime",
    "ref": "curling-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7aab7f2ac8125d639c0e04d318bf060d3d5d8fb30dbb4084b37968b6f3cc910b",
+   "digest": "sha256:ef77502245fdab412c99687c98e2edbd424f95e3d80ea1e70400e631a4efa6cd",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "curling_g1-toolkit@curling_g1-13"
   },
   "world_decl": {
-   "digest": "sha256:9cefcfa7bdabea566572b4541f4d4e22045aafdab5dbd987f993419ae7d375a8",
+   "digest": "sha256:2c6baeb919c6be50b0c198f99f2900ef554c54e35a360f34be7691473cc76ed5",
    "in": "official_runtime",
    "ref": "curling_g1-world-decl@curling_g1-13"
   },
   "world_plugin": {
-   "digest": "sha256:08d9a92db2b1bfb8b12dba99a868aebd915a1f4f9541e407a1300e524f422b26",
+   "digest": "sha256:5749b580c3157828261e3ab012742aa5daabc37d1c80caf693ca9e1695995c2c",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-13"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:479edf44a1f786ee9d6fb9737a93020a6252fdc9150a3d2e5cb8dc6987b6f280",
+  "digest": "sha256:862a54372f189d0a57ee6a0ddaa0efc35fa8724386f9ca126356c730b9e0b75b",
   "path": "instruction.md"
  },
  "private": {

@@ -18,7 +18,8 @@ Two pinhole arena cameras (world poses and intrinsics in CAMERAS):
   hack  : an elevated end camera behind the hack looking down the sheet at the far house; the replay videos' main view
           only (the players' until curling_g1-11).
 and the robot's own head camera (head_camera(): head_left as the real G1's, its RealSense D435i colour stream, where
-Unitree's g1 URDF mounts it, tilted HEAD_PITCH down; _d435i) where the robot stands ready.
+Unitree's g1 URDF mounts it, tilted HEAD_PITCH down; _d435i) where the robot stands ready, its trunk leaned back
+(WAIT_WAIST_PITCH) so that the camera faces down the sheet.
 Two scenes: the match's (scene_xml(): the players' images and the core's replay video) and this module's replay
 videos' (scene_xml(spectators=True), Renderer: the same, the ice reflecting the hall; a CPU renderer draws the scene a
 second time for it). These videos add a chase view of the delivery and a travel view of the stone (Renderer.chase,
@@ -56,10 +57,17 @@ ROBOT_LOD = "25k"                                       # the players' level of 
 READY_XY, READY_YAW = (0.0, 0.0), math.pi / 2
 HEAD_PITCH = 0.8308                                     # rad: the head camera's tilt down, the real G1's (Unitree's g1
                                                         # URDF, d435_joint; task 25, the user's decision of 10-29: the
-                                                        # head camera as the real robot's); from the hack it sees the ice
-                                                        # within about 2.4 m (the far house: the house camera). Drawn
-                                                        # only: the delivery's model and the low level's toolkit keep the
-                                                        # library's mount (the camera has no mass)
+                                                        # head camera as the real robot's). Drawn only: the delivery's
+                                                        # model and the low level's toolkit keep the library's mount (the
+                                                        # camera has no mass)
+WAIT_WAIST_PITCH = -0.52                                # rad: the ready pose's waist pitch, leaning the trunk back to the
+                                                        # joint's limit (model.xml waist_pitch_joint -0.52..0.52) so that
+                                                        # the trunk-fixed camera faces down the sheet, 17.8 deg down: it
+                                                        # sees the ice from about 1.5 m ahead to the far end, the far house
+                                                        # near the image's top edge (the user, 11-03: the head camera
+                                                        # facing the target; it was 47.6 deg down, the ice within 2.4 m).
+                                                        # Drawn only, as READY_QPOS: no physics poses the robot between
+                                                        # throws, and every delivery starts from its own settled pose
 D435I_POS = (0.0576235, 0.01753, 0.41987)               # m: the D435i in torso_link (the same URDF joint)
 D435I_FOVY = 42.5                                       # deg: its colour stream's vertical field of view (69.4 across)
 HEAD = {"name": "head", "width": 640, "height": 360}    # the head camera's image (16:9, a D435i colour mode's shape)
@@ -67,7 +75,7 @@ READY_Z = STAND_Z - 0.0088                              # m: the pelvis; the fee
 READY_JOINTS = {**dict(zip(DV.LEGS, DV.DECL["legs"]["stance"])),                 # the body's stance (the walking
                 # policy's default_angles, the same numbers: a seat's practice holds no walker file, v0.1)
                 "waist_yaw_joint": DV.DECL["rest"]["waist"][1], "waist_roll_joint": 0.0,
-                "waist_pitch_joint": DV.DECL["rest"]["waist"][0],
+                "waist_pitch_joint": WAIT_WAIST_PITCH,       # the rest's is 0: the camera faced the ice at its feet
                 **{f"right_{a}_joint": v for a, v in zip(DV.ARM, DV.DECL["rest"]["arm"])},      # the library's rest arms
                 **{f"left_{a}_joint": v for a, v in zip(DV.ARM, DV.DECL["rest"]["other_arm"])}}
 READY_QPOS = [READY_XY[0], READY_XY[1], READY_Z, math.cos(READY_YAW / 2), 0.0, 0.0, math.sin(READY_YAW / 2)] + \
