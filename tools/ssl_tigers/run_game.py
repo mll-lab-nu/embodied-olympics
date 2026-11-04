@@ -1,6 +1,6 @@
 """One soccer_ssl Division A game in our world, served exactly as the task serves it (the task package's sim directory
-and its compose environment, real time x1), with TIGERs Sumatra in one or both seats, inside the eao-ssl-tigers image
-(tools/ssl_tigers/docker; docker or apptainer). Engineer track (the low action level), SSL-Vision perception.
+and its compose environment, real time x1), with TIGERs Sumatra in one or both seats, inside the eai-olympiad-ssl-sumatra image
+(tools/images/olympiad-ssl-sumatra; docker or apptainer). Engineer track (the low action level), SSL-Vision perception.
 
     world:  cd <package>/environment/sim && python3 -m core.serve   (the task's own sim tree and environment)
     seat <S> = sumatra:    Sumatra (headless, its own config copy) + sumatra_seat.py (an eo-seat/1 HTTP player)
@@ -8,7 +8,7 @@ and its compose environment, real time x1), with TIGERs Sumatra in one or both s
     match format: seat A against the scripted level --level (L1-L3; a platform seat, core 0.5.6);
     duel format:  seats A (blue) and B (yellow)
 
-    docker run --rm --pids-limit 2048 --memory 16g --cpus 12 -v <worktree>:/repo:ro -v <out>:/out eao-ssl-tigers:dev \
+    docker run --rm --pids-limit 2048 --memory 16g --cpus 12 -v <worktree>:/repo:ro -v <out>:/out ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0 \
         python3 /repo/tools/ssl_tigers/run_game.py --format duel --A sumatra --B sumatra --seed 1 --out /out/g1
 
 The task package is <repo>/tasks/<TID> when it holds environment/sim (tools/generate.py writes it), else it is

@@ -8,8 +8,8 @@ controller's Referee message, its robots' break beams) and /spec (the field and 
 Engineer track's level (one RobotControl of the SSL simulation protocol per decision, as Sumatra sends it).
 
 Sumatra itself is TIGERs' software under their licence (educational, research and non-commercial use only; the
-LICENSE file of github.com/TIGERs-Mannheim/Sumatra). It is not in this repository: the eao-ssl-tigers image
-(tools/ssl_tigers/docker) builds it from its public source at image build time. Without it (SUMATRA_HOME, default
+LICENSE file of github.com/TIGERs-Mannheim/Sumatra). It is not in this repository: the eai-olympiad-ssl-sumatra image
+(tools/images/olympiad-ssl-sumatra) builds it from its public source at image build time. Without it (SUMATRA_HOME, default
 /opt/ssl/sumatra, and the SSL protobuf modules) the champion refuses to begin and the practice service says so.
 
 Time. A practice world is synchronous: it waits for this player at every decision (every `every` control steps). Sumatra
@@ -124,7 +124,7 @@ SSL_PROTO_PATH = os.environ.get("SSL_PROTO_PATH", "/opt/sslproto")   # the image
 
 
 def _pb():
-    """the generated SSL protobuf modules (in the eao-ssl-tigers image only)."""
+    """the generated SSL protobuf modules (in the eai-olympiad-ssl-sumatra image only)."""
     import sys
     if os.path.isdir(SSL_PROTO_PATH) and SSL_PROTO_PATH not in sys.path:
         sys.path.append(SSL_PROTO_PATH)
@@ -484,7 +484,7 @@ class Champion:
     def __init__(self, spec: dict, seat: str, seed: int = 0):
         if not available():
             raise RuntimeError("the practice player (TIGERs Sumatra) is not installed in this practice player "
-                               "container (it needs the eao-ssl-tigers image)")
+                               "container (it needs the eai-olympiad-ssl-sumatra image)")
         with _LIVE_LOCK:
             _LIVE[:] = [c for c in _LIVE if not c.closed]
             if len(_LIVE) >= MAX_LIVE:

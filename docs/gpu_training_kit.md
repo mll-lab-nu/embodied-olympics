@@ -47,8 +47,13 @@ GPU 0: NVIDIA RTX PRO 6000 Blackwell Server Edition (UUID: GPU-343b8ac5-...)
   the Runner's ledger holds a unit per GPU seat, so the two seats of a duel get the two halves and a third GPU seat
   finds no room.
 - A seat's unit is `RCB_POOL_GPU_<seat>` = the instance's MIG UUID: the compose `device_ids` (docker's NVIDIA
-  runtime) and apptainer's `CUDA_VISIBLE_DEVICES` take it as they take an index. The seat's player and practice
-  containers share it; the world's container (physics, referee, rendering) never gets a GPU.
+  runtime) and apptainer's `NVIDIA_VISIBLE_DEVICES` (`--nvccli`, `[gpu] isolation = "nvccli"`) take it as they take
+  an index. Either way nvidia-container-cli puts only that instance's device and MIG capability nodes into the
+  container: the other half (in a duel, the opponent's) cannot be reached, whatever the seat sets
+  `CUDA_VISIBLE_DEVICES` to (with apptainer `--nv` it could: every capability node is in the container; GPUISO
+  11-04). The seat's GPU probe records every device it can create a CUDA context on (`platform/gpu.json` `usable`)
+  and fails the Run when that is more than the seat was given. The seat's player and practice containers share
+  the unit; the world's container (physics, referee, rendering) never gets a GPU.
 - The pre-start check counts instances (`max_per_match`) and names each one "<GPU name> MIG <profile>". The listing
   gives the base profile only (`2g.48gb`), so whether an instance is the `+gfx` variant is not checked there.
 - The seat's GPU usage meter (`framework/ckpt/gpu.py`) reads the parent GPU: a MIG instance's own utilisation is not

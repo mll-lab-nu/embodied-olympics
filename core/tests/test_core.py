@@ -1879,8 +1879,80 @@ def test_video_live_frames_parallel_and_budget():
         assert "ends at step 6" in chk(data / "x.mp4", 3, [2, 4, 6], 8, 2, True)["why"]
         assert "skips 4 steps" in chk(data / "x.mp4", 3, [2, 6, 8], 8, 2, True)["why"]
         assert "starts at step 4" in chk(data / "x.mp4", 3, [4, 6, 8], 8, 2, True)["why"]
+        # core 0.5.26: the match's own last step; a recording without the forced end frame stops within one interval
+        assert chk(data / "x.mp4", 3, [2, 4, 6], 7, 2, True)["why"] is None
+        assert "ends at step 6" in chk(data / "x.mp4", 3, [2, 4, 6], 5, 2, True)["why"]
+        assert "ends at step 4" in chk(data / "x.mp4", 3, [2, 3, 4], 5, 1, False)["why"]
     finally:
         spectator.count_frames = count
+
+
+def test_video_render_processes_fit_the_pids_limit():
+    """core 0.5.26 (TEST1104): the render processes fit the world's pids limit: llvmpipe's threads per process =
+    CPUs / processes, ffmpeg found once before they start (IMAGEIO_FFMPEG_EXE), the processes capped by pids.max -
+    pids.current; render_video puts this process's variables back."""
+    from core import spectator
+    env = spectator.render_env(4)
+    ncpu = len(os.sched_getaffinity(0))
+    assert env["LP_NUM_THREADS"] == str(max(1, ncpu // 4)) and os.path.isfile(env["IMAGEIO_FFMPEG_EXE"]), env
+    assert spectator.render_env(10 ** 6)["LP_NUM_THREADS"] == "1"
+    cg = Path(tempfile.mkdtemp(prefix="core-test-cg-"))
+    (cg / "pids.max").write_text("256\n")
+    (cg / "pids.current").write_text("80\n")
+    real = spectator._cgroup_dirs
+    spectator._cgroup_dirs = lambda: [cg]
+    try:
+        assert spectator._pids_procs() == (256 - 80 - spectator.PIDS_KEEP) // spectator.PROC_PIDS
+        (cg / "pids.max").write_text("max\n")
+        assert spectator._pids_procs() == spectator.PROCS_MAX
+    finally:
+        spectator._cgroup_dirs = real
+    before = {k: os.environ.get(k) for k in spectator.RENDER_ENV}
+    real_inner = spectator._render_video
+
+    def inner(*a, **k):
+        os.environ.update(spectator.render_env(2))
+        return {"video": False}
+    spectator._render_video = inner
+    try:
+        spectator.render_video("x", Path("/nonexistent"))
+    finally:
+        spectator._render_video = real_inner
+    assert {k: os.environ.get(k) for k in spectator.RENDER_ENV} == before
+
+
+def test_state_log_records_the_services_forced_end():
+    """core 0.5.26: a realtime match the service ends between two frames (a stop, a check's end) has its last step
+    recorded (Broadcast.frame(force=True) at the end), so its video runs to its own end."""
+    from core import spectator
+
+    class Ph:
+        state = "running"
+
+    class M:
+        k, dt = 0, 0.01
+
+        def phase(self):
+            return Ph()
+
+        def render_state(self):
+            return {"qpos": [float(self.k)]}
+
+    class Sp:
+        protocol = "realtime"
+    data = Path(tempfile.mkdtemp(prefix="core-test-"))
+    m = M()
+    log = spectator.StateLog(Sp(), None, m, {"broadcast": {"fps": 10}},
+                             environ={"RCB_RENDER_VIDEO": "1", "RCB_DATA": str(data)})
+    assert log.every == 10
+    for k in range(0, 384):
+        m.k = k
+        log.frame()
+    log.frame(force=True)                                # the service's end at step 383
+    log.close()
+    head, rows = spectator.read_states(data / spectator.STATES)
+    ks = [k for k, kind, _ in rows if kind == "frame"]
+    assert ks[-1] == 383 and ks[-2] == 380, ks[-3:]
 
 
 def test_video_needs_a_broadcast_camera():

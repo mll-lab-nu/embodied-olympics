@@ -29,7 +29,7 @@ No player images (the renderer draws the replay video only).
 Practice world (`[devworld]`, core/practice.py): the match's world with public opponents only: `none` (the other
 team is off the field: its robots are not built; place your robots and the ball with /set), in the duels `self`, and `practice_player`: the black-box
 practice player (`[devworld.practice_player]`, since Chi 11-03 the default and only one): TIGERs Mannheim's Sumatra run unmodified as
-a black box (`practice_player/champion.py`, its own container on the internal image eao-internal/ssl-tigers, core/practice_player.py),
+a black box (`practice_player/champion.py`, its own container on the image ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra (tools/images/olympiad-ssl-sumatra: Sumatra's LICENSE, a NOTICE crediting TIGERs Mannheim and THIRD_PARTY.md inside), core/practice_player.py),
 commanding the other team of the duel's world from a player's observation (SSL-Vision, the game controller) at the Engineer level,
 ball placement and stop rules included; it runs no faster than real time and on the seat's vCPU (up to 8, about 2.3 on average
 under full load, SSLCHAMP 11-03). The scripted coach (`practice_player/coach.py`) is a screening baseline only. The scripted levels are
