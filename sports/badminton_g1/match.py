@@ -90,6 +90,9 @@ class Absent:
     def racket(self):
         return self.FAR.copy(), np.array([0.0, 0.0, 1.0]), np.zeros(3)
 
+    def racket_face(self):
+        return self.FAR.copy(), np.array([0.0, 0.0, 1.0]), np.array([1.0, 0.0, 0.0])
+
     def command(self, i, cmd):
         return "the other side's robot is off the field (practice opponent none)"
 

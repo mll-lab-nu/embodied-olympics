@@ -91,24 +91,30 @@ class Refused(RuntimeError):
 
 
 
-SERIES_DIR = "/app/series/prev"     # a persistent seat's previous-match feed (framework/run/series_feed.py SEAT_DIR)
+SERIES_DIR = "/app/series"          # a persistent seat's feed: prev/ (its previous match) and library/ (every earlier one)
+#                                     (framework/run/series_feed.py SERIES_ROOT)
 
 
 def series_tar(local_dir) -> bytes:
-    """A seat's previous-match feed as a tar for `docker cp - CONTAINER:/`: app/series and app/series/prev (never an
-    entry for /app itself), owned by root, directories 0755 and files 0644, so the seat reads it and cannot change
-    it."""
+    """A seat's series feed (prev/, library/<match>/) as a tar for `docker cp - CONTAINER:/`: app/series and everything
+    under it (never an entry for /app itself), owned by root, directories 0755 and files 0644, so the seat reads it and
+    cannot change it."""
     import io  # noqa: PLC0415
     import tarfile  # noqa: PLC0415
     buf = io.BytesIO()
+    root = Path(local_dir)
     with tarfile.open(fileobj=buf, mode="w") as tf:
-        for d in ("app/series", "app/series/prev"):
-            ti = tarfile.TarInfo(d)
-            ti.type, ti.mode, ti.uid, ti.gid = tarfile.DIRTYPE, 0o755, 0, 0
-            tf.addfile(ti)
-        for f in sorted(Path(local_dir).iterdir()):
-            if f.is_file():
-                ti = tarfile.TarInfo(f"app/series/prev/{f.name}")
+        ti = tarfile.TarInfo("app/series")
+        ti.type, ti.mode, ti.uid, ti.gid = tarfile.DIRTYPE, 0o755, 0, 0
+        tf.addfile(ti)
+        for f in sorted(root.rglob("*")):
+            rel = "app/series/" + f.relative_to(root).as_posix()
+            if f.is_dir() and not f.is_symlink():
+                ti = tarfile.TarInfo(rel)
+                ti.type, ti.mode, ti.uid, ti.gid = tarfile.DIRTYPE, 0o755, 0, 0
+                tf.addfile(ti)
+            elif f.is_file() and not f.is_symlink():
+                ti = tarfile.TarInfo(rel)
                 ti.size, ti.mode, ti.uid, ti.gid = f.stat().st_size, 0o644, 0, 0
                 with open(f, "rb") as x:
                     tf.addfile(ti, x)
@@ -130,7 +136,7 @@ class Plan:
     snapshot_paths: dict = field(default_factory=dict)  # seat -> {"include": [...], "exclude": [...]} ($HOME as is)
     snapshot_store: object = None                  # framework.run.carry.SnapshotStore
     controllers: dict | None = None                # controller checkpoints (framework/ckpt config()); None: off
-    series_feed: dict = field(default_factory=dict)  # seat -> local dir: its previous match's feed (persistent, from
+    series_feed: dict = field(default_factory=dict)  # seat -> local dir: its series feed (prev/, library/; persistent, from
     #                                                  match 2 on; framework/run/series_feed.py), put at SERIES_DIR
     wall_cap_s: float = 7200.0
     grace_s: float = 120.0

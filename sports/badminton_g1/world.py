@@ -291,6 +291,12 @@ class World:
         mujoco.mj_objectVelocity(self.model, d, mujoco.mjtObj.mjOBJ_SITE, self.site, v, 0)
         return d.site_xpos[self.site].copy(), d.site_xmat[self.site].reshape(3, 3)[:, 0].copy(), v[3:].copy()
 
+    def racket_face(self):
+        """(head centre, face normal, shaft axis) now: the string plane's frame (the racket site's x and z axes; the
+        strings' oval has half axes contact.HEAD_W across the face and contact.HEAD_H along the shaft)."""
+        x = self.data.site_xmat[self.site].reshape(3, 3)
+        return self.data.site_xpos[self.site].copy(), x[:, 0].copy(), x[:, 2].copy()
+
     # ------------------------------------------------------------------ the racket's side of the contact
     def point_jacobian(self, point) -> np.ndarray:
         jp, jr = self._jac
