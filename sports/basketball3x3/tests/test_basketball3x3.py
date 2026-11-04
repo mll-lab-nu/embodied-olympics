@@ -2906,6 +2906,10 @@ def test_gpu_seats_have_the_training_kit():
     Engineer (low) task, so it has the kit."""
     kit = DECL["seat"]["low"].get("train_kit")
     assert isinstance(kit, dict) and isinstance(kit.get("twins"), list) and kit.get("notes"), kit
+    # TWINDEFAULT (Chi 11-03, STANDARDS C4): the match world's twin comes first ([seat.low.train_kit] world) and its
+    # default is the match: all six robots, both teams (the default itself: test_gpu_kit.test_compose_fields_any_robots)
+    world = kit.get("world") or []
+    assert world and "(BasketballTwin)" in world[0] and "defaults to the match: 3 v 3" in world[0], world[:1]
     gpu = [t for t in DECL["tasks"] if (t.get("pool") or {}).get("gpus")]
     assert gpu and all(t.get("action_level") == "low" and t.get("track") == "engineer" for t in gpu), gpu
     assert {t["format"] for t in gpu} >= {"duel", "match"}

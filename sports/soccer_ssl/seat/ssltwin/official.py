@@ -4,7 +4,7 @@ numpy + MuJoCo only (no torch): run it with the match's python (`python3` in the
 /opt/train/bin/python. The robots get the same RobotCommand through the official firmware (World.execute(..., "radio"),
 the Engineer track's path); the referee is switched off (physics only: the caller judges goals and outs).
 
-    ow = OfficialWorld(n_blue=1, n_yellow=1, seed=0, vision=True)
+    ow = OfficialWorld(seed=0, vision=True)          # the match's 11 v 11; n_blue=, n_yellow= set the team sizes
     ow.set_robots([(x, y, yaw), ...]); ow.set_ball(x, y, z=None, vel=(vx, vy, vz))
     ow.command([(forward, left, angular, kick_speed, kick_angle, dribbler_speed) or None, ...])   # None: no command
     ow.step(); s = ow.state()
@@ -27,9 +27,13 @@ def _official():
 
 
 class OfficialWorld:
-    def __init__(self, n_blue=1, n_yellow=0, seed=0, vision=False, kick_noise=True, division="A"):
+    def __init__(self, n_blue=None, n_yellow=None, seed=0, vision=False, kick_noise=True, division="A"):
+        """n_blue, n_yellow: the robots per team, by default the match's (the division's team size)."""
         W, D, M = _official()
         D.use(division)
+        size = int(D.DIVISIONS[division.upper()]["max_robots"])
+        n_blue = size if n_blue is None else int(n_blue)
+        n_yellow = size if n_yellow is None else int(n_yellow)
         if n_yellow and n_yellow != n_blue:
             raise ValueError("the official world builds the same team size for both teams (or one team)")
         teams = ("blue", "yellow") if n_yellow else ("blue",)

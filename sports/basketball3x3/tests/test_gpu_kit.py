@@ -163,11 +163,14 @@ def test_cpu_chain_is_the_arbiter():
 
 
 def test_compose_fields_any_robots():
-    """compose() drops the robots a twin does not field and keeps the others' contact bits (robot k: bit k)."""
+    """compose() drops the robots a twin does not field and keeps the others' contact bits (robot k: bit k). Its
+    default, as BasketballTwin's (robots=None), is the match: all six robots, A1-A3 and B1-B3 (TWINDEFAULT, Chi 11-03,
+    STANDARDS C4: twin defaults are the match)."""
     if not MATCH:
         print("  (not the match's MuJoCo: skipped)")
         return
     import basketball_twin_model as BTM
+    assert BTM.robot_names() == ["A1", "A2", "A3", "B1", "B2", "B3"], BTM.robot_names()
     m6 = mujoco.MjModel.from_xml_string(BTM.compose())
     m2 = mujoco.MjModel.from_xml_string(BTM.compose(("A1", "B1")))
     assert m6.nu == 6 * 29 and m2.nu == 2 * 29 and m2.neq == 4
