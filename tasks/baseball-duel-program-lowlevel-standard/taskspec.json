@@ -128,8 +128,8 @@
   "continuous": {
    "name": "run_margin",
    "range": [
-    -8.0,
-    8.0
+    -10.0,
+    10.0
    ]
   },
   "hook": "judge",

@@ -482,10 +482,10 @@ levels = [1, 2, 3, 4]                 # 4: the BOSS (D14), the strongest officia
 
 [score]                               # the continuous score (core 0.2.14, core/score.py): larger is better
 name = "run_margin"
-text = "the side's runs less the other side's (at most 4 a half-inning, two innings)"
+text = "the side's runs less the other side's (at most 5 a half-inning, two innings; an extra inning only from a tie)"
 from = "margin"
-forfeit = -8.0                        # a side that forfeits gets the worst margin: none of its own, 8 against
-range = [-8, 8]
+forfeit = -10.0                       # a side that forfeits gets the worst margin: none of its own, 10 against
+range = [-10, 10]                     # two innings at the 5-run cap; an extra inning starts tied and adds at most 5
 
 [check]
 stage_timeout_s = 43200               # stage 2 (in-process matches with images) passed 6 h on a loaded host once the bases were 10 m (a match ~37k steps)
