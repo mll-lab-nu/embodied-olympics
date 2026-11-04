@@ -469,6 +469,28 @@ def test_ball_parity():
     assert rep["failures"] == [], rep["failures"]
 
 
+def test_ball_twin_defaults_are_the_match():
+    """TWINDEFAULT (Chi 11-03, STANDARDS C4): BallTwin's defaults build the match world: one robot per world (tennis
+    couples the two robots only through the ball), the ball, the net and its posts as solid bodies, the court of the
+    simulator's own court.py (court_xml's venue), the body touch and the referee's rules all on; the seat text lists
+    this twin (sport.toml [seat.low.train_kit] world) before the robot-only twin. Read from the source: BallTwin needs
+    the kit's GPU stack to import."""
+    import ast
+    import tomllib
+    tree = ast.parse(open(os.path.join(HERE, "seat", "ball_gpu.py")).read())
+    cls = next(c for c in tree.body if isinstance(c, ast.ClassDef) and c.name == "BallTwin")
+    for fn, scope in (("__init__", cls.body), ("court_xml", tree.body)):
+        node = next(n for n in scope if isinstance(n, ast.FunctionDef) and n.name == fn)
+        names = [a.arg for a in node.args.args]
+        defaults = dict(zip(names[len(names) - len(node.args.defaults):], node.args.defaults))
+        for k in ("body_touch", "net") + (("rules",) if fn == "__init__" else ()):
+            assert isinstance(defaults[k], ast.Constant) and defaults[k].value is True, (fn, k, ast.unparse(defaults[k]))
+    with open(os.path.join(HERE, "sport.toml"), "rb") as fh:
+        kit = tomllib.load(fh)["seat"]["low"]["train_kit"]
+    assert kit["world"] and "BallTwin" in kit["world"][0]
+    assert not any("BallTwin in /opt/robot/lib" in t for t in kit["read_first"])   # the match world's twin comes first
+
+
 def test_seat_texts_name_no_method():
     """STANDARDS C4: the seat's texts about the kit (sport.toml [seat.low.train_kit], the toolkit's api, the ball
     twin's docstrings) say what the twin holds and can do, and name no training method."""
@@ -477,7 +499,7 @@ def test_seat_texts_name_no_method():
     with open(os.path.join(HERE, "sport.toml"), "rb") as fh:
         st = tomllib.load(fh)
     kit = st["seat"]["low"]["train_kit"]
-    texts = list(kit["read_first"]) + [str(st["seat"]["low"].get("note", ""))]
+    texts = list(kit.get("world") or []) + list(kit["read_first"]) + [str(st["seat"]["low"].get("note", ""))]
     with open(os.path.join(HERE, "seat", "toolkit_nothing.toml"), "rb") as fh:
         tk = tomllib.load(fh)
     for t in tk["tools"]:
