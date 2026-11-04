@@ -167,7 +167,7 @@ def _r(a, n=5):
 def pp_truth(g, side) -> dict:
     """The ball's true state in `side`'s frame at this step, as the practice player's seat reads it
     (state.robot.practice_truth; sport.toml [devworld.practice_player] truth_state): position, velocity (unrounded, as
-    the BOSS reads them), whether it is parked (no ball in the court) and the step."""
+    level 4 reads them), whether it is parked (no ball in the court) and the step."""
     p, v, _w = g.W.ball()
     return {"ball_pos": [float(x) for x in GW.own(side, p)], "ball_vel": [float(x) for x in GW.own(side, v)],
             "parked": g.W.b_mode == "parked", "step": int(g.k)}

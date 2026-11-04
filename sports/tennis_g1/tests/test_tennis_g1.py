@@ -522,7 +522,7 @@ def test_platform_levels_at_seat_parity():
     decision step and takes effect at decision + L + the level's own delay_steps (tennis_g1-6, option 1: 2 steps by
     design, the timing the networks were fine-tuned for; the seat's rule is r + L, L = 0: core 0.5.0, no D; without a
     wall clock the core receives it at the step the level hands it over); L1-L3 decide on camera frames exactly camera_latency_steps
-    old (the seat's latency), the BOSS on the truth of the decision step (sport.toml [[asymmetry]] TG1BOSS); the ball
+    old (the seat's latency), the BOSS on the truth of the decision step (sport.toml [[asymmetry]] TG1L4); the ball
     each plays is flown on to its command's effect step (LEVELS ball_lead_steps = delay_steps, as tennis_g1-4/5's lead
     D + L and the 2026-10-29 level table; 2026-11-01: at the decision step's ball L1-L2 levelled out)."""
     import tomllib
@@ -646,9 +646,12 @@ def test_trained_players_keep_their_timing():
         assert ".npz" not in f.read_text(), f.name
     import tomllib
     decl = tomllib.loads((SPORT / "sport.toml").read_text())
-    assert "2 control steps" in decl["spec"]["opponent"] and "by design" in decl["spec"]["opponent"]
-    boss = next(a for a in decl["asymmetry"] if a["id"] == "TG1BOSS")
-    assert "2 control steps" in boss["text"]
+    # BLACKBOX (the maintainer 11-04): the seat's texts state the bound (never earlier than a seat's act), not the
+    # levels' own delay (README.md keeps it)
+    op, name = decl["spec"]["opponent"], decl["formats"]["match"]["opponent_name"]
+    l4 = next(a for a in decl["asymmetry"] if a["id"] == "TG1L4")["text"]
+    assert "no earlier than" in op and "no earlier than" in l4
+    assert not any("2 control steps" in t or "delay" in t for t in (op, name, l4))
     assert "DELAY_STEPS" in inspect.getsource(bp.TrainedReference.play)
 
 
@@ -864,3 +867,32 @@ def test_level_boots_before_t0_in_real_time():
         m.platform.close()
     S, m2 = _build(level=2)
     assert m2.platform.started is None
+
+
+PP_TABLE_PENDING = True         # [devworld.practice_player] (TP's): black-boxed with the stronger practice player (TP's
+#                                 branch tennis-g1-9-pp); False once merged
+
+
+def test_seat_texts_keep_the_opponent_a_black_box():
+    """BLACKBOX (the maintainer 11-04): sport.toml goes into every seat as it is (the practice tree; /spec and RULES.md
+    from its texts), so no line of it (comments included) names how the platform's players decide: no network or
+    level-program names, aim, ball-estimate noise, act delay or training (README.md keeps them). "trained" stays only
+    as the reference library's name and the private file list."""
+    import re
+    import tomllib
+    raw = (SPORT / "sport.toml").read_text()
+    bad = re.compile(r"\bF1\b|\bF2b?\b|\bF3\b|BOSS|S1C2|\bC[123]\b|aim_corner|corner aim|ball_noise|ball noise|misjudg|"
+                     r"fine-tun|g1player|g1policy|camball|rally network|rally policy|trained player|trained controller|"
+                     r"DELAY_STEPS|ball_lead|2 control steps after")
+    lines = raw.splitlines()
+    i = next(n for n, x in enumerate(lines) if x.startswith("[devworld.practice_player]"))
+    j = next(n for n, x in enumerate(lines) if n > i and x.startswith("["))
+    pending = range(i, j) if PP_TABLE_PENDING else range(0)    # the practice player's table: its owner rewrites it
+    hits = [(n + 1, x[:120]) for n, x in enumerate(lines)
+            if n not in pending and bad.search(x) or n not in pending and (re.search(r"\btrained\b", x) and
+                                 not re.match(r'^(reference = "trained"|private_official = )', x))]
+    assert hits == [], hits
+    decl = tomllib.loads(raw)
+    op = decl["spec"]["opponent"]
+    assert "how it decides is not published" in op and "levels 1-4" in op
+    assert [a["id"] for a in decl["asymmetry"]] == ["TG1L4"]
