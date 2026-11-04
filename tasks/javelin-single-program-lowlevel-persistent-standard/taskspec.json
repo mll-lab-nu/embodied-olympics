@@ -255,7 +255,7 @@
    "ref": "javelin/single@javelin-23",
    "text": "The winner: the better best mark wins; if equal, the second best mark, then the third best and so on (TR 25.22); if every mark is equal, a drawing of lots from the match seed decides (last resort, not from the rulebook). In the single format you are compared with the best of the scripted robots in the same way; there are no draws."
   },
-  "wall_bound_s": 25248.2
+  "wall_bound_s": 32448.2
  },
  "timing": {
   "clock_s": null,
@@ -265,13 +265,13 @@
    "max_stall_s": 30
   },
   "period_s": 0.01,
-  "prepare_s": 7200.0,
+  "prepare_s": 14400.0,
   "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 26511.0
+  "wall_cap_s": 34071.0
  },
  "title": "Javelin throw · Fixed opponent · Engineer",
  "tools": {
