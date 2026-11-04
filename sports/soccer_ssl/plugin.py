@@ -69,21 +69,24 @@ PRACTICE_PLAYERS = (PRACTICE_PLAYER, *(((DECL.get("devworld") or {}).get(PRACTIC
 VISION_DELAY_STEPS = int(round(float(SPEC["vision"]["latency_s"]) / W.CONTROL_DT))
 DEFAULT_LEVEL = int(DECL["formats"]["match"].get("default_level", 2))
 LEVELS = tuple(DECL["formats"]["match"]["levels"])
-# the own robots' state in the observation (SSLS14, Chi 11-04; sport.toml [own_state]): "exact" (S14: pose and velocity
-# from the robots' own sensors, exact and without delay; the default of this release) or "vision" (only what a real
-# SSL team gets: its robots in SSL-Vision's detections and the radio feedback, no pose, no velocity). A match option:
-# MatchConfig.params own_state (RO_PARAMS), else [own_state] default; it applies to every team of the match (the
-# player seats and the scripted levels alike; TIGERs Sumatra always runs its own tracker on the detections)
+# the own robots' state in the observation (SSLS14, Chi 11-04; sport.toml [own_state]): "vision" (the release since
+# soccer_ssl-12, S14: only what a real SSL team gets, its robots in SSL-Vision's detections and the radio feedback, no
+# pose, no velocity) or "exact" (soccer_ssl-11d and before: pose and velocity from the robots' own sensors, exact and
+# without delay; an option for experiments). A match option: MatchConfig.params own_state (RO_PARAMS), else
+# [own_state] default; it applies to every team of the match (the player seats and the scripted levels alike; TIGERs
+# Sumatra always runs its own tracker on the detections)
 OWN_STATE = dict(DECL.get("own_state") or {})
 OWN_STATE_MODES = ("exact", "vision")
 
 
 def own_state_mode(cfg) -> str:
-    """the match's own-state mode (cfg.params own_state, else sport.toml [own_state] default, else "exact")."""
-    v = (getattr(cfg, "params", None) or {}).get("own_state") or OWN_STATE.get("default") or "exact"
+    """the match's own-state mode (cfg.params own_state, else sport.toml [own_state] default, else "vision")."""
+    v = (getattr(cfg, "params", None) or {}).get("own_state") or OWN_STATE.get("default") or "vision"
     if v not in OWN_STATE_MODES:
         raise ValueError(f"own_state must be one of {list(OWN_STATE_MODES)}, not {v!r}")
     return str(v)
+
+
 UNIT_ENDS = {"GOAL": "goal", "HALF_TIME": "half_time", "FULL_TIME": "full_time"}   # the reviews (soccer_ssl-2:
 # no review after each shoot-out kick; at most GOAL_REVIEWS goals are reviewed: the finite bound, sport.toml
 # [termination])
@@ -323,7 +326,7 @@ class SSLMatch(MatchBase):
         first = str(cfg.first or "A")[:1]
         self.first_team = TEAM_OF.get(first, "blue")
         self.perception = "vision"  # SSL-Vision's detections (the archived previews had camera images / onboard)
-        self.own_state = own_state_mode(cfg)   # SSLS14: "exact" (S14) or "vision" (the own robots from SSL-Vision)
+        self.own_state = own_state_mode(cfg)   # S14: "vision" (the own robots from SSL-Vision) or "exact" (experiments)
         self.gc = GCState()
         # SSLX1 (10-31): in a real-time world SSL-Vision's frames are drawn in a process of their own (sim/vision.py
         # VisionProc: the same packets, off the world thread); RCB_SSL_VISION_PROC=0 draws them here
@@ -1083,15 +1086,16 @@ class SSLSport:
         # the low level (the Engineer track) replaces the skill texts with its own (sport.toml [spec_low])
         level = dict(DECL.get("spec_low") or {}) if low else {}
         contract = {"control_contract": LL.describe()} if low else {"skill_contract": K.describe()}
-        if getattr(m, "own_state", "exact") == "vision":
-            # SSLS14: the own robots from SSL-Vision (sport.toml [own_state.vision]): the observation text of the
-            # level, what the robots' feedback still carries, and the option itself; the default ("exact") adds nothing
-            V = dict(OWN_STATE.get("vision") or {})
-            level = {**level, "observation": V["observation_low" if low else "observation"], "own_state": "vision",
-                     "own_state_note": V["note"]}
+        # SSLS14 / soccer_ssl-12: the own robots' mode (sport.toml [own_state]); [spec], [spec_low] and
+        # lowlevel_api.describe() carry the default's ("vision") texts, another mode ("exact", experiments) its own
+        mode = getattr(m, "own_state", OWN_STATE.get("default", "vision"))
+        T = dict(OWN_STATE.get(mode) or {})
+        level = {**level, "own_state": mode, **({"own_state_note": T["note"]} if T.get("note") else {})}
+        if mode != OWN_STATE.get("default", "vision") and "observation" in T:
+            level["observation"] = T["observation_low" if low else "observation"]
             if low:
-                contract["control_contract"] = dict(contract["control_contract"], feedback=V["feedback_low"])
-                was, now = V["actions_low"]
+                contract["control_contract"] = dict(contract["control_contract"], feedback=T["feedback_low"])
+                was, now = T["actions_low"]
                 level["actions"] = str(level.get("actions", "")).replace(was, now)
         return {
             **level,

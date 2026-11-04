@@ -1,8 +1,8 @@
-"""SSLS14 (Chi 11-04): the own robots' state, a match option (sport.toml [own_state]; plugin.own_state_mode).
+"""SSLS14 (Chi 11-04): the own robots' state (sport.toml [own_state]; plugin.own_state_mode; S14).
 
-  exact   (the default, this release; S14): the observation's robots carry pose and velocity, exact and without delay;
-          /spec is the release's (no own_state key, the [spec] / [spec_low] texts)
-  vision  only what a real SSL team gets: no pose, no velocity (sim/world.py OWN_STATE_VISION_DROP), the robots'
+  exact   (soccer_ssl-11d and before; since soccer_ssl-12 a match option for experiments): the observation's robots
+          carry pose and velocity, exact and without delay; /spec serves [own_state.exact]'s texts
+  vision  (the default since soccer_ssl-12) only what a real SSL team gets: no pose, no velocity (sim/world.py OWN_STATE_VISION_DROP), the robots'
           radio feedback (break beam, capacitor, dribbler, armed kick, the command in force); /spec says so; nothing a
           seat reads outside SSL-Vision's detections and the tracker follows its OWN robots' true positions; the
           scripted levels and the built-in reference track their robots from the detections (builtin_players.OwnTracker)
@@ -44,25 +44,49 @@ def play(m, n_steps):
         m.step()
 
 
-def test_default_is_exact_and_unchanged():
-    """no option: "exact"; the robots carry pose and velocity; /spec has the release's texts and no own_state key."""
-    assert DECL["own_state"]["default"] == "exact"
+def test_default_is_vision():
+    """soccer_ssl-12: no option = "vision"; [spec], [spec_low] and lowlevel_api.describe() carry its texts, which /spec
+    serves unchanged, with own_state = "vision" and its note."""
+    assert DECL["own_state"]["default"] == "vision"
+    import lowlevel_api as LL
+
     for lvl in ("high", "low"):
         cfg = cfg_of(action_level=lvl)
+        m = P.SPORT.build(cfg)
+        assert m.own_state == "vision"
+        play(m, 30)
+        r = m.observe("A")["robots"]["1"]
+        assert "pose" not in r and "vel" not in r, r
+        sp = P.SPORT.spec(cfg, "A", m)
+        assert sp["own_state"] == "vision" and sp["own_state_note"] == DECL["own_state"]["vision"]["note"]
+        base = DECL["spec_low" if lvl == "low" else "spec"]["observation"]
+        assert sp.get("observation", base) == base and "NO pose" in base
+        if lvl == "low":
+            assert sp["control_contract"]["feedback"] == LL.describe()["feedback"]
+            assert "no pose" in LL.describe()["feedback"]
+            assert sp["actions"] == DECL["spec_low"]["actions"]
+            assert DECL["own_state"]["exact"]["actions_low"][1] not in sp["actions"]
+        ov = m.opponent_view()
+        assert ov["own_state"] == "vision" and not any("pose" in u for u in ov["us"].values())
+
+
+def test_exact_option():
+    """own_state = "exact" (soccer_ssl-11d and before; an option for experiments): pose and velocity in the observation
+    and the opponent's view; /spec serves [own_state.exact]'s texts."""
+    E = DECL["own_state"]["exact"]
+    for lvl in ("high", "low"):
+        cfg = cfg_of(own_state="exact", action_level=lvl)
         m = P.SPORT.build(cfg)
         assert m.own_state == "exact"
         play(m, 30)
         r = m.observe("A")["robots"]["1"]
         assert "pose" in r and "vel" in r, r
         sp = P.SPORT.spec(cfg, "A", m)
-        assert "own_state" not in sp and "own_state_note" not in sp
-        base = DECL["spec_low" if lvl == "low" else "spec"]["observation"]
-        assert sp.get("observation", base) == base
+        assert sp["own_state"] == "exact" and sp["own_state_note"] == E["note"]
+        assert sp["observation"] == E["observation_low" if lvl == "low" else "observation"]
         if lvl == "low":
-            import lowlevel_api as LL
-
-            assert sp["control_contract"]["feedback"] == LL.describe()["feedback"]
-            assert sp["actions"] == DECL["spec_low"]["actions"]
+            assert sp["control_contract"]["feedback"] == E["feedback_low"]
+            assert E["actions_low"][1] in sp["actions"] and E["actions_low"][0] not in sp["actions"]
         ov = m.opponent_view()
         assert all("pose" in u for u in ov["us"].values() if u["on_field"]) and "own_state" not in ov
 
@@ -93,13 +117,8 @@ def test_vision_observation_has_no_own_pose():
         assert ov["own_state"] == "vision"
         assert all(set(u) <= {"on_field", "ball_in_beam"} for u in ov["us"].values()), ov["us"]
         sp = P.SPORT.spec(cfg, "A", m)
-        V = DECL["own_state"]["vision"]
-        assert sp["own_state"] == "vision" and sp["own_state_note"] == V["note"]
-        assert sp["observation"] == V["observation_low" if lvl == "low" else "observation"]
-        assert "NO pose" in sp["observation"]
-        if lvl == "low":
-            assert sp["control_contract"]["feedback"] == V["feedback_low"]
-            assert V["actions_low"][1] in sp["actions"] and V["actions_low"][0] not in sp["actions"]
+        obs_text = sp.get("observation", DECL["spec_low" if lvl == "low" else "spec"]["observation"])   # core adds [spec]
+        assert sp["own_state"] == "vision" and "NO pose" in obs_text
 
 
 def own_truth(m):
