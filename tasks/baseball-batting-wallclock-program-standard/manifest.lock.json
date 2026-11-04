@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.26"
   },
   "judge": {
-   "digest": "sha256:2b79061d71f3d30093e892e37aa545903bfe9d23664b1ddb0e64d0ebab448c31",
+   "digest": "sha256:eff1b498e3a141d0f15b138cc3cfff724782873d4cd8c96f6b243004fbe3a490",
    "ref": "baseball-judge@baseball-wallclock-3+duel-2+core-0.2"
   },
   "official_runtime": {

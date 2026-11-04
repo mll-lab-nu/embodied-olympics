@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.26"
   },
   "judge": {
-   "digest": "sha256:f13663efb5af27d97f800787bd3f6404eae749e5f7aa5c7e706acb9b331b018a",
+   "digest": "sha256:63c5bcd9a44201819e97492be348cf9914730a8fbba9297259f5d192849e3dbd",
    "ref": "drone-judge@drone-race-21b+core-0.2"
   },
   "official_runtime": {
