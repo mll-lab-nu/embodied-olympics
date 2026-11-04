@@ -378,8 +378,14 @@ def game(*args, timeout=120) -> dict:
 
 
 def state() -> dict:
+    """The match's moment: `game status` now (real time), its state with the phase (the turn protocol, core/turn.py;
+    a post-match request at the top level kept, core/game.py post_match_of), else the reply itself."""
     d = game("status")
-    return d.get("now", d) if isinstance(d.get("now"), dict) else d
+    if isinstance(d.get("now"), dict):
+        return d["now"]
+    if isinstance(d.get("state"), dict) and "phase" in d["state"]:
+        return {**d["state"], **({"post_match": d["post_match"]} if "post_match" in d else {})}
+    return d
 
 
 def load(path) -> dict:
