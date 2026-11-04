@@ -465,28 +465,28 @@ none_server = "seat"                  # opponent none (nobody drives the other r
                                       # halves alternate as usual; practice only: MatchConfig.params server, sim/referee.py
                                       # fixed_server); "rules" = the tie-break order (the absent robot's serves run into
                                       # undue delay and its third loses it the game)
-note = "A practice world is the match's world (the same robots, servo, physics, referee and cameras) with the world seed 1 000 000 + your seed, played synchronously (/step). Opponent none: the other robot stands at its spots and never acts; you serve every point (the halves alternating; the official game's tie-break order would have the absent robot serve and lose by undue delay); opponent practice_player: the practice player, a player program of the platform's in its own container (a black box), plays the other robot through the same joint interface and act timing: it reads its robot's state and the ball's true state (its own side: your observation never has it), serves and rallies; it is the same program as the official level 4 ([devworld.practice_player] strength); a tie-break game to 7 under the duel's rules (both robots serve; /new first: you | opponent); opponent corners: the same player aiming at the corners of your court more often; opponent scripted: the practice player of before (weak: it serves, it hardly returns a ball), from its robot's state and its two cameras' images, the same game; self (format duel): both robots yours."
+note = "A practice world is the match's world (the same robots, servo, physics, referee and cameras) with the world seed 1 000 000 + your seed, played synchronously (/step). Opponent none: the other robot stands at its spots and never acts; you serve every point (the halves alternating; the official game's tie-break order would have the absent robot serve and lose by undue delay); opponent practice_player: the practice player, a player program of the platform's in its own container (a black box), plays the other robot through the same joint interface and act timing: it reads its robot's state and the ball's true state (its own side: your observation never has it), serves and rallies; it is the same program as the official level 4 ([devworld.practice_player] strength); a tie-break game to 7 under the duel's rules (both robots serve; /new first: you | opponent); opponent corners: a variant of the practice player ([devworld.practice_player.variants.corners] strength); opponent scripted: the practice player of before (weak: it serves, it hardly returns a ball), from its robot's state and its two cameras' images, the same game; self (format duel): both robots yours."
 
 [devworld.practice_player]            # the black-box practice player: a player program of the platform's in its own container, declared non-official; the same program as the official level 4; its opponent name and directory are the framework's (practice_player)
 official = false                      # not the official opponent of a match and not the reference player
 player = "strong:StrongPartner"       # the default; the variants below stay selectable
 level = "low"                         # it acts at the joint layer (joints / toss), as every tennis_g1 seat
-every = 2                             # it observes every 2 control steps (20 ms) when it has no act in flight; its act takes effect at its receipt + L (L = 0)
+every = 2                             # its observation cadence in control steps while it has no act in flight; its act takes effect at its receipt + L (L = 0), as a seat's
 truth_state = true                    # declared: it reads the ball's true state (its own side: state.robot.practice_truth of its seat, in a practice world against it); your observation never has it
 realtime_images = false               # it reads no images: in a realtime practice world its seat's frames are not drawn (core 0.5.23)
 resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player[_<seat>]); measured: about 2 ms per decision on one CPU, under 100 MB
 platform_levels = [21]                # retest-only level of format match (tools/sportlib.retest_levels): never offered to a seat (not in [formats.match] or [official] levels); the platform's own growth re-test sets it (RCB_LEVEL): the practice player as the opponent; README.md, the practice player
-describe = "a strong practice opponent on the other robot: it reads its robot's state and the ball's true state (its own side; yours never does), commands its robot at the joint layer every 2 control steps, serves and rallies; it is the same program as the official level 4 (see sport.toml [devworld.practice_player] strength)"
+describe = "a strong practice opponent on the other robot: it reads its robot's state and the ball's true state (its own side; yours never does), commands its robot at the joint layer, serves and rallies; it is the same program as the official level 4 (its measured strength: sport.toml [devworld.practice_player] strength)"
 strength = "TBD"
 
 [devworld.practice_player.variants.corners]   # selectable
 player = "strong:StrongCorners"
-describe = "the practice player aiming its rally shots at the corners of your court more often; otherwise the same"
+describe = "a variant of the practice player (its measured strength: sport.toml [devworld.practice_player.variants.corners] strength)"
 strength = "TBD"
 
 [devworld.practice_player.variants.scripted]   # the practice player up to tennis_g1-8, selectable (the weaker mode kept as an option)
 player = "partner:Partner"
-every = 5                             # it observes every 5 control steps (50 ms) when it has no act in flight
+every = 5                             # its observation cadence in control steps while it has no act in flight
 truth_state = false                   # it reads its robot's state and its two cameras' images, no ball state
 realtime_images = true
 describe = "the practice player of before, weak (it serves, it hardly returns a ball): it plays from its robot's state and its two cameras' images"
