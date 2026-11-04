@@ -455,8 +455,8 @@ camera_seeds = 8
 episodes = "golden"
 
 [devworld]                            # the practice world (core/practice.py; D1): the match's world with the seed 1 000 000 + yours
-opponents = ["none", "practice_player", "scripted", "self"]   # none: the other robot stands (the walker holds it at its spot); practice_player: the practice player ([devworld.practice_player]; "npc" until tennis_g1-5, renamed by the framework 10-30); scripted: its variant, the practice player up to tennis_g1-8 (core 0.5.17); self: format duel only, both robots yours. The official opponent (format match's robot B at any level) is never offered (decided 10-21)
-opponents_by_format = { match = ["none", "practice_player", "scripted"], duel = ["none", "practice_player", "scripted", "self"] }
+opponents = ["none", "practice_player", "corners", "scripted", "self"]   # none: the other robot stands (the walker holds it at its spot); practice_player: the practice player ([devworld.practice_player]; "npc" until tennis_g1-5, renamed by the framework 10-30); corners, scripted: its variants (core 0.5.17); self: format duel only, both robots yours. The official opponent (format match's robot B at any level) is never offered (decided 10-21)
+opponents_by_format = { match = ["none", "practice_player", "corners", "scripted"], duel = ["none", "practice_player", "corners", "scripted", "self"] }
 max_worlds = 2                        # two G1s with their cameras per world: heavy for a seat's pool
 formats = ["match", "duel"]
 levels = ["low"]
@@ -464,31 +464,31 @@ none_server = "seat"                  # opponent none (nobody drives the other r
                                       # halves alternate as usual; practice only: MatchConfig.params server, sim/referee.py
                                       # fixed_server); "rules" = the tie-break order (the absent robot's serves run into
                                       # undue delay and its third loses it the game)
-note = "A practice world is the match's world (the same robots, servo, physics, referee and cameras) with the world seed 1 000 000 + your seed, played synchronously (/step). Opponent none: the other robot stands at its spots and never acts; you serve every point (the halves alternating; the official game's tie-break order would have the absent robot serve and lose by undue delay); opponent practice_player: the practice player, a player program of the platform's in its own container (a black box), plays the other robot through the same joint interface and act timing: it reads its robot's state and the ball's true position and velocity (its seat only: your observation never has them), decides every 2 control steps, each command taking effect 2 control steps after the state it answers, serves the drop serve and rallies; about as strong as the official opponent's strongest level ([devworld.practice_player] strength); a tie-break game to 7 under the duel's rules (both robots serve; /new first: you | opponent); opponent scripted: the practice player of before (weak: it serves, it hardly returns a ball), from its own observation (its state and the two cameras' images), the same game; its drop serve is one of two kinds, drawn per serve from your /new seed, about half each: flat (about 9 m/s at 32 degrees: its top about 1.8 m, bouncing up to about 1 m) or a high lob (9.4-10.1 m/s at 57-61 degrees: its top about 3.7 m from the right half and 4.5 m from the left; with backspin from the left half, side spin from the right; it bounces steeply up to about 1.9-2.2 m, and from the right half it kicks wide past the singles sideline); self (format duel): both robots yours."
+note = "A practice world is the match's world (the same robots, servo, physics, referee and cameras) with the world seed 1 000 000 + your seed, played synchronously (/step). Opponent none: the other robot stands at its spots and never acts; you serve every point (the halves alternating; the official game's tie-break order would have the absent robot serve and lose by undue delay); opponent practice_player: the practice player, a player program of the platform's in its own container (a black box), plays the other robot through the same joint interface and act timing: it reads its robot's state and the ball's true state (its own side: your observation never has it), serves and rallies; it is the same program as the official level 4 ([devworld.practice_player] strength); a tie-break game to 7 under the duel's rules (both robots serve; /new first: you | opponent); opponent corners: the same player aiming at the corners of your court more often; opponent scripted: the practice player of before (weak: it serves, it hardly returns a ball), from its robot's state and its two cameras' images, the same game; self (format duel): both robots yours."
 
-[devworld.practice_player]            # the black-box practice player (decided 10-21; "NPC" until core 0.5's rename, 10-30): a player program of its own in its own container (core/practice_player.py), declared non-official; its opponent name and directory are the framework's: practice_player (sports/tennis_g1/practice_player/: never in the sim, the seat image or the practice sandbox, tools/sportlib.py NOT_IN_SIM; its container mounts only it + core/practice_player_server.py)
-official = false                      # none of the official opponent's levels and not the reference player; framework/task/practice.py refuses a practice player that is official, holds an official file or imports one
-player = "strong:StrongPartner"       # the default since tennis_g1-9 (module:class with core/local.py's player interface); the variant below stays selectable
-level = "low"                         # its action level: the joint layer (joints / toss), as every tennis_g1 seat
-every = 2                             # it observes every 2 control steps (20 ms) when it has no act in flight; its act takes effect at its receipt + L (L = 0); it sends each command 2 control steps after the state it answers
-truth_state = true                    # declared: its own seat (never yours), in a practice world against it, reads the ball's true position and velocity (state.robot.practice_truth); your observation never has it
+[devworld.practice_player]            # the black-box practice player: a player program of the platform's in its own container, declared non-official; the same program as the official level 4; its opponent name and directory are the framework's (practice_player)
+official = false                      # not the official opponent of a match and not the reference player
+player = "strong:StrongPartner"       # the default; the variants below stay selectable
+level = "low"                         # it acts at the joint layer (joints / toss), as every tennis_g1 seat
+every = 2                             # it observes every 2 control steps (20 ms) when it has no act in flight; its act takes effect at its receipt + L (L = 0)
+truth_state = true                    # declared: it reads the ball's true state (its own side: state.robot.practice_truth of its seat, in a practice world against it); your observation never has it
 realtime_images = false               # it reads no images: in a realtime practice world its seat's frames are not drawn (core 0.5.23)
-resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player[_<seat>])
-describe = "a strong practice opponent on the other robot: it reads its robot's state and the ball's true position and velocity (yours never does), commands its robot at the joint layer every 2 control steps, each command taking effect 2 control steps after the state it answers, serves with the drop serve and rallies; about as strong as the official opponent's strongest level (game spec / sport.toml [devworld.practice_player] strength)"
+resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player[_<seat>]); measured: about 2 ms per decision on one CPU, under 100 MB
+describe = "a strong practice opponent on the other robot: it reads its robot's state and the ball's true state (its own side; yours never does), commands its robot at the joint layer every 2 control steps, serves and rallies; it is the same program as the official level 4 (see sport.toml [devworld.practice_player] strength)"
 strength = "TBD"
 
-[devworld.practice_player.variants.corners]   # selectable: the default aiming at the corners twice as often
+[devworld.practice_player.variants.corners]   # selectable
 player = "strong:StrongCorners"
-describe = "the practice player aiming about one rally shot in five at a corner of your court (the default: one in ten); otherwise the same"
+describe = "the practice player aiming its rally shots at the corners of your court more often; otherwise the same"
 strength = "TBD"
 
-[devworld.practice_player.variants.scripted]   # the practice player up to tennis_g1-8, selectable (C3.6: the weaker mode kept as an option)
-player = "partner:Partner"            # practice_player/partner.py
+[devworld.practice_player.variants.scripted]   # the practice player up to tennis_g1-8, selectable (the weaker mode kept as an option)
+player = "partner:Partner"
 every = 5                             # it observes every 5 control steps (50 ms) when it has no act in flight
-truth_state = false                   # it reads its two cameras' images, no ball state
+truth_state = false                   # it reads its robot's state and its two cameras' images, no ball state
 realtime_images = true
-describe = "the scripted practice partner of before (weak: it serves, it hardly returns a ball): it plays from its robot's state and its two cameras' images, its drop serve flat or a high lob"
-strength = "the practice player up to tennis_g1-8, weak (it serves, it hardly returns a ball). Against the official levels of tennis_g1-6 (screen/npc_strength.py, screen/npc_strength_record.json, 4 whole games per level, 2026-11-01): vs L1 0/4 games, points 14/43 (95 % CI 0.21-0.48); vs L2 0/4, 8/36 (0.12-0.38); vs L3 0/4, 2/30 (0.02-0.21); its serves good 55/63, its returns of the levels' serves 0/54; against the levels of tennis_g1-8 and the reference program: screen/pp_record.json"
+describe = "the practice player of before, weak (it serves, it hardly returns a ball): it plays from its robot's state and its two cameras' images"
+strength = "TBD"
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py
                                       # --numeric; core/tests/test_package.py): one practice world (opponent none, the seat
