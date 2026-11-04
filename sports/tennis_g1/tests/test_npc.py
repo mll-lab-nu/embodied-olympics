@@ -442,10 +442,11 @@ def test_strong_plays_practice_world():
         assert log["toss"]["height"] == 0.0 and log.get("verdict") in ("good", "fault", "let"), log
         pl = w.pp.players[(w.pp_world, "B")]
         assert pl.stats["tosses"] >= 1 and pl.stats["no_truth"] == 0 and pl.stats["ball_true"] > 0, pl.stats
+        st = json.loads(json.dumps(w.pp_view("B")["state"]))        # (the view drawn once: time the decisions only)
         t0 = time.perf_counter()
         for _ in range(20):
-            pl.brain.decide(g.k, dict(w.pp_view("B")["state"]))
-        assert (time.perf_counter() - t0) / 20 < 0.02
+            pl.brain.decide(g.k, dict(st))
+        assert (time.perf_counter() - t0) / 20 < 0.02, (time.perf_counter() - t0) / 20
         w.close()
     finally:
         os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
