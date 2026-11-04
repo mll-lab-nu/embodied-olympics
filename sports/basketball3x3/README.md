@@ -244,16 +244,16 @@ gated on `MatchConfig.params["practice"]`, which a match never has.
 
   | Opponent | Games (seeds) | Won / lost / level | Points | Point share [95 %] |
   |---|---|---|---|---|
-  | official L3 (the same program) | 10 (1-10) | 3 / 5 / 2 | 116:122 | 0.489 [0.442, 0.539] |
-  | the camera reference coach (the practice world's configuration: the reference plain, on its own walker) | 8 (1-4, 7-10) | 6 / 1 / 1 | 116:84 | 0.583 [0.532, 0.638] |
-  | official L2 | 10 (1-10) | 10 / 0 / 0 | 142:66 | 0.692 [0.642, 0.737] |
-  | official L1 | 10 (1-10) | 10 / 0 / 0 | 140:28 | 0.847 [0.767, 0.930] |
+  | official L3 (the same program) | 10 (1-10) | 3 / 5 / 2 | 116:122 | 0.489 [0.444, 0.538] |
+  | the camera reference coach (the practice world's configuration: the reference plain, on its own walker) | 10 (1-10) | 7 / 2 / 1 | 146:110 | 0.575 [0.527, 0.622] |
+  | official L2 | 10 (1-10) | 10 / 0 / 0 | 142:66 | 0.692 [0.643, 0.736] |
+  | official L1 | 10 (1-10) | 10 / 0 / 0 | 140:28 | 0.847 [0.768, 0.927] |
 
   - The reference against the same levels (stage 5's hook, seeds 1-20): point share 0.816 / 0.652 / 0.468.
   - So the practice player is level with L3, its own program, and above the reference against every level and head to
     head (C3-strong).
-  - Field goals: 58/80 against L3's 61/79, 58/64 against the reference's 42/64.
-  - Wall per game in process: L-levels 3.5-4.5 min; the camera reference ~15-23 min (it draws images every world step).
+  - Field goals: 58/80 against L3's 61/79, 73/80 against the reference's 55/80.
+  - Wall per game in process: L-levels 3.5-4.5 min; the camera reference ~15-31 min (it draws images every world step; the longer ones under a host load of 30-43).
 * **The retest-only platform level 21** (`[devworld.practice_player] platform_levels = [21]`; the growth re-test's
   strongest tier, as soccer_hsl / badminton_g1 / flagfootball):
   - format match with the practice player as team B: `plugin.PPTeam`, team B's coach-seat observation with the true
