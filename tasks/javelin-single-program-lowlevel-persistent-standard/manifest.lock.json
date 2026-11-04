@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:d8d81993cf55e2e603544ecbdd13c19138385544ce19e2de39f04311abe3a232",
+   "digest": "sha256:e033bbbf59b3b558505d49b6ed55ebec8f75ede721145f9437655dd0a6337e1d",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.25"
+   "ref": "eo-host@0.5.26"
   },
   "judge": {
-   "digest": "sha256:89dd3b8c983797364c8248853c3dda6d0f1641e301efdea7af58a951ab05df55",
+   "digest": "sha256:abd9b84389fc881fd30d1624f005a4819e10a4e4deb0078b8433ddfd369e1070",
    "ref": "javelin-judge@javelin-23"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:90d693dabc119060eb7a425ea5e0f07db09bf5cbb56573a7913eae74e0b9e4be",
+   "digest": "sha256:15713d22c205160da4b1974b78c3665a2986037126fd2848a06664b6cb188ebe",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-23"
   },
@@ -24,14 +24,14 @@
    "ref": "javelin-practice-player@javelin-23"
   },
   "practice_world": {
-   "digest": "sha256:04a340fc9f34efa9c3c49912360c621a062a0d338ba90b28a7fd2b49781a89db",
+   "digest": "sha256:392c77aac036b72ab8a0c62359f5eb154ba34d52a9ad68099142027fd6f76e8b",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-23"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.25"
+   "ref": "renderers@0.5.26"
   },
   "robot_assets": {
    "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
@@ -44,7 +44,7 @@
    "ref": "javelin-single-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:17fce876c8c4ef394c471c701fb0b97a445ccbd7830b020162c58877e2474530",
+   "digest": "sha256:73775f6937e9b4c4cf674ef2dd85b71f6183ff2ed301746c170ffffc92720fee",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.25",
+  "core": "0.5.26",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
