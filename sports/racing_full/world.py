@@ -64,7 +64,9 @@ YELLOW_LEN, YELLOW_KMH = 250.0, 100.0
 DRAFT_MAX, DRAFT_MIN, DRAFT_LAT, DRAFT_DRAG, DRAFT_DOWN = 60.0, 5.0, 2.5, 0.30, 0.15
 FAULTS = ('barrier', 'contact: the attacker at fault', f'{MAX_LIMITS} track-limit calls')
 SEATS = ('A', 'B')                             # B = the scripted defender (side "opponent") in passing
-COLORS = {'A': '.85 .12 .10 1', 'B': '.10 .35 .85 1'}
+COLORS = {'A': '.85 .12 .10 1', 'B': '.10 .35 .85 1',
+          # racing-full-5, format race (grandprix.py): the four more cars of the six-car field
+          'C': '.10 .70 .22 1', 'D': '.95 .80 .08 1', 'E': '.78 .12 .78 1', 'F': '.98 .48 .04 1'}
 
 
 # ---------------------------------------------------------------------------------------------------- scene
@@ -99,10 +101,11 @@ def _fmt(a, f='{:.3f}'):
     return ' '.join(f.format(x) for x in np.asarray(a).ravel())
 
 
-def scene_xml(seed, seats=('A',), look='formula'):
+def scene_xml(seed, seats=('A',), look='formula', poses=None):
     """The MJCF scene of a circuit with `seats` cars on the grid. Physics: the ground plane (geom group 1, the
     wheels' rays) and the car boxes; every road marking, kerb, barrier and mast is a visual mesh. look 'physics'
-    (the simulation): no visuals, no cameras; the bodies and joints are the same in both looks."""
+    (the simulation): no visuals, no cameras; the bodies and joints are the same in both looks. poses: {seat: (xy,
+    yaw)} instead of grid_pose (format race: grandprix.grid_poses)."""
     tr = T.circuit(seed)
     W, K = T.WIDTH, T.KERB
     assets, geoms = [], []
@@ -138,7 +141,7 @@ def scene_xml(seed, seats=('A',), look='formula'):
         assets.append('<material name="lamp" emission="1" rgba="1 .97 .85 1"/>' + C.formula().assets_xml(seats))
     cars = []
     for k, seat in enumerate(seats):
-        pos, yaw = grid_pose(tr, seat if len(seats) > 1 else 'A')
+        pos, yaw = poses[seat] if poses else grid_pose(tr, seat if len(seats) > 1 else 'A')
         cars.append(C.car_xml(f'car_{seat}', pos=(pos[0], pos[1], 0.0), yaw=yaw, color=COLORS[seat], look=look, seat=seat))
     lights = ('<light directional="true" pos="0 0 100" dir=".2 .3 -1" diffuse=".55 .55 .52" specular=".2 .2 .2" castshadow="false"/>'
               if look == 'formula' else '')

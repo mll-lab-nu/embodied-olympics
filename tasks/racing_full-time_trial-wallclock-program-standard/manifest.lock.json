@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:d07129fd1e7f6e58281fa400f8b40a9e0d0f5bb5f771ede7a57675962583ece4",
+   "digest": "sha256:a2dac3545a426beecb070dd2fa4c8496f0616bb2e57b640670a48d53ad4be6f5",
    "in": "official_runtime",
    "ref": "eo-host@0.5.21"
   },
   "judge": {
-   "digest": "sha256:bb8e527e6af57946a5da61a97930dd6e227252d1b59ecdcd09b5950f9a53fd3b",
-   "ref": "racing_full-judge@racing-full-4.1+core-0.5"
+   "digest": "sha256:b8c2b4965886f871d02b4407b52a6957dc65f5ef763e0560b2ed46adbef1414a",
+   "ref": "racing_full-judge@racing-full-5+core-0.5"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
@@ -29,23 +29,23 @@
    "ref": "racing_full-robot"
   },
   "rules": {
-   "digest": "sha256:42655e6b1eb79aa7f0410fd61c05178400352b78626a49cb6bad4b97127ecb2a",
+   "digest": "sha256:91ff846dd2ab6a5ebb0cba63b859e411d0b4745182d1d5e615c6faf06b7128f1",
    "in": "seat_runtime",
    "ref": "racing-full-time-trial-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:44c671281a74c40835f9a495aee8685400fcdab3ff73807299c0a7c272a60840",
+   "digest": "sha256:119ce9973462fdf367b8abad3c6b39942c24754ce12c946dfa5d66fd05011f36",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:b3a4dd75cb85c3f5f4869e5da74335bc610fb5b5ed25cd3ee7af1a9fa76efcad",
+   "digest": "sha256:f7973c4094e11ca0d0b2d5c63a830e28f1ddc1049b0ed0c7b0492ea3a8082564",
    "in": "official_runtime",
-   "ref": "racing_full-world-decl@racing-full-4.1+core-0.5"
+   "ref": "racing_full-world-decl@racing-full-5+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:76dad0f08abd9bb7388f76045ea5915ed63e7ca75a92effdc9d46ccfeac58800",
+   "digest": "sha256:7a43d8405767c93141ab01fbb59fb48fbef08201f21b098edbcfb5834a881e2b",
    "in": "official_runtime",
-   "ref": "racing_full-world@racing-full-4.1+core-0.5"
+   "ref": "racing_full-world@racing-full-5+core-0.5"
   }
  },
  "compat": {
@@ -100,16 +100,16 @@
   },
   "legacy_task_id": "racing_full-time_trial-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:9263b6496979f09fcbac0a02f6c7585fd5511ed2455d8af10492b13098aa4b87",
+   "source": "sha256:0b6b62b74200775dafab1ce5cb3ea56214bec05cd6f39b5aae1dc91af70065fe",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "racing-full-4.1+core-0.5"
+  "sport_revision": "racing-full-5+core-0.5"
  },
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-time-trial-engineer",
  "taskspec": {
-  "digest": "sha256:de39c5f1c7172b5a710fd2ca7fa9bd97ce8231c97192ab366ce25da9c8167864",
+  "digest": "sha256:9ac198275705e3a5f700160b5d2462dbfee854d6af221e3a832ae42fb24e73ad",
   "path": "taskspec.json"
  }
 }

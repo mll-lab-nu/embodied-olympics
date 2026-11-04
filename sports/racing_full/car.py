@@ -80,6 +80,14 @@ def corner_layout(p):
     return np.array([[lf, tf, 0.0], [lf, -tf, 0.0], [-lr, tr, 0.0], [-lr, -tr, 0.0]])
 
 
+def _cross(a, b):
+    """np.cross of 3-vectors (last axis), with the same products and differences in the same order (bit-identical
+    results), without np.cross's axis handling (racing-full-5: the six-car race steps six cars)."""
+    a1, a2, a0 = a[..., 1], a[..., 2], a[..., 0]
+    b1, b2, b0 = b[..., 1], b[..., 2], b[..., 0]
+    return np.stack([a1 * b2 - a2 * b1, a2 * b0 - a0 * b2, a0 * b1 - a1 * b0], axis=-1)
+
+
 def mf(x, B, C, D, E):
     bx = B * x
     return D * np.sin(C * np.arctan(bx - E * (bx - np.arctan(bx))))
@@ -262,7 +270,7 @@ class Car:
         comp = np.where(np.isfinite(comp), comp, -1.0)
         on = comp > 0
         pc = hp_w - np.minimum(dist, 5.0)[:, None] * up      # contact points
-        vp = v + np.cross(w, pc - x)
+        vp = v + _cross(w, pc - x)
         vn = vp @ nrm
         Fz = np.where(on, p['k_wheel'] * comp - p['c_wheel'] * vn, 0.0)
         Fz = np.maximum(Fz, 0.0); on &= Fz > 0
@@ -272,7 +280,7 @@ class Car:
         fwd_f = cs * R[:, 0] + sn * R[:, 1]
         fw = np.array([fwd_f, fwd_f, fwd_b, fwd_b])
         xt = fw - np.outer(fw @ nrm, nrm); xt /= np.linalg.norm(xt, axis=1)[:, None]
-        yt = np.cross(nrm, xt)
+        yt = _cross(nrm, xt)
         vx = np.einsum('ij,ij->i', vp, xt); vy = np.einsum('ij,ij->i', vp, yt)
         r = p['r_wheel']
         vsx = vx - self.omega * r
@@ -297,13 +305,13 @@ class Car:
         fx[~on] = 0.0; fy[~on] = 0.0
         Fw = fx[:, None] * xt + fy[:, None] * yt + Fz[:, None] * nrm
         force = Fw.sum(axis=0)
-        torque = np.cross(pc - x, Fw).sum(axis=0)
+        torque = _cross(pc - x, Fw).sum(axis=0)
         # aero
         u = v @ R[:, 0]
         down = 0.5 * RHO * p['ClA'] * self.down_scale * u * u
         pf, pr = x + R[:, 0] * p['lf'], x - R[:, 0] * p['lr']
         Df, Dr = -up * down * p['aero_front'], -up * down * (1 - p['aero_front'])
-        force += Df + Dr; torque += np.cross(pf - x, Df) + np.cross(pr - x, Dr)
+        force += Df + Dr; torque += _cross(pf - x, Df) + _cross(pr - x, Dr)
         force += -0.5 * RHO * p['CdA'] * self.drag_scale * np.linalg.norm(v) * v
         d.xfrc_applied[self.bid, :3] = force; d.xfrc_applied[self.bid, 3:] = torque
         # drivetrain: engine -> gearbox -> open rear differential (equal torque), brakes on all four
