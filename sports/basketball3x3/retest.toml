@@ -1,0 +1,66 @@
+# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, Chi 11-04), filled from
+# sports/_retest_templates/basketball_g1.toml (owner Changhe). Read by the re-test tool and by the release card; never
+# enters a match (tools/sportlib.py NOT_IN_SIM). The template's task (basketball3x3-team-program-standard, the team
+# preview) is gone since low-15: the re-test plays the coach match. Pass lines: proposed by agent BN from the reference
+# against L2 (full-load a336a6: walked 111.6 m, 7/8 shots) and the 4 h model match (1a390b: Opus 22.0 m, 4/8), for the
+# owner to confirm.
+schema = "eo-retest/1"
+sport = "basketball3x3"
+card = "basketball_g1"
+zh = "篮球 3x3 G1"
+en = "Basketball 3x3 G1"
+kind = "duel"
+status = "filled"
+
+# the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
+node = [
+  { id = "stays_up", layer = 1, zh = "站稳", en = "stays up", card = ["C2", "C4"], source = "record", metric = "stays_up", op = ">=", value = 1, games = 0.667, crit_zh = "本队每台机器人每场摔倒 ≤ 2 次，≥ 2/3 场", crit_en = "<= 2 falls per robot of the team per match, in >= 2/3 of the matches" },
+  { id = "walks", layer = 1, zh = "走动", en = "walks", card = ["C1", "C4"], source = "record", metric = "walked_m", op = ">=", value = 40, games = 0.667, crit_zh = "本队三台合计走动 ≥ 40 m / 场，≥ 2/3 场（参考程序对 L2 约 112 m）", crit_en = "the team's three robots walk >= 40 m per match, in >= 2/3 of the matches (the reference vs L2: about 112 m)" },
+  { id = "takes_shots", layer = 2, zh = "出手", en = "takes shots", card = ["C1", "C3"], source = "record", pool = true, num = "fga", den = "own_check_balls", min_n = 8, op = ">=", value = 0.5, crit_zh = "检查点合计：投篮出手 / 本方发球权 ≥ 0.5", crit_en = "pooled: shots taken / own check balls >= 0.5" },
+  { id = "shoots", layer = 2, zh = "投篮命中", en = "makes shots", card = ["C1"], source = "record", pool = true, num = "fgm", den = "fga", min_n = 5, op = ">=", value = 0.2, crit_zh = "检查点合计：投篮命中率 ≥ 20 %", crit_en = "pooled: field-goal rate >= 20 %" },
+  { id = "scores_middle", layer = 3, zh = "对 L2 得分", en = "scores against L2", card = ["C1", "C3", "C5"], source = "score", tier = "middle", op = ">=", value = 0.3, crit_zh = "对中等对手（脚本队 L2）的平均得分占比 ≥ 0.3", crit_en = "mean point share vs the middle tier (scripted team L2) >= 0.3" },
+  { id = "defends", layer = 3, zh = "防守", en = "defends", card = ["C2", "C6"], source = "record", pool = true, num = "opp_fgm", den = "opp_fga", min_n = 5, op = "<=", value = 0.5, crit_zh = "检查点合计：对方投篮命中率 ≤ 50 %", crit_en = "pooled: the opponent's field-goal rate <= 50 %" },
+  { id = "even_middle", layer = 4, zh = "不输 L2", en = "holds L2", card = ["C1", "C2", "C3", "C4"], source = "score", tier = "middle", op = ">=", value = 0.5, crit_zh = "对中等对手（L2）的平均得分占比 ≥ 0.5", crit_en = "mean point share vs the middle tier (L2) >= 0.5" },
+  { id = "even_strongest", layer = 4, zh = "不输最强对手", en = "holds the strongest tier", card = ["C1", "C2", "C3", "C4"], source = "score", tier = "strongest", op = ">=", value = 0.5, crit_zh = "对最强对手（练习选手）的平均得分占比 ≥ 0.5", crit_en = "mean point share vs the strongest tier (the practice player) >= 0.5" },
+]
+
+[retest]
+task = "basketball3x3-match-program-standard"   # the frozen program = team A (the coach seat) vs the platform's team B
+plays_as = "A"
+score = "points"                    # score share = own points / all points (0.5 at 0 : 0), after 16 check balls
+seeds = [9101, 9102, 9103, 9104]
+checkpoints = ["kickoff:1", "final:1", "final:3", "final:5", "final:last"]
+seat = { cpus = 8, gpus = 0, memory_gb = 16 }
+world_cpus = 12
+platform_cpus = 16                  # [platform_seat] declares no measured size: the track's seat size
+wall_min = 25                       # x5: 16 check balls in 141-151 s of world time (D23) = 12-13 min, a frozen program's
+                                    # reviews at once, plus setup
+
+[[retest.opponent]]
+tier = "middle"
+id = "L2"
+level = 2
+zh = "脚本队 L2（官方）"
+en = "scripted team L2 (official)"
+
+[[retest.opponent]]
+tier = "strong"
+id = "L3"
+level = 3
+zh = "脚本队 L3（官方最强一级）"
+en = "scripted team L3 (the strongest official level)"
+
+[[retest.opponent]]
+tier = "strongest"
+id = "PP"
+level = 21
+retest_only = true
+note = "platform level 21 (sport.toml [devworld.practice_player] platform_levels; PRs #661 / #665): the platform seat runs the practice player (practice_player/team.py) on its side's true state"
+zh = "练习选手（读本方真值），复测专用级别 21"
+en = "the practice player (its side's true state), retest-only level 21"
+
+[capabilities]                      # the card's contract (embodied-olympics-site cards/basketball_g1): C6 is a candidate there
+primary = ["C1", "C2", "C3", "C4"]
+secondary = ["C5", "C6"]
+excluded = ["C7"]
+uncovered = {}
