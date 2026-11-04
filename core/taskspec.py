@@ -210,7 +210,9 @@ ENV: dict = {
     "SEAT_HOSTS": Var("deploy", "", "SEAT=host,...: the containers each seat's requests must come from"),
     "RO_METER_PROXY": Var("deploy", "metering/think_proxy.py", "the metering proxy (relative to the sim directory)"),
     "RO_REPLAY_TIMEOUT_S": Var("deploy", "600", "the fresh-process replay's timeout"),
-    "RCB_RENDER_VIDEO": Var("deploy", "0", "1: the spectators' replay video after the match"),
+    "RCB_RENDER_VIDEO": Var("deploy", "0", "1: the spectators' replay video after the match; live (core 0.5.28): "
+                            "only its frames recorded during the match (StateLog, /data/spectator_states.pkl, the "
+                            "spectator scene and camera in its header), no video"),
     "RCB_VIDEO_TIMEOUT_S": Var("deploy", "300", "the replay video's timeout"),
     "RCB_BROADCAST": Var("deploy", "1", "1: the spectators' broadcast log"),
     "RO_VIDEO_SCENE": Var("deploy", "presentation", "presentation | match: the spectators' scene"),

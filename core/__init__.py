@@ -4,7 +4,14 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.26"  # 0.5.26 (TEST1104, 11-04): the series video's render processes stay within the world's pids
+VERSION = "0.5.28"  # 0.5.28 (LIVEPROD 11-04, numbered after #686/#687's 0.5.27): the StateLog for a live channel.
+# Its header carries the spectator scene the video draws (`scene`: MJCF + assets inline up to 8 MiB, else digests),
+# the [broadcast] camera at the video's size (`camera`) and the renderer, so a render host draws the live frames
+# without the match's seed (a sport whose spectator scene is built from it) and without a replay
+# (spectator.scene_from_header); each key is left out when it cannot be made. RCB_RENDER_VIDEO=live records the
+# StateLog without the post-match video (every match can feed the channel; nothing is drawn after it). No match,
+# replay, score or video changes.
+# 0.5.26 (TEST1104, 11-04): the series video's render processes stay within the world's pids
 # limit (256): llvmpipe's threads per process LP_NUM_THREADS = CPUs / processes (its default, one per visible CPU,
 # times 8 processes ran the container out of tasks: "No ffmpeg exe could be found", broken pipes), one libx264 thread
 # per process, ffmpeg found once (IMAGEIO_FFMPEG_EXE) before the processes start, the processes capped by pids.max

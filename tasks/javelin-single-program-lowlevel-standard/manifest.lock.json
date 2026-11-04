@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:9a1f75ea1cdca9df16b9f97bd17348ab790ca7c4242a37c9a40caecf11734867",
+   "digest": "sha256:3fe65edfffebfeccd81a6a21eb81c6c0903c63cc9b2eb8a42d48d1b1d4a7bd21",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.26"
+   "ref": "eo-host@0.5.28"
   },
   "judge": {
-   "digest": "sha256:86d1b1608424740617eb06f2d1fd73e294cd21e1c8990e16c6b3dec7bb2b3508",
+   "digest": "sha256:2dae23f4be9e98780f74bc516d44b2da0869d30ff1db6f7a61ad7e13eeb220d3",
    "ref": "javelin-judge@javelin-12"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.26"
+   "ref": "renderers@0.5.28"
   },
   "robot_assets": {
    "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
@@ -34,7 +34,7 @@
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:207757d7730bea837254f33d02feccb8a976a176f5fbbaceff4dbd36e985a649",
+   "digest": "sha256:560f29c5aab47bcab91e07049fc4950ea6fc27b9bf83bc4f87b5da4bee251582",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.26",
+  "core": "0.5.28",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
