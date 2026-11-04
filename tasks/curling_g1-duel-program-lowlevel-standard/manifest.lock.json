@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:9d56bf8ecf3102c509e6f4f5c89c2707eb7d6e983aed5b287df6c8b14c7372f6",
+   "digest": "sha256:2e20631b2f432751fb4b6c192d7318a884c5798e72ae7cd96c67213ceb62adc5",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.22"
+   "ref": "eo-host@0.5.26"
   },
   "judge": {
-   "digest": "sha256:40afff95355fe1a94d139f8729eec42b3aa575119a33719b835cea2aa008105b",
+   "digest": "sha256:9cdd1ffba45a7adf13c877e10de4f6b0554e2295b029aeec0f493fe1d007c299",
    "ref": "curling_g1-judge@curling_g1-13"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:836cab3c1516b6c9ee808f63896950e64764ad4a7cb926f077f0182dbae96a4a",
+   "digest": "sha256:b5eb17f775508e5d450e7f526d85edaf20f8cf478c4531a4b38394cc0ff957b4",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-13"
   },
@@ -24,14 +24,14 @@
    "ref": "curling_g1-practice-player@curling_g1-13"
   },
   "practice_world": {
-   "digest": "sha256:fd870e2a09453372fb57c70a2e406ddb1bdde5b8bf0b294dd622b27a4bf96326",
+   "digest": "sha256:1d01407ab23b1c2e1f7cb4cbb22ad702ad1e34b7dcb83006f40683d448139c45",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-13"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.22"
+   "ref": "renderers@0.5.26"
   },
   "robot_assets": {
    "digest": "sha256:be7e12b045f665279e7151f9a531b3d8bfc6fd42e7f8cb83daebd9b4c716815d",
@@ -39,12 +39,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:459a50216cdc1ee2ae4e068485f209e4a3ae7e2f263bd21b75389fac6faf640b",
+   "digest": "sha256:4a5d4d50fc034bda36943e134fbfdd2855d6e2c6cc85426edbf7bcd825c4b3a4",
    "in": "seat_runtime",
    "ref": "curling-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ef77502245fdab412c99687c98e2edbd424f95e3d80ea1e70400e631a4efa6cd",
+   "digest": "sha256:5ffd8573e4ed3c73e65ba552a9557c2edb1014bb928942faf8aae11841add9a2",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "curling_g1-toolkit@curling_g1-13"
   },
   "world_decl": {
-   "digest": "sha256:2c6baeb919c6be50b0c198f99f2900ef554c54e35a360f34be7691473cc76ed5",
+   "digest": "sha256:b0da02f64996b7361aa439da5ca93e2d1aea852f66d86f510fbd3bd263c54fa5",
    "in": "official_runtime",
    "ref": "curling_g1-world-decl@curling_g1-13"
   },
   "world_plugin": {
-   "digest": "sha256:5749b580c3157828261e3ab012742aa5daabc37d1c80caf693ca9e1695995c2c",
+   "digest": "sha256:196b58cf6560a05b3dc1fddd8542965373f1ab7f88d9bc48014386eed53f527c",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-13"
   }
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.22",
+  "core": "0.5.26",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -99,14 +99,6 @@
    }
   ],
   "gaps": [
-   {
-    "path": "slots.first.meaning",
-    "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
-   },
-   {
-    "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
-   },
    {
     "path": "sensors.cameras[house].rate_hz",
     "why": "turn-based: an image on request, no frame rate"
@@ -132,8 +124,8 @@
   },
   "legacy_task_id": "curling_g1-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:89fe283f7cfeaf16b0273e4a0007f893d3d841fd6e19d94cdc1aa3be43c17e12",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:bc43705afdcf9a8f4c9243fb70f737079584c1d7fd0ce38bb94a48bc76c0bd81",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "curling_g1-13"
@@ -141,7 +133,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "curling-g1-duel-engineer",
  "taskspec": {
-  "digest": "sha256:0ecfc4ed2064d52be1af9054eb3c4b379596131b3cd2c2a9801e2853e6bf90f3",
+  "digest": "sha256:3bcff9d6e0c288918d1fcfddbbf76c97539ae2e19a41b5c9c8d7383ab0111ee7",
   "path": "taskspec.json"
  }
 }

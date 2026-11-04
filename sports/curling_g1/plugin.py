@@ -63,8 +63,8 @@ PLUGIN = os.path.join(HERE, "plugin.py")
 REVISION = "curling_g1-13"              # v0.2 sport revision (1: clone of curling-4; 2: the G1's delivery, two action
                                         # levels; 3: the held stone solid to the robot, toolkit 1.1.0; 4: the low tasks
                                         # with the skill in the loop, toolkit 1.1.1; 5: the low tasks are open robot
-                                        # control, no skill in the loop; 6: L2/L3 guard weight 0.8, the BOSS (level 4,
-                                        # boss.py), the rules review (D12); 7: Engineer-only, the duel clock 2400 s, level 3's execution error the
+                                        # control, no skill in the loop; 6: the BOSS (level 4), the rules
+                                        # review (D12); 7: Engineer-only, the duel clock 2400 s, level 3's execution error the
                                         # player's; 8: the G1's head camera in the observation, the robot waits in
                                         # the hack; 9: the BOSS reads the player's issued commands (their spins);
                                         # 10: the thrower chooses the release (release_s), before the near hog line;
@@ -75,8 +75,8 @@ REVISION = "curling_g1-13"              # v0.2 sport revision (1: clone of curli
                                         # in their decisions, joint sensing (the sensor log's joints: its reading),
                                         # gains above the stability bound clipped, a release > 3.35 m/s a fault, the
                                         # seat's GPU training kit (seat/g1_twin.xml, g1_chain.json);
-                                        # curling: 2 noise streams, 3 hidden ice kd and
-                                        # scripted level 3, 4 level 2 = level 3's planner, noisier)
+                                        # curling: 2 noise streams, 3 hidden ice kd, 4 the levels
+                                        # revised; how the levels decide: README.md "Revision history")
 STREAM_SPORT = "curling"                # core.rng hashes cfg.sport into every stream: the ice and the coin toss are drawn
                                         # under the original's name on purpose, so a seed has the same kd and hammer as in
                                         # sports/curling (the official seeds keep their hammer balance; the machine and the G1

@@ -1,48 +1,9 @@
-# curling_g1: curling with a Unitree G1 delivering the stones (a clone of sports/curling at origin/main 73180bab0,
-# curling-4). curling_g1-2 (2026-10-20): the G1's slide delivery in MuJoCo (delivery.py), the throw at a fixed release
-# line (y = 8.5 m), two action levels: high = the throw lowered by the platform's skill (skill.py), low = the robot's
-# push-off and upper-body plan. curling_g1-3 (2026-10-21): the held stone is solid to the robot (all but the gripping
-# hand), the sensor log without `fallen`, toolkit 1.1.0. curling_g1-4 (2026-10-21): the low tasks play with the skill
-# in the loop ([modes.low.inloop]), toolkit 1.1.1 (every tool's licence). curling_g1-5 (2026-10-21): the low tasks are
-# open robot control ([modes.low] official = "open": the program sends its own deliver commands; no skill in the loop).
-# curling_g1-6 (2026-10-21, scripted opponents and rules review): levels 2 and 3 play centre guards without the hammer (the takeout-only program won
-# ~46% of level 2), level 4 is the BOSS (boss.py, deviation D11); official levels 2-4.
-# curling_g1-7 (2026-10-22): Engineer-only release (the platform skill private, no high tasks); the duel clock 2400 s
-# (D13); the reference check on 120 seeds per level; level 3's execution error is the player's (0.004 m/s, 0.03 deg;
-# was 0.006, 0.035: with the G1's deliveries levels 2 and 3 were 6.5 pp apart, seeds 1-400, and level 3 above level 2
-# on the check's seeds 1-120).
-# curling_g1-8 (2026-10-22, the user's decision: every sport gives the player the G1's head camera): the observation
-# adds the robot's head camera (head_left, 480 x 360, 58 deg, mount tilt 0.2 rad) where it waits, in the hack; the
-# arena cameras stay (the skip's view of the far house).
-# curling_g1-10 (2026-10-24, the user's decision via the coordinator): the thrower chooses the release (deliver
-# release_s) before the stone reaches the near hog line (R5(e), D4: a stone still held there is removed); the platform's
-# skill lets go at y = 8.5 m; the grip adapter and the stabiliser are drawn (D15); toolkit 1.2.0.
-# curling_g1-11 (2026-10-29, the user's decision via the coordinator, 10-28): open low-level control of the delivery:
-# the push is the thrower's (deliver accel: one acceleration per 20 ms, 0-9.1 m/s^2, elite curlers' mean push-off
-# acceleration, Bi et al. 2026), the hand off the handle after the release is the thrower's (no platform lift; a touch
-# of the moving stone is a burned stone, R9(a)(I)), the plan takes gains and feed-forward torques (the robot
-# library's OpenArbiter); toolkit 1.3.0.
-# curling_g1-13 (2026-11-01): level 3 is the BOSS's search without its privileges (was level 2's planner two plies
-# deep, which the reference beat as often as level 2 over seeds 1-600: 69 % / 68 %; now 60 %, seeds 1-200).
-# curling_g1-12 (2026-11-01, the v0.1 release, docs/UPDATE_v0.1.md; the user's decisions of 10-31): the ice's kd
-# 0.80-1.10 (was 0.97-1.03), a stone released without spin curls a random way (was straight), every thrower's
-# execution error DigitalCurling3's default player's (0.0076 m/s, 0.1031 deg; was 0.004, 0.03, and the scripted levels
-# their own), levels 1-3 differ only in their decisions (level 2: level 3's planner one ply deep), the joint sensing
-# (the PD and the sensor log's joints read it; the IMU keeps its own noise) and the implicit PD of the robot library,
-# gains above the stability bound clipped (not refused), a release faster than 3.35 m/s a delivery fault, the seat's
-# GPU training kit (seat/g1_twin.xml, seat/g1_chain.json: [seat.low.train_kit]); the Engineer seat
-# gets no platform policy ([seat.low] policies = []), a GPU and 2 h of preparation.
-# 2026-10-26 (the user, via the coordinator): both formats keep [timing] clock_s = 3600 s, as main's turn sports do
-# (no per-format clock); the duel's worst case is above the verifier's 8100 s, as main's curling duel (D13).
-# 2026-10-22 (the user, via the coordinator): the duel's chess clock is 2400 s (D13); an Engineer-only release (no
-# Athlete task; the platform's throw skill, skill.py with its tables, is private: never in a seat or a practice tree).
-# Design: progress/reports/14-curling-g1-impl/design.md.
-# curling (docs/framework_zh.md §4.2, §10 stage 1): migrated from the legacy tree (tools/olympiad/curling/). Two
-# formats: `match` (one seat against the scripted red team, levels 1-3) and `duel` (seat A yellow against seat B red).
-# curling-3 (2026-10-11): the ice's deceleration scale kd is hidden and drawn per seed, scripted level 3; the golden
-# cases were re-recorded (the legacy recordings no longer replay since curling-2). curling-4 (2026-10-12, step-5
-# review C4): level 2 is level 3's planner with a larger execution error (a takeout-only program beat the old level 2),
-# level 1 is a warm-up level (not official), the reference never takes out through a protected guard.
+# curling_g1: curling with a Unitree G1 delivering every stone (delivery.py: the G1's slide delivery in MuJoCo), two
+# action levels: high = the throw lowered by the platform's skill (skill.py, private), low = the robot's push-off and
+# upper-body plan (the Engineer track, the only one released). Formats: `match` (one seat against the scripted red
+# team, levels 1-4) and `duel` (seat A yellow against seat B red). The revision notes are in README.md "Revision
+# history" (moved there on 11-04, BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of how
+# the platform's players decide).
 
 [sport]
 name = "curling_g1"
@@ -119,7 +80,7 @@ affects_result = false
 [[deviations]]
 id = "D11"
 rule = "- (the scripted computer team, match format)"
-text = "level 4, the BOSS, is a privileged scripted team, the strongest opponent, not a fair player: it plays on the true ice (as levels 2 and 3, D8); before each of its throws it reads its own execution scatter's draw (made at your sizes from its own stream) and cancels it, so its stones leave as planned (only the robot's delivery and the platform skill's accuracy remain); it searches its shots on a model of the laws on the true ice and answers each of its best candidates with your best reply under your documented execution scatter. It reads the sheet, the score, its own draw and, before each of its throws, every command you have issued in the match: it replays each without the scatter and notes the spin it makes, and once you have thrown 5 stones it answers its candidates only with replies in the spins you use (your next command is not issued yet when it throws). It never reads your noise stream or your program"
+text = "level 4, the BOSS, is a privileged scripted team, the strongest opponent, not a fair player: it plays on the true ice (as every level, D8); before each of its throws it reads its own execution scatter's draw (made at your sizes from its own stream) and cancels it, so its stones leave as it commands them (only the robot's delivery and the platform skill's accuracy remain), and it reads every deliver command you have issued in the match (the spins you use; your next command is not issued yet when it throws). It never reads your noise stream or your program; how it chooses its shots is not published"
 affects_result = true
 [[deviations]]
 id = "D12"
@@ -163,18 +124,26 @@ what = "observation"
 channel = "truth"
 levels = [4]
 formats = ["match"]
-text = "the BOSS (level 4) also reads its own execution scatter's draw before each of its throws and cancels it, and the deliver commands you sent in this match (replayed without scatter to learn which spins you use) (D11); you never see its scatter, its commands or its program"
+text = "the BOSS (level 4) also reads its own execution scatter's draw before each of its throws and cancels it, and the deliver commands you sent in this match (the spins you use) (D11); you never see its scatter, its commands or its program"
 
 [parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
 checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it
 
 [formats.match]
 seats = ["A"]
-opponent = true                       # the scripted team of curling.py (RCB_LEVEL 1-4; official 2-4; 4 = the BOSS, boss.py); success = winning the match
+first_meaning = "one seat: the hammer of end 1 (the last stone) is a coin toss drawn from the seed; the team without it throws the first stone (deviation D6)"
+opponent = true                       # the scripted team (RCB_LEVEL 1-4; official 2-4; 4 = the BOSS); success = winning the match
 levels = [1, 2, 3, 4]                 # the scripted team's levels (the default, a task without a level, stays 1: plugin.py); here so that core/testkit t_parity plays each (it reads [formats.<format>] levels, not [official])
 [formats.duel]
 seats = ["A", "B"]
 first = ["A", "B"]                    # the runner plays both first orders
+first_meaning = "the side named first throws the first stone of end 1 when the seed's coin toss falls 0, else the other side does; the side that does not throw first has the hammer (the last stone of the end; WCF R5(a))"
+
+[safe_action]                         # STANDARDS A4-persist (eo-taskspec/1 action.safe_action): what happens when the seat
+                                      # sends nothing; the values the defaults gave, declared (a turn sport: nothing moves)
+on_silence = "stop"                   # no stone is thrown for a seat that does not act; its chess clock runs on its turn
+on_exit = "stop"                      # a side that leaves on its turn loses at once (core/phases.py exit_side)
+text = "If your program stops acting, nothing moves on the ice (no stone is thrown for you) and your chess clock (3600 s; on your turn and during your reviews) keeps running; when it runs out, or your session ends on your turn, you lose the match at once and the rest of the stones are not thrown (a forfeit: stone_share 0). A delivery that fails (the robot fell before the release, touched the moving stone after it, or the stone never reached the release line) removes only that stone and the match goes on (deviation D12)."
 
 [limits]                              # core 0.5.20 (REQLIMIT): a legal deliver act is up to 210.6 KiB (300 rows + 300 tau
                                       # rows of 17, 17 kp / kd, at full float precision), over the 64 KiB default
@@ -182,7 +151,7 @@ request_max_kib = 256
 measured = "report 34-curling-card (11-03): the largest legal deliver act (300 rows, 300 tau rows, 17 kp and kd, full float precision, json.dumps default separators) is 215621 B = 210.6 KiB; turn-based, so no x1; a duel in which both seats send it on every throw: episode.jsonl 15.0 MB, its fresh-process replay peaks at 256 MB RSS (local)"
 
 [platform_seat]                       # STANDARDS v0.1 1.4 (our branch: core/platform_seat.py TurnSeat, Chi's question 53
-                                      # assumed yes): the scripted team (levels 1-4) plays as a player seat, its planner
+                                      # assumed yes): the scripted team (levels 1-4) plays as a player seat, its program
                                       # in a process of its own on the platform seat's CPUs (the track's seat size, 16),
                                       # asked on its turn (the world waits: the same plans as in the world's process);
                                       # formats: those with opponent = true (`match`)
@@ -288,6 +257,10 @@ max_unit_sim_s = 550                  # simulated seconds of an end: 10 stones x
                                       # rest <= 40 s, and a release after 13 s leaves the stone under 0.15 m/s, a run of
                                       # a few seconds; measured <= 29.7 s for delivery and run together)
 max_sim_s = 3850                      # 7 ends x 550 s
+typical_sim_s = 720                   # the cards' and briefs' "about N minutes" (framework/task/instruction.py
+                                      # match_duration): turn-based, so the wall time of a match after preparation (the
+                                      # deliveries, the scripted throws, the seat's thinking and its reviews); measured,
+                                      # Opus 5.5 against L3 on g4: 8.6, 12.7, 8.8 min (11-04), 16.4 min (11-01)
 max_platform_s = 1400                 # match: the wall seconds of the platform's work while no chess clock runs. Measured
                                       # on one cluster A CPU core (screen/platform_time.py, 2026-10-22: 96 matches, levels 1-4,
                                       # the reference and the random player, 1970 acts; and the low level's deliveries over
@@ -335,9 +308,9 @@ ice = "the speed v decreases at a(v) = kd x (0.00200985 / (v + 0.06385782) + 0.0
 collisions = "elastic (restitution 1, equal masses) with friction 0.2 at the contact; a full hit on a stationary stone roughly stops the thrower and sends the struck stone on at the thrower's speed; glancing hits split the motion"
 in_play = "a delivered stone that does not come to rest completely beyond the far hog line (stone centre y < 32.149) is removed from play unless it struck another stone; a stone that touches the side line (|x| + 0.145 >= 2.375) or completely crosses the back line (y - 0.145 > 40.234) is removed. A delivery fault removes the thrown stone before it is in play and moves nothing else: the robot fell before the release, the stone's front edge reached the near hog line still held (R5(e)), the stone stopped still held, the stone left the hand faster than 3.35 m/s, or the robot touched the moving stone after the release"
 free_guard_zone = "the area between the far hog line and the tee line, excluding the house; before the 6th stone of an end, if a delivered stone moves an opposition stone from the zone out of play (directly or indirectly), the delivered stone is removed and every moved stone is put back"
-scoring = "after all 10 stones of an end, the team with the stone closest to the tee (among stones in the house: centre distance < 1.829 + 0.145) scores one point for each of its stones in the house closer than the other team's closest stone; no stone in the house: a blank end"
+scoring = "after all 10 stones of an end, the team with the stone closest to the tee (among stones in the house: centre distance < 1.829 + 0.145) scores one point for each of its stones in the house closer than the other team's closest stone; no stone in the house: a blank end; after each end the world freezes while the sheet is cleared, then the next end starts (the team that scored throws first)"
 hammer = "the team without the hammer (the last stone of the end) throws first and the teams alternate; after an end the team that scored throws first in the next end; a blank end keeps the hammer"
-match_format = "one player (seat A, yellow) against a scripted computer team (red) of level RCB_LEVEL 1-4 (level 1 is a warm-up level; levels 2, 3 and 4 are the official ones, level 4 the BOSS): level 1 draws to the button and takes out your stones, choosing the shot that would score best if the end ended now; levels 2 and 3 choose among draws, takeouts (also off-centre and firm), centre and corner guards, peels of your guards once the free guard zone allows and, with the last stone, throw-aways, by a positional value (the score if the end ended now, discounted early in the end; its centre guards when it lacks the hammer, so it plays them; your guards and stones in the house when it has it; a finished end by its chance to win the match) and look one reply of yours ahead; level 3 also tries freezes, come-arounds and taps and answers each of its best shots with your best reply under your execution error; level 4, the BOSS (deviation D11), plays as level 3 and also cancels its own execution error and reads your issued commands (the spins you use), replying in your spins once you have thrown 5 stones; every level plays on the true ice (deviation D8); every level's execution error is the player's size; a coin toss drawn from the seed decides who has the hammer in end 1 (`game spec` match.hammer_end_1 says who); its chess clock never runs. Success = winning the match"
+match_format = "one player (seat A, yellow) against a scripted computer team (red) of level RCB_LEVEL 1-4 (level 1 is a warm-up level; levels 2, 3 and 4 are the official ones, level 4 the BOSS, the strongest): on each of its turns it throws one stone, decided from the stones at rest, through the same G1 delivery as yours and with the player's execution error; every level plays on the true ice and sees the true stone positions (deviation D8); level 4 also cancels its own execution error and sees the deliver commands you have issued in the match (deviation D11); how a level chooses its shots is not published; a coin toss drawn from the seed decides who has the hammer in end 1 (`game spec` match.hammer_end_1 says who); its chess clock never runs. Success = winning the match"
 duel_format = "seat A (yellow) against seat B (red); a coin toss drawn from the seed decides who throws the first stone of end 1 (FIRST_PLAYER when it falls 0, else the other player; `game spec` match.throws_first_in_end_1 says who), and the other player has the hammer in end 1"
 delays = "none: an act takes effect inside the act (no reaction delay, no planning delay): the robot delivers the stone and the stone, and every stone it moves, runs to rest before the reply (in the match format the scripted team's throws follow inside the same act); the images have no delay either: the reply's house camera is drawn when your stone and every stone it moved came to rest, and an observation's cameras show the sheet as it is when you ask (the robot waits in the hack, below the hack camera's view)"
 observation = "the score, the end, the throw in the end, the hammer, the stones left to throw and in play, the ends so far, the throws since your last one (what was heard: the spin, collisions, stones removed and why, a delivery fault among them; your own command; no stone coordinates), your last delivery's record without its samples (your_last_delivery), and one PNG of two camera tiles in one row (/spec cameras: each one's pose and intrinsics): house (600 x 1000, straight above the far house, image up = +y, image right = +x) and head (your G1's own head camera as the real G1's: its RealSense D435i colour stream, 640 x 360, 42.5 degree vertical field of view, fixed on the trunk where the real robot has it and tilted 47.6 degrees down; the robot waits standing in the hack between throws, facing down the sheet, its trunk leaned back 0.52 rad at the waist, so it shows the sheet from about 1.5 m ahead to the far end, 17.8 degrees down). The house camera stays because in curling the skip at the far end reads the house, and from the hack the head camera shows it only as a thin band near the top (about 46 x 2 pixels, 38 m away). Stones are grey granite with a coloured top and handle; the robot is far from the house camera's view"
@@ -472,20 +445,14 @@ opponents_by_format = { match = ["none", "practice_player"], duel = ["practice_p
                                       # opponent_clock_left_s
 set = "opponent none: place stones: {\"stones\": [{\"team\": \"you\"|\"opponent\", \"x\": m, \"y\": m}, ...], \"hammer\"?: \"you\"|\"opponent\", \"throw_in_end\"?: n}; the stones in play become exactly these (at rest, in play, not overlapping; at most 5 per team and 4 of yours) and it is your throw: they count as stones already thrown in this end (the throw in the end is the first of yours where that holds, or the one you name). The reply is {ok} and the match-shaped state: no coordinates (look with /observe, as in the match). /new also takes them as scene, plus first: you | opponent (who throws the first stone of end 1; default the practice seed's coin toss; opponent self: you | opponent | A | B)"
 max_worlds = 4
-note = "a practice world is the match's world (the same G1 delivery, ice, rules and cameras, at your task's action level) on a seed of its own (1 000 000 + S): its ice kd is drawn like a match's from that seed, so it is not the match's ice (deviation D8: there is still no practice on the match sheet). Opponent none (the match tasks): a one-seat match world whose other team never throws (its turns pass), so each act is one throw of yours. Opponent practice_player (every task): a duel world, your seat (a match task's: A, yellow) against the practice player on the other seat: a program of the platform's own in its own container (a black box), not the official scripted team; it delivers its stones with the G1 at the low level as you do (deliver commands with a handle turn). Its mode (/new scene {\"practice_player\": MODE}): strong (the default), our strongest program: the reference player's planner (a search valued by the match's win chance, the other team's best reply under the execution scatter) on its own true state (the practice ice's kd, the stones in play and its own execution scatter's draw, which it cancels: its stones leave as planned; your seat never gets any of it); l1, about level 1: camera only, it learns the ice from its own throws and each turn plays the draw or takeout that would score best if the end ended now; its throws happen inside your /new and /step, before the reply. Opponent self (the duel tasks): a duel world, seats A (yellow) and B (red) both yours (acts {\"A\": [...]} or {\"B\": [...]}, the seat on turn). The official scripted team (any level, the BOSS included) is not available in practice"
+note = "a practice world is the match's world (the same G1 delivery, ice, rules and cameras, at your task's action level) on a seed of its own (1 000 000 + S): its ice kd is drawn like a match's from that seed, so it is not the match's ice (deviation D8: there is still no practice on the match sheet). Opponent none (the match tasks): a one-seat match world whose other team never throws (its turns pass), so each act is one throw of yours. Opponent practice_player (every task): a duel world, your seat (a match task's: A, yellow) against the practice player on the other seat: a program of the platform's own in its own container (a black box), not the official scripted team; it delivers its stones with the G1 at the low level as you do (deliver commands with a handle turn). Its mode (/new scene {\"practice_player\": MODE}): strong (the default), our strongest program, on its own true state (the practice ice's kd, the stones in play and its own execution scatter's draw, which it cancels: its stones leave as it commands them; your seat never gets any of it); l1, about level 1: camera only, it learns the ice from its own throws; how either mode chooses its shots is not published; its throws happen inside your /new and /step, before the reply. Opponent self (the duel tasks): a duel world, seats A (yellow) and B (red) both yours (acts {\"A\": [...]} or {\"B\": [...]}, the seat on turn). The official scripted team (any level, the BOSS included) is not available in practice"
 
 [devworld.practice_player]            # the black-box practice player (core/practice_player.py; decided 10-21): our own program, not the official scripted team
 official = false                      # its own code (practice_player/): player.py plays the mode of /new scene
                                       # {"practice_player": MODE} (STANDARDS C3 11-02: the default our strongest program,
-                                      # a weaker one selectable): strong (default) strong.py, the reference player's planner
-                                      # (refplan.py: builtin_players.py's, as badminton_g1's practice player takes its
-                                      # Engineer reference) on its own true state, its own scatter's draw cancelled; l1
-                                      # player.py L1, see.py the stones from the
-                                      # house camera and a one-step greedy choice of draws and takeouts on curling.py's
-                                      # public ice and rules; both deliver by lower.py from the seat's toolkit with its
-                                      # release model data.json (make_data.py, the toolkit's rehearsal). Never the official
-                                      # scripted team (curling_opponent.py, boss.py): framework/task/practice.py refuses a
-                                      # practice player that is official or holds an official file
+                                      # a weaker one selectable): strong (default), l1 (about level 1); how they decide:
+                                      # README.md "Revision history". Never the official scripted team: framework/task/
+                                      # practice.py refuses a practice player that is official or holds an official file
 player = "player:Player"
 truth_state = true                    # STANDARDS C3 (11-02): in mode strong its own seat (never yours), in a practice world
                                       # with opponent practice_player, reads its own true state: observation field
@@ -497,9 +464,9 @@ level = "low"                         # it delivers with deliver commands, as th
 toolkit = true                        # its container gets the seat's toolkit (/srv/robot: lib/slide.py, slide.json, bodies/)
 files = ["curling.py"]                # the sport's public ice and rules (shared_physics)
 looks = 1                             # it asks for no extra view (the house camera is in every observation)
-timeout_s = 40                        # its act on a cluster A core: strong mean 4.4 s, at most 18.2 s (the planner's search and one rehearsal); l1 mean 1.8 s, at most 9.8 s
+timeout_s = 40                        # its act on a cluster A core: strong mean 4.4 s, at most 18.2 s; l1 mean 1.8 s, at most 9.8 s
 resources = { cpus = 1, memory = "1g", pids = 64 }
-strength = "screen/practice_player_strength.py on cluster A CPU cores (2026-11-03, the low level). Mode strong (default: its own scatter's draw cancelled, practice_player/strong.py SEARCH): it won 129 of 200 matches against the BOSS (level 4, seeds 1-200; 593:384 points) and 95 of 100 against level 3 (seeds 1-100; 516:129) in the match format (reading its truth there too), and the low tasks' oracle (builtin_players.OpenReference) won 5 of 100 against it in the practice world (practice seeds 1-100, each throwing first in end 1 in half of them; 149:441 points). Before (2026-11-02): without cancelling its draw it won 9 of 100 against the BOSS; cancelling it with the reference's search, 53 of 100. Mode l1 (2026-11-02, seeds 1-40): 26 of 40 against level 1 (168:134), 7 of 40 against level 2 (135:207), 15 of 40 against level 3 (148:166); the oracle won 32 of 40 against it (216:102). For comparison the oracle won 32 of 40 against level 1 (226:105), 25 of 40 against level 2 (141:104), 29 of 40 against level 3 (158:104) and 7 of 40 against the BOSS. Its act on a cluster A core: strong mean 4.4 s, at most 18.2 s; l1 mean 1.8 s, at most 9.8 s"
+strength = "screen/practice_player_strength.py on cluster A CPU cores (2026-11-03, the low level). Mode strong (default: its own scatter's draw cancelled): it won 129 of 200 matches against the BOSS (level 4, seeds 1-200; 593:384 points) and 95 of 100 against level 3 (seeds 1-100; 516:129) in the match format (reading its truth there too), and the low tasks' oracle (the platform's reference program) won 5 of 100 against it in the practice world (practice seeds 1-100, each throwing first in end 1 in half of them; 149:441 points). Before (2026-11-02): without cancelling its draw it won 9 of 100 against the BOSS; cancelling it in an earlier version, 53 of 100. Mode l1 (2026-11-02, seeds 1-40): 26 of 40 against level 1 (168:134), 7 of 40 against level 2 (135:207), 15 of 40 against level 3 (148:166); the oracle won 32 of 40 against it (216:102). For comparison the oracle won 32 of 40 against level 1 (226:105), 25 of 40 against level 2 (141:104), 29 of 40 against level 3 (158:104) and 7 of 40 against the BOSS. Its act on a cluster A core: strong mean 4.4 s, at most 18.2 s; l1 mean 1.8 s, at most 9.8 s"
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
 seed = 3
@@ -582,6 +549,14 @@ format = "match"
 action_level = "low"
 timing = { start_timeout_s = 7200 }   # the Engineer standard (the user 10-31): 2 h of preparation
 agent_timeout_s = 12811               # 7200 s preparation + 3600 s chess clock + 1400 s max_platform_s = 12200 s, x 1.05
+[[tasks]]                             # the match, persistent (STANDARDS A4-persist, Chi 11-04): a series of matches carrying
+track = "engineer"                    # the seat over (series_stats.py: each end, the faults; feed_fields: public fields)
+id = "curling_g1-match-program-lowlevel-persistent-standard"
+format = "match"
+action_level = "low"
+continuity = "persistent"
+timing = { start_timeout_s = 7200 }   # as the match: 2 h of preparation
+agent_timeout_s = 12811
 [[tasks]]                             # curling-g1-duel-engineer (directory curling_g1-duel-program-lowlevel-standard)
 track = "engineer"
 format = "duel"

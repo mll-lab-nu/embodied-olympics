@@ -192,7 +192,7 @@
     "A",
     "B"
    ],
-   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+   "meaning": "the side named first throws the first stone of end 1 when the seed's coin toss falls 0, else the other side does; the side that does not throw first has the hammer (the last stone of the end; WCF R5(a))"
   },
   "robots": [
    {

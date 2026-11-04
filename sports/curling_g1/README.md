@@ -66,6 +66,79 @@ seeds each). Level 3 now plays the BOSS's search (`boss=True`, `top=6`, `budget=
 `reads_commands`: the BOSS's search over the same noisy world any level sees. Levels 1, 2 and 4 and the world are bit
 for bit as in curling_g1-12 (the 7 golden cases without level 3 record the same states).
 
+## Revision history
+
+What each `sport.toml` revision changed (moved here from sport.toml's header comments on 11-04,
+BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of how the platform's players decide).
+
+- curling_g1: curling with a Unitree G1 delivering the stones (a clone of sports/curling at origin/main 73180bab0,
+  curling-4).
+- curling_g1-2 (2026-10-20): the G1's slide delivery in MuJoCo (delivery.py), the throw at a fixed release line (y =
+  8.5 m), two action levels: high = the throw lowered by the platform's skill (skill.py), low = the robot's push-off
+  and upper-body plan.
+- curling_g1-3 (2026-10-21): the held stone is solid to the robot (all but the gripping hand), the sensor log without
+  `fallen`, toolkit 1.1.0.
+- curling_g1-4 (2026-10-21): the low tasks play with the skill in the loop ([modes.low.inloop]), toolkit 1.1.1 (every
+  tool's licence).
+- curling_g1-5 (2026-10-21): the low tasks are open robot control ([modes.low] official = "open": the program sends
+  its own deliver commands; no skill in the loop).
+- curling_g1-6 (2026-10-21, scripted opponents and rules review): levels 2 and 3 play centre guards without the hammer
+  (the takeout-only program won ~46% of level 2), level 4 is the BOSS (boss.py, deviation D11); official levels 2-4.
+- curling_g1-7 (2026-10-22): Engineer-only release (the platform skill private, no high tasks); the duel clock 2400 s
+  (D13); the reference check on 120 seeds per level; level 3's execution error is the player's (0.004 m/s, 0.03 deg;
+  was 0.006, 0.035: with the G1's deliveries levels 2 and 3 were 6.5 pp apart, seeds 1-400, and level 3 above level 2
+  on the check's seeds 1-120).
+- curling_g1-8 (2026-10-22, the user's decision: every sport gives the player the G1's head camera): the observation
+  adds the robot's head camera (head_left, 480 x 360, 58 deg, mount tilt 0.2 rad) where it waits, in the hack; the
+  arena cameras stay (the skip's view of the far house).
+- curling_g1-10 (2026-10-24, the user's decision via the coordinator): the thrower chooses the release (deliver
+  release_s) before the stone reaches the near hog line (R5(e), D4: a stone still held there is removed); the
+  platform's skill lets go at y = 8.5 m; the grip adapter and the stabiliser are drawn (D15); toolkit 1.2.0.
+- curling_g1-11 (2026-10-29, the user's decision via the coordinator, 10-28): open low-level control of the delivery:
+  the push is the thrower's (deliver accel: one acceleration per 20 ms, 0-9.1 m/s^2, elite curlers' mean push-off
+  acceleration, Bi et al. 2026), the hand off the handle after the release is the thrower's (no platform lift; a touch
+  of the moving stone is a burned stone, R9(a)(I)), the plan takes gains and feed-forward torques (the robot library's
+  OpenArbiter); toolkit 1.3.0.
+- curling_g1-13 (2026-11-01): level 3 is the BOSS's search without its privileges (was level 2's planner two plies
+  deep, which the reference beat as often as level 2 over seeds 1-600: 69 % / 68 %; now 60 %, seeds 1-200).
+- curling_g1-12 (2026-11-01, the v0.1 release, docs/UPDATE_v0.1.md; the user's decisions of 10-31): the ice's kd
+  0.80-1.10 (was 0.97-1.03), a stone released without spin curls a random way (was straight), every thrower's
+  execution error DigitalCurling3's default player's (0.0076 m/s, 0.1031 deg; was 0.004, 0.03, and the scripted levels
+  their own), levels 1-3 differ only in their decisions (level 2: level 3's planner one ply deep), the joint sensing
+  (the PD and the sensor log's joints read it; the IMU keeps its own noise) and the implicit PD of the robot library,
+  gains above the stability bound clipped (not refused), a release faster than 3.35 m/s a delivery fault, the seat's
+  GPU training kit (seat/g1_twin.xml, seat/g1_chain.json: [seat.low.train_kit]); the Engineer seat gets no platform
+  policy ([seat.low] policies = []), a GPU and 2 h of preparation.
+- 2026-10-26 (the user, via the coordinator): both formats keep [timing] clock_s = 3600 s, as main's turn sports do
+  (no per-format clock); the duel's worst case is above the verifier's 8100 s, as main's curling duel (D13).
+- 2026-10-22 (the user, via the coordinator): the duel's chess clock is 2400 s (D13); an Engineer-only release (no
+  Athlete task; the platform's throw skill, skill.py with its tables, is private: never in a seat or a practice tree).
+- Design: progress/reports/14-curling-g1-impl/design.md.
+- curling (docs/framework_zh.md §4.2, §10 stage 1): migrated from the legacy tree (tools/olympiad/curling/). Two
+  formats: `match` (one seat against the scripted red team, levels 1-3) and `duel` (seat A yellow against seat B red).
+- curling-3 (2026-10-11): the ice's deceleration scale kd is hidden and drawn per seed, scripted level 3; the golden
+  cases were re-recorded (the legacy recordings no longer replay since curling-2).
+- curling-4 (2026-10-12, step-5 review C4): level 2 is level 3's planner with a larger execution error (a takeout-only
+  program beat the old level 2), level 1 is a warm-up level (not official), the reference never takes out through a
+  protected guard.
+
+The practice player's modes (`[devworld.practice_player]`, moved here from sport.toml on 11-04): strong (default)
+strong.py, the reference player's planner (refplan.py: builtin_players.py's, as badminton_g1's practice player takes
+its Engineer reference: a search valued by the match's win chance, the other team's best reply under the execution
+scatter) on its own true state, its own scatter's draw cancelled; l1 player.py L1, see.py the stones from the house
+camera and a one-step greedy choice of draws and takeouts (the shot that would score best if the end ended now) on
+curling.py's public ice and rules; both deliver by lower.py from the seat's toolkit with its release model data.json
+(make_data.py, the toolkit's rehearsal). Never the official scripted team (curling_opponent.py, boss.py).
+
+The scripted team's levels as the seat saw them before 11-04 (`[spec] match_format`): level 1 draws to the button and
+takes out your stones, choosing the shot that would score best if the end ended now; levels 2 and 3 choose among
+draws, takeouts (also off-centre and firm), centre and corner guards, peels of your guards once the free guard zone
+allows and, with the last stone, throw-aways, by a positional value and look one reply of yours ahead; level 3 also
+tries freezes, come-arounds and taps and answers each of its best shots with your best reply under your execution
+error; level 4, the BOSS (D11), plays as level 3 and also cancels its own execution error, searches on a model of the
+laws on the true ice and replays your issued commands without the scatter to learn your spins, replying in your spins
+once you have thrown 5 stones.
+
 The sections below describe the original sport (`sports/curling`) and its history.
 
 ## What changed from the legacy tasks
