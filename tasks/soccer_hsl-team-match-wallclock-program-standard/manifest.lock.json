@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:fe7fd374fca1063f9651f893b4102db02f3bee2c3f3a335782755624072c53e3",
+   "digest": "sha256:fbcc7a4f9552d3e120e4723784000c11dac04751103b34dbb8ac970e0a229b5a",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.25"
+   "ref": "eo-host@0.5.26"
   },
   "judge": {
-   "digest": "sha256:fc8cbbd22e5bafd3714c76e4b7e38b0c7e77682daf7bc9d9d22e18f66abe69ec",
+   "digest": "sha256:8e98637c0388e70ab4ccffe92dfee25d9ae68b48db4c450817f82ea624bdb798",
    "ref": "soccer_hsl-judge@soccer-rc-25+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.25"
+   "ref": "renderers@0.5.26"
   },
   "robot_assets": {
    "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
@@ -74,7 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.25",
+  "core": "0.5.26",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

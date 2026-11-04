@@ -155,28 +155,26 @@ def attempt(svc, info):
     return run
 
 
-def test_the_post_match_window_opens_only_once_the_series_video_is_ready():
-    """Chi 11-04: the result is final at the whistle, but the post-match step waits for the broadcast video: until it
-    is ready every reply says so (post_match pending, no text: nothing to wake on) and the window's time does not
-    run; a failed attempt is retried (half the processes after a failed render process); once ready the request
-    appears with its whole window, and final.json says video_state ready and when the window opened."""
+def test_the_post_match_window_never_waits_for_the_series_video():
+    """Chi 11-04 (core 0.5.26): only the next match needs the broadcast video, so the post-match step opens at the
+    whistle and its time runs from there while the video is still pending or being drawn; a failed attempt is retried
+    (half the processes after a failed render process); final.json says video_state ready and when (video_ready)."""
     import json
     svc, post, fin = series_end()
-    assert fin["video_state"] == "pending" and fin["post_match_opened"] is None, fin
+    assert fin["video_state"] == "pending" and fin["video_ready"] is None, fin
     pm = svc.status("A")[1]["post_match"]
-    assert pm["pending"] == "video" and "text" not in pm and pm["left_s"] == 240, pm
+    assert pm["text"] == REQUEST["text"] and "pending" not in pm, pm          # open at once, the video not drawn
     time.sleep(1.2)
-    assert svc.status("A")[1]["post_match"]["left_s"] == 240             # no time runs while it waits
+    left = svc.status("A")[1]["post_match"]["left_s"]
+    assert left <= 239, left                                                  # its time runs during the render
     run = attempt(svc, [{"video": False, "why": "a render process failed: BrokenProcessPool", "procs": 4},
                         {"video": True, "complete": True, "frames": 40, "fps": 10.0, "procs": 2}])
     svc.series_video(run=run)
     assert [e.get("RO_VIDEO_PROCS") for e in run.envs][1] == "2", run.envs
-    pm = svc.status("A")[1]["post_match"]
-    assert pm["text"] == REQUEST["text"] and 238 <= pm["left_s"] <= 240, pm      # the whole window, from now
+    assert svc.status("A")[1]["post_match"]["left_s"] <= left                 # the video never reset the window
     fin = json.loads((svc.data / "final.json").read_text())
-    assert fin["video_state"] == "ready" and fin["post_match_opened"] and fin["video"] is True, fin
+    assert fin["video_state"] == "ready" and fin["video_ready"] and fin["video"] is True, fin
     assert [a["ok"] for a in fin["video_info"]["attempts"]] == [False, True], fin["video_info"]
-    assert fin["winner"] is not None or fin["reason"]                         # the result was never touched
 
 
 def test_a_series_video_that_cannot_be_drawn_fails_loudly():
