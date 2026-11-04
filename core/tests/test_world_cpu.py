@@ -45,8 +45,30 @@ class WorldCpu(unittest.TestCase):
             self.assertEqual(out["aff"], {min(self.aff)})
             self.assertEqual(os.sched_getaffinity(0), self.aff)          # the process's other threads keep theirs
             h = workers.host_cpus()                                       # (core 0.5.6: the host threads' CPUs too)
+            wc = workers.world_core()                                     # (X1RT: the world's whole core)
+            self.assertIn(min(self.aff), wc)
             workers.affinity("RO_CAMERA_A_CPUS")                          # a worker without its own CPUs
-            self.assertEqual(os.sched_getaffinity(0), self.aff - {min(self.aff)} - h)
+            self.assertEqual(os.sched_getaffinity(0), self.aff - wc - h)
+
+    def test_world_core_takes_the_smt_siblings_and_host_threads_whole_cores(self):
+        """X1RT 11-02: no drawing process on the world's physical core (RO_WORLD_CORE = 1, the default; 0: its CPU only):
+        the host threads take the world's SMT siblings first, then whole cores next to it."""
+        sib = lambda c: {c % 6, c % 6 + 6}                         # noqa: E731  (6 cores: pairs c, c + 6)
+        env = {"RO_WORLD_CPU": "first", "RO_CPUS_ALL": "0-11", "RO_HOST_CPUS": "1", "RO_PLATFORM_CPUS": "",
+               "RO_PLAN_CPUS": "", "RO_WORLD_CORE": ""}
+        with mock.patch.dict(os.environ, env), mock.patch.object(workers, "smt_siblings", sib):
+            self.assertEqual(workers.world_cpu(), 0)
+            self.assertEqual(workers.world_core(), {0, 6})
+            self.assertEqual(workers.host_cpus(), {6})
+            with mock.patch.dict(os.environ, {"RO_HOST_CPUS": "2"}):
+                self.assertEqual(workers.host_cpus(), {6, 1, 7})
+            with mock.patch.dict(os.environ, {"RO_WORLD_CORE": "0"}):
+                self.assertEqual(workers.world_core(), {0})
+                self.assertEqual(workers.host_cpus(), {1, 7})
+        with mock.patch.dict(os.environ, {**env, "RO_CPUS_ALL": "0-3"}), \
+                mock.patch.object(workers, "smt_siblings", lambda c: {c % 2, c % 2 + 2}):
+            self.assertEqual(workers.world_core(), {0})               # too few CPUs left: the world's CPU only
+            self.assertEqual(workers.host_cpus(), set())
 
     def test_own_cpus_win(self):
         c = min(self.aff)
@@ -58,6 +80,34 @@ class WorldCpu(unittest.TestCase):
         with mock.patch.dict(os.environ, {"RO_WORLD_CPU": "100000"}):
             self.assertIsNone(workers.world_cpu())
 
+
+class WorldGc(unittest.TestCase):
+    def test_young_mode_starts_no_full_collection_and_times_every_one(self):
+        """X1RT 11-03: RO_WORLD_GC = young (default): gen 2's threshold out of reach while the match runs, every
+        collection timed by generation; close gives Python's back. auto: as is."""
+        import gc
+        before = gc.get_threshold()
+        with mock.patch.dict(os.environ, {"RO_WORLD_GC": "auto"}):
+            w = workers.world_gc()
+        self.assertEqual(gc.get_threshold(), before)
+        w.close()
+        with mock.patch.dict(os.environ, {"RO_WORLD_GC": ""}):
+            w = workers.world_gc()
+        try:
+            self.assertEqual(gc.get_threshold()[2], workers.FULL_GC_NEVER)
+            self.assertEqual(gc.get_threshold()[:2], before[:2])
+            gc.collect(0)
+            gc.collect()
+            r = w.report()
+            self.assertEqual(r["mode"], "young")
+            self.assertGreaterEqual(r["collections"][0], 1)
+            self.assertEqual(r["collections"][2], 1)
+            self.assertGreater(r["max_s"][2], 0.0)
+        finally:
+            w.close()
+        self.assertNotIn(w, gc.callbacks)
+        self.assertEqual(gc.get_threshold()[:2], before[:2])
+        self.assertEqual(gc.get_threshold()[2], 10)
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ae4c6d5b301f7786b7d07b2d17fbc0089a8e417b4dcdc21330810ca8dbb7c97a",
+   "digest": "sha256:8a122dc829d31854792c3528f4d0c5b918d67e04a92f72519eaef572a33e5869",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.25"
+   "ref": "eo-host@0.5.26"
   },
   "judge": {
-   "digest": "sha256:14ff5cf16bea5183e6c99b78efb7259ddbf0a1af5a51a3927cd1b2af725087d4",
+   "digest": "sha256:b1f3e8baf8ff0167fb12ceea546380028a3c1d21b52b17d5d53fdebafc82d43c",
    "ref": "soccer_hsl-judge@soccer-rc-24+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.25"
+   "ref": "renderers@0.5.26"
   },
   "robot_assets": {
    "digest": "sha256:32c604302341a41022c38a3a55902a06f7be356946926467533bdf4a4af887c4",
@@ -34,7 +34,7 @@
    "ref": "soccer-hsl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ef3e7cae64144b00896fe335073c63f9902c90db8fec0036f1061e26390facc7",
+   "digest": "sha256:c9143457e6f93eaf79f811bda322e5407d115a5258a26da33db54c6fe68283c6",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.25",
+  "core": "0.5.26",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",

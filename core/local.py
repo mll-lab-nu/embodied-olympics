@@ -141,6 +141,7 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
         views.log = dlog
     acts = views.acts
     refused: dict = {}
+    pseat_report = None
     if sport.protocol == "turn":
         n = 0
         while m.phase().state != FINISHED and n < max_actions:
@@ -166,6 +167,10 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
             dlog("effect", seat=seat, act_id=act_id, k=k_cmd, info=jsonable(applied),
                 **({"rejected": True} if "rejected" in applied else {}))
             n += 1
+        tps = platform_seat_mod.TurnSeats(m)   # our branch: a turn sport's platform seats (core/platform_seat.py)
+        if tps:
+            pseat_report = tps.report()
+            tps.close()
     else:
         plan = {s: sport.worker_init("plan", s, cfg) for s in cfg.seats} if getattr(layer, "worker", None) else {}
 
@@ -258,6 +263,8 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
            "observation_leaks": sorted(set(views.leaks)), "rejected": refused, "final_fields": m.final_fields(),
            "continuous": score_mod.compute(m, decl, cfg.side_list())}
     if sport.protocol != "turn" and pseats is not None:   # core 0.5.6
+        res["platform_seat"] = pseat_report
+    elif sport.protocol == "turn" and pseat_report is not None:   # our branch: a turn sport's platform seats
         res["platform_seat"] = pseat_report
     pp = platform_parity(m, queue)
     if pp:                                              # core 0.4.7: only a match with a platform side reports
