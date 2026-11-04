@@ -1,37 +1,27 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:20d3178dfaaf06a85a5a07d89aee31f37223dcc9aad54b842936f8086e1d0b41",
+   "digest": "sha256:05e6197a12cfaf1083cbcbe597b7965afe8e17cae5bae3ef85fd8fbe6c8b872c",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.20"
+   "ref": "eo-host@0.5.25"
   },
   "judge": {
-   "digest": "sha256:a2b3b30c82b75d3a4341a65425b7a224aa2cda41e3fd77fa1d53394a2e8c6ac6",
-   "ref": "javelin-judge@javelin-23"
+   "digest": "sha256:3d10492696358b580c9c8d9c78fdaca9c21735feeb202b5cc676013ca8f4d1b0",
+   "ref": "javelin-judge@javelin-12"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6d58816637041ad2c7b546d1784e097241915f5081b7784761b43285d76e209b",
+   "digest": "sha256:d67035e6a481dc4c0f1f30fa72c6748e557d5571ab3578510878379b18c5cfe0",
    "in": "seat_runtime",
-   "ref": "javelin-practice@javelin-23"
-  },
-  "practice_player": {
-   "digest": "sha256:6d42b73f57ad089b7f26a5d7481708cb987d295a475ce1bd53b1a93ddd4a8190",
-   "in": "official_runtime",
-   "ref": "javelin-practice-player@javelin-23"
-  },
-  "practice_world": {
-   "digest": "sha256:d1a42cef4ae887a82040ad15f75183b093cd8ffcdf197b06ddab562bdc48d95a",
-   "in": "official_runtime",
-   "ref": "javelin-practice-world@javelin-23"
+   "ref": "none"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.20"
+   "ref": "renderers@0.5.25"
   },
   "robot_assets": {
    "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
@@ -39,28 +29,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:0d699a0ff1deb811e8817676a4f2b351d2d81b2d0760b96d142abfd639e32728",
+   "digest": "sha256:885e8d304514768699b2df0e0eeebf818246801d73a809718566e546c35ff43f",
    "in": "seat_runtime",
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b2c3d476d9fc3f8c2e1962a46818983fa799153e201c0a980ec4a643286e500d",
+   "digest": "sha256:207757d7730bea837254f33d02feccb8a976a176f5fbbaceff4dbd36e985a649",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:d16969febaafb2aa026a452689e97d72c7e7a3af2464a44207e6ce1078bc656d",
+   "digest": "sha256:17622b056bb64cd4da112b25be98b8efda9fe8e76b877f9a02ddcc177c7d75e5",
    "in": "seat_runtime",
-   "ref": "javelin-toolkit@javelin-23"
+   "ref": "javelin-toolkit@javelin-12"
   },
   "world_decl": {
-   "digest": "sha256:a7b2bafdef4f9f1df1e84509d5ad076fcbcc5f475f28b98f9b55ccc1b519544d",
+   "digest": "sha256:ac1db73aecce3d55dcf371dd148bb86a2d8839ce5e048350b08b229a76447c31",
    "in": "official_runtime",
-   "ref": "javelin-world-decl@javelin-23"
+   "ref": "javelin-world-decl@javelin-12"
   },
   "world_plugin": {
-   "digest": "sha256:016cfd99d730e3cfe67fdddd289a027767e2db53c44f0cfd12d39bc11f2b4fe3",
+   "digest": "sha256:bda6de6d2db205db09786379ef18337e8439e965de06d1b4c2ff6fbacb20e9da",
    "in": "official_runtime",
-   "ref": "javelin-world@javelin-23"
+   "ref": "javelin-world@javelin-12"
   }
  },
  "compat": {
@@ -69,12 +59,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:430d7a9c1d2978990291e5be2ead1986cac7d6040ebb4918008a8a6dacb07806",
+  "digest": "sha256:52e6af7ae28f314447bfae5eeb18155272c1b41eb7eb8478cf6d8b7f92d0f4e1",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:1336812c7d6b0a312d21be82aa5600f0f44ad15628ee1e1ea86674cc2c994317",
+   "digest": "sha256:a955014bce8e443fd9da0d83cf54fb1c452201b0f09dada0dfb1e1f419012258",
    "ref": "private://javelin/opponent"
   },
   "seed_pool": {
@@ -89,23 +79,18 @@
   }
  },
  "provenance": {
-  "core": "0.5.20",
+  "core": "0.5.25",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
     "path": "seat_resources.disk",
     "source": "decisions 9 and 14 (10-21); release rule 11-02"
-   },
-   {
-    "declared": "split per container (player + practice), each cap enforced, their sum the seat's memory: never more than the declared memory in total",
-    "path": "seat_resources.memory",
-    "source": "sport.toml [pool] memory_mib; release rule 11-03"
    }
   ],
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
-    "why": "one task holds levels [1, 2, 3, 4] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
+    "why": "one task holds levels [1, 2, 3] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
    },
    {
     "path": "slots.first.meaning",
@@ -113,11 +98,27 @@
    },
    {
     "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
+    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
+   },
+   {
+    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
+   },
+   {
+    "path": "sensors.cameras[behind].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+   },
+   {
+    "path": "sensors.cameras[side].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/javelin/fullload.json)"
+   },
+   {
+    "path": "practice",
+    "why": "no practice world for this task (decision 2): no sandbox, no sidecar"
    }
   ],
   "generator": "gen-2",
@@ -132,16 +133,16 @@
   },
   "legacy_task_id": "javelin-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:6e6e02c51ee3fef9ef4c52a7758c3404c3b9df55b50baab589de3c315421d425",
+   "source": "sha256:078acf2a95bdac9b064e9b7a1e435c83609c5fa7b5585323caa825f54bcf768c",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "javelin-23"
+  "sport_revision": "javelin-12"
  },
  "schema": "eo-task-lock/1",
  "task_key": "javelin-single-engineer",
  "taskspec": {
-  "digest": "sha256:c71aeb0d1a306efebebb6728a4affd975d7da30673b7f4b3dea8830d57c94962",
+  "digest": "sha256:750bf18c1730bd9009f1d1a34542b4d81a0eb9cce822abc89d018188943fd342",
   "path": "taskspec.json"
  }
 }

@@ -65,7 +65,6 @@ N = K.ROBOTS_PER_TEAM  # robots per team of the division in use (use_division)
 TEAM_OF = {"A": "blue", "B": "yellow"}  # side -> world team (blue = team A, attacks +x in the first half)
 OPP = "opponent"  # the scripted team's side in the match format
 PRACTICE_PLAYER = "practice_player"  # the practice player's opponent name (sport.toml [devworld.practice_player]; the framework's, every sport)
-CHAMPION = "champion"                # its variant (Chi 11-02): TIGERs Sumatra as the strongest practice player
 PRACTICE_PLAYERS = (PRACTICE_PLAYER, *(((DECL.get("devworld") or {}).get(PRACTICE_PLAYER) or {}).get("variants") or {}))
 VISION_DELAY_STEPS = int(round(float(SPEC["vision"]["latency_s"]) / W.CONTROL_DT))
 DEFAULT_LEVEL = int(DECL["formats"]["match"].get("default_level", 2))
@@ -775,6 +774,7 @@ class SSLMatch(MatchBase):
                 for t in TEAMS
             },
             "world_revision": W.REVISION,
+            "goal_chains": self.w.goal_chains.export(),  # OWNGOAL 11-03: each goal's touches, for the attribution
             "stops": len(self.stops),
             "forfeit": None if not self.forfeited else {"seat": self.forfeited[0], "why": self.forfeited[1]},
         }
@@ -1126,10 +1126,10 @@ class SSLSport:
         """Public practice opponents (decided 10-21; Chi 10-30): "none" (the other team is OFF THE FIELD: its robots
         are not built, SSLMatch / World(teams=...); your team, the ball and the referee are the match's), in the duel
         formats "self" (you drive both teams), and the black-box practice player
-        "practice_player" (sport.toml [devworld.practice_player], practice_player/coach.py in its own container): the duel's world (format match ->
-        duel; a duel task's own format) with you on your seat's team (format match: blue, seat A)
-        and the practice player coaching the other team at the skill level. The scripted levels L1-L3 are official opponents
-        and never offered."""
+        "practice_player" (sport.toml [devworld.practice_player]; Chi 11-03: TIGERs Sumatra, practice_player/champion.py in
+        its own container): the duel's world (format match -> duel; a duel task's own format) with you on your seat's team
+        (format match: blue, seat A) and Sumatra commanding the other team at the Engineer level. The scripted levels
+        L1-L3 are official opponents and never offered."""
         import dataclasses
 
         if opponent == "none":
@@ -1161,8 +1161,8 @@ class SSLSport:
             return dataclasses.replace(cfg, format=fmt, seats=("A", "B"), sides=None, level=None, first=f,
                                        params=params)
         raise Refused(f"unknown practice opponent {opponent!r}: none (the other team off the field), {PRACTICE_PLAYER} (the "
-                      f"practice player, a coach of its own), {CHAMPION} (the champion practice player, TIGERs Sumatra) or, in a duel, self (the scripted levels are official "
-                      "opponents: never in practice)")
+                      "practice player, TIGERs Sumatra) or, in a duel, self (the scripted levels are official opponents: "
+                      "never in practice)")
 
     def practice_seats(self, cfg_p, seat):
         pr = cfg_p.params or {}

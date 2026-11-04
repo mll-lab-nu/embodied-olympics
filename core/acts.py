@@ -151,10 +151,12 @@ class ActionQueue:
 
     def __init__(self, layer, *, delay: int = 0, apply, seats, reply_job=None, on_effect=None,
                  on_drop=None, tick_errors: str = "raise", clock=time.monotonic, plan: int = 0,
-                 platform_wait: bool = True, on_platform=None):
+                 platform_wait: bool = True, on_platform=None, platform: bool = True):
         """delay: the layer's effect delay after lowering (ActionLayer.delay_steps, 0 in every sport); plan: L, the
         layer's planning budget (TaskSpec action.layer_delay_steps); platform_wait: see the class text. Core 0.5.0:
-        keyword-only (the positional `react`, the removed reaction delay D, is refused rather than taken as `delay`)."""
+        keyword-only (the positional `react`, the removed reaction delay D, is refused rather than taken as `delay`).
+        platform (core 0.5.23): False = this queue never takes the world's platform commands (a second queue of the
+        same world, for seats at another action level: core/realtime.py lanes; the first queue takes them)."""
         if tick_errors not in ("raise", "ignore"):
             raise ValueError("tick_errors must be raise or ignore")
         self.layer, self.delay = layer, int(delay or 0)
@@ -163,6 +165,7 @@ class ActionQueue:
         self.on_effect, self.on_drop = on_effect, on_drop
         self.tick_errors, self.clock = tick_errors, clock
         self.platform_wait, self.on_platform = bool(platform_wait), on_platform
+        self.platform = bool(platform)
         self.pending: list[dict] = []            # acts waiting for their boundary, in arrival order
         self.scheduled: list[list] = []          # [effect_k, seat, low, item]: lowered acts with a delayed effect
         self.platform_pending: list[list] = []   # core 0.4.7: [effect_k, seq, side, low, decided]: held
@@ -203,7 +206,7 @@ class ActionQueue:
                     low = None
                 if low is not None:
                     self.apply(seat, low, None, "tick")
-        plat = getattr(match, "platform_commands", None) if tick else None
+        plat = getattr(match, "platform_commands", None) if tick and self.platform else None
         if plat is not None or (tick and self.platform_pending):   # core 0.4.1: the platform side's commands due at
             from .parity import ParityStats, split                 # k (core 0.5.6: a platform seat's, received)
             for side, low in (plat(k, wait=self.platform_wait) if plat is not None else None) or ():

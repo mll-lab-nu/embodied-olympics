@@ -16,7 +16,7 @@ cd "$(dirname "$0")/../../.."
 py="$(bash tools/ci/runner/venv.sh)"
 declare -A FILES=(
   [javelin]="tests/test_javelin.py tests/test_javelin_field.py tests/test_javelin_b9.py tests/test_javelin_practice.py tests/test_gpu_kit.py tests/test_specleak.py"
-  [soccer_hsl]="tests/test_soccer_hsl.py tests/test_gpu_kit.py tests/test_specleak.py"
+  [soccer_hsl]="tests/test_soccer_hsl.py tests/test_gpu_kit.py tests/test_specleak.py tests/test_pp_platform_level.py"
   [drone]="tests/test_specleak.py"
   [stuntcar]="tests/test_specleak.py"
   [soccer_ssl]="tests/test_specleak.py"

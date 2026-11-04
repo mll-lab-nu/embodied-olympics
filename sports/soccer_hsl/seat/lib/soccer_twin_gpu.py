@@ -1,12 +1,14 @@
 """soccer_twin_gpu: the match's soccer world on the GPU: thousands of copies of the M-Field with its goals, the ball
-and up to 3 + 3 robots, every robot driven through the match's execution chain, on the GPU training kit's official
-twin (bodies/gpu/twin.py GpuTwin, MuJoCo Warp). An optional Engineer tool.
+and the robots of both teams (by default the match's 3 v 3; the robots per team can be set), every robot driven
+through the match's execution chain, on the GPU training kit's official twin (bodies/gpu/twin.py GpuTwin, MuJoCo
+Warp). An optional Engineer tool.
 
 Run it with the kit's Python, /opt/train/bin/python:
 
     import sys; sys.path.insert(0, "/opt/robot/lib")
     import soccer_twin_gpu as STG                   # imports torch first (the kit's import-order rule)
-    tw = STG.SoccerTwin("booster_t1_23dof", team_a=3, team_b=3, num_envs=1024)   # cuda:0
+    tw = STG.SoccerTwin("booster_t1_23dof", num_envs=1024)   # cuda:0; the match's 3 v 3 (team_a=, team_b= set
+                                                    # the robots per team: 1-3 and 0-3)
     st = tw.reset(kickoff="A")                      # the match's kick-off formation, the ball on the centre mark
     st = tw.step(rows)                              # rows (num_envs, robots, n_joints): one 20 ms control step for
                                                     # every robot of both teams -> the state (st["events"]: this step)
@@ -76,10 +78,12 @@ def _quat_rotate(q, v):
 
 class SoccerTwin(T.GpuTwin):
     """num_envs soccer worlds (module docstring). body: booster_t1_23dof or booster_t2 (every robot, as in the
-    match); team_a 1-3, team_b 0-3 robots; nconmax / njmax: MuJoCo Warp's contact and constraint buffers per world
-    (defaults sized for the robots fielded); seed: the kick-off jitter's generator."""
+    match); team_a, team_b: the robots per team, by default the match's 3 v 3 (team_a 1-3, team_b 0-3 can be set);
+    nconmax / njmax: MuJoCo Warp's contact and constraint buffers per world (defaults sized for the robots fielded);
+    seed: the kick-off jitter's generator."""
 
-    def __init__(self, body: str = "booster_t1_23dof", team_a: int = 1, team_b: int = 0, num_envs: int = 1024,
+    def __init__(self, body: str = "booster_t1_23dof", team_a: int = STM.MAX_PER_TEAM,
+                 team_b: int = STM.MAX_PER_TEAM, num_envs: int = 1024,
                  device: str = "cuda:0", nconmax: int | None = None, njmax: int | None = None, seed: int = 0,
                  graph: bool = True):
         self.body = body
@@ -498,7 +502,7 @@ def throughput(tw: SoccerTwin, seconds: float = 5.0, rows=None) -> dict:
             "sim_seconds_per_s": n * CONTROL_DT * tw.n_envs / dt}
 
 
-def bench(configs=((1, 0), (1, 1), (3, 3)), envs=(1024, 4096, 8192), body="booster_t1_23dof", seconds=8.0,
+def bench(configs=((3, 3), (1, 1), (1, 0)), envs=(1024, 4096, 8192), body="booster_t1_23dof", seconds=8.0,
           warm_s=2.0, device="cuda:0") -> list:
     """Throughput of the twin on this GPU: every robot on rows near its rest pose (0.1 rad of noise per world; no
     balance: after the referee's 1 s hold most robots fall and lie), the ball rolling at 2 m/s from the centre mark;
@@ -539,7 +543,7 @@ if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser(description="the soccer twin's throughput on this GPU")
     ap.add_argument("--body", default="booster_t1_23dof")
-    ap.add_argument("--configs", default="1v0,1v1,3v3")
+    ap.add_argument("--configs", default="3v3,1v1,1v0")
     ap.add_argument("--envs", default="1024,4096,8192")
     ap.add_argument("--seconds", type=float, default=8.0)
     ap.add_argument("--warm", type=float, default=2.0, help="simulated seconds before timing")

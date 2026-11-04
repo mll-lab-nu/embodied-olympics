@@ -111,6 +111,7 @@ class CodexOpenRouter(GuardedModelRequests, Codex):
     ) -> dict[str, Any]:
         """Register OpenRouter explicitly so Codex stays on HTTPS Responses."""
         config = super()._build_effective_config()
+        config.setdefault("features", {})["cli_daybreak"] = False   # Codex 0.163+: Daybreak stays off
         config.pop("openai_base_url", None)
         config["model_provider"] = "openrouter"
         config["web_search"] = "disabled"

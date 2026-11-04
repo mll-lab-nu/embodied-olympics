@@ -535,10 +535,12 @@ def kit_lines(kit: dict, gpus: int, practice: bool) -> list[str]:
     out.append("- Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab`; another order can end "
                f"the process with a segmentation fault. The kit's modules (`bodies.gpu.*` in `{lib}`) import in this "
                "order.")
+    out += [f"- {x}" for x in kit.get("world") or []]   # the sport's match-world twin first (Chi 11-03: the default)
     if kit["twins"]:
         calls = listing(f"`GpuTwin(\"{tw['model']}\", \"{tw['chain']}\", num_envs={kit['num_envs']})`"
                         + (f" ({tw['name']})" if tw.get("name") else "") for tw in kit["twins"])
-        out.append(f"- The official GPU twin (`bodies.gpu.twin`): {calls} runs thousands of copies of the match robot "
+        label = "The robot-only GPU twin" if kit.get("world") else "The official GPU twin"
+        out.append(f"- {label} (`bodies.gpu.twin`): {calls} runs thousands of copies of the match robot "
                    "on the GPU and executes your rows as the match does (the chain file: row limiter, action latency, "
                    "PD, motor curves, limits). `bodies.gpu.rl` wraps it as rsl_rl's VecEnv (no task: you write it); "
                    "`bodies.gpu.mjlab_compat` gives mjlab the same robot and chain. The twin holds your robot and "
@@ -749,8 +751,9 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     end = [f"- The match ends when its rules end it (chapter 2); every match has a finite end. You may resign with "
            f"`game resign` ({you_lose}).",
            "- The result is recorded automatically."
-           + ((" When the match has ended, `game status` gives two post-match steps; they never change your "
-               "result." if persistent else " When the match has ended, `game status` gives one short post-match "
+           + ((" When the match has ended, the platform first draws the match's broadcast video for your series "
+               "(`game status` says so meanwhile); then `game status` gives two post-match steps, whose time starts "
+               "only then; they never change your result." if persistent else " When the match has ended, `game status` gives one short post-match "
                "step; it never changes your result.") if f["post_match"] else "")]
     if persistent:
         cont = ["- This is a persistent series: your workspace `/app/output` and your home directory (including your "
@@ -762,15 +765,16 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                 "- Each match uses a new seed" + ("." if platform or solo else
                                                  f"; your {opp_word} may change from match to match.")
                 + " `game spec` says which match of the series this is.",
-                "- From your second match on, you start with: your previous match in `/app/series/prev/` (its "
-                "statistics `stats.md` and `stats.json`, and its recording"
-                + (", which `game replay open` loads so that you can go to any moment of it, step through it, look "
-                   "through your cameras or a spectator camera and read the full recorded state; `game` lists the "
-                   "commands)" if f["sidecar"] else " `replay.jsonl.gz`)")
-                + f", the `{DIAGNOSIS_NAME}` you wrote at the end of that match, and the code, weights and notes you "
-                "carried over. The previous match does not count toward the carried state.",
+                "- From your second match on, you start with your earlier matches of the series: the previous one in "
+                "`/app/series/prev/` and every one in `/app/series/library/` (one folder per match, named by its "
+                "number and your opponent's code, or `solo`; `index.md` lists them). Each has a broadcast video of the whole "
+                "match from the spectators' camera (`video.mp4`), the referee's event log (`events.jsonl`), its "
+                "statistics (`stats.md`, `stats.json`) and your own side of the record (`you.jsonl.gz`: your commands, "
+                "your acts and what the world did with them, when you observed). You also have the "
+                f"`{DIAGNOSIS_NAME}` you wrote at the end of the previous match and the code, weights and notes you "
+                "carried over. These matches do not count toward the carried state.",
                 "- You are asked to review your previous match, check your diagnosis "
-                "against its recording, decide what to improve, and verify each improvement"
+                "against its video and records, decide what to improve, and verify each improvement"
                 + verify_where(ctx, f["realtime"]) + " before you field it. " + improvement_line(ctx)]
         if not one_seat:                    # core/phases.py start_rule: play begins once every seat has started
             both = "both seats have" if f["n_seats"] == 2 else "every seat has"
