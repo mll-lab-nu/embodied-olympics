@@ -559,6 +559,7 @@ class Provision(unittest.TestCase):
                     mock.patch.multiple(compose.ComposeBackend, _check_lock=lambda *a: None,
                                         _watch_events=lambda *a: None, _credentials_found=lambda *a: None,
                                         _home=lambda *a: "/home/player", _world_probe=lambda *a: {},
+                                        _gpu_check=lambda *a: {},
                                         _install=mock.Mock(side_effect=stop),
                                         release=lambda self, h: released.append(h)):
                 with self.assertRaises(KeyboardInterrupt):

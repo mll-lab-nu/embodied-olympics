@@ -83,7 +83,7 @@ print(json.dumps(out))
 def listed():
     """`nvidia-smi -L` (every GPU and MIG instance the seat can see) and its UUIDs."""
     try:
-        p = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True, timeout=120)
+        p = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True, timeout=120, check=False)
         lines = p.stdout.strip().splitlines()
     except (OSError, subprocess.TimeoutExpired) as e:
         return [repr(e)[:200]], []
@@ -114,7 +114,7 @@ def usable(uuids):
         else:
             env["CUDA_VISIBLE_DEVICES"] = cand
         try:
-            p = subprocess.run([py, "-c", CUDA], capture_output=True, text=True, timeout=120, env=env)
+            p = subprocess.run([py, "-c", CUDA], capture_output=True, text=True, timeout=120, env=env, check=False)
             r = json.loads(p.stdout.strip().splitlines()[-1])
         except (OSError, subprocess.TimeoutExpired, ValueError, IndexError) as e:
             r = {"error": repr(e)[:200]}

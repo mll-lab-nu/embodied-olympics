@@ -480,7 +480,7 @@ class GpuPlan(unittest.TestCase):
                                                                        "NVIDIA_VISIBLE_DEVICES")}
             env["CUDA_VISIBLE_DEVICES"] = cvd
             out = subprocess.run(["bash", "-c", ap.GPU_ENV_NVCCLI + show], env=env, capture_output=True,
-                                 text=True).stdout.strip()
+                                 text=True, check=False).stdout.strip()
             self.assertEqual(out, want + "|compute,utility,graphics", cvd)
 
     def test_site_gpu_isolation(self):
@@ -527,7 +527,7 @@ class GpuIsolationReal(unittest.TestCase):
         app = shutil.which(os.environ.get("EO_APPTAINER") or "apptainer")
         if not (sif and Path(sif).is_file() and app and shutil.which("nvidia-smi")):
             self.skipTest("needs EO_TEST_GPU_SIF, apptainer and nvidia-smi")
-        listed = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True).stdout
+        listed = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True, check=False).stdout
         mig = [x.split("(UUID: ")[1].rstrip(")").strip() for x in listed.splitlines() if "MIG " in x and "UUID" in x]
         whole = [x.split("(UUID: ")[1].rstrip(")").strip() for x in listed.splitlines() if x.startswith("GPU ")]
         devs = mig or whole
@@ -550,7 +550,8 @@ class GpuIsolationReal(unittest.TestCase):
                             " ".join(ap._q(x) for x in argv) + " python3 /eo/ctl/gpu_probe.py"])
         for mine in devs[:2]:
             env = dict(os.environ, EO_R=str(R), EO_NT=str(R), CUDA_VISIBLE_DEVICES=mine)
-            p = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, timeout=900)
+            p = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, timeout=900,
+                               check=False)
             self.assertEqual(p.returncode, 0, p.stderr[-2000:])
             r = json.loads(p.stdout.strip().splitlines()[-1])
             self.assertEqual(r["usable"], [mine.split("-", 1)[1]], json.dumps(r.get("tried"))[:2000])
