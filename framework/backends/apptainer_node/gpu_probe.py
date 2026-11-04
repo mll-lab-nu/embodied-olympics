@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""The GPU probe inside a GPU seat of an apptainer match (`--nv`), run by the seat's entry before anything of the
-entrant: what the seat sees of its GPU and whether its stack can use it.
+"""The GPU probe inside a GPU seat of an apptainer match (`--nvccli` or `--nv`; run by the seat's entry) or a compose
+match (docker exec, the probe on stdin), before anything of the entrant: what the seat sees of its GPU, whether its
+stack can use it, and which devices it can reach (the isolation evidence).
 
     gpu_probe.py  ->  one JSON line: {"nvidia_smi", "devices", "driver", "cuda_visible_devices", "listed",
                                       "dev_nodes", "usable", "tried", "writable", "torch"}
