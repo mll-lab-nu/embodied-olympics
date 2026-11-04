@@ -10,7 +10,6 @@ import copy
 import importlib.util
 import json
 import re
-import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
@@ -63,75 +62,74 @@ def ctx(side, sf=SF):
             "header": {"seats": ["A", "B"], "format": "duel"}, "final": {"sport_fields": copy.deepcopy(sf)}}
 
 
-class Stats(unittest.TestCase):
-    def test_check_balls_seen_from_side_b(self):
-        out = H.series_stats(ctx("B"))
-        cb = out["check_balls"]
-        self.assertEqual([(r["n"], r["kind"]) for r in cb], [(1, "basket"), (2, "foul"), (2, "violation"),
-                                                             (16, "basket")])
-        self.assertEqual(cb[0]["scored_by"], "opponent")
-        self.assertEqual(cb[0]["score_you_opp"], [0, 2])
-        self.assertEqual(cb[0]["t"], 8.38)
-        self.assertEqual(cb[0]["next_check_ball_to"], "you")
-        self.assertEqual((cb[1]["by"], cb[1]["fouled"], cb[1]["rule"], cb[1]["replay"]), ("opponent", "B1",
-                                                                                          "contact", True))
-        self.assertEqual(cb[3]["scored_by"], "opponent")
-        self.assertNotIn("next_check_ball_to", cb[3])
-        self.assertEqual(out["ends"], {"basket:made basket": 2, "foul:pushing": 1, "violation:shot_clock": 1})
-
-    def test_per_robot_and_team(self):
-        out = H.series_stats(ctx("A"))
-        self.assertEqual(list(out["per_robot"]), ["you", "opponent"])
-        self.assertEqual(sorted(out["per_robot"]["you"]), ["A1", "A2", "A3"])
-        row = out["per_robot"]["opponent"]["B2"]
-        self.assertEqual(row["distance_m"], 12.35)
-        self.assertEqual((row["got_up"], row["down_s"]), (0, 1.5))
-        self.assertNotIn("secret_new_stat", row)
-        self.assertEqual(out["per_team"], {"you": {"points": 4, "team_fouls": 1, "team_foul_points": 0},
-                                           "opponent": {"points": 3, "team_fouls": 0, "team_foul_points": 0}})
-        self.assertEqual(out["check_balls_played"], {"played": 16, "of": 16, "replays": 1})
-        self.assertEqual((out["first_check_ball"], out["end_reason"]), ("you", "check_balls"))
-        json.dumps(out)
-
-    def test_empty(self):
-        self.assertEqual(H.series_stats({"you_side": "A", "final": {}}),
-                         {"check_balls": [], "ends": {}, "per_robot": {}, "per_team": {}})
+def test_check_balls_seen_from_side_b():
+    out = H.series_stats(ctx("B"))
+    cb = out["check_balls"]
+    assert [(r["n"], r["kind"]) for r in cb] == [(1, "basket"), (2, "foul"), (2, "violation"), (16, "basket")], cb
+    assert cb[0]["scored_by"] == "opponent" and cb[0]["score_you_opp"] == [0, 2] and cb[0]["t"] == 8.38, cb[0]
+    assert cb[0]["next_check_ball_to"] == "you", cb[0]
+    assert (cb[1]["by"], cb[1]["fouled"], cb[1]["rule"], cb[1]["replay"]) == ("opponent", "B1", "contact", True), cb[1]
+    assert cb[3]["scored_by"] == "opponent" and "next_check_ball_to" not in cb[3], cb[3]
+    assert out["ends"] == {"basket:made basket": 2, "foul:pushing": 1, "violation:shot_clock": 1}, out["ends"]
 
 
-class Feed(unittest.TestCase):
-    """LEAKAUDIT / SERIESFEED (11-04): the public events and the allow-list of final.json sport_fields."""
+def test_per_robot_and_team():
+    out = H.series_stats(ctx("A"))
+    assert list(out["per_robot"]) == ["you", "opponent"], list(out["per_robot"])
+    assert sorted(out["per_robot"]["you"]) == ["A1", "A2", "A3"]
+    row = out["per_robot"]["opponent"]["B2"]
+    assert row["distance_m"] == 12.35 and (row["got_up"], row["down_s"]) == (0, 1.5), row
+    assert "secret_new_stat" not in row
+    assert out["per_team"] == {"you": {"points": 4, "team_fouls": 1, "team_foul_points": 0},
+                               "opponent": {"points": 3, "team_fouls": 0, "team_foul_points": 0}}, out["per_team"]
+    assert out["check_balls_played"] == {"played": 16, "of": 16, "replays": 1}
+    assert (out["first_check_ball"], out["end_reason"]) == ("you", "check_balls")
+    json.dumps(out)
 
-    def test_public_events_cover_the_world_and_hide_releases(self):
-        src = (HERE / "world.py").read_text()
-        world = set(re.findall(r'self\.event\("([a-z_]+)"', src))
-        self.assertEqual(world - H.PRIVATE_EVENTS, set(H.PUBLIC_EVENTS), "classify every new world event")
-        self.assertFalse(H.PRIVATE_EVENTS & set(H.PUBLIC_EVENTS))
-        self.assertIn("release", H.PRIVATE_EVENTS)          # speed, angle, heading, height, hand of every throw
-        self.assertIn("refused", H.PRIVATE_EVENTS)          # a robot's refused command
 
-    def test_feed_fields_allow_list(self):
-        for side, other in (("A", "B"), ("B", "A")):
-            ff = H.feed_fields(ctx(side))
-            txt = json.dumps(ff)
-            for k in ("new_internal_field", "forfeit", "world_revision", "walker"):
-                self.assertNotIn(k, ff)
-            self.assertNotIn("SECRET", txt)
-            self.assertNotIn("secret_new_stat", txt)
-            self.assertEqual(ff["score"], {"A": 4, "B": 3})
-            self.assertEqual(len(ff["summary"]["stops"]), 4)                  # the referee's calls: public
-            self.assertEqual(ff["summary"]["stats"][other + "1"], BOX)        # every robot's box score: public
-            self.assertEqual(set(ff["getting_up"]), set(ROBOTS))              # falls: public
-            for k in ("refused_commands", "walker_usage", "plain_hold_steps", "saturation"):
-                self.assertEqual(sorted(ff[k]), [side + "1", side + "2", side + "3"], k)   # own robots only
-            for k in ("owners", "self_collisions"):
-                self.assertEqual(sorted(ff["summary"][k]), [side + "1", side + "2", side + "3"], k)
-            self.assertFalse(any(r.startswith(other) for d in ff["safe_action"].values() for r in d))
-            self.assertFalse(any(r.startswith(other) for r in ff.get("walker_refused", {})))
-            self.assertFalse(any(r.startswith(other) for r in (ff.get("plain_holds") or {}).get("exit", {})))
+def test_empty():
+    assert H.series_stats({"you_side": "A", "final": {}}) == {"check_balls": [], "ends": {}, "per_robot": {},
+                                                             "per_team": {}}
 
-    def test_feed_fields_without_sport_fields(self):
-        self.assertEqual(H.feed_fields({"you_side": "A", "final": {}}), {})
+
+# LEAKAUDIT / SERIESFEED (11-04): the public events and the allow-list of final.json sport_fields
+
+def test_public_events_cover_the_world_and_hide_releases():
+    src = (HERE / "world.py").read_text()
+    world = set(re.findall(r'self\.event\("([a-z_]+)"', src))
+    assert world - H.PRIVATE_EVENTS == set(H.PUBLIC_EVENTS), "classify every new world event"
+    assert not H.PRIVATE_EVENTS & set(H.PUBLIC_EVENTS)
+    assert "release" in H.PRIVATE_EVENTS      # speed, angle, heading, height, hand of every throw
+    assert "refused" in H.PRIVATE_EVENTS      # a robot's refused command
+
+
+def test_feed_fields_allow_list():
+    for side, other in (("A", "B"), ("B", "A")):
+        ff = H.feed_fields(ctx(side))
+        txt = json.dumps(ff)
+        for k in ("new_internal_field", "forfeit", "world_revision", "walker"):
+            assert k not in ff, k
+        assert "SECRET" not in txt and "secret_new_stat" not in txt
+        assert ff["score"] == {"A": 4, "B": 3}
+        assert len(ff["summary"]["stops"]) == 4                     # the referee's calls: public
+        assert ff["summary"]["stats"][other + "1"] == BOX           # every robot's box score: public
+        assert set(ff["getting_up"]) == set(ROBOTS)                 # falls: public
+        own = [side + "1", side + "2", side + "3"]
+        for k in ("refused_commands", "walker_usage", "plain_hold_steps", "saturation"):
+            assert sorted(ff[k]) == own, k                          # own robots only
+        for k in ("owners", "self_collisions"):
+            assert sorted(ff["summary"][k]) == own, k
+        assert not any(r.startswith(other) for d in ff["safe_action"].values() for r in d)
+        assert not any(r.startswith(other) for r in ff.get("walker_refused", {}))
+        assert not any(r.startswith(other) for r in (ff.get("plain_holds") or {}).get("exit", {}))
+
+
+def test_feed_fields_without_sport_fields():
+    assert H.feed_fields({"you_side": "A", "final": {}}) == {}
 
 
 if __name__ == "__main__":
-    unittest.main()
+    for _n, _f in list(globals().items()):
+        if _n.startswith("test_") and callable(_f):
+            _f()
+    print("ok")
