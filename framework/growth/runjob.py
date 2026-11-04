@@ -1,0 +1,411 @@
+#!/usr/bin/env python3
+"""One growth re-test job (framework/growth): a frozen program snapshot (or the sport's reference program) in one
+match of the fixed re-test task, with NO model: the seat's model gateway is cut (framework/ckpt/replay.py GATEWAY_CUT)
+and the result records the seat's own gateway log, so `model_calls` must be 0.
+
+This file is run as a script against a CODE TREE (--tree): the tree the Persistent line ran on (its tasks, its
+framework.run / framework.ckpt / backends). It imports nothing of its own package, so a newer growth tool can drive
+an older tree. It adapts the tree's machinery for a CPU-only cluster re-test without changing any file:
+
+  * the snapshot store: the one controllers/summary.json records when it exists here, else the collected copy next to
+    the runs (<line>/_controllers);
+  * the seats: no GPU, --seat-cpus CPUs (and --seat-mem-gb); the world / platform seat sizes when given; the platform
+    seat's CPUs reach the world as RCB_PLATFORM_CPUS=last:N (a Slurm cgroup's CPU list is renumbered inside the world
+    container);
+  * concurrency between jobs sharing one entries directory: snapshot builds, SIF conversions and SIF verifications are
+    serialised by file locks (one sha256 of a SIF per site and image, cached);
+  * robustness on shared login nodes: a scheduler state DONE must hold for a minute (an ssh blip read as DONE ended
+    live matches), a failed node-shape query is retried;
+  * state = fresh keeps the directories of the program's dropped runtime files (a program then still opens its log
+    file in a directory that held only logs);
+  * --keep-root: the seats' output stays on the cluster (KEEP_ROOT/<fixture>/<run>/seats/<seat>/, only a manifest of
+    path / size / sha256 comes back) and the world's large *.jsonl are zstd'ed there before the copy back.
+
+    python3 runjob.py --tree TREE --job JOB.json --site SITE.toml [--scheduler slurm|local] --runs-dir D
+                      --entries-dir E --out RESULT.json [--keep-root DIR] [--node-cores 0-127 --ledger L]
+
+JOB (framework/growth/plan.py writes it): {id, kind = replay | reference | drill, task, seed, plays_as, run, seat,
+which = final | deploy:N | snapshot:N, level, env {NAME: value}, seat_cpus, seat_mem_gb, world_cpus,
+platform_cpus, reference (kind reference: the entry the seat plays), opponents_entry (other entrant seats; default
+the task's own opponent entry `oracle`)}.
+RESULT: the job, the replay Run's scores / winner / verdict state / faults, the World's final.json `scores`,
+`summary`-free metrics (the analysis reads the Run directory itself), per seat applied acts and the gateway log, and
+flags: gateway_cut_ok (model_calls == 0 for the replayed seat), gpu_needed (the program asked for CUDA in a seat
+without a GPU: re-run in a GPU slot), program_acted.
+"""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import json
+import os
+import re
+import shutil
+import sys
+import tarfile
+import time
+import traceback
+from pathlib import Path
+
+GPU_PATTERNS = re.compile(rb"(CUDA (error|driver)|no CUDA-capable device|torch\.cuda\.is_available\(\) *(is|==) *False|"
+                          rb"Found no NVIDIA driver|cudaGetDeviceCount|CUDA_VISIBLE_DEVICES.*empty|"
+                          rb"AssertionError: Torch not compiled with CUDA|RuntimeError: No CUDA GPUs are available)")
+
+
+def fake_topology(spec: str, l3: int = 8):
+    cpus = []
+    for part in spec.split(","):
+        a, _, b = part.partition("-")
+        cpus += range(int(a), int(b or a) + 1)
+    return [{"threads": [c], "l3": f"{(c // l3) * l3}-{(c // l3) * l3 + l3 - 1}"} for c in cpus]
+
+
+def _locked(path: Path):
+    def deco(fn):
+        def w(*k, **kw):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "a+") as lf:
+                fcntl.flock(lf, fcntl.LOCK_EX)
+                try:
+                    return fn(*k, **kw)
+                finally:
+                    fcntl.flock(lf, fcntl.LOCK_UN)
+        return w
+    return deco
+
+
+def gpu_needed(run_dir: Path, seat: str) -> bool:
+    """The replayed program asked for a GPU the seat does not have (its logs under seats/<seat>/)."""
+    d = Path(run_dir) / "seats" / seat
+    if not d.is_dir():
+        return False
+    for p in d.rglob("*"):
+        if p.is_file() and p.suffix in (".log", ".jsonl", ".txt", ".err", ".out") and p.stat().st_size < 64 << 20:
+            try:
+                if GPU_PATTERNS.search(p.read_bytes()):
+                    return True
+            except OSError:
+                continue
+    return False
+
+
+def adapt(a, rec: dict) -> None:
+    """The tree's machinery, adapted for the CPU-only cluster re-test (see the module text)."""
+    from framework.run import alloc, canon, tasks  # noqa: PLC0415
+    from framework.ckpt import replay, snap  # noqa: PLC0415
+    from framework.backends import apptainer_site as asite, apptainer_plan as aplan  # noqa: PLC0415
+    from framework.backends import apptainer_images as aimg, apptainer as abk  # noqa: PLC0415
+    edir = Path(a.entries_dir)
+
+    def store(run_dir):
+        summ = canon.read_json(Path(run_dir) / "controllers" / "summary.json", {}) or {}
+        root = summ.get("store")
+        if not root or not Path(root).is_dir():
+            root = str(Path(run_dir).parents[1] / "_controllers")
+        return snap.Store(root)
+    replay._store = store
+
+    _state = asite.Scheduler.state
+
+    def state_held(self, jid):
+        st = _state(self, jid)
+        if st == "DONE" and self.kind == "local":
+            for _ in range(4):
+                time.sleep(15)
+                again = _state(self, jid)
+                if again != "DONE":
+                    return again
+        return st
+    asite.Scheduler.state = state_held
+    aplan.gpus_of = lambda svc: (0, "")
+    if a.scheduler == "local" and a.node_cores:
+        topo = fake_topology(a.node_cores)
+        alloc.PA.topology = lambda: topo
+        alloc.PA.docker_pinned = lambda: set()
+        alloc.PA.gpus = lambda *x, **k: []
+
+    _resolve = tasks.resolve
+
+    def resolve_cpu(ref, *k, **kw):
+        t = _resolve(ref, *k, **kw)
+        t.per_seat = dict(t.per_seat, gpus=0, cpus=a.seat_cpus)
+        if a.seat_mem_gb:
+            t.per_seat["memory"] = int(a.seat_mem_gb * 2 ** 30)
+        t.gpu_seats = []
+        if a.platform_cpus:
+            m = (t.taskspec or {}).get("machine") or {}
+            if (m.get("platform_seat") or {}).get("vcpu"):
+                m["platform_seat"] = dict(m["platform_seat"], vcpu=a.platform_cpus)
+        if a.world_cpus:
+            t.world = dict(t.world, cpus=a.world_cpus)
+        return t
+    tasks.resolve = resolve_cpu
+
+    lock = _locked(edir / ".build.lock")
+    _ce = replay.controller_entry
+
+    def entry_checked(run_dir, seat, *k, **kw):     # a stored file whose blob is missing or short is left out, listed
+        ev = _ce(run_dir, seat, *k, **kw)
+        d = Path(ev.record["harness"]["args"]["controller"]["dir"])
+        man = canon.read_json(d / "manifest.json")
+        st = snap.Store((d / "store").read_text().strip())
+        bad = {p: v for p, v in (man.get("files") or {}).items()
+               if not os.path.exists(st.path(v[3], v[0])) or os.path.getsize(st.path(v[3], v[0])) != v[1]}
+        if bad:
+            man["files"] = {p: v for p, v in man["files"].items() if p not in bad}
+            canon.write_json(d / "manifest.json", man)
+            canon.write_json(d / "dropped_corrupt.json", bad)
+            for sol in d.glob("solution-*"):
+                shutil.rmtree(sol, ignore_errors=True)
+        if (d / "dropped_corrupt.json").is_file():
+            rec["dropped_corrupt"] = sorted(canon.read_json(d / "dropped_corrupt.json"))
+        return ev
+    replay.controller_entry = lock(entry_checked)
+
+    _sd = replay.solution_dir
+
+    def solution_with_dirs(entry, task):
+        sol = _sd(entry, task)
+        launch = canon.read_json(sol / "launch.json") or {}
+        want = set()
+        for pth in launch.get("state_dropped") or {}:
+            par = Path(pth).parent
+            while str(par) not in ("/", "/app", "/home", "/tmp", "/home/player", "."):
+                want.add(str(par).lstrip("/"))
+                par = par.parent
+        if want and (sol / "files.tar").is_file():
+            with tarfile.open(sol / "files.tar", "r") as tf:
+                have = {m.name.rstrip("/") for m in tf.getmembers()}
+                have |= {str(Path(m.name).parent) for m in tf.getmembers()}
+            add = sorted(d for d in want if d not in have)
+            if add:
+                with tarfile.open(sol / "files.tar", "a", format=tarfile.PAX_FORMAT) as tf:
+                    for d in add:
+                        ti = tarfile.TarInfo(d)
+                        ti.type, ti.mode, ti.mtime = tarfile.DIRTYPE, 0o755, 0
+                        tf.addfile(ti)
+        return sol
+    replay.solution_dir = lock(solution_with_dirs)
+
+    aimg.SifStore.ensure = _locked(edir / ".sif.lock")(aimg.SifStore.ensure)
+    _ver = aimg.SifStore.verify
+    vcache = edir / "sif_verified.json"
+
+    def verify_cached(self, image_id):
+        with open(edir / ".verify.lock", "a+") as lf:
+            fcntl.flock(lf, fcntl.LOCK_EX)
+            try:
+                key = f"{self.site.name}|{image_id}|{self.path(image_id)}"
+                done = json.loads(vcache.read_text()) if vcache.is_file() else {}
+                if key in done:
+                    return done[key]
+                v = {}
+                for _ in range(3):
+                    v = _ver(self, image_id)
+                    if v.get("ok"):
+                        done[key] = {k: v.get(k) for k in ("ok", "sif", "sif_sha256", "record")}
+                        vcache.write_text(json.dumps(done, indent=1))
+                        return v
+                    if v.get("sif_sha256"):
+                        return v
+                    time.sleep(20)
+                return v
+            finally:
+                fcntl.flock(lf, fcntl.LOCK_UN)
+    aimg.SifStore.verify = verify_cached
+
+    if hasattr(abk.ApptainerBackend, "shape"):
+        _shape = abk.ApptainerBackend.shape
+
+        def shape_retry(self):
+            for _ in range(4):
+                sh = _shape(self)
+                if not sh.get("error"):
+                    return sh
+                self._shape = None
+                time.sleep(15)
+            return _shape(self)
+        abk.ApptainerBackend.shape = shape_retry
+
+    if a.docker_map:
+        # images built elsewhere (this host's docker unavailable): {ref or tag: {"id", "repo_digests"}}; their SIFs
+        # are already in the site's image store. Any other image is refused at once (never a docker call here).
+        from framework.backends import docker as dk  # noqa: PLC0415
+        dmap = json.loads(Path(a.docker_map).read_text())
+
+        def _ident(ref):
+            if ref not in dmap:
+                raise asite.SiteError(f"image {ref} is not in --docker-map (no docker on this host)")
+            return {"ref": ref, "id": dmap[ref]["id"], "repo_digests": dmap[ref].get("repo_digests") or []}
+        dk.image_identity = _ident
+        dk.image_present = lambda ref: ref in dmap
+        dk.ensure_image = lambda ref, log=print: _ident(ref) and None
+        dk.build_image = lambda ctx, tag, dockerfile="Dockerfile", log=print: (_ident(tag), tag)[1]
+        rec["docker_map"] = sorted(dmap)
+
+    if a.keep_root:
+        import shlex  # noqa: PLC0415
+        _copy = abk.ApptainerBackend._copy
+
+        def copy_lean(self, h, run_dir, crashes, what, remote, local, seat=None, extra=()):
+            q = shlex.quote
+            if what == "world":
+                cmd = (f"cd {q(remote)} 2>/dev/null && for f in $(find . -name '*.jsonl' -size +1M); do "
+                       "nice zstd -q -19 --long=27 -T2 -f \"$f\" -o \"$f.zst\" && zstd -q -t --long=27 \"$f.zst\" && "
+                       "[ \"$(zstd -q -dc --long=27 \"$f.zst\" | sha256sum)\" = \"$(sha256sum < \"$f\")\" ] && rm -f \"$f\"; "
+                       "done; true")
+                try:
+                    self.tr.run(cmd, timeout=1800)
+                except Exception as e:  # noqa: BLE001  (the raw files are copied, as before)
+                    rec.setdefault("keep_notes", []).append(f"remote zstd failed: {e}"[:300])
+            if what.startswith("output.") and seat:
+                keep = f"{a.keep_root}/{run_dir.parent.name}/{run_dir.name}/seats/{seat}"
+                cmd = (f"mkdir -p {q(keep)} && cp -a {q(remote)}/. {q(keep)}/ && cd {q(keep)} && "
+                       "find . -type f -print0 | xargs -0 -r sha256sum | while read h p; do "
+                       "printf '%s\\t%s\\t%s\\n' \"$p\" \"$(stat -c %s \"$p\")\" \"$h\"; done")
+                try:
+                    r = self.tr.run(cmd, timeout=3600)
+                    if r.returncode == 0:
+                        rows = [ln.split("\t") for ln in r.stdout.decode(errors="replace").splitlines()
+                                if ln.count("\t") == 2]
+                        d = run_dir / local
+                        d.mkdir(parents=True, exist_ok=True)
+                        (d.parent / f"{d.name}.remote_manifest.json").write_text(json.dumps(
+                            {"kept_at": f"{self.site.ssh or self.site.name}:{keep}", "site": self.site.name,
+                             "files": [{"path": p, "size": int(z), "sha256": hh} for p, z, hh in rows]}, indent=1))
+                        return None
+                    rec.setdefault("keep_notes", []).append(f"keep copy rc {r.returncode}: copied back instead")
+                except Exception as e:  # noqa: BLE001
+                    rec.setdefault("keep_notes", []).append(f"keep copy failed: {e}"[:300])
+            return _copy(self, h, run_dir, crashes, what, remote, local, seat=seat, extra=extra)
+        abk.ApptainerBackend._copy = copy_lean
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--tree", required=True)
+    ap.add_argument("--job", required=True, help="the job (JSON file, or a JSON object)")
+    ap.add_argument("--site", required=True)
+    ap.add_argument("--scheduler", default="slurm", choices=("slurm", "local"))
+    ap.add_argument("--node-cores", default="")
+    ap.add_argument("--ledger", default="")
+    ap.add_argument("--runs-dir", required=True)
+    ap.add_argument("--entries-dir", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--keep-root", default="")
+    ap.add_argument("--grace", type=float, default=20.0)
+    ap.add_argument("--dry", action="store_true", help="build the entries and the fixture, do not run")
+    ap.add_argument("--docker-map", default="", help="JSON {image ref or tag: {id, repo_digests}} of images built on "
+                    "another host whose SIFs are in the site's store: no docker call on this host")
+    a = ap.parse_args(argv)
+    job = json.loads(a.job) if a.job.lstrip().startswith("{") else json.loads(Path(a.job).read_text())
+    for k in ("seat_cpus", "seat_mem_gb", "world_cpus", "platform_cpus"):
+        setattr(a, k, job.get(k))
+    a.seat_cpus = int(a.seat_cpus or 8)
+    for k in ("runs_dir", "entries_dir", "out", "site") + (("docker_map",) if a.docker_map else ()):
+        setattr(a, k, str(Path(getattr(a, k)).resolve()))
+    if a.ledger:
+        os.environ["RCB_POOL_LEDGER"] = str(Path(a.ledger).resolve())
+    os.environ["EO_RUNS_DIR"] = a.runs_dir
+    tree = Path(a.tree).resolve()
+    sys.path.insert(0, str(tree))
+    os.chdir(tree)
+    rec = {"job": job, "tree": str(tree), "started": time.time(), "seats": {}}
+    try:
+        from framework.run import canon, entries, fixture as fxm, runner, tasks  # noqa: PLC0415
+        from framework.ckpt import replay  # noqa: PLC0415
+        adapt(a, rec)
+        tv = tasks.resolve(job["task"])
+        rec["task_release"] = tv.release
+        Path(a.entries_dir).mkdir(parents=True, exist_ok=True)
+        me = job.get("plays_as") or "A"
+        ents = {}
+        if job["kind"] in ("replay", "drill"):
+            w = str(job.get("which") or "final")
+            snap_n = int(w.split(":")[1]) if w.startswith("snapshot:") else None
+            dep = int(w.split(":")[1]) if w.startswith("deploy:") else None
+            ev = replay.controller_entry(Path(job["run"]), job["seat"], snap_n, dep, store_dir=Path(a.entries_dir),
+                                         state=job.get("state") or "fresh", gateway="cut")
+            c = ev.record["harness"]["args"]["controller"]
+            ents[me] = ev
+            rec["seats"][me] = {"from": f"{job['run']}:{job['seat']}", "which": w, "snapshot": c["snapshot"],
+                                "deploy": c.get("deploy"), "files": c.get("files"), "argv": c.get("argv"),
+                                "launch": c.get("launch"), "gateway": c.get("gateway"),
+                                "depends_on_online_model": c.get("depends_on_online_model"), "entry": ev.entry_id}
+        else:
+            ents[me] = entries.resolve(job.get("reference") or "oracle")
+            rec["seats"][me] = {"builtin": job.get("reference") or "oracle"}
+        for s in tv.seats:
+            if s not in ents:
+                ents[s] = entries.resolve(job.get("opponents_entry") or "oracle")
+                rec["seats"][s] = {"builtin": job.get("opponents_entry") or "oracle"}
+        for ev in ents.values():
+            entries.keep(ev, runner.runs_root() / "_entries")
+        cut = replay.gateway_seat_env(ents)
+        rec["gateway_cut_seats"] = sorted(cut)
+        over = {str(k): str(v) for k, v in (job.get("env") or {}).items()}
+        if job.get("level") is not None:
+            over["RCB_LEVEL"] = str(job["level"])
+        if a.platform_cpus:
+            over["RCB_PLATFORM_CPUS"] = f"last:{a.platform_cpus}"
+            over["RO_PLATFORM_UNDERSIZE"] = "allow"
+        seed = int(job["seed"])
+        dev = seed if seed in (tv.dev_seeds or []) else (tv.dev_seeds or [1])[0]
+        if seed != dev:
+            over.update(DUEL_SEED=str(seed), RCB_SEED=str(seed))
+        rec["overrides"] = over
+        fixture = fxm.make(tv, ents, seed=dev, created_by="growth-retest", overrides=over or None,
+                           rerun={"max_runs": 1, "on_faults": list(fxm.DEFAULT_RERUN["on_faults"])})
+        if a.dry:
+            rec["dry"] = True
+            rec["fixture"] = fixture.get("fixture_id") if isinstance(fixture, dict) else None
+        else:
+            b = replay._backend("apptainer", a.site, a.scheduler)
+            r = runner.Runner(b, options={"grace_s": a.grace, **({"seat_env": cut} if cut else {})})
+            last = r.run(fixture, hooks={})[-1]
+            rd = runner.runs_root() / last["fixture"]["id"] / f"run-{last['attempt']}"
+            fin = canon.read_json(rd / "world" / "final.json", {}) or {}
+            v = canon.read_json(rd / "verdict.json", {}) or {}
+            faults = [f.get("code") for f in (v.get("faults") or [])]
+            rec.update(run_id=last["run_id"], run_dir=str(rd), state=last["state"], valid=last["outcome"]["valid"],
+                       winner=v.get("winner"), sides=dict(tv.sides or {}),
+                       scores={s: (x or {}).get("score") for s, x in (v.get("sides") or {}).items()},
+                       faults=faults, fault_notes=[(f.get("note") or "")[:300] for f in (v.get("faults") or [])],
+                       wscores=fin.get("scores"), wwinner=fin.get("winner") or fin.get("match_winner"),
+                       steps=fin.get("steps"))
+            # the fixed re-test gives the frozen program fewer resources than its match (a CPU seat): a verdict whose
+            # only faults are under_resourced is still a measurement (recorded, not hidden)
+            # --keep-root compresses the world's episode on the cluster before the copy back, so the local judge reads
+            # "missing episode" (evidence_missing): the measurement stands when that is the only evidence fault and
+            # the compressed episode came back (episode_zst)
+            ep_zst = (rd / "world" / "episode.jsonl.zst").is_file()
+            notes = [(f.get("code"), f.get("note") or "") for f in (v.get("faults") or [])]
+            rec["episode_zst"] = ep_zst
+            rec["valid_waived"] = bool(fin.get("scores")) and last["state"] == "judged" and all(
+                c == "under_resourced" or (c == "evidence_missing" and ep_zst and "missing episode" in n)
+                for c, n in notes)
+            for s in ents:
+                st = (fin.get("seats") or {}).get(s) or {}
+                rec["seats"][s].update(joined=(fin.get("joined") or {}).get(s), applied=st.get("applied"),
+                                       observations=st.get("observations"), refused=st.get("refused"),
+                                       gateway_requests=replay.replay_gateway(rd, s))
+            g = (rec["seats"][me].get("gateway_requests") or {})
+            rec["gateway_cut_ok"] = (me not in cut and job["kind"] == "reference") or \
+                (me in cut and int(g.get("model_calls") or 0) == 0)
+            rec["program_acted"] = bool(rec["seats"][me].get("applied"))
+            rec["gpu_needed"] = gpu_needed(rd, me)
+            if fin.get("drill") is not None:
+                rec["drill"] = fin.get("drill")
+    except BaseException as e:  # noqa: BLE001
+        rec["error"] = f"{type(e).__name__}: {e}"[:2000]
+        rec["traceback"] = traceback.format_exc()[-4000:]
+    rec["ended"] = time.time()
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(a.out).write_text(json.dumps(rec, indent=1, sort_keys=True, default=str))
+    print(json.dumps({k: rec.get(k) for k in ("state", "valid", "valid_waived", "wscores", "faults",
+                                                "gateway_cut_ok", "gpu_needed", "error")}), flush=True)
+    return 0 if not rec.get("error") else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
