@@ -332,8 +332,10 @@ class Instruction(unittest.TestCase):
             ts = json.loads((ts_dir / "taskspec.json").read_text())
             seats = sum(len(s["seats"]) for s in ts["slots"]["sides"] if s["kind"] == "entrant")
             self.assertEqual("- Preparation ends when" in md, seats > 1, ts_dir)   # duel: when both have started
-            self.assertEqual("The practice player is a strong program" in md, "the practice player (a program of the platform's" in md,
-                             ts_dir)
+            tid = ts_dir.name                     # the improvement line as the generator writes it for this Task
+            sport = tid.split("-", 1)[0]          # (its practice player clause only where practice offers one)
+            ctx = g.task_context(sportlib.decl(sport), dict(dict(g.tasks_of(sport))[tid]), tid)
+            self.assertIn(instruction.improvement_line(ctx), md, ts_dir)
 
     def test_persistent_improvement_line(self):
         """PERSISTBRIEF (Chi 11-03, option B): the practice player clause only where practice offers it."""
