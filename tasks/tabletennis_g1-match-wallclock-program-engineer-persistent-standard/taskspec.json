@@ -7,7 +7,7 @@
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
-   "text": "If your program stops sending commands, your robot keeps its last joint targets (a joints command's last row); every point starts with the body holding the robot at the ready pose. Each serve you do not toss within 5 s is a failed service, and the third one loses the match."
+   "text": "If your program sends nothing, your robot keeps its last joint targets (the last row of your last joints command); there is no walking service, hold service or get-up, so a robot left on fixed targets may fall, and a fallen robot lies there until the point ends. Every point starts with the body holding your robot at the ready pose at home until your program commands it. Each serve you do not toss within 5 s is a failed service, and the third one loses the match. When your side resigns or leaves, the match ends."
   }
  },
  "action_layer": "joint",
@@ -199,7 +199,7 @@
    "choices": [
     "A"
    ],
-   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+   "meaning": "you serve first: you serve the first 2 points (D11: no lot for the first service in format match)"
   },
   "robots": [
    {
@@ -251,14 +251,14 @@
  "sport": "tabletennis_g1",
  "task_key": "tabletennis-g1-match-engineer-persistent",
  "termination": {
-  "max_sim_s": 492.96,
+  "max_sim_s": 985.92,
   "max_unit_sim_s": 30.81,
-  "max_units": 16,
+  "max_units": 32,
   "rule": {
-   "ref": "tabletennis_g1/match@g1tt-11+core-0.5",
-   "text": "The winner: a player's third undue-delay fault loses it the match; else the first player to 5 points with a lead of 2, or the first to 7, wins the game (the match); a let scores no point (at most 2 service lets in a row); if 16 points (lets included) are played, the player ahead wins and at a level score the player who won the last point (last resort, not from the rulebook); there are no draws."
+   "ref": "tabletennis_g1/match@g1tt-12+core-0.5",
+   "text": "The winner: a player's third undue-delay fault loses it the match; else the first player to 11 points with a lead of 2, or the first to 15, wins the game (the match); a let scores no point (at most 2 service lets in a row); if 32 points (lets included) are played, the player ahead wins and at a level score the player who won the last point (last resort, not from the rulebook); there are no draws."
   },
-  "wall_bound_s": 12493.2
+  "wall_bound_s": 17786.1
  },
  "timing": {
   "clock_s": null,
@@ -274,7 +274,7 @@
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 13118.0
+  "wall_cap_s": 18676.0
  },
  "title": "Table tennis (G1) · Fixed opponent · Engineer",
  "tools": {

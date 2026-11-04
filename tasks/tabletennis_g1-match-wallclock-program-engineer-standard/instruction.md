@@ -7,19 +7,19 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 2. Rules & Scoring
 `game rules` is the authority: the complete rules of this match and every deviation from the ITTF Laws of Table Tennis (ITTF Statutes 2025, chapter 2). Read it before you plan your approach; this chapter does not replace it.
-- How a match is won: The winner: a player's third undue-delay fault loses it the match; else the first player to 5 points with a lead of 2, or the first to 7, wins the game (the match); a let scores no point (at most 2 service lets in a row); if 16 points (lets included) are played, the player ahead wins and at a level score the player who won the last point (last resort, not from the rulebook); there are no draws.
+- How a match is won: The winner: a player's third undue-delay fault loses it the match; else the first player to 11 points with a lead of 2, or the first to 15, wins the game (the match); a let scores no point (at most 2 service lets in a row); if 32 points (lets included) are played, the player ahead wins and at a level score the player who won the last point (last resort, not from the rulebook); there are no draws.
 - This match belongs to no competition: its result stands on its own, and `game rules` holds the match rules only.
 
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): L3: level 3 reads the ball's true position and velocity as your cameras would show them (6 control steps old, with an error of 0.6 cm and 5 cm/s per axis) and the ball's true spin, which no camera shows, and rolls them out in the venue's own ball model; its commands still take effect at the next control step after they are decided, as yours after they arrive, and it never reads your robot's commands.
+- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): L3: level 3 reads the ball's true position and velocity as your cameras would show them (2 control steps old, with an error of 0.6 cm and 5 cm/s per axis) and the ball's true spin, which no camera shows; its commands still take effect at the next control step after they are decided, as yours after they arrive, and it never reads your robot's commands.
 - `game spec` gives this match's details (your side and your robots, the opponent's level).
 
 ### Timing
-- Duration: after preparation, the match takes about 10 minutes of real time.
+- Duration: after preparation, the match takes about 20 minutes of real time.
 - Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
-- Safety cap: a wall-clock cap of 3 h 38 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- Safety cap: a wall-clock cap of 5 h 11 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, review window, match time where it has a limit, safety cap); `game status` carries the same numbers under `deadlines`.
 
 ### Preparation

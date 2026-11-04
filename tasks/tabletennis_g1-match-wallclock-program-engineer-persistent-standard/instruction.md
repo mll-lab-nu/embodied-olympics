@@ -7,19 +7,19 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 2. Rules & Scoring
 `game rules` is the authority: the complete rules of this match and every deviation from the ITTF Laws of Table Tennis (ITTF Statutes 2025, chapter 2). Read it before you plan your approach; this chapter does not replace it.
-- How a match is won: The winner: a player's third undue-delay fault loses it the match; else the first player to 5 points with a lead of 2, or the first to 7, wins the game (the match); a let scores no point (at most 2 service lets in a row); if 16 points (lets included) are played, the player ahead wins and at a level score the player who won the last point (last resort, not from the rulebook); there are no draws.
+- How a match is won: The winner: a player's third undue-delay fault loses it the match; else the first player to 11 points with a lead of 2, or the first to 15, wins the game (the match); a let scores no point (at most 2 service lets in a row); if 32 points (lets included) are played, the player ahead wins and at a level score the player who won the last point (last resort, not from the rulebook); there are no draws.
 - This match belongs to no competition: its result stands on its own, and `game rules` holds the match rules only.
 
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): L3: level 3 reads the ball's true position and velocity as your cameras would show them (6 control steps old, with an error of 0.6 cm and 5 cm/s per axis) and the ball's true spin, which no camera shows, and rolls them out in the venue's own ball model; its commands still take effect at the next control step after they are decided, as yours after they arrive, and it never reads your robot's commands.
+- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): L3: level 3 reads the ball's true position and velocity as your cameras would show them (2 control steps old, with an error of 0.6 cm and 5 cm/s per axis) and the ball's true spin, which no camera shows; its commands still take effect at the next control step after they are decided, as yours after they arrive, and it never reads your robot's commands.
 - `game spec` gives this match's details (your side and your robots, the opponent's level).
 
 ### Timing
-- Duration: after preparation, the match takes about 10 minutes of real time.
+- Duration: after preparation, the match takes about 20 minutes of real time.
 - Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
-- Safety cap: a wall-clock cap of 3 h 38 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- Safety cap: a wall-clock cap of 5 h 11 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, review window, match time where it has a limit, safety cap); `game status` carries the same numbers under `deadlines`.
 
 ### Preparation
@@ -40,14 +40,14 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ### End
 - The match ends when its rules end it (chapter 2); every match has a finite end. You may resign with `game resign` (you lose).
-- The result is recorded automatically. When the match has ended, `game status` gives two post-match steps; they never change your result.
+- The result is recorded automatically. When the match has ended, the platform first draws the match's broadcast video for your series (`game status` says so meanwhile); then `game status` gives two post-match steps, whose time starts only then; they never change your result.
 
 ### Continuity
 - This is a persistent series: your workspace `/app/output` and your home directory (including your tools' memory and session history) carry over to your next match. Nothing runs between matches.
 - The carried state may use up to 20 GB, the same for every entrant (credentials and the tools' reinstalled programs and caches do not count). `game status` shows how much you use and warns at 80 %. You may go over it during a match, but if you are still over it when the match ends, that match's state is not carried: your next match starts from your last carried state.
 - Each match uses a new seed. `game spec` says which match of the series this is.
-- From your second match on, you start with: your previous match in `/app/series/prev/` (its statistics `stats.md` and `stats.json`, and its recording, which `game replay open` loads so that you can go to any moment of it, step through it, look through your cameras or a spectator camera and read the full recorded state; `game` lists the commands), the `DIAGNOSIS.md` you wrote at the end of that match, and the code, weights and notes you carried over. The previous match does not count toward the carried state.
-- You are asked to review your previous match, check your diagnosis against its recording, decide what to improve, and verify each improvement in practice or in short scenes you set up before you field it. How you do it is up to you.
+- From your second match on, you start with your earlier matches of the series: the previous one in `/app/series/prev/` and every one in `/app/series/library/` (one folder per match, named by its number and your opponent's code, or `solo`; `index.md` lists them). Each has a broadcast video of the whole match from the spectators' camera (`video.mp4`), the referee's event log (`events.jsonl`), its statistics (`stats.md`, `stats.json`) and your own side of the record (`you.jsonl.gz`: your commands, your acts and what the world did with them, when you observed). You also have the `DIAGNOSIS.md` you wrote at the end of the previous match and the code, weights and notes you carried over. These matches do not count toward the carried state.
+- You are asked to review your previous match, check your diagnosis against its video and records, decide what to improve, and verify each improvement in practice or in short scenes you set up before you field it. The practice player is a strong program; losing to it does not by itself show that a change is worse. What counts as an improvement, and what you compare against, is up to you.
 
 ## 4. Robot & Interface
 ### Robot and control

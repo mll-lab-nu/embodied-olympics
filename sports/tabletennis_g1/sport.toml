@@ -9,55 +9,11 @@
 [sport]
 name = "tabletennis_g1"
 title = "Table tennis (G1)"
-summary = "robot table tennis by two Unitree G1 humanoids (29 joints within Unitree's URDF limits and the motors' torque-speed curves, physical self-collision, falls), each holding a real racket, in a continuous world running in real time; Engineer track: your program drives every joint of your G1 itself (joint position targets at 100 Hz with your own PD gains (any non-negative kp / kd, clipped at the simulator's stability bound) on the joint sensors' noisy reading; no walking service: the legs are the program's too) and sees the ball only through two cameras (a frame every 10 ms control step, 20 ms old); one game to 5 points (lead by 2 from 4:4, at 6:6 the next point wins); the players' robots serve by the ITTF service laws with a toss device (a service must bounce at least 0.3 m from the net and at most 0.6 m from the centre line); format match: you against a G1 opponent driven by the platform (levels 1-3 and a BOSS level 4, the same joint interface), format duel: two players"
+summary = "robot table tennis by two Unitree G1 humanoids (29 joints within Unitree's URDF limits and the motors' torque-speed curves, physical self-collision, falls), each holding a real racket, in a continuous world running in real time; Engineer track: your program drives every joint of your G1 itself (joint position targets at 100 Hz with your own PD gains (any non-negative kp / kd, clipped at the simulator's stability bound) on the joint sensors' noisy reading; no walking service: the legs are the program's too) and sees the ball only through two cameras (a frame every 10 ms control step, 20 ms old); one game to 11 points (lead by 2 from 10:10, at 14:14 the next point wins); the players' robots serve by the ITTF service laws with a toss device (a service must bounce at least 0.3 m from the net and at most 0.6 m from the centre line); format match: you against a G1 opponent driven by the platform (levels 1-3, the same joint interface), format duel: two players"
 protocol = "realtime"
-revision = "g1tt-11+core-0.5"        # g1tt-11 (2026-11-02, the STANDARDS audit): a let opens no review window (A4.3:
-                                      # deliberate net services bought reviews), preparation 2 h (C1: the humanoid
-                                      # Engineer default; the 11-02 sweep 1 / 2 / 4 h), wall caps recomputed; the
-                                      # official ladder is L1-L3 (A2.2: the BOSS L4 was no stronger than L3, owner
-                                      # decision H1 of 11-02; its code stays in sim/opponent.py for v0.2).
-                                      # g1tt-10 (2026-11-01, framework v0.1, docs/UPDATE_v0.1.md): real time x1 (was x10),
-                                      # the every-step camera at L = 2 (was 4 frames on request at L = 6), the opponent a
-                                      # platform seat (core 0.5.6; was planned off the world thread inside the world), no
-                                      # walking service ([seat.low] policies = []: FALCON gone; the legs the program's from
-                                      # every point's start), implicit PD damping (bodies g1-7, #489), L1-L3 recalibrated.
-                                      # g1tt-9 (2026-10-31, the port to main 950bf8e6b): core 0.5 (no reaction delay D:
-                                      # e = r + L, L = 0; the opponent's commands at L after their decision), the body
-                                      # realism rule A+B+C (#403: Unitree's armature per motor, g1-5), the practice
-                                      # player (#447) and opponent none with the other side off the field (#459), the
-                                      # unified seat instruction (promptv2/v3); #417 (main 404505390, g1-6): any
-                                      # non-negative kp / kd clipped at the stability bound (no gain caps), Unitree's
-                                      # deployment gains as the default, the joint sensors' noise (seeded by the match
-                                      # seed, both robots alike), G1 action latency 0; hidden seeds as registered for g1tt-8
-                                      # g1tt-8 (2026-10-28): finite termination bounds (the wall-cap check): a point is
-                                      # decided at most 30 s after its serve opens (D15), at most 16 points with lets
-                                      # (D8, was 40), [termination], the agent time limit 13300 s; play as g1tt-7
-                                      # g1tt-7 (2026-10-28): the opponent receives a service from a deeper stance (0.43 m
-                                      # behind the end line, 0.15 m to its backhand side) and draws its mixed choice
-                                      # once a ball: GPT-6 Sol's low long service ran into B's body at every level
-                                      # g1tt-6 (2026-10-28): the reference player draws from the seed (its serves and a
-                                      # mixed choice within 0.03 of the best option, as the opponent's levels): the
-                                      # duel of two references depended on nothing but the first server, so the
-                                      # fairness check's 40 duels were 2 matches (stage 4: seat A 40/40)
-                                      # g1tt-5 (2026-10-27): the learned striker (reference and opponent alike)
-                                      # fine-tuned under the sport's interface (1-step delay, the arbiter's target
-                                      # saturation, real self-collision hulls, short times to contact): g1d it200
-                                      # g1tt-4 (2026-10-27): level 1 re-plans (4 plans, 0.06 s) over the full aim and
-                                      # speed sets: GPT-6 Astra's low long service alone beat g1tt-3's L1 (simple-
-                                      # baseline gate; screen/hooks.py astra_serve)
-                                      # g1tt-3 (2026-10-27): the opponent's capability-aware stroke choice (rallyplan.py
-                                      # with the striker's measured capability g1tt_capnet.npz), the recalibrated
-                                      # levels 1-3 (L3: declared truth TP1) and a BOSS level 4 (declared truth TP2),
-                                      # seeded mixed choices and serve orders
-                                      # g1tt-2 (2026-10-27): the opponent at platform parity (core 0.4.7): its commands
-                                      # (the striker's targets, the toss, the service's stroke, its rally decisions)
-                                      # take effect at the seat's D + L after the state they answer, its ball through
-                                      # the seat camera's latency 6 (was 5); rally decisions planned in their own
-                                      # process (sim/opp_worker.py) and returned through Match.platform_commands
-                                      # g1tt-1 (2026-10-21): the first G1 configuration on the new framework: the venue
-                                      # of sports/tabletennis wallclock-15 (ball, table, net, ball-table and ball-blade
-                                      # pairs), two G1s on the robot library's open-control arbiter, the referee of
-                                      # duel-wallclock-12, D13 0.3 m, D14 (the service zone), the peer opponent L1-L3
+revision = "g1tt-12+core-0.5"        # bump on any change that alters play; what each revision changed: README.md
+                                      # "Revision history" (this file is in every seat's practice tree, so it names no
+                                      # detail of the platform's players: BLACKBOX, Chi 11-04)
 physics = "MuJoCo 3.3.7, 1 ms implicitfast steps: the DeepMind ball and table (system-identified; ITTF restitution), two Unitree G1s of the robot library (bodies/unitree_g1 g1-7 (implicit PD damping): MuJoCo Menagerie's model, Unitree's armature per motor, Unitree's motor torque-speed curves and URDF limits, self-collision pairs, the joint sensors' noise of body.toml [sensing], action latency 0) with the library's paddle re-weighed to a real racket; each robot through bodies/control/opencontrol.py (OpenArbiter, gains 'capped': any non-negative kp / kd, clipped at the simulator's stability bound); no walking policy (the legs are the program's from every point's start)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -81,7 +37,7 @@ url = "https://db.ittf.com/sites/default/files/public/2025-02/ITTF_Statutes_2025
 [[deviations]]
 id = "D1"
 rule = "ITTF 2.11, 2.12"
-text = "one game to 5 points (from 4:4 a lead of 2 is needed, at 6:6 the next point wins: 7 points at most) instead of a best-of-games match with games to 11"
+text = "one game to 11 points (from 10:10 a lead of 2 is needed, at 14:14 the next point wins: 15 points at most) instead of a best-of-games match"
 affects_result = true
 [[deviations]]
 id = "D2"
@@ -106,7 +62,7 @@ affects_result = true
 [[deviations]]
 id = "D6"
 rule = "ITTF 2.15.4"
-text = "the expedite rule's 13-return limit applies from the first point: the receiver's 13th good return in a rally wins it the point (this bounds every rally); the service still changes every 2 points (one each from 4:4)"
+text = "the expedite rule's 13-return limit applies from the first point: the receiver's 13th good return in a rally wins it the point (this bounds every rally); the service still changes every 2 points (one each from 10:10)"
 affects_result = true
 [[deviations]]
 id = "D7"
@@ -116,7 +72,7 @@ affects_result = true
 [[deviations]]
 id = "D8"
 rule = "- (cost limit, not from the rulebook)"
-text = "if 16 points (lets included) are played the game ends: the player ahead wins; at a level score the player who won the last point (a game has at most 13 scored points; the bound keeps the session within its time limit, sport.toml [termination])"
+text = "if 32 points (lets included) are played the game ends: the player ahead wins; at a level score the player who won the last point (a game has at most 29 scored points, so 3 lets fit; the bound keeps the session within its time limit, sport.toml [termination])"
 affects_result = true
 [[deviations]]
 id = "D15"
@@ -169,16 +125,16 @@ rule = "- (the toss device)"
 text = "before the toss the ball waits out of sight; the toss device's reach is measured from the server's pelvis"
 affects_result = true
 
-[formats.match]                       # one seat against the platform's opponent (a peer G1, sim/opponent.py)
+[formats.match]                       # one seat against the platform's opponent (a G1 like yours)
 seats = ["A"]
 opponent = true
 opponent_name = "a G1 opponent driven by the platform (the same robot, racket and joint interface as yours; see `opponent` below)"
-levels = [1, 2, 3]                    # g1tt-11 (H1, 11-02): L1-L3 strictly increasing (A2.2); the BOSS (level 4, TP2)
-                                      # was no stronger than L3 and is not an official level in v0.1 (sim/opponent.py
-                                      # keeps it for v0.2)
+levels = [1, 2, 3]                    # official levels, strictly increasing (A2.2)
+first_meaning = "you serve first: you serve the first 2 points (D11: no lot for the first service in format match)"
 [formats.duel]
 seats = ["A", "B"]
 first = ["A", "B"]
+first_meaning = "the side named first serves the first 2 points (D11: no lot; the runner plays both orders)"
 
 [tracks]                              # the one track mapping (fwspec decision 5): the joint layer serves Engineer;
 engineer = "low"                      # no Athlete track (no skill layer: the user's decision of 2026-10-21)
@@ -190,9 +146,8 @@ b9_test = "test_b9_feasibility_record"
 
 [modes.low]                           # Agent as Robotics Engineer: open robot control
 official = "open"
-oracle_class = "builtin_players:OpenReference"   # our reference program: camera-only decisions, our learned striker
-                                      # (lowlevel/reference: solution/skill) driving all 29 joints at 50 Hz
-reference = "lowlevel/reference"      # the reference library the oracle uses (the striker, the planning); private
+oracle_class = "builtin_players:OpenReference"   # our reference program (README.md); private
+reference = "lowlevel/reference"      # the reference library the oracle uses; private
 open_note = "Timing: a command takes effect at the next 10 ms control step after it reaches the match server and the world does not wait while your program computes (its time is yours); a joints command's rows start at that step (one row per step, the last row held). A humanoid needs closed-loop control: hold it standing (your own balance controller: there is no walking service) while you play; if your program stops sending, your robot keeps its last targets, and every point starts with the body holding it at the ready pose. The robot-only model and simulator in your toolkit (g1_robot_only.xml, lib/g1_robot_sim.py) move it exactly as the match does without the table and ball; the practice service gives you the match's world (the ball machine, with the other side off the field; the practice player, a non-official program of the platform's on the other G1; in format duel both robots yours)."
 toolkit = "seat/toolkit.toml"
 toolkit_path = "/opt/ro/toolkit.toml"
@@ -220,15 +175,19 @@ opponents_by_format = { match = ["none", "practice_player"], "duel.low" = ["none
 max_worlds = 4
 formats = ["match", "duel"]
 levels = ["low"]
-note = "The practice world is the match's world (the same G1, joint interface, physics, referee, cameras) with the world seed 1 000 000 + your seed. Opponent none: the other side is off the field (robot B is not built: the world holds your G1, the ball, the table and the net), and the ball machine feeds balls from /set to your half, each unit judged as in the match (a good return is your point); you never serve; endless. Opponent practice_player: the practice player, a program of the platform's (not the official opponent, at none of its levels; weaker than the reference player, about as strong as level 1): the duel's world with you on your robot (format match: robot A) and the practice player on the other G1 through the same joint layer, a game to 5 under the duel's rules (both players serve; scene {first: you | opponent}); you see the duel seat's observation fields and replies; synchronous worlds only (no realtime rehearsal against it). Format duel, opponent self: the duel itself with both robots yours (acts {A: [...], B: [...]}; scene {first: A | B}). The official opponent is never available for practice. Practice runs as fast as your resources allow and never counts."
+note = "The practice world is the match's world (the same G1, joint interface, physics, referee, cameras) with the world seed 1 000 000 + your seed. Opponent none: the other side is off the field (robot B is not built: the world holds your G1, the ball, the table and the net), and the ball machine feeds balls from /set to your half, each unit judged as in the match (a good return is your point); you never serve; endless. Opponent practice_player: the practice player, a program of the platform's (not the official opponent, at none of its levels) on the other G1: it acts through the same joint layer and reads the ball's true position (its own seat only, never yours); the duel's world with you on your robot (format match: robot A), a game to 11 under the duel's rules (both players serve; scene {first: you | opponent}); you see the duel seat's observation fields and replies. Format duel, opponent self: the duel itself with both robots yours (acts {A: [...], B: [...]}; scene {first: A | B}). The official opponent is never available for practice. Practice never counts."
 
-[devworld.practice_player]            # the practice player (core/practice_player.py): a program of the platform's own in its own container, reached only through the practice service; its files are sports/tabletennis_g1/practice_player/ (never in the sim, the seat image or the practice tree)
-official = false                      # none of the official opponent's levels (sim/opponent.py) and not the reference player (builtin_players.py, lowlevel/reference); framework/task/practice.py refuses a practice player that is official or holds an official file
-player = "partner:Partner"            # module:class with core/local.py's player interface (Partner(spec, seat, seed).act(view))
-level = "low"                         # its action level: the joint layer (joint targets through the robot's open-control arbiter), as every player of this sport
-every = 2                             # it observes every 2 control steps (its controller's 50 Hz) when it has no act in flight; its acts take effect with the match's timing (e = r + L, L = 0 at the joint layer)
+[devworld.practice_player]            # the practice player (core/practice_player.py): a program of the platform's own in its own container, reached only through the practice service; its files are sports/tabletennis_g1/practice_player/ (never in the sim, the seat image or the practice tree); what it is: README.md
+official = false                      # none of the official opponent's levels; framework/task/practice.py refuses a practice player that is official, holds an official file or imports an official module
+player = "refpartner:RefPartner"      # module:class with core/local.py's player interface (g1tt-12, C3-strong; README.md lists the variants)
+level = "low"                         # its action level: the joint layer, as every player of this sport
+truth_state = true                    # g1tt-12 (declared): in a practice world with opponent practice_player its own seat
+                                      # (never yours) reads the ball's true position at its cameras' frame steps
+                                      # (state.robot.practice_truth); no images
+realtime_images = false               # in a realtime practice world it gets its state only (core 0.5.23): no frames drawn for it
+every = 2                             # it observes every 2 control steps (its 50 Hz controller); its acts take effect with the match's timing
 resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player[_<seat>])
-strength = "screen/practice_player_hooks.py"      # how its strength is measured (in-process games, core/local.py, every player observing every 2 control steps; seeds 1-10, all games finished). g1tt-10 (g1-7 implicit PD, the joint sensors, the platform seat; 2026-11-01): vs L1 (format match, the practice player on A) won 1/10 games (points 23:51); vs the camera reference (duel, the reference on A, the practice player on B, first server alternating) 1/10 (18:48); its serves legal 75/76: weaker than L1 (g1tt-9: 7/10 vs L1). For scale: the reference vs L1 16/16 (in-process, 16 seeds). Weaker or stronger: AIM_Y / VP_CAP in practice_player/partner.py
+strength = "MEASURING"
 
 [devworld.numeric]
 seed = 3
@@ -301,8 +260,8 @@ meshes = "camera_lod"                 # images only, never the physics or the sp
 plane_grid = { floor = 2.0 }          # the floor plane's render grid (0.1 m: ~29 k triangles; one checker texture, no change)
 msaa = 0                              # no multisampling
 
-[platform_seat]                       # core 0.5.6 (v0.1 1.4): the platform's opponent (levels 1-3; 4 measured too) plays as a player seat:
-formats = ["match"]                   # its program (plugin.OpponentProgram: perception, the striker, the planning) in a
+[platform_seat]                       # core 0.5.6 (v0.1 1.4): the platform's opponent plays as a player seat: its program
+formats = ["match"]                   # (plugin.OpponentProgram) in a
                                       # process of its own on the Engineer seat budget, its view after every step at the
                                       # seat's latencies (Match.platform_observe), its commands received like a seat's acts
 cpus = 6                              # R.5: the measured size (core/platform_seat.py: a real-time match refuses to start when
@@ -315,10 +274,10 @@ min_render = "VCPUMIN"                # (core/machine.py: world 12 vCPU)
 
 [spec]
 # no game_format (g1tt-9): the instruction's winner line is [tiebreaks] text, whole (the undue-delay loss and the
-# 16-point guard included; tools/check stage 5 "the prompt states the tiebreaks")
+# 32-point guard included; tools/check stage 5 "the prompt states the tiebreaks")
 rules = "after exactly one bounce on your half, hit the ball once so that it lands on your opponent's half, directly or after touching the net (the upper table edges count, the vertical sides do not); the same holds for your opponent's returns. You lose the point for a volley, a double hit, two bounces, a miss, a ball that lands on your own half or out, the ball touching any part of your robot but the blade while it is over or travelling towards your half, or your robot or racket touching the net assembly (touching the table is allowed); and the receiver's 13th good return in a rally wins it the point, as does a point not decided 30 s after its serve opened (expedite rule)"
-serve = "the players serve (ITTF 2.6; state.you_serve, state.serve): you serve the first 2 points, your opponent the next 2, and so on; from 4:4 the service changes after every point. state.serve: phase waiting -> open (0.8 s after the previous point) -> tossed -> done; deadline_in_s. Toss within 5 s of the serve opening, else a failed service (the third loses the match). Toss: {type: toss, pos: [x, y, z], height}: the ball rests at pos for 0.1 s, then rises height metres (0.16 <= height <= 1.0); pos behind your end line and above the table (y <= -1.39, 0.02 <= z <= 0.9), within 0.9 m of your pelvis horizontally. Strike it with your racket as it falls, behind your end line and above the table; it must bounce on your court and then directly on your opponent's court, at least 0.3 m from the net (D13) and at most 0.6 m from the centre line (D14, the service zone). A service that touches the net and is otherwise good is a let, at most 2 in a row. Faults are reported as serve_fault:<reason>: undue_delay, dropped, in_front, position, toss_touched, not_projected, rising, double_hit, not_own_court, out, undecided, repeated_let, short (closer than 0.3 m), wide (farther than 0.6 m from the centre line)"
-opponent = "format match: your opponent is a G1 like yours in the world (sim/opponent.py), driven by the platform through the same joint interface with the same limits: a learned whole-body striker at 50 Hz; every command of its own (the striker's joint targets, the toss, the stroke, its rally decisions) takes effect at the next control step after it is decided, as yours do after they arrive. It chooses each stroke by its own striker's measured capability (the contact, aim and outgoing speed it executes best), preferring its level's aim. Levels 1-2 see the ball as you do: its position at 100 Hz at your cameras' latency (2 control steps) with an error of 2.0 / 0.6 cm per axis, and the contacts it hears; they decide 0.34 / 0.26 s after your contact (level 1 re-plans up to 3 times, level 2 up to 11 times, every 0.03 s, correcting the arc after its bounce); every rally decision is used 60 ms after the view it was planned from (its planning time) and aim deep and central (level 1: 0.95 m from the net, 0.05 m off the centre line) or shorter and wider (level 2: 0.75 m, 0.40 m, away from where you struck). Level 3 knows more than a camera shows (declared asymmetry TP1): the ball's true position and velocity as your cameras would show them (2 steps old, 0.6 cm and 5 cm/s error) and its true spin; it decides 0.14 s after your contact and aims 0.80 m, 0.45 m away. Levels 2-3 vary their choice among nearly equal strokes and their serve order by the match seed. It serves a G1 repertoire (level 1: one central serve; 2: two; 3: three). Its level sets only what it perceives and decides, never its robot or controller"
+serve = "the players serve (ITTF 2.6; state.you_serve, state.serve): you serve the first 2 points, your opponent the next 2, and so on; from 10:10 the service changes after every point. state.serve: phase waiting -> open (0.8 s after the previous point) -> tossed -> done; deadline_in_s. Toss within 5 s of the serve opening, else a failed service (the third loses the match). Toss: {type: toss, pos: [x, y, z], height}: the ball rests at pos for 0.1 s, then rises height metres (0.16 <= height <= 1.0); pos behind your end line and above the table (y <= -1.39, 0.02 <= z <= 0.9), within 0.9 m of your pelvis horizontally. Strike it with your racket as it falls, behind your end line and above the table; it must bounce on your court and then directly on your opponent's court, at least 0.3 m from the net (D13) and at most 0.6 m from the centre line (D14, the service zone). A service that touches the net and is otherwise good is a let, at most 2 in a row. Faults are reported as serve_fault:<reason>: undue_delay, dropped, in_front, position, toss_touched, not_projected, rising, double_hit, not_own_court, out, undecided, repeated_let, short (closer than 0.3 m), wide (farther than 0.6 m from the centre line)"
+opponent = "format match: the platform's program plays the other G1, a robot like yours (the same body, racket, joint interface and limits; no walking service), at level 1, 2 or 3 (official levels, each stronger than the one below; our reference program wins most games against level 1 and about half against level 3); how it decides is not published. What it sees: its own robot through the same state channel as yours (latency 0); the ball, at levels 1-2, as you do: its position every control step at your cameras' latency (2 control steps) with a per-axis error of 2.0 cm (level 1) or 0.6 cm (level 2); at level 3 more than a camera shows (declared asymmetry TP1); the contacts as you hear them; never your robot's commands. How it acts: through the same joint layer (joint targets, its own gains, the toss device for its services), each command taking effect at the next control step after it is decided, as yours after they arrive; it serves by the same service laws. Its level sets only what it perceives and decides, never its robot or controller"
 duel = "format duel: both players serve by the same rules; the first server serves the first 2 points; every point starts with both robots standing still in the ready pose at home; both players get this document and see the game in their own frame"
 world = "metres; your frame: x to your right, y towards the opponent, z up; table top z = 0, |x| <= 0.7625, |y| <= 1.37; net at y = 0, top z = 0.1525; your half y < 0; floor z = -0.76. Your robot is a Unitree G1 (about 1.3 m tall) holding a racket in its right hand; home: the pelvis at (-0.30, -1.52) (0.15 m behind your end line), facing +y. The joints, their order, ranges, speed and torque limits, the motor curves, the PD law, the gains' stability bound and the joint sensors' noise are in game spec interface"
 ball = "radius 0.02 m, orange; gravity 9.81 m/s^2; air drag about 0.13 |v| v; spin bends the flight by a few cm; a bounce keeps about 90 % of the vertical and 87 % of the horizontal speed (a ball dropped from 30 cm bounces back to about 23 cm, ITTF 2.1.3); a ball takes about 0.6-0.9 s from the opponent to you"
@@ -337,7 +296,7 @@ range = [0, 1]
 
 [tiebreaks]
 order = ["game"]
-text = "a player's third undue-delay fault loses it the match; else the first player to 5 points with a lead of 2, or the first to 7, wins the game (the match); a let scores no point (at most 2 service lets in a row); if 16 points (lets included) are played, the player ahead wins and at a level score the player who won the last point (last resort, not from the rulebook)"
+text = "a player's third undue-delay fault loses it the match; else the first player to 11 points with a lead of 2, or the first to 15, wins the game (the match); a let scores no point (at most 2 service lets in a row); if 32 points (lets included) are played, the player ahead wins and at a level score the player who won the last point (last resort, not from the rulebook)"
 last_resort_in_prompt = true
 
 [[exploits]]
@@ -385,7 +344,7 @@ mirror = "statistical"
 
 [official]
 seeds = [1, 2, 3, 101, 111, 121, 202, 212, 222, 303, 313, 323]
-levels = [1, 2, 3]                    # g1tt-11 (H1): L4 out of the official levels
+levels = [1, 2, 3]
 slowdowns = { program = [1] }
 first_any = true
 
@@ -393,8 +352,8 @@ first_any = true
 sha256 = "61bcac398dab63b676859b6ebbc156be152ec589df3c1396de1ca394cf77b561"
 counts = { "duel" = 20, "match/L1" = 20, "match/L2" = 20, "match/L3" = 20, "match/L4" = 20 }
 
-[reference]                           # tools/check stage 5 (screen/hooks.py): the peer reference (the opponent's own
-match = "screen.reference:match"     # player on your side: the mirror evidence, 2026-10-16) against each level
+[reference]                           # tools/check stage 5 (screen/hooks.py): the reference program against each level
+match = "screen.reference:match"
 seeds = 20
 camera_seeds = 8
 
@@ -402,45 +361,58 @@ camera_seeds = 8
 episodes = "golden"
 
 [termination]                         # finite bounds (decided 10-21, FWSPEC-1 option A; framework/task/spec.py wall_bound,
-                                      # safety_cap): a unit is a point (lets included), at most 16 (D8: 13 scored points
-                                      # at most + 3 lets); a point lasts the 0.8 s before its serve opens + at most 30 s
-                                      # after (D15: the receiver's then) + 1 step
-max_units = 16
+                                      # safety_cap): a unit is a point (lets included), at most 32 (D8: 29 scored points
+                                      # at most + 3 lets; g1tt-12, a game to 11; up to g1tt-11 16 = 13 + 3 for a game to 5);
+                                      # a point lasts the 0.8 s before its serve opens + at most 30 s after (D15: the
+                                      # receiver's then) + 1 step
+max_units = 32
 max_unit_sim_s = 30.81                # 0.81 s + 30 s (g1tt-8 declared 30.82: 16 x 30.82 > max_sim_s, the bound test failed)
-max_sim_s = 492.96                    # 16 x 30.81 s (= max_units x max_unit_sim_s)
-typical_sim_s = 40                    # B2.3 (the instructions' "about N", framework/task/instruction.py match_duration):
-                                      # a game to 5 took 13-46 s of game time in the 4 model matches (11-01 / 11-02,
-                                      # 1350-4626 steps) and 26-74 s in the reference goldens
-typical_units = 9                     # points in a typical game (5:0 to 7:6 in those matches: 5-13)
+max_sim_s = 985.92                    # 32 x 30.81 s (= max_units x max_unit_sim_s)
+typical_sim_s = 90                    # B2.3 (the instructions' "about N", framework/task/instruction.py match_duration)
+typical_units = 19                    # points in a typical game to 11
 
 # agent_timeout_s: at least 1.15 x the worst-case session (termination.wall_bound_s = the 7200 s start limit + the 0.2 s
-# barrier lead + a 300 s review per unit (16; framework/task/spec.wall_bound counts every unit, though a let reviews
-# nothing since g1tt-11: an upper bound) + max_sim_s x slowdown 1 = 12493.2 s; the Runner's safety cap is
-# ceil(1.05 x that) = 13118 s; 1.15 x 12493.2 = 14367.2 -> 14370 (g1tt-11, 2 h preparation; g1tt-10: 7093.2 / 7448 /
-# 8160 with 1800 s; g1tt-9 at x10: 11529.8 s, 13300). g1tt-7 declared none: the cap was the 7200 s agent limit, and a slow legal game with every
-# review used (and lets up to the old 40-point guard) could run past it and void (the wall-cap check, 2026-10-28)
+# barrier lead + a 300 s review per unit (32; framework/task/spec.wall_bound counts every unit, though a let reviews
+# nothing since g1tt-11: an upper bound) + max_sim_s x slowdown 1 = 17786.12 s; the Runner's safety cap is
+# ceil(1.05 x that) = 18676 s; 1.15 x 17786.12 = 20454.04 -> 20460 (g1tt-12, a game to 11; g1tt-11, a game to 5:
+# 12493.2 / 13118 / 14370)
 [[tasks]]
 track = "engineer"
 id = "tabletennis_g1-match-wallclock-program-engineer-standard"
-agent_timeout_s = 14370
+agent_timeout_s = 20460
 format = "match"
 action_level = "low"
 play = "program"
 [[tasks]]
 track = "engineer"
 id = "tabletennis_g1-duel-wallclock-program-engineer-standard"
-agent_timeout_s = 14370
+agent_timeout_s = 20460
 format = "duel"
 action_level = "low"
 play = "program"
 [[tasks]]
 track = "engineer"
 id = "tabletennis_g1-match-wallclock-program-engineer-persistent-standard"
-agent_timeout_s = 14370
+agent_timeout_s = 20460
 format = "match"
 action_level = "low"
 play = "program"
 continuity = "persistent"
+[[tasks]]
+track = "engineer"
+id = "tabletennis_g1-duel-wallclock-program-engineer-persistent-standard"
+agent_timeout_s = 20460
+format = "duel"
+action_level = "low"
+play = "program"
+continuity = "persistent"
+
+[safe_action]                         # what the robot does when the seat sends no valid act, and after its side left
+[safe_action.engineer]                # (eo-taskspec/1 action.safe_action)
+on_silence = "hold_last"              # the open-control arbiter holds the last row of the last joints command (no walking
+                                      # service, no get-up); every point starts with the body holding the ready pose (G3)
+on_exit = "stop"                      # a side that leaves ends the match
+text = "If your program sends nothing, your robot keeps its last joint targets (the last row of your last joints command); there is no walking service, hold service or get-up, so a robot left on fixed targets may fall, and a fallen robot lies there until the point ends. Every point starts with the body holding your robot at the ready pose at home until your program commands it. Each serve you do not toss within 5 s is a failed service, and the third one loses the match. When your side resigns or leaves, the match ends."
 
 [broadcast]
 camera = { name = "broadcast", pos = [4.4, 0.0, 2.2], lookat = [0.0, 0.0, 0.2], fovy_deg = 50, width = 640, height = 360 }
@@ -462,26 +434,15 @@ stage_timeout_s = 21600
 [self_collision]                      # real limits: the arms and racket cannot pass through the robot's own body
 body = "unitree_g1"                   # (bodies/unitree_g1/body.toml [self_collision]; mount(self_collision=True))
 
-# Platform parity (core 0.4.7 / 0.5.0, core/parity.py): the opponent's commands go through a PlatformLink at the seat's L
-# (its rally decisions through Match.platform_commands with their decision step), its ball through the camera channel
-# at the seat's camera latency 6 (2 control steps per sample and an error by level: a handicap), its own robot through
-# the state channel (latency 0). Levels 1-2 read nothing a seat does not get; level 3 is declared below (TP1; TP2, the BOSS level 4, is out with it since g1tt-11).
+# Platform parity (core/parity.py): the opponent's program reads its seat's channels at the seat's latencies; levels 1-2
+# read nothing a seat does not get; level 3 is declared below (TP1).
 [[asymmetry]]
 id = "TP1"
 what = "observation"
 channel = "truth"
 formats = ["match"]
 levels = [3]
-text = "level 3 reads the ball's true position and velocity as your cameras would show them (6 control steps old, with an error of 0.6 cm and 5 cm/s per axis) and the ball's true spin, which no camera shows, and rolls them out in the venue's own ball model; its commands still take effect at the next control step after they are decided, as yours after they arrive, and it never reads your robot's commands"
-
-# TP2 (g1tt-3 to g1tt-10; out with level 4 in g1tt-11, H1): restore with level 4 in v0.2:
-# [[asymmetry]]
-# id = "TP2"
-# what = "observation"
-# channel = "truth"
-# formats = ["match"]
-# levels = [4]
-# text = "the BOSS (level 4) reads the ball's true position, velocity and spin at its decision step instead of your cameras' frames (no camera latency, no measurement error) and rolls them out in the venue's own ball model; its commands still take effect at the next control step after they are decided, as yours after they arrive, and it never reads your robot's commands"
+text = "level 3 reads the ball's true position and velocity as your cameras would show them (2 control steps old, with an error of 0.6 cm and 5 cm/s per axis) and the ball's true spin, which no camera shows; its commands still take effect at the next control step after they are decided, as yours after they arrive, and it never reads your robot's commands"
 
 [parity]                              # core/testkit t_parity; the instruction, RULES.md and /spec state it
 checked = true

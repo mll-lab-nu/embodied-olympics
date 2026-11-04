@@ -2,9 +2,9 @@
 the Engineer track only (the joint layer: open robot control of the G1's 29 joints).
 
   world + referee  sim/g1duel.Game: two G1s at the two ends of the table (sim/g1world.World), the ITTF referee and
-                   service judge (sim/serve.py), one game to 5. format match: seat A against the platform's opponent
-                   (side "opponent" = robot B, sim/opponent.py: a peer G1 on the same joint interface, levels 1-3
-                   and the BOSS level 4); format duel: seats A and B. step = Game.step(); a point end freezes the
+                   service judge (sim/serve.py), one game to 11. format match: seat A against the platform's opponent
+                   (side "opponent" = robot B: a G1 like the seat's on the same joint interface, levels 1-3);
+                   format duel: seats A and B. step = Game.step(); a point end freezes the
                    world for the reviews.
   actions          the joint layer (no skill): joints {q (rows of 29 targets, or 17 of the waist and arms), kp, kd,
                    qd} through the robot's open-control arbiter (bodies/control/opencontrol.py:
@@ -16,8 +16,8 @@ the Engineer track only (the joint layer: open robot control of the G1's 29 join
                    the serve, heard contacts; the cameras behind and beside the seat's robot (g1tt-10: a frame every
                    control step, L = 2 steps old, drawn by the sport itself in the background: core/stream.py).
   practice         sim/devworld.py: the ball machine (opponent none), the practice player (opponent practice_player: the duel's
-                   world with a non-official program of its own on the other robot, practice_player/partner.py in its own
-                   container, core/practice_player.py) and, in format duel, both robots yours (self); never the official opponent.
+                   world with a non-official program of the platform's on the other robot in its own container,
+                   core/practice_player.py) and, in format duel, both robots yours (self); never the official opponent.
 """
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ DECL = tomllib.loads((HERE / "sport.toml").read_text())
 DT = GW.CONTROL_DT
 SEATS = ("A", "B")
 OPPONENT = "opponent"                                     # the platform side of format match (robot B)
-REVISION = "g1tt-11+core-0.5"                             # = sport.toml revision
+REVISION = "g1tt-12+core-0.5"                             # = sport.toml revision
 N_JOINTS = 29
 N_UPPER = 17
 MAX_ROWS = 300
@@ -64,6 +64,9 @@ REQUEST_LAYOUT = ("2 rows x 4 columns. Row 1: camera behind your robot looking d
                   "view_times). Yellow marks every 0.25 m along the table edges. The side camera looks along +x: your "
                   "robot is on the right.")      # the request camera (core/local.py in-process play, the tools)
 STREAM = (DECL.get("observation") or {}).get("camera_model") == "stream"
+PP_TRUTH = bool(((DECL.get("devworld") or {}).get("practice_player") or {}).get("truth_state"))
+PP_TRUTH_BACK = (2, 4, 6, 8)            # g1tt-12: the practice player's truth frames, control steps back (the cameras'
+                                        # latency L = 2, then a frame every 20 ms: what its cameras would show)
 ACT_CALL = ("{'type':'joints','q':[29 targets] or [[29], ...] (rows, one per 10 ms step from the next) or 17 / rows of "
             "17 (waist and arms; the legs keep their last targets), optional 'kp', 'kd' (one number or one per column "
             "of q, any non-negative value; above limits.kp_max / kd_max, the simulator's stability bound, clipped to "
@@ -312,6 +315,15 @@ class G1TT(MatchBase):
              "points": [{k: v for k, v in p.items() if k in ("point", "winner", "how", "score")}
                         for p in g.points[-2:]],
              "heard": g.heard(side)}
+        pr = (self.cfg.params or {}).get("practice") or {}
+        if PP_TRUTH and self.practice == "practice_player" and seat == pr.get("practice_player") \
+                and o["ball_state"] == "coming to you" and o["ball_in_play"]:
+            # g1tt-12 (declared: sport.toml [devworld.practice_player] truth_state): the practice player's own seat,
+            # never the practising seat, reads the ball's true position at its frames' steps (practice worlds only;
+            # in state.robot, a whitelisted field, as badminton_g1's)
+            o["robot"] = dict(o["robot"], practice_truth={"ball": [
+                [int(k), _r(GW.own(side, g.ball_hist[k][1]), 5)] for k in sorted(g.k - b for b in PP_TRUTH_BACK)
+                if k in g.ball_hist and g.ball_hist[k][0]]})
         if side == "B" and o["points"]:
             for p in o["points"]:
                 p["winner"] = {"A": "opponent", "B": "you"}.get(p["winner"], p["winner"])
@@ -788,7 +800,7 @@ class TableTennisG1:
                        expedite_returns=g1duel.EXPEDITE_RETURNS, point_limit_s=g1duel.POINT_LIMIT_S,
                        max_points_with_lets=g1duel.MAX_POINTS_WITH_LETS,
                        first_server="you" if g.first == side else "opponent",
-                       serves="the first server serves 2 points, the other 2, ...; from 4:4 one each"))
+                       serves="the first server serves 2 points, the other 2, ...; from 10:10 one each"))
         if not m.duel and m.machine is None:
             out["match"]["opponent_level"] = m.level
         if m.machine is not None:

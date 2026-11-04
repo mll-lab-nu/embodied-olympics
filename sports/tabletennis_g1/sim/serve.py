@@ -1,5 +1,5 @@
 """The service by the players' robots (revision wallclock-8 / duel-wallclock-6): ITTF Laws of Table Tennis 2.6 (the
-service), 2.9.1.1 (let), 2.10.1.1 (a failed service), 2.13.3 (order of serving), scaled to our game (first to 5).
+service), 2.9.1.1 (let), 2.10.1.1 (a failed service), 2.13.3 (order of serving), for our game (first to 11, as ITTF).
 Shared by match.py (format match: the player against the scripted opponent) and duel.py (two players).
 tabletennis_g1: a copy of sports/tabletennis revision wallclock-15's sim/serve.py, changed only in SERVE_MIN_DEPTH
 (0.3 m, as the Franka sport since revision 16/13; the G1's feasibility gate, sport.toml D13), the service zone
@@ -27,7 +27,7 @@ Everything else is judged as in the rulebook:
            LET_LIMIT - 1 in a row: the server's LET_LIMIT-th service let since the last point scored is a failed
            service (deviation D12, in place of chapter 3's sanctions for delaying play; see below)
   2.10.1.6 the receiver obstructing a service that did not touch the net loses the point
-  2.13.3   service changes after every 2 points; from 4:4 (the scaled 10:10) after every point
+  2.13.3   service changes after every 2 points; from 10:10 after every point
   D14      (tabletennis_g1) ... and at most SERVE_MAX_X from the centre line (serve_fault:wide)
   D13      (not in the Laws) the service's bounce on the receiver's court must be at least SERVE_MIN_DEPTH from the net
            (the ball's centre, in the server's frame y >= SERVE_MIN_DEPTH), else a failed service (serve_fault:short);
@@ -80,14 +80,14 @@ OPP_TOSS_VZ = 2.0                 # the scripted opponent's toss (format match):
 SERVE_STEPS = 300                 # a service is decided within 3 s of the strike (else: fault)
 
 
-def server_of(scores: tuple[int, int], first: int, win_points: int = 5) -> int:
+def server_of(scores: tuple[int, int], first: int, win_points: int = 11) -> int:
     """Index (0 / 1) of the server of the next point, Law 2.13.3 scaled to a game to `win_points`: the service changes
-    after every 2 points scored (lets do not count); once both have win_points - 1 (4:4, the scaled 10:10) it changes
+    after every 2 points scored (lets do not count); once both have win_points - 1 (10:10; 4:4 in a game to 5) it changes
     after every point, the sequence unchanged. scores: points of (player 0, player 1); first: who served first."""
     a, b = scores
     n = a + b
     deuce = win_points - 1
-    turn = n - deuce if min(a, b) >= deuce else n // 2   # 4:4 comes after exactly 8 points (turn 4): then 1 each
+    turn = n - deuce if min(a, b) >= deuce else n // 2   # 10:10 comes after exactly 20 points (turn 10): then 1 each
     return first if turn % 2 == 0 else 1 - first
 
 

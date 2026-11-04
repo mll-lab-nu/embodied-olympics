@@ -7,10 +7,11 @@ same G1s, joint interface, physics and referee) with the world seed 1 000 000 + 
                    unit one machine ball from behind the far end line to your half, judged exactly as in the match (a good return is
                    your point, anything else the machine's); you never serve; the world never ends (no game score:
                    units go on as long as balls are loaded). Both formats (a duel seat practises as seat A).
-  opponent "practice_player"   the practice player (sport.toml [devworld.practice_player]; practice_player/partner.py in its own container, core/practice_player.py):
+  opponent "practice_player"   the practice player (sport.toml [devworld.practice_player]; in its own container, core/practice_player.py):
                    the duel's world (both robots players' robots, the players' serving rules); you play your robot
                    (format match: robot A; format duel: your seat's) and the partner the other one through the same
-                   joint layer, from that robot's own observation and cameras only; a game to 5 under the duel's rules
+                   joint layer, from that robot's own observation (and the ball's true position, declared: sport.toml
+                   [devworld.practice_player] truth_state); a game to 11 under the duel's rules
                    (scene {"first": "you" | "opponent"}, default you); you see the duel seat's observation. Both formats.
                    The partner is a program of its own, not the official opponent at any level.
   opponent "self"  format duel only: the duel itself with both robots yours (acts {"A": [...], "B": [...]}), scene

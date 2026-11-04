@@ -1,9 +1,13 @@
-"""The practice player's strength check (sport.toml [devworld.practice_player] strength): in-process games (core/local.py, the
-match's boundary step with the reaction delay D = 1 of its time (core 0.4; core 0.5 has none), every player observing
-every 2 control steps: the practice player's and the reference's 50 Hz), seeds 1-10.
+"""The practice player's strength check (sport.toml [devworld.practice_player] strength): in-process games (core/local.py,
+every player observing every 2 control steps: the practice player's and the reference's 50 Hz), seeds 1-10.
 
-  practice_player  the practice player (practice_player/partner.py)
+  practice_player  the practice player (sport.toml [devworld.practice_player] player; g1tt-12: refpartner.RefPartner,
+                   our reference program reading the ball's true position, state.robot.practice_truth: the games run
+                   with the practice world's params so that its seat gets it, as in a practice world)
+  partner          the practice player up to g1tt-11 (partner.Partner, cameras only)
   reference        the camera-only reference player (builtin_players.OpenReference)
+
+  PP=partner python3 ... runs the old practice player in the practice player's place.
 
     python3 sports/tabletennis_g1/screen/practice_player_hooks.py L1 OUT.json [seeds]          the partner (seat A, format match)
                                                                                    against the platform's opponent L1
@@ -17,7 +21,9 @@ are tools/screen/play.py's hooks for the same two variants.
 """
 from __future__ import annotations
 
+import dataclasses
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -35,7 +41,10 @@ EVERY = 2
 
 
 def make_player(variant, spec, seat, seed, delay, opts):
-    if variant == "practice_player":
+    if variant == "practice_player" and os.environ.get("PP", "refpartner") == "refpartner":
+        import refpartner
+        return refpartner.RefPartner(spec, seat, seed)
+    if variant in ("practice_player", "partner"):
         import partner
         return partner.Partner(spec, seat, seed)
     if variant == "reference":
@@ -63,10 +72,13 @@ def play(vs: str, seed: int) -> dict:
         cfg = MatchConfig(sport=S.name, format="match", seats=("A",), seed=seed, first="A", level=int(vs[1:]),
                           action_level=ACTION_LEVEL)
         roles = {"A": "practice_player"}
+        cfg = dataclasses.replace(cfg, params={"practice": {"opponent": "practice_player", "practice_player": "A"}})
     else:
         cfg = MatchConfig(sport=S.name, format="duel", seats=("A", "B"), seed=seed, first="A" if seed % 2 else "B",
                           action_level=ACTION_LEVEL)
         roles = {"A": vs, "B": "practice_player"}
+        cfg = dataclasses.replace(cfg, params={"practice": {"opponent": "practice_player", "seat": "A",
+                                                             "practice_player": "B"}})
     m0 = S.build(cfg)
     players = {s: make_player(v, local.seat_spec(S, cfg, s, m0, path), s, seed, 1, {}) for s, v in roles.items()}
     del m0

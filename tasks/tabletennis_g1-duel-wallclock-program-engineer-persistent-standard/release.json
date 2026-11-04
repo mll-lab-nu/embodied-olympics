@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "tabletennis-g1-duel-engineer-persistent/69ee25cd30c8",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:668402fd78aea8f5d36f9583356557b8380b67c28993dc362c9ed9ffe6e04904",
+  "lock": "sha256:6a7d9fe4dc5957ed1f3182754edfe23a5fa147e0e067ace0bdcb891de4731bb1",
+  "taskspec": "sha256:d5fe93e3dbc295cc64f34a24c4ea22f0454954f828b9bd1e12612a746c236ca7"
+ },
+ "release": "sha256:69ee25cd30c8f3af9b1a5c66ccbc1d9995740939a2432e9864915844bbd5b88c",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "tabletennis-g1-duel-engineer-persistent"
+}
