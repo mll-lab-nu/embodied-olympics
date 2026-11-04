@@ -45,7 +45,10 @@ below). Generate: `python3 tools/generate.py soccer_hsl` (publish = true: `tasks
 
 ## The practice player from the continual league search (soccer-rc-16, PPTRAIN-HSL2 11-02, review doc pptrainhsl2)
 
-The practice player's default mode is `tactic2`: `tactic`'s plan (below) with the parameters of a continual league
+The practice player's default mode is `tactic3` (soccer-rc-20, PPTRAIN-HSL3): `tactic2`'s plan and parameters without the
+calm walk after a get-up (`practice_player/tactic3.json`) on its own GPU-trained gait `rl/scripted/<body>/loco_nat_pp3.npz`
+(the nat gait's trainer, warm-started from tactic2's gait, mild shoves and fine tracking); on 72 fresh seeds it beats
+`tactic2` 50/72, +1.17 goals per match. Mode `tactic2` (soccer-rc-18): `tactic`'s plan (below) with the parameters of a continual league
 search (`practice_player/tactic2.json`) on its own practice-world gait (`rl/scripted/<body>/loco_nat_pp2.npz`,
 `plugin.PRACTICE_GAIT`; the world gives it, `World.use_nat_gait(team, "own@pp2")`). The gait is the nat gait's PPO
 trainer (GAITNAT P2M0, the naturalness terms kept) warm-started from `loco_nat.npz` and trained against large random
