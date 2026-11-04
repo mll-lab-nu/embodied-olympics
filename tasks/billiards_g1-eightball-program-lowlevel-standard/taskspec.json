@@ -183,7 +183,7 @@
    "choices": [
     "A"
    ],
-   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+   "meaning": "seat A, the only seat: it breaks when the seed's coin toss falls 0, the platform's opponent when it falls 1"
   },
   "robots": [
    {

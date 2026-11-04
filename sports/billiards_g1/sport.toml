@@ -142,9 +142,11 @@ seats = ["A"]
 opponent = true                       # the platform's opponent (RCB_LEVEL 1-4); success = winning the rack
 levels = [1, 2, 3, 4]                 # 1-3 peers, 4 the BOSS (as [official] levels; the default stays level 1;
                                       # core/testkit t_parity plays every level listed here)
+first_meaning = "seat A, the only seat: it breaks when the seed's coin toss falls 0, the platform's opponent when it falls 1"
 [formats.duel]
 seats = ["A", "B"]
 first = ["A", "B"]                    # the runner plays both first orders; the seed's coin toss decides who breaks
+first_meaning = "the side named first: it breaks when the seed's coin toss falls 0, the other side when it falls 1 (the toss depends on the seed only, so over the two first orders of a seed each seat breaks once)"
 
 [modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["low"]               # low: the stroke (StrokeLayer: the stance, the bridge, the joint targets, plan updates);

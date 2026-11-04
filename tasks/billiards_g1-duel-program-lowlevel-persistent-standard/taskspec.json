@@ -158,7 +158,16 @@
   "official_pool": "seed_pool"
  },
  "sensors": {
-  "cameras": [],
+  "cameras": [
+   {
+    "height": 720,
+    "history": 1,
+    "id": "head",
+    "latency_steps": 0,
+    "rate_hz": null,
+    "width": 1280
+   }
+  ],
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -174,7 +183,7 @@
     "A",
     "B"
    ],
-   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+   "meaning": "the side named first: it breaks when the seed's coin toss falls 0, the other side when it falls 1 (the toss depends on the seed only, so over the two first orders of a seed each seat breaks once)"
   },
   "robots": [
    {

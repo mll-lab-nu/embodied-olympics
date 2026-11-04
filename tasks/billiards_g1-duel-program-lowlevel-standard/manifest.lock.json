@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.26"
   },
   "judge": {
-   "digest": "sha256:34ce3d075c8e84641bd038857a2cb476e7494ab067917c278218d0f9043adaac",
+   "digest": "sha256:81c65da83bd296f15cadb069144a5b5d84b59fb4d9d61e06aeec393a6e86ce8d",
    "ref": "billiards_g1-judge@billiards_g1-8"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:8dde3702db997401b16a272f218926e0d7d5cf3ca518e78554774827695e5c18",
+   "digest": "sha256:7da288dfab07bae224fec0ae22ecbf0974821a3aa4d940db44e13dfe049ca645",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
@@ -48,12 +48,12 @@
    "ref": "billiards_g1-toolkit@billiards_g1-8"
   },
   "world_decl": {
-   "digest": "sha256:adbbc19bd877571ce43eaa3925cadfb19b44f8b78d2634b16055093f2494fb16",
+   "digest": "sha256:2a81fb18d709ecc0701ee45118ca6d7b2d94337285e27ab920c93f5c5bd4425b",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-8"
   },
   "world_plugin": {
-   "digest": "sha256:528cb8e979d33c6e81cba542355a7237f40d46e45ebb9797b37492109116ca08",
+   "digest": "sha256:9e88cdf08da8ba8deca85af14754fc496f7aa2510ea6f53e9ebf18b56b90c322",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-8"
   }
@@ -95,10 +95,6 @@
   ],
   "gaps": [
    {
-    "path": "slots.first.meaning",
-    "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
-   },
-   {
     "path": "sensors.cameras[head].rate_hz",
     "why": "turn-based: an image on request, no frame rate"
    },
@@ -122,8 +118,8 @@
   },
   "legacy_task_id": "billiards_g1-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:e85b2b904560a6f09bc3d53ded637ff73779be1a16d5969f64e00c12fca06223",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:39b8ec0f2fe9652d8d5ff287fef685c8c1626386d241ff40e33e6ab288346305",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "billiards_g1-8"
@@ -131,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "billiards-g1-duel-engineer",
  "taskspec": {
-  "digest": "sha256:63fcabdbdbc2a9d10d4eb0822987b6c71783c16de19a7cae6aa1ace9c719c9a4",
+  "digest": "sha256:ea9561274f473261301fd4af709e40eb66ebc6db01254b50c64f69abc4247ee2",
   "path": "taskspec.json"
  }
 }
