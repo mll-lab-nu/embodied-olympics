@@ -563,6 +563,7 @@ def kit_lines(kit: dict, gpus: int, practice: bool) -> list[str]:
 def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
     """Every value the instruction states, from the TaskSpec, the declaration, the robot library and the task
     context (prompt_lint.py checks the text against these)."""
+    d = rules_mod.format_decl(d, t["format"])       # a format's own rule texts (rules.format_decl)
     sides, entrants, platform = _sides(ts)
     my_side = entrants[0]
     seat0 = my_side["seats"][0]
@@ -611,6 +612,7 @@ def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
 
 # ------------------------------------------------------------------ the template
 def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
+    d = rules_mod.format_decl(d, t["format"])
     f = facts(ts, d, t, ctx)
     sides, entrants, platform = _sides(ts)
     realtime, persistent, team = f["realtime"], f["persistent"], f["team"]
