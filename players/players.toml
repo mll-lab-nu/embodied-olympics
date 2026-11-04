@@ -147,6 +147,23 @@ account_scope = "seat"
 route = "chatgpt"
 config_version = "5"
 
+# terra-sub: GPT-6.1 Terra on the same ChatGPT subscription, configured as astra-sub (Chi 11-04). Codex 0.166.0's
+# bundled model catalog has the slug "gpt-6.1-terra" (display name "GPT-6.1 Terra") with its own metadata, so the seat
+# sends that slug as is and no backend pin (`deployment`) is needed; the model lock is "gpt-6.1-terra".
+[[player]]
+id = "terra-sub"
+model = "openai/gpt-6.1-terra"
+harness = "codex"
+harness_version = "0.166.0"
+agent_import_path = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink"
+play = ["program"]
+agent_kwargs = { version = "0.166.0", reasoning_effort = "high", web_search = "disabled" }
+disabled_tools = ["web_search"]
+account_env = ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"]
+account_scope = "seat"
+route = "chatgpt"
+config_version = "1"
+
 [[player]]
 id = "luna"
 model = "openrouter/openai/gpt-6-luna"

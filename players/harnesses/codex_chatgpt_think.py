@@ -1,4 +1,4 @@
-"""Codex on a ChatGPT subscription (metered, credential-isolated): players astra-sub, sol-sub, luna-sub (players.toml).
+"""Codex on a ChatGPT subscription (metered, credential-isolated): players astra-sub, sol-sub, luna-sub, terra-sub (players.toml).
 
 The agent's Codex is logged in "with ChatGPT" through a PLACEHOLDER auth.json (written here: unsigned JWT-shaped
 tokens with a placeholder account; no real credential ever enters the agent container) and talks to a custom provider
