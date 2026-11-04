@@ -80,6 +80,8 @@ Optional declarations (absent = nothing changes in the written task):
                                   model): its body.toml and the limit / servo path (tools/sportlib.copy_leg_limits)
   [[tasks]] slowdown              realtime: the task's default slowdown (else [timing] slowdown)
   [[tasks]] agent_timeout_s       the agent's time budget (default 7200)
+  [[tasks]] series_rule           a persistent solo Task: its series' ranking rule (TaskSpec scoring.series_rule;
+                                  last_round@1 or best_round@1; absent: the competition default last_round@1)
   [[tasks]] timing                the task's own [timing] keys over the sport's (task_decl), e.g. a longer
                                   preparation for one track: timing = { start_timeout_s = 7200 }
   [timing] replay_timeout_s,      the sim's limits after the match: the fresh-process replay (default 600 s), then the
@@ -240,14 +242,16 @@ KIT_LIB = ("__init__.py", "servo.py", "limits.py")      # the library files the 
 
 
 def train_kit(d, t) -> dict | None:
-    """The sport's train_kit declaration for this task ({"twins", "notes"}), None when it has none."""
+    """The sport's train_kit declaration for this task ({"twins", "world", "notes"}), None when it has none. world:
+    the sport's twin of the match world (its bullets come before the robot-only twins: the default is the match)."""
     top = d.get("seat") or {}
     lv = top.get(t.get("action_level", "high")) or {}
     k = lv.get("train_kit", top.get("train_kit"))
     if not k:
         return None
     k = {} if k is True else dict(k)
-    return {"twins": list(k.get("twins") or []), "notes": list(k.get("notes") or k.get("read_first") or [])}
+    return {"twins": list(k.get("twins") or []), "world": list(k.get("world") or []),
+            "notes": list(k.get("notes") or k.get("read_first") or [])}
 
 
 def kit_image() -> str:
@@ -282,7 +286,7 @@ def kit_facts(d, t) -> dict | None:
     return {"python": KIT.TRAIN_PYTHON, "requirements": str(Path(KIT.TRAIN_PYTHON).parents[1] / "requirements.txt"),
             "versions": dict(KIT.VERSIONS), "match_mujoco": KIT.MATCH_MUJOCO, "lib": lib,
             "readme": f"{lib}/bodies/gpu/README.md", "num_envs": 4096,
-            "twins": [dict(x) for x in kit["twins"]],
+            "twins": [dict(x) for x in kit["twins"]], "world": list(kit["world"]),
             "tolerances": {k: dict(v) for k, v in KP.TOLERANCES.items()}, "notes": list(kit["notes"])}
 
 

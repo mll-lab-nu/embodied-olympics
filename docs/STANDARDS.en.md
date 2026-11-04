@@ -368,6 +368,12 @@ cross-world state transfer). Sports whose players physically interact (soccer) k
 where the only coupling is the ball over a net (badminton) may use one robot per world plus state transfer, which is
 physically equivalent.
 
+**[11-03] Twin defaults are the match** (Chi): a sport twin's defaults build the official match configuration
+(everything that physically exists in the match: e.g. HSL 3 v 3, SSL 11 v 11, the court, net and shuttle), so a
+default never sets a seat up to train alone; fewer robots stay a parameter. The seat text lists the match world's
+twin before the robot-only twin and words both neutrally ("defaults to the match: 3 v 3; robots per team can be
+set"). A body's generic twin (bodies/gpu) stays the robot alone.
+
 <a id="d"></a>
 ## D. Fairness & integrity
 

@@ -774,6 +774,7 @@ class SSLMatch(MatchBase):
                 for t in TEAMS
             },
             "world_revision": W.REVISION,
+            "goal_chains": self.w.goal_chains.export(),  # OWNGOAL 11-03: each goal's touches, for the attribution
             "stops": len(self.stops),
             "forfeit": None if not self.forfeited else {"seat": self.forfeited[0], "why": self.forfeited[1]},
         }

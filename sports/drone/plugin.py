@@ -762,7 +762,7 @@ class DroneSport:
                            "course and cutting in on a drone beside or behind you are (the drone at fault is placed last and warned; game spec rules: midair); a "
                            "collision before gate 1 restarts the heat once (it does not count, the restart does); a "
                            "drone that blocks a gate or another drone is stopped, placed last and warned (the third "
-                           "warning retires it); pass a slower drone beside it, away from gates")
+                           "warning retires it)")
             seeding = ("format heat: seat A is the best seed of the time trial, then B, C (the competition runner "
                        "seats each heat in seeding order); a points tie goes to the better seed (F9U C.6.4)"
                        if n == R.HEAT_SEATS else

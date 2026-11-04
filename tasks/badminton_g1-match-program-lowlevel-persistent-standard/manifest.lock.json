@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:4e83e6941e6602903e4163f4e21082f58e47501b601b7c827a0f64a2c11b3b34",
+   "digest": "sha256:ffcce30111f9b35f7f5b8fb44fd4561d3bfd527431d626dbb310d230b524ba0e",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-9+core-0.4"
   },
@@ -24,7 +24,7 @@
    "ref": "badminton_g1-practice-player@badminton-g1-9+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:b45e4e096bca42abaff51c063d5c2c5360741c31e505f95e65b9eabe9b13f624",
+   "digest": "sha256:44af3669748f4096b9e252079f2812e5b0a6fcbc6e277bb6b13cd5e7aa4c8869",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-9+core-0.4"
   },
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:0c73f3b5daf650675923fffcc27bb2ec8bb0e74ddf76090cbc39e1e81a20a87a",
+   "digest": "sha256:57bbdc8b6e0367026c92f44a3ee90cdf70206b354c5f529488fb1c5b9e6678b0",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "badminton_g1-toolkit@badminton-g1-9+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:6e5dcc682e0d9c80eb9bcfa90ba30505aac5a6d6aaadd1143403838f7bdaa867",
+   "digest": "sha256:58ec43bb8a33841b0c5c223b80e5b0dce1a5246de1a477a0ab9d72a4b1471541",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-9+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:597807cb336d9e93a7db9757f6eb548458d0581ce22e2503a7dda19d665fe80a",
+   "digest": "sha256:5a5f3a7280d840e64668a2ec13841419f363510f11f7a4a57f91ce88204e6454",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-9+core-0.4"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:9a59f75df162f57124227fefb80060e7fdca431711bf4c2d60dc3eb1e2533740",
+  "digest": "sha256:7363238fa7a0bf45dc6ffb9354c157afef7104db6f55dfdc1fdee479e8fbb27b",
   "path": "instruction.md"
  },
  "private": {
