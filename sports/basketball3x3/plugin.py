@@ -283,21 +283,30 @@ class BasketballMatch(MatchBase):
         # the task's walking service for the entrant's commands (task_walker: FALCON offered, or none); a seat's
         # robots in a task without it are the world's plain robots (no FALCON at any time: World(plain=...))
         self.walker, self.walker_from = task_walker(cfg)
-        plain = () if self.walker != "none" else tuple(r for s in cfg.seats for r in robots_of(s))
+        # a practice world (devworld.py; RO_PARAMS of a match never has the key): its opponent, the practice player's
+        # team (its robots walk on FALCON, the platform side's, as the scripted levels'), the World mode (opponent none:
+        # your team alone)
+        self.practice, self.pp_team, mode = None, None, "3v3"
+        if (cfg.params or {}).get("practice"):
+            import devworld
+
+            self.practice, self.pp_team, mode = devworld.opponent_of(cfg), devworld.pp_team(cfg), devworld.world_mode(cfg)
+        plain = () if self.walker != "none" else tuple(r for s in cfg.seats if s != self.pp_team for r in robots_of(s))
         # core 0.5.2: a fixture that allows a draw (MatchConfig.draws = sport.toml [tiebreaks] draw_after, "points"): a
         # level score at the end is a draw (the world's end_reason "draw", no winner, no coin)
         self.w = W.World(seed=int(cfg.seed), first=self.first, stream=lambda name: stream(cfg, name),
-                         draws=bool(getattr(cfg, "draws", None)), plain=plain)
+                         draws=bool(getattr(cfg, "draws", None)), plain=plain, mode=mode)
         self.dt = W.CONTROL_DT
         self.forfeited = None
         self._kin, self._kin_lock = None, threading.Lock()
         self.silence_k = None if SILENCE_S is None else int(round(SILENCE_S / W.CONTROL_DT))
-        self.last_cmd_k = {s: 0 for s in cfg.seats}  # the world step of each seat's latest command
+        self.last_cmd_k = {s: 0 for s in cfg.seats if s != self.pp_team}  # each seat's latest command's world step
         self.stood = {s: set() for s in cfg.seats}  # its robots the safe action has stood since then
         # format match: the team without a seat is the platform's scripted team (coach.py, built at its first
         # platform_commands: a replay applies its recorded commands and never plans)
         seated = {r for s in cfg.seats for r in robots_of(s)}
-        self.platform_team = next((t for t in W.TEAMS if not set(W.TEAM_ROBOTS[t]) & seated), None)
+        self.platform_team = None if self.practice else next(
+            (t for t in W.TEAMS if not set(W.TEAM_ROBOTS[t]) & seated), None)
         self.level = self._level(cfg) if self.platform_team else None
         self.scripted = None
         self.walker_refused: dict = {}  # the refusals of the walking service (walker none)
@@ -359,7 +368,7 @@ class BasketballMatch(MatchBase):
     def walker_offered(self, seat) -> bool:
         """Whether `seat`'s commands may use the walking service: the platform side always (the scripted team of the
         format match), an entrant seat unless the task's walker is "none" (task_walker)."""
-        return seat == OPP or self.walker != "none"
+        return seat == OPP or self.walker != "none" or (self.pp_team is not None and seat == self.pp_team)
 
     def own_state(self, seat, robot) -> dict:
         """`robot`'s own state as `seat` observes it (World.self_state); the walker field says whether the walking
@@ -708,6 +717,10 @@ class BasketballMatch(MatchBase):
                 **({"penalty_points": st["penalty"]} if st.get("penalty") else {}),
                 **({"robot": self.rname(team, st["robot"])} if st.get("robot") else {}),
             }
+        if self.pp_team is not None and seat == self.pp_team and self.pp_mode() == "truth":
+            import devworld  # practice only (declared: sport.toml [devworld.practice_player] truth_state): the
+
+            out["referee"] = dict(out["referee"], practice_truth=devworld.pp_truth(w))  # practice player's seat
         if w.done:
             out["result"] = {
                 "score": {"us": w.score[team], "them": w.score[W.OTHER[team]]},
@@ -715,6 +728,12 @@ class BasketballMatch(MatchBase):
                 "how": w.end_reason,  # check_balls, time_cap; a level score: coin_toss, or draw (a fixture with draws)
             }
         return out
+
+    def pp_mode(self):
+        """The practice player's mode in its practice world (devworld.PP_MODES), else None."""
+        import devworld
+
+        return devworld.pp_mode(self.cfg)
 
     def frame_qpos(self):
         w = self.w
@@ -984,9 +1003,10 @@ class ThrowLayer(SchemaLayer):
         raise Refused("basketball3x3 publishes the Engineer track only (open joint-level control): no skill is given")
 
 
-def scene_xml(fmt="team", lod="25k"):
-    """The format's model as MJCF text (the renderer compiles its own copy; the players' meshes: bodies 25k)."""
-    return W.scene_xml(W.ROBOTS, lod=lod)
+def scene_xml(fmt="team", lod="25k", robots=W.ROBOTS):
+    """The format's model as MJCF text (the renderer compiles its own copy; the players' meshes: bodies 25k); robots:
+    the world's (a practice world against nobody builds your team only: devworld.robots)."""
+    return W.scene_xml(robots, lod=lod)
 
 
 def live_service() -> bool:
@@ -1014,6 +1034,10 @@ class Basketball3x3:
     def scene(self, cfg):
         from renderers.base import Scene
 
+        if (cfg.params or {}).get("practice"):
+            import devworld
+
+            return Scene(xml=scene_xml(cfg.format, robots=devworld.robots(cfg)))
         return Scene(xml=scene_xml(cfg.format))
 
     def spec(self, cfg, seat, m):
@@ -1028,6 +1052,11 @@ class Basketball3x3:
                 f"the platform's scripted team (level {m.level} of {list(LEVELS)}): three robots like yours on the same "
                 "joint interface, each played on its own head camera and its own state (as a team-format player)"
             )
+        elif m.practice:  # a practice world (devworld.py)
+            opp = {"none": "nobody (practice): your team alone on the court, every check ball yours",
+                   "practice_player": "the practice player (practice): the official level 3's program on its own side's "
+                                      "true ball position, its robots walking on FALCON's released policy, the platform's",
+                   "self": "your own other seat (practice: both teams yours)"}.get(m.practice, "practice")
         else:
             opp = "another player's team (one seat commanding its three robots)" if coach else "another team of players"
         # the task's walking service (task_walker); the scripted team's robots (platform_init) always have it
@@ -1054,7 +1083,7 @@ class Basketball3x3:
             "Silent, your robots keep the commands in force; if your side leaves, every joint holds its last target "
             "by plain PD. The scripted team (format match) walks on FALCON's released policy, the platform's"
         )
-        return {
+        out = {
             "team": team,
             **who,
             "mode": (
@@ -1224,11 +1253,39 @@ class Basketball3x3:
                 "forbidden": lo["forbidden"],
             },
         }
+        if m.pp_team is not None and team == m.pp_team:  # the practice player's seat in its practice world: its mode
+            out["practice_player"] = {"mode": m.pp_mode()}
+        return out
 
     def players(self):
         import builtin_players as bp
 
         return {"reference": bp.Reference, "stand": bp.Stand, "random": bp.Random}
+
+    # ---------------------------------------------------------------- the practice service (core/practice.py)
+    # devworld.py (public) holds the logic: worlds none (your team alone: the other team is not built), practice_player
+    # (the duel's world, the practice player on the other team: sport.toml [devworld.practice_player]) and self (the
+    # duel, both teams yours); the official levels L1-L3 and the reference are never a practice opponent (decided 10-21).
+    # /set: the check ball, referee placements of robots and the ball.
+    def practice_config(self, cfg, seat, opponent, seed, scene, first=None):
+        import devworld
+
+        return devworld.config(cfg, seat, opponent, seed, scene, first, refused=Refused)
+
+    def practice_seats(self, cfg_practice, seat):
+        import devworld
+
+        return devworld.seats(cfg_practice, seat)
+
+    def practice_set(self, match, seat, body):
+        import devworld
+
+        return devworld.set_(match, seat, body, refused=Refused)
+
+    def practice_scene(self, match, seat, scene):
+        import devworld
+
+        devworld.scene(match, seat, scene, refused=Refused)
 
 
 _OPEN: dict = {}
