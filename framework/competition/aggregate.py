@@ -42,6 +42,9 @@ Rules (name@version; a version fixes the behaviour):
                                       knockout classification over the round-robin table.
     last_round@1                      a persistent solo series (open_board_serial@1): the last round's score, ties by
                                       the best round, then lots.
+    best_round@1                      a persistent solo series (open_board_serial@1): the best round's score, ties by
+                                      the second-best round, then lots (Chi 11-04, the stunt car: a solo series ranked
+                                      by its last round magnified one round's luck).
 """
 from __future__ import annotations
 
@@ -54,7 +57,7 @@ from .model import entrant_of
 Z95 = 1.959963984540054
 ELO = 400.0 / math.log(10.0)
 RULES = ("pairwise_matrix+bradley_terry@1", "win_rate@1", "points_total@1", "mean_score@1", "ladder@1",
-         "heats_final@1", league.RULE, "points_table@1", "last_round@1")
+         "heats_final@1", league.RULE, "points_table@1", "last_round@1", "best_round@1")
 KNOCKOUT = "round_robin_knockout_serial@1"
 # the rules that count a draw (a tie for first: half a win each way; core 0.5.2, fixtures that allow a draw; the
 # league table's draw is one point each, framework/competition/league.py)
@@ -640,6 +643,54 @@ def _last_round(comp, state, tasks) -> dict:
                       "below every line with one"] + ([] if done else ["provisional: the series is still running"])}
 
 
+# ------------------------------------------------------------------ best_round@1 (persistent solo series)
+BR_CRITERIA = ("second-best round", "lots")
+
+
+def _best_round(comp, state, tasks) -> dict:
+    """best_round@1 (Chi 11-04): a persistent solo series (open_board_serial@1) ranked by each line's best valid round
+    (higher first), ties by its second-best round (a line with one valid round: below every line level with it that
+    has two), then lots (sha256, as points_table@1). A line without any valid round ranks last, among them by lots."""
+    names = state.entrants() or comp.entrant_names
+    rows_of = defaultdict(dict)
+    for r in state.ordered_rows():
+        e = r.labels.get("entrant") or next(iter(r.seats.values()), None)
+        i = int(r.labels.get("seed_index", 0) or 0)
+        rows_of[e][i] = r
+    n = int(comp.params.get("seeds_per_entrant") or max((max(v) for v in rows_of.values() if v), default=0))
+    salt = f"{comp.id}|best_round"
+    rows = []
+    for e in names:
+        per = [_side_value(rows_of[e][i].result, e) if i in rows_of[e] and rows_of[e][i].status == "resolved"
+               else None for i in range(1, n + 1)]
+        vals = sorted((v for v in per if v is not None), reverse=True)
+        if not vals and not rows_of[e]:
+            continue
+        best = vals[0] if vals else None
+        second = vals[1] if len(vals) > 1 else None
+        rows.append({"entrant": e, "played": len(vals), "rounds": per, "best_score": best, "second_score": second,
+                     "points": best, "_lots": league.lots(salt, e),
+                     "_key": (best is None, -(best or 0.0)), "_sec": (second is None, -(second or 0.0))})
+    rows.sort(key=lambda r: (r["_key"], r["_sec"], r["_lots"]))
+    keys = [(r["_key"], r["_sec"], r["_lots"]) for r in rows]
+    for k, r in enumerate(rows):
+        nb = [x for x in (k - 1, k + 1) if 0 <= x < len(rows) and keys[x][0] == keys[k][0]]
+        if nb:
+            first = min(1 if keys[k][1] != keys[x][1] else 2 for x in nb)
+            r["decided_by"] = BR_CRITERIA[first - 1]
+        r["rank"] = k + 1
+        fmt = lambda v: "-" if v is None else f"{v:g}"  # noqa: E731
+        r["note"] = (f"best {fmt(r['best_score'])}, second {fmt(r['second_score'])}"
+                     + (f", decided by {r['decided_by']}" if r.get("decided_by") else ""))
+        for k2 in ("_lots", "_key", "_sec"):
+            r.pop(k2)
+    done = bool(state.rows) and all(r.terminal for r in state.rows.values())
+    return {"group": "best_round", "rule": "best_round@1", "tasks": sorted({r.task for r in state.rows.values()}),
+            "rows": rows, "matrix": {}, "pairwise": [], "final": done,
+            "notes": [f"order: best of the {n} rounds (higher first) > second-best round > lots; no valid round: last"]
+                     + ([] if done else ["provisional: the series is still running"])}
+
+
 RULE_FUNCS = {"pairwise_matrix+bradley_terry@1": rule_pairwise_bt, "win_rate@1": rule_win_rate,
               "points_total@1": rule_points_total, "mean_score@1": rule_mean_score,
               "points_table@1": rule_points_table}
@@ -783,6 +834,8 @@ def aggregate(comp, state, tasks: dict, *, as_of: str | None = None, league_stat
         primary = _heats_final(comp, state, tasks)
     elif rule == "last_round@1":
         primary = _last_round(comp, state, tasks)
+    elif rule == "best_round@1":
+        primary = _best_round(comp, state, tasks)
     elif tables:
         primary = tables[0] if len(tables) == 1 else max(tables, key=lambda t: t["fixtures"]["resolved"])
     report = {"competition_id": comp.id, "rule": rule, "as_of": as_of, "tables": tables,

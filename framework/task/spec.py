@@ -212,6 +212,9 @@ def practice_exposes(d: dict, ctx: dict) -> str:
     return practice_mod.PUBLIC_AND_PRACTICE_PLAYER if offers else practice_mod.PUBLIC_ONLY
 
 
+SERIES_RULES = ("last_round@1", "best_round@1")      # framework/competition/aggregate.py: persistent solo series
+
+
 def build(ctx: dict) -> tuple[dict, list]:
     """The TaskSpec of one task and its gaps. ctx (tools/generate.py task_context): decl, task, key, track (the task's
     declaration: decided 10-21, never derived), protocol, options, timing {prepare_s, review_s, match_s, clock_s,
@@ -361,6 +364,9 @@ def build(ctx: dict) -> tuple[dict, list]:
                     # match is decided; only written when declared, so other Tasks' records are unchanged)
                     **({"draws": {"after": str(draw_after), "allowed_by": "fixture"}}
                        if draw_after and result == "winner" else {}),
+                    # a persistent solo series' ranking rule (sport.toml [[tasks]] series_rule; Chi 11-04, the stunt
+                    # car: best_round@1; absent: the competition's default last_round@1, so other Tasks are unchanged)
+                    **({"series_rule": str(t["series_rule"])} if t.get("series_rule") else {}),
                     "continuous": ({"name": str(sc["name"]), "range": [float(rng[0]), float(rng[1])]}
                                    if sc and rng is not None else None)},
         "seeds": {"cell": ctx["seed_cell"], "official_pool": "seed_pool",
@@ -757,6 +763,11 @@ def validate(ts: dict, gaps: list | None = None) -> tuple[list, list]:
     if p["access"] != "throughout" or p["package"] != "open":
         warns.append(f"practice {p['access']} / {p['package']}: a research variant, never an official task")
     sc = ts["scoring"]
+    if sc.get("series_rule") is not None:
+        if sc["series_rule"] not in SERIES_RULES:
+            errs.append(f"scoring.series_rule {sc['series_rule']!r}: one of {', '.join(SERIES_RULES)}")
+        if ts.get("continuity") != "persistent" or len([s_ for s_ in sl["sides"] if s_.get("kind") == "entrant"]) != 1:
+            errs.append("scoring.series_rule ranks a persistent solo series: a persistent Task with one entrant side")
     if sc.get("points") is not None:
         if sc["result"] != "ranking":
             errs.append(f"scoring.points is a ranking's table; result is {sc['result']}")
