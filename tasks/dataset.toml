@@ -405,3 +405,23 @@ digest = "sha256:37ca0e2df8ffa90e5af6b78db1f881da2f87015d7df711b4de671355f1ec44b
 name = "robot-coding-bench/stuntcar-trickopen-wallclock-program-lowlevel-persistent-standard"
 digest = "sha256:e6dd54011f32b5bb1969321775749df69168455f8dfb2720066b6bc85bcffed0"
 
+[[tasks]]
+name = "robot-coding-bench/flagfootball-duel-wallclock-program-lowlevel-persistent-standard"
+digest = "sha256:e05d1c3afd944b15047138c72a2096eda1ded8196d75e9cd5902064d60b056c3"
+
+[[tasks]]
+name = "robot-coding-bench/flagfootball-duel-wallclock-program-lowlevel-standard"
+digest = "sha256:51fbad78d97bf98d6b59a8e0a710fe54faaa9bcfcc394119b7fdf4d7a0f2e8d2"
+
+[[tasks]]
+name = "robot-coding-bench/flagfootball-duel-wallclock-program-standard"
+digest = "sha256:b08437820f2f330c043f3b722e9076ecacf8322853164e482cd4aa61ba8f9815"
+
+[[tasks]]
+name = "robot-coding-bench/flagfootball-match-wallclock-program-lowlevel-standard"
+digest = "sha256:9451635854ebab52b361b999a96fce1ceebdf629051e4f198c8ac4cc6797d8f9"
+
+[[tasks]]
+name = "robot-coding-bench/flagfootball-match-wallclock-program-standard"
+digest = "sha256:55c779e2320122378004409ee055a536a84b056a6b4c48094cc0613ac243ec8e"
+
