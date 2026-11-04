@@ -28,6 +28,7 @@ import time
 
 
 def one(tree, opp, seed, mode="truth"):
+    mode, _, every = mode.partition("@")   # "truth@1": called every world step (sport.toml every = 1) instead of every 5
     sd = tree + "/sports/basketball3x3"
     sys.path[:0] = [tree, tree + "/framework", sd, sd + "/practice_player"]
     from core import local
@@ -58,6 +59,8 @@ def one(tree, opp, seed, mode="truth"):
         if mode != "truth":
             spec = {**spec, "practice_player": {"mode": mode}}
         pp = PT.PracticeTeam(spec, "A", int(seed))
+        if every:
+            pp.local_every_s = int(every) * float(W.CONTROL_DT)
 
         class Fed:  # the practice world's referee.practice_truth (plugin.BasketballMatch.observe for its seat)
             def __getattr__(self, name):
@@ -83,6 +86,8 @@ def one(tree, opp, seed, mode="truth"):
         spec_a = local.seat_spec(S, cfg, "A", plugin=P)
         spec_b = local.seat_spec(S, cfg, "B", plugin=P)
         pp = PT.PracticeTeam(spec_a, "A", int(seed))
+        if every:
+            pp.local_every_s = int(every) * float(W.CONTROL_DT)
         if opp == "ref":
             other, render = BP.Reference(spec_b, "B", int(seed)), True
         else:
@@ -107,7 +112,7 @@ def one(tree, opp, seed, mode="truth"):
     lvl = r.get("decided_by") in ("coin_toss", "draw")
     w = tap["m"].w
     st = w.stats
-    return {"opp": opp, "seed": int(seed), "mode": mode, "first": first, "scores": [a, b], "winner": r.get("winner"),
+    return {"opp": opp, "seed": int(seed), "mode": mode + (f"@{every}" if every else ""), "first": first, "scores": [a, b], "winner": r.get("winner"),
             "decided_by": r.get("decided_by"), "pp_won": r.get("winner") == "A" and not lvl, "level": lvl,
             "k": r.get("k"), "wall_s": round(time.time() - t0, 1),
             "fga": [sum(st[x]["fga"] for x in w.robots if x[0] == t) for t in ("A", "B")],
