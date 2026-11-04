@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:82cb90c62c8e5e6db1189e5ce69876d07d24c9e917e5c54adc5a0917cb2fd278",
+   "digest": "sha256:776180b05ecc87e1195a2be61683943008523a0c3924142c8f1b5ae2d87d2365",
    "in": "official_runtime",
    "ref": "eo-host@0.5.25"
   },
   "judge": {
-   "digest": "sha256:5add4339d67244fcae937497638aa4d143d523afb77344f7391a5eab8b922f2b",
+   "digest": "sha256:b2c0d674b91ccdc7e1370b63977577fb2e82d4326048008197d9f373d625afb2",
    "ref": "athletics-judge@athletics-10"
   },
   "official_runtime": {
@@ -14,9 +14,14 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:d67035e6a481dc4c0f1f30fa72c6748e557d5571ab3578510878379b18c5cfe0",
+   "digest": "sha256:2f8b1fc1b3c44927bade39155781aa2575da4839f2abd21a1a25b2619d078255",
    "in": "seat_runtime",
-   "ref": "none"
+   "ref": "athletics-practice@athletics-10"
+  },
+  "practice_player": {
+   "digest": "sha256:53a72b125a2decd1320295140aa6cb6e5ef647e9c7d1853946139ec2731bc757",
+   "in": "official_runtime",
+   "ref": "athletics-practice-player@athletics-10"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
@@ -38,12 +43,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:0ef92574649cc3d23471b666fc544452bfd85dfebdfddd70a004bbc4d5c9a515",
+   "digest": "sha256:f1aa3d47e0a310e4fdfc8276dbec58fcbf695fdb0b51f39d0f0078dabfdefa29",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:54938ee01ca133a67e613c15511bcdbc9bbf906599cb3af0a85daba4778da4da",
+   "digest": "sha256:9523822774024b4f674bfa9a02c8a204125c3775bb9a2d862b64129821fa095e",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -54,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:62972867a15b01c607b4919ce11d5172ab5112d39a2b88fb9dc6b753d25906fc",
+  "digest": "sha256:e56ff05303048aae2001f8d19a4e3159d4b222e6d91ab1b11ffac6580a0acc6f",
   "path": "instruction.md"
  },
  "private": {
@@ -104,8 +109,8 @@
     "why": "no seat pool ([pool]): the player container's own limits"
    },
    {
-    "path": "practice",
-    "why": "no practice world for this task (decision 2): no sandbox, no sidecar"
+    "path": "practice.package",
+    "why": "api (no sandbox in the seat): the sport's code is not split into public and private files yet"
    }
   ],
   "generator": "gen-2",
@@ -129,7 +134,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "athletics-100m-duel-practice-athlete",
  "taskspec": {
-  "digest": "sha256:8b1e087799e5f6535cd70d402ff9d767ebbdbebb057467d8d3ab2f449d9d64fe",
+  "digest": "sha256:19cde97f0c3b723d5302ec45827d77103514577e539a3e339dc7a9755c05ebf1",
   "path": "taskspec.json"
  }
 }

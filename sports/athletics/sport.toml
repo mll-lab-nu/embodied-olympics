@@ -319,31 +319,50 @@ episodes = "golden"
                                       # wall_bound, safety_cap): a race (one unit) ends at its time limit after the gun at
                                       # the latest, and the gun comes at most 4.2 s after "on your marks" (track.SET_AT_S +
                                       # GUN_HOLD_S): 124.2 s (100 m) and 154.2 s (110 m hurdles) of world time, + 0.1 s for
-                                      # the step that ends it; units = races (track.World.rounds: three alone, three in the duel)
+                                      # the step that ends it; units = races (track.World.rounds: three alone, three in the duel).
+                                      # typical_sim_s (the instructions' "about N", framework/task/instruction.py match_duration):
+                                      # three races at the reference's pace, each the 3.2-4.2 s start (3.7 s on average) + the
+                                      # race: 100 m low 35 s (3 x 38.7 = 117 s), 110 m hurdles low 48 s (3 x 51.7 = 155 s),
+                                      # 100 m high 27.2 s (3 x 30.9 = 93 s; the duel's slower robot sets the race's length);
+                                      # typical_units = 2 reviews (after races 1 and 2)
+typical_sim_s = 117                   # the default (100 m, the Engineer track); the tables below per format
+typical_units = 2
 [termination.100m]
 max_units = 3
 max_unit_sim_s = 124.3
 max_sim_s = 372.9
+typical_sim_s = 117
+typical_units = 2
 [termination.100m-practice]
 max_units = 3
 max_unit_sim_s = 124.3
 max_sim_s = 372.9
+typical_sim_s = 93
+typical_units = 2
 [termination.110mh]
 max_units = 3
 max_unit_sim_s = 154.3
 max_sim_s = 462.9
+typical_sim_s = 155
+typical_units = 2
 [termination.100m-duel]
 max_units = 3
 max_unit_sim_s = 124.3
 max_sim_s = 372.9
+typical_sim_s = 117
+typical_units = 2
 [termination.100m-duel-practice]
 max_units = 3
 max_unit_sim_s = 124.3
 max_sim_s = 372.9
+typical_sim_s = 93
+typical_units = 2
 [termination.110mh-duel]
 max_units = 3
 max_unit_sim_s = 154.3
 max_sim_s = 462.9
+typical_sim_s = 155
+typical_units = 2
 
 # agent_timeout_s: at least 1.15 x the worst-case session (termination.wall_bound_s = the preparation (start_timeout_s:
 # the Engineer tasks 7200 s, the Athlete practice tasks 1800 s) + the 0.2 s barrier lead + a 300 s review per race +
@@ -397,6 +416,50 @@ action_level = "low"
 agent_timeout_s = 10000
 timing = { start_timeout_s = 7200 }
 pool = { gpus = 1 }
+
+[devworld]                            # the practice world (core/practice.py; athletics-11, 11-04: the card audit's B9)
+opponents = ["none", "practice_player", "self"]   # none = the event alone (lane 4, three races); practice_player = the
+                                      # event's duel with the practice player in the next lane; self = the duel, both robots yours
+set = "place your robot standing in its lane at any distance of the race under way, and fire the gun at once (/set {x: metres from the start line, -0.5 to the distance - 5; gun: \"now\"; seat: one of your robots (opponent self)}); the hurdles behind it count as passed"
+set_scene = "your robot's distance along the track (for example 5 m before a hurdle) and the gun"   # the instruction's short-scene hint
+max_worlds = 3
+note = "A practice world is the match's world (the same track, robot, physics, starter, referee and head camera) with the world seed 1 000 000 + S (never a match seed). Opponent none: your robot alone in lane 4, the event's three races. Opponent practice_player: the event's duel (lanes 4 and 5, three races, the first to win two): you on your seat, the practice player (our strongest program of the event and level: it reads its own robot's true place; yours never does) in the other lane; scene {\"first\": \"you\" | \"opponent\"}: who runs in lane 4 in race 1 (default you). Opponent self: the same duel with both robots yours. Reviews are answered at once. A practice race takes the race's game time: about 35 s (100 m) or 48 s (110 m hurdles) at the reference's pace, plus the 3.2-4.2 s start, in a realtime world at x1; a synchronous world (/step) runs as fast as the CPU allows."
+
+[devworld.practice_player]            # the practice player (core/practice_player.py): our strongest program in its own container,
+                                      # reached only through the practice service; its files are sports/athletics/practice_player/
+                                      # (never in the sim, the seat image or the practice tree)
+official = false                      # not the reference player (builtin_players.py) and none of its files: its own program
+                                      # (practice_player/runner.py) running the reference's trained gaits (practice_player/
+                                      # gaits.npz: the same layers and constants, re-saved) from the true state
+player = "runner:Runner"
+truth_state = true                    # declared: its robot's observation carries robot.practice_truth (its pelvis's true x, its
+                                      # offset from its lane's centre line, the distance to its next standing hurdle:
+                                      # plugin.practice_truth) in place of the head camera; the practising seat's never does
+realtime_images = false               # it reads no image: in a realtime practice world its lane is not drawn for (core 0.5.23)
+every = 1                             # it observes every control step; it plans (two rows) when its last plan is done: every 20 ms
+resources = { cpus = 1, memory = "1g", pids = 64 }
+describe = "the practice runner: our strongest program of the event and level in the next lane (low level: the reference's trained gait, 3.0 m/s on the 100 m, its hurdle gait at 2.5 m/s over the hurdles; high level: the platform's running policy at 4 m/s), lane keeping and the hurdle distance from its own robot's true place (declared: your robot never reads it)"
+strength = "PPSTR 11-04 (screen/pp_hooks.py, tools/screen/batch.py --every 2, in process, seeds 1-10; the practice player = practice_player/runner.py with its declared truth): MEASURING"
+
+[devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric)
+seed = 3
+calls = [{ op = "step", body = { n = 50 }, repeat = 4 },
+         { op = "set", body = { x = 20.0, gun = "now" } },
+         { op = "step", body = { n = 50 }, repeat = 4 }]
+# 200 control steps of the start (on your marks, set: the robot stands on the stand gains), the robot placed standing
+# 20 m down the track and the gun fired, 200 more control steps standing
+
+[package]                             # the public module manifest (tools/gen_package.py): the practice world's tree
+shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "track.py", "run_policy.py", "policy"]
+public_practice = ["seat", "lowlevel/cases/public.jsonl"]
+private_official = ["builtin_players.py", "reference_player.py", "grade.py", "lowlevel/evaluator.py", "lowlevel/reference",
+                    "lowlevel/reference_110mh", "lowlevel/boundary", "lowlevel/reference_results.json",
+                    "lowlevel/cases/hidden.jsonl"]   # (practice_player/ is in no simulator directory: its own container only)
+lazy_private = ["plugin.py:builtin_players"]   # Sport.players(): the built-in players (the official world only)
+transitional_cut = []
+learned = ["policy"]                  # the platform's running policy (the high level's run): the practice world has it; an
+                                      # Engineer seat's sandbox only what its toolkit declares (none)
+skill_code = ["run_policy.py"]        # the running policy's code: the practice world keeps it
 
 [machine]                             # for outside users (framework v0.1 rule 1.1): the fewest world vCPU (one vCPU = one
                                       # hardware thread) at which these matches run stably at x1, L = 2, CPU rendering, and

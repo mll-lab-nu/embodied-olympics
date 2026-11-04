@@ -15,7 +15,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 - `game spec` gives this match's details (your side and your robots).
 
 ### Timing
-- Duration: after preparation, the match takes up to 25 minutes of real time.
+- Duration: after preparation, the match takes about 5 minutes of real time.
 - Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
 - Safety cap: a wall-clock cap of 2 h 29 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, review window, match time where it has a limit, safety cap); `game status` carries the same numbers under `deadlines`.
@@ -64,7 +64,9 @@ Your goal is the best result you can reach by developing, operating and continuo
 
 ## 5. Resources & Practice
 ### Practice
-- This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
+- A practice service runs next to your seat (`game practice`; `http://practice:8100/` explains it): copies of this world that you reset and step yourself; practice opponents: none (no opponent plays), the practice player (the practice runner: our strongest program of the event and level in the next lane (low level: the reference's trained gait, 3.0 m/s on the 100 m, its hurdle gait at 2.5 m/s over the hurdles; high level: the platform's running policy at 4 m/s), lane keeping and the hurdle distance from its own robot's true place (declared: your robot never reads it); a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id) or your own program. It is available before, during and after play.
+- You can reset a practice world and set up a short scene with `game practice set`: your robot's distance along the track (for example 5 m before a hurdle) and the gun, against any of the practice opponents; then play it for a few seconds. You need not play whole matches.
+- Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
 - Provided toolkit: the plan interface; robot models; a simulator of your robot with the match's execution chain; a GPU training kit. The full list is in `/opt/robot/toolkit.toml`.
@@ -73,7 +75,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 ### GPU training kit
 - `/opt/train/bin/python` runs PyTorch 2.14.1+cu130, NVIDIA Warp 1.17.0+cu12, MuJoCo Warp 3.11.0 on MuJoCo 3.11.0, mjlab 1.6.0 and rsl_rl 5.4.2 (every pinned package: `/opt/train/requirements.txt`). The system `python3` runs the match's MuJoCo 3.3.7 and has no CUDA. The kit is optional; how you prepare is up to you.
 - Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab`; another order can end the process with a segmentation fault. The kit's modules (`bodies.gpu.*` in `/opt/robot/lib`) import in this order.
-- The official GPU twin (`bodies.gpu.twin`): `GpuTwin("/opt/robot/g1_twin.xml", "/opt/robot/g1_chain.json", num_envs=4096)` (the Unitree G1) runs thousands of copies of the match robot on the GPU and executes your rows as the match does (the chain file: row limiter, action latency, PD, motor curves, limits). `bodies.gpu.rl` wraps it as rsl_rl's VecEnv (no task: you write it); `bodies.gpu.mjlab_compat` gives mjlab the same robot and chain. The twin holds your robot and what its model file adds, nothing else of the match world.
+- The official GPU twin (`bodies.gpu.twin`): `GpuTwin("/opt/robot/g1_twin.xml", "/opt/robot/g1_chain.json", num_envs=4096)` (the Unitree G1) runs thousands of copies of the match robot on the GPU and executes your rows as the match does (the chain file: row limiter, action latency, PD, motor curves, limits). `bodies.gpu.rl` wraps it as rsl_rl's VecEnv (no task: you write it); `bodies.gpu.mjlab_compat` gives mjlab the same robot and chain. The twin holds your robot and what its model file adds, nothing else of the match world; check what you build in practice, which runs the match's own simulator.
 - The parity test (`bodies.gpu.parity`) compares a twin with the match's own CPU execution of the same robot: open loop, the joints within 0.05 rad and the root within 0.01 m for 2 s; root held in the air, the joints within 0.002 rad for 4 s; closed loop, the joints within 0.05 rad and the root within 0.01 m for 1 s. After impacts single trajectories drift apart; their statistics agree.
 - `/opt/robot/lib/bodies/gpu/README.md` explains the kit: a quick start and the known gaps.
 - The twin's rows command all 29 joints (legs, waist, arms; Unitree's order) through the robot library's arbiter as the match's plan does: one row per 10 ms held over the 1 ms physics steps, the joint ranges and speed limits (saturated in the twin; the match refuses such a plan), your kp / kd up to the simulator's stability bound (a plan without them: the legs the body's walking PD gains, the waist and arms Unitree's deployment gains, as the match), feed-forward torques, Unitree's torque-speed curves and URDF torques; no action latency (the camera's 20 ms is the observation's, not the twin's).
@@ -108,7 +110,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 ## 7. Restrictions
 You are free to develop, train, experiment and adapt inside your seat. Not allowed:
 - Reaching anything outside your seat other than the seat protocol (`game`) and the model gateway.
-- Reading the match world's internals or hidden state, other seats' environments, programs or files, or an opponent's hidden settings, other than through `game`.
+- Reading the match world's internals or hidden state, other seats' environments, programs or files, or an opponent's hidden settings, other than through `game` (ground truth in your practice worlds is yours to use).
 - Interfering with the match service, the referee, the scoring, the clock, other seats or the platform.
 - Having a program write or send your reviews.
 `game rules` lists the sport's fouls and penalties.
@@ -116,7 +118,7 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
 - Operation: `game start` · `game time` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
-- Development: `/opt/robot/toolkit.toml` · `/opt/robot/g1_robot_only.xml` · `/opt/robot/lib/bodies/gpu/README.md`
+- Development: `game practice` · `/opt/robot/toolkit.toml` · `/opt/robot/g1_robot_only.xml` · `/opt/robot/lib/bodies/gpu/README.md`
 Before you develop or deploy your programs, read `game spec` and `game rules`.
 
 ## The skill contract (legacy task)

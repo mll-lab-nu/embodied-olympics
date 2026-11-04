@@ -17,7 +17,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - `game spec` gives this match's details (your side and your robots).
 
 ### Timing
-- Duration: after preparation, the match takes up to 20 minutes of real time.
+- Duration: after preparation, the match takes about 5 minutes of real time.
 - Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
 - Safety cap: a wall-clock cap of  53 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, review window, match time where it has a limit, safety cap); `game status` carries the same numbers under `deadlines`.
@@ -66,7 +66,9 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 5. Resources & Practice
 ### Practice
-- This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
+- A practice service runs next to your seat (`game practice`; `http://practice:8100/` explains it): copies of this world that you reset and step yourself; practice opponents: none (no opponent plays), the practice player (the practice runner: our strongest program of the event and level in the next lane (low level: the reference's trained gait, 3.0 m/s on the 100 m, its hurdle gait at 2.5 m/s over the hurdles; high level: the platform's running policy at 4 m/s), lane keeping and the hurdle distance from its own robot's true place (declared: your robot never reads it); a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id) or your own program. It is available before, during and after play.
+- You can reset a practice world and set up a short scene with `game practice set`: your robot's distance along the track (for example 5 m before a hurdle) and the gun, against any of the practice opponents; then play it for a few seconds. You need not play whole matches.
+- Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Compute and workspace
 - Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 4 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
@@ -94,7 +96,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 7. Restrictions
 You are free to develop, train, experiment and adapt inside your seat. Not allowed:
 - Reaching anything outside your seat other than the seat protocol (`game`) and the model gateway.
-- Reading the match world's internals or hidden state, the other seat's environment, programs or files, or an opponent's hidden settings, other than through `game`.
+- Reading the match world's internals or hidden state, the other seat's environment, programs or files, or an opponent's hidden settings, other than through `game` (ground truth in your practice worlds is yours to use).
 - Interfering with the match service, the referee, the scoring, the clock, the other seat or the platform.
 - Having a program write or send your reviews.
 `game rules` lists the sport's fouls and penalties.
@@ -102,4 +104,5 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
 - Operation: `game start` · `game time` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
+- Development: `game practice`
 Before you develop or deploy your programs, read `game spec` and `game rules`.

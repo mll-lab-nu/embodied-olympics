@@ -187,6 +187,12 @@ def _capped(name, x, cap):
     return min(max(round(v, 6), -cap), cap)
 
 
+def mujoco_forward(w):
+    """The world's derived quantities after a placement (/set): positions, contacts, sensors."""
+    import mujoco
+    mujoco.mj_forward(w.m, w.d)
+
+
 def head_camera(m, d, cam_id: int) -> dict:
     pos, R = d.cam_xpos[cam_id], d.cam_xmat[cam_id].reshape(3, 3)       # MuJoCo camera: looks along -z, up = +y
     return {"name": "head", "pos": [float(x) for x in pos], "lookat": [float(x) for x in pos - R[:, 2]],
@@ -332,9 +338,15 @@ class AthleticsMatch(MatchBase):
         clock = w.clock()
         if w.stopped or w.done:
             clock = None
+        robot = w.body_state(me)
+        pr = (getattr(self.cfg, "params", None) or {}).get("practice") or {}
+        if pr.get("opponent") == PP_NAME and seat != pr.get("seat"):
+            # practice worlds only: the practice player's robot (a lane you do not run) reads its own true place
+            # (declared, sport.toml [devworld.practice_player] truth_state); your seat's observation never does
+            robot["practice_truth"] = practice_truth(w, me)
         return {"event": self.event, "race": w.race + 1, "races": len(self.rounds), "round": self.rounds[w.race],
                 "lane": r.lane, "race_phase": w.command_phase(), "clock_s": None if clock is None else round(clock, 3),
-                "race_t_s": round(w.race_t(), 3), "you": mine, "robot": w.body_state(me),
+                "race_t_s": round(w.race_t(), 3), "you": mine, "robot": robot,
                 "events": self.events_for(me), "results": self.results_for(me)}
 
     def _check_query(self, query):
@@ -440,6 +452,39 @@ class RunLayer(LowLayer):
         return SCHEMA_HIGH
 
 
+PP_NAME = "practice_player"                         # sport.toml [devworld.practice_player] (core/practice_player.py)
+PRACTICE_SEED0 = 1_000_000                          # a practice world plays the world seed 1 000 000 + S (core/practice.py)
+PRACTICE_SEEDS = 1_000_000
+PASS_M = 0.45                                       # a hurdle stays the next one until the pelvis is this far past it
+
+
+def practice_truth(w, side) -> dict:
+    """The practice player's declared truth (practice worlds only, its own robot only): the pelvis's true place along
+    the track and from its lane's centre line (left +), and the next standing hurdle of its lane (the distance from
+    the pelvis to its near face; a hurdle stays the next one until the pelvis is PASS_M past it, a knocked one is
+    skipped; None: no hurdle ahead)."""
+    r = w.runner(side)
+    x, y = float(w.d.qpos[r.rq]), float(w.d.qpos[r.rq + 1])
+    nxt = None
+    for i, h in enumerate(w.hurdles[r.lane]):
+        if h["x"] - x > -PASS_M and i not in r.st["knocked"] and abs(float(w.d.qpos[h["q"]])) < 0.3:
+            nxt = round(h["x"] - x, 4)
+            break
+    return {"x_m": round(x, 4), "lane_offset_m": round(y - r.y0, 4), "next_hurdle_m": nxt}
+
+
+def duel_format(fmt: str) -> str:
+    """The format of the same event with two lanes (100m -> 100m-duel, 100m-practice -> 100m-duel-practice)."""
+    ev = event_of(fmt)
+    return f"{ev}-duel" + ("-practice" if fmt.endswith("-practice") else "")
+
+
+def solo_format(fmt: str) -> str:
+    """The format of the same event alone (100m-duel -> 100m, 100m-duel-practice -> 100m-practice)."""
+    ev = event_of(fmt)
+    return ev + ("-practice" if fmt.endswith("-practice") else "")
+
+
 class Athletics:
     name, protocol, revision, source_dirs, workers = "athletics", "realtime", REVISION, [HERE], ("render",)
 
@@ -542,6 +587,115 @@ class Athletics:
             out["toolkit"] = {"manifest": lo["toolkit_path"], "practice_requests": lo["cases"]["practice_path"],
                               "tools": lo["tools"], "forbidden": lo["forbidden"]}
         return out
+
+    # ------------------------------------------------------------------ the practice world (D1, core/practice.py)
+    def practice_config(self, cfg, seat, opponent, seed, scene):
+        """The practice world of an athletics task: the match's world (the same track, robot, physics, starter,
+        referee and head camera) with the world seed 1 000 000 + S, S in [0, 1 000 000) (never a match seed). Opponents
+        (sport.toml [devworld] opponents), whatever the task's format:
+
+          none            your robot alone in lane 4: the event's single meeting (three races, each from the start)
+          practice_player the event's duel (lanes 4 and 5, three races): you on your seat, the practice player
+                          (sport.toml [devworld.practice_player], its own container: our strongest program of that event
+                          and level) in the other lane; scene {"first": "you" | "opponent"}: who runs in lane 4 in race 1
+                          (default you)
+          self            the event's duel with both robots yours
+
+        In a time trial (100m, 110mh) the practice player is a runner in the next lane to measure yourself against: the
+        meeting's result is its own (the duel's race wins) and counts for nothing."""
+        if opponent in (None, "none"):
+            kind = "none"
+        elif opponent in (PP_NAME, "self"):
+            kind = opponent
+        else:
+            raise Refused(f"athletics practice opponents: none, {PP_NAME} and self")
+        if type(seed) is not int or not 0 <= seed < PRACTICE_SEEDS:
+            raise Refused(f"seed must be an integer in [0, {PRACTICE_SEEDS})")
+        scene = dict(scene or {})
+        allowed = {"first"} if kind != "none" else set()
+        bad = sorted(set(scene) - allowed)
+        if bad:
+            raise Refused(f"scene: unknown keys {bad}" + (f" (only {', '.join(sorted(allowed))})" if allowed else
+                                                          " (opponent none takes no scene)"))
+        from dataclasses import replace
+        me = seat if seat in ("A", "B") else "A"
+        params = {k: v for k, v in (cfg.params or {}).items() if k != "practice"}
+        if kind == "none":
+            return replace(cfg, format=solo_format(cfg.format), seats=(me,), sides=None, first=me, level=None,
+                           seed=PRACTICE_SEED0 + seed, params={**params, "practice": {"opponent": kind, "seat": me}})
+        other = "B" if me == "A" else "A"
+        first = scene.get("first", "you")
+        if first not in ("you", "opponent"):
+            raise Refused("scene first must be you or opponent")
+        return replace(cfg, format=duel_format(cfg.format), seats=("A", "B"), sides=None,
+                       first=me if first == "you" else other, level=None, seed=PRACTICE_SEED0 + seed,
+                       params={**params, "practice": {"opponent": kind, "seat": me}})
+
+    def practice_seats(self, cfg_practice, seat):
+        """The robots the practising seat runs: its own; opponent self both."""
+        pr = (cfg_practice.params or {}).get("practice") or {}
+        if pr.get("opponent") == "self":
+            return tuple(cfg_practice.seats)
+        return (pr.get("seat") or cfg_practice.seats[0],)
+
+    def practice_scene(self, match, seat, scene):
+        """/new scene: already applied by practice_config (lane 4 in race 1 is part of the world's config)."""
+        return None
+
+    def practice_set(self, match, seat, body):
+        """/set {"x": X} (optional "seat": a robot of yours, opponent self): your robot standing (the stand pose on the
+        stand gains, at rest) in its lane with its pelvis at X m from the start line (-0.5 <= X <= the distance - 5),
+        facing the finish, in the race under way; the hurdles behind it count as passed, its race status is reset
+        (running after the gun, else waiting for it), its run command and its plans cleared. {"gun": "now"}: the gun
+        fires at the next control step (any robot that moved since "set" is not a false start in practice). For
+        example a hurdle clearance from 5 m before hurdle 3: {"x": 27.36 - 5, "gun": "now"} (110 m hurdles: hurdle k at
+        13.72 + 9.14 (k - 1) m)."""
+        if not isinstance(body, dict):
+            raise Refused("/set takes a JSON object")
+        bad = sorted(set(body) - {"x", "gun", "seat"})
+        if bad:
+            raise Refused(f"/set: unknown keys {bad} (x, gun, seat)")
+        w = match.w
+        if w.stopped or w.done:
+            raise Refused("the race is over: /set works while a race is under way", 409)
+        pr = (match.cfg.params or {}).get("practice") or {}
+        mine = tuple(match.cfg.seats) if pr.get("opponent") == "self" else (pr.get("seat") or seat,)
+        who = body.get("seat", mine[0])
+        if who not in mine:
+            raise Refused(f"seat must be one of yours: {list(mine)}")
+        dist = float(w.ev["distance"])
+        if "x" in body:
+            x = body["x"]
+            if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) or \
+                    not -0.5 <= float(x) <= dist - 5.0:
+                raise Refused(f"x must be a number in [-0.5, {dist - 5.0:g}] (m from the start line)")
+            r = w.runner(match.cfg.side_of(who))
+            w._place(r, float(x))
+            r.runp.reset()
+            r.run_cmd, r.run_rejected, r.takeover = None, 0, []
+            r.last_plan = {"run": -10 ** 9, "player": -10 ** 9}
+            mujoco_forward(w)
+            r.st.update(status="running" if w.k >= w.gun_k else "marks", time=None, reason=None, down_since=None,
+                        start_move=w.k if w.k >= w.set_k else None, finish_k=None,
+                        cleared=sum(1 for h in w.hurdles[r.lane] if float(x) > h["x"] + T.BAR["depth"]),
+                        front=w.torso_front(r))
+            r.st["progress"] = max(0.0, min(r.st["front"], dist))
+            w.event("practice_set", side=r.side, x=round(float(x), 3))
+        if "gun" in body:
+            if body["gun"] != "now":
+                raise Refused('gun must be "now"')
+            if w.k < w.gun_k:
+                w.gun_k = w.k + 1
+                w.set_k = min(w.set_k, w.k)
+                for r in w.runners.values():
+                    r.st["start_move"] = w.k if r.st["start_move"] is None else r.st["start_move"]
+        return {"ok": True}
+
+    def practice_truth(self, match, seat):
+        """Package 1 (/truth): your robots' true place (practice_truth's fields) and the race state."""
+        w = match.w
+        return {"robots": {s: practice_truth(w, match.cfg.side_of(s)) for s in match.cfg.seats},
+                "race": w.race + 1, "race_phase": w.command_phase()}
 
     def players(self):
         import builtin_players as bp

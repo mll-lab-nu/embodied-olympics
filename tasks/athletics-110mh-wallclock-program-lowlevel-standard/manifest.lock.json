@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c69e1476bb42c603ffc147ecf2b5b388fadcf772e9ea8a18bd8db762b8a198e8",
+   "digest": "sha256:9403011ef7a3763529f22cc31fe95baccc0bce6df4e4577af290f8d54aeb8b11",
    "in": "official_runtime",
    "ref": "eo-host@0.5.25"
   },
   "judge": {
-   "digest": "sha256:d2b7a7ec8d6d76f9fd5626a3602fd198cd11b11a3bc36088911623d212ca4b9c",
+   "digest": "sha256:79d4b3dbeb33d7ff679a9c28355662797bae79a5f841fa176ba6e2b38baf42b2",
    "ref": "athletics-judge@athletics-10"
   },
   "official_runtime": {
@@ -14,9 +14,14 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:d67035e6a481dc4c0f1f30fa72c6748e557d5571ab3578510878379b18c5cfe0",
+   "digest": "sha256:57bdc58f063cf86b7549cebc1061a9398e5184c1979fef245afda0b3fca95c4b",
    "in": "seat_runtime",
-   "ref": "none"
+   "ref": "athletics-practice@athletics-10"
+  },
+  "practice_player": {
+   "digest": "sha256:53a72b125a2decd1320295140aa6cb6e5ef647e9c7d1853946139ec2731bc757",
+   "in": "official_runtime",
+   "ref": "athletics-practice-player@athletics-10"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
@@ -43,12 +48,12 @@
    "ref": "athletics-toolkit@athletics-10"
   },
   "world_decl": {
-   "digest": "sha256:1c26c2feac2715b0761ff85188eba4e8b1027668960284503ac3add1a2e276c2",
+   "digest": "sha256:950ba57a6bd9510db1840c30389ecb23504e172e839a030473d4432eca77d692",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:54938ee01ca133a67e613c15511bcdbc9bbf906599cb3af0a85daba4778da4da",
+   "digest": "sha256:9523822774024b4f674bfa9a02c8a204125c3775bb9a2d862b64129821fa095e",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -59,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:bed6dd184577eaa1a575c0f7f00414105f6930cf77ab90414041f74457951c92",
+  "digest": "sha256:705854ff222573cd1a639bc4cb59955528d28d7e1c212ec2457cfd634996dbd1",
   "path": "instruction.md"
  },
  "private": {
@@ -81,6 +86,11 @@
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
     "path": "seat_resources.disk",
     "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   },
+   {
+    "declared": "split per container (player + practice), each cap enforced, their sum the seat's memory: never more than the declared memory in total",
+    "path": "seat_resources.memory",
+    "source": "sport.toml [pool] memory_mib; release rule 11-03"
    }
   ],
   "gaps": [
@@ -97,8 +107,8 @@
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/athletics/fullload.json)"
    },
    {
-    "path": "practice",
-    "why": "no practice world for this task (decision 2): no sandbox, no sidecar"
+    "path": "practice.package",
+    "why": "api (no sandbox in the seat): the sport's code is not split into public and private files yet"
    }
   ],
   "generator": "gen-2",
@@ -122,7 +132,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "athletics-110mh-engineer",
  "taskspec": {
-  "digest": "sha256:c558ef4f0ab7329bbb8fda1827f91bc6125a9ccff3045aa1d5cedc162d4a7a44",
+  "digest": "sha256:26eb82921fffa4aba424844ecd7e9286a0616f618aea2598bea378d5713cf83f",
   "path": "taskspec.json"
  }
 }
