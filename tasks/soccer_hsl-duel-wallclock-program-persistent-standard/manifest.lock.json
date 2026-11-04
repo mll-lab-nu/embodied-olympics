@@ -103,8 +103,8 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:3bcd168479f97bb95bbbf036843f9ce7ab23ca0db4be76005a56c2d4ea49964c",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:ad1f7a67369e57431fcf72a5369d553b850d442055401502f95ea30d040099cd",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-22+core-0.2"

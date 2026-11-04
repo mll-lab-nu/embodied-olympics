@@ -116,8 +116,8 @@
   },
   "legacy_task_id": "drone-heat-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:ce32997fa94eb8b88718d9927b6d07159888703881a32c879087907315e52ed7",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:a7a6b1f4677b0f416bc998312c78eafcde4768d2a60d75bec212dc65f332ead9",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "drone-race-21b+core-0.2"
