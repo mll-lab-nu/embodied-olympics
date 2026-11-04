@@ -376,7 +376,8 @@ def main(argv=None) -> int:
             rec["fixture"] = fixture.get("fixture_id") if isinstance(fixture, dict) else None
         else:
             b = replay._backend("apptainer", a.site, a.scheduler)
-            r = runner.Runner(b, options={"grace_s": a.grace, **({"seat_env": cut} if cut else {})})
+            r = runner.Runner(b, options={"grace_s": a.grace, "series_feed": "off",   # a re-test: no series
+                                          **({"seat_env": cut} if cut else {})})
             last = r.run(fixture, hooks={})[-1]
             rd = runner.runs_root() / last["fixture"]["id"] / f"run-{last['attempt']}"
             fin = canon.read_json(rd / "world" / "final.json", {}) or {}

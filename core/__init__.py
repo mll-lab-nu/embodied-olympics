@@ -34,7 +34,18 @@ VERSION = "0.5.26"  # 0.5.26 (CORE1104, task 57; the user 11-04 09:4x: ours kept
 # holds a world vCPU. (11) A realtime practice world draws the every-step frames of the practising seat only
 # (stream_seats; the other side's, which nobody drives, were drawn every step for nobody). (12) A stepped practice
 # world stamps its kept frame with that frame's step (k - L, available at k: the match's stamps; 0.5.21 said k).
-# With task 43's PNG by ISA-L's deflate (observe.png; zlib when the sim image has no isal). No match, replay or
+# With task 43's PNG by ISA-L's deflate (observe.png; zlib when the sim image has no isal).
+# Main's 0.5.26 (TEST1104, 11-04; merged in by task 34, the user 11-04 09:4x: ours kept, main's added):
+# the series video's render processes stay within the world's pids
+# limit (256): llvmpipe's threads per process LP_NUM_THREADS = CPUs / processes (its default, one per visible CPU,
+# times 8 processes ran the container out of tasks: "No ffmpeg exe could be found", broken pipes), one libx264 thread
+# per process, ffmpeg found once (IMAGEIO_FFMPEG_EXE) before the processes start, the processes capped by pids.max
+# (spectator._pids_procs). A match the platform ends between two frames (a stop, a check's end) is drawn to its own
+# last step (StateLog records the service's forced end frame; the replay path adds it), and the check compares with
+# that step (a recording without the forced frame: within one frame interval). Chi 11-04 (design correction): only
+# the NEXT match needs the video, so the post-match window opens at the whistle again (its time runs from the end, as
+# before 0.5.25; no `pending` request) while the world draws the video; final.json `video_ready` (epoch) replaces
+# `post_match_opened`; the backend keeps the world, never the seats, until the video is ready. No match, replay or
 # score changes.
 # 0.5.25 (Chi 11-04: the broadcast video is the platform's output, so it is always complete): a
 # video is every frame of the whole match at the set rate, the joined file checked against the match before it is kept
