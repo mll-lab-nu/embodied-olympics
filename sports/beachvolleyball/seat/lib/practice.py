@@ -59,7 +59,7 @@ class Practice:
         return self._set(launch={"p": [float(x) for x in p], "v": [float(x) for x in v]})
 
     def act(self, cmd: dict, seat: str | None = None) -> None:
-        """A low-level action of your match (walk, plan, walk_plan, release, joints), sent with the next step; seat:
+        """A low-level action of your match (joints, plan, walk_plan), sent with the next step; seat:
         which side's (opponent self only)."""
         self.queue.append((seat, cmd))
 

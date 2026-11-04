@@ -372,6 +372,33 @@ class DevWaivers(unittest.TestCase):
         self.assertEqual(base.verdict_of(rows, "dev"), "accept")
         self.assertTrue(rows[0].get("waived"))
 
+    def test_declared_certification(self):
+        """The backend's certification id comes from the operator's file outside the repository ($EO_BACKEND_
+        CERTIFICATIONS): rows match by kind (or "*") and, when given, by backend id; without a row the backend is
+        uncertified (backend_certified unmet: refused officially, waived in dev mode); an explicit id wins."""
+        f = Path(self.tmp.name) / "certifications.json"
+        os.environ["EO_BACKEND_CERTIFICATIONS"] = str(f)
+        try:
+            f.write_text(json.dumps([{"backend": "harbor", "id": "cert-h", "report": "r0"},
+                                     {"backend": "compose", "backend_id": "compose-elsewhere", "id": "cert-x",
+                                      "report": "r1"},
+                                     {"backend": "compose", "id": "cert-c", "report": "r2"},
+                                     {"backend": "*", "id": "no-report"}]))
+            self.assertEqual(base.declared_certification("compose", "compose-here"), "cert-c")
+            self.assertEqual(base.declared_certification("compose", "compose-elsewhere"), "cert-x")
+            self.assertIsNone(base.declared_certification("apptainer", "apptainer-x-local"))   # no row, no report
+            b = self.be()
+            self.assertEqual(b.certification, "cert-c")
+            row = [r for r in self.check(b, "official")["checks"] if r["name"] == "backend_certified"][0]
+            self.assertTrue(row["ok"])
+            self.assertEqual(compose.ComposeBackend(log=lambda *a: None, certification="given").certification,
+                             "given")
+            f.write_text("[]")
+            row = [r for r in self.check(self.be(), "official")["checks"] if r["name"] == "backend_certified"][0]
+            self.assertFalse(row["ok"])
+        finally:
+            os.environ.pop("EO_BACKEND_CERTIFICATIONS", None)
+
     def test_termination_bounds_is_timing_never_waived(self):
         """#280 (spec1021/deadline) adds the row termination_bounds: category timing, never waived. An official Run
         without the Task's worst-case bound is refused; a dev Run only warns (#280 writes the row ok with a warning

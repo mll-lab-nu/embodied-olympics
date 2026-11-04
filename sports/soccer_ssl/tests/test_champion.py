@@ -1,5 +1,6 @@
-"""soccer_ssl's champion practice player (Chi 11-02; sport.toml [devworld.practice_player.variants.champion],
-practice_player/champion.py: TIGERs Sumatra behind its own bridge): the opponent "champion" builds the duel's world with
+"""soccer_ssl's practice player (Chi 11-03: TIGERs Sumatra is the default and only one; sport.toml
+[devworld.practice_player], practice_player/champion.py: Sumatra behind its own bridge; 11-02 to 11-03 the variant
+"champion" of the scripted coach): the opponent "practice_player" builds the duel's world with
 Sumatra on the other team at the Engineer level; the champion imports no official module and shares no file with the
 held-out level 4 (opponents/sumatra.py); in the eao-ssl-tigers image a practice world against it plays (its
 RobotControl acts pass the action layer, none refused, no fault), it runs no faster than real time, and closing the
@@ -38,22 +39,29 @@ def _cfg(fmt="match", seats=("A",), level=2, action_level="high"):
     return MatchConfig(sport="soccer_ssl", format=fmt, seats=seats, seed=3, action_level=action_level, level=level)
 
 
-def test_declared_as_a_variant():
+def test_declared_as_the_practice_player():
     pp = DECL["devworld"]["practice_player"]
-    v = pp["variants"]["champion"]
-    assert v["player"] == "champion:Champion" and v["level"] == "low" and v["every"] == 2, v
-    assert pp["official"] is False and "official" not in v
+    assert pp["player"] == "champion:Champion" and pp["level"] == "low" and pp["every"] == 2, pp
+    assert pp["official"] is False and "variants" not in pp, pp            # the only practice player (Chi 11-03)
     assert pp["resources"]["cpuset"] == "seat" and pp["resources"]["cpus"] <= 8, pp["resources"]
+    assert "Sumatra" in pp["describe"] and "black box" in pp["describe"] and "vCPU" in pp["describe"], pp["describe"]
+    assert DECL["devworld"]["opponents"] == ["none", "self", "practice_player"], DECL["devworld"]["opponents"]
     for f, opp in DECL["devworld"]["opponents_by_format"].items():
-        assert "champion" in opp and not any(str(x).startswith("L") for x in opp), (f, opp)
+        assert "practice_player" in opp and "champion" not in opp and not any(str(x).startswith("L") for x in opp), \
+            (f, opp)
 
 
-def test_practice_config_champion():
+def test_practice_config_practice_player():
     from core.episode import load_plugin
     sp = load_plugin(PLUGIN)
-    c = sp.practice_config(_cfg(), "A", "champion", 4, None)
+    c = sp.practice_config(_cfg(), "A", "practice_player", 4, None)
     assert c.format == "duel" and c.seats == ("A", "B") and c.level is None, c
-    assert c.params["practice_opponent"] == "champion" and sp.practice_seats(c, "A") == ("A",)
+    assert c.params["practice_opponent"] == "practice_player" and sp.practice_seats(c, "A") == ("A",)
+    try:
+        sp.practice_config(_cfg(), "A", "champion", 4, None)
+        raise AssertionError("the former variant name champion was accepted")
+    except Refused:
+        pass
 
 
 def test_imports_no_official_module_and_shares_no_file():
@@ -72,9 +80,9 @@ def test_imports_no_official_module_and_shares_no_file():
                 assert hashlib.sha256(open(os.path.join(root, f), "rb").read()).hexdigest() != h
 
 
-def _world(opponent="champion"):
+def _world(opponent="practice_player"):
     from core import practice, taskspec
-    os.environ["PRACTICE_PLAYER_LOCAL"] = json.dumps({"practice_player": "coach:Coach", "champion": "champion:Champion"})
+    os.environ["PRACTICE_PLAYER_LOCAL"] = "champion:Champion"
     taskspec.reset()
     return practice.PracticeWorld(PLUGIN, _cfg(), "A", opponent, 2, first="opponent")
 
@@ -92,7 +100,7 @@ def test_refused_without_sumatra_else_plays():
             print("skip (no Sumatra in this image): refused with the reason, as it should be")
             return
         w = _world()
-        assert w.pp_seats == ("B",) and w.pp_name == "champion"
+        assert w.pp_seats == ("B",) and w.pp_name == "practice_player"
         ch = w.pp.players[(w.pp_world, "B")]
         t0 = time.monotonic()
         r = None

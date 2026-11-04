@@ -52,6 +52,9 @@ Development world (tasks that have one: http://practice:8100/, GET / explains it
   game practice observe ID [QUERY_JSON] the state and the camera images, exactly as in the match (practice_*.png)
   game practice set ID BODY_JSON        the sport's /set (e.g. a ball machine, a placement)
   game practice close ID | worlds
+Your earlier matches (a persistent series, from its second match on): /app/series/prev/ (the previous match) and
+/app/series/library/NN_OPPONENT/ (every one; index.md lists them): video.mp4 (the broadcast video), events.jsonl (the
+referee's event log), stats.md / stats.json, you.jsonl.gz (your own commands, acts and their effects). Plain files.
 Sport shortcuts (generated from the sport's declaration):
 @@SHORTCUTS@@"""
 import os
@@ -508,11 +511,28 @@ def post_match_of(o):
     return None
 
 
+def post_match_pending(o):
+    """core 0.5.25: the notice of a post-match step that has not opened yet (the platform still draws the match's
+    video for a persistent series), else None."""
+    if not isinstance(o, dict):
+        return None
+    for v in (o, o.get("now"), o.get("state")):
+        pm = v.get("post_match") if isinstance(v, dict) else None
+        if isinstance(pm, dict) and pm.get("pending") and not pm.get("text"):
+            return pm
+    return None
+
+
 def show(o, prefix=""):
     pm = post_match_of(o)
     if pm:                               # on stderr and first: seen even when the JSON is piped into a parser or head
         sys.stderr.write(f"POST-MATCH STEP ({pm.get('left_s')} s left): {pm['text']}\n")
         sys.stderr.flush()
+    else:
+        wait = post_match_pending(o)
+        if wait:
+            sys.stderr.write(f"POST-MATCH STEP NOT OPEN YET: {wait.get('notice')}\n")
+            sys.stderr.flush()
     if set(o) == {"text"}:
         print(o["text"])
         return
@@ -579,6 +599,9 @@ def game_time():
     pm = post_match_of(o)
     if pm:                               # as `game status` shows it: on stderr, first
         sys.stderr.write(f"POST-MATCH STEP ({pm.get('left_s')} s left): {pm['text']}\n")
+        sys.stderr.flush()
+    elif post_match_pending(o):
+        sys.stderr.write(f"POST-MATCH STEP NOT OPEN YET: {post_match_pending(o).get('notice')}\n")
         sys.stderr.flush()
     if not isinstance(o, dict):
         sys.exit(f"game time: the match service did not answer: {o!r}")

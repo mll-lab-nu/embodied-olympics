@@ -1,12 +1,12 @@
 """The beach volleyball world: four Unitree G1s of the robot library (robot.py) in MuJoCo, the ball outside it
 (court.Ball).
 
-One control step = 10 ms = SUB physics steps of 1 ms (the library's G1). Every robot is driven only through its
-joint-group arbiter (bodies/control/arbiter.py, the spec's walker walking the legs: rig(..., walker=...); every motor
-torque through the library's output stage, bodies/servo.py), by the low level's commands (command):
+One control step = 10 ms = SUB physics steps of 2 ms (robot.py PHYSICS_DT: sport.toml [timing] physics_dt_s; MuJoCo's
+elliptic friction cones); the ball flies and meets things in its own 1 ms steps (BALL_DT). Every robot is driven only
+through its joint-group arbiter (bodies/control/arbiter.py, the spec's walker walking the legs: rig(..., walker=...);
+every motor torque through the library's output stage, bodies/servo.py), by the low level's commands (command):
     walk       the walking command, held
     plan       rows of joint targets for some of legs / waist / arms
-    release    a group back (the legs to FALCON)
     joints     open robot control (the low level of [modes.low] official = "open"; bodies/control/opencontrol.py):
                q (all 29 joint targets, or the 17 of the waist and arms; one row or rows, one per control step),
                walk (the walking service's command: the legs to the walker), qd, kp / kd (within the [lowlevel] caps)
@@ -49,8 +49,11 @@ import waiting
 import robot as RB
 
 DT = 0.01
-SUB = RB.B.substeps                              # 10 physics steps of 1 ms
+SUB = RB.B.substeps                              # 5 physics steps of 2 ms (robot.py PHYSICS_DT)
 H = DT / SUB
+BALL_DT = 0.001                                  # s: the ball's own step (its flight, its contacts), as in the 1 ms world
+BALL_SUB = int(round(H / BALL_DT))               # ball steps per physics step (2 ms physics: 2)
+assert BALL_SUB >= 1 and abs(BALL_SUB * BALL_DT - H) < 1e-12, "the physics step is whole ball steps"
 WALK, ARMS = 3, 14
 LEGS, WAIST, ARM = slice(0, 12), slice(12, 15), slice(15, 29)   # the arbiter's joint order (Unitree's motor order)
 ARM_KP, ARM_KD = 400.0, 10.0                     # an arm plan's gains (within the stability bound; kd 10 is above
@@ -183,7 +186,7 @@ def scene_xml(spec, wind_poles, looks: bool = True, n: int = RB.N) -> str:
         sky = f'{scenery.sky()}{scenery.assets()}'
     root = ET.fromstring(f"""<mujoco model="beachvolleyball">
   <compiler angle="radian" autolimits="true"/>
-  <option timestep="{H}" integrator="implicitfast"/>
+  <option timestep="{H}" integrator="implicitfast" cone="elliptic"/>
   <statistic extent="20" center="0 0 1"/>
   <visual><global offwidth="1280" offheight="800"/><headlight ambient="{scenery.headlight() if looks else '0.4 0.4 0.4'}"
     diffuse="{'0.12 0.12 0.12' if looks else '0.3 0.3 0.3'}" specular="0.05 0.05 0.05"/>
@@ -260,7 +263,7 @@ class World:
         spec["walker"]. players: the robots no platform walker may be given (give; default open_robots). walkerless:
         the open robots whose program gets no walking policy (sport.toml [seat.low] policies = [], v0.1 1.6): their
         legs are theirs from every placement (held where they are at the platform gains until they command them) and
-        walk, walk_plan v, joints walk and release legs are refused (WALKERLESS); the walker never drives them.
+        walk, walk_plan v and joints walk are refused (WALKERLESS); the walker never drives them.
         sensing_seed: the match's seed for the open robots' joint sensors (OPEN_ARB; None: "auto", seed 0)."""
         self.spec, self.wind, self.n = spec, np.asarray(wind, float), n
         self.open = frozenset(int(i) for i in open_robots)
@@ -449,8 +452,9 @@ class World:
     def take(self, i, cmd) -> str | None:
         """Robot i's command taking over now (command)."""
         arb, d = self.arbs[i], self.data
-        if i in self.walkerless and (cmd["type"] == "walk" or "walk" in cmd or "v" in cmd or "goal" in cmd
-                                     or (cmd["type"] == "release" and cmd.get("group") == "legs")):
+        if cmd["type"] == "release":                         # (no such command since revision 32, the user's
+            return "type must be joints, plan, walk or walk_plan"    # decision of 2026-11-03: the practice world too)
+        if i in self.walkerless and (cmd["type"] == "walk" or "walk" in cmd or "v" in cmd or "goal" in cmd):
             return WALKERLESS
         if cmd["type"] == "joints":                          # open control: the robot's OpenArbiter, unchanged
             if i not in self.open:
@@ -465,8 +469,6 @@ class World:
         if cmd["type"] == "walk":
             self.rows[i] = self.goals[i] = None
             return arb.walk(d, cmd["v"])
-        if cmd["type"] == "release":
-            return arb.release(d, cmd["group"])
         if cmd["type"] == "plan" and "k0" not in cmd:
             return arb.plan(d, cmd["groups"], cmd["q"], cmd.get("qd"), cmd.get("tau"), cmd.get("kp"), cmd.get("kd"))
         if "q" in cmd:                                       # its plan first (refused: nothing changes)
@@ -756,7 +758,8 @@ class World:
             if a @ n >= court.G @ n:
                 return []
             self.lifted = t
-        b.fly(H, self.wind)
+        for _ in range(BALL_SUB):
+            b.fly(BALL_DT, self.wind)
         gap = float((b.p - p) @ n)
         if gap <= 0.0:
             b.p, b.v, self.lifted = p, v, None
@@ -770,12 +773,20 @@ class World:
         return [{"kind": "toss", "robot": i, "t": t}]
 
     def ball_step(self) -> list[dict]:
+        """After a physics step: the ball carried, or BALL_SUB steps of its own (BALL_DT) against the robots as they
+        are after the physics step (a palm moves about 1 cm in 1 ms)."""
+        if self.ball.held is not None:
+            return self.carry(round(self.data.time, 4))
+        out = []
+        for j in range(BALL_SUB - 1, -1, -1):
+            out += self.ball_substep(round(self.data.time - j * BALL_DT, 4))
+        return out
+
+    def ball_substep(self, t) -> list[dict]:
+        """One BALL_DT step of the free ball ending at game time t: its flight, then what it meets."""
         d, b, out = self.data, self.ball, []
-        t = round(d.time, 4)
-        if b.held is not None:
-            return self.carry(t)
         p0 = b.p.copy()
-        b.fly(H, self.wind)
+        b.fly(BALL_DT, self.wind)
         near2 = ((d.xpos[self.pelvis_ids] - b.p) ** 2).sum(axis=1)     # (the screens: EPS)
         for i in range(self.n):
             if near2[i] > (NEAR + EPS) ** 2 or (near2[i] >= (NEAR - EPS) ** 2

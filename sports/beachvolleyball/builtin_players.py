@@ -27,6 +27,7 @@ import functools
 import io
 import itertools
 import math
+import os
 import time
 
 import numpy as np
@@ -2086,6 +2087,19 @@ DECIDE_EVERY = 5                    # control steps between two of the reference
                                     # at every frame took the interpreter from the control thread, 11-20 ms of every 10)
 LOCAL_DELAY = 1                     # local play: steps from the state a command was made on to the step it takes
                                     # effect, as on the live service at x1 (there it is measured)
+RX_POLICY = True                    # their service received by our copy of the receiving policy (lowlevel/reference/
+                                    # receiver.py, task 42's: the coordinator's decision of 11-02, Chi item 82), both
+                                    # robots from their service's situation to our first touch, on our camera estimate
+SECOND_POLICY = True                # our receive's pass played by our copy of the second touch's policy (lowlevel/
+                                    # reference/second.npz, task 42's: the coordinator's decision of 11-03, with Chi
+                                    # item 82): once the receiver is chosen the partner walks to SECOND_SPOT; from our
+                                    # first touch it is the policy's, on our camera estimate, until SECOND_AFTER s after
+                                    # the next touch (at most SECOND_MAX s); the decisions wait meanwhile
+SECOND_SPOT = (1.0, 0.0)            # m (off the net, y): where the partner waits for the pass (the policy's start)
+SECOND_CLEAR = 0.8                  # m: the spot moved along y this far from where the service comes down, if nearer
+SECOND_AFTER, SECOND_MAX = 0.3, 3.0     # s
+TORSO_ON_PELVIS = (-0.0039635, 0.0, 0.044)   # m: torso_link's origin in waist_yaw_link (the pelvis turned by the waist's
+                                    # yaw): the observation's z is the trunk's, the policy reads the pelvis's
 
 
 class Legs:
@@ -2210,6 +2224,11 @@ class OpenReference(Reference):
         self.delay = LOCAL_DELAY                                     # steps from a state to its command's effect
         self.live, self.sends = False, {}                            # live service (play): robot -> its service
                                                                      # plan (live_plan)
+        self.rx, self.rx_pols = None, {}                             # their service: the policy's state while it
+                                                                     # plays (receiving; False once it handed over);
+                                                                     # robot -> its Receiver
+        self.sp, self.sp_pol = None, None                            # the second touch's policy: its state while it
+                                                                     # plays (second; False once done); its network
 
     # ------------------------------------------------------------------ the decisions
     def robot(self, st, e) -> dict:
@@ -2220,6 +2239,7 @@ class OpenReference(Reference):
         super().new_rally()
         if hasattr(self, "arms"):
             self.arms, self.brace_until, self.sends = {}, {}, {}
+            self.rx, self.sp = None, None
 
     def think(self, view):
         """The Reference's perception and decisions (its act) into the robots' channels: walks (ch walk), arm plans
@@ -2235,9 +2255,14 @@ class OpenReference(Reference):
             self.new_rally()
         t = st["time_s"]
         k = int(round(t * RATE))
+        sp = self.second(st)
+        if sp is not None and "seg" not in sp:             # our touch: the tracker leaves the service's flight (on
+            tr = self.track                                # its own it waits for rays 0.4 m off that path and, with
+            tr.obs, tr.prior, tr.est, tr.seg = [], None, None, tr.seg + 1   # no fit of it, never left: a fit of
+            sp["seg"] = tr.seg - 1                         # both, or none; here, on the thread that feeds it)
         self.see(view, st, frame_time(view, t))
-        if not self.queue:
-            self.decide(st, t)
+        if not self.queue and sp is None:                  # (the second touch's policy plays: the decisions wait;
+            self.decide(st, t)                             # a plan made just before its hand-over, dropped then)
         for e, t_c in list(self.swings.items()):          # our skill's corrections of a hit under way
             if t > t_c + 0.3 or e not in st["robots"]:
                 del self.swings[e]
@@ -2329,6 +2354,12 @@ class OpenReference(Reference):
         if lg is None:
             lg = self.legs[e] = Legs(self.run)
             lg.waist = np.asarray(rob.get("targets", rob["joints"])[WAIST_J], float)
+        rp = self.receiving(st)
+        if rp is not None and not self.to_spot(st, e, rp):
+            return self.rx_command(st, e, k, first, rp, lg)
+        sp = self.second(st)
+        if sp is not None and e == sp["who"]:
+            return self.second_command(st, e, k, first, sp, lg)
         ar = self.arms.get(e)
         if ar is None:
             ar = self.arms[e] = Arms(rob["arm_targets"], OPEN_KP, OPEN_KD)
@@ -2352,6 +2383,190 @@ class OpenReference(Reference):
                "kp": np.round(kp, 3).tolist(), "kd": np.round(kd, 3).tolist()}
         if self.ff:
             cmd["tau"] = np.round(TAU, 3).tolist()
+        return cmd
+
+    # ------------------------------------------------------------------ their service: the receiving policy
+    def receiving(self, st):
+        """Their service (RX_POLICY): from the service's hit (the rally's first state) until our first touch, both
+        robots are our receiving policy's: its state then; None otherwise (handed over: the arms and the waist held
+        where the policy left them, the decisions' plans from then on). Not from the toss: the policy, trained from
+        0.4 s before the hit, turns the robots away over the 2 s the ball can rest on the server's palm, and our
+        head cameras then lose the ball (11-02: 3 % of the services touched with the cameras)."""
+        if not RX_POLICY or self.rx is False:
+            return None
+        sit = st.get("situation")
+        if self.rx is None:
+            if sit != "rally" or st.get("serving") or st.get("your_hits", 0) > 0:
+                return None
+            self.rx = {"who": None, "out": {}, "t": {}}
+        if sit not in ("service", "rally") or st.get("your_hits", 0) > 0:
+            rp = self.rx
+            for e, out in rp["out"].items():                          # (handed over from its last rows)
+                self.hand_over(e, out)
+            self.rx = False
+            if rp.get("set") is not None and sit == "rally" and st.get("your_hits") == 1:
+                self.sp = {"who": rp["set"], "rcv": rp["who"], "t0": st["time_s"], "touch": None, "out": None,
+                           "t": None}
+                for e in (rp["set"], rp["who"]):                      # (the receiver stands; the decisions' last
+                    self.ch.get(e, {}).pop("walk", None)              # plans dropped)
+                self.attack, self.swings = None, {}
+            return None
+        return self.rx
+
+    def hand_over(self, e, out):
+        """Robot e from a policy's last rows (out: (k0, walk, rows)) to the decisions: the waist and arms held there."""
+        rows = out[2]
+        if e in self.legs:
+            self.legs[e].waist = rows[1][:3].copy()
+        self.arms[e] = Arms(rows[1][3:], OPEN_KP, OPEN_KD)
+
+    def to_spot(self, st, e, rp) -> bool:
+        """(SECOND_POLICY) Whether robot e, the receiver's partner once the receiver is chosen, has left the receiving
+        policy for SECOND_SPOT (moved along y off where the service comes down, if near; the decisions' moves of it
+        held: send): its walk there from then (the decisions' channels)."""
+        if not SECOND_POLICY or rp["who"] is None or e == rp["who"] or len(st["robots"]) < 2:
+            return False
+        if rp.get("set") != e:
+            rp["set"] = e
+            if e in rp["out"]:
+                self.hand_over(e, rp["out"].pop(e))
+            h = st["half"]
+            spot = np.array([h * SECOND_SPOT[0], SECOND_SPOT[1]])
+            land = rp.get("land")
+            if land is not None and np.linalg.norm(spot - land) < SECOND_CLEAR:
+                spot[1] = land[1] + (SECOND_CLEAR if spot[1] >= land[1] else -SECOND_CLEAR)
+            self.send(st, e, {"type": "move", "x": float(spot[0]), "y": float(spot[1]),
+                              "yaw": 0.0 if h < 0 else math.pi}, own=True)
+        return True
+
+    def kept(self) -> set:
+        """Robots the decisions may not move now: the partner on its way to SECOND_SPOT, both while the second touch's
+        policy plays."""
+        out = set()
+        if isinstance(self.rx, dict) and self.rx.get("set") is not None:
+            out.add(self.rx["set"])
+        if isinstance(self.sp, dict):
+            out |= {self.sp["who"], self.sp["rcv"]}
+        return out
+
+    def send(self, st, e, cmd, own=False):
+        if not own and e in self.kept():
+            return "held for the second touch"
+        return super().send(st, e, cmd)
+
+    def second(self, st):
+        """The second touch's policy (SECOND_POLICY): its state from our receive until SECOND_AFTER s after the next
+        touch (your_hits no longer 1: ours, or the ball theirs) or SECOND_MAX s; None otherwise (handed over to the
+        decisions from its last rows)."""
+        sp = self.sp
+        if not isinstance(sp, dict):
+            return None
+        if st.get("situation") != "rally":              # (the rally over: the placement starts the robots afresh;
+            self.sp = False                             # a policy row after it knocked the next server's ball)
+            return None
+        t = st["time_s"]
+        if sp["touch"] is None and st.get("your_hits") != 1:
+            sp["touch"] = t
+        if t - sp["t0"] < SECOND_MAX and (sp["touch"] is None or t - sp["touch"] < SECOND_AFTER):
+            return sp
+        if sp["out"] is not None:
+            self.hand_over(sp["who"], sp["out"])
+        self.sp = False
+        return None
+
+    def second_ball(self, st):
+        """Our own pass as the second touch's policy sees it: our camera estimate now, once steadily seen since our
+        touch (5 frames over 0.15 s, as rx_ball) since the tracker began our pass's flight (think, at the hand-over;
+        11-03, without it the partner saw the pass in 62 of 151 plays and touched it 17 times); None before."""
+        frames = self.track.frames()
+        if (self.track.fit() is None or len(frames) < 5 or frames[-1] - frames[0] < 0.15
+                or self.track.seg <= self.sp.get("seg", math.inf)):
+            return None
+        return self.track.at(st["time_s"])
+
+    def second_command(self, st, e, k, first, sp, lg):
+        """The partner's joints command while the second touch's policy plays (as rx_command: a policy step every 2
+        control steps, its rows from `first`, the last held)."""
+        if self.sp_pol is None:
+            mod = own_module("receiver")
+            self.sp_pol = mod.Receiver(os.path.join(os.path.dirname(mod.__file__), "second.npz"))
+        pol, rob = self.sp_pol, st["robots"][e]
+        if sp["out"] is None:
+            pol.reset(np.r_[lg.waist, rob["arm_targets"]])
+        else:
+            pol.raw, pol.cmd, pol.ub = (x.copy() for x in sp["st"])
+        if sp["out"] is None or k - sp["t"] >= 2:
+            sp["t"] = k
+            walk, rows = pol.act(pol.observe(self.rx_state(rob), self.second_ball(st), st["half"]))
+            sp["out"], sp["st"] = (first, walk, rows), (pol.raw.copy(), pol.cmd.copy(), pol.ub.copy())
+        walk = sp["out"][1]
+        k0, _, rows = sp["out"]
+        lg.update(rob, walk, k, k + self.delay, False)
+        Q = [np.r_[lg.at(j), rows[min(max(j - k0, 0), 1)]] for j in range(first, first + ROWS)]
+        kp, kd = np.r_[lg.pol.kp, pol.ub_kp], np.r_[lg.pol.kd, pol.ub_kd]
+        cmd = {"type": "joints", "entity": e, "q": np.round(Q, 4).tolist(), "qd": np.zeros((ROWS, len(kp))).tolist(),
+               "kp": np.round(kp, 3).tolist(), "kd": np.round(kd, 3).tolist()}
+        if self.ff:
+            cmd["tau"] = np.zeros((ROWS, len(kp))).tolist()
+        return cmd
+
+    def rx_ball(self, st, e, rp):
+        """The ball as robot e's policy sees it: our camera estimate now ((p, v): Tracker.at), once the service is in
+        flight and steadily seen (5 frames over 0.15 s, as decide), coming down on our half, given to the robot nearer
+        where it comes down; None for the other and before."""
+        if st.get("situation") != "rally":
+            return None
+        frames = self.track.frames()
+        est = self.track.fit()
+        if est is None or len(frames) < 5 or frames[-1] - frames[0] < 0.15:
+            return None
+        if rp["who"] is None:
+            land = self.flight.path(est[1], est[2])[-1][1]
+            if land[0] * st["half"] <= -0.5:
+                return None
+            rp["who"] = min(st["robots"], key=lambda f: math.hypot(st["robots"][f]["x"] - land[0],
+                                                                     st["robots"][f]["y"] - land[1]))
+            rp["land"] = np.asarray(land[:2], float)
+        return self.track.at(st["time_s"]) if e == rp["who"] else None
+
+    def rx_state(self, rob) -> dict:
+        """Robot rob's state as the receiving policy reads it (Receiver.robot_state's): the pelvis's height from the
+        trunk's (TORSO_ON_PELVIS), its vertical speed taken as 0 (the policy reads the horizontal ones)."""
+        w, x, y, z = rob["pelvis_quat"]
+        R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+                      [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+                      [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
+        q = np.asarray(rob["joints"], float)
+        c, s = math.cos(q[WAIST_J][0]), math.sin(q[WAIST_J][0])
+        dx, dy, dz = TORSO_ON_PELVIS
+        off = R @ np.array([c * dx - s * dy, s * dx + c * dy, dz])
+        return {"pos": np.array([rob["x"], rob["y"], rob["z"] - off[2]]), "R": R,
+                "gyro": np.asarray(rob["pelvis_gyro"], float), "vel": np.array([rob["vx"], rob["vy"], 0.0]),
+                "wz": float(rob["wz"]), "q": q, "dq": np.asarray(rob["joint_speeds"], float)}
+
+    def rx_command(self, st, e, k, first, rp, lg):
+        """Robot e's joints command while the receiving policy plays: a policy step every 2 control steps (its walking
+        command to our runner, the waist and arms' two rows at its gains), the rows from `first`, the last held."""
+        pol = self.rx_pols.get(e)
+        if pol is None:
+            pol = self.rx_pols[e] = own_module("receiver").Receiver()   # (its weights beside it: receiver.npz)
+        rob = st["robots"][e]
+        if e not in rp["out"]:
+            pol.reset(np.r_[lg.waist, rob["arm_targets"]])
+        if e not in rp["out"] or k - rp["t"][e] >= 2:
+            rp["t"][e] = k
+            walk, rows = pol.act(pol.observe(self.rx_state(rob), self.rx_ball(st, e, rp), st["half"]))
+            rp["out"][e] = (first, walk, rows)
+        else:
+            walk = rp["out"][e][1]
+        k0, _, rows = rp["out"][e]
+        lg.update(rob, walk, k, k + self.delay, False)
+        Q = [np.r_[lg.at(j), rows[min(max(j - k0, 0), 1)]] for j in range(first, first + ROWS)]
+        kp, kd = np.r_[lg.pol.kp, pol.ub_kp], np.r_[lg.pol.kd, pol.ub_kd]
+        cmd = {"type": "joints", "entity": e, "q": np.round(Q, 4).tolist(), "qd": np.zeros((ROWS, len(kp))).tolist(),
+               "kp": np.round(kp, 3).tolist(), "kd": np.round(kd, 3).tolist()}
+        if self.ff:
+            cmd["tau"] = np.zeros((ROWS, len(kp))).tolist()
         return cmd
 
     def live_plan(self, st, e, k):

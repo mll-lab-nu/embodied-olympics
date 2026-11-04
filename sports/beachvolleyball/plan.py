@@ -75,6 +75,11 @@ TOSS_GAIN = np.array([1.0, 1.0, 1.0])            # about how much further the re
                                                  # more of a service's toss command per s (serve_rows; toss_step)
 TOSS_TRIES = 4                                   # previews of a toss (the ball on the palm): the palm's velocity at the
                                                  # release corrected by the ball's (the servos lag, the palm turns)
+TOSS_STEP = 0.5                                  # each correction: this share of the miss (2 ms physics, revision 22:
+                                                 # the ball's speed changes up to ~3x the command's, as the hops on the
+                                                 # palm come and go: the full step overshot, 0.3-0.8 m tosses of 9
+                                                 # starts off by 8 % on average and up to 37 %; half the step 1.6 % and
+                                                 # 4.8 %, 1 ms with the full step 2.6 % and 8.9 %)
 SWING_MAX = 5.0                                  # m/s: a faster hit is a stroke of the library (strokes.py)
 STROKE_SHARE = 0.4                               # a stroke's windup within this share of the joints' speed limits (a
                                                  # faster one shakes the robot off its stance)
@@ -963,10 +968,10 @@ def check(ch: dict, match, i, cmd) -> str | None:
 def toss_of(match, i, cmd, preview=True):
     """Robot i's toss rows (toss), (None, why) or, previewed, (rows, None, the toss event of its preview: control
     steps from now, the ball's position and velocity then): only the robot with the ball on its palm tosses. Previewed
-    (the ball resting on the palm), the palm's velocity at the release is corrected TOSS_TRIES times by the ball's, so
-    that the ball rises to `height` above where toss_release plans it to leave and comes back down to the height it
-    rested at dx forward and dy left (the robot's frame) of where it rested, drag and wind aside (the servos lag and
-    the palm turns at the release). The scripted pair's toss intent may carry the rows (planned so beforehand)."""
+    (the ball resting on the palm), the palm's velocity at the release is corrected TOSS_TRIES times (TOSS_STEP of
+    each miss) by the ball's, so that the ball rises to `height` above where toss_release plans it to leave and comes
+    back down to the height it rested at dx forward and dy left (the robot's frame) of where it rested, drag and wind
+    aside (the servos lag and the palm turns at the release). The scripted pair's toss intent may carry the rows (planned so beforehand)."""
     if match.W.ball.held != i:
         return None, "not holding the ball", None
     st = match.W.robot_state(i)
@@ -989,7 +994,7 @@ def toss_of(match, i, cmd, preview=True):
         t = (v[2] + math.sqrt(max(0.0, v[2] ** 2 + 2 * 9.81 * (p[2] - rest[2])))) / 9.81   # back down at rest's height
         err = np.r_[(down - p[:2] - v[:2] * t) / t, math.sqrt(2 * 9.81 * max(0.0, top - p[2])) - v[2]]
         best = min(best, (float(np.linalg.norm(err)), got, (k, p, v)), key=lambda x: x[0])
-        v_cmd = v_cmd + err
+        v_cmd = v_cmd + TOSS_STEP * err
     return best[1], None, best[2]
 
 

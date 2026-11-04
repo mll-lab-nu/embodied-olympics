@@ -333,6 +333,8 @@ class ApptainerBackend(Backend):
                 elif ms.import_path(ev) == ms.STUB_SEAT:   # the re-wake test seat: the reference program, read by
                     b.uploads[f"seats/{s}/agent_host/solution"] = Path(task.path) / "solution"   # its driver
             self._carry_job(h)
+            for s, d in plan.series_feed.items():        # persistent: the previous match's feed, in the seat's /app
+                b.uploads[f"seats/{s}/fs/app/series"] = Path(d)      # prev/ and library/
             ck = self._ckpt_job(h)
             if ck:
                 b.job["ckpt"] = ck
@@ -376,6 +378,12 @@ class ApptainerBackend(Backend):
         sifs = {"world": w["sif"]}
         h.images["sim"] = {"id": w["docker_id"], "repo_digests": w["repo_digests"], "ref": ref,
                            "sif": w["sif"], "sif_sha256": w["sif_sha256"]}
+        from . import apptainer_plan as _ap  # noqa: PLC0415
+        for own in _ap.own_images(task):                 # a sidecar's own image (the practice player's): its SIF too
+            o = self.store.ensure(own)
+            sifs[_ap.OWN_IMAGE + own] = o["sif"]
+            h.images[f"{_ap.OWN_IMAGE}{own}"] = {"id": o["docker_id"], "repo_digests": o["repo_digests"], "ref": own,
+                                                 "sif": o["sif"], "sif_sha256": o["sif_sha256"]}
         ctx, dockerfile = _seat_context(task)
         tag = f"eo-seat/{dk.slug(task.key, 40)}-{dk.slug(ctx.name, 12)}:{dk.tree_hash(ctx)}"   # ComposeBackend's tag
         dk.build_image(ctx, tag, dockerfile, log=self.log)
@@ -1042,6 +1050,15 @@ class ApptainerBackend(Backend):
                 h.events.add("match_end", reason="wall_cap")
                 break
             time.sleep(POLL_S)
+        # a persistent Run: the world draws the match's whole broadcast video first; the seats' post-match window
+        # opens and the grace starts only once it is ready (base.await_series_video, Chi 11-04)
+        from .base import await_series_video  # noqa: PLC0415
+
+        def world_alive():
+            sm = self._poll(h, force=True)
+            return not (((sm.get("steps") or {}).get("world") or {}).get("ended") or sm.get("stopping"))
+        await_series_video(h.plan, h.events, lambda: self._poll(h, force=True).get("final") or {}, world_alive,
+                           lambda: self._poll_harness(h), pause=stop.pause)
         t_end = time.time() + max(0.0, h.plan.grace_s)
         while time.time() < t_end:
             self._poll_harness(h)

@@ -128,23 +128,37 @@ LIVE_Q, LIVE_N, LIVE_MAX = 0.5, 8, 60                  # planned at least as far
                                                        # well, these 29, the 0.9 quantile 26, 0.8 x these 21); at
                                                        # most LIVE_MAX control steps (a play's state that old is
                                                        # worth little)
-# L1, a beginner: slow (1.0 s), sees the ball 4 x as noisily as the camera reference, aims loose, serves high, short
-# and in the middle, plays every ball straight back. eyes: the level's sight, x the camera reference's noise
-# (revision 18, task 27's bench: the receive is limited by the sight, not the arm or the legs; L3 1 -> 0.25 received
-# 7 -> 17 of 100 legal services on the 0.7 court, 0.5: 11; L2 2 -> 1, L1 kept: the levels graded by sight). target:
-# serves at the receiver that returns them worse. legs: each
+# L1, a beginner: slow (0.25 s), aims loose, serves high, short and in the middle, plays every ball straight back.
+# eyes: the level's sight, x the camera reference's noise (revision 18, task 27's bench: L3 1 -> 0.25 received 7 -> 17
+# of 100 legal services on the 0.7 court; revisions 18-23 graded the levels by sight, 4, 1, 0.25). target: serves at
+# the receiver that returns them worse. legs: each
 # level's walker (World.give; the user's decisions of 10-22: the runner for every level and the BOSS, FALCON only for
 # the players; the server on SERVE_LEGS while it serves).
-LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "eyes": 4.0, "serve_x": (3.0 * SCALE, 4.6 * SCALE),
+# The levels see and receive alike (the user's decision of 11-02, task 41): the same sight (EYES: L3's s of revision
+# 18-23) and the same receive (RECEIVE: the active block, the receivers staggered, rx_lead, rx_grid); they differ only in
+# reaction (react: control steps, 0.25, 0.20, 0.15 s), touches, aim and services.
+# Their service is received by task 42's policy (tech "policy"; the user's decision of 11-02, rev 25): both receivers
+# from the toss until the first touch (Team.policy_play), the planner after it.
+EYES = 0.25
+POLICY = Path(__file__).resolve().parent / "receiver" / "receiver_g1.npz"   # the receiving policy's weights
+RX_EVERY = 2                                           # control steps a policy step (50 Hz, as it was trained)
+SECOND = POLICY.with_name("second_g1.npz")             # the second touch's policy (task 42, 11-03; tech "second"): the
+                                                       # partner from our receive until its touch (Team.second_play)
+SECOND_STEPS = 300                                     # control steps it plays at most (the pass is down by then)
+SECOND_AFTER = 30                                      # control steps it plays on after the partner's touch (trained
+                                                       # on 1 s after it: a fall then a failure; task 42)
+RECEIVE = {"swing": SWING, "rise": SWING_RISE, "ready": READY_STAGGER, **RX, **RX_FRESH, "policy": True,
+           "second": True}
+LEVELS = {1: {"react": 25, "aim_m": 3.0, "touches": 1, "eyes": EYES, "serve_x": (3.0 * SCALE, 4.6 * SCALE),
               "serve_y": 0.6 * SCALE, "serve_aim_m": 0.3, "serve_high": 0.6, "legs": "runner", "families": ("mid",),
-              **RX},
-          2: {"react": 15, "aim_m": 1.2, "touches": 2, "eyes": 1.0, "serve_x": (2.0 * SCALE, 5.6 * SCALE),
+              **RECEIVE, "second_react": 25, "second_err": 0.05},
+          2: {"react": 20, "aim_m": 1.2, "touches": 2, "eyes": EYES, "serve_x": (2.0 * SCALE, 5.6 * SCALE),
               "serve_y": 1.8 * SCALE, "serve_aim_m": 0.8, "serve_high": 0.3, "target": True, "legs": "runner",
-              "families": ("mid", "short", "deep"), **RX},
-          3: {"react": 15, "aim_m": 0.6, "touches": 2, "eyes": 0.25, "serve_x": (1.5 * SCALE, 5.6 * SCALE),
+              "families": ("mid", "short", "deep"), **RECEIVE, "second_react": 15, "second_err": 0.05},
+          3: {"react": 15, "aim_m": 0.6, "touches": 2, "eyes": EYES, "serve_x": (1.5 * SCALE, 5.6 * SCALE),
               "serve_y": 2.3 * SCALE, "serve_aim_m": 0.6, "serve_high": -HIGH, "target": True, "legs": "runner",
-              "families": ("mid", "short", "deep"), "serves": "serves_fast.json", "swing": SWING, "rise": SWING_RISE,
-              "ready": READY_STAGGER, **RX, **RX_FRESH}}
+              "families": ("mid", "short", "deep"), "serves": "serves_fast.json", **RECEIVE,
+              "second_react": 5, "second_err": 0.0}}
                                                        # serves: the level's service table (default serves.json; L3
                                                        # and the BOSS: the flat, fast ones, servefit.py --fast; recipes;
                                                        # L3 no apex wish: -HIGH)
@@ -219,6 +233,12 @@ RX_JUMP = 1.0                                          # m: a stance this far of
                                                        # if the next play's reading has it too (a peer's misreading)
 RX_LEAD = 10                                           # control steps a touch's first receive play is planned ahead
                                                        # (cheap: no preview; then PLAN_LEAD)
+RX_SPOT = (1.0, 0.0)                                   # (x off the net, y): the partner waits there for the pass
+                                                       # (policy_play) and sends it back over: met there 1.3-1.6 m up,
+                                                       # a block at SWING returns it in almost any wind (11-03:
+                                                       # tactics.block_aim, 30 winds; 1.9 m off the net, about 1 in 8)
+RX_MEET_Z = 1.0                                        # m: the receiver meets the service about where it comes down
+                                                       # through this height (the partner's spot clear of there)
 RX_AZ_COST = 0.05                                      # m a stance's rank loses per rad of its arm's outward angle
 RX_KEEP = True                                         # a block whose commands in force receive the ball in their
                                                        # preview is kept (receive: no new walk or arm for it), at any
@@ -252,6 +272,7 @@ class Team:
         self.procs = 0                                  # its planner's processes for a play's parts (planproc.pmap;
                                                         # a platform seat live: its CPUs but the program's and the planner's)
         self.passed = None                              # the gate a play off the thread passed at its snapshot
+        self.rx_refused = set()                         # a platform seat's robots whose plan its copy saw refused
         self.clock = None                               # a platform seat live (Seat.decide): (the world's step it last
                                                         # heard of, the wall clock then, steps a wall second): now_k
         self.timing = {"jobs": 0, "late": 0, "late_steps": [], "plan_s": [], "serve_s": [], "waited_s": [],
@@ -298,6 +319,14 @@ class Team:
         self.serving, self.attack = None, None                   # the service's plan and step; the attack's plan
         self.aimed, self.seen = None, None                       # (half, aim) of our service in flight, its flight
                                                                  # seen (last state)
+        self.rx_reset = (getattr(self, "rx_policy", None) is not None    # (the last rally's: rx_edges; a policy
+                         or getattr(self, "sp", None) is not None)       # played in it)
+        self.rx_policy = None                                    # their service: the policy's state while it
+                                                                 # plays (policy_play), False once it handed over
+        self.sp = None                                           # the second touch's policy: its state while it
+                                                                 # plays (second_play), False once done
+        self.sp_t = None                                         # the touch it played after (once each: the
+                                                                 # touch's time)
 
     # ------------------------------------------------------------------ the world thread and the pair's own
     def act(self):
@@ -307,10 +336,16 @@ class Team:
         m = self.m
         if self.peer() and not m.k % peer.EVERY and (self.planning or not self.lead):
             self.look()
+        self.rx_edges()
         if not self.lead:
             return self.play()
-        if not self.planning or self.job is not None or m.k <= self.done:
+        if not self.planning or m.k <= self.done:
             return
+        if self.job is not None:                                 # (their service: the policy plays at once; a play
+            if not (self.policy_on() or self.second_on()):       # planned before it, dropped)
+                return
+            self.job["fut"].cancel()
+            self.job = None
         saved = copy.deepcopy(({k: self.__dict__[k] for k in ROLLBACK if k in self.__dict__}, self.g.bit_generator.state))
         self.outbox, self.defer = [], True
         try:
@@ -469,6 +504,8 @@ class Team:
         key = (r.owner, r.hits) if r.owner == m.side_of_robot(self.robots[0]) else None
         if key != self.ball_key:                         # a touch of ours since: the block of the last ball is done
             self.ball_key, self.block = key, None
+        if self.policy_play() or self.second_play():     # their service: the receiving policy plays, then the
+            return                                       # second touch's
         if self.peer() and any(n > self.wind_seen for n, _ in self.eyes.done):
             self.plans()                                 # a flight seen long enough: the wind it measured
             self.measure_wind()
@@ -503,6 +540,145 @@ class Team:
                 self.plan_block(path, h, nxt, last, ball)        # block sends it back over)
         else:
             self.plan_block(path, h, nxt, last, ball)
+
+    def policy_on(self) -> bool:
+        """Their service, from the toss until the first touch after it (tech "policy"): the receiving policy plays."""
+        m, r = self.m, self.m.rally
+        return (bool(self.tech.get("policy")) and self.rx_policy is not False and m.server not in self.robots
+                and r.tossed and (not r.served or in_service_flight(r)))
+
+    def rx_edges(self):
+        """(Before a play, outside its rollback: never lost to a Defer.) The policy's ends: handed over (the first
+        touch: the robots it drove told to stop walking, the partner on its way to the pass not; the planner's play
+        from then) and a new rally after a rally it
+        played (its last commands may take effect after the placement, the platform applying rows of the last rally:
+        a walk would go on all rally: both robots stopped, their waist and arms to where they were placed)."""
+        m, cmds = self.m, []
+        stop = {"type": "walk", "v": [0.0, 0.0, 0.0]}
+        if isinstance(self.rx_policy, dict) and not self.policy_on():
+            rp, r = self.rx_policy, m.rally
+            cmds = [[i, stop] for i in self.robots if i != rp.get("set")]
+            self.rx_policy, self.wait = False, 0             # (our own pass: seen all along, no reaction to wait)
+            if (self.tech.get("second") and SECOND.exists() and rp.get("set") is not None and r.last
+                    and r.last.get("robot") == rp["who"] and r.hits == 1):
+                e = self.tech.get("second_err", 0.0)                 # our receive: the partner the policy's;
+                self.sp = {"who": rp["set"], "k0": m.k, "st": None, "touch": None,   # a level's error of the
+                           "err": (self.g.normal(0, e, 3), self.g.normal(0, 2 * e, 3)) if e else None}   # pass
+                self.sp_t = r.last.get("t")
+        r, h = m.rally, m.side_of_robot(self.robots[0])
+        if (not isinstance(self.sp, dict) and self.rally_second() and r.received and r.owner == h and r.hits == 1
+                and r.last and r.last.get("robot") in self.robots and r.last.get("t") != self.sp_t):
+            self.sp = {"who": next(i for i in self.robots if i != r.last["robot"]), "k0": m.k, "st": None,
+                       "touch": None, "err": None, "rally": True}   # a rally's first touch of ours (a pass): the
+            self.attack, self.sp_t = None, r.last.get("t")         # partner the policy's (RX_SPOT: rx_partner)
+        if isinstance(self.sp, dict) and not self.second_on():
+            cmds.append([self.sp["who"], stop])
+            self.sp, self.wait = False, 0
+        if self.rx_reset:
+            self.rx_reset = False
+            cmds = [[i, c] for i in self.robots for c in
+                    (stop, {"type": "plan", "groups": ["waist", "arms"], "q": [plain(m.W.arbs[i].q_b[12:29])]})]
+        if not cmds:
+            return
+        if not self.lead:
+            for i, c in cmds:
+                m.W.command(i, c)
+        elif self.planning:
+            self.ready.append((m.k + 1, {"type": "scripted", "cmds": cmds, "decided_step": m.k + 1,
+                                         "info_steps": {"truth": m.k}}))
+
+    def rally_second(self) -> bool:
+        """Whether a rally's first touch of ours (not the service's receive: policy_play's) hands the partner to the
+        second touch's policy too: a level of two touches (tech second; L1 sends its first touch over)."""
+        return bool(self.tech.get("second")) and SECOND.exists() and self.tech.get("touches", 2) >= 2
+
+    def second_on(self) -> bool:
+        """From our receive (the receiving policy's touch) until SECOND_AFTER control steps after the next touch (the
+        partner's or any), at most SECOND_STEPS: the second touch's policy plays the partner."""
+        sp, m = self.sp, self.m
+        if not isinstance(sp, dict):
+            return False
+        r = m.rally
+        if sp["touch"] is None and (r.hits != 1 or r.owner != m.side_of_robot(self.robots[0])):
+            sp["touch"] = m.k
+        return m.k - sp["k0"] < SECOND_STEPS and (sp["touch"] is None or m.k - sp["touch"] < SECOND_AFTER)
+
+    def second_play(self) -> bool:
+        """Our receive's pass played by the second touch's policy (task 42's, receiver/receiver.py's network with
+        SECOND's weights, 50 Hz): the partner, from where it waited for the pass (RX_SPOT), sends it over the net; the
+        ball as the pair sees it (no reaction: our own pass, seen all along; none until it has an estimate). The
+        receiver stands (stopped at the hand-over). True while it plays."""
+        if not self.second_on():
+            return False
+        m, sp = self.m, self.sp
+        if (m.k - sp["k0"]) % RX_EVERY:
+            return True
+        i = sp["who"]
+        ball = self.see() if m.k - sp["k0"] >= self.tech.get("second_react", 0) else None   # (a level's: tech)
+        if ball is not None and sp["err"] is not None:
+            ball = (ball[0] + sp["err"][0], ball[1] + sp["err"][1])
+        h = m.side_of_robot(self.robots[0])
+        if ball is not None and sp.get("rally") and not self.coming(self.flight.path(*ball), h):
+            sp["k0"] = m.k - SECOND_STEPS                # (our first touch sent it over: the planner's again)
+            return True
+        sp["st"] = self.policy_step(second(), i, sp["st"], ball, h)
+        self.rx_refused.clear()
+        return True
+
+    def policy_step(self, net, i, st, ball, h):
+        """One step of a policy (receiver.Receiver `net`, shared: its state per robot) for robot i from its state st
+        (None: fresh, from the arms' targets now; a refused plan: on from the arms' targets, upper_ahead), seeing ball
+        (or None) on half h: its commands sent; its state after."""
+        if st is None:
+            net.reset(self.m.W.arbs[i].q_b[12:29])
+        else:
+            net.raw, net.cmd, net.ub = (x.copy() for x in st)
+            if i in self.rx_refused:                     # its last rows never came: on from the arms' targets
+                net.ub = upper_ahead(self.m.W.arbs[i], self.lag or 0)
+        walk, rows = net.act(net.observe(rx_state(self.m.W, i), ball, h))
+        for c in net.commands(walk, rows):
+            self.send(i, c)
+        return net.raw.copy(), net.cmd.copy(), net.ub.copy()
+
+    def policy_play(self) -> bool:
+        """Their service received by the policy (receiver/receiver.py, task 42's: a 50 Hz network that gives the
+        runner a walking command and the waist and arms their targets) in place of the planner, both our robots, every
+        RX_EVERY control steps from their toss until the first touch: the ball seen `react` control steps after the
+        service (a level by its eyes, a steady flight; the BOSS the truth) and given to the robot nearer where it
+        comes down (by the pair's flight; none if it is not coming to us), the other seeing none until then; from
+        then the other is the planner's, on its way to where the pass goes (RX_SPOT, clear of the receiver: 11-03, the
+        partners stood 1.3 m off the pass and the pair won 3 % of the rallies after a good receive). True while it
+        plays; once it hands over the planner plays on (the pass, the attack)."""
+        if not self.policy_on():
+            if self.rx_policy is not None:
+                self.rx_policy = False
+            return False
+        m, h = self.m, self.m.side_of_robot(self.robots[0])
+        if self.rx_policy is None:                       # (the toss: it takes both robots over as they stand)
+            self.rx_policy = {"k0": None, "who": None, "st": {i: None for i in self.robots}}
+        rp = self.rx_policy
+        if m.rally.served and rp["k0"] is None:
+            rp["k0"] = m.k
+        if m.k % RX_EVERY:
+            return True
+        ball = self.see(STEADY) if rp["k0"] is not None and m.k - rp["k0"] >= int(self.tech["react"]) else None
+        if ball is not None and rp["who"] is None:
+            path = self.flight.path(*ball)
+            if self.coming(path, h):
+                land = path[-1][1][:2]
+                rp["who"] = min(self.robots, key=lambda i: math.dist(self.pos(i), land))
+                rp["set"] = next(i for i in self.robots if i != rp["who"])     # the partner off the policy: to where
+                got = self.flight.down_through(path, RX_MEET_Z)               # the pass goes (RX_SPOT), clear of
+                at = land if got is None else got[1][:2]                       # the receiver
+                spot = self.clear_of(np.array((h * RX_SPOT[0], RX_SPOT[1])), at, h)
+                self.intent(rp["set"], {"type": "move", "x": spot[0], "y": spot[1], "yaw": 0.0 if h < 0 else math.pi})
+        rx = receiver()
+        for i in self.robots:
+            if i == rp.get("set"):
+                continue
+            rp["st"][i] = self.policy_step(rx, i, rp["st"][i], ball if i == rp["who"] else None, h)
+        self.rx_refused.clear()
+        return True
 
     def see(self, steady=None):
         """The ball as the pair judges it now: (position, velocity) by its sight (a peer), or the truth off by read_m
@@ -715,8 +891,9 @@ class Team:
         """The partner of the block's robot out of its way: to where the pass goes (a level of one touch: back to
         defend), GIVE clear of the stance."""
         other = next(i for i in self.robots if i != b["who"])
-        spot = self.clear_of(np.array((h * (SET[0] + 0.5), SET[1]) if self.role(b["nxt"]) == 1 else
-                                      (h * DEFEND, -math.copysign(1.0, b["p"][1] or 1))), b["stand"], h)
+        to = (h * RX_SPOT[0], RX_SPOT[1]) if self.rally_second() else (h * (SET[0] + 0.5), SET[1])  # (the second
+        spot = self.clear_of(np.array(to if self.role(b["nxt"]) == 1 else                       # touch's policy's
+                                      (h * DEFEND, -math.copysign(1.0, b["p"][1] or 1))), b["stand"], h)   # start)
         self.intent(other, {"type": "move", "x": spot[0], "y": spot[1], "yaw": 0.0 if h < 0 else math.pi})
 
     def rx_stances(self, path, h, nxt, robots, tz, arms=None):
@@ -1407,6 +1584,55 @@ def team(match, robots, level, **kw) -> Team:
     return Team(match, robots, level, **kw)
 
 
+@functools.cache
+def receiver():
+    """The receiving policy (receiver/receiver.py; its state, per robot, kept by Team.policy_play)."""
+    from receiver.receiver import Receiver
+    return Receiver(POLICY)
+
+
+@functools.cache
+def second():
+    """The second touch's policy (SECOND; its state kept by Team.second_play)."""
+    from receiver.receiver import Receiver
+    return Receiver(SECOND)
+
+
+_RX_BODY: dict = {}
+
+
+def upper_ahead(arb, d: int) -> np.ndarray:
+    """The waist and arms' targets in force when a plan sent now is taken, d control steps on (the rows the arbiter
+    has, or holds; d 0: now): what its first row must continue (the arbiter's continuity check). Once its copy saw
+    a plan of the receiving policy refused (Seat.boundary; one plan per 20 ms: at x1 a reply a step late and the
+    next on time reach the world a step apart), the policy's rows start there, not at its own last rows: else every
+    later plan would start too far from the arms' targets, refused in turn (task 42: the arms froze for the rally;
+    while none is refused its own last rows are these, a reply late or not)."""
+    q = arb.q_b[12:29].copy()
+    if d > 0:
+        for g in ("waist", "arms"):
+            if arb.owner[g] == "plan":
+                P = arb.plans[g]
+                q[arb.GROUPS[g] - 12] = P["Q"][min(P["i"] + d - 1, len(P["Q"]) - 1)]
+    return q
+
+
+def rx_state(W, i) -> dict:
+    """Robot i's state as the receiving policy reads it (Receiver.robot_state; its own robot: the pelvis, the 29
+    joints)."""
+    import robot as RB
+    from receiver.receiver import Receiver
+    key = (id(W.model), i)
+    got = _RX_BODY.get(key)
+    if got is None or got[0] is not W.model:
+        m, pelvis = W.model, W.pelvis[i]
+        jnt = m.body_jntadr[pelvis]
+        ids = [m.joint(RB.prefix(i) + j).id for j in RB.JOINTS]
+        got = _RX_BODY[key] = (W.model, pelvis, int(m.jnt_qposadr[jnt]), int(m.jnt_dofadr[jnt]),
+                               np.array([m.jnt_qposadr[j] for j in ids]), np.array([m.jnt_dofadr[j] for j in ids]))
+    return Receiver.robot_state(W.data, *got[1:])
+
+
 def tech_of(level: int) -> dict:
     """A level's tech (LEVELS; the BOSS's: boss.TECH)."""
     if level == BOSS:
@@ -1489,9 +1715,13 @@ class Seat:
                 if m.rally is not r:                     # (a new rally: Volley.setup)
                     T.new_rally()
             else:
+                own = [int(i) for i, c in e[2].get("cmds", ()) if c.get("type") == "plan" and "k0" not in c] \
+                    if e[1] == "scripted" else []
+                last = {i: m.W.arbs[i].last_plan_step for i in own}
                 m.apply(e[1], e[2])
                 if e[1] == "scripted":
                     T.adopt(e[2])
+                    T.rx_refused |= {i for i in own if m.W.arbs[i].last_plan_step == last[i]}   # (refused)
         if m.k != b or m.waiting:
             raise RuntimeError(f"the copy left the world at boundary {b} (its step {m.k}, waiting {m.waiting})")
         T.act()
@@ -1540,11 +1770,22 @@ class Ahead:
             self.k += 1
 
 
+_SCALARS = frozenset((float, int, bool, str, type(None)))   # what plain() gives back as it is
+
+
 def plain(x):
-    """A command as JSON gives it back (lists, floats, ints, str): the row the Host records and the replay applies."""
+    """A command as JSON gives it back (lists, floats, ints, str): the row the Host records and the replay applies.
+    A list of plain scalars and a numeric array are converted in C (the same values: time and latency §4, the world
+    thread's Python; a joints command of 300 rows x 29 element by element took ~1 ms under the world's lock)."""
+    if type(x) in _SCALARS:
+        return x
     if isinstance(x, dict):
         return {str(k): plain(v) for k, v in x.items()}
+    if isinstance(x, np.ndarray) and x.ndim and x.dtype.kind in "biuf":
+        return x.tolist()
     if isinstance(x, (list, tuple, np.ndarray)):
+        if not isinstance(x, np.ndarray) and _SCALARS.issuperset(map(type, x)):
+            return list(x)
         return [plain(v) for v in x]
     if isinstance(x, (bool, np.bool_)):
         return bool(x)

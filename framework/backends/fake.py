@@ -9,6 +9,10 @@ live={attempt: [readings, ...]}: what live_metrics() returns while the match run
 repeats; an exception in the list is raised instead: base.TransportFault, the match out of reach); such a match runs
 until the Runner's monitor aborts it (abort(): the Host ends it, reason aborted, with the Host's fault {code:
 integrity_abort, where}), a reading says `over`, or LIVE_WAIT_S passes (then it completes as "valid").
+A persistent Run's broadcast video (the plan asks for it: RO_VIDEO_COMPLETE=1, video_wait_s): the fake world "draws"
+it for video_s seconds after the match (final.json video_state drawing, then ready with world/replay.mp4 and a
+complete video.json; video_fail: failed, no file); the backend waits for it (base.await_series_video), then the grace
+(slept only with grace_sleep, else recorded: events post_match_open and seat_reclaimed carry the virtual times).
 """
 from __future__ import annotations
 
@@ -38,8 +42,10 @@ class FakeBackend(Backend):
     kind = "compose"          # behaves as a certified-less compose backend in the records
     version = "fake-0.1"
 
-    def __init__(self, script=None, seat_files=None, root: Path | None = None, home: str = "/root", live=None):
+    def __init__(self, script=None, seat_files=None, root: Path | None = None, home: str = "/root", live=None,
+                 video_s: float = 0.0, video_fail: bool = False, grace_sleep: bool = False):
         super().__init__(backend_id="fake")
+        self.video_s, self.video_fail, self.grace_sleep = float(video_s), bool(video_fail), bool(grace_sleep)
         self.script = dict(script or {})
         self.live = dict(live or {})
         self.seat_files = dict(seat_files or {})
@@ -104,6 +110,11 @@ class FakeBackend(Backend):
             got = self._digest(h, s)
             canon.write_json(plan.run_dir / "carry" / f"{s}.in.json", {"expected": c["digest"], "loaded": got})
             events.add("carry_in_loaded", seat=s, digest=got)
+        for s, d in plan.series_feed.items():        # persistent: the series feed (prev/, library/; never carried)
+            dst = root / s / "app" / "series"
+            shutil.copytree(d, dst, dirs_exist_ok=True)
+            events.add("series_feed", seat=s, files=sorted(x.relative_to(dst).as_posix() for x in dst.rglob("*")
+                                                           if x.is_file()))
         for s, files in self.seat_files.items():
             for rel, text in files.items():
                 p = root / s / rel.lstrip("/")
@@ -214,7 +225,45 @@ class FakeBackend(Backend):
         for s in seats:
             (w / f"think_calls_{s}.jsonl").write_text("")
         h.events.add("match_end")
+        if h.plan.world_env.get("RO_VIDEO_COMPLETE") == "1" and h.plan.video_wait_s:
+            self._series_video(h, w, final)
         return {"ended": "match_over"}
+
+    def _series_video(self, h, w: Path, final: dict) -> None:
+        """The fake world's complete broadcast video (core 0.5.25): drawing for video_s, then ready (or failed); the
+        backend waits for it, then the grace."""
+        import hashlib
+        import threading
+        from .base import await_series_video
+        (w / "final.json").write_text(json.dumps({**final, "video_state": "drawing"}))
+
+        def draw():
+            time.sleep(self.video_s)
+            if self.video_fail:
+                info = {"video": False, "complete": False, "required": True,
+                        "why": "no complete video after 3 attempt(s): 1: a render process failed"}
+            else:
+                data = b"\x00\x00\x00\x18ftypmp42" + b"fake-video" * 64
+                (w / "replay.mp4").write_bytes(data)
+                info = {"video": True, "complete": True, "required": True, "frames": 100, "file_frames": 100,
+                        "fps": 10.0, "size": [848, 480], "source": "live", "k_end": 10,
+                        "sha256": "sha256:" + hashlib.sha256(data).hexdigest()}
+            (w / "video.json").write_text(json.dumps(info))
+            (w / "final.json").write_text(json.dumps({**final, "video_state": "failed" if self.video_fail else "ready",
+                                                      "video": bool(info["video"]), "video_info": info,
+                                                      "post_match_opened": time.time()}))
+        t = threading.Thread(target=draw, daemon=True)
+        t0 = time.time()
+        t.start()
+        got = await_series_video(h.plan, h.events, lambda: json.loads((w / "final.json").read_text()),
+                                 lambda: True, lambda: None, pause=lambda x: time.sleep(min(x, 0.01)))
+        t.join()
+        opened = time.time() - t0
+        h.events.add("post_match_open", after_match_s=round(opened, 3), video=got.get("state"))
+        if self.grace_sleep:
+            time.sleep(h.plan.grace_s)
+        for s in h.plan.entries:
+            h.events.add("seat_reclaimed", seat=s, after_match_s=round(opened + h.plan.grace_s, 3))
 
     def collect(self, h, run_dir):
         self.calls.append(("collect", h.plan.run_id))

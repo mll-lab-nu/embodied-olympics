@@ -1182,6 +1182,85 @@ class SealedFixture(Base):
                 cli.main(["run", "--fixture", str(path), "--runs-dir", str(self.tmp / "runs"), *bad])
 
 
+    def _sealed(self):
+        from framework.run import legacy  # noqa: PLC0415
+        comp = official_competition(self.tmp)
+        a = legacy.parse(["--script", "duel", "--task", TT, "--seat", "A=oracle", "--seat", "B=nop", "--seed",
+                          "hidden:3", "--competition", comp])
+        f, ents = legacy.build_fixture(a, tasks.view(TT))
+        for ev in ents.values():
+            entries.keep(ev, self.tmp / "runs" / "_entries")
+        path = self.tmp / "official.json"
+        path.write_text(json.dumps(f))
+        return f, path, comp
+
+    def _run_sealed(self, path, *extra):
+        from framework import cli  # noqa: PLC0415
+        real = runner.subprocess.run
+        seen = []
+
+        def seeds(cmd, *x, **k):
+            if "seeds.py" in " ".join(map(str, cmd)):
+                return mock.Mock(returncode=0, stdout="424242 " + "7" * 32 + "\n", stderr="")
+            return real(cmd, *x, **k)
+        init = runner.Runner.__init__
+
+        def spy(self_, backend, *x, options=None, **k):
+            seen.append(dict(options or {}))
+            init(self_, backend, *x, options=options, **k)
+        be = FakeBackend()
+        with mock.patch("framework.backends.make", lambda *x, **k: be), \
+                mock.patch.object(runner.subprocess, "run", seeds), \
+                mock.patch.object(runner.Runner, "__init__", spy), \
+                mock.patch.dict(os.environ, {"EO_OFFICIAL_HOSTS": ""}):
+            rc = cli.main(["run", "--fixture", str(path), "--runs-dir", str(self.tmp / "runs"), *extra])
+        return rc, seen
+
+    def test_sealed_fixture_of_a_competition_away_from_its_state(self):
+        """--competition-record: the Runner gets the competition's definition (its brief); --preflight dev: an
+        explicit dev-mode check (this host is not on the official roster, so the official check would refuse)."""
+        f, path, comp = self._sealed()
+        rc, seen = self._run_sealed(path, "--competition-record", comp, "--preflight", "dev")
+        self.assertEqual(rc, 0)
+        self.assertEqual(seen[0]["competition"]["competition_id"], "test-official")
+        self.assertEqual(seen[0]["preflight_mode"], "dev")
+        d = self.tmp / "runs" / f["fixture_id"] / "run-1"
+        self.assertEqual(canon.read_json(d / "preflight.json")["mode"], "dev")
+        self.assertFalse(canon.read_json(d / "verdict.json")["official"]["eligible"])
+
+    def test_competition_record_must_be_the_fixtures(self):
+        from framework import cli  # noqa: PLC0415
+        f, path, _ = self._sealed()
+        other = official_competition(self.tmp, cid="another-one")
+        with self.assertRaises(SystemExit):
+            cli.main(["run", "--fixture", str(path), "--runs-dir", str(self.tmp / "runs"),
+                      "--competition-record", other])
+        unofficial = official_competition(self.tmp, cid="unofficial-one", official=False)
+        self.assertEqual(cli._competition_record(unofficial, {"kind": "adhoc"})["competition_id"], "unofficial-one")
+        with self.assertRaises(SystemExit):              # an ad-hoc fixture never gets an official competition's brief
+            cli._competition_record(other, {"kind": "adhoc"})
+
+    def test_entry_records_outside_players_toml(self):
+        """--entry-record: an entrant players.toml does not list resolves from the Runner's Entry store."""
+        from framework import cli  # noqa: PLC0415
+        p = next(r for r in entries.roster() if r["id"] == "nop")
+        rec = entries.from_record(entries.record_of(dict(p, id="nop-renamed"))).record
+        (self.tmp / "recs").mkdir()
+        (self.tmp / "recs" / "nop-renamed.json").write_text(json.dumps(rec))
+        with mock.patch.dict(os.environ, {"EO_RUNS_DIR": str(self.tmp / "runs")}):
+            kept = cli._keep_entry_records([str(self.tmp / "recs")])
+            ev = entries.resolve({"entry": "nop-renamed@v1", "entry_digest": rec["entry_digest"]},
+                                 self.tmp / "runs" / "_entries")
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(ev.entry_id, "nop-renamed@v1")
+        with self.assertRaises(KeyError):                # without the record it is unknown
+            entries.resolve("nop-renamed@v1")
+        bad = dict(rec, display_name="changed")          # a record whose content no longer matches its digest
+        (self.tmp / "recs" / "nop-renamed.json").write_text(json.dumps(bad))
+        with self.assertRaises(SystemExit):
+            cli._keep_entry_records([str(self.tmp / "recs")])
+
+
 class Cli(unittest.TestCase):
     def test_entry_assignment(self):
         from framework import cli  # noqa: PLC0415

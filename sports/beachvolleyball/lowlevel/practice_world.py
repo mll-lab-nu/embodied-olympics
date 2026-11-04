@@ -51,7 +51,7 @@ class Practice:
         mujoco.mj_forward(self.w.model, self.w.data)
 
     def act(self, cmd: dict) -> str | None:
-        """A low-level command of your robot (walk, plan, release) from the next control step: None, or why the
+        """A low-level command of your robot (joints, plan, walk_plan) from the next control step: None, or why the
         arbiter refused it (it then changes nothing)."""
         return self.w.command(YOU, cmd)
 

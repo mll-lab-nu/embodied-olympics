@@ -75,6 +75,17 @@ def arms_held(m, seat="A", n=10):
     return {"type": "plan", "entity": "1", "groups": ["arms"], "q": [st["arm_targets"]] * n}
 
 
+def test_physics_step_declared():
+    """The robots step at sport.toml [timing] physics_dt_s (revision 22: 2 ms, elliptic cones), the seat's robot.py
+    (shipped without sport.toml) at the same step, the ball at its own 1 ms."""
+    import tomllib
+    dt = tomllib.loads((Path(PLUGIN).parent / "sport.toml").read_text())["timing"]["physics_dt_s"]
+    assert RB.PHYSICS_DT == RB.SEAT_PHYSICS_DT == dt and RB.B.substeps * dt == world.DT
+    assert world.H == dt and world.BALL_DT * world.BALL_SUB == dt
+    m = SPORT.build(DUEL)
+    assert m.W.model.opt.timestep == dt and m.W.model.opt.cone == mujoco.mjtCone.mjCONE_ELLIPTIC
+
+
 def test_exploit_bad_actions_are_refused():
     m = SPORT.build(DUEL)
     low, high = SPORT.action_layer("low"), SPORT.action_layer("high")
@@ -515,14 +526,17 @@ def test_exploit_spec_matches_the_simulator():
 
 def test_head_camera_is_the_real_g1s():
     """A seat sees only its robots' head cameras: the real G1's D435i (Unitree's URDF place on the trunk, its colour
-    camera's 42.5 deg, 640 x 360), mounted level (the user's decision of 2026-10-29); a receiver standing 4 m off the
+    camera's 42.5 deg, its 424 x 240 colour mode), tilted 30 deg up (the user's decision of 2026-11-02); a receiver standing 4 m off the
     net, facing it, has the server's contact point (2.5 m up, 0.6 m behind the far end line) in its image."""
     from renderers.base import CameraDef
     m = SPORT.build(DUEL)
     spec = SPORT.spec(DUEL, "A", m)
     hc = spec["head_camera"]
-    assert np.allclose(hc["pos_in_trunk_m"], RB.D435I_POS, atol=1e-4) and np.allclose(hc["forward_in_trunk"], [1, 0, 0])
-    assert (hc["fovy_deg"], hc["width"], hc["height"]) == (RB.D435I_FOVY, 640, 360)
+    up = math.radians(30)
+    assert math.isclose(RB.HEAD_PITCH, -up)
+    assert np.allclose(hc["pos_in_trunk_m"], RB.D435I_POS, atol=1e-4)
+    assert np.allclose(hc["forward_in_trunk"], [math.cos(up), 0, math.sin(up)], atol=1e-4), hc["forward_in_trunk"]
+    assert (hc["fovy_deg"], hc["width"], hc["height"]) == (RB.D435I_FOVY, 424, 240)
     h, i = m.half["A"], m.robots_of("A")[0]
     m.W.place(i, 4.0 * h, 0.0, math.pi if h > 0 else 0.0)
     for _ in range(80):
@@ -530,7 +544,7 @@ def test_head_camera_is_the_real_g1s():
     cams = m.cameras("A")
     assert [c["name"] for c in cams] == ["head1", "head2"] and [c["name"] for c in spec["cameras"]] == ["head1", "head2"]
     u, v = CameraDef.from_dict(cams[0]).project((-h * (court.HALF_L + 0.6), 0.0, 2.5))
-    assert 0 <= u <= 640 and 0 <= v <= 360, (u, v)
+    assert 0 <= u <= 424 and 0 <= v <= 240, (u, v)
 
 
 def test_exploit_reference_carries_the_planner():
@@ -606,7 +620,7 @@ def test_exploit_toolkit_is_the_manifest():
     for k in range(200):
         plan = {k: v for k, v in world.arm_plan(a0, swing, [10.0] * 14).items() if k not in ("kp", "kd")}
         cmd = {0: {"type": "joints", "q": list(q29), "kp": kp.tolist()}, 30: plan,
-               100: {"type": "release", "group": "arms"}, 130: {"type": "joints", "q": list(q29)},
+               130: {"type": "joints", "q": list(q29)},
                160: {"type": "joints", "q": list(q29[12:])}}.get(k)
         if cmd:
             assert m.W.command(0, cmd) == sim.act(cmd) is None, k
@@ -711,39 +725,63 @@ def test_practice_world_observes_as_the_match():
             SPORT.practice_config(c, "A", opp, 1, None)
 
 
-def test_practice_partner_plays_the_practice_world():
-    """The black-box practice player (sport.toml [devworld.practice_player], practice_player/partner.py) in a practice
-    world (core/practice.py, opponent practice_player): it plays side B as a duel's other seat at the low level from its
-    side's observation (core/practice_player.py Local, the calls its container serves), every [devworld.practice_player]
-    every steps; none of its commands is refused and none of its calls fails; serving first, its arm tosses the ball
-    off the palm."""
+def _practice_player_world(opponent, steps, check):
+    """A practice world (core/practice.py) against `opponent` (the practice player or a variant, core/practice_player.py
+    Local: the calls its container serves) on side B, serving first; check(world, reply) after `steps` x 50 steps."""
     import os
     from core import practice, taskspec
     sys.path.insert(0, str(Path(PLUGIN).parent / "practice_player"))
-    os.environ["PRACTICE_PLAYER_LOCAL"] = "partner:Partner"
+    os.environ["PRACTICE_PLAYER_LOCAL"] = json.dumps({"practice_player": "strong:Strong", "camera_partner": "partner:Partner"})
     taskspec.reset()
     try:
         cfg = MatchConfig(sport="beachvolleyball", format="duel", seats=("A", "B"), seed=2, first="A", action_level="low")
-        w = practice.PracticeWorld(PLUGIN, cfg, "A", "practice_player", 3, first="opponent")
+        w = practice.PracticeWorld(PLUGIN, cfg, "A", opponent, 3, first="opponent")
         assert w.mine == ("A",) and w.pp_seats == ("B",) and w.pp_level == "low"
-        for _ in range(6):                          # (its toss 2.3 s after the whistle: the palm first moves to its start)
+        for _ in range(steps):
             r = w.step({"acts": [], "n": 50})
-        pp = r["practice_player"]
-        assert pp["acts"] > 0 and pp["refused"] == 0 and pp["faults"] == 0, pp
-        assert w.m.rally.tossed or w.m.points, "the partner did not toss"
+        check(w, r)
         w.close()
     finally:
         os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
         taskspec.reset()
 
 
+def test_practice_partner_plays_the_practice_world():
+    """The camera practice partner (sport.toml [devworld.practice_player.variants.camera_partner], practice_player/
+    partner.py) in a practice world (opponent camera_partner): it plays side B as a duel's other seat at the low level
+    from its side's observation, every 10 steps; none of its commands is refused and none of its calls fails; serving
+    first, its arm tosses the ball off the palm."""
+    def check(w, r):                            # (its toss 2.3 s after the whistle: the palm first moves to its start)
+        pp = r["practice_player"]
+        assert pp["acts"] > 0 and pp["refused"] == 0 and pp["faults"] == 0, pp
+        assert w.m.rally.tossed or w.m.points, "the partner did not toss"
+    _practice_player_world("camera_partner", 6, check)
+
+
+def test_practice_player_reads_its_truth_and_serves():
+    """The practice player (C3.2, C3.3: practice_player/strong.py, declared truth_state) in a practice world: its side's
+    robots carry practice_truth (the ball, the wind), its side draws no images, the practising seat's observation carries
+    no truth; it acts every step, none refused or failed; serving first, it serves the ball over the net."""
+    def check(w, r):
+        pp = r["practice_player"]
+        assert pp["acts"] > 100 and pp["refused"] == 0 and pp["faults"] == 0, pp
+        b = w.m.observation("B")["robots"]
+        assert all(set(x["practice_truth"]) == {"ball", "wind"} for x in b.values())
+        assert all("practice_truth" not in x for x in w.m.observation("A")["robots"].values())
+        assert w.m.cameras("B") == [] and w.m.cameras("A")
+        assert w.m.rally.tossed or w.m.points, "the practice player did not serve"
+    _practice_player_world("practice_player", 8, check)
+
+
 def test_practice_partner_is_a_program_of_its_own():
     """The practice player holds no official file and imports no official module (framework/task/practice.py
     practice_player_problems: the scripted pair, the reference, the platform's planner and stroke library: the release
     check, `python3 -m framework.task.practice check`, outside the sport); its player imports nothing but numpy, Pillow,
-    the standard library and its own modules (no simulator: it runs in its own container)."""
+    MuJoCo (its own kinematics and self-collision checks on the public robot models, never the world), the standard
+    library and its own modules (no repository code: it runs in its own container)."""
     import ast
-    allowed = {"__future__", "base64", "io", "json", "math", "pathlib", "numpy", "PIL", "partner_body", "partner_eyes"}
+    allowed = {"__future__", "base64", "importlib", "io", "itertools", "json", "math", "pathlib", "sys", "time", "numpy",
+               "PIL", "mujoco", "partner_body", "partner_eyes", "pp_kinematics", "pp_strokes"}
     for f in sorted((Path(PLUGIN).parent / "practice_player").glob("*.py")):
         for node in ast.walk(ast.parse(f.read_text())):
             names = ([a.name for a in node.names] if isinstance(node, ast.Import) else
@@ -853,6 +891,43 @@ def test_robots_touch_each_other_their_bodies_and_the_ball():
     assert 0.1 < m_eff < 20.0 and abs(P - want) < 1e-9 and abs(dv - want_dv) < 1e-9, seen[0]
 
 
+
+def test_palms_touch_the_sand_the_net_and_other_robots():
+    """Physical consistency: a palm moved 5 mm at a time into the sand, the net or another robot's trunk meets it (a
+    contact in the constraint set) before its centre is through. MuJoCo leaves a geom whose contact bits are both 0 when
+    it compiles out of its body's collision tree, so bits set only after compiling never touched anything but the
+    self-collision pairs (robot.add_palms writes them into the XML)."""
+    m = SPORT.build(DUEL_HIGH)
+    W = m.W
+    M, D = W.model, W.data
+    adr = M.jnt_qposadr[M.body_jntadr[W.pelvis[0]]]            # robot 0's free joint
+
+    def touches(palm, start, step, hit, n=60):
+        """Robot 0 moved so the palm's centre is at start, then by step each time: the first step (0..n-1) at which the
+        palm and a geom hit(geom) overlap in a contact of the constraint set; None if the palm never meets one."""
+        W.place(0, -1.0, 0.0, 0.0)
+        W.place(1, -1.0, 1.2, 0.0)
+        mujoco.mj_forward(M, D)
+        D.qpos[adr:adr + 3] += np.asarray(start) - D.geom_xpos[palm]
+        for k in range(n):
+            mujoco.mj_forward(M, D)
+            if any(palm in (c.geom1, c.geom2) and hit(c.geom1 + c.geom2 - palm) and c.dist < 0 and c.efc_address >= 0
+                   for c in D.contact[:D.ncon]):
+                return k
+            D.qpos[adr:adr + 3] += step
+        return None
+
+    floor, half = M.geom("floor").id, float(max(RB.PALM_HALF))
+    for palm in W.palms[0]:
+        k = touches(palm, (-1.0, -0.3, half + 0.02), (0, 0, -0.005), lambda g: g == floor)
+        assert k is not None and k * 0.005 < half + 0.02, ("sand", k)
+        k = touches(palm, (-half - 0.03, -0.3, court.NET_TOP - 0.3), (0.005, 0, 0), lambda g: g == W.netg)
+        assert k is not None and k * 0.005 < half + 0.03, ("net", k)
+        mujoco.mj_forward(M, D)
+        trunk = D.xpos[M.body("r1_torso_link").id].copy()
+        k = touches(palm, trunk - (0, 0.3, 0), (0, 0.005, 0), lambda g: W.owner.get(g) == 1)
+        assert k is not None and k * 0.005 < 0.3, ("robot 1", k)
+
 def test_ball_rests_on_the_palm_until_it_leaves():
     """Before the service the ball rests on the server's left palm: it stays there while the robot stands (the
     robots settling at their placement only make it hop), it rolls off a palm turned over, and the high level's toss
@@ -907,8 +982,9 @@ def test_walk_goes_around_other_robots():
 
 def test_fall_rule():
     """D11, the G1 fall rule: fallen when the pelvis is below 0.45 m, the trunk tilts more than 60 deg, or the parts
-    other than the feet carry more than 82 N on average over 0.1 s (100 physics steps); the feet's load never counts;
-    a robot held without feedback falls, lies on non-foot parts (load over 82 N), and every fall is one of the three."""
+    other than the feet carry more than 82 N on average over 0.1 s (50 physics steps of 2 ms); the feet's load never
+    counts; a robot held without feedback falls, lies on non-foot parts (load over 82 N), and every fall is one of the
+    three."""
     w = world.World(S, [0.0, 0.0, 0.0], [], looks=False, n=1, open_robots=(0,))
     w.place(0, -3.0, 0.0, 0.0)
     d, fq = w.data, w.rigs[0].fqadr
@@ -924,11 +1000,14 @@ def test_fall_rule():
     for _ in range(20):                                                 # standing on its feet: no load counted
         w.step()
         assert w.load_peak[0] == 0.0 and not w.fallen(0)
-    for n, want in ((8, False), (9, True)):                             # 0.1 s window: 8 or 9 ms of 1000 N
-        w.load[0], w.load_k, w.load_peak[0] = 0.0, 50, 0.0
+    k = w.load.shape[1]                                                 # the 0.1 s window's physics steps
+    assert k == round(0.1 / world.H)
+    n0 = int(82.0 * k / 1000.0)                                         # (2 ms: 4 or 5 steps of 1000 N)
+    for n, want in ((n0, False), (n0 + 1, True)):
+        w.load[0], w.load_k, w.load_peak[0] = 0.0, k - 1, 0.0               # (this step's slot: the last)
         w.load[0, :n] = 1000.0
         w.ground_load()                                                 # (this physics step: the feet only, 0 N)
-        assert w.fallen(0) == want and abs(w.load_peak[0] - 10.0 * n) < 1e-9
+        assert w.fallen(0) == want and abs(w.load_peak[0] - 1000.0 * n / k) < 1e-9
     w.place(0, -3.0, 0.0, 0.0)
     w.command(0, {"type": "joints", "q": w.robot_state(0)["joints"]})   # held without feedback: it falls
     peak = 0.0
@@ -1235,3 +1314,28 @@ def test_coin_toss_decides_the_first_service_in_every_format():
                 tosses.add(first_toss(cfg))
             assert served["A"] != served["B"], (kw["format"], seed, served)
     assert tosses == {0, 1}
+
+
+def test_observation_built_once_per_state_in_real_time():
+    """Time and latency §4 (soccer_ssl 14e663637): in a real-time world (cfg.slowdown) the observation is built once per
+    seat and match state (an observe and the act replies of one step): the same as a fresh build, rebuilt after a
+    command or a step; without a clock (the tools, the golden recordings) it is built at every call."""
+    import dataclasses
+    m = SPORT.build(dataclasses.replace(DUEL, slowdown=1.0))
+    assert m._obs is not None and SPORT.build(DUEL)._obs is None
+    stand(m, "A")
+    stand(m, "B")
+    for _ in range(20):
+        m.step()
+    o1, o2 = m.observe("A"), m.observe("A")
+    assert o1 == o2 == m.observation("A") and o1 is not o2
+    key = m._obs["A"][0]
+    q = list(m.W.robot_state(m.robot("A", "1"))["targets"])
+    q[13] += 0.2                                         # the waist's yaw: a new target from the next step
+    act(m, "A", {"type": "joints", "entity": "1", "q": q})
+    o3 = m.observe("A")
+    assert o3 == m.observation("A") and m._obs["A"][0] != key   # rebuilt after the command
+    m.step()
+    o4 = m.observe("A")
+    assert o4 == m.observation("A") and o4["time_s"] > o3["time_s"]
+    assert o4["robots"]["1"]["targets"] != o1["robots"]["1"]["targets"]

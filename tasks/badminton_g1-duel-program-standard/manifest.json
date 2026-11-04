@@ -57,7 +57,6 @@
    "sports/badminton_g1/camera_lod/pelvis.stl",
    "sports/badminton_g1/camera_lod/pelvis_contour_link.stl",
    "sports/badminton_g1/camera_lod/right_knee_link.stl",
-   "sports/badminton_g1/camera_lod/right_rubber_hand.stl",
    "sports/badminton_g1/camera_lod/torso_link_rev_1_0.stl",
    "sports/badminton_g1/contact.py",
    "sports/badminton_g1/court.py",
@@ -74,6 +73,8 @@
    "sports/badminton_g1/seat/g1_badminton_chain.json",
    "sports/badminton_g1/seat/g1_badminton_robot_only.xml",
    "sports/badminton_g1/seat/make_twin.py",
+   "sports/badminton_g1/seat/shuttle_gpu.py",
+   "sports/badminton_g1/seat/shuttle_parity.py",
    "sports/badminton_g1/seat/toolkit.toml",
    "sports/badminton_g1/skill_api.py",
    "sports/badminton_g1/sport.toml",
@@ -83,16 +84,9 @@
   ],
   "deny": [
    "sports/badminton_g1/builtin_players.py",
-   "sports/badminton_g1/engref.py",
    "sports/badminton_g1/grade.py",
    "sports/badminton_g1/opp_serves.json",
-   "sports/badminton_g1/opponent.py",
-   "sports/badminton_g1/rl/g1_serves.json",
-   "sports/badminton_g1/rl/g1_serves_measured.json",
-   "sports/badminton_g1/rl/g1_strokes.json",
-   "sports/badminton_g1/rl/g1_strokes_base.json",
-   "sports/badminton_g1/rl/g1_walk.npz",
-   "sports/badminton_g1/walker_g1.py"
+   "sports/badminton_g1/opponent.py"
   ]
  },
  "schema": "eo-task-manifest/1",

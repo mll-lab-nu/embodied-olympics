@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:7bfc40cfc4591b590bd06b7a9bfaddcad0c9afc00bb6bb7d1cbd55968257baa7",
+   "digest": "sha256:2c98cb8fcad2a4c1775a560bd77bb76e398a6955f37d41573a49e40266110c4e",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.18"
+   "ref": "eo-host@0.5.25"
   },
   "judge": {
-   "digest": "sha256:4891c80a4c8bb4602949e14edceaa70877c020580d655305e69528176194b7c9",
+   "digest": "sha256:4a741119e388d6846491a02a1e843db39d778a57c5a95ae60986f5a5ff20f14b",
    "ref": "baseball-judge@baseball-wallclock-3+duel-2+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.18"
+   "ref": "renderers@0.5.25"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "baseball-batting-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6a101cd0d0e21c41c1de2482ad1f6831ac0ef791769b24e12c594ac825c2f7f5",
+   "digest": "sha256:c0ec3a6ced4a9818cc05f83efc9296885585ee25ef9151f0249d397810d9fb8e",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,17 +54,20 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:db87ecdd5d420b0c914218eeb587f3c2c018aa0e444afa3abbc0a92e64ee1910",
+  "digest": "sha256:42d1a1312d36e95fca4f0dca89bba59e451dca4f1de2ebf67be000136fd6894a",
   "path": "instruction.md"
  },
  "private": {},
  "provenance": {
-  "core": "0.5.18",
-  "gaps": [
+  "core": "0.5.25",
+  "declared": [
    {
-    "path": "slots.first.meaning",
-    "why": "not declared by the sport: a generic sentence"
-   },
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   }
+  ],
+  "gaps": [
    {
     "path": "action.layer_delay_steps",
     "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
@@ -87,11 +90,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
-   },
-   {
-    "path": "seat_resources.disk",
-    "why": "defaults.toml [seat] disk; no quota is enforced today"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/baseball/fullload.json)"
    },
    {
     "path": "seat_resources",
@@ -127,7 +126,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-batting-athlete",
  "taskspec": {
-  "digest": "sha256:34bdda1baf5bd65972d8f29b4fb1d34fd47013814e2c80b0d64acbe50efb722c",
+  "digest": "sha256:feb244f6e8ae5309e057b6da10d8db1ac007280dc0b286a5da95366622b549bc",
   "path": "taskspec.json"
  }
 }

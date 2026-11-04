@@ -40,7 +40,7 @@ robot control since 2026-10-18: `[modes.low] official = "open"`): the players' r
 `tau`: option B, 10-22; the scripted pair's robots on the same interface) with FALCON on the legs only (`falcon_legs`), an
 optional walking service;
 the player's program sends `joints` (all 29 targets, or the 17 of waist and arms; `walk`), the arbiter's `walk`,
-`plan`, `walk_plan` (walking rows `v`; a goal is refused) and `release`; no skill is given (no `hit`, no kick, no
+`plan` and `walk_plan` (walking rows `v`; a goal is refused); no `release` (revision 32); no skill is given (no `hit`, no kick, no
 walking to a goal, no toss: the server's arm tosses the ball off its palm). FALCON is an optional service: its command clipped to the G1's joystick range, its use recorded
 (`final.json` `walker_usage`), not scored. Toolkit (`seat/toolkit.toml`): the robot model, the robot library's
 code, FALCON (of the walking policies only its files), the IK library, robot-only physics (`seat/lib/robot_sim.py`)

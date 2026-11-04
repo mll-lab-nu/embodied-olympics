@@ -42,6 +42,7 @@ from collections import deque
 import numpy as np
 
 import mujoco
+import goal_chain as GCH
 import soccer_scene as SC
 from soccer_scene import BALL_R, CENTER_R, GOAL_H, GOAL_W, HALF_L, HALF_W, PEN_MARK, ROBOTS
 from soccer_scene import (BOARDS, GOAL_AREA, GOAL_D, PEN_AREA, PLAY_X, PLAY_Y, TEAM_SIZE)
@@ -57,7 +58,10 @@ TEAMS = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
 TEAM_ROBOTS = {t: tuple(r for r in ROBOTS if r[0] == t) for t in "AB"}
 N = TEAM_SIZE
-REVISION = "soccer-rc-13"                   # soccer-rc-13 (Chi 2026-11-02, review docs exploitsoccerhsl, hslview, hslfix):
+REVISION = "soccer-rc-22"                   # soccer-rc-22 (OWNGOAL 11-03; numbered after the open PRs #640-#642 =
+                                            # soccer-rc-19..21): every goal's touch chain recorded (goal_chain.py; data
+                                            # only, play unchanged); soccer-rc-17 (GETUPFIX 11-03, review doc hslgetupfix): after a get-up the
+                                            # walking skill steps in place GETUP_STEP_S first; soccer-rc-13 (Chi 2026-11-02, review docs exploitsoccerhsl, hslview, hslfix):
                                             # a robot removed while fallen lies at its penalty spot (LYING_BENCH), spots
                                             # BENCH_SPACING_M apart, one get-up attempt across sink-backs within
                                             # ATTEMPT_MERGE_S, fallen robots not "against the goal", a pushed-over call
@@ -733,13 +737,21 @@ def load_skills(body=BODY_NAME, lo=None, hi=None):
 # reference and the screening levels; since soccer-rc-14 also the strong practice player's team in the practice world) walk on nat_gait.NatGait (rl/scripted/<body>/loco_nat.npz,
 # the GAITNAT P2M0 gait; review docs gaitnat, l3gait) under nat_gait.NatSwitch (public since soccer-rc-14, imported only
 # for those teams): their ball skills (the kick) stay on the body's learned Loco, which takes the joints for the kick
-# itself and for NAT_GETUP_V1_S after a get-up. The head: L1-L3 "own" (the nat gait's own head, its rest pose; their
+# itself and for NAT_GETUP_V1_S after a get-up (stepping in place its first GETUP_STEP_S, soccer-rc-17). The head: L1-L3 "own" (the nat gait's own head, its rest pose; their
 # camera model CamView needs only the trunk's pose); "camera" (the Athlete head hold) stays available for a team whose
 # camera geometry assumes it. A body without loco_nat.npz (the T2) keeps Loco. SOCCER_SCRIPTED_GAIT=v1: the scripted teams on Loco as
 # before (screening). Stand kick from the nat gait's stance (60 walk-up kicks): 48 / 60, launch median 1.84 m/s;
 # on Loco 14 / 60, 0.26 m/s.
 SCRIPTED_GAIT = os.environ.get("SOCCER_SCRIPTED_GAIT", "nat")
 NAT_GETUP_V1_S = 2.0
+# soccer-rc-17 (GETUPFIX 11-03, review doc hslgetupfix): the learned get-up ends standing in a crouch with the waist
+# and hip yaws near their limits (waist -1.0 rad, hips +-1.0 rad) and the trunk about 22 deg forward; standing still
+# from there (a still command, the gait clock off) Loco snaps the yaw joints back and topples within about 0.5 s (single-robot
+# probe: 52/52 on the nat team's bridge, 59/60 on the plain skill layer; 223 such falls in 20 tactic matches). After a get-up the
+# walking skill (Loco: the skill layer's, or the nat team's bridge) therefore first steps in place for GETUP_STEP_S (its
+# command held at zero, its gait clock running): the steps untwist the stance (re-falls within 2 s: 1/316 nat, 10/335 plain
+# Loco). 0 = as up to soccer-rc-16.
+GETUP_STEP_S = 1.0
 
 
 SKILL_NOTES = []                            # ball skills left out (their weights do not match the loco weights)
@@ -850,9 +862,11 @@ class World:
 
     def use_nat_gait(self, team, head="own"):
         """Team `team` walks on the scripted teams' gait (skills.NatSwitch; SCRIPTED_GAIT's comment) when its body
-        has one; True if it does."""
+        has one; True if it does. head "own@<variant>" (PPTRAIN-HSL2): the practice-world gait variant
+        rl/scripted/<body>/loco_nat_<variant>.npz (a practice player's own trained gait; never an official level's)."""
         import nat_gait as NG                           # private (sport.toml [package]): imported only here
-        path = NG.nat_path(BODY_NAME)
+        head, _, variant = str(head).partition("@")
+        path = NG.nat_path(BODY_NAME, variant or None)
         if not os.path.isfile(path):
             return False
         for r in ROBOTS:
@@ -982,6 +996,12 @@ class World:
         self.contact_opp = {}                            # (r, o) -> dict(k_first, k_last, approach sums)
         self.ball_contact = {r: -10 ** 9 for r in ROBOTS}
         self.last_touch = None
+        # every goal's touch chain (goal_chain.py, OWNGOAL 11-03): data for the goal attribution, read only
+        self.goal_chains = GCH.GoalChains(dict(
+            g=9.81, r=BALL_R, k=2.0 / 3.0 if getattr(SC, "BALL_SHELL", False) else 0.4, mu_slide=1.0,
+            roll_decel=ROLL_DECEL, restitution=0.64, air_eps=0.02, line_x=HALF_L + BALL_R, half_w=GOAL_W / 2,
+            h=GOAL_H, touch_y=HALF_W + BALL_R))
+        self._gc_goals, self._gc_contact = 0, dict(self.ball_contact)
         self.stuck_anchor = None
         self.stuck_k = 0                                 # steps the ball has been still with a robot in proximity
         self.stuck_away_k = 0                            # steps of it with nobody in proximity (LOCAL_STUCK_GAP_S)
@@ -1791,10 +1811,15 @@ class World:
                 return skl["getup"].step(quat, w, q, qd)
             return q                                      # limp: the PD only damps
         if sk["mode"] != "loco":                         # up again (or placed): walking afresh
+            got_up = sk["mode"] == "getup"
             skl["loco"].reset()
             sk.update(mode="loco", k0=k, runs=0)
             if getattr(skl["loco"], "is_nat", False):    # the nat gait: Loco takes the robot over from the get-up
                 skl["loco"].hold_k = int(round(NAT_GETUP_V1_S / CONTROL_DT))
+            if got_up and GETUP_STEP_S > 0:              # from the get-up's end pose: Loco steps in place first
+                lo = getattr(skl["loco"], "v1", skl["loco"])
+                if hasattr(lo, "step_k"):
+                    lo.step_k = int(round(GETUP_STEP_S / CONTROL_DT))
         p = self.prog[name]
         nat = skl["loco"] if getattr(skl["loco"], "is_nat", False) else None
         qs, qds = q, qd                                   # what the learned skills read (HEAD_OBS)
@@ -1950,7 +1975,27 @@ class World:
                 self.event("released", robot=n)
         self._referee(pairs)
         self._contact_impulse()
+        self._goal_chain_step()
         self.snap()
+
+    def _goal_chain_step(self):
+        """the ball and the touches of this control step into the goal chains (goal_chain.py); reads only: the robots
+        whose ball contact is new since the last step (the last touch last), the goals the step scored"""
+        cur = self.ball_contact
+        touched = sorted(r for r, kk in cur.items() if kk != self._gc_contact.get(r) and kk >= 0)
+        self._gc_contact = dict(cur)
+        lt = self.last_touch
+        if lt in touched:
+            touched = [x for x in touched if x != lt] + [lt]
+        new, self._gc_goals = self.goals[self._gc_goals:], len(self.goals)
+        goals = [dict(t=round(g["k"] * CONTROL_DT, 2), team=g.get("team"), robot=g.get("robot"),
+                      sign=1 if g.get("team") == "A" else -1, own_goal_world=bool(g.get("own_goal")),
+                      penalty=bool(g.get("penalty_kick")), awarded=g.get("why"), period=g.get("period"),
+                      k_goal=g.get("k")) for g in new]
+        d = self.d
+        self.goal_chains.step(self.k, GCH.ball_row(d.qpos[self._bq:self._bq + 3], d.qvel[self._bv:self._bv + 3],
+                                                   d.qvel[self._bv + 3:self._bv + 6], d.qpos[self._bq + 3:self._bq + 7]),
+                              touched, lt is None, goals)
 
     def _contact_impulse(self):
         """The normal-force impulse between opponents this control step (PUSH_IMPULSE_NS): the contacts' normal forces

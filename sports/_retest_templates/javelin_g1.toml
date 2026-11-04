@@ -1,0 +1,45 @@
+# Growth re-test TEMPLATE for javelin_g1 (owner Pingyue; framework/growth, GROWTH 11-04). Fill it in, then move it
+# to the sport's directory as sports/<sport>/retest.toml (status = "filled") with a retest_metrics.py next to it.
+# It lives here because the sport is not on main under this name: sports/javelin (main).
+# Capability ids: sport.toml [capabilities] a1-a4 / b1-b3 (2 = primary) until the sport's card has its C-contract;
+# then replace them with the card's ids. Pass lines (value) are the owner's: a node without one shows as
+# 'not measurable yet'; record nodes name a metric of the owner's retest_metrics.py (same id as the node).
+schema = "eo-retest/1"
+sport = "javelin_g1"
+card = "javelin_g1"
+kind = "solo"
+status = "template"
+owner = "Pingyue"
+where = "sports/javelin (main)"
+
+# the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
+node = [
+  { id = "runup", layer = 1, zh = "助跑不摔", en = "run-up without falling", card = ["a3"], source = "record", metric = "runup", crit_zh = "助跑不摔 ≥ 90 %", crit_en = "no fall in the run-up >= 90 %" },
+  { id = "release", layer = 1, zh = "合法出手", en = "legal release", card = ["a3"], source = "record", metric = "release", crit_zh = "合法出手 ≥ 80 %", crit_en = "legal releases >= 80 %" },
+  { id = "in_sector", layer = 2, zh = "落在有效区", en = "lands in the sector", card = ["a2"], source = "record", metric = "in_sector", crit_zh = "有效投 ≥ 50 %", crit_en = "valid throws >= 50 %" },
+  { id = "valid_mark", layer = 2, zh = "有有效成绩", en = "has a valid mark", card = ["a2", "a3"], source = "record", metric = "valid_mark", crit_zh = "六轮至少一次有效，≥ 5/6 场", crit_en = ">= 1 valid mark, in >= 5/6 of the events" },
+  { id = "half_ref", layer = 3, zh = "达到参考一半", en = "half the reference", card = ["a2"], source = "score", crit_zh = "平均比值 ≥ 0.5", crit_en = "mean ratio >= 0.5" },
+  { id = "consistent", layer = 3, zh = "稳定", en = "consistent", card = ["a3", "a4"], source = "record", metric = "consistent", crit_zh = "有效投成绩变异 ≤ 15 %", crit_en = "CV of valid marks <= 15 %" },
+  { id = "reaches_reference", layer = 4, zh = "达到参考成绩", en = "reaches the reference", card = ["a2", "a3"], source = "score", crit_zh = "平均比值 ≥ 1.0", crit_en = "mean ratio >= 1.0" },
+  { id = "beats_reference", layer = 4, zh = "超过参考 20 %", en = "20 % above the reference", card = ["a2", "a3"], source = "score", crit_zh = "平均比值 ≥ 1.2", crit_en = "mean ratio >= 1.2" },
+]
+
+[retest]
+task = "javelin-single-program-lowlevel-standard"
+plays_as = "A"
+score = "best mark / 18.88 m (mark_vs_reference)"
+reference = "oracle"
+direction = "higher"
+dnf = 0.0
+seeds = [9101, 9102, 9103, 9104, 9105, 9106]
+checkpoints = ["kickoff:1", "final:*"]
+units = [{ id = "event" }]
+seat = { cpus = 8, gpus = 0, memory_gb = 16 }
+world_cpus = 12
+
+[capabilities]
+# a1 3D space; a2 physical dynamics; a3 embodiment / execution; a4 time / latency; b1 rules; b2 strategy / reading the opponent; b3 teamwork
+primary = ["a2", "a3"]
+secondary = ["a4"]
+excluded = ["a1", "b1", "b2", "b3"]
+uncovered = {}

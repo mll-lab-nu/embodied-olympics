@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:2628b4f61d4d0d6eb8ecd5840058b838706ee1afb935fba643f2831254640fca",
+ "source": "sha256:a5da67de2f6007875c5c641781b559489bb1848abc79b29a6937db7b55e8c855",
  "sport": "beachvolleyball",
  "tasks": {
   "beachvolleyball-duel-program-lowlevel-standard": {
@@ -11,28 +11,27 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-20",
+   "revision": "beachvolleyball-32",
    "seats": {
     "A": {
      "actions": [
       "joints",
-      "plan",
-      "release"
+      "plan"
      ],
      "cameras": [
       {
-       "focal_px": 462.86923211847585,
+       "focal_px": 308.5794880789839,
        "fovy_deg": 42.5,
-       "height": 360,
+       "height": 240,
        "name": "head1",
-       "width": 640
+       "width": 424
       },
       {
-       "focal_px": 462.86923211847585,
+       "focal_px": 308.5794880789839,
        "fovy_deg": 42.5,
-       "height": 360,
+       "height": 240,
        "name": "head2",
-       "width": 640
+       "width": 424
       }
      ],
      "entities": [
@@ -94,23 +93,22 @@
     "B": {
      "actions": [
       "joints",
-      "plan",
-      "release"
+      "plan"
      ],
      "cameras": [
       {
-       "focal_px": 462.86923211847585,
+       "focal_px": 308.5794880789839,
        "fovy_deg": 42.5,
-       "height": 360,
+       "height": 240,
        "name": "head1",
-       "width": 640
+       "width": 424
       },
       {
-       "focal_px": 462.86923211847585,
+       "focal_px": 308.5794880789839,
        "fovy_deg": 42.5,
-       "height": 360,
+       "height": 240,
        "name": "head2",
-       "width": 640
+       "width": 424
       }
      ],
      "entities": [
@@ -178,28 +176,27 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-20",
+   "revision": "beachvolleyball-32",
    "seats": {
     "A": {
      "actions": [
       "joints",
-      "plan",
-      "release"
+      "plan"
      ],
      "cameras": [
       {
-       "focal_px": 462.86923211847585,
+       "focal_px": 308.5794880789839,
        "fovy_deg": 42.5,
-       "height": 360,
+       "height": 240,
        "name": "head1",
-       "width": 640
+       "width": 424
       },
       {
-       "focal_px": 462.86923211847585,
+       "focal_px": 308.5794880789839,
        "fovy_deg": 42.5,
-       "height": 360,
+       "height": 240,
        "name": "head2",
-       "width": 640
+       "width": 424
       }
      ],
      "entities": [

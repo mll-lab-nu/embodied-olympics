@@ -4,7 +4,7 @@
                arbiter (FALCON walking the legs); the ball (court.py) by impulses on the palms, bodies and the net; a
                practice world of opponent "none" has your two robots only (the other side off the field: not built)
   actions      low: the arbiter's own commands for a robot: walk (FALCON's velocity command), plan (rows of joint
-               targets for some of legs / waist / arms), release (a group back), walk_plan (a walk: v or v as rows;
+               targets for some of legs / waist / arms), walk_plan (a walk: v or v as rows;
                with a plan) (open control: joints too; no goal: the player walks its robots, no toss: its arm tosses
                the ball off the palm); high: move / hit / toss, lowered by plan.py (not public: imported only for
                them) into walk_plan commands (move: a goal the world walks to; toss, hit: the arms' plan)
@@ -13,7 +13,7 @@
                service fault loses it); and the falls
                (D11: a robot not up within 3 s of a fall is stood up where it lies)
   observation  observe: score, service, the side's hits, its half, its own robots' bodies; cameras: each own robot's
-               head camera only (the real G1's D435i, fixed on the trunk, mounted level: the robot looks elsewhere by
+               head camera only (the real G1's D435i, fixed on the trunk, tilted 30 deg up: the robot looks elsewhere by
                turning its waist or body; the user's decision of 2026-10-29) (the ball and the other robots only in
                the images)
 The side that serves first starts on the half x < 0 with robots 0 and 1; a seat commands its robots as entities
@@ -52,8 +52,11 @@ if OPEN:                                                     # of 2026-10-18): i
 # none given); without it the players' legs are theirs (world.py walkerless) and the layer has no walking command
 PLAYER_WALKER = bool({"falcon", "falcon_lowerbody"} & set(DECL["seat"]["low"].get("policies") or []))
 PRACTICE_SEED0 = 1_000_000                                   # D1: practice seed S runs world seed 1 000 000 + S
-PRACTICE_OPPONENTS = ("none", "practice_player", "self")    # sport.toml [devworld] opponents: never an official level
+PP_DECL = (DECL.get("devworld") or {}).get("practice_player") or {}
+PRACTICE_PLAYERS = ("practice_player", *(PP_DECL.get("variants") or {}))   # the practice player and its variants (C3.6)
+PRACTICE_OPPONENTS = ("none", *PRACTICE_PLAYERS, "self")    # sport.toml [devworld] opponents: never an official level
                                                              # (decided 10-21: practice shows public content only)
+PP_TRUTH = bool(PP_DECL.get("truth_state"))                  # C3.3 (declared): the practice player (not its variants)
 
 
 def robots_on_field(cfg) -> int:
@@ -87,8 +90,9 @@ WIND_POLES = [[-4.0 * SCALE, HALF_W + 2.5, 2.0], [4.0 * SCALE, HALF_W + 2.5, 2.0
 AREA = (HALF_L + 3.5, HALF_W + 3.0)                          # m: |x|, |y| within the boards (the free zone: 3.5 m
                                                              # beyond the end lines, 3 m beyond the sidelines; not
                                                              # scaled with the court: D7)
-HEAD = {"width": 640, "height": 360}                         # the head camera's image (16:9 as the D435i's colour
-                                                             # modes; its optics: /spec robot)
+HEAD = {"width": 424, "height": 240}                         # the head camera's image: one of the D435i's colour
+                                                             # modes (its optics: /spec robot); 640 x 360 up to
+                                                             # 2026-11-02 (revision 22: real time on the CPU)
 ROBOT = RB.spec(S["walking"], S["walker"])
 SERVE_PALM = (0.28, 0.05, 0.10)                              # the server's left palm (trunk frame), facing up, the
                                                              # ball resting on it in front of the chest (/spec server)
@@ -169,6 +173,11 @@ class Volley(MatchBase):
         self.over = False
         self.waiting = False                                 # a rally ended: frozen until resume()
         self.frozen = 0                                      # steps asked for while frozen (STALL_STEPS)
+        # the observation built once per seat and match state in a real-time world (time and latency §4, soccer_ssl
+        # 14e663637): an observe and the act replies of one step share it; _mut counts every change of the match
+        # between steps (a step, a command, a resume, a practice launch or placement): the cache's key with the step
+        self._mut = 0
+        self._obs = {} if cfg.slowdown is not None else None
         # core 0.5.6 (v0.1 1.4, Chi 10-31: core/platform_seat.py): with MatchConfig.platform_seat (the Host's, every
         # match of the single format) the scripted pair plays as a player seat: its program (scripted.Seat) in a process
         # of its own plays on its own copy of the match, fed what the world applied (platform_observe: every command
@@ -244,6 +253,7 @@ class Volley(MatchBase):
             self.scripted.new_rally()
 
     def step(self):
+        self._mut += 1
         if self.over:
             return []
         if self.waiting:                                     # the core resumes every rally's end before it steps (the
@@ -342,6 +352,7 @@ class Volley(MatchBase):
         """Practice without an opponent (D1 /set): the ball in flight from p at v now, as the opposing side's ball
         just played over (any rally under way ends without a point: a new rally from this ball). The referee rules
         it as a ball coming over (not a service), your side's hits and the landing as in a match."""
+        self._mut += 1
         W, t = self.W, float(self.W.data.time)
         opp_half = -self.half[self.order[0]]
         r = R.Rally(next(i for i in range(4) if self.team[i] == self.order[1]), opp_half, t)
@@ -384,6 +395,7 @@ class Volley(MatchBase):
         self.waiting = True
 
     def resume(self):
+        self._mut += 1
         if self.feed is not None and self.seat_mode:         # (the platform seat's copy resumes there too)
             self.feed.append((self.k, "resume"))
         if self.waiting and not self.over:
@@ -461,6 +473,17 @@ class Volley(MatchBase):
 
     # ------------------------------------------------------------------ observation
     def observe(self, seat, query=None):
+        """The seat's observation (sport.toml [observation] fields); in a real-time world built once per seat and
+        match state (_mut): a copy of the same dict until something changes the match."""
+        if self._obs is None:
+            return self.observation(seat)
+        key = (self.k, self._mut)
+        hit = self._obs.get(seat)
+        if hit is None or hit[0] != key:
+            hit = self._obs[seat] = (key, self.observation(seat))
+        return dict(hit[1])
+
+    def observation(self, seat):
         side = self.cfg.side_of(seat)
         opp = [s for s in self.order[:2] if s != side][0]
         mine = self.robots_of(seat)
@@ -549,6 +572,7 @@ class Volley(MatchBase):
         return low_schema(self.entities(seat), open_control=self.open, walker=PLAYER_WALKER)
 
     def apply(self, seat, cmd):
+        self._mut += 1
         if self.feed is not None and self.seat_mode:         # (the platform seat's copy applies it too)
             import scripted
             self.feed.append((self.k, "cmd", seat, scripted.plain(cmd)))
@@ -623,8 +647,8 @@ JOINTS_DOC_NO_WALKER = (
 def low_schema(entities, open_control: bool = False, walker: bool = True):
     """The low level: the robot library's arbiter commands for one robot (bodies/control/arbiter.py); with
     open_control also joints (OpenArbiter.command). No toss: the server's arm tosses the ball off its palm. walker
-    False (no walking policy given, PLAYER_WALKER): no walk, no walk_plan, no joints walk, release only the waist or
-    arms."""
+    False (no walking policy given, PLAYER_WALKER): no walk, no walk_plan, no joints walk. No release (the user's
+    decision of 2026-11-03: a group is the player's until another command takes it)."""
     ents = list(entities)
     ent = {"type": "enum", "values": ents, "default": ents[0], "doc": "which of your robots"}
     rows = {"type": "rows", "max_rows": RB.B.decl["lowlevel"]["max_rows"]}
@@ -649,8 +673,6 @@ def low_schema(entities, open_control: bool = False, walker: bool = True):
                      "kp": {"type": "number or list", "doc": "optional: one gain or one per joint"},
                      "kd": {"type": "number or list", "doc": "optional: one gain or one per joint"},
                      "k0": {"type": "integer", "doc": K0_DOC}},
-            "release": {"entity": ent, "group": {"type": "enum", "values": list(GROUPS),
-                                                 "doc": "legs back to FALCON (the handover), waist / arms held"}},
             "walk_plan": {"entity": ent,
                           "v": {"type": "vector or rows", "unit": "[m/s, m/s, rad/s]",
                                 "doc": "a walking command (held), or one per control step (then standing)"},
@@ -660,8 +682,6 @@ def low_schema(entities, open_control: bool = False, walker: bool = True):
                           "k0": {"type": "integer", "doc": K0_DOC}}}
     if not walker:
         del out["walk"], out["walk_plan"]
-        out["release"] = {"entity": ent, "group": {"type": "enum", "values": [g for g in GROUPS if g != "legs"],
-                                                   "doc": "the waist or the arms held by the body"}}
     return out
 
 
@@ -693,9 +713,6 @@ class PlanLayer(LowLayer):
                 "walk", "walk_plan") else ""))
         if kind == "joints" and "walk" in body and "walk" not in kinds["joints"]:
             raise Refused(WD.WALKERLESS)
-        if kind == "release" and body.get("group") not in kinds["release"]["group"]["values"]:
-            raise Refused(f"group must be one of {kinds['release']['group']['values']}"
-                          + (": " + WD.WALKERLESS if body.get("group") == "legs" else ""))
         if kind == "joints" and "joints" in kinds:           # open control: to the arbiter as it is (its checks)
             fields = ("q", "walk", "qd", "tau", "kp", "kd")
             out = check_command({"joints": {"entity": kinds["joints"]["entity"]}},
@@ -745,7 +762,7 @@ class PlanLayer(LowLayer):
                     raise Refused("k0 must be a control step (an integer)")
                 out["k0"] = int(k0)
             return out
-        return check_command({"release": kinds["release"]}, body)
+        raise Refused(f"type must be one of {sorted(kinds)}")
 
 
 class HighLayer(LowLayer):
@@ -875,7 +892,9 @@ class VolleySport:
         if drill:
             import drill as D
             return D.make(drill, cfg, Volley)
-        return Volley(cfg)
+        m = Volley(cfg)
+        pp_truth(m)
+        return m
 
     def action_layer(self, level):
         return HighLayer() if level == "high" else PlanLayer()
@@ -921,8 +940,8 @@ class VolleySport:
                     observation="observation robots[E] also has targets (the 29 in force), owners (legs / waist / "
                                 "arms: plan = yours, hold = the body holds them) and saturated (the joints whose "
                                 "targets were saturated this step)",
-                    walker_service="none: no walking policy is given ([seat.low] policies = []); walk, walk_plan, "
-                                   "joints walk and release legs are refused")
+                    walker_service="none: no walking policy is given ([seat.low] policies = []); walk, walk_plan "
+                                   "and joints walk are refused")
                 skill["open_control"].pop("walker_usage", None)
                 skill["open_control"].pop("walker", None)
         pinhole = lambda c: dict(c, **CameraDef.from_dict(c).intrinsics())          # noqa: E731
@@ -930,7 +949,7 @@ class VolleySport:
         return {**skill, "cameras": [{k: v for k, v in pinhole(c).items() if k not in CAMERA_POSE} for c in cams],
                 "head_camera": {**match.robot_spec["head_camera"], **HEAD,
                                 "looks": "the real G1's head camera (the D435i's colour camera where Unitree's URDF "
-                                         "puts it, mounted level) fixed on the trunk: pos, forward and up in the "
+                                         "puts it, tilted 30 deg up) fixed on the trunk: pos, forward and up in the "
                                          "trunk's frame (torso_link: x forward, z up), so it turns with the waist and "
                                          "rolls and pitches with the trunk"},
                 "windsocks": WIND_POLES, "robot": match.robot_spec, "walker": S["walker"], "walking": S["walking"],
@@ -965,11 +984,11 @@ class VolleySport:
             if first not in (None, "you"):
                 raise Refused("first: the ball launcher always plays to you (opponent none)")
             seats, side0, prac = ("A",), "A", {"opponent": "none"}
-        elif opponent == "practice_player":
+        elif opponent in PRACTICE_PLAYERS:
             side0 = {None: me, "you": me, "opponent": other}.get(first)
             if side0 is None:
-                raise Refused("first must be you or opponent (opponent practice_player)")
-            seats, prac = ("A", "B"), {"opponent": "practice_player", "seat": me, "practice_player": other}
+                raise Refused(f"first must be you or opponent (opponent {opponent})")
+            seats, prac = ("A", "B"), {"opponent": opponent, "seat": me, "practice_player": other}
         else:
             if cfg.format != "duel":
                 raise Refused("opponent self: format duel only (both sides yours)")
@@ -984,7 +1003,9 @@ class VolleySport:
 
     def practice_seats(self, cfg_practice, seat):
         pr = (cfg_practice.params or {}).get("practice") or {}
-        return {"practice_player": (pr.get("seat"),), "self": ("A", "B")}.get(pr.get("opponent"), ("A",))
+        if pr.get("opponent") in PRACTICE_PLAYERS:
+            return (pr.get("seat"),)
+        return {"self": ("A", "B")}.get(pr.get("opponent"), ("A",))
 
     def practice_set(self, match, seat, body):
         """/set (opponent "none" only): the launcher. {"launch": {"p": [x, y, z], "v": [vx, vy, vz]}}: a ball in flight
@@ -1032,6 +1053,45 @@ class VolleySport:
                               f"|y| <= {AREA[1]}")
             match.W.place(mine[int(e) - 1], x, y, yaw, SERVER_ARMS if mine[int(e) - 1] == match.server else None)
         mujoco.mj_forward(match.W.model, match.W.data)
+        match._mut += 1
+
+
+def practice_truth_of(m, seat) -> dict:
+    """The practice player's ground truth of its side (C3.3): the ball's position (m), velocity (m/s) and holder (None
+    in flight, else "you" or "opponent": seat's side or not), the wind (m/s; x, y), in the world's frame as the robots'
+    states."""
+    W, held = m.W, m.W.ball.held
+    if held is not None:
+        held = "you" if held in m.robots_of(seat) else "opponent"
+    return {"ball": {"pos": [round(float(x), 4) for x in W.ball.p], "vel": [round(float(x), 4) for x in W.ball.v],
+                     "held": held},
+            "wind": [round(float(x), 4) for x in W.wind[:2]]}
+
+
+def pp_truth(m) -> None:
+    """sport.toml [devworld.practice_player] truth_state: in a practice world with opponent practice_player, the
+    practice player's seat (never the practising seat; never in a match) also observes its side's ground truth
+    (practice_truth_of) on each of its robots' states: robots.<n>.practice_truth (inside a whitelisted field), and
+    draws no camera images (it does not use them: no rendering cost). Its variants (camera_partner) see as before."""
+    pr =(m.cfg.params or {}).get("practice") or {}
+    if not PP_TRUTH or pr.get("opponent") != "practice_player" or not pr.get("practice_player"):
+        return
+    with_truth(m, pr["practice_player"])
+
+
+def with_truth(m, seat) -> None:
+    """m.observation wrapped: seat's robots carry practice_truth (the practice world above; the practice player's
+    strength screening, screen/pp_strength.py, on its side of a match world)."""
+    observation, cameras = m.observation, m.cameras
+
+    def observed(s):
+        out = observation(s)
+        if s == seat:
+            t = practice_truth_of(m, seat)
+            out["robots"] = {e: dict(r, practice_truth=t) for e, r in out["robots"].items()}
+        return out
+    m.observation = observed
+    m.cameras = lambda s, query=None: [] if s == seat else cameras(s, query)
 
 
 LAUNCH_BOX = ((-AREA[0], -AREA[1], 0.1), (AREA[0], AREA[1], 6.0))   # m: where the practice launcher may put a ball

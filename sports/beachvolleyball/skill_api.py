@@ -34,7 +34,7 @@ HIT = SkillContract(
         "speed": {**NUM, "min": -5.0, "max": 15.0, "unit": "m/s",
                   "doc": "the palm's speed along n at that moment (only this part acts on the ball)"},
     },
-    returns="one low-level command (walk, plan, walk_plan, release: the low level's act body) or None; then step() "
+    returns="one low-level command (joints, plan, walk_plan: the low level's act body) or None; then step() "
     "every 20 ms returns the next command or None, until 0.3 s after the contact (optional function)",
     measured="the robot alone (robot 1 of the match's world, the other robots parked out of the way, no ball), "
     "standing at the case's spot facing its heading, the arms at rest, still for 0.3 s; hit() at that moment, then "

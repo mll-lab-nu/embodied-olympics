@@ -49,11 +49,11 @@
   "min_world": {
    "render": {
     "procs": 2,
-    "threads": 2,
+    "threads": 1,
     "workers": 2
    },
    "status": "measured",
-   "vcpu": 8
+   "vcpu": 6
   },
   "platform_seat": {
    "basis": "the engineer track's seat size (not measured)",
@@ -97,7 +97,8 @@
    "max_worlds": 4,
    "opponents": [
     "none",
-    "practice_player"
+    "practice_player",
+    "camera_partner"
    ],
    "realtime_rehearsal": true
   }
@@ -172,20 +173,20 @@
  "sensors": {
   "cameras": [
    {
-    "height": 360,
+    "height": 240,
     "history": 1,
     "id": "head1",
     "latency_steps": 2,
     "rate_hz": 100.0,
-    "width": 640
+    "width": 424
    },
    {
-    "height": 360,
+    "height": 240,
     "history": 1,
     "id": "head2",
     "latency_steps": 2,
     "rate_hz": 100.0,
-    "width": 640
+    "width": 424
    }
   ],
   "delivery": "every_step",
@@ -270,7 +271,7 @@
   "max_unit_sim_s": 15.02,
   "max_units": 33,
   "rule": {
-   "ref": "beachvolleyball/single@beachvolleyball-21",
+   "ref": "beachvolleyball/single@beachvolleyball-32",
    "text": "The winner: rally scoring: the side that wins a rally scores; the set goes to 15 with a 2-point lead, and at 16-all the next point wins, so every match has a winner; there are no draws."
   },
   "wall_bound_s": 8520.9

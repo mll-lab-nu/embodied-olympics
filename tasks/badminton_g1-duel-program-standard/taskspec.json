@@ -6,8 +6,8 @@
   "limits": "derived",
   "safe_action": {
    "on_exit": "stop",
-   "on_silence": "hold_last",
-   "text": "If you send nothing, your robot keeps its last command."
+   "on_silence": "finish_then_ready",
+   "text": "If your program sends nothing, the stroke under way runs to its end and its follow-through, then the arms return to the ready posture; a move goes on to its spot and the robot waits there, standing on its walking policy; a robot that falls is stood up where it lies. A server that does not toss within 3 s after the receiver is ready loses the point (undue delay, Law 9.1.1), and a side that does not play the shuttle within 6 s of the last hit loses the rally. When your side resigns or leaves, the match ends."
   }
  },
  "action_layer": "skill",
@@ -40,7 +40,7 @@
   }
  },
  "machine": {
-  "fits": true,
+  "fits": false,
   "machine_vcpu": 48,
   "min_seat": {
    "source": "platform",
@@ -56,7 +56,7 @@
   },
   "practice_players": {
    "count": 2,
-   "vcpu_each": 1
+   "vcpu_each": 2
   },
   "seats": {
    "count": 2,
@@ -67,7 +67,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 48,
+  "total_vcpu": 50,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -194,7 +194,7 @@
     "A",
     "B"
    ],
-   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+   "meaning": "the side named first: it wins the toss for service when the seed's coin toss falls 0, else the other side wins it; the winner chooses to serve or receive first (Law 6, D7)"
   },
   "robots": [
    {
@@ -244,14 +244,14 @@
  "sport": "badminton_g1",
  "task_key": "badminton-g1-duel-athlete",
  "termination": {
-  "max_sim_s": null,
-  "max_unit_sim_s": null,
-  "max_units": null,
+  "max_sim_s": 2800,
+  "max_unit_sim_s": 2410,
+  "max_units": 40,
   "rule": {
-   "ref": "badminton_g1/duel@badminton-g1-4+core-0.4",
+   "ref": "badminton_g1/duel@badminton-g1-12+core-0.4",
    "text": "The winner: the side with more points; at equal points (the match limit) the side that won the last point; if no point was won, the side that received first (format match: the opponent); there are no draws."
   },
-  "wall_bound_s": null
+  "wall_bound_s": 69800.2
  },
  "timing": {
   "clock_s": null,
@@ -267,7 +267,7 @@
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 7200.0
+  "wall_cap_s": 73291.0
  },
  "title": "Robot badminton (Unitree G1) · Duel · Athlete",
  "tools": {

@@ -15,8 +15,8 @@ loses (it let the shuttle hang). Falls (D10): in a match with a joint-layer
 robot (the Engineer track: nothing given; Chi 10-30, rule D) nobody lifts a fallen robot within a rally, on either side
 (the platform's opponent too): the rally goes on; at the start of the next rally every robot is stood up and placed at
 its spot as always. In a match of FALCON robots only (the Athlete track) a robot that falls is stood up where it lies at
-once. First to WIN_POINTS (from 10-10 by two, at most CAP_POINTS); the match also ends after MAX_HITS hits or MAX_POINTS points played (lets included): the
-side ahead wins, level: the side that won the last point.
+once. First to WIN_POINTS (from 10-10 by two, at most CAP_POINTS); the match also ends at its MAX_HITS-th hit (at once, within the rally: the rally is a let; badminton-g1-7)
+or after MAX_POINTS points played (lets included): the side ahead wins, level: the side that won the last point.
 """
 from __future__ import annotations
 
@@ -90,6 +90,9 @@ class Absent:
     def racket(self):
         return self.FAR.copy(), np.array([0.0, 0.0, 1.0]), np.zeros(3)
 
+    def racket_face(self):
+        return self.FAR.copy(), np.array([0.0, 0.0, 1.0]), np.array([1.0, 0.0, 0.0])
+
     def command(self, i, cmd):
         return "the other side's robot is off the field (practice opponent none)"
 
@@ -98,19 +101,25 @@ class Absent:
 
 
 class G1Match:
-    def __init__(self, first: int = 0, court: C.Court = C.COURT, modes=("falcon", "falcon")):
+    def __init__(self, first: int = 0, court: C.Court = C.COURT, modes=("falcon", "falcon"), toss_winner: int | None = None):
         self.court = court
         spec = robot_spec()
         self.modes = tuple(modes)                  # per side: world.MODES (falcon, joint, frozen) or "absent"
         self.lift = "joint" not in self.modes      # D10: lift at once (FALCON robots only) or not within a rally (rule D)
         self.worlds = [Absent() if md == "absent" else W.World(spec, md) for md in self.modes]
         self.sh = RL.Shuttle(court)
+        self.sh.body_sides = tuple(s for s in (0, 1) if self.modes[s] not in ("frozen", "absent"))   # Law 13 (G1FIX)
         self.first = int(first)
+        # badminton-g1-8 (Law 6, D7): the coin toss for service: its winner (a side; None: no toss, as in practice worlds) and its choice
+        # (serve / receive first; None until made: it serves). The choice is open until the first point's serve opens
+        self.coin = None if toss_winner is None else {"winner": int(toss_winner), "choice": None}
         self.score = [0, 0]
         self.points: list[dict] = []
         self.legs: list[dict] = []
         self.shots: list[dict] = []                # every hit: side, kind, speeds, landing
         self.hits = 0
+        self.stance = [{}, {}]                     # G1RECV (D-g1reach-b, Chi 11-02): each side's receiving stance per
+                                                   # service court ({"right": (x, y), "left": (x, y)}, own frame)
         self.done, self.winner = False, None
         self.falls = [0, 0]
         self.down = [False, False]                 # rule D: a robot is down (fallen, not up again, not yet placed)
@@ -131,7 +140,7 @@ class G1Match:
 
     # ------------------------------------------------------------------ points
     def next_server(self) -> int:
-        """The first server serves the first point (D7); then the winner of the last rally (Law 10.3); after a let the
+        """The first server (the toss, Law 6 / D7) serves the first point; then the winner of the last rally (Law 10.3); after a let the
         same server again (Law 14.3)."""
         if not self.points:
             return self.first
@@ -144,7 +153,7 @@ class G1Match:
         right = self.score[server] % 2 == 0
         for s, w in enumerate(self.worlds):
             self.down[s] = False                   # every robot is placed standing for the rally (D4, D10)
-            x, y = self.court.spot(right)
+            x, y = self.receive_spot(s, right) if s == 1 - server else self.court.spot(right)
             w.place(0, float(x), float(y), W.FACE)
         self.feet0 = None
         self.pending_toss = [None, None]
@@ -157,6 +166,90 @@ class G1Match:
                     "deadline": k + C.READY_STEPS + C.SERVE_WINDOW_STEPS, "turn": server, "last_hitter": None,
                     "last_k": None, "feet_max": [0.0, 0.0]}
         self.legs.append(self.leg)
+
+    # ------------------------------------------------------------------ the toss (Law 6)
+    def toss_open(self) -> bool:
+        """The toss's winner may still choose: no choice yet and the first point's serve has not opened."""
+        return (self.coin is not None and self.coin["choice"] is None and not self.points and len(self.legs) == 1
+                and self.leg.get("state") == "held" and self.k < self.leg["ready"])
+
+    def choose_service(self, side: int, serve: bool) -> dict:
+        """Law 6: the toss's winner chooses to serve or to receive first (badminton-g1-8, D7). Before the first point's
+        serve opens (its ready step); once. If the order changes, both robots are placed again for it (the first
+        point starts anew: its serve opens READY_STEPS later). {"rejected": why} when not allowed."""
+        if self.coin is None:
+            return {"rejected": "service: there is no toss in this world (practice worlds name who serves first)"}
+        if side != self.coin["winner"]:
+            return {"rejected": "service: only the side that won the toss chooses (state.serve.toss)"}
+        if self.coin["choice"] is not None:
+            return {"rejected": f"service: already chosen ({self.coin['choice']})"}
+        if not self.toss_open():
+            return {"rejected": "service: the choice closed when the first point's serve opened; the toss's winner serves"}
+        self.coin["choice"] = "serve" if serve else "receive"
+        first = side if serve else 1 - side
+        if first != self.first:
+            self.first = first
+            self.legs.pop()
+            self._start_point()
+        return {"toss": {"choice": self.coin["choice"], "first_server": "you" if self.first == side else "opponent"}}
+
+    def toss_view(self, side: int) -> dict | None:
+        if self.coin is None:
+            return None
+        o = {"won": self.coin["winner"] == side, "choice": self.coin["choice"],
+             "first_server": "you" if self.first == side else "opponent"}
+        if self.toss_open():
+            o["choose_until_s"] = round(max(0.0, (self.leg["ready"] - self.k) * W.DT), 3)
+        return o
+
+    # ------------------------------------------------------------------ the receiver's stance (Law 9)
+    STANCE_LATE = 50                               # steps: a stance chosen this late before the ready step waits for
+                                                   # the next point
+
+    def receive_spot(self, side: int, right: bool) -> np.ndarray:
+        """Where `side` is placed when it receives in its right (left) service court: its chosen stance, else its spot."""
+        st = self.stance[side].get("right" if right else "left")
+        return np.asarray(st, float) if st is not None else self.court.spot(right)
+
+    def stance_problem(self, right: bool, xy) -> str | None:
+        c = self.court
+        x, y = float(xy[0]), float(xy[1])
+        inside = ((0.0 < x < c.X) if right else (-c.X < x < 0.0)) and -c.Y < y < -c.SHORT
+        if not inside:
+            return (f"the {'right' if right else 'left'} stance {[round(x, 3), round(y, 3)]} is outside that service "
+                    f"court ({'0 < x < ' + format(c.X, '.3f') if right else format(-c.X, '.3f') + ' < x < 0'}, "
+                    f"{-c.Y:.3f} < y < {-c.SHORT:.3f}, your frame)")
+        return None
+
+    def set_stance(self, side: int, courts: dict) -> dict:
+        """G1RECV (D-g1reach-b, Chi 11-02; BWF Law 9.1.3: the receiver stands anywhere within its service court): the
+        pelvis point where `side` is placed when it receives, per service court ({"right": [x, y] | None, "left": ...};
+        None: back to the spot). Taken at once when `side` receives in that court this point and the receiver is ready
+        at least STANCE_LATE steps later (the robot is placed there again), else from the next point it receives
+        there. A reply dict ({"rejected": why} when a point is outside its service court: nothing changes)."""
+        new = dict(self.stance[side])
+        for key in ("right", "left"):
+            if key not in courts:
+                continue
+            v = courts[key]
+            if v is None:
+                new.pop(key, None)
+                continue
+            why = self.stance_problem(key == "right", v)
+            if why:
+                return {"rejected": why}
+            new[key] = (round(float(v[0]), 4), round(float(v[1]), 4))
+        self.stance[side] = new
+        out = {"stance": {k: (list(new[k]) if k in new else None) for k in ("right", "left")}}
+        leg = self.leg
+        court = "right" if leg.get("right") else "left"
+        if leg.get("receiver") == side and leg.get("state") == "held" and court in courts and not self.done and \
+                not leg.get("machine") and self.k <= leg["ready"] - self.STANCE_LATE:
+            x, y = self.receive_spot(side, bool(leg.get("right")))
+            self.worlds[side].place(0, float(x), float(y), W.FACE)
+            self.down[side] = False
+            out["placed_now"] = True
+        return out
 
     def delivered(self) -> bool:
         return self.leg.get("state") not in ("held", "tossed")
@@ -229,6 +322,7 @@ class G1Match:
                 out.append({"kind": "fall", "side": s, "k": self.k})
         if self.k == self.leg["ready"]:
             self.feet0 = [w.feet() for w in self.worlds]
+            self.leg["positions"] = self._positions()
         if self.k % CAM_EVERY == 0:
             self.hist.append(self.snapshot_view())
         n0 = len(self.points)
@@ -239,7 +333,7 @@ class G1Match:
 
     def snapshot_view(self) -> dict:
         return {"k": self.k, "qpos": [self.worlds[0].data.qpos.copy(), self.worlds[1].data.qpos.copy()],
-                "sh": tuple(self.sh.p), "shv": tuple(self.sh.v), "live": bool(self.sh.live)}
+                "sh": tuple(self.sh.p), "shv": tuple(self.sh.v), "live": bool(self.sh.live or self.sh.stopped)}
 
     # ------------------------------------------------------------------ the referee
     def _feet(self):
@@ -256,10 +350,37 @@ class G1Match:
                 bad.append((s, moved, lift))
         return bad
 
+    def _positions(self):
+        """Law 9.1.3 at the ready step (G1FIX / D-exg1-d): the sides with a foot outside their service court (the
+        server's and the receiver's diagonally opposite ones; both feet inside, not on a line: [(side, foot xy)])."""
+        bad = []
+        if self.leg.get("machine"):
+            return bad
+        for s, w in enumerate(self.worlds):
+            if self.modes[s] in ("frozen", "absent"):
+                continue
+            for f in w.feet():
+                x, y = float(f[0]), float(f[1])
+                c = self.court
+                inside = ((0.0 < x < c.X) if self.leg["right"] else (-c.X < x < 0.0)) and -c.Y < y < -c.SHORT
+                if not inside:
+                    bad.append((s, (round(x, 3), round(y, 3))))
+                    break
+        return bad
+
     def _referee(self):
         leg, sh = self.leg, self.sh
         ev, sh.events = list(sh.events), []
         server, receiver = leg["server"], leg["receiver"]
+        pos = leg.pop("positions", None)
+        if pos:
+            if len(pos) == 2:
+                return self._end_point(None, "let: both robots stood outside their service courts at the serve "
+                                             "(Law 9.1.3)")
+            s, f = pos[0]
+            who = "serve_fault:position" if s == server else "receive_fault:position"
+            return self._end_point(1 - s, f"{who}: side {s}'s foot at {f} is outside its service court when the "
+                                          "serve opens (Law 9.1.3)", fault=s)
         bad = self._feet()
         if bad:
             if len(bad) == 2:
@@ -272,6 +393,14 @@ class G1Match:
         hit = next((e for e in ev if e["kind"] == "hit"), None)
         net = next((e for e in ev if e["kind"] == "net"), None)
         land = next((e for e in ev if e["kind"] == "land"), None)
+        body = next((e for e in ev if e["kind"] == "body"), None)
+
+        def touched():                                 # G1FIX (Chi 11-02, BWF Law 13): the shuttle touched a robot
+            b = body["side"]                           # (any link but the racket): that side's fault
+            what = ("serve_fault:body" if b == server else "receive_fault:body") if state in ("tossed", "served") \
+                else "fault:body"
+            return self._end_point(1 - b, f"{what}: the shuttle touched side {b}'s {body['geom']} at "
+                                          f"{body['pos']} (Law 13)", fault=b)
         if state == "held":
             if self.k >= leg["deadline"]:
                 self._end_point(receiver, f"serve_fault:undue_delay: the server did not toss within "
@@ -289,7 +418,12 @@ class G1Match:
                 leg.update(state="served", turn=receiver, last_hitter=server, last_k=self.k, delivered_k=self.k)
                 self.feet_moved.append([round(x, 4) for x in leg["feet_max"]])
                 sh.hitter = receiver
-                return
+                if body is not None and body["k"] >= hit["k"]:
+                    state = "served"
+                    return touched()
+                return self._hit_cap()
+            if body is not None:
+                return touched()
             if land is not None or net is not None or self.k - leg["last_k"] >= LEG_STEPS:
                 return self._end_point(receiver, "serve_fault:missed: the server missed the shuttle (Law 9.1.8)",
                                        fault=server)
@@ -300,9 +434,17 @@ class G1Match:
             self._shot(hit)
             leg.update(state="rally", turn=h, last_hitter=t, last_k=self.k)
             sh.hitter = h
-            return
+            if body is not None and body["k"] >= hit["k"]:
+                state = "rally"
+                return touched()
+            return self._hit_cap()
+        if body is not None:
+            return touched()
         if net is not None:
             what = "serve_fault:net: the serve" if serve else "fault: the shot"
+            if net.get("outside"):                     # Law 13.3.2 (G1FIX / D-exg1-d)
+                return self._end_point(t, f"{what} of side {h} passed outside the net post (x={net['x']:.2f}, "
+                                          f"height {net['z']:.2f} m; Law 13.3.2)", fault=h)
             return self._end_point(t, f"{what} of side {h} hit the net (x={net['x']:.2f}, height {net['z']:.2f} m)",
                                    fault=h)
         if land is not None:
@@ -321,6 +463,13 @@ class G1Match:
             return self._end_point(t, f"fault: side {h}'s shot landed out ({where})", fault=h)
         if self.k - leg["last_k"] >= LEG_STEPS:
             return self._end_point(h, f"side {t} did not play the shuttle within {LEG_STEPS * W.DT:.0f} s", fault=t)
+
+    def _hit_cap(self):
+        """badminton-g1-7 (OURGAPS 11-03): the match's MAX_HITS-th hit ends the rally at once (no point: a let) and with it
+        the match (_end_point: the side ahead wins, level: the side that won the last point), so a rally and the match
+        have a finite length (sport.toml [termination]). A practice drill (balls_cap) has its own end."""
+        if self.hits >= MAX_HITS and not getattr(self, "balls_cap", None):
+            return self._end_point(None, f"match_limit: the match's {MAX_HITS}th hit ends the rally and the match")
 
     def _shot(self, hit):
         self.hits += 1
@@ -346,7 +495,8 @@ class G1Match:
         self.sh.live, self.sh.hitter = False, None
         if self.match_over():
             self.winner, self.done = (0 if self.score[0] > self.score[1] else 1), True
-        elif self.hits >= MAX_HITS or len(self.points) >= MAX_POINTS:
+        elif not getattr(self, "balls_cap", None) and (self.hits >= MAX_HITS or len(self.points) >= MAX_POINTS):
+            # (a practice machine drill of N feeds, or /set's scene drills: the drill's own end, G1FIX 11-02)
             last = next((p["winner"] for p in reversed(self.points) if p["winner"] is not None), 1 - self.first)
             self.winner = 0 if self.score[0] > self.score[1] else 1 if self.score[1] > self.score[0] else last
             self.points[-1]["cap"] = True
@@ -378,4 +528,6 @@ class G1Match:
                 o["deadline_in_s"] = round(max(0.0, (leg["deadline"] - k) * W.DT), 3)
         if leg.get("toss_k") is not None:
             o["tossed_at_step"] = int(leg["toss_k"])
+        if self.coin is not None and not self.points:     # the toss for service (Law 6), until the first point ends
+            o["toss"] = self.toss_view(side)
         return o

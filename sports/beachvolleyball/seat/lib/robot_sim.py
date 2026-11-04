@@ -2,9 +2,9 @@
 head camera's tilt, its self-collision) alone on flat ground, driven by the robot library code the match runs (bodies:
 the rig, OpenArbiter as the match's: your gains (clipped at the simulator's stability bound) and feed-forward torques,
 the servo's motor curves and torque limits, the joint sensors: bodies/sensing.py, on a seed of your choice; the match's
-is the match seed) at the match's steps (10 ms control steps of ten 1 ms physics steps,
-MuJoCo's implicitfast). No court, net, ball or other robot: the ball, the opponents and the referee are in the practice
-service (practice.py), not in your container. No walking policy ([seat.low] policies = []): the legs are yours from the
+is the match seed) at the match's steps (10 ms control steps of five 2 ms physics steps, MuJoCo's implicitfast,
+elliptic friction cones). No court, net, ball or other robot: the ball, the opponents and the referee are in the
+practice service (practice.py), not in your container. No walking policy ([seat.low] policies = []): the legs are yours from the
 start, held where they stand at the platform gains until you command them, as in the match after every placement.
 
     from robot_sim import RobotSim
@@ -36,7 +36,7 @@ from bodies.control.opencontrol import OpenArbiter  # noqa: E402
 
 SCENE = f"""<mujoco model="g1_alone">
   <compiler angle="radian" autolimits="true"/>
-  <option timestep="{1.0 / RB.B.substeps / 100}" integrator="implicitfast"/>
+  <option timestep="{RB.PHYSICS_DT}" integrator="implicitfast" cone="elliptic"/>
   <default/>
   <asset/>
   <worldbody>

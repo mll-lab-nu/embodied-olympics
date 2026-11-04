@@ -417,6 +417,16 @@ class Adapters(unittest.TestCase):
         self.assertEqual(ms.adapter_kwargs(seat, {}, Path("/t"), {"detach": "1"}),
                          {"solution_dir": "/t/solution", "detach": "1"})
 
+    def test_stub_load_gets_the_seat_memory(self):
+        """The full-load seat (stub-load) is told the seat's declared memory (apptainer hides the cgroup limit)."""
+        stub = entries.resolve("stub-load")
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "taskspec.json").write_text(json.dumps({"schema": "eo-taskspec/1",
+                                                               "seat_resources": {"memory": "32GiB"}}))
+            self.assertEqual(ms.seat_memory_mb(Path(d)), 32768)
+            self.assertEqual(ms.adapter_kwargs(stub, {}, Path(d)).get("seat_memory_mb"), 32768)
+            self.assertEqual(ms.seat_memory_mb(Path(d) / "none"), 0)
+
     def test_task_seats_and_instruction(self):
         tv = view(shapes.duel())
         seats = ms.task_seats(tv.path)

@@ -23,8 +23,8 @@ reference serves).
              BOSS's flat, fast services) -> serves_fast_opt.json
   table [JOBS]  every recipe of serves_opt.json, unchanged and slowed (ALPHA): its stroke, contact and toss found
              again, its nominal ball (the server standing SETTLES[0], no wind) and 4 NOISE served as above (robust:
-             their share of legal services) -> serves.json (the platform's: every row; its rows of the high level's
-             arbiter kept) and lowlevel/reference/serves.json (the players': the rows legal in at least ROBUST of them).
+             their share of legal services) -> serves.json (the platform's: the rows robust at least FLOOR; its rows
+             of the high level's arbiter kept) and lowlevel/reference/serves.json (the players': the rows legal in at least ROBUST of them).
              --fast: every recipe of serves_fast_opt.json -> serves_fast.json (L3's and the BOSS's: scripted.FAST)
   eval [JOBS] TABLE...  every open-control row of each table served 4 NOISE times as above (the same draws for
              every row): the share of legal services, the legal ones' flight time (contact to landing), apex and
@@ -101,6 +101,10 @@ T_REF, LEGAL_FLOOR = 2.5, 0.95                # s: above every service's flight;
 KEEP = 3                                      # recipes a case keeps (its best ones)
 ALPHA = (1.0, 0.9, 0.8)                       # the table's ramps slowed to these shares of their rates
 ROBUST = 0.85                                 # the players' rows: a share of legal services at least this
+FLOOR = 0.5                                   # the platform's rows (serves.json): a share of legal services at least
+                                              # this (revision 22): its players pick a row by its nominal landing, not
+                                              # by how robust it is, and at 2 ms the slowed rows served 0.2-0.4 (the
+                                              # full table 0.537, its rows >= FLOOR 0.687; 1 ms, every row: 0.679)
 TOUCH_AFTER = 6                               # control steps a rehearsal watches after the first touch (D3: one hit)
 _W: dict = {}
 
@@ -504,8 +508,8 @@ def entry(args):
 
 
 def table(jobs=8, src=OPT, fast=False):
-    """serves.json (the platform's: every row of src's recipes under open control, each unchanged and slowed: ALPHA;
-    its rows of the high level's arbiter kept) and lowlevel/reference/serves.json (the players': those ROBUST); fast:
+    """serves.json (the platform's: the rows of src's recipes under open control, each unchanged and slowed: ALPHA,
+    robust at least FLOOR; its rows of the high level's arbiter kept) and lowlevel/reference/serves.json (the players': those ROBUST); fast:
     serves_fast.json alone (every row: L3's and the BOSS's)."""
     have = json.loads(Path(src).read_text())
     todo = [(c, v["x"], CONTROL, a) for c, v in have.items() for a in ALPHA]
@@ -518,11 +522,12 @@ def table(jobs=8, src=OPT, fast=False):
         return
     path = HERE / "serves.json"
     old = [r for r in json.loads(path.read_text()) if r["control"] != CONTROL] if path.exists() else []
-    path.write_text("[\n" + ",\n".join(json.dumps(r) for r in old + got) + "\n]\n")
+    keep = [r for r in got if r["robust"] >= FLOOR]
+    path.write_text("[\n" + ",\n".join(json.dumps(r) for r in old + keep) + "\n]\n")
     mine = [r for r in got if r["robust"] >= ROBUST]
     (HERE / "lowlevel" / "reference" / "serves.json").write_text("[\n" + ",\n".join(json.dumps(r) for r in mine) +
                                                                   "\n]\n")
-    print("serves.json", len(got), "rows of", len(todo), "; players'", len(mine),
+    print("serves.json", len(keep), "rows of", len(todo), f"({len(got)} served, FLOOR {FLOOR}); players'", len(mine),
           {c: max([r["robust"] for r in got if r["case"] == c], default=None) for c in have}, flush=True)
 
 
