@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.26"
   },
   "judge": {
-   "digest": "sha256:6193207a0d3ddc091de30ecca7d5c07382501eb8cf0d0f259a6177355ff75cea",
+   "digest": "sha256:e2f93afea31a50fb83f74150b41703ed87eeca0b3194a55440b250691b65f0b6",
    "ref": "soccer_ssl-judge@soccer_ssl-12"
   },
   "official_runtime": {

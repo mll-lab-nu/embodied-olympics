@@ -11,6 +11,13 @@ integrity.tolerance.model_access_lost; default max(120 s, 5 %); the duration: th
 preparation (t0) to the match end for the verdict, the Task's worst case (preparation + match: termination.wall_bound_s,
 else the safety cap wall_cap_s) for the Runner's abort at a certain breach). E.g. FWTEST2 r6: preparation 6808 s,
 match ~2400 s, lost 279 s: threshold ~461 s, valid.
+"The seat's next call" is the first call the seat started after the failed one started, also while the failed one
+was still open (VOIDHSL 11-04): a client that gave up on a stalled stream and sent the request again has moved on, the
+gateway's upstream leg of the abandoned call may stay open for minutes more (until the provider closes it or the
+gateway's own 600 s read timeout) and is not time the seat waited. E.g. THS-F01 11-04: stream stalled at 20:28:33,
+Codex sent it again at 20:33:33 (its 300 s idle timeout), the abandoned leg ended at 20:33:55 and the next call after
+that started at 20:34:11: lost 301.5 s, not 339.9 s. The Codex clients send one model request at a time (in the
+11-01..11-04 logs a Codex call overlaps a later one only when the client abandoned it; Claude Code's never overlap).
 The fault is of the class whose own lost time is over the threshold (gateway: platform, provider: external, else
 undetermined); when only the causes together are over it, undetermined (mixed causes). An error that recovers at once
 costs only its own call; errors counted without time lost never void. The old separate gateway (30 s) and provider
@@ -30,7 +37,8 @@ Cause of a failed model call (one record of the gateway log, think_calls_<seat>.
 
 The lost-time arithmetic is the one of core/metering/api_errors.py (2026-10-17; same definitions: an error is
 recovered when a later model call of the seat completed; the time lost is the union of each failed call from its start
-to the next call's start and the gateway's own 429 waits: outage_summary), applied by the judge to the sealed gateway
+to the next call's start and the gateway's own 429 waits: outage_summary; the model access rule also ends a span at a
+call sent while the failed one was still open: moved_on), applied by the judge to the sealed gateway
 log, not to the match service's snapshot of it, and by the Runner to the live log (framework/run/monitor.py). Only
 service-side errors (platform, external, undetermined) count, those of the preparation included, and only those of
 calls that started before the match ended: a call that starts after the end cannot change the result (reported in the
@@ -120,10 +128,13 @@ def _retries(rec: dict) -> list:
         else []
 
 
-def outage_summary(records: list, keep: set, end: float | None = None) -> dict:
+def outage_summary(records: list, keep: set, end: float | None = None, moved_on: bool = False) -> dict:
     """The interim rule over one seat's records: the errors of the cause classes in `keep` (the gateway's own 429
     retries count as platform errors) of calls that started at or before `end` (None: all), recovered by any later
-    successful call. Same numbers as api_errors.SeatApiErrors.summary when keep has every class and end is None."""
+    successful call. Same numbers as api_errors.SeatApiErrors.summary when keep has every class and end is None.
+    moved_on (the model access rule): a failed call's span ends at the start of the first call the seat started after
+    it, also one that started while the failed call was still open (the client gave up on it); without, at the first
+    start after the failed call ended (api_errors.py's arithmetic)."""
     calls = [r for r in records if isinstance(r, dict) and r.get("model_call")]
     starts, last_ok, first_t0, last_t1 = [], None, None, None
     errors, failed_spans, wait_spans = [], [], []
@@ -152,8 +163,13 @@ def outage_summary(records: list, keep: set, end: float | None = None) -> dict:
     unrecovered = len(errors) - transient
     spans = list(wait_spans)
     for start, stop in failed_spans:
-        i = bisect.bisect_left(starts, stop)
-        spans.append((start, starts[i] if i < len(starts) else stop))
+        j = bisect.bisect_left(starts, stop)
+        until = starts[j] if j < len(starts) else stop       # the seat's first call after this one ended
+        if moved_on:
+            i = bisect.bisect_right(starts, start)
+            if i < len(starts) and starts[i] < stop:
+                until = starts[i]                            # it sent another call while this one was still open
+        spans.append((start, until))
     lost, cur = 0.0, None
     for a, b in sorted(spans):
         if cur is None or a > cur[1]:
@@ -219,9 +235,9 @@ def model_access(records: list, end: float | None = None) -> dict:
     """The time one seat lost to model-service failures (run.schema delivered.model_access): {lost_s: the union over
     every service-side cause, gateway_s: the gateway's own (platform), provider_s: the provider's (external),
     unknown_s: undetermined}, of the calls that started at or before `end` (None: every call so far)."""
-    out = {"lost_s": outage_summary(records, set(SERVICE_CLASSES), end)["wait_s"]}
+    out = {"lost_s": outage_summary(records, set(SERVICE_CLASSES), end, moved_on=True)["wait_s"]}
     for cls, key in CAUSE_KEYS.items():
-        out[key] = outage_summary(records, {cls}, end)["wait_s"]
+        out[key] = outage_summary(records, {cls}, end, moved_on=True)["wait_s"]
     return out
 
 

@@ -771,6 +771,39 @@ class RunDirectory(unittest.TestCase):
         self.assertEqual(codes(v), [("external", "model_access_lost", "void_match")])
         self.assertEqual(v["diagnostics"]["model_access"]["A"]["lost_s"], 468.0)
 
+    def test_model_access_ends_when_the_seat_sends_its_next_call(self):
+        """VOIDHSL 11-04 (THS-F01): a stream answered at once and then stalled; the client cut it after its idle
+        timeout and sent the request again, while the gateway's upstream leg of the abandoned call stayed open 22 s
+        more (IncompleteRead) and the client's next call after that came 16 s later. The seat lost the time to its
+        retry (301.5 s), not to the first call after the abandoned leg closed (339.9 s: over the 327.1 s threshold of
+        that 6541.6 s session, a void). Calls that do not overlap keep their spans (to the next start after the end)."""
+        t0 = fx.END - 6541.6
+        stall = t0 + 1400
+        calls = {"A": [fx.ok_call(1, t0 + 5),
+                       fx.bad_call(2, stall, dur=323.7, error="IncompleteRead"),     # the abandoned leg
+                       fx.ok_call(3, stall + 301.5, dur=32.2),                       # the client's retry
+                       fx.ok_call(4, stall + 339.9, dur=7.4),
+                       fx.ok_call(5, fx.END - 10)],
+                 "B": [fx.ok_call(1, t0 + 5), fx.ok_call(2, fx.END - 10)]}
+        rows = [{"ev": "t0", "epoch": t0, "source": "barrier", "k": 0},
+                {"ev": "match_start", "k": 0, "ts": fx.END - 2391.4},
+                {"ev": "end", "k": 200, "ts": fx.END, "reason": "completed"}]
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), calls=calls, rows=rows)))
+        check_schema(v)
+        self.assertTrue(v["valid"])
+        acc = v["diagnostics"]["model_access"]["A"]
+        self.assertEqual((acc["lost_s"], acc["provider_s"], acc["threshold_s"]), (301.5, 301.5, 327.1))
+        self.assertEqual(gateway.outage_summary(calls["A"], set(gateway.SERVICE_CLASSES))["wait_s"], 339.9)  # interim
+        # with the Codex adapters' 150 s stream idle timeout the same stall costs the time to the retry at 150 s
+        early = [dict(c, t0=c["t0"] - 150, t1=c["t1"] - 150) if c["seq"] >= 3 else c for c in calls["A"][:-1]]
+        self.assertEqual(gateway.model_access(early)["lost_s"], 151.5)
+        # no overlap: unchanged, to the next call's start after the failed call ended (the client's backoff counts)
+        plain = [fx.ok_call(1, 0), fx.bad_call(2, 10, dur=5, status=503), fx.ok_call(3, 40)]
+        self.assertEqual(gateway.model_access(plain)["lost_s"], 30.0)
+        # a retry that fails as well continues the loss until the seat's next call
+        both = [fx.ok_call(1, 0), fx.bad_call(2, 10, dur=200), fx.bad_call(3, 160, dur=150), fx.ok_call(4, 320)]
+        self.assertEqual(gateway.model_access(both)["lost_s"], 310.0)
+
     def test_platform_events(self):
         events = [{"kind": "harness_exit", "seat": "A", "at": "2026-11-01T10:30:00Z", "code": 0},
                   {"kind": "oom_kill", "seat": "B", "note": "seat container"}]

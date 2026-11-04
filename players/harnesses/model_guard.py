@@ -23,6 +23,8 @@ One log line per request (JSON) on stderr: path, status, attempts, the winning a
 The Harbor adapters (codex_*.py, claude_think.py) start it in the agent container through GuardedModelRequests and
 point their CLI at it; RCB_MODEL_GUARD_FIRST_BYTE_S (default 120) and RCB_MODEL_GUARD_RETRIES (default 3) on the host
 set the limits, either 0 = no guard (the CLI talks to the proxy directly, as before).
+A stream that stops after its first byte is the CLI's to cut: the Codex adapters set Codex's stream idle timeout
+(codex_stream_settings below: 150 s instead of Codex's 300 s; RCB_CODEX_STREAM_IDLE_S on the host, 0 = Codex's own).
 
 Usage (inside the agent container):  python3 model_guard.py PORT TARGET [FIRST_BYTE_S=120] [RETRIES=3]
 Standard library only (the Harbor adapters' mixin below needs no import either).
@@ -215,6 +217,26 @@ def guard_settings(env=None) -> tuple[float, int] | None:
     first_byte_s = float(env.get("RCB_MODEL_GUARD_FIRST_BYTE_S", "").strip() or 120)
     retries = int(env.get("RCB_MODEL_GUARD_RETRIES", "").strip() or 3)
     return None if first_byte_s <= 0 or retries <= 0 else (first_byte_s, retries)
+
+
+CODEX_STREAM_IDLE_S = 150.0   # Codex's own default is 300 s
+
+
+def codex_stream_settings(env=None) -> dict:
+    """The Codex provider keys for a stream that stops after it started (the guard above covers only the wait for the
+    first byte): {"stream_idle_timeout_ms": ...} from RCB_CODEX_STREAM_IDLE_S (default CODEX_STREAM_IDLE_S); 0 = {} =
+    Codex's own default (300 s).
+
+    Why (VOIDHSL 11-04): a ChatGPT-backend stream answered at once and then sent nothing; Codex waited its default
+    300 s, cut it ("idle timeout waiting for SSE") and its retry answered in 32 s, but 300 s alone exceed the
+    model-access threshold of most sessions (max(120 s, 5 % of the session)): one such stall voided the match.
+    Why 150 s: the longest silence inside a normal response is one reasoning item (no reasoning summary is requested,
+    so nothing streams until the item is done); in ~29k response items of the 11-01..11-04 Codex runs the longest gap
+    was 108 s and none was over 120 s, so 150 s cuts no normal response. Codex then sends the request again at once
+    (stream_max_retries, default 5, backoff from 0.2 s)."""
+    env = os.environ if env is None else env
+    idle_s = float(env.get("RCB_CODEX_STREAM_IDLE_S", "").strip() or CODEX_STREAM_IDLE_S)
+    return {} if idle_s <= 0 else {"stream_idle_timeout_ms": int(round(idle_s * 1000))}
 
 
 def origin(url: str) -> str:
