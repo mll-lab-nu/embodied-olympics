@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:7530b3fc8556c9f8b05b4d233a0fa36301ad7df57330d237b219400c403717e5",
+   "digest": "sha256:ee5f7557dea2258b7a3f67f66d47ac1afaebcd35afe5b438f81e5ff51c058e86",
    "in": "seat_runtime",
    "ref": "tennis_g1-practice@tennis_g1-9+core-0.5.25"
   },
@@ -24,7 +24,7 @@
    "ref": "tennis_g1-practice-player@tennis_g1-9+core-0.5.25"
   },
   "practice_world": {
-   "digest": "sha256:a12bf7b58c57b80bd3be4afbe96d9af9835faf744e49540da14f54421a163c70",
+   "digest": "sha256:cfc915ac7cfa5d0c89822585370d2b11974d2d6dd9c0c0220180aa316e52944b",
    "in": "official_runtime",
    "ref": "tennis_g1-practice-world@tennis_g1-9+core-0.5.25"
   },
@@ -44,7 +44,7 @@
    "ref": "tennis-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f56ae107c12fa3ca0501ece7481f03ceee69f01301fecec43e571693ffaa8cd7",
+   "digest": "sha256:ad2c43cffa4042cb05b7cae9cc9a46b4f46be930d13e321df587356a252e41dd",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "tennis_g1-toolkit@tennis_g1-9+core-0.5.25"
   },
   "world_decl": {
-   "digest": "sha256:ed3b60b168c3c535ec1e675a391dcd606189e2ba63b0a0e40d7d7713cb869bc4",
+   "digest": "sha256:8af87c24f4db0d4d0c47001709a949f6f97386de7f08d25e26f5dfe6c50ddf96",
    "in": "official_runtime",
    "ref": "tennis_g1-world-decl@tennis_g1-9+core-0.5.25"
   },
   "world_plugin": {
-   "digest": "sha256:03daf65bd8e03810972827a7fb352cf8b013c4404fb461bfbe1adda45f9a8c5e",
+   "digest": "sha256:e289427e71a7118dca69c8090dd9a054e6582e56cb3fe7f802ae06ba3ca71c03",
    "in": "official_runtime",
    "ref": "tennis_g1-world@tennis_g1-9+core-0.5.25"
   }
@@ -109,7 +109,7 @@
   },
   "legacy_task_id": "tennis_g1-duel-wallclock-program-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:6eb3ef3982cda341605fc47e5c2addd6f590b9ea7b4ba7064d383bd2c0d7df13",
+   "source": "sha256:1e9791b1cec3f5ad167a2373729913802b35f8ef89984aff01a38425304663c4",
    "stale": null
   },
   "resolver": "framework.task.lock",

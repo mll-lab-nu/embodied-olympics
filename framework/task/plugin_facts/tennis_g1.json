@@ -1,9 +1,144 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:6eb3ef3982cda341605fc47e5c2addd6f590b9ea7b4ba7064d383bd2c0d7df13",
+ "source": "sha256:1e9791b1cec3f5ad167a2373729913802b35f8ef89984aff01a38425304663c4",
  "sport": "tennis_g1",
  "tasks": {
+  "tennis_g1-duel-wallclock-program-engineer-persistent-standard": {
+   "camera_job": true,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "tennis_g1-9+core-0.5.25",
+   "seats": {
+    "A": {
+     "actions": [
+      "joints",
+      "toss"
+     ],
+     "cameras": [
+      {
+       "focal_px": 579.4,
+       "fovy_deg": 45.0,
+       "image_right": "forward x up",
+       "name": "behind"
+      },
+      {
+       "focal_px": 579.4,
+       "fovy_deg": 45.0,
+       "image_right": "forward x up",
+       "name": "side"
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "action_level",
+      "action_low",
+      "actions",
+      "ball",
+      "calls",
+      "cameras",
+      "court",
+      "duel",
+      "format",
+      "frame",
+      "game_format",
+      "image_layout",
+      "interface",
+      "joints",
+      "match",
+      "observation",
+      "opponent",
+      "play",
+      "protocol",
+      "racket",
+      "ready_pose",
+      "real_time",
+      "revision",
+      "robot",
+      "rules",
+      "scatter_and_seed",
+      "seat",
+      "serve",
+      "side",
+      "tiebreaks",
+      "world"
+     ]
+    },
+    "B": {
+     "actions": [
+      "joints",
+      "toss"
+     ],
+     "cameras": [
+      {
+       "focal_px": 579.4,
+       "fovy_deg": 45.0,
+       "image_right": "forward x up",
+       "name": "behind"
+      },
+      {
+       "focal_px": 579.4,
+       "fovy_deg": 45.0,
+       "image_right": "forward x up",
+       "name": "side"
+      }
+     ],
+     "entities": [],
+     "side": "B",
+     "skills_available": [],
+     "spec_keys": [
+      "action_level",
+      "action_low",
+      "actions",
+      "ball",
+      "calls",
+      "cameras",
+      "court",
+      "duel",
+      "format",
+      "frame",
+      "game_format",
+      "image_layout",
+      "interface",
+      "joints",
+      "match",
+      "observation",
+      "opponent",
+      "play",
+      "protocol",
+      "racket",
+      "ready_pose",
+      "real_time",
+      "revision",
+      "robot",
+      "rules",
+      "scatter_and_seed",
+      "seat",
+      "serve",
+      "side",
+      "tiebreaks",
+      "world"
+     ]
+    }
+   },
+   "view": {
+    "image_px": [
+     2560,
+     960
+    ],
+    "view_steps": [
+     48,
+     52,
+     56,
+     60
+    ]
+   }
+  },
   "tennis_g1-duel-wallclock-program-engineer-standard": {
    "camera_job": true,
    "control_dt": 0.01,

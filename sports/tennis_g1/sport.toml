@@ -537,6 +537,15 @@ agent_timeout_s = 18900               # 14 400 s preparation (D6) + the D8 game 
                                       # reviews between points); main's cap: 5 h + the preparation beyond 30 min = 30 600
 pool = { gpus = 1 }                   # B5: one GPU per seat (the official seat GPU: one MIG 2g.48gb+gfx instance, half
                                       # an RTX PRO 6000; framework/task/defaults.toml), with the GPU training kit
+[[tasks]]
+track = "engineer"
+id = "tennis_g1-duel-wallclock-program-engineer-persistent-standard"   # STANDARDS A4-persist (11-04): the Engineer
+format = "duel"                       # duel, persistent (a line of matches, each seat carrying its program, its notes and
+action_level = "low"                  # the previous matches' feed: series_stats.py); everything else as the duel above
+play = "program"
+continuity = "persistent"
+agent_timeout_s = 18900               # as the duel
+pool = { gpus = 1 }                   # as the duel: one GPU per seat with the GPU training kit
 
 [broadcast]
 camera = { name = "broadcast", pos = [9.0, 0.0, 4.0], lookat = [0.0, 0.0, 0.4], fovy_deg = 50, width = 640, height = 360 }
