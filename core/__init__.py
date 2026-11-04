@@ -8,9 +8,11 @@ VERSION = "0.5.27"  # 0.5.27 (PLATFORM0527, 11-04, one platform PR before the sp
 # (TEST1104) plus two branches that both called themselves 0.5.27, neither changing the other's code: (a) LOCALBATCH
 # (PR #629: in-process play, core/local.py, realtime path) and (b) the unified core of the turn sports and x1 real
 # time (dev/pingyue-core-1104 d12ebdcc9: CORE1104 0.5.26-u, TURNCORE, X1RT 0.5.23-x1; core/local.py only on the turn
-# path), plus the GPU kit library's bodies/sources.py (KIT_LIB; PRs #516 / #522). Both opt-in where they change
-# behaviour (local_every_s, a batch body; [devworld] lend_world_cpus, [devworld.practice_player] toolkit /
-# images_every, a turn sport's platform seats). Their notes follow.
+# path), plus the GPU kit library's bodies/sources.py (KIT_LIB; PRs #516 / #522). Opt-in: (a) local_every_s and a
+# batch body; (b) [devworld] lend_world_cpus, [devworld.practice_player] toolkit / images_every, a turn sport's platform
+# seats. On for every realtime sport, timing and records only: (b)'s no full GC in the world during a match, a drawn
+# stream frame taken with its state in one lock section, frames passed out of band (JsonRaw), mid-match percentiles
+# over the last samples; a practice world draws with the sport's render_procs / png_level. Their notes follow.
 # (a) LOCALBATCH (11-03, first numbered 0.5.22 on its branch, renumbered after main's 0.5.26; the
 # owner's approval: a coach seat whose several robots walk on the program's own walker, each needing a command every
 # world step): in-process play (core/local.py) takes acts as the live service does: a player's batch body
