@@ -37,7 +37,7 @@ except ModuleNotFoundError:  # python 3.10
 SCHEMA = "eo-retest/1"
 REPO = Path(__file__).resolve().parents[2]
 SPORTS = REPO / "sports"
-TEMPLATES = Path(__file__).resolve().parent / "templates"   # teammates' sports with no sports/<sport>/ on main yet
+TEMPLATES = SPORTS / "_retest_templates"   # sports not on main under their card id yet: the owners' templates
 TIERS = ("middle", "strong", "strongest")
 TIER_NAMES = {"middle": ("中等", "middle"), "strong": ("强", "strong"), "strongest": ("最强", "strongest")}
 LAYERS = {1: ("身体", "body"), 2: ("任务基础", "task basics"), 3: ("比赛", "match play"), 4: ("赢对手", "beating opponents")}

@@ -2,7 +2,7 @@
 95 % interval and the paired differences between checkpoints.
 
 Duel (the frozen program against a fixed opponent): the SCORE SHARE of the program's side in [0, 1],
-    own / (own + opponent)          goals (soccer), points (football), rally points (badminton) ...
+    own / (own + opponent)          goals, points, rally points ... (the World's scores)
     0.5 when both are 0 (an even match: no score either side)
 so 0.5 = even, 1 = the opponent never scored, 0 = the program never scored. One share per seed (one match).
 Solo (the frozen program alone on a fixed seed / track): the RATIO to the sport's reference program on the same unit,

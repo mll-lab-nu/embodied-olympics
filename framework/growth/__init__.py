@@ -8,7 +8,7 @@ reference program on fixed units. Outputs: the score share (duel) or the ratio t
 checkpoint with a seed-bootstrap 95 % interval and paired differences (the growth curve), and the capability tree:
 8 nodes in 4 layers x 2, each tagged with the card capabilities it evidences (the climb chart).
 
-  config.py   sports/<sport>/retest.toml (eo-retest/1; templates/ for sports not on main) + its check + card JSON
+  config.py   sports/<sport>/retest.toml (eo-retest/1; sports/_retest_templates/ for sports not on main) + its check + card JSON
   plan.py     LINES (eo growth lines) x config -> jobs (JSONL)
   runjob.py   one job in a code tree (the line's), apptainer backend, CPU seat, gateway cut; a standalone script
   queue.py    jobs on the sites of a SITES file (slurm / local schedulers), resumable
