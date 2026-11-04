@@ -84,6 +84,11 @@ observes, how it acts and its level. This section is what it does; no seat gets 
 - As a platform seat: STANDARDS A2 rule 1 (our branch: core/platform_seat.py TurnSeat, Chi's question 53 assumed yes): the scripted opponent (levels 1-4) plays as a player seat, its decision (levels 1-3: four looks and the detector; the BOSS: its trial strokes) in a process of its own on the platform seat's CPUs (the track's seat size, 16), asked on its turn (the world waits: the same decisions as in the world's process); formats: those with opponent = true (`eightball`)
 - Its time in a match (`[termination.eightball] max_platform_s`): + the scripted opponent's turns: at most 80 shots x 45 s (its planning, perception and stroke; the BOSS's up to 6 trial strokes: 13 s mean, 24 s at most measured; a peer's four looks and up to 3 re-decisions: 11-20 s mean, 44 s at most per shot on one cluster core, 15 racks, screen/opp_refusals.py) and 80 player strokes x 5 s = 4000 s, plus the player's images: 80 shots x 13 x 0.6 s = 624 s, plus the BOSS's reading of the player's shots: 80 x at most 17 pooltool runs x 0.2 s = 272 s
 - The replay (`[timing] replay_timeout_s`): the fresh-process replay after the match plays every stroke and the opponent's decisions again: on a cluster 532 s for an L1 match of 15 shots, 1720 s for a BOSS match of 18 (6 trial strokes a shot); a match has up to 60 shots a player
+- The BOSS's privileges, how it uses them (the text `[[asymmetry]]` BP2 and BP3 had before 11-04): it strokes its best
+  candidates (at most 6) for real on the true table and plays the one whose outcomes score best; each trial scores
+  the measured stroke at five fixed scatter points (none, and one sigma either way in aim and in speed). From your
+  call and cue direction it estimates how precisely you aim and judges the table its trials leave you with that
+  estimate.
 - The code: `eightball.py` (`LEVELS`, `opponent_decision`, `boss_decision`, `Match.decide`); the seat's copy
   (`seat/eightball.py`, made by `seat/make_twin.py`) has the opponent cut out (`[package] transitional_cut`).
 

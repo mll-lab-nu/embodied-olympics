@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:c5a1e0721e84a18606357b803bd3497d7d726f7e775231125e40afd41963b28b",
+   "digest": "sha256:7e59cbc131a3f936a0fd6fdb8e8d7af5368fd4bb090be6269abf504d7baaf97a",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
@@ -34,12 +34,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:d2dbb32121bd2cec83a7150e1fa22b3d1f8121d93e3e89ea61fbe6efde39c2f7",
+   "digest": "sha256:35389cdcc20123d4dc0ad712ddad2a8315135336fc4f4d99f3f79996696df7da",
    "in": "seat_runtime",
    "ref": "billiards-g1-eightball-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:26abecf673127da10375f51e13bc231d5d046be3ed3aebccf9a44f65b18da1fc",
+   "digest": "sha256:6d2b3ee85bbcee9574e77c33d10ac25c15615957394766e6301d968388afcacf",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "billiards_g1-toolkit@billiards_g1-8"
   },
   "world_decl": {
-   "digest": "sha256:d977ad0936c9518f4f565eb218f946422188fff0780e4f2f19c0b1781610c513",
+   "digest": "sha256:9e31b357803963e7237dbc98ad3c44cea280e2754b1865a7074b7b006af8f450",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-8"
   },
   "world_plugin": {
-   "digest": "sha256:9e88cdf08da8ba8deca85af14754fc496f7aa2510ea6f53e9ebf18b56b90c322",
+   "digest": "sha256:061c8de21a870e0a6ec1f0fb7a4f5165a016777228ae1e22f8902e95161f541c",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-8"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:671460e0d1f2e40682a366aa17ec450025db57dd08210e72747ecb152dd41b84",
+  "digest": "sha256:9407c83eb1c529d747f4ad3b5e687217d3bad9803b268be850c7ed0dd83ea5a4",
   "path": "instruction.md"
  },
  "private": {
@@ -127,7 +127,7 @@
   "legacy_task_id": "billiards_g1-eightball-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:39b8ec0f2fe9652d8d5ff287fef685c8c1626386d241ff40e33e6ab288346305",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "billiards_g1-8"

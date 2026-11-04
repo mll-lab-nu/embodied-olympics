@@ -545,7 +545,7 @@ what = "observation"
 channel = "truth"
 formats = ["eightball"]
 levels = [4]
-text = "before each shot the BOSS strokes its best candidates (at most 6) for real on the true table and plays the one whose outcomes score best; the robot's stroke is deterministic, so the stroke it plays is the one it tried, but the trials do not use the real execution scatter (drawn from the seed only when the shot is played): each trial scores the measured stroke at five fixed scatter points (none, and one sigma either way in aim and in speed)"
+text = "before each shot the BOSS may play trial strokes (at most 6) on a copy of the true table and see where the balls go; the robot's stroke is deterministic, so the shot it then plays is one of its trials, but no trial sees the real shot's execution scatter (drawn from the seed only when the shot is played)"
 
 [[asymmetry]]
 id = "BP3"
@@ -553,7 +553,7 @@ what = "observation"
 channel = "truth"
 formats = ["eightball"]
 levels = [4]
-text = "after each of your shots the BOSS reads your call and the cue direction your joint command produced (the stroke's measurement, before the scatter), estimates how precisely you aim and judges the table its trials leave you with that estimate; you never see its commands (levels 1-3 read nothing of yours)"
+text = "after each of your shots the BOSS reads your call and the cue direction your joint command produced (the stroke's measurement, before the scatter); you never see its commands (levels 1-3 read nothing of yours)"
 
 [parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
 checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it
