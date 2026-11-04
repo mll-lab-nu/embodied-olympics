@@ -44,11 +44,11 @@
    "ref": "curling-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:13d8fd9fdd860dd377aece30e7fba365b9be0b3ff5a1128223f176f9448ec2ef",
+   "digest": "sha256:9747c06eb97f5c5a3fc01c87a62b180f30c99c75d5e20f704c9077bb8a31d654",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:d64580bbf9183efb8b1a00c2324ded62c2369c6ad81ec6dde844c8d462fe3b34",
+   "digest": "sha256:1330915727acc065d6e77b594e096aab40c7f517065271a5588cfca81fbf50b5",
    "in": "seat_runtime",
    "ref": "curling_g1-toolkit@curling_g1-13"
   },

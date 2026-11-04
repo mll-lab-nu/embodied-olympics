@@ -44,11 +44,11 @@
    "ref": "curling-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4b8eb78304bb6c058987217791feded524cf310eca0516e7163fdf60e866adf3",
+   "digest": "sha256:1f2b49cc18046202edd34df3eb99e8a8f01a7b31bbfb4814a3c3c8b3f38e69ea",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:d64580bbf9183efb8b1a00c2324ded62c2369c6ad81ec6dde844c8d462fe3b34",
+   "digest": "sha256:1330915727acc065d6e77b594e096aab40c7f517065271a5588cfca81fbf50b5",
    "in": "seat_runtime",
    "ref": "curling_g1-toolkit@curling_g1-13"
   },
