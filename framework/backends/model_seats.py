@@ -221,6 +221,18 @@ def task_wake(task_dir: Path) -> dict | None:
     return None
 
 
+def seat_memory_mb(task_dir: Path) -> int:
+    """The seat's declared memory in MiB (TaskSpec seat_resources.memory, e.g. "32GiB"); 0 when the Task has none."""
+    try:
+        v = str((_taskspec(task_dir).get("seat_resources") or {}).get("memory") or "")
+    except (OSError, ValueError):
+        return 0
+    m = re.fullmatch(r"\s*([0-9.]+)\s*([kKmMgGtT]?)i?[bB]?\s*", v)
+    if not m:
+        return 0
+    return int(float(m.group(1)) * {"": 1 / (1 << 20), "k": 1 / 1024, "m": 1, "g": 1024, "t": 1 << 20}[m.group(2).lower()])
+
+
 def adapter_kwargs(ev, seat_spec: dict, task_dir: Path, extra: dict | None = None) -> dict:
     """The adapter's constructor kwargs as Harbor's multi-seat trial builds them: the task's seat agent_kwargs (the
     metering proxy URL), overridden by the entry's (players.toml agent_kwargs, Harbor's --seat-kwarg), then test
@@ -229,6 +241,10 @@ def adapter_kwargs(ev, seat_spec: dict, task_dir: Path, extra: dict | None = Non
     kw.update(dict(ev.player.get("agent_kwargs") or {}))
     if import_path(ev) in (ORACLE_SEAT, STUB_SEAT):
         kw.setdefault("solution_dir", str(Path(task_dir) / "solution"))
+    if import_path(ev) == STUB_SEAT:                   # the full-load seat's memory budget (stub_agent.py memory_budget):
+        mb = seat_memory_mb(task_dir)                  # the declared seat memory, as apptainer hides the cgroup limit
+        if mb:
+            kw.setdefault("seat_memory_mb", mb)
     if import_path(ev) != ORACLE_SEAT:
         w = task_wake(task_dir)
         if w is not None:                              # the re-wake settings of the task (players/harnesses/wake.py)
