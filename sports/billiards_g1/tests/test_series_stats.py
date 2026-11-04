@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import unittest
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("bg_series_stats", Path(__file__).resolve().parents[1] / "series_stats.py")
@@ -38,41 +37,46 @@ SF = {"result": "8 potted legally in the called pocket", "game_over": True, "bre
 CTX = {"you_side": "A", "header": {"seats": ["A"]}, "final": {"sport_fields": SF}}
 
 
-class Hooks(unittest.TestCase):
-    def test_series_stats(self):
-        out = H.series_stats(CTX)
-        self.assertEqual(out["you"], {"shots": 3, "potted": 1, "fouls": {"illegal break": 1, "cue ball potted": 1},
-                                      "calls_made": 1, "safeties": 0, "scratches": 1})
-        self.assertEqual(out["opponent"], {"shots": 2, "potted": 1, "fouls": {}, "calls_made": 1, "safeties": 1,
-                                           "scratches": 0})
-        self.assertEqual(out["result"], SF["result"])
-        json.dumps(out)
+def test_series_stats():
+    out = H.series_stats(CTX)
+    assert out["you"] == {"shots": 3, "potted": 1, "fouls": {"illegal break": 1, "cue ball potted": 1},
+                          "calls_made": 1, "safeties": 0, "scratches": 1}, out["you"]
+    assert out["opponent"] == {"shots": 2, "potted": 1, "fouls": {}, "calls_made": 1, "safeties": 1,
+                               "scratches": 0}, out["opponent"]
+    assert out["result"] == SF["result"]
+    json.dumps(out)
 
-    def test_feed_hides_the_opponents_commands_and_measurements(self):
-        out = H.feed_fields(CTX)
-        self.assertEqual(out["your_balls_left"], 1)
-        mine = [x for x in out["shots"] if x["player"] == 0]
-        theirs = [x for x in out["shots"] if x["player"] == 1]
-        self.assertTrue(all("stroke" in x and "requested" in x for x in mine))
-        for x in theirs:
-            self.assertFalse({"stroke", "requested"} & set(x), x)
-            self.assertTrue({"call", "potted", "foul", "first_hit"} <= set(x), x)
-        self.assertEqual(out["decisions_yours"], [SF["decisions"][0]])
-        self.assertNotIn("decisions", out)
 
-    def test_duel_seat_b(self):
-        sf = {"shots": [shot(0, 0), shot(1, 1)], "balls_left": {"A": 7, "B": 6}, "n_shots": 2}
-        out = H.feed_fields({"you_side": "B", "header": {"seats": ["A", "B"]}, "final": {"sport_fields": sf}})
-        self.assertIn("stroke", out["shots"][1])
-        self.assertNotIn("stroke", out["shots"][0])
-        self.assertEqual(out["balls_left"], {"A": 7, "B": 6})
-        self.assertEqual(H.series_stats({"you_side": "B", "header": {"seats": ["A", "B"]},
-                                         "final": {"sport_fields": sf}})["you"]["shots"], 1)
+def test_feed_hides_the_opponents_commands_and_measurements():
+    out = H.feed_fields(CTX)
+    assert out["your_balls_left"] == 1
+    mine = [x for x in out["shots"] if x["player"] == 0]
+    theirs = [x for x in out["shots"] if x["player"] == 1]
+    assert mine and all("stroke" in x and "requested" in x for x in mine)
+    assert theirs
+    for x in theirs:
+        assert not ({"stroke", "requested"} & set(x)), x
+        assert {"call", "potted", "foul", "first_hit"} <= set(x), x
+    assert out["decisions_yours"] == [SF["decisions"][0]]
+    assert "decisions" not in out
 
-    def test_empty(self):
-        self.assertEqual(H.feed_fields({"you_side": "A", "final": {}}), {})
-        self.assertEqual(H.series_stats({"you_side": "A", "final": {}})["you"]["shots"], 0)
+
+def test_duel_seat_b():
+    sf = {"shots": [shot(0, 0), shot(1, 1)], "balls_left": {"A": 7, "B": 6}, "n_shots": 2}
+    ctx = {"you_side": "B", "header": {"seats": ["A", "B"]}, "final": {"sport_fields": sf}}
+    out = H.feed_fields(ctx)
+    assert "stroke" in out["shots"][1] and "stroke" not in out["shots"][0]
+    assert out["balls_left"] == {"A": 7, "B": 6}
+    assert H.series_stats(ctx)["you"]["shots"] == 1
+
+
+def test_empty():
+    assert H.feed_fields({"you_side": "A", "final": {}}) == {}
+    assert H.series_stats({"you_side": "A", "final": {}})["you"]["shots"] == 0
 
 
 if __name__ == "__main__":
-    unittest.main()
+    for name, f in list(globals().items()):
+        if name.startswith("test_") and callable(f):
+            f()
+            print("ok  ", name)
