@@ -31,6 +31,7 @@ import numpy as np
 
 from . import ball as BALL
 from . import field as F
+from . import goal_chain as GC
 from .frames import TEAMS, attack_sign, other, to_team, to_world, vec_to_team, wrap
 from .referee import KEEPER, Referee
 
@@ -41,7 +42,7 @@ for _d in (os.path.dirname(os.path.dirname(os.path.dirname(_here))), os.path.dir
 from core import rng as RNG  # noqa: E402
 
 SPORT = "soccer_ssl"
-REVISION = "soccer_ssl-world-2"  # world-2: divisions (A main: robot ball placement, goal substitution area); world-1: World.execute, substitute, vision delay, truth views
+REVISION = "soccer_ssl-world-3"  # world-3 (OWNGOAL 11-03): every goal's touch chain recorded (sim/goal_chain.py; data only, play unchanged); world-2: divisions (A main: robot ball placement, goal substitution area); world-1: World.execute, substitute, vision delay, truth views
 CONTROL_DT, SUBSTEPS = 0.01, 10
 SKILLS = ("move", "kick", "dribble")
 FIRMWARE = ("vel", "radio")  # the robot's firmware: vel (the base's velocity mode, robot frame; tests and tools) and
@@ -314,6 +315,11 @@ class World:
             rng=RNG.stream(cfg, "coin"),
             placement_rng=RNG.stream(cfg, "placement"),
         )
+        # every goal's touch chain (sim/goal_chain.py, OWNGOAL 11-03): data for the goal attribution, read only
+        self.goal_chains = GC.GoalChains(dict(
+            g=BALL.G, r=BALL.RADIUS, k=0.4, mu_slide=BALL.MU_SLIDE, roll_decel=BALL.ROLL_DECEL, restitution=0.54,
+            air_eps=0.003, line_x=F.OUT_X, half_w=F.GOAL_W / 2, h=F.GOAL_H, touch_y=F.OUT_Y))
+        self._gc_ev, self._gc_lt = 0, None
         self.queue: list = []
         self.events: list = []
         self.radio_until: dict = {}  # rid -> game time its RobotCommand lapses (the firmware's command timeout)
@@ -770,12 +776,32 @@ class World:
         if len(ev) > self._ev_seen:
             self.events.extend(ev[self._ev_seen :])
             self._ev_seen = len(ev)
+        self._goal_chain_step()
         assert N == len(self.ids)
         self.qpos_hist.append((self.k, d.qpos.copy()))
         if self.ssl_vision is not None:
             self.ssl_vision.capture(self)
         if len(self.qpos_hist) > self.vision_delay + self.vision_period:
             del self.qpos_hist[0]
+
+    def _goal_chain_step(self):
+        """the ball and the referee's touches of this control step into the goal chains (sim/goal_chain.py); reads
+        only: the robots touching at the step's last sub-step and the referee's last touch when it changed (last)"""
+        ref = self.referee
+        lt = ref.last_touch
+        touched = sorted(f"{t}{i}" for t, i in (getattr(ref, "_touching", None) or ()))
+        key = (lt[0], lt[1]) if lt else None
+        if lt is not None and key != self._gc_lt:
+            name = f"{lt[0][0]}{lt[0][1]}"
+            touched = [x for x in touched if x != name] + [name]
+        self._gc_lt = key
+        evs = ref.events
+        new, self._gc_ev = evs[self._gc_ev :], len(evs)
+        goals = [dict(t=e.get("t"), team=e.get("team"), robot=e.get("robot"), sign=int(ref.sign(e.get("team"))),
+                      penalty=bool(e.get("penalty")), half=e.get("half")) for e in new if e.get("type") == "GOAL"]
+        b = self.ball
+        self.goal_chains.step(self.k, GC.ball_row(b.pos, b.vel, b.spin, b.d.qpos[b.qa + 3 : b.qa + 7]), touched,
+                              lt is None, goals)
 
     def _rig_events(self, sub_t):
         """the rigs' events of this control step (dicts with "event" (line A) or "type" (stub)); a kick is a touch of

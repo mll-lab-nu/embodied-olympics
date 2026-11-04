@@ -709,3 +709,18 @@ def test_exploit_tumble_and_repeated_turns():
     link = S.content_value(stopped)
     assert link["axis_changes"] == S.SCORE["per_axis_change"] == 4.0 and abs(link["rotation"] - 1.6) < 0.03
 
+
+def test_exploit_stacked_reversals_count_once():
+    """E18 (stuntcar-18, STUNTREV, Chi 11-04): a +1 / -1 / +1 roll (each turn stopped before the next) has two
+    reversals, but only one counts: its D's reversal term is one reversal's weight; the same three turns as a roll then a
+    flip then a roll (two axis changes) keep both links."""
+    stop = ((0.0, 0, 0), 0.05)
+    rock = _content([((10.0, 0, 0), 2 * math.pi / 10.0), stop, ((-10.0, 0, 0), 2 * math.pi / 10.0), stop,
+                     ((10.0, 0, 0), 2 * math.pi / 10.0)])
+    assert rock["reversals"] == 2                                      # measured as before
+    v = S.content_value(rock)
+    assert v["reversals"] == S.SCORE["per_reversal"] == 3.0            # ... one counts (max_reversals 1)
+    mixed = _content([((10.0, 0, 0), 2 * math.pi / 10.0), stop, ((0, 6.0, 0), 2 * math.pi / 6.0), stop,
+                      ((10.0, 0, 0), 2 * math.pi / 10.0)])
+    assert mixed["axis_changes"] == 2 and S.content_value(mixed)["axis_changes"] == 2 * S.SCORE["per_axis_change"]
+

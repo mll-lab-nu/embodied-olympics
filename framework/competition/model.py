@@ -89,6 +89,12 @@ class TaskInfo:
         return [s for s in self.sides if s.kind == "platform"]
 
     @property
+    def series_rule(self) -> str | None:
+        """The ranking rule a persistent solo series of this Task uses (TaskSpec scoring.series_rule; None: the
+        default last_round@1)."""
+        return ((self.taskspec or {}).get("scoring") or {}).get("series_rule")
+
+    @property
     def draw_after(self) -> str | None:
         """The Task's draw point (TaskSpec scoring.draws.after, from sport.toml [tiebreaks] draw_after; core 0.5.2):
         a fixture may allow a draw only for such a Task. None: its matches are always decided."""

@@ -88,6 +88,16 @@ class Define(unittest.TestCase):
         with self.assertRaises(define.DefineError):                          # more runs than seeds
             define.define(board="persistent", task=t, entrants=self.ents, comp_id="x", seeds="indices:1,2",
                           matches=3)
+        # Chi 11-04: a Task that declares its series rule (TaskSpec scoring.series_rule) gets it, e.g. the stunt car's
+        # best_round@1 (the best of the rounds, ties by the second best)
+        import copy  # noqa: PLC0415
+        t2 = copy.copy(t)
+        t2.taskspec = copy.deepcopy(t.taskspec)
+        t2.taskspec["scoring"]["series_rule"] = "best_round@1"
+        rec = define.define(board="persistent", task=t2, entrants=self.ents, comp_id="pers-solo-best", season="s",
+                            seeds="indices:3,5,8,13", matches=3)
+        self.assertEqual(rec["aggregate"]["rule"], "best_round@1")
+        self.check_and_plan(rec, t2)
 
     def test_seed_specs(self):
         t = self.task("duel-demo-engineer")
