@@ -4,8 +4,24 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.27"  # 0.5.27 (CORE1104, task 57, 11-04): main b69bdc839 (its 0.5.26, TEST1104, below) merged into
-# the unified core 0.5.26-u (below): ours kept, main's added; no change of ours.
+VERSION = "0.5.27"  # 0.5.27 (PLATFORM0527, 11-04, one platform PR before the sports freeze): main's 0.5.26
+# (TEST1104) plus two branches that both called themselves 0.5.27, neither changing the other's code: (a) LOCALBATCH
+# (PR #629: in-process play, core/local.py, realtime path) and (b) the unified core of the turn sports and x1 real
+# time (dev/pingyue-core-1104 d12ebdcc9: CORE1104 0.5.26-u, TURNCORE, X1RT 0.5.23-x1; core/local.py only on the turn
+# path), plus the GPU kit library's bodies/sources.py (KIT_LIB; PRs #516 / #522). Both opt-in where they change
+# behaviour (local_every_s, a batch body; [devworld] lend_world_cpus, [devworld.practice_player] toolkit /
+# images_every, a turn sport's platform seats). Their notes follow.
+# (a) LOCALBATCH (11-03, first numbered 0.5.22 on its branch, renumbered after main's 0.5.26; the
+# owner's approval: a coach seat whose several robots walk on the program's own walker, each needing a command every
+# world step): in-process play (core/local.py) takes acts as the live service does: a player's batch body
+# {"acts": [act, ...]} (core/acts.py batch_of: each act names its entity, one act per entity; an act its layer refuses,
+# 400 / 409, refused alone as core 0.5.18's rule, the batch refused whole only when every act is; local.receive)
+# queued together and taking effect at one boundary; and a realtime player's own in-process cadence, its
+# `local_every_s` (game seconds, whole steps, at least 1; local.cadence), else the caller's `every`. Opt-in: a
+# player's `every_s` stays core/client.py's live-loop wait (honouring it in process would change the cadence of every
+# sport whose players declare one). Without local_every_s and with single acts local play is what it was
+# (core/tests/test_actionqueue.py; core/tests/test_local_batch.py). No match, replay or score changes.
+# (b) unified core:
 # 0.5.26-u (CORE1104, task 57; the user 11-04 09:4x: ours kept, main's added): main 0.5.25
 # (c21218810) merged with the local x1 core (X1RT 0.5.23 below: tasks 44 and 55) and the turn-based platform seat
 # and practice player. Where both did one thing, ours: a realtime practice world draws the practising seat only
@@ -36,8 +52,8 @@ VERSION = "0.5.27"  # 0.5.27 (CORE1104, task 57, 11-04): main b69bdc839 (its 0.5
 # holds a world vCPU. (11) A realtime practice world draws the every-step frames of the practising seat only
 # (stream_seats; the other side's, which nobody drives, were drawn every step for nobody). (12) A stepped practice
 # world stamps its kept frame with that frame's step (k - L, available at k: the match's stamps; 0.5.21 said k).
-# With task 43's PNG by ISA-L's deflate (observe.png; zlib when the sim image has no isal). No match, replay or
-# Main's 0.5.26 (TEST1104, 11-04): the series video's render processes stay within the world's pids
+# With task 43's PNG by ISA-L's deflate (observe.png; zlib when the sim image has no isal). No match, replay or score changes.
+# 0.5.26 (TEST1104, 11-04): the series video's render processes stay within the world's pids
 # limit (256): llvmpipe's threads per process LP_NUM_THREADS = CPUs / processes (its default, one per visible CPU,
 # times 8 processes ran the container out of tasks: "No ffmpeg exe could be found", broken pipes), one libx264 thread
 # per process, ffmpeg found once (IMAGEIO_FFMPEG_EXE) before the processes start, the processes capped by pids.max
