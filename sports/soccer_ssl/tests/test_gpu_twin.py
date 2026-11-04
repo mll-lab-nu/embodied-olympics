@@ -105,6 +105,27 @@ def test_environment_only():
         assert word not in src, word
 
 
+def test_defaults_are_the_match():
+    """TWINDEFAULT (Chi 11-03, STANDARDS C4): SSLTwin, TwinWorld and OfficialWorld default to the match's team sizes
+    (the division's: 11 v 11 in Division A); fewer robots stay a parameter"""
+    import ast  # noqa: PLC0415
+    pkg = os.path.join(SPORT, "seat", "ssltwin")
+    for f, cls in (("twin.py", "SSLTwin"), ("world.py", "TwinWorld"), ("official.py", "OfficialWorld")):
+        tree = ast.parse(open(os.path.join(pkg, f)).read())
+        init = next(n for c in ast.walk(tree) if isinstance(c, ast.ClassDef) and c.name == cls
+                    for n in c.body if isinstance(n, ast.FunctionDef) and n.name == "__init__")
+        names = [a.arg for a in init.args.args]
+        defaults = dict(zip(names[len(names) - len(init.args.defaults):], init.args.defaults))
+        for k in ("n_blue", "n_yellow"):
+            assert isinstance(defaults[k], ast.Constant) and defaults[k].value is None, (cls, k)   # None = the match
+    if _skip_without_torch():
+        return
+    from ssltwin.twin import SSLTwin  # noqa: PLC0415
+    tw = SSLTwin(2, vision=False, graph=False)
+    assert (tw.nb, tw.ny) == (P.load("A").max_robots, P.load("A").max_robots) == (11, 11)
+    assert SSLTwin(2, n_blue=1, n_yellow=0, vision=False, graph=False).R == 1
+
+
 # ------------------------------------------------------------------------------------------------ torch
 def test_generator_is_the_firmware():
     """600 steps of random velocity commands: the twin's base = bodies/servo.py PlanarBase (RatePlanarBase.step_vel)"""

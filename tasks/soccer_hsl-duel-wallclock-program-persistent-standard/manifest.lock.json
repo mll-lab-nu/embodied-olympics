@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c7c30ff4ff4ed67e7449acb0561107d0a2d1f933f9eb8950c1c3c20e6353d5ee",
+   "digest": "sha256:532f01c5cd39db0096075b72278d2c21b758bd265fc4f9afd4364b7303c320f7",
    "in": "official_runtime",
    "ref": "eo-host@0.5.21"
   },
   "judge": {
-   "digest": "sha256:1fd7c07b37eef8f3abb587b1d54990a481fc61725d4aa93cd8e2ce6eea2bd24b",
-   "ref": "soccer_hsl-judge@soccer-rc-20+core-0.2"
+   "digest": "sha256:5cde70fe4601764b6ef33bbc71c4856879c789c4a90f422422dd64724a265976",
+   "ref": "soccer_hsl-judge@soccer-rc-21+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
@@ -29,23 +29,23 @@
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:f423137577745afb060159690f7700f8736f7d081f15c24f4fa4eb6e43467797",
+   "digest": "sha256:4e8d621f4ad7194abdbac5ae25aadca1475f9e92a236df1eba1a5c1f341c390e",
    "in": "seat_runtime",
    "ref": "soccer-hsl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c01a40deab94c0ed37ec68d8d0b490496d70b5812b14ef9da89cf5bc20ac7a81",
+   "digest": "sha256:98b09f36ad5c8fe2c926ec18b97c7c0e9aad346f04b8f8333727801c3e3bf605",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:62a8466cbc8b8bfcaecedab69e4a7d0654d164bde8aebf6700061fe0e35b1b02",
+   "digest": "sha256:a1bf0a2b9f71437c1ea57e62a9e784388ad2deeebf75236a7e4381c2ff7e0471",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world-decl@soccer-rc-20+core-0.2"
+   "ref": "soccer_hsl-world-decl@soccer-rc-21+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:5ec5bcafa615c2ff8716f3f443aae111c6e255c87f657bd5756f1108881c4740",
+   "digest": "sha256:f0622ed3ba257cabdc22796220e4c7904c82fbb74b840c17b766d723b0561970",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world@soccer-rc-20+core-0.2"
+   "ref": "soccer_hsl-world@soccer-rc-21+core-0.2"
   }
  },
  "compat": {
@@ -107,12 +107,12 @@
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "soccer-rc-20+core-0.2"
+  "sport_revision": "soccer-rc-21+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-duel-athlete-persistent",
  "taskspec": {
-  "digest": "sha256:a2b10645a727d055ef462014e7b980f440c3227d69ca0adf5b2884eb9a9083f2",
+  "digest": "sha256:b5d60601fe12d7a509e131c911228ea65a0569431f5a3c97915802b4c26688be",
   "path": "taskspec.json"
  }
 }

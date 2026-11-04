@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ca0a59aba6dbbdd9416593fa141af239a8102cf2ff10c57d4c66cdc92abb9d9c",
+   "digest": "sha256:40b491c18054a4551fda49b5ff4e68109b8bb52e170d601012ca29ab64f71842",
    "in": "official_runtime",
    "ref": "eo-host@0.5.21"
   },
   "judge": {
-   "digest": "sha256:144269fe88dea8e00b6fc524d1d21259ef4de0e5bc4b182038e652aa3c3cff9e",
-   "ref": "soccer_hsl-judge@soccer-rc-20+core-0.2"
+   "digest": "sha256:f3f739ee7661beb6c1350c566a35880311c75763698c0ae2dffc48adee33d3ec",
+   "ref": "soccer_hsl-judge@soccer-rc-21+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
@@ -29,23 +29,23 @@
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:a8f9ab015e587e22a495f35b8dde3a27dd3d47b8b30d7bff81242beea88c61ed",
+   "digest": "sha256:e868475caa1ca01de11d60f0c5af692782a7437200820672f09ae346e4c26787",
    "in": "seat_runtime",
    "ref": "soccer-hsl-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6e3eab49fd102ab57e71c004cbc5779a99eaf9b122969cb178b65cb257b6d3d4",
+   "digest": "sha256:d13f476df80a30020f53057181d3ca3b102fec0b68c00b7f72d238e2d40410a4",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:a41a7c2b58be11460c5a8aad669ed1c86ed08ade10889b77770c42600f97ebc5",
+   "digest": "sha256:e6533a67ed2fa0567480185ec78b8460c173617803b865f341a0e6438c9b9be6",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world-decl@soccer-rc-20+core-0.2"
+   "ref": "soccer_hsl-world-decl@soccer-rc-21+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:5ec5bcafa615c2ff8716f3f443aae111c6e255c87f657bd5756f1108881c4740",
+   "digest": "sha256:f0622ed3ba257cabdc22796220e4c7904c82fbb74b840c17b766d723b0561970",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world@soccer-rc-20+core-0.2"
+   "ref": "soccer_hsl-world@soccer-rc-21+core-0.2"
   }
  },
  "compat": {
@@ -107,12 +107,12 @@
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "soccer-rc-20+core-0.2"
+  "sport_revision": "soccer-rc-21+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-athlete",
  "taskspec": {
-  "digest": "sha256:70e3e8e9a3b713e151a11cf84ecd5761700ed9d47072412cc71d464d23b462ab",
+  "digest": "sha256:5f3b84b842055d423a04c0f3da67d6c6eea8d93abcecd233ff26000fbb23b48e",
   "path": "taskspec.json"
  }
 }
