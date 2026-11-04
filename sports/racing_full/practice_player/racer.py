@@ -1,9 +1,11 @@
-"""racing_full practice player (format race; core/practice_player.py): the practice racer. The platform's strongest
-race program, a black box in its own container: the reference driver's line, speed plan, tracking and racecraft
+"""racing_full practice player (formats race, time_trial and passing; core/practice_player.py): the practice racer.
+The platform's strongest race program, a black box in its own container: the reference driver's line, speed plan, tracking and racecraft
 (this file holds its own copy of them, so that it uses no official file), but it sees the other cars' true place on
 the track (declared: sport.toml [devworld.practice_player] truth_state; the plugin adds `truth_world` to the
 observation of a practice player's car only, never to a practising seat's) instead of finding them in its camera.
-Its own car it drives from the same GNSS/INS fix, wheel speeds and race control as a seat.
+Its own car it drives from the same GNSS/INS fix, wheel speeds and race control as a seat. A new unit (a run or an
+attempt of formats time_trial and passing: the cars back on the grid) starts its tracking and racecraft afresh; it
+sends nothing while the world is frozen.
 
     Racer(spec, seat, seed).act(view) -> {"type": "drive", ...} | None
 """
@@ -429,6 +431,7 @@ class Racer:
         self.craft = RaceCraft(self.centre, self.line, self.line_cs, self.v0, self.W)
         self.drv = Driver(self.veh, self.delay)
         self.t, self.obs_dt = 0.0, self.dt
+        self.unit = None
 
     def others(self, st):
         tw = st.get('truth_world') or {}
@@ -441,8 +444,14 @@ class Racer:
         if st.get('match_over') or own.get('status', 'running') != 'running':
             return None
         ins = own.get('ins')
-        if not ins:
+        if not ins or st.get('awaiting_review'):
             return None
+        if st.get('unit') != self.unit:                    # a new run or attempt: the cars are back on the grid
+            if self.unit is not None:
+                self.craft.reset()
+                self.drv = Driver(self.veh, self.delay)
+                self.t = 0.0
+            self.unit = st.get('unit')
         t = float(st.get('unit_time_s') or 0.0)
         dt = max(0.0, t - self.t)
         self.t = t

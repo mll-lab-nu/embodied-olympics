@@ -2,108 +2,67 @@
  "about": "the legal full-load test per Task (tools/fullload.py): a match with every entrant seat at full load on one official machine slot of the class; a passing row closes integrity.tolerance",
  "rows": [
   {
-   "backend_id": "compose",
+   "backend_id": "compose-kangrui-fl-racing",
    "gpus_per_seat": 0,
    "integrity": {
-    "acts": 14720,
+    "acts": 3730,
     "late_acts": 0,
-    "late_step_max_s": 0.13399406299993188,
-    "late_step_p99_s": 0.04014957377998773,
+    "late_step_max_s": 0.006108734999770604,
+    "late_step_p99_s": 0.0027341668698932157,
     "plan_miss_fraction": 0.0,
-    "render_miss_fraction": 0.005897,
-    "world_lag_max_s": 0.124,
-    "world_lag_p99_s": 0.0302
+    "render_miss_fraction": 0.0,
+    "world_lag_max_s": 0.0034,
+    "world_lag_p99_s": 0.0001
    },
-   "judged_at": "2026-11-04T15:30:40Z",
+   "judged_at": "2026-11-04T14:44:49Z",
    "load": {
     "A": {
      "burners": 16,
-     "busy_cores": 15.87,
-     "cpu_s": 14923.6,
-     "gpu": null,
-     "plan": {
-      "cpus": 16,
-      "gpu": false,
-      "mem_mb": 14336,
-      "memory_limit_mb": 28672
-     },
-     "wall_s": 940.6
-    },
-    "B": {
-     "burners": 16,
-     "busy_cores": 15.8,
-     "cpu_s": 14864.6,
-     "gpu": null,
-     "plan": {
-      "cpus": 16,
-      "gpu": false,
-      "mem_mb": 14336,
-      "memory_limit_mb": 28672
-     },
-     "wall_s": 940.6
-    },
-    "C": {
-     "burners": 16,
      "busy_cores": 15.96,
-     "cpu_s": 15013.7,
+     "cpu_s": 9263.9,
      "gpu": null,
+     "mem_rss_mb": 14504.1,
+     "mem_rss_peak_mb": 14504.1,
      "plan": {
       "cpus": 16,
       "gpu": false,
+      "mem_fraction": 0.5,
       "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
       "memory_limit_mb": 28672
      },
-     "wall_s": 940.6
-    },
-    "D": {
-     "burners": 16,
-     "busy_cores": 15.84,
-     "cpu_s": 14896.1,
-     "gpu": null,
-     "plan": {
-      "cpus": 16,
-      "gpu": false,
-      "mem_mb": 14336,
-      "memory_limit_mb": 28672
+     "seat_cgroup": {
+      "memory.current": 14438.6,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 14511.0,
+      "memory.swap.current": 0.0
      },
-     "wall_s": 940.6
-    },
-    "E": {
-     "burners": 16,
-     "busy_cores": 15.95,
-     "cpu_s": 15005.1,
-     "gpu": null,
-     "plan": {
-      "cpus": 16,
-      "gpu": false,
-      "mem_mb": 14336,
-      "memory_limit_mb": 28672
-     },
-     "wall_s": 940.6
-    },
-    "F": {
-     "burners": 16,
-     "busy_cores": 15.94,
-     "cpu_s": 14995.6,
-     "gpu": null,
-     "plan": {
-      "cpus": 16,
-      "gpu": false,
-      "mem_mb": 14336,
-      "memory_limit_mb": 28672
-     },
-     "wall_s": 940.6
+     "wall_s": 580.3
     }
    },
-   "machine_class": "c4d-highcpu-192 whole machine (12 L3 domains, 192 vCPU, AMD EPYC 9B45)",
-   "release": "sha256:3826c63ed8e48c13bf4d001acff2995af4bd740ec05892081f2818e050dbf4c9",
-   "report": "ADHOC-20261104T150523-a55a0e/run-1 on c4d-highcpu-192 whole machine (12 L3 domains, 192 vCPU, AMD EPYC 9B45)",
+   "machine_class": "gcp c4d-highcpu-48 whole machine (3 L3 domains, 48 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:d71ab9c0861c9dc075828491bba3c76d5ca220aeb8cea5f86b85336e871dd623",
+   "report": "ADHOC-20261104T143341-d90500/run-1 on gcp c4d-highcpu-48 whole machine (3 L3 domains, 48 vCPU, AMD EPYC 9B45)",
    "result": "pass",
-   "run_id": "ADHOC-20261104T150523-a55a0e/run-1",
-   "seats": 6,
+   "run_id": "ADHOC-20261104T143341-d90500/run-1",
+   "seats": 1,
    "slowdown": 1.0,
    "sport": "racing_full",
-   "task_key": "racing-full-race-engineer",
+   "task_key": "racing-full-passing-engineer",
    "tolerance": {
     "late_step_p99_s": 0.05,
     "model_access_lost": {
@@ -120,108 +79,67 @@
    "why": []
   },
   {
-   "backend_id": "compose",
+   "backend_id": "compose-kangrui-fl-racing",
    "gpus_per_seat": 0,
    "integrity": {
-    "acts": 219,
+    "acts": 3842,
     "late_acts": 0,
-    "late_step_max_s": 2.3565583480003625,
-    "late_step_p99_s": 2.3317148141001414,
+    "late_step_max_s": 0.007311695999987933,
+    "late_step_p99_s": 0.0015681689399866627,
     "plan_miss_fraction": 0.0,
-    "render_miss_fraction": 0.714932,
-    "world_lag_max_s": 2.345,
-    "world_lag_p99_s": 2.3216
+    "render_miss_fraction": 0.0,
+    "world_lag_max_s": 0.0023,
+    "world_lag_p99_s": 0.0001
    },
-   "judged_at": "2026-11-04T12:43:34Z",
+   "judged_at": "2026-11-04T14:40:03Z",
    "load": {
     "A": {
      "burners": 16,
-     "busy_cores": 15.99,
-     "cpu_s": 10559.8,
-     "gpu": null,
-     "plan": {
-      "cpus": 16,
-      "gpu": false,
-      "mem_mb": 14336,
-      "memory_limit_mb": 28672
-     },
-     "wall_s": 660.4
-    },
-    "B": {
-     "burners": 16,
      "busy_cores": 15.98,
-     "cpu_s": 10556.0,
+     "cpu_s": 8955.0,
      "gpu": null,
+     "mem_rss_mb": 14504.4,
+     "mem_rss_peak_mb": 14504.4,
      "plan": {
       "cpus": 16,
       "gpu": false,
+      "mem_fraction": 0.5,
       "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
       "memory_limit_mb": 28672
      },
-     "wall_s": 660.4
-    },
-    "C": {
-     "burners": 16,
-     "busy_cores": 15.99,
-     "cpu_s": 10559.1,
-     "gpu": null,
-     "plan": {
-      "cpus": 16,
-      "gpu": false,
-      "mem_mb": 14336,
-      "memory_limit_mb": 28672
+     "seat_cgroup": {
+      "memory.current": 14438.8,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 14510.0,
+      "memory.swap.current": 0.0
      },
-     "wall_s": 660.4
-    },
-    "D": {
-     "burners": 16,
-     "busy_cores": 16.0,
-     "cpu_s": 10563.8,
-     "gpu": null,
-     "plan": {
-      "cpus": 16,
-      "gpu": false,
-      "mem_mb": 14336,
-      "memory_limit_mb": 28672
-     },
-     "wall_s": 660.4
-    },
-    "E": {
-     "burners": 16,
-     "busy_cores": 15.99,
-     "cpu_s": 10559.6,
-     "gpu": null,
-     "plan": {
-      "cpus": 16,
-      "gpu": false,
-      "mem_mb": 14336,
-      "memory_limit_mb": 28672
-     },
-     "wall_s": 660.4
-    },
-    "F": {
-     "burners": 16,
-     "busy_cores": 15.98,
-     "cpu_s": 10553.1,
-     "gpu": null,
-     "plan": {
-      "cpus": 16,
-      "gpu": false,
-      "mem_mb": 14336,
-      "memory_limit_mb": 28672
-     },
-     "wall_s": 660.4
+     "wall_s": 560.3
     }
    },
-   "machine_class": "c4d-highcpu-192 whole machine (12 L3 domains, 192 vCPU, AMD EPYC 9B45)",
-   "release": "sha256:c6aa6c8a273c41a742834453ea0466f6d95474df20197d060c04c8949de7104e",
-   "report": "ADHOC-20261104T122549-18e37a/run-2 on c4d-highcpu-192 whole machine (12 L3 domains, 192 vCPU, AMD EPYC 9B45)",
-   "result": "fail",
-   "run_id": "ADHOC-20261104T122549-18e37a/run-2",
-   "seats": 6,
+   "machine_class": "gcp c4d-highcpu-48 whole machine (3 L3 domains, 48 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:a59168ec30408946230c36d460449ba989e2517298a4662d2b9ea1fb3703ab2a",
+   "report": "ADHOC-20261104T142303-dc2abf/run-1 on gcp c4d-highcpu-48 whole machine (3 L3 domains, 48 vCPU, AMD EPYC 9B45)",
+   "result": "pass",
+   "run_id": "ADHOC-20261104T142303-dc2abf/run-1",
+   "seats": 1,
    "slowdown": 1.0,
    "sport": "racing_full",
-   "task_key": "racing-full-race-engineer-persistent",
+   "task_key": "racing-full-time-trial-engineer",
    "tolerance": {
     "late_step_p99_s": 0.05,
     "model_access_lost": {
@@ -235,10 +153,7 @@
     "world_lag_max_s": 2.0,
     "world_lag_p99_s": 0.5
    },
-   "why": [
-    "the Run is not valid (integrity_abort; faults ['platform:late_step_p99', 'platform:render_deadline_miss', 'platform:world_lag_max', 'platform:world_lag_p99'])",
-    "integrity check fail"
-   ]
+   "why": []
   }
  ],
  "schema": "eo-fullload/1",

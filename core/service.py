@@ -33,6 +33,11 @@ from .phases import FORFEIT_REASONS, TERMINATION, PhaseRules
 from .sport import PluginFault, Refused, layer_for
 from .seats import Seat, validity_fields
 from .spectator import Broadcast
+
+VIDEO_PENDING = ("pending", "drawing")      # core 0.5.25: the series video is not ready yet
+VIDEO_PENDING_NOTICE = ("The match is over and its result is final. The platform is drawing the broadcast video of "
+                        "this match for your series; your post-match step opens when the video is ready, and its "
+                        "time starts only then. Nothing to do until then: check again with `game status`.")
 from .sport import MatchBase
 from .workers import ProcessWorker
 
@@ -423,6 +428,12 @@ class Service(Views, PhaseRules):
             for k in REVIEW_COUNTS:
                 st.stats.setdefault(k, 0)
         self.video_info: dict = {}
+        # core 0.5.25: a persistent series' video must be complete (RO_VIDEO_COMPLETE=1); its state: pending (the
+        # match or its grading goes on), drawing, ready, failed; off without it. The post-match window opens at
+        # ready / failed (video_ready_at), never before.
+        self.video_required = self.setting("RCB_RENDER_VIDEO") == "1" and self.setting("RO_VIDEO_COMPLETE") == "1"
+        self.video_state = "pending" if self.video_required else "off"
+        self.video_ready_at = self.video_ready_epoch = None
         self.bc = Broadcast(sport, cfg, self.m, self.decl, environ=environ, slowdown=cfg.slowdown)   # spectators
         self.bc.clean = self.public
 
@@ -628,8 +639,13 @@ class Service(Views, PhaseRules):
         if not isinstance(pm, dict) or not str(pm.get("text") or "").strip():
             return None
         window = float(pm.get("window_s") or 0.0)
-        ended = getattr(self, "ended_at", None)
-        left = max(0.0, window - (time.monotonic() - ended)) if ended is not None else window
+        if getattr(self, "video_required", False) and self.video_state in VIDEO_PENDING:
+            # core 0.5.25: the platform is still drawing the match's broadcast video: the window has not opened and
+            # its time does not run; no request yet (a harness adapter wakes a session only on the request's text)
+            return {"pending": "video", "notice": VIDEO_PENDING_NOTICE, "window_s": window, "left_s": round(window),
+                    "affects_result": False}
+        start = self.video_ready_at if getattr(self, "video_required", False) else getattr(self, "ended_at", None)
+        left = max(0.0, window - (time.monotonic() - start)) if start is not None else window
         out = {"text": str(pm["text"]), "file": pm.get("file"), "window_s": window, "left_s": round(left),
                "affects_result": False}
         if pm.get("token_budget") is not None:
@@ -664,6 +680,9 @@ class Service(Views, PhaseRules):
             if busy:
                 w.lock.release()
         if self.setting("RCB_RENDER_VIDEO") == "1":      # after graded-ready: spectators only, never an error
+            if self.video_required:
+                self.series_video()
+                return
             try:
                 self.ep.flush(timeout=60)
                 subprocess.run([sys.executable, "-m", "core.spectator", self.plugin, str(self.data)], check=True,
@@ -674,6 +693,66 @@ class Service(Views, PhaseRules):
                 self.video_info = {"video": False, "why": str(exc)[:200]}
             with self.cond:
                 self.write_final()
+
+    def series_video(self, run=None):
+        """core 0.5.25 (Chi 11-04): a persistent series' broadcast video, always complete. Up to RO_VIDEO_ATTEMPTS
+        attempts of `python -m core.spectator` (each within RCB_VIDEO_TIMEOUT_S; after a failed render process the next
+        attempt uses half the processes), until video.json says the whole match is drawn and checked. The match's
+        result is final already; only the post-match window waits (video_state drawing). Ready: the window opens now.
+        Every attempt failed: video_state failed, video.json and final.json say why (the platform's runner then marks
+        the series step invalid and the line's next match does not start without the video), and the window opens
+        all the same. `run` (tests): fn(env) -> None, one attempt in place of the subprocess."""
+        attempts = max(1, int(self.setting("RO_VIDEO_ATTEMPTS") or 3))
+        timeout = float(self.setting("RCB_VIDEO_TIMEOUT_S"))
+        procs = None
+        tries = []
+        with self.cond:
+            self.video_state = "drawing"
+        self.write_final()
+        info = {}
+        for n in range(1, attempts + 1):
+            env = taskspec_mod.process_environ(self.environ)
+            if procs is not None:
+                env["RO_VIDEO_PROCS"] = str(procs)
+            t = time.monotonic()
+            try:
+                self.ep.flush(timeout=60)
+                (self.data / "video.json").unlink(missing_ok=True)
+                if run is not None:
+                    run(env)
+                else:
+                    subprocess.run([sys.executable, "-m", "core.spectator", self.plugin, str(self.data)], check=True,
+                                   timeout=timeout, cwd=ROOT.parent, stdout=subprocess.DEVNULL, env=env)
+                info = json.loads((self.data / "video.json").read_text())
+            except subprocess.TimeoutExpired:
+                info = {"video": False, "why": f"attempt {n} ran past its {timeout:g} s"}
+            except Exception as exc:  # noqa: BLE001
+                info = {"video": False, "why": f"{type(exc).__name__}: {str(exc)[:200]}"}
+            ok = bool(info.get("video") and info.get("complete"))
+            tries.append({"n": n, "ok": ok, "s": round(time.monotonic() - t, 1),
+                          **({} if ok else {"why": str(info.get("why") or "no complete video")[:300]}),
+                          **({"procs": info["procs"]} if info.get("procs") else {})})
+            if ok:
+                break
+            if "process failed" in str(info.get("why") or "") and int(info.get("procs") or 1) > 1:
+                procs = max(1, int(info["procs"]) // 2)
+            (self.data / "replay.mp4").unlink(missing_ok=True)      # never an unchecked file
+        ok = bool(info.get("video") and info.get("complete"))
+        info = {**info, "attempts": tries, "required": True}
+        if not ok:
+            info["video"] = False
+            info["why"] = "no complete video after " + f"{len(tries)} attempt(s): " + "; ".join(
+                f"{x['n']}: {x.get('why')}" for x in tries)
+        try:
+            (self.data / "video.json").write_text(json.dumps(info))
+        except OSError:
+            pass
+        with self.cond:
+            self.video_info = info
+            self.video_state = "ready" if ok else "failed"
+            self.video_ready_at, self.video_ready_epoch = time.monotonic(), time.time()
+            self.cond.notify_all()
+        self.write_final()
 
     def outcome(self):
         return decide(self.m, self.forfeiting, self.reason, self.cfg.side_list(), self.cfg.side_of, self.retired,
@@ -781,7 +860,11 @@ class Service(Views, PhaseRules):
                  "technical_failure": not valid, "errors": self.errors, "seats": seats,
                  "joined": {s: st.joined for s, st in self.seats.items()}, "reviews": self.reviews,
                  "renderer": self.renderer_used(), "team_messages": len(self.channel.log),
-                 "video": bool(self.video_info.get("video")), "video_info": self.video_info, "elapsed_s": round(time.monotonic() - self.t0, 1), **v, **self.extra_final(),
+                 "video": bool(self.video_info.get("video")), "video_info": self.video_info,
+                 # core 0.5.25: the series video's state and when the post-match window opened (epoch)
+                 "video_state": getattr(self, "video_state", "off"),
+                 "post_match_opened": getattr(self, "video_ready_epoch", None),
+                 "elapsed_s": round(time.monotonic() - self.t0, 1), **v, **self.extra_final(),
                  "continuous": cont, "seed_proof": self.seed_proof(),
                  "deploys": self.deploys.final(), "control_sources": self.deploys.sources(),
                  **({"deploys_overflow": self.deploys.overflow} if self.deploys.overflow else {}),

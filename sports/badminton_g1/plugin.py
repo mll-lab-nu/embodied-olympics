@@ -100,6 +100,13 @@ def court_of(cfg) -> C.Court:
 PP_LEVEL = str(((DECL.get("devworld") or {}).get("practice_player") or {}).get("level") or "high")
 PP_TRUTH = bool(((DECL.get("devworld") or {}).get("practice_player") or {}).get("truth_state")) or \
     os.environ.get("RO_PP_TRUTH") == "1"         # PPTRAIN-G1: the practice player reads the shuttle's true state
+RETEST_LEVELS = tuple(int(x) for x in ((DECL.get("devworld") or {}).get("practice_player") or {}).get("platform_levels")
+                      or ())               # format match's retest-only levels (tools/sportlib.retest_levels): never offered
+#                                            to a seat; the opponent is then the platform's practice player
+
+
+def retest_level(cfg) -> bool:
+    return cfg.level is not None and len(cfg.seats) == 1 and int(cfg.level) in RETEST_LEVELS
 
 
 def side_modes(cfg, duel: bool, practice: dict) -> tuple:
@@ -110,6 +117,8 @@ def side_modes(cfg, duel: bool, practice: dict) -> tuple:
     the machine plays the shuttle), on either track."""
     if practice.get("opponent") == "none":
         return ("joint" if cfg.action_level == "low" else "falcon", "absent")
+    if not duel and retest_level(cfg):                          # the practice player at the joint layer, as in
+        return ("joint" if cfg.action_level == "low" else "falcon", "joint")   # its practice world
     if practice.get("opponent") == "practice_player" and PP_LEVEL == "low":   # G1FIX: the practice player (the
         mine = practice.get("seat") or cfg.seats[0]                            # Engineer reference) at the joint layer
         own = "joint" if cfg.action_level == "low" else "falcon"
@@ -137,6 +146,9 @@ class BadmintonG1(MatchBase):
         self.cfg = cfg
         self.dt = DT
         self.duel = len(cfg.seats) > 1
+        if self.duel and cfg.level is not None and int(cfg.level) in RETEST_LEVELS:
+            raise ValueError(f"opponent level {cfg.level}: format match only")
+        self.partner = retest_level(cfg)        # the opponent is the practice player (a retest-only level)
         self.court = court_of(cfg)
         self.practice = (cfg.params or {}).get("practice") or {}
         if self.duel:
@@ -160,8 +172,11 @@ class BadmintonG1(MatchBase):
             from core import parity
             self.OPP = opponent
             seat = parity.seat_timing(cfg, DECL)    # the seat's timing (core 0.5.0): L, the camera latency
-            self.opp = opponent.Opponent(opponent.LEVELS[int(self.level_)], int(cfg.seed), side=1, court=self.court,
-                                         timing=seat, lead=max(seat.lead(), act_lead(None, "high")))
+            if self.partner:
+                self.opp = opponent.PartnerOpponent(int(self.level_), int(cfg.seed), self, side=1, timing=seat)
+            else:
+                self.opp = opponent.Opponent(opponent.LEVELS[int(self.level_)], int(cfg.seed), side=1,
+                                             court=self.court, timing=seat, lead=max(seat.lead(), act_lead(None, "high")))
             if getattr(cfg, "slowdown", None):          # a real-time match (eo): start its planners before t0 and
                 self.opp.wall_step = DT * float(cfg.slowdown)   # give its plans their wall-clock budget
                 self.opp.warm_up()
@@ -271,7 +286,7 @@ class BadmintonG1(MatchBase):
 
     def apply(self, seat, cmd):
         g = self.g
-        if seat == OPPONENT:
+        if seat == OPPONENT and not self.partner:
             return self.OPP.install(g, 1, cmd)
         s = self.side_of[seat]
         typ = cmd.get("type")
@@ -358,13 +373,37 @@ class BadmintonG1(MatchBase):
         if self.cfg.format != "duel":            # the format's keys in every world of it (PCAM 11-03): a duel task's
             o["opponent_level"] = self.level_    # machine world (one seat) has none, a match task's practice-player
                                                  # world (two robots) has it (null: no scripted level there)
-        if PP_TRUTH:                             # PPTRAIN-G1: the practice player's own seat (never yours) in a practice
-            pr = (self.cfg.params or {}).get("practice") or {}       # world with opponent practice_player reads the
-            if pr.get("opponent") == "practice_player" and seat != (pr.get("seat") or self.cfg.seats[0]):   # shuttle
-                o["robot"]["practice_truth"] = {"shuttle_pos": r(RL.to_side(s, g.sh.p), 4),                # (declared:
-                                                "shuttle_vel": r(RL.to_side(s, g.sh.v), 4),                # sport.toml
-                                                "live": bool(g.sh.live), "step": int(g.k)}   # truth_state)
+        pr = (self.cfg.params or {}).get("practice") or {}
+        if PP_TRUTH and pr.get("opponent") == "practice_player" and seat != (pr.get("seat") or self.cfg.seats[0]) \
+                or seat == OPPONENT and self.partner:   # PPTRAIN-G1: the practice player's own seat (never yours) reads
+            o["robot"]["practice_truth"] = {"shuttle_pos": r(RL.to_side(s, g.sh.p), 4),   # the shuttle's true state
+                                            "shuttle_vel": r(RL.to_side(s, g.sh.v), 4),   # (declared: sport.toml
+                                            "live": bool(g.sh.live), "step": int(g.k)}   # truth_state)
         return o
+
+    def partner_view(self) -> dict:
+        """The practice player's view as its practice world gives it (core/practice.py pp_view, realtime_images =
+        false): the whitelisted state of its robot with the shuttle's true state, no images (opponent.PartnerOpponent)."""
+        from core.observe import filter_fields
+        if "whitelist" not in _LOCAL:
+            _LOCAL["whitelist"] = spec_mod.whitelist(DECL)
+        st, _ = filter_fields(self.observe(OPPONENT), _LOCAL["whitelist"])
+        core = {"seat": "B", "phase": "running", "done": False, "world": "running", "step": int(self.g.k),
+                "t_sim": self.g.k * DT}
+        return json.loads(json.dumps({"state": {**core, **st}, "observation": {}}, default=float))
+
+    def partner_spec(self) -> dict:
+        """The practice player's /spec (the joint layer, robot B; opponent.PartnerOpponent)."""
+        import dataclasses
+        c = dataclasses.replace(self.cfg, action_level="low")
+        return json.loads(json.dumps({"seat": "B", "side": 1, "protocol": "realtime", "revision": REVISION,
+                                      "action_level": "low", "play": c.play, "format": c.format,
+                                      **SPORT.spec(c, OPPONENT, self), "action": {"layer_delay_steps": 0}},
+                                     default=float))
+
+    def partner_parse(self, body) -> dict:
+        """The practice player's act body -> the joint layer's command for robot B (Refused as a seat's)."""
+        return JointLayer().parse(OPPONENT, body, self, {})
 
     def _snaps(self):
         g = self.g
@@ -390,6 +429,15 @@ class BadmintonG1(MatchBase):
 
     def render_state(self):
         return {"qpos": [q.tolist() for q in self.g.snapshot_view()["qpos"]]}
+
+    def spectator_state(self):
+        """The spectators' video (core/spectator.py): both robots in the court's frame (B turned from its own) and
+        the shuttle, the state of Sport.scene(cfg). Spectator output only: the match never calls it."""
+        import scene as SC
+        v = self.g.snapshot_view()
+        return {"qpos": np.r_[v["qpos"][0], SC.turned(v["qpos"][1])],
+                "mocap_pos": np.asarray(v["sh"] if v["live"] else (0.0, 0.0, -5.0), float),
+                "mocap_quat": SC.shuttle_quat(v["shv"])}
 
     def final_fields(self):
         g = self.g
@@ -954,9 +1002,9 @@ _LOCAL = {}
 
 
 class _ReplayOpponent:
-    """The official opponent's command installation in a replay world (core 0.5.19 replay_build), without its program
-    (opponent.py, private): the same steps as opponent.install (kept identical; tests/test_replay_build.py replays the
-    match golden with it)."""
+    """The official opponent's command installation in a world built with replay=True (no program of its own:
+    opponent.py is private): the same steps as opponent.install (kept identical). Core 0.5.24 removed the seats'
+    replay worlds, its only user; the world option stays for offline tools."""
 
     @staticmethod
     def install(m, side: int, cmd: dict) -> dict:
@@ -986,12 +1034,6 @@ class BadmintonG1Sport:
 
     def build(self, cfg):
         return BadmintonG1(cfg)
-
-    def replay_build(self, cfg):
-        """core 0.5.19 replay worlds (a persistent seat's previous match): the match's world without the official
-        opponent's program (opponent.py is not in the practice trees); the replay applies its recorded commands, and
-        its tick only reads the world, so the replay is the same."""
-        return BadmintonG1(cfg, replay=True)
 
     def action_layer(self, level):
         level = {"skill": "high", "joint": "low"}.get(level, level)

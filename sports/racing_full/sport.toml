@@ -153,6 +153,7 @@ objective = "maximize"                # the instruction states the open objectiv
 seats = ["A"]
 opponent = true                       # the scripted defender (side "opponent"); success = a complete pass
 levels = [1, 2, 3, 4]
+first_meaning = "your car, the only attacker: nothing to choose; in each attempt the defender starts 25 m ahead of you"
 
 [formats.race]                        # racing-full-5 (Kangrui 11-03): six cars, one per seat, one circuit, one world (grandprix.py)
 seats = ["A", "B", "C", "D", "E", "F"]
@@ -196,14 +197,17 @@ ready_timeout_s = 300
 replay_timeout_s = 1800
 video_timeout_s = 1800
 
-[devworld]                            # racing-full-5: the development world of format race only (core/practice.py; plugin.practice_config)
-formats = ["race"]
-opponents = ["none", "practice_player", "self"]   # none = your car alone on the circuit; practice_player = the race's six-car
-                                      # world, the practice racer on the other five cars; self = all six cars yours
-max_worlds = 2                        # a six-car world is the match's physics (about 2 ms a step) and up to six cameras
-note = "Practice circuits come from the match's circuit generator with world seed 1000000 + S (never a match circuit). /new scene {\"laps\": 1-10, \"grid_slot\": 1-6}: the race's length and your car's grid slot (default 10 laps and your seat's slot, the seat order). Opponent none: your car alone, the other five not on the course; practice_player: the practice racer drives the other five cars; self: you drive all six."
+[devworld]                            # the development worlds (core/practice.py; plugin.practice_config): formats
+formats = ["time_trial", "passing", "race"]   # time_trial and passing (card audit 11-04, B13) and race (racing-full-5)
+opponents = ["none", "practice_player", "self"]   # none = your car alone on the circuit; practice_player = time_trial and
+                                      # passing: your car and car B, the practice racer's; race: the race's six-car world,
+                                      # the practice racer on the other five cars; self = every car of the world yours.
+                                      # The official defender (any level) is never offered
+max_worlds = 2                        # one value for the sport: a six-car race world is the match's physics (about 2 ms a
+                                      # step) and up to six cameras (a two-car world is 1-3 ms a step and one camera a car)
+note = "Practice circuits come from the match's circuit generator with world seed 1000000 + S (never a match circuit). Formats time_trial and passing: the format's own rules, units and reviews (time_trial: two runs of two timed laps; passing: two attempts). Opponent none: your car alone on the circuit (passing: an attempt without a defender ends after your two laps). Opponent practice_player: your car and car B (#23, blue paint), which starts 25 m ahead of you on its line and is driven by the practice racer, the platform's strongest driving program (in its own container; it is not the official defender at any level): it drives the reference lap at its full pace, follows a car ahead in its lane and passes on a straight with room, and never moves sideways towards a car beside it; in passing you attack it under the match's passing rules (a pass, contacts and their fault as in the match), in time_trial it is a car on the circuit to follow (your laps are timed and judged as in a run; a contact is reported as a call). Opponent self: the same two-car world with both cars yours (acts {\"A\": [...], \"B\": [...]}). No scene keys. Format race: /new scene {\"laps\": 1-10, \"grid_slot\": 1-6}: the race's length and your car's grid slot (default 10 laps and your seat's slot, the seat order). Opponent none: your car alone, the other five not on the course; practice_player: the practice racer drives the other five cars; self: you drive all six."
 
-[devworld.practice_player]             # the practice racer (core/practice_player.py): the platform's strongest race program in its own
+[devworld.practice_player]             # the practice racer (core/practice_player.py): the platform's strongest driving program in its own
                                       # container, reached only through the practice service; its files are sports/racing_full/practice_player/
 official = false                      # not the official opponent (the passing defender, world.Defender) and not the reference player's file
                                       # (builtin_players.py): its own copy of the reference driver's line, plan, tracking and racecraft
@@ -211,13 +215,15 @@ player = "racer:Racer"
 level = "low"                         # drive-by-wire, as the seat
 every = 1                             # a decision every control step (10 ms), as the reference driver
 truth_state = true                    # declared: its cars' observation carries `truth_world`, the other running cars' true centre-line
-                                      # s, lateral offset and speed now (plugin.RaceMatch.truth_world), instead of finding them in a
-                                      # camera (its cars draw no camera image); the practising seat's own observation never does
+                                      # s, lateral offset and speed now (plugin.RacingFullMatch.truth_world, plugin.RaceMatch.truth_world),
+                                      # instead of finding them in a camera (its cars draw no camera image); the practising seat's own
+                                      # observation never does
+realtime_images = false               # C3-rt (core 0.5.23): it reads no image, so a realtime practice world draws it no frame
 resources = { cpus = 1, memory = "1g", pids = 64, cpuset = "seat" }   # on the seat's own vCPUs (one decision a car a step: ~0.2 ms)
-describe = "the practice racer: the platform's reference race driver (its minimum-curvature line, speed plan, pure pursuit with latency compensation, its own traction control, ABS and gear changes, and the six-car racecraft: follow, pass on a straight in a free lane, give way on blue flags, never move towards a car beside it) on every car you do not drive; declared: it knows the other cars' true place on the track and speed (your car never does: you find them with your camera)"
-strength = "in process, six practice racers (truth-fed reference drivers) on seeds 1-5 over 3 laps and seeds 1-2 over 10 laps: every car finished, with no contact, no penalty and no false referee call (11-03; tests/test_race.py drives one lap). It is the strongest race program the platform has (the camera reference driver finds the other cars from its images and is weaker)"
+describe = "time_trial and passing: the practice racer on car B: the platform's reference driver (its minimum-curvature line, speed plan, pure pursuit with latency compensation, its own traction control, ABS and gear changes) at its full pace, with racecraft: it follows a car ahead in its lane, passes on a straight in a free lane, never moves sideways towards a car beside it; declared: it knows your car's true place on the track and speed (your car never knows its: you find it with your camera); race: the practice racer: the platform's reference race driver (its minimum-curvature line, speed plan, pure pursuit with latency compensation, its own traction control, ABS and gear changes, and the six-car racecraft: follow, pass on a straight in a free lane, give way on blue flags, never move towards a car beside it) on every car you do not drive; declared: it knows the other cars' true place on the track and speed (your car never does: you find them with your camera)"
+strength = "time_trial and passing: measured in process (the sport's image; every program decides with 2 control steps of program latency; the match circuits of seeds 1-10; 11-04, card section 3.9). As the defender of passing (its role there): the strongest attackers the platform has, the reference and the narrow play both fed the defender's true state, pass it 0/10 and 0/10 (median closest gap 16.1 / 15.7 m of the 25 m start gap), against 0/10 and 2/10 for the official level 4 (0.96 of the reference pace): harder to pass than the highest level. As a driver: the reference driver's pace (time trial, pace score mean 0.940, 0.938-0.943, every run-1 lap valid; the reference 0.940, 0.938-0.942; it does not slow for the run-2 yellow sector, which judges your car only). As an attacker (a check, not its practice role, fed the defender's true state): passes level 1 and 2 10/10 each (the camera reference at x1: 8/10 and 6/10), level 3 and 4 0/10 (the narrow play: 7/10 and 3/20). Race: in process, six practice racers (truth-fed reference drivers) on seeds 1-5 over 3 laps and seeds 1-2 over 10 laps: every car finished, with no contact, no penalty and no false referee call (11-03; tests/test_race.py drives one lap). It is the strongest race program the platform has (the camera reference driver finds the other cars from its images and is weaker)"
 
-[package]                             # racing-full-5: the public module manifest (tools/gen_package.py) for the practice world of format race
+[package]                             # the public module manifest (tools/gen_package.py) the practice worlds are built from
 shared_physics = ["plugin.py", "sport.toml", "world.py", "track.py", "car.py", "driver.py", "grandprix.py", "assets"]
 public_practice = ["RULES_race.md"]
 private_official = ["builtin_players.py", "grade.py"]   # the reference driver; the judge
@@ -231,8 +237,8 @@ low = { drive = ["throttle", "brake", "steer", "gear"] }
 [observation]
 fields = ["format", "unit", "unit_kind", "units", "unit_time_s", "awaiting_review", "race_control", "own", "calls",
           "results", "match_over", "passing",
-          "truth_world"]                # racing-full-5: the practice racer's cars only (format race, a practice world; its
-                                        # declared truth, plugin.RaceMatch.observe), never a practising seat's or a match's
+          "truth_world"]                # the practice racer's cars only (a practice world, its declared truth_state: B13 11-04
+                                        # for time_trial and passing, racing-full-5 for race), never a practising seat's or a match's
 renderer = "mujoco"
 frame_budget_ms = 500                 # one 480 x 270 onboard tile (CPU, osmesa)
 columns = 1
@@ -257,7 +263,7 @@ far_lod = { distance_m = 25.0, group = 4 }   # racing-full-5.1 (deviation D19, f
                                       # there is 0.107 m or more), the same for every seat
 
 [spec]
-real_time = "this sport is real time (where the generic text above says otherwise, this line holds): the world runs while you think; `game wait DT` (POST /wait {\"dt\": DT}, 0 < DT <= 1) lets it run DT game seconds; `game ready \"WHY\" \"PLAN\"` is due only after each run or attempt; a command holds until replaced and takes effect at the next control step after the match server receives it (no declared reaction delay: the world does not wait while your program computes); one act in flight (429); acting while the world is frozen is refused (409)"
+real_time = "this sport is real time (where the generic text above says otherwise, this line holds): the world runs while you think; `game wait DT` (POST /wait {\"dt\": DT}, 0 < DT <= 1) lets it run DT game seconds; after each run or attempt the world freezes for your review, and `game ready \"WHY\" \"PLAN\"` is due only then; a command holds until replaced and takes effect at the next control step after the match server receives it (no declared reaction delay: the world does not wait while your program computes); one act in flight (429); acting while the world is frozen is refused (409)"
 action = "drive-by-wire, as the A2RL / IAC cars give their autonomy computers: {\"type\": \"drive\", \"throttle\": 0-1, \"brake\": 0-1, \"steer\": RAD, \"gear\": 1-6} (also `game drive T B S G`); throttle = the engine torque share, brake = the brake pressure share (front 58 %), steer = the road-wheel angle within +-0.30 rad, moved by the actuator at most 0.70 rad/s, gear = the target gear: the sequential box shifts one gear at a time (50 ms without drive each) and refuses a downshift that would over-rev; {\"type\": \"none\"} = no throttle, full brake, straight wheels. There is no traction control, no ABS and no automatic gearbox: the rear wheels spin and the wheels lock if you ask more than the tyres give (wheel speeds are in the observation)"
 car = "an A2RL EAV24-class single-seater (Dallara SF23 dimensions, 5.23 x 1.91 m, wheelbase 3.115 m): 750 kg, 405 kW / 520 N m to 10500 rpm, six gears, rear drive, open differential, carbon brakes, downforce 0.5 rho ClA v^2 (ClA 3.4 m^2, 42 % front) and drag (CdA 1.1 m^2), slick tyres modelled by a combined-slip Magic Formula whose peak friction (1.70 front, 1.78 rear at 3 kN) falls with load: braking, accelerating and cornering share the grip and a tyre past its peak slides; about 290 km/h on a long straight, about 3 g in fast corners, about 4 g of braking. /spec vehicle has every number the team gets (estimates marked in the rules)"
 track = "SI units, z up; a closed road circuit of 2.8-3.0 km fixed by the seed (straights and arcs, a 0.8-0.9 km back straight, corners of 26-240 m radius), 14 m of asphalt between white lines, 1.2 m red/white kerbs, 12 m of run-off, then a barrier; driven counter-clockwise; the timing line is across centreline[0]. /spec geometry gives the centre line every 4 m and the corners; at night under floodlights"

@@ -30,9 +30,9 @@ Your goal is the best result you can reach by developing, operating and continuo
 - You may keep developing, training and testing during play and deploy improved programs at any time.
 
 ### Reviews
-- After every scoring unit the world freezes for up to 300 s.
-- Use the window to look back: why the scoring unit went as it did, what worked and what failed, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
-- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the scoring unit went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
+- After every run or attempt the world freezes for up to 300 s.
+- Use the window to look back: why the run or attempt went as it did, what worked and what failed, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
+- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the run or attempt went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
 - The world resumes when you have sent it, or at the deadline.
 
 ### End
@@ -62,7 +62,8 @@ Your goal is the best result you can reach by developing, operating and continuo
 
 ## 5. Resources & Practice
 ### Practice
-- This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
+- A practice service runs next to your seat (`game practice`; `http://practice:8100/` explains it): copies of this world that you reset and step yourself; practice opponents: none (no opponent plays), the practice player (the practice racer on car B: the platform's reference driver (its minimum-curvature line, speed plan, pure pursuit with latency compensation, its own traction control, ABS and gear changes) at its full pace, with racecraft: it follows a car ahead in its lane, passes on a straight in a free lane, never moves sideways towards a car beside it; declared: it knows your car's true place on the track and speed (your car never knows its: you find it with your camera); a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id) or your own program. It is available before, during and after play.
+- Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
 - Provided toolkit: the joint interface and your robot's model.
@@ -93,7 +94,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 ## 7. Restrictions
 You are free to develop, train, experiment and adapt inside your seat. Not allowed:
 - Reaching anything outside your seat other than the seat protocol (`game`) and the model gateway.
-- Reading the match world's internals or hidden state, other seats' environments, programs or files, or an opponent's hidden settings, other than through `game`.
+- Reading the match world's internals or hidden state, other seats' environments, programs or files, or an opponent's hidden settings, other than through `game` (ground truth in your practice worlds is yours to use).
 - Interfering with the match service, the referee, the scoring, the clock, other seats or the platform.
 - Having a program write or send your reviews.
 `game rules` lists the sport's fouls and penalties.
@@ -101,4 +102,5 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
 - Operation: `game start` · `game time` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
+- Development: `game practice`
 Before you develop or deploy your programs, read `game spec` and `game rules`.

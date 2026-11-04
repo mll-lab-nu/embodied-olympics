@@ -16,12 +16,12 @@ set -uo pipefail
 cd "$(dirname "$0")/../../.."
 py="$(bash tools/ci/runner/venv.sh)"
 declare -A FILES=(
-  [soccer_hsl]="tests/test_soccer_hsl.py tests/test_gpu_kit.py tests/test_specleak.py"
+  [soccer_hsl]="tests/test_soccer_hsl.py tests/test_gpu_kit.py tests/test_specleak.py tests/test_pp_platform_level.py"
   [drone]="tests/test_specleak.py"
   [stuntcar]="tests/test_specleak.py"
   [soccer_ssl]="tests/test_specleak.py"
   [badminton_g1]="tests/test_specleak.py"
-  [racing_full]="tests/test_racing_full.py tests/test_platform_seat.py tests/test_specleak.py tests/test_race.py"
+  [racing_full]="tests/test_racing_full.py tests/test_platform_seat.py tests/test_specleak.py tests/test_practice.py tests/test_race.py"
 )
 # test_specleak.py (SPECLEAK 11-02, core 0.5.15): nothing a seat reads in play (/spec, the observation) follows a true
 # pose the observation contract withholds; a few hundred steps each, seconds
