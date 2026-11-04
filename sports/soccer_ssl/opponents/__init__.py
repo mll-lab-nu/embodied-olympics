@@ -711,6 +711,8 @@ class ScriptedTeam:
     """the plugin's interface: ScriptedTeam(level, team, rng).act(truth) -> [command bodies] (skill_api.py), called
     every control step with World.truth_view(team)."""
 
+    EFFECT_S = 0.01   # its commands take effect at the next control step (the platform link's L = 1; SSLS14 tracker)
+
     def __init__(self, level, team="yellow", rng=None, every=2, field=None, **over):
         if field is not None:  # the plugin's field (sim/field.py geometry(): the division of the match)
             BP.configure_field(field)
@@ -729,7 +731,13 @@ class ScriptedTeam:
             view = self.vision_view(truth)
             if view is None:
                 return []
-            return [BP.to_act(n, skill, args) for n, skill, args in self.team.update(view)]
+            cmds = self.team.update(view)
+            trk = getattr(self, "own_trk", None)
+            if trk is not None:   # own_state "vision" (SSLS14): the moves its own tracker rolls forward on
+                for n, skill, args in cmds:
+                    if skill == "move":
+                        trk.command(n, view.t, "pose", (args["x"], args["y"], args.get("theta", 0.0)))
+            return [BP.to_act(n, skill, args) for n, skill, args in cmds]
         view = BP.view_from_truth(truth)
         return [BP.to_act(n, skill, args) for n, skill, args in self.team.update(view)]
 
@@ -740,6 +748,23 @@ class ScriptedTeam:
         if not hasattr(self, "vt"):
             self.vt = BP.VisionTrack()
             self.team.sensors = True  # the own robots' break beams come from their sensors
+        if obs.get("own_state") == "vision" or BP.needs_own_tracking(obs["us"]):
+            # own_state "vision" (SSLS14): no own pose; its robots from SSL-Vision's packets through the standard team
+            # filter with its own moves as the latency compensation (BP.OwnTracker; a command takes effect at the next
+            # control step: EFFECT_S)
+            if getattr(self, "own_trk", None) is None:
+                self.own_trk = BP.OwnTracker(effect_s=self.EFFECT_S)
+            sign = int(obs["sign"])
+            frames = BP.vision_frames(obs["vision"], self.own_trk.last_cap)
+            self.own_trk.observe(frames, sign, obs["team"])
+            own = self.own_trk.own(float(obs["t"]), obs["us"])
+            res = self.vt.update(float(obs["t"]), sign, obs["vision"], own, obs["team"])
+            if res is None:
+                return None
+            ball, bv, opp = res
+            self.last_view = BP.TeamView(t=float(obs["t"]), team=obs["team"], sign=sign, ball=ball, ball_v=bv,
+                                         own=own, opp=opp, ref=BP.ref_from_view(obs["referee"]))
+            return self.last_view
         own = {}
         for n, r in obs["us"].items():
             if not r.get("on_field", True) or "pose" not in r:
