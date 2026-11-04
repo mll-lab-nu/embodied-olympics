@@ -32,14 +32,16 @@ exit 0 = (a) and (b) hold. Prints one JSON report.
 The realtime rehearsal check (core 0.5.23, RTCORE 11-04):
 
     python3.12 tools/practice_check.py TASK_DIR --realtime [OPPONENT [SEED]] [--seat S] [--seconds N]
-                                       [--slowdown S] [--no-cameras] [--cpus N]
+                                       [--slowdown S] [--no-cameras] [--cpus N] [--cpuset CPUS] [--observe]
 
 One realtime practice world against OPPONENT (default practice_player; a variant, self or none), as the task's
 practice service runs it: one container (no network, limited) of the practice service's image (the practice player's
 own image where it declares one) with the practice tree at /srv (environment/practice_world, else environment/sim),
 the practice player's server (environment/practice_player) started in it on loopback, `python3 -m core.practice
---rt-check`. --cpus: the practice service's cpus plus the practice player's (compose), unless given. Your seats start
-and act nothing for N wall seconds (default 20). Prints the world's pace (control steps per wall second against the
+--rt-check`. --cpus, the memory and pids limits: the practice service's plus the practice player's (compose; --cpus
+overrides); --cpuset: the container's CPUs (e.g. the seat's L3 domain, as the official machine places practice and
+practice player). Your seats start and act nothing for N wall seconds (default 20); --observe: your first seat
+observes back to back meanwhile, as a program does (the memory a seat's observations cost). Prints the world's pace (control steps per wall second against the
 period's), lag, the practice player's counts (decisions, acts, refused, faults, late decisions) and CPU per wall second
 (the world's process tree; the whole container, practice player included). exit 0 = pace >= 90 % and a practice player
 that acted without faults.
@@ -112,6 +114,9 @@ def service_fields(compose: str, prefix: str, seat: str | None = None) -> dict:
                 out["image"] = line.split(": ", 1)[1].split("#", 1)[0].strip()
             if line.startswith("    cpus: "):
                 out["cpus"] = float(line.split(": ", 1)[1].split("#", 1)[0].strip().strip('"'))
+            for key in ("mem_limit", "pids_limit"):
+                if line.startswith(f"    {key}: "):
+                    out[key] = line.split(": ", 1)[1].split("#", 1)[0].strip().strip('"')
             if line.startswith("    environment:"):
                 inside = True
                 continue
@@ -132,14 +137,24 @@ def service_fields(compose: str, prefix: str, seat: str | None = None) -> dict:
     return {}
 
 
+def mem_sum(vals) -> str:
+    """The sum of docker memory sizes ("4g", "512m", ...) as megabytes ("4608m")."""
+    unit = {"k": 1 / 1024, "m": 1, "g": 1024, "t": 1024 * 1024}
+    total = 0.0
+    for v in vals:
+        v = str(v).strip().lower().rstrip("b")
+        total += float(v[:-1]) * unit[v[-1]] if v[-1] in unit else float(v) / (1 << 20)
+    return f"{int(round(total))}m"
+
+
 def realtime(task: Path, seat: str | None, argv: list) -> int:
     """--realtime (module text): one realtime practice world against the opponent, in one container."""
     opts = {}
-    for flag in ("--seconds", "--slowdown", "--cpus"):
+    for flag in ("--seconds", "--slowdown", "--cpus", "--cpuset"):
         if flag in argv:
             i = argv.index(flag)
             opts[flag], argv = argv[i + 1], argv[:i] + argv[i + 2:]
-    cams = "--no-cameras" not in argv
+    cams, observe = "--no-cameras" not in argv, "--observe" in argv
     argv = [x for x in argv if not x.startswith("--")]
     opponent = argv[0] if argv else "practice_player"
     compose = (task / "environment" / "docker-compose.yaml").read_text()
@@ -151,6 +166,8 @@ def realtime(task: Path, seat: str | None, argv: list) -> int:
     if not tree.is_dir():
         tree = task / "environment" / "sim"
     cpus = float(svc.get("cpus") or 4)
+    mem = [svc.get("mem_limit") or "8g"]
+    pids = int(svc.get("pids_limit") or 512)
     script = ""
     mounts = [(tree, "/srv")]
     ppd = task / "environment" / "practice_player"
@@ -163,6 +180,8 @@ def realtime(task: Path, seat: str | None, argv: list) -> int:
         env["PRACTICE_PLAYER_PORT"] = "8200"
         mounts.append((ppd, "/practice_player"))
         cpus += float(pp.get("cpus") or 1)
+        mem.append(pp.get("mem_limit") or "1g")
+        pids += int(pp.get("pids_limit") or 64)
         image = pp.get("image") or image
         script = ("(cd /practice_player && exec python3 practice_player_server.py serve > /tmp/practice_player.log 2>&1) & "
                   "for i in $(seq 300); do python3 -c 'import urllib.request as u; u.urlopen(\"http://127.0.0.1:8200/\", "
@@ -175,16 +194,21 @@ def realtime(task: Path, seat: str | None, argv: list) -> int:
         args += ["--slowdown", opts["--slowdown"]]
     if not cams:
         args.append("--no-cameras")
+    if observe:
+        args.append("--observe")
     script += "cd /srv && python3 -m core.practice " + " ".join(args) + "; rc=$?; " \
         "[ -f /tmp/practice_player.log ] && tail -5 /tmp/practice_player.log >&2; exit $rc"
     cmd = ["docker", "run", "--rm", "--name", f"practice-rt-{os.getpid()}", "--network", "none", "--cpus", f"{cpus:g}",
-           *docker_limits.args(sport, pids=2048, memory="16g"), "--user", f"{os.getuid()}:{os.getgid()}",
+           "--pids-limit", str(pids), "--memory", mem_sum(mem), "--memory-swap", mem_sum(mem),
+           *(["--cpuset-cpus", opts["--cpuset"]] if opts.get("--cpuset") else []),
+           "--user", f"{os.getuid()}:{os.getgid()}",
            "-e", "HOME=/tmp", "-e", "PYTHONDONTWRITEBYTECODE=1", "-w", "/srv"]
     for src, dst in mounts:
         cmd += ["-v", f"{src}:{dst}:ro"]
     for k, v in env.items():
         cmd += ["-e", f"{k}={v}"]
-    print(f"practice_check --realtime: {opponent}, {cpus:g} CPUs, image {image}", file=sys.stderr, flush=True)
+    print(f"practice_check --realtime: {opponent}, {cpus:g} CPUs, memory {mem_sum(mem)}, pids {pids}, image {image}",
+          file=sys.stderr, flush=True)
     return subprocess.run(cmd + [image, "bash", "-c", script]).returncode
 
 

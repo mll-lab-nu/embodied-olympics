@@ -676,6 +676,20 @@ class PracticeWorld(Views):
             w.close()
 
 
+def pp_realtime_images(nd: dict, scene) -> bool:
+    """core 0.5.23 (RTVAL 11-04): does the practice player get its seat's camera images in a realtime world?
+    [devworld.practice_player] (or a variant's) realtime_images = false: no (it reads its state only: its seat gets
+    no render worker, no every-step frames, no drawing per decision), unless the world's /new scene names one of
+    realtime_images_scene = {KEY = [VALUE, ...]} (a mode of the player that does read images); default true.
+    Synchronous worlds are not affected."""
+    if nd.get("realtime_images", True) is not False:
+        return True
+    for key, vals in (nd.get("realtime_images_scene") or {}).items():
+        if isinstance(scene, dict) and scene.get(key) in (vals if isinstance(vals, list) else [vals]):
+            return True
+    return False
+
+
 def pp_seat_spec(sport, plugin, cfg, seat, m, level, plan) -> dict:
     """What /spec tells a practice player's seat (core/local.py seat_spec at its level) and its act timing (L)."""
     from .local import seat_spec
@@ -859,6 +873,7 @@ def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first, s
                                     timing={"prepare_s": float(taskspec.setting("PRACTICE_IDLE_S", environ=env))})
     taskspec.process_default("OMP_NUM_THREADS", "1")
     try:
+        scene0 = json.loads(json.dumps(scene)) if scene else None     # /new's scene as sent (a hook may consume it)
         probe = PracticeWorld.__new__(PracticeWorld)
         cfg_p, mine, sport = probe.practice_cfg(plugin, MatchConfig.from_json(cfg_json), seat, opponent, seed, scene,
                                                 first)
@@ -890,6 +905,8 @@ def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first, s
             pp_seats = tuple(s for s in cfg_p.seats if s not in mine)
             pp_level = str(nd.get("level") or cfg_p.action_level)
             kw["seat_levels"] = {s: pp_level for s in pp_seats}
+            if not pp_realtime_images(nd, scene0):  # it reads no images: its seat is not drawn for (state only)
+                kw["no_image_seats"] = pp_seats
         fx = taskspec.fixture(cfg_p.seats, env)
         fx["modes"] = {s: "oracle" for s in cfg_p.seats}           # no metering in practice
         data = Path(tempfile.mkdtemp(prefix="rtworld-"))
@@ -906,6 +923,7 @@ def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first, s
                 svc.finalize()
                 raise
             driver = RTPracticePlayer(svc, pp, world, pp_seats, nd["every"], nd["name"])
+            driver.info["images"] = not kw.get("no_image_seats")
         if scene:
             hk = getattr(sport, "practice_scene", None)
             if hk is not None:
@@ -1805,14 +1823,24 @@ def cgroup_cpu() -> float | None:
     return None
 
 
-def rt_check(opponent="practice_player", seed=0, seconds=20.0, slowdown=None, cameras=True) -> dict:
+def cgroup_peak() -> int | None:
+    """This container's peak memory (cgroup v2 memory.peak), None if unreadable."""
+    try:
+        with open("/sys/fs/cgroup/memory.peak") as f:
+            return int(f.read().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def rt_check(opponent="practice_player", seed=0, seconds=20.0, slowdown=None, cameras=True, observe=False) -> dict:
     """core 0.5.23 (RTCORE): a realtime practice world of the task against `opponent` (the practice player and its
     variants, self or none), run as the practice service runs it (python3 -m core.practice --rt-check OPPONENT [SEED]
     [--seconds N] [--slowdown S] [--no-cameras]; tools/practice_check.py --realtime): your seats start and act nothing
     for `seconds` of wall time; -> its pace (control steps per wall second against the period's), the world's lag, the
     practice player's counts (decisions, acts, refused, faults, late decisions), the CPU seconds per wall second of
-    the world's process tree and of this container. ok = the world opened, kept its pace (>= 90 %) and the practice
-    player acted without faults."""
+    the world's process tree and of this container. observe: your first seat observes back to back meanwhile (as a
+    program does; their count and the container's peak memory are reported). ok = the world opened, kept its pace
+    (>= 90 %) and the practice player acted without faults."""
     from .serve import config_from_env
     plugin = os.path.abspath(taskspec.setting("RO_PLUGIN"))
     cfg = config_from_env()
@@ -1845,12 +1873,22 @@ def rt_check(opponent="practice_player", seed=0, seconds=20.0, slowdown=None, ca
         end = time.monotonic() + 300
         while info()["world"]["phase"] == "prepare" and time.monotonic() < end:
             time.sleep(0.1)
+        stop, seen = threading.Event(), {"n": 0, "bad": 0}
+
+        def looker():                            # --observe: a program's observations, back to back
+            while not stop.is_set():
+                c, _ = Worlds.forward_one(x, f"{new['seats'][0]}/observe", "POST", b"{}",
+                                          {"Content-Type": "application/json"})
+                seen["n" if c == 200 else "bad"] += 1
+        if observe:
+            threading.Thread(target=looker, daemon=True).start()
         i0, c0, g0, w0 = info(), proc_tree_cpu(pid), cgroup_cpu(), time.monotonic()
         while time.monotonic() - w0 < float(seconds):         # until the time is up or the world is over
             time.sleep(0.5)
             if info()["world"]["phase"] == "over":
                 break
         i1, c1, g1, w1 = info(), proc_tree_cpu(pid), cgroup_cpu(), time.monotonic()
+        stop.set()
     finally:
         worlds.close(new["id"])
     wall = w1 - w0
@@ -1864,6 +1902,9 @@ def rt_check(opponent="practice_player", seed=0, seconds=20.0, slowdown=None, ca
                cpu={"world_tree_per_s": round((c1 - c0) / wall, 2) if c1 >= c0 else None,   # (None: its workers
                     #   ended with the world, their time left the tree; the container's counts them)
                     "container_per_s": None if g0 is None or g1 is None else round((g1 - g0) / wall, 2)})
+    if observe:
+        out["observations"] = dict(seen)
+    out["memory_peak_bytes"] = cgroup_peak()
     pp = out["practice_player"]
     out["ok"] = bool(out["pace"] >= 0.9 and (pp is None or (pp["acts"] > 0 and pp["faults"] == 0)))
     return out
@@ -1952,16 +1993,17 @@ def main():
         print(json.dumps(res, indent=1), flush=True)
         return 0 if res.get("ok") else 1
     if sys.argv[1:2] == ["--rt-check"]:     # core 0.5.23: --rt-check OPPONENT [SEED] [--seconds N] [--slowdown S]
-        a = sys.argv[2:]                    # [--no-cameras] (tools/practice_check.py --realtime)
+        a = sys.argv[2:]                    # [--no-cameras] [--observe] (tools/practice_check.py --realtime)
         kw = {}
         for flag, key in (("--seconds", "seconds"), ("--slowdown", "slowdown")):
             if flag in a:
                 i = a.index(flag)
                 kw[key] = float(a[i + 1])
                 a = a[:i] + a[i + 2:]
-        if "--no-cameras" in a:
-            kw["cameras"] = False
-            a.remove("--no-cameras")
+        for flag, key, val in (("--no-cameras", "cameras", False), ("--observe", "observe", True)):
+            if flag in a:
+                kw[key] = val
+                a.remove(flag)
         res = rt_check(a[0] if a else "practice_player", int(a[1]) if len(a) > 1 else 0, **kw)
         print(json.dumps(res, indent=1), flush=True)
         return 0 if res.get("ok") else 1

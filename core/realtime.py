@@ -247,10 +247,13 @@ class RealtimeService(Service):
     protocol_id = "eai-standard-realtime/1.0"
     draw_images = True                           # core 0.5.4: False (a practice world without cameras): no images
 
-    def __init__(self, *a, seat_levels: dict | None = None, **kw):
+    def __init__(self, *a, seat_levels: dict | None = None, no_image_seats=(), **kw):
         """seat_levels (core 0.5.23, optional; only a realtime practice world gives it): {seat: action level} for
         seats that act at another level than the task's (each such level gets its own Lane); None / {}: every seat at
-        the task's level, the match's path."""
+        the task's level, the match's path. no_image_seats (core 0.5.23, optional; a realtime practice world's
+        practice player that reads no images): seats whose observation is the state only: no render worker, no
+        every-step frames, no reply images; () = the match's path."""
+        self.no_image_seats = frozenset(no_image_seats or ())       # (read by init_views, in Service.__init__)
         super().__init__(*a, **kw)
         self.slowdown = float(self.cfg.slowdown or 20)
         if not np.isfinite(self.slowdown) or self.slowdown <= 0:
@@ -392,6 +395,8 @@ class RealtimeService(Service):
         k = max(1, int(self.setting("RO_CAMERA_WORKERS") or 1))
         out = {}
         for s in self.cfg.seats:
+            if s in self.no_image_seats:               # core 0.5.23: a seat nobody draws for (state only)
+                continue
             if ("render", s) in self.workers:          # the sport's render workers: K camera worker processes, started
                 make = (lambda i, s=s: ProcessWorker(self.plugin, kind, s, self.cfg.to_json()))   # and warmed
                 try:                                   # up now (the preparation), never at the first frame
@@ -833,11 +838,13 @@ class RealtimeService(Service):
     def observe(self, seat, body=None):
         t_in = time.monotonic()
         try:
-            if not self.draw_images:                   # a practice world without cameras: the state only
+            if not self.draw_images or seat in self.no_image_seats:   # a practice world without cameras (core
+                # 0.5.23: or a seat nobody draws for, a practice player that reads no images): the state only
                 with self.cond:
                     return 200, {"call": "observe", "now": self.state(seat, query_of(body), self.team_since(body)),
                                  "observation": {"frames": [], "note": "this practice world draws no images "
-                                                                       "(cameras: false)"}}
+                                                                       "(cameras: false)" if not self.draw_images
+                                                 else "no images for this seat (state only)"}}
             if self.streams and self.phase == "running":
                 return self.observe_stream(seat, body)
             return self.observe_request(seat, body)

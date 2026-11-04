@@ -207,6 +207,28 @@ def test_lane_per_seat_action_level():
             svc.end("collected")
 
 
+def test_practice_player_without_images():
+    """[devworld.practice_player] realtime_images = false: its seat is drawn for by nobody (state-only observe, no
+    reply images, no render worker / frame stream), unless the /new scene names a mode in realtime_images_scene."""
+    nd = {"realtime_images": False, "realtime_images_scene": {"practice_player": ["camera"]}}
+    assert practice.pp_realtime_images({}, None) and practice.pp_realtime_images({"realtime_images": True}, {})
+    assert not practice.pp_realtime_images(nd, None) and not practice.pp_realtime_images(nd, {"practice_player": "x"})
+    assert practice.pp_realtime_images(nd, {"practice_player": "camera"})
+    svc = service(FIXTURE, cfg_of(), no_image_seats=("B",))
+    try:
+        assert svc.no_image_seats == {"B"} and "B" not in svc.streams
+        code, o = svc.observe("B", {})
+        assert code == 200 and o["observation"]["frames"] == [] and "state only" in o["observation"]["note"], o
+        assert "pos" in o["now"], o
+        svc.replies = True                            # even a sport with reply images: none for that seat
+        assert svc.reply_job("B", {}, {}) is None
+    finally:
+        svc.end("collected")
+    svc = service(FIXTURE, cfg_of())
+    assert svc.no_image_seats == frozenset()
+    svc.end("collected")
+
+
 # ---------------------------------------------------------------------------------------------- realtime worlds (HTTP)
 def serve_worlds(plugin, cfg, opponents):
     decl = {"devworld": {"opponents": opponents, "max_worlds": 2}}

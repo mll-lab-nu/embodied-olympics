@@ -15,7 +15,11 @@ VERSION = "0.5.23"  # 0.5.23 (RTCORE 11-04, Chi 11-03; numbered after #629's 0.5
 # level than the task's (mixed levels) plays too. Opponent self plays a realtime world: every seat is yours, each
 # seat's API, plus POST /rt/<id>/act {"acts": {SEAT: [...]}}, POST /rt/<id>/start, GET /rt/<id>/status. GET / and
 # the practice README say so. Without seat_levels (every match, a realtime world against none) the code path is the
-# one before; synchronous worlds unchanged. No match, replay or score changes.
+# one before; synchronous worlds unchanged. A practice player that reads no images declares [devworld.practice_player]
+# realtime_images = false (RTVAL 11-04; realtime_images_scene: the /new scene values of a mode that does): in a realtime
+# world its seat gets the state only (RealtimeService no_image_seats: no render worker, no every-step frames, no reply
+# images). tools/practice_check.py --realtime (core.practice --rt-check) takes the compose's memory and pids limits,
+# --cpuset and --observe. No match, replay or score changes.
 # 0.5.21 (PCAM 11-03): a synchronous practice world draws the every-step camera as the match does:
 # with the task's camera model "stream" a sport that draws its own images learns it (Match.camera_model = "stream":
 # one frame of its cameras side by side, the match's image size), and an observation at step k shows the frame of step
