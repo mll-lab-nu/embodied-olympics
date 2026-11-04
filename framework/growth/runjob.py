@@ -227,6 +227,22 @@ def adapt(a, rec: dict) -> None:
             return _shape(self)
         abk.ApptainerBackend.shape = shape_retry
 
+    if a.docker_map:
+        # images built elsewhere (this host's docker unavailable): {ref or tag: {"id", "repo_digests"}}; their SIFs
+        # are already in the site's image store. Any other image is refused at once (never a docker call here).
+        from framework.backends import docker as dk  # noqa: PLC0415
+        dmap = json.loads(Path(a.docker_map).read_text())
+
+        def _ident(ref):
+            if ref not in dmap:
+                raise asite.SiteError(f"image {ref} is not in --docker-map (no docker on this host)")
+            return {"ref": ref, "id": dmap[ref]["id"], "repo_digests": dmap[ref].get("repo_digests") or []}
+        dk.image_identity = _ident
+        dk.image_present = lambda ref: ref in dmap
+        dk.ensure_image = lambda ref, log=print: _ident(ref) and None
+        dk.build_image = lambda ctx, tag, dockerfile="Dockerfile", log=print: (_ident(tag), tag)[1]
+        rec["docker_map"] = sorted(dmap)
+
     if a.keep_root:
         import shlex  # noqa: PLC0415
         _copy = abk.ApptainerBackend._copy
@@ -279,12 +295,14 @@ def main(argv=None) -> int:
     ap.add_argument("--keep-root", default="")
     ap.add_argument("--grace", type=float, default=20.0)
     ap.add_argument("--dry", action="store_true", help="build the entries and the fixture, do not run")
+    ap.add_argument("--docker-map", default="", help="JSON {image ref or tag: {id, repo_digests}} of images built on "
+                    "another host whose SIFs are in the site's store: no docker call on this host")
     a = ap.parse_args(argv)
     job = json.loads(a.job) if a.job.lstrip().startswith("{") else json.loads(Path(a.job).read_text())
     for k in ("seat_cpus", "seat_mem_gb", "world_cpus", "platform_cpus"):
         setattr(a, k, job.get(k))
     a.seat_cpus = int(a.seat_cpus or 8)
-    for k in ("runs_dir", "entries_dir", "out", "site"):
+    for k in ("runs_dir", "entries_dir", "out", "site") + (("docker_map",) if a.docker_map else ()):
         setattr(a, k, str(Path(getattr(a, k)).resolve()))
     if a.ledger:
         os.environ["RCB_POOL_LEDGER"] = str(Path(a.ledger).resolve())

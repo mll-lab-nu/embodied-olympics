@@ -81,6 +81,8 @@ def argv_of(j: dict, work: Path, name: str, sc: dict, python: str) -> list[str]:
         a += ["--ledger", sc["ledger"]]
     if sc.get("keep"):
         a += ["--keep-root", sc["keep"]]
+    if sc.get("docker_map"):
+        a += ["--docker-map", sc["docker_map"]]
     return a
 
 
