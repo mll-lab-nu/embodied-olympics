@@ -709,7 +709,7 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
              # rotation stops between the two segments (the body rate below seg_rate_min at least once): a free tumble
              # whose axis drifts is one rotation, not two linked ones (the ceiling probe: a commanded diagonal 720 that
              # tumbled was paid as an axis change)
-             per_turn=0.8, turn_tail_from=3.0, per_turn_tail=0.4, max_turns=6.0, per_reversal=3.0, max_reversals=4,
+             per_turn=0.8, turn_tail_from=3.0, per_turn_tail=0.4, max_turns=6.0, per_reversal=3.0, max_reversals=1,
              per_axis_change=4.0, max_axis_changes=4, link_stop=True,
              axis_change_deg=(45.0, 135.0), per_combo_turn=4.0,
              # holds: tilt 20 -> 60, 0.3 -> 0.15 per s, cap 1.2 -> 0.6 (Chi 11-01); stuntcar-17 (STUNTHOLD, Chi 11-03, B):
@@ -742,7 +742,8 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 #       rotation = how far the attitude turned about the segment's axis from its first to its last sample (unwrapped:
 #       full turns add), so a wobble inside a spin (out and back) adds no turns (stuntcar-14, D11, Chi 11-02,
 #       EXPLOIT-STUNT #7: it was the integral of |w|, which a pitch wobble inside a roll inflated)
-#     reversal = a counted segment followed by a counted segment about the opposite axis (> 135 deg apart), at most 4;
+#     reversal = a counted segment followed by a counted segment about the opposite axis (> 135 deg apart), at most 1
+#       per jump (stuntcar-18, Chi 11-04: stacked reversals, a +1 / -1 / +1 rocking roll, outscored flip + roll combos);
 #       a reversal or an axis change needs a stop between the two (the body rate below 0.5 rad/s; stuntcar-17)
 #     axis change = consecutive counted segments 45-135 deg apart, at most 4; a reversal or an axis change links two
 #       full turns (both segments at least 330 deg; STUNTGAME 11-01: a half turn and back is rotation, not a combination)
