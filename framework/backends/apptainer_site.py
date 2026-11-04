@@ -83,7 +83,7 @@ class Site:
     slurm: dict = field(default_factory=dict)
     local: dict = field(default_factory=dict)
     egress: dict = field(default_factory=dict)
-    gpu: dict = field(default_factory=dict)    # [gpu]: per_node, model, gres, min_driver
+    gpu: dict = field(default_factory=dict)    # [gpu]: per_node, model, gres, min_driver, isolation
     path: str | None = None
 
     # ---------------------------------------------------------------- reading
@@ -148,6 +148,22 @@ class Site:
         """The NVIDIA driver's lowest major version the seat images' CUDA stacks need ([gpu] min_driver; 525: the
         CUDA 12 runtimes)."""
         return int(self.gpu.get("min_driver") or 525)
+
+    def gpu_isolation(self) -> str:
+        """How a GPU container gets its GPU ([gpu] isolation):
+          nvccli  apptainer --nvccli with NVIDIA_VISIBLE_DEVICES = the step's GPU(s) / MIG instance(s):
+                  nvidia-container-cli puts only those devices' nodes (and, for MIG, only their capability nodes and
+                  /proc entries) into the container, so a seat cannot reach another seat's GPU or MIG instance
+                  whatever it sets CUDA_VISIBLE_DEVICES to. Needs nvidia-container-cli on the node.
+          nv      apptainer --nv: every GPU device node of the node (all GPUs, all MIG capabilities) is in the
+                  container and only CUDA_VISIBLE_DEVICES points at the step's. Safe only where the scheduler's
+                  device cgroup hides the other GPUs (Slurm ConstrainDevices with whole GPUs).
+        Default: nvccli on a local scheduler, nv under Slurm. Either way every GPU seat's probe counts the devices it
+        can really use and the Run fails when that is more than it was given (ApptainerBackend._gpu_check)."""
+        v = str(self.gpu.get("isolation") or ("nv" if self.scheduler == "slurm" else "nvccli"))
+        if v not in ("nvccli", "nv"):
+            raise SiteError(f"[gpu] isolation {v!r}: nvccli or nv")
+        return v
 
     def slurm_memory(self) -> bool:
         """Whether jobs and steps ask Slurm for memory (--mem): false on a cluster whose nodes declare none."""

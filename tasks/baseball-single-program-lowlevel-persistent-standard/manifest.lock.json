@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:733084d122dc2097c4009e7f17dc69031ed0564ace423cfacfffa502b78f698e",
+   "digest": "sha256:89180ff0d7172c1d96138d374952758dd2e51a5aea12b7c21f59661c6a8203a6",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.26"
+   "ref": "eo-host@0.5.27"
   },
   "judge": {
-   "digest": "sha256:18b3cb51de5c11327569c2ba21e5b5b4e4f583c74a1357b49c3a3f3972a0f456",
+   "digest": "sha256:581c51c8a12e8c1c1f044271cbb20a79a723c02d6f5c3f3a2e24b0c25056fca7",
    "ref": "baseball-judge@baseball-g1-13+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f792c865d04f2849c9052a07b36de10384ce7ff483aaea97527c55c7189ee755",
+   "digest": "sha256:abab5936e06fde4cdd3f33dd04c0e6c2b68e4381374a95dc9988184e2389a2a6",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-13+core-0.5"
   },
@@ -24,14 +24,14 @@
    "ref": "baseball-practice-player@baseball-g1-13+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:1f6b9ca3a3185cb59985346c5af16a921b29c3e2b5fe5130c6717f9fbea2bcdf",
+   "digest": "sha256:bd67c72f7929a5e50571fa966175be4f66b501f7ce5cdc18069b961fbeb3c351",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-13+core-0.5"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.26"
+   "ref": "renderers@0.5.27"
   },
   "robot_assets": {
    "digest": "sha256:5a527ec6b76b1f1936754e58498e6ea4d35cdbbc921b04e7e24ae7e4ff2e12df",
@@ -44,7 +44,7 @@
    "ref": "baseball-single-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3473f4b2d2edc65fb09ad7bc9d631439e37233ec895700a6f8b6f7a341cf65b9",
+   "digest": "sha256:aa6ead0453ab588fc5c33b1313c43ad398029e44f680c2d5149253f3c8c99b83",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:02926b1e8354a71cb5f2443b6b3ce1e52f88c1d5c0f529409669532d3b209a57",
+  "digest": "sha256:d687b7850b4b8c20ce6149602cee852483b2bd7d7c86094ef5e098bfbb49ee44",
   "path": "instruction.md"
  },
  "private": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.26",
+  "core": "0.5.27",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
