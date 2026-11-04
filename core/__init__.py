@@ -4,7 +4,39 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.25"  # 0.5.25 (Chi 11-04: the broadcast video is the platform's output, so it is always complete): a
+VERSION = "0.5.26"  # 0.5.26 (CORE1104, task 57; the user 11-04 09:4x: ours kept, main's added): main 0.5.25
+# (c21218810) merged with the local x1 core (X1RT 0.5.23 below: tasks 44 and 55) and the turn-based platform seat
+# and practice player. Where both did one thing, ours: a realtime practice world draws the practising seat only
+# (stream_seats) and also skips main's no_image_seats; an observation streams only for a seat with a stream. Main's
+# 0.5.23-0.5.25 (realtime practice players, seat_levels, the spectators' live record, the complete video) added.
+# Turn (TURNCORE, dev/pingyue-core-turn): TurnSeat (core/platform_seat.py), a turn status without the lock
+# (core/turn.py), the practice player in turn sports and [devworld.practice_player] toolkit (tools/generate.py).
+# 0.5.23-x1 (X1RT 11-03, tasks 44 and 55): real time at x1 for the G1 sports, on main's 0.5.21 (its
+# stepped practice world's frame of k - L, keep_frames, is the one kept). (1) A stream observation whose frame of k - L
+# is drawn takes it and composes its state in the same world-lock section (realtime.observe_stream): a right frame is
+# no longer handed over a step late (a 4-robot duel's late observations 0.07-0.32 % -> 0). (2) A stream frame's
+# base64 is made in the camera worker and passed out of band (pickle 5), written into the reply as it is
+# (http.JsonRaw). (3) serve.py pins the host threads (pin_host_threads, 0.5.5); no drawing process on the world's
+# physical core (RO_WORLD_CORE). (4) No automatic full garbage collection in the world process during a match
+# (RO_WORLD_GC = young; final.json integrity.gc): one took 18-84 ms holding the GIL. (5) The development-world gate's
+# file write precedes the run's time anchor (a 70 ms write was lag). (6) A realtime practice world writes one last
+# final.json with the whole timing; after the end every final.json has the last step's percentiles. (7) A practice
+# world draws with the sport's [observation] render_procs and png_level. (8) [devworld.practice_player] images_every:
+# the practice player's images only at those steps. (9) While the world steps, final.json's percentiles are over each
+# list's last MID_LAST (6000) samples (percentiles_of_last; maxima and counts: whole match; the graded final.json:
+# whole match) and a frame stream's ready_steps percentiles come from its histogram: the reporter's 30 s refresh grew
+# with the match (a 9-robot duel: 104 ms world stalls at step 90 000). (10) The world's vCPUs lent to the practice
+# services in the preparation (core/lend.py; sport.toml [devworld] lend_world_cpus): a seat's practice service holds
+# its pool plus a share of the world's whole cores (RCB_PRACTICE_CPUS_<seat>, tools/pool_alloc.py); before the world
+# first runs it asks every one back (POST /lend/return: the service pins its whole process tree to the seat's own
+# vCPUs and checks each task), records the replies (final.json integrity.lend) and a share not given back within
+# lend.RETURN_S is a technical failure. Only platform code runs in a practice container; a seat's own container never
+# holds a world vCPU. (11) A realtime practice world draws the every-step frames of the practising seat only
+# (stream_seats; the other side's, which nobody drives, were drawn every step for nobody). (12) A stepped practice
+# world stamps its kept frame with that frame's step (k - L, available at k: the match's stamps; 0.5.21 said k).
+# With task 43's PNG by ISA-L's deflate (observe.png; zlib when the sim image has no isal). No match, replay or
+# score changes.
+# 0.5.25 (Chi 11-04: the broadcast video is the platform's output, so it is always complete): a
 # video is every frame of the whole match at the set rate, the joined file checked against the match before it is kept
 # (its frame count, the first and last step, no gap; video.json `complete`, `sha256`), or no video at all: the start
 # of a match (`partial`) and a lower frame rate (`stride`) are gone. RO_VIDEO_COMPLETE=1 (a persistent series, set by
