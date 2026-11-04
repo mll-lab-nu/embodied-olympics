@@ -8,7 +8,8 @@
     for the 5th and 6th lines; the knockout never allows a draw; the classification;
   - points_table@1: a hand-computed table of six (a draw; a tie on points and score difference that head-to-head
     decides; a tie that only the lots decide), the same in any input order and under another hash seed;
-  - last_round@1: the last round ranks, a tie there goes to the best round, a line without a last-round result last.
+  - last_round@1: the last round ranks, a tie there goes to the best round, a line without a last-round result last;
+  - best_round@1: the best round ranks, a tie there goes to the second-best round (Chi 11-04).
 
     python3 framework/competition/tests/test_knockout.py      (python >= 3.10; standard library only)
 """
@@ -380,6 +381,44 @@ class LastRound(unittest.TestCase):
             rec["schedule"] = dict(rec["schedule"], strategy="round_robin_serial@1")
             rep = validate.check(H.comp(rec), dict(d.tasks), {})
             self.assertTrue(any("last_round@1" in e for e in rep.errors), rep.errors)
+
+
+
+class BestRound(unittest.TestCase):
+    """best_round@1 (Chi 11-04) on the persistent solo series: the best round ranks; alpha and beta level there (9),
+    alpha's second best (6) beats beta's (5); gamma's best (10) ranks first though its last round has no result."""
+    SCORES = {"alpha": [9, 6, 2], "beta": [5, 9, 1], "gamma": [10, 8, None]}
+
+    def test_best_round(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tasks, entries, cat, comps = H.demo()
+            rec = dict(comps["demo-trial-series"])
+            rec["aggregate"] = {"rule": "best_round@1", "primary": "best_round", "secondary": None,
+                                "missing": "no_result"}
+            d = H.driver(tmp, H.comp(rec), cat)
+            d.plan()
+            task = d.tasks["trial-demo-engineer-persistent"]
+            while True:
+                ready = [r for r in d.state.ordered_rows() if r.status == "ready"]
+                if not ready:
+                    break
+                for r in ready:
+                    fx = d.fixture(r.fixture_id)
+                    v = self.SCORES[r.labels["entrant"]][r.labels["seed_index"] - 1]
+                    att = H.attempt(fx, task, 1, valid=False, rerun="none") if v is None else \
+                        H.attempt(fx, task, 1, ranks={"A": 1}, scores={"A": float(v)})
+                    d.record(H.report(r.fixture_id, att))
+                d.advance()
+            rep = d.aggregate(write=False)
+            rows = rep["primary"]["rows"]
+            self.assertEqual([r["entrant"] for r in rows], ["gamma", "alpha", "beta"])
+            self.assertEqual([r["best_score"] for r in rows], [10.0, 9.0, 9.0])
+            self.assertEqual([r["second_score"] for r in rows], [8.0, 6.0, 5.0])
+            self.assertEqual(rows[1]["decided_by"], "second-best round")
+            self.assertEqual([r["entrant"] for r in rep["standings"]["rows"]], ["gamma", "alpha", "beta"])
+            rec["schedule"] = dict(rec["schedule"], strategy="round_robin_serial@1")
+            rep = validate.check(H.comp(rec), dict(d.tasks), {})
+            self.assertTrue(any("best_round@1" in e for e in rep.errors), rep.errors)
 
 
 if __name__ == "__main__":
