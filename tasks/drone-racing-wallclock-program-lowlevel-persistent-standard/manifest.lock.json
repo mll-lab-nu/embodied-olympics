@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c63e21d747c90eceb7b323295e0aa799a9ad370cba68c7d6f7af0b650e8624c0",
+   "digest": "sha256:7d2975ab728a86a6efc1ddf4be71d08bdd4278af3d003d7c5051ed80081565ed",
    "in": "official_runtime",
    "ref": "eo-host@0.5.24"
   },
@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:9b4ce57f4c672cc4336c03f6e854f549a99177790b69d9a306841d259e915d4c",
+   "digest": "sha256:f89fee730d8e2aedd7e2151fcc02686844dd93f0297e193c0b48d2a2e2d5a500",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21a+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:dc3edad0e802a0659ed3ae8d9ced939eba42dfedc9addb12e9ba6ea5ad462d7b",
+   "digest": "sha256:c26fe3c0959d15306d08ea8b6b7694e1a1752afba698ecbc6eb5b2af69d4df91",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21a+core-0.2"
   },
@@ -39,7 +39,7 @@
    "ref": "drone-racing-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d405b2cf8d1694af52a20d1ce58d21ea19e0cc62b6f70ba15e3141176062cab2",
+   "digest": "sha256:f14e4415ad9b703a8828f0daba90db27193e93f499f79fcba6ad1b74946ac190",
    "ref": "build:environment"
   },
   "toolkit": {

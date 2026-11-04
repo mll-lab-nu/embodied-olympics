@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a2f7428b89dc15b1028c5bdd5faf937d6c246adaa691a635011cdc71def04e22",
+   "digest": "sha256:d95ec363bb163f51ecc82fa49cb66b3dea42de5dee347399667ac1cd0eef09a2",
    "in": "official_runtime",
    "ref": "eo-host@0.5.24"
   },
@@ -34,7 +34,7 @@
    "ref": "soccer-hsl-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:185c8816977b52e3048a2d35e05ed46144e5d01c3f01f8ca8de274de943d65d2",
+   "digest": "sha256:081474257ded326c2db42b4e1be5dd6a133fe63657ac21a4a5d41a509b14c822",
    "ref": "build:environment/seat"
   },
   "toolkit": {

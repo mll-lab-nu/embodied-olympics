@@ -240,7 +240,8 @@ def spectator_scene(sport, plugin: str, cfg):
 def video_settings(decl: dict, cam: dict, environ=None) -> dict:
     """The video's frame rate, image size, render processes and time budget (core 0.5.24): RO_VIDEO_FPS, else sport.toml
     [broadcast] fps, else 10; RO_VIDEO_SIZE (WxH), else the camera's size; RO_VIDEO_PROCS (0 = every CPU of this
-    process but one, at most 8); RCB_VIDEO_TIMEOUT_S, the whole render's budget."""
+    process but one, at most 8, and as many as the container's free memory holds); RCB_VIDEO_TIMEOUT_S, the whole
+    render's budget."""
     from . import taskspec
     fps = video_fps(decl, environ)
     size = str(taskspec.setting("RO_VIDEO_SIZE", environ=environ) or "")
@@ -258,12 +259,36 @@ def video_settings(decl: dict, cam: dict, environ=None) -> dict:
             ncpu = len(os.sched_getaffinity(0))
         except (AttributeError, OSError):
             ncpu = os.cpu_count() or 1
-        procs = max(1, min(PROCS_MAX, ncpu - 1))
+        procs = max(1, min(PROCS_MAX, ncpu - 1, _mem_procs()))
     return {"fps": fps, "width": w, "height": h, "procs": int(procs),
             "budget_s": float(taskspec.setting_float("RCB_VIDEO_TIMEOUT_S", environ=environ) or 300.0)}
 
 
-PROCS_MAX = 8            # render processes at most (memory: about 0.3 GB each)
+PROCS_MAX = 8            # render processes at most
+PROC_MEM = 0.7 * 2**30   # one render process's memory, measured 0.4-0.65 GB (848x480, 11-04), with a margin
+MEM_KEEP = 1.0 * 2**30   # left free in the container (the world's own processes go on)
+
+
+def _mem_procs() -> int:
+    """How many render processes this container's memory allows next to what it uses now (cgroup v2 memory.max -
+    memory.current - MEM_KEEP, over PROC_MEM); PROCS_MAX without a limit to read."""
+    cands = [Path("/sys/fs/cgroup")]
+    try:                                         # this process's own cgroup (a scope under the host's view: apptainer)
+        rel = next((x[3:] for x in Path("/proc/self/cgroup").read_text().splitlines() if x.startswith("0::")), "")
+        if rel.strip("/"):
+            cands.insert(0, Path("/sys/fs/cgroup") / rel.strip().lstrip("/"))
+    except OSError:
+        pass
+    for cg in cands:
+        try:
+            mx = (cg / "memory.max").read_text().strip()
+            if mx == "max":
+                continue
+            free = int(mx) - int((cg / "memory.current").read_text().strip()) - MEM_KEEP
+            return max(1, int(free // PROC_MEM))
+        except (OSError, ValueError):
+            continue
+    return PROCS_MAX
 MARGIN_S = 20.0          # of the budget: kept for the concatenation and the process's own exit
 PROBE_FRAMES = 6         # frames drawn before the plan (the first one also builds the renderer)
 
