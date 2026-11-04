@@ -42,6 +42,7 @@ from collections import deque
 import numpy as np
 
 import mujoco
+import goal_chain as GCH
 import soccer_scene as SC
 from soccer_scene import BALL_R, CENTER_R, GOAL_H, GOAL_W, HALF_L, HALF_W, PEN_MARK, ROBOTS
 from soccer_scene import (BOARDS, GOAL_AREA, GOAL_D, PEN_AREA, PLAY_X, PLAY_Y, TEAM_SIZE)
@@ -57,7 +58,9 @@ TEAMS = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
 TEAM_ROBOTS = {t: tuple(r for r in ROBOTS if r[0] == t) for t in "AB"}
 N = TEAM_SIZE
-REVISION = "soccer-rc-17"                   # soccer-rc-17 (GETUPFIX 11-03, review doc hslgetupfix): after a get-up the
+REVISION = "soccer-rc-22"                   # soccer-rc-22 (OWNGOAL 11-03; numbered after the open PRs #640-#642 =
+                                            # soccer-rc-19..21): every goal's touch chain recorded (goal_chain.py; data
+                                            # only, play unchanged); soccer-rc-17 (GETUPFIX 11-03, review doc hslgetupfix): after a get-up the
                                             # walking skill steps in place GETUP_STEP_S first; soccer-rc-13 (Chi 2026-11-02, review docs exploitsoccerhsl, hslview, hslfix):
                                             # a robot removed while fallen lies at its penalty spot (LYING_BENCH), spots
                                             # BENCH_SPACING_M apart, one get-up attempt across sink-backs within
@@ -993,6 +996,12 @@ class World:
         self.contact_opp = {}                            # (r, o) -> dict(k_first, k_last, approach sums)
         self.ball_contact = {r: -10 ** 9 for r in ROBOTS}
         self.last_touch = None
+        # every goal's touch chain (goal_chain.py, OWNGOAL 11-03): data for the goal attribution, read only
+        self.goal_chains = GCH.GoalChains(dict(
+            g=9.81, r=BALL_R, k=2.0 / 3.0 if getattr(SC, "BALL_SHELL", False) else 0.4, mu_slide=1.0,
+            roll_decel=ROLL_DECEL, restitution=0.64, air_eps=0.02, line_x=HALF_L + BALL_R, half_w=GOAL_W / 2,
+            h=GOAL_H, touch_y=HALF_W + BALL_R))
+        self._gc_goals, self._gc_contact = 0, dict(self.ball_contact)
         self.stuck_anchor = None
         self.stuck_k = 0                                 # steps the ball has been still with a robot in proximity
         self.stuck_away_k = 0                            # steps of it with nobody in proximity (LOCAL_STUCK_GAP_S)
@@ -1966,7 +1975,27 @@ class World:
                 self.event("released", robot=n)
         self._referee(pairs)
         self._contact_impulse()
+        self._goal_chain_step()
         self.snap()
+
+    def _goal_chain_step(self):
+        """the ball and the touches of this control step into the goal chains (goal_chain.py); reads only: the robots
+        whose ball contact is new since the last step (the last touch last), the goals the step scored"""
+        cur = self.ball_contact
+        touched = sorted(r for r, kk in cur.items() if kk != self._gc_contact.get(r) and kk >= 0)
+        self._gc_contact = dict(cur)
+        lt = self.last_touch
+        if lt in touched:
+            touched = [x for x in touched if x != lt] + [lt]
+        new, self._gc_goals = self.goals[self._gc_goals:], len(self.goals)
+        goals = [dict(t=round(g["k"] * CONTROL_DT, 2), team=g.get("team"), robot=g.get("robot"),
+                      sign=1 if g.get("team") == "A" else -1, own_goal_world=bool(g.get("own_goal")),
+                      penalty=bool(g.get("penalty_kick")), awarded=g.get("why"), period=g.get("period"),
+                      k_goal=g.get("k")) for g in new]
+        d = self.d
+        self.goal_chains.step(self.k, GCH.ball_row(d.qpos[self._bq:self._bq + 3], d.qvel[self._bv:self._bv + 3],
+                                                   d.qvel[self._bv + 3:self._bv + 6], d.qpos[self._bq + 3:self._bq + 7]),
+                              touched, lt is None, goals)
 
     def _contact_impulse(self):
         """The normal-force impulse between opponents this control step (PUSH_IMPULSE_NS): the contacts' normal forces

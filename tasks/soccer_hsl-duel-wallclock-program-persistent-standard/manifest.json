@@ -61,6 +61,7 @@
    "bodies/vendor_body.py",
    "core/",
    "renderers/",
+   "sports/soccer_hsl/goal_chain.py",
    "sports/soccer_hsl/models/NOTICE.md",
    "sports/soccer_hsl/models/ball_texture.png",
    "sports/soccer_hsl/models/camera_lod/AL1.stl",
