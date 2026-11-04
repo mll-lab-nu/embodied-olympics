@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """athletics' series_stats and feed_fields hooks (the previous-meeting feed of a persistent series; STANDARDS A4-persist,
 D1-feed): each race's result from the world's final.json, and the allow-list of sport_fields a seat reads. Standard
-library only: python3 sports/athletics/tests/test_series_stats.py"""
+library only: python3 sports/athletics/tests/test_series_stats.py (plain test functions: pytest and
+tools/ci/sport_test_runner.py)"""
 from __future__ import annotations
 
 import importlib.util
-import unittest
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("ath_series_stats", Path(__file__).resolve().parents[1] / "series_stats.py")
@@ -26,30 +26,35 @@ DUEL = {"event": "100m", "rounds": ["heat", "semi-final", "final"],
         "owner_switches": {"A": {"legs": 1}, "B": {"legs": 7}}, "secret_internal": 1}
 
 
-class Hook(unittest.TestCase):
-    def test_solo_races(self):
-        out = H.series_stats({"you_side": "A", "final": {"sport_fields": SOLO}})
-        self.assertEqual(out["races"][0], {"race": 1, "round": "race 1", "you": R})
-        self.assertEqual(out["races"][1]["you"]["status"], "dq")
-        self.assertEqual((out["mean_time_s"], out["best_time"]), (115.933333, 47.8))
-        self.assertEqual(out["attempt_times_s"], [47.8, 150.0, 150.0])
+def test_solo_races():
+    out = H.series_stats({"you_side": "A", "final": {"sport_fields": SOLO}})
+    assert out["races"][0] == {"race": 1, "round": "race 1", "you": R}, out["races"][0]
+    assert out["races"][1]["you"]["status"] == "dq"
+    assert (out["mean_time_s"], out["best_time"]) == (115.933333, 47.8)
+    assert out["attempt_times_s"] == [47.8, 150.0, 150.0]
 
-    def test_duel_sides(self):
-        out = H.series_stats({"you_side": "B", "final": {"sport_fields": DUEL}})
-        self.assertEqual(out["races"][0]["you"]["time"], 34.6)
-        self.assertEqual(out["races"][0]["opponent"]["time"], 35.0)
-        self.assertEqual((out["race_wins"], out["race_wins_opponent"]), (1, 0))
 
-    def test_empty(self):
-        self.assertEqual(H.series_stats({"you_side": "A", "final": {}}), {"races": []})
+def test_duel_sides():
+    out = H.series_stats({"you_side": "B", "final": {"sport_fields": DUEL}})
+    assert out["races"][0]["you"]["time"] == 34.6
+    assert out["races"][0]["opponent"]["time"] == 35.0
+    assert (out["race_wins"], out["race_wins_opponent"]) == (1, 0)
 
-    def test_feed_fields_allow_list(self):
-        out = H.feed_fields({"you_side": "A", "final": {"sport_fields": DUEL}})
-        self.assertNotIn("secret_internal", out)                   # a field not listed reaches no seat
-        self.assertEqual(out["owner_switches"], {"A": {"legs": 1}})  # the arbiter's record: the seat's own robot only
-        self.assertEqual(out["results"], DUEL["results"])            # the referee's results: public
-        self.assertEqual(H.feed_fields({"you_side": "A", "final": {}}), {})
+
+def test_empty():
+    assert H.series_stats({"you_side": "A", "final": {}}) == {"races": []}
+
+
+def test_feed_fields_allow_list():
+    out = H.feed_fields({"you_side": "A", "final": {"sport_fields": DUEL}})
+    assert "secret_internal" not in out                      # a field not listed reaches no seat
+    assert out["owner_switches"] == {"A": {"legs": 1}}         # the arbiter's record: the seat's own robot only
+    assert out["results"] == DUEL["results"]                   # the referee's results: public
+    assert H.feed_fields({"you_side": "A", "final": {}}) == {}
 
 
 if __name__ == "__main__":
-    unittest.main()
+    for _n, _f in list(globals().items()):
+        if _n.startswith("test_") and callable(_f):
+            _f()
+            print("ok", _n)
