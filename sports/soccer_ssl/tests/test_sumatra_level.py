@@ -2,7 +2,7 @@
 practice player, practice_player/champion.py, which shares no file with it):
 the match refuses it without a platform seat or without Sumatra in the image; it is private (never in a seat, the
 practice sandbox or a practice world); the bridge maps the SSL simulation protocol's RobotCommand onto the Engineer
-track's commands (dribbler_speed in rpm). Sumatra itself is not needed (it is only in the eao-ssl-tigers image).
+track's commands (dribbler_speed in rpm). Sumatra itself is not needed (it is only in the eai-olympiad-ssl-sumatra image).
 Run: python3 sports/soccer_ssl/tests/test_sumatra_level.py"""
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ def _cfg(level, platform_seat=None):
 def test_level4_needs_a_platform_seat_and_sumatra():
     S = load_plugin(PLUGIN)
     from opponents import sumatra as SB
-    for ps, why in ((None, "platform seat"), ({"cpus": 16, "mode": "process"}, "eao-ssl-tigers")):
+    for ps, why in ((None, "platform seat"), ({"cpus": 16, "mode": "process"}, "eai-olympiad-ssl-sumatra")):
         if ps is not None and SB.available():
             continue                                   # in the Sumatra image the second case builds a real match
         try:

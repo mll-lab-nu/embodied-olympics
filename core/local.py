@@ -5,7 +5,7 @@ same episode.jsonl the live service writes, so `python -m core.episode` replays 
 
     play(sport, cfg, players, data=None, render=True) -> {"scores", "winner", "decided_by", "ranking", "k", "digest", ...}
 
-Core 0.5.26: a realtime player may answer with a batch {"acts": [...]} (receive: as the live service takes it) and may
+Core 0.5.27: a realtime player may answer with a batch {"acts": [...]} (receive: as the live service takes it) and may
 declare its own in-process cadence, local_every_s (cadence; else the caller's `every`).
 """
 from __future__ import annotations
@@ -36,7 +36,7 @@ DEFAULT_CLOCK_S = 3600.0
 
 
 def cadence(player, every: int, dt: float) -> int:
-    """core 0.5.26: the world steps between a realtime player's calls in process: its own `local_every_s` (game
+    """core 0.5.27: the world steps between a realtime player's calls in process: its own `local_every_s` (game
     seconds, rounded to whole steps, at least 1) when it declares one, else the caller's `every`. Opt-in (players'
     `every_s` is core/client.py's live loop's wait and stays the live loop's; honouring it here would change the
     in-process cadence of every sport whose players declare one)."""
@@ -47,7 +47,7 @@ def cadence(player, every: int, dt: float) -> int:
 
 
 def receive(layer, seat, body, m):
-    """core 0.5.26: an in-process player's act body as the live service receives it (core/realtime.py act_step): one
+    """core 0.5.27: an in-process player's act body as the live service receives it (core/realtime.py act_step): one
     act, or a batch {"acts": [act, ...]} (core/acts.py batch_of: every act names its entity, one act per entity) whose
     acts the action layer refuses alone (400 / 409: core 0.5.18), the others going on. Returns (the parsed commands,
     the refused acts' exceptions); raises Refused for a body refused as a whole (as an HTTP 400 / 409 would be)."""
@@ -158,7 +158,7 @@ def platform_parity(m, queue) -> dict:
 def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool = True, plugin: str | None = None,
          max_actions: int = 10000, max_steps: int = 10 ** 7, every: int = 5) -> dict:
     """Play one match of built-in players (seat -> player). Turn protocol: the sport's to_move() decides who acts;
-    realtime: every `every` control steps each seat may act (core 0.5.26: a player's own local_every_s instead, when it
+    realtime: every `every` control steps each seat may act (core 0.5.27: a player's own local_every_s instead, when it
     declares one: cadence), with one act or a batch of acts for several entities (receive, as the live service); reviews
     end at once. An act takes effect at the boundary
     where the player answered (a built-in player computes in zero time; core 0.5.0: no reaction delay D, and no wall
@@ -251,7 +251,7 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
             if text and channel.say(seat, text, m.k, m.dt or 1.0)[0] == 200:
                 log("team", seat=seat, k=m.k, seq=channel.seq.get(cfg.side_of(seat)), text=text)
 
-        steps = {s: cadence(players[s], every, m.dt) for s in cfg.seats}   # core 0.5.26
+        steps = {s: cadence(players[s], every, m.dt) for s in cfg.seats}   # core 0.5.27
         while m.phase().state != FINISHED and m.k < max_steps:
             if m.phase().state == UNIT_OVER:
                 queue.drop_all("unit_over")             # the acts of an ended unit never take effect
@@ -261,7 +261,7 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
                 pseats.observe(m, m.k, m.unit())                     # at once (received at this step)
             queue.apply_due(m)                          # the tick, the delayed commands due, the acts due
             for seat in cfg.seats:
-                if m.k % steps[seat] != 0:          # core 0.5.26: the player's own cadence (cadence)
+                if m.k % steps[seat] != 0:          # core 0.5.27: the player's own cadence (cadence)
                     continue
                 if queue.waiting(seat):             # one act in flight (not yet at its boundary)
                     continue
@@ -272,7 +272,7 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
                 if body is None:
                     continue
                 try:
-                    cmds, bad = receive(layer, seat, body, m)   # core 0.5.26: one act or a batch
+                    cmds, bad = receive(layer, seat, body, m)   # core 0.5.27: one act or a batch
                 except Refused as exc:             # refused as in a real match (HTTP 400): the world goes on
                     refused[seat] = refused.get(seat, 0) + 1
                     if isinstance(exc, PluginFault):   # core 0.4.0: the plugin's fault, counted apart

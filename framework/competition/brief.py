@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from framework.task import season
 
-from . import league
+from . import league, taxonomy
 
 RULE_TEXT = {
     "pairwise_matrix+bradley_terry@1": ("every valid result enters the head-to-head record of the entrants, and a "
@@ -101,6 +101,7 @@ def fixture_draws(comp: dict | None, ts: dict) -> bool:
 def series_length(comp: dict) -> int | None:
     """The official matches of each entrant's line in a persistent competition (PERSISTIMPL 11-02, mechanism A), when
     every line has the same number; None otherwise (or in a fresh competition)."""
+    comp = taxonomy.normalize(comp)[0]     # a new-style definition: its ids from its taxonomy block
     if _cont(comp) != "persistent":
         return None
     sch = comp.get("schedule") or {}
@@ -130,6 +131,7 @@ def series_length(comp: dict) -> int | None:
 
 def rr_matches(comp: dict) -> int | None:
     """The round-robin matches of each line of a round_robin_knockout_serial@1 board (entrants - 1)."""
+    comp = taxonomy.normalize(comp)[0]     # a new-style definition: its ids from its taxonomy block
     p = ((comp.get("schedule") or {}).get("params") or {})
     names = [e.get("entrant") for e in comp.get("entrants") or []]
     if p.get("rounds"):
@@ -154,6 +156,7 @@ def knockout_sentence(n: int | None) -> str:
 
 def heats_counts(comp: dict) -> tuple[int | None, int]:
     """(trial runs per line, places per heat that fly the final) of a heats_final@1 board."""
+    comp = taxonomy.normalize(comp)[0]     # a new-style definition: its ids from its taxonomy block
     p = ((comp.get("schedule") or {}).get("params") or {})
     m = (p.get("trial") or {}).get("matches")
     if isinstance(m, int) and not isinstance(m, bool) and m > 0:   # stated (Chi 11-04: the drone's 3)
@@ -201,6 +204,7 @@ def series_sentence(n: int | None, solo: bool = False, rule: str | None = None) 
 
 
 def brief(comp: dict, ts: dict) -> dict:
+    comp = taxonomy.normalize(comp)[0]     # a new-style definition: its ids from its taxonomy block
     title = str(comp.get("title") or comp.get("competition_id") or "this competition")
     rule = str((comp.get("aggregate") or {}).get("rule") or "")
     strategy = str((comp.get("schedule") or {}).get("strategy") or "")
@@ -247,6 +251,7 @@ def brief(comp: dict, ts: dict) -> dict:
 
 def part_b(comp: dict, ts: dict) -> str:
     """Part B of `game rules`: the competition's rules for this Task."""
+    comp = taxonomy.normalize(comp)[0]     # a new-style definition: its ids from its taxonomy block
     from framework.task import rules as task_rules  # noqa: PLC0415
     title = str(comp.get("title") or comp.get("competition_id") or "this competition")
     rule = str((comp.get("aggregate") or {}).get("rule") or "")

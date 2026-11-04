@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c0f907b6005077ac8becc3242f1259391115c2f78f1ddae310f4ce9b9bd5e9f7",
+   "digest": "sha256:3a22b6de53b6157276978b65225f3b6e496e2f40db7e26e48a34bb699ec1c3d5",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.26"
+   "ref": "eo-host@0.5.27"
   },
   "judge": {
-   "digest": "sha256:aa06aa1b2554dea2147fa86df20103c000ae092aa62a62445b35f540924fe211",
+   "digest": "sha256:19d2d0c747e2c5353a95164541aaad782a5880fe1821b99509de58146c3a8101",
    "ref": "badminton_g1-judge@badminton-g1-12+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:989e3c5eac980e155ff8ed766615971156c762507e56462f95b8782d322f6e14",
+   "digest": "sha256:a5b8e29029bce584ad0ba13181bcfef9f67eafaa23a07ff2b0ce0e7d698a6d5f",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.26"
+   "ref": "renderers@0.5.27"
   },
   "robot_assets": {
    "digest": "sha256:be7e12b045f665279e7151f9a531b3d8bfc6fd42e7f8cb83daebd9b4c716815d",
@@ -39,7 +39,7 @@
    "ref": "badminton-g1-match-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4d314f1dcf7f585efa14b241c5a2dd59d3ad87bd4b40aee04ebc50b73ae3c7ff",
+   "digest": "sha256:2e4ce746a2a159df8f0669521d6ccd88ab38d81f803ec0996040565efb097a26",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:0f6cdf0463fd64e83446db93d60c68bd5b5e6103d0e5266c751b29f710133c21",
+  "digest": "sha256:4160679c423b70a2bbd3a7cc710b909d817bdc7738f380e12621f58c0dc15cad",
   "path": "instruction.md"
  },
  "private": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.26",
+  "core": "0.5.27",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",

@@ -320,7 +320,7 @@ class SSLMatch(MatchBase):
             if not getattr(cfg, "platform_seat", None):
                 raise ValueError("level 4 (TIGERs Sumatra) plays only as a platform seat (MatchConfig.platform_seat)")
             if not _sumatra().available():
-                raise ValueError("level 4 (TIGERs Sumatra) needs the eao-ssl-tigers image (tools/ssl_tigers/docker)")
+                raise ValueError("level 4 (TIGERs Sumatra) needs the eai-olympiad-ssl-sumatra image (tools/images/olympiad-ssl-sumatra)")
         elif self.single and not self.practice_none and self.level not in LEVELS:
             raise ValueError(f"opponent level must be one of {list(LEVELS)}")
         first = str(cfg.first or "A")[:1]
@@ -1055,7 +1055,7 @@ class SSLSport:
 
     def platform_program(self, side, cfg):
         """core 0.5.6: the scripted team's program (ScriptedSeat), built in the platform seat's process; level 4:
-        TIGERs Sumatra (opponents/sumatra.py SumatraProgram, the eao-ssl-tigers image only)."""
+        TIGERs Sumatra (opponents/sumatra.py SumatraProgram, the eai-olympiad-ssl-sumatra image only)."""
         if cfg.level is not None and int(cfg.level) == SUMATRA_LEVEL:
             use_division(cfg.format)
             vis = VIS.Vision(stream(cfg, "vision:geometry"))
