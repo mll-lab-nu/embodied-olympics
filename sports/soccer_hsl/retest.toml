@@ -36,10 +36,9 @@ tier = "strongest"
 id = "PP"
 level = 21
 retest_only = true
-available = false
-why = "the practice player (team:Practice, mode tactic4 after #657, tactic3 before) in the platform seat as level 21 off the official ladder: a sports/soccer_hsl change (port of PILOTRETEST's levels 21-23), not on main yet"
-zh = "练习选手（tactic4；#657 合并前 tactic3），复测专用级别 21"
-en = "the practice player (tactic4; tactic3 before #657), retest-only level 21"
+note = "platform level 21 (sport.toml [devworld.practice_player] platform_levels; PR #669): the platform seat runs practice_player/team.py at its default mode (tactic4 since #657) on the practice world's true-state view; platform seat 4 vCPU"
+zh = "练习选手（默认模式，现为 tactic4），复测专用级别 21"
+en = "the practice player (its default mode, now tactic4), retest-only level 21"
 
 [capabilities]                      # the card's contract (embodied-olympics-site cards/soccer_hsl)
 primary = ["C1", "C2", "C3", "C5"]
