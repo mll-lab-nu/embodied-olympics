@@ -105,6 +105,8 @@ RJ = list(range(10, 17))                        # the right arm: on the handle
 FORCE_N, DEPTH_M, GRIP_M = 20.0, 0.02, 0.02     # the hard limits
 STAND_MIN = 0.55                                # m: the pelvis stays above this through a swing or a throw
 CONTACT_MAX = 0.45                              # s: a swing's start to its contact at most (a pitch's flight is short)
+SWING_Y_TOL = float(os.environ.get("SWING_Y_TOL") or 0.03)   # m: its sweet spot this near the target's y at the
+                                                # contact unpenalised (0.01: the zone's edges re-searched at 20 ms, task 46)
 CLIMB = (-5.0, 25.0)                            # deg: the sweet spot's path at the contact (level to an uppercut: a
                                                 # bat coming down drives the ball into the ground)
 SQUARE = 15.0                                   # deg: the bat's heading at the contact from square (the world's -y):
@@ -723,7 +725,7 @@ class Swing:
                  "square_deg": round(math.degrees(math.atan2(a[1], a[0])) + 90.0, 1)}
             viol = max(0.0, abs(c["z"] - self.height) - 0.02) / 0.02 + max(0.0, abs(c["square_deg"]) - SQUARE) / 5 + \
                 max(0.0, -c["bat_deg"] - 45) / 10 + max(0.0, c["bat_deg"] - 25) / 10 + max(0.0, -c["x"]) / 0.05 + \
-                max(0.0, abs(c["y"] - self.y) - 0.03) / 0.02 + max(0.0, c["t"] - CONTACT_MAX) / 0.02 + \
+                max(0.0, abs(c["y"] - self.y) - SWING_Y_TOL) / 0.02 + max(0.0, c["t"] - CONTACT_MAX) / 0.02 + \
                 max(0.0, CLIMB[0] - c["climb_deg"]) / 5 + max(0.0, c["climb_deg"] - CLIMB[1]) / 5 + \
                 (max(0.0, abs(c["t"] - self.t) - DT) / DT if self.t is not None else 0.0)
             if record:
