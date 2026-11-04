@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:6329f7a7d0f649fd73ad999d279629f470c247bfabf2f001bcc48e9056adb6ce",
+   "digest": "sha256:649d5db4f83874c0120701adbfabcf8a5e79a8d6b8bd320f79220c6e9c1a7b62",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.23"
+   "ref": "eo-host@0.5.26"
   },
   "judge": {
-   "digest": "sha256:d55661b86672d18d38937b4fd75d6bb3b718bb2badc88fedd7b5d49663fccd40",
+   "digest": "sha256:7a7f2de6754523a47181e011ff281b3c40492b4d3db9fb563c584d97b6cebf09",
    "ref": "badminton_g1-judge@badminton-g1-10+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:7ab152be35e5152a57947e9b9872c7f06737beb14ff18631b9932a7a14b131bc",
+   "digest": "sha256:fb7689e405066945fdf34caa3b4421aefbfb9fe3b19c625bd7e4e36997dd2e00",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-10+core-0.4"
   },
@@ -24,14 +24,14 @@
    "ref": "badminton_g1-practice-player@badminton-g1-10+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:30f5e3c53fcbe19a5faf72a919cf4c78169fe52d6ba1f3c1f16a7d04ec2a2b73",
+   "digest": "sha256:e210ba4f1c37c09be3becf25190af624eededc2155aabd501222c03d39e770d6",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-10+core-0.4"
   },
   "renderer": {
-   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
+   "digest": "sha256:375967d65ff69020934f4f1f06d90f9eff7fe406427274636884953fe9d138d6",
    "in": "official_runtime",
-   "ref": "renderers@0.5.23"
+   "ref": "renderers@0.5.26"
   },
   "robot_assets": {
    "digest": "sha256:be7e12b045f665279e7151f9a531b3d8bfc6fd42e7f8cb83daebd9b4c716815d",
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:911776fc8cb587ebebc4f43950f8aae3fe34822115434d6b30d04371f0d94ec2",
+   "digest": "sha256:816f8aef472117fa6747b9513bff235f36b59e97930b0a4f94d1a8167c1e3a67",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.23",
+  "core": "0.5.26",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",

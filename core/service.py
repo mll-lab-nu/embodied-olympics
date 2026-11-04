@@ -1059,7 +1059,8 @@ class Service(Views, PhaseRules):
     def result_rule(self) -> dict:
         """/spec `result` (core 0.5.2): whether this match may end in a draw (the fixture's choice, e.g. a round-robin
         fixture of a sport with a draw point) or is always decided by the sport's tiebreaks."""
-        order = list((self.decl.get("tiebreaks") or {}).get("order") or [])
+        from .outcome import tiebreak_order  # noqa: PLC0415
+        order = list(tiebreak_order(self.decl, self.cfg.format) or [])
         if self.cfg.draws:
             used = order[:order.index(self.cfg.draws) + 1] if self.cfg.draws in order else [self.cfg.draws]
             return {"draws": True, "draw_after": self.cfg.draws, "tiebreaks": used,

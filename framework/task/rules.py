@@ -66,13 +66,15 @@ def _texts(x):
 def format_decl(d: dict, fmt: str) -> dict:
     """The declaration as one format sees it, for a sport whose formats have rules of their own: `[formats.<f>] spec`
     (rule texts that replace [spec] texts of the same key for this format; an empty text removes one), `[formats.<f>]
-    tiebreaks_text` (replaces [tiebreaks] text), `score_text` (replaces [score] text: what the continuous score means
+    tiebreaks_text` (replaces [tiebreaks] text), `tiebreaks_order` (replaces [tiebreaks] order: the format's own
+    tiebreak names, core/outcome.tiebreak_order), `score_text` (replaces [score] text: what the continuous score means
     in this format; its name and range stay the sport's), `summary` (replaces [sport] summary), `rulebook` (a table
     that replaces [rulebook]) and only the deviations that apply (`[[deviations]] formats`: absent = every format); a
     format with any of these keys also gets its [termination.<f>] typical_sim_s / typical_units at the top level. A
     sport that declares none of these gets `d` itself."""
     f = (d.get("formats") or {}).get(fmt) or {}
-    own = {k: f[k] for k in ("spec", "tiebreaks_text", "score_text", "summary", "rulebook") if f.get(k) is not None}
+    own = {k: f[k] for k in ("spec", "tiebreaks_text", "tiebreaks_order", "score_text", "summary", "rulebook")
+           if f.get(k) is not None}
     devs = d.get("deviations") or []
     if not own and not any(x.get("formats") for x in devs):
         return d
@@ -82,6 +84,9 @@ def format_decl(d: dict, fmt: str) -> dict:
         out["spec"] = {k: v for k, v in sp.items() if not (isinstance(v, str) and not v.strip())}
     if "tiebreaks_text" in own:
         out["tiebreaks"] = {**(d.get("tiebreaks") or {}), "text": own["tiebreaks_text"]}
+    if "tiebreaks_order" in own:
+        out["tiebreaks"] = {**(out.get("tiebreaks") or d.get("tiebreaks") or {}),
+                            "order": [str(x) for x in own["tiebreaks_order"]]}
     if "score_text" in own and d.get("score"):
         out["score"] = {**d["score"], "text": own["score_text"]}
     if "summary" in own:
