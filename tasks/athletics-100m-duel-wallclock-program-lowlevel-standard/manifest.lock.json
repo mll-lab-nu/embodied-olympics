@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:413bdba494d0b6853443197d2f5d2434d91e968651082c10de0b0d19c33a614d",
+   "digest": "sha256:ece0ece40daf5bfe9dc981639d084412c53460fed13fde2f0149aa4ac8f8c88d",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.20"
+   "ref": "eo-host@0.5.25"
   },
   "judge": {
-   "digest": "sha256:3fce2475ea13088833f41ef8e6d7ff1ec2895b0cf3000153aafe420a39116a7e",
+   "digest": "sha256:e5a0667f10dfc114969dc370b5ecf3ea3485ccc7e948cd1a8f1a6c1c550a373f",
    "ref": "athletics-judge@athletics-10"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.20"
+   "ref": "renderers@0.5.25"
   },
   "robot_assets": {
    "digest": "sha256:8e86e6d42072af69ead4fcdbda6a7385f0d7638d72167b7b015a247bf5bcfc59",
@@ -34,7 +34,7 @@
    "ref": "athletics-100m-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5464fe846d2b4b26800b35608da7f4109e369df7ff200352731b2bcc897b4bf9",
+   "digest": "sha256:a5f6c0b2b71c85a8b8bcc876a11bdd35129d84faaf333c712a0767b6a6bb3dec",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.20",
+  "core": "0.5.25",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

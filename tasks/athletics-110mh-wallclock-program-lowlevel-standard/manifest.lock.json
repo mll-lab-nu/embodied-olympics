@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a165e85a6be2c3f0fce79203bff505e15fb9ee1f697562d7108b147005327304",
+   "digest": "sha256:c69e1476bb42c603ffc147ecf2b5b388fadcf772e9ea8a18bd8db762b8a198e8",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.20"
+   "ref": "eo-host@0.5.25"
   },
   "judge": {
-   "digest": "sha256:1c8e47b1e84bac4d64db43881af0527a32146c47f1a3117e43db3496509fbc64",
+   "digest": "sha256:d2b7a7ec8d6d76f9fd5626a3602fd198cd11b11a3bc36088911623d212ca4b9c",
    "ref": "athletics-judge@athletics-10"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.20"
+   "ref": "renderers@0.5.25"
   },
   "robot_assets": {
    "digest": "sha256:8e86e6d42072af69ead4fcdbda6a7385f0d7638d72167b7b015a247bf5bcfc59",
@@ -34,7 +34,7 @@
    "ref": "athletics-110mh-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c7d6ded61af92ab9a3326a4d7bb7f82e8011198dc80849e6f7d0dffb0fade81b",
+   "digest": "sha256:49bd184117199aca04604dc5b2e818c138865e3f1f5def6c9a484149ff445e5f",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.20",
+  "core": "0.5.25",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
