@@ -14,6 +14,9 @@ VERSION = "0.5.22"  # 0.5.22 (LOCALBATCH 11-03, numbered after PCAM's 0.5.21; th
 # `every`. Opt-in: a player's `every_s` stays core/client.py's live-loop wait (honouring it in process would change the
 # cadence of every sport whose players declare one). Without local_every_s and with single acts local play is what it
 # was (core/tests/test_actionqueue.py; core/tests/test_local_batch.py). No match, replay or score changes.
+# 0.5.22 also fixes a 0.5.21 (PCAM) regression: a replay world (core/replayworld.py) never set PracticeWorld's
+# stream_jobs, so its observe failed in camera_job (AttributeError); it now sets the same default, None
+# (core/tests/test_replayworld.py 4/4 again).
 # 0.5.21 (PCAM 11-03): a synchronous practice world draws the every-step camera as the match does:
 # with the task's camera model "stream" a sport that draws its own images learns it (Match.camera_model = "stream":
 # one frame of its cameras side by side, the match's image size), and an observation at step k shows the frame of step
