@@ -1,8 +1,12 @@
-"""tennis_g1's black-box practice player (sport.toml [devworld.practice_player], practice_player/partner.py; "the practice
-NPC" until the framework's rename of 10-30): the practice opponent "practice_player" puts the
-partner on robot B of the duel's world; it plays from a seat's observation (its robot's state + the two cameras'
-images, no ball state) through the joint layer only; its directory is no official file and imports no official module
-(framework/task/practice.py checks that over every task; a sport test may not import the framework).
+"""tennis_g1's black-box practice player (sport.toml [devworld.practice_player]; "the practice NPC" until the framework's
+rename of 10-30). Since tennis_g1-9 the default is practice_player/strong.py (StrongPartner): the same program as the
+official level 4 (the BOSS: the F3 rally network and the S1C2 drop serve on the true ball, corner aim 0.1, its 2-step
+command timing), its own code and its own network file (practice_player/strong_nets.npz), reading the ball's true state
+that the practice world gives its seat only (declared truth_state). The scripted partner of before
+(practice_player/partner.py) stays selectable as the variant `scripted`: it plays from a seat's observation (its
+robot's state + the two cameras' images, no ball state). Both act through the joint layer only; the directory is no
+official file and imports no official module (framework/task/practice.py checks that over every task; a sport test
+may not import the framework).
 
 Run: python3 sports/tennis_g1/tests/test_npc.py [name ...]   (in the sport's image: mujoco, numpy, Pillow)"""
 
@@ -125,15 +129,18 @@ def test_partner_reads_the_images():
     assert len(errs) >= 12 and max(errs) < 0.03, (len(errs), max(errs) if errs else None)
 
 
+LOCAL = json.dumps({"practice_player": "strong:StrongPartner", "scripted": "partner:Partner"})   # its container's
+
+
 def test_npc_plays_practice_world():
-    """A practice world against the practice player (core/practice.py with it in-process, core/practice_player.py Local) where it
-    serves first: it observes every 5 steps (images included), none of its acts is refused, it drops the ball by
+    """A practice world against the scripted variant (core/practice.py with it in-process, core/practice_player.py
+    Local) where it serves first: it observes every 5 steps (images included), none of its acts is refused, it drops the ball by
     the toss device (height 0, accepted) and strikes it; its decisions stay cheap."""
     from core import practice, taskspec
-    os.environ["PRACTICE_PLAYER_LOCAL"] = "partner:Partner"
+    os.environ["PRACTICE_PLAYER_LOCAL"] = LOCAL
     taskspec.reset()
     try:
-        w = practice.PracticeWorld(PLUGIN, _cfg(), "A", "practice_player", 2, first="opponent")
+        w = practice.PracticeWorld(PLUGIN, _cfg(), "A", "scripted", 2, first="opponent")
         assert w.mine == ("A",) and w.pp_seats == ("B",), (w.mine, w.pp_seats)
         g = w.m.g
         assert g.rs["server"] == "B"
@@ -240,10 +247,10 @@ def _npc_serve(kind, half, seed=2):
     import copy
     import partner as PT
     from core import practice, taskspec
-    os.environ["PRACTICE_PLAYER_LOCAL"] = "partner:Partner"
+    os.environ["PRACTICE_PLAYER_LOCAL"] = LOCAL
     taskspec.reset()
     try:
-        w = practice.PracticeWorld(PLUGIN, _cfg(), "A", "practice_player", seed, first="opponent")
+        w = practice.PracticeWorld(PLUGIN, _cfg(), "A", "scripted", seed, first="opponent")
         g = w.m.g
         if half == "left":
             g.rs["half"] = "left"
@@ -280,6 +287,226 @@ def test_npc_lob_serve_practice_world():
         assert top > 3.0, (half, top)
     log, top, drawn = _npc_serve("flat", "right")
     assert drawn == ["flat"] and log is not None and log["verdict"] == "good" and top < 2.0, (log, top)
+
+
+def test_strong_declared():
+    """[devworld.practice_player] (tennis_g1-9): the default is StrongPartner, every 2 control steps, its seat's truth
+    declared (truth_state), no images in real time (realtime_images = false); the scripted partner is the variant
+    `scripted` (every 5, its cameras' images, no truth); practice_config offers both, and only the default's seat
+    reads the truth."""
+    import tomllib
+    d = tomllib.loads(open(os.path.join(SPORT_DIR, "sport.toml"), "rb").read().decode())
+    n = d["devworld"]["practice_player"]
+    assert n["player"] == "strong:StrongPartner" and n["every"] == 2 and n["level"] == "low", n
+    assert n["truth_state"] is True and n["realtime_images"] is False and n.get("describe")
+    v = n["variants"]["scripted"]
+    assert v["player"] == "partner:Partner" and v["every"] == 5 and v["truth_state"] is False
+    assert v["realtime_images"] is True
+    sp = _sport()
+    c = sp.practice_config(_cfg(), "A", "practice_player", 4, None)
+    assert c.params.get("pp_truth_seats") == ["B"], c.params
+    c = sp.practice_config(_cfg("duel", ("A", "B"), None), "B", "practice_player", 4, None)
+    assert c.params.get("pp_truth_seats") == ["A"], c.params
+    c = sp.practice_config(_cfg(), "A", "scripted", 4, None)
+    assert "pp_truth_seats" not in c.params and c.format == "duel", c.params
+    for opp in ("none", "self"):
+        cfg = _cfg("duel", ("A", "B"), None) if opp == "self" else _cfg()
+        assert "pp_truth_seats" not in sp.practice_config(cfg, "A", opp, 4, None).params
+    assert "pp_truth_seats" not in (_cfg().params or {})        # a match world never reads it
+
+
+def test_strong_net_file_is_its_own():
+    """practice_player/strong_nets.npz holds the BOSS's networks (trained/: rally_f3, serve_s1c2) value for value under
+    keys of its own, in a file whose content is none of trained/'s (the framework's digest check); strong.json has
+    ATHLETE's joint order, default pose, action scale and gains."""
+    import hashlib
+    import tomllib
+    tr = os.path.join(SPORT_DIR, "trained")
+    pp = os.path.join(SPORT_DIR, "practice_player")
+    secret = {hashlib.sha256(open(os.path.join(tr, f), "rb").read()).hexdigest() for f in os.listdir(tr)
+              if os.path.isfile(os.path.join(tr, f))}
+    for f in os.listdir(pp):
+        if os.path.isfile(os.path.join(pp, f)):
+            assert hashlib.sha256(open(os.path.join(pp, f), "rb").read()).hexdigest() not in secret, f
+    man = {w["id"]: w["file"] for w in tomllib.loads(open(os.path.join(tr, "weights.toml")).read())["weights"]}
+    with np.load(os.path.join(pp, "strong_nets.npz")) as z:
+        mine = {k: z[k] for k in z.files}
+    for role, wid in (("rally", "rally_f3"), ("serve", "serve_s1c2")):
+        with np.load(os.path.join(tr, man[wid])) as z:
+            assert {f"{role}__{k}" for k in z.files} <= set(mine), role
+            for k in z.files:
+                assert np.array_equal(mine[f"{role}__{k}"], z[k]), (role, k)
+    meta = json.load(open(os.path.join(tr, "meta.json")))
+    conf = json.load(open(os.path.join(pp, "strong.json")))
+    assert conf["joints"] == meta["joint_names"] and conf["q0"] == meta["default_joint_pos"]
+    assert conf["scale"] == meta["action_scale"] and conf["kp"] == meta["joint_stiffness"]
+    assert conf["kd"] == meta["joint_damping"]
+
+
+def test_strong_is_the_boss():
+    """The practice player decides as the BOSS does (trained/g1player.Player on the true ball, aim 0.1, its ball flown
+    on 2 steps; sim/platform_side.py LEVELS[4]): in a duel world of two trained players on the true ball, at every
+    decision of robot A for 1200 control steps, StrongPartner's brain, given A's state as its seat's view gives it
+    (JSON, with state.robot.practice_truth), returns the same commands, bit for bit; and the act it sends at step k is
+    the one it decided at k - 2."""
+    for d in (os.path.join(SPORT_DIR, "trained"), os.path.join(SPORT_DIR, "seat", "lib")):
+        if d not in sys.path:
+            sys.path.insert(0, d)
+    import g1player as GP
+    import g1world as GW
+    import mujoco as mj
+    import platform_side as PS
+    import strong as ST
+    import g1_robot_sim as RS
+    assert PS.LEVELS[4]["ball"] == "truth" and PS.LEVELS[4]["rally"] == "rally_f3"
+    assert PS.LEVELS[4]["serve"] == "serve_s1c2" and PS.LEVELS[4]["aim_corner_p"] == ST.StrongPartner.AIM_CORNER_P
+    assert PS.LEVELS[4]["delay_steps"] == ST.StrongPartner.HOLD_STEPS
+    assert PS.LEVELS[4]["ball_lead_steps"] == ST.StrongPartner.LEAD_STEPS
+    sp = _sport()
+    cfg = dataclasses.replace(_cfg("duel", ("A", "B"), None), seed=5)
+    m = sp.build(cfg)
+    g = m.g
+    pp_truth = type(m).observe.__globals__["pp_truth"]     # the plugin module of this sport instance
+    spec = _spec(m, cfg, "A")
+    kin = GP.Kin(mj.MjModel.from_xml_string(RS.robot_xml()))
+    boss = {s: GP.Player(spec, rally="rally_f3", serve="serve_s1c2", seed=11 + (s == "B"), kin=kin,
+                         ball_lead_steps=2, aim_corner_p=0.1) for s in "AB"}
+    mine = ST.StrongPartner(spec, "A", 11)
+    rec = {}
+    orig = mine.brain.decide
+
+    def spy(k, st, truth=None):
+        rec[k] = orig(k, st, truth=truth)
+        return rec[k]
+    mine.brain.decide = spy
+    due, sent = [], []
+    while g.k < 1200 and not g.done:
+        k = g.k
+        if k % 2 == 0:
+            for s in "AB":
+                st = m.observe(s)
+                st["step"] = k
+                parked = g.W.b_mode == "parked"
+                p, v, _ = g.W.ball()
+                cmds = boss[s].decide(k, st, truth=None if parked else (GW.own(s, p), GW.own(s, v)),
+                                      truth_parked=parked)
+                if s == "A":
+                    view = {"state": json.loads(json.dumps(dict(st, seat="A", world="running", robot=dict(
+                        st["robot"], practice_truth=pp_truth(g, "A"))))), "observation": {}}
+                    body = mine.act(view)
+                    assert json.dumps(rec[k]) == json.dumps(cmds), k          # the same commands, bit for bit
+                    if body is not None:
+                        sent.append((k, body))
+                for c in cmds:
+                    due.append((k + 2, s, c))
+        now = [x for x in due if x[0] <= k]
+        due = [x for x in due if x[0] > k]
+        for _e, s, c in now:
+            if c["type"] == "toss":
+                g.toss(s, c["pos"], c["height"])
+            else:
+                g.install(s, c)
+        npts = len(g.points)
+        g.step()
+        if len(g.points) > npts:
+            due = []
+    assert len(rec) >= 500 and len(sent) >= len(rec) - 8, (len(rec), len(sent))
+    for k, body in sent:                       # the act sent at k is the toss, else the joints, decided at k - 2
+        cmds = rec[k - 2]
+        want = next((c for c in cmds if c["type"] == "toss"), None) or next(c for c in cmds if c["type"] == "joints")
+        assert body == want, k
+    assert mine.stats["ball_true"] > 0 and mine.stats["no_truth"] == 0, mine.stats
+
+
+def test_strong_plays_practice_world():
+    """A practice world against the practice player (the default, in-process: core/practice_player.py Local) where it
+    serves first: it reads its seat's truth (never yours), none of its acts is refused, it drops the ball by the toss
+    device and serves; one decision stays cheap."""
+    from core import practice, taskspec
+    os.environ["PRACTICE_PLAYER_LOCAL"] = LOCAL
+    taskspec.reset()
+    try:
+        w = practice.PracticeWorld(PLUGIN, _cfg(), "A", "practice_player", 2, first="opponent")
+        assert w.mine == ("A",) and w.pp_seats == ("B",) and w.pp_every == 2, (w.mine, w.pp_seats)
+        g = w.m.g
+        assert g.rs["server"] == "B"
+        r = None
+        for _ in range(9):
+            r = w.step({"acts": [], "n": 50})
+            assert "practice_truth" not in (r["now"].get("robot") or {}), r["now"].get("robot")
+            if g.serve_log and g.serve_log[0].get("verdict") is not None:
+                break
+        info = r["practice_player"]
+        assert info["acts"] >= 50 and info["refused"] == 0 and info["faults"] == 0, info
+        log = g.serve_log[0]
+        assert log["toss"]["height"] == 0.0 and log.get("verdict") in ("good", "fault", "let"), log
+        pl = w.pp.players[(w.pp_world, "B")]
+        assert pl.stats["tosses"] >= 1 and pl.stats["no_truth"] == 0 and pl.stats["ball_true"] > 0, pl.stats
+        st = json.loads(json.dumps(w.pp_view("B")["state"]))        # (the view drawn once: time the decisions only)
+        t0 = time.perf_counter()
+        for _ in range(20):
+            pl.brain.decide(g.k, dict(st))
+        assert (time.perf_counter() - t0) / 20 < 0.02, (time.perf_counter() - t0) / 20
+        w.close()
+    finally:
+        os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
+        taskspec.reset()
+
+
+# ---------------------------------------------------------------------------------------------- GROWTH2 (11-04)
+def test_retest_level_plays_the_practice_player():
+    """The retest-only level 21 of format match ([devworld.practice_player] platform_levels; sim/platform_side.py
+    RETEST): robot B is the practice player (StrongPartner) on its seat's view with the ball's true state (never A's),
+    deciding every 2 control steps with its own 2-step timing: it serves, its acts are joint-layer commands, none
+    refused; its decisions are its own (the job's step), never the official levels' player."""
+    import platform_side as PS
+    sp = _sport()
+    m = sp.build(dataclasses.replace(_cfg(level=21), seed=7, params={"server": "B"}))   # its serve (referee
+    assert m.platform is not None and m.platform.cfg.get("practice_player") == "strong:StrongPartner"   # fixed_server)
+    assert m.platform.delay == 0 and 21 not in PS.LEVELS
+    assert "practice_truth" not in m.observe("A")["robot"]
+    g = m.g
+    assert g.rs["server"] == "B"
+    kinds, decided = [], []
+    for _ in range(900):
+        for side, c in m.platform_commands(m.k, wait=True):
+            kinds.append(c["type"])
+            decided.append((c["decided_step"], m.k))
+            r = m.apply(side, {x: v for x, v in c.items() if x not in ("decided_step", "info_steps")})
+            assert "rejected" not in (r or {}), (c["type"], r)
+        n = len(g.points)
+        m.step()
+        if len(g.points) > n:
+            break
+    assert "toss" in kinds and kinds.count("joints") > 50, kinds[:5]
+    assert all(e == d for d, e in decided)                  # in effect at its decision step (+ L 0): its own hold
+    assert g.serve_log and g.serve_log[0].get("verdict") in ("good", "fault", "let"), g.serve_log[:1]
+    rep = m.platform.report()
+    assert "practice player" in rep["kind"] and rep["level"] == 21, rep
+    m.platform.close()
+
+
+def test_retest_level_is_never_offered():
+    """Level 21 is declared for the platform only: not in format match's levels or the official ladder; the simulator
+    directory then holds practice_player/ (a private_official directory, never a seat's); the duel refuses it;
+    level 4 is the official level 4 as before; a seat's /spec says nothing of it."""
+    import tomllib
+    import platform_side as PS
+    d = tomllib.loads(open(os.path.join(SPORT_DIR, "sport.toml"), "rb").read().decode())
+    lv = d["devworld"]["practice_player"]["platform_levels"]
+    assert lv == [21] and sorted(PS.RETEST) == lv
+    assert not set(lv) & set(d["formats"]["match"]["levels"]) and not set(lv) & set(d["official"]["levels"])
+    assert "practice_player" in d["package"]["private_official"]
+    sp = _sport()
+    try:
+        sp.build(_cfg("duel", ("A", "B"), 21))
+        raise AssertionError("the duel took level 21")
+    except ValueError:
+        pass
+    m = sp.build(_cfg(level=4))
+    assert not m.platform.cfg.get("practice_player") and m.platform.cfg["name"] == "BOSS"
+    spec = json.dumps(_spec(m, m.cfg, "A"))
+    assert "platform_levels" not in spec and "practice_truth" not in spec and "StrongPartner" not in spec
 
 
 if __name__ == "__main__":

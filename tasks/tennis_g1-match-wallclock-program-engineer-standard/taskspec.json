@@ -92,7 +92,9 @@
    "max_worlds": 2,
    "opponents": [
     "none",
-    "practice_player"
+    "practice_player",
+    "corners",
+    "scripted"
    ],
    "realtime_rehearsal": true
   }

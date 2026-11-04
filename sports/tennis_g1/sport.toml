@@ -398,8 +398,8 @@ camera_seeds = 8
 episodes = "golden"
 
 [devworld]                            # the practice world (core/practice.py; D1): the match's world with the seed 1 000 000 + yours
-opponents = ["none", "practice_player", "self"]   # none: the other robot stands (the walker holds it at its spot); practice_player: the practice partner ([devworld.practice_player]; "npc" until tennis_g1-5, renamed by the framework 10-30); self: format duel only, both robots yours. The official opponent (format match's robot B at any level) is never offered (decided 10-21)
-opponents_by_format = { match = ["none", "practice_player"], duel = ["none", "practice_player", "self"] }
+opponents = ["none", "practice_player", "corners", "scripted", "self"]   # none: the other robot stands (the walker holds it at its spot); practice_player: the practice player ([devworld.practice_player]; "npc" until tennis_g1-5, renamed by the framework 10-30); corners, scripted: its variants (core 0.5.17); self: format duel only, both robots yours. The official opponent (format match's robot B at any level) is never offered (decided 10-21)
+opponents_by_format = { match = ["none", "practice_player", "corners", "scripted"], duel = ["none", "practice_player", "corners", "scripted", "self"] }
 max_worlds = 2                        # two G1s with their cameras per world: heavy for a seat's pool
 formats = ["match", "duel"]
 levels = ["low"]
@@ -407,15 +407,32 @@ none_server = "seat"                  # opponent none (nobody drives the other r
                                       # halves alternate as usual; practice only: MatchConfig.params server, sim/referee.py
                                       # fixed_server); "rules" = the tie-break order (the absent robot's serves run into
                                       # undue delay and its third loses it the game)
-note = "A practice world is the match's world (the same robots, servo, physics, referee and cameras) with the world seed 1 000 000 + your seed, played synchronously (/step). Opponent none: the other robot stands at its spots and never acts; you serve every point (the halves alternating; the official game's tie-break order would have the absent robot serve and lose by undue delay); opponent practice_player: the practice partner, a player program of its own (not the official opponent at any of its levels, not the reference player), plays the other robot through the same joint interface: a tie-break game to 7 under the duel's rules (both robots serve; /new first: you | opponent); what it observes and how strong it is: the practice player's section below; self (format duel): both robots yours."
+note = "A practice world is the match's world (the same robots, servo, physics, referee and cameras) with the world seed 1 000 000 + your seed, played synchronously (/step). Opponent none: the other robot stands at its spots and never acts; you serve every point (the halves alternating; the official game's tie-break order would have the absent robot serve and lose by undue delay); opponent practice_player (and its variants corners and scripted): the practice player, a player program of the platform's in its own container (a black box), plays the other robot through the same joint interface: a tie-break game to 7 under the duel's rules (both robots serve; /new first: you | opponent); what it observes and how strong it is: the practice player's section below (the default is the same program as the official level 4); self (format duel): both robots yours."
 
-[devworld.practice_player]            # the black-box practice player (decided 10-21; "NPC" until core 0.5's rename, 10-30): a player program of its own in its own container (core/practice_player.py), declared non-official; its opponent name and directory are the framework's: practice_player (sports/tennis_g1/practice_player/: never in the sim, the seat image or the practice sandbox, tools/sportlib.py NOT_IN_SIM; its container mounts only it + core/practice_player_server.py)
-official = false                      # none of the official opponent's levels and not the reference player; framework/task/practice.py refuses a practice player that is official, holds an official file or imports one
-player = "partner:Partner"            # module:class with core/local.py's player interface (Partner(spec, seat, seed).act(view))
-level = "low"                         # its action level: the joint layer (joints / walk / toss), as every tennis_g1 seat
-every = 5                             # it observes every 5 control steps (50 ms) when it has no act in flight; its act takes effect at its receipt + L (L = 0; core 0.5.0, no reaction delay)
-resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player[_<seat>])
-strength = "EASY (the owner's first rung: it serves, it does not rally). Against the official levels of tennis_g1-6 (F1 / F2b / F3 + S1C2 on the cameras, core 0.5.7 with the joint sensors, the levels' 2-step timing; screen/npc_strength.py, screen/npc_strength_record.json: an official format-match world at level L, the trained player on robot B; the practice player on seat A through core/practice_player.py with a practice player's view and act timing; 4 whole games per level, 2026-11-01, the tie-break game to 7, its serve flat or lob, 50/50 from its seed): vs L1 0/4 games, points 14/43 (95 % CI 0.21-0.48); vs L2 0/4, 8/36 (0.12-0.38); vs L3 0/4, 2/30 (0.02-0.21); its serves good 55/63 (flat 22/30, lob 33/33), its returns of the levels' serves 0/54: its points are serves the level did not return (the levels' returns in of its lob: L1 2/13, L2 8/14, L3 6/6; of its flat serve: L1 9/9, L2 3/5, L3 6/8). At revision 4 (the pre-fine-tune levels C1 / C2 / C3, D = 2, Menagerie's armature 0.01; 2026-10-31): points 21/51, 14/42, 1/29; serves 58/58, returns 0/64; the lob returned 0/13, 1/13, 5/6, the flat 4/12, 5/7, 7/7. At revision 3 with the flat serve only (2026-10-27, games to 5, D = 1): L1 6/26, L2 0/20, L3 7/27 points, serves 36/36, returns 0/37. Its walker (FALCON, about 0.4 m/s sideways, 0.5 forward) does not reach the trained players' serves; it returns most balls that pass its contact zone (the NPC agent's measurement against C1 / C3 on the true ball: eo/tennis_npc/WORKLOG.md). Tuning: practice_player/partner.json"
+[devworld.practice_player]            # the black-box practice player: a player program of the platform's in its own container, declared non-official; the same program as the official level 4; its opponent name and directory are the framework's (practice_player)
+official = false                      # not the official opponent of a match and not the reference player
+player = "strong:StrongPartner"       # the default; the variants below stay selectable
+level = "low"                         # it acts at the joint layer (joints / toss), as every tennis_g1 seat
+every = 2                             # its observation cadence in control steps while it has no act in flight; its act takes effect at its receipt + L (L = 0), as a seat's
+truth_state = true                    # declared: it reads the ball's true state (its own side: state.robot.practice_truth of its seat, in a practice world against it); your observation never has it
+realtime_images = false               # it reads no images: in a realtime practice world its seat's frames are not drawn (core 0.5.23)
+resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player[_<seat>]); measured: about 2 ms per decision on one CPU, under 100 MB
+platform_levels = [21]                # retest-only level of format match (tools/sportlib.retest_levels): never offered to a seat (not in [formats.match] or [official] levels); the platform's own growth re-test sets it (RCB_LEVEL): the practice player as the opponent; README.md, the practice player
+describe = "a strong practice opponent on the other robot: it reads its robot's state and the ball's true state (its own side; yours never does), commands its robot at the joint layer, serves and rallies; it is the same program as the official level 4 (its measured strength: sport.toml [devworld.practice_player] strength)"
+strength = "PPSTRONG-TENNIS 11-04 (screen/pp_record.json; whole games in practice-world conditions, games won by it; points won:lost, Wilson 95 % on its point share): vs level 4 (20 seeds): 12/20 games, 109:113 points [95 % 0.43-0.56]; vs the reference program (20 seeds): 19/20 games, 144:75 points [95 % 0.59-0.72]; vs level 3 (20 seeds): 15/20 games, 134:105 points [95 % 0.50-0.62]; vs level 2 (20 seeds): 18/20 games, 133:69 points [95 % 0.59-0.72]; vs level 1 (20 seeds): 20/20 games, 140:31 points [95 % 0.75-0.87]"
+
+[devworld.practice_player.variants.corners]   # selectable
+player = "strong:StrongCorners"
+describe = "a variant of the practice player (its measured strength: sport.toml [devworld.practice_player.variants.corners] strength)"
+strength = "PPSTRONG-TENNIS 11-04 (screen/pp_record.json; whole games in practice-world conditions, games won by it; points won:lost, Wilson 95 % on its point share): vs level 4 (20 seeds): 13/20 games (1 level), 135:110 points [95 % 0.49-0.61]; vs the reference program (10 seeds): 8/10 games, 64:29 points [95 % 0.59-0.77]"
+
+[devworld.practice_player.variants.scripted]   # the practice player up to tennis_g1-8, selectable (the weaker mode kept as an option)
+player = "partner:Partner"
+every = 5                             # its observation cadence in control steps while it has no act in flight
+truth_state = false                   # it reads its robot's state and its two cameras' images, no ball state
+realtime_images = true
+describe = "the practice player of before, weak (it serves, it hardly returns a ball): it plays from its robot's state and its two cameras' images"
+strength = "PPSTRONG-TENNIS 11-04 (screen/pp_record.json; whole games in practice-world conditions, games won by it; points won:lost, Wilson 95 % on its point share): vs level 4 (2 seeds): 0/2 games, 0:14 points [95 % 0.00-0.21]; vs the reference program (2 seeds): 0/2 games, 0:14 points [95 % 0.00-0.21]; vs level 3 (2 seeds): 0/2 games, 0:14 points [95 % 0.00-0.21]; vs level 2 (2 seeds): 0/2 games, 4:14 points [95 % 0.09-0.45]; vs level 1 (2 seeds): 0/2 games, 10:16 points [95 % 0.22-0.57]"
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py
                                       # --numeric; core/tests/test_package.py): one practice world (opponent none, the seat
@@ -434,7 +451,7 @@ shared_physics = ["plugin.py", "sport.toml", "sim/ball.py", "sim/court.py", "sim
                                       # nothing-given seat (plugin imports both)
 public_practice = ["seat"]            # the seat's toolkit: the robot-only model and simulator, the racket mount
 private_official = ["builtin_players.py", "grade.py", "sim/platform_side.py", "trained",
-                    "lowlevel/baseline", "lowlevel/boundary"]   # the official opponents, the reference player, the scripted baseline, the grader (README.md)
+                    "lowlevel/baseline", "lowlevel/boundary", "practice_player"]   # the official opponents, the reference player, the scripted baseline, the grader, the practice player (in the simulator directory for the retest-only level only) (README.md)
 lazy_private = ["plugin.py:platform_side", "plugin.py:builtin_players"]   # format match's platform side (never built in practice: practice_config); Sport.players()
 
 # Platform parity (core 0.4.7, core/parity.py; core 0.5.0: no D): at levels 1-3 the platform's G1 reads what a seat

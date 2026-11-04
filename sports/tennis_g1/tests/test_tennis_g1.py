@@ -607,7 +607,9 @@ def test_trained_players_keep_their_timing():
     it decided on, the timing its networks were fine-tuned for: the platform's levels (LEVELS delay_steps, tested in
     test_platform_levels_at_seat_parity) and our reference program on the seat (TrainedReference.DELAY_STEPS, its own
     program's choice: without a wall clock the command decided at k is the one it returns at k + 2; the seat itself
-    keeps the platform's timing, L = 0). The practice player is scripted (no trained network): no such delay."""
+    keeps the platform's timing, L = 0). Since tennis_g1-9 the practice player (practice_player/strong.py, the BOSS's
+    program in its own code and network file) keeps the same 2 steps (HOLD_STEPS; tests/test_npc.py
+    test_strong_is_the_boss); it imports no official module and loads only its own network file."""
     import inspect
     import platform_side as PS
     import builtin_players as bp
@@ -638,12 +640,15 @@ def test_trained_players_keep_their_timing():
         kd, due = decided[i]
         assert due == kd + 2 and k == due, (kd, due, k)
     import ast
-    for f in (SPORT / "practice_player").glob("*.py"):                  # the practice player runs no trained network
+    for f in (SPORT / "practice_player").glob("*.py"):                  # the practice player: its own code only
         mods = {(a.name if isinstance(n, ast.Import) else n.module or "").split(".")[0]
                 for n in ast.walk(ast.parse(f.read_text())) if isinstance(n, (ast.Import, ast.ImportFrom))
                 for a in (n.names if isinstance(n, ast.Import) else [n])}
         assert not mods & {"g1policy", "g1player", "camball", "torch", "onnxruntime"}, (f.name, mods)
-        assert ".npz" not in f.read_text(), f.name
+    sys.path.insert(0, str(SPORT / "practice_player"))
+    import strong as ST
+    assert ST.StrongPartner.HOLD_STEPS == PS.LEVELS[4]["delay_steps"] == 2
+    assert ST.StrongPartner.LEAD_STEPS == PS.LEVELS[4]["ball_lead_steps"] == 2
     import tomllib
     decl = tomllib.loads((SPORT / "sport.toml").read_text())
     # BLACKBOX (the maintainer 11-04): the seat's texts state the bound (never earlier than a seat's act), not the
@@ -869,7 +874,7 @@ def test_level_boots_before_t0_in_real_time():
     assert m2.platform.started is None
 
 
-PP_TABLE_PENDING = True         # [devworld.practice_player] (TP's): black-boxed with the stronger practice player (TP's
+PP_TABLE_PENDING = False        # [devworld.practice_player] (TP's): black-boxed with the stronger practice player (TP's
 #                                 branch tennis-g1-9-pp); False once merged
 
 
