@@ -624,3 +624,87 @@ def test_termination_bounds_cover_a_meeting_run_to_the_time_limits():
         assert len(races) == len(P.rounds_of(cfg(fmt).seats)), races
         assert max(races) * T.CONTROL_DT <= T.SET_AT_S + T.GUN_HOLD_S[1] + 1.0 + T.CONTROL_DT + 1e-9, races
         assert all(r["A"]["status"] == "dnf" for r in m.w.results), m.w.results
+
+
+def practice_cfg(opponent, fmt="110mh", seed=0, scene=None, level="low"):
+    return SPORT.practice_config(cfg(fmt, level=level), "A", opponent, seed, scene or {})
+
+
+def test_practice_world_configs():
+    """sport.toml [devworld]: opponent none = the event alone, practice_player / self = the event's duel; the world
+    seed 1 000 000 + S (never a match seed); scene first: who runs in lane 4 in race 1; anything else refused."""
+    c = practice_cfg("none", "100m", seed=3)
+    assert (c.format, tuple(c.seats), c.seed) == ("100m", ("A",), 1_000_003), c
+    assert SPORT.practice_seats(c, "A") == ("A",)
+    for opp in ("practice_player", "self"):
+        c = practice_cfg(opp)
+        assert (c.format, tuple(c.seats), c.first, c.params["practice"]) == \
+            ("110mh-duel", ("A", "B"), "A", {"opponent": opp, "seat": "A"}), c
+    assert practice_cfg("practice_player", scene={"first": "opponent"}).first == "B"
+    assert SPORT.practice_seats(practice_cfg("self"), "A") == ("A", "B")
+    assert SPORT.practice_seats(practice_cfg("practice_player"), "A") == ("A",)
+    assert practice_cfg("practice_player", "100m-duel").format == "100m-duel"
+    for bad in (("reference", 0, {}), ("none", -1, {}), ("none", 10 ** 6, {}), ("none", 0, {"first": "you"}),
+                ("self", 0, {"lane": 5}), ("self", 0, {"first": "me"})):
+        try:
+            SPORT.practice_config(cfg("110mh"), "A", *bad)
+        except Refused:
+            continue
+        raise AssertionError(f"not refused: {bad}")
+
+
+def test_practice_set_places_the_robot_and_fires_the_gun():
+    """/set {x, gun: now}: the robot stands in its lane at x (the hurdles behind it passed), the gun fires at the next
+    step and it is running, not false-started; x outside [-0.5, distance - 5] and unknown keys refused."""
+    c = practice_cfg("none")
+    m = SPORT.build(c)
+    w = m.w
+    run_to(m, 5)
+    h3 = w.hurdles[w.runner("A").lane][2]["x"]
+    assert SPORT.practice_set(m, "A", {"x": h3 - 5.0, "gun": "now"}) == {"ok": True}
+    t = SPORT.practice_truth(m, "A")["robots"]["A"]
+    assert abs(t["x_m"] - (h3 - 5.0)) < 0.05 and abs(t["lane_offset_m"]) < 0.05, t
+    assert abs(t["next_hurdle_m"] - 5.0) < 0.05, t
+    assert status(m)["cleared"] == 2
+    run_to(m, m.k + 20)
+    assert status(m)["status"] == "running" and w.k > w.gun_k, status(m)
+    assert w.d.qpos[w.runner("A").rq + 2] > 0.6                   # standing
+    for body in ({"x": -1.0}, {"x": 106.0}, {"x": float("nan")}, {"x": True}, {"lane": 3}, {"gun": "later"}):
+        try:
+            SPORT.practice_set(m, "A", body)
+        except Refused:
+            continue
+        raise AssertionError(f"not refused: {body}")
+
+
+def test_practice_player_runs_over_the_hurdles_in_the_next_lane():
+    """The practice player (practice_player/runner.py: the reference's hurdle gait from its declared truth) in a
+    practice world of the 110 m hurdles: it starts on the gun, clears hurdles in its lane with no refused act, and
+    only its own seat's observation carries robot.practice_truth (the practising seat's never does)."""
+    from core.local import Views
+    from core.spec import load
+    sys.path.insert(0, str(Path(PLUGIN).parent / "practice_player"))
+    import runner
+    c = practice_cfg("practice_player")
+    m = SPORT.build(c)
+    views = Views(SPORT, c, m, load(PLUGIN), False, PLUGIN)
+    from core import local
+    pp = runner.Runner(local.seat_spec(SPORT, c, "B", m=m, plugin=PLUGIN), "B", 0)
+    layer, refused, acts = SPORT.action_layer("low"), 0, 0
+    while m.k < m.w.gun_k + int(14.0 / T.CONTROL_DT) and m.phase().state == "playing":
+        v = views.view("B", {"world": "running", "done": False, "step": m.k})
+        assert "practice_truth" in v["state"]["robot"]
+        if m.k % 50 == 0:
+            assert "practice_truth" not in json.dumps(views.view("A", {"world": "running", "done": False,
+                                                                       "step": m.k}))
+        body = pp.act(v)
+        if body is not None:
+            try:
+                m.apply("B", layer.parse("B", body, m, {}))
+                acts += 1
+            except Refused:
+                refused += 1
+        m.step()
+    st = status(m, c.side_of("B"))
+    assert refused == 0 and acts > 200, (refused, acts)
+    assert st["status"] == "running" and st["cleared"] >= 2, st
