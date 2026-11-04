@@ -452,6 +452,112 @@ class GpuPlan(unittest.TestCase):
         self.assertEqual(ab._gpu_text({"devices": [{"name": "A100", "uuid": "GPU-1"}]}), "A100 GPU-1")
         self.assertEqual(base.category_of("gpu_driver"), "resource_shape")
 
+    def test_local_gpu_isolation(self):
+        """GPUISO (11-04): on a local site a GPU container gets only its own GPU / MIG instance (apptainer --nvccli
+        with NVIDIA_VISIBLE_DEVICES = the step's reserved device), never --nv's every device of the machine; the world
+        and the practice player get no GPU at all."""
+        b = self.build(scheduler="local", reservation={"env": {"RCB_POOL_GPU_A": "MIG-x", "RCB_POOL_CPUS_A": "4-9"}})
+        seat = b.files["steps/seat_A.sh"]
+        self.assertEqual(seat.count("--nvccli"), 2)                  # the seat and its practice
+        self.assertNotIn("'--nv'", seat)
+        self.assertNotIn(" --nv ", seat)
+        self.assertIn(ap.GPU_ENV_NVCCLI, seat)
+        for other in ("steps/world.sh", "steps/practice_player.sh"):
+            self.assertNotIn("--nv", b.files[other])
+            self.assertNotIn("NVIDIA_VISIBLE_DEVICES", b.files[other])
+        st = next(x for x in b.steps if x["name"] == "seat_A")
+        self.assertEqual(st["gpu_devices"], "MIG-x")
+
+    def test_gpu_env_nvccli(self):
+        """The step's devices into NVIDIA_VISIBLE_DEVICES (apptainer reads it from its own environment); inside, a
+        UUID stays and indices are renumbered from 0; no reservation = every GPU (a dev run)."""
+        if not shutil.which("bash") or not shutil.which("awk"):
+            self.skipTest("needs bash and awk")
+        show = ('; echo "$NVIDIA_VISIBLE_DEVICES|${APPTAINERENV_CUDA_VISIBLE_DEVICES:-}|'
+                '$NVIDIA_DRIVER_CAPABILITIES"')
+        for cvd, want in (("MIG-a", "MIG-a|MIG-a"), ("1", "1|0"), ("2,3", "2,3|0,1"), ("", "all|")):
+            env = {k: v for k, v in os.environ.items() if k not in ("APPTAINERENV_CUDA_VISIBLE_DEVICES",
+                                                                       "NVIDIA_VISIBLE_DEVICES")}
+            env["CUDA_VISIBLE_DEVICES"] = cvd
+            out = subprocess.run(["bash", "-c", ap.GPU_ENV_NVCCLI + show], env=env, capture_output=True,
+                                 text=True, check=False).stdout.strip()
+            self.assertEqual(out, want + "|compute,utility,graphics", cvd)
+
+    def test_site_gpu_isolation(self):
+        self.assertEqual(site_mod.Site(scheduler="local").gpu_isolation(), "nvccli")
+        self.assertEqual(site_mod.Site(scheduler="slurm").gpu_isolation(), "nv")
+        self.assertEqual(site_mod.Site(scheduler="local", gpu={"isolation": "nv"}).gpu_isolation(), "nv")
+        with self.assertRaises(site_mod.SiteError):
+            site_mod.Site(gpu={"isolation": "cgroup"}).gpu_isolation()
+
+    def test_gpu_check_foreign_device(self):
+        """A seat whose probe could compute on a device it was not given (another seat's MIG half) fails the Run's
+        GPU check; its own device only passes; both are recorded (platform/gpu.json, the gpu_probe event)."""
+        d = Path(tempfile.mkdtemp(prefix="eo-gpu-check-"))
+        self.addCleanup(shutil.rmtree, d, True)
+        probe = {"nvidia_smi": {"ok": True}, "devices": [{"name": "G", "driver": "580.1"}], "driver": "580.1",
+                 "writable": {}, "torch": [], "usable": ["aaaa"]}
+        be = ab.ApptainerBackend(site=site_mod.Site(name="t", scheduler="local"), log=lambda *a: None)
+        be.tr = SimpleNamespace(read_json=lambda path: dict(probe))
+        events = []
+        h = SimpleNamespace(bundle=SimpleNamespace(steps=[{"kind": "seat", "seat": "A", "gpus": 1,
+                                                           "gpu_devices": "MIG-aaaa"}]),
+                            plan=SimpleNamespace(task=SimpleNamespace(services={"A": "player"}), run_dir=d),
+                            rdir="/r", events=SimpleNamespace(add=lambda kind, **kw: events.append((kind, kw))))
+        out = be._gpu_check(h)
+        self.assertEqual(out["A"]["isolation"], {"mode": "nvccli", "reserved": "MIG-aaaa", "usable": ["aaaa"]})
+        self.assertEqual(events[-1][1]["seats"]["A"]["usable"], ["aaaa"])
+        probe["usable"] = ["aaaa", "bbbb"]                           # the other half in reach
+        with self.assertRaises(ab.BackendError) as e:
+            be._gpu_check(h)
+        self.assertIn("can use 2 GPU device(s), 1 reserved", str(e.exception))
+        self.assertFalse(json.loads((d / "platform" / "gpu.json").read_text())["A"]["ok"])
+        h.bundle.steps[0]["gpu_devices"] = ""                        # a local dev run without a reservation:
+        be._gpu_check(h)                                             # recorded, not refused
+
+
+class GpuIsolationReal(unittest.TestCase):
+    """GPUISO (11-04), on a machine with apptainer, nvidia-container-cli and at least two GPU devices (GPUs or MIG
+    instances): a seat container started as the backend starts it, given one device, can compute on that device
+    only, whatever it sets CUDA_VISIBLE_DEVICES to (gpu_probe.py's `usable`). EO_TEST_GPU_SIF = an image with
+    python3 (e.g. a seat image's SIF); skipped elsewhere."""
+
+    def test_seat_sees_only_its_device(self):
+        sif = os.environ.get("EO_TEST_GPU_SIF")
+        app = shutil.which(os.environ.get("EO_APPTAINER") or "apptainer")
+        if not (sif and Path(sif).is_file() and app and shutil.which("nvidia-smi")):
+            self.skipTest("needs EO_TEST_GPU_SIF, apptainer and nvidia-smi")
+        listed = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True, check=False).stdout
+        mig = [x.split("(UUID: ")[1].rstrip(")").strip() for x in listed.splitlines() if "MIG " in x and "UUID" in x]
+        whole = [x.split("(UUID: ")[1].rstrip(")").strip() for x in listed.splitlines() if x.startswith("GPU ")]
+        devs = mig or whole
+        if len(devs) < 2:
+            self.skipTest("needs two GPU devices (GPUs or MIG instances)")
+        site = site_mod.Site(name="t", scheduler="local", apptainer=app)
+        if site.gpu_isolation() == "nvccli" and not shutil.which("nvidia-container-cli"):
+            self.skipTest("needs nvidia-container-cli")
+        R = Path(tempfile.mkdtemp(prefix="eo-gpuiso-"))
+        self.addCleanup(shutil.rmtree, R, True)
+        c = ap.Container(name="player", role="seat", seat="A", image="seat", env={}, command=[], workdir="/",
+                         volumes=[], networks={}, cpus=1, mem_mb=1024, pids=256, gpus=1)
+        for sub in ("ctl/hosts", "logs/player", "env", "work/player"):
+            (R / sub).mkdir(parents=True, exist_ok=True)
+        (R / "ctl" / "hosts" / "player").write_text("127.0.0.1 localhost\n")
+        (R / "env" / "player.env").write_text("")
+        shutil.copy2(Path(ap.__file__).parent / "apptainer_node" / "gpu_probe.py", R / "ctl" / "gpu_probe.py")
+        argv = ap._apptainer(site, c, [], sif)
+        script = "\n".join(["set -u", 'R=$EO_R; NT=$EO_NT', ap.gpu_env(site),
+                            " ".join(ap._q(x) for x in argv) + " python3 /eo/ctl/gpu_probe.py"])
+        for mine in devs[:2]:
+            env = dict(os.environ, EO_R=str(R), EO_NT=str(R), CUDA_VISIBLE_DEVICES=mine)
+            p = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, timeout=900,
+                               check=False)
+            self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+            r = json.loads(p.stdout.strip().splitlines()[-1])
+            self.assertEqual(r["usable"], [mine.split("-", 1)[1]], json.dumps(r.get("tried"))[:2000])
+            others = [x for x in devs if x != mine]
+            self.assertFalse([x for x in others if x in "\n".join(r["listed"])], r["listed"])
+
 
 SEAT_COMPOSE = """
 services:

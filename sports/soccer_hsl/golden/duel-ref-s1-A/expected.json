@@ -1,25 +1,25 @@
 {
  "expect": {
-  "state_sha": "4f3a8cc6e768d3ba3158899f39c3e9b85afa2504108ea07e85d454423b481eed",
+  "state_sha": "59f243cae27f53c27a60a743848357082309b6a659708dab737163b3845a73e5",
   "scores": {
-   "A": 1,
+   "A": 0,
    "B": 1
   },
-  "winner": "A",
-  "k": 87057
+  "winner": "B",
+  "k": 88700
  },
  "source": "core/local.py, players {'A': 'reference', 'B': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None}",
  "re_recorded": {
-  "why": "soccer-rc-17 (GETUPFIX 11-03): after a get-up the walking skill steps in place GETUP_STEP_S (1 s) before it follows the command (the still Loco toppled robots from the get-up's twisted end pose); the old record diverges (2:0, k 91700 -> 1:1, k 87057); recorded on host-1 (Ryzen 9 7950X, AVX-512, native float) with tools/golden.py record",
+  "why": "soccer-rc-25 (HSLSTALL 11-04): no game stuck during a set play, an untaken free kick expires (HSL Law 13.4), a robot back from a penalty gets 5 s to leave a free kick's region, the handler stands up a robot lying 20 s past its penalty; the old record diverges (1:1 A on the shoot-out, k 87057 -> 0:1, k 88700); recorded on host-3 (Ryzen 9 7950X, AVX-512, native float; the same CPU as host-1, where main's records replay 2/2) with tools/golden.py record",
   "previous": {
    "expect": {
-    "state_sha": "5ab323596ba43d3946a49f8f7d2629dd92485104f8d2a9e678fb23c2caf1d3a0",
+    "state_sha": "4f3a8cc6e768d3ba3158899f39c3e9b85afa2504108ea07e85d454423b481eed",
     "scores": {
-     "A": 2,
-     "B": 0
+     "A": 1,
+     "B": 1
     },
     "winner": "A",
-    "k": 91700
+    "k": 87057
    },
    "source": "core/local.py, players {'A': 'reference', 'B': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None}"
   }

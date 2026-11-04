@@ -498,32 +498,39 @@ class RunnerFeed(Base):
                                      "snapshot": r1["carry"][s]["out_candidate"], "from_run": r1["run_id"]}
                                  for s in tv.seats})
 
-    def test_a_slow_video_holds_the_series(self):
-        """Chi 11-04: a render that takes longer than the old in-grace budget (here the render 0.6 s, the grace 0.2 s)
-        is never cut: the seats wait (series_video_wait), their post-match window opens once the video is ready, the
-        seats are reclaimed the whole grace after that moment, the video is complete, and match 2 shows it."""
+    def test_a_slow_video_holds_the_next_match_never_the_review_window(self):
+        """Chi 11-04 (design correction): only the next match needs the video. A render slower than the review window
+        (here the render 0.6 s, the seats' grace 0.2 s, slept) never delays the window: it opens at the match end while
+        the video is still being drawn, the seats are reclaimed at match end + grace; the world alone goes on, the Run
+        is collected only once the video is ready, so the line's next match (its feed and preparation) waits for it
+        and shows it complete."""
         tv = self.view(TT)
         ents = {s: entries.resolve("oracle") for s in tv.seats}
         first = self.line(tv, ents)
         logs = []
         from framework.run import runner  # noqa: PLC0415
-        r = runner.Runner(FakeBackend(video_s=0.6), runs_dir=self.tmp / "runs", log=logs.append, refused_wait_s=0,
+        be = FakeBackend(video_s=0.6, grace_sleep=True)
+        r = runner.Runner(be, runs_dir=self.tmp / "runs", log=logs.append, refused_wait_s=0,
                           options={"grace_s": 0.2})
         r1 = r.run(first)[-1]
         self.assertTrue(r1["outcome"]["valid"])
         rdir = self.tmp / "runs" / first["fixture_id"] / "run-1"
         events = [json.loads(x) for x in (rdir / "platform" / "events.jsonl").read_text().splitlines()]
         kinds = [e["ev"] for e in events]
-        self.assertLess(kinds.index("match_end"), kinds.index("series_video_wait"))
+        opened = next(e for e in events if e["ev"] == "post_match_open")
+        self.assertEqual(opened["after_match_s"], 0.0)                     # the window opens at the whistle
+        self.assertIn(opened["video"], ("pending", "drawing"))             # while the video is not drawn yet
+        for e in (e for e in events if e["ev"] == "seat_reclaimed"):
+            self.assertAlmostEqual(e["after_match_s"], 0.2, places=3)      # the grace from the match end
+        self.assertLess(kinds.index("seat_reclaimed"), kinds.index("series_video_wait"))   # the world alone waits
         done = next(e for e in events if e["ev"] == "series_video")
         self.assertEqual(done["state"], "ready")
-        self.assertGreaterEqual(done["waited_s"], 0.5)                    # it waited for the whole render
-        opened = next(e for e in events if e["ev"] == "post_match_open")
-        self.assertGreaterEqual(opened["after_match_s"], 0.6)             # the window opens after the video
-        for e in (e for e in events if e["ev"] == "seat_reclaimed"):
-            self.assertAlmostEqual(e["after_match_s"], opened["after_match_s"] + 0.2, places=2)   # grace after it
+        self.assertGreaterEqual(done["waited_s"], 0.3)                    # the rest of the render after the grace
+        self.assertGreaterEqual(next(e for e in events if e["ev"] == "collect_after_video")["after_match_s"], 0.6)
+        self.assertLess(kinds.index("series_video"), len(kinds))
+        self.assertLess(be.calls.index(("provision", r1["run_id"])), be.calls.index(("collect", r1["run_id"])))
         sv = canon.read_json(rdir / "platform" / "series_video.json")
-        self.assertTrue(sv["valid"] and sv["state"] == "ready" and sv["waited_s"] >= 0.5, sv)
+        self.assertTrue(sv["valid"] and sv["state"] == "ready" and sv["waited_s"] >= 0.3, sv)
         self.assertTrue(any("series video complete" in str(x) for x in logs), logs)
         ev = canon.read_json(rdir / "evidence.json")
         self.assertIn("platform/series_video.json", {i["path"] for i in ev["items"]})

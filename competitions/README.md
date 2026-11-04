@@ -32,6 +32,14 @@ playable (persistent lines, ladder levels). `eo comp admit <id> --entry FILE` ad
 `eo comp dryrun OUT --check` plays six demo competitions with stand-in reference players and checks every record
 with the spec's checker. Without the `eo` launcher: `python3 -m framework.competition ...`.
 
+Every definition has a layered taxonomy (framework/competition/taxonomy.py, 11-04): context (open_arena |
+olympics_championship), continuity (fresh | persistent), format (solo | duel | team_duel with control coach |
+distributed | race), structure (repeated_attempts, round_robin, round_robin+knockout, time_trial+heats_final,
+mass_start, ladder) and ranking (mean_score, points_table, best_round, last_round, pairwise_bradley_terry, ...; with
+attempts {n, no_result}). A definition may declare it in a `taxonomy` block in place of schedule.strategy,
+aggregate.rule and continuity.mode; the versioned ids stay valid and mean the same. `eo comp taxonomy DEF` prints it
+(`--new-style`: the definition rewritten with the block); `eo comp status` and the standings carry it as `taxonomy`.
+
 An official competition binds hidden seeds by reference only (`hidden-pool/<cell>/<index>`); no seed value or salt is
 ever written here. A competition with `official: false` makes ad-hoc fixtures on the Task's public dev seeds.
 

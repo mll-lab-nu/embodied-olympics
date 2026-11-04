@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:5bcf0305d967481de4b2f3afff71248e37f47f3e26a49aa8bb81cd05c015ae12",
+   "digest": "sha256:a7661286cb7cc6ed65beea43ded06509abc463f776e96983231d04480a0ff177",
    "in": "official_runtime",
    "ref": "eo-host@0.5.26"
   },
@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:371fd4efe9c08b130576c786b52f5aa5c0a900826128f7eff3f4469d879c852b",
+   "digest": "sha256:40b3baa7e3534cbdc50ef9dc0a49fb26095c2f726b108514751f18382b2e7808",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "practice_world": {
-   "digest": "sha256:611d1f04ddb0c2bdc0759be0ca5ec0e405264e5db164a667adffeaa4b1b6e51f",
+   "digest": "sha256:9ad6305240987cc06c18e8c0873d7d22f17dd4a000e42e7dd6d083ba29275b33",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-6"
   },
@@ -39,7 +39,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:60ad4fc47d29c1060ad2b6c66d0c67be843813a5ff53c7ede88ca9c01a955632",
+   "digest": "sha256:a00c454cef6f80b0a68a1cc4426f12a1c6869d3d659eda6b8077605dab263327",
    "ref": "build:environment"
   },
   "toolkit": {

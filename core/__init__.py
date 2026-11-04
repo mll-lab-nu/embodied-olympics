@@ -10,7 +10,11 @@ VERSION = "0.5.26"  # 0.5.26 (TEST1104, 11-04): the series video's render proces
 # per process, ffmpeg found once (IMAGEIO_FFMPEG_EXE) before the processes start, the processes capped by pids.max
 # (spectator._pids_procs). A match the platform ends between two frames (a stop, a check's end) is drawn to its own
 # last step (StateLog records the service's forced end frame; the replay path adds it), and the check compares with
-# that step (a recording without the forced frame: within one frame interval). No match, replay or score changes.
+# that step (a recording without the forced frame: within one frame interval). Chi 11-04 (design correction): only
+# the NEXT match needs the video, so the post-match window opens at the whistle again (its time runs from the end, as
+# before 0.5.25; no `pending` request) while the world draws the video; final.json `video_ready` (epoch) replaces
+# `post_match_opened`; the backend keeps the world, never the seats, until the video is ready. No match, replay or
+# score changes.
 # 0.5.25 (Chi 11-04: the broadcast video is the platform's output, so it is always complete): a
 # video is every frame of the whole match at the set rate, the joined file checked against the match before it is kept
 # (its frame count, the first and last step, no gap; video.json `complete`, `sha256`), or no video at all: the start

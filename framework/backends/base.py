@@ -139,9 +139,9 @@ class Plan:
     series_feed: dict = field(default_factory=dict)  # seat -> local dir: its series feed (prev/, library/; persistent, from
     #                                                  match 2 on; framework/run/series_feed.py), put at SERIES_DIR
     wall_cap_s: float = 7200.0
-    grace_s: float = 120.0                         # the seats live this long after the match (persistent: after the video)
-    video_wait_s: float = 0.0                      # persistent (Chi 11-04): the most a backend waits after the match for
-    #                                                the world's complete broadcast video before the grace (0: none)
+    grace_s: float = 120.0                         # the seats live this long after the match
+    video_wait_s: float = 0.0                      # persistent (Chi 11-04): the most a backend waits, after the seats'
+    #                                                reclaim, for the world's complete broadcast video (0: none)
     inject: list = field(default_factory=list)     # fault injections: [{"fault", "after_s"}] (tests)
     hooks: dict = field(default_factory=dict)      # test hooks: {"running": fn(backend, handle)}
     options: dict = field(default_factory=dict)    # backend-specific (env_file, harbor, ...)
@@ -157,11 +157,11 @@ VIDEO_POLL_S = 2.0
 
 
 def await_series_video(plan: Plan, events, read_final, alive, poll_harness, pause=time.sleep) -> dict:
-    """After the match of a persistent Run (Chi 11-04: the broadcast video is the platform's output, always complete):
-    while the world's final.json says the video is pending or being drawn, the seats wait in platform time (their
-    post-match window has not opened; the world tells them so), the harness exits are still noted (poll_harness),
-    and the grace starts only after it. Ends when the world says ready or failed, the world stops, or plan.video_wait_s
-    runs out. Events series_video_wait (when there was something to wait for) and series_video {state, waited_s,
+    """After the match of a persistent Run, once its seats are reclaimed (match end + grace; Chi 11-04: the broadcast
+    video is the platform's output, always complete, and only the NEXT match needs it): while the world's final.json
+    says the video is pending or being drawn, the backend keeps the world (never the seats) and the Run is not
+    collected, so the line's next match is not prepared yet; poll_harness: anything still to note. Ends when the world
+    says ready or failed, the world stops, or plan.video_wait_s runs out. Events series_video_wait (when there was something to wait for) and series_video {state, waited_s,
     why}. -> {"state", "waited_s"}; a world that names no video state (another core, no series video): no wait."""
     t = time.time()
     fin = read_final() or {}

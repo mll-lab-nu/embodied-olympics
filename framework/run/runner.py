@@ -281,7 +281,8 @@ class Runner:
             # PERSISTFEED (Chi 11-02) / SERIESFEED (Chi 11-04): each seat's earlier matches as a spectator and a
             # referee saw them plus its own record (framework/run/series_feed.py); written under the Run's series/
             # and sealed with its evidence. This match's broadcast video for the next one: drawn whole by the world
-            # after the match; the seats' post-match window and the reclaim (grace_s) wait for it (video_wait_s)
+            # after the match while the seats' post-match window runs; the Run (and so the line's next match) waits
+            # for it after the seats' reclaim (video_wait_s)
             from . import series_feed  # noqa: PLC0415
             feed = series_feed.prepare(fixture, self.store, self.runs_dir, rec.dir / "series", log=self.log)
             if feed:
@@ -705,7 +706,7 @@ def outer_bound_s(task, wall_cap_s: float) -> float:
     # WAIT_SLACK_S holds the default grace (300 s); a longer one (a persistent Task's post-match window) adds the rest
     extra = max(0.0, float(timing.get("grace_s") or 0) - GRACE_IN_SLACK_S)
     cont = getattr(task, "continuity", None)
-    if isinstance(cont, (tuple, list)) and tuple(cont) == ("persistent",):   # the series video, before the grace
+    if isinstance(cont, (tuple, list)) and tuple(cont) == ("persistent",):   # the series video, after the grace
         from . import series_feed  # noqa: PLC0415
         extra += series_feed.video_wait_s()
     return float(task.prepare_s or 0) + float(t0_wait) + float(wall_cap_s) + WAIT_SLACK_S + extra
