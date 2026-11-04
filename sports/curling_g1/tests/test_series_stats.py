@@ -5,7 +5,7 @@ only: python3 sports/curling_g1/tests/test_series_stats.py"""
 from __future__ import annotations
 
 import importlib.util
-import unittest
+import sys
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("cu_series_stats", Path(__file__).resolve().parents[1] / "series_stats.py")
@@ -28,33 +28,43 @@ DUEL = {"ends": [{"end": 0, "team": 1, "points": 1, "score": [0, 1], "stones": [
         "log": [], "decisions": [], "ice_kd": 0.9}
 
 
-class Hook(unittest.TestCase):
-    def test_match_ends_from_the_seat(self):
-        out = H.series_stats({"you": "A", "you_side": "A", "final": {"sport_fields": MATCH}})
-        self.assertEqual(out["ends"], [
-            {"end": 1, "scored": "you", "points": 1, "score_you_opp": [1, 0], "in_house_you_opp": [1, 0]},
-            {"end": 2, "scored": None, "points": 0, "score_you_opp": [1, 0], "in_house_you_opp": [0, 0]},
-            {"end": 3, "scored": "opponent", "points": 2, "score_you_opp": [1, 2], "in_house_you_opp": [1, 2]}])
-        self.assertEqual((out["n_ends_played"], out["delivery_faults_you_opp"], out["hammer_end_1"]),
-                         (3, [0, 1], "opponent"))
+def test_match_ends_from_the_seat():
+    out = H.series_stats({"you": "A", "you_side": "A", "final": {"sport_fields": MATCH}})
+    assert out["ends"] == [
+        {"end": 1, "scored": "you", "points": 1, "score_you_opp": [1, 0], "in_house_you_opp": [1, 0]},
+        {"end": 2, "scored": None, "points": 0, "score_you_opp": [1, 0], "in_house_you_opp": [0, 0]},
+        {"end": 3, "scored": "opponent", "points": 2, "score_you_opp": [1, 2], "in_house_you_opp": [1, 2]}], out
+    assert (out["n_ends_played"], out["delivery_faults_you_opp"], out["hammer_end_1"]) == (3, [0, 1], "opponent")
 
-    def test_duel_seat_b(self):
-        out = H.series_stats({"you": "B", "you_side": "B", "final": {"sport_fields": DUEL}})
-        self.assertEqual(out["ends"], [{"end": 1, "scored": "you", "points": 1, "score_you_opp": [1, 0],
-                                        "in_house_you_opp": [1, 0]}])
-        self.assertEqual(out["delivery_faults_you_opp"], [0, 2])
 
-    def test_feed_fields_allow_list(self):
-        for sf in (MATCH, DUEL):
-            out = H.feed_fields({"you": "A", "final": {"sport_fields": sf}})
-            self.assertFalse({"log", "decisions", "ice_kd"} & set(out), sorted(out))
-            self.assertEqual(out["ends"], sf["ends"])
-        self.assertEqual(H.PUBLIC_EVENTS, frozenset())
+def test_duel_seat_b():
+    out = H.series_stats({"you": "B", "you_side": "B", "final": {"sport_fields": DUEL}})
+    assert out["ends"] == [{"end": 1, "scored": "you", "points": 1, "score_you_opp": [1, 0],
+                            "in_house_you_opp": [1, 0]}], out
+    assert out["delivery_faults_you_opp"] == [0, 2]
 
-    def test_empty(self):
-        self.assertEqual(H.series_stats({"you": "A", "final": {}}), {"ends": []})
-        self.assertEqual(H.feed_fields({"you": "A", "final": {}}), {})
+
+def test_feed_fields_allow_list():
+    for sf in (MATCH, DUEL):
+        out = H.feed_fields({"you": "A", "final": {"sport_fields": sf}})
+        assert not {"log", "decisions", "ice_kd"} & set(out), sorted(out)
+        assert out["ends"] == sf["ends"]
+    assert H.PUBLIC_EVENTS == frozenset()
+
+
+def test_empty():
+    assert H.series_stats({"you": "A", "final": {}}) == {"ends": []}
+    assert H.feed_fields({"you": "A", "final": {}}) == {}
 
 
 if __name__ == "__main__":
-    unittest.main()
+    fails = 0
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            try:
+                fn()
+                print(f"ok   {name}")
+            except Exception as e:  # noqa: BLE001
+                fails += 1
+                print(f"FAIL {name}: {type(e).__name__}: {e}")
+    sys.exit(1 if fails else 0)
