@@ -8,7 +8,7 @@ passes, dribbles and the seconds spent dribbling, receives, falls, get-ups, remo
 distance walked. The world records no ball-carry distance and no shots on goal: the dribble seconds are the nearest
 record, and nothing is guessed for shots.
 
-Goals (OWNGOAL, Chi 11-03): with the Run's goal trace (ctx "goal_attribution", framework/analyze/goal_attribution.py)
+Goals (OWNGOAL, Chi 11-03): with the Run's goal chains (ctx "goal_attribution", framework/analyze/goal_attribution.py)
 a goal is credited as football statistics credit it: an on-target shot that a defender touched on its way in is the
 shooter's goal ("deflected in"), an own goal only when the defending touch turned the ball in; the per-robot goals /
 own goals follow it. Without a trace: the referee's last touch, as the world counts it."""
@@ -48,7 +48,7 @@ def per_robot(ctx: dict, who, side_of) -> dict:
 
 
 def credited(ctx: dict, side_of) -> dict | None:
-    """{robot: {"goals": n, "own_goals": n, "deflected_in": n}} by the ball's path, None without a goal trace."""
+    """{robot: {"goals": n, "own_goals": n, "deflected_in": n}} by the ball's path, None without goal chains."""
     ga = ctx.get("goal_attribution")
     if not isinstance(ga, list):
         return None

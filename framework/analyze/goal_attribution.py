@@ -7,8 +7,8 @@ on-target shot that the defending keeper touches on its way in is that keeper's 
 (IFAB / FIFA practice, the leagues' goal panels) credit such a goal to the shooter; an own goal is a defending touch
 that turns a ball that would NOT have gone in into the goal (or a defender carrying / walking the ball over its line).
 
-The rule, on the goal's touch chain since the last restart (spells of one robot touching the ball; tools/goal_trace.py
-records them by replaying the match):
+The rule, on the goal's touch chain since the last restart (spells of one robot touching the ball; a world that keeps
+them records them during the match, final.json goal_chains; tools/goal_trace.py replays older matches for them):
 
   1. the last spell is the scoring side's: an ordinary goal by that robot (as the referee has it);
   2. else walk back over the conceding side's spells, from the last: a spell whose ball, just before it began, was
@@ -38,7 +38,7 @@ import math
 from pathlib import Path
 
 SCHEMA = "eo-goal-trace/1"
-FILE = "goal_trace.json"              # the Run's directory (tools/goal_trace.py), or its world/ directory
+FILE = "goal_trace.json"              # a replayed trace (tools/goal_trace.py): the Run's directory or its world/
 HORIZON_S = 8.0                       # the longest counterfactual flight / roll looked at
 DT = 0.002                            # the predictor's step (s)
 STOP_V = 0.01                         # m/s: the ball has stopped
@@ -193,6 +193,19 @@ def label(a: dict, base: str = "goal") -> str:
 
 
 # ------------------------------------------------------------------------------------------- a Run's trace
+def _world_chains(run_dir) -> dict | None:
+    """The goal chains the world recorded during the match (final.json sport_fields `goal_chains`, a world that keeps
+    them), None without them."""
+    p = Path(run_dir) / "world" / "final.json"
+    try:
+        fin = json.loads(p.read_text())
+    except (OSError, ValueError):
+        return None
+    gc = (fin.get("sport_fields") or {}).get("goal_chains") if isinstance(fin.get("sport_fields"), dict) else None
+    gc = gc or fin.get("goal_chains")
+    return gc if isinstance(gc, dict) and gc.get("schema") == SCHEMA else None
+
+
 def trace_path(run_dir) -> Path | None:
     for p in (Path(run_dir) / FILE, Path(run_dir) / "world" / FILE):
         if p.is_file():
@@ -201,21 +214,26 @@ def trace_path(run_dir) -> Path | None:
 
 
 def load(run_dir) -> dict | None:
-    """The Run's goal trace (tools/goal_trace.py) with every goal attributed: {"schema", "sport", "goals": [{k, team,
-    robot, ..., "attribution": attribute()}], "rule"}; None without a trace (or an unreadable one)."""
-    p = trace_path(run_dir)
-    if p is None:
-        return None
-    try:
-        tr = json.loads(p.read_text())
-    except (OSError, ValueError):
-        return None
-    if not isinstance(tr, dict) or tr.get("schema") != SCHEMA:
-        return None
+    """The Run's goal chains with every goal attributed: {"schema", "sport", "goals": [{k, team, robot, ...,
+    "attribution": attribute()}], "rule", "from"}: what the world recorded during the match (final.json), else a goal
+    trace replayed afterwards (tools/goal_trace.py: matches of worlds before OWNGOAL); None without either."""
+    tr, src = _world_chains(run_dir), "world/final.json goal_chains"
+    if tr is None:
+        p = trace_path(run_dir)
+        if p is None:
+            return None
+        try:
+            tr = json.loads(p.read_text())
+        except (OSError, ValueError):
+            return None
+        src = str(p)
+        if not isinstance(tr, dict) or tr.get("schema") != SCHEMA:
+            return None
+    tr = dict(tr)
     phys = tr.get("phys")
     for g in tr.get("goals") or []:
         g["attribution"] = attribute(g, g.get("phys") or phys)
-    tr["rule"] = RULE
+    tr["rule"], tr["from"] = RULE, src
     return tr
 
 

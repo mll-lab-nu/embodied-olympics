@@ -30,7 +30,7 @@ own host (tools/seeds.py resolve) only to write that world seed.
 The sport's extra statistics: sports/<sport>/series_stats.py, if present, defines series_stats(ctx) -> dict (JSON),
 called with {"events": [every world event row's events, with k and t], "sides": {seat: side}, "you": seat,
 "you_side": side, "header": the episode header's cfg, "dt", "final": the world's final.json, "goal_attribution": the
-goals credited by the ball's path (goal_attribution(); None without the Run's goal trace)}; it returns public facts
+goals credited by the ball's path (goal_attribution(); None without the Run's goal chains)}; it returns public facts
 only (what both sides saw: never a seat's reviews, deploys or usage, which final.json also holds). A failing hook is
 recorded as its error and never stops the feed. The world's own public summary, final.json `sport_fields`, is copied
 as it is (up to 256 KiB).
@@ -527,9 +527,9 @@ def _analysis_units(run_dir: Path, seat: str) -> list | None:
 
 
 def goal_attribution(run_dir: Path) -> list | None:
-    """The goals of a Run credited by the ball's path (framework/analyze/goal_attribution.py, from the Run's goal
-    trace): [{k, t, team (scoring side), by (credited robot), own_goal, kind, last_touch, deflected_by}], None without
-    a trace. The analysis's score timeline reads the same trace."""
+    """The goals of a Run credited by the ball's path (framework/analyze/goal_attribution.py, from the goal chains the
+    world recorded, else a replayed goal trace): [{k, t, team (scoring side), by (credited robot), own_goal, kind,
+    last_touch, deflected_by}], None without them. The analysis's score timeline reads the same chains."""
     try:
         from framework.analyze import goal_attribution as ga  # noqa: PLC0415
         tr = ga.load(run_dir)

@@ -607,6 +607,7 @@ class SoccerMatch(MatchBase):
         w = self.w
         out = {"level": self.level, "first_kickoff": w.first_kickoff, "half_s": S.HALF_S, "score": dict(w.score),
                "end_reason": w.end_reason, "summary": w.summary(), "world_revision": S.REVISION,
+               "goal_chains": w.goal_chains.export(),     # OWNGOAL 11-03: each goal's touches, for the attribution
                "forfeit": None if not self.forfeited else {"seat": self.forfeited[0], "team": self.forfeited[0][0],
                                                            "why": self.forfeited[1]}}
         if any(self.refused.values()):

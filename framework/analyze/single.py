@@ -321,8 +321,8 @@ def _scan(raw, sides: _Sides, finals, dt, unit_name=None) -> list:
 
 
 def _attribute_goals(seq: list, d: RunData) -> tuple[list, dict | None]:
-    """Football attribution of the goals (OWNGOAL, framework/analyze/goal_attribution.py) when the Run has a goal trace
-    (tools/goal_trace.py): a goal whose last touch was the conceding side's is the shooter's when the ball was already
+    """Football attribution of the goals (OWNGOAL, framework/analyze/goal_attribution.py) when the Run has goal chains
+    (recorded by the world in final.json, else a replayed trace, tools/goal_trace.py): a goal whose last touch was the conceding side's is the shooter's when the ball was already
     going in (`by` the shooter, how "<goal> deflected in (shooter, off defender)"), an own goal only when that touch
     turned it in. Without a trace the referee's last touch stays (attribution "last_touch")."""
     tr = goal_attr.load(d.path)
@@ -366,7 +366,7 @@ def _attribute_goals(seq: list, d: RunData) -> tuple[list, dict | None]:
             u["how"] = f"{u.get('ev', 'goal')} deflected in ({a.get('by')}, off {off})"
         else:
             u["how"] = f"{u.get('ev', 'goal')} ({a.get('by')})"
-    return seq, {"source": str(goal_attr.trace_path(d.path)), "rule": tr.get("rule"),
+    return seq, {"source": tr.get("from"), "rule": tr.get("rule"),
                  "goals": len(goals), "matched": len(used), "replay": tr.get("replay")}
 
 
@@ -867,7 +867,7 @@ def analyze(d: RunData) -> dict:
                           "list scores are oriented by the first named winner, else by the verdict's final scores",
                           "World score labels (team colours) map to seats by the final score, ties by final.json "
                           "first_kickoff / winner_team, else by side order",
-                          "goals (with a goal trace, tools/goal_trace.py): credited by the ball's path "
+                          "goals (with the world's goal chains or a replayed goal trace): credited by the ball's path "
                           "(framework/analyze/goal_attribution.py): an on-target shot that the conceding side touched "
                           "on its way in is the shooter's goal (deflected in), an own goal only when that touch "
                           "turned the ball in; without a trace the referee's last touch"]}

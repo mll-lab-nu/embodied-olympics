@@ -197,6 +197,45 @@ class Integration(unittest.TestCase):
         self.assertEqual([(v["by"], v["own_goal"]) for v in units],
                          [("blue5", False), ("yellow0", True), ("blue5", False)])
 
+    def test_the_worlds_own_chains_come_first(self):
+        """a world that records the goal chains (final.json sport_fields goal_chains) needs no replay; a replayed
+        trace of the same Run is only the fallback"""
+        d = self._ssl_run([("blue", "yellow0")])
+        on_target = [ssl_goal([{"robot": "blue5", "k0": 1, "k1": 2, "pre": at_rest(3.0, 0.2, R_SSL)},
+                               {"robot": "yellow0", "k0": 9, "k1": 9,
+                                "pre": rolling(5.6, 0.25, 4.0, 0.05, R_SSL)}], t=10.0)]
+        wide = [ssl_goal([{"robot": "blue5", "k0": 1, "k1": 2, "pre": at_rest(3.0, 2.0, R_SSL)},
+                          {"robot": "yellow0", "k0": 9, "k1": 9, "pre": rolling(5.6, 1.6, 4.0, 0.3, R_SSL)}], t=10.0)]
+        write_trace(d, "soccer_ssl", wide)
+        self.assertEqual(single.analyze(load.load(d))["seats"]["A"]["score"]["units"][0]["how"], "own_goal (yellow0)")
+        fin = json.loads((d / "world" / "final.json").read_text())
+        fin["sport_fields"]["goal_chains"] = {"schema": G.SCHEMA, "source": "world", "phys": SSL, "goals": on_target}
+        (d / "world" / "final.json").write_text(json.dumps(fin))
+        a = single.analyze(load.load(d))
+        self.assertEqual(a["seats"]["A"]["score"]["units"][0]["how"], "GOAL deflected in (blue5, off yellow0)")
+        self.assertEqual(a["goal_attribution"]["source"], "world/final.json goal_chains")
+
+    def test_the_sports_chain_recorders_build_the_same_spells(self):
+        """sports/<sport>/goal_chain.py (the world's recorder) keeps the spells the attribution reads"""
+        for f in ("soccer_ssl/sim/goal_chain.py", "soccer_hsl/goal_chain.py"):
+            spec = importlib.util.spec_from_file_location("gc_" + f.split("/")[0], REPO / "sports" / f)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            gc = mod.GoalChains(SSL)
+            b = [rolling(3.0 + 0.04 * i, 0.2, 4.0, 0.0, R_SSL) for i in range(40)]
+            for k in range(1, 30):
+                touched = ["blue5"] if k in (2, 3) else ["yellow0"] if k == 28 else []
+                gc.step(k, b[k], touched, restarted=(k == 1), new_goals=[])
+            gc.step(30, b[30], [], restarted=False, new_goals=[{"t": 0.3, "team": "blue", "robot": "yellow0",
+                                                                  "sign": 1}])
+            g = gc.export()["goals"][0]
+            self.assertEqual([(s["robot"], s["k0"], s["k1"]) for s in g["touches"]],
+                             [("blue5", 2, 3), ("yellow0", 28, 28)], f)
+            self.assertEqual(g["touches"][1]["pre"], b[27])
+            self.assertEqual(G.attribute(g, SSL)["kind"], "deflected")
+            q = mod.quat_rot((0.7071068, 0.0, 0.0, 0.7071068), (1.0, 0.0, 0.0))     # 90 deg about z
+            self.assertAlmostEqual(q[1], 1.0, places=5)
+
     def test_hsl_series_stats_count_goals_by_the_balls_path(self):
         f = REPO / "sports" / "soccer_hsl" / "series_stats.py"
         spec = importlib.util.spec_from_file_location("hsl_series_stats", f)

@@ -3,7 +3,9 @@
 before each touch, for the goal attribution (framework/analyze/goal_attribution.py: an on-target shot that a defender
 touches on its way in is the shooter's goal; an own goal only when the defending touch turned the ball in).
 
-The episode records no ball state, so this replays the match (core.episode.replay, the recorded commands only) with an
+The worlds record these chains during the match since OWNGOAL (soccer_ssl-world-3, soccer-rc-22: final.json
+goal_chains, the same format); this tool is the fallback for older matches. Their episode records no ball state, so
+this replays the match (core.episode.replay, the recorded commands only) with an
 observer that reads, after every control step, the ball (position, velocity, spin in the world frame) and who touched
 it, and at each goal writes the touch spells since the last restart. Nothing of the match changes (the observer only
 reads; the replay's state_sha is checked against the Run's replay_check.json).
