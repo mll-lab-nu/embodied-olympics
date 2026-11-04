@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e033bbbf59b3b558505d49b6ed55ebec8f75ede721145f9437655dd0a6337e1d",
+   "digest": "sha256:4ec5d1b5282c187e126a28e0d444a82a008c7c44193a94e98132a1baf5128043",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.26"
+   "ref": "eo-host@0.5.27"
   },
   "judge": {
-   "digest": "sha256:abd9b84389fc881fd30d1624f005a4819e10a4e4deb0078b8433ddfd369e1070",
+   "digest": "sha256:593d18a212f560e873ac19ae0f6a7d8f0f7069d9f6751f819a272eeb3c50a30b",
    "ref": "javelin-judge@javelin-23"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:0c384697c45d107c2e43b5c9b076485992e0938ee6faffa6b2a22e353f894d6f",
+   "digest": "sha256:24748bdfa1b3f1d8b5b738f1bff974eb2bed96b0c43b5ba9d49e974329439971",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-23"
   },
@@ -24,14 +24,14 @@
    "ref": "javelin-practice-player@javelin-23"
   },
   "practice_world": {
-   "digest": "sha256:ea9af1384922b9d48893e44fd59672b50aa10749bdd90b4bdcec23a8b6de7d64",
+   "digest": "sha256:0276400d5c87a54c79934f1b9096e81a2dad320e157725229958e964427f53b7",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-23"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.26"
+   "ref": "renderers@0.5.27"
   },
   "robot_assets": {
    "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
@@ -44,7 +44,7 @@
    "ref": "javelin-single-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:10c45f8357504a43b583a266617117b3053d3a0d913719e29b2f80aa2f772585",
+   "digest": "sha256:3f738192f9b8b5ea177541fd66918268c2bcb00e175b283acc9712b03b2843e7",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:4d8d11673249d6cb3aa9e724b62fe937dc9798cc09613cf99391198ba5be24f1",
+  "digest": "sha256:2b5321d2f66f66afd2dd45211f2237ad56d403b13f31532db6976d20f48828af",
   "path": "instruction.md"
  },
  "private": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.26",
+  "core": "0.5.27",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",

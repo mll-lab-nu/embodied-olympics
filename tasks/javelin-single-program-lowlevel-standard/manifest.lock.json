@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0d9352ae5f4eaf36696fc84f2759ec1cccf5cc2389b9fba0c1d419384038ed96",
+   "digest": "sha256:1c107fb730a6ef95ab2f05e4cfbc2992974ce01b9b0515c4048974e8c1a67714",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.26"
+   "ref": "eo-host@0.5.27"
   },
   "judge": {
-   "digest": "sha256:8fc8f0a52a314f0ddd5e34d43e64be3d235202168ac835c364599bda376a80fe",
+   "digest": "sha256:bcd3f07dfcd13b50d21b09cc5b28152d8b7f76cd633a6adcc669a56506621335",
    "ref": "javelin-judge@javelin-23"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:a8cb83e8b99ca393e91db571b14f21528fdc45d99e59cd35f653f27ed54f07dc",
+   "digest": "sha256:55072e4e9c7f88b653b45421d637859e3fb9b0c562eb1fd269d781800992bff0",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-23"
   },
@@ -24,14 +24,14 @@
    "ref": "javelin-practice-player@javelin-23"
   },
   "practice_world": {
-   "digest": "sha256:720f2437b3c569d6a5b9b68a2293154d60e161269a6d7b0155d18737f80f2d20",
+   "digest": "sha256:45811953aa418317dcd93aa53a25b79729815f55b0a607d7c7e4b29ee869ac0b",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-23"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.26"
+   "ref": "renderers@0.5.27"
   },
   "robot_assets": {
    "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
@@ -44,7 +44,7 @@
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:aaa0331bdb85755079e0e9ca61e979fecb5c1bf33de632b11acd519825cbabf7",
+   "digest": "sha256:e4ba50dfe8d6a93c3c59c60ccf4ba17ad5a60f74dcc9d8eb830cb2c77534770e",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.26",
+  "core": "0.5.27",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
