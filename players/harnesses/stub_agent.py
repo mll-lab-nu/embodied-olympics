@@ -413,7 +413,7 @@ def main(argv) -> int:
         turn["did"] = f"deployed the reference program from {REF}"
         while True:                                   # the kick-off: the reference program starts the match
             n = state()
-            if n.get("phase") in ("running", "review", "over") or n.get("done"):
+            if n.get("phase") in ("running", "play", "review", "over") or n.get("done"):   # play: the turn protocol (core/turn.py)
                 break
             time.sleep(2)
         turn["phase"], turn["step"] = n.get("phase"), n.get("step")
