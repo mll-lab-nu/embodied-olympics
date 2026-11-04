@@ -22,6 +22,16 @@ ROBOT_FIELDS = (("touches", "touches"), ("kicks", "kicks"), ("passes_completed",
                 ("goals", "goals"), ("own_goals", "own_goals"), ("shootout_goals", "shootout_goals"),
                 ("falls", "falls"), ("get_ups", "get_ups"), ("get_up_failed", "get_up_failed"),
                 ("penalties", "removals"), ("arm_touches", "arm_touches"), ("distance_m", "walked_m"))
+# the other side's robots (LEAKAUDIT 11-04): what a spectator and the referee see; kicks, receives and dribbles are
+# counted per command (soccer.py), so they stay the seat's own
+OPPONENT_FIELDS = {"touches", "passes", "goals", "own_goals", "shootout_goals", "falls", "get_ups", "get_up_failed",
+                   "removals", "arm_touches", "walked_m"}
+# the world events a seat reads after the match (framework/run/series_feed.py public_events): the referee's
+PUBLIC_EVENTS = {"ball_free", "ball_replaced", "dropped", "end", "fall", "free_kick", "get_up", "get_up_attempt",
+                 "get_up_failed", "goal", "got_up_at_bench", "keeper_placed", "kickoff", "kickoff_retaken",
+                 "lying_at_bench", "no_goal", "pass", "penalty", "penalty_kick", "penalty_over", "pk_keeper_off_line",
+                 "pk_over", "playing", "pso_kick", "pso_kick_setup", "released", "set", "stoppage", "time_added",
+                 "untangled"}
 
 
 def per_robot(ctx: dict, who, side_of) -> dict:
@@ -39,7 +49,10 @@ def per_robot(ctx: dict, who, side_of) -> dict:
         if s is None:
             continue
         row = {}
+        mine = who(s) == "you"
         for key, name in ROBOT_FIELDS:
+            if not mine and name not in OPPONENT_FIELDS:   # the other side's kicks, receives, dribbles: its commands
+                continue
             v = st.get(key)
             if isinstance(v, (int, float)) and not isinstance(v, bool):
                 row[name] = round(v, 1) if isinstance(v, float) else v
@@ -124,24 +137,28 @@ def series_stats(ctx: dict) -> dict:
                                                              for w in ("you", "opponent")}}} if pso else {})}
 
 
-ROBOT_PUBLIC = {k for k, _ in ROBOT_FIELDS}
+TOP_PUBLIC = ("level", "first_kickoff", "half_s", "score", "end_reason")
+SUMMARY_PUBLIC = ("score", "winner", "end_reason", "steps", "goals", "stops", "pso")
+STAT_KEYS = {key: name for key, name in ROBOT_FIELDS}
 
 
 def feed_fields(ctx: dict) -> dict:
-    """The part of final.json sport_fields the seat sees (SERIESFEED, Chi 11-04): the match's public summary (score,
-    goals, stoppages, shoot-out, how it ended) and the per-robot counts: every count of this seat's robots, the public
-    ones (ROBOT_FIELDS) of the other side's (never its kick timing, cancelled or retimed kicks: its commands)."""
+    """The part of final.json sport_fields the seat sees (SERIESFEED / LEAKAUDIT, Chi 11-04), an allow-list: the
+    match's public summary (score, goals, stoppages, shoot-out, how it ended) and the per-robot counts: every count of
+    this seat's robots, the public ones (OPPONENT_FIELDS) of the other side's. A new world field reaches no seat
+    until it is listed here."""
     sf = ((ctx.get("final") or {}).get("sport_fields")) or {}
     if not isinstance(sf, dict):
         return {}
     you = ctx["you_side"]
-    out = {k: v for k, v in sf.items() if k != "summary"}
+    out = {k: sf[k] for k in TOP_PUBLIC if k in sf}
     summ = sf.get("summary")
     if isinstance(summ, dict):
-        s2 = {k: v for k, v in summ.items() if k != "stats"}
+        s2 = {k: summ[k] for k in SUMMARY_PUBLIC if k in summ}
         stats = summ.get("stats")
         if isinstance(stats, dict):
-            s2["stats"] = {rob: (st if rob.startswith(you) else {k: v for k, v in st.items() if k in ROBOT_PUBLIC})
+            s2["stats"] = {rob: (st if rob.startswith(you) else
+                                 {k: v for k, v in st.items() if STAT_KEYS.get(k) in OPPONENT_FIELDS})
                            for rob, st in stats.items() if isinstance(st, dict)}
         out["summary"] = s2
     return out

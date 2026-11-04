@@ -39,6 +39,8 @@ def series_stats(ctx: dict) -> dict:
             "mean_racket_speed_mps": {w: round(sum(v) / len(v), 2) for w, v in speed.items() if v}}
 
 
+# the world events a seat reads after the match (framework/run/series_feed.py public_events): the umpire's calls
+PUBLIC_EVENTS = {"unit_over", "match_over", "fall", "get_up"}
 PUBLIC = ("level", "score", "won", "winner", "match_limit", "hits", "points", "falls", "getting_up", "court")
 OWN = ("rejected_acts", "control", "self_collision")      # per seat: this seat's entry only
 SHOT_PUBLIC = ("k", "point", "serve", "side")              # another side's shot: when and whose, nothing measured

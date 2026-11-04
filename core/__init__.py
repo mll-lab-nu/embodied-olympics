@@ -12,7 +12,10 @@ VERSION = "0.5.24"  # 0.5.24 (SERIESFEED 11-04, Chi: a persistent series shows e
 # its budget RCB_VIDEO_TIMEOUT_S (planned after the first frames; every n-th frame when all would not fit; video.json
 # says what was drawn and why not); without a complete live record it replays as before. A sport's
 # Match.spectator_state() is also drawn on the match scene of a sport without a spectator scene. No match, replay or
-# score changes. (0.5.22 / 0.5.23: other branches.)
+# score changes. LEAKAUDIT (11-04): the seats' replay worlds of 0.5.19 are gone (core/replayworld.py, the practice
+# service's /replay/new and /replay/*, `game replay`, ro_practice.replay()): /replay/new took a seat-written recording
+# and its truth bypassed the task's truth switch; the video has no fallback camera (no [broadcast] camera: no video,
+# never a seat's own view). (0.5.22 / 0.5.23: other branches.)
 # 0.5.21 (PCAM 11-03): a synchronous practice world draws the every-step camera as the match does:
 # with the task's camera model "stream" a sport that draws its own images learns it (Match.camera_model = "stream":
 # one frame of its cameras side by side, the match's image size), and an observation at step k shows the frame of step

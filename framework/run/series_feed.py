@@ -87,7 +87,8 @@ def video_env(grace_s: float) -> dict:
 # ---------------------------------------------------------------------------------------------- which previous match
 def previous(fixture: dict, store, runs_dir: Path) -> dict:
     """{seat: {"run_dir", "run_id", "seat" (the seat it played then), "position" (of the previous match)}} for every
-    seat of a persistent fixture that carries a snapshot from an earlier Run whose directory is here."""
+    seat of a persistent fixture that carries a snapshot from an earlier Run whose directory is here, its line named
+    in both fixtures (LEAKAUDIT H3: without a line, no feed: a guess could hand a seat the other seat's record)."""
     out = {}
     if fixture.get("continuity") != "persistent":
         return out
@@ -97,19 +98,14 @@ def previous(fixture: dict, store, runs_dir: Path) -> dict:
         rd = Path(runs_dir) / c["from_run"]
         if not (rd / "world").is_dir():
             continue
-        prev_seat = None
+        line = c.get("line")
+        if not line:                        # no line: no feed (never a guess that could be the other seat's record)
+            continue
         prev_fx = canon.read_json(rd / "fixture.json") or {}
-        for ps, pc in (prev_fx.get("carry_in") or {}).items():     # the seat of the same line then (exact)
-            if isinstance(pc, dict) and c.get("line") and pc.get("line") == c.get("line"):
-                prev_seat = ps
-        if prev_seat is None:               # else the seat that produced the snapshot (identical states of two seats
-            try:                            # give one snapshot: then this seat's own name if it is among them)
-                meta = store.meta(c["snapshot"]) or {}
-            except ValueError:
-                meta = {}
-            cands = [p["seat"] for p in meta.get("produced_by") or []
-                     if p.get("run_id") == c["from_run"] and p.get("seat")]
-            prev_seat = s if (s in cands or len(set(cands)) != 1) else cands[0]
+        prev_seat = next((ps for ps, pc in (prev_fx.get("carry_in") or {}).items()
+                          if isinstance(pc, dict) and pc.get("line") == line), None)
+        if prev_seat is None:               # the line did not play that Run: no feed
+            continue
         pos = c.get("position")
         out[s] = {"run_dir": rd, "run_id": c["from_run"], "seat": prev_seat,
                   "position": (int(pos) - 1) if isinstance(pos, int) and pos > 1 else None}
@@ -182,6 +178,17 @@ class _Pass:
         if self.head is None:
             raise ValueError(f"{self.path}: no header row")
         self.cfg = self.head.get("cfg") or {}
+        pub = public_events(self.head.get("sport") or self.cfg.get("sport"))
+        self.events = [e for e in self.events if event_name(e) in pub]
+        ref = []
+        for r in self.referee:                   # the referee's log: the sport's public events only
+            if r.get("ev") == "event":
+                xs = [x for x in r.get("events") or [] if isinstance(x, dict) and event_name(x) in pub]
+                if xs:
+                    ref.append({**r, "events": xs})
+            else:
+                ref.append(r)
+        self.referee = ref
         self.dt = None
         ks = [(e.get("k"), e.get("t")) for e in self.events if isinstance(e.get("k"), int) and
               isinstance(e.get("t"), (int, float)) and e.get("k")]
@@ -209,6 +216,26 @@ class _Pass:
 
     def t_of(self, k):
         return None if k is None or self.dt is None else round(float(k) * self.dt, 2)
+
+
+def event_name(e: dict):
+    return e.get("ev") or e.get("kind") or e.get("type") or e.get("event")
+
+
+def public_events(sport) -> frozenset:
+    """The world events a seat may read afterwards (LEAKAUDIT H4): sports/<sport>/series_stats.py PUBLIC_EVENTS, the
+    kinds the referee announces (a goal, a foul, a gate, how a unit ended); without it none. The feed's event log,
+    its statistics and the sport's hooks read only these."""
+    f = REPO / "sports" / str(sport) / "series_stats.py"
+    if not sport or not f.is_file():
+        return frozenset()
+    try:
+        spec = importlib.util.spec_from_file_location(f"series_stats_pub_{sport}", f)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return frozenset(str(x) for x in getattr(mod, "PUBLIC_EVENTS", ()) or ())
+    except Exception:  # noqa: BLE001  (a broken hook: no events)
+        return frozenset()
 
 
 def side_map(cfg: dict) -> dict:
@@ -406,7 +433,7 @@ def build_stats(p: _Pass, seat: str, *, position=None, run_id=None) -> dict:
     endev = next((e for e in reversed(p.events) if e.get("ev") == "end"), {})
     out = {
         "schema": SCHEMA,
-        "match": position, "run": run_id, "sport": p.head.get("sport"), "format": cfg.get("format"),
+        "match": position, "sport": p.head.get("sport"), "format": cfg.get("format"),
         "you": {"seat": seat, "side": me, "side_index": sides.index(me) if me in sides else None}, "seats": smap,
         "opponent": {s: (fixture.get("codes") or {}).get(s) for s in smap if smap[s] != me},
         "result": {"you": result, "winner": "you" if winner_side == me else ("opponent" if winner_side else None),

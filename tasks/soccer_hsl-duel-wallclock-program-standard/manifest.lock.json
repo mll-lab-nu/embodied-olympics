@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2f02122c81d45368b95338a892e133b055a3ada64d34ccbce4c10473b227c46e",
+   "digest": "sha256:edb6142e477eedb1e633ff7e8173043abfa34f279a458642e51360373a3503c5",
    "in": "official_runtime",
    "ref": "eo-host@0.5.24"
   },
@@ -34,7 +34,7 @@
    "ref": "soccer-hsl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f07b35262eb89c331d5ba0740f87465653d0dc7daa7df14bf7db103537c93565",
+   "digest": "sha256:c7019bd43cd09e4088e4c0de85ba670353a1a610bbcdc5dd07f33ca4bd8bcfd8",
    "ref": "build:environment/seat"
   },
   "world_decl": {

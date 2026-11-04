@@ -53,6 +53,7 @@ def synthetic_run(root: Path, hidden: bool = False) -> Path:
             ev(250, {"ev": "penalty", "k": 250, "t": 5.0, "robot": "B2", "why": "pushing", "seconds": 30.0}),
             ev(300, {"ev": "goal", "k": 300, "t": 6.0, "team": "A", "robot": "A1", "own_goal": False,
                      "score": {"A": 1, "B": 0}}),
+            ev(320, {"ev": "kick_cancelled", "k": 320, "t": 6.4, "robot": "B1", "why": "B SECRET kick plan"}),
             {"ev": "unit_over", "ts": 107.0, "k": 300, "unit": 1},
             {"ev": "ready", "ts": 108.0, "seat": "A", "unit": 1, "why": "A why", "plan": "A plan", "source": "agent"},
             {"ev": "ready", "ts": 108.0, "seat": "B", "unit": 1, "why": "B SECRET why", "plan": "B SECRET plan",
@@ -88,9 +89,23 @@ def synthetic_run(root: Path, hidden: bool = False) -> Path:
     return rd
 
 
+TOY_PUBLIC = ("released", "fall", "get_up_attempt", "get_up", "penalty", "goal", "penalty_over", "end")
+
+
+def toy_repo(root: Path, hook: str = "") -> Path:
+    """A repository root whose sports/toy/series_stats.py declares the toy's public events (+ an optional hook)."""
+    d = Path(root) / "repo"
+    (d / "sports" / "toy").mkdir(parents=True, exist_ok=True)
+    (d / "sports" / "toy" / "series_stats.py").write_text(f"PUBLIC_EVENTS = set({TOY_PUBLIC!r})\n" + hook)
+    return d
+
+
 class Stats(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="eo-feed-test-"))
+        patcher = mock.patch.object(sf, "REPO", toy_repo(self.tmp))
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_stats_of_each_seat_and_no_opponent_internals(self):
         rd = synthetic_run(self.tmp)
@@ -100,6 +115,7 @@ class Stats(unittest.TestCase):
         self.assertEqual(sorted(info["files"]), ["events.jsonl", "stats.json", "stats.md", "you.jsonl.gz"])
         st = canon.read_json(self.tmp / "out" / "A" / "stats.json")
         self.assertEqual(st["schema"], sf.SCHEMA)
+        self.assertNotIn("run", st)                             # LEAKAUDIT H6: no Run id (the schedule, reruns)
         self.assertEqual(st["result"]["you"], "lost")
         self.assertEqual(st["result"]["score_you_opp"], [1, 2])
         tl = st["score_timeline"]
@@ -170,10 +186,12 @@ class Stats(unittest.TestCase):
             self.assertEqual([r["ev"] for r in events][:2], ["match_start", "event"])
             self.assertTrue({"event", "unit_over", "end"} <= {r["ev"] for r in events})
             self.assertTrue(all("seat" not in r for r in events))
+            self.assertNotIn("kick_cancelled", json.dumps(events))    # not a public event of the sport (H4)
             blob = "".join((out / f).read_text() for f in ("events.jsonl", "stats.json", "stats.md"))
             with gzip.open(out / "you.jsonl.gz", "rt") as f:
                 blob += f.read()
-            for bad in ('"q": [0.1]', '"q":[0.1]', "a.py", "A why", "aaa1", '"seed"', "seed_hidden", "c" * 64):
+            for bad in ('"q": [0.1]', '"q":[0.1]', "a.py", "A why", "aaa1", '"seed"', "seed_hidden", "c" * 64,
+                        "kick plan"):
                 self.assertNotIn(bad, blob, (hidden, bad))         # A's commands, programs, reviews; any seed
             p.cleanup()
             self.assertEqual(list(Path(self.tmp / f"o{int(hidden)}").glob(".own-*")), [])
@@ -262,7 +280,7 @@ class Stats(unittest.TestCase):
         hook = self.tmp / "hook.py"
         hook.write_text("def series_stats(ctx):\n    return {'n_events': len(ctx['events']), 'you': ctx['you_side']}\n")
         with mock.patch.object(sf, "REPO", self.tmp / "repo"):
-            (self.tmp / "repo" / "sports" / "toy").mkdir(parents=True)
+            (self.tmp / "repo" / "sports" / "toy").mkdir(parents=True, exist_ok=True)
             (self.tmp / "repo" / "sports" / "toy" / "series_stats.py").write_text(hook.read_text())
             st = sf.build_stats(p, "A")
             self.assertEqual(st["sport_stats"], {"n_events": 10, "you": "A"})
@@ -275,27 +293,106 @@ class Stats(unittest.TestCase):
 
 class Previous(unittest.TestCase):
     def test_previous_match_per_seat(self):
+        """The seat of the same line in the previous Run's fixture (a seat may change sides); without a line in both
+        fixtures, no feed (LEAKAUDIT H3: never a guess, which could hand a seat the other seat's record)."""
         tmp = Path(tempfile.mkdtemp(prefix="eo-feed-prev-"))
         rd = synthetic_run(tmp)
         store = carry.SnapshotStore(tmp / "_snapshots")
         tar = tmp / "x.tar"
         tar.write_bytes(b"")
-        d = store.put(tar, {"digest": "sha256:" + "1" * 64, "entries": []}, "FX-1/run-1", "B")   # played B then
+        d = store.put(tar, {"digest": "sha256:" + "1" * 64, "entries": []}, "FX-1/run-1", "B")
         fixture = {"continuity": "persistent", "carry_in": {
             "A": {"line": "L1", "position": 2, "of": 3, "snapshot": d, "from_run": "FX-1/run-1"},
             "B": {"line": "L2", "position": 1, "of": 3, "snapshot": "empty", "from_run": None}}}
+        canon.write_json(rd / "fixture.json", {"carry_in": {"A": {"line": "L2"}, "B": {"line": "L1"}}})
         prev = sf.previous(fixture, store, tmp)
         self.assertEqual(set(prev), {"A"})
         self.assertEqual((prev["A"]["seat"], prev["A"]["position"], prev["A"]["run_dir"]), ("B", 1, rd))
-        # the line decides when the previous fixture names it (two seats with identical states share one snapshot)
-        store.put(tar, {"digest": "sha256:" + "1" * 64, "entries": []}, "FX-1/run-1", "A")
-        canon.write_json(rd / "fixture.json", {"carry_in": {"A": {"line": "L2"}, "B": {"line": "L1"}}})
-        self.assertEqual(sf.previous(fixture, store, tmp)["A"]["seat"], "B")
         canon.write_json(rd / "fixture.json", {"carry_in": {"A": {"line": "L1"}, "B": {"line": "L2"}}})
         self.assertEqual(sf.previous(fixture, store, tmp)["A"]["seat"], "A")
-        canon.write_json(rd / "fixture.json", {})                  # no lines there: A is among the producers
-        self.assertEqual(sf.previous(fixture, store, tmp)["A"]["seat"], "A")
+        canon.write_json(rd / "fixture.json", {})                  # the previous fixture names no line: no feed
+        self.assertEqual(sf.previous(fixture, store, tmp), {})
+        canon.write_json(rd / "fixture.json", {"carry_in": {"A": {"line": "L1"}}})
+        nol = {"continuity": "persistent", "carry_in": {"A": {**fixture["carry_in"]["A"], "line": None}}}
+        self.assertEqual(sf.previous(nol, store, tmp), {})          # this fixture names no line: no feed
         self.assertEqual(sf.previous({"continuity": "fresh", "carry_in": {"A": "none"}}, store, tmp), {})
+
+
+class SportHooks(unittest.TestCase):
+    """The sports' feed hooks (LEAKAUDIT 11-04): allow-lists; the other side's internals never pass."""
+
+    @staticmethod
+    def hook(sport):
+        import importlib.util  # noqa: PLC0415
+        f = REPO / "sports" / sport / "series_stats.py"
+        spec = importlib.util.spec_from_file_location(f"t_series_stats_{sport}", f)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_every_feed_sport_declares_public_events(self):
+        for sport in ("soccer_hsl", "soccer_ssl", "badminton_g1", "drone", "stuntcar"):
+            pub = sf.public_events(sport)
+            self.assertTrue(pub, sport)
+        self.assertNotIn("kick_cancelled", sf.public_events("soccer_hsl"))
+        self.assertNotIn("hit", sf.public_events("badminton_g1"))
+        self.assertEqual(sf.public_events("no_such_sport"), frozenset())
+
+    def test_hsl_other_side_has_no_command_counts(self):
+        m = self.hook("soccer_hsl")
+        st = {"touches": 3, "kicks": 9, "kicks_cancelled": 2, "kick_t_command": [1.0], "receives": 4, "receives_ok": 2,
+              "dribbles": 5, "dribble_s": 7.5, "passes_completed": 1, "falls": 1, "distance_m": 30.0, "goals": 1}
+        final = {"sport_fields": {"score": {"A": 1, "B": 0}, "new_internal": {"B": 1},
+                                  "summary": {"score": {"A": 1, "B": 0}, "stats": {"A1": dict(st), "B1": dict(st)},
+                                              "new_summary_key": 1}}}
+        ctx = {"events": [], "sides": {"A": "A", "B": "B"}, "you": "A", "you_side": "A", "header": {}, "dt": 0.02,
+               "final": final}
+        ff = m.feed_fields(ctx)
+        self.assertNotIn("new_internal", ff)
+        self.assertNotIn("new_summary_key", ff["summary"])
+        self.assertEqual(ff["summary"]["stats"]["A1"], st)                    # the seat's own: all
+        self.assertEqual(set(ff["summary"]["stats"]["B1"]), {"touches", "passes_completed", "falls", "distance_m",
+                                                              "goals"})
+        pr = m.series_stats(ctx)["per_robot"]
+        self.assertIn("kicks", pr["you"]["A1"])
+        self.assertFalse({"kicks", "receives", "receives_ok", "dribbles", "dribble_s"} & set(pr["opponent"]["B1"]))
+
+    def test_drone_and_stunt_allow_lists(self):
+        dr = self.hook("drone")
+        final = {"sport_fields": {"version": "v", "final_hash": {"A": "h"}, "new_key": 1, "event": {
+            "kind": "heat", "seats": ["A", "B"], "new_ev_key": 1,
+            "heats": [{"number": 1, "winner": "B", "ticks": 9, "new_heat_key": 1,
+                       "results": {"B": {"finished": True, "finish_time_s": 50.1, "gate_times": [1.0],
+                                         "battery_v": [16.1], "ticks": 5000}}}],
+            "standings": {"B": {"best_time_s": 50.1, "best_key": [[0, 1]]}}}}}
+        ff = dr.feed_fields({"final": final, "you_side": "A"})
+        self.assertEqual(set(ff), {"version", "event"})
+        self.assertEqual(set(ff["event"]), {"kind", "seats", "heats", "standings"})
+        self.assertEqual(ff["event"]["heats"][0]["results"]["B"], {"finished": True, "finish_time_s": 50.1,
+                                                                   "gate_times": [1.0]})
+        self.assertEqual(ff["event"]["standings"]["B"], {"best_time_s": 50.1})
+        st = self.hook("stuntcar")
+        ff = st.feed_fields({"final": {"sport_fields": {"total": 50.0, "results": [{"run": 1}], "final_hash": "h",
+                                                        "new_key": 1}}})
+        self.assertEqual(ff, {"total": 50.0, "results": [{"run": 1}]})
+
+    def test_g1_other_side_shots(self):
+        g = self.hook("badminton_g1")
+        shot = {"k": 10, "point": 0, "serve": True, "side": 1, "racket_speed": 6.0, "m_eff": 0.05, "offcentre": 0.01,
+                "pos": [1, 2, 3], "speed": 8.0}
+        final = {"sport_fields": {"score": {"A": 1, "B": 2}, "opponent_decisions": [1], "shots": [dict(shot),
+                                  {**shot, "side": 0}], "rejected_acts": {"A": 1, "B": 2},
+                                  "toss_refused": [{"k": 1, "side": 1, "why": "B SECRET"}]},
+                 "shots": [dict(shot), {**shot, "side": 0}]}
+        ctx = {"final": final, "you_side": "A", "header": {"seats": ["A", "B"]}}
+        ff = g.feed_fields(ctx)
+        self.assertNotIn("opponent_decisions", ff)
+        self.assertEqual(ff["shots"][0], {"k": 10, "point": 0, "serve": True, "side": 1})
+        self.assertEqual(ff["shots"][1]["racket_speed"], 6.0)
+        self.assertEqual(ff["rejected_acts"], {"A": 1})
+        self.assertNotIn("SECRET", json.dumps(ff))
+        stats = g.series_stats({**ctx, "events": [], "sides": {"A": "A", "B": "B"}})
+        self.assertEqual(set(stats["mean_racket_speed_mps"]), {"you"})
 
 
 class RunnerFeed(Base):
@@ -334,7 +431,7 @@ class RunnerFeed(Base):
             self.assertEqual(seen[s], ["events.jsonl", "stats.json", "stats.md", "you.jsonl.gz"])
             self.assertEqual(seen[s + "_lib"], ["01_" + first["codes"][[x for x in tv.seats if x != s][0]], "index.md"])
             self.assertEqual(seen[s + "_stats"]["you"]["seat"], s)
-            self.assertEqual(seen[s + "_stats"]["run"], r1["run_id"])
+            self.assertNotIn("run", seen[s + "_stats"])
             self.assertEqual(seen[s + "_stats"]["match"], 1)
         self.assertEqual(seen["A_stats"]["result"]["you"], "won")       # the fake world: A wins 5:2
         self.assertEqual(seen["B_stats"]["result"]["score_you_opp"], [2, 5])

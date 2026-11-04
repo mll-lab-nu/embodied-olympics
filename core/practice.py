@@ -97,8 +97,6 @@ from .sport import FINISHED, UNIT_OVER, Refused, check_body, parse_action
 SEED_BASE = 1_000_000
 N_MAX = 50
 BODY_MAX = spec_mod.REQUEST_KIB_DEFAULT << 10      # a sport without [limits] request_max_kib (core 0.5.20: Worlds.body_max)
-REPLAY_MAX = 512 << 20          # core 0.5.19: a replay file (POST /replay/new), gzip
-REPLAY_OPS = ("info", "seek", "step", "observe", "spectator", "truth")
 HIDDEN_ENV = taskspec.HIDDEN_ENV            # dropped before any world starts (taskspec.scrub)
 ACCESS = ("throughout", "preparation", "preparation_review")      # the development access window (core 0.2.38)
 TURN_MSG = ("the development world is closed during the opponent's turn (your chess clock does not run then, so all "
@@ -878,46 +876,6 @@ def _world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first):
         w.close()
 
 
-def _replay_proc(conn, plugin, path):
-    """A replay world's process (core/replayworld.py): build it from the uploaded file, then answer messages."""
-    taskspec.process_default("OMP_NUM_THREADS", "1")
-    try:
-        from .replayworld import ReplayWorld
-        w = ReplayWorld(plugin, path)
-        conn.send((200, w.info({})))
-    except Refused as exc:
-        conn.send((exc.code, {"error": str(exc)}))
-        return
-    except Exception as exc:  # noqa: BLE001
-        traceback.print_exc()
-        conn.send((500, {"error": f"the replay world did not start: {type(exc).__name__}: {str(exc)[:300]}"}))
-        return
-    try:
-        while True:
-            try:
-                msg = conn.recv()
-            except EOFError:
-                return
-            if msg is None:
-                return
-            op, body = msg
-            try:
-                if op not in REPLAY_OPS:
-                    raise Refused(f"a replay world answers {', '.join(REPLAY_OPS)}", 404)
-                conn.send((200, getattr(w, op)(body)))
-            except Refused as exc:
-                conn.send((exc.code, {"error": str(exc)}))
-            except Exception as exc:  # noqa: BLE001
-                traceback.print_exc()
-                conn.send((500, {"error": f"replay world failed: {type(exc).__name__}: {str(exc)[:300]}"}))
-    finally:
-        w.close()
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
-
-
 # ---------------------------------------------------------------------------------------------- the service
 class Worlds:
     def __init__(self, plugin, cfg, seat, decl):
@@ -1104,63 +1062,15 @@ class Worlds:
         except (urllib.error.URLError, OSError) as e:
             return 502, json.dumps({"error": f"the realtime practice world did not answer: {e}"}).encode()
 
-    def replay_new(self, src) -> tuple:
-        """core 0.5.19: POST /replay/new with a replay file as the body (the previous match of a persistent series,
-        /app/series/prev/replay.jsonl.gz): a replay world (core/replayworld.py) in its own process -> its id. It plays
-        the recording back only (no acts), so it shows ground truth in every task: the match is over."""
-        import tempfile
-        self.refuse_closed()
-        self.reap()
-        self.count("replay_new", {})
-        with self.lock:
-            if len(self.w) >= self.max:
-                return 429, {"error": f"at most {self.max} practice worlds at a time (replay worlds count): close one "
-                             "first", "open": list(self.w)}
-            wid = secrets.token_hex(6)
-            self.w[wid] = {"proc": None, "lock": threading.Lock(), "last": time.monotonic(), "opponent": "replay",
-                           "seed": None, "realtime": False, "replay": True}
-        fd, path = tempfile.mkstemp(prefix="replay-", suffix=".jsonl.gz")
-        with os.fdopen(fd, "wb") as f:
-            src(f)
-        ctx = mp.get_context(taskspec.setting("PRACTICE_START_METHOD"))
-        a, b = ctx.Pipe()
-        p = ctx.Process(target=_replay_proc, daemon=True, args=(b, self.plugin, path))
-        p.start()
-        b.close()
-        ok = a.poll(float(taskspec.setting("PRACTICE_START_S")) + 120.0)    # + the file's scan
-        try:
-            code, out = a.recv() if ok else (500, {"error": "the replay world did not start in time"})
-        except (EOFError, OSError):
-            code, out = 500, {"error": "the replay world's process ended while starting (see the service log)"}
-        if code != 200:
-            with self.lock:
-                self.w.pop(wid, None)
-            p.join(2)
-            if p.is_alive():
-                p.kill()
-            try:
-                os.unlink(path)
-            except OSError:
-                pass
-            return code, out
-        with self.lock:
-            self.w[wid].update(proc=p, conn=a)
-        return 200, {"id": wid, **out}
-
     def call(self, op, body):
         self.refuse_closed()
         wid = str(body.get("id"))
         with self.lock:
             x = self.w.get(wid)
-        replay = bool(x and x.get("replay"))
-        if x is not None and replay and op not in REPLAY_OPS:
-            return 409, {"error": "a replay world plays back the recorded match: it answers /replay/info, seek, step, "
-                                  "observe, spectator and truth"}
-        if x is not None and not replay and op not in ("set", "step", "observe", "truth"):
-            return 404, {"error": "/replay/... takes the id of a replay world (POST /replay/new)"}
-        if (op == "truth" or body.get("truth")) and not self.truth and not replay:
-            raise Refused("this task's practice service gives no ground truth (the observation is the match's)")
-        self.count(("replay_" if replay else "") + op, body)
+        if op == "truth" or body.get("truth"):
+            if not self.truth:
+                raise Refused("this task's practice service gives no ground truth (the observation is the match's)")
+        self.count(op, body)
         if x is None or x.get("conn") is None:
             return 404, {"error": f"no such practice world (closed after {self.idle:g} s idle, or never opened)"}
         with x["lock"]:
@@ -1316,33 +1226,6 @@ def make_server(worlds, text, port):
                 return None
             return self.reply(code, out)
 
-        def replay_upload(self):
-            """POST /replay/new: the body is a replay file (gzip or plain JSON lines, at most REPLAY_MAX bytes)."""
-            try:
-                n = int(self.headers.get("Content-Length", "0") or 0)
-            except ValueError:
-                n = -1
-            if not 0 < n <= REPLAY_MAX:
-                return self.reply(400, {"error": f"POST /replay/new takes the replay file as its body (at most "
-                                                 f"{REPLAY_MAX >> 20} MiB), e.g. `game replay open`"})
-
-            def src(f):
-                left = n
-                while left > 0:
-                    b = self.rfile.read(min(left, 1 << 20))
-                    if not b:
-                        break
-                    f.write(b)
-                    left -= len(b)
-            try:
-                code, out = worlds.replay_new(src)
-            except Refused as exc:
-                code, out = exc.code, {"error": str(exc)}
-            except Exception as exc:  # noqa: BLE001
-                traceback.print_exc()
-                code, out = 500, {"error": f"practice service failed: {type(exc).__name__}"}
-            return self.reply(code, out)
-
         def do_GET(self):
             if self.path.startswith("/rt/"):
                 return self.proxy("GET")
@@ -1356,8 +1239,6 @@ def make_server(worlds, text, port):
         def do_POST(self):
             if self.path.startswith("/rt/"):
                 return self.proxy("POST")
-            if self.path.split("?")[0].rstrip("/") == "/replay/new":
-                return self.replay_upload()
             try:
                 n = int(self.headers.get("Content-Length", "0"))
                 if not 0 <= n <= body_max:
@@ -1376,10 +1257,6 @@ def make_server(worlds, text, port):
                     code, out = worlds.new(body)
                 elif ep in ("set", "step", "observe", "truth"):
                     code, out = worlds.call(ep, body)
-                elif ep.startswith("replay/") and ep[7:] in REPLAY_OPS:
-                    code, out = worlds.call(ep[7:], body)
-                elif ep == "replay/close":
-                    code, out = worlds.close(str(body.get("id")))
                 elif ep == "close":
                     code, out = worlds.close(str(body.get("id")))
                 else:

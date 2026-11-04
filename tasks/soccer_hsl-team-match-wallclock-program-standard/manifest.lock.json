@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:d282f8220bd99db41b63170c30dc4fcfcf669639c4c12bb19846004c9d38828f",
+   "digest": "sha256:a757abee3572fe0dc637c1e1e9f7101a9654b4a33b3c59998a52d6931b78f703",
    "in": "official_runtime",
    "ref": "eo-host@0.5.24"
   },
@@ -34,7 +34,7 @@
    "ref": "soccer-hsl-team-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ec67a0f914dbf52a568041ba37354b91bf17a2843ed6901d409c5c59db7a447e",
+   "digest": "sha256:52b75afe6d34450ba61ba8700f7d1c4674eea662ad266b410a308073243c1d2f",
    "ref": "build:environment/seat"
   },
   "world_decl": {

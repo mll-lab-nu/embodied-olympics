@@ -50,10 +50,35 @@ def series_stats(ctx: dict) -> dict:
     return out
 
 
+# the world events a seat reads after the match (framework/run/series_feed.py public_events): the referee's results
+PUBLIC_EVENTS = {"gate", "flight_end", "heat", "midair"}
+TOP_PUBLIC = ("version", "kind", "level", "event_over")
+EVENT_PUBLIC = ("version", "kind", "level", "seats", "over")
+HEAT_PUBLIC = ("number", "end", "winner")
+RESULT_PUBLIC = FLIGHT_FIELDS + ("gate_times",)              # the timing screen's: every drone's
+STANDING_PUBLIC = STANDING_FIELDS + ("times_s",)
+
+
 def feed_fields(ctx: dict) -> dict:
-    """The part of final.json sport_fields the seat sees (SERIESFEED, Chi 11-04): the event's referee results of every
-    drone (flights, times, gates, why each flight ended, standings: public in a race) without the world's digests."""
+    """The part of final.json sport_fields the seat sees (SERIESFEED / LEAKAUDIT, Chi 11-04), an allow-list: the
+    event's referee results of every drone (flights, times, gate splits, gates, why each flight ended, standings: a
+    race's timing screen). A new world field reaches no seat until it is listed here."""
     sf = ((ctx.get("final") or {}).get("sport_fields")) or {}
     if not isinstance(sf, dict):
         return {}
-    return {k: v for k, v in sf.items() if k not in ("fingerprint", "final_hash")}
+    out = {k: sf[k] for k in TOP_PUBLIC if k in sf}
+    ev = sf.get("event")
+    if isinstance(ev, dict):
+        e2 = {k: ev[k] for k in EVENT_PUBLIC if k in ev}
+        heats = []
+        for h in ev.get("heats") or []:
+            if isinstance(h, dict):
+                h2 = {k: h[k] for k in HEAT_PUBLIC if k in h}
+                h2["results"] = {seat: {k: r[k] for k in RESULT_PUBLIC if k in r}
+                                 for seat, r in (h.get("results") or {}).items() if isinstance(r, dict)}
+                heats.append(h2)
+        e2["heats"] = heats
+        e2["standings"] = {seat: {k: st[k] for k in STANDING_PUBLIC if k in st}
+                           for seat, st in (ev.get("standings") or {}).items() if isinstance(st, dict)}
+        out["event"] = e2
+    return out

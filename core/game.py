@@ -646,73 +646,6 @@ def practice(a):
     sys.exit(__doc__)
 
 
-def _replay_id_file():
-    return os.path.join(os.path.expanduser("~"), ".ro_replay_id")
-
-
-def replay(a):
-    """game replay ...: the previous match of a persistent series in a replay world of the development world's service
-    (core/replayworld.py, core/practice.py /replay/...)."""
-    wid = None
-    if "--id" in a and a.index("--id") + 1 < len(a):
-        i = a.index("--id")
-        wid, a = a[i + 1], a[:i] + a[i + 2:]
-    if a[:1] == ["open"] and len(a) <= 2:
-        import urllib.error
-        import urllib.request
-        path = a[1] if len(a) == 2 else "/app/series/prev/replay.jsonl.gz"
-        if not os.path.isfile(path):
-            return {"error": f"no replay file at {path} (a persistent series has one from its second match on)"}
-        with open(path, "rb") as f:
-            data = f.read()
-        req = urllib.request.Request(PRACTICE + "/replay/new", data=data,
-                                     headers={"Content-Type": "application/gzip"})
-        try:
-            with urllib.request.urlopen(req, timeout=900) as r:
-                out = loads(r.read())
-        except urllib.error.HTTPError as e:
-            try:
-                out = loads(e.read())
-            except ValueError:
-                out = {"error": str(e)}
-            out["http_status"] = e.code
-        except (urllib.error.URLError, OSError) as e:
-            return {"error": f"the development world's service did not answer ({e}); this task may have none"}
-        if out.get("id"):
-            try:
-                with open(_replay_id_file(), "w") as f:
-                    f.write(str(out["id"]))
-            except OSError:
-                pass
-        return out
-    if wid is None:
-        try:
-            with open(_replay_id_file()) as f:
-                wid = f.read().strip()
-        except OSError:
-            return {"error": "no replay world open: `game replay open` first (or --id ID)"}
-    p = lambda ep, body=None: call("replay/" + ep, {"id": wid, **(body or {})}, PRACTICE)  # noqa: E731
-    if a[:1] == ["seek"] and len(a) == 2:
-        x = a[1]
-        return p("seek", {"k": int(x[2:])} if x.startswith("k=") else {"t": float(x[2:] if x.startswith("t=") else x)})
-    if a[:1] == ["step"] and len(a) <= 2:
-        return p("step", {"n": int(a[1]) if len(a) == 2 else 1})
-    if a[:1] == ["observe"] and len(a) <= 2:
-        return p("observe", {"query": loads(a[1])} if len(a) == 2 else {})
-    if a == ["view"]:
-        o = p("spectator")
-        if isinstance(o, dict) and o.get("image_png_b64"):
-            o["spectator_image_b64"] = o.pop("image_png_b64")
-        return o
-    if a == ["truth"]:
-        return p("truth")
-    if a == ["info"]:
-        return p("info")
-    if a == ["close"]:
-        return p("close")
-    sys.exit(__doc__)
-
-
 def program(a):
     """game program ...: start, replace, stop your programs (core/client.py program_*)."""
     if not a or a[0] not in ("start", "restart", "stop", "status"):
@@ -755,8 +688,6 @@ def main(a):
         sys.exit(1 if "error" in o or o.get("exited") is not None or o.get("stopped") is False else 0)
     if a[:1] == ["practice"]:
         return show(practice(a[1:]), "practice_")
-    if a[:1] == ["replay"]:
-        return show(replay(a[1:]), "replay_")
     turn = call("spec").get("protocol", "").startswith("eai-standard-turn") if a[:1] == ["wait"] else None
     if a == ["spec"]:
         show(call("spec"))

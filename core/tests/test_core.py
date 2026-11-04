@@ -1852,6 +1852,18 @@ def test_video_live_frames_parallel_and_budget():
     assert "ran out of its budget" in part["why"] and (data / "replay.mp4").exists(), part
 
 
+def test_video_needs_a_broadcast_camera():
+    """core 0.5.24 (LEAKAUDIT H2): a sport without a [broadcast] camera has no video; never a seat's own camera, which
+    a persistent feed would show the other seat."""
+    from core import spectator
+    assert spectator.video_camera(None, None, None, {"broadcast": {"camera": {"name": "b"}}}) == {"name": "b"}
+
+    class M:
+        def cameras(self, seat, q):
+            return [{"name": "seat_cam"}]
+    assert spectator.video_camera(None, MatchConfig(sport="x", format="duel", seats=("A", "B"), seed=1), M(), {}) is None
+
+
 def test_realtime_resume_time_is_not_game_time():
     """The world's clock restarts when Match.resume() has returned: a resume that takes 0.5 s (a sport setting up the
     next unit) no longer makes the loop run the missed control steps back to back. Cores <= 0.2.12 anchored the clock
@@ -2279,7 +2291,8 @@ def test_video_fps_from_sport_toml_and_event_frames():
     tmp = Path(tempfile.mkdtemp(prefix="core-test-"))
     plugin = tmp / "plugin.py"
     plugin.write_text(_EVENT_PLUGIN)
-    (tmp / "sport.toml").write_text((Path(PLUGIN_IMG).parent / "sport.toml").read_text() + "\n[broadcast]\nfps = 12\n")
+    (tmp / "sport.toml").write_text((Path(PLUGIN_IMG).parent / "sport.toml").read_text()
+                                    .replace("[broadcast]", "[broadcast]\nfps = 12", 1))
     log = tmp / "spectator.log"
     os.environ["RO_TEST_FIXTURE_IMAGES"] = PLUGIN_IMG
     os.environ["RO_TEST_SPECTATOR_LOG"] = str(log)

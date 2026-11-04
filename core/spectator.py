@@ -10,7 +10,7 @@ the qpos of Match.render_state().
 Replay video (/data/replay.mp4, RCB_RENDER_VIDEO=1): after the match is graded-ready, a fresh process replays the
 episode and draws the spectator camera with the spectator renderer (RO_VIDEO_RENDERER, default the players'
 renderer; any renderer of renderers/ can re-render later from the episode). The camera: sport.toml
-[broadcast] camera (a camera definition), else the first camera of the first seat. Frames of a non-default
+[broadcast] camera (a camera definition); a sport without one has no video (core 0.5.24). Frames of a non-default
 renderer carry its label. python -m core.video is this module's video part: python -m core.spectator PLUGIN DIR.
 The video is written as replay.part.mp4 and renamed when complete (core 0.2.13): replay.mp4 exists only after a
 finished render, which is what the grader's video_rendered reads.
@@ -207,11 +207,10 @@ class Broadcast:
 
 # ------------------------------------------------------------------------------------------------ the replay video
 def video_camera(sport, cfg, m, decl) -> dict | None:
+    """sport.toml [broadcast] camera; None without one (core 0.5.24, LEAKAUDIT H2: never a seat's own camera, which
+    would show one side's view to the other side's seat in a persistent feed)."""
     cam = (decl.get("broadcast") or {}).get("camera")
-    if cam:
-        return dict(cam)
-    cams = m.cameras(cfg.seats[0], None) if hasattr(m, "cameras") else []
-    return dict(cams[0]) if cams else None
+    return dict(cam) if cam else None
 
 
 def spectator_scene(sport, plugin: str, cfg):
