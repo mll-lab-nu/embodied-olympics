@@ -43,7 +43,7 @@
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:e93e57eff6ea8411f1437ae75eb4e455c234a2d2cd24da02aec4f642be8ea09b",
+   "digest": "sha256:6dce5060fddbe9b040b3beb45313f9293c790c2e16b37a18f08e8bdf6e2566d8",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }

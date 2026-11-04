@@ -96,7 +96,7 @@ def _defs(path: Path) -> tuple[set, dict]:
 # base image eai-train-base): a toolkit manifest may list them as tools.
 KIT_CODE = ("__init__.py", "_imports.py", "chain.py", "model.py", "twin.py", "rl.py", "mjlab_compat.py", "parity.py",
             "README.md")                         # the same lists as tools/generate.py KIT_CODE / KIT_LIB
-KIT_LIB = ("__init__.py", "servo.py", "limits.py", "sources.py")   # (sources.py: LOCAL until fix/kit-lib-sources merges)
+KIT_LIB = ("__init__.py", "servo.py", "limits.py")
 KIT_TRAIN = ("requirements.txt", "kitcheck.py", "LICENSES.md")
 
 

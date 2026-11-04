@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:885151571a4881c885792f6c8e5c039d29015728e94c3b8a298c9367a401c1ca",
+   "digest": "sha256:ea6c39fc57d8fd8b2ec68ac8bebbb3f1c0e72cb85859f6c53d4a4850808a2319",
    "in": "seat_runtime",
    "ref": "stuntcar-practice@stuntcar-17+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:8d90008ea3b0abda8123b847fc362b5aa052f66f49fe7bebb2c4439b79691aed",
+   "digest": "sha256:48fbf9ec0c38688ae0e8335f3ee83c68cc0d9ce15a88c94d1e03c46422822295",
    "in": "official_runtime",
    "ref": "stuntcar-practice-world@stuntcar-17+core-0.4"
   },
@@ -39,7 +39,7 @@
    "ref": "stuntcar-trickopen-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8cafea1701ad0ea4add62de2273cf6beb90c207bc2837428f381435a14dbf764",
+   "digest": "sha256:05f67cc7b082d678214614c3fc916542ac581171a556d21cc113377403160134",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,7 +53,7 @@
    "ref": "stuntcar-world-decl@stuntcar-17+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:1e4bb67814c4704faf5a7ff0f08f14e61249c16bb1a881672b7024ef7ff269ff",
+   "digest": "sha256:bfb92ea280f320be83c610c1e42f87099eac28077c915fd624d722ab43c79e49",
    "in": "official_runtime",
    "ref": "stuntcar-world@stuntcar-17+core-0.4"
   }

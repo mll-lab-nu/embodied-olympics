@@ -236,8 +236,7 @@ def seat_extras(d, t) -> dict:
 # the kit's facts (kit_facts).
 KIT_CODE = ("__init__.py", "_imports.py", "chain.py", "model.py", "twin.py", "rl.py", "mjlab_compat.py", "parity.py",
             "README.md")
-KIT_LIB = ("__init__.py", "servo.py", "limits.py", "sources.py")   # the library files the kit's CPU copy (chain.CpuChain) imports
-# (sources.py: servo.py imports it; LOCAL until fix/kit-lib-sources merges: the coordinator 11-03)
+KIT_LIB = ("__init__.py", "servo.py", "limits.py")      # the library files the kit's CPU copy (chain.CpuChain) imports
 
 
 def train_kit(d, t) -> dict | None:
