@@ -1,0 +1,425 @@
+{
+ "about": "the legal full-load test per Task (tools/fullload.py): a match with every entrant seat at full load on one official machine slot of the class; a passing row closes integrity.tolerance",
+ "rows": [
+  {
+   "backend_id": "compose-kangrui-fl-tt",
+   "code_note": "the tasks as generated at 5cfef1be0 (g1tt-12); the VM's copy carried one local patch that is not in the branch: EO_GPU_SHARE (framework/backends/compose.py, framework/run/alloc.py), so that a duel's two GPU seats share the one card; the later commits change text only ([devworld.practice_player] strength, typical_sim_s)",
+   "code_sha": "5cfef1be0",
+   "gpus_per_seat": 1,
+   "integrity": {
+    "acts": 11186,
+    "late_acts": 0,
+    "late_step_max_s": 0.017997805999812044,
+    "late_step_p99_s": 0.007362064499989172,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.000779,
+    "world_lag_max_s": 0.013,
+    "world_lag_p99_s": 0.001
+   },
+   "judged_at": "2026-11-04T15:35:55Z",
+   "limits": "the GPU: the whole card shared by the seats (no MIG halves on this machine); the match's own GPU use is none; memory exercised: the burners held half the player's 24g share in each seat",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 14.54,
+     "cpu_s": 6695.1,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+      "matmuls": 118749,
+      "wall_s": 460.12
+     },
+     "mem_rss_mb": 12454.8,
+     "mem_rss_peak_mb": 12454.8,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 12288,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 24576,
+       "declared_mb": 36864,
+       "mb": 24576,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 24576
+     },
+     "seat_cgroup": {
+      "memory.current": 12832.1,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 24576.0,
+      "memory.peak": 12891.9,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 460.3
+    },
+    "B": {
+     "burners": 16,
+     "busy_cores": 14.57,
+     "cpu_s": 6707.6,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+      "matmuls": 118617,
+      "wall_s": 460.11
+     },
+     "mem_rss_mb": 12454.6,
+     "mem_rss_peak_mb": 12454.6,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 12288,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 24576,
+       "declared_mb": 36864,
+       "mb": 24576,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 24576
+     },
+     "seat_cgroup": {
+      "memory.current": 12831.8,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 24576.0,
+      "memory.peak": 12892.0,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 460.4
+    }
+   },
+   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 Blackwell, the whole card shared by the seats via the compose backend, no MIG; 48 vCPU AMD EPYC, 176 GB)",
+   "release": "sha256:1e7ccc7c2828d0084ddc29f6e4011a3c3e68a0e3295a07e2dad24630cdac4345",
+   "report": "ADHOC-20261104T152533-71d760/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 Blackwell, the whole card shared by the seats via the compose backend, no MIG; 48 vCPU AMD EPYC, 176 GB)",
+   "result": "pass",
+   "run_id": "ADHOC-20261104T152533-71d760/run-1",
+   "seats": 2,
+   "slowdown": 1.0,
+   "sport": "tabletennis_g1",
+   "task_key": "tabletennis-g1-duel-engineer",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  },
+  {
+   "backend_id": "compose-kangrui-fl-tt",
+   "code_note": "the tasks as generated at 5cfef1be0 (g1tt-12); the VM's copy carried one local patch that is not in the branch: EO_GPU_SHARE (framework/backends/compose.py, framework/run/alloc.py), so that a duel's two GPU seats share the one card; the later commits change text only ([devworld.practice_player] strength, typical_sim_s)",
+   "code_sha": "5cfef1be0",
+   "gpus_per_seat": 1,
+   "integrity": {
+    "acts": 9386,
+    "late_acts": 0,
+    "late_step_max_s": 0.01800967999997738,
+    "late_step_p99_s": 0.0074597274801726475,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.000829,
+    "world_lag_max_s": 0.008,
+    "world_lag_p99_s": 0.0011
+   },
+   "judged_at": "2026-11-04T16:06:47Z",
+   "limits": "the GPU: the whole card shared by the seats (no MIG halves on this machine); the match's own GPU use is none; memory exercised: the burners held half the player's 24g share in each seat",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 14.74,
+     "cpu_s": 12104.5,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+      "matmuls": 211232,
+      "wall_s": 820.14
+     },
+     "mem_rss_mb": 12455.4,
+     "mem_rss_peak_mb": 12455.4,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 12288,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 24576,
+       "declared_mb": 36864,
+       "mb": 24576,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 24576
+     },
+     "seat_cgroup": {
+      "memory.current": 12831.7,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 24576.0,
+      "memory.peak": 12901.0,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 821.0
+    },
+    "B": {
+     "burners": 16,
+     "busy_cores": 14.74,
+     "cpu_s": 12091.6,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+      "matmuls": 211323,
+      "wall_s": 820.14
+     },
+     "mem_rss_mb": 12455.5,
+     "mem_rss_peak_mb": 12455.5,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 12288,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 24576,
+       "declared_mb": 36864,
+       "mb": 24576,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 24576
+     },
+     "seat_cgroup": {
+      "memory.current": 12831.3,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 24576.0,
+      "memory.peak": 12905.1,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 820.6
+    }
+   },
+   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 Blackwell, the whole card shared by the seats via the compose backend, no MIG; 48 vCPU AMD EPYC, 176 GB)",
+   "release": "sha256:5326cb01cd8d91d5a241d81b3088fa68e953a957a6eef60bda011a66fd9f85a7",
+   "report": "ADHOC-20261104T155023-836207/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 Blackwell, the whole card shared by the seats via the compose backend, no MIG; 48 vCPU AMD EPYC, 176 GB)",
+   "result": "pass",
+   "run_id": "ADHOC-20261104T155023-836207/run-1",
+   "seats": 2,
+   "slowdown": 1.0,
+   "sport": "tabletennis_g1",
+   "task_key": "tabletennis-g1-duel-engineer-persistent",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  },
+  {
+   "backend_id": "compose-kangrui-fl-tt",
+   "code_note": "the tasks as generated at 5cfef1be0 (g1tt-12); the VM's copy carried one local patch that is not in the branch: EO_GPU_SHARE (framework/backends/compose.py, framework/run/alloc.py), so that a duel's two GPU seats share the one card; the later commits change text only ([devworld.practice_player] strength, typical_sim_s)",
+   "code_sha": "5cfef1be0",
+   "gpus_per_seat": 1,
+   "integrity": {
+    "acts": 3418,
+    "late_acts": 0,
+    "late_step_max_s": 0.015033008000045811,
+    "late_step_p99_s": 0.006183456979945269,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.0,
+    "world_lag_max_s": 0.005,
+    "world_lag_p99_s": 0.0001
+   },
+   "judged_at": "2026-11-04T15:35:55Z",
+   "limits": "the GPU: the whole card shared by the seats (no MIG halves on this machine); the match's own GPU use is none; memory exercised: the burners held half the player's 24g share in each seat",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 14.74,
+     "cpu_s": 5898.6,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+      "matmuls": 211816,
+      "wall_s": 400.12
+     },
+     "mem_rss_mb": 12454.7,
+     "mem_rss_peak_mb": 12454.7,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 12288,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 24576,
+       "declared_mb": 36864,
+       "mb": 24576,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 24576
+     },
+     "seat_cgroup": {
+      "memory.current": 12858.3,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 24576.0,
+      "memory.peak": 12918.0,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 400.3
+    }
+   },
+   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 Blackwell, the whole card shared by the seats via the compose backend, no MIG; 48 vCPU AMD EPYC, 176 GB)",
+   "release": "sha256:81dd3782271e6006aa54c68d7f0d1a530b2b2d92551a388312ef9678204d8645",
+   "report": "ADHOC-20261104T151659-25d075/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 Blackwell, the whole card shared by the seats via the compose backend, no MIG; 48 vCPU AMD EPYC, 176 GB)",
+   "result": "pass",
+   "run_id": "ADHOC-20261104T151659-25d075/run-1",
+   "seats": 1,
+   "slowdown": 1.0,
+   "sport": "tabletennis_g1",
+   "task_key": "tabletennis-g1-match-engineer",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  },
+  {
+   "backend_id": "compose-kangrui-fl-tt",
+   "code_note": "the tasks as generated at 5cfef1be0 (g1tt-12); the VM's copy carried one local patch that is not in the branch: EO_GPU_SHARE (framework/backends/compose.py, framework/run/alloc.py), so that a duel's two GPU seats share the one card; the later commits change text only ([devworld.practice_player] strength, typical_sim_s)",
+   "code_sha": "5cfef1be0",
+   "gpus_per_seat": 1,
+   "integrity": {
+    "acts": 2839,
+    "late_acts": 0,
+    "late_step_max_s": 0.012831427000037365,
+    "late_step_p99_s": 0.006040600139849629,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.0,
+    "world_lag_max_s": 0.0083,
+    "world_lag_p99_s": 0.0001
+   },
+   "judged_at": "2026-11-04T15:50:30Z",
+   "limits": "the GPU: the whole card shared by the seats (no MIG halves on this machine); the match's own GPU use is none; memory exercised: the burners held half the player's 24g share in each seat",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 14.9,
+     "cpu_s": 11329.1,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+      "matmuls": 401841,
+      "wall_s": 760.1
+     },
+     "mem_rss_mb": 12454.2,
+     "mem_rss_peak_mb": 12454.2,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 12288,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 24576,
+       "declared_mb": 36864,
+       "mb": 24576,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 24576
+     },
+     "seat_cgroup": {
+      "memory.current": 12833.1,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 24576.0,
+      "memory.peak": 12897.6,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 760.5
+    }
+   },
+   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 Blackwell, the whole card shared by the seats via the compose backend, no MIG; 48 vCPU AMD EPYC, 176 GB)",
+   "release": "sha256:08ea6abfd62de1feab81b75f98f86adc272a8c59dbf0d4ddf94c616dcd2d8f8b",
+   "report": "ADHOC-20261104T153544-445814/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 Blackwell, the whole card shared by the seats via the compose backend, no MIG; 48 vCPU AMD EPYC, 176 GB)",
+   "result": "pass",
+   "run_id": "ADHOC-20261104T153544-445814/run-1",
+   "seats": 1,
+   "slowdown": 1.0,
+   "sport": "tabletennis_g1",
+   "task_key": "tabletennis-g1-match-engineer-persistent",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  }
+ ],
+ "schema": "eo-fullload/1",
+ "sport": "tabletennis_g1"
+}

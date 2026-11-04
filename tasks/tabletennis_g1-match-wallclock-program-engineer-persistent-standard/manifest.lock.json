@@ -92,6 +92,11 @@
   "core": "0.5.25",
   "declared": [
    {
+    "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
+    "path": "integrity.tolerance",
+    "source": "sports/tabletennis_g1/fullload.json: ADHOC-20261104T153544-445814/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 Blackwell, the whole card shared by the seats via the compose backend, no MIG; 48 vCPU AMD EPYC, 176 GB)"
+   },
+   {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
     "path": "seat_resources.disk",
     "source": "decisions 9 and 14 (10-21); release rule 11-02"
@@ -106,10 +111,6 @@
    {
     "path": "slots.sides[B].controller.level",
     "why": "one task holds levels [1, 2, 3] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
-   },
-   {
-    "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/tabletennis_g1/fullload.json)"
    }
   ],
   "generator": "gen-2",
@@ -124,8 +125,8 @@
   },
   "legacy_task_id": "tabletennis_g1-match-wallclock-program-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:55b683614b00f02af1fa0a90ec7a14687197347e7992b0299a59d23aa74f3c62",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:d8d6aff803ff70844084fed36999bcf73e462129388d91d215aacbba0dc73716",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "g1tt-12+core-0.5"
