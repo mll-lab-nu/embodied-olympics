@@ -4,7 +4,9 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.26"  # 0.5.26 (CORE1104, task 57; the user 11-04 09:4x: ours kept, main's added): main 0.5.25
+VERSION = "0.5.27"  # 0.5.27 (CORE1104, task 57, 11-04): main b69bdc839 (its 0.5.26, TEST1104, below) merged into
+# the unified core 0.5.26-u (below): ours kept, main's added; no change of ours.
+# 0.5.26-u (CORE1104, task 57; the user 11-04 09:4x: ours kept, main's added): main 0.5.25
 # (c21218810) merged with the local x1 core (X1RT 0.5.23 below: tasks 44 and 55) and the turn-based platform seat
 # and practice player. Where both did one thing, ours: a realtime practice world draws the practising seat only
 # (stream_seats) and also skips main's no_image_seats; an observation streams only for a seat with a stream. Main's
@@ -35,6 +37,16 @@ VERSION = "0.5.26"  # 0.5.26 (CORE1104, task 57; the user 11-04 09:4x: ours kept
 # (stream_seats; the other side's, which nobody drives, were drawn every step for nobody). (12) A stepped practice
 # world stamps its kept frame with that frame's step (k - L, available at k: the match's stamps; 0.5.21 said k).
 # With task 43's PNG by ISA-L's deflate (observe.png; zlib when the sim image has no isal). No match, replay or
+# Main's 0.5.26 (TEST1104, 11-04): the series video's render processes stay within the world's pids
+# limit (256): llvmpipe's threads per process LP_NUM_THREADS = CPUs / processes (its default, one per visible CPU,
+# times 8 processes ran the container out of tasks: "No ffmpeg exe could be found", broken pipes), one libx264 thread
+# per process, ffmpeg found once (IMAGEIO_FFMPEG_EXE) before the processes start, the processes capped by pids.max
+# (spectator._pids_procs). A match the platform ends between two frames (a stop, a check's end) is drawn to its own
+# last step (StateLog records the service's forced end frame; the replay path adds it), and the check compares with
+# that step (a recording without the forced frame: within one frame interval). Chi 11-04 (design correction): only
+# the NEXT match needs the video, so the post-match window opens at the whistle again (its time runs from the end, as
+# before 0.5.25; no `pending` request) while the world draws the video; final.json `video_ready` (epoch) replaces
+# `post_match_opened`; the backend keeps the world, never the seats, until the video is ready. No match, replay or
 # score changes.
 # 0.5.25 (Chi 11-04: the broadcast video is the platform's output, so it is always complete): a
 # video is every frame of the whole match at the set rate, the joined file checked against the match before it is kept

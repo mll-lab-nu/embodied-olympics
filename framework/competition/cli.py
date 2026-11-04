@@ -25,7 +25,12 @@
     eo comp dryrun OUT [--check]            the demo scenario with stand-in reference players (no model, no simulator)
     eo comp define --board arena|persistent --task KEY|DIR --entrant ENTRY ... --id ID --seeds SPEC [--matches N]
                    [--format rr|rr+ko] [--seat-orders both|one] [--draws allowed|decided] [--reruns 1] [--out FILE]
-                                            one release board's definition for one Task (framework/competition/define.py)
+                                            one release board's definition for one Task (define.py; --board
+                                            open_arena = arena, olympics_championship / championship = persistent)
+    eo comp taxonomy DEF|STATE [--new-style]
+                                            the definition's layered taxonomy (context, continuity, format, structure,
+                                            ranking; framework/competition/taxonomy.py), or the same definition
+                                            written new-style (a taxonomy block in place of the versioned ids)
 
 DEF is a JSON or YAML file holding one eo-competition/1 record (other records in the file, such as Task releases and
 Entries, join the catalog). Task releases and Entries come from --records files or directories and from this
@@ -42,7 +47,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import canon, model, persistent as persistent_mod, records as records_mod
+from . import canon, model, persistent as persistent_mod, records as records_mod, taxonomy as taxonomy_mod
 from .driver import Driver, export
 
 REPO = Path(__file__).resolve().parents[2]
@@ -117,10 +122,12 @@ def cmd_check(a) -> int:
     tasks = {r["key"]: cat.task(r) for r in comp.task_refs}
     entries = {e["entrant"]: cat.entry(e["entry"]) for e in comp.entrants}
     rep = validate.check(comp, tasks, entries)
+    tx = comp.taxonomy(tasks)
     lines = [f"{comp.id}: {'ok' if rep.ok else 'NOT OK'} ({comp.strategy}, {comp.mode}, "
-             f"{'official' if comp.official else 'unofficial'})"]
+             f"{'official' if comp.official else 'unofficial'})", f"  taxonomy: {taxonomy_line(tx)}"]
     lines += [f"  error: {e}" for e in rep.errors] + [f"  warning: {w}" for w in rep.warnings]
-    _out(a, {"competition_id": comp.id, **rep.as_dict(), "policies": comp.policies.as_dict()}, "\n".join(lines))
+    _out(a, {"competition_id": comp.id, **rep.as_dict(), "policies": comp.policies.as_dict(), "taxonomy": tx},
+         "\n".join(lines))
     return 0 if rep.ok else 1
 
 
@@ -148,7 +155,7 @@ def cmd_status(a) -> int:
     d = _driver(a)
     s = d.status(public=a.public)
     lines = [f"{s['competition_id']} ({s['strategy']}, {s['mode']}, {'official' if s['official'] else 'unofficial'}"
-             f"{', closed' if s['closed'] else ''}): {s['counts']}"]
+             f"{', closed' if s['closed'] else ''}): {s['counts']}", f"  taxonomy: {taxonomy_line(s['taxonomy'])}"]
     for f in s["fixtures"]:
         lines.append(f"  {f['fixture_id']:<16} {f['status']:<9} {f['seed']:<26} "
                      f"{' '.join(f'{k}={v}' for k, v in f['seats'].items())}  "
@@ -157,6 +164,36 @@ def cmd_status(a) -> int:
         lines.append(f"  line {ln['line']}: next position {ln['position']}, carry {ln['snapshot']}, "
                      f"{ln['commits']} commit(s)")
     _out(a, s, "\n".join(lines))
+    return 0
+
+
+def taxonomy_line(tx: dict) -> str:
+    """context · continuity · format[/control] · structure · ranking[ (n attempts, no result excluded|counts 0)]."""
+    fmt = (tx.get("format") or "?") + (f"/{tx['control']}" if tx.get("control") else "")
+    att = tx.get("attempts") or {}
+    tail = (f" ({att['n']} attempts, no result {att['no_result'].replace('_', ' ')})"
+            if att.get("n") and att.get("no_result") else "")
+    return " · ".join(str(x) for x in (tx.get("context"), tx.get("continuity"), fmt, tx.get("structure"),
+                                       tx.get("ranking"))) + tail
+
+
+def cmd_taxonomy(a) -> int:
+    p = Path(a.definition)
+    if p.is_dir() or not p.exists():                # a state directory or a competition id: its frozen definition
+        d = _driver(argparse.Namespace(**{**vars(a), "state": a.definition}))
+        comp, tasks = d.comp, d.tasks
+    else:
+        comp, extra = model.load_competition(p)
+        cat = _catalog(a, extra)
+        tasks = {r["key"]: cat.task(r) for r in comp.task_refs}
+    if a.new_style:
+        rec = taxonomy_mod.new_style(comp.rec, tasks)
+        _out(a, rec, json.dumps(rec, indent=1, ensure_ascii=False))
+        return 0
+    tx = comp.taxonomy(tasks)
+    _out(a, {"competition_id": comp.id, "taxonomy": tx}, f"{comp.id}: {taxonomy_line(tx)}\n"
+         f"  ids: {tx['ids']['strategy']}, {tx['ids']['rule']}, {tx['ids']['mode']}"
+         + (f"\n  declared: {', '.join(tx['declared'])}" if tx["declared"] else "\n  (derived: no taxonomy block)"))
     return 0
 
 
@@ -474,7 +511,9 @@ def add_commands(p: argparse.ArgumentParser) -> None:
     q.add_argument("--json", action="store_true")
     q.set_defaults(comp_f=cmd_export)
     q = sub.add_parser("define", help="one release board's definition for one Task")
-    q.add_argument("--board", required=True, choices=("arena", "persistent"))
+    q.add_argument("--board", required=True, choices=("arena", "persistent", "open_arena", "olympics_championship",
+                                                      "championship"),
+                   help="arena (= open_arena) or persistent (= olympics_championship, championship)")
     q.add_argument("--task", required=True, help="task key or directory")
     q.add_argument("--entrant", action="append", required=True, help="Entry id or eo-entry/1 file (repeatable)")
     q.add_argument("--id", required=True, help="the competition id")
@@ -495,6 +534,12 @@ def add_commands(p: argparse.ArgumentParser) -> None:
     q.add_argument("--out", default=None)
     common(q, state=False)
     q.set_defaults(comp_f=cmd_define)
+    q = sub.add_parser("taxonomy", help="the layered taxonomy of a definition (or its new-style form)")
+    q.add_argument("definition", help="a definition file, a state directory or a competition id")
+    q.add_argument("--new-style", action="store_true", help="print the definition with a taxonomy block in place of "
+                   "schedule.strategy, aggregate.rule and continuity.mode")
+    common(q, state=False)
+    q.set_defaults(comp_f=cmd_taxonomy)
     q = sub.add_parser("dryrun", help="the demo scenario with stand-in reference players")
     q.add_argument("out_dir")
     q.add_argument("--check", action="store_true")

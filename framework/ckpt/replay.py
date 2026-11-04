@@ -632,7 +632,8 @@ def one_match(run_dir, seat, entry, seed, *, vs="oracle", level=None, backend="c
                        rerun={"max_runs": 1, "on_faults": list(fxm.DEFAULT_RERUN["on_faults"])},
                        **check_continuity(tv, ents))
     b = _backend(backend, site, scheduler)
-    r = runner.Runner(b, options={"grace_s": grace_s, **({"seat_env": cut} if cut else {})})
+    # a check is no series match: no feed and no series video (its one-match line is its own)
+    r = runner.Runner(b, options={"grace_s": grace_s, "series_feed": "off", **({"seat_env": cut} if cut else {})})
     hooks = {}
     ended = {}
     if stop:

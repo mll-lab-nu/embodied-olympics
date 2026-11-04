@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:6dcbeae1fd92d88b062711b73d267819730bec7b5e00a57baad844a6c5688f1e",
+   "digest": "sha256:aed54f88c996be12b26b428121671ec4266a158029414396d67cbd02ab568474",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.26"
+   "ref": "eo-host@0.5.27"
   },
   "judge": {
-   "digest": "sha256:d517c2bda0f572cb49a17579f3e871f2303fe4af0a8f1c884d7d30d4efe1905a",
+   "digest": "sha256:18d840b88205c82ebce62c6edc8ae99dd831526b7d0c32463b51b0adff913122",
    "ref": "beachvolleyball-judge@beachvolleyball-32"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:41c24b6de0f26c4876758366e7f281a89c3dee6b2ff5abe5e60c212995368bc4",
+   "digest": "sha256:55ebf628393157e3e462919c27e18fda6011b03c2bf454e09c8085cc494c8b0d",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-32"
   },
@@ -24,14 +24,14 @@
    "ref": "beachvolleyball-practice-player@beachvolleyball-32"
   },
   "practice_world": {
-   "digest": "sha256:2030fb3df5379d8073db06b34a506874e5974bf94490b740aa9a72e677c982ae",
+   "digest": "sha256:af0d35c6fa114efe78945fb08f86598784a03c83de44be0a734ac60237fa66d6",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-32"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.26"
+   "ref": "renderers@0.5.27"
   },
   "robot_assets": {
    "digest": "sha256:04f3a7d4f572e7ddeb293b03237e8f2929f26cb1e070274a0bbb6bfba8ab6774",
@@ -44,7 +44,7 @@
    "ref": "beachvolleyball-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a7b56486dbc22f1597f2ea97c38df0e921af76ea142cde14a2d83de706e1f46f",
+   "digest": "sha256:a24c7119e93440887e1c50e4336df9b75c267e9062791f74e2b03e40af97c3c4",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:a9f390e5dc8d3ec05cf4f018677178ae63555374e24f5536e746a248974a6016",
+  "digest": "sha256:b2490b7d49efc9c047d4f6ad869fde7f3e526c0b47564168b183fa831e5abf02",
   "path": "instruction.md"
  },
  "private": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.26",
+  "core": "0.5.27",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",

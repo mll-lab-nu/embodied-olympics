@@ -59,7 +59,7 @@ azure = []                              # your Azure endpoint, e.g. ["myresource
 azure_sol = []
 
 [gpu]                                   # GPU-tier tasks: a seat whose compose service reserves a GPU gets one in
-                                        # its own step (the scheduler's gres), its containers run with --nv
+                                        # its own step (the scheduler's gres), its containers see only that GPU
 per_node = 4                            # GPUs on one node of the partition (the pre-start check's capacity)
 model = "NVIDIA A100-SXM4-40GB"         # the name nvidia-smi gives (the pre-start check's gpu_model row against
                                         # the TaskSpec's gpu_class; the model a seat really got is recorded). A MIG
@@ -69,3 +69,9 @@ gres = "gpu:{n}"                        # the scheduler's request for n GPUs, e.
 min_driver = 525                        # the lowest NVIDIA driver the seat images' CUDA stacks need (CUDA 12: 525);
                                         # checked inside every GPU seat at provisioning
 driver = ""                             # the nodes' driver if you know it (else only the in-seat check)
+# isolation = "nv"                      # how a seat container gets only its own GPU / MIG instance: "nvccli"
+                                        # (apptainer --nvccli, NVIDIA_VISIBLE_DEVICES = the seat's device; needs
+                                        # nvidia-container-cli on the node; the default with the local scheduler) or
+                                        # "nv" (--nv shows every GPU and MIG instance of the node: only for a scheduler
+                                        # whose device cgroup hides the others; the default under Slurm). Either way a
+                                        # seat that can use more devices than it was given fails the Run's GPU check

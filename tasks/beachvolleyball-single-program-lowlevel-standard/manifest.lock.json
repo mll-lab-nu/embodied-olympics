@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:5b260452552771bd56ee509379fab12f4b70348c9999855045631dafc8028e02",
+   "digest": "sha256:2e0befa508bbf934705aa7aaf77a4e7355ca9b94d491ae6bf7e3b1f93e00c251",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.26"
+   "ref": "eo-host@0.5.27"
   },
   "judge": {
-   "digest": "sha256:43bab76801d3301daa48daf0e73a0d98e9f5ece82e2df5d6ff5280832c5b4bf9",
+   "digest": "sha256:2c1a19e8a8a60c83cf1bc4217652a8dffdda6bda380e99adb6593459fd949348",
    "ref": "beachvolleyball-judge@beachvolleyball-32"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:724d5344a956586103117028bcd028534836f9470b29d8c4bf76d6699770bac8",
+   "digest": "sha256:294d33ee67e982c4b26a69726e6b6f3384bc1d511cdeaea796d78bfc221b1474",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-32"
   },
@@ -24,14 +24,14 @@
    "ref": "beachvolleyball-practice-player@beachvolleyball-32"
   },
   "practice_world": {
-   "digest": "sha256:87be8b2cc8b15ec6ae9331b8802a28e9084c4738fe26fef807aebd155f698691",
+   "digest": "sha256:a1d7720e325f12a56ecc98045fc281658ad45d6a10cec35339113f4600e9c35a",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-32"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.26"
+   "ref": "renderers@0.5.27"
   },
   "robot_assets": {
    "digest": "sha256:04f3a7d4f572e7ddeb293b03237e8f2929f26cb1e070274a0bbb6bfba8ab6774",
@@ -44,7 +44,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:0287e1cab8278de4c527743d3e0233b45283f00f552021d78ff5ba44aaf22abb",
+   "digest": "sha256:0fc6d9872002bd22e9375e8a4cb6be74d3223cecd501ec28f55ce7a1d04e7e4c",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.26",
+  "core": "0.5.27",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
