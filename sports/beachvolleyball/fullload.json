@@ -1,0 +1,214 @@
+{
+ "about": "the legal full-load test per Task (tools/fullload.py): a match with every entrant seat at full load on one official machine slot of the class; a passing row closes integrity.tolerance",
+ "rows": [
+  {
+   "backend_id": "compose-pingyue-ro-bvfl2",
+   "code_note": "dev/pingyue-bv-engineer 18da53683 (beachvolleyball-32, core 0.5.27); the compose backend (harbor gives the stub-load seat no solution_dir); the later merges of core-1104 change no task (generate check 102 match)",
+   "code_sha": "18da53683",
+   "gpus_per_seat": 1,
+   "integrity": {
+    "acts": 20180,
+    "late_acts": 0,
+    "late_step_max_s": 0.013058444000307645,
+    "late_step_p99_s": 0.007380597120143196,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.0,
+    "world_lag_max_s": 0.0044,
+    "world_lag_p99_s": 0.0012
+   },
+   "judged_at": "2026-11-04T19:00:52Z",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 14.9,
+     "cpu_s": 6561.5,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 117549,
+      "wall_s": 440.1
+     },
+     "mem_rss_mb": 14502.6,
+     "mem_rss_peak_mb": 14502.6,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14888.8,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 15050.6,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 440.3
+    },
+    "B": {
+     "burners": 16,
+     "busy_cores": 14.91,
+     "cpu_s": 6563.5,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 117356,
+      "wall_s": 440.1
+     },
+     "mem_rss_mb": 14502.2,
+     "mem_rss_peak_mb": 14502.2,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14889.1,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 15051.7,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 440.3
+    }
+   },
+   "machine_class": "g4-standard-48",
+   "release": "sha256:1518fc33a99e048ef2f46a0389ebbae12df5830aee0a2c5c4622f822ed311ed0",
+   "report": "ADHOC-20261104T185047-52f88a/run-1 on g4-standard-48",
+   "result": "pass",
+   "run_id": "ADHOC-20261104T185047-52f88a/run-1",
+   "seats": 2,
+   "slowdown": 1.0,
+   "sport": "beachvolleyball",
+   "task_key": "beachvolleyball-duel-engineer",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  },
+  {
+   "backend_id": "compose-pingyue-ro-bvfl2",
+   "code_note": "dev/pingyue-bv-engineer 18da53683 (beachvolleyball-32, core 0.5.27); the compose backend (harbor gives the stub-load seat no solution_dir); the later merges of core-1104 change no task (generate check 102 match)",
+   "code_sha": "18da53683",
+   "gpus_per_seat": 1,
+   "integrity": {
+    "acts": 18411,
+    "late_acts": 0,
+    "late_step_max_s": 0.012258774999963862,
+    "late_step_p99_s": 0.00597901194004975,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.0,
+    "world_lag_max_s": 0.0055,
+    "world_lag_p99_s": 0.0009
+   },
+   "judged_at": "2026-11-04T19:00:52Z",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 14.86,
+     "cpu_s": 7139.1,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 142288,
+      "wall_s": 480.13
+     },
+     "mem_rss_mb": 14502.5,
+     "mem_rss_peak_mb": 14502.5,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14923.6,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 15095.9,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 480.3
+    }
+   },
+   "machine_class": "g4-standard-48",
+   "release": "sha256:8d28ddf0ce067c8a938d4f74315deb01b65970db80a9b1d1f06909123dc4051c",
+   "report": "ADHOC-20261104T184052-e839b5/run-1 on g4-standard-48",
+   "result": "pass",
+   "run_id": "ADHOC-20261104T184052-e839b5/run-1",
+   "seats": 1,
+   "slowdown": 1.0,
+   "sport": "beachvolleyball",
+   "task_key": "beachvolleyball-single-engineer",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  }
+ ],
+ "schema": "eo-fullload/1",
+ "sport": "beachvolleyball"
+}
