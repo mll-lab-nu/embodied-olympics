@@ -41,6 +41,12 @@ import nothing as NG  # noqa: E402  (tennis_g1-7, B5: nothing given for a seat's
 DT = GW.CONTROL_DT
 SEATS = ("A", "B")
 OPPONENT = "opponent"                                     # the platform side of format match (robot B)
+_PP = (DECL.get("devworld") or {}).get("practice_player") or {}
+PP_NAMES = ("practice_player", *[str(v) for v in (_PP.get("variants") or {})])   # the practice player and its variants
+#                                            (core 0.5.17): practice opponents served by its own container
+PP_TRUTH = {n for n in PP_NAMES if ({**_PP, **((_PP.get("variants") or {}).get(n) or {})}).get("truth_state")}
+#                                            tennis_g1-9: the practice opponents that read their own seat's truth
+#                                            (declared: [devworld.practice_player] truth_state; state.robot.practice_truth)
 REVISION = "tennis_g1-9+core-0.5.25"                       # = sport.toml revision
 N_JOINTS = 29
 N_UPPER = 17
@@ -158,6 +164,15 @@ def _r(a, n=5):
     return [round(float(x), n) for x in np.asarray(a, float).ravel()]
 
 
+def pp_truth(g, side) -> dict:
+    """The ball's true state in `side`'s frame at this step, as the practice player's seat reads it
+    (state.robot.practice_truth; sport.toml [devworld.practice_player] truth_state): position, velocity (unrounded, as
+    the BOSS reads them), whether it is parked (no ball in the court) and the step."""
+    p, v, _w = g.W.ball()
+    return {"ball_pos": [float(x) for x in GW.own(side, p)], "ball_vel": [float(x) for x in GW.own(side, v)],
+            "parked": g.W.b_mode == "parked", "step": int(g.k)}
+
+
 def serve_state(g, side) -> dict:
     """The racket sports' common `serve` observation (phase waiting | open | tossed | done, opens_in_s, deadline_in_s,
     tossed_at_step) with tennis's extras (half, serve_no)."""
@@ -199,6 +214,8 @@ class TennisG1(MatchBase):
         wo = (cfg.params or {}).get("walk_off_seats")   # (a test of the world's own mechanics may pass [])
         self.walk_off = set(cfg.seats if wo is None else wo)
         held = set((cfg.params or {}).get("held_seats") or ())
+        self.pp_truth_seats = set((cfg.params or {}).get("pp_truth_seats") or ())   # practice only (practice_config): the
+        #                                    practice player's seat reads the ball's true state (declared truth_state)
         modes = {**{_side(s): "held" for s in held}, **{_side(s): "none" for s in self.walk_off}}
         self.g = RF.Game(seed=cfg.seed, first=(cfg.first or "A") if self.duel else "A",
                          fixed_server=fixed if fixed in SEATS else None, modes=modes,
@@ -367,6 +384,8 @@ class TennisG1(MatchBase):
         for p in o["points"]:
             p["winner"] = {side: "you", other: "opponent"}.get(p["winner"], "let")
             p["score"] = {"you": p["score"][side], "opponent": p["score"][other]}
+        if seat in self.pp_truth_seats:          # tennis_g1-9: the practice player's own seat only (never yours), in a
+            o["robot"]["practice_truth"] = pp_truth(g, side)   # practice world against it (declared truth_state)
         return o
 
     def camera_job(self, seat):
@@ -631,9 +650,9 @@ class TennisG1Sport:
         the first point; default: the task's)."""
         import dataclasses
 
-        if opponent not in ("none", "practice_player", "self"):
-            raise Refused(f"unknown practice opponent {opponent!r}: none, practice_player or (format duel) self; the official "
-                          "opponent is never a practice opponent")
+        if opponent not in ("none", *PP_NAMES, "self"):
+            raise Refused(f"unknown practice opponent {opponent!r}: none, {', '.join(PP_NAMES)} or (format duel) self; "
+                          "the official opponent is never a practice opponent")
         if opponent == "self" and len(cfg.seats) < 2:
             raise Refused("opponent self: format duel only (both robots yours); here: none or practice_player")
         me = seat if seat in SEATS else "A"
@@ -646,6 +665,8 @@ class TennisG1Sport:
         params["held_seats"] = [s for s in SEATS if s != me] if opponent == "none" else []   # nobody drives it
         if opponent == "none" and (DECL.get("devworld") or {}).get("none_server", "seat") == "seat":
             params["server"] = me                    # nobody drives the other robot: the seat serves every point
+        if opponent in PP_TRUTH:                     # tennis_g1-9: the practice player's seat reads the true ball
+            params["pp_truth_seats"] = [s for s in SEATS if s != me]
         return dataclasses.replace(cfg, format="duel", seats=SEATS, sides=None, level=None, platform=None,
                                    first=first or cfg.first or "A", params=params)
 
