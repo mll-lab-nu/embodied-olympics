@@ -7,7 +7,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 2. Rules & Scoring
 `game rules` is the authority: the complete rules of this match and every deviation from the ITF Rules of Tennis 2026. Read it before you plan your approach; this chapter does not replace it.
-- How a match is won: First to 7 points with a lead of 2 wins (a standard tie-break game); the game ends level at 10:10 (each player has served 10 points) and at a level score when its bound ends it (60 points played or 1500 s of game time; when one player is ahead there, that player wins); if level, (last resort, not from the rulebook) a fair coin drawn from the match seed decides it; there are no draws.
+- How a match is won: First to 7 points with a lead of 2 wins (a standard tie-break game); the game ends level at 10:10 (each player has served 10 points) and at a level score when its bound ends it (60 points played or 1500 s of game time; when one player is ahead there, that player wins); in format match the platform's level wins a level game (D14: to beat a level you must win at least one point on its serve); if level, (format duel; last resort, not from the rulebook) a fair coin drawn from the match seed decides it; there are no draws.
 - This match belongs to no competition: its result stands on its own, and `game rules` holds the match rules only.
 
 ## 3. Match Setup & Procedure

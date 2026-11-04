@@ -161,12 +161,16 @@ class Game:
     """One game between side A and side B (module docstring)."""
 
     def __init__(self, seed: int = 1, first: str = "A", world=None, fixed_server: str | None = None,
-                 modes: dict | None = None):
+                 modes: dict | None = None, level_to: str | None = None):
         if first not in SIDES:
             raise ValueError("first must be A or B")
         if fixed_server is not None and fixed_server not in SIDES:
             raise ValueError("fixed_server must be A, B or None")
+        if level_to is not None and level_to not in SIDES:
+            raise ValueError("level_to must be A, B or None")
         self.seed, self.first = int(seed), first
+        self.level_to = level_to                # D14 (c): the side a level game goes to (format match: the platform's
+                                                # level, B: the seat must break its serve to win); None: no one (duel)
         self.fixed_server = fixed_server        # practice only (sport.toml [devworld] none_server): this side serves
                                                 # every point (halves alternating as usual); None: the tie-break order
         self.W = world or GW.World(SIDES, sensing_seed=self.seed, modes=modes)   # the joint sensors' noise from the
@@ -613,6 +617,8 @@ class Game:
         one, otherwise coin_toss() (the plugin's tiebreaks)."""
         self.winner, self.done, self.level, self.level_why = None, True, True, why
         self.decided_by = "level" if why == "10:10" else "guard_level"
+        if self.level_to is not None:          # D14 (c), format match: a level game is won by the platform's level
+            self.winner = self.level_to
 
     def coin_toss(self) -> str:
         return coin_toss(self.seed, self.first)
