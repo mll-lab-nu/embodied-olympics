@@ -570,12 +570,17 @@ describe = "the official level 3's program on its own side's true ball position 
 strength = "pending (screen/pp_strength.py)"
 
 [package]                             # the public module manifest (tools/gen_package.py; paths relative to this directory)
-shared_physics = ["plugin.py", "sport.toml", "world.py", "court.py", "skill_api.py", "devworld.py"]   # devworld.py: the practice worlds' hooks (low-16)
+shared_physics = ["plugin.py", "sport.toml", "world.py", "court.py", "skill_api.py", "devworld.py",   # devworld.py: the practice worlds' hooks (low-16)
+                  "refwalk/falcon_g1_29dof.npz", "refwalk/LICENSE.falcon"]   # low-16: byte copies of the robot library's public
+                                      # FALCON files (bodies/unitree_g1/policy), which the practice service's world holds for the
+                                      # practice player's robots: as private files they made the practice service's own FALCON an
+                                      # "official file" (framework/task/practice.py). They never reach a seat (it gets its toolkit's
+                                      # files only; the weights / policies checks refuse a FALCON file there)
 public_practice = ["seat", "lowlevel/cases/public.jsonl"]   # the Engineer toolkit and the public practice requests
 private_official = ["coach.py", "builtin_players.py", "grade.py", "toolkit_build.py", "lowlevel/evaluator.py",
                     "lowlevel/reference", "lowlevel/boundary", "lowlevel/cases/hidden.jsonl",
-                    "lowlevel/reference_results.json", "refwalk"]   # coach.py: the scripted team L1-L3 (format match);
-                                      # refwalk: the reference's own walker (low-15)
+                    "lowlevel/reference_results.json", "refwalk/own_falcon.py"]   # coach.py: the scripted team L1-L3 (format
+                                      # match); refwalk/own_falcon.py: the reference's own walker (low-15)
 lazy_private = ["plugin.py:coach", "plugin.py:builtin_players"]   # the scripted team at its first platform_commands;
                                       # Sport.players() the built-in players
 transitional_cut = []
