@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.26"
   },
   "judge": {
-   "digest": "sha256:e8a5d2d540d8fe2fd3c9ab32be09cc5ef9d0ef60a8055135c7a47b0028641e27",
+   "digest": "sha256:43bab76801d3301daa48daf0e73a0d98e9f5ece82e2df5d6ff5280832c5b4bf9",
    "ref": "beachvolleyball-judge@beachvolleyball-32"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:b32a54d874224c51b62ddcebaffc7a30a4b61f7ebee0e7c473cf67705ed01e9c",
+   "digest": "sha256:bc865e5c2af2222c0e3b8db57c37e366f81be514b3cd5ff0afeade75df7d93d6",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-32"
   },
@@ -24,7 +24,7 @@
    "ref": "beachvolleyball-practice-player@beachvolleyball-32"
   },
   "practice_world": {
-   "digest": "sha256:6d64cfcb1c08acc33dcd223862febce995d096f0a7568b340646047b65cd5d50",
+   "digest": "sha256:4aba84554e07303d16e2e93af76c62fceb0e00e4da815db5401955864849b097",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-32"
   },
@@ -44,7 +44,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b200700a269b29797c221bf29127075b706dcda9693d9161527a4b6346f1a141",
+   "digest": "sha256:4c8d4d6275b90b10e017cc7ab5f021caec574f07cb39f81f6516f9384cfaafcc",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "beachvolleyball-toolkit@beachvolleyball-32"
   },
   "world_decl": {
-   "digest": "sha256:913094a54a626c3416fbd1fc4bf1c5602f1f563ae5c3ddee746e4a1d5de35c56",
+   "digest": "sha256:6656dfbe320b880c99552ccf076b482f24e7daecc5ca7faeba1a174af9f43550",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-32"
   },
   "world_plugin": {
-   "digest": "sha256:76bec3af0436f7a53a72c81e85c74d597377d3cee5482a943f44caa6d06cff6a",
+   "digest": "sha256:18ed3eebcab1ca17f05669e611303037e4c1a47f78df99b88da37f6161c8df49",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-32"
   }
@@ -125,7 +125,7 @@
   "legacy_task_id": "beachvolleyball-single-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:2bbe2b7437058588def64bedc8e7a28ca5c9c7136b71c11e4db3fded50215460",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "beachvolleyball-32"
