@@ -632,8 +632,12 @@ def sim_env(d, t) -> dict:
            "RO_CONTINUITY": "${RO_CONTINUITY:-}",          # persistent: position, line length, carry, quota (Runner)
            # core 0.5.2: the fixture allows a draw (the Runner; only for a sport with a draw point)
            **({"RO_DRAWS": "${RO_DRAWS:-}"} if (d.get("tiebreaks") or {}).get("draw_after") else {}),
-           "RO_REPLAY_TIMEOUT_S": str(replay), "RCB_VIDEO_TIMEOUT_S": str(video),
+           "RO_REPLAY_TIMEOUT_S": str(replay), "RCB_VIDEO_TIMEOUT_S": "${RCB_VIDEO_TIMEOUT_S:-" + str(video) + "}",
            "RO_VIDEO_RENDERER": "${RO_VIDEO_RENDERER:-}",
+           # core 0.5.24: the video's frame rate, size and render processes (a persistent Run's: the Runner,
+           # framework/run/series_feed.video_env)
+           "RO_VIDEO_FPS": "${RO_VIDEO_FPS:-}", "RO_VIDEO_SIZE": "${RO_VIDEO_SIZE:-}",
+           "RO_VIDEO_PROCS": "${RO_VIDEO_PROCS:-1}",
            "RO_READY_FROM_SHELL": "1" if opts["review.source"] == "shell" else "0",   # review.source (core/sources.py)
            "RO_T0": "${RO_T0:-" + opts["timing.t0"] + "}",   # the start barrier (core/phases.py; tools: service_start)
            **({"LP_NUM_THREADS": str(int(d["observation"]["render_threads"]))}     # llvmpipe threads per render
