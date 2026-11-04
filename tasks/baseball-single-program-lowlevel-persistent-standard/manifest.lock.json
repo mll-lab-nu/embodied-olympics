@@ -119,8 +119,8 @@
   },
   "legacy_task_id": "baseball-single-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:831c9e5e747574308f24ab3e99d0431cdeaa8e01a41db7bf111d82f33ecdb734",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:9a43627edab5982babbf7168b8d12092ca9ee8a1075e7108e16eed2da2b729b4",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "baseball-g1-13+core-0.5"
