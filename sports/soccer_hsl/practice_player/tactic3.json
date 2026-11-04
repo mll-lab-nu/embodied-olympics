@@ -1,5 +1,5 @@
 {
- "source": "PPTRAIN-HSL3 11-03 (review doc pptrainhsl2, section PPTRAIN-HSL3): champion v2 of the continual league search = tactic2's parameters with calm_s 0 on the GPU gait m6 (14 200 iterations: the nat gait's trainer warm-started from r14, mild shoves + fine tracking); soccer-rc-17 world, 72 fresh seeds: vs tactic2 50/72, +1.17 goals per match (95 % +0.76..+1.57), paired vs strong / L4 +0.48 (+0.11..+0.85)",
+ "source": "PPTRAIN-HSL3 11-03 (review doc pptrainhsl2, section PPTRAIN-HSL3): champion v2 of the continual league search = tactic2's parameters with calm_s 0 on the GPU gait m6 (14 200 iterations: the nat gait's trainer warm-started from r14, mild shoves + fine tracking); soccer-rc-17 world, 72 fresh seeds: vs tactic2 50/72, +1.17 goals per match (95 % +0.76..+1.57), paired vs strong / L4 +0.48 (+0.11..+0.85); with post_r 0.5 (the field robots keep off their own goal frame, PR #640's fix folded in)",
  "candidate": "H3e_m6_14200c0",
  "gait": "m6_14200.npz",
  "params": {
@@ -24,6 +24,7 @@
   "no_charge": 1,
   "opp_press_m": 0.844,
   "opp_rep": 0.618,
+  "post_r": 0.5,
   "power_far": 0.531,
   "press_s": 4.053,
   "prio": 0,

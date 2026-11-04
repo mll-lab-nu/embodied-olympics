@@ -1707,6 +1707,7 @@ def test_practice_player_tactic2_mode():
         if mode == "tactic3":                                # PPTRAIN-HSL3 11-03 (soccer-rc-17, the default)
             assert isinstance(pl.p, team.Tactic3) and pl.p.P == tactic.load_params("tactic3.json")
             assert set(pl.p.P) == set(tactic.DEFAULT)
+            assert pl.p.P["post_r"] == 0.5 and pl.p.P["calm_s"] == 0.0 and tactic.DEFAULT["post_r"] == 0.0
     mcfg = MatchConfig(sport="soccer_hsl", format="match", seats=("A",), seed=1, first="A", level=3, action_level="high")
     m = P.SPORT.build(mcfg)                                  # an official level walks on the nat gait itself
     assert all(os.path.basename(m.w.skl[r]["loco"].nat.path) == "loco_nat.npz" for r in S.TEAM_ROBOTS["B"])

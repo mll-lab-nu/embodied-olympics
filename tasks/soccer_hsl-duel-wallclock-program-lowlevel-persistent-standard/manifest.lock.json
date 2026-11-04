@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:9c9b1aad489379c23dfa89692a5487ec81dfc093e63e02a0c8a0dacef82c7aec",
+   "digest": "sha256:3d2ccc3d5cdce6f5e35d45e6229ffb5665f8c80ce40c847e83ed2c94bff3e146",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-20+core-0.2"
   },
   "practice_player": {
-   "digest": "sha256:453581072c5f5a7638fba4ae0651e3a1a9d6b044e8ce9e5c2ba916a5a03c524f",
+   "digest": "sha256:d6646b60f0dc40c10218c97746ed41462e296b89ffa6647da918c312f9fd8c1d",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-player@soccer-rc-20+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:10eeb4e58e771862cac7a7a6c122c2a0cbb5459e2187bf87f9b1012a9f1f200e",
+   "digest": "sha256:b2ca9ea938dde69c02a5aa2735acaeba3a6e7c6783096abd1219fa6fafe6f689",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-20+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4ffeccb1f06c8336641f570d8878f254da9faa5ff44f022de52ca34ec4faacfe",
+   "digest": "sha256:c25693929527d1d16e837bc5894ecd76425ae8e068e55cfc9e6c3ae0b9caa56c",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-20+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:c7b307f0878acff8c6642ef0b8556a9324077cf151b37cb0eeeca1b9242ac03e",
+   "digest": "sha256:2430d71fa7c3454d9c6f103cfb194bbfc51fd99eb5dd9396849f8b6143c57a9a",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-20+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:dc6bd8e559a7652962becb0cb1ccc0b703ea0078e7db0fe6aa1a9243cbbd8811",
+   "digest": "sha256:04f99e53fc8e23d84f51f0835c0f8915d6b928e9e06d0c9a951c4451b716eeca",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-20+core-0.2"
   }
@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:bc3654da16464c526b9604ab025757c7746517985aa8fde832a0ea406d32d5a3",
+   "source": "sha256:75524685d45a358a0e7b0d5279d2c548c3dafecd2eebd48db2c1aeba6741df74",
    "stale": null
   },
   "resolver": "framework.task.lock",

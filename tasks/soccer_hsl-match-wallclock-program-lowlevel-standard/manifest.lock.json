@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:02b9b60db7140c20524c1dc0366f8af85fc842065b3a0f2e83739353b5b8daa0",
+   "digest": "sha256:c56862f919c6debeda28aa68b4604ec29b7828f145d09594ca55a35ed8797280",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-20+core-0.2"
   },
   "practice_player": {
-   "digest": "sha256:453581072c5f5a7638fba4ae0651e3a1a9d6b044e8ce9e5c2ba916a5a03c524f",
+   "digest": "sha256:d6646b60f0dc40c10218c97746ed41462e296b89ffa6647da918c312f9fd8c1d",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-player@soccer-rc-20+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:0f96bbeabe770f78124a4a5eda35957f5f4e716c2bd6cb28087ca488845b7717",
+   "digest": "sha256:377b5c2ca262ad09367372cc95d7e44fde7f43934aeb165baa86999f43c400be",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-20+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e548ce0ed80e7efe2aefe9d73147ea5922faeed4dcf6ced8cd1c965d604a1f95",
+   "digest": "sha256:b9c7a7d17cd38bbb6314284164f32b11bb7a87f39af069484321e3886db18e6e",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-20+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:9d7916887d0e83f658045820fbb2df2114453b4e4cd7985bff66fc3f38b1b97c",
+   "digest": "sha256:d4896a703f7e76be309dab1feb77e32a88b4b387724c8185d38cea84c6d13a6a",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-20+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:dc6bd8e559a7652962becb0cb1ccc0b703ea0078e7db0fe6aa1a9243cbbd8811",
+   "digest": "sha256:04f99e53fc8e23d84f51f0835c0f8915d6b928e9e06d0c9a951c4451b716eeca",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-20+core-0.2"
   }
@@ -127,7 +127,7 @@
   },
   "legacy_task_id": "soccer_hsl-match-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:bc3654da16464c526b9604ab025757c7746517985aa8fde832a0ea406d32d5a3",
+   "source": "sha256:75524685d45a358a0e7b0d5279d2c548c3dafecd2eebd48db2c1aeba6741df74",
    "stale": null
   },
   "resolver": "framework.task.lock",

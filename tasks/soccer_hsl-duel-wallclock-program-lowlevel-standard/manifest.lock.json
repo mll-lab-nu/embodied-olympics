@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:16bae964e23f5248b11e5e2c910ef49033d1e9e2221947e087cc1ec6aad25a41",
+   "digest": "sha256:2d2f9befa3461a764ef575d352805bfa83567a32f5959e6c63d941dc4f5e6604",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-20+core-0.2"
   },
   "practice_player": {
-   "digest": "sha256:453581072c5f5a7638fba4ae0651e3a1a9d6b044e8ce9e5c2ba916a5a03c524f",
+   "digest": "sha256:d6646b60f0dc40c10218c97746ed41462e296b89ffa6647da918c312f9fd8c1d",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-player@soccer-rc-20+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:21d8966a3a5c999c4048c538993c5c84a0b18f68cab32cad1dce62b722a6166d",
+   "digest": "sha256:025095c787f943f0ddf5d6792faf73ab689e02c116a660a1d5d1a6c4b56ed7a3",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-20+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:467daaa911f726c8f1ecf0a6fa8c7f8a5c8072df533727c56f1993aba5cd11ed",
+   "digest": "sha256:f9d91a52dd1d967db2450d0e5aef7a15608dcb7eeb034f7b8b77c53aff1cf459",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-20+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:c7b307f0878acff8c6642ef0b8556a9324077cf151b37cb0eeeca1b9242ac03e",
+   "digest": "sha256:2430d71fa7c3454d9c6f103cfb194bbfc51fd99eb5dd9396849f8b6143c57a9a",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-20+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:dc6bd8e559a7652962becb0cb1ccc0b703ea0078e7db0fe6aa1a9243cbbd8811",
+   "digest": "sha256:04f99e53fc8e23d84f51f0835c0f8915d6b928e9e06d0c9a951c4451b716eeca",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-20+core-0.2"
   }
@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:bc3654da16464c526b9604ab025757c7746517985aa8fde832a0ea406d32d5a3",
+   "source": "sha256:75524685d45a358a0e7b0d5279d2c548c3dafecd2eebd48db2c1aeba6741df74",
    "stale": null
   },
   "resolver": "framework.task.lock",
