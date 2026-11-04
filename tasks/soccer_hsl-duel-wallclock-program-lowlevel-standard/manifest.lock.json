@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:eedc1f7418c5d0035f38e85cb723427076837c587b1426d07978dd98b9b6133a",
+   "digest": "sha256:3a056b99204a401eacd478a5d1ede3e47d03f9ab2fd19b3fda02d64e54a869b0",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.25"
+   "ref": "eo-host@0.5.26"
   },
   "judge": {
-   "digest": "sha256:e05b8ef54675e7c98d038a0bad87dc835f8515133a67c9f5e970c92c8937673a",
+   "digest": "sha256:16cf408e4cce9f7c36215252e664773f09c03aa9330d51ab8b3bddfc09a3e8b9",
    "ref": "soccer_hsl-judge@soccer-rc-25+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:85f5ed79910b58768d6b40d179247ca1f7b4d17e0176e6df25dd2eff2790c26c",
+   "digest": "sha256:89f98e01e8d51856c85d4f6ecc0298adc1f414720d64f4e31e3fc5d136c687e7",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-25+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-25+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:cc6d411cece72a18174d0d5517c8fc09de5257106b9a823680cd00415f0785c8",
+   "digest": "sha256:7781ba731ac21ffa89a1339d55f9056978a955577e749fe9ebb27680a8b3f6d0",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-25+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.25"
+   "ref": "renderers@0.5.26"
   },
   "robot_assets": {
    "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f51ddf47db2a376988d02b90156cb1611ee8244f61e926656c7c73f80515efb9",
+   "digest": "sha256:a66fe0706b8b4dd45a6130e5dd3992fc6cc102a33c56f00db72597fded1a096c",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "soccer_hsl-world-decl@soccer-rc-25+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:0ebfe522e8047c061d0df02979e176e81a99717bd79ea62e0419bd178c961c6f",
+   "digest": "sha256:b03657a6d5f6c92f5f4f82360022327690d11a6f9c3e977a00c5815cce72bb03",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-25+core-0.2"
   }
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.25",
+  "core": "0.5.26",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
