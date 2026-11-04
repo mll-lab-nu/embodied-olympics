@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:08abd6f6e0667ed941806bb7ffdf399eedcce0a3e64189899e231bd41df978df",
+   "digest": "sha256:543c59951dfd1f22825dd4cb870b671dbc53c58b665625b465a523df7878374a",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -24,7 +24,7 @@
    "ref": "athletics-practice-player@athletics-10"
   },
   "practice_world": {
-   "digest": "sha256:1d184c822ec968bba3fe594122c8019bef4c0514e8ad24cb42befda2bc3de7ab",
+   "digest": "sha256:c447a77acc567ded673aa45fcf67d4faab10822be8bd9c5c36f0f5bf854906f0",
    "in": "official_runtime",
    "ref": "athletics-practice-world@athletics-10"
   },
@@ -44,7 +44,7 @@
    "ref": "athletics-100m-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b271a468091421b9a2f315b8c5f5835cdf1cf494ed5ec1fb599aef5042a51296",
+   "digest": "sha256:5fa504c26aabc963d866fe480ebd38ae18778b072488971ac9324d95c2bb2331",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "athletics-toolkit@athletics-10"
   },
   "world_decl": {
-   "digest": "sha256:92f5cc0d9580c42989da732b97c772edc570aecc0d6fb5d088234c0ee6682624",
+   "digest": "sha256:82093e8473c865589d44d7ac7d9351dfc75735c2f6dbb4f5b5b00cd48eaaeee0",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:c2a61b5bf818fddeb6c310393ca903c8e574154a8d7fc6a59fff521cd8a9cb33",
+   "digest": "sha256:5787c13620ec3a4e68276302056a7617874c4c9e13ef18dc9ecdf151f52f62c7",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:9c962b97c2c704e6784a592467d8195b8b5ead5daa8094ac78943cf7da9caabe",
+  "digest": "sha256:1abbddc27d60b98f9c8bab55c25d30392770964404a99a421b73f3d8117a8fc9",
   "path": "instruction.md"
  },
  "private": {
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "athletics-100m-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:251fed85aa825f7f92d985164171dad030e8b9eefdb5da3904c023c12fce920e",
+   "source": "sha256:5a60b037b7aec54127cf8b1a55c29b14274b688b9a0ebae7edceb55bbfcc33c2",
    "stale": null
   },
   "resolver": "framework.task.lock",

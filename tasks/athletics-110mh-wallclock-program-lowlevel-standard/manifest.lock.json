@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:0159d92eaadbe436292e04bb9b1e866a7a4124792fa7295a4a16be89a12177a4",
+   "digest": "sha256:306464c31266852b21a24e752c3b885a9d3f65ab35efb8a63694bf9f6d679946",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -24,7 +24,7 @@
    "ref": "athletics-practice-player@athletics-10"
   },
   "practice_world": {
-   "digest": "sha256:2c6c8095111d92891db6e06b7b669b533cd416b95204f15f9e095a8a9967b221",
+   "digest": "sha256:0ae68244acbd07f0ccbac041b0b670ca6ff5f35e622c20493e0b826138bca54b",
    "in": "official_runtime",
    "ref": "athletics-practice-world@athletics-10"
   },
@@ -44,7 +44,7 @@
    "ref": "athletics-110mh-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6f4fd168724658eaf88ed19c89399b4ff04bc4311d4f47fc16bbd409c338a409",
+   "digest": "sha256:e138b97b6eb7d6f4dbb9de46a101dfe29880670a0806c8464df8f0062472f684",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "athletics-toolkit@athletics-10"
   },
   "world_decl": {
-   "digest": "sha256:b3a37f37195ad4018a46fba93a4e92dd681d462a35dd984327df470cd245243f",
+   "digest": "sha256:1aa8d04ad25949cc16f2d0b31559f75924b6b1a44fb6d2439672434b7d193f5c",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:c2a61b5bf818fddeb6c310393ca903c8e574154a8d7fc6a59fff521cd8a9cb33",
+   "digest": "sha256:5787c13620ec3a4e68276302056a7617874c4c9e13ef18dc9ecdf151f52f62c7",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:495706d6a1e959604ab58c658e75901c4dcf50f8c24482637d52cdc5e2f78bda",
+  "digest": "sha256:7cbc2c5a513c9cb5e1f785304a0fa45012a13ce249bc00218fa4c6519e65c075",
   "path": "instruction.md"
  },
  "private": {
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "athletics-110mh-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:251fed85aa825f7f92d985164171dad030e8b9eefdb5da3904c023c12fce920e",
+   "source": "sha256:5a60b037b7aec54127cf8b1a55c29b14274b688b9a0ebae7edceb55bbfcc33c2",
    "stale": null
   },
   "resolver": "framework.task.lock",
