@@ -82,7 +82,8 @@ def plan(lines: dict, cfg: dict, *, tiers=None, seeds=None, drills=True, drill_c
     seat = dict(r.get("seat") or {}, **(seat or {}))
     base = {"sport": cfg["sport"], "task": r["task"], "plays_as": r.get("plays_as", "A"), "tree": lines["tree"],
             "seat_cpus": seat.get("cpus", 8), "seat_mem_gb": seat.get("memory_gb"),
-            "world_cpus": r.get("world_cpus"), "platform_cpus": r.get("platform_cpus"), "state": "fresh"}
+            "world_cpus": r.get("world_cpus"), "platform_cpus": r.get("platform_cpus"), "state": "fresh",
+            "render_miss_ok": r.get("render_miss_ok", 0.05)}
     sd = list(seeds or r["seeds"])
     jobs = []
     for ln in lines["lines"]:

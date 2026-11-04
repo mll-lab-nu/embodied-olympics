@@ -9,7 +9,8 @@ directory (no task, image or source_sha changes when it is edited). Its tables:
   [retest]       task (the fixed re-test task), plays_as (the seat the frozen program takes), seeds, checkpoints,
                  seat {cpus, gpus, memory_gb}, wall_min (one re-test match, for the cost table), score (what the
                  World's scores count: goals / points / rally points / event points / time), direction (solo:
-                 higher | lower), dnf (solo: the ratio of a unit the program did not finish), reference (solo: the
+                 higher | lower), dnf (solo: the ratio of a unit the program did not finish), render_miss_ok (the late
+                 camera frames a re-test may have and still count, default 0.05), reference (solo: the
                  reference program's entry), units (solo: [{id, env}] fixed cases each seed runs, e.g. tracks)
   [[retest.opponent]]  duel: tier = middle | strong | strongest (中等 / 强 / 最强), id, level (the platform seat's
                  RCB_LEVEL), retest_only (a level id off the official ladder: the practice player in the platform
