@@ -260,7 +260,7 @@
   "max_unit_sim_s": 90,
   "max_units": 60,
   "rule": {
-   "ref": "tennis_g1/match@tennis_g1-9+core-0.5.25",
+   "ref": "tennis_g1/match@tennis_g1-9+core-0.5.26",
    "text": "First to 7 points with a lead of 2 wins (a standard tie-break game); the game ends level at 10:10 (each player has served 10 points) and at a level score when its bound ends it (60 points played or 1500 s of game time; when one player is ahead there, that player wins); in format match the platform's level wins a level game (D14: to beat a level you must win at least one point on its serve); if level, in a fixture that allows a draw (a round-robin match: game spec result.draws) the match is a draw, otherwise (format duel; last resort, not from the rulebook) a fair coin drawn from the match seed decides it."
   },
   "wall_bound_s": 33900.2

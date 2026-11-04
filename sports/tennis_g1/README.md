@@ -3,7 +3,7 @@
 Tennis's G1 configuration for the release of 2026-10-21 (the G1 is the common body). The structure is tabletennis_g1's
 (PR #293); the ball, the referee's rules and the cameras come from tennis_h1. Revision tennis_g1-9 (2026-11-04): D14
 option (c) (the owner: in format match a level game goes to the platform's level; the Draws row), main merged (core
-0.5.25). Revision tennis_g1-8 (2026-11-03): the recalibrated levels (D13, the Opponent row) and STANDARDS C4's kit.
+0.5.26). Revision tennis_g1-8 (2026-11-03): the recalibrated levels (D13, the Opponent row) and STANDARDS C4's kit.
 Revision tennis_g1-7 (2026-11-03, the
 owner's D10 = C, D12): real time (x1, was x10); the cameras without MSAA (new pixels: the levels, the reference and
 the goldens measured again); the seat's camera tiles drawn when the world takes the snapshot (sim/tilepool.py); the
