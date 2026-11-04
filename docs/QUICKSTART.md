@@ -10,7 +10,10 @@ project and the directories: [README.md](../README.md).
 - Simulator images `ghcr.io/mll-lab-nu/eai-olympiad*:0.1.0` (`docker login ghcr.io` with a token that has
   `read:packages`, then `docker pull`; recipes in `tools/images/`, `tools/build_images.sh`). Each Task pins its image by
   ID (`tools/images/digests.json`); the Runner refuses a host whose image differs
-  (`python3 -m framework.task.images check | verify LOCK`).
+  (`python3 -m framework.task.images check | verify LOCK`). soccer_ssl's practice player runs in
+  `ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0`: TIGERs Mannheim's Sumatra, unmodified, under their licence
+  (educational, research and non-commercial use only; `/opt/ssl/NOTICE`, `/opt/ssl/sumatra/LICENSE`,
+  `/opt/ssl/THIRD_PARTY.md` in the image; recipe `tools/images/olympiad-ssl-sumatra/`).
 - Model players (Claude Code, Codex, minish) need the pinned Harbor fork (`$HARBOR`; [CHIGUI0/harbor](https://github.com/CHIGUI0/harbor),
   branch `rcb-multiseat`) on either backend. Their credentials are only ever passed as files (`--env-file` /
   `--credential`), never read or printed by the tools. `.env.example` lists the variables.
