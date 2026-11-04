@@ -19,6 +19,11 @@ from core.sport import MatchConfig, Refused
 
 HERE = Path(__file__).resolve().parents[1]
 PLUGIN = str(HERE / "plugin.py")
+# the two-mode library (skill_api imports skilleval): in the sport's image it is /srv/skilleval (tools/sportlib), in a
+# checkout framework/skilleval (tools/ci/runner/sport_tests.sh mounts the checkout with /w and the sport on the path)
+_FW = HERE.parents[1] / "framework"
+if importlib.util.find_spec("skilleval") is None and (_FW / "skilleval").is_dir() and str(_FW) not in sys.path:
+    sys.path.append(str(_FW))
 SPORT = load_plugin(PLUGIN)
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
@@ -85,6 +90,53 @@ TEAM = MatchConfig(
 # (MatchConfig.params walker = the sport's walker: plugin.task_walker), as every seat's robots did up to low-14.
 TEAM_W = MatchConfig(sport="basketball3x3", format="team", seats=tuple(F["seats"]), seed=1, first="A",
                      action_level="low", sides=dict(F["sides"]), params={"walker": W.WALKER})
+
+
+class _Patch:
+    """pytest's monkeypatch for tools/ci/sport_test_runner.py, which calls test functions without fixtures (_patched)."""
+
+    _MISSING = object()
+
+    def __init__(self):
+        self._undo = []
+
+    def setenv(self, key, value):
+        old = os.environ.get(key)
+        self._undo.append(lambda: os.environ.__setitem__(key, old) if old is not None else os.environ.pop(key, None))
+        os.environ[key] = str(value)
+
+    def delenv(self, key, raising=True):
+        old = os.environ.get(key)
+        if old is None and raising:
+            raise KeyError(key)
+        self._undo.append(lambda: os.environ.__setitem__(key, old) if old is not None else None)
+        os.environ.pop(key, None)
+
+    def setattr(self, obj, name, value, raising=True):
+        old = getattr(obj, name, self._MISSING)
+        if old is self._MISSING and raising:
+            raise AttributeError(name)
+        self._undo.append(lambda: setattr(obj, name, old) if old is not self._MISSING else delattr(obj, name))
+        setattr(obj, name, value)
+
+    def undo(self):
+        while self._undo:
+            self._undo.pop()()
+
+
+def _patched(fn):
+    """A test that takes `monkeypatch`, run with a _Patch (undone after it) by pytest and by the CI runner alike."""
+
+    def run():
+        mp = _Patch()
+        try:
+            fn(mp)
+        finally:
+            mp.undo()
+
+    run.__name__, run.__doc__ = fn.__name__, fn.__doc__
+    return run
+
 
 MATCH = MatchConfig(sport="basketball3x3", format="match", seats=("A",), seed=1, first="A", level=1, action_level="low")
 DUEL = MatchConfig(sport="basketball3x3", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
@@ -2791,6 +2843,7 @@ def test_exploit_scripted_team_is_a_camera_peer():
 
 
 @throw_dependent()
+@_patched
 def test_scripted_brain_starts_on_the_platform_cpus(monkeypatch):
     """x1 (agent BJ, 2026-11-03): the scripted team's brain, started at its first decision on the world's CPUs, stalled
     the world thread 100-170 ms at the match start (VM x1c: world lag max 52-173 ms). Now the live match service
@@ -2801,11 +2854,12 @@ def test_scripted_brain_starts_on_the_platform_cpus(monkeypatch):
     import sys
 
     import coach
-    import pytest
 
     assert SPORT.build(MATCH).scripted is None  # not the live service: nothing started
     cpus = sorted(os.sched_getaffinity(0))
     if len(cpus) < 2:
+        import pytest  # (only here: the sport's image, where tools/ci/sport_test_runner.py runs this file, has none)
+
         pytest.skip("one CPU: no platform CPUs to keep apart")
     plat = cpus[-1:]
     monkeypatch.setenv("RO_PLATFORM_CPUS", str(plat[0]))
@@ -2828,6 +2882,7 @@ def test_scripted_brain_starts_on_the_platform_cpus(monkeypatch):
         m.scripted.close()
 
 
+@_patched
 def test_brain_cpus_are_the_platform_domain(monkeypatch):
     """[platform_seat] (low-14): the brain's CPUs are RO_PLATFORM_CPUS within the world container's
     (core/workers.platform_cpus). With the match tasks' compose defaults (the world container 1-6,25-30 plus the
