@@ -79,9 +79,13 @@ def secret_files(sport: str, d: dict) -> dict:
         sys.path.insert(0, str(REPO / "tools"))
         import gen_package  # noqa: E402  (tools/gen_package.py)
         man = gen_package.load_manifest(sd, d)
+        pp = gen_package.sportlib.practice_player_dir(d) if gen_package.sportlib.retest_levels(d) else None
         for f, g in man["groups"].items():
-            if g == "private_official":
+            if g == "private_official" and not (pp and f.split("/", 1)[0] == pp):
                 out.setdefault(f, "private_official")
+        # (the practice player's directory, held by private_official when the sport has retest-only platform levels
+        # so that no seat gets it, is no official opponent: its own sidecar holds it, framework/task/practice.py
+        # checks it as the practice player's files)
     if pk is None:                       # no public list: the grader is not secret, only the categories above
         out = {f: c for f, c in out.items() if c != "grader"}
     return out

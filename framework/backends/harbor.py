@@ -171,6 +171,7 @@ class HarborHandle:
 class HarborBackend(Backend):
     kind = "harbor"
     version = "harbor-backend 0.1.0"
+    delivers_series_feed = False     # PERSISTFEED: no series feed here, so its Runs neither draw nor wait for its video
 
     def __init__(self, backend_id: str | None = None, harbor: str | None = None, env_file: str | None = None,
                  log=None, certification: str | None = None, render_video: bool | None = None):

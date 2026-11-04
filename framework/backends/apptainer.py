@@ -1050,6 +1050,15 @@ class ApptainerBackend(Backend):
                 h.events.add("match_end", reason="wall_cap")
                 break
             time.sleep(POLL_S)
+        # a persistent Run: the world draws the match's whole broadcast video first; the seats' post-match window
+        # opens and the grace starts only once it is ready (base.await_series_video, Chi 11-04)
+        from .base import await_series_video  # noqa: PLC0415
+
+        def world_alive():
+            sm = self._poll(h, force=True)
+            return not (((sm.get("steps") or {}).get("world") or {}).get("ended") or sm.get("stopping"))
+        await_series_video(h.plan, h.events, lambda: self._poll(h, force=True).get("final") or {}, world_alive,
+                           lambda: self._poll_harness(h), pause=stop.pause)
         t_end = time.time() + max(0.0, h.plan.grace_s)
         while time.time() < t_end:
             self._poll_harness(h)

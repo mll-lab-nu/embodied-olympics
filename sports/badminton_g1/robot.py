@@ -1,8 +1,8 @@
 """The robot of G1 badminton: the robot library's Unitree G1 (bodies/unitree_g1, g1-4) holding a badminton racket
-(bodies/hands/badminton.xml: 0.675 m, 0.09 kg) in its right hand, FALCON walking the legs, every joint through the
-library's arbiter (bodies/control/arbiter.py) and servo (Unitree's motor torque-speed curves, URDF limits),
-self-collision on (the library's pairs; the racket is the right arm's tool: tool x body, tool x own arm).
-From beach volleyball's robot.py: one robot per model, the racket instead of palms.
+(racket.xml: 0.675 m, 0.09 kg) on its right wrist (drawn in an adapter in place of the hand: scene.py), FALCON walking
+the legs, every joint through the library's arbiter (bodies/control/arbiter.py) and servo (Unitree's motor torque-speed
+curves, URDF limits), self-collision on (the library's pairs; the racket is the right arm's tool: tool x body, tool x
+own arm). From beach volleyball's robot.py: one robot per model, the racket instead of palms.
 
 spec(): what plan.Body needs (the arms' chains from torso_link to the tool: the racket's head centre and face normal
 on the right arm, the palm on the left), the joints' speeds, the walking table, keep-out boxes.

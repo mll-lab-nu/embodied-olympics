@@ -354,6 +354,100 @@ def test_exploit_still_ball_is_not_poison():
     assert [e["robot"] for e in removed] == ["A2"]
 
 
+def _far_apart(w, ball_xy):
+    """every robot standing in its own half, more than 1.5 m (the avoidance radius) + 1 m from the ball"""
+    w.ko, w.ready, w.state = None, None, "play"
+    for r, (x, y) in {"A1": (-6.0, 0.0), "A2": (-3.0, -2.0), "A3": (-3.0, 0.5),
+                      "B1": (6.0, 0.0), "B2": (3.0, -2.0), "B3": (1.5, -1.0)}.items():
+        w.place(r, x, y, 0.0 if r[0] == "A" else math.pi)
+        assert np.hypot(x - ball_xy[0], y - ball_xy[1]) > S.CENTER_R + 1.0 + S.ROBOT_R
+    mujoco.mj_forward(w.m, w.d)
+
+
+def test_exploit_untaken_set_play_expires_ball_free():
+    """E36 (soccer-rc-25, HSL 2026 Law 13.4 and the GameController autoreferee): a free kick nobody takes (here a kick-in
+    on the touchline, the 11-03 model match's stall) is no game stuck: the autoreferee does not judge game stuck while
+    a set play runs; after FREE_KICK_S the free kick expires ("Ball Free", Failed Free Kick: play resumes normally,
+    either team may play the ball, all restrictions lifted) and only then does the global count start (no robot within
+    1 m for 30 s: dropped ball). Up to soccer-rc-22 the untaken kick-in was a dropped ball on the centre mark 30 s in.
+    In open play a ball still on the touchline with nobody near is dropped after 30 s, as before. With a scripted team
+    defending, an untaken corner kick ends with the scripted team playing the ball after Ball Free (no new stall)."""
+    dt = S.CONTROL_DT
+    w = world()
+    spot = (2.0, S.HALF_W)                          # B's kick-in on the touchline, nobody comes
+    _far_apart(w, spot)
+    w._free_kick("B", "kick_in", spot)
+    k0 = w.k
+    run_steps(w, int((S.GLOBAL_STUCK_S + 2.0) / dt))
+    assert not w.stops and w.fk and not w.fk["in_play"]           # 32 s: still B's kick-in (rc-22: dropped at 30 s)
+    assert w.gc("B")["set_play"] == "throw_in" and w.gc("A")["kicking_team"] == "them"
+    assert not any(w.penalty.values())
+    run_steps(w, int((S.FREE_KICK_S - S.GLOBAL_STUCK_S - 2.0 + 0.5) / dt))
+    free = [e for e in w.events if e["ev"] == "ball_free"]
+    assert free and free[-1].get("failed") and free[-1]["kind"] == "kick_in"
+    assert abs((free[-1]["k"] - k0) * dt - S.FREE_KICK_S) < 0.05   # Ball Free 45 s after the award
+    assert w.fk is None and w.gc("A")["set_play"] == "none" and w.gc("A")["kicking_team"] is None
+    assert w.referee("A")["free_kick"] is None                     # the restrictions are lifted (a failed free kick)
+    assert not w.stops
+    run_steps(w, int((S.GLOBAL_STUCK_S + 1.0) / dt))
+    assert w.stops and w.stops[-1]["kind"] == "global_game_stuck"
+    assert abs((w.stops[-1]["k"] - free[-1]["k"]) * dt - S.GLOBAL_STUCK_S) < 0.1   # 30 s after Ball Free
+    assert w.added_s == 120.0                       # Law 7.6: the 30 s + the dropped ball's ready and set (77 s)
+    w = world()                                     # open play: a ball still on the touchline (in play: not wholly
+    ball = (3.0, S.HALF_W - 0.05)                   # over the line), nobody near: dropped after 30 s, as before
+    _far_apart(w, ball)
+    w.place_ball(*ball)
+    mujoco.mj_forward(w.m, w.d)
+    run_steps(w, int((S.GLOBAL_STUCK_S + 1.0) / dt))
+    assert w.fk is None and w.stops and w.stops[-1]["kind"] == "global_game_stuck"
+    assert abs(w.stops[-1]["k"] * dt - S.GLOBAL_STUCK_S) < 0.1
+    w = world(level=2)                              # A's corner kick at B's corner, A does not take it; the scripted
+    corner = (S.HALF_L, S.HALF_W)                   # team B keeps out until Ball Free, then plays the ball
+    _far_apart(w, corner)
+    w._free_kick("A", "corner_kick", corner)
+    k0 = w.k
+    near_before = 0
+    for i in range(int((S.FREE_KICK_S + S.GLOBAL_STUCK_S) / dt)):
+        if w.done or w.stopped:
+            break
+        if w.fk is not None and not w.fk["in_play"] and (w.k - k0) * dt > S.FK_LEAVE_S + 1.0:
+            near_before += any(np.hypot(*(w.rob[r].xy(w.d) - w.ball_xy())) < S.CENTER_R - S.FK_GRACE_M
+                               for r in ("B1", "B2", "B3") if not w.on_bench(r))
+        w.advance()
+    free = [e for e in w.events if e["ev"] == "ball_free" and e["k"] >= k0]
+    assert free and free[0].get("failed")
+    assert near_before == 0 and not any((w.penalty[r] or {}).get("why") == "illegal position at a free kick"
+                                        for r in ("B1", "B2", "B3"))
+    assert not [s for s in w.stops if s["kind"] == "global_game_stuck"]
+    assert max(w.ball_contact[r] for r in ("B1", "B2", "B3")) > free[0]["k"]    # team B played it after Ball Free
+
+
+def test_robot_back_from_a_penalty_gets_time_to_leave_the_free_kick_region():
+    """soccer-rc-25 (HT1103 M2 08:01): a robot whose removal penalty ends while the opponents' free kick runs, at a
+    penalty spot inside the avoidance region (the kick-in ball placed 0.55 m from it on the touchline), is not removed
+    again at once for where the referee put it: it has FK_LEAVE_S from its return to leave the region, as a robot
+    inside it at the award has from the award (HSL Law 12.5 Illegal Positioning: "a robot making a reasonable effort
+    to return to the field of play following a standard penalty shall not be penalized for illegal position"; Law
+    13.3: robots in violation "must immediately make an effort to move away"). One that stays is removed after that."""
+    dt = S.CONTROL_DT
+    w = world()
+    _far_apart(w, (-5.4, -S.HALF_W))
+    w._penalize("A1", "test", counts=False)
+    x1, y1 = w.rob["A1"].xy(w.d)
+    assert y1 < -S.HALF_W                                            # at its penalty spot outside the touchline
+    ball = (float(x1) - 0.42, -S.HALF_W)
+    assert np.hypot(ball[0] - x1, ball[1] - y1) < S.CENTER_R - S.FK_GRACE_M
+    w.penalty["A1"]["until"] = w.k + int(8.0 / dt)                   # released 8 s into B's kick-in (M2: after 5 s)
+    w._free_kick("B", "kick_in", ball)
+    np.testing.assert_allclose(w.ball_xy(), ball, atol=1e-6)
+    run_steps(w, int(8.0 / dt) + 2)
+    assert w.penalty["A1"] is None and w.released_k["A1"] > 0        # back from its penalty, inside the region
+    run_steps(w, int((S.FK_LEAVE_S - 0.5) / dt))
+    assert w.penalty["A1"] is None and w.fk and not w.fk["in_play"]   # not removed for where it was put
+    run_steps(w, int(1.0 / dt))
+    assert (w.penalty["A1"] or {}).get("why") == "illegal position at a free kick"   # it stayed: removed
+
+
 def test_exploit_goalkeeper_and_goal_line_exceptions_follow_the_rules():
     """E33: the HSL 2026 exceptions, no more and no fewer. (1) At a free kick every opponent on its own goal line
     between the posts may stay inside the avoidance region (Law 13.3.2 "unless they are on their own goal line between
@@ -1576,7 +1670,7 @@ def test_practice_player_reads_the_true_state_declared():
         tr = m.observe("B")["referee"]["practice_truth"]
         assert set(tr) == {"ball", "ball_v", "robots"} and {"us1", "them1"} <= set(tr["robots"])
         assert abs(tr["ball"][0] + m.w.ball_xy()[0]) < 1e-3          # team B's frame
-        assert P.SPORT.spec(c, "B", m)["practice_player"] == {"mode": "tactic3"} and "practice_player" not in P.SPORT.spec(c, "A", m)
+        assert P.SPORT.spec(c, "B", m)["practice_player"] == {"mode": "tactic4"} and "practice_player" not in P.SPORT.spec(c, "A", m)
         import nat_gait as NG                             # mode tactic2 (default, soccer-rc-16): the nat gait class, its own weights
         assert all(isinstance(m.w.skl[r]["loco"], NG.NatSwitch) for r in S.TEAM_ROBOTS["B"])
         assert not m.w.skl["A1"]                         # your team: the joint level (no skill layer)
@@ -1620,7 +1714,7 @@ def test_practice_player_reads_the_true_state_declared():
         r = w.step({"acts": [{"type": "hold", "entity": "1"}], "n": 30})
         assert r["practice_player"]["acts"] >= 1 and r["practice_player"]["faults"] == 0, r["practice_player"]
         p = next(iter(w.pp.players.values()))
-        assert p.mode == "tactic3" and p.stats["truth"] >= 1 and p.stats["camera"] == 0, p.stats
+        assert p.mode == "tactic4" and p.stats["truth"] >= 1 and p.stats["camera"] == 0, p.stats
         assert "practice_truth" not in w.state("A")["referee"]
         w.close()
         w = practice_mod.PracticeWorld(plugin_path, mcfg, "A", "practice_player", 0,
@@ -1689,9 +1783,9 @@ def test_practice_player_tactic2_mode():
     import nat_gait as NG
     import tactic
     import team
-    assert P.PRACTICE_DEFAULT == "tactic3" and team.DEFAULT_MODE == "tactic3"
+    assert P.PRACTICE_DEFAULT == "tactic4" and team.DEFAULT_MODE == "tactic4"
     duel = MatchConfig(sport="soccer_hsl", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
-    for mode, gait in (("tactic3", "loco_nat_pp3.npz"), ("tactic2", "loco_nat_pp2.npz"), ("tactic", "loco_nat.npz"),
+    for mode, gait in (("tactic4", "loco_nat_pp3.npz"), ("tactic3", "loco_nat_pp3.npz"), ("tactic2", "loco_nat_pp2.npz"), ("tactic", "loco_nat.npz"),
                        ("strong", "loco_nat.npz")):
         c = P.SPORT.practice_config(duel, "A", "practice_player", 3, {"practice_player": mode})
         m = P.SPORT.build(c)
@@ -1704,7 +1798,10 @@ def test_practice_player_tactic2_mode():
         if mode == "tactic2":
             assert isinstance(pl.p, team.Tactic2) and pl.p.P == tactic.load_params("tactic2.json")
             assert pl.p.P["no_charge"] == 1 and set(pl.p.P) == set(tactic.DEFAULT)
-        if mode == "tactic3":                                # PPTRAIN-HSL3 11-03 (soccer-rc-17, the default)
+        if mode == "tactic4":                                # PPTRAIN-HSL3 11-04 (soccer-rc-23, the default)
+            assert isinstance(pl.p, team.Tactic4) and pl.p.P == tactic.load_params("tactic4.json")
+            assert set(pl.p.P) == set(tactic.DEFAULT) and pl.p.P["shield"] == 1 and pl.p.P["pass_on"] == 1
+        if mode == "tactic3":                                # PPTRAIN-HSL3 11-03 (soccer-rc-17)
             assert isinstance(pl.p, team.Tactic3) and pl.p.P == tactic.load_params("tactic3.json")
             assert set(pl.p.P) == set(tactic.DEFAULT)
             assert pl.p.P["post_r"] == 0.5 and pl.p.P["calm_s"] == 0.0 and tactic.DEFAULT["post_r"] == 0.0
@@ -2673,6 +2770,7 @@ def test_removed_while_fallen_lies_at_its_spot():
             if w.penalty["A2"] is None:
                 break
         assert w.penalty["A2"] is None and [e for e in w.events if e["ev"] == "penalty_over" and e["robot"] == "A2"]
+        assert not [e for e in w.events if e["ev"] == "handler_assist"]   # got up by itself: no help, back at its time
     w2 = world()                                               # never gets up: penalized past its time
     for r in S.ROBOTS:
         if r != "A2":
@@ -2707,6 +2805,47 @@ def test_removed_while_fallen_lies_at_its_spot():
     m2.step()
     m2.w._incapable("A2", "incapable robot (test)")
     assert "penalized" in (m2.why_not("A2") or "")
+
+
+def test_handler_stands_up_a_robot_lying_past_its_penalty():
+    """soccer-rc-25 (Chi 11-04, option B; D10): a robot still lying at its penalty spot HANDLER_ASSIST_S (20 s) after
+    its penalty time ran out is stood up there by its handler (event handler_assist) and serves HANDLER_EXTRA_S (30 s)
+    more off the field, then re-enters as any removed robot (up to soccer-rc-22 it lay there until the half's end)."""
+    dt = S.CONTROL_DT
+    w = world()
+    for r in S.ROBOTS:
+        if r != "A2":
+            w._penalize(r, "test", counts=False)
+    w.ko, w.state, w.ready = None, "play", None
+    w.skl["A2"].pop("getup", None)                              # it never gets up by itself
+    _down(w, "A2")
+    run_steps(w, 2)
+    w._incapable("A2", "incapable robot (test)")
+    until = w.penalty["A2"]["until"]
+    for _ in range(until - w.k + int((S.HANDLER_ASSIST_S - 0.5) / dt)):
+        if w.stopped:
+            w.resume()
+        w.advance()
+    assert "A2" in w.lying and w.penalty["A2"] and not [e for e in w.events if e["ev"] == "handler_assist"]
+    for _ in range(int(1.0 / dt)):
+        if w.stopped:
+            w.resume()
+        w.advance()
+    ev = [e for e in w.events if e["ev"] == "handler_assist"]
+    assert len(ev) == 1 and ev[0]["robot"] == "A2" and abs(ev[0]["overdue_s"] - S.HANDLER_ASSIST_S) < 0.05
+    assert ev[0]["extra_s"] == S.HANDLER_EXTRA_S
+    assert "A2" not in w.lying and w.penalty["A2"] and w.rob["A2"].height(w.d) > S.UP_Z     # standing at its spot
+    assert abs(w._pen_info("A2")["remaining_s"] - (S.HANDLER_EXTRA_S - 0.5)) < 0.1
+    for _ in range(int((S.HANDLER_EXTRA_S + 2 * S.SET_S + 1.0) / dt)):
+        if w.stopped:
+            w.resume()
+        w.advance()
+        if w.penalty["A2"] is None:
+            break
+    back = [e for e in w.events if e["ev"] == "penalty_over" and e["robot"] == "A2"]
+    assert w.penalty["A2"] is None and back, (w.state, w._pen_info("A2"), [e["ev"] for e in w.events[-15:]])
+    sets = sum(1 for e in w.events if e["ev"] == "set" and ev[0]["k"] < e["k"] < back[-1]["k"])
+    assert abs((back[-1]["k"] - ev[0]["k"]) * dt - S.HANDLER_EXTRA_S - sets * S.SET_S) < 0.05   # (set: time stands)
 
 
 def test_lying_robot_cleared_at_half_time():
