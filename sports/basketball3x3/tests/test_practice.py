@@ -191,6 +191,8 @@ def test_exploit_practice_player_is_a_black_box():
     secret = set()
     for rel in DECL["package"]["private_official"]:
         p = HERE / rel
+        if p.resolve() == PP_DIR.resolve():  # the practice player's own directory (private since main's #661): no
+            continue                          # other private file's content is the rule, not its own
         for f in ([p] if p.is_file() else sorted(x for x in p.rglob("*") if x.is_file()) if p.is_dir() else []):
             secret.add(hashlib.sha256(f.read_bytes()).hexdigest())
     own = {f.stem for f in PP_DIR.glob("*.py")}
