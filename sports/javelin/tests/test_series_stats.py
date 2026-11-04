@@ -9,9 +9,6 @@ import json
 import unittest
 from pathlib import Path
 
-spec = importlib.util.spec_from_file_location("jv_series_stats", Path(__file__).resolve().parents[1] / "series_stats.py")
-H = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(H)
 
 REL = {"t": 1.47, "pos": [-1.5, -0.4, 1.4], "speed": 9.5, "angle": 33.9, "heading": -1.0, "attitude": 30.0}
 SF = {"bibs": {"A": 5},
@@ -30,8 +27,14 @@ CTX = {"you": "A", "you_side": "A", "final": {"sport_fields": SF, "state_sha": "
 
 
 class Hooks(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):   # loaded here, not at import: a check's simulator holds tests/ but never series_stats.py
+        spec = importlib.util.spec_from_file_location("jv_series_stats", Path(__file__).resolve().parents[1] / "series_stats.py")
+        cls.H = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.H)
+
     def test_series_stats_is_the_seats_own_final(self):
-        out = H.series_stats(CTX)
+        out = self.H.series_stats(CTX)
         self.assertEqual((out["bib"], out["rank"], out["best"], out["athletes"], out["winner_best"]),
                          (5, 2, 10.09, 2, 15.87))
         self.assertEqual([t["round"] for t in out["trials"]], [1, 2])
@@ -39,7 +42,7 @@ class Hooks(unittest.TestCase):
         json.dumps(out)
 
     def test_feed_fields_allow_list(self):
-        out = H.feed_fields(CTX)
+        out = self.H.feed_fields(CTX)
         self.assertEqual(set(out), {"standings", "winds", "field_level", "reference_m", "trials", "bibs",
                                     "release_jitter_s", "power", "self_collision"})
         self.assertEqual(out["release_jitter_s"], {"5": [0.0008, -0.002]})      # its own robot's only
@@ -48,9 +51,9 @@ class Hooks(unittest.TestCase):
         self.assertNotIn("state_sha", json.dumps(out))
 
     def test_empty(self):
-        self.assertEqual(H.series_stats({"you": "A", "final": {}}), {"bib": None, "trials": []})
-        self.assertEqual(H.feed_fields({"you": "A", "final": {}}), {})
-        self.assertEqual(H.PUBLIC_EVENTS, {"trial"})
+        self.assertEqual(self.H.series_stats({"you": "A", "final": {}}), {"bib": None, "trials": []})
+        self.assertEqual(self.H.feed_fields({"you": "A", "final": {}}), {})
+        self.assertEqual(self.H.PUBLIC_EVENTS, {"trial"})
 
 
 if __name__ == "__main__":
