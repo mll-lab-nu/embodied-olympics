@@ -1,0 +1,249 @@
+{
+ "about": "the legal full-load test per Task (tools/fullload.py): a match with every entrant seat at full load on one official machine slot of the class; a passing row closes integrity.tolerance",
+ "rows": [
+  {
+   "backend_id": "compose",
+   "gpus_per_seat": 0,
+   "integrity": {
+    "acts": 218,
+    "late_acts": 0,
+    "late_step_max_s": 2.458197466999991,
+    "late_step_p99_s": 2.4382610885707163,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.695455,
+    "world_lag_max_s": 2.4489,
+    "world_lag_p99_s": 2.4276
+   },
+   "judged_at": "2026-11-04T12:43:34Z",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 16.0,
+     "cpu_s": 4802.7,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 14336,
+      "memory_limit_mb": 28672
+     },
+     "wall_s": 300.2
+    },
+    "B": {
+     "burners": 16,
+     "busy_cores": 16.0,
+     "cpu_s": 4802.5,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 14336,
+      "memory_limit_mb": 28672
+     },
+     "wall_s": 300.2
+    },
+    "C": {
+     "burners": 16,
+     "busy_cores": 16.01,
+     "cpu_s": 4806.0,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 14336,
+      "memory_limit_mb": 28672
+     },
+     "wall_s": 300.2
+    },
+    "D": {
+     "burners": 16,
+     "busy_cores": 16.02,
+     "cpu_s": 4809.0,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 14336,
+      "memory_limit_mb": 28672
+     },
+     "wall_s": 300.2
+    },
+    "E": {
+     "burners": 16,
+     "busy_cores": 16.03,
+     "cpu_s": 4811.2,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 14336,
+      "memory_limit_mb": 28672
+     },
+     "wall_s": 300.2
+    },
+    "F": {
+     "burners": 16,
+     "busy_cores": 16.0,
+     "cpu_s": 4802.1,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 14336,
+      "memory_limit_mb": 28672
+     },
+     "wall_s": 300.2
+    }
+   },
+   "machine_class": "c4d-highcpu-192 whole machine (12 L3 domains, 192 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:b7f2018aa7dbbfed0937449854ce7d415839567aa21d383b39c3909c1513a227",
+   "report": "ADHOC-20261104T114800-c9732a/run-1 on c4d-highcpu-192 whole machine (12 L3 domains, 192 vCPU, AMD EPYC 9B45)",
+   "result": "fail",
+   "run_id": "ADHOC-20261104T114800-c9732a/run-1",
+   "seats": 6,
+   "slowdown": 1.0,
+   "sport": "racing_full",
+   "task_key": "racing-full-race-engineer",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": [
+    "the Run is not valid (integrity_abort; faults ['platform:late_step_p99', 'platform:render_deadline_miss', 'platform:world_lag_max', 'platform:world_lag_p99'])",
+    "integrity check fail"
+   ]
+  },
+  {
+   "backend_id": "compose",
+   "gpus_per_seat": 0,
+   "integrity": {
+    "acts": 219,
+    "late_acts": 0,
+    "late_step_max_s": 2.3565583480003625,
+    "late_step_p99_s": 2.3317148141001414,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.714932,
+    "world_lag_max_s": 2.345,
+    "world_lag_p99_s": 2.3216
+   },
+   "judged_at": "2026-11-04T12:43:34Z",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 15.99,
+     "cpu_s": 10559.8,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 14336,
+      "memory_limit_mb": 28672
+     },
+     "wall_s": 660.4
+    },
+    "B": {
+     "burners": 16,
+     "busy_cores": 15.98,
+     "cpu_s": 10556.0,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 14336,
+      "memory_limit_mb": 28672
+     },
+     "wall_s": 660.4
+    },
+    "C": {
+     "burners": 16,
+     "busy_cores": 15.99,
+     "cpu_s": 10559.1,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 14336,
+      "memory_limit_mb": 28672
+     },
+     "wall_s": 660.4
+    },
+    "D": {
+     "burners": 16,
+     "busy_cores": 16.0,
+     "cpu_s": 10563.8,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 14336,
+      "memory_limit_mb": 28672
+     },
+     "wall_s": 660.4
+    },
+    "E": {
+     "burners": 16,
+     "busy_cores": 15.99,
+     "cpu_s": 10559.6,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 14336,
+      "memory_limit_mb": 28672
+     },
+     "wall_s": 660.4
+    },
+    "F": {
+     "burners": 16,
+     "busy_cores": 15.98,
+     "cpu_s": 10553.1,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 14336,
+      "memory_limit_mb": 28672
+     },
+     "wall_s": 660.4
+    }
+   },
+   "machine_class": "c4d-highcpu-192 whole machine (12 L3 domains, 192 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:c6aa6c8a273c41a742834453ea0466f6d95474df20197d060c04c8949de7104e",
+   "report": "ADHOC-20261104T122549-18e37a/run-2 on c4d-highcpu-192 whole machine (12 L3 domains, 192 vCPU, AMD EPYC 9B45)",
+   "result": "fail",
+   "run_id": "ADHOC-20261104T122549-18e37a/run-2",
+   "seats": 6,
+   "slowdown": 1.0,
+   "sport": "racing_full",
+   "task_key": "racing-full-race-engineer-persistent",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": [
+    "the Run is not valid (integrity_abort; faults ['platform:late_step_p99', 'platform:render_deadline_miss', 'platform:world_lag_max', 'platform:world_lag_p99'])",
+    "integrity check fail"
+   ]
+  }
+ ],
+ "schema": "eo-fullload/1",
+ "sport": "racing_full"
+}

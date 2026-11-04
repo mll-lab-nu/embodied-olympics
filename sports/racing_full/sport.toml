@@ -471,7 +471,13 @@ policies = []                         # the Engineer seat's preset platform poli
                                       # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
                                       # Informational, never the official setting: the official world container is the
                                       # platform's one cap for every sport (core/machine.py, 12 vCPU)
-min_world_vcpu = { default = 4, race = "VCPUMIN" }   # race (racing-full-5): not measured yet; the others: racing-full-4, measured: x1, L = 2, the camera reference, passing L1 and time trial
+min_world_vcpu = { default = 4, race = "VCPUMIN" }   # race (racing-full-5): measured 11-04 above the cap, so not declarable
+                                      # here (1..12): on EPYC Turin (c4d-highcpu-192), x1, L = 2, six cameras every step,
+                                      # render workers 3 a seat, LP 2, the oracle on six seats, the world pinned to N vCPU:
+                                      # 12 not stable (world lag over 2 s within 25 s of the start, the Run void), 16 stable
+                                      # over a whole race (world lag p99 1.2 ms, render misses 0.21 %), 14: see
+                                      # docs/screening/racing_full.md 13.6; under full load (stub-load in six seats)
+                                      # 16 still fails on late steps (p99 0.21 s); the others: racing-full-4, measured: x1, L = 2, the camera reference, passing L1 and time trial
                                       # seed 1, the world pinned to SMT hardware threads on a desktop (Ryzen 7950X, host
                                       # load 6-13): 4 vCPU (2 cores) stable (late frames 0/3247 and 1/23056, world lag p99
                                       # 0.1 / 0.9 ms, late acts 0, replay identical), as 6, 8 and 12; on a cluster node (Xeon Gold
