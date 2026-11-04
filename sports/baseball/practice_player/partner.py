@@ -76,6 +76,7 @@ class Field:
                 raise ValueError(f"/spec {what}: no match for {pat!r}")
             return [float(x) for x in m.groups()]
         b = grab(rf"first \({NUM}, {NUM}\), second \({NUM}, {NUM}\), third \({NUM}, {NUM}\)", f, "field (the bases)")
+        self.base = grab(rf"bases {NUM} m apart", f, "field (the base path)")[0]
         self.zone_x = grab(rf"strike zone's plane\) at x = {NUM}", f, "field (the plate's middle)")[0]
         self.mound = (grab(rf"pitcher placed at x = {NUM}", f, "field (the pitcher)")[0], 0.0)
         self.fence = grab(rf"the fence 1 m high at {NUM} m", f, "field (the fence)")[0]
@@ -380,8 +381,8 @@ class Partner:
     AIM_LATE_S = 0.02                    # s: a swing sent is re-aimed only while it starts later than this
     HOLD_WAIT_S = 4.0                    # s: how long after a placing it waits for a robot to settle before holding it
     CLEAR_PATH = 1.8                     # m: its fielders' least distance off a base path a runner may take
-    GO_M = 11.0                          # m: a runner takes the next base when the batted ball is this far from it
-    # (6 m on the 10 m diamond, x the base path's 1.83 on Little League's: the runner's way to the base as long)
+    GO_BASES = 0.6                       # base paths (/spec): a runner takes the next base when the batted ball is
+                                         # this far from it (6 m on the 10 m diamond: the runner's way as long)
     LEAD_M = 0.8                         # m: the batter-runner's goal this far ahead of it along the line to first
     OVERRUN = 1.5                        # m: the batter-runner's goal past first along the line (the lane: 2.5 m)
     LANE = 0.2                           # m: mode strong's way to first this far off the line to the foul side: on
@@ -843,13 +844,13 @@ class Partner:
         return out
 
     def ball_far(self, b) -> bool:
-        """Is the batted ball (its latest estimate) at least GO_M from base b (the fielder holding it would have to
-        carry or throw it there)?"""
+        """Is the batted ball (its latest estimate) at least GO_BASES base paths from base b (the fielder holding it
+        would have to carry or throw it there)?"""
         if not self.batted:
             return False
         p = self.batted[-1][1]
         x, y = self.field.bases[b]
-        return math.hypot(p[0] - x, p[1] - y) >= self.GO_M
+        return math.hypot(p[0] - x, p[1] - y) >= self.GO_BASES * self.field.base
 
     # ------------------------------------------------------------------ fielding
     CATCH_LEAD = 0.06                    # s: the catcher's glove there this long before the pitch

@@ -310,13 +310,20 @@ def load_rows(S0):
     return rows([(S0, SWING["load_s"] + 0.15), (S0, 1.0)], R.READY[R.BATTER])
 
 
-def turn_rows(S0, T, th, turn_s):
+def turn_rows(S0, T, th, turn_s, arms=1.0):
+    """The turn: the waist through th to the follow-through over turn_s, the arms to T over arms * turn_s (an arms
+    share below 1 drops the bat early: the barrel lower where it moves fastest), then held."""
     F = np.array(T, float)
     F[0] = th + SWING["follow"]
-    return rows([(F, turn_s), (F, SWING["hold_s"])], S0)
+    q = rows([(F, turn_s), (F, SWING["hold_s"])], S0)
+    if arms < 1.0:
+        a = rows([(F, arms * turn_s)], S0)
+        q[:len(a), 3:] = a[:, 3:]
+        q[len(a):, 3:] = F[3:]
+    return q
 
 
-def swing_record(S0, T, th, turn_s) -> dict:
+def swing_record(S0, T, th, turn_s, arms=1.0) -> dict:
     """A swing from the held slot S0: the turn (the waist through th to the follow-through, the arms to T) and the
     hold; the bat each control step from row 0 in the batter's frame at the turn's start (x forward, y left, z up
     from its pelvis on the ground)."""
@@ -341,8 +348,8 @@ def swing_record(S0, T, th, turn_s) -> dict:
     st = m.W.team.state(i)
     x0, y0, yaw0 = st["x"], st["y"], st["yaw"]
     c, s = math.cos(yaw0), math.sin(yaw0)
-    q = turn_rows(S0, T, th, turn_s)
-    act(sport, m, "A", batter_plan(m, q))
+    q = turn_rows(S0, T, th, turn_s, arms)
+    reply = act(sport, m, "A", batter_plan(m, q))
     traj = []
     for _ in range(len(q)):
         m.step()
@@ -352,15 +359,16 @@ def swing_record(S0, T, th, turn_s) -> dict:
         traj.append([round(float(c * d[0] + s * d[1]), 4), round(float(-s * d[0] + c * d[1]), 4), round(float(d[2]), 4),
                      round(float(c * a[0] + s * a[1]), 4), round(float(-s * a[0] + c * a[1]), 4), round(float(a[2]), 4)])
     return {"rows": np.round(q, 4).tolist(), "traj": traj, "fallen": bool(m.W.fallen(i)),
+            "taken": not (isinstance(reply, dict) and "rejected" in reply),
             "start": [x0, y0, yaw0], "catcher_clear": round(float(clear), 3)}
 
 
-def swing_variant(h, th, turn_s, S0):
+def swing_variant(h, th, turn_s, S0, arms=1.0):
     import robots as R
     P, e = swing_pose(h, th, [R.READY[R.BATTER]] + [np.r_[0, 0, 0, x] for x in SWING_SEEDS])
     T, err = hold_comp(P, R.READY[R.BATTER])
-    rec = swing_record(np.asarray(S0), T, th, turn_s)
-    return {"h": h, "th": th, "turn_s": turn_s, "ik_err": round(e, 4), "hold_err": round(err, 4), **rec}
+    rec = swing_record(np.asarray(S0), T, th, turn_s, arms)
+    return {"h": h, "th": th, "turn_s": turn_s, "arms": arms, "ik_err": round(e, 4), "hold_err": round(err, 4), **rec}
 
 
 SWING_SEEDS = [[-0.69, 0.77, -1.4, -0.79, -0.38, 0.87, 1.1, -0.32, -0.23, 0.68, 0.19, -0.91, -0.32, 0.02],
@@ -384,7 +392,10 @@ def fit_swings(procs=None, slot=None) -> dict:
         S0 = np.array(R.READY[R.BATTER], float)
     grid = [(h, th, ts, S0.tolist()) for h in (0.45, 0.52, 0.59, 0.66) for th in (0.2, 0.4, 0.6)
             for ts in (0.22, 0.28, 0.34)]
-    out = [v for v in pool_map(swing_variant, grid, procs) if not v["fallen"] and v["catcher_clear"] >= CLEAR]
+    grid += [(h, th, ts, S0.tolist(), arms) for h in (0.35, 0.38, 0.45) for th in (0.6, 0.8)   # the low pitches: the
+             for ts in (0.22, 0.28, 0.34) for arms in (0.4, 0.5, 0.6)]                         # arms first
+    out = [v for v in pool_map(swing_variant, grid, procs)
+           if v.pop("taken") and not v["fallen"] and v["catcher_clear"] >= CLEAR]
     return {"times": SWING, "slot": np.round(S0, 4).tolist(), "load": np.round(load_rows(S0), 4).tolist(),
             "variants": out}
 
