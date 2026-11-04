@@ -41,8 +41,7 @@ tier = "strong"
 id = "TRUTH"
 level = 21
 retest_only = true
-available = false
-why = "the truth practice player (practice_player/truthpartner.py) plays only in the practice service; a retest-only level 21 that runs it as the world's opponent is a sports/badminton_g1 change, not on main yet"
+note = "level 21 (sport.toml [devworld.practice_player] platform_levels; PR #665): the world's opponent runs practice_player/truthpartner.py TruthPartner on robot B at the joint layer with its practice-world truth view; real-time worlds run it in one process on the platform seat's 2 vCPU. Camera reference vs 21: 29.6 % of points (16 in-process games)"
 zh = "读真值的练习选手（复测专用级别 21）"
 en = "the truth practice player (retest-only level 21)"
 
@@ -51,8 +50,7 @@ tier = "strongest"
 id = "TWIN"
 level = 22
 retest_only = true
-available = false
-why = "twinstroke (practice_player/twinstroke.py, the default practice player) plays only in the practice service; a retest-only level 22 is a sports/badminton_g1 change, not on main yet"
+note = "level 22 (PR #665): twinstroke (practice_player/twinstroke.py TwinStrokePartner, the default practice player) as the world's opponent, as for level 21. Camera reference vs 22: 9.3 % of points"
 zh = "twinstroke 练习选手（复测专用级别 22）"
 en = "the twinstroke practice player (retest-only level 22)"
 
