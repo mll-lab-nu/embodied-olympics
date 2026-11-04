@@ -4,7 +4,15 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.24"  # 0.5.24 (SERIESFEED 11-04, Chi: a persistent series shows each seat a broadcast video of its
+VERSION = "0.5.25"  # 0.5.25 (Chi 11-04: the broadcast video is the platform's output, so it is always complete): a
+# video is every frame of the whole match at the set rate, the joined file checked against the match before it is kept
+# (its frame count, the first and last step, no gap; video.json `complete`, `sha256`), or no video at all: the start
+# of a match (`partial`) and a lower frame rate (`stride`) are gone. RO_VIDEO_COMPLETE=1 (a persistent series, set by
+# the Runner): no budget of its own; up to RO_VIDEO_ATTEMPTS attempts within RCB_VIDEO_TIMEOUT_S each (half the render
+# processes after one failed); final.json `video_state` pending -> drawing -> ready | failed and `post_match_opened`;
+# the post-match window opens only then (its time starts then; until then each reply's `post_match` is
+# {"pending": "video", "notice"} with no text, and `game` says so on stderr). No match, replay or score changes.
+# 0.5.24 (SERIESFEED 11-04, Chi: a persistent series shows each seat a broadcast video of its
 # previous match, never the other seat's commands): the spectators' video (core/spectator.py) records its frames live
 # when it is on (StateLog: the spectator state every video frame, ~0.3 ms a frame, /data/spectator_states.pkl) and
 # draws them after the match without a second replay (a long match's replay alone took most of the post-match window),

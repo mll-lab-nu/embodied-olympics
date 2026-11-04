@@ -642,6 +642,9 @@ def sim_env(d, t) -> dict:
            # framework/run/series_feed.video_env)
            "RO_VIDEO_FPS": "${RO_VIDEO_FPS:-}", "RO_VIDEO_SIZE": "${RO_VIDEO_SIZE:-}",
            "RO_VIDEO_PROCS": "${RO_VIDEO_PROCS:-1}",
+           # core 0.5.25: a persistent series' video is complete (every frame, checked, retried) and the post-match
+           # window waits for it (the Runner sets both; series_feed.video_env)
+           "RO_VIDEO_COMPLETE": "${RO_VIDEO_COMPLETE:-}", "RO_VIDEO_ATTEMPTS": "${RO_VIDEO_ATTEMPTS:-}",
            "RO_READY_FROM_SHELL": "1" if opts["review.source"] == "shell" else "0",   # review.source (core/sources.py)
            "RO_T0": "${RO_T0:-" + opts["timing.t0"] + "}",   # the start barrier (core/phases.py; tools: service_start)
            **({"LP_NUM_THREADS": str(int(d["observation"]["render_threads"]))}     # llvmpipe threads per render
