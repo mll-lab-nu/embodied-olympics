@@ -452,6 +452,62 @@ def test_strong_plays_practice_world():
         taskspec.reset()
 
 
+# ---------------------------------------------------------------------------------------------- GROWTH2 (11-04)
+def test_retest_level_plays_the_practice_player():
+    """The retest-only level 21 of format match ([devworld.practice_player] platform_levels; sim/platform_side.py
+    RETEST): robot B is the practice player (StrongPartner) on its seat's view with the ball's true state (never A's),
+    deciding every 2 control steps with its own 2-step timing: it serves, its acts are joint-layer commands, none
+    refused; its decisions are its own (the job's step), never the official levels' player."""
+    import platform_side as PS
+    sp = _sport()
+    m = sp.build(dataclasses.replace(_cfg(level=21), seed=7, params={"server": "B"}))   # its serve (referee
+    assert m.platform is not None and m.platform.cfg.get("practice_player") == "strong:StrongPartner"   # fixed_server)
+    assert m.platform.delay == 0 and 21 not in PS.LEVELS
+    assert "practice_truth" not in m.observe("A")["robot"]
+    g = m.g
+    assert g.rs["server"] == "B"
+    kinds, decided = [], []
+    for _ in range(900):
+        for side, c in m.platform_commands(m.k, wait=True):
+            kinds.append(c["type"])
+            decided.append((c["decided_step"], m.k))
+            r = m.apply(side, {x: v for x, v in c.items() if x not in ("decided_step", "info_steps")})
+            assert "rejected" not in (r or {}), (c["type"], r)
+        n = len(g.points)
+        m.step()
+        if len(g.points) > n:
+            break
+    assert "toss" in kinds and kinds.count("joints") > 50, kinds[:5]
+    assert all(e == d for d, e in decided)                  # in effect at its decision step (+ L 0): its own hold
+    assert g.serve_log and g.serve_log[0].get("verdict") in ("good", "fault", "let"), g.serve_log[:1]
+    rep = m.platform.report()
+    assert "practice player" in rep["kind"] and rep["level"] == 21, rep
+    m.platform.close()
+
+
+def test_retest_level_is_never_offered():
+    """Level 21 is declared for the platform only: not in format match's levels or the official ladder; the simulator
+    directory then holds practice_player/ (a private_official directory, never a seat's); the duel refuses it;
+    level 4 is the official level 4 as before; a seat's /spec says nothing of it."""
+    import tomllib
+    import platform_side as PS
+    d = tomllib.loads(open(os.path.join(SPORT_DIR, "sport.toml"), "rb").read().decode())
+    lv = d["devworld"]["practice_player"]["platform_levels"]
+    assert lv == [21] and sorted(PS.RETEST) == lv
+    assert not set(lv) & set(d["formats"]["match"]["levels"]) and not set(lv) & set(d["official"]["levels"])
+    assert "practice_player" in d["package"]["private_official"]
+    sp = _sport()
+    try:
+        sp.build(_cfg("duel", ("A", "B"), 21))
+        raise AssertionError("the duel took level 21")
+    except ValueError:
+        pass
+    m = sp.build(_cfg(level=4))
+    assert not m.platform.cfg.get("practice_player") and m.platform.cfg["name"] == "BOSS"
+    spec = json.dumps(_spec(m, m.cfg, "A"))
+    assert "platform_levels" not in spec and "practice_truth" not in spec and "StrongPartner" not in spec
+
+
 if __name__ == "__main__":
     names = sys.argv[1:] or [n for n in list(globals()) if n.startswith("test_")]
     for n in names:

@@ -45,6 +45,9 @@ _PP = (DECL.get("devworld") or {}).get("practice_player") or {}
 PP_NAMES = ("practice_player", *[str(v) for v in (_PP.get("variants") or {})])   # the practice player and its variants
 #                                            (core 0.5.17): practice opponents served by its own container
 PP_TRUTH = {n for n in PP_NAMES if ({**_PP, **((_PP.get("variants") or {}).get(n) or {})}).get("truth_state")}
+RETEST_LEVELS = tuple(int(x) for x in _PP.get("platform_levels") or ())   # tennis_g1-9 (GROWTH2): format match's
+#                                            retest-only levels (tools/sportlib.retest_levels), never offered to a seat:
+#                                            robot B is the practice player (sim/platform_side.py RETEST)
 #                                            tennis_g1-9: the practice opponents that read their own seat's truth
 #                                            (declared: [devworld.practice_player] truth_state; state.robot.practice_truth)
 REVISION = "tennis_g1-9+core-0.5.25"                       # = sport.toml revision
@@ -205,6 +208,9 @@ class TennisG1(MatchBase):
         import referee as RF
         self.cfg = cfg
         self.duel = len(cfg.seats) > 1
+        if self.duel and cfg.level is not None and str(cfg.level).lstrip("L").isdigit() \
+                and int(str(cfg.level).lstrip("L")) in RETEST_LEVELS:
+            raise ValueError(f"opponent level {cfg.level}: a retest-only level of format match")
         fixed = (cfg.params or {}).get("server")      # practice only (practice_config, [devworld] none_server)
         # tennis_g1-7 (B5, the owner's release scope of 11-01): nothing is given for a seat's robot (sim/nothing.py): no
         # walking policy is built for it (g1world.Robot mode "none": a seat's practice sandbox holds none of FALCON's

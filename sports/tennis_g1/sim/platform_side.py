@@ -67,6 +67,22 @@ LEVELS = {1: dict(rally="rally_f1", serve="serve_s1c2", ball="camera", name="L1"
           4: dict(rally="rally_f3", serve="serve_s1c2", ball="truth", name="BOSS", delay_steps=2, ball_lead_steps=2,
                   aim_corner_p=0.1)}
 
+# tennis_g1-9 (GROWTH2, the #661 / #665 pattern): format match's retest-only levels (sport.toml [devworld.practice_player]
+# platform_levels, tools/sportlib.retest_levels): never offered to a seat (not in [formats.match] or [official] levels);
+# the platform's own growth re-test sets them (RCB_LEVEL). Robot B is then the practice player (practice_player/, in
+# the simulator directory for them: [package] private_official) as its practice world runs it: its seat's view (the
+# state of its robot with the ball's true state, state.robot.practice_truth; no images), a decision every 2 control
+# steps, its own 2-step command timing (so delay_steps 0 here: the command it returns at k is the one it decided at
+# k - 2) and its own ball lead.
+RETEST = {21: dict(practice_player="strong:StrongPartner", ball="truth", name="L21 (the practice player)",
+                   delay_steps=0, ball_lead_steps=0)}
+
+
+def _retest_declared() -> list:
+    import tomllib
+    d = tomllib.loads((SPORT / "sport.toml").read_text())
+    return [int(x) for x in ((d.get("devworld") or {}).get("practice_player") or {}).get("platform_levels") or []]
+
 
 def _paths():
     out = [str(SPORT / "trained"), str(SPORT / "seat" / "lib"), str(HERE), str(SPORT)]
@@ -78,10 +94,25 @@ class Brain:
 
     def __init__(self, init: dict):
         sys.path[:0] = _paths()
+        self.side, self.ball = init["side"], init["ball"]
+        self.pp = None
+        self.calls, self.frames, self.render_s, self.decide_s = 0, 0, 0.0, 0.0
+        self.det: dict = {}
+        self.view = self.pool = None
+        self.pending: dict = {}
+        if init.get("practice_player"):            # a retest-only level: the practice player (RETEST)
+            pdir = str(SPORT / "practice_player")
+            if pdir not in sys.path:
+                sys.path.insert(0, pdir)
+            import importlib
+            mod, _, cls = init["practice_player"].partition(":")
+            spec = dict(init["spec"], action={"layer_delay_steps": int(init["lead"])})   # the seat's L, as its /spec
+            self.pp = getattr(importlib.import_module(mod), cls)(spec, self.side, int(init["seed"]))
+            self.player = self.pp
+            return
         import mujoco as mj
         import g1_robot_sim as RS
         import g1player as GPL
-        self.side, self.ball = init["side"], init["ball"]
         self.player = GPL.Player(init["spec"], rally=init["rally"], serve=init["serve"], seed=init["seed"],
                                  kin=GPL.Kin(mj.MjModel.from_xml_string(RS.robot_xml())),
                                  ball_lead_steps=int(init["lead"]),     # the ball flown on L + ball_lead_steps
@@ -134,8 +165,24 @@ class Brain:
             del self.pending[k]
             self._detected(k, tiles, t0)
 
+    def decide_pp(self, job: dict) -> list:
+        """The practice player's act on its seat's view (the state of its robot + the ball's true state, no images)."""
+        st = dict(job["state"], seat=self.side, world="running")
+        tr = job.get("truth")
+        st["robot"] = dict(st.get("robot") or {}, practice_truth={
+            "ball_pos": None if tr is None else [float(x) for x in tr[0]],
+            "ball_vel": None if tr is None else [float(x) for x in tr[1]],
+            "parked": bool(job.get("parked")), "step": int(job["k"])})
+        body = self.pp.act({"state": json.loads(json.dumps(st, default=float)), "observation": {}})
+        return [] if body is None else [body]
+
     def decide(self, job: dict) -> list:
         t0 = time.perf_counter()
+        if self.pp is not None:
+            out = self.decide_pp(job)
+            self.calls += 1
+            self.decide_s += time.perf_counter() - t0
+            return out
         if self.pending and job.get("frame_steps"):       # the frames this decision reads, detected first
             self._drain(max(int(x) for x in job["frame_steps"]), block=True)
         dets = [(kf, self.det[kf]) for kf in job.get("frame_steps") or () if kf in self.det]
@@ -153,7 +200,8 @@ class Brain:
             self._drain(None, block=False)
         return {"render_procs": self.pool.n if self.pool is not None else 1, "decisions": self.calls, "frames": self.frames,
                 "frame_ms_mean": round(1e3 * self.render_s / max(self.frames, 1), 2),
-                "decide_ms_mean": round(1e3 * self.decide_s / max(self.calls, 1), 2), "player": dict(self.player.stats)}
+                "decide_ms_mean": round(1e3 * self.decide_s / max(self.calls, 1), 2),
+                "player": dict(getattr(self.player, "stats", {}) or {})}
 
 
 def _send(f, obj):
@@ -238,10 +286,10 @@ WARM_TIMEOUT_S = 120                              # PlatformSide.warm_up: the lo
 class PlatformSide:
     def __init__(self, match, side: str, level: int, seed: int, lead: int = 0, cam_latency: int = 6,
                  process: bool | None = None):
-        if int(level) not in LEVELS:
-            raise ValueError(f"opponent level {level} not in {sorted(LEVELS)}")
+        if int(level) not in LEVELS and not (int(level) in RETEST and int(level) in _retest_declared()):
+            raise ValueError(f"opponent level {level} not in {sorted(LEVELS)} (or a declared retest-only level)")
         self.m, self.g, self.side, self.level, self.seed = match, match.g, side, int(level), int(seed)
-        self.cfg = dict(LEVELS[self.level])                  # (a copy: screening may set a candidate's style on it)
+        self.cfg = dict(LEVELS.get(self.level) or RETEST[self.level])   # (a copy: screening may set a candidate's style)
         self.lead, self.cam_latency = int(lead), int(cam_latency)
         self.delay = int(self.cfg["delay_steps"])          # the level's own timing (LEVELS: 2 steps, by design)
         self.process = (os.environ.get("TENNIS_G1_PLATFORM_INPROCESS") != "1") if process is None else process
@@ -262,6 +310,9 @@ class PlatformSide:
         cfg = MatchConfig.from_json(self.m.cfg.to_json())
         spec = plugin.SPORT.spec(cfg, "B" if self.side == "B" else "A", self.m)
         spec = {k: spec[k] for k in ("court", "ball", "interface", "cameras")}
+        if self.cfg.get("practice_player"):        # a retest-only level (RETEST): the practice player's own seed
+            return dict(side=self.side, ball="truth", practice_player=self.cfg["practice_player"], seed=self.seed,
+                        lead=self.lead, spec=json.loads(json.dumps(spec, default=float)))
         return dict(side=self.side, ball=self.cfg["ball"], rally=self.cfg["rally"], serve=self.cfg["serve"],
                     seed=self.seed * 7 + self.level, lead=self.lead + int(self.cfg["ball_lead_steps"]),
                     aim_corner_p=float(self.cfg.get("aim_corner_p") or 0.0),
@@ -401,6 +452,11 @@ class PlatformSide:
                     brain = self.ex.submit(lambda: self.impl.call("report")).result(timeout=10)
                 except Exception as exc:  # noqa: BLE001
                     brain = {"error": repr(exc)[:200]}
+        if self.cfg.get("practice_player"):
+            return {"kind": f"{self.cfg['name']}: {self.cfg['practice_player']} on its seat's view with the ball's true "
+                            "state (retest-only level), its own 2-step command timing",
+                    "level": self.level, "timing": {k: v for k, v in self.timing.items() if k != "late_steps"},
+                    "late_steps_max": max(self.timing["late_steps"] or [0]), "brain": brain}
         return {"kind": f"trained player {self.cfg['name']}: {self.cfg['rally']} + {self.cfg['serve']}, ball from "
                         f"{'its two cameras' if self.cfg['ball'] == 'camera' else 'the true state (BOSS)'}, its "
                         f"commands {self.delay} steps after the state they answer (by design), the ball flown on "

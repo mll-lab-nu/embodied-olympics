@@ -475,6 +475,7 @@ every = 2                             # it observes every 2 control steps (20 ms
 truth_state = true                    # declared: its own seat (never yours), in a practice world against it, reads the ball's true position and velocity (state.robot.practice_truth); your observation never has it
 realtime_images = false               # it reads no images: in a realtime practice world its seat's frames are not drawn (core 0.5.23)
 resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player[_<seat>])
+platform_levels = [21]                # retest-only level of format match (tools/sportlib.retest_levels): never offered to a seat (not in [formats.match] or [official] levels); the platform's own growth re-test sets it (RCB_LEVEL): the practice player as the opponent; README.md, the practice player
 describe = "a strong practice opponent on the other robot: it reads its robot's state and the ball's true position and velocity (yours never does), commands its robot at the joint layer every 2 control steps, each command taking effect 2 control steps after the state it answers, serves with the drop serve and rallies; about as strong as the official opponent's strongest level (game spec / sport.toml [devworld.practice_player] strength)"
 strength = "TBD"
 
@@ -508,7 +509,7 @@ shared_physics = ["plugin.py", "sport.toml", "sim/ball.py", "sim/court.py", "sim
                                       # nothing-given seat (plugin imports both)
 public_practice = ["seat"]            # the seat's toolkit: the robot-only model and simulator, the racket mount
 private_official = ["builtin_players.py", "grade.py", "sim/platform_side.py", "trained",
-                    "lowlevel/baseline", "lowlevel/boundary"]   # the official opponents (sim/platform_side.py and the trained players, trained/: L1-L3, BOSS), the reference player (builtin_players.py, the oracle: trained/ too) and the scripted baseline, the grader
+                    "lowlevel/baseline", "lowlevel/boundary", "practice_player"]   # practice_player/: in the simulator directory for the retest-only level ([devworld.practice_player] platform_levels), never a seat's; the official opponents (sim/platform_side.py and the trained players, trained/: L1-L3, BOSS), the reference player (builtin_players.py, the oracle: trained/ too) and the scripted baseline, the grader
 lazy_private = ["plugin.py:platform_side", "plugin.py:builtin_players"]   # format match's platform side (never built in practice: practice_config); Sport.players()
 
 # Platform parity (core 0.4.7, core/parity.py; Chi 10-24; core 0.5.0: no D): the platform's G1 decides on the state of
