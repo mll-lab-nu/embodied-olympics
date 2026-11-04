@@ -4,7 +4,19 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.21"  # 0.5.21 (PCAM 11-03): a synchronous practice world draws the every-step camera as the match does:
+VERSION = "0.5.23"  # 0.5.23 (RTCORE 11-04, Chi 11-03; numbered after #629's 0.5.22): realtime practice worlds take
+# every practice opponent. The practice player (and its variants) plays a realtime world: its program in its own
+# container as in the synchronous worlds, its seat driven through the world's own seat routes on the wall clock
+# (core/practice.py RTPracticePlayer: it decides at its `every` cadence when nothing of its is in flight, its thinking
+# time passes in the world, its acts take effect by the seat's rule e = r + L at its own level; its seat's API is not
+# the practising seat's; its counts in GET /worlds). The realtime service takes per-seat action levels
+# (RealtimeService seat_levels: a Lane per other level with its own layer, L, K, limits, /spec and queue; the first
+# queue no longer ticks a lane's seats; ActionQueue platform=False for a lane's queue), so a practice player at another
+# level than the task's (mixed levels) plays too. Opponent self plays a realtime world: every seat is yours, each
+# seat's API, plus POST /rt/<id>/act {"acts": {SEAT: [...]}}, POST /rt/<id>/start, GET /rt/<id>/status. GET / and
+# the practice README say so. Without seat_levels (every match, a realtime world against none) the code path is the
+# one before; synchronous worlds unchanged. No match, replay or score changes.
+# 0.5.21 (PCAM 11-03): a synchronous practice world draws the every-step camera as the match does:
 # with the task's camera model "stream" a sport that draws its own images learns it (Match.camera_model = "stream":
 # one frame of its cameras side by side, the match's image size), and an observation at step k shows the frame of step
 # k - L (L: the declared latency), the frame the match delivers at its available step k (core/practice.py

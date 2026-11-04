@@ -51,6 +51,7 @@ step and available step. Without a declared latency the image is delivered when 
 from __future__ import annotations
 
 import base64
+import dataclasses
 import gc
 import json
 import math
@@ -65,8 +66,8 @@ from . import spec as spec_mod
 from .acts import ActionQueue, ActPipeline, batch_of, current_request, derive_limits
 from .diaglog import jsonable, view_steps
 from .episode import reaction_report
-from .service import CAMERA_KIND, Later, Service, camera_ids, camera_latency, camera_model, frame_stamps
-from .sport import FINISHED, UNIT_OVER, PluginFault, Refused, parse_action, referee_events
+from .service import CAMERA_KIND, Later, Service, camera_ids, camera_latency, camera_model, frame_stamps, public_spec
+from .sport import FINISHED, UNIT_OVER, PluginFault, Refused, layer_for, parse_action, referee_events
 
 
 def query_of(body) -> dict | None:
@@ -230,12 +231,26 @@ def plan_workers_report(raw: dict) -> dict:
     return out
 
 
+class Lane:
+    """core 0.5.23 (RTCORE 11-04): the action path of the seats of one action level other than the task's (a realtime
+    practice world's practice player at its own level): its own action layer instance, planning budget L, effect delay,
+    in-flight cap K and ActionQueue (core/acts.py), as the synchronous practice world's practice player has them."""
+    __slots__ = ("level", "layer", "plan", "delay", "k_cap", "sched", "seats")
+
+    def __init__(self, level, layer, plan, delay, k_cap, seats):
+        self.level, self.layer, self.plan, self.delay, self.k_cap = level, layer, int(plan), int(delay), int(k_cap)
+        self.seats, self.sched = tuple(seats), None
+
+
 class RealtimeService(Service):
     protocol = "realtime"
     protocol_id = "eai-standard-realtime/1.0"
     draw_images = True                           # core 0.5.4: False (a practice world without cameras): no images
 
-    def __init__(self, *a, **kw):
+    def __init__(self, *a, seat_levels: dict | None = None, **kw):
+        """seat_levels (core 0.5.23, optional; only a realtime practice world gives it): {seat: action level} for
+        seats that act at another level than the task's (each such level gets its own Lane); None / {}: every seat at
+        the task's level, the match's path."""
         super().__init__(*a, **kw)
         self.slowdown = float(self.cfg.slowdown or 20)
         if not np.isfinite(self.slowdown) or self.slowdown <= 0:
@@ -257,10 +272,14 @@ class RealtimeService(Service):
         self.sched = ActionQueue(self.layer, delay=self.delay, apply=self.sched_apply, seats=self.tick_seats,
                                  reply_job=self.reply_job, on_effect=self.sched_effect, on_drop=self.sched_drop,
                                  plan=self.plan, platform_wait=False, on_platform=self.sched_platform)
+        self.lanes = self.make_lanes(seat_levels)              # core 0.5.23: seats at another action level
         self.platform_stats: dict = {}           # core 0.4.1: side -> {commands} (core 0.5.0: never a plan miss)
         self.pipeline = ActPipeline(self)
         self.limits = derive_limits(self.m.dt, self.slowdown, {s: len(self.m.entities(s)) for s in self.cfg.seats},
                                     self.ts, in_flight=self.k_cap)
+        for lane in self.lane_list():            # a lane's seats: their limits from the lane's K
+            self.limits.update(derive_limits(self.m.dt, self.slowdown, {s: len(self.m.entities(s)) for s in lane.seats},
+                                             self.ts, in_flight=lane.k_cap))
         self.lates, self.run_steps, self.run_wall = [], 0, 0.0
         self.late_max = 0.0                      # running max of lates (the mid-match final.json)
         self.heavy = {"t": None, "integrity": None, "sim_lag": None}   # the mid-match percentiles (HEAVY_EVERY_S)
@@ -284,6 +303,73 @@ class RealtimeService(Service):
                                     accept=lambda unit: self.phase == "running" and self.m.unit() == unit,
                                     on_error=lambda side, exc: self.failure(f"platform_seat {side}", exc))
         self.obs_wall = []                       # core 0.5.4: the observe handler's wall time (s), every observation
+
+    # ------------------------------------------------------------------ per-seat action levels (core 0.5.23)
+    def make_lanes(self, seat_levels) -> dict:
+        """{seat: Lane} for the seats of `seat_levels` whose level is not the task's (one Lane per level: its own layer
+        instance, L = the TaskSpec's planning budget, else the sport's for that level, K and queue); {} without any."""
+        main = layer_for(self.cfg.action_level)
+        by: dict = {}
+        for s, lv in (seat_levels or {}).items():
+            if s in self.cfg.seats and lv is not None and layer_for(lv) != main:
+                by.setdefault(layer_for(lv), []).append(s)
+        out = {}
+        for lv, seats in by.items():
+            layer = self.sport.action_layer(lv)
+            plan = self.ts.layer_delay(spec_mod.layer_delay(self.decl, lv))
+            lane = Lane(lv, layer, plan, getattr(layer, "delay_steps", 0) or 0, self.ts.in_flight_per_robot(plan), seats)
+            lane.sched = ActionQueue(layer, delay=lane.delay, apply=self.sched_apply,
+                                     seats=lambda seats=lane.seats: [s for s in seats if not self.seats[s].retired],
+                                     reply_job=self.reply_job, on_effect=self.sched_effect, on_drop=self.sched_drop,
+                                     plan=plan, platform_wait=False, platform=False)
+            for s in seats:
+                out[s] = lane
+        return out
+
+    def lane_list(self) -> list:
+        """The lanes, each once, in seat order."""
+        out = []
+        for s in self.cfg.seats:
+            lane = self.lanes.get(s)
+            if lane is not None and lane not in out:
+                out.append(lane)
+        return out
+
+    def layer_of(self, seat):
+        """The action layer of `seat` (its lane's, else the task's)."""
+        lane = self.lanes.get(seat)
+        return self.layer if lane is None else lane.layer
+
+    def sched_of(self, seat) -> ActionQueue:
+        lane = self.lanes.get(seat)
+        return self.sched if lane is None else lane.sched
+
+    def plan_of(self, seat) -> int:
+        """L of `seat`'s action layer (its lane's, else the task's)."""
+        lane = self.lanes.get(seat)
+        return self.plan if lane is None else lane.plan
+
+    def kcap_of(self, seat) -> int:
+        lane = self.lanes.get(seat)
+        return self.k_cap if lane is None else lane.k_cap
+
+    def spec(self, seat, body=None):
+        """/spec; a lane's seat (core 0.5.23): its level's action layer, L, K and effect delay."""
+        code, out = super().spec(seat, body)
+        lane = self.lanes.get(seat)
+        if lane is None or code != 200:
+            return code, out
+        cfg = dataclasses.replace(self.cfg, action_level=lane.level)
+        out.pop("actions", None)
+        out.update(public_spec(self.sport, cfg, seat, self.m, lane.layer, self.decl))
+        out["action_level"] = lane.level
+        out["timing"] = {**out["timing"], "effect_delay_steps": lane.delay}
+        out["action"] = {**out["action"], "layer_delay_steps": lane.plan, "in_flight_per_robot": lane.k_cap,
+                         "rule": "an act received at step r (the step the world is at when the service admits it) "
+                                 f"takes effect at step r + L (L = {lane.plan}); the world does not wait for your "
+                                 f"program; at most {lane.k_cap} per robot in flight; "
+                                 "the same effect step twice for a robot: 409 effect_step_conflict"}
+        return code, out
 
     def init_streams(self) -> dict:
         """core 0.5.4 (core/stream.py): with the task's camera model "stream" (TaskSpec sensors.delivery =
@@ -507,7 +593,7 @@ class RealtimeService(Service):
         cmds, bad = [], []
         for b in (many if many is not None else [body]):
             try:
-                cmd = parse_action(self.layer, seat, b, self.m, {})
+                cmd = parse_action(self.layer_of(seat), seat, b, self.m, {})
             except Refused as exc:              # a malformed action: the player's own error, never a failure
                 with self.cond:
                     if isinstance(exc, PluginFault):      # core 0.4.0: the plugin's fault (recorded), not the player's
@@ -574,7 +660,7 @@ class RealtimeService(Service):
             if self.phase != "running" or self.m.unit() != unit:
                 return 409, {"error": "unit ended during response confirmation", "code": "unit_ended"}, False
             r = self.m.k                                # the receive step (core 0.4.0, fw_pattern §7 decision 4)
-            e = r + self.sched.lead()                   # its effect step: r + L, whatever the seat had seen
+            e = r + self.sched_of(seat).lead()          # its effect step: r + L, whatever the seat had seen
             seen = self.seen.get(seat)                  # diagnostics only (the reaction report)
             fl = self.flight[seat]
             for entity in ents:
@@ -584,17 +670,18 @@ class RealtimeService(Service):
                                           f"effect at step {e} (received at step {r}): one act per robot per step" +
                                           ("; the whole batch is refused" if batch else ""),
                                  "code": "effect_step_conflict", "now": self.state(seat)}, False
+            k_cap = self.kcap_of(seat)
             for entity in ents:
-                if len(fl.get(entity, ())) >= self.k_cap:
+                if len(fl.get(entity, ())) >= k_cap:
                     st.count("act_busy")            # FWTEST 10-19: an act refused for the in-flight limit, counted
-                    return 429, {"error": f"{'robot ' + entity if entity else 'your robot'} has {self.k_cap} act(s) "
+                    return 429, {"error": f"{'robot ' + entity if entity else 'your robot'} has {k_cap} act(s) "
                                           "received and not yet in effect (in_flight_per_robot)" +
                                           (": the whole batch is refused" if batch else ""),
                                  "code": "in_flight"}, False
             for entity in ents:
                 fl.setdefault(entity, []).append(e)
             for i, (cmd, entity) in enumerate(cmds):
-                jobs.append(self.layer.snapshot(seat, cmd, self.m, first + i + 1))
+                jobs.append(self.layer_of(seat).snapshot(seat, cmd, self.m, first + i + 1))
                 act_id = self.acts.new(seat)            # diagnostics (core 0.2.25): act -> observation -> effect
                 dep = self.deploy_client(seat, self.m.k)        # D3: the program version that sent it
                 self.ep.write("act_received", seat=seat, unit=unit, decision=cmd, model_call=receipt, k=self.m.k,
@@ -610,7 +697,7 @@ class RealtimeService(Service):
                 items.append(item)
             queued = all(job is None for job in jobs)   # core 0.5.0: nothing to plan, queued under this lock
             if queued:
-                self.sched.submit(items)
+                self.sched_of(seat).submit(items)
         try:
             return self.act_effect(seat, st, items, jobs, unit, batch, r, e, queued)
         finally:
@@ -623,10 +710,11 @@ class RealtimeService(Service):
     def act_effect(self, seat, st, items, jobs, unit, batch, r, e, queued=False):
         """The planning off the lock, the queue (unless `queued` already: nothing to plan), the wait for the effect
         and the receipt (after the effect)."""
+        layer = self.layer_of(seat)
         for item, job in zip(items, jobs):              # admitted: from here on the request id keeps its reply
             if job is not None:
-                item["prepared"] = (self.plan_call(seat, job) if self.layer.worker
-                                    else self.layer.prepare(job))
+                item["prepared"] = (self.plan_call(seat, job) if layer.worker
+                                    else layer.prepare(job))
         with self.cond:
             for item in items:
                 if isinstance(item["prepared"], dict) and "worker_s" in item["prepared"]:
@@ -638,7 +726,7 @@ class RealtimeService(Service):
                 return 409, {"error": "unit ended during planning", "code": "unit_ended",
                              "now": self.state(seat)}, True
             if not queued:
-                self.sched.submit(items)
+                self.sched_of(seat).submit(items)
             while (any(x["result"] is None and "dropped" not in x for x in items) and self.phase == "running"
                    and self.m.unit() == unit):
                 self.cond.wait(.5)
@@ -691,7 +779,8 @@ class RealtimeService(Service):
 
     # ------------------------------------------------------------------ the boundary (acts.ActionQueue hooks)
     def tick_seats(self):
-        return [s for s in self.cfg.seats if not self.seats[s].retired]
+        """The seats whose action layer's tick the task's queue runs (a lane's seats: their lane's, core 0.5.23)."""
+        return [s for s in self.cfg.seats if not self.seats[s].retired and s not in self.lanes]
 
     def sched_apply(self, seat, low, item, when):
         """Apply and record one low-level command: a layer's per-step command (when = "tick", a platform resource
@@ -735,8 +824,11 @@ class RealtimeService(Service):
 
     def apply_pending(self):
         """At the boundary before step k: acts.ActionQueue (the layer's tick, the delayed commands due, then the acts
-        in arrival order)."""
-        return self.sched.apply_due(self.m)
+        in arrival order); then each lane's (core 0.5.23: its layer's tick for its seats, its delayed commands, its acts)."""
+        out = self.sched.apply_due(self.m)
+        for lane in self.lane_list():
+            out += lane.sched.apply_due(self.m)
+        return out
 
     def observe(self, seat, body=None):
         t_in = time.monotonic()
@@ -919,7 +1011,10 @@ class RealtimeService(Service):
 
     def drop_all(self, why):
         """The acts waiting for their effect step will never take effect: act_dropped rows, queues cleared."""
-        return self.sched.drop_all(why)
+        out = self.sched.drop_all(why)
+        for lane in self.lane_list():
+            out += lane.sched.drop_all(why)
+        return out
 
     def timeout(self):
         """The ready window ran out. In prepare (the start window): a side that never started loses ("no_show", see
