@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:a2af95382837f045c8ccd8aa5cfc1c5baadfb17e33276e671ae50e2d32845a6b",
+   "digest": "sha256:f792c865d04f2849c9052a07b36de10384ce7ff483aaea97527c55c7189ee755",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-13+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "baseball-practice-player@baseball-g1-13+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:e62955dda4cc9d9f89a2a532f44036441f9f8f6222f394ba705accadf9b938db",
+   "digest": "sha256:1f6b9ca3a3185cb59985346c5af16a921b29c3e2b5fe5130c6717f9fbea2bcdf",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-13+core-0.5"
   },
@@ -44,11 +44,11 @@
    "ref": "baseball-single-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e03b0d5562a02578a1496c9dafd50790511fe8ffbb8b58c60dafbddd4b0d9eb4",
+   "digest": "sha256:3473f4b2d2edc65fb09ad7bc9d631439e37233ec895700a6f8b6f7a341cf65b9",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:2965b876c62f31a8c3d79439715333958f12f1039c1d76029053d3f758f22364",
+   "digest": "sha256:ee3e0576c9e36af00bd3283f2d1d5d743bbe5cae1f104acbe13fda793f418a95",
    "in": "seat_runtime",
    "ref": "baseball-toolkit@baseball-g1-13+core-0.5"
   },
@@ -58,7 +58,7 @@
    "ref": "baseball-world-decl@baseball-g1-13+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:e85cc87c2056d0fc22a4635050ac416333f152d2054626828508a05c53857d1d",
+   "digest": "sha256:09c325942d04a1b687753b3180540a266eac7713681355a5f3c5eebce6e3d373",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-13+core-0.5"
   }
@@ -118,8 +118,8 @@
   },
   "legacy_task_id": "baseball-single-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:e4fff2cd4a396d95cc9f253b77739e0afb38eaf5ffec59b67bee9a171efea4b5",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:bb3bd64c4a29bbd59ba0e6126203c8b997556028ffdaad2e1ecdb3ade98d8c08",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "baseball-g1-13+core-0.5"
