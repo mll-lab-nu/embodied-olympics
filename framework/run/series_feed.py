@@ -4,8 +4,8 @@ and a referee would have seen them plus everything of its own seat, and nothing 
 
     /app/series/prev/              its previous match:
         video.mp4                  the broadcast video of the whole match (the world's spectator camera, drawn by the
-                                   platform after the match: core/spectator.py, world/replay.mp4); absent when it
-                                   could not be drawn in time (stats.md says why)
+                                   platform after the match: core/spectator.py, world/replay.mp4): always the whole
+                                   match at the set frame rate, checked (Chi 11-04); without it the match does not start
         events.jsonl               the referee's event log: every event the world announced (scores, fouls, penalties,
                                    how each unit ended, restarts, the end), with its control step k and match time t
         you.jsonl.gz               this seat's own side of the record (eo-series-own/1): a header (sport, format, the
@@ -68,20 +68,68 @@ SPORT_FIELDS_MAX = 256 << 10
 MD_SPORT_MAX = 8000                    # stats.md: the sport statistics part (the rest: stats.json)
 
 
-# The broadcast video of a persistent match (SERIESFEED step 1, 11-04: the render cost per sport measured on tonight's
-# matches, screening/seriesfeed_1104): the world records the video's frames live (core/spectator.StateLog, ~0.3 ms
-# a frame) and draws them after the match in parallel processes on its own CPUs, within the post-match grace: the
-# Runner reclaims the seats and collects the world's /data grace_s after the match, so the render's budget ends
-# VIDEO_MARGIN_S before that. The render plans itself into the budget (a lower frame rate when needed) and never
-# delays the next match: an unfinished video is simply absent from the next feed (stats.md says why).
-VIDEO = {"RO_VIDEO_FPS": "10", "RO_VIDEO_SIZE": "848x480", "RO_VIDEO_PROCS": "0"}
-VIDEO_MARGIN_S = 60.0
+# The broadcast video of a persistent match (SERIESFEED 11-04; complete, Chi 11-04: the video is the platform's own
+# output, so it is always the whole match at 848x480 and 10 frames per second, never missing, partial or at a lower
+# rate). The world records the video's frames live (core/spectator.StateLog, ~0.3 ms a frame) and, once the match is
+# graded, draws them in parallel processes on its own CPUs (core 0.5.25, RO_VIDEO_COMPLETE=1): every frame, the file
+# checked against the match (frame count, first and last step, no gap), up to VIDEO_ATTEMPTS attempts of at most
+# VIDEO_ATTEMPT_S each. The series waits for it in platform time: the seats' post-match window opens only when the
+# video is ready (its time starts then; until then every reply says the video is being prepared), the backend
+# reclaims the seats grace_s after that moment (not after the match end), and the line's next match starts only
+# when the previous match's video is complete in its Run (video_problems: the Runner refuses the fixture otherwise).
+# A video that cannot be drawn at all fails loudly: platform/series_video.json says why, the Runner logs it, and the
+# line's next match does not start without it.
+VIDEO = {"RO_VIDEO_FPS": "10", "RO_VIDEO_SIZE": "848x480", "RO_VIDEO_PROCS": "0", "RO_VIDEO_COMPLETE": "1"}
+VIDEO_ATTEMPTS = 3
+VIDEO_ATTEMPT_S = 1800.0               # one attempt's bound (the longest measured full match: ~6 min on 8 processes)
+VIDEO_WAIT_MARGIN_S = 300.0
 
 
-def video_env(grace_s: float) -> dict:
-    """The world's variables for a persistent match's broadcast video (core/spectator.py render_video)."""
-    budget = max(60.0, float(grace_s) - VIDEO_MARGIN_S)
-    return {"RCB_RENDER_VIDEO": "1", "RCB_VIDEO_TIMEOUT_S": f"{budget:g}", **VIDEO}
+class SeriesVideoMissing(RuntimeError):
+    """The previous match of a line has no complete broadcast video: its next match does not start."""
+
+
+def video_env() -> dict:
+    """The world's variables for a persistent match's broadcast video (core/spectator.py render_video, core/service.py
+    series_video)."""
+    return {"RCB_RENDER_VIDEO": "1", "RCB_VIDEO_TIMEOUT_S": f"{VIDEO_ATTEMPT_S:g}",
+            "RO_VIDEO_ATTEMPTS": str(VIDEO_ATTEMPTS), **VIDEO}
+
+
+def video_wait_s() -> float:
+    """How long a backend waits after the match for the world's video before it gives up (every attempt + margin)."""
+    return VIDEO_ATTEMPTS * VIDEO_ATTEMPT_S + VIDEO_WAIT_MARGIN_S
+
+
+def video_check(run_dir: Path) -> dict:
+    """Is a Run's broadcast video complete? {"ok", "why", "facts"}: world/video.json says the whole match was drawn
+    and checked (core 0.5.25 `complete`) and world/replay.mp4 is that file (its sha256)."""
+    w = Path(run_dir) / "world"
+    info = canon.read_json(w / "video.json") or {}
+    facts = {k: info[k] for k in ("fps", "size", "frames", "file_frames", "k_end", "sha256", "attempts", "draw_s",
+                                  "procs", "source") if k in info}
+    if not info:
+        return {"ok": False, "why": "the world wrote no video.json (no video was drawn)", "facts": facts}
+    if not (info.get("video") and info.get("complete")):
+        return {"ok": False, "why": str(info.get("why") or "the video is not complete"), "facts": facts}
+    f = w / "replay.mp4"
+    if not f.is_file():
+        return {"ok": False, "why": "world/replay.mp4 is missing", "facts": facts}
+    if info.get("sha256") and _sha256(f) != info["sha256"]:
+        return {"ok": False, "why": "world/replay.mp4 is not the file the world checked (sha256 differs)",
+                "facts": facts}
+    return {"ok": True, "why": None, "facts": facts}
+
+
+def video_problems(fixture: dict, runs_dir: Path) -> list[str]:
+    """For a persistent fixture: why a seat's previous match (previous()) has no complete video ([] when every one
+    has). The Runner refuses the fixture on any (Chi 11-04: the series waits for the platform's video)."""
+    out = []
+    for s, pv in sorted(previous(fixture, None, runs_dir).items()):
+        c = video_check(pv["run_dir"])
+        if not c["ok"]:
+            out.append(f"seat {s}: the previous match {pv['run_id']} has no complete broadcast video ({c['why']})")
+    return out
 
 
 # ---------------------------------------------------------------------------------------------- which previous match
@@ -663,15 +711,9 @@ def stats_md(st: dict) -> str:
     if st.get("sport_stats"):
         lines += ["", "## Sport statistics", ""] + md_block(st["sport_stats"])
     v = st.get("video") or {}
-    if v.get("file"):
-        size = v.get("size") or ["?", "?"]
-        part = v.get("partial") or {}
-        lines += ["", f"Video: `{v['file']}`, " + (f"the first {_n(part.get('covers_s'))} s of the match (the rest could "
-                                                     "not be drawn in time)" if part else "the whole match")
-                  + f" from the spectators' camera ({_n(v.get('seconds'))} s, {_n(v.get('fps'))} frames per second, "
-                  f"{size[0]}x{size[1]})."]
-    else:
-        lines += ["", "No video of this match: " + str(v.get("why") or "it was not drawn") + "."]
+    size = v.get("size") or ["?", "?"]
+    lines += ["", f"Video: `{v.get('file') or 'video.mp4'}`, the whole match from the spectators' camera "
+              f"({_n(v.get('seconds'))} s, {_n(v.get('fps'))} frames per second, {size[0]}x{size[1]})."]
     lines += ["Details: stats.json. The referee's event log: events.jsonl. Your own side of the record (your "
               "commands, acts, their effects and refusals, your observations' timing): you.jsonl.gz."]
     return "\n".join(lines) + "\n"
@@ -778,19 +820,18 @@ def write_feed(p: _Pass, seat: str, out_dir: Path, *, position=None, run_id=None
 
 
 def _video(run_dir: Path, dest: Path) -> dict:
-    """The previous match's broadcast video (world/replay.mp4, core/spectator.py) at dest, linked when it can be; its
-    facts (world/video.json), or why there is none."""
+    """The previous match's broadcast video (world/replay.mp4, core/spectator.py) at dest, linked when it can be, and
+    its facts (world/video.json). SeriesVideoMissing when it is not complete (video_check): never a feed without it."""
+    c = video_check(run_dir)
+    if not c["ok"]:
+        raise SeriesVideoMissing(f"{run_dir}: {c['why']}")
     info = canon.read_json(Path(run_dir) / "world" / "video.json") or {}
     src = Path(run_dir) / "world" / "replay.mp4"
-    keep = {k: info[k] for k in ("fps", "size", "frames", "stride", "source", "partial") if k in info}
-    if not src.is_file():
-        why = info.get("why") or ("the platform did not draw a video of this match" if not info else
-                                  "the video was not finished")
-        return {"file": None, "why": why, **keep}
+    keep = {k: info[k] for k in ("fps", "size", "frames", "source") if k in info}
     _link(src, dest)
     if isinstance(info.get("frames"), int) and info.get("fps"):
         keep["seconds"] = round(info["frames"] / float(info["fps"]), 1)
-    return {"file": dest.name, "bytes": dest.stat().st_size, **keep}
+    return {"file": dest.name, "bytes": dest.stat().st_size, "complete": True, **keep}
 
 
 def _link(src: Path, dest: Path) -> None:
@@ -858,7 +899,9 @@ def _sha256(f: Path) -> str:
 def prepare(fixture: dict, store, runs_dir: Path, out_root: Path, log=None) -> dict:
     """Each seat's feed directory of a persistent fixture ({seat: Path}, its /app/series: prev/ and library/), written
     under out_root/<seat>/ (the Run's series/ directory), plus out_root/feed.json (what each seat got: files, sizes,
-    digests). Information only: a failure leaves that seat without a feed and is recorded, never raised."""
+    digests). A failure of the statistics leaves that seat without a feed and is recorded; a previous match without a
+    complete video raises SeriesVideoMissing (Chi 11-04: the match does not start without it; the Runner checks it
+    before the Run, video_problems)."""
     log = log or (lambda *a: None)
     prev = previous(fixture, store, runs_dir)
     if not prev:
@@ -876,6 +919,10 @@ def prepare(fixture: dict, store, runs_dir: Path, out_root: Path, log=None) -> d
             info["library"] = build_library(out_root / s, old if old.is_dir() else None, info)
             record[s] = info
             dirs[s] = out_root / s
+        except SeriesVideoMissing:
+            for p in passes.values():
+                p.cleanup()
+            raise
         except Exception as e:  # noqa: BLE001
             record[s] = {"error": f"{type(e).__name__}: {str(e)[:300]}", "run": pv.get("run_id")}
             log(f"series feed for seat {s}: {record[s]['error']}")
