@@ -16,7 +16,9 @@ generator; renderers/presentation.players_scene): the same kinematics, finer vis
 scene is refused (spectators only)."""
 from __future__ import annotations
 
+import base64
 import copy
+import pickle
 import struct
 import zlib
 from pathlib import Path
@@ -46,8 +48,16 @@ def png_level() -> int:
         return 6
 
 
+try:                                   # ISA-L's zlib (the isal package, when the sim image has it): the same zlib
+    from isal import isal_zlib as _deflate      # stream (a standard PNG IDAT), levels 0-3, several times faster
+    DEFLATE_MAX = 3
+except ImportError:
+    _deflate, DEFLATE_MAX = zlib, 9
+
+
 def png(img: np.ndarray, level: int | None = None) -> bytes:
-    """A minimal RGB8 PNG encoder (no imaging library needed in the sim)."""
+    """A minimal RGB8 PNG encoder (no imaging library needed in the sim); lossless at every level and with either
+    deflate (ISA-L's levels stop at 3: a higher level is drawn as 3)."""
     level = png_level() if level is None else int(level)
     img = np.ascontiguousarray(img, dtype=np.uint8)
     h, w = img.shape[:2]
@@ -57,7 +67,7 @@ def png(img: np.ndarray, level: int | None = None) -> bytes:
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
 
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(raw, level)) + chunk(b"IEND", b""))
+            + chunk(b"IDAT", _deflate.compress(raw, min(level, DEFLATE_MAX))) + chunk(b"IEND", b""))
 
 
 def reply_job(m, spec: dict | None, columns: int) -> dict | None:
@@ -296,4 +306,10 @@ class CameraWorker:
         """Any job of the core's camera worker: a reply job (frames) or an observation (state + cameras)."""
         if "frames" in job:
             return self.draw_frames(job)
-        return self.draw(job["state"], job["cams"], job.get("columns", 2))
+        out = self.draw(job["state"], job["cams"], job.get("columns", 2))
+        if job.get("b64") and out.get("png"):
+            # X1RT 11-02 (a stream frame, core/realtime.py take_frames): the image's base64 text made here, in the
+            # camera worker, and sent out of band (core/workers._send): the world's process neither encodes it nor
+            # copies it (a 2 MB image cost that process ~10 ms of the GIL: base64, its str and the JSON scan)
+            out["png_b64"] = pickle.PickleBuffer(base64.b64encode(out.pop("png")))
+        return out
