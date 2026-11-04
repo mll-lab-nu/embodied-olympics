@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:53ac229e04c1bf252859d78b01e7ba5e6dd6b04441af6a4b268a061694468154",
+   "digest": "sha256:3c9bd7c0fc741a0f9b75d42b3b9ea875560c6bc509c18655e57cf08bf827949c",
    "in": "official_runtime",
    "ref": "eo-host@0.5.27"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:0153d85e2f76a52c9c9a63e594e4ae2a0cdc2e317b282b543ad9883e69449453",
+   "digest": "sha256:65dea30ba45dc3560cdb59f5b3bc7faf89042da47ab436d873a64d6c7b0b86ed",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-27+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-27+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:43475971ee80552e5afbfbcac0cc228915dc069e7ac8283c4a5a58951fff131f",
+   "digest": "sha256:70acf6bd3215a5de154e8be8c35ed41ff3d9e3b2e3c8d33b5ba06e60fe767a06",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-27+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-team-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:fc51b3f4a8713fdba5bf06e5045f7d20c103e9cd3e9bc652a9d434e3d1a08622",
+   "digest": "sha256:01c3e7f34021d515824ade09eea7011ebf3ae78be38e76626d83e2785f9b11dc",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-27+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:808c77038ced286eb21db8007b274c060b62dc0a43ba98c49fa605ee01ba5318",
+   "digest": "sha256:af00a975c0868c99fa90a0529fbcdd6624fe62cb5d2a8e9b2dd138dafc753377",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-27+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:eb09f863ce683960a1c667312a407a563e54d46668ca47cf5a5ec6014a44cdfc",
+   "digest": "sha256:60e428cb5c2ccae165e5a70aa29a63446643165c15dbb300c7995ebb5a4212fd",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-27+core-0.2"
   }
@@ -116,7 +116,7 @@
   "legacy_task_id": "soccer_hsl-team-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
    "source": "sha256:8ea336fd9109fcf5ab3daf00ca3398dffc747511bb01d2c7d0bcc27bfbfc4278",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-27+core-0.2"

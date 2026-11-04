@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:e0272a12b24e8aaf85e0693fe3b4ea8bfec998787928c3ddf6cecf710da0bddb",
+   "digest": "sha256:1c63c344967cfe8a37250142854da564d86512df23764db245f62b0775faf644",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-27+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:eb09f863ce683960a1c667312a407a563e54d46668ca47cf5a5ec6014a44cdfc",
+   "digest": "sha256:60e428cb5c2ccae165e5a70aa29a63446643165c15dbb300c7995ebb5a4212fd",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-27+core-0.2"
   }
@@ -104,7 +104,7 @@
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-standard",
   "plugin_facts": {
    "source": "sha256:8ea336fd9109fcf5ab3daf00ca3398dffc747511bb01d2c7d0bcc27bfbfc4278",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-27+core-0.2"

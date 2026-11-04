@@ -598,6 +598,7 @@ id = "soccer_hsl-team-wallclock-program-lowlevel-standard"
 format = "team"
 action_level = "low"
 per_robot_machine = true              # TEAMDUEL 11-04: tuned: one g4-standard-192 (192 vCPU, 4 RTX PRO 6000 = 8 MIG halves; the six seats take 6)
+sim = { memory = "24g", pids = 1024 }   # TEAMTEST 11-04: the six seats' world (8g OOM-killed at the start on gpu-vm)
 agent_timeout_s = 18000                # 5 h at x1: 2 h of preparation + 2 x 10 min halves (+ added time) + the ready / set phases and the reviews
 timing = { start_timeout_s = 7200 }   # the Engineer standard: 2 h of preparation
 pool = { memory = "36g", gpus = 1, split = { practice = "12g" } }   # as the Engineer duel (per seat)
@@ -641,6 +642,7 @@ action_level = "low"
 continuity = "persistent"
 persistent_team = true                # TEAMDUEL 11-04 (Chi): a persistent format with several seats per side (lines per seat)
 per_robot_machine = true              # as the fresh team duel: one g4-standard-192
+sim = { memory = "24g", pids = 1024 }   # as the fresh team duel
 agent_timeout_s = 18000
 timing = { start_timeout_s = 7200 }
 pool = { memory = "36g", gpus = 1, split = { practice = "12g" } }

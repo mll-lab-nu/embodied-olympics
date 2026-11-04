@@ -1966,6 +1966,18 @@ def sim_cpus(d, t=None) -> int:
     return n
 
 
+def sim_memory(d, t) -> str:
+    """The world container's memory: 8g, or the task's own `sim = { memory = ... }` (TEAMTEST 11-04: the 6-seat HSL
+    team world was OOM-killed at 8 GB within 15 s of the start: ~100 processes, per seat its relays, camera and
+    observation workers)."""
+    return str((t.get("sim") or {}).get("memory") or "8g")
+
+
+def sim_pids(d, t) -> int:
+    """The world container's pids limit: 256, or the task's own `sim = { pids = ... }`."""
+    return int((t.get("sim") or {}).get("pids") or 256)
+
+
 def world_size_problem(d) -> None:
     """Chi 10-31: one world cap for every sport; a sport.toml sim_cpus (anywhere) or plan_cpus is refused."""
     name = d["sport"]["name"]
@@ -2276,7 +2288,8 @@ def compose(d, t) -> str:
     ts_seats = team_space_seats(d, t) if tsp else []
     lines += [f"      - team_{s.lower()}:{TEAM_SPACE_ROOT}/{s}" for s in ts_seats]
     lines += ["    working_dir: /srv", f"    command: {command}",
-              *pool_lines(d, t, "sim", "", [f"    cpus: {sim_cpus(d, t)}", "    mem_limit: 8g", "    pids_limit: 256"]),
+              *pool_lines(d, t, "sim", "", [f"    cpus: {sim_cpus(d, t)}", f"    mem_limit: {sim_memory(d, t)}",
+                                            f"    pids_limit: {sim_pids(d, t)}"]),
               "    cap_drop: [NET_RAW]", "    sysctls:", '      net.ipv4.ip_forward: "0"',
               f"    networks: [{', '.join(nets)}]", "    environment:"]
     lines += [f"      {k}: {v}" for k, v in env.items()]
