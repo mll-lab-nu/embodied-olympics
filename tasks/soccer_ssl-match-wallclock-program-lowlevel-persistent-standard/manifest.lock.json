@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b9cf3e035c5b1befee2afc0dfef293ea228fba6a016209d88d2a74c42852dd10",
+   "digest": "sha256:8271c8389b5a0625af9d5aa203ad2165e30ede6ce07b4f9444ae43456bbad3d0",
    "in": "official_runtime",
    "ref": "eo-host@0.5.24"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:8d0d55f46f7aa3a15c5e53d5d406e16c3eb62c65ba24c82e68091b2cb5b1050f",
+   "digest": "sha256:230562b851c6719856062ee7b1c629d431f9896cd3d545353c4e08dbe27f6211",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11c"
   },
@@ -28,7 +28,7 @@
    "ref": "eao-internal/ssl-tigers"
   },
   "practice_world": {
-   "digest": "sha256:47fc7c9bcb76f4f8ccb47b0dc91e9d2fb0270dc521996dd699f8573eaa8a23b3",
+   "digest": "sha256:13dc4bb666b91430ea1baf294590c5468884552aec01a814749fd5759161e92a",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-11c"
   },
@@ -48,7 +48,7 @@
    "ref": "soccer-ssl-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:96a9b47853dbf507a7e1aa87534de577fa2893a0beb6df9ddbe454e4ad2348fb",
+   "digest": "sha256:c45491e2f0a6f638aece3f18d1dc8e7439cc286d0e7e787a5bc6589f2b158fde",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -57,12 +57,12 @@
    "ref": "soccer_ssl-toolkit@soccer_ssl-11c"
   },
   "world_decl": {
-   "digest": "sha256:f3c1ba77087bc57b6173b6166d040d07e4d967aae40f63d55a0b9a94c4f9f289",
+   "digest": "sha256:4b7f7bc761a9a3cc6d493b561d7d28f6dc8b524e8d851a8897ddd85bba9ae960",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-11c"
   },
   "world_plugin": {
-   "digest": "sha256:ecee8d2deca22b440972e2d17555b3937fa3c11af8012732b63cece4bc2d7b0f",
+   "digest": "sha256:82beecff3529d789580894a0bafe2596bed1eb7b4a93ab10c9dc6d55dd27e29d",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-11c"
   }
@@ -141,7 +141,7 @@
   },
   "legacy_task_id": "soccer_ssl-match-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:1f534b95be433522840661817b10a73d8fa3f1da1b6f048469cc4c2f750bf0e4",
+   "source": "sha256:6bfd43f1c7f3f62a393178131b5796f0f0e28b66627905641e88dddad241604b",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",

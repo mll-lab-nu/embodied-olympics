@@ -15,7 +15,24 @@ VERSION = "0.5.24"  # 0.5.24 (SERIESFEED 11-04, Chi: a persistent series shows e
 # score changes. LEAKAUDIT (11-04): the seats' replay worlds of 0.5.19 are gone (core/replayworld.py, the practice
 # service's /replay/new and /replay/*, `game replay`, ro_practice.replay()): /replay/new took a seat-written recording
 # and its truth bypassed the task's truth switch; the video has no fallback camera (no [broadcast] camera: no video,
-# never a seat's own view). (0.5.22 / 0.5.23: other branches.)
+# never a seat's own view). (0.5.22: another branch.)
+# 0.5.23 (RTCORE 11-04, Chi 11-03; numbered after #629's 0.5.22): realtime practice worlds take
+# every practice opponent. The practice player (and its variants) plays a realtime world: its program in its own
+# container as in the synchronous worlds, its seat driven through the world's own seat routes on the wall clock
+# (core/practice.py RTPracticePlayer: it decides at its `every` cadence when nothing of its is in flight, its thinking
+# time passes in the world, its acts take effect by the seat's rule e = r + L at its own level; its seat's API is not
+# the practising seat's; its counts in GET /worlds). The realtime service takes per-seat action levels
+# (RealtimeService seat_levels: a Lane per other level with its own layer, L, K, limits, /spec and queue; the first
+# queue no longer ticks a lane's seats; ActionQueue platform=False for a lane's queue), so a practice player at another
+# level than the task's (mixed levels) plays too. Opponent self plays a realtime world: every seat is yours, each
+# seat's API, plus POST /rt/<id>/act {"acts": {SEAT: [...]}}, POST /rt/<id>/start, GET /rt/<id>/status. GET / and
+# the practice README say so. Without seat_levels (every match, a realtime world against none) the code path is the
+# one before; synchronous worlds unchanged. A practice player that reads no images declares [devworld.practice_player]
+# realtime_images = false (RTVAL 11-04; realtime_images_scene: the /new scene values of a mode that does): in a realtime
+# world its seat gets the state only (RealtimeService no_image_seats: no render worker, no every-step frames, no reply
+# images). tools/practice_check.py --realtime (core.practice --rt-check) takes the compose's memory and pids limits,
+# --cpuset and --observe. GET / states the service's memory (its cgroup limit) and what a realtime world with cameras
+# keeps in it. No match, replay or score changes.
 # 0.5.21 (PCAM 11-03): a synchronous practice world draws the every-step camera as the match does:
 # with the task's camera model "stream" a sport that draws its own images learns it (Match.camera_model = "stream":
 # one frame of its cameras side by side, the match's image size), and an observation at step k shows the frame of step

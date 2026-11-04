@@ -419,6 +419,8 @@ truth_state = true                     # PPTRAIN-G1 (11-02): true -> the practic
                                        # velocity (state.robot.practice_truth), as HSL's practice player reads the ball
                                        # (PRACTICEMAX); truthpartner:TruthPartner / TruthHardPartner and twinstroke:TwinStrokePartner use it
                                        # (screening/pptrain_badminton_g1_1102_zh.md)
+realtime_images = false                # RTVAL 11-04: in a realtime practice world the practice player gets its state only (it plays from
+                                       # the state and its declared truth; its seat's frames are not drawn: core 0.5.23)
 every = 1                              # a call every control step (10 ms): the rally controller's rate (the reference
                                        # inside it still walks every 2 steps); one call p99 about 2 ms on a CPU
 files = ["contact.py"]                 # the public impact law it imports

@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a757abee3572fe0dc637c1e1e9f7101a9654b4a33b3c59998a52d6931b78f703",
+   "digest": "sha256:4eb32fecea68e0e25520bf19b2b6859d22f835fa1d45679c5423fbba784961eb",
    "in": "official_runtime",
    "ref": "eo-host@0.5.24"
   },
@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:93940fecd7e715d8bb1a8464664a61fc893bf27434c5b922e579ba48d98df12a",
+   "digest": "sha256:89ee3a8bf679474cce3064bd99c176a91247773e67a5cb475e7bac8723b46599",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-22+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:ab82a12b309e78e4b6be1ee50ce98bf166e854fb038814abe4060ace6cb4373a",
+   "digest": "sha256:eef55a8622bdcb189af4029d8e7d02798660c6e87e64fc9cdfed93da47457df5",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-22+core-0.2"
   }
@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "soccer_hsl-team-match-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:8df547e2affefdfae5994c4abe10c6d5d904af6956433a5ce469176ac6fc2517",
+   "source": "sha256:3bcd168479f97bb95bbbf036843f9ce7ab23ca0db4be76005a56c2d4ea49964c",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
