@@ -249,9 +249,11 @@ class FakeBackend(Backend):
                         "fps": 10.0, "size": [848, 480], "source": "live", "k_end": 10,
                         "sha256": "sha256:" + hashlib.sha256(data).hexdigest()}
             (w / "video.json").write_text(json.dumps(info))
-            (w / "final.json").write_text(json.dumps({**final, "video_state": "failed" if self.video_fail else "ready",
-                                                      "video": bool(info["video"]), "video_info": info,
-                                                      "post_match_opened": time.time()}))
+            tmp = w / "final.json.tmp"                  # atomically, as the Host writes it (the backend reads it)
+            tmp.write_text(json.dumps({**final, "video_state": "failed" if self.video_fail else "ready",
+                                       "video": bool(info["video"]), "video_info": info,
+                                       "post_match_opened": time.time()}))
+            tmp.replace(w / "final.json")
         t = threading.Thread(target=draw, daemon=True)
         t0 = time.time()
         t.start()

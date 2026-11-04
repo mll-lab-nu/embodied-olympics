@@ -546,8 +546,8 @@ class RunnerFeed(Base):
         logs = []
         r1 = runner.Runner(FakeBackend(video_fail=True), runs_dir=self.tmp / "runs", log=logs.append,
                            refused_wait_s=0).run(first)[-1]
-        self.assertTrue(r1["outcome"]["valid"])                            # the match itself is not voided
         rdir = self.tmp / "runs" / first["fixture_id"] / "run-1"
+        self.assertTrue(r1["outcome"]["valid"], (canon.read_json(rdir / "verdict.json") or {}).get("faults"))   # not voided
         sv = canon.read_json(rdir / "platform" / "series_video.json")
         self.assertFalse(sv["valid"])
         self.assertIn("3 attempt", sv["why"])
@@ -558,6 +558,26 @@ class RunnerFeed(Base):
             self.runner(be).run(self.next_of(tv, ents, r1))
         self.assertIn("no complete broadcast video", str(cm.exception))
         self.assertEqual(be.calls, [])                                     # nothing started
+
+    def test_a_check_match_is_no_series_match(self):
+        """TEST1104: the post-match playable check (and a controller or growth re-test) plays a one-match persistent
+        line of its own; it is never held to the series video (no video variables, no wait, no series_video.json) and
+        never refused for a missing previous video; the check runner turns the feed off as well."""
+        from framework.ckpt import replay  # noqa: PLC0415
+        from framework.run import runner  # noqa: PLC0415
+        tv = self.view(TT)
+        ents = {s: entries.resolve("oracle") for s in tv.seats}
+        for by in runner.NOT_SERIES:
+            fxc = fx.make(tv, ents, created_by=by, **replay.check_continuity(
+                type("T", (), {"continuity": ("persistent",), "seats": list(tv.seats)})(), ents))
+            be = FakeBackend(video_fail=True)
+            r = self.runner(be).run(fxc)[-1]
+            self.assertTrue(r["outcome"]["valid"], by)
+            self.assertNotIn("RO_VIDEO_COMPLETE", be.seen_env[0])
+            rdir = self.tmp / "runs" / fxc["fixture_id"] / "run-1"
+            self.assertFalse((rdir / "platform" / "series_video.json").exists())
+        import inspect  # noqa: PLC0415
+        self.assertIn('"series_feed": "off"', inspect.getsource(replay.one_match))
 
     def test_carried_line_keeps_its_code(self):
         """Chi 11-04: `eo run --persistent --carry-from RUN` keeps each line's opponent code (the seats see the same

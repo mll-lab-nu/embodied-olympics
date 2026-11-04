@@ -167,6 +167,9 @@ def await_series_video(plan: Plan, events, read_final, alive, poll_harness, paus
     fin = read_final() or {}
     state = fin.get("video_state")
     if not plan.video_wait_s or state not in VIDEO_PENDING:
+        if plan.video_wait_s and state in ("ready", "failed"):       # ready before the backend looked: said all the same
+            why = None if state == "ready" else ((fin.get("video_info") or {}).get("why") or state)
+            events.add("series_video", state=state, waited_s=0.0, **({"why": str(why)[:300]} if why else {}))
         return {"state": state, "waited_s": 0.0}
     events.add("series_video_wait", state=state)
     while True:

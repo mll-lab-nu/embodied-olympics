@@ -63,6 +63,12 @@ def official_seed_problem(value, salt) -> str | None:
 REFUSED_FOR_GOOD = ("credentials.",)   # pre-start rows whose refusal no retry cures (the operator must fix them)
 
 
+# fixtures the platform makes for its own checks (framework/ckpt/replay.py one_match: the post-match playable check,
+# the controller re-tests; framework/growth/runjob.py re-tests): never a series match, so never held to the series
+# video (Runner.series_video_on)
+NOT_SERIES = ("replay-controller", "growth-retest")
+
+
 class RunnerError(RuntimeError):
     pass
 
@@ -105,7 +111,7 @@ class Runner:
             bad = self.store.check_carry_in(fixture["carry_in"])
             if bad:
                 raise RunnerError("carry_in: " + "; ".join(bad))
-            if self.series_video_on():
+            if self.series_video_on(fixture):
                 # Chi 11-04: the series waits for the platform's video; a line whose previous match has no complete
                 # broadcast video does not go on (loud: the operator re-draws it, series_feed.video_check)
                 from . import series_feed  # noqa: PLC0415
@@ -114,10 +120,15 @@ class Runner:
                     raise RunnerError("series video: " + "; ".join(missing))
         return task, ents
 
-    def series_video_on(self) -> bool:
-        """Does a persistent Run here draw (and its next match need) the complete broadcast video? The series feed on
-        (Runner option series_feed, default on) and a backend that delivers the feed (not Harbor's)."""
-        return self.options.get("series_feed", "on") != "off" and getattr(self.backend, "delivers_series_feed", True)
+    def series_video_on(self, fixture: dict | None = None) -> bool:
+        """Does a persistent Run here draw (and its next match need) the complete broadcast video? Only a real series
+        match: the series feed on (Runner option series_feed, default on), a backend that delivers the feed (not
+        Harbor's), and a fixture that is not one of the platform's own checks (NOT_SERIES: the post-match playable
+        check and the controller re-tests play a one-match line of their own; TEST1104: such a check was held to the
+        video rule and sealed void)."""
+        if self.options.get("series_feed", "on") == "off" or not getattr(self.backend, "delivers_series_feed", True):
+            return False
+        return ((fixture or {}).get("created") or {}).get("by") not in NOT_SERIES
 
     def run(self, fixture: dict, *, inject=None, hooks=None) -> list[dict]:
         """Run the fixture until it has a valid result or its reruns are used up; the Run records (dicts)."""
@@ -266,7 +277,7 @@ class Runner:
         feed = {}
         video_wait = 0.0
         grace_s = float(self.options.get("grace_s") if self.options.get("grace_s") is not None else task.grace_s)
-        if persistent and self.series_video_on():
+        if persistent and self.series_video_on(fixture):
             # PERSISTFEED (Chi 11-02) / SERIESFEED (Chi 11-04): each seat's earlier matches as a spectator and a
             # referee saw them plus its own record (framework/run/series_feed.py); written under the Run's series/
             # and sealed with its evidence. This match's broadcast video for the next one: drawn whole by the world
