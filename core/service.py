@@ -230,8 +230,11 @@ class Views:
         self.camera = None                       # in-process CameraWorker (turn protocol, or no render worker)
         self.render_lock = threading.Lock()      # in-process drawing: one at a time (it runs off the world lock)
         self.replies = own_hook(self.m, "reply_views") and self.cameras      # reply images (core 0.2.8)
+        dark = set(getattr(self, "no_image_seats", ()) or ())     # core 0.5.23: seats drawn for by nobody
         for kind in getattr(self.sport, "workers", ()):
             for s in seats:
+                if kind == "render" and s in dark:
+                    continue
                 k = CAMERA_KIND if (kind == "render" and self.cameras) else kind
                 if lazy_render and kind == "render":
                     self.lazy[kind, s] = k
@@ -313,7 +316,7 @@ class Views:
     def reply_job(self, seat, cmd, info):
         """With the lock held, right after Match.apply(seat, cmd) returned `info`: the job that draws the images of
         the action's result for its reply (Match.reply_views, core 0.2.8), or None."""
-        if not self.replies:
+        if not self.replies or seat in (getattr(self, "no_image_seats", ()) or ()):
             return None
         return reply_job(self.m, self.m.reply_views(seat, cmd, info), self.columns)
 

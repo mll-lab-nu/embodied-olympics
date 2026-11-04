@@ -636,8 +636,12 @@ def sim_env(d, t) -> dict:
            "RO_CONTINUITY": "${RO_CONTINUITY:-}",          # persistent: position, line length, carry, quota (Runner)
            # core 0.5.2: the fixture allows a draw (the Runner; only for a sport with a draw point)
            **({"RO_DRAWS": "${RO_DRAWS:-}"} if (d.get("tiebreaks") or {}).get("draw_after") else {}),
-           "RO_REPLAY_TIMEOUT_S": str(replay), "RCB_VIDEO_TIMEOUT_S": str(video),
+           "RO_REPLAY_TIMEOUT_S": str(replay), "RCB_VIDEO_TIMEOUT_S": "${RCB_VIDEO_TIMEOUT_S:-" + str(video) + "}",
            "RO_VIDEO_RENDERER": "${RO_VIDEO_RENDERER:-}",
+           # core 0.5.24: the video's frame rate, size and render processes (a persistent Run's: the Runner,
+           # framework/run/series_feed.video_env)
+           "RO_VIDEO_FPS": "${RO_VIDEO_FPS:-}", "RO_VIDEO_SIZE": "${RO_VIDEO_SIZE:-}",
+           "RO_VIDEO_PROCS": "${RO_VIDEO_PROCS:-1}",
            "RO_READY_FROM_SHELL": "1" if opts["review.source"] == "shell" else "0",   # review.source (core/sources.py)
            "RO_T0": "${RO_T0:-" + opts["timing.t0"] + "}",   # the start barrier (core/phases.py; tools: service_start)
            **({"LP_NUM_THREADS": str(int(d["observation"]["render_threads"]))}     # llvmpipe threads per render
@@ -1565,6 +1569,22 @@ def sandbox_smoke(d, t) -> str:
             "&& rm -f /var/log/ro_practice/usage.jsonl\n")
 
 
+def rt_opponents_line(svc, names) -> str:
+    """core 0.5.23: the realtime rehearsal's opponents (every opponent of the practice service), for the README."""
+    pp = [x for x in svc if x not in ("none", "self")]
+    if not pp and "self" not in svc:
+        return ""
+    out = " Every opponent above plays in a realtime rehearsal too"
+    if pp:
+        out += (f" ({', '.join('`' + x + '`' for x in pp)}: its program runs in its own container on the same clock, "
+                "observes its seat and acts by the same timing rule as you)")
+    if "self" in svc:
+        out += ("; with `self` every seat is yours: each seat's API is at `/rt/ID/SEAT/...`, and one program may also "
+                "send `POST /rt/ID/act {\"acts\": {\"A\": [...], \"B\": [...]}}`, `POST /rt/ID/start` and "
+                "`GET /rt/ID/status`")
+    return out + "."
+
+
 def practice_readme(d, t, tree: Path) -> None:
     """README.md of the practice tree (the instruction points the agent to /opt/practice/README.md), added to the
     tree's MANIFEST.json (group platform)."""
@@ -1612,7 +1632,7 @@ def practice_readme(d, t, tree: Path) -> None:
                      "`game practice help` explains), then point your program at `SIM_URL=http://practice:8100/rt/ID`. The step-based worlds "
                      "have no wall clock (an act there returns at once); in the match and the realtime rehearsal an "
                      "act's reply comes only once it has taken effect, so try your loop's timing there."
-                     if realtime else ""),
+                     + rt_opponents_line(svc, names) if realtime else ""),
                   ""]
     lines += ["## Not here", "",
               "The official opponents' code and parameters, the reference player, the hidden seeds and the platform's "

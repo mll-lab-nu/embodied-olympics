@@ -443,7 +443,7 @@ class ComposeBackend(Backend):
             raise BackendError(f"seat {seat}: the loaded state {got} is not the carry-in snapshot {c['digest']}")
 
     def _series_feed(self, h: ComposeHandle, seat: str, local) -> None:
-        """The seat's previous-match feed at SERIES_DIR (framework/run/series_feed.py): root-owned, read-only for the
+        """The seat's series feed at SERIES_DIR (framework/run/series_feed.py; prev/, library/): root-owned, read-only for the
         seat, outside its snapshot paths (never carried, never counted against the cap)."""
         from .base import SERIES_DIR, series_tar  # noqa: PLC0415
         cid = h.p.cid(h.seat_svc[seat])
@@ -452,7 +452,7 @@ class ComposeBackend(Backend):
         if r.returncode != 0:
             raise BackendError(f"series feed to seat {seat}: {r.stderr.decode(errors='replace')[-300:]}")
         h.events.add("series_feed", seat=seat, path=SERIES_DIR,
-                     files=sorted(f.name for f in Path(local).iterdir() if f.is_file()))
+                     files=sorted(f.relative_to(local).as_posix() for f in Path(local).rglob("*") if f.is_file()))
 
     # ------------------------------------------------------------------ start, events, wait
     def start(self, h: ComposeHandle) -> None:

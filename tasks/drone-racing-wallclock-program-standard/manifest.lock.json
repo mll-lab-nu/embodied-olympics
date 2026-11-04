@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a1f1aad3f5c1a85c42dfdd5566e2dfd228fc6f4fbf127050320e3513bc6e1ffd",
+   "digest": "sha256:1f020a2405b0e69d9c28e7e47c815c06bd9bea96506b79c65969fe87306c04ee",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.21"
+   "ref": "eo-host@0.5.24"
   },
   "judge": {
-   "digest": "sha256:4bdf733e4c61a21c3780c7792198d011f25d309537b267ff03b20fcaf455213a",
+   "digest": "sha256:ef7df629447803ad169efa1a386fb1ca15c81130769ea667d9551a2fdd4745fe",
    "ref": "drone-judge@drone-race-21b+core-0.2"
   },
   "official_runtime": {
@@ -14,14 +14,14 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ff1d177b0a8d3978dc1504ee6810620b844694498546a04cd8d8e39d3509d203",
+   "digest": "sha256:93ccd2857bd317013b666fd68f780e28afd81eba14af47c45ac3f1500c8e32ff",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21b+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.21"
+   "ref": "renderers@0.5.24"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "drone-racing-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:fbc7a8f7753373b10564d9933c3e69f6c83d1595bccc9a175943d6cfca89741e",
+   "digest": "sha256:97582add0791fd467287369d4de3465f279bcba71c14f68f1d686fe60f77bbcf",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.21",
+  "core": "0.5.24",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -101,7 +101,7 @@
   },
   "legacy_task_id": "drone-racing-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:ce32997fa94eb8b88718d9927b6d07159888703881a32c879087907315e52ed7",
+   "source": "sha256:a7a6b1f4677b0f416bc998312c78eafcde4768d2a60d75bec212dc65f332ead9",
    "stale": null
   },
   "resolver": "framework.task.lock",

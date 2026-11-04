@@ -173,6 +173,38 @@ def test_exploit_no_reach_over_or_double_hit():
     assert not any(e["kind"] == "hit" and e["side"] == 0 for e in sh2.events)
 
 
+def test_strings_are_the_frames_oval():
+    """The hittable area is the strings' oval inside the frame (RACKET 11-04): half axes contact.HEAD_W across the face
+    and HEAD_H along the shaft, the strings geom an ellipsoid of the same half axes inside the frame's ellipsoid. A
+    shuttle crossing the string plane 0.09 m across the face or at (0.07, 0.07) (both inside the old 0.10 m circle)
+    passes; one 0.095 m along the shaft is hit."""
+    import mujoco
+    w = W.World(M.robot_spec())
+    w.place(0, 0.0, -1.2, W.FACE)
+    for _ in range(20):
+        w.step()
+    m = w.model
+    g, fr = m.geom(f"{W.PRE}hand_strings"), m.geom(f"{W.PRE}hand_frame")
+    assert g.type[0] == mujoco.mjtGeom.mjGEOM_ELLIPSOID and fr.type[0] == mujoco.mjtGeom.mjGEOM_ELLIPSOID
+    assert np.allclose(g.size, [CT.HEAD_W, 0.002, CT.HEAD_H]) and np.all(g.size < fr.size)
+    c, n, h = w.racket_face()
+    assert abs(float(n @ h)) < 1e-9
+    a = np.cross(n, h)                                   # across the face
+    res = {}
+    for name, off in (("w0.08", 0.08 * a), ("w0.09", 0.09 * a), ("h0.095", 0.095 * h), ("h0.105", 0.105 * h),
+                      ("diag0.07", 0.07 * (a + h))):
+        sh = RL.Shuttle()
+        sh.launch(tuple(c + off + 0.02 * n), tuple(-2.0 * n), hitter=0)
+        for _ in range(30):
+            sh.substep([w], 0)
+        hits = [e for e in sh.events if e["kind"] == "hit"]
+        res[name] = hits[0]["rim"] if hits else None
+    assert res["w0.08"] is not None and abs(res["w0.08"] - 0.08 / CT.HEAD_W) < 0.02, res
+    assert res["h0.095"] is not None and abs(res["h0.095"] - 0.95) < 0.02, res
+    assert res["w0.09"] is None and res["h0.105"] is None and res["diag0.07"] is None, res
+    assert CT.restitution(rho=1.0) == CT.restitution(CT.R_HEAD)
+
+
 def test_exploit_spec_is_the_simulator():
     m = SPORT.build(cfg("match"))
     sp = SPORT.spec(m.cfg, "A", m)

@@ -391,6 +391,15 @@ class BadmintonG1(MatchBase):
     def render_state(self):
         return {"qpos": [q.tolist() for q in self.g.snapshot_view()["qpos"]]}
 
+    def spectator_state(self):
+        """The spectators' video (core/spectator.py): both robots in the court's frame (B turned from its own) and
+        the shuttle, the state of Sport.scene(cfg). Spectator output only: the match never calls it."""
+        import scene as SC
+        v = self.g.snapshot_view()
+        return {"qpos": np.r_[v["qpos"][0], SC.turned(v["qpos"][1])],
+                "mocap_pos": np.asarray(v["sh"] if v["live"] else (0.0, 0.0, -5.0), float),
+                "mocap_quat": SC.shuttle_quat(v["shv"])}
+
     def final_fields(self):
         g = self.g
         sc = {self.names[s]: _clean(g.worlds[s].rig.self_collisions()) for s in (0, 1)}
@@ -954,9 +963,9 @@ _LOCAL = {}
 
 
 class _ReplayOpponent:
-    """The official opponent's command installation in a replay world (core 0.5.19 replay_build), without its program
-    (opponent.py, private): the same steps as opponent.install (kept identical; tests/test_replay_build.py replays the
-    match golden with it)."""
+    """The official opponent's command installation in a world built with replay=True (no program of its own:
+    opponent.py is private): the same steps as opponent.install (kept identical). Core 0.5.24 removed the seats'
+    replay worlds, its only user; the world option stays for offline tools."""
 
     @staticmethod
     def install(m, side: int, cmd: dict) -> dict:
@@ -986,12 +995,6 @@ class BadmintonG1Sport:
 
     def build(self, cfg):
         return BadmintonG1(cfg)
-
-    def replay_build(self, cfg):
-        """core 0.5.19 replay worlds (a persistent seat's previous match): the match's world without the official
-        opponent's program (opponent.py is not in the practice trees); the replay applies its recorded commands, and
-        its tick only reads the world, so the replay is the same."""
-        return BadmintonG1(cfg, replay=True)
 
     def action_layer(self, level):
         level = {"skill": "high", "joint": "low"}.get(level, level)

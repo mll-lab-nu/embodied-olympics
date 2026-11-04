@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1ad682aa721f74006bfcf57d0da7120acd8a1d78d88eddc054c770e62778ffa0",
+   "digest": "sha256:4e10be2f768a07687ddf84cf9c0b0061b66fcb41423fcaa5fe2987f27e0bfdf3",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.21"
+   "ref": "eo-host@0.5.24"
   },
   "judge": {
-   "digest": "sha256:d6d25d8104b722f345c84afa1d5046b3cdbadb395fdebf4c21f53b2da7138658",
+   "digest": "sha256:d7d6a5d9d8116e6d06344578763f30d834d0ada6c49ea7324a49a9b71cf2a3ba",
    "ref": "soccer_hsl-judge@soccer-rc-23+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.21"
+   "ref": "renderers@0.5.24"
   },
   "robot_assets": {
    "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
@@ -34,16 +34,16 @@
    "ref": "soccer-hsl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6489282713c59278075a24542b4a8d43c778695f3e8c8cb3ddcf0ce0050f2ff2",
+   "digest": "sha256:f759a704abce39e8cee6d7ae28a5b2320b2f4fe766743433ca93037e4c23c5e6",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:25abe91c627b1efe132c8a4e3d042dfe44deedcecd5014fa69553d1261d71d04",
+   "digest": "sha256:9bc5f3cbef4fbc9d1e49ba0f5927255c57c01f7cc59adb00833fda61ce347fd2",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-23+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:a4f20e4a6f8f5919957d193a3f314995a6541c9db85fb8a1b8e77aea2e1a0b14",
+   "digest": "sha256:8c529b9afccba95a74d164a1705e18c25f38c30f2907e3a4a1a644bc86d0f868",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-23+core-0.2"
   }
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.21",
+  "core": "0.5.24",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -103,7 +103,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:f5024a5b29ed0719290fab2740288587d40cfcdd623f4184bd150b5c77ea6866",
+   "source": "sha256:13d9af564b6ef9c31662f4d6b382fddc986785b9e4b6abb4c0cf3aa6e5bdc712",
    "stale": null
   },
   "resolver": "framework.task.lock",

@@ -1789,9 +1789,79 @@ def test_replay_video_appears_only_when_complete():
         pass
     finally:
         episode.replay = replay
-    assert (data / "replay.part.mp4").exists() and not (data / "replay.mp4").exists()
+    assert not (data / "replay.mp4").exists()            # core 0.5.24: frames are drawn after the replay
     info = spectator.render_video(PLUGIN_IMG, data)
     assert info["video"] and (data / "replay.mp4").stat().st_size and not (data / "replay.part.mp4").exists(), info
+
+
+def test_video_live_frames_parallel_and_budget():
+    """core 0.5.24 (SERIESFEED): with the video on, StateLog records the video's frames during the match and
+    render_video draws them without a replay (source live, the same frames as the replay path, the record removed once
+    drawn); RO_VIDEO_PROCS spawned processes draw contiguous parts joined in order; a budget too small for every frame
+    draws every n-th one (stride); none at all: no replay.mp4 and video.json says why."""
+    os.environ.setdefault("MUJOCO_GL", "osmesa")
+    from core import local, spectator
+    from core.episode import EpisodeRows, _first, header_cfg, replay
+    sport = load_plugin(PLUGIN_IMG)
+    cfg = MatchConfig(sport="fixture_images", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+
+    class Mover:
+        def act(self, view):
+            return {"type": "add", "v": 0.5}
+    data = Path(tempfile.mkdtemp(prefix="core-test-"))
+    local.play(sport, cfg, {"A": Mover(), "B": Mover()}, data=data, render=False, plugin=PLUGIN_IMG)
+    base = spectator.render_video(PLUGIN_IMG, data, environ={})
+    assert base["video"] and base["source"] == "replay", base
+    decl = __import__("core.spec", fromlist=["load"]).load(PLUGIN_IMG)
+    env = {"RCB_RENDER_VIDEO": "1", "RCB_DATA": str(data)}
+    rows = EpisodeRows(data / "episode.jsonl")
+    hc = header_cfg(_first(rows, lambda r: r["ev"] == "header"))
+    log = []
+
+    def live(match, *_):                                 # the match loop calls Broadcast.frame() after each step
+        if not log:
+            log.append(spectator.StateLog(sport, hc, match, decl, environ=env))
+        log[0].frame()
+    replay(sport, rows, observer=live)
+    log[0].close()
+    assert (data / spectator.STATES).exists()
+    info = spectator.render_video(PLUGIN_IMG, data, environ={"RO_VIDEO_PROCS": "2"})
+    assert info["video"] and info["source"] == "live" and info["procs"] == 2, info
+    assert info["frames"] == base["frames"] and info["stride"] == 1, (info, base)
+    assert not (data / spectator.STATES).exists()        # drawn: the record goes
+    import imageio.v2 as imageio
+    assert sum(1 for _ in imageio.get_reader(str(data / "replay.mp4"))) == info["frames"]
+    tight = spectator.render_video(PLUGIN_IMG, data, environ={"RCB_VIDEO_TIMEOUT_S": str(spectator.MARGIN_S + 0.02)})
+    assert not tight["video"] and "no time left" in tight["why"] and not (data / "replay.mp4").exists(), tight
+    # out of time while drawing: the finished start of the match is kept (segments in match order)
+    import time as time_mod
+    real, draw, late = time_mod.monotonic, spectator._draw_segment, []
+    seg = spectator.SEGMENT
+
+    def slow(job):                                       # after the first segment the clock jumps past the budget
+        out = draw(job)
+        late.append(1)
+        return out
+    spectator._draw_segment, spectator.SEGMENT = slow, 5
+    time_mod.monotonic = lambda: real() + (10 ** 6 if late else 0)
+    try:
+        part = spectator.render_video(PLUGIN_IMG, data, environ={"RO_VIDEO_PROCS": "1"})
+    finally:
+        time_mod.monotonic, spectator._draw_segment, spectator.SEGMENT = real, draw, seg
+    assert part["video"] and part["frames"] == 5 and part["partial"]["of"] == base["frames"], part
+    assert "ran out of its budget" in part["why"] and (data / "replay.mp4").exists(), part
+
+
+def test_video_needs_a_broadcast_camera():
+    """core 0.5.24 (LEAKAUDIT H2): a sport without a [broadcast] camera has no video; never a seat's own camera, which
+    a persistent feed would show the other seat."""
+    from core import spectator
+    assert spectator.video_camera(None, None, None, {"broadcast": {"camera": {"name": "b"}}}) == {"name": "b"}
+
+    class M:
+        def cameras(self, seat, q):
+            return [{"name": "seat_cam"}]
+    assert spectator.video_camera(None, MatchConfig(sport="x", format="duel", seats=("A", "B"), seed=1), M(), {}) is None
 
 
 def test_realtime_resume_time_is_not_game_time():
@@ -2221,7 +2291,8 @@ def test_video_fps_from_sport_toml_and_event_frames():
     tmp = Path(tempfile.mkdtemp(prefix="core-test-"))
     plugin = tmp / "plugin.py"
     plugin.write_text(_EVENT_PLUGIN)
-    (tmp / "sport.toml").write_text((Path(PLUGIN_IMG).parent / "sport.toml").read_text() + "\n[broadcast]\nfps = 12\n")
+    (tmp / "sport.toml").write_text((Path(PLUGIN_IMG).parent / "sport.toml").read_text()
+                                    .replace("[broadcast]", "[broadcast]\nfps = 12", 1))
     log = tmp / "spectator.log"
     os.environ["RO_TEST_FIXTURE_IMAGES"] = PLUGIN_IMG
     os.environ["RO_TEST_SPECTATOR_LOG"] = str(log)
