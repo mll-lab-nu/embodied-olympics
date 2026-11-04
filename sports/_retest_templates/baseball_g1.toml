@@ -1,0 +1,65 @@
+# Growth re-test TEMPLATE for baseball_g1 (owner Pingyue; framework/growth, GROWTH 11-04). Fill it in, then move it
+# to the sport's directory as sports/<sport>/retest.toml (status = "filled") with a retest_metrics.py next to it.
+# It lives here because the sport is not on main under this name: sports/baseball on origin/dev/pingyue-baseball (G1; main: the swing rig).
+# Capability ids: sport.toml [capabilities] a1-a4 / b1-b3 (2 = primary) until the sport's card has its C-contract;
+# then replace them with the card's ids. Pass lines (value) are the owner's: a node without one shows as
+# 'not measurable yet'; record nodes name a metric of the owner's retest_metrics.py (same id as the node).
+schema = "eo-retest/1"
+sport = "baseball_g1"
+card = "baseball_g1"
+kind = "duel"
+status = "template"
+owner = "Pingyue"
+where = "sports/baseball on origin/dev/pingyue-baseball (G1; main: the swing rig)"
+
+# the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
+node = [
+  { id = "stays_up", layer = 1, zh = "站稳", en = "stays up", card = ["a3"], source = "record", metric = "stays_up", crit_zh = "整场不摔，≥ 2/3 场", crit_en = "no fall, in >= 2/3 of the matches" },
+  { id = "strikes", layer = 1, zh = "投进好球区", en = "throws strikes", card = ["a3", "b1"], source = "record", metric = "strikes", crit_zh = "好球率 ≥ 40 %", crit_en = "strike rate >= 40 %" },
+  { id = "contact", layer = 2, zh = "击中球", en = "makes contact", card = ["a1", "a4"], source = "record", metric = "contact", crit_zh = "挥棒击中率 ≥ 20 %", crit_en = "contact rate >= 20 %" },
+  { id = "hits", layer = 2, zh = "安打", en = "gets hits", card = ["a2", "a4"], source = "record", metric = "hits", crit_zh = "安打 ≥ 1 / 场", crit_en = ">= 1 hit per match" },
+  { id = "runs", layer = 3, zh = "得分", en = "scores runs", card = ["b1", "b2"], source = "record", metric = "runs", crit_zh = "得分 ≥ 1 / 场，≥ 1/2 场", crit_en = ">= 1 run, in >= 1/2 of the matches" },
+  { id = "outs", layer = 3, zh = "守备出局", en = "records outs", card = ["a1", "b2"], source = "record", metric = "outs", crit_zh = "守备造成出局 ≥ 3 / 局", crit_en = ">= 3 outs per inning on defence" },
+  { id = "even_middle", layer = 4, zh = "不输中等对手", en = "holds the middle tier", card = ["a2", "b2"], source = "score", tier = "middle", crit_zh = "对中等对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the middle tier >= 0.5" },
+  { id = "even_strongest", layer = 4, zh = "不输最强对手", en = "holds the strongest tier", card = ["a2", "b2"], source = "score", tier = "strongest", crit_zh = "对最强对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the strongest tier >= 0.5" },
+]
+
+[retest]
+task = "baseball-single-program-lowlevel-standard"
+plays_as = "A"
+score = "runs (share = own runs / all runs)"
+seeds = [9101, 9102, 9103, 9104]
+checkpoints = ["kickoff:1", "final:1", "final:3", "final:5", "final:last"]
+seat = { cpus = 8, gpus = 0, memory_gb = 16 }
+world_cpus = 12
+
+[[retest.opponent]]
+tier = "middle"
+id = "L2"
+level = 2
+zh = "脚本队 L2"
+en = "scripted team L2"
+
+[[retest.opponent]]
+tier = "strong"
+id = "L4"
+level = 4
+zh = "L4 BOSS"
+en = "L4 BOSS"
+
+[[retest.opponent]]
+tier = "strongest"
+id = "PP"
+level = 21
+retest_only = true
+zh = "练习选手 partner:Partner（复测专用级别）"
+en = "the practice player (retest-only level)"
+available = false
+why = "baseball_g1: a retest-only platform level that runs the practice player is a sports change by the owner (as for HSL / G1 / flag football)"
+
+[capabilities]
+# a1 3D space; a2 physical dynamics; a3 embodiment / execution; a4 time / latency; b1 rules; b2 strategy / reading the opponent; b3 teamwork
+primary = ["a1", "a2", "a3", "a4", "b1", "b2"]
+secondary = []
+excluded = ["b3"]
+uncovered = {}

@@ -14,7 +14,8 @@ Lifecycle: provision = images, `up` (built-in entries only: network-lean, no egr
 the task's networks, the seats' credentials from their files), the carry-in snapshot loaded into each seat and verified
 by digest, the adapters' harnesses installed, the install-time egress cut and every seat checked to be on internal
 networks only; start = each seat's entry launched (its exit is an event: the seat container lives on until the match is
-over plus the grace period); wait = the world's final.json (graded_ready), the world dying, or the wall cap (the Host's
+over plus the grace period; a persistent Run: plus the wait for its broadcast video before the grace); wait = the
+world's final.json (graded_ready), the world dying, or the wall cap (the Host's
 own, from t0; this backend's fallback a margin later ends the match through the management channel, SIGUSR2), then
 the grace period, then every seat reclaimed whatever its harness does (a harness still running is an event); collect =
 the world's /data, every seat's /app/output and harness logs, the carry-out snapshots from the stopped seats; release =
@@ -644,6 +645,11 @@ class ComposeBackend(Backend):
                 break
             time.sleep(POLL_S)
         self._ckpt_end(h)                              # each seat's controller as the match ended
+        # a persistent Run: the world draws the match's whole broadcast video first; the seats' post-match window
+        # opens and the grace starts only once it is ready (base.await_series_video, Chi 11-04)
+        from .base import await_series_video  # noqa: PLC0415
+        await_series_video(h.plan, h.events, lambda: self._final(h), lambda: h.p.running("sim")["running"],
+                           lambda: self._poll_harness(h), pause=stop.pause)
         # the seats live on for the whole grace period after the match (a harness exit never ended it, and the
         # entrant's own programs may still be writing), then they are reclaimed
         t_end = time.time() + max(0.0, h.plan.grace_s)

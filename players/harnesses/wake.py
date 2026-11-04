@@ -256,7 +256,8 @@ async def after_exit(agent, environment, rerun, s: dict, deadline: float | None 
             await _one_wake(agent, environment, rerun, s, n, w, "review")
             continue
         if why == "over":
-            if "full_time" in s["on"] and w.get("post_match"):
+            pm = w.get("post_match")
+            if "full_time" in s["on"] and pm and not (isinstance(pm, dict) and pm.get("pending") and not pm.get("text")):
                 n += 1
                 await _one_wake(agent, environment, rerun, s, n, w, "full_time")
             return "over"
