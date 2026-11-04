@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "stuntcar-trickopen-engineer/ed9727e5109a",
+  "class": "stuntcar-trickopen-engineer/f38307e26899",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
   "instruction": "sha256:178c7530bf9a4aefef5cb0021ddd6cc8866bcd013d2bd0b7c158d9ac1cd7847a",
-  "lock": "sha256:7d101ae78f0f4867fdc8be8e00bc4960fecaa47004d5305ae811af86fc53da2d",
-  "taskspec": "sha256:afa7d570fbdee171635257ab9d9a8cd053d6f471759ce292cfe7e0f1173d8051"
+  "lock": "sha256:44d06df50b1c7265219525765ed208bb31d98155457c0439ade9a3f0b791d0b0",
+  "taskspec": "sha256:0dce08d1502a43c472f12237b92c849445871ca03f10bd699a9c416c2135507c"
  },
- "release": "sha256:ed9727e5109a798a760b1c1037d33a4dc0d211969964c6bc82e2aa0c4a89cfe0",
+ "release": "sha256:f38307e26899eda5cd717a644876066c70fc1234d1692e363d4278454627360e",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,
