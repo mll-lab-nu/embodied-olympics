@@ -153,7 +153,8 @@ class TaskSpec(unittest.TestCase):
         level to the Run) and the lock commits to that sub-cell's count; without it the whole cell; a level the
         format does not have is refused."""
         from framework.task import lock  # noqa: PLC0415
-        d = sportlib.decl("drone")
+        d = copy.deepcopy(sportlib.decl("drone"))
+        d["formats"]["racing"].pop("official_level", None)       # the sport's own declaration aside
         tid = "drone-racing-wallclock-program-lowlevel-standard"
         t = dict(dict(g.tasks_of("drone"))[tid])
         self.assertEqual(g.seed_cell(d, t), "racing")
@@ -469,9 +470,9 @@ class Followups1030(unittest.TestCase):
     def test_engineer_commands_come_from_game_spec(self):
         d, t, ctx, ts, _ = built()
         text = instruction.render(ts, d, t, ctx)
-        self.assertIn("commands: `hold`, `slew` and `traj` (`game spec` gives each command's fields, units and the "
-                      "joint order)", text)
-        lint = prompt_lint.lint(text.replace("`slew` and `traj`", "`slew` and `joints`"), ts, d, t, ctx)
+        self.assertIn("commands: `traj`, `slew` and `hold` (`game spec` gives each command's fields, units and the "
+                      "joint order)", text)              # the action layer's schema order (plugin facts since 0e708c9eb)
+        lint = prompt_lint.lint(text.replace("`slew` and `hold`", "`slew` and `joints`"), ts, d, t, ctx)
         self.assertTrue([x for x in lint if "Engineer commands" in x], lint)
         cx = dict(ctx, actions=[])                       # no probed action types: the pointer only
         self.assertIn("commands (`game spec` lists them with their fields, units and the joint order)",

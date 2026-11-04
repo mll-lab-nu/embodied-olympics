@@ -709,8 +709,12 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
              # rotation stops between the two segments (the body rate below seg_rate_min at least once): a free tumble
              # whose axis drifts is one rotation, not two linked ones (the ceiling probe: a commanded diagonal 720 that
              # tumbled was paid as an axis change)
-             per_turn=0.8, turn_tail_from=3.0, per_turn_tail=0.4, max_turns=6.0, per_reversal=3.0, max_reversals=4,
+             per_turn=0.8, turn_tail_from=3.0, per_turn_tail=0.4, max_turns=6.0, per_reversal=3.0, max_reversals=1,
              per_axis_change=4.0, max_axis_changes=4, link_stop=True,
+             # stuntcar-20 (STUNTCEIL, Chi 11-04): +3.0 for a jump's second counted link (one bonus per jump), so that
+             # two-link jumps (roll-flip-roll, a reversal and an axis change) leave headroom above the models' one-link
+             # jumps; single-link jumps and the reference unchanged
+             per_second_link=3.0,
              axis_change_deg=(45.0, 135.0), per_combo_turn=4.0,
              # holds: tilt 20 -> 60, 0.3 -> 0.15 per s, cap 1.2 -> 0.6 (Chi 11-01); stuntcar-17 (STUNTHOLD, Chi 11-03, B):
              # 0.3 per s counted up to 2 s, at most 1.2 per jump (a long hold ~ 1-1.5 turns)
@@ -735,14 +739,17 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 #     no reversal (> 135 deg) between them, its turn = the length of the sum of their rotation vectors (the integral of
 #     w), so a wobbling half turn still counts while rocking or tilting out and back (each swing its own chain) and coning
 #     (the swings cancel) earn nothing (STUNTGAME 11-01: rocking +-50 deg paid more than a full roll)
-#   D = 1.0 + row + rotation + 3.0 x reversals + 4.0 x axis changes + 4.0 x combo turns + holds + A + H
+#   D = 1.0 + row + rotation + 3.0 x reversals + 4.0 x axis changes + 4.0 x combo turns + second link + holds + A + H
+#     second link = 3.0 when the jump has two counted links or more (reversals as counted, at most 1, + axis changes;
+#       stuntcar-20, Chi 11-04), once per jump
 #     (stuntcar-17, Chi 11-03 option C; were 0.8 x turns + 0.4 x reversals + 0.3 x axis changes + 0.5 x combo turns)
 #     rotation = 0.8 per turn for the first 3 turns, 0.4 per turn beyond (stuntcar-17; was 0.8 for every turn)
 #     turns = the counted segments' net rotation / 360 deg, at most 6; a segment's net
 #       rotation = how far the attitude turned about the segment's axis from its first to its last sample (unwrapped:
 #       full turns add), so a wobble inside a spin (out and back) adds no turns (stuntcar-14, D11, Chi 11-02,
 #       EXPLOIT-STUNT #7: it was the integral of |w|, which a pitch wobble inside a roll inflated)
-#     reversal = a counted segment followed by a counted segment about the opposite axis (> 135 deg apart), at most 4;
+#     reversal = a counted segment followed by a counted segment about the opposite axis (> 135 deg apart), at most 1
+#       per jump (stuntcar-18, Chi 11-04: stacked reversals, a +1 / -1 / +1 rocking roll, outscored flip + roll combos);
 #       a reversal or an axis change needs a stop between the two (the body rate below 0.5 rad/s; stuntcar-17)
 #     axis change = consecutive counted segments 45-135 deg apart, at most 4; a reversal or an axis change links two
 #       full turns (both segments at least 330 deg; STUNTGAME 11-01: a half turn and back is rotation, not a combination)
@@ -772,7 +779,15 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 #     a quadruple roll vs the same with a 2 s hold at 90 deg: w 0.30, novelty 0.75; with a 1 s hold at 75 deg: 0.41
 # The display label (trick_name, signature) stays the completed units per body axis; it does not score.
 AXES = ("roll", "pitch", "yaw")
-INS = dict(pos_m=0.02, vel_m_s=0.05, att_deg=0.2, rate_deg_s=0.3, tank_bar=1.0, latency_steps=1)
+INS = dict(pos_m=0.02, vel_m_s=0.05, att_deg=0.2, rate_deg_s=0.3, tank_bar=1.0, latency_steps=1,
+           # stuntcar-19 (LEAKAUDIT 11-04): the gas gauges are real instruments, not the simulator's state: each tank's
+           # air-mass gauge (estimated from its pressure and temperature) reads with a calibration bias fixed per run
+           # (uniform within +-air_bias_frac of the reading), noise air_kg_noise (1 sigma) and a resolution air_kg_step;
+           # each circuit's manifold (regulator outlet) pressure transducer with a bias fixed per run (uniform within
+           # +-manifold_bias_frac of the reading, an uncalibrated automotive transducer across temperature), noise and a
+           # resolution; so neither the air fill nor the regulator set point can be read off them (exploit E4)
+           air_bias_frac=0.03, air_kg_noise=0.5, air_kg_step=0.5,
+           manifold_bias_frac=0.08, manifold_bar_noise=0.5, manifold_bar_step=0.1)
 RUN_LIMIT_S = {"bigair": 30.0, "standard": 30.0, "precision": 30.0, "slopestyle": 50.0, "trick": 30.0, "distanceflight": 30.0, "trickopen": 30.0}
 
 
@@ -952,7 +967,7 @@ def flight_content(qs, ws, dt):
     hs = sub or holds
     ct["sig_hold"] = (dict(g=max(hs, key=lambda h: (_hold_value(h), h["s"]))["g_body"], v=cv["holds"] if sub else 0.0)
                       if hs else None)
-    ct["rot_value"] = round(cv["rotation"] + cv["reversals"] + cv["axis_changes"] + cv["combo"], 4)
+    ct["rot_value"] = round(cv["rotation"] + cv["reversals"] + cv["axis_changes"] + cv["combo"] + cv["second_link"], 4)
     return ct
 
 
@@ -972,6 +987,10 @@ def content_value(ct):
                 reversals=round(sc["per_reversal"] * min(ct["reversals"], sc["max_reversals"]), 4),
                 axis_changes=round(sc["per_axis_change"] * min(ct["axis_changes"], sc["max_axis_changes"]), 4),
                 combo=round(sc["per_combo_turn"] * min(ct["combo_turns"], sc["max_turns"]), 4),
+                # stuntcar-20 (Chi 11-04): a jump with a second counted link (reversals as counted, at most 1, plus axis
+                # changes) earns one bonus; a third or later link earns no more
+                second_link=round(sc["per_second_link"] if (min(ct["reversals"], sc["max_reversals"])
+                                                            + min(ct["axis_changes"], sc["max_axis_changes"])) >= 2 else 0.0, 4),
                 holds=round(float(min(hold, sc["hold_max"])), 4))
 
 
@@ -1120,8 +1139,14 @@ class Run:
     """One attempt on the course: the car at rest on the run-up, the gas and the conditions of this run; the command
     in force (ten nozzle throttles, four wheel torques, until a step); the referee's measurements and its result."""
 
-    def __init__(self, course, number, cond, rng_err, rng_noise, rng_ins):
+    def __init__(self, course, number, cond, rng_err, rng_noise, rng_ins, rng_gauge=None):
         self.c, self.number, self.cond = course, number, cond
+        # stuntcar-19: the gas gauges' own random stream (bias per run, then the per-sample noise), apart from the INS
+        # noise; without one (a run built directly), a fixed stream
+        self.rng_gauge = rng_gauge if rng_gauge is not None else np.random.default_rng(1000 + int(number))
+        gb = self.rng_gauge.uniform(-1.0, 1.0, 4)
+        self.gauge_bias = dict(flight_air=INS["air_bias_frac"] * gb[0], thrust_air=INS["air_bias_frac"] * gb[1],
+                               flight_man=INS["manifold_bias_frac"] * gb[2], thrust_man=INS["manifold_bias_frac"] * gb[3])
         self.fmt = course["format"]
         self.kind = "bigair" if self.fmt == "standard" else self.fmt
         self.m = compiled(course)
@@ -1531,6 +1556,8 @@ class Run:
         mujoco.mju_mulQuat(q2, q, dq)
         q2 /= np.linalg.norm(q2)
         tyre, _ = self.contacts()
+        fa = self._gauge(self.tank.by["flight"].m, "flight_air", "air_kg")
+        ma = self._gauge(self.tank.by["thrust"].m, "thrust_air", "air_kg")
         return dict(pos=[round(float(v), 5) for v in d.qpos[0:3] + r.normal(0, INS["pos_m"], 3)],
                     vel=[round(float(v), 5) for v in d.qvel[0:3] + r.normal(0, INS["vel_m_s"], 3)],
                     quat=[round(float(v), 7) for v in q2],
@@ -1539,10 +1566,17 @@ class Run:
                     steer=round(float(d.qpos[self.qadr_steer]), 4),
                     tank_bar=round(float(self.tank.by["flight"].p / 1e5 + r.normal(0, INS["tank_bar"])), 3),
                     main_tank_bar=round(float(self.tank.by["thrust"].p / 1e5 + r.normal(0, INS["tank_bar"])), 3),
-                    air_kg=round(float(self.tank.m), 3), flight_air_kg=round(float(self.tank.by["flight"].m), 3),
-                    main_air_kg=round(float(self.tank.by["thrust"].m), 3),
-                    manifold_bar=round(float(self.thr.pm["flight"] / 1e5), 3),
-                    main_manifold_bar=round(float(self.thr.pm["thrust"] / 1e5), 3), t=round(self.k * DT, 3))
+                    air_kg=round(fa + ma, 3), flight_air_kg=fa, main_air_kg=ma,
+                    manifold_bar=self._gauge(self.thr.pm["flight"] / 1e5, "flight_man", "manifold_bar"),
+                    main_manifold_bar=self._gauge(self.thr.pm["thrust"] / 1e5, "thrust_man", "manifold_bar"),
+                    t=round(self.k * DT, 3))
+
+    def _gauge(self, true, bias_key, kind):
+        """stuntcar-19: one gauge reading: the true value x (1 + the run's bias) + noise, at the gauge's resolution."""
+        g = self.rng_gauge
+        v = float(true) * (1.0 + self.gauge_bias[bias_key]) + float(g.normal(0.0, INS[kind + "_noise"]))
+        step = INS[kind + "_step"]
+        return round(max(0.0, round(v / step) * step), 3)
 
     def ins(self):
         """The estimate the car's computer has now: INS latency_steps control steps old."""
@@ -1635,7 +1669,7 @@ class Event:
     def start_run(self):
         n = len(self.results) + 1
         self.run = Run(self.course, n, conditions(self._rng(f"cond{n}"), self.level, self.fmt), self._rng("nozzle_errors"),
-                       self._rng(f"noise{n}"), self._rng(f"ins{n}"))
+                       self._rng(f"noise{n}"), self._rng(f"ins{n}"), self._rng(f"gauge{n}"))
 
     def is_practice(self, n):
         return n <= self.f["practice"]

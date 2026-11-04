@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:86c48d59e5f531a6bde0b11cc75efc4bd728ea27f5a95b70e47824e2b612a8b0",
+   "digest": "sha256:b438bf99be835ad774e74bdc15bfc0ca391fa451d95da4784f299a42d8d96f32",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.21"
+   "ref": "eo-host@0.5.23"
   },
   "judge": {
-   "digest": "sha256:fd49666af8a92da2de692df9382e1857ecd771f045c905085469983a7438a9c7",
+   "digest": "sha256:b3eec930efb8bedc763bf0d6867e5da414776f0e709281ea15344101d59e2723",
    "ref": "racing_full-judge@racing-full-5+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:5d6d32435b101b1e06877b0fbf5ce07800bc04153df29cd75f62e2793cec80bd",
+   "digest": "sha256:245375799b5053c3cca02e5b953aa10cbb0d2932e740aafd5b252f3ff9fae041",
    "in": "seat_runtime",
    "ref": "racing_full-practice@racing-full-5+core-0.5"
   },
@@ -24,14 +24,14 @@
    "ref": "racing_full-practice-player@racing-full-5+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:47b73ef870b17acf387387475580bb3625d27ab2c3754c70142756076f1d17c8",
+   "digest": "sha256:5b23fe5e75c7571e49f5eb7e27b73717e384303c09cc97e49509bf7ec882132d",
    "in": "official_runtime",
    "ref": "racing_full-practice-world@racing-full-5+core-0.5"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.21"
+   "ref": "renderers@0.5.23"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "racing-full-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ef5a2c217c11158b64088c0f5091d58e3150a23de9a6fb5100e198cc1668fd17",
+   "digest": "sha256:4929fe032c335c0933fffa178e54fe704dbfd4f66b51f93d644172c713b32e04",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.21",
+  "core": "0.5.23",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

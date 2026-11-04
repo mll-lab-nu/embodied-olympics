@@ -21,7 +21,8 @@ robot's own frame (your half y < 0, the net the plane y = 0):
     Euler steps (court.sh_step), two per 2 ms physics step of the robot, after the robot's step;
   * the racket: the string plane of the twin's racket site (its x axis the face normal), interpolated between the
     robot's physics steps as the match does; a hit is the shuttle's centre crossing the plane between two shuttle steps
-    within contact.R_HEAD of the head centre, while it is on your half and your turn; the racket's velocity at the
+    inside the strings' oval (contact.HEAD_W across the face, contact.HEAD_H along the shaft: the site's y and z axes;
+    contact.rim <= 1), while it is on your half and your turn; the racket's velocity at the
     contact point (J(point) qvel), the robot's effective mass there along the normal and along the slip (J M^-1 J',
     MuJoCo Warp's factorised mass matrix), contact.py's impact law (restitution falling off from the centre, Coulomb
     friction), the opposite impulse on the robot (qvel += M^-1 J' impulse), the shuttle leaving 2 mm off the face;
@@ -442,7 +443,7 @@ class ShuttleTwin(T.GpuTwin):
         self.flight_steps = torch.zeros(N, dtype=torch.long, device=dev)
         self.end_pos = z3()
         self.hit = {k: z3() for k in ("pos", "v_in", "v_out", "head_vel", "normal")}
-        self.hit.update({k: torch.zeros(N, device=dev) for k in ("offcentre", "m_eff", "approach", "e")})
+        self.hit.update({k: torch.zeros(N, device=dev) for k in ("offcentre", "rim", "m_eff", "approach", "e")})
         self.hit["step"] = torch.zeros(N, dtype=torch.long, device=dev)
         self.hit["p_out"] = z3()
         self.hit["time"] = torch.zeros(N, dtype=torch.float64, device=dev)
@@ -459,9 +460,9 @@ class ShuttleTwin(T.GpuTwin):
         self.hit_now = torch.zeros(N, dtype=torch.bool, device=dev)
         self.ended_now = torch.zeros(N, dtype=torch.bool, device=dev)
         # the racket at the last shuttle step (prev) and at the end of the last physics step (rk), per world
-        self._prev_c, self._prev_n, self._prev_s = z3(), z3(), z3()
+        self._prev_c, self._prev_n, self._prev_s, self._prev_h = z3(), z3(), z3(), z3()
         self._prev_ok = torch.zeros(N, dtype=torch.bool, device=dev)
-        self._rk_c, self._rk_n = z3(), z3()
+        self._rk_c, self._rk_n, self._rk_h = z3(), z3(), z3()
         self._rk_ok = torch.zeros(N, dtype=torch.bool, device=dev)
         self._grp = wp.types.vector(6, wp.float32)(*[1.0 if g == BODY_GROUP else 0.0 for g in range(6)])
         if self.body_touch:
@@ -545,6 +546,12 @@ class ShuttleTwin(T.GpuTwin):
         n = self.site_xmat[:, self.site_id].reshape(self.n_envs, 3, 3)[:, :, 0].float().clone()
         return c, n / torch.linalg.vector_norm(n, dim=-1, keepdim=True).clamp_min(1e-9)
 
+    def racket_face(self):
+        """(head centre, face normal, shaft axis) per world: the string plane's frame (the site's x and z axes)."""
+        c, n = self.racket()
+        h = self.site_xmat[:, self.site_id].reshape(self.n_envs, 3, 3)[:, :, 2].float().clone()
+        return c, n, h / torch.linalg.vector_norm(h, dim=-1, keepdim=True).clamp_min(1e-9)
+
     def point_jacobian(self, point):
         """(N, nv, 3): the racket's translational Jacobian at a world point fixed to it (MuJoCo's mj_jac on the racket's
         body: cdof's linear part plus its angular part x the offset from the root's subtree centre of mass)."""
@@ -585,16 +592,18 @@ class ShuttleTwin(T.GpuTwin):
         """rally.Shuttle.substep for every world: the hit check (your turn, the shuttle on your half), then one flight
         step with the body, the net and the floor."""
         live = self.live
-        c, n = self.racket()
+        c, n, h = self.racket_face()
         if part == parts:
-            rk_c, rk_n, rk_ok = c, n, live
+            rk_c, rk_n, rk_h, rk_ok = c, n, h, live
         else:
             f = part / parts
             ci = self._rk_c + f * (c - self._rk_c)
             ni = self._rk_n + f * (n - self._rk_n)
             ni = ni / torch.linalg.vector_norm(ni, dim=-1, keepdim=True).clamp_min(1e-9)
+            hi = self._rk_h + f * (h - self._rk_h)
             c = torch.where(self._rk_ok[:, None], ci, c)
             n = torch.where(self._rk_ok[:, None], ni, n)
+            h = torch.where(self._rk_ok[:, None], hi, h)
         sp, sv = self.shuttle_pos, self.shuttle_vel
         turn = live & self.turn
         # d_min: the closest the racket head's centre has come to the shuttle since its launch (a measurement)
@@ -604,14 +613,15 @@ class ShuttleTwin(T.GpuTwin):
         self.d_min_step = torch.where(closer, self.k, self.d_min_step)
         check = turn & self._prev_ok & (sp[:, 1] < 0.0)
         if bool(check.any()):
-            self._check_hit(check, c, n, sp, sv)
+            self._check_hit(check, c, n, sp, sv, h)
         turn = live & self.turn
         self._prev_c = torch.where(turn[:, None], c, self._prev_c)
         self._prev_n = torch.where(turn[:, None], n, self._prev_n)
+        self._prev_h = torch.where(turn[:, None], h, self._prev_h)
         self._prev_s = torch.where(turn[:, None], self.shuttle_pos, self._prev_s)
         self._prev_ok = turn
         if part == parts:
-            self._rk_c, self._rk_n, self._rk_ok = rk_c, rk_n, rk_ok & self.turn
+            self._rk_c, self._rk_n, self._rk_h, self._rk_ok = rk_c, rk_n, rk_h, rk_ok & self.turn
         # the flight step
         self.flight_steps = self.flight_steps + self.live.long()
         sp, sv = self.shuttle_pos, self.shuttle_vel
@@ -655,9 +665,9 @@ class ShuttleTwin(T.GpuTwin):
         self.shuttle_vel = torch.where(stop, torch.zeros_like(self.shuttle_vel), self.shuttle_vel)
         self.ended_now = self.ended_now | mask
 
-    def _check_hit(self, check, c, n, sp, sv):
+    def _check_hit(self, check, c, n, sp, sv, h):
         """rally.Shuttle._check_hit for the worlds in check."""
-        cp, npv, spp = self._prev_c, self._prev_n, self._prev_s
+        cp, npv, spp, hp = self._prev_c, self._prev_n, self._prev_s, self._prev_h
         s0 = ((spp - cp) * npv).sum(-1)
         s1 = ((sp - c) * n).sum(-1)
         cross = check & (s0 * s1 <= 0) & ~((s0 == 0) & (s1 == 0))
@@ -670,8 +680,14 @@ class ShuttleTwin(T.GpuTwin):
         nn = npv + f * (n - npv)
         nn = nn / torch.linalg.vector_norm(nn, dim=-1, keepdim=True).clamp_min(1e-9)
         r = ps - pc
-        off = torch.linalg.vector_norm(r - (r * nn).sum(-1, keepdim=True) * nn, dim=-1)
-        cand = cross & (off <= CT.R_HEAD)
+        rp = r - (r * nn).sum(-1, keepdim=True) * nn                   # the contact in the string plane
+        off = torch.linalg.vector_norm(rp, dim=-1)
+        hh = hp + f * (h - hp)                                         # the shaft's axis in that plane, and across
+        hh = hh - (hh * nn).sum(-1, keepdim=True) * nn
+        hh = hh / torch.linalg.vector_norm(hh, dim=-1, keepdim=True).clamp_min(1e-9)
+        ww = torch.cross(nn, hh, dim=-1)
+        rho = torch.sqrt(((rp * ww).sum(-1) / CT.HEAD_W) ** 2 + ((rp * hh).sum(-1) / CT.HEAD_H) ** 2)   # contact.rim
+        cand = cross & (rho <= 1.0)
         if not bool(cand.any()):
             return
         J = self.point_jacobian(ps)                                    # (N, nv, 3)
@@ -692,7 +708,7 @@ class ShuttleTwin(T.GpuTwin):
         xn, xt = self._minv(yn, yt)
         m_n = 1.0 / (yn * xn).sum(-1).clamp_min(1e-12)
         m_t = torch.where(s > 1e-9, 1.0 / (yt * xt).sum(-1).clamp_min(1e-12), m_n)
-        e = CT.E_CENTRE * (1.0 - CT.E_EDGE_LOSS * (off / CT.R_HEAD).clamp(max=1.0) ** 2)
+        e = CT.E_CENTRE * (1.0 - CT.E_EDGE_LOSS * rho.clamp(max=1.0) ** 2)
         mu_n = 1.0 / (1.0 / CT.M_SHUTTLE + 1.0 / m_n)
         jn = (1.0 + e) * mu_n * u
         mu_t = 1.0 / (1.0 / CT.M_SHUTTLE + 1.0 / m_t)
@@ -712,7 +728,7 @@ class ShuttleTwin(T.GpuTwin):
         H = self.hit
         for k_, val in (("pos", ps), ("v_in", v_in), ("v_out", v_out), ("head_vel", v_head), ("normal", n_out)):
             H[k_] = torch.where(hit[:, None], val, H[k_])
-        for k_, val in (("offcentre", off), ("m_eff", m_n), ("approach", u), ("e", e)):
+        for k_, val in (("offcentre", off), ("rim", rho), ("m_eff", m_n), ("approach", u), ("e", e)):
             H[k_] = torch.where(hit, val, H[k_])
         H["step"] = torch.where(hit, self.k, H["step"])
         H["p_out"] = torch.where(hit[:, None], p_new, H["p_out"])
@@ -733,7 +749,7 @@ class ShuttleTwin(T.GpuTwin):
         out = super().info()
         out["shuttle"] = {"dt": C.SHUTTLE_DT, "k_drag": C.K_DRAG, "per_physics_step": self.per_sub,
                           "body_touch": self.body_touch, "court": self.court.describe(),
-                          "contact": {"R_HEAD": CT.R_HEAD, "E_CENTRE": CT.E_CENTRE, "E_EDGE_LOSS": CT.E_EDGE_LOSS,
+                          "contact": {"HEAD_W": CT.HEAD_W, "HEAD_H": CT.HEAD_H, "R_HEAD": CT.R_HEAD, "E_CENTRE": CT.E_CENTRE, "E_EDGE_LOSS": CT.E_EDGE_LOSS,
                                       "MU": CT.MU, "M_SHUTTLE": CT.M_SHUTTLE}}
         return out
 

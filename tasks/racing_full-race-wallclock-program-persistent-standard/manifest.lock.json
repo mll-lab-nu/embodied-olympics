@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:013244b7d6a028a115ee61ee19ac1b2a8a6303815738f173662ca803a93735ac",
+   "digest": "sha256:341c6bb460c96f86e8fdaa76fd3413e5e938d9bf84bece176fbf6a79622c3717",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.21"
+   "ref": "eo-host@0.5.23"
   },
   "judge": {
-   "digest": "sha256:ff404e7fa16e0403d7d8841384990fd9b5d11015b829640f6c4dd05c419b0c58",
+   "digest": "sha256:50e1fe9e0a60b3be45886a0d215411984010be2231d0d5d572f4d0a2852b5e67",
    "ref": "racing_full-judge@racing-full-5+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:2070de818b6d424dbdca684ad54fdd602f7773624800329db86b2b72a478ec16",
+   "digest": "sha256:7f0dc9598c085ba85360c92e4901353f9708d959e3f8046109ce991bc176115d",
    "in": "seat_runtime",
    "ref": "racing_full-practice@racing-full-5+core-0.5"
   },
@@ -24,14 +24,14 @@
    "ref": "racing_full-practice-player@racing-full-5+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:b97adc18bcbc269fa312c27f9787587e4c6753ae66eee1504d28b454e82175b7",
+   "digest": "sha256:8e50b0c7bb0ca1df03c2d1e3ff196a68f90241d66266708215fd9a37dd51f468",
    "in": "official_runtime",
    "ref": "racing_full-practice-world@racing-full-5+core-0.5"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.21"
+   "ref": "renderers@0.5.23"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "racing-full-race-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:16a5a20f53ba75d1700f745d592c3d340bd72236117531a9027b6e3d9ea06b1b",
+   "digest": "sha256:bef45fca820c9ba917438f7f1b3346ee11dcbcae799cb74fa4aeb697ebfabbf7",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.21",
+  "core": "0.5.23",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
