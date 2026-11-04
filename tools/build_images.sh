@@ -5,6 +5,8 @@
 #   tools/images/olympiad-soccer/     -> eai-olympiad-soccer     (soccer)
 #   tools/images/olympiad-tennis-h1/  -> eai-olympiad-tennis-h1  (tennis_h1)
 #   tools/images/olympiad-sim3d/      -> eai-olympiad-sim3d      (sim3d: rcssservermj + Apollo3D)
+#   tools/images/olympiad-ssl-sumatra/ -> eai-olympiad-ssl-sumatra (soccer_ssl's practice player: TIGERs Mannheim's
+#                                       Sumatra, unmodified; their non-commercial licence; NOTICE + sources inside)
 #   tools/images/train-kit/           -> eai-train-kit           (the GPU training kit's /opt/train)
 #   tools/images/train-base/          -> eai-train-base          (python base + /opt/train: the FROM of kit seat images;
 #                                                                  built after train-kit)

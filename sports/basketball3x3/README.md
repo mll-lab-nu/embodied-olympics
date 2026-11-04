@@ -12,7 +12,7 @@ separately, never scored.
 
 ## low-16 (the 11-04 standard: docs/STANDARDS_zh.md, agent BN)
 
-- Main 744d7b9af / bdead1ed2 with core 0.5.26 (#629 LOCALBATCH, renumbered from 0.5.22 after main's 0.5.25). No play
+- Main 143fd0b09 with core 0.5.27 (#629 LOCALBATCH, renumbered from 0.5.22 after main's 0.5.26). No play
   change: the world, the referee, the scripted team and the reference are unchanged, the goldens replay as before.
 - The reference opponent is a black box to seats (BLACKBOX, Chi 11-04; as badminton_g1 #654): sport.toml (which a
   seat's practice tree can hold), `[formats.match] opponent_name` (RULES.md, the instruction), `[spec] skill`, the

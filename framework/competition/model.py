@@ -17,7 +17,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import canon, policies as policies_mod, records as records_mod
+from . import canon, policies as policies_mod, records as records_mod, taxonomy as taxonomy_mod
 
 COMPETITION_ID = re.compile(r"^[a-z0-9][a-z0-9-]{2,63}$")
 CODE = re.compile(r"^[A-Z0-9]{2,8}$")
@@ -321,9 +321,17 @@ class Competition:
     def __init__(self, rec: dict, source: str | None = None):
         if not isinstance(rec, dict) or rec.get("schema") != "eo-competition/1":
             raise CompetitionError(f"{source or 'record'}: not an eo-competition/1 record")
+        # a new-style definition (a taxonomy block) gets its versioned ids filled in; an old-style one is kept as it
+        # is (the same digest), its taxonomy derived (framework/competition/taxonomy.py)
+        rec, self.taxonomy_problems = taxonomy_mod.normalize(rec)
         self.rec = rec
         self.source = source
         self.policies, self.policy_problems = policies_mod.resolve(rec)
+
+    def taxonomy(self, tasks: dict | None = None) -> dict:
+        """The layered taxonomy (context, continuity, format, control, structure, ranking, attempts): the declared
+        fields, the rest derived from the ids and, for the format, the Tasks (key -> TaskInfo)."""
+        return taxonomy_mod.describe(self.rec, tasks)
 
     # identity
     @property
