@@ -138,6 +138,7 @@ def size_text(n: int) -> str:
 
 
 LIST_SUMMARY_EVERY_S = 30.0      # a mid-match summary's percentiles are recomputed at most this often (its n is current)
+MID_LAST = 6000                  # X1RT 11-03: ... and are over the list's last this many (realtime: the integrity's too)
 
 
 def summarize_list(v: list) -> dict:
@@ -839,8 +840,8 @@ class Service(Views, PhaseRules):
         def summary(s, k, v):                    # mid-match: recomputed at most every LIST_SUMMARY_EVERY_S
             c = cache.get((s, k))
             if c is None or now - c[0] >= LIST_SUMMARY_EVERY_S:
-                c = cache[(s, k)] = (now, summarize_list(v))
-            return dict(c[1], n=len(v))
+                c = cache[(s, k)] = (now, summarize_list(v[-MID_LAST:]))
+            return dict(c[1], n=len(v), **({"percentiles_of_last": MID_LAST} if len(v) > MID_LAST else {}))
         seats = {s: {k: ((list(v) if graded else summary(s, k, v)) if isinstance(v, list) else v)
                      for k, v in st.stats.items()} for s, st in self.seats.items()}
         for s, extra in (sport.pop("seats", None) or {}).items():
