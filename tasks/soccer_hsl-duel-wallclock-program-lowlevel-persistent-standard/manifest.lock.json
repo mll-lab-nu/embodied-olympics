@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:9b680a3b0ca69862151d32f8cac6af2754bd8dcf7746aa1db4641f55eef99518",
+   "digest": "sha256:cf8917fe424a1c480af946653d87b7cb7c870ee8d385c1007261cc974cb83701",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.24"
+   "ref": "eo-host@0.5.25"
   },
   "judge": {
-   "digest": "sha256:ca1dc77aa60b87a487fc2d8405a7cae0a06f7938ac26923a92a703f66dcfcc9a",
+   "digest": "sha256:4bd78f55ef92de52a21b0bc70089c73c629bcb27f8c4a41377b213144c0d42ef",
    "ref": "soccer_hsl-judge@soccer-rc-23+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:e443eb5963b2204d63a7523109240e206b3f8f0735ca071e22587bc145cc4913",
+   "digest": "sha256:37c03457a3d3745eb9f92c6da5b34bb052fab376feaaeb47fd0fc04beb89e7b3",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-23+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-23+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:db20bc34bc4e34403eacd836f8a29f23f4334031c1b8c0ae315c81d3b5da26dd",
+   "digest": "sha256:5d15487fd21cfe296caa0e67ec7eb86fe623b47d7f1657294365b249720b5d76",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-23+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.24"
+   "ref": "renderers@0.5.25"
   },
   "robot_assets": {
    "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c7bb4b7a7d5ec10fcf0cb4a2f295f3b29145cd01aef55ab291359cc67ba3923c",
+   "digest": "sha256:9517ef1e8ae84c98370760285bba2e90ca43f5a319f9e05dc57cff43237d8592",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:9376d37faee05b5248e5f9d3295bb56c0ec62f8cf606898f2cfa4c9877076cb2",
+  "digest": "sha256:5e5f9ff98dc69fd8ba9802e872647073fbc2907657663f7ccc38f6cfa40f2e7d",
   "path": "instruction.md"
  },
  "private": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.24",
+  "core": "0.5.25",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
