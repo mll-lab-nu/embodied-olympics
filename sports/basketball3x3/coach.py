@@ -68,6 +68,11 @@ import builtin_players as BP
 from core import parity
 
 LEVELS = {1: "coarse", 2: "shooter", 3: "reference"}
+# low-15 (the coordinator 11-04: the reference's own walker left L2 and L3 level with each other, point shares 0.490 and
+# 0.482, paired difference +0.009 [-0.021, +0.040], 60 matches): L2 throws L1's coarse aim on this share of its check
+# balls (drawn per robot and check ball from the match's seed: one knob, as tennis_g1's level style knobs), so that the
+# reference does clearly better against L2 than against L3 and still worse than against L1
+L2_COARSE_SHARE = 0.5
 EVERY = 5  # it decides every 5 world steps (0.1 s, the built-in players' tick in core/local.py)
 LEAD_STEPS = 3  # its planning budget = its reaction delay (world steps; 0.3 s of wall at the official x5, 0.6 s at low-13's x10: three renders, three players)
 PROCESS = True  # the brain in its own process (False: a thread of the world's process; the same results)
@@ -143,9 +148,21 @@ class ShootNow(OnTime):
     0.2 m sideways at the ring, and 0.1 m of distance off; the release at the centre's ms, no choice under the
     jitter). Camera-only: the reference's perception (the holder needs none)."""
 
-    def __init__(self, spec, seat, seed=0, coarse=False):
+    def __init__(self, spec, seat, seed=0, coarse=False, coarse_share=0.0):
         super().__init__(spec, seat, seed)
+        self.coarse_always = bool(coarse)
+        self.coarse_share = float(coarse_share)  # L2: the share of its check balls it throws L1's coarse aim on
+        self.coarse_seed = int(seed)
         self.coarse = bool(coarse)
+
+    def placement(self, now, t):
+        """A check ball: L2 draws whether it throws the coarse aim on it (L2_COARSE_SHARE; per robot and check ball,
+        from the match's seed, so a replay and a rerun draw the same)."""
+        unit = self.unit
+        super().placement(now, t)
+        if self.unit != unit and not self.coarse_always and self.coarse_share > 0.0:
+            g = np.random.default_rng([self.coarse_seed, int(self.me), int(self.unit or 0), 2])
+            self.coarse = bool(g.random() < self.coarse_share)
 
     def play(self, view):
         now = view["state"]
@@ -267,7 +284,7 @@ def robot_player(level, spec, seat, seed):
     kind = LEVELS[int(level)]
     if kind == "reference":
         return Level3(spec, seat, seed)
-    return ShootNow(spec, seat, seed, coarse=kind == "coarse")
+    return ShootNow(spec, seat, seed, coarse=kind == "coarse", coarse_share=L2_COARSE_SHARE if kind == "shooter" else 0.0)
 
 
 # ------------------------------------------------------------------------------------------------ the brain

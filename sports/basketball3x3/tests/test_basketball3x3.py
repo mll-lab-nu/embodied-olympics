@@ -2950,7 +2950,7 @@ def test_levels_walk_in_from_the_check_ball():
             assert 6.8 <= math.hypot(*rel["at"]) <= 7.3 and rel["t"] < W.CHECK["live_s"] + W.SHOT_CLOCK_S - 1.5, rel
             plan = m.scripted.brain.impl.players[1].walkin_last
             assert plan is not None and plan["phase"] == 0, (level, plan)
-            if level == 1:
+            if level == 1 or getattr(m.scripted.brain.impl.players[1], "coarse", False):  # (L2: L1's aim when drawn)
                 yc = [float(pr["yc"]) + bp.WALKIN_START_DRIFT for pr in data["meta"]["programs"]]  # its facing's bin
                 assert abs(yc[plan["p"]] + bear) <= min(abs(y + bear) for y in yc) + 0.005, (plan, bear)
                 x, dl, n, _ = coach.coarse_throw(data, plan["p"], 0)
@@ -2965,6 +2965,28 @@ def test_levels_walk_in_from_the_check_ball():
                 m.close()
     finally:
         coach.PROCESS = saved
+
+
+def test_level2_coarse_on_a_seeded_share_of_its_check_balls():
+    """low-15 (the coordinator 11-04): L2 throws L1's coarse aim on L2_COARSE_SHARE of its check balls, drawn per robot
+    and check ball from the match's seed (the same draws in a rerun and for every seat's view); L1 always, L3 never."""
+    import coach
+
+    spec = __import__("core.local", fromlist=["seat_spec"]).seat_spec(SPORT, TEAM, "B1", plugin=PLUGIN)
+    assert 0.0 < coach.L2_COARSE_SHARE < 1.0
+
+    def draws(level, seed, n=200):
+        p = coach.robot_player(level, spec, "B1", seed)
+        out = []
+        for u in range(n):
+            p.placement({"stoppages": u, "referee": {"live_in_s": 0.5}, "t": 0.02 * u}, 0.02 * u)
+            out.append(bool(getattr(p, "coarse", False)))
+        return out
+
+    d2 = draws(2, 7)
+    assert d2 == draws(2, 7) and d2 != draws(2, 8)
+    assert abs(sum(d2) / len(d2) - coach.L2_COARSE_SHARE) < 0.1, sum(d2)
+    assert all(draws(1, 7, 20)) and not any(draws(3, 7, 20))
 
 
 def test_level3_predicts_its_legs_from_its_own_angles():

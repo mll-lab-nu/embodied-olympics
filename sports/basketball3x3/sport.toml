@@ -501,6 +501,13 @@ matches_per_order = 20
 max_advantage_pp = 5
 mirror = "statistical"                # one basket for both teams: the seat matters only through the first possession
 
+[reference]                           # tools/check stage 5, the reference check (low-15, the coordinator 11-04): the
+match = "screen.reference:match"      # sport's own hook (screen/reference.py): the coach match in process by
+                                      # core/local.py (the reference's batch every world step, core 0.5.21; the shared
+                                      # hook's tools/screen/play.py takes one act a seat every 5 steps), truth or camera
+                                      # perception, the first check ball alternating with the seed; `won` as the sport's
+                                      # rule for a level score (a coin-toss game is no win: plugin.level_end)
+
 [official]                            # the freeze (the owner, 2026-10-15): 20 hidden seeds in the cell `team`,
 seeds = [1, 2, 3]                     # registered by the maintainer; these public seeds are for development
 slowdowns = { program = [5] }         # the slowdown screened in steps 4 and 5 (low-14: x5; x10 up to low-13)

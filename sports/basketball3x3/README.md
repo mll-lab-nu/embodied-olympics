@@ -38,6 +38,15 @@ FALCON 走路策略要拿掉" (the owner's D4 = B superseded).
   images observed and decoded in a process of its own); in process core 0.5.21 (#629: batches and `local_every_s`).
   An act latency of one step degrades its gait (the carried ball slips): the live loop keeps 0 at x5.
 * **The twin** (agent BT, merged): see "The GPU twin". Toolkit 4.1.0.
+* **The levels against the reference on its own walker** (the VM, 60 in-process matches, seeds 1-10, both first
+  sides; the camera reference): L1 20/20 (point share 0.847), L2 9/20 (0.490), L3 10/20 (0.482; 7 of its 20 level,
+  decided by the coin toss); the paired L2 - L3 share +0.009 [-0.021, +0.040]: L2 and L3 level with each other (low-10
+  had 20 / 11 / 10). By the sport's rule a coin-toss game is level, no win (`plugin.level_end`): 20 / 7 / 4. For a
+  margin (the coordinator 11-04, as tennis_g1's level knobs): L2 throws L1's coarse aim on half its check balls
+  (`coach.L2_COARSE_SHARE` 0.5, drawn per robot and check ball from the match's seed).
+* **Stage 5's hook** (`[reference] match = "screen.reference:match"`): the coach match in process by `core/local.py`
+  (the shared hook's `tools/screen/play.py` takes one act a seat every 5 steps), truth or camera perception, the first
+  check ball alternating with the seed, `won` without coin-toss games.
 
 ## low-14 (the owner, 2026-11-03)
 
