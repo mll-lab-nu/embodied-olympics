@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:d2f3c370849bff6b78f602028f858a470acc7ea0e32dab274648acf9cb7749da",
+   "digest": "sha256:e4a57a2718d5bb5af3b936c6156fcd7882024649f9034c4821cf84743b130ad4",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-24+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-24+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:2ce2f9b134f92722810f08b543a66f24804027ecfdccea372d6116d206a766f5",
+   "digest": "sha256:5c84f894165f85c0364688039ec345c1db3ecb8f5caa45cd1f89849776444cdd",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-24+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:508f0d3a3e943109188c89c047ba1bc46bbee60894e364c648261502ff866604",
+   "digest": "sha256:c34435146b2acbc41b861d1afa5b16f1a7f2b1609ac77ccf0e616e5e7c9344d5",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-24+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:f4ab1941fd5ec7a66c13d7649a9d6b00e47c2d022df0d74d47896f40096b7cbc",
+   "digest": "sha256:567f9a19a1cbeed4dc0d998c5e7732afb1a66f4d447c35c70f68c98e8c63bb0f",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-24+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:307070dd441cd3a997447b89eeb4ef549c8eec19fe04ae129dcbb18b546da4fa",
+   "digest": "sha256:afe0f95bc5598aa4b1829974aab8d191543b77acca56168cceac00a8ef28c05e",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-24+core-0.2"
   }
@@ -127,7 +127,7 @@
   },
   "legacy_task_id": "soccer_hsl-match-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:23caa2e5ebb701ae18180d070a2969b37a20f6746c1f99611324a91e940aee0f",
+   "source": "sha256:945e7cb4c42887ad31c6f8f8ad36a742f7792773721e71811941955087d82625",
    "stale": null
   },
   "resolver": "framework.task.lock",
