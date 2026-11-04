@@ -89,7 +89,7 @@ def gpu_needed(run_dir: Path, seat: str) -> bool:
     return False
 
 
-def adapt(a, rec: dict) -> None:
+def adapt(a, rec: dict, job: dict | None = None) -> None:
     """The tree's machinery, adapted for the CPU-only cluster re-test (see the module text)."""
     from framework.run import alloc, canon, tasks  # noqa: PLC0415
     from framework.ckpt import replay, snap  # noqa: PLC0415
@@ -118,6 +118,21 @@ def adapt(a, rec: dict) -> None:
         return st
     asite.Scheduler.state = state_held
     aplan.gpus_of = lambda svc: (0, "")
+    # the job's own world variables (a drill: RCB_DRILL / RCB_DRILL_CASE) reach the world even where the task's compose
+    # file does not declare them (the apptainer plan passes the world only its compose environment, substituted)
+    extra = sorted(k for k in ((job or {}).get("env") or {}) if k not in ("RCB_LEVEL",))
+    if extra:
+        _env_of = aplan.env_of
+
+        def env_of_world(svc, env):
+            out = _env_of(svc, env)
+            raw = svc.get("environment") or {}
+            keys = raw if isinstance(raw, dict) else {x.split("=", 1)[0]: None for x in raw}
+            if "RO_PLUGIN" in keys or "RO_SEED" in keys:            # the world's service
+                out.update({k: str(env[k]) for k in extra if env.get(k) not in (None, "")})
+            return out
+        aplan.env_of = env_of_world
+        rec["world_extra_env"] = extra
     if a.scheduler == "local" and a.node_cores:
         topo = fake_topology(a.node_cores)
         alloc.PA.topology = lambda: topo
@@ -314,7 +329,7 @@ def main(argv=None) -> int:
     try:
         from framework.run import canon, entries, fixture as fxm, runner, tasks  # noqa: PLC0415
         from framework.ckpt import replay  # noqa: PLC0415
-        adapt(a, rec)
+        adapt(a, rec, job)
         tv = tasks.resolve(job["task"])
         rec["task_release"] = tv.release
         Path(a.entries_dir).mkdir(parents=True, exist_ok=True)

@@ -4,7 +4,8 @@ release cards (the card renders the opponents, seeds, score and the capability t
 The file sits with the sport but never enters a match: tools/sportlib.py NOT_IN_SIM leaves it out of the simulator
 directory (no task, image or source_sha changes when it is edited). Its tables:
 
-  schema, sport, card (the card id on the release site), kind = duel | solo, status = filled | template
+  schema, sport, zh / en (the sport's display name), card (the card id on the release site), kind = duel | solo,
+                 status = filled | template
   [retest]       task (the fixed re-test task), plays_as (the seat the frozen program takes), seeds, checkpoints,
                  seat {cpus, gpus, memory_gb}, wall_min (one re-test match, for the cost table), score (what the
                  World's scores count: goals / points / rally points / event points / time), direction (solo:
@@ -156,6 +157,7 @@ def card_view(cfg: dict) -> dict:
     """What a release card shows (JSON; tools/../cards render it): opponents x seeds, the score, the 8 nodes."""
     r = cfg.get("retest") or {}
     return {"schema": "eo-retest-card/1", "sport": cfg.get("sport"), "card": cfg.get("card") or cfg.get("sport"),
+            "zh": cfg.get("zh"), "en": cfg.get("en"),
             "kind": cfg.get("kind"), "status": cfg.get("status", "filled"), "task": r.get("task"),
             "seeds": r.get("seeds"), "checkpoints": r.get("checkpoints"), "seat": r.get("seat"),
             "score": r.get("score"), "direction": r.get("direction"), "reference": r.get("reference"),

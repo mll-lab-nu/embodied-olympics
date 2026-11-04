@@ -3,6 +3,8 @@
 schema = "eo-retest/1"
 sport = "soccer_hsl"
 card = "soccer_hsl"
+zh = "人形足球 HSL 3v3"
+en = "Humanoid soccer HSL 3v3"
 kind = "duel"
 status = "filled"
 
