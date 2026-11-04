@@ -80,6 +80,8 @@ Optional declarations (absent = nothing changes in the written task):
                                   model): its body.toml and the limit / servo path (tools/sportlib.copy_leg_limits)
   [[tasks]] slowdown              realtime: the task's default slowdown (else [timing] slowdown)
   [[tasks]] agent_timeout_s       the agent's time budget (default 7200)
+  [[tasks]] series_rule           a persistent solo Task: its series' ranking rule (TaskSpec scoring.series_rule;
+                                  last_round@1 or best_round@1; absent: the competition default last_round@1)
   [[tasks]] timing                the task's own [timing] keys over the sport's (task_decl), e.g. a longer
                                   preparation for one track: timing = { start_timeout_s = 7200 }
   [timing] replay_timeout_s,      the sim's limits after the match: the fresh-process replay (default 600 s), then the
@@ -240,14 +242,16 @@ KIT_LIB = ("__init__.py", "servo.py", "limits.py")      # the library files the 
 
 
 def train_kit(d, t) -> dict | None:
-    """The sport's train_kit declaration for this task ({"twins", "notes"}), None when it has none."""
+    """The sport's train_kit declaration for this task ({"twins", "world", "notes"}), None when it has none. world:
+    the sport's twin of the match world (its bullets come before the robot-only twins: the default is the match)."""
     top = d.get("seat") or {}
     lv = top.get(t.get("action_level", "high")) or {}
     k = lv.get("train_kit", top.get("train_kit"))
     if not k:
         return None
     k = {} if k is True else dict(k)
-    return {"twins": list(k.get("twins") or []), "notes": list(k.get("notes") or k.get("read_first") or [])}
+    return {"twins": list(k.get("twins") or []), "world": list(k.get("world") or []),
+            "notes": list(k.get("notes") or k.get("read_first") or [])}
 
 
 def kit_image() -> str:
@@ -282,7 +286,7 @@ def kit_facts(d, t) -> dict | None:
     return {"python": KIT.TRAIN_PYTHON, "requirements": str(Path(KIT.TRAIN_PYTHON).parents[1] / "requirements.txt"),
             "versions": dict(KIT.VERSIONS), "match_mujoco": KIT.MATCH_MUJOCO, "lib": lib,
             "readme": f"{lib}/bodies/gpu/README.md", "num_envs": 4096,
-            "twins": [dict(x) for x in kit["twins"]],
+            "twins": [dict(x) for x in kit["twins"]], "world": list(kit["world"]),
             "tolerances": {k: dict(v) for k, v in KP.TOLERANCES.items()}, "notes": list(kit["notes"])}
 
 
@@ -839,6 +843,21 @@ def seat_cpus(d, t) -> int:
     return n
 
 
+def seed_cell(d, t) -> str:
+    """The hidden seed cell an official match of the task draws from: "<format>/L<level>" for a format with one level,
+    or with several levels and a declared official one (sport.toml [formats.<format>] official_level: the level the
+    official board plays; its sub-cell's references carry the level to the Run), else the format's whole cell."""
+    fmt = d["formats"][t["format"]]
+    levels = [int(x) for x in (fmt.get("levels") or [])]
+    lv = fmt.get("official_level")
+    if lv is not None:
+        if isinstance(lv, bool) or not isinstance(lv, int) or lv not in levels:
+            raise ValueError(f"{d['sport']['name']}: [formats.{t['format']}] official_level = {lv!r}: one of its "
+                             f"levels {levels}")
+        return f"{t['format']}/L{lv}"
+    return f"{t['format']}/L{levels[0]}" if len(levels) == 1 else t["format"]
+
+
 def taskspec(d, t, tid) -> dict:
     """The task's runtime options file for the core (schema ro-taskspec/1, environment/sim/taskspec.json; the Task's
     own TaskSpec v1 is taskspec.json at the task's root, task_files). `timing` holds what the sim service runs with (sim_env): prepare_s
@@ -871,7 +890,7 @@ def taskspec(d, t, tid) -> dict:
             "deliverables": task_spec.deliverables(opts["final_program"], persistent=continuity(t) == "persistent"),
             "practice": None if dw is None else {"opponents": list(dw["opponents"]), "max_worlds": dw["max_worlds"],
                                                  "truth": pkg_open(d, t)},
-            "seed_cell": f"{t['format']}/L{levels[0]}" if len(levels) == 1 else t["format"],
+            "seed_cell": seed_cell(d, t),
             # the Engineer seat's preset platform policies ([seat.low] policies; only an Engineer task has the key)
             **({"policies": list(seat_policies(d, t))} if seat_policies(d, t) is not None else {})}
 
@@ -1325,7 +1344,7 @@ def task_context(d, t, tid) -> dict:
         "practice_tree": practice_tree_rel(d, t), "facts": fct,
         "facts_source": (task_facts.load(d["sport"]["name"]) or {}).get("source"),
         "facts_stale": task_facts.stale(d["sport"]["name"]),
-        "levels": levels, "seed_cell": f"{t['format']}/L{levels[0]}" if len(levels) == 1 else t["format"],
+        "levels": levels, "seed_cell": seed_cell(d, t),
         "official": official(d), "seats": list(fmt["seats"]), "uses_kit": sportlib.uses_kit(d["sport"]["name"]),
         # the Athlete's skills: [modes.high] skills, else the probed action types, else the skills the low level
         # withholds ([modes.low] forbidden: "the Athlete track's skills")
@@ -1546,6 +1565,22 @@ def sandbox_smoke(d, t) -> str:
             "&& rm -f /var/log/ro_practice/usage.jsonl\n")
 
 
+def rt_opponents_line(svc, names) -> str:
+    """core 0.5.23: the realtime rehearsal's opponents (every opponent of the practice service), for the README."""
+    pp = [x for x in svc if x not in ("none", "self")]
+    if not pp and "self" not in svc:
+        return ""
+    out = " Every opponent above plays in a realtime rehearsal too"
+    if pp:
+        out += (f" ({', '.join('`' + x + '`' for x in pp)}: its program runs in its own container on the same clock, "
+                "observes its seat and acts by the same timing rule as you)")
+    if "self" in svc:
+        out += ("; with `self` every seat is yours: each seat's API is at `/rt/ID/SEAT/...`, and one program may also "
+                "send `POST /rt/ID/act {\"acts\": {\"A\": [...], \"B\": [...]}}`, `POST /rt/ID/start` and "
+                "`GET /rt/ID/status`")
+    return out + "."
+
+
 def practice_readme(d, t, tree: Path) -> None:
     """README.md of the practice tree (the instruction points the agent to /opt/practice/README.md), added to the
     tree's MANIFEST.json (group platform)."""
@@ -1593,7 +1628,7 @@ def practice_readme(d, t, tree: Path) -> None:
                      "`game practice help` explains), then point your program at `SIM_URL=http://practice:8100/rt/ID`. The step-based worlds "
                      "have no wall clock (an act there returns at once); in the match and the realtime rehearsal an "
                      "act's reply comes only once it has taken effect, so try your loop's timing there."
-                     if realtime else ""),
+                     + rt_opponents_line(svc, names) if realtime else ""),
                   ""]
     lines += ["## Not here", "",
               "The official opponents' code and parameters, the reference player, the hidden seeds and the platform's "
@@ -1999,7 +2034,9 @@ def machine(d, t) -> dict:
     its fixed split: physics + referee, rendering, the Athlete seats' plan workers), the platform seat (core 0.5.6: a
     scripted opponent's program; its size the sport's measured one, else a player seat's: platform_seat_cpus), the
     system's vCPUs and the practice players' containers (one
-    per seat whose practice offers one). The task's declared minimum stable world (min_world) rides along, for
+    per seat whose practice offers one; vcpu_each = the vCPUs each adds to the machine: 0 for one pinned inside its
+    seat's own vCPUs, [devworld.practice_player] resources cpuset = "seat", core 0.5.17, whose cpus is only a cap
+    within the seat). The task's declared minimum stable world (min_world) rides along, for
     outside users. The TaskSpec's `machine` block records it all."""
     cm = core_machine()
     seats = d["formats"][t["format"]]["seats"]
@@ -2008,6 +2045,7 @@ def machine(d, t) -> dict:
     pw, pc = plan_layout(d, t)
     split = cm.world_split(len(seats) if pw else 0)
     pp = has_sidecar(d, t) and offers_practice_player(d, t)
+    ppr = practice_player_resources(d) if pp else {}
     m = {"unit": "vCPU", "unit_is": "one hardware thread (a logical CPU)",
          "seats": {"count": len(seats), "vcpu_each": seat_cpus(d, t),
                    "l3_domain": seat_cpus(d, t) == int(cm.VCPU_PER_L3_DOMAIN)},
@@ -2018,7 +2056,7 @@ def machine(d, t) -> dict:
                            **({"by_level": platform_seat_by_level(d, t)} if platform_seat_by_level(d, t) else {})},
          "system": {"vcpu": int(cm.SYSTEM_VCPU)},
          "practice_players": {"count": len(seats) if pp else 0,
-                              "vcpu_each": int(practice_player_resources(d)["cpus"]) if pp else 0},
+                              "vcpu_each": int(ppr["cpus"]) if pp and ppr.get("cpuset") != "seat" else 0},
          "machine_vcpu": int(cm.MACHINE_VCPU),
          "min_world": min_world(d, t), "min_seat": min_seat(d, t)}
     m["total_vcpu"] = sum(task_spec.machine_parts(m).values())
@@ -2058,8 +2096,10 @@ def machine_line(m: dict) -> str:
     parts = [f"{m['seats']['count']} seat(s) x {m['seats']['vcpu_each']}",
              f"world {w['vcpu']} (physics+referee {w['physics_referee']}, render {w['render']}, plan {w['plan']})",
              f"platform seat {m['platform_seat']['vcpu']}", f"system {m['system']['vcpu']}"]
-    if m["practice_players"]["count"]:
+    if m["practice_players"]["count"] and m["practice_players"]["vcpu_each"]:
         parts.append(f"practice players {m['practice_players']['count']} x {m['practice_players']['vcpu_each']}")
+    elif m["practice_players"]["count"]:                # cpuset "seat": inside the seats' vCPUs, nothing extra
+        parts.append(f"practice players {m['practice_players']['count']} (inside their seats)")
     mw = m["min_world"]
     low = (f"min world {mw['vcpu']}" + (f" (K{mw['render']['workers']} P{mw['render']['procs']} "
                                         f"LP{mw['render']['threads']})" if mw["render"] else "")

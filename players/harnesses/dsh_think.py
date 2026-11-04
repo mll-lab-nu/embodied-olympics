@@ -1,0 +1,108 @@
+"""DeepSeek Harness (DSH; DeepSeek, github.com/deepseek-ai/deepseek-harness, npm @deepseek-ai/dsh, developer preview) in
+a seat: player `deepseek`. Harbor has no DSH agent, so this adapter is a whole Harbor installed agent.
+
+  install   Node 22 (nvm, as Harbor's Node agents) and `npm install -g @deepseek-ai/dsh@<version>` (pinned; npm checks
+            the registry's sha512 integrity of every package)
+  run       `dsh --patch <seat overlay> --profile headless --json [--session-id <id>] <task>`: one task, run to the end,
+            JSON events on stdout (tee'd to /logs/agent/dsh.jsonl), the answer in the closing `final` event
+  model     DEEPSEEK_BASE_URL=<proxy> (Anthropic Messages: the CLI appends /v1/messages), DEEPSEEK_API_KEY=<placeholder>;
+            the proxy's route `deepseek` adds DEEPSEEK_API_KEY and forwards to https://api.deepseek.com/anthropic
+  effort    deepseek-flash (DeepSeek-V4.1-Flash-1017) has off | low | high | max, no medium: `high` (its default)
+  web       the seat overlay disables the web rows of dsh-base (tool-web, web, web-search-deepseek, web-deepseek-api,
+            web-fetch-http): no web_search / web_fetch tool reaches the model; DSH_TELEMETRY_DISABLED=1
+  sessions  DSH_HOME=/logs/agent/dsh-home (sessions, the transcript, collected with the seat's logs); the session id of
+            the first run is kept in $HOME/.dsh-seat-session, and a resume adopts it (`--session-id`, same cwd)
+"""
+from __future__ import annotations
+
+import shlex
+import uuid
+
+from harbor.agents.installed.base import BaseInstalledAgent, with_prompt_template
+from harbor.agents.installed.node_install import nvm_node_install_snippet
+from harbor.agents.options import InstalledAgentOptions
+
+try:
+    from .native_think import PLACEHOLDER, SeatThink, bare
+except ImportError:                        # loaded outside the package
+    from native_think import PLACEHOLDER, SeatThink, bare
+
+PACKAGE = "@deepseek-ai/dsh"
+DSH_HOME = "/logs/agent/dsh-home"
+OVERLAY = "/logs/agent/dsh-seat.patch.yml"
+SESSION_FILE = "$HOME/.dsh-seat-session"
+OUTPUT = "/logs/agent/dsh.jsonl"
+PATH_SETUP = 'if [ -s "$HOME/.nvm/nvm.sh" ]; then . "$HOME/.nvm/nvm.sh"; fi; export PATH="$HOME/.local/bin:$PATH"; '
+WEB_ROWS = ("tool-web", "web", "web-search-deepseek", "web-deepseek-api", "web-fetch-http")
+
+
+def overlay_yaml(effort: str | None, model: str | None) -> str:
+    """The seat's cordis patch over the headless profile: web rows off, the model's default effort and model."""
+    rows = [f"- id: {r}\n  disabled: true" for r in WEB_ROWS]
+    cfg = []
+    if effort:
+        cfg.append(f"    reasoningEffort: {effort}")
+    llm = "- id: llm-deepseek\n  config:\n" + "\n".join(cfg) if cfg else ""
+    model_row = (f"- id: agent-default-model\n  config:\n    provider: deepseek-official\n    model: {model}"
+                 if model else "")
+    return ("# players/harnesses/dsh_think.py: the seat overlay (no web tools; effort and model pinned)\n"
+            + "\n".join(x for x in rows + [llm, model_row] if x) + "\n")
+
+
+class DshThink(SeatThink, BaseInstalledAgent):
+    SESSION_PROBE = f"cat {SESSION_FILE} 2>/dev/null; true"
+    options_model = InstalledAgentOptions
+
+    def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):
+        kwargs = self._seat_init(kwargs, think_proxy_url)
+        self._default_model_row = bool(kwargs.pop("pin_default_model", False))
+        super().__init__(*args, **kwargs)
+
+    @staticmethod
+    def name() -> str:
+        return "deepseek-harness"
+
+    def get_version_command(self) -> str | None:
+        return f"{PATH_SETUP}dsh --version"
+
+    def parse_version(self, stdout: str) -> str:
+        lines = [x.strip() for x in stdout.splitlines() if x.strip()]
+        return lines[-1] if lines else ""
+
+    async def install(self, environment) -> None:
+        await self.ensure_system_dependencies(environment, ("curl", "bash", "ca_certificates"))
+        spec = f"{PACKAGE}@{self._version}" if self._version else f"{PACKAGE}@latest"
+        await self.exec_as_agent(environment, command=(
+            "set -euo pipefail\n" + nvm_node_install_snippet() + "\n"
+            'mkdir -p "$HOME/.local"\n'
+            f"npm install --global --prefix \"$HOME/.local\" {shlex.quote(spec)}\n"
+            f"{PATH_SETUP}dsh --version"))
+
+    def _command(self, instruction_var: str) -> str:
+        session = (f'sid=$(cat {SESSION_FILE} 2>/dev/null); ' if self._resume else "sid=; ")
+        return (f"{PATH_SETUP}cd /app 2>/dev/null || true; {session}"
+                f'dsh --patch {OVERLAY} --profile headless --json ${{sid:+--session-id "$sid"}} '
+                f'"${instruction_var}" </dev/null 2>/logs/agent/dsh.stderr.log | tee -a {OUTPUT}; rc=${{PIPESTATUS[0]}}; '
+                # keep the session id for a resume (the opening `session` event of this run)
+                f"python3 -c \"import json,sys\n"
+                f"for l in open('{OUTPUT}'):\n"
+                f"    try: e=json.loads(l)\n"
+                f"    except ValueError: continue\n"
+                f"    if e.get('type')=='session' and e.get('sessionId'): sid=e['sessionId']\n"
+                f"print(sid)\" > /tmp/.dsh-sid 2>/dev/null && [ -s /tmp/.dsh-sid ] && cp /tmp/.dsh-sid {SESSION_FILE}; "
+                "exit $rc")
+
+    def _env(self, var: str, instruction: str) -> dict[str, str]:
+        return {"DSH_HOME": DSH_HOME, "DSH_TELEMETRY_DISABLED": "1", "DEEPSEEK_API_KEY": PLACEHOLDER,
+                "DEEPSEEK_BASE_URL": self.proxy(), "NO_COLOR": "1", var: instruction}
+
+    @with_prompt_template
+    async def _dsh(self, instruction, environment, context) -> None:
+        overlay = overlay_yaml(self._effort, bare(self.model_name) if self._default_model_row else None)
+        await self.exec_as_agent(environment, command=(
+            f"mkdir -p {DSH_HOME} && printf %s {shlex.quote(overlay)} > {OVERLAY}"))
+        var = f"RCB_DSH_TASK_{uuid.uuid4().hex[:8].upper()}"
+        await self.exec_as_agent(environment, command=self._command(var), env=self._env(var, instruction))
+
+    async def _run_harness(self, instruction, environment, context) -> None:
+        await self._dsh(instruction, environment, context)

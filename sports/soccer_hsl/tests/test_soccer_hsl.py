@@ -1576,8 +1576,8 @@ def test_practice_player_reads_the_true_state_declared():
         tr = m.observe("B")["referee"]["practice_truth"]
         assert set(tr) == {"ball", "ball_v", "robots"} and {"us1", "them1"} <= set(tr["robots"])
         assert abs(tr["ball"][0] + m.w.ball_xy()[0]) < 1e-3          # team B's frame
-        assert P.SPORT.spec(c, "B", m)["practice_player"] == {"mode": "tactic"} and "practice_player" not in P.SPORT.spec(c, "A", m)
-        import nat_gait as NG                             # mode tactic (default, soccer-rc-15): the scripted levels' gait
+        assert P.SPORT.spec(c, "B", m)["practice_player"] == {"mode": "tactic3"} and "practice_player" not in P.SPORT.spec(c, "A", m)
+        import nat_gait as NG                             # mode tactic2 (default, soccer-rc-16): the nat gait class, its own weights
         assert all(isinstance(m.w.skl[r]["loco"], NG.NatSwitch) for r in S.TEAM_ROBOTS["B"])
         assert not m.w.skl["A1"]                         # your team: the joint level (no skill layer)
     for opp in ("none", "self"):                          # no true state in the other practice worlds
@@ -1620,7 +1620,7 @@ def test_practice_player_reads_the_true_state_declared():
         r = w.step({"acts": [{"type": "hold", "entity": "1"}], "n": 30})
         assert r["practice_player"]["acts"] >= 1 and r["practice_player"]["faults"] == 0, r["practice_player"]
         p = next(iter(w.pp.players.values()))
-        assert p.mode == "tactic" and p.stats["truth"] >= 1 and p.stats["camera"] == 0, p.stats
+        assert p.mode == "tactic3" and p.stats["truth"] >= 1 and p.stats["camera"] == 0, p.stats
         assert "practice_truth" not in w.state("A")["referee"]
         w.close()
         w = practice_mod.PracticeWorld(plugin_path, mcfg, "A", "practice_player", 0,
@@ -1677,6 +1677,43 @@ def test_practice_player_tactic_mode():
     finally:
         os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
         taskspec.reset()
+
+
+def test_practice_player_tactic2_mode():
+    """PPTRAIN-HSL2 11-02: mode tactic2 (the default since soccer-rc-16): the Tactic plan with the league search's
+    parameters (practice_player/tactic2.json) on its own practice-world gait (rl/scripted/<body>/loco_nat_pp2.npz,
+    plugin.PRACTICE_GAIT); mode tactic keeps the nat gait and tactic.json; the official levels never get the variant."""
+    practice_player_dir = os.path.join(HERE, "practice_player")
+    if practice_player_dir not in sys.path:
+        sys.path.insert(0, practice_player_dir)
+    import nat_gait as NG
+    import tactic
+    import team
+    assert P.PRACTICE_DEFAULT == "tactic3" and team.DEFAULT_MODE == "tactic3"
+    duel = MatchConfig(sport="soccer_hsl", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+    for mode, gait in (("tactic3", "loco_nat_pp3.npz"), ("tactic2", "loco_nat_pp2.npz"), ("tactic", "loco_nat.npz"),
+                       ("strong", "loco_nat.npz")):
+        c = P.SPORT.practice_config(duel, "A", "practice_player", 3, {"practice_player": mode})
+        m = P.SPORT.build(c)
+        assert P.SPORT.spec(c, "B", m)["practice_player"] == {"mode": mode}
+        for r in S.TEAM_ROBOTS["B"]:
+            sw = m.w.skl[r]["loco"]
+            assert isinstance(sw, NG.NatSwitch) and os.path.basename(sw.nat.path) == gait, (mode, sw.nat.path)
+            assert sw.head == "own"
+        pl = team.Practice(P.SPORT.spec(c, "B", m), "B", 3)
+        if mode == "tactic2":
+            assert isinstance(pl.p, team.Tactic2) and pl.p.P == tactic.load_params("tactic2.json")
+            assert pl.p.P["no_charge"] == 1 and set(pl.p.P) == set(tactic.DEFAULT)
+        if mode == "tactic3":                                # PPTRAIN-HSL3 11-03 (soccer-rc-17, the default)
+            assert isinstance(pl.p, team.Tactic3) and pl.p.P == tactic.load_params("tactic3.json")
+            assert set(pl.p.P) == set(tactic.DEFAULT)
+            assert pl.p.P["post_r"] == 0.5 and pl.p.P["calm_s"] == 0.0 and tactic.DEFAULT["post_r"] == 0.0
+    mcfg = MatchConfig(sport="soccer_hsl", format="match", seats=("A",), seed=1, first="A", level=3, action_level="high")
+    m = P.SPORT.build(mcfg)                                  # an official level walks on the nat gait itself
+    assert all(os.path.basename(m.w.skl[r]["loco"].nat.path) == "loco_nat.npz" for r in S.TEAM_ROBOTS["B"])
+    for v, tag in (("pp2", "PPTRAIN-HSL2"), ("pp3", "PPTRAIN-HSL3")):
+        z = np.load(NG.nat_path(S.BODY_NAME, v))
+        assert [str(j) for j in z["joints"]] == list(S.JOINT_NAMES) and tag in str(z["source"])
 
 
 def test_exploit_decentralized_observation_has_no_pose():

@@ -1019,13 +1019,22 @@ class EngReference:
                                                  # so a seat cannot memorise one serve) | canned (the joint reference's
                                                  # two serves) | middle |
                                                  # corner (the hardest legal serve: the degeneracy probe)
-    HOME = (-0.55, -1.45)                        # the pelvis between shots: the racket head over the court's middle
+    HOME = (-0.55, float(os.environ.get("ENGREF_HOME_Y", "-1.70")))   # the pelvis between shots, the racket head
+                                                 # level with it: x over the court's middle. y: 1.70 m from the net
+                                                 # (G1GATE 11-03; before -1.45, the court's middle): the shots that need
+                                                 # a step back lost 30-40 % of the gate drill's returnable feeds (its
+                                                 # high / lob feeds land deep), those forward 2-4 %; 1.70 m: high +2,
+                                                 # lob +4 points (gate drills on 32 seeds, AMD EPYC 7V13), duels level
     V_FWD, V_BACK, V_SIDE, W_MAX = 1.0, 0.8, 0.7, 0.8
     V2_LIMITS = (1.8, 1.1, 1.0, 3.0)             # the faster walker's forward, back, sideways (m/s), deceleration
     V_MAX = float(os.environ.get("ENGREF_VMAX", "9"))   # m/s: the command's norm (the faster walker: 1.4)
     K_POS, A_MAX = float(os.environ.get("ENGREF_KPOS", "3")), 2.0   # the position controller: gain (1/s),
                                                  # deceleration (m/s^2)
     DEAD = 0.03                                  # m: closer than this, stand still
+    YAW_K = float(os.environ.get("ENGREF_YAW_K", "4.0"))   # 1/s: the turn command's gain towards facing the net
+                                                 # (G1GATE 11-03; before 2.0: the body was 0.15-0.3 rad off at a
+                                                 # tenth of the hits and those returns went wide; 4.0: outs 43 -> 17
+                                                 # of 1280 high feeds, high +3.6, lob +2.8 points, gate drills)
     TARGET_SWING = os.environ.get("ENGREF_TARGET_SWING", "0") == "1"   # the pelvis target follows a running stroke
                                                  # of the other side (tried round 3 with fhfirst)
     SIDE_WAIT = float(os.environ.get("ENGREF_SIDE_WAIT", "0"))   # s after a shot's first plan before its stroke
@@ -1448,7 +1457,7 @@ class EngReference:
         jl = robot.get("joint_layer") or {}
         q = (jl.get("imu") or {}).get("quat") or [1, 0, 0, 0]
         yaw = WK.yaw_of(q)
-        wz = float(np.clip(2.0 * math.atan2(math.sin(math.pi / 2 - yaw), math.cos(math.pi / 2 - yaw)),
+        wz = float(np.clip(self.YAW_K * math.atan2(math.sin(math.pi / 2 - yaw), math.cos(math.pi / 2 - yaw)),
                            -self.W_MAX, self.W_MAX))
         if d < self.DEAD:
             return (0.0, 0.0, wz if abs(wz) > 0.1 else 0.0)
@@ -1528,7 +1537,8 @@ class EngReference:
                     used = f
                     break
         dq = dq * used
-        sw["reach"] = {"k": k, "n": n, "dp": dp.round(4).tolist(), "dq": dq.round(4).tolist(), "used": used}
+        sw["reach"] = {"k": k, "n": n, "dp": dp.round(4).tolist(), "dq": dq.round(4).tolist(), "used": used,
+                       "yaw": round(a, 4)}           # the body's yaw off facing the net (diagnostics: wide returns)
         if used == 0.0:
             return None
         self.stats["reaches"] = self.stats.get("reaches", 0) + 1

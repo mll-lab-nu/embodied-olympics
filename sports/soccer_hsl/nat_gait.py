@@ -124,5 +124,7 @@ class NatSwitch:
         return tv if self.use_v1 else tn
 
 
-def nat_path(body):
-    return os.path.join(HERE, "rl", "scripted", body, "loco_nat.npz")
+def nat_path(body, variant=None):
+    """rl/scripted/<body>/loco_nat.npz, or a practice-world variant loco_nat_<variant>.npz (PPTRAIN-HSL2: a practice
+    player's own trained gait; never used by the official levels)"""
+    return os.path.join(HERE, "rl", "scripted", body, f"loco_nat_{variant}.npz" if variant else "loco_nat.npz")

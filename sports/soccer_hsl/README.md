@@ -31,7 +31,7 @@ same field; the tasks are 3 v 3. Four tasks:
 | `skills.py`, `rl/skills/<body>/` | world (shared physics) | the Athlete track's learned skills in NumPy float64 (loco, getup; the ball skills kick / receive / dribble plug into the kick slot), trained in mjlab on the same body entries (RLSKILL; the trainers are kept outside the repository) |
 | `coach.py` | the official fixed opponent (private_official) | the scripted coach split from soccer.py on 2026-10-21: the levels L1-L3 (`COACH_LEVELS`), `Coach`, `plan_robot`, the ready formations, the truth reference; the world imports it only for a scripted team, so the practice sandbox and the practice service build the world without it |
 | `nat_gait.py`, `rl/scripted/<body>/` | the scripted teams' gait (shared_physics + learned / skill_code since soccer-rc-14; private_official before) | `NatGait` (the GAITNAT P2M0 walking policy, `loco_nat.npz`, T1 only) under `NatSwitch` (the kick and the first 2 s after a get-up on the body's Loco): the walking skill of L1-L4 and of the strong practice player's team in the practice service's world; the world imports it only for those teams; never in an Engineer seat's sandbox (weights isolation) |
-| `practice_player/` | the practice player (its own container) | `team.py` `Practice`: the black-box practice team (high level), declared non-official in `[devworld.practice_player]`; mode tactic (default, soccer-rc-15: `tactic.py` with the learned parameters `tactic.json`, PPTRAIN 11-02), mode strong (soccer-rc-14: `ref_plan.py`, the truth reference's plan as the camera references play it, a copy for the practice player, on its team's declared true state) or camera (`camera_team.py`, the camera-only team of before; scene `practice_player`); never in the sim, a seat or the practice sandbox |
+| `practice_player/` | the practice player (its own container) | `team.py` `Practice`: the black-box practice team (high level), declared non-official in `[devworld.practice_player]`; mode tactic2 (default, soccer-rc-16: `tactic.py` with the league search's parameters `tactic2.json` on the gait `rl/scripted/<body>/loco_nat_pp2.npz`, PPTRAIN-HSL2 11-02), mode tactic (soccer-rc-15: `tactic.py` with the learned parameters `tactic.json`, PPTRAIN 11-02), mode strong (soccer-rc-14: `ref_plan.py`, the truth reference's plan as the camera references play it, a copy for the practice player, on its team's declared true state) or camera (`camera_team.py`, the camera-only team of before; scene `practice_player`); never in the sim, a seat or the practice sandbox |
 | `../../bodies/booster_t1_23dof/`, `../../bodies/booster_t2/` | world (robot library) | the full vendor model entries (`bodies/__init__.py` MODELS, `sport.toml [models] bodies`): the official MJCF, limits, armature and motor curves with their sources; mounted and driven through `bodies/vendor_body.py` (the generator copies them into the sim) |
 | `rl_joint.py`, `rl/joint/` | (disabled) | the joint-level RL opponent of soccer-rc-8 (a 12-joint lower-body gait; screening key `rlj`, was level 4 up to HSLL4): it cannot drive the full robots and is refused (Chi 10-27); level 4 is now the scripted L4 (coach.py) |
 | `skill_walk.py` | the Engineer oracle's (private_official) | `SkillWalk` / `SkillGetup`: the platform's walking and get-up skills as joint rows of every joint; the Engineer oracle (`JointReference`, its files through `[modes.low] oracle_files` into `solution/`) and the tests use it; no seat holds it or its weights (soccer-rc-9a) |
@@ -42,6 +42,25 @@ same field; the tasks are 3 v 3. Four tasks:
 
 Run: `PYTHON=python3.12 RO_GOLDEN_DATA=<store> tools/check soccer` (all stages; stage 5 needs `--harbor` at x10, see
 below). Generate: `python3 tools/generate.py soccer_hsl` (publish = true: `tasks/soccer_hsl-*`).
+
+## The practice player from the continual league search (soccer-rc-16, PPTRAIN-HSL2 11-02, review doc pptrainhsl2)
+
+The practice player's default mode is `tactic3` (soccer-rc-20, PPTRAIN-HSL3): `tactic2`'s plan and parameters without the
+calm walk after a get-up (`practice_player/tactic3.json`) on its own GPU-trained gait `rl/scripted/<body>/loco_nat_pp3.npz`
+(the nat gait's trainer, warm-started from tactic2's gait, mild shoves and fine tracking); on 72 fresh seeds it beats
+`tactic2` 50/72, +1.17 goals per match. Mode `tactic2` (soccer-rc-18): `tactic`'s plan (below) with the parameters of a continual league
+search (`practice_player/tactic2.json`) on its own practice-world gait (`rl/scripted/<body>/loco_nat_pp2.npz`,
+`plugin.PRACTICE_GAIT`; the world gives it, `World.use_nat_gait(team, "own@pp2")`). The gait is the nat gait's PPO
+trainer (GAITNAT P2M0, the naturalness terms kept) warm-started from `loco_nat.npz` and trained against large random
+pushes; in matches its team falls about a third as often (5-7 vs 12-18 per match). New plan parameters (all off in
+`tactic`): repulsion from team-mates (`mate_rep`; a third of the falls were two team-mates running into each other),
+yielding the ball to the team-mate nearer it (`yield_m`), a calm walk for a few seconds after a get-up (`calm_s`), no
+charging into opponents (`no_charge`), and the kick line-up tolerances. The search (kit `pptrain_soccer_hsl_1103_data/kit/loop`)
+is a cross-entropy search over the plan's parameters and the gait, each member playing a league (strong, L4, the
+current champion, earlier champions) in the official world; a challenger replaces the champion only when it wins head
+to head on fresh seeds (95 % interval of the goal difference above 0). On 20 fresh seeds (cluster A, 2 x 300 s) tactic2
+beats tactic 12 / 20 (+0.50 a match, not significant) and 9 / 10 at full length (+2.80), strong 19 / 20, L4 19 / 20,
+L1-L3 and the truth reference 20 / 20. `scene practice_player` keeps tactic, strong, loco and camera selectable.
 
 ## The practice player learned in the official world (soccer-rc-15, PPTRAIN 11-02, review doc pptrainsoccerhsl)
 

@@ -116,9 +116,9 @@ Check: `python3 tools/generate.py machine <sport>` prints each task's machine ta
 practice players, total, `fits`); regenerate after a change (`python3 tools/generate.py <sport>`) and pass
 `python3 tools/generate.py check`.
 
-**Known issue (11-02)**: a practice player with `cpuset = "seat"` (pinned onto its seat's vCPUs) is still counted as
-extra vCPU in the machine table. The SSL duels therefore show 62 vCPU and `fits = NO` although the practice player
-lives inside the seat's 16. Until the generator is fixed, the SSL duel's fit follows the real in-seat allocation.
+A practice player with `cpuset = "seat"` (pinned onto its seat's vCPUs) adds no vCPU in the machine table
+(`practice_players.vcpu_each = 0`; its `cpus` is only a cap inside the seat's 16); an unpinned one still counts its
+`cpus`. SSL duel: 16 + 16 + 12 + 2 = 46, `fits = yes`.
 
 ### R.6 Containers on your host, in tests and on clusters
 
@@ -367,6 +367,12 @@ do, never recommends a method; utilities are not named after a method (no "SelfP
 cross-world state transfer). Sports whose players physically interact (soccer) keep all robots in one world; sports
 where the only coupling is the ball over a net (badminton) may use one robot per world plus state transfer, which is
 physically equivalent.
+
+**[11-03] Twin defaults are the match** (Chi): a sport twin's defaults build the official match configuration
+(everything that physically exists in the match: e.g. HSL 3 v 3, SSL 11 v 11, the court, net and shuttle), so a
+default never sets a seat up to train alone; fewer robots stay a parameter. The seat text lists the match world's
+twin before the robot-only twin and words both neutrally ("defaults to the match: 3 v 3; robots per team can be
+set"). A body's generic twin (bodies/gpu) stays the robot alone.
 
 <a id="d"></a>
 ## D. Fairness & integrity

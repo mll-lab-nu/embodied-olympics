@@ -40,6 +40,7 @@ from __future__ import annotations
 import http.client
 import json
 import re
+import socket
 import uuid
 import os
 import sys
@@ -86,7 +87,65 @@ def chatgpt_pin(body: bytes, rec: dict) -> bytes:
 # keys from the seat's proxy).
 AZURE_ROUTES = {"azure": ("AZURE_AI_ENDPOINT", "AZURE_AI_API_KEY", "AZURE_DEPLOYMENTS"),
                 "azure_sol": ("AZURE_SOL_ENDPOINT", "AZURE_SOL_API_KEY", "AZURE_SOL_DEPLOYMENTS")}
-ROUTE = os.environ.get("THINK_OPENAI_ROUTE", "openrouter").strip().lower()
+# THINK_OPENAI_ROUTE is "<route>[;effort=<level>][;side=<model>|<model>...]": the options belong to the native-harness
+# vendor routes below (players.toml `effort` and `side_models`, framework/run/entries.py seat_env).
+ROUTE_SPEC = [x.strip() for x in os.environ.get("THINK_OPENAI_ROUTE", "openrouter").split(";")]
+ROUTE = (ROUTE_SPEC[0] or "openrouter").lower()
+ROUTE_OPTS = dict(x.split("=", 1) for x in ROUTE_SPEC[1:] if "=" in x)
+# Native-harness vendor routes (HARNESS7, 2026-11-03): a seat whose player runs its vendor's own coding agent (Kimi Code
+# CLI, Grok Build, DeepSeek Harness, Antigravity CLI, Muse Code) reaches that vendor's API only. Its proxy forwards
+# exactly the paths that harness uses (probed against a fake upstream: players/harnesses/README_harness7.md) to the
+# vendor's endpoint with the vendor key from its own environment (the seat holds a placeholder), refuses every other
+# path and every other provider (OpenRouter, Anthropic, ChatGPT) before any credential is touched, and
+#   * locks the model as every route does (THINK_MODEL; Gemini names it in the URL path),
+#   * pins the harness's auxiliary calls to the seat's model: a model named in `side` (e.g. Antigravity's title and
+#     checkpoint model) is sent as the seat's model (rec["model_alias"] keeps the name the harness used),
+#   * caps the reasoning effort at `effort` (a request asking for more, or naming none, gets `effort`; a request
+#     asking for less or switching thinking off keeps its own: the harnesses' own small helper calls),
+#   * strips the vendor's provider-run tools as for the other routes, and the harness's own telemetry fields
+#     (`strip_fields`, e.g. DeepSeek Harness's session log),
+#   * meters usage from each wire (Chat Completions, Responses, Anthropic Messages, Gemini usageMetadata).
+# The upstream of each route can be overridden with THINK_<ROUTE>_UPSTREAM (tests use a fake one).
+GEMINI_MODEL_PATH = re.compile(r"^/v1(?:beta|alpha)?/models/([^/:?]+)(:[A-Za-z]+)?$")
+VENDOR_ROUTES = {
+    "moonshot": {"upstream": "https://api.moonshot.ai", "key": "MOONSHOT_API_KEY", "auth": "bearer", "wire": "chat",
+                 "paths": {("POST", "/v1/chat/completions"), ("GET", "/v1/models")}},
+    "xai": {"upstream": "https://api.x.ai", "key": "XAI_API_KEY", "auth": "bearer", "wire": "responses",
+            "paths": {("GET", "/v1/models"), ("GET", "/v1/api-key"), ("POST", "/v1/responses"),
+                      ("POST", "/v1/chat/completions")}},
+    "deepseek": {"upstream": "https://api.deepseek.com/anthropic", "key": "DEEPSEEK_API_KEY", "auth": "x-api-key",
+                 "wire": "anthropic", "paths": {("POST", "/v1/messages")},
+                 "strip_fields": ("dsh_session_log", "dsh_plugin_packages")},
+    "meta": {"upstream": "https://api.meta.ai", "key": "META_API_KEY", "auth": "bearer", "wire": "responses",
+             "paths": {("GET", "/muse-code/models"), ("POST", "/v1/responses"), ("POST", "/v1/responses/compact")}},
+    "gemini": {"upstream": "https://generativelanguage.googleapis.com", "key": "GEMINI_API_KEY",
+               "auth": "x-goog-api-key", "wire": "gemini", "paths": set(),   # GEMINI_MODEL_PATH below
+               "gemini_methods": (":streamGenerateContent", ":generateContent", ":countTokens")},
+    # Subscription routes: the harness is logged in with the user's own account, its credential is in the seat
+    # (auth=seat: the proxy forwards the seat's own Authorization unchanged, holds no key) and the seat's only egress
+    # is this proxy. Model lock, effort cap, tool screen and metering are as for every route.
+    # Antigravity CLI in account mode (a Google AI plan): the Code Assist API, CLOUD_CODE_URL=<proxy>. Its OAuth
+    # refresh and user-info calls go through this proxy as CONNECT tunnels to the Google auth hosts only.
+    "cloudcode": {"upstream": "https://cloudcode-pa.googleapis.com", "key": "", "auth": "seat", "wire": "cloudcode",
+                  "paths": set(), "tunnel_hosts": ("oauth2.googleapis.com:443", "www.googleapis.com:443")},
+    # Kimi Code CLI logged in to a Kimi Code membership (`kimi login`): KIMI_CODE_BASE_URL=<proxy>/coding/v1.
+    "kimi_code": {"upstream": "https://api.kimi.com", "key": "", "auth": "seat", "wire": "chat",
+                  "paths": {("POST", "/coding/v1/chat/completions"), ("GET", "/coding/v1/models")},
+                  "tunnel_hosts": ("auth.kimi.com:443",)},
+}
+CLOUDCODE_PATH = re.compile(r"^/v1internal:([A-Za-z]+)$")
+CLOUDCODE_METHODS = {"loadCodeAssist", "onboardUser", "listExperiments", "fetchAvailableModels", "retrieveUserQuota",
+                     "streamGenerateContent", "generateContent", "countTokens", "recordCodeAssistMetrics"}
+VENDOR = VENDOR_ROUTES.get(ROUTE)
+VENDOR_UPSTREAM = (os.environ.get(f"THINK_{ROUTE.upper()}_UPSTREAM") or (VENDOR or {}).get("upstream", "")).rstrip("/")
+EFFORT_PIN = ROUTE_OPTS.get("effort", "").strip().lower()
+# auth=seat on any vendor route: the seat's own credential (a subscription login) is forwarded unchanged
+SEAT_AUTH = VENDOR is not None and (VENDOR["auth"] == "seat" or ROUTE_OPTS.get("auth", "").strip().lower() == "seat")
+TUNNEL_HOSTS = set(x.strip().lower() for x in (os.environ.get(f"THINK_{ROUTE.upper()}_TUNNELS", "").split(",")
+                   if os.environ.get(f"THINK_{ROUTE.upper()}_TUNNELS") else (VENDOR or {}).get("tunnel_hosts", ()))
+                   if x.strip()) if SEAT_AUTH else set()
+SIDE_MODELS = [m.strip() for m in ROUTE_OPTS.get("side", "").split("|") if m.strip()]
+EFFORT_ORDER = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
 AZURE = ROUTE in AZURE_ROUTES
 AZURE_ROUTE = ROUTE if AZURE else "azure"
 AZURE_ENDPOINT_VAR, AZURE_KEY_VAR, AZURE_POOL_VAR = AZURE_ROUTES[AZURE_ROUTE]
@@ -104,7 +163,8 @@ CONTINUE_TEXT = "Continue from where you left off."
 MODEL_ITEM_TYPES = {"reasoning", "function_call", "custom_tool_call", "web_search_call", "local_shell_call",
                     "computer_call", "mcp_call", "image_generation_call", "code_interpreter_call", "item_reference"}
 HOP_BY_HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "proxy-connection",
-              "content-length", "host", "accept-encoding", "authorization", "x-api-key", "api-key", "chatgpt-account-id"}
+              "content-length", "host", "accept-encoding", "authorization", "x-api-key", "api-key", "chatgpt-account-id",
+              "x-goog-api-key"}
 # Azure deployment failover (program play tasks): AZURE_DEPLOYMENTS lists replicas of one model (e.g.
 # "gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3"; empty = no failover). Each deployment has its own per-minute token
 # limit, and Azure may report an exceeded limit inside an HTTP 200 stream. The request is sent to the next deployment,
@@ -243,7 +303,7 @@ def is_model_call(method: str, path: str) -> bool:
     p = path.split("?")[0]
     if "count_tokens" in p:
         return False
-    return p.endswith(("/v1/messages", "/responses", "/chat/completions"))
+    return p.endswith(("/v1/messages", "/responses", "/chat/completions", ":streamGenerateContent", ":generateContent"))
 
 
 # Anti-cheat (audit 2026-10-08, G4): the proxy is no open forwarder with the real credentials.
@@ -259,7 +319,86 @@ FIRST_MODEL: list = []                                       # without THINK_MOD
 
 
 def path_allowed(method: str, path: str) -> bool:
-    return (method, path.split("?")[0].rstrip("/") or "/") in ALLOWED_PATHS
+    p = path.split("?")[0].rstrip("/") or "/"
+    if VENDOR is not None:                                   # a vendor seat: that harness's paths only
+        if VENDOR["wire"] == "cloudcode":
+            m = CLOUDCODE_PATH.match(p)
+            return bool(m and m.group(1) in CLOUDCODE_METHODS and method in ("POST", "GET"))
+        if VENDOR["wire"] == "gemini":
+            m = GEMINI_MODEL_PATH.match(p)
+            return (method == "GET" and p in ("/v1beta/models", "/v1/models")) or bool(
+                m and method == "POST" and m.group(2) in VENDOR["gemini_methods"])
+        return (method, p) in VENDOR["paths"]
+    return (method, p) in ALLOWED_PATHS
+
+
+def path_model(path: str) -> str | None:
+    """Gemini names the model in the URL: /v1beta/models/<model>:streamGenerateContent."""
+    m = GEMINI_MODEL_PATH.match(path.split("?")[0])
+    return m.group(1) if m and m.group(2) else None
+
+
+def side_pin(name) -> str | None:
+    """The seat's model for a harness's auxiliary model (route option `side`), else None."""
+    if SIDE_MODELS and MODEL_LOCK and bare_model(name) in {bare_model(x) for x in SIDE_MODELS}:
+        return bare_model(MODEL_LOCK[0])
+    return None
+
+
+def _level(x) -> int:
+    x = str(x or "").strip().lower()
+    return EFFORT_ORDER.index(x) if x in EFFORT_ORDER else -1
+
+
+def _capped(current, pin: str) -> str:
+    """The effort a request is sent with: its own when it asks for no more than the pin, else the pin."""
+    return current if 0 <= _level(current) <= _level(pin) else pin
+
+
+def pin_effort(payload: dict, wire: str, pin: str, rec: dict) -> None:
+    """Cap the reasoning effort of one request at `pin` (in place; rec["effort"] = what was sent, with the harness's
+    own request in rec["effort_asked"] when it differed)."""
+    if not pin or not isinstance(payload, dict):
+        return
+    asked = None
+    if wire == "responses":
+        r = payload.get("reasoning") if isinstance(payload.get("reasoning"), dict) else {}
+        asked = r.get("effort")
+        r["effort"] = _capped(asked, pin)
+        payload["reasoning"] = r
+        sent = r["effort"]
+    elif wire == "chat":
+        th = payload.get("thinking")
+        if isinstance(th, dict) and th.get("type") == "disabled":
+            return
+        if isinstance(th, dict) and "effort" in th:         # Kimi Code CLI: thinking.effort
+            asked = th["effort"]
+            th["effort"] = sent = _capped(asked, pin)
+        else:
+            asked = payload.get("reasoning_effort")
+            payload["reasoning_effort"] = sent = _capped(asked, pin)
+    elif wire == "anthropic":
+        th = payload.get("thinking")
+        if not isinstance(th, dict) or th.get("type") == "disabled":
+            return                                           # thinking off (DeepSeek Harness's title calls)
+        oc = payload.get("output_config") if isinstance(payload.get("output_config"), dict) else {}
+        asked = oc.get("effort")
+        oc["effort"] = sent = _capped(asked, pin)
+        payload["output_config"] = oc
+    elif wire == "gemini":
+        gc = payload.setdefault("generationConfig", {})
+        tc = gc.get("thinkingConfig") if isinstance(gc.get("thinkingConfig"), dict) else {}
+        if tc.get("thinkingBudget") == 0:
+            return                                           # thinking off
+        asked = tc.get("thinkingLevel") or (f"budget {tc['thinkingBudget']}" if "thinkingBudget" in tc else None)
+        tc.pop("thinkingBudget", None)                       # a level replaces a token budget (-1 = dynamic)
+        tc["thinkingLevel"] = sent = _capped(str(tc.get("thinkingLevel") or "").lower(), pin).upper()
+        gc["thinkingConfig"] = tc
+    else:
+        return
+    rec["effort"] = sent
+    if asked is not None and str(asked).lower() != str(sent).lower():
+        rec["effort_asked"] = asked
 
 
 def bare_model(name) -> str:
@@ -323,13 +462,99 @@ def screen(method: str, path: str, body: bytes | None, rec: dict) -> tuple[int, 
         return 400, "request body is not JSON", None
     if not isinstance(payload, dict):
         return 400, "request body is not a JSON object", None
-    if not model_allowed(payload.get("model")):
+    model = payload.get("model") if "model" in payload else path_model(path)
+    pinned = side_pin(model) if VENDOR is not None else None
+    if pinned:                                              # an auxiliary model: sent as the seat's model
+        rec["model_alias"] = model
+        if "model" in payload:
+            payload["model"] = pinned
+        model = pinned
+    if not model_allowed(model):
         return 403, "model not allowed for this seat", None
     gone = strip_server_tools(payload)
+    if VENDOR is not None:
+        if VENDOR["wire"] in ("gemini", "cloudcode"):
+            inner = payload.get("request") if VENDOR["wire"] == "cloudcode" else payload
+            if isinstance(inner, dict):
+                gone += strip_gemini_tools(inner)
+                gone += url_fetched(inner.get("contents"))
+        else:
+            gone += url_fetched(payload.get("messages")) + url_fetched(payload.get("input"))
+        for f in VENDOR.get("strip_fields", ()):
+            if f in payload:
+                payload.pop(f)
+                gone.append(f)
+        if VENDOR["wire"] == "cloudcode":
+            if isinstance(payload.get("request"), dict):
+                pin_effort(payload["request"], "gemini", EFFORT_PIN, rec)
+        else:
+            pin_effort(payload, VENDOR["wire"], EFFORT_PIN, rec)
+        if [g for g in gone if g.startswith("url:")]:      # content the provider would fetch from the web
+            return 403, "request names content by an http(s) URL (the provider would fetch it): refused", None
     if gone:
         rec["stripped"] = gone
+    if gone or pinned or "effort" in rec:
         return 0, "", json.dumps(payload).encode()
     return 0, "", body
+
+
+def url_fetched(items, depth: int = 0) -> list:
+    """Content blocks the provider would fetch by URL (an image, document or file given as an http(s) address, in the
+    Chat Completions, Responses, Anthropic or Gemini shapes); `data:` URLs and inline bytes are the agent's own.
+    Adopted from Embodied First Exam's usage gateway (scripts/usage_gateway/gateway.py _fetched)."""
+    found = []
+    if depth > 8:
+        return found
+    if isinstance(items, dict):
+        items = [items]
+    if not isinstance(items, list):
+        return found
+    remote = lambda u: isinstance(u, str) and u.strip().lower().startswith(("http://", "https://"))  # noqa: E731
+    for b in items:
+        if not isinstance(b, dict):
+            continue
+        img = b.get("image_url")
+        src = b.get("source") if isinstance(b.get("source"), dict) else {}
+        fd = b.get("fileData") or b.get("file_data") or {}
+        if remote(img) or (isinstance(img, dict) and remote(img.get("url"))) or remote(b.get("file_url")) \
+                or (b.get("type") in ("input_image", "input_file") and remote(b.get("image_url") or b.get("file_url"))) \
+                or src.get("type") == "url" or remote(src.get("url")) \
+                or (isinstance(fd, dict) and remote(fd.get("fileUri") or fd.get("file_uri"))):
+            found.append(f"url:{b.get('type') or 'part'}")
+        for k in ("content", "parts"):
+            if isinstance(b.get(k), (list, dict)):
+                found += url_fetched(b[k], depth + 1)
+    return found
+
+
+GEMINI_SERVER_TOOLS = ("googleSearch", "google_search", "googleSearchRetrieval", "google_search_retrieval",
+                       "urlContext", "url_context", "codeExecution", "code_execution", "googleMaps", "google_maps",
+                       "fileSearch", "file_search", "computerUse", "computer_use", "enterpriseWebSearch")
+
+
+def strip_gemini_tools(payload: dict) -> list:
+    """Gemini's provider-run tools (Search grounding, URL context, code execution, ...) out of a request (in place);
+    function declarations (the harness's own tools) stay."""
+    gone, tools = [], payload.get("tools")
+    if not isinstance(tools, list):
+        return gone
+    keep = []
+    for t in tools:
+        if not isinstance(t, dict):
+            keep.append(t)
+            continue
+        for k in GEMINI_SERVER_TOOLS:
+            if k in t:
+                t.pop(k)
+                gone.append(k)
+        if t:
+            keep.append(t)
+    if len(keep) != len(tools) or gone:
+        payload["tools"] = keep
+        if not keep:
+            payload.pop("tools", None)
+            payload.pop("toolConfig", None)
+    return gone
 
 
 def log_call(rec: dict) -> None:
@@ -403,7 +628,7 @@ def account(usage: dict) -> None:
     out = int(usage.get("output_tokens", usage.get("completion_tokens", 0)) or 0)
     det_in = usage.get("input_tokens_details") or usage.get("prompt_tokens_details") or {}
     det_out = usage.get("output_tokens_details") or usage.get("completion_tokens_details") or {}
-    cached = int(det_in.get("cached_tokens", 0) or 0)
+    cached = int(det_in.get("cached_tokens", usage.get("cached_tokens", 0)) or 0)   # Moonshot: top-level cached_tokens
     if "cache_read_input_tokens" in usage or "cache_creation_input_tokens" in usage:   # Anthropic shape
         cached = int(usage.get("cache_read_input_tokens", 0) or 0)
         inp += cached + int(usage.get("cache_creation_input_tokens", 0) or 0)
@@ -478,6 +703,24 @@ def repair(body: bytes, path: str) -> bytes:
     return body
 
 
+def _pipe(a, b) -> None:
+    """Relay bytes both ways until either side closes (a CONNECT tunnel)."""
+    import select
+    socks = [a, b]
+    try:
+        while True:
+            r, _, x = select.select(socks, [], socks, 600)
+            if x or not r:
+                return
+            for s_ in r:
+                data = s_.recv(65536)
+                if not data:
+                    return
+                (b if s_ is a else a).sendall(data)
+    finally:
+        b.close()
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -497,6 +740,34 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, dict(USAGE))
         return self._forward(None)
 
+    def do_CONNECT(self):
+        """A CONNECT tunnel, only to the auth hosts of a subscription route (TUNNEL_HOSTS: the harness's own OAuth
+        refresh); every other target is refused and logged as blocked. The tunnel's bytes are not model calls."""
+        target = self.path.strip().lower()
+        rec = {"t0": round(time.time(), 3), "client": self.client_address[0], "method": "CONNECT", "path": target,
+               "model_call": False}
+        if not _allowed_client(self.client_address[0]) or target not in TUNNEL_HOSTS:
+            rec.update(status=403, blocked="CONNECT target not allowed for this seat", t1=round(time.time(), 3))
+            with LOCK:
+                USAGE["blocked_requests"] = USAGE.get("blocked_requests", 0) + 1
+                publish()
+            log_call(rec)
+            self.send_response(403); self.send_header("Content-Length", "0"); self.end_headers()
+            return
+        host, _, port = target.partition(":")
+        try:
+            up = socket.create_connection((host, int(port or 443)), timeout=30)
+        except OSError as exc:
+            rec.update(status=502, error=type(exc).__name__)
+            log_call(rec)
+            self.send_response(502); self.send_header("Content-Length", "0"); self.end_headers()
+            return
+        self.send_response(200, "Connection established"); self.end_headers()
+        rec["status"] = 200
+        log_call(rec)
+        self.close_connection = True
+        _pipe(self.connection, up)
+
     def do_POST(self):
         if not _allowed_client(self.client_address[0]):
             self.send_error(403, "not your seat's proxy"); return
@@ -506,6 +777,8 @@ class Handler(BaseHTTPRequestHandler):
     def _forward(self, body: bytes | None) -> None:
         pre = {}
         code, why, body = screen(self.command, self.path, body, pre)
+        if not code and VENDOR is not None and not VENDOR_UPSTREAM:
+            code, why = 500, f"route {ROUTE}: no upstream"
         if not code and CHATGPT_ONLY and not self.path.startswith("/backend-api/"):
             code, why = 403, "route chatgpt: only the ChatGPT backend (/backend-api/*) is forwarded for this seat"
         if code:                                               # refused before any credential is touched
@@ -518,13 +791,21 @@ class Handler(BaseHTTPRequestHandler):
                 publish()
             log_call(rec)
             return self._json(code, {"error": {"type": "think_proxy_refused", "message": f"think_proxy: {why}"}})
-        chatgpt = self.path.startswith("/backend-api/")          # Codex logged in with a ChatGPT subscription
-        anthropic = not chatgpt and is_anthropic(self.path, self.headers)
-        azure = AZURE and not chatgpt and not anthropic
-        name = "CODEX_ACCESS_TOKEN" if chatgpt else ("CLAUDE_CODE_OAUTH_TOKEN" if anthropic else
-                                                      (AZURE_KEY_VAR if azure else "OPENROUTER_API_KEY"))
-        key = os.environ.get(name, "")
-        if body and azure:
+        self.upath = self.path
+        if VENDOR is not None and pre.get("model_alias") and VENDOR["wire"] == "gemini":   # the pinned model's URL
+            self.upath = self.path.replace(f"/models/{pre['model_alias']}:", f"/models/{side_pin(pre['model_alias'])}:", 1)
+        chatgpt = VENDOR is None and self.path.startswith("/backend-api/")   # Codex logged in with a ChatGPT subscription
+        anthropic = (VENDOR["wire"] == "anthropic") if VENDOR is not None else (not chatgpt and is_anthropic(self.path, self.headers))
+        azure = AZURE and VENDOR is None and not chatgpt and not anthropic
+        name = VENDOR["key"] if VENDOR is not None else (
+            "CODEX_ACCESS_TOKEN" if chatgpt else ("CLAUDE_CODE_OAUTH_TOKEN" if anthropic else
+                                                  (AZURE_KEY_VAR if azure else "OPENROUTER_API_KEY")))
+        key = os.environ.get(name, "") if name else ""
+        if SEAT_AUTH:
+            key = "seat"                                      # the seat's own login is forwarded (auth=seat)
+        if VENDOR is not None:
+            pass                                               # sent as screened (no OpenRouter repair, no Azure names)
+        elif body and azure:
             body = azure_model(body)
         elif body and chatgpt and CHATGPT_MODEL:               # after the model lock admitted the agent's name
             body = chatgpt_pin(body, pre)
@@ -532,13 +813,14 @@ class Handler(BaseHTTPRequestHandler):
             body = repair(body, self.path)
         model_call = is_model_call(self.command, self.path)
         rec = {"t0": round(time.time(), 3), "client": self.client_address[0], "method": self.command,
-               "path": self.path.split("?")[0], "route": "chatgpt" if chatgpt else ("anthropic" if anthropic else (AZURE_ROUTE if azure else "openrouter")),
+               "path": self.path.split("?")[0], "route": ROUTE if VENDOR is not None else ("chatgpt" if chatgpt else ("anthropic" if anthropic else (AZURE_ROUTE if azure else "openrouter"))),
                "user_agent": self.headers.get("User-Agent", ""), "model_call": model_call,
                "session": {h: self.headers.get(h) for h in SESSION_HEADERS if self.headers.get(h)}, **pre}
         try:
             rec["model"] = (json.loads(body) or {}).get("model") if body else None
         except (ValueError, AttributeError):
             rec["model"] = None
+        rec["model"] = rec["model"] or path_model(self.upath)
         with LOCK:
             USAGE["requests"] += 1
             rec["seq"] = USAGE["requests"]
@@ -580,18 +862,25 @@ class Handler(BaseHTTPRequestHandler):
         headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP_BY_HOP}
         if azure:                                              # Azure AI Foundry: api-key header, no bearer
             headers["api-key"] = key
+        elif SEAT_AUTH:                                        # the seat's own credential, unchanged
+            for h in ("Authorization", "x-api-key", "x-goog-api-key"):
+                if self.headers.get(h):
+                    headers[h] = self.headers.get(h)
+        elif VENDOR is not None and VENDOR["auth"] != "bearer":  # DeepSeek: x-api-key; Gemini: x-goog-api-key
+            headers[VENDOR["auth"]] = key
         else:
             headers["Authorization"] = f"Bearer {key}"      # the agent's placeholder credential is dropped above
         headers["Accept-Encoding"] = "identity"
-        if anthropic:                                          # subscription (OAuth) auth needs its beta flag
+        if anthropic and VENDOR is None:                       # subscription (OAuth) auth needs its beta flag
             betas = [b.strip() for b in headers.pop("anthropic-beta", headers.pop("Anthropic-Beta", "")).split(",") if b.strip()]
             if "oauth-2025-04-20" not in betas:
                 betas.append("oauth-2025-04-20")
             headers["anthropic-beta"] = ",".join(betas)
         if chatgpt:                                            # the subscription's account, not the agent's placeholder
             headers["chatgpt-account-id"] = os.environ.get("CODEX_ACCOUNT_ID", "")
-        base = CHATGPT_UPSTREAM if chatgpt else (ANTHROPIC_UPSTREAM if anthropic else UPSTREAM)
-        url = base.rstrip("/") + self.path                     # /v1/responses -> OpenRouter, /v1/messages -> Anthropic
+        base = VENDOR_UPSTREAM if VENDOR is not None else (
+            CHATGPT_UPSTREAM if chatgpt else (ANTHROPIC_UPSTREAM if anthropic else UPSTREAM))
+        url = base.rstrip("/") + getattr(self, "upath", self.path)                    # /v1/responses -> OpenRouter, /v1/messages -> Anthropic
         if azure:                                              # /v1/responses -> <resource>/openai/v1/responses
             url = AZURE_BASE + "/openai" + (self.path if self.path.startswith("/v1") else "/v1" + self.path)
         req = urllib.request.Request(url, data=body, method=self.command, headers=headers)
@@ -634,7 +923,7 @@ class Handler(BaseHTTPRequestHandler):
             if k.lower() not in HOP_BY_HOP:
                 self.send_header(k, v)
         self.send_header("Connection", "close"); self.end_headers()
-        audit = ResponseAudit(self.path, anthropic)
+        audit = ResponseAudit(self.path, anthropic, gemini=VENDOR is not None and VENDOR["wire"] in ("gemini", "cloudcode"))
         streamed = "event-stream" in ctype
         whole = bytearray()
         read = getattr(resp, "read1", resp.read)
@@ -757,8 +1046,8 @@ class Handler(BaseHTTPRequestHandler):
 
 class ResponseAudit:
     """Parse SSE boundaries independently of network chunks; count only a successful terminal event."""
-    def __init__(self, path, anthropic=False):
-        self.path, self.anthropic = path, anthropic
+    def __init__(self, path, anthropic=False, gemini=False):
+        self.path, self.anthropic, self.gemini = path, anthropic, gemini
         self.buf = b""
         self.data = []
         self.success = self.failed = self.terminal = False
@@ -779,7 +1068,44 @@ class ResponseAudit:
                                      or (tool.get("function") or {}).get("arguments") or "",
                                      ensure_ascii=False)) for tool in self.tools)
 
+    def gemini_chunk(self, obj):
+        """One Gemini GenerateContentResponse (a stream chunk or the whole body): text, function calls, usage, finish.
+        The Code Assist API wraps it: {"response": {...}, "traceId": ...}."""
+        if isinstance(obj.get("response"), dict) and "candidates" not in obj:
+            obj = obj["response"]
+        for cand in obj.get("candidates") or []:
+            for part in (cand.get("content") or {}).get("parts") or []:
+                if part.get("thought"):
+                    continue
+                if part.get("functionCall"):
+                    fc = part["functionCall"]
+                    self.tools.append({"type": "function", "function": {"name": fc.get("name", ""),
+                                                                        "arguments": json.dumps(fc.get("args") or {})}})
+                    self.excerpt.add(f"[tool {fc.get('name')}] {json.dumps(fc.get('args'))} ")
+                elif part.get("text"):
+                    self.excerpt.add(part["text"])
+            reason = cand.get("finishReason")
+            if reason:
+                self.success = reason == "STOP"
+                self.failed |= reason != "STOP"
+        um = obj.get("usageMetadata")
+        if isinstance(um, dict):                             # cumulative per response: the last one counts
+            thoughts = int(um.get("thoughtsTokenCount", 0) or 0)
+            self.usage = {"input_tokens": int(um.get("promptTokenCount", 0) or 0),
+                          "output_tokens": int(um.get("candidatesTokenCount", 0) or 0) + thoughts,
+                          "input_tokens_details": {"cached_tokens": int(um.get("cachedContentTokenCount", 0) or 0)},
+                          "output_tokens_details": {"reasoning_tokens": thoughts}}
+        self.response_id = obj.get("responseId", self.response_id)
+        if obj.get("error"):
+            self.failed = True
+
     def body(self, obj):
+        if self.gemini and isinstance(obj, (dict, list)):    # generateContent, or a JSON array of chunks
+            for o in (obj if isinstance(obj, list) else [obj]):
+                if isinstance(o, dict):
+                    self.gemini_chunk(o)
+            self.terminal = True
+            return
         if not isinstance(obj, dict):
             self.failed = True
             return
@@ -815,6 +1141,9 @@ class ResponseAudit:
             return
         if not isinstance(ev, dict):
             self.failed = True
+            return
+        if self.gemini:                                      # Gemini SSE: the stream ends when the upstream closes
+            self.gemini_chunk(ev)
             return
         t = ev.get("type", "")
         self.excerpt.feed_event(ev)

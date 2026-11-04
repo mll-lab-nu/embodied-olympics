@@ -167,21 +167,24 @@ LOW_SCHEMA = {
 # with the true state would be a separate, declared Task.
 
 
-def _has_nat_gait() -> bool:
+def _has_nat_gait(variant=None) -> bool:
     """The scripted teams' gait (nat_gait.py and rl/scripted/<body>/loco_nat.npz) is in this tree: the match's and the
     practice service's (sport.toml [package] shared_physics + learned / skill_code), never an Engineer seat's sandbox."""
     try:
         import nat_gait as NG
     except ImportError:
         return False
-    return os.path.isfile(NG.nat_path(S.BODY_NAME))
+    return os.path.isfile(NG.nat_path(S.BODY_NAME, variant))
 
 
 # the practice player's modes (scene practice_player; practice_player/team.py) and those whose team walks on the
 # scripted levels' nat gait (PRACTICEMAX soccer-rc-14: strong; PPTRAIN 11-02: tactic)
-PRACTICE_MODES = ("tactic", "strong", "loco", "camera")
-NAT_MODES = ("tactic", "strong")
-PRACTICE_DEFAULT = "tactic"                       # soccer-rc-15 (PPTRAIN 11-02); soccer-rc-14: strong
+PRACTICE_MODES = ("tactic3", "tactic2", "tactic", "strong", "loco", "camera")
+NAT_MODES = ("tactic3", "tactic2", "tactic", "strong")
+# PPTRAIN-HSL2: a mode's own practice-world gait (rl/scripted/<body>/loco_nat_<variant>.npz; nat_gait.nat_path), used
+# where that file is in the tree (else the nat gait)
+PRACTICE_GAIT = {"tactic2": "pp2", "tactic3": "pp3"}
+PRACTICE_DEFAULT = "tactic3"                      # soccer-rc-17 (PPTRAIN-HSL3 11-03); -16: tactic2; -15: tactic; -14: strong
 
 
 def practice_player_truth(w, team) -> dict:
@@ -307,6 +310,9 @@ class SoccerMatch(MatchBase):
         # Engineer seat's own /opt/practice: weights isolation) it stays on Loco
         nat = {"B": "own"} if pr.get("opponent") == "practice_player" and pr.get("mode", PRACTICE_DEFAULT) in NAT_MODES \
             and S.SCRIPTED_GAIT == "nat" and _has_nat_gait() else None
+        gv = PRACTICE_GAIT.get(pr.get("mode", PRACTICE_DEFAULT)) if nat else None
+        if gv and _has_nat_gait(gv):
+            nat = {"B": "own@" + gv}
         self.w = S.World(scripted={"B": self.level} if self.single and not self.no_opponent else None,
                          seed=int(cfg.seed), first_kickoff=self.first, joint=joint, nat_gait=nat,
                          absent=("B",) if self.no_opponent else (), remote=("B",) if self.seat_mode else ())
@@ -601,6 +607,7 @@ class SoccerMatch(MatchBase):
         w = self.w
         out = {"level": self.level, "first_kickoff": w.first_kickoff, "half_s": S.HALF_S, "score": dict(w.score),
                "end_reason": w.end_reason, "summary": w.summary(), "world_revision": S.REVISION,
+               "goal_chains": w.goal_chains.export(),     # OWNGOAL 11-03: each goal's touches, for the attribution
                "forfeit": None if not self.forfeited else {"seat": self.forfeited[0], "team": self.forfeited[0][0],
                                                            "why": self.forfeited[1]}}
         if any(self.refused.values()):
@@ -795,10 +802,10 @@ class Soccer:
         scene = dict(scene or {})
         if set(scene) - {"first", "practice_player"}:
             raise Refused('scene: only {"first": "you" | "opponent"} (opponent self: "A" | "B") and, opponent '
-                          'practice_player, {"practice_player": "tactic" | "strong" | "loco" | "camera"}')
+                          'practice_player, {"practice_player": "tactic3" | "tactic2" | "tactic" | "strong" | "loco" | "camera"}')
         mode = scene.pop("practice_player", None)
         if mode is not None and (opponent != "practice_player" or mode not in PRACTICE_MODES):
-            raise Refused('scene.practice_player: "tactic" (default), "strong", "loco" or "camera", opponent practice_player only')
+            raise Refused('scene.practice_player: "tactic3", "tactic2", "tactic", "strong", "loco" or "camera" (default %s), opponent practice_player only' % PRACTICE_DEFAULT)
         first = {"you": "A", "opponent": "B"}.get(scene.get("first") or cfg.first or "A", scene.get("first") or "A")
         if first not in S.TEAMS:
             raise Refused("scene.first must be you or opponent (opponent self: A or B)")

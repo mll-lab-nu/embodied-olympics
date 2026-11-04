@@ -20,6 +20,16 @@ What it adds to the strong plan (each switched and tuned by the parameter set P;
                opponent within 0.75 m (pushing is a foul) unless pressing the ball
   prio         which robot gets the one act of a call: 0 round robin (the strong mode); 1 the robot whose command is
                stalest, weighted prio_ball for the robot nearest the ball (a kick always first)
+  mate_rep     (PPTRAIN-HSL2) extra repulsion (m/s at contact) from team-mates within mate_rep_r, also while carrying
+               the ball: a third of the team's falls came from two team-mates running into each other
+  yield_m      (PPTRAIN-HSL2) two field robots both going for the ball within yield_m of each other: the one farther
+               from the ball (time to reach it) takes the cover spot until they are apart (0: off)
+  calm_s       (PPTRAIN-HSL2) for calm_s after a robot is up again (a get-up, a return from a removal) its walk is
+               capped at calm_v m/s and calm_w rad/s: the platform's walking skill takes a robot over from the
+               get-up for its first seconds, and full-rate turns then were another third of the falls (0: off)
+  post_r       (PPTRAIN-HSL3 11-03, soccer-rc-19) the field robots keep off their own goal frame: repelled from its posts
+               within post_r and never sent behind their own goal line within the goal's width + 0.3 m (a steady robot
+               walking into a post for 5 s is removed for leaving the field; 0: off)
 numpy only, deterministic.
 """
 from __future__ import annotations
@@ -42,7 +52,8 @@ DEFAULT = dict(vmax=0.8, vlat=0.4, wmax=1.0, shoot_m=7.5, power_far=0.6, lead_s=
                keeper_arc=0, keeper_m=1.0, keeper_rush=0, rush_x=4.0, rush_opp_m=0.8,
                second="chase", switch_s=0.5, cover_ahead=1.6, cover_side=1.0,
                stage_m=0.8, window_m=0.15, approach_v=0.5, yaw_tol=0.15, lat_tol=0.05, opp_press_m=0.7,
-               prio=0, prio_ball=2.0, opp_rep=0.0, opp_rep_r=0.85, no_charge=0)
+               prio=0, prio_ball=2.0, opp_rep=0.0, opp_rep_r=0.85, no_charge=0,
+               mate_rep=0.0, mate_rep_r=1.0, yield_m=0.0, calm_s=0.0, calm_v=0.3, calm_w=0.4, post_r=0.0)
 
 
 def load_params(name="tactic.json"):
@@ -55,7 +66,7 @@ def load_params(name="tactic.json"):
     return P
 
 
-def tgo(p, yaw, tgt, others, P, face=None, vmax=None, avoid=None, opps=()):
+def _tgo(p, yaw, tgt, others, P, face=None, vmax=None, avoid=None, opps=(), mates=(), keeper=False):
     """ref_plan.cp_go with the parameter set's caps: walk to tgt (team frame), repelled by the other robots."""
     HALF_L, HALF_W = RP.HALF_L, RP.HALF_W
     vmax = vmax or P["vmax"]
@@ -70,6 +81,9 @@ def tgo(p, yaw, tgt, others, P, face=None, vmax=None, avoid=None, opps=()):
             tgt = c + (rad + 0.5) * u
         if gk and tgt[0] > RP.PEN_AREA_L_X() - 0.5 and abs(tgt[1]) < RP.PEN_AREA_W / 2 + 0.5:
             tgt[0] = RP.PEN_AREA_L_X() - 0.6
+    if P.get("post_r", 0) > 0 and not keeper:          # own goal frame: not behind the goal line near the goal
+        if tgt[0] < -HALF_L + 0.3 and abs(tgt[1]) < RP.GOAL_W / 2 + 0.3:
+            tgt = np.array([-HALF_L + 0.3, tgt[1]])
     e = tgt - p
     dist = float(np.hypot(*e))
     if face is None:
@@ -89,6 +103,20 @@ def tgo(p, yaw, tgt, others, P, face=None, vmax=None, avoid=None, opps=()):
             v += 2.5 * (avoid[1] + 0.6 - dd) * rel / dd
         if avoid[2] and p[0] > RP.PEN_AREA_L_X() - 0.5 and abs(p[1]) < RP.PEN_AREA_W / 2 + 0.5:
             v[0] -= 1.5
+    if P.get("post_r", 0) > 0 and not keeper:          # the own goalposts (and the net behind the line)
+        for py in (RP.GOAL_W / 2, -RP.GOAL_W / 2):
+            rel = p - np.array([-HALF_L, py])
+            dd = float(np.hypot(*rel))
+            if 1e-6 < dd < P["post_r"]:
+                v += 1.5 * (P["post_r"] - dd) / P["post_r"] * rel / dd
+        if p[0] < -HALF_L + 0.2 and abs(p[1]) < RP.GOAL_W / 2 + 0.2:
+            v[0] += 0.5
+    if P.get("mate_rep", 0) > 0:
+        for o in mates:
+            rel = p - o
+            dd = float(np.hypot(*rel))
+            if 1e-6 < dd < P["mate_rep_r"]:
+                v += P["mate_rep"] * (P["mate_rep_r"] - dd) / P["mate_rep_r"] * rel / dd
     if P["opp_rep"] > 0:
         for o in opps:
             rel = p - o
@@ -121,6 +149,9 @@ def tgo(p, yaw, tgt, others, P, face=None, vmax=None, avoid=None, opps=()):
     return dict(type="walk", v=RP.walk_api([vx, vy, wz]))
 
 
+tgo = _tgo
+
+
 def step_kick(p, yaw, ball, u, left, lat, ry, foot_s, power, P):
     err_y = float(RP.wrap(math.atan2(u[1], u[0]) - yaw))
     c, s_ = math.cos(yaw), math.sin(yaw)
@@ -137,6 +168,9 @@ def tp_plan(me, ball, others, opps, role, ref, P):
     """The plan of one robot (team frame): roles striker, keeper, keeper_arc, support, cover, idle."""
     HALF_L = RP.HALF_L
     p, yaw = np.array([me["pose"]["x"], me["pose"]["y"]]), float(me["pose"]["yaw"])
+
+    def tgo(*a, **k):                                   # the team-mates' repulsion (mate_rep) on every walk
+        return _tgo(*a, mates=others, keeper=role.startswith("keeper"), **k)
     goal, own = np.array([HALF_L, 0.0]), np.array([-HALF_L, 0.0])
     avoid = ref.get("avoid")
     face_ball = math.atan2(ball[1] - p[1], ball[0] - p[0])
@@ -344,6 +378,19 @@ class TacticMixin:
                 for r in field:
                     if r != s:
                         roles[r] = "cover"
+        if P.get("yield_m", 0) > 0 and len(field) >= 2 and not their_ko:
+            st_ = [r for r in field if roles[r] == "striker"]
+            if len(st_) >= 2:
+                a_, b_ = sorted(st_, key=lambda r: (self.ttb(rs[r], ball), r))[:2]
+                if float(np.hypot(*(mine[a_] - mine[b_]))) < P["yield_m"]:
+                    roles[b_] = "cover"
+        up = self.__dict__.setdefault("tp_up", {})          # calm_s: the step each robot was up again
+        down = self.__dict__.setdefault("tp_down", {})
+        for r in self.robots:
+            d_ = bool(rs[r]["fallen"] or rs[r]["penalized"])
+            if down.get(r) and not d_:
+                up[r] = k
+            down[r] = d_
         out = {}
         for r in self.robots:
             st = rs[r]
@@ -366,5 +413,8 @@ class TacticMixin:
                     press[r] = None
             else:
                 press[r] = None
+            if P.get("calm_s", 0) > 0 and cmd.get("type") == "walk" and k - up.get(r, -10 ** 9) < P["calm_s"] / 0.02:
+                c_ = RP.walk_api([P["calm_v"], P["calm_v"], P["calm_w"]])
+                cmd = dict(cmd, v=[float(np.clip(x, -c, c)) for x, c in zip(cmd["v"], c_)])
             out[r] = cmd
         return out

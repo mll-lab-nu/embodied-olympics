@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:6b130ad604cad6ac98d9eea94dc378d1aeb5e8c14a967ee1b81dafd41b91dbfb",
+ "source": "sha256:6bfd43f1c7f3f62a393178131b5796f0f0e28b66627905641e88dddad241604b",
  "sport": "soccer_ssl",
  "tasks": {
   "soccer_ssl-duel-wallclock-program-lowlevel-persistent-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-11",
+   "revision": "soccer_ssl-11c",
    "seats": {
     "A": {
      "actions": [
@@ -148,7 +148,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-11",
+   "revision": "soccer_ssl-11c",
    "seats": {
     "A": {
      "actions": [
@@ -285,7 +285,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-11",
+   "revision": "soccer_ssl-11c",
    "seats": {
     "A": {
      "actions": [
@@ -428,7 +428,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-11",
+   "revision": "soccer_ssl-11c",
    "seats": {
     "A": {
      "actions": [
@@ -571,7 +571,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-11",
+   "revision": "soccer_ssl-11c",
    "seats": {
     "A": {
      "actions": [
@@ -645,7 +645,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-11",
+   "revision": "soccer_ssl-11c",
    "seats": {
     "A": {
      "actions": [
@@ -719,7 +719,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-11",
+   "revision": "soccer_ssl-11c",
    "seats": {
     "A": {
      "actions": [
@@ -796,7 +796,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-11",
+   "revision": "soccer_ssl-11c",
    "seats": {
     "A": {
      "actions": [

@@ -29,7 +29,8 @@ own host (tools/seeds.py resolve) only to write that world seed.
 
 The sport's extra statistics: sports/<sport>/series_stats.py, if present, defines series_stats(ctx) -> dict (JSON),
 called with {"events": [every world event row's events, with k and t], "sides": {seat: side}, "you": seat,
-"you_side": side, "header": the episode header's cfg, "dt", "final": the world's final.json}; it returns public facts
+"you_side": side, "header": the episode header's cfg, "dt", "final": the world's final.json, "goal_attribution": the
+goals credited by the ball's path (goal_attribution(); None without the Run's goal chains)}; it returns public facts
 only (what both sides saw: never a seat's reviews, deploys or usage, which final.json also holds). A failing hook is
 recorded as its error and never stops the feed. The world's own public summary, final.json `sport_fields`, is copied
 as it is (up to 256 KiB).
@@ -389,8 +390,13 @@ def build_stats(p: _Pass, seat: str, *, position=None, run_id=None) -> dict:
         winner_side = smap[winner]
     else:
         winner_side = winner
-    result = ("won" if winner_side == me else "lost" if winner_side else
-              "draw" if verdict.get("valid") or final else None)
+    solo = [s for s in sides if s != me] == []      # one side only (a time trial, a trick show): no opponent
+    if solo:
+        winner_side = None
+        result = "finished" if verdict.get("valid") or final else None
+    else:
+        result = ("won" if winner_side == me else "lost" if winner_side else
+                  "draw" if verdict.get("valid") or final else None)
     final_score = {}
     for s in sides:
         v = (sides_v.get(s) or {}).get("score") if isinstance(sides_v.get(s), dict) else None
@@ -407,7 +413,8 @@ def build_stats(p: _Pass, seat: str, *, position=None, run_id=None) -> dict:
                                                            max((v for s, v in final_score.items()
                                                                 if s != me and v is not None), default=None)],
                    "how": endev.get("how") or end.get("reason") or verdict.get("termination"),
-                   "valid": verdict.get("valid"), "end_k": end.get("k"), "end_t": p.t_of(end.get("k"))},
+                   "valid": verdict.get("valid"), "end_k": end.get("k"), "end_t": p.t_of(end.get("k")),
+                   **({"solo": True} if solo else {})},
         "score_timeline": timeline,
         "events": {
             "per_side": {who(s): dict(sorted(per_side[s].items())) for s in sides},
@@ -519,6 +526,26 @@ def _analysis_units(run_dir: Path, seat: str) -> list | None:
         return None
 
 
+def goal_attribution(run_dir: Path) -> list | None:
+    """The goals of a Run credited by the ball's path (framework/analyze/goal_attribution.py, from the goal chains the
+    world recorded, else a replayed goal trace): [{k, t, team (scoring side), by (credited robot), own_goal, kind,
+    last_touch, deflected_by}], None without them. The analysis's score timeline reads the same chains."""
+    try:
+        from framework.analyze import goal_attribution as ga  # noqa: PLC0415
+        tr = ga.load(run_dir)
+    except Exception:  # noqa: BLE001
+        return None
+    if tr is None or tr.get("rejected"):                # no chains, or a replay that missed the match: last touch
+        return None
+    out = []
+    for g in tr.get("goals") or []:
+        a = g["attribution"]
+        out.append({"k": g.get("k_goal", g.get("k")), "t": g.get("t"), "team": g.get("team"), "by": a.get("by"),
+                    "own_goal": bool(a.get("own_goal")), "kind": a.get("kind"), "last_touch": a.get("last_touch"),
+                    "deflected_by": a.get("deflected_by") or []})
+    return out
+
+
 def sport_extra(p: _Pass, seat: str, smap: dict, final: dict | None = None):
     """The sport's own statistics (sports/<sport>/series_stats.py series_stats(ctx)), or None without a hook."""
     sport = p.head.get("sport") or p.cfg.get("sport")
@@ -531,7 +558,7 @@ def sport_extra(p: _Pass, seat: str, smap: dict, final: dict | None = None):
         spec.loader.exec_module(mod)
         out = mod.series_stats({"events": list(p.events), "sides": dict(smap), "you": seat,
                                 "you_side": smap.get(seat, seat), "header": dict(p.cfg), "dt": p.dt,
-                                "final": dict(final or {})})
+                                "final": dict(final or {}), "goal_attribution": goal_attribution(p.run_dir)})
         json.dumps(out)
         return out
     except Exception as e:  # noqa: BLE001  (information only: the feed goes on without it)
@@ -542,8 +569,10 @@ def stats_md(st: dict) -> str:
     """A short Markdown view of the statistics (facts only)."""
     r = st["result"]
     so = r.get("score_you_opp") or [None, None]
+    head = (f"- Result: your score {_n(so[0])} (no opponent in this event)" if r.get("solo") else
+            f"- Result: you {r.get('you')}, {so[0]}:{so[1]} (you : opponent)")
     lines = [f"# Your previous match (match {st.get('match') or '?'} of this series)", "",
-             f"- Result: you {r.get('you')}, {so[0]}:{so[1]} (you : opponent)"
+             head
              + (f", ended by {r['how']}" if r.get("how") else "")
              + (f" at t = {r['end_t']} s" if r.get("end_t") is not None else "") + ".",
              f"- You played seat {st['you']['seat']} (side {st['you']['side']}, side {st['you'].get('side_index')} "
@@ -557,7 +586,7 @@ def stats_md(st: dict) -> str:
                          + (f" ({u['robot']})" if u.get("robot") else "")
                          + (f", {u['how']}" if u.get("how") else "") + f" -> {so[0]}:{so[1]}")
     ev = st.get("events") or {}
-    if ev.get("per_side"):
+    if any((ev.get("per_side") or {}).values()) or ev.get("get_up"):   # no heading over nothing (a solo event)
         lines += ["", "## Events per side", ""]
         for who_, c in ev["per_side"].items():
             if c:

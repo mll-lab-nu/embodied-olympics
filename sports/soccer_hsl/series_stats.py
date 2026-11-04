@@ -6,7 +6,12 @@ the event list, no replay; a penalty shoot-out's kicks (striker, keeper, result)
 Per robot (PERSISTBRIEF, Chi 11-03): the world's own per-robot counts (final.json summary.stats): touches, kicks,
 passes, dribbles and the seconds spent dribbling, receives, falls, get-ups, removals (penalties), arm touches and the
 distance walked. The world records no ball-carry distance and no shots on goal: the dribble seconds are the nearest
-record, and nothing is guessed for shots."""
+record, and nothing is guessed for shots.
+
+Goals (OWNGOAL, Chi 11-03): with the Run's goal chains (ctx "goal_attribution", framework/analyze/goal_attribution.py)
+a goal is credited as football statistics credit it: an on-target shot that a defender touched on its way in is the
+shooter's goal ("deflected in"), an own goal only when the defending touch turned the ball in; the per-robot goals /
+own goals follow it. Without a trace: the referee's last touch, as the world counts it."""
 from __future__ import annotations
 
 from collections import Counter, defaultdict
@@ -42,6 +47,20 @@ def per_robot(ctx: dict, who, side_of) -> dict:
     return dict(sorted(out.items(), key=lambda kv: kv[0] != "you"))
 
 
+def credited(ctx: dict, side_of) -> dict | None:
+    """{robot: {"goals": n, "own_goals": n, "deflected_in": n}} by the ball's path, None without goal chains."""
+    ga = ctx.get("goal_attribution")
+    if not isinstance(ga, list):
+        return None
+    out: dict = defaultdict(Counter)
+    for g in ga:
+        if g.get("by"):
+            out[g["by"]]["own_goals" if g.get("own_goal") else "goals"] += 1
+        for r in g.get("deflected_by") or []:
+            out[r]["deflected_in"] += 1
+    return out
+
+
 def series_stats(ctx: dict) -> dict:
     you = ctx["you_side"]
     sides = sorted(set(ctx["sides"].values()))
@@ -62,11 +81,17 @@ def series_stats(ctx: dict) -> dict:
     goals = defaultdict(Counter)
     removed_s = Counter()
     stops, added, pso = Counter(), 0.0, []
+    att = {g.get("k"): g for g in ctx.get("goal_attribution") or [] if isinstance(g, dict)}
     for e in ctx["events"]:
         ev = e.get("ev")
         if ev == "goal":
-            scorer = e.get("robot") or "?"
-            goals[who(e.get("team"))][scorer + (" (own goal)" if e.get("own_goal") else "")] += 1
+            a = att.get(e.get("k"))
+            if a is not None:                     # by the ball's path
+                scorer = (a.get("by") or "?") + (" (own goal)" if a.get("own_goal") else
+                                                 " (deflected in)" if a.get("kind") == "deflected" else "")
+            else:                                 # the referee's last touch
+                scorer = (e.get("robot") or "?") + (" (own goal)" if e.get("own_goal") else "")
+            goals[who(e.get("team"))][scorer] += 1
         elif ev == "penalty" and isinstance(e.get("seconds"), (int, float)):
             s = side_of(e)
             if s:
@@ -78,7 +103,19 @@ def series_stats(ctx: dict) -> dict:
         elif ev == "pso_kick":
             pso.append({"n": e.get("n"), "kicker": who(e.get("team")), "striker": e.get("striker"),
                         "keeper": e.get("keeper"), "result": e.get("result"), "t": e.get("t")})
-    return {"per_robot": per_robot(ctx, who, side_of),
+    pr = per_robot(ctx, who, side_of)
+    cr = credited(ctx, side_of)
+    if cr is not None:                            # goals / own goals by the ball's path (the rest: the world's counts)
+        for rows in pr.values():
+            for rob, row in rows.items():
+                c = cr.get(rob, Counter())
+                if "goals" in row or "own_goals" in row:
+                    row["goals"], row["own_goals"] = c["goals"], c["own_goals"]
+                    row["deflected_in"] = c["deflected_in"]
+    return {"per_robot": pr,
+            **({"goal_credit": "by the ball's path: a shot already going in when a defender touched it is the "
+                               "shooter's goal (deflected in); an own goal only when the defending touch turned the "
+                               "ball in"} if cr is not None else {}),
             "goals_by_robot": {k: dict(v) for k, v in goals.items()},
             "robot_seconds_removed": {k: round(v, 1) for k, v in removed_s.items()},
             "stoppages": dict(stops), "time_added_s": round(added, 1),

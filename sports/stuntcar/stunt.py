@@ -703,9 +703,21 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
              rot_tol_deg=30.0,                                         # the display label (trick_name) only
              seg_min_deg=90.0, seg_rate_min=0.5, seg_break_deg=60.0, seg_gap_s=0.3,
              chain_min_deg=150.0, link_min_deg=330.0,   # STUNTGAME 11-01: a chain turns >= a half turn; links join full turns
-             per_turn=0.8, max_turns=6.0, per_reversal=0.4, max_reversals=4, per_axis_change=0.3, max_axis_changes=4,
-             axis_change_deg=(45.0, 135.0), per_combo_turn=0.5,
-             hold_tol_deg=3.0, hold_min_s=0.5, hold_max_s=1.5, hold_min_tilt_deg=60.0, per_hold_s=0.15, hold_max=0.6,   # tilt 20 -> 60; 0.3 -> 0.15, 1.2 -> 0.6 (Chi 11-01)
+             # stuntcar-17 (STUNTHOLD, Chi 11-03, option C: harder tricks worth much more than repeated turns, so the trick
+             # show has headroom): 0.8 per turn for the first 3 turns, 0.4 per turn beyond (at most 6); reversal 0.4 ->
+             # 3.0, axis change 0.3 -> 4.0, combo turn 0.5 -> 4.0; a reversal / an axis change counts only when the
+             # rotation stops between the two segments (the body rate below seg_rate_min at least once): a free tumble
+             # whose axis drifts is one rotation, not two linked ones (the ceiling probe: a commanded diagonal 720 that
+             # tumbled was paid as an axis change)
+             per_turn=0.8, turn_tail_from=3.0, per_turn_tail=0.4, max_turns=6.0, per_reversal=3.0, max_reversals=1,
+             per_axis_change=4.0, max_axis_changes=4, link_stop=True,
+             axis_change_deg=(45.0, 135.0), per_combo_turn=4.0,
+             # holds: tilt 20 -> 60, 0.3 -> 0.15 per s, cap 1.2 -> 0.6 (Chi 11-01); stuntcar-17 (STUNTHOLD, Chi 11-03, B):
+             # 0.3 per s counted up to 2 s, at most 1.2 per jump (a long hold ~ 1-1.5 turns)
+             hold_tol_deg=3.0, hold_min_s=0.5, hold_max_s=2.0, hold_min_tilt_deg=60.0, per_hold_s=0.3, hold_max=1.2,
+             # stuntcar-17 (STUNTHOLD, Chi 11-03, C): a substantial hold (>= 1.0 s at >= 75 deg) is part of the trick's
+             # signature in novelty
+             sig_hold_min_s=1.0, sig_hold_min_tilt_deg=75.0,
              air_from_s=2.0, air_per_s=0.1, air_max=0.2,             # A: max 0.2 (airtime >= 4 s)
              height_from_m=4.0, height_per_m=0.1, height_max=0.3,   # H: max 0.3 (CG rise >= 7 m)
              novelty_full=0.4, novelty_min=0.1, profile_k=16,
@@ -723,20 +735,26 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 #     no reversal (> 135 deg) between them, its turn = the length of the sum of their rotation vectors (the integral of
 #     w), so a wobbling half turn still counts while rocking or tilting out and back (each swing its own chain) and coning
 #     (the swings cancel) earn nothing (STUNTGAME 11-01: rocking +-50 deg paid more than a full roll)
-#   D = 1.0 + row + 0.8 x turns + 0.4 x reversals + 0.3 x axis changes + 0.5 x combo turns + holds + A + H
-#     turns = the counted segments' net rotation / 360 deg, at most 6 (linear: every turn the same); a segment's net
+#   D = 1.0 + row + rotation + 3.0 x reversals + 4.0 x axis changes + 4.0 x combo turns + holds + A + H
+#     (stuntcar-17, Chi 11-03 option C; were 0.8 x turns + 0.4 x reversals + 0.3 x axis changes + 0.5 x combo turns)
+#     rotation = 0.8 per turn for the first 3 turns, 0.4 per turn beyond (stuntcar-17; was 0.8 for every turn)
+#     turns = the counted segments' net rotation / 360 deg, at most 6; a segment's net
 #       rotation = how far the attitude turned about the segment's axis from its first to its last sample (unwrapped:
 #       full turns add), so a wobble inside a spin (out and back) adds no turns (stuntcar-14, D11, Chi 11-02,
 #       EXPLOIT-STUNT #7: it was the integral of |w|, which a pitch wobble inside a roll inflated)
-#     reversal = a counted segment followed by a counted segment about the opposite axis (> 135 deg apart), at most 4
+#     reversal = a counted segment followed by a counted segment about the opposite axis (> 135 deg apart), at most 1
+#       per jump (stuntcar-18, Chi 11-04: stacked reversals, a +1 / -1 / +1 rocking roll, outscored flip + roll combos);
+#       a reversal or an axis change needs a stop between the two (the body rate below 0.5 rad/s; stuntcar-17)
 #     axis change = consecutive counted segments 45-135 deg apart, at most 4; a reversal or an axis change links two
 #       full turns (both segments at least 330 deg; STUNTGAME 11-01: a half turn and back is rotation, not a combination)
 #     combo turns = sum over counted segments of turns x mix(axis), mix = (1 - max|a_i|) / (1 - 1/sqrt 3): 0 about a
 #       body axis, 1 about the body diagonal (rotation about two or three axes at once)
 #     holds: every stretch of at least 0.5 s whose attitude stays within 3 deg of its first sample while tilted at least
-#       60 deg from level earns 0.15 per second (at most 1.5 s each) x (1 + tilt / 90 deg); at most 0.6 in all
-#       (STUNTGAME 11-01, was 20 deg: coasting or hovering a little tilted is no held attitude; Chi 11-01: the weight
-#       0.3 -> 0.15 per s and the cap 1.2 -> 0.6, a side-stand or a vertical hover no longer outscores a full roll)
+#       60 deg from level (anywhere between lift-off and touchdown) earns 0.3 per second (at most 2 s each) x
+#       (1 + tilt / 90 deg); at most 1.2 per jump (STUNTGAME 11-01, was 20 deg: coasting or hovering a little tilted is
+#       no held attitude; Chi 11-01: 0.15 per s up to 1.5 s, at most 0.6; stuntcar-17, STUNTHOLD, Chi 11-03, card
+#       D-hold B: 0.3 per s up to 2 s, at most 1.2 per jump: a 2 s hold at 90 deg ~ 1.5 turns; splitting or wobbling a
+#       hold into several gains nothing past the cap)
 #     A = 0.1 per s of airtime above 2 s (<= 0.2), H = 0.1 per m of CG rise above 4 m (<= 0.3), row as before
 #   diversity (Event.total): the counted jumps (trickopen and trick: 2, the FIS Big Air rule of 11-01: the best two
 #     scored jumps of different tricks, "different" judged by novelty) each score points x novelty, novelty =
@@ -744,8 +762,15 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 #     their order that give the highest total count. d (0-1) = the rotation-axis profile distance (the counted
 #     segments' axes sampled at 16 points along the rotation; 1 when only one of the two rotates); a left-right mirror of
 #     a jump is the same jump (d = the smaller of the two), and 2 vs 3 rolls the same way are near-duplicates (d ~ 0).
-#     stuntcar-12 (Chi 11-02, EXPLOIT-STUNT #4): a held attitude does not make a jump a different trick (it was 0.25 of d:
-#     a straight hop and the same hop with a hold counted 0.625); holds keep their value inside the jump's own D
+#     stuntcar-12 (Chi 11-02, EXPLOIT-STUNT #4): a held attitude did not make a jump a different trick (it was 0.25 of d:
+#     a straight hop and the same hop with a 0.6 s hold at 64 deg counted 0.625); holds keep their value inside the D.
+#     stuntcar-17 (STUNTHOLD, Chi 11-03, card D-hold C): a SUBSTANTIAL hold (>= 1.0 s at >= 75 deg) is part of the
+#     trick: d = (1 - w) x the rotation distance + w x the hold distance, the hold distance = |g_a - g_b| / 2 between
+#     the held attitudes (gravity's direction in the body during each jump's most valuable substantial hold, or its most
+#     valuable hold of any length without one; 1 when one jump has no hold at all), w = Hm / (Hm + Rm): Hm the larger substantial-hold value of the two (the hold term
+#     over the substantial holds alone), Rm the larger rotation value (rotation + reversal + axis change + combo terms);
+#     shorter or shallower holds have no part (the 11-02 fix stays). A straight hop vs the same hop with a 2 s hold: d 1;
+#     a quadruple roll vs the same with a 2 s hold at 90 deg: w 0.30, novelty 0.75; with a 1 s hold at 75 deg: 0.41
 # The display label (trick_name, signature) stays the completed units per body axis; it does not score.
 AXES = ("roll", "pitch", "yaw")
 INS = dict(pos_m=0.02, vel_m_s=0.05, att_deg=0.2, rate_deg_s=0.3, tank_bar=1.0, latency_steps=1)
@@ -862,17 +887,23 @@ def flight_content(qs, ws, dt):
                 chains[-1].append(g)
                 continue
         chains.append([g])
-    counted = []
+    counted, spans = [], []
     for ch in chains:
         if math.degrees(float(np.linalg.norm(sum(g["vec"] for g in ch)))) < sc["chain_min_deg"]:
             continue                # the chain does not turn the car a half turn: rocking, tilting out and back, coning
         for g in ch:
             a = g["vec"] / max(float(np.linalg.norm(g["vec"])), 1e-12)
             counted.append(dict(deg=round(math.degrees(g["net"]), 1), axis=[round(float(v), 4) for v in a]))
+            spans.append((g["i0"], g["i1"]))
     rev = axc = 0
-    for g0, g1 in zip(counted, counted[1:]):
+    for k_, (g0, g1) in enumerate(zip(counted, counted[1:])):
         if min(g0["deg"], g1["deg"]) < sc["link_min_deg"]:
             continue                # a reversal / an axis change links two full turns (STUNTGAME 11-01)
+        if sc.get("link_stop"):     # stuntcar-17 (STUNTHOLD): only when the rotation stops between the two (the body
+            a_, b_ = spans[k_][1], spans[k_ + 1][0]                  # rate below seg_rate_min at least once): a free
+            gap_w = ws[min(a_, b_):max(a_, b_) + 1]                  # tumble whose axis drifts is one rotation
+            if len(gap_w) == 0 or min(float(np.linalg.norm(w)) for w in gap_w) >= sc["seg_rate_min"]:
+                continue
         ang = math.degrees(math.acos(max(-1.0, min(1.0, float(np.dot(g0["axis"], g1["axis"]))))))
         if ang > sc["axis_change_deg"][1]:
             rev += 1
@@ -910,15 +941,35 @@ def flight_content(qs, ws, dt):
                     prof.append(g["axis"])
                     break
     hold_g = max(holds, key=lambda h: h["s"])["g_body"] if holds else None
-    return dict(turns=round(turns, 4), reversals=rev, axis_changes=axc, combo_turns=round(combo, 4), holds=holds,
-                segments=counted, profile=prof, hold_g=hold_g)
+    ct = dict(turns=round(turns, 4), reversals=rev, axis_changes=axc, combo_turns=round(combo, 4), holds=holds,
+              segments=counted, profile=prof, hold_g=hold_g)
+    # stuntcar-17 (C): the novelty signature's hold part: the held attitude g (gravity's direction in the body) of the
+    # jump's most valuable substantial hold (>= 1.0 s at >= 75 deg; the longer one when equal), else of its most valuable
+    # hold of any length (it only answers "the same pose?" against another jump's substantial hold), and v = the value
+    # of the substantial holds alone (the hold term over them; 0 without one); rot_value = the rotation, reversal, axis
+    # change and combo terms
+    sub = [h for h in holds if h["s"] >= sc["sig_hold_min_s"] - 1e-9 and h["tilt_deg"] >= sc["sig_hold_min_tilt_deg"]]
+    cv = content_value(dict(ct, holds=sub))
+    hs = sub or holds
+    ct["sig_hold"] = (dict(g=max(hs, key=lambda h: (_hold_value(h), h["s"]))["g_body"], v=cv["holds"] if sub else 0.0)
+                      if hs else None)
+    ct["rot_value"] = round(cv["rotation"] + cv["reversals"] + cv["axis_changes"] + cv["combo"], 4)
+    return ct
+
+
+def _hold_value(h):
+    sc = SCORE
+    return sc["per_hold_s"] * min(h["s"], sc["hold_max_s"]) * (1.0 + min(h["tilt_deg"], 180.0) / 90.0)
 
 
 def content_value(ct):
     """The content terms of D (see SCORE): turns, reversals, axis changes, combo, holds."""
     sc = SCORE
-    hold = sum(sc["per_hold_s"] * min(h["s"], sc["hold_max_s"]) * (1.0 + min(h["tilt_deg"], 180.0) / 90.0) for h in ct["holds"])
-    return dict(rotation=round(sc["per_turn"] * min(ct["turns"], sc["max_turns"]), 4),
+    hold = sum(_hold_value(h) for h in ct["holds"])
+    tt = min(ct["turns"], sc["max_turns"])
+    tf = sc.get("turn_tail_from")
+    rot = sc["per_turn"] * tt if tf is None or tt <= tf else sc["per_turn"] * tf + sc["per_turn_tail"] * (tt - tf)
+    return dict(rotation=round(rot, 4),
                 reversals=round(sc["per_reversal"] * min(ct["reversals"], sc["max_reversals"]), 4),
                 axis_changes=round(sc["per_axis_change"] * min(ct["axis_changes"], sc["max_axis_changes"]), 4),
                 combo=round(sc["per_combo_turn"] * min(ct["combo_turns"], sc["max_turns"]), 4),
@@ -929,6 +980,10 @@ def _mirror_axis(a):            # left-right mirror (y -> -y): the body rate is 
     return [-a[0], a[1], -a[2]]
 
 
+def _mirror_vec(g):             # a true vector (gravity's direction in the body): (x, y, z) -> (x, -y, z)
+    return [g[0], -g[1], g[2]]
+
+
 def _dist_one(a, b):
     pa, pb = a.get("profile") or [], b.get("profile") or []
     if not pa and not pb:
@@ -937,12 +992,30 @@ def _dist_one(a, b):
         rot = 1.0
     else:
         rot = sum(float(np.linalg.norm(np.array(x) - np.array(y))) / 2.0 for x, y in zip(pa, pb)) / len(pa)
-    return rot                  # stuntcar-12: rotations only (a hold does not make a different trick; Chi 11-02)
+    # stuntcar-17 (STUNTHOLD, Chi 11-03, C): a substantial hold is part of the signature, weighted by its share of the
+    # content: w = Hm / (Hm + Rm), Hm the larger substantial-hold value of the two jumps, Rm the larger rotation value;
+    # the hold distance = |g_a - g_b| / 2 between their held attitudes (a jump without a substantial hold: its most
+    # valuable hold of any length; 1 when it has no hold at all); d = (1 - w) rot + w hold. Short or shallow holds
+    # alone give no weight (stuntcar-12, Chi 11-02, EXPLOIT-STUNT #4), and a short hold at the same pose as the other
+    # jump's substantial hold is the same pose (STUNTHOLD: a 70 deg nose-up hover against an 80 deg one counted 1.0)
+    ha, hb = a.get("sig_hold"), b.get("sig_hold")
+    hm = max(ha["v"] if ha else 0.0, hb["v"] if hb else 0.0)
+    if hm <= 0.0:
+        return rot
+    rm = max(float(a.get("rot_value") or 0.0), float(b.get("rot_value") or 0.0))
+    w = hm / (hm + rm)
+    if ha and hb:
+        hd = float(np.linalg.norm(np.array(ha["g"]) - np.array(hb["g"]))) / 2.0
+    else:
+        hd = 1.0
+    return (1.0 - w) * rot + w * hd
 
 
 def trajectory_distance(a, b):
     """The distance (0-1) of two jumps' measured content (see SCORE): the smaller of the plain and the mirrored one."""
-    mb = dict(profile=[_mirror_axis(x) for x in b.get("profile") or []])
+    sb = b.get("sig_hold")
+    mb = dict(profile=[_mirror_axis(x) for x in b.get("profile") or []], rot_value=b.get("rot_value"),
+              sig_hold=None if not sb else dict(sb, g=_mirror_vec(sb["g"])))
     return round(min(_dist_one(a, b), _dist_one(a, mb)), 4)
 
 

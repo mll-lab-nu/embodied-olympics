@@ -147,6 +147,58 @@ class TaskSpec(unittest.TestCase):
         self.assertNotIn("70", txt)
         self.assertIn("maximize your total score; there is no target to stop at", txt)
 
+    def test_official_level_seed_cell(self):
+        """DRONELOCK 11-03: a format with several levels declares the level its official board plays (sport.toml
+        [formats.<f>] official_level): the Task's seed cell is that level's sub-cell (its hidden references carry the
+        level to the Run) and the lock commits to that sub-cell's count; without it the whole cell; a level the
+        format does not have is refused."""
+        from framework.task import lock  # noqa: PLC0415
+        d = copy.deepcopy(sportlib.decl("drone"))
+        d["formats"]["racing"].pop("official_level", None)       # the sport's own declaration aside
+        tid = "drone-racing-wallclock-program-lowlevel-standard"
+        t = dict(dict(g.tasks_of("drone"))[tid])
+        self.assertEqual(g.seed_cell(d, t), "racing")
+        d2 = copy.deepcopy(d)
+        d2["formats"]["racing"]["official_level"] = 2
+        self.assertEqual(g.seed_cell(d2, t), "racing/L2")
+        ts, _ = spec.build(g.task_context(d2, t, tid))
+        self.assertEqual(ts["seeds"]["cell"], "racing/L2")
+        sp = lock.seed_pool(d2, ts["seeds"]["cell"])
+        self.assertEqual(sp["commitment"]["count"], int(d2["official"]["hidden_seeds"]["counts"]["racing/L2"]))
+        for bad in (4, "2", True):
+            d2["formats"]["racing"]["official_level"] = bad
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                g.seed_cell(d2, t)
+
+    def test_ranking_points_declared(self):
+        """DRONELOCK 11-03: a ranking Task's scoring.points is the sport's points table per place (sport.toml
+        [formats.<f>] points); without one it is null and a gap; a table of the wrong length, not monotonic or constant
+        is refused; validate() refuses points on a non-ranking Task."""
+        def paths(gs):
+            return [x["path"] for x in spec.gap_list(gs)[0]]
+        _, _, ctx, _, _ = built("drone-heat-wallclock-program-standard", "drone")      # three sides: a ranking
+        d = ctx["decl"]
+        undeclared = {k: v for k, v in d["formats"]["heat"].items() if k != "points"}
+        ts0, gaps0 = spec.build(dict(ctx, decl=dict(d, formats={**d["formats"], "heat": undeclared})))
+        self.assertEqual(ts0["scoring"]["result"], "ranking")
+        self.assertIsNone(ts0["scoring"]["points"])
+        self.assertIn("scoring.points", paths(gaps0))
+        declared = dict(d, formats={**d["formats"], "heat": {**undeclared, "points": [1, 2, 3]}})
+        ts, gaps = spec.build(dict(ctx, decl=declared))
+        self.assertEqual(ts["scoring"]["points"], [1, 2, 3])
+        self.assertNotIn("scoring.points", paths(gaps))
+        self.assertEqual(spec.validate(ts, gaps)[0], [])
+        for bad in ([1, 2], [1, 3, 2], [2, 2, 2], "1-2-3", [1, True, 3]):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                spec.build(dict(ctx, decl=dict(d, formats={**d["formats"], "heat": {**undeclared, "points": bad}})))
+        self.assertEqual(spec.points_of(dict(d, formats={"race": {"points": [25, 18, 15, 12]}}), "race", 4),
+                         [25, 18, 15, 12])                              # descending: more points first
+        _, _, _, duel, dgaps = built("drone-duel-wallclock-program-standard", "drone")
+        self.assertIsNone(duel["scoring"]["points"])                    # a winner Task has no points table
+        wrong = copy.deepcopy(duel)
+        wrong["scoring"]["points"] = [1, 2]
+        self.assertTrue(any("scoring.points" in e for e in spec.validate(wrong, dgaps)[0]))
+
     def test_solo_result_text(self):
         """A solo format's result_text says what its score is, before the success line; without one the text is the
         generic sentence."""
