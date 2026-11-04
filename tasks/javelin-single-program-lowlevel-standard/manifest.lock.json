@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:6a2741a6fdcac8cfa180e14f815fd0dd82c6a813893b990a8d94fd685590840a",
+   "digest": "sha256:977c251682dc8a966a9e4547be4e1904ce74ceea638eb508da628c9147c3cbd7",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.26"
+   "ref": "eo-host@0.5.27"
   },
   "judge": {
-   "digest": "sha256:86d1b1608424740617eb06f2d1fd73e294cd21e1c8990e16c6b3dec7bb2b3508",
+   "digest": "sha256:00661ff9e94852e09dad80698b71e3aabc3cf9624fafbc51d49d15fe9c485c51",
    "ref": "javelin-judge@javelin-12"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.26"
+   "ref": "renderers@0.5.27"
   },
   "robot_assets": {
    "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.26",
+  "core": "0.5.27",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

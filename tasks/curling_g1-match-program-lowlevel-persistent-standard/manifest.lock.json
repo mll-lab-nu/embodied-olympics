@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:cd12b4a6a468452fda18e19f2288942c5abe651ecb753a60787f25313a5dbab4",
+   "digest": "sha256:b567a57c57c4dd219a8f2fc08f94aa283bee5de5fb39091a2b19410359db4286",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.26"
+   "ref": "eo-host@0.5.27"
   },
   "judge": {
-   "digest": "sha256:dc68a05d8879b154e6b1ed2bf21f112964da723c1ee52e28c08ec2284a513f66",
+   "digest": "sha256:f4a5ecf23d6c826b418aa1075b2cac221e5fe634fc09cb09df2c2500772ece4d",
    "ref": "curling_g1-judge@curling_g1-13"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:a78b064063a0d614c592c15629dd2b5fc021ab84ec5684f663062121e9f68746",
+   "digest": "sha256:1dffb57b76d0eba2b5e82a87058a251b87c408ce32cd78613a0ad604563f1baf",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-13"
   },
@@ -24,14 +24,14 @@
    "ref": "curling_g1-practice-player@curling_g1-13"
   },
   "practice_world": {
-   "digest": "sha256:209c25dcde06d91ce9d79940dad740ffa14408bed306b0b882281226c6bf4640",
+   "digest": "sha256:a5770af42d0c9e68c63185c358e98c8fb49c640a2b1ca77090346d4e30b4ea03",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-13"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.26"
+   "ref": "renderers@0.5.27"
   },
   "robot_assets": {
    "digest": "sha256:be7e12b045f665279e7151f9a531b3d8bfc6fd42e7f8cb83daebd9b4c716815d",
@@ -44,7 +44,7 @@
    "ref": "curling-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6168f7a0ba92e951da2399458a99327388490b6a41cc485c8e8a8577e2f19d35",
+   "digest": "sha256:83dbe1b2654c4dfcc37ef49d37f8c735d823bb9f4c95ac6c76dabd236c9f7e99",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.26",
+  "core": "0.5.27",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",

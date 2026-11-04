@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:17ca701cb431ac982930e7fcab7a7a87bfd30c0ff14e5ce8611eef091a41dc4f",
+   "digest": "sha256:fadfafa762d1462e158da1f5ab018e8e60147e0de616f5a34fef21eada29d5b5",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.26"
+   "ref": "eo-host@0.5.27"
   },
   "judge": {
-   "digest": "sha256:a986a878d78a0f56d5a43b04a86c93bd9820dc84c1163ee124371cb0c68bf956",
+   "digest": "sha256:9c62960e95444358891a7d7d467c515cc325fa57a2e66cf8391acdaf3929552f",
    "ref": "soccer_ssl-judge@soccer_ssl-12"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ed25e6b8a89e1a7a25b518c9f111583146ef5a6ba3ee52c4546ceb579cc2fa31",
+   "digest": "sha256:de4593ccdcc450969b63a9fcce9aaa5113b5c7df97f396cd36f91f7f5563a1cb",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-12"
   },
@@ -28,14 +28,14 @@
    "ref": "eao-internal/ssl-tigers"
   },
   "practice_world": {
-   "digest": "sha256:e5f00e73ed5663b138f0ec6f621f6dbc3898d6cf0798f978af8d642e8bdd553c",
+   "digest": "sha256:e876c0bcebd983755745bba3f989b98817ca0652ed35f8c11f82a45636f97d51",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-12"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.26"
+   "ref": "renderers@0.5.27"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -48,7 +48,7 @@
    "ref": "soccer-ssl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c3b61cf9e6519976e43adaefa753b4436ce6c45936b1f76d1f8646b64410203c",
+   "digest": "sha256:32234e9807ccf78683cec7542fbcc0d49b9815d5d027d8ab5a70ac69225284fa",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.26",
+  "core": "0.5.27",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",
