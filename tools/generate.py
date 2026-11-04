@@ -238,7 +238,8 @@ def seat_extras(d, t) -> dict:
 # the kit's facts (kit_facts).
 KIT_CODE = ("__init__.py", "_imports.py", "chain.py", "model.py", "twin.py", "rl.py", "mjlab_compat.py", "parity.py",
             "README.md")
-KIT_LIB = ("__init__.py", "servo.py", "limits.py", "sources.py")   # the library files the kit's CPU copy (chain.CpuChain) imports (servo.py imports sources.py)
+KIT_LIB = ("__init__.py", "servo.py", "limits.py", "sources.py")   # the library files the kit imports (chain.CpuChain,
+                                                                    # twin.GpuTwin implicit PD: servo.py, which imports sources.py)
 
 
 def train_kit(d, t) -> dict | None:
@@ -2442,7 +2443,7 @@ def seat_layers(src: Path, d, t, player: Path) -> str:
         # /opt/train itself comes with the image's base (seat_base(): FROM eai-train-base)
         out.append('ENV WARP_CACHE_PATH="/tmp/warp-cache" GIT_PYTHON_REFRESH="quiet"\n')
         out.append("RUN /opt/train/bin/python /opt/train/kitcheck.py && cd /opt/robot/lib && /opt/train/bin/python -c "
-                   "\"import bodies.gpu.twin, bodies.gpu.rl, bodies.gpu.mjlab_compat\"\n")
+                   "\"import bodies.gpu.twin, bodies.gpu.rl, bodies.gpu.mjlab_compat, bodies.servo\"\n")
     if out:
         out.insert(0, f"# sport.toml [seat] / [seat.{t.get('action_level', 'high')}]: the "
                    "player image's extras for this task\n")
