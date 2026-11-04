@@ -398,6 +398,10 @@ timeout_s = 900                       # one call: its thinking cap (600 s) plus 
 resources = { cpus = 1, memory = "2g", pids = 64 }   # one core: the duel's machine plan (2 seats x 16 + world 12 + system 2
                                       # + 2 practice players) is 48 of 48 vCPU (11-03, task 39)
 toolkit = true                        # the low-level seat's toolkit as /srv/robot (stage.py, stroke_codec.py, kit/, bodies/)
+platform_levels = [21]                # a retest-only level of format eightball (tools/sportlib.retest_levels): the platform's
+                                      # opponent is the practice player, mode strong (plugin.py RETEST_LEVELS, PPOpponent); never
+                                      # offered to a seat (not in [formats.eightball] or [official] levels); the platform's own
+                                      # growth re-test runs set it (RCB_LEVEL); README.md, the practice player
 truth_state = true                    # C3 11-02: mode strong, in a practice world with opponent practice_player, its own
                                       # seat (never yours) reads every ball's true position and its own coming shot's
                                       # scatter at contact (eightball.scatter: the draw the table adds to its stroke;
@@ -421,9 +425,11 @@ public_practice = ["seat", "lowlevel/cases/public.jsonl"]   # the low level's to
 private_official = ["skill.py", "reach_cloth.npz", "reach_hand.npz", "reach_rest.npz", "reach_table.npz", "stroke_calibration.json",
                     "builtin_players.py", "grade.py", "refcheck.py", "lowlevel/evaluator.py",
                     "lowlevel/reference", "lowlevel/boundary", "lowlevel/reference_results.json",
-                    "lowlevel/cases/hidden.jsonl"]   # the platform's stroke skill (its reach models and calibration),
+                    "lowlevel/cases/hidden.jsonl", "practice_player"]   # the platform's stroke skill (its reach models and calibration),
                                       # the reference and the other built-in players, the grader and the checks, the
-                                      # diagnostic's evaluator, references and hidden requests
+                                      # diagnostic's evaluator, references and hidden requests; the practice player's files
+                                      # (practice_player/: in its own container, the oracle's solution/ and, with
+                                      # platform_levels, the official world's simulator directory, never a seat or its sandbox)
 lazy_private = ["plugin.py:skill", "plugin.py:builtin_players"]   # the platform's strokes (the high level, the scripted
                                       # opponent), the peers' perception and Sport.players()
 transitional_cut = ["eightball.py"]   # the scripted opponent (its planner and levels) cut from the sandbox's copy; split

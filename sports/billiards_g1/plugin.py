@@ -158,6 +158,10 @@ PRACTICE_SEED0 = 1_000_000                      # a practice world's seed: 1 000
 PRACTICE_OPPONENTS = ("none", "practice_player", "self")   # public content only (decided 10-21): never a scripted level
 PP_MODES = ("strong", "l1")             # the practice player's modes (/new scene {"practice_player": MODE}), the first
                                         # the default (C3 11-02): strong reads its own seat's true table (truth_state)
+RETEST_LEVELS = {21: "strong"}          # format eightball's retest-only opponent level -> the practice player's mode (sport.toml
+                                        # [devworld.practice_player] platform_levels; framework/growth's strongest tier): never
+                                        # offered to a seat (not in [formats.eightball] levels, the official ladder, the seeds,
+                                        # the instruction or /spec); PPOpponent
 PP_THINK_S = (20, 600)                  # s: /new scene {"think_s": T}, the practice player's thinking a turn at most (its
                                         # default the most: its strongest; less is faster and weaker)
 _VIEWS: OrderedDict = OrderedDict()     # drawn observations (state, look) -> PNG, a small cache
@@ -272,6 +276,20 @@ def pp_truth(g) -> dict:
             "scatter": {"phi_deg": round(dphi, 6), "speed_rel": round(dv, 6), "a": round(da, 6), "b": round(db, 6)}}
 
 
+def pp_view(g, p: int, mode: str) -> dict:
+    """The practice player's view of player p's turn in a match (a retest-only level, PPOpponent): the state fields it
+    reads in a practice world (Billiards.observe of its seat) and, mode strong, its own truth (pp_truth)."""
+    st = {"shot_number": g.k + 1, "balls_on_table": g.objects_left(), "cue_ball_on_table": "cue" in g.pos,
+          "your_group": g.group_name(p), "opponent_group": g.group_name(1 - p)}
+    if not g.done and g.turn == p:
+        st.update(break_shot=not g.break_done, ball_in_hand=BALL_IN_HAND[g.ball_in_hand], on_the_8=g.on_the_8(p),
+                  call_required=g.must_call(p))
+    if g.done:
+        st["result"] = g.result
+    st["practice_player"] = {"mode": mode, **({"truth": pp_truth(g)} if mode == "strong" else {})}
+    return {"state": st}
+
+
 class PlatformStrokes:
     """The platform's strokes (skill.py, private) for the high level and the scripted opponent: planned, played,
     checked (playable) and, for the BOSS, rehearsed (corrected). The match (BilliardsMatch) and the opponent's
@@ -373,8 +391,12 @@ class SeatMatch(getattr(E8, "Match", object)):
     as None): it decides here."""
 
     seat = None
+    pp = None                                       # a retest-only level's opponent in this process (PPOpponent)
 
     def turn_decision(self) -> dict:
+        if self.seat is None and self.level in RETEST_LEVELS:
+            self.pp = self.pp or PPOpponent(self.level, self.seed)
+            return self.pp.decide(self.g)
         if self.seat is None:
             return super().turn_decision()
         g = copy.copy(self.g)
@@ -385,10 +407,16 @@ class SeatMatch(getattr(E8, "Match", object)):
 class OpponentProgram(PlatformStrokes):
     """The scripted opponent's program in its platform seat's process (Billiards.platform_program): decide(job) ->
     {"decision"}: eightball.Match.turn_decision on the job's game, with this program's own platform strokes (its
-    checks for levels 1-3, its trials for the BOSS)."""
+    checks for levels 1-3, its trials for the BOSS); at a retest-only level the practice player (PPOpponent, one for the
+    match: it keeps what it learns from turn to turn, as in a practice world)."""
+
+    pp = None
 
     def decide(self, job: dict) -> dict:
         g = job["game"]
+        if int(job["level"]) in RETEST_LEVELS:
+            self.pp = self.pp or PPOpponent(int(job["level"]), int(job["seed"]))
+            return {"decision": self.pp.decide(g)}
         g.execute = self.execute
         m = E8.Match.__new__(E8.Match)
         m.level, m.seed, m.g, m.read = int(job["level"]), int(job["seed"]), g, job["read"]
@@ -397,6 +425,40 @@ class OpponentProgram(PlatformStrokes):
 
     def execute(self, p: int, pos: dict, dec: dict) -> dict:
         return self.platform_execute(p, pos, dec)
+
+
+class PPOpponent:
+    """A retest-only level's opponent (RETEST_LEVELS; sport.toml [devworld.practice_player] platform_levels): the
+    practice player (practice_player/ pp_player.Player, in the simulator directory only when the levels are declared:
+    tools/sportlib.py) plays player 1's turns as it plays its seat in a practice world with opponent practice_player:
+    its view (pp_view: its state and, mode strong, its own true table and its coming shot's scatter), its whole
+    stroke of joint rows checked as a low-level seat's (stroke_command: the shapes and the arbiter's checks; the rules
+    of the moment, eightball.Game.check). A stroke the checks refuse is asked again on the same table (the player bans
+    a stroke that did not play from it), at most RETRIES times; then the match fails (the player's bug, never a result).
+    It thinks up to its mode's wall-clock cap a turn (600 s), so its strokes depend on the machine: retest only."""
+
+    RETRIES = 3
+
+    def __init__(self, level: int, seed: int):
+        d = os.path.join(HERE, "practice_player")
+        if d not in sys.path:
+            sys.path.insert(0, d)
+        import pp_player                                 # noqa: PLC0415  (the practice player's own code)
+        self.mode = RETEST_LEVELS[int(level)]
+        self.player = pp_player.Player({}, OPP, int(seed))
+
+    def decide(self, g) -> dict:
+        why = None
+        for _ in range(self.RETRIES):
+            body = self.player.act(pp_view(g, 1, self.mode))
+            try:
+                dec = BilliardsMatch.decision(stroke_command(body))
+                why = g.check(1, dec)
+            except Refused as exc:
+                why = str(exc)
+            if not why:
+                return dec
+        raise RuntimeError(f"the practice player's stroke was refused {self.RETRIES} times: {why}")
 
 
 class BilliardsMatch(MatchBase, PlatformStrokes):
@@ -413,7 +475,7 @@ class BilliardsMatch(MatchBase, PlatformStrokes):
             self.sides = [cfg.side_of(cfg.seats[0]), OPP]
         elif self.single:
             level = int(cfg.level or 1)
-            if level not in E8.LEVELS:
+            if level not in E8.LEVELS and level not in RETEST_LEVELS:
                 raise ValueError(f"opponent level must be one of {sorted(E8.LEVELS)}")
             g = E8.Game(int(cfg.seed), 0 if breaker(cfg) != OPP else 1)
             g.execute = self.execute
@@ -422,11 +484,13 @@ class BilliardsMatch(MatchBase, PlatformStrokes):
                                                              # its platform seat (a TurnSeat: its own process) when
                                                              # the match has one (cfg.platform_seat), else None
             self.mt.level, self.mt.seed, self.mt.g = level, int(cfg.seed), g
-            self.mt.read = [] if E8.LEVELS[level].get("boss") else None   # the BOSS reads your strokes (Match.shot)
+            self.mt.read = [] if E8.LEVELS.get(level, {}).get("boss") else None   # the BOSS reads your strokes (Match.shot)
             self.mt.opening = None                           # follow() below, once execute is wired
             self.mt.playable = self.playable                 # a peer re-decides a stroke the platform refuses
             self.link = parity.PlatformLink(parity.seat_timing(cfg, DECL), OPP)
-            if self.mt.read is not None:
+            if level in RETEST_LEVELS:
+                self.link.model("truth", "the practice player's own view: the true table and its coming shot's scatter")
+            elif self.mt.read is not None:
                 self.link.model("truth", "the true table, its trial strokes and your strokes as measured")
             else:
                 self.link.model("camera", "four fixed looks a turn with the players' head camera, read by the "
@@ -454,7 +518,8 @@ class BilliardsMatch(MatchBase, PlatformStrokes):
     def schema(self, seat):
         return SCHEMA
 
-    def decision(self, cmd) -> dict:
+    @staticmethod
+    def decision(cmd) -> dict:
         """The decision dict of eightball.Game.shoot: a shot (high level: the skill strokes) or a stroke (low level:
         the player's own joint targets, under "plan")."""
         if cmd["type"] == "stroke":
