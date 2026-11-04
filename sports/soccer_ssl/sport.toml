@@ -184,16 +184,18 @@ note = "a practice world is the match's world (same robots, physics, referee, ca
                                       # practice_player_run.py, screen/champion_practice.py --opponent coach), never offered
 official = false                      # none of the scripted levels (opponents/) and not the reference player (builtin_players.py); framework/task/practice.py refuses a practice player that is official, holds an official file or imports one
 player = "champion:Champion"          # practice_player/champion.py: TIGERs Mannheim's Sumatra (unmodified, its public source
-                                      # built into the eao-ssl-tigers image; TIGERs' licence: educational, research and
-                                      # non-commercial use) behind its own copy of the SSL protocol bridge; the held-out level 4's
+                                      # built into the eai-olympiad-ssl-sumatra image; TIGERs' licence: educational, research
+                                      # and non-commercial use) behind its own copy of the SSL protocol bridge; the held-out level 4's
                                       # program (opponents/sumatra.py) is the same Sumatra in a match's platform seat
 level = "low"                         # the Engineer level: Sumatra's RobotControl as it sends it (dribbler_speed m/s -> rpm)
 every = 2                             # a decision every 2 control steps (50 Hz; Sumatra's commands took effect at about 50 Hz
                                       # in the x1 matches, SSLREAL 11-01 section 4.2), paced to the wall clock (PRACTICE_CHAMPION_PACE 1)
 begin_timeout_s = 120                 # Sumatra's JVM starts in a few seconds
-image = "eao-internal/ssl-tigers:0.1.0"   # its container's image (SSLCHAMP 11-03): the official image plus Sumatra and the
-                                      # SSL protobuf modules (tools/ssl_tigers/docker); INTERNAL ONLY, never pushed or
-                                      # published (TIGERs' licence; tools/images/digests.json internal)
+image = "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0"   # its container's image: the official image plus
+                                      # Sumatra and the SSL protobuf modules (tools/images/olympiad-ssl-sumatra), with
+                                      # Sumatra's LICENSE, a NOTICE crediting TIGERs Mannheim and THIRD_PARTY.md inside;
+                                      # public with the release (TIGERs Mannheim allowed redistribution 11-03, Chi 11-04;
+                                      # was the internal eao-internal/ssl-tigers:0.1.0, same Sumatra commit and JDK)
 resources = { cpus = 8, memory = "6g", pids = 1024, cpuset = "seat" }   # its container (compose practice_player[_<seat>]):
                                       # Sumatra's JVM, -Xmx3g, about 4 of its 8 vCPU busy at real time (PRACTICESSL 11-02),
                                       # pinned to the seat's own vCPUs (cpuset "seat": the seat's practice costs the seat's
