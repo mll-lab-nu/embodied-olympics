@@ -58,7 +58,7 @@ The owner (2026-10-31): migrate to main now, accept D = 0 (the platform's rule),
 ## The practice player (tennis_g1-9, 11-04: our strongest program)
 
 The maintainer's card audit (11-04): "the practice player is EASY, weaker than the official levels". Standard C3.2:
-the practice player is our strongest program. Our strongest program is the BOSS (official level 4: the F3 rally network
+the practice player is our strongest program. Our strongest program is the official level 4 (BOSS in the code: the F3 rally network
 and the S1C2 drop serve on the ball's true state, corner aim 0.1, its commands 2 control steps after the state they
 answer): the reference program won 20 / 15 / 10 / 2 of 20 games against L1-L4 (stage 5, 11-04). The owner decided
 (11-04, as soccer_ssl's practice player is TIGERs Sumatra, its level 4) that the practice player may be **the same
