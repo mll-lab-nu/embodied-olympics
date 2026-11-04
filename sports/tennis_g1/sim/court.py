@@ -6,7 +6,7 @@ Wheelchair Tennis (a) (the two-bounce rule).
     VENUE_ID = "red_g1"   DEFAULT since revision tennis_g1-2 (the owner, 2026-10-27, option A): 11.0 x 5.5 m (inside
                           Appendix VIII's red-court range), the net 0.80 m flat (centre and posts), the yellow ball
                           (Appendix I type 2), the receiver placed on the centre line 3.5 m from the net: EXACTLY the
-                          court of the court ladder that the trained controller passed (sport.toml G0, B9 record)
+                          court of the court ladder that a G1 controller of ours passed (sport.toml G0, B9 record)
                "red"      ITF Play and Stay red court (Appendix VIII, the smallest), the stage 3 (red) ball (Appendix
                           I d): the default of revision tennis_g1-1
                "orange"   ITF orange court (Appendix VIII), the stage 2 (orange) ball
@@ -46,7 +46,7 @@ VENUES = {
     "red_g1": dict(
         name="11.0 x 5.5 m (inside the ITF red court's range, Appendix VIII), net 0.80 m flat, yellow ball (Appendix "
              "I type 2), one bounce",
-        # EXACTLY the court of the court ladder the trained controller passed (eo/train/harness/sweep.sh court
+        # EXACTLY the court of the court ladder a G1 controller of ours passed (eo/train/harness/sweep.sh court
         # "11.0x5.5_n080 5.5 2.75 0.80"; g1game_drive.py set_venue; results eval/sweep/*_11.0x5.5_n080*): every number
         # below is the ladder's, so that the world equals what passed (sport.toml G0, tests/b9_record.json)
         court_x=5.5 / 2,              # Appendix VIII: red court 14-20 ft (4.27-6.10 m) wide: 5.5 m is inside
@@ -60,9 +60,9 @@ VENUES = {
         stick_r=0.0375, runback=3.0, runside=1.5,     # run-back / side: ESTIMATE (no ITF guide for red courts)
         serve_spot=(0.45, 0.40),      # G3: the server's pelvis 0.40 m behind its baseline, 0.45 m from the centre mark
         receive_spot=(0.0, -2.0),     # G3: the receiver on the centre line 2.0 m inside its baseline = 3.5 m from the
-                                      # net (the trained rally policy's ready spot; the ladder's placement)
+                                      # net (the ladder's placement)
         bounces=1,                    # ITF Rule 24 b
-        ball="yellow"),               # Appendix I type 2 (the controller is trained on it; deviation G0)
+        ball="yellow"),               # Appendix I type 2 (deviation G0)
     "red": dict(
         name="ITF Play and Stay red court (Appendix VIII, the smallest), stage 3 red ball (Appendix I d), one bounce",
         court_x=4.27 / 2,             # Appendix VIII: red court 14-20 ft (4.27-6.10 m) wide: the narrowest

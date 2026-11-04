@@ -107,3 +107,274 @@ Nothing of layer 4 (self-play schedulers, opponent pools, pairing wrappers, rewa
 example policies) is in the seat. Not in the twin: the score and the sequence of points, the serve clock, the camera
 images, and the real-limit rules G2 (the reflexes, the hold of a fallen robot; the fall test is reported).
 
+
+## Moved from sport.toml and the seat's files (BLACKBOX, the maintainer 11-04; tennis_g1-9)
+
+sport.toml goes into every seat as it is (the practice tree; /spec and RULES.md are built from its texts), and
+sim/court.py, plugin.py and the toolkits are in the seat too. Since tennis_g1-9 they describe the platform's
+players (the opponent's levels, the reference program, the practice player) only by what they see, how they act
+and which level they are. Below, verbatim, every text and comment they held until then that said more (the
+levels' networks and styles, the act delay, the reference program's loop, the revisions' history); the seat
+texts that replace them are in the files. The practice player's own table ([devworld.practice_player]) and its
+section of this README are TP's (the stronger practice player, tennis-g1-9-pp).
+
+### header comment (sport.toml)
+
+```
+# tennis_g1: robot tennis on the Unitree G1 humanoid, real time, Engineer track only (the release of 2026-10-21: the G1
+# is the common body; tennis is one of the 16 core sports). Built on the structure of tabletennis_g1 (PR #293) and the
+# ball physics, referee and cameras of tennis_h1. The venue (sim/court.py VENUE_ID "red_g1") is the owner's decision of
+# 2026-10-27 (option A): 11.0 x 5.5 m (inside the ITF red court's range), the net 0.80 m flat, the yellow ball, the
+# drop serve (D13) on: the court on which our trained controller (an RL fine-tune of ATHLETE's G1 tennis policy on
+# this body; trained/, licence trained/LICENSE.athlete) passed the court ladder and B9 (tests/b9_record.json). The red, orange,
+# athlete and full courts are switches. Revision 3: the official opponents are the trained players
+# (sim/platform_side.py, trained/g1player.py): L1-L3 at a seat's parity (cameras, D, joints), the BOSS on the true ball.
+
+```
+
+### revision comment (sport.toml)
+
+```
+revision = "tennis_g1-9+core-0.5.25"  # tennis_g1-9 (2026-11-04: D14 option (c), the owner: in format match a level game
+                                      # goes to the platform's level; core 0.5.25); tennis_g1-8 (2026-11-03, the recalibration under D13: lever 0 (stage 5's reference sees
+                                      # its frames as a match delivers them), L2 + ball noise 0.02, L3 and the BOSS + corner
+                                      # aim 0.1; STANDARDS C4: the kit text names no method, the twin with the match's ball);
+                                      # tennis_g1-7 (2026-11-03, the owner's D10 = C: real time, x1; main merged, core
+                                      # 0.5.19): slowdown 1; the cameras without MSAA (the owner 11-02); the seat's tiles
+                                      # drawn at capture (sim/tilepool.py); the platform level's report never waits under
+                                      # the world lock; the reference program's observer in its own process and its loop
+                                      # at 2 requests per decision (D12: the request limit stated in the instruction).
+                                      # Levels, reference and goldens re-measured on the new pixels (see their records).
+                                      # tennis_g1-6 (2026-10-31, the owner: move to main now, measure once; option 1,
+                                      # the coordinator 2026-10-31 after B9 failed at D = 0: every trained player, the
+                                      # levels and the reference program, schedules its commands 2 control steps after the
+                                      # state it answers, the timing it was fine-tuned for, its ball flown on to that
+                                      # step as in tennis_g1-4/5 (since 2026-11-01: with the decision step's ball L1-L2
+                                      # levelled out); the seat stays at 0): main merged
+                                      # (core 0.5.7): no reaction delay D (e = r + L, L = 0; was D = 2), the robot library
+                                      # g1-7 (#417: any non-negative gains with the simulator's stability bound, the
+                                      # trained players' own gains kept explicitly; the joint sensors' noise in the PD and
+                                      # the observation, seeded by the match; the PD's damping implicit), the practice
+                                      # NPC renamed the practice player, the seat's preset policies listed; the owner's
+                                      # draw rule: a tie-break level at 10:10, or level at a D8 bound, is a draw where the
+                                      # fixture allows one ([tiebreaks] draw_after = "game"), else a seeded fair coin toss.
+                                      # tennis_g1-5 (2026-10-31): the official levels are the fine-tuned rally networks
+                                      # (L1 F1, L2 F2b, L3 F3, the BOSS F3 on the true ball; the owner 2026-10-29) and the
+                                      # reference program plays F3; the robot is the library's g1-5 (Unitree's armature
+                                      # per motor: #403's draft 693c0f75b, merged with tennis-g1-ft) and the seat's
+                                      # toolkit follows it (bodies/realism.py, the robot-only model; toolkit 1.2.0); the
+                                      # practice partner serves flat or lob (50/50; practice only). The rules, the timing
+                                      # (D = 2) and the termination are tennis_g1-4's (at 10:10 the next point wins).
+                                      # tennis_g1-4 (2026-10-27, the owner after the maintainer's realism rule): the
+                                      # standard tie-break game (D1: to 7, lead 2, 11 at most; D8 60 points / 1500 s), the
+                                      # reaction delay D = 2 steps (20 ms; the players' fly-forward lead = D), G2's reflexes
+                                      # kept (the library does not clamp joint speed), the C-layer table ([realism]).
+                                      # tennis_g1-3 (2026-10-27): the official opponents are the trained players
+                                      # (sim/platform_side.py: L1-L3 on the cameras at the seat's parity, BOSS on the
+                                      # true ball; the reference program the same player on the seat's side) and the
+                                      # side camera sees both baselines (plugin CAMS). tennis_g1-2 (2026-10-27, the
+                                      # owner's option A): the court ladder's court is the
+                                      # default (court.VENUE_ID "red_g1": 11.0 x 5.5 m, net 0.80 m flat, the yellow
+                                      # ball, the receiver placed 3.5 m from the net) and the drop serve is on
+                                      # (referee.DROP_SERVE, D13): the world on which the trained controller passed B9,
+                                      # so the game changed (new goldens). tennis_g1-1 (2026-10-21): the first build: red
+                                      # court and ball, toss serve, the ATHLETE racket, two G1s on OpenArbiter, the ITF
+                                      # referee (sim/referee.py), the scripted baseline as the placeholder opponent
+```
+
+### publish comment (sport.toml)
+
+```
+publish = true                        # the release (tennis_g1-7, 11-03): the release tasks are published in tasks/
+                                      # (B5). The trained weights (trained/*.npz, fine-tuned from ATHLETE's m14_11) ship
+                                      # with the repository: ATHLETE's authors gave written permission on 2026-11-03,
+                                      # no further conditions (D5; trained/LICENSE.athlete, cite arXiv 2610.13572). Was
+                                      # false until then: "not until the real opponents, the practice player and the
+                                      # weights' licence"
+```
+
+### G0 rationale (sport.toml)
+
+```
+within its range the court is as large as a controller of this body has shown it can play. The court ladder (our controller: C3 rally + S1C2 drop serve, an RL fine-tune of ATHLETE's G1 tennis policy on this body, trained/; eo/train/harness/sweep.sh, results eo/train/eval/sweep/, copies in tests/b9/): 11.0 x 5.5 m with this net passes (one robot rallying in this world's ball model 305/308 = 0.990 of its shots in from the third on; drop serves 160/160 in the box; a 20-point referee game of two such robots: serves 20/20, returns of serve 19/20, rally shots from the third hit 585/590 in, 31.5 hits a point, 1 fall; rerun on this revision's world at the seat's reaction delay 1, four 20-point games: serves 80/80, returns of serve 79/80 (Wilson 95 % 0.93-1.00), rally shots 2693/2721 in, 36 hits a point, 43 of 80 points replayed at the 88 s cap of D9, 5 points with a fall: B9, tests/b9_record.json); 12.8 x 6.1 m with a 0.838 m net (the red court's largest) fails ONLY in the game (returns 10/20, 6 falls, all by the server running 3.3 m forward after its serve to the rally policy's fixed ready spot 3.5 m from the net) while its one-robot rally (306/308) and serves (160/160) pass: the limit is the current controller's, not the body's. OPEN: the court grows (12.8 x 6.1 m, then orange) when a controller passes the gate there. Why the yellow ball: our controller is trained on it; ATHLETE's released policy m14_11 measured on a red-court size loses 10 points at the second shot (0.88 -> 0.78) and 12 in steady rallies (0.47 -> 0.35) with the red ball alone (eo/wbc/COURT_STUDY.md section 3).
+```
+
+### D13 rationale (sport.toml)
+
+```
+our controller is trained for the drop serve only (S1C2: released 1.3 m high, 0.30 m ahead and 0.50 m right of the pelvis, at least 0.05 m behind the baseline; 160/160 in the box on this court, 20/20 in the referee game). The toss device's limits (D2) admit that drop.
+```
+
+### G2 trained players (sport.toml)
+
+```
+with the trained players it never triggered (0 in 80 B9 points)
+```
+
+### G3 ready spot (sport.toml)
+
+```
+2.0 m inside its baseline: the court ladder's placement, where the trained rally policy waits)
+```
+
+### opponent_name (sport.toml)
+
+```
+opponent_name = "a G1 driven by the platform (the same robot, racket, joint interface and cameras as yours, its commands 2 control steps after the state they answer by design; levels 1-3 and the BOSS, level 4: see `opponent` below)"
+```
+
+### levels comment (sport.toml)
+
+```
+levels = [1, 2, 3, 4]                 # 1-3: the trained players on the cameras (L1 F1, L2 F2b, L3 F3; tennis_g1-5); 4: the BOSS (F3 on truth);
+                                      # tennis_g1-8: L2 + ball noise 0.02, L3 and the BOSS + corner aim 0.1 (sim/platform_side.py LEVELS)
+```
+
+### oracle comment (sport.toml)
+
+```
+oracle_class = "builtin_players:TrainedReference"   # our reference program: the trained controller (F3 + S1C2 since
+                                      # tennis_g1-5; C3 + S1C2 before) on the seat's camera images (the program of level
+                                      # 3, on the seat's side); since tennis_g1-6 it schedules each command 2 control steps
+                                      # after the state it decided on (TrainedReference.DELAY_STEPS: its own program's
+                                      # choice, the timing the networks were fine-tuned for; the seat's timing stays the
+                                      # platform's: an act takes effect at the first control step after it arrives) and
+                                      # flies its ball on to that step (BALL_LEAD_STEPS = 2, as level 3)
+```
+
+### reference comment (sport.toml)
+
+```
+reference = "trained"                 # the library the oracle uses (solution/skill): the weights and the player code
+```
+
+### live_note reference loop (sport.toml)
+
+```
+ Our reference program decides every 2 control steps with 2 requests (a `wait` to the next step, then its command with wait=True, whose reply is the next decision's state) and decodes and searches the camera images in a separate process (one observation at a time)."
+```
+
+### termination derivation (sport.toml)
+
+```
+                                      # 60 points), derived from the trained players' measured points (eo/tennis_rel
+                                      # WORKLOG, stage 4): the longest score line was 11:10 = 21 decided points (since
+                                      # tennis_g1-6 at most 20: 11:9 or level at 10:10; the bounds kept); the slowest
+                                      # measured decided point averages 31 s (C3 vs C3 on the true ball; camera levels
+                                      # 16-28 s; the fine-tuned levels of tennis_g1-5: 6-30 s per game, F3 vs F3 21-29 s,
+                                      # the levels record's games and eo/ft/eval f3_*) and a replay (D9) lasts 88 s +
+                                      # placement.
+```
+
+### [spec] opponent (sport.toml)
+
+```
+opponent = "format match: your opponent is a G1 like yours in the world, driven by the platform through the same joint interface, limits and joint sensors, a slower act timing by design (every command of it, its drop included, takes effect 2 control steps, 20 ms, after the state it answers: the timing its networks were fine-tuned for, its ball estimate flown on to that step; yours take effect at the first control step after they arrive: a handicap of the opponent, never an advantage) and, at levels 1-3, the same information: its robot's state as you read yours and its own two cameras' frames as your observe delivers them (the newest 6 control steps old). It is our trained controller (an RL fine-tune of ATHLETE's G1 tennis policy on this body), each level's rally network fine-tuned for this world's timing (a random command delay of 0-3 extra control steps) on this robot (Unitree's armature per motor): level 1 F1 (from training stage 1); level 2 F2b (from early in training stage 3) misjudging each incoming ball a little (its ball estimate off by a bias drawn once per ball, about 2 cm); level 3 F3 (from training stage 3) aiming about one rally shot in ten at a corner of your court instead of its centre; each with the trained drop serve (S1C2); level 4, the BOSS, is F3 reading the ball's true state instead of the cameras (declared asymmetry TG1BOSS), aiming like level 3. Neither the misjudged ball nor the aim changes its timing or its information. Measured against each other with this timing (screen/levels_record.json, 2026-11-04; decided points, Wilson 95 %): L1 won 43 of 120 against L2 (0.36 [0.28, 0.45]); L2 won 33 of 120 against L3 (0.28 [0.20, 0.36]); the BOSS won 255 of 455 against L3 (0.56 [0.52, 0.61]). L1 returned 0 of 59 serves, L2 36 of 60, L3 278 of 284, the BOSS 219 of 232; our reference program (the L3 program on a seat, without the aim) won 20 of 20 games against L1, 15 of 20 against L2, 10 of 20 against L3 and 2 of 20 against the BOSS"
+```
+
+### execution_scatter (sport.toml)
+
+```
+(the trained players and your program move the joints;
+```
+
+### gains: trained players (sport.toml)
+
+```
+ The trained players send their own gains with every command (ATHLETE's m14_11: kp = armature x (2 pi 10 Hz)^2, 14-99 N m/rad; kd 0.9-6.3 N m s/rad), unchanged"
+```
+
+### gains source (sport.toml)
+
+```
+; the trained gains: trained/meta.json (ATHLETE's ONNX metadata)"
+```
+
+### gains where (sport.toml)
+
+```
+where = "bodies/control/opencontrol.py, bodies/servo.py Actuators; trained/g1player.py"
+```
+
+### [devworld] note practice player (sport.toml)
+
+```
+opponent practice_player: the practice partner, a player program of its own (not the official opponent at any of its levels, not the reference player), plays the other robot from its own observation (its state and the two cameras' images) through the same joint interface and act timing: a tie-break game to 7 under the duel's rules (both robots serve; /new first: you | opponent); its drop serve is one of two kinds, drawn per serve from your /new seed, about half each: flat (about 9 m/s at 32 degrees: its top about 1.8 m, bouncing up to about 1 m) or a high lob (9.4-10.1 m/s at 57-61 degrees: its top about 3.7 m from the right half and 4.5 m from the left; with backspin from the left half, side spin from the right; it bounces steeply up to about 1.9-2.2 m, and from the right half it kicks wide past the singles sideline); self (format duel): both robots yours.
+```
+
+### private_official comment (sport.toml)
+
+```
+   # the official opponents (sim/platform_side.py and the trained players, trained/: L1-L3, BOSS), the reference player (builtin_players.py, the oracle: trained/ too) and the scripted baseline, the grader
+```
+
+### parity comment (sport.toml)
+
+```
+# Platform parity (core 0.4.7, core/parity.py; Chi 10-24; core 0.5.0: no D): the platform's G1 decides on the state of
+# step k and its commands take effect at the boundary where the core receives them + L (L = 0; sim/platform_side.py:
+# decided_step, info_steps), as a seat's act does: its own computing time is its program latency. By design (tennis_g1-6,
+# option 1 of 2026-10-31: the coordinator, provisionally until a d = 0 fine-tune) each level hands its command over 2
+# steps after its decision (sim/platform_side.py LEVELS delay_steps: the timing its networks were fine-tuned for), so
+# in effect at k + 2: a handicap (core/parity.py compare reports it as the side's program latency, direction
+# program_latency; action timing is never declarable, what = action_delay, so it has no [[asymmetry]] entry: the texts
+# opponent_name, [spec] opponent and TG1BOSS state it). The seat stays at the platform's rule (in effect at the first
+# control step after an act arrives). Levels 1-3 read what a seat reads: its robot's
+# state (latency 0, the joint sensors' reading) and its two cameras' frames, the newest taken camera_latency_steps
+# before the decision. The only declared difference is the BOSS's information (core/testkit t_parity).
+```
+
+### asymmetry (sport.toml)
+
+```
+id = "TG1BOSS"
+```
+
+### asymmetry text (sport.toml)
+
+```
+text = "the BOSS (level 4) reads the ball's true position and velocity at each decision instead of your two cameras (no camera latency, no detection or fit error); everything else as levels 1-3: its robot's state at latency 0 (as yours), its commands in effect 2 control steps after the state they answer (by design, as levels 1-3; yours at the first control step after they arrive), the same joints, gains and drop serve"
+```
+
+### sim/court.py
+
+```
+court of the court ladder that the trained controller passed (sport.toml G0, B9 record)
+```
+
+### sim/court.py
+
+```
+# EXACTLY the court of the court ladder the trained controller passed (eo/train/harness/sweep.sh court
+```
+
+### sim/court.py
+
+```
+# net (the trained rally policy's ready spot; the ladder's placement)
+```
+
+### sim/court.py
+
+```
+# Appendix I type 2 (the controller is trained on it; deviation G0)
+```
+
+### plugin.py
+
+```
+(unrounded, as
+    the BOSS reads them)
+```
+
+### seat/toolkit_nothing.toml
+
+```
+the trained players of the platform's opponents and our reference program (trained/: the weights, the policy, the camera ball estimator): not given
+```
+
+### seat/toolkit.toml
+
+```
+the trained players of the platform's opponents and our reference program (trained/: the weights, the policy, the camera ball estimator): not given
+```

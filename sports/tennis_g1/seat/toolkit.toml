@@ -342,7 +342,7 @@ source = "bodies/unitree_g1/body.toml (g1-7): the joint ranges of the model, Uni
 enforced_by = "bodies/control/opencontrol.py (OpenArbiter: saturation at the ranges and speed limits, the stability bound on kp) and bodies/servo.py (Actuators: the motor curves and the URDF effort): the shared limit / servo path of the robot library; the sport's reflexes (sim/g1world.py)"
 
 [forbidden]
-skills = ["hit: no stroke skill at this level", "the trained players of the platform's opponents and our reference program (trained/: the weights, the policy, the camera ball estimator): not given", "the scripted baseline (lowlevel/baseline: the stroke planner, its ball model): not given"]
+skills = ["hit: no stroke skill at this level", "the programs of the platform's opponents and our reference program: not given", "the scripted baseline (lowlevel/baseline: the stroke planner, its ball model): not given"]
 modules = ["plugin.py", "builtin_players.py", "sim/platform_side.py", "trained/g1player.py", "trained/g1policy.py", "trained/camball.py", "lowlevel/baseline/g1bot.py", "lowlevel/baseline/ballmodel.py"]
 develop = "open robot control: everything the match needs (balance and footwork, or the walker; seeing the ball; the stroke that puts the strings at the right place, face and speed at the right moment; the service) from the joint interface and these tools, decomposed as the player likes"
 

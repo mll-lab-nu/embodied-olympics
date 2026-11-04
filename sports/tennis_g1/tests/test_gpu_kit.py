@@ -372,8 +372,9 @@ def test_ball_toss_and_service():
     assert int(tw.ball_mode[0]) == BG.PARKED and int(tw.rules.state[0]) == BG.READY
 
 
-def test_ball_transfer_between_worlds():
-    """Cross-world state transfer: world 0's G1 hits a ball; the ball leaving its strings, flown on to the next
+def test_ball_shot_between_worlds():
+    """Cross-world state transfer (STANDARDS C4-twin; badminton_g1's test_shuttle_shot_between_worlds; was
+    test_ball_transfer_between_worlds): world 0's G1 hits a ball; the ball leaving its strings, flown on to the next
     control step and mirrored, starts in world 1 at that step; from then on the two balls are each other's mirror image
     step for step, to the end."""
     if _kit() is None:
