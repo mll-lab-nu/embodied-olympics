@@ -464,6 +464,9 @@ episodes = "golden"
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "single"
 action_level = "low"
+agent_timeout_s = 10800               # 3 h: 2 h of preparation + the final at x1 (48 trials, ~10 min) + 6 reviews of 300 s; the
+                                      # default 7200 ended the agent's session at the preparation limit and the collect cap
+                                      # (agent_timeout_s + 900 s from t0) cut the match (task 32: the 4 h match, void at t0 + 8100 s)
 pool = { gpus = 1 }                    # v0.1 1.6: a humanoid Engineer seat in GPU mode, half a card (the seat trains its own
                                       # controller); its memory the framework's [seat.memory] engineer (32g, Chi 11-01)
 # no Athlete task in this release (10-22: Engineer only; the high level's code and [modes.high] stay, a task comes back
