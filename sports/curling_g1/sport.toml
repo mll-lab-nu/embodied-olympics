@@ -466,6 +466,10 @@ files = ["curling.py"]                # the sport's public ice and rules (shared
 looks = 1                             # it asks for no extra view (the house camera is in every observation)
 timeout_s = 40                        # its act on a cluster A core: strong mean 4.4 s, at most 18.2 s; l1 mean 1.8 s, at most 9.8 s
 resources = { cpus = 1, memory = "1g", pids = 64 }
+platform_levels = [21]                # retest-only level of format match (tools/sportlib.retest_levels; GROWTH, as
+                                      # badminton_g1 #665): never offered to a seat (not in [formats.match] or
+                                      # [official] levels); the platform's growth re-test sets it (RCB_LEVEL); the red
+                                      # team is then this practice player in mode strong (plugin.RetestMatch)
 strength = "screen/practice_player_strength.py on cluster A CPU cores (2026-11-03, the low level). Mode strong (default: its own scatter's draw cancelled): it won 129 of 200 matches against the BOSS (level 4, seeds 1-200; 593:384 points) and 95 of 100 against level 3 (seeds 1-100; 516:129) in the match format (reading its truth there too), and the low tasks' oracle (the platform's reference program) won 5 of 100 against it in the practice world (practice seeds 1-100, each throwing first in end 1 in half of them; 149:441 points). Before (2026-11-02): without cancelling its draw it won 9 of 100 against the BOSS; cancelling it in an earlier version, 53 of 100. Mode l1 (2026-11-02, seeds 1-40): 26 of 40 against level 1 (168:134), 7 of 40 against level 2 (135:207), 15 of 40 against level 3 (148:166); the oracle won 32 of 40 against it (216:102). For comparison the oracle won 32 of 40 against level 1 (226:105), 25 of 40 against level 2 (141:104), 29 of 40 against level 3 (158:104) and 7 of 40 against the BOSS. Its act on a cluster A core: strong mean 4.4 s, at most 18.2 s; l1 mean 1.8 s, at most 9.8 s"
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
@@ -488,12 +492,14 @@ shared_physics = ["plugin.py", "sport.toml", "curling.py", "duel_core.py", "deli
                                       # delivery.seat_pose), the throw contract (the optional diagnostic's), cameras
 public_practice = ["seat", "lowlevel/seat.py", "lowlevel/cases/public.jsonl"]   # the low level's toolkit and its public requests
 private_official = ["skill.py", "calibration.json", "slide_pose.json",
-                    "curling_opponent.py", "boss.py", "builtin_players.py", "grade.py", "refcheck.py",
+                    "curling_opponent.py", "boss.py", "builtin_players.py", "grade.py", "refcheck.py", "practice_player",
                     "lowlevel/evaluator.py", "lowlevel/reference", "lowlevel/boundary", "lowlevel/reference_results.json",
                     "lowlevel/cases/hidden.jsonl"]   # the platform's throw skill (10-22, Engineer only: skill.py, its
                                       # calibration and the slide pose with the skill's side table), the official
                                       # scripted team (levels 1-4) and the BOSS, the reference,
-                                      # the grader and the checks, the diagnostic's evaluator and hidden requests
+                                      # the grader and the checks, the diagnostic's evaluator and hidden requests; the
+                                      # practice player (practice_player/: its own container and, with platform_levels,
+                                      # the official world's simulator directory, never a practice sandbox)
 lazy_private = ["curling.py:curling_opponent", "plugin.py:builtin_players", "plugin.py:skill", "plugin.py:curling_opponent"]   # the red team (built
                                       # only for a match with a level: Match(level, kd)), Sport.players(), the platform's
                                       # skill (imported where a throw is lowered: the high level, the scripted team), the

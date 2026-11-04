@@ -55,11 +55,16 @@ import duel_core as D
 import render
 import skill_api
 from core import platform_seat
+from core import spec as spec_mod
 from core.rng import stream
 from core.sport import FINISHED, PLAYING, LowLayer, MatchBase, MatchConfig, Phase, Refused, check_command
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.join(HERE, "plugin.py")
+RETEST_LEVELS = tuple(int(x) for x in ((spec_mod.load(HERE).get("devworld") or {}).get("practice_player") or {})
+                      .get("platform_levels") or ())   # format match's retest-only levels (tools/sportlib.retest_levels;
+                                        # GROWTH, PR #665's way): never offered to a seat; the red team is then the
+                                        # practice player (RetestMatch)
 REVISION = "curling_g1-13"              # v0.2 sport revision (1: clone of curling-4; 2: the G1's delivery, two action
                                         # levels; 3: the held stone solid to the robot, toolkit 1.1.0; 4: the low tasks
                                         # with the skill in the loop, toolkit 1.1.1; 5: the low tasks are open robot
@@ -161,6 +166,15 @@ def ice_kd(cfg) -> float:
     both first orders of a duel seed. The players are told the law and the range ([spec] ice), never kd."""
     lo, hi = C.KD_RANGE
     return float(_stream(cfg, "ice").uniform(lo, hi))
+
+
+def retest_spec(cfg) -> dict:
+    """The practice player's /spec in a retest-level match (RetestMatch): the practice duel world's for seat B (red),
+    as it gets it in a practice world with opponent practice_player."""
+    from core import local
+    duel = MatchConfig(sport=SPORT.name, format="duel", seats=("A", "B"), seed=int(cfg.seed), first="A",
+                       action_level="low", level=None)
+    return local.seat_spec(SPORT, duel, "B", plugin=PLUGIN)
 
 
 def make_deliver(cfg):
@@ -302,6 +316,44 @@ class EmptySheet(C.Match):
         return self._pass(1, "no opponent (practice)")
 
 
+class RetestMatch(C.Match):
+    """Format match at a retest-only level (RETEST_LEVELS: 21), the growth re-test's strongest tier: the red team is
+    the practice player (practice_player/ Player, mode strong, our strongest program) in the world's process, as it plays
+    in a practice world: its view is its own observation (the plugin's observe for the red team) and its own true state
+    (practice_player_truth: the ice, the stones, its own execution scatter's draw), its spec the practice duel world's
+    for seat B; its deliver commands go through the same checks, G1 delivery and execution noise as a seat's."""
+
+    def __init__(self, level: int, kd: float, view, spec: dict, seed: int):
+        super().__init__(None, kd)
+        self.level, self.view, self.pp_args, self.pp = int(level), view, (spec, "B", int(seed)), None
+
+    def opponent_throw(self) -> dict:
+        if self.pp is None:
+            import sys
+            d = os.path.join(HERE, "practice_player")    # in the simulator directory with platform_levels (sportlib)
+            if d not in sys.path:
+                sys.path.insert(0, d)
+            import player as PP                         # noqa: PLC0415  (private: [package] private_official)
+            self.pp = PP.Player(*self.pp_args)
+        cmd = self.pp.act(self.view())
+        if not isinstance(cmd, dict) or cmd.get("type") != "deliver":
+            return self._pass(1, "the practice player gave no deliver command")
+        try:
+            cmd = parse_deliver(cmd)
+        except Refused as e:
+            return self._pass(1, f"the practice player's command was refused: {e}")
+        return self._throw(1, cmd, {"plan": "practice_player"})
+
+    def __deepcopy__(self, memo):                       # a match's clone (planning copies) plays without the program
+        import copy
+        twin = copy.copy(self)
+        for k, v in self.__dict__.items():
+            if k not in ("view", "pp"):
+                setattr(twin, k, copy.deepcopy(v, memo))
+        twin.pp = None
+        return twin
+
+
 class SeatTeam:
     """The scripted team of a match played as a platform seat (STANDARDS v0.1 1.4; core/platform_seat.py TurnSeat, our
     branch): curling.Match asks it plan(...) as it asks curling_opponent.ScriptedTeam, and it asks the program in the
@@ -348,6 +400,9 @@ class CurlingMatch(MatchBase):
         if self.single:
             if practice.get("opponent") == "none":
                 self.g = EmptySheet(None, ice_kd(cfg))
+            elif not practice and cfg.level is not None and int(cfg.level) in RETEST_LEVELS:
+                self.g = RetestMatch(int(cfg.level), ice_kd(cfg), lambda: self.retest_view(), retest_spec(cfg),
+                                     int(cfg.seed))
             else:                                            # the official scripted team (curling_opponent.py, private;
                 level = int(cfg.level or 1)                  # a bad level: ValueError); a platform seat (core
                 seat = platform_seat.turn_seat(PLUGIN, cfg, OPP, SPORT)   # TurnSeat: its own process) when the
@@ -363,10 +418,20 @@ class CurlingMatch(MatchBase):
             self.sides = [cfg.side_of(cfg.seats[0]), OPP]
         else:
             first = practice.get("throws_first") or starter(cfg)   # practice ("self"): who throws first, if chosen
+            if cfg.level is not None and int(cfg.level) in RETEST_LEVELS:
+                raise ValueError(f"opponent level {cfg.level}: a retest-only level of format match")
             self.g = D.Duel(int(cfg.seed), first, ice_kd(cfg))
             self.g.deliver = make_deliver(cfg)
             self.team = {"A": 0, "B": 1}
             self.sides = ["A", "B"]
+
+    def retest_view(self) -> dict:
+        """The practice player's view of a retest-level match (RetestMatch), as a practice world gives it: its own
+        observation and its own true state."""
+        team = self.__dict__.setdefault("team", {self.cfg.seats[0]: 0})   # also before the player's first stone
+        team.setdefault(OPP, 1)
+        return {"state": {**self.observe(OPP), "your_turn": True,
+                          "practice_player": {"mode": "strong", "truth": practice_player_truth(self.g, 1)}}}
 
     def platform_turn_seats(self):
         """core/platform_seat.py TurnSeats: the scripted team's platform seat, when it has one."""
@@ -777,7 +842,8 @@ class Curling:
                  "stones_per_team_per_end": C.N_STONES, "free_guard_zone_stones": C.FGZ_STONES,
                  "your_colour": COLOUR[t], "opponent_colour": COLOUR[1 - t]}
         if single:
-            match.update(opponent=("scripted computer team" if m.g.opponent is not None else
+            match.update(opponent=("the practice player (a retest-only level)" if isinstance(m.g, RetestMatch) else
+                                   "scripted computer team" if m.g.opponent is not None else
                                    "none (a practice world: the other team's turns pass)"), opponent_level=m.g.level,
                          hammer_end_1="you" if m.hammer1 == 0 else "opponent",
                          throws_first_in_end_1="opponent" if m.hammer1 == 0 else "you",

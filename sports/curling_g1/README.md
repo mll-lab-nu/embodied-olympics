@@ -122,6 +122,12 @@ BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of h
   program beat the old level 2), level 1 is a warm-up level (not official), the reference never takes out through a
   protected guard.
 
+The growth re-test (11-04, Chi's GROWTH; no revision change, the official levels and tasks play as before):
+`retest.toml` (the capability tree, the opponents L3, the BOSS and the practice player) and `retest_metrics.py`;
+`[devworld.practice_player] platform_levels = [21]`, a retest-only level of format match at which the red team is the
+practice player in mode strong (`plugin.RetestMatch`), so `practice_player/` is also in the official world's
+simulator directory (`[package] private_official`). The drills draw and takeout are not available yet.
+
 The practice player's modes (`[devworld.practice_player]`, moved here from sport.toml on 11-04): strong (default)
 strong.py, the reference player's planner (refplan.py: builtin_players.py's, as badminton_g1's practice player takes
 its Engineer reference: a search valued by the match's win chance, the other team's best reply under the execution
