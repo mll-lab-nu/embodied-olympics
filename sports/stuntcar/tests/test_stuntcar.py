@@ -743,3 +743,22 @@ def test_exploit_stacked_reversals_count_once():
                       ((10.0, 0, 0), 2 * math.pi / 10.0)])
     assert mixed["axis_changes"] == 2 and S.content_value(mixed)["axis_changes"] == 2 * S.SCORE["per_axis_change"]
 
+
+def test_exploit_second_link_bonus_once():
+    """E19 (stuntcar-20, Chi 11-04): +3.0 once for a jump with two counted links: roll-flip-roll (two axis changes) and
+    roll-roll back-flip (a reversal + an axis change) get it; a +1 / -1 / +1 rocking roll (reversals capped at one), a
+    single link, a free tumble and a four-link jump get no more than one bonus."""
+    stop = ((0.0, 0, 0), 0.05)
+    R1, R_1, F1 = ((10.0, 0, 0), 2 * math.pi / 10.0), ((-10.0, 0, 0), 2 * math.pi / 10.0), ((0, 6.0, 0), 2 * math.pi / 6.0)
+    rfr = S.content_value(_content([R1, stop, F1, stop, R1]))
+    rrf = S.content_value(_content([R1, stop, R_1, stop, F1]))
+    rock = S.content_value(_content([R1, stop, R_1, stop, R1]))
+    rf = S.content_value(_content([R1, stop, F1]))
+    rfrf = S.content_value(_content([R1, stop, F1, stop, R1, stop, F1]))
+    assert rfr["second_link"] == rrf["second_link"] == rfrf["second_link"] == S.SCORE["per_second_link"] == 3.0
+    assert rock["second_link"] == 0.0 and rf["second_link"] == 0.0
+    drift = [np.array((8.0 * math.cos(min(1.0, max(0.0, (k - 70) / 60.0)) * math.pi / 2),
+                       8.0 * math.sin(min(1.0, max(0.0, (k - 70) / 60.0)) * math.pi / 2), 0.0)) for k in range(200)]
+    tumble = S.flight_content(S.integrate_body_rates((1.0, 0.0, 0.0, 0.0), drift, 0.01), drift, 0.01)
+    assert S.content_value(tumble)["second_link"] == 0.0
+
