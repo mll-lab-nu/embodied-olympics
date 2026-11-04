@@ -15,7 +15,9 @@ this document holds. It does not repeat these two documents, it links to them:
 - How to add a sport, the two modes, a robot, an opponent: [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 Each standard states three things: the **rule**, **how to check** (command, evidence, who looks) and the **basis**
-(report links). Items marked **[11-02]** were decided on 11-01 / 11-02.
+(report links). Items marked **[11-02]** were decided on 11-01 / 11-02. The items of the [copy-this checklist](#howto)
+have three more parts: **do** (what to implement), **check** (the commands that verify it) and **example** (our code
+and PRs that already do it); copy the example's code into your sport.
 
 ## 0. One-page checklist
 
@@ -30,6 +32,22 @@ Each standard states three things: the **rule**, **how to check** (command, evid
 | [P Submission process](#p) | one PR per feature, draft `[skip ci]`, one CI per batch; no site names in code; keep raw data | `RO_PR_BASE=origin/main tools/ci/check-pr-scope.sh` |
 
 Host Python must be >= 3.11 (the tools use `tomllib`).
+
+<a id="howto"></a>
+### Copy-this checklist
+
+Each item's do and example parts are in the standard (follow the ID). Run the commands at the code repo's root, with
+`<sport>` the sport id and `<task>` the task directory's name.
+
+| ID | Item | Check |
+|---|---|---|
+| [A4-unit](#a4-unit) | Match unit | `unit_noun` prints the unit (not `None`); `grep -l "After every scoring unit" tasks/<sport>-*/instruction.md` prints nothing |
+| [A4-persist](#a4-persist) | Persistent Engineer task | `python3 tools/generate.py check <sport>`; the lock `provenance.gaps` of every `tasks/<sport>-*-persistent-*` is `[]`; `python3 -m pytest sports/<sport>/tests/test_series_stats.py` |
+| [C3-strong](#c3-strong) | Strongest practice player | `[devworld.practice_player] strength` gives multi-seed measurements; `python3 tools/practice_check.py tasks/<task> practice_player` exits 0 |
+| [C3-rt](#c3-rt) | Realtime practice (after #644 merges) | `python3 tools/practice_check.py tasks/<task> --realtime practice_player 1 --seconds 120`, then `self` and `none` |
+| [C4-kit](#c4-kit) | Seat kits: environments and libraries only | `PYTHONPATH=framework python3 -m skilleval.toolkit check sports/<sport>/seat/toolkit.toml`; `grep -rniE "WalkTask\|bodies\.gpu\.rl\|\bppo\b\|reward\|curricul\|self.?play" sports/<sport>/seat/` |
+| [C4-twin](#c4-twin) | GPU training twin = the match | `python3 -m pytest sports/<sport>/tests -k "are_the_match or between_worlds"` |
+| [D1-feed](#d1-feed) | Persistent feed between matches (after #650 merges) | `python3 -m pytest framework/run/tests/test_series_feed.py sports/<sport>/tests` |
 
 <a id="res"></a>
 ## R. Shared resource settings (every sport)
@@ -221,8 +239,58 @@ capability needs at least one supporting statement).
    **[11-02]** snapshots let you evaluate the program's strength after each review, separating starting strength
    from in-match improvement.
 
+5. **Every sport declares its match unit**: when one scoring unit ends the world pauses and the players review. The
+   unit is the sport's own scoring unit, e.g. a goal in soccer, a point in badminton, a flight in the drone time
+   trial, a lap in racing, an at-bat in baseball, a throw in javelin.
+6. **Every sport has a Persistent Engineer task, solo sports too**: one model plays several matches in a row, each
+   with the previous match's program, post-match statistics and its own diagnosis. Head-to-head sports add a
+   persistent duel; solo sports add a solo series (one line per entrant), ranked by the rule the task declares.
+
 **Check**: CPU smoke matches check the review windows and `game program` start / stop; the exploit report has a
-"review farming" result.
+"review farming" result; items 5 and 6: see the two entries below.
+
+<a id="a4-unit"></a>
+**Copy this, A4-unit: the match unit**
+- **Do**: in the `sport.toml [spec]` rule text about stoppages or scoring, write "after each <unit> the world freezes"
+  (or "the world freezes after each <unit>"), with the sport's own noun: point, goal, round, lap, at-bat, throw. The
+  generator reads the unit from that sentence into the prompt ("After every point the world freezes ...") and the
+  Sport Card.
+- **Check**:
+  ```
+  python3 -c "import sys,tomllib; sys.path.insert(0,'.'); from framework.task import rules; print(rules.unit_noun(tomllib.load(open('sports/<sport>/sport.toml','rb'))))"
+  grep -l "After every scoring unit" tasks/<sport>-*/instruction.md
+  ```
+  The first prints the unit (`None` means undeclared); after regenerating the tasks the second prints nothing; the
+  Sport Card's "Simulation & interface" page shows no "not declared".
+- **Example**: #630: badminton_g1 `match` ends with "after each point the world freezes for the players' reviews";
+  soccer_hsl and soccer_ssl `stoppages` say "the world freezes after each goal"; drone `real_time` says "after each
+  round or heat the world freezes". The code that reads the unit: `framework/task/rules.py` `unit_noun`.
+
+<a id="a4-persist"></a>
+**Copy this, A4-persist: the Persistent Engineer task**
+- **Do**:
+  1. Add a `[[tasks]]` for the Engineer task in `sport.toml`: `id` ending in `-persistent-standard`,
+     `continuity = "persistent"`, format, track, action level and preparation time as in the fresh task.
+  2. A solo series ranks by its last round by default (`last_round@1`); to rank by the best round write
+     `series_rule = "best_round@1"` (ties by the second best).
+  3. Add `sports/<sport>/series_stats.py`: `series_stats(ctx)` computes the sport's post-match statistics from the
+     event summary in `final.json` (no replay), with a test `sports/<sport>/tests/test_series_stats.py`.
+  4. Regenerate the tasks (`python3 tools/generate.py <sport>`).
+- **Check**:
+  ```
+  python3 tools/generate.py check <sport>
+  python3 -c "import json,glob; [print(p, json.load(open(p))['provenance']['gaps']) for p in sorted(glob.glob('tasks/<sport>-*-persistent-*/manifest.lock.json'))]"
+  python3 -m pytest sports/<sport>/tests/test_series_stats.py
+  ```
+  At least one persistent Engineer task is listed and each prints `[]` (no lock gaps);
+  `python3 tools/prompt_matrix.py --out DIR` reports 0 problems.
+- **Example**:
+  - Solo series: the drone time trial #626 (`drone-racing-wallclock-program-lowlevel-persistent-standard`,
+    `sports/drone/series_stats.py`, last round); stuntcar #627 (`sports/stuntcar/series_stats.py`), with
+    `series_rule = "best_round@1"` added by #646 (framework) and #648 (stuntcar).
+  - Duels: badminton_g1 #597 (`badminton_g1-duel-program-lowlevel-persistent-standard`,
+    `sports/badminton_g1/series_stats.py`); flag football #625 (`sports/flagfootball/series_stats.py`, on branch
+    `sport/football`, reaches main with #594, **pending**).
 
 <a id="a5"></a>
 ### A5 Evaluation protocol and validity
@@ -334,9 +402,55 @@ run it yourself on your branch and on the integration branch and put the result 
 7. The wall time of one practice game must fit the preparation time (one SSL game against Sumatra takes about 20 min,
    so 1 h of preparation allows about 3); state it on the card.
 
+8. **[after #644 merges] A real-time sport's practice world can practise against the practice player and against
+   itself in real time**: the practice player acts through the realtime service as a seat does and pays its own
+   latency (also when it sits at another action level than the seat); against itself one program controls both
+   sides.
+
 **Check**: `[devworld.practice_player] strength` gives the measured strength (against L1-L3 and the reference, several
 seeds); `python3 tools/practice_check.py` (numeric consistency); the seat's `/opt/practice` in the generated task holds
-no practice player file; the release check in `framework/task/practice.py` passes.
+no practice player file; the release check in `framework/task/practice.py` passes; items 2 and 8: see the two entries
+below.
+
+<a id="c3-strong"></a>
+**Copy this, C3-strong: the practice player is our strongest program**
+- **Do**: measure the current practice player against every program we have (reference, L1-L3, a champion program)
+  on several seeds, then put the strongest into `[devworld.practice_player]`. When it reads its own side's truth,
+  write `truth_state = true` and say so in its note; weaker older modes stay as scene options, the strongest is the
+  default.
+- **Check**: `[devworld.practice_player] strength` gives the measurements (opponent, seeds, wins and scores), and it is
+  no weaker than the reference and the top level there; `python3 tools/practice_check.py tasks/<task> practice_player`
+  exits 0.
+- **Example**:
+  - soccer_hsl (#562): vs L3 10/10 and 8/10, vs L4 5/10 and 4/10, vs the Engineer camera reference 10/10 (36:0); the
+    old practice player 0/10 vs L3 ([practicemax](http://host-1.example.org:8042/read/?doc=practicemax)).
+  - drone (#562): alone it finishes 30/30, 30/30, 25/30 rounds at L1-L3 (the old one 3/30, 2/30, 0/30); in duels it
+    beats the camera + IMU reference 7/10.
+  - soccer_ssl: the champion Sumatra, vs L3 8-4-4 (24:11), vs the reference 20-0-0 (97:0)
+    ([practicessl](http://host-1.example.org:8042/read/?doc=practicessl)).
+  - How to write it: `[devworld.practice_player] strength` in `sports/soccer_ssl/sport.toml`, `sports/drone/sport.toml`.
+
+<a id="c3-rt"></a>
+**Copy this, C3-rt: realtime practice against the practice player and self (after #644 merges)**
+- **Do**:
+  1. After #644 merges, rebase on main and regenerate the tasks.
+  2. A practice player that reads no images gets `realtime_images = false` in `[devworld.practice_player]` (or its
+     variant): the realtime practice world draws no frames for it and it gets the state only. If one of its modes
+     reads images, add `realtime_images_scene = { practice_player = ["<mode>"] }`.
+  3. Practising against itself with cameras, both sides observe and the practice container's memory grows. Give
+     practice its measured share of the seat pool: `pool = { memory = "...", gpus = ..., split = { practice = "..." } }`;
+     the player's share stays as before.
+- **Check**:
+  ```
+  python3 tools/practice_check.py tasks/<task> --realtime practice_player 1 --seconds 120
+  python3 tools/practice_check.py tasks/<task> --realtime self 1 --seconds 120
+  python3 tools/practice_check.py tasks/<task> --realtime none 1 --seconds 120
+  ```
+  All three exit 0; pace >= 0.98; the practice player has 0 faults and does act; peak memory fits the practice share.
+- **Example**: #644: `core/practice.py` `RTPracticePlayer`, `core/realtime.py` `Lane` (an action layer per seat level);
+  `realtime_images = false` in badminton_g1 and soccer_hsl, soccer_hsl
+  `realtime_images_scene = { practice_player = ["camera"] }`; the soccer_hsl Engineer seat
+  `pool = { memory = "36g", gpus = 1, split = { practice = "12g" } }`.
 
 <a id="c4"></a>
 ### C4 Compute and training resources
@@ -350,6 +464,26 @@ part of the world) and general libraries (a ready RL trainer: rsl_rl, PyTorch, m
 examples (e.g. WalkTask, PPO example scripts), reward functions, curricula or drill presets and example policies may
 not. As before, Engineer seats get no pretrained skill policies (walking, kicking, ...; [C1](#c1)). Instruction and doc
 text states what the environment supports and never recommends a method.
+
+<a id="c4-kit"></a>
+**Copy this, C4-kit: seat kits give environments and general libraries only**
+- **Do**: `seat/toolkit.toml` lists environments and general libraries only; its `api` and texts state what the
+  environment can do. Remove training examples, rewards, curricula, drill presets, example policies and pretrained
+  skill policies; then run the toolkit check below with `--fix` to refresh the sha256, bump `[toolkit] version` and
+  regenerate the tasks.
+- **Check**:
+  ```
+  PYTHONPATH=framework python3 -m skilleval.toolkit check sports/<sport>/seat/toolkit.toml
+  grep -rniE "WalkTask|bodies\.gpu\.rl|\bppo\b|reward|curricul|self.?play" sports/<sport>/seat/
+  python3 tools/generate.py check <sport>
+  ```
+  The toolkit check prints `ok`; grep leaves only version notes and sentences such as "written by the caller", no
+  file, class or function that provides these things; the generator passes (its `weights` / `skills` / `policies`
+  checks included).
+- **Example**: #609: `bodies/gpu/rl.py` without WalkTask and the PPO script; in
+  `sports/badminton_g1/seat/toolkit.toml` and `sports/soccer_hsl/seat/toolkit.toml`, `TwinEnv(twin)` is an rsl_rl
+  VecEnv whose observations, rewards, terminations and resets are the caller's. #620: ssltwin without the PPO example,
+  the trained-policy runner and the drill preset.
 
 **[11-03] Twin support principle** (Chi): the training twin contains everything that physically exists in the official
 match, and none of the decisions a competitor makes. Four layers:
@@ -374,6 +508,37 @@ default never sets a seat up to train alone; fewer robots stay a parameter. The 
 twin before the robot-only twin and words both neutrally ("defaults to the match: 3 v 3; robots per team can be
 set"). A body's generic twin (bodies/gpu) stays the robot alone.
 
+<a id="c4-twin"></a>
+**Copy this, C4-twin: the GPU training twin = the match**
+- **Do**:
+  1. Write the sport twin in `sports/<sport>/seat/lib/`: the body (the GpuTwin of `bodies/gpu`) plus everything that
+     physically exists in the match (ball, net, table, field, track, hurdles, cue, the opponents' robots), rule events
+     as data, a placement and reset API.
+  2. The constructor's defaults build the official match configuration (team sizes, field); fewer robots per team
+     stay a parameter.
+  3. Sports with body contact keep all robots in one world; sports coupled only by the ball over a net may use one
+     robot per world plus cross-world state transfer.
+  4. Self-play only as a neutral capability (both teams controllable, cross-world state transfer); no scheduler,
+     opponent pool, pairing wrapper, reward or training loop.
+  5. Describe what the twin holds and can do in `[seat.low.train_kit] world` (the seat text lists it before the
+     robot-only twin); declare its files in `seat/toolkit.toml`.
+  6. Add two kinds of tests: defaults = the match (`test_*defaults_are_the_match`) and parity with the match world.
+- **Check**: `python3 -m pytest sports/<sport>/tests -k "are_the_match or between_worlds"` passes; the release card lists
+  every twin utility and its layer, layer 4 empty.
+- **Example**:
+  - soccer_hsl: `sports/soccer_hsl/seat/lib/soccer_twin_gpu.py` `SoccerTwin`, 3 v 3 by default (#642); test
+    `sports/soccer_hsl/tests/test_gpu_kit.py::test_soccer_twin_defaults_are_the_match`.
+  - badminton_g1: `sports/badminton_g1/seat/shuttle_gpu.py` `ShuttleTwin` with the shuttle, net, court and
+    cross-world state transfer (`hit`, `mirror`, `advance`, `launch(..., at_step=k)`) (#604); tests
+    `sports/badminton_g1/tests/test_gpu_kit.py::test_twin_files_are_the_match`, `::test_shuttle_shot_between_worlds`.
+  - soccer_ssl: `sports/soccer_ssl/seat/ssltwin/twin.py` `SSLTwin` (#620), 11 v 11 by default (#642); test
+    `sports/soccer_ssl/tests/test_gpu_twin.py::test_defaults_are_the_match`.
+  - flag football: `sports/flagfootball/seat/lib/ff_twin_gpu.py` `FlagFootballTwin`, test
+    `sports/flagfootball/tests/test_gpu_twin.py::test_ff_twin_defaults_are_the_match` (on branch `sport/football`,
+    #594, **pending**).
+  - The `[seat.low.train_kit] world` key: #642 (`framework/task/instruction.py`; see `sports/soccer_hsl/sport.toml`,
+    `sports/badminton_g1/sport.toml`). The four layers: #619.
+
 <a id="d"></a>
 ## D. Fairness & integrity
 
@@ -391,9 +556,28 @@ set"). A body's generic twin (bodies/gpu) stays the robot alone.
 3. Hidden seeds cannot be inferred from early observations or public code ([A5](#a5) item 2).
 4. The practice player's truth and files never enter the seat ([C3](#c3)).
 
+5. **[after #650 merges] The feed between matches of a Persistent series**: from earlier matches a seat gets only its
+   own data, the referee's events and the broadcast video; never the opponent's commands, a seed or a record a world
+   could be rebuilt from. The sport's own statistics reach the seat only through its `feed_fields` hook, which picks
+   the seat-safe fields. The opponent's alias stays fixed within a competition (the framework does this; nothing to do
+   in a sport).
+
 **Check**: leak tests (a program reading each endpoint against the reference: a program with extra information plays
 stronger, after the fix it falls back to the reference level); `tools/ci/check-seat-isolation.sh`,
-`check-hidden-seeds.sh`; the generator's `weights` / `skills` / `policies` checks.
+`check-hidden-seeds.sh`; the generator's `weights` / `skills` / `policies` checks; item 5: see the entry below.
+
+<a id="d1-feed"></a>
+**Copy this, D1-feed: the Persistent feed between matches (after #650 merges)**
+- **Do**: add `feed_fields(ctx) -> dict` to `sports/<sport>/series_stats.py`: a whitelist that picks from
+  `ctx["final"]["sport_fields"]` the public fields both sides see (score, fouls, scoring record, results) and this
+  seat's own fields; the opponent's internals (command timing, racket speed, contact point, the practice player's
+  decisions) and the world's digests stay out. Without the hook no `sport_fields` reach the seat.
+- **Check**: `python3 -m pytest framework/run/tests/test_series_feed.py sports/<sport>/tests` passes; `feed_fields` lists
+  each field it gives of another seat (a whitelist); a solo sport may give every field but the world's digests.
+- **Example**: #650: `sports/soccer_ssl/series_stats.py` (whitelist `PUBLIC`: what the game controller shows both
+  teams); `sports/stuntcar/series_stats.py` (solo: every field but the world's digest);
+  `sports/badminton_g1/series_stats.py` (no opponent racket speed, contact point or offset, toss refusals or practice
+  player decisions); `sports/soccer_hsl/series_stats.py` (no opponent kick timing).
 
 <a id="e"></a>
 ## E. Verification & operations
