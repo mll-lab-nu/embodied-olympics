@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:337b680d8e4f0b0123c9e9c4b0f1592246850cfa71454254bac9a795378d36dc",
+   "digest": "sha256:963f0c3ca0818437c844d715a90439e5e8ca5264745960fd69b9987017a20a32",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.22"
+   "ref": "eo-host@0.5.24"
   },
   "judge": {
-   "digest": "sha256:b49ecb55509b8dc420b36dcea113fe244f2b8d558ba7160b6d493175ac173752",
+   "digest": "sha256:0801f3ca6960cc5b36bdf5f4fadde5df5e4a892ae2a5734ad449fb268e8342fc",
    "ref": "soccer_hsl-judge@soccer-rc-22+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.22"
+   "ref": "renderers@0.5.24"
   },
   "robot_assets": {
    "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
@@ -34,7 +34,7 @@
    "ref": "soccer-hsl-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:aac7478651b5f7506f732f5ce20a9e2f3496e024f1ebc9bc70f508cd99a89665",
+   "digest": "sha256:09df5cb2a9d6c54e535bcaeb04e433ca26e551a25cf4f898f187f8168e96822f",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -43,12 +43,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-22+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:d1a398ef643c74f47c3583c4f68c36701f071c1a4efa0348652a917f81241199",
+   "digest": "sha256:5379409a552cf933ecfb7c411317ae5c5ef4cc3be5489c33e01b1d78fcde1ba9",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-22+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:ab82a12b309e78e4b6be1ee50ce98bf166e854fb038814abe4060ace6cb4373a",
+   "digest": "sha256:eef55a8622bdcb189af4029d8e7d02798660c6e87e64fc9cdfed93da47457df5",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-22+core-0.2"
   }
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.22",
+  "core": "0.5.24",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -104,7 +104,7 @@
   },
   "legacy_task_id": "soccer_hsl-team-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:8df547e2affefdfae5994c4abe10c6d5d904af6956433a5ce469176ac6fc2517",
+   "source": "sha256:ad1f7a67369e57431fcf72a5369d553b850d442055401502f95ea30d040099cd",
    "stale": null
   },
   "resolver": "framework.task.lock",

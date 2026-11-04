@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:f4532fa0380a17aaae806609360af9c072e1dc8e0bd4b8d17fb214e838a9f44a",
+ "source": "sha256:2bcd2317c75daed3638d8bfc92c31a5ed8ede9bbfdf1d84845dbe950b53ae04e",
  "sport": "badminton_g1",
  "tasks": {
   "badminton_g1-duel-program-lowlevel-persistent-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "badminton-g1-9+core-0.4",
+   "revision": "badminton-g1-10+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -170,7 +170,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "badminton-g1-9+core-0.4",
+   "revision": "badminton-g1-10+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -329,7 +329,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "badminton-g1-9+core-0.4",
+   "revision": "badminton-g1-10+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -490,7 +490,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "badminton-g1-9+core-0.4",
+   "revision": "badminton-g1-10+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -581,7 +581,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "badminton-g1-9+core-0.4",
+   "revision": "badminton-g1-10+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -672,7 +672,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "badminton-g1-9+core-0.4",
+   "revision": "badminton-g1-10+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -764,7 +764,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "badminton-g1-9+core-0.4",
+   "revision": "badminton-g1-10+core-0.4",
    "seats": {
     "A": {
      "actions": [

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:53ed146960751ed3695cbe3663b99f48f639b1f2dd8aa30c38b089a3fe6dffc6",
+   "digest": "sha256:4ea567471e15cf60be1687d76133f3642ecffb3e1cf1db998aa3a9ebc801a3ac",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.22"
+   "ref": "eo-host@0.5.24"
   },
   "judge": {
-   "digest": "sha256:1a492c9a12fec5beea8151bc1cfabc48c7b595aa09370b8c5ba9d9df3a222e6f",
+   "digest": "sha256:77e51e24681a234539992641369db3995b9c616f01af85dda298ffa12daa81cf",
    "ref": "drone-judge@drone-race-21b+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:024d62cb693f348eda059e0beaabbcf530fa5652eae667e77c4a5ca49fe2f9ee",
+   "digest": "sha256:14d71537b7029f0acb3b91eedcde2f0e926cbec5df238483b9d17df1eb57cbc2",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21b+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-21b+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:c72256ad5076c8b4dead15e9cc969fa8f12849e90bdc72c9f1e709663f559f73",
+   "digest": "sha256:cbe491d405e14f15c5e35cc65c8b3349834861846c6078d62e34b07c01531ac3",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21b+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.22"
+   "ref": "renderers@0.5.24"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "drone-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5aff195764164c188f8faf0e3369957c894ef5cfe95486bc6538190f0cba4956",
+   "digest": "sha256:4e5fcd4b96a3bec832e16deac9241de6a5819d2881b065362804c7805457ea01",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.22",
+  "core": "0.5.24",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "drone-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:ce32997fa94eb8b88718d9927b6d07159888703881a32c879087907315e52ed7",
+   "source": "sha256:a7a6b1f4677b0f416bc998312c78eafcde4768d2a60d75bec212dc65f332ead9",
    "stale": null
   },
   "resolver": "framework.task.lock",

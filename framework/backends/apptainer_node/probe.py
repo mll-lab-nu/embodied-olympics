@@ -52,56 +52,24 @@ except OSError:
 out["interfaces"] = [n for _, n in socket.if_nameindex()] if hasattr(socket, "if_nameindex") else None
 
 
-def series_check(feed="/app/series/prev"):
-    """A persistent seat's previous-match feed (framework/run/series_feed.py), checked as the seat sees it: the files,
-    the statistics' seat, and the recording opened in a replay world of the seat's practice service and moved to a
-    few seconds in (core/replayworld.py), then closed. Information only: never part of the isolation verdict."""
+def series_check(root="/app/series"):
+    """A persistent seat's series feed (framework/run/series_feed.py), checked as the seat sees it: the previous
+    match's files, the statistics' seat and match, the library's matches. Information only: never part of the
+    isolation verdict."""
+    feed = os.path.join(root, "prev")
     if not os.path.isdir(feed):
         return None
-    import urllib.request
     r = {"files": {f: os.path.getsize(os.path.join(feed, f)) for f in sorted(os.listdir(feed))}}
     try:
         st = json.load(open(os.path.join(feed, "stats.json")))
         r["stats"] = {"schema": st.get("schema"), "you": (st.get("you") or {}).get("seat"), "match": st.get("match"),
-                      "result": (st.get("result") or {}).get("you"), "units": len(st.get("score_timeline") or [])}
+                      "result": (st.get("result") or {}).get("you"), "units": len(st.get("score_timeline") or []),
+                      "video": bool((st.get("video") or {}).get("file"))}
     except (OSError, ValueError) as e:
         r["stats"] = {"error": str(e)[:200]}
-    rp = os.path.join(feed, "replay.jsonl.gz")
-    base = os.environ.get("PRACTICE_URL") or "http://practice:8100"
-    if not os.path.isfile(rp):
-        return r
-    host = base.split("//", 1)[-1].split(":", 1)[0].split("/", 1)[0]
-    try:
-        socket.getaddrinfo(host, None)
-    except OSError:                          # a task without a practice service: the recording is a file only
-        r["replay"] = {"skipped": f"no practice service ({host} does not resolve)"}
-        return r
-
-    def post(ep, data, ctype="application/json", timeout=300):
-        req = urllib.request.Request(base + "/" + ep, data=data, headers={"Content-Type": ctype})
-        with urllib.request.urlopen(req, timeout=timeout) as x:
-            return json.loads(x.read())
-    t = time.time()
-    while time.time() - t < 120:
-        try:
-            info = post("replay/new", open(rp, "rb").read(), "application/gzip")
-            break
-        except Exception as e:  # noqa: BLE001  (the practice service may still be starting)
-            info = {"error": str(e)[:200]}
-            time.sleep(3)
-    r["replay"] = {k: info.get(k) for k in ("error", "you", "k_end", "t_end", "exact", "rows")}
-    if info.get("id"):
-        try:
-            got = post("replay/seek", json.dumps({"id": info["id"], "t": min(5.0, float(info.get("t_end") or 0))})
-                       .encode())
-            r["replay"]["seek"] = {k: got.get(k) for k in ("k", "t", "scores", "error")}
-        except Exception as e:  # noqa: BLE001
-            r["replay"]["seek"] = {"error": str(e)[:200]}
-        try:
-            post("replay/close", json.dumps({"id": info["id"]}).encode())
-        except Exception:  # noqa: BLE001
-            pass
-    r["replay"]["wall_s"] = round(time.time() - t, 1)
+    lib = os.path.join(root, "library")
+    if os.path.isdir(lib):
+        r["library"] = sorted(d for d in os.listdir(lib) if os.path.isdir(os.path.join(lib, d)))
     return r
 
 
