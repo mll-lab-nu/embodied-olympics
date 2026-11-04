@@ -258,7 +258,7 @@
   "max_unit_sim_s": 90,
   "max_units": 60,
   "rule": {
-   "ref": "tennis_g1/match@tennis_g1-8+core-0.5.20",
+   "ref": "tennis_g1/match@tennis_g1-8+core-0.5.21",
    "text": "First to 7 points with a lead of 2 wins (a standard tie-break game); the game ends level at 10:10 (each player has served 10 points) and at a level score when its bound ends it (60 points played or 1500 s of game time; when one player is ahead there, that player wins); if level, in a fixture that allows a draw (a round-robin match: game spec result.draws) the match is a draw, otherwise (last resort, not from the rulebook) a fair coin drawn from the match seed decides it."
   },
   "wall_bound_s": 33900.2
