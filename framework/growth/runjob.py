@@ -398,6 +398,8 @@ def main(argv=None) -> int:
             rec["episode_zst"] = ep_zst
             rec["valid_waived"] = bool(fin.get("scores")) and last["state"] == "judged" and all(
                 c == "under_resourced" or (c == "evidence_missing" and ep_zst and "missing episode" in n)
+                or (c == "render_deadline_miss" and float((fin.get("integrity") or {}).get(
+                    "render_miss_fraction") or 1) <= 0.05)
                 for c, n in notes)
             for s in ents:
                 st = (fin.get("seats") or {}).get(s) or {}

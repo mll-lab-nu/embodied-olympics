@@ -48,7 +48,19 @@ def waived(r: dict) -> bool:
     if zst is None and r.get("run_dir"):
         zst = (Path(r["run_dir"]) / "world" / "episode.jsonl.zst").is_file()
     notes = list(zip(r.get("faults") or [], r.get("fault_notes") or []))
-    return all(c == "under_resourced" or (c == "evidence_missing" and zst and "missing episode" in n) for c, n in notes)
+    return all(c == "under_resourced" or (c == "evidence_missing" and zst and "missing episode" in n)
+               or (c == "render_deadline_miss" and _render_miss(n) is not None and _render_miss(n) <= RENDER_MISS_OK)
+               for c, n in notes)
+
+
+RENDER_MISS_OK = 0.05      # a re-test world on CPU nodes renders a few camera frames late: up to 5 % is still measured
+#                            (the match rule is 1 %); the result keeps the fault, collect() reports it per checkpoint
+
+
+def _render_miss(note: str):
+    import re  # noqa: PLC0415
+    m = re.search(r"render_miss_fraction ([0-9.]+)", note or "")
+    return float(m.group(1)) if m else None
 
 
 def ok(r: dict) -> bool:
