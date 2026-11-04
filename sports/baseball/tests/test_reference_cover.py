@@ -36,8 +36,9 @@ import reference_check as RC  # noqa: E402
 import referee  # noqa: E402
 
 VIEW = 0.05                     # s between views
-HOLD = 7.0                      # s after the contact: the pitcher holds the ball (by the mound: in its throw's reach)
-END = 12.0                      # s after the contact
+HOLD = 7.0                      # s after the contact: the pitcher holds the ball (by the mound, 14 m from first: it
+                                # walks the ball into its throw's reach first)
+END = 20.0                      # s after the contact
 BODY = 0.3                      # m: a runner this far past the coverer along the path has passed it (their bodies)
 
 
@@ -74,7 +75,8 @@ def test_the_coverer_waits_off_the_path_for_the_runner_from_first():
 
 
 def coverer_waits(speed, late, forced):
-    ref = BP.Reference(SPORT.spec(HIGH, "A", None), "A", eye=RC.TruthEye(lambda: (12.0, 6.0, 0.04)))
+    ball = (1.2 * F.BASE, 0.6 * F.BASE, 0.04)                   # the shortstop's ball
+    ref = BP.Reference(SPORT.spec(HIGH, "A", None), "A", eye=RC.TruthEye(lambda: ball))
     first, second = np.array(F.base_xy(1)), np.array(F.base_xy(2))
     u = (second - first) / np.linalg.norm(second - first)
 
@@ -104,7 +106,8 @@ def coverer_waits(speed, late, forced):
 
 
 def test_an_idle_fielder_steps_out_of_the_way_of_the_runner_from_second():
-    ref = BP.Reference(SPORT.spec(HIGH, "A", None), "A", eye=RC.TruthEye(lambda: (22.0, 0.0, 0.04)))
+    ball = (2.2 * F.BASE, 0.0, 0.04)                             # deep centre: no infielder's ball
+    ref = BP.Reference(SPORT.spec(HIGH, "A", None), "A", eye=RC.TruthEye(lambda: ball))
     second, third = np.array(F.base_xy(2)), np.array(F.base_xy(3))
     u = (third - second) / np.linalg.norm(third - second)
 
