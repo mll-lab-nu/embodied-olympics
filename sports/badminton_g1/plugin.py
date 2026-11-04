@@ -391,6 +391,15 @@ class BadmintonG1(MatchBase):
     def render_state(self):
         return {"qpos": [q.tolist() for q in self.g.snapshot_view()["qpos"]]}
 
+    def spectator_state(self):
+        """The spectators' video (core/spectator.py): both robots in the court's frame (B turned from its own) and
+        the shuttle, the state of Sport.scene(cfg). Spectator output only: the match never calls it."""
+        import scene as SC
+        v = self.g.snapshot_view()
+        return {"qpos": np.r_[v["qpos"][0], SC.turned(v["qpos"][1])],
+                "mocap_pos": np.asarray(v["sh"] if v["live"] else (0.0, 0.0, -5.0), float),
+                "mocap_quat": SC.shuttle_quat(v["shv"])}
+
     def final_fields(self):
         g = self.g
         sc = {self.names[s]: _clean(g.worlds[s].rig.self_collisions()) for s in (0, 1)}

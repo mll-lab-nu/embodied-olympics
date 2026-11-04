@@ -182,6 +182,7 @@ def cmd_run(a) -> int:
     if a.slowdown is not None:
         overrides["RCB_SLOWDOWN"] = a.slowdown
     carry_in = None
+    codes = None
     continuity = "persistent" if a.persistent else "fresh"
     if a.persistent:
         if a.carry_from:
@@ -204,6 +205,9 @@ def cmd_run(a) -> int:
                 carry_in[s] = {"line": pc.get("line") or f"adhoc-{s}", "position": pos,
                                "of": max(pos, int(pc.get("of") or 0), a.series_of or 0),
                                "snapshot": adv[s], "from_run": prev["run_id"]}
+            # a line keeps its code (Chi 11-04): the seats see the same opponent under the same alias match after
+            # match (drawn once, at the line's first match; never derived from a name)
+            codes = {s: c for s, c in (prev_fx.get("codes") or {}).items() if s in task.seats} or None
         else:
             carry_in = {s: {"line": f"adhoc-{s}-{ents[s].entrant}", "position": 1, "of": a.series_of or 1,
                             "snapshot": "empty", "from_run": None} for s in task.seats}
@@ -212,7 +216,7 @@ def cmd_run(a) -> int:
         rerun["max_runs"] = a.max_runs
     try:
         fixture = fx.make(task, ents, seed=a.seed, first=a.first, continuity=continuity, carry_in=carry_in,
-                          rerun=rerun, created_by="cli", overrides=overrides or None,
+                          codes=codes, rerun=rerun, created_by="cli", overrides=overrides or None,
                           draws=bool(getattr(a, "draws", False)))
     except fx.FixtureError as e:
         raise SystemExit(f"eo run: {e}") from e

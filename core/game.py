@@ -52,15 +52,9 @@ Development world (tasks that have one: http://practice:8100/, GET / explains it
   game practice observe ID [QUERY_JSON] the state and the camera images, exactly as in the match (practice_*.png)
   game practice set ID BODY_JSON        the sport's /set (e.g. a ball machine, a placement)
   game practice close ID | worlds
-Your previous match (a persistent series, from its second match on: /app/series/prev/, stats.md and stats.json; the
-recording replay.jsonl.gz plays back in the development world; not scored):
-  game replay open [FILE]               load the recording into a replay world (the previous match by default)
-  game replay seek T | k=STEP           go to match time T seconds (or a control step); backwards replays from the start
-  game replay step [N]                  N control steps forward (default 1)
-  game replay observe [QUERY_JSON]      the cameras of the seat you played, at this moment (replay_*.png)
-  game replay view                      a spectator camera's still at this moment (spectator_*.png)
-  game replay truth | info | close      the recorded world's full state now | where you are | close it
-                                        (each takes --id ID; default the world `open` made last)
+Your earlier matches (a persistent series, from its second match on): /app/series/prev/ (the previous match) and
+/app/series/library/NN_OPPONENT/ (every one; index.md lists them): video.mp4 (the broadcast video), events.jsonl (the
+referee's event log), stats.md / stats.json, you.jsonl.gz (your own commands, acts and their effects). Plain files.
 Sport shortcuts (generated from the sport's declaration):
 @@SHORTCUTS@@"""
 import os

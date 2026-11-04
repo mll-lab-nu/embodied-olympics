@@ -85,3 +85,26 @@ def series_stats(ctx: dict) -> dict:
             **({"penalty_shootout": {"kicks": pso, "goals": {w: sum(1 for k in pso if k["kicker"] == w and
                                                                      k["result"] == "goal")
                                                              for w in ("you", "opponent")}}} if pso else {})}
+
+
+ROBOT_PUBLIC = {k for k, _ in ROBOT_FIELDS}
+
+
+def feed_fields(ctx: dict) -> dict:
+    """The part of final.json sport_fields the seat sees (SERIESFEED, Chi 11-04): the match's public summary (score,
+    goals, stoppages, shoot-out, how it ended) and the per-robot counts: every count of this seat's robots, the public
+    ones (ROBOT_FIELDS) of the other side's (never its kick timing, cancelled or retimed kicks: its commands)."""
+    sf = ((ctx.get("final") or {}).get("sport_fields")) or {}
+    if not isinstance(sf, dict):
+        return {}
+    you = ctx["you_side"]
+    out = {k: v for k, v in sf.items() if k != "summary"}
+    summ = sf.get("summary")
+    if isinstance(summ, dict):
+        s2 = {k: v for k, v in summ.items() if k != "stats"}
+        stats = summ.get("stats")
+        if isinstance(stats, dict):
+            s2["stats"] = {rob: (st if rob.startswith(you) else {k: v for k, v in st.items() if k in ROBOT_PUBLIC})
+                           for rob, st in stats.items() if isinstance(st, dict)}
+        out["summary"] = s2
+    return out

@@ -203,7 +203,7 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
     if f["pkg_open"]:
         allowed_paths |= {"/opt/practice", "/opt/practice/README.md"}
     if "This is a persistent series" in text:     # the previous match's feed (framework/run/series_feed.py)
-        allowed_paths |= {"/app/series/prev/"}
+        allowed_paths |= {"/app/series/prev/", "/app/series/library/"}
     for p in (ctx.get("toolkit_path"), ctx.get("robot_model")):
         if p:
             if seat and p not in seat:

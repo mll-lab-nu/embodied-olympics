@@ -48,3 +48,12 @@ def series_stats(ctx: dict) -> dict:
         if ev.get(k) is not None:
             out[k] = ev[k]
     return out
+
+
+def feed_fields(ctx: dict) -> dict:
+    """The part of final.json sport_fields the seat sees (SERIESFEED, Chi 11-04): the event's referee results of every
+    drone (flights, times, gates, why each flight ended, standings: public in a race) without the world's digests."""
+    sf = ((ctx.get("final") or {}).get("sport_fields")) or {}
+    if not isinstance(sf, dict):
+        return {}
+    return {k: v for k, v in sf.items() if k not in ("fingerprint", "final_hash")}

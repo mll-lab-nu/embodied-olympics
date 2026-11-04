@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e93a78dfa6aa9344c936684860a724155ef28316258301377cf2c11ec12b0193",
+   "digest": "sha256:4fadd31a15de8e5b1565974c5539d9832f0118fa834b25244419e7857ca919d3",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.21"
+   "ref": "eo-host@0.5.24"
   },
   "judge": {
-   "digest": "sha256:9876830904a588651b8afdd608817b0a01e2e1d2d8431f117d888330d0d2e0bd",
+   "digest": "sha256:14dc8bd76c445b16e6dc8974e9504af216a36baccf14a477f7346932f9a68007",
    "ref": "racing_full-judge@racing-full-2+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.21"
+   "ref": "renderers@0.5.24"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "racing-full-time-trial-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:599338aa03d3329d20a63e907ce6e279f24f9e58c4a38a10efe10e1d1fdbf835",
+   "digest": "sha256:f7455a55dfe2e29e2880e5faa1265e51cac92454f88ef74ffe38c02e20aa0442",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.21",
+  "core": "0.5.24",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

@@ -4,7 +4,16 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.21"  # 0.5.21 (PCAM 11-03): a synchronous practice world draws the every-step camera as the match does:
+VERSION = "0.5.24"  # 0.5.24 (SERIESFEED 11-04, Chi: a persistent series shows each seat a broadcast video of its
+# previous match, never the other seat's commands): the spectators' video (core/spectator.py) records its frames live
+# when it is on (StateLog: the spectator state every video frame, ~0.3 ms a frame, /data/spectator_states.pkl) and
+# draws them after the match without a second replay (a long match's replay alone took most of the post-match window),
+# in RO_VIDEO_PROCS spawned processes (0: the world's CPUs but one, at most 8), at RO_VIDEO_FPS / RO_VIDEO_SIZE, within
+# its budget RCB_VIDEO_TIMEOUT_S (planned after the first frames; every n-th frame when all would not fit; video.json
+# says what was drawn and why not); without a complete live record it replays as before. A sport's
+# Match.spectator_state() is also drawn on the match scene of a sport without a spectator scene. No match, replay or
+# score changes. (0.5.22 / 0.5.23: other branches.)
+# 0.5.21 (PCAM 11-03): a synchronous practice world draws the every-step camera as the match does:
 # with the task's camera model "stream" a sport that draws its own images learns it (Match.camera_model = "stream":
 # one frame of its cameras side by side, the match's image size), and an observation at step k shows the frame of step
 # k - L (L: the declared latency), the frame the match delivers at its available step k (core/practice.py

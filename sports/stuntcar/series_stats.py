@@ -40,3 +40,10 @@ def series_stats(ctx: dict) -> dict:
         if _plain(v) and v is not None:
             out[k] = _r(v)
     return out
+
+
+def feed_fields(ctx: dict) -> dict:
+    """The part of final.json sport_fields the seat sees (SERIESFEED, Chi 11-04): all of it but the world's digest
+    (the stunt car is alone on its course: every field is the seat's own run or the referee's score)."""
+    sf = ((ctx.get("final") or {}).get("sport_fields")) or {}
+    return {k: v for k, v in sf.items() if k != "final_hash"} if isinstance(sf, dict) else {}

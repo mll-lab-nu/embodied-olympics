@@ -215,6 +215,10 @@ ENV: dict = {
     "RCB_BROADCAST": Var("deploy", "1", "1: the spectators' broadcast log"),
     "RO_VIDEO_SCENE": Var("deploy", "presentation", "presentation | match: the spectators' scene"),
     "RO_VIDEO_RENDERER": Var("deploy", None, "the spectators' renderer"),
+    "RO_VIDEO_FPS": Var("deploy", None, "core 0.5.24: the replay video's frame rate (else sport.toml [broadcast] fps)"),
+    "RO_VIDEO_SIZE": Var("deploy", None, "core 0.5.24: the replay video's image size WxH (else the camera's)"),
+    "RO_VIDEO_PROCS": Var("deploy", "1", "core 0.5.24: the replay video's render processes (0: this process's CPUs "
+                          "but one, at most 8)"),
     "RO_SESSION_EVENTS": Var("deploy", None, "the Backend's session events file (JSON lines: harness exits)"),
     "RO_ABORT_FILE": Var("deploy", None, "why the platform stops a match (SIGUSR2): {reason, where}"),
     "RO_CAMERA_PROCS": Var("deploy", "1", "render processes per seat's camera worker: a job's tiles drawn side by "

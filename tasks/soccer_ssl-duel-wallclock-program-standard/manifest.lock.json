@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c7f4b264fa2b339a1ed70380929068fc24e17de7108a63b4cc2ec3872c3c097d",
+   "digest": "sha256:542b4dd360688584d05360caa96d5b0ffe6062caf2cc4bd74619a90bb0ba7d3f",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.21"
+   "ref": "eo-host@0.5.24"
   },
   "judge": {
-   "digest": "sha256:5cdc302555a65ed56de6944d2f31872516428b29c8331bf73e603d078d366666",
+   "digest": "sha256:385b4763972bf5a573072b59355ec399142e1fc641b176f688587139e389c3f7",
    "ref": "soccer_ssl-judge@soccer_ssl-11a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:7fb4128b2e5ea5e84e97d6052a4f336ae251f3b404798eb97498b4a7887bf39e",
+   "digest": "sha256:b1adf73582b390b174131417d4d1d334669b0f20b6340fda7f5e87247f86a0a6",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11a"
   },
@@ -30,7 +30,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.21"
+   "ref": "renderers@0.5.24"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -43,7 +43,7 @@
    "ref": "soccer-ssl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:dcad4e392943f1da9e2f176c870fe776e1f0fe9d78c9db4ce0c7c0c17fb5cfd4",
+   "digest": "sha256:161837cb13d22b0df1008111d87ada5ec1d45453e4ea8daf413103be5df09000",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.21",
+  "core": "0.5.24",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",
@@ -123,7 +123,7 @@
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-standard",
   "plugin_facts": {
    "source": "sha256:035ba0ca351b4e084ad8d128be093a6dedf33f44a40c313fed37ba79c9cbdf06",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer_ssl-11a"

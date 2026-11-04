@@ -1260,12 +1260,6 @@ def help_text(decl, worlds, protocol="realtime") -> str:
                   "is drawn as in the match; when the CPUs cannot keep up the frames come late (`late` in the "
                   "observation's frames), so pick a larger slowdown. The fastest practice is the synchronous world "
                   "(/step, no wall clock, ground truth with /truth where the task gives it)."]
-    lines += ["", "Replay worlds (a persistent series: your previous match, /app/series/prev/replay.jsonl.gz; `game "
-              "replay open`): POST /replay/new with the replay file as the body -> {id, k_end, t_end, you, ...}; then "
-              "POST /replay/<op> {\"id\", ...}: seek {\"t\": seconds | \"k\": step}, step {\"n\"}, observe (the "
-              "cameras of the seat you played, as in the match), spectator (a still of the spectator camera), truth "
-              "(the recorded world's full state), info; /replay/close {\"id\"}. The recording plays back as it was "
-              "(no acts); seeking backwards replays from the start. A replay world counts as one of your open worlds."]
     if dw.get("set"):
         lines += ["", f"/set in this sport: {dw['set']}"]
     if dw.get("note"):

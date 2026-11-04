@@ -1,38 +1,44 @@
-"""The previous-match feed of a persistent series (PERSISTFEED, Chi 11-02): from its second match on, every seat of a
-persistent line gets its previous match's statistics and recording, as information (never advice):
+"""The previous-match feed of a persistent series (PERSISTFEED, Chi 11-02; SERIESFEED, Chi 11-04): from its second
+match on, every seat of a persistent line gets its own earlier matches, as information (never advice), as a spectator
+and a referee would have seen them plus everything of its own seat, and nothing of another seat's internals:
 
-    /app/series/prev/stats.json       eo-series-prev/1: the result, the score timeline (each scoring unit: who, how,
-                                      when), the public events of both sides per robot (falls, get-up attempts and
-                                      successes, removals and their durations, fouls, cards, ... whatever the world
-                                      recorded), the sport's own extra statistics (an optional hook), and of this seat
-                                      only: its program versions and restarts, its reviews, its acts (the world's
-                                      counts) and its refused acts by reason, its model usage. Nothing of the opponent's seat beyond what the world showed (no program,
-                                      file, review, setting or usage of theirs).
-    /app/series/prev/stats.md         the same, short, for reading (the sport's statistics as bullets and tables)
-    /app/series/prev/replay.jsonl.gz  the recording (eo-series-replay/1, core/replayworld.py): the match's episode
-                                      reduced to the rows a replay reads, the header naming the world seed the match
-                                      played (never the hidden seed or its salt) and the seat this seat played. `game
-                                      replay open` loads it into a replay world of the development world's service;
-                                      where the task gives the practice sandbox, `ro_practice.replay()` plays it back
-                                      in the seat's own process.
+    /app/series/prev/              its previous match:
+        video.mp4                  the broadcast video of the whole match (the world's spectator camera, drawn by the
+                                   platform after the match: core/spectator.py, world/replay.mp4); absent when it
+                                   could not be drawn in time (stats.md says why)
+        events.jsonl               the referee's event log: every event the world announced (scores, fouls, penalties,
+                                   how each unit ended, restarts, the end), with its control step k and match time t
+        you.jsonl.gz               this seat's own side of the record (eo-series-own/1): a header (sport, format, the
+                                   seat it played, dt; never a seed), then every episode row of that seat: its commands
+                                   (cmd) and acts as received, their effects and refusals, its observations' timing,
+                                   deploys, reviews, status
+        stats.json / stats.md      eo-series-prev/2: the result, the score timeline, the public events per side and per
+                                   robot, the sport's own statistics (series_stats.py: public facts and this seat's own),
+                                   and of this seat only: its program versions and launches, reviews, acts and refused
+                                   acts by reason, model usage; the video's facts
+    /app/series/library/NN_ALIAS/  every earlier match of the line (the same files; NN its match number, ALIAS the
+                                   opponent's code or `solo`), and library/index.md listing them: the library grows by
+                                   one match per match (Chi 11-04)
+
+Never in the feed: another seat's commands or acts, a world seed or hidden seed, the full recorded state or any
+object's exact trajectory, a sport field that is not public (final.json `sport_fields` reaches the seat only through
+the sport's hook, which picks the public facts and the seat's own). The platform keeps the full episode for the
+verification, the scoring and the public dataset, unchanged.
 
 Which match is the previous one: the fixture's carry_in names, per seat, its line and the Run whose carry-out it
 carries (from_run); the seat it played there is the seat of the same line in that Run's fixture (a seat may change
-sides between matches), else the seat the snapshot's store record names. A seat at position 1, or without a from_run, gets no feed. The feed is the platform's: it is written outside
-the carried paths (/app/output, $HOME) and never counts against the carried-state cap, and it is rebuilt from the
-previous Run's sealed files for every match (nothing the seat changes there carries over).
-
-Seeds: a hidden seed's world seed is a keyed hash of the seed and its salt (core/seeds.py world_seed), so telling it
-reveals neither; a persistent line never plays a seed twice (framework/competition/persistent.py), so the previous
-match's world seed tells nothing about a coming match. The runner resolves the previous fixture's hidden seed on its
-own host (tools/seeds.py resolve) only to write that world seed.
+sides between matches), else the seat the snapshot's store record names. A seat at position 1, or without a from_run,
+gets no feed. The library of match N is match N-1's library (its Run's series/<seat>/library, linked, not copied) plus
+match N-1. The feed is the platform's: it is written outside the carried paths (/app/output, $HOME) and never counts
+against the carried-state cap, and it is rebuilt from the earlier Runs' sealed files for every match.
 
 The sport's extra statistics: sports/<sport>/series_stats.py, if present, defines series_stats(ctx) -> dict (JSON),
 called with {"events": [every world event row's events, with k and t], "sides": {seat: side}, "you": seat,
 "you_side": side, "header": the episode header's cfg, "dt", "final": the world's final.json}; it returns public facts
-only (what both sides saw: never a seat's reviews, deploys or usage, which final.json also holds). A failing hook is
-recorded as its error and never stops the feed. The world's own public summary, final.json `sport_fields`, is copied
-as it is (up to 256 KiB).
+and facts of the seat `you` only (never another seat's reviews, deploys, usage, commands or internal state, which
+final.json also holds). It may define feed_fields(ctx) -> dict: the part of final.json `sport_fields` the seat may see
+(public, or its own); without it no sport field reaches the seat. A failing hook is recorded as its error and never
+stops the feed.
 """
 from __future__ import annotations
 
@@ -41,33 +47,40 @@ import hashlib
 import importlib.util
 import json
 import re
+import os
 import shutil
-import subprocess
-import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
 from . import canon
 
-SCHEMA = "eo-series-prev/1"
-REPLAY_FORMAT = "eo-series-replay/1"
-SEAT_DIR = "/app/series/prev"          # where the backends put a seat's feed
-REPLAYED = ("header", "cmd", "resume", "forfeit", "retire", "end")
-STRIP = ("ts", "wall", "src", "trust")
+SCHEMA = "eo-series-prev/2"
+OWN_FORMAT = "eo-series-own/1"
+SERIES_ROOT = "/app/series"            # where the backends put a seat's feed (prev/ and library/)
+SEAT_DIR = SERIES_ROOT + "/prev"
+FEED_FILES = ("video.mp4", "events.jsonl", "you.jsonl.gz", "stats.json", "stats.md")   # a match's files, in this order
+STRIP = ("src", "trust")
 QUIET_EVENTS = {"released", "set", "playing", "ball_free"}     # restarts of play: kept in the timeline, not counted per robot
-WORLD_SEED_SCHEME = "ro-world-seed/1"     # = core/seeds.py WORLD (the framework does not import core)
-WORLD_BITS = 62
+REFEREE_ROWS = ("event", "unit_over", "match_start", "end", "forfeit", "retire")     # the referee's log (public)
 REPO = Path(__file__).resolve().parents[2]
 SPORT_FIELDS_MAX = 256 << 10
 MD_SPORT_MAX = 8000                    # stats.md: the sport statistics part (the rest: stats.json)
 
 
-def world_seed(sport: str, seed: int, salt: str = "") -> int:
-    """= core/seeds.py world_seed (tested against it): the seed the world of a hidden-seed match plays."""
-    if not salt:
-        return int(seed)
-    h = hashlib.sha256(f"{WORLD_SEED_SCHEME}|{sport}|{int(seed)}|{salt}".encode()).digest()
-    return (1 << WORLD_BITS) | (int.from_bytes(h[:8], "big") >> (64 - WORLD_BITS))
+# The broadcast video of a persistent match (SERIESFEED step 1, 11-04: the render cost per sport measured on tonight's
+# matches, screening/seriesfeed_1104): the world records the video's frames live (core/spectator.StateLog, ~0.3 ms
+# a frame) and draws them after the match in parallel processes on its own CPUs, within the post-match grace: the
+# Runner reclaims the seats and collects the world's /data grace_s after the match, so the render's budget ends
+# VIDEO_MARGIN_S before that. The render plans itself into the budget (a lower frame rate when needed) and never
+# delays the next match: an unfinished video is simply absent from the next feed (stats.md says why).
+VIDEO = {"RO_VIDEO_FPS": "10", "RO_VIDEO_SIZE": "848x480", "RO_VIDEO_PROCS": "0"}
+VIDEO_MARGIN_S = 60.0
+
+
+def video_env(grace_s: float) -> dict:
+    """The world's variables for a persistent match's broadcast video (core/spectator.py render_video)."""
+    budget = max(60.0, float(grace_s) - VIDEO_MARGIN_S)
+    return {"RCB_RENDER_VIDEO": "1", "RCB_VIDEO_TIMEOUT_S": f"{budget:g}", **VIDEO}
 
 
 # ---------------------------------------------------------------------------------------------- which previous match
@@ -117,40 +130,10 @@ def _lines(p: Path):
                 yield line
 
 
-def resolve_world_seed(run_dir: Path, head: dict) -> int | None:
-    """The world seed of a hidden-seed episode: its fixture's hidden seed resolved on this host (tools/seeds.py
-    resolve), then the keyed hash; None when it cannot be resolved here."""
-    hid = head.get("seed_hidden") or {}
-    fx = canon.read_json(Path(run_dir) / "fixture.json") or {}
-    seed = fx.get("seed") or {}
-    if seed.get("kind") == "dev":
-        return int(seed["value"])
-    ref = seed.get("ref")
-    task = (fx.get("task") or {}).get("key")
-    if not ref or not task:
-        return None
-    from . import tasks  # noqa: PLC0415
-    try:
-        cell, idx, level = tasks.parse_hidden_ref(ref)
-        tv = tasks.resolve(task)
-    except (ValueError, FileNotFoundError):
-        return None
-    cmd = [sys.executable, str(REPO / "tools" / "seeds.py"), "resolve", str(tv.path), str(idx)]
-    if level is not None:
-        cmd += ["--level", str(level)]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-    if r.returncode != 0:
-        return None
-    value, _, salt = r.stdout.strip().partition(" ")
-    sport = head.get("sport") or (head.get("cfg") or {}).get("sport", "")
-    if hid.get("world") == WORLD_SEED_SCHEME:
-        return world_seed(sport, int(value), salt)
-    return int(value)
-
-
 # ---------------------------------------------------------------------------------------------- one pass over a Run
 class _Pass:
-    """Everything the feed needs from a Run's episode, read once (the file streams; it may be gigabytes)."""
+    """Everything the feed needs from a Run's episode, read once (the file streams; it may be gigabytes): the
+    referee's log, the rows the statistics read, and every seat's own rows (each into its own temporary file)."""
 
     def __init__(self, run_dir: Path, tmp_dir: Path):
         self.run_dir = Path(run_dir)
@@ -160,38 +143,41 @@ class _Pass:
         self.head, self.events, self.rows = None, [], defaultdict(list)
         self.match_start = self.end_row = None
         self.units = []                      # unit_over rows
+        self.referee = []                    # the referee's log rows (events.jsonl)
         Path(tmp_dir).mkdir(parents=True, exist_ok=True)     # never the previous Run's (sealed) directory
-        self.tmp = Path(tmp_dir) / f".replay-{hashlib.sha256(str(self.run_dir).encode()).hexdigest()[:12]}.jsonl.gz"
+        tag = hashlib.sha256(str(self.run_dir).encode()).hexdigest()[:12]
+        self.tmp_dir, self.tag = Path(tmp_dir), tag
+        self.own: dict = {}                  # seat -> its temporary own-rows file (gzip, open while reading)
         own_rows = ("ready", "deploy", "review_missing", "refused_invalid", "seat_status", "harness_exit")
-        with gzip.open(self.tmp, "wt", compresslevel=6) as g:
+        try:
             for line in _lines(self.path):
-                head40 = line[:48]
-                if '"ev": "act_received"' in head40 or '"ev": "effect"' in head40 or '"ev": "observe"' in head40:
-                    continue                 # the bulk diagnostic rows: never needed here
                 r = json.loads(line)
                 ev = r.get("ev")
                 if ev == "header":
                     self.head = r
-                    continue                 # written per seat (its own header)
-                if ev in REPLAYED:
-                    if ev == "cmd":
-                        row = {"ev": "cmd", "k": r["k"], "seat": r["seat"], "cmd": r["cmd"]}
-                    else:
-                        row = {k: v for k, v in r.items() if k not in STRIP}
-                    g.write(json.dumps(row, separators=(",", ":")) + "\n")
-                    if ev == "end":
-                        self.end_row = r
                     continue
+                seat = r.get("seat")
+                if isinstance(seat, str) and ev not in REFEREE_ROWS:
+                    self._own(seat).write(json.dumps({k: v for k, v in r.items() if k not in STRIP},
+                                                     separators=(",", ":")) + "\n")
                 if ev == "event":
                     for x in r.get("events") or []:
                         if isinstance(x, dict):
                             self.events.append({"k": r.get("k"), **x})
-                elif ev == "match_start":
-                    self.match_start = r
-                elif ev == "unit_over":
-                    self.units.append(r)
-                elif ev in own_rows:
+                    self.referee.append(r)
+                elif ev in REFEREE_ROWS:
+                    self.referee.append(r)
+                    if ev == "match_start":
+                        self.match_start = r
+                    elif ev == "unit_over":
+                        self.units.append(r)
+                    elif ev == "end":
+                        self.end_row = r
+                if ev in own_rows:
                     self.rows[ev].append(r)
+        finally:
+            for g in self.own.values():
+                g.close()
         if self.head is None:
             raise ValueError(f"{self.path}: no header row")
         self.cfg = self.head.get("cfg") or {}
@@ -204,6 +190,21 @@ class _Pass:
             ts = canon.read_json(self.run_dir / "task" / "taskspec.json") or {}
             dt = (ts.get("timing") or {}).get("control_dt_s")
             self.dt = float(dt) if isinstance(dt, (int, float)) and dt > 0 else None
+
+    def _own(self, seat: str):
+        g = self.own.get(seat)
+        if g is None:
+            safe = re.sub(r"[^A-Za-z0-9_-]", "_", seat)[:40]
+            g = self.own[seat] = gzip.open(self.tmp_dir / f".own-{self.tag}-{safe}.jsonl.gz", "wt", compresslevel=6)
+        return g
+
+    def own_path(self, seat: str) -> Path | None:
+        g = self.own.get(seat)
+        return Path(g.name) if g is not None else None
+
+    def cleanup(self):
+        for g in self.own.values():
+            Path(g.name).unlink(missing_ok=True)
 
     def t_of(self, k):
         return None if k is None or self.dt is None else round(float(k) * self.dt, 2)
@@ -434,20 +435,19 @@ def build_stats(p: _Pass, seat: str, *, position=None, run_id=None) -> dict:
                              "first": [{"k": r.get("k"), "error": r.get("error")} for r in refused[:5]]},
             "model_usage": usage,
         },
-        "replay": {"file": f"{SEAT_DIR}/replay.jsonl.gz", "format": REPLAY_FORMAT,
-                   "open": "game replay open (then seek / step / observe / view / truth)"},
+        "files": {"video": "video.mp4", "events": "events.jsonl", "you": "you.jsonl.gz"},
         "notes": ["t: match (simulation) seconds from the match's start; wall_since_start_s: wall seconds",
                   "you / opponent: your side and the other side(s) of that match; robots are the world's labels",
-                  "facts recorded by the platform; nothing of the opponent's seat beyond what the world showed"],
+                  "facts recorded by the platform; nothing of another seat beyond what the world showed"],
     }
-    sf = final.get("sport_fields")
-    if isinstance(sf, dict):                 # the world's public summary of the match (both sides' facts)
-        raw = json.dumps(sf, default=str)
-        out["sport_fields"] = sf if len(raw) <= SPORT_FIELDS_MAX else {
-            "truncated": True, "keys": sorted(sf), "note": f"over {SPORT_FIELDS_MAX} bytes: see the replay"}
     extra = sport_extra(p, seat, smap, final)
     if extra is not None:
         out["sport_stats"] = extra
+    sf = sport_extra(p, seat, smap, final, hook="feed_fields")    # the public / own part of final.json sport_fields
+    if isinstance(sf, dict) and sf:
+        raw = json.dumps(sf, default=str)
+        out["sport_fields"] = sf if len(raw) <= SPORT_FIELDS_MAX else {
+            "truncated": True, "keys": sorted(sf), "note": f"over {SPORT_FIELDS_MAX} bytes"}
     return out
 
 
@@ -525,8 +525,9 @@ def _analysis_units(run_dir: Path, seat: str) -> list | None:
         return None
 
 
-def sport_extra(p: _Pass, seat: str, smap: dict, final: dict | None = None):
-    """The sport's own statistics (sports/<sport>/series_stats.py series_stats(ctx)), or None without a hook."""
+def sport_extra(p: _Pass, seat: str, smap: dict, final: dict | None = None, hook: str = "series_stats"):
+    """A hook of sports/<sport>/series_stats.py (series_stats(ctx): the sport's own statistics; feed_fields(ctx): the
+    part of final.json sport_fields the seat may see), or None without it."""
     sport = p.head.get("sport") or p.cfg.get("sport")
     f = REPO / "sports" / str(sport) / "series_stats.py"
     if not sport or not f.is_file():
@@ -535,9 +536,11 @@ def sport_extra(p: _Pass, seat: str, smap: dict, final: dict | None = None):
         spec = importlib.util.spec_from_file_location(f"series_stats_{sport}", f)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        out = mod.series_stats({"events": list(p.events), "sides": dict(smap), "you": seat,
-                                "you_side": smap.get(seat, seat), "header": dict(p.cfg), "dt": p.dt,
-                                "final": dict(final or {})})
+        fn = getattr(mod, hook, None)
+        if fn is None:
+            return None
+        out = fn({"events": list(p.events), "sides": dict(smap), "you": seat, "you_side": smap.get(seat, seat),
+                  "header": dict(p.cfg), "dt": p.dt, "final": dict(final or {})})
         json.dumps(out)
         return out
     except Exception as e:  # noqa: BLE001  (information only: the feed goes on without it)
@@ -550,7 +553,8 @@ def stats_md(st: dict) -> str:
     so = r.get("score_you_opp") or [None, None]
     head = (f"- Result: your score {_n(so[0])} (no opponent in this event)" if r.get("solo") else
             f"- Result: you {r.get('you')}, {so[0]}:{so[1]} (you : opponent)")
-    lines = [f"# Your previous match (match {st.get('match') or '?'} of this series)", "",
+    opp = ", ".join(str(c) for c in (st.get("opponent") or {}).values() if c)
+    lines = [f"# Match {st.get('match') or '?'} of this series" + (f": you against {opp}" if opp else ""), "",
              head
              + (f", ended by {r['how']}" if r.get("how") else "")
              + (f" at t = {r['end_t']} s" if r.get("end_t") is not None else "") + ".",
@@ -609,8 +613,14 @@ def stats_md(st: dict) -> str:
             lines.append(f"- {_n(o['count'])} more in {o['reasons']} other reasons (stats.json has the first ones).")
     if st.get("sport_stats"):
         lines += ["", "## Sport statistics", ""] + md_block(st["sport_stats"])
-    lines += ["", "Details: stats.json. The recording: `game replay open`, then `game replay seek T`, `step N`, "
-              "`observe`, `view`, `truth` (see `game` help)."]
+    v = st.get("video") or {}
+    if v.get("file"):
+        lines += ["", f"Video: `{v['file']}`, the whole match from the spectators' camera ({_n(v.get('seconds'))} s, "
+                  f"{_n(v.get('fps'))} frames per second, {v.get('size', ['?', '?'])[0]}x{v.get('size', ['?', '?'])[1]})."]
+    else:
+        lines += ["", "No video of this match: " + str(v.get("why") or "it was not drawn") + "."]
+    lines += ["Details: stats.json. The referee's event log: events.jsonl. Your own side of the record (your "
+              "commands, acts, their effects and refusals, your observations' timing): you.jsonl.gz."]
     return "\n".join(lines) + "\n"
 
 
@@ -681,34 +691,107 @@ def md_block(obj, level: int = 3, budget: int = MD_SPORT_MAX) -> list[str]:
 
 
 # ---------------------------------------------------------------------------------------------- the feed of a seat
-def write_feed(p: _Pass, seat: str, out_dir: Path, *, position=None, run_id=None, world_seed_value=None) -> dict:
-    """Write stats.json, stats.md and replay.jsonl.gz of `seat` (the seat it played in the Run read by `p`)."""
+def write_feed(p: _Pass, seat: str, out_dir: Path, *, position=None, run_id=None) -> dict:
+    """Write one match's files of `seat` (the seat it played in the Run read by `p`) into out_dir: video.mp4,
+    events.jsonl, you.jsonl.gz, stats.json, stats.md."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     st = build_stats(p, seat, position=position, run_id=run_id)
+    st["video"] = _video(p.run_dir, out_dir / "video.mp4")
+    with open(out_dir / "events.jsonl", "w") as f:
+        for r in p.referee:
+            row = {k: v for k, v in r.items() if k not in STRIP and k not in ("ts", "wall")}
+            if row.get("t") is None and isinstance(row.get("k"), int):
+                row["t"] = p.t_of(row["k"])
+            f.write(json.dumps(row, separators=(",", ":"), default=str) + "\n")
+    head = {"ev": "header", "format": OWN_FORMAT, "you": seat, "sport": p.head.get("sport"),
+            "format_of_match": p.cfg.get("format"), "seats": p.cfg.get("seats"), "sides": p.cfg.get("sides"),
+            "revision": p.head.get("revision"), "dt": p.dt, "match": position,
+            "rows": "every episode row of your seat (cmd: your command in effect from step k; act_received: your act "
+                    "as received; effect / refused_invalid: what the world did with it; observe: when you observed "
+                    "and which steps you saw; deploy, ready, seat_status: your program and reviews)"}
+    src = p.own_path(seat)
+    with gzip.open(out_dir / "you.jsonl.gz", "wt", compresslevel=6) as g:
+        g.write(json.dumps(head, separators=(",", ":")) + "\n")
+        if src is not None and src.exists():
+            with gzip.open(src, "rt") as x:
+                shutil.copyfileobj(x, g, 1 << 20)
     canon.write_json(out_dir / "stats.json", st)
     (out_dir / "stats.md").write_text(stats_md(st))
-    head = {k: v for k, v in p.head.items() if k not in STRIP and k != "seed_hidden"}
-    cfg = dict(p.head.get("cfg") or {})
-    replay_ok = True
-    if p.head.get("seed_hidden"):
-        if world_seed_value is None:
-            replay_ok = False                   # the world seed could not be resolved here: no recording
-        else:
-            cfg["seed"] = int(world_seed_value)
-    head["cfg"] = cfg
-    head["series"] = {"format": REPLAY_FORMAT, "you": seat, "match": position}
-    rp = out_dir / "replay.jsonl.gz"
-    if replay_ok:
-        with gzip.open(rp, "wt", compresslevel=6) as g, gzip.open(p.tmp, "rt") as src:
-            g.write(json.dumps(head, separators=(",", ":")) + "\n")
-            shutil.copyfileobj(src, g, 1 << 20)
-    else:
-        st["replay"] = {"file": None, "why": "the previous match's world seed could not be resolved on this host"}
-        canon.write_json(out_dir / "stats.json", st)
     files = {f.name: {"bytes": f.stat().st_size, "sha256": _sha256(f)} for f in sorted(out_dir.iterdir())
              if f.is_file()}
-    return {"seat_then": seat, "run": run_id, "match": position, "files": files, "replay": replay_ok}
+    return {"seat_then": seat, "run": run_id, "match": position, "files": files, "video": bool(st["video"].get("file")),
+            "opponent": st.get("opponent")}
+
+
+def _video(run_dir: Path, dest: Path) -> dict:
+    """The previous match's broadcast video (world/replay.mp4, core/spectator.py) at dest, linked when it can be; its
+    facts (world/video.json), or why there is none."""
+    info = canon.read_json(Path(run_dir) / "world" / "video.json") or {}
+    src = Path(run_dir) / "world" / "replay.mp4"
+    keep = {k: info[k] for k in ("fps", "size", "frames", "stride", "source") if k in info}
+    if not src.is_file():
+        why = info.get("why") or ("the platform did not draw a video of this match" if not info else
+                                  "the video was not finished")
+        return {"file": None, "why": why, **keep}
+    _link(src, dest)
+    if isinstance(info.get("frames"), int) and info.get("fps"):
+        keep["seconds"] = round(info["frames"] / float(info["fps"]), 1)
+    return {"file": dest.name, "bytes": dest.stat().st_size, **keep}
+
+
+def _link(src: Path, dest: Path) -> None:
+    """dest as a hard link of src (the same file system: no copy), else a copy."""
+    dest.unlink(missing_ok=True)
+    try:
+        os.link(src, dest)
+    except OSError:
+        shutil.copyfile(src, dest)
+
+
+def entry_name(position, opponent: dict | None) -> str:
+    """A library entry's directory: NN_ALIAS (the match number, the opponent's code(s), `solo` without one)."""
+    codes = [str(c) for c in (opponent or {}).values() if c]
+    alias = "+".join(re.sub(r"[^A-Za-z0-9-]", "_", c) for c in codes) or "solo"
+    return f"{int(position) if isinstance(position, int) else 0:02d}_{alias}"
+
+
+def build_library(seat_dir: Path, prev_seat_dir: Path | None, latest: dict) -> list:
+    """seat_dir/library: the previous Run's library of this line (prev_seat_dir/library, entries of the current
+    format only, linked) plus the latest match (seat_dir/prev, linked), and library/index.md. -> its entries."""
+    lib = Path(seat_dir) / "library"
+    lib.mkdir(parents=True, exist_ok=True)
+    rows = []
+    old = Path(prev_seat_dir) / "library" if prev_seat_dir is not None else None
+    if old is not None and old.is_dir():
+        for d in sorted(old.iterdir()):
+            st = canon.read_json(d / "stats.json") if d.is_dir() else None
+            if not st or st.get("schema") != SCHEMA:
+                continue                     # a match of an older feed (its recording held both sides): never kept
+            (lib / d.name).mkdir(exist_ok=True)
+            for f in FEED_FILES:
+                if (d / f).is_file():
+                    _link(d / f, lib / d.name / f)
+            rows.append((d.name, st))
+    name = entry_name(latest.get("match"), latest.get("opponent"))
+    if not any(n == name for n, _ in rows):
+        (lib / name).mkdir(exist_ok=True)
+        for f in FEED_FILES:
+            if (Path(seat_dir) / "prev" / f).is_file():
+                _link(Path(seat_dir) / "prev" / f, lib / name / f)
+        rows.append((name, canon.read_json(lib / name / "stats.json") or {}))
+    rows.sort(key=lambda x: x[0])
+    md = ["# Your matches of this series", "", "| match | opponent | result | score (you : opponent) | video | folder |",
+          "|---|---|---|---|---|---|"]
+    for n, st in rows:
+        r = st.get("result") or {}
+        so = r.get("score_you_opp") or [None, None]
+        opp = ", ".join(str(c) for c in (st.get("opponent") or {}).values() if c) or "none"
+        md.append(f"| {st.get('match', '?')} | {opp} | {r.get('you')} | "
+                  + (f"{_n(so[0])}" if r.get("solo") else f"{_n(so[0])} : {_n(so[1])}")
+                  + f" | {'yes' if (st.get('video') or {}).get('file') else 'no'} | `library/{n}/` |")
+    (lib / "index.md").write_text("\n".join(md) + "\n")
+    return [n for n, _ in rows]
 
 
 def _sha256(f: Path) -> str:
@@ -720,9 +803,9 @@ def _sha256(f: Path) -> str:
 
 
 def prepare(fixture: dict, store, runs_dir: Path, out_root: Path, log=None) -> dict:
-    """Each seat's feed directory of a persistent fixture ({seat: Path}), written under out_root/<seat>/ (the Run's
-    series/ directory), plus out_root/feed.json (what each seat got: files, sizes, digests; never the world seed).
-    Information only: a failure leaves that seat without a feed and is recorded, never raised."""
+    """Each seat's feed directory of a persistent fixture ({seat: Path}, its /app/series: prev/ and library/), written
+    under out_root/<seat>/ (the Run's series/ directory), plus out_root/feed.json (what each seat got: files, sizes,
+    digests). Information only: a failure leaves that seat without a feed and is recorded, never raised."""
     log = log or (lambda *a: None)
     prev = previous(fixture, store, runs_dir)
     if not prev:
@@ -735,15 +818,15 @@ def prepare(fixture: dict, store, runs_dir: Path, out_root: Path, log=None) -> d
             if key not in passes:
                 passes[key] = _Pass(pv["run_dir"], out_root)
             p = passes[key]
-            ws = resolve_world_seed(pv["run_dir"], p.head) if p.head.get("seed_hidden") else None
-            info = write_feed(p, pv["seat"], out_root / s, position=pv["position"], run_id=pv["run_id"],
-                              world_seed_value=ws)
+            info = write_feed(p, pv["seat"], out_root / s / "prev", position=pv["position"], run_id=pv["run_id"])
+            old = Path(pv["run_dir"]) / "series" / pv["seat"]
+            info["library"] = build_library(out_root / s, old if old.is_dir() else None, info)
             record[s] = info
             dirs[s] = out_root / s
         except Exception as e:  # noqa: BLE001
             record[s] = {"error": f"{type(e).__name__}: {str(e)[:300]}", "run": pv.get("run_id")}
             log(f"series feed for seat {s}: {record[s]['error']}")
     for p in passes.values():
-        p.tmp.unlink(missing_ok=True)
-    canon.write_json(out_root / "feed.json", {"schema": "eo-series-feed/1", "seat_dir": SEAT_DIR, "seats": record})
+        p.cleanup()
+    canon.write_json(out_root / "feed.json", {"schema": "eo-series-feed/2", "seat_dir": SERIES_ROOT, "seats": record})
     return dirs
