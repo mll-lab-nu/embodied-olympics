@@ -777,7 +777,10 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 #     over the substantial holds alone), Rm the larger rotation value (rotation + reversal + axis change + combo terms);
 #     shorter or shallower holds have no part (the 11-02 fix stays). A straight hop vs the same hop with a 2 s hold: d 1;
 #     a quadruple roll vs the same with a 2 s hold at 90 deg: w 0.30, novelty 0.75; with a 1 s hold at 75 deg: 0.41
-# The display label (trick_name, signature) stays the completed units per body axis; it does not score.
+# The display label (trick_label; signature) is the completed units per body axis (trick_name), except a jump with two
+# counted segments about opposite axes (a reversal in the air): its label is the reversal family with each counted
+# segment in flight order, e.g. roll_reversal(roll_left_1,roll_right_1) for a +1 / -1 roll whose net is 0 (stuntcar-21:
+# was "straight"); it does not score.
 AXES = ("roll", "pitch", "yaw")
 INS = dict(pos_m=0.02, vel_m_s=0.05, att_deg=0.2, rate_deg_s=0.3, tank_bar=1.0, latency_steps=1,
            # stuntcar-19 (LEAKAUDIT 11-04): the gas gauges are real instruments, not the simulator's state: each tank's
@@ -1083,12 +1086,49 @@ def trick_difficulty(c, j, rot_deg, airtime_s, rise_m, content):
     return round(D, 4), terms, units, (tuple(sig) if sig else ("straight",))
 
 
+_SIDE = {("roll", 1): "left", ("roll", -1): "right", ("pitch", 1): "back", ("pitch", -1): "front",
+         ("yaw", 1): "left", ("yaw", -1): "right"}
+
+
 def trick_name(sig):
     if sig == ("straight",):
         return "straight"
-    side = {("roll", 1): "left", ("roll", -1): "right", ("pitch", 1): "back", ("pitch", -1): "front",
-            ("yaw", 1): "left", ("yaw", -1): "right"}
-    return "+".join(f"{ax}_{side[(ax, d)]}_{n * 180 if ax == 'yaw' else n}" for ax, d, n in sig)
+    return "+".join(f"{ax}_{_SIDE[(ax, d)]}_{n * 180 if ax == 'yaw' else n}" for ax, d, n in sig)
+
+
+def _segment_name(g):
+    """One counted segment's display name: its dominant body axis and direction (a component >= 0.9 of the unit axis)
+    and its turns (yaw in degrees, as trick_name), e.g. roll_left_1, pitch_front_0.5, yaw_right_360; a segment about no
+    dominant axis is combo_<turns>."""
+    a, deg = g["axis"], float(g["deg"])
+    k = max(range(3), key=lambda i: abs(a[i]))
+    if abs(a[k]) < 0.9:
+        return f"combo_{deg / 360.0:.1f}"
+    ax = AXES[k]
+    unit = 180.0 if ax == "yaw" else 360.0
+    n = round(deg / unit)
+    if n >= 1 and abs(deg - unit * n) <= SCORE["rot_tol_deg"]:
+        amount = str(int(n * 180) if ax == "yaw" else int(n))
+    else:
+        amount = str(int(round(deg))) if ax == "yaw" else f"{deg / 360.0:.1f}"
+    return f"{ax}_{_SIDE[(ax, 1 if a[k] > 0 else -1)]}_{amount}"
+
+
+def trick_label(sig, content):
+    """The jump's display label (it does not score). The net turns per body axis (trick_name) unless two of the counted
+    segments turn about opposite axes (more than axis_change_deg[1] apart, anywhere in the jump): then the net hides
+    the trick (a +1 / -1 roll nets 0 and read "straight"; a +1 / -1 / +1 rocking roll read "roll_left_1"), so the label
+    is the reversal family with the counted segments in flight order: roll_reversal(roll_left_1,roll_right_1) when
+    every segment is about one body axis, else reversal(roll_left_1,pitch_back_1,roll_right_1)."""
+    segs = (content or {}).get("segments") or []
+    lim = math.cos(math.radians(SCORE["axis_change_deg"][1]))
+    opposite = any(float(np.dot(g0["axis"], g1["axis"])) < lim for i, g0 in enumerate(segs) for g1 in segs[i + 1:])
+    if not opposite:
+        return trick_name(sig)
+    names = [_segment_name(g) for g in segs]
+    axes = {n.split("_", 1)[0] for n in names}
+    family = f"{axes.pop()}_reversal" if len(axes) == 1 and "combo" not in axes else "reversal"
+    return f"{family}({','.join(names)})"
 
 
 def dd_of(c, j, turns):
@@ -1429,7 +1469,7 @@ class Run:
             res.update(rot_deg=[round(float(v), 1) for v in rot], airtime_s=round(air_s, 3), rise_m=round(rise, 3),
                        units=meas[2], dd_terms=meas[1], signature=[list(x) if isinstance(x, tuple) else x for x in meas[3]],
                        liftoff_x=mt["liftoff_x"])
-            res["trick"] = trick_name(meas[3])
+            res["trick"] = trick_label(meas[3], content)
             res["turns"] = meas[2]["roll"]
         row_end = spec_j["row"][-1]["x_max"] if spec_j["row"] else spec_j["kicker"]["lip"][0]
         td = mt["touchdown_x"]

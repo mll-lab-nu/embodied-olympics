@@ -36,7 +36,8 @@ RULE_TEXT = {
     "mean_score@1": "entrants are ranked by their mean score over their matches",
     "ladder@1": "entrants climb the opponent levels; a level counts as cleared at the win rate `game rules` states",
     "heats_final@1": ("the final's places come first, then the heat places below the qualifying ones; the time "
-                      "trial stays the main score"),
+                      "trial stays the main score: the mean over all of an entrant's time-trial runs, a run without "
+                      "a valid result counting 0"),
     "points_table@1": ("a win scores 3 points in the standings, a draw 1 (only where a match may end level), a loss 0; "
                        "entrants level on points are separated by their score difference, then by the results "
                        "between them, then by a lot fixed before the start"),
@@ -159,6 +160,9 @@ def knockout_sentence(n: int | None) -> str:
 def heats_counts(comp: dict) -> tuple[int | None, int]:
     """(trial runs per line, places per heat that fly the final) of a heats_final@1 board."""
     p = ((comp.get("schedule") or {}).get("params") or {})
+    m = (p.get("trial") or {}).get("matches")
+    if isinstance(m, int) and not isinstance(m, bool) and m > 0:   # stated (Chi 11-04: the drone's 3)
+        return m, int(p.get("advance", 2))
     from . import seeds as seeds_mod  # noqa: PLC0415
     try:
         n = len(seeds_mod.parse((p.get("trial") or {}).get("seeds"))) or None
@@ -170,9 +174,11 @@ def heats_counts(comp: dict) -> tuple[int | None, int]:
 def heats_sentence(n: int | None, advance: int) -> str:
     """The series of a persistent time trial -> heats -> final board."""
     runs = (f"{n} time-trial runs" if n and n > 1 else "a time-trial run") if n else "the time trial"
+    score = (f"Your time-trial score is the mean over all {n} runs, a run without a valid result counting 0. "
+             if n and n > 1 else "")
     return (f"The series has {runs} for you, then a heat, then the final if you finish in the first {advance} of "
-            "your heat. The time trial seeds the heats and the final decides the places, so a good result in one "
-            "match does not finish your work: the next one still counts.")
+            "your heat. " + score + "The time trial seeds the heats and the final decides the places, so a good "
+            "result in one match does not finish your work: the next one still counts.")
 
 
 LAST_ROUND = "last_round@1"

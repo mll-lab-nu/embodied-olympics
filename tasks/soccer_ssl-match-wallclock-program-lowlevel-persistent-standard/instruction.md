@@ -56,7 +56,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Send commands with `game act`; commands for several robots sent as one batch take effect at the same control step.
 
 ### Observations
-- What you see: SSL-Vision's detections as real SSL teams receive them (`vision.packets`: one packet per camera and frame, about 67 Hz, 40 ms after capture, with realistic noise, missed and false detections: each visible robot's id, team, x, y, orientation and the ball's x, y), the automatic referee's tracker output (`tracked`: filtered positions and velocities) and the game controller's Referee message (`gc`); no camera images; your robots' own state; the referee's information (the fields: `game spec`).
+- What you see: SSL-Vision's detections as real SSL teams receive them (`vision.packets`: one packet per camera and frame, about 67 Hz, 40 ms after capture, with realistic noise, missed and false detections: each visible robot's id, team, x, y, orientation and the ball's x, y), the automatic referee's tracker output (`tracked`: filtered positions and velocities) and the game controller's Referee message (`gc`); your own robots too appear only in these detections and the tracker: the observation gives no pose or velocity of your robots, only their radio feedback (break beam, capacitor, dribbler, armed kick; S14); no camera images; your robots' own state; the referee's information (the fields: `game spec`).
 
 ### Control timing and latency
 - Control step: 10 ms of game time (0.01 s of real time).

@@ -3,6 +3,8 @@
 schema = "eo-retest/1"
 sport = "badminton_g1"
 card = "badminton_g1"
+zh = "羽毛球 G1"
+en = "Badminton G1"
 kind = "duel"
 status = "filled"
 
