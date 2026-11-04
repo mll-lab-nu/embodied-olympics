@@ -85,7 +85,7 @@
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
     "path": "integrity.tolerance",
-    "source": "sports/stuntcar/fullload.json: ADHOC-20261103T115249-ebc001/run-1 on gcp c4d-highcpu-96 slot (2 L3 domains, 32 vCPU, AMD EPYC 9B45) at 0639789d8 (stub-load seat with a camera observer, dev seed 1)"
+    "source": "sports/stuntcar/fullload.json: ADHOC-20261104T082801-f6db63/run-1 on gcp c4d-highcpu-96 slot (2 L3 domains, 32 vCPU, AMD EPYC 9B45) at 6104e95dc (stub-load seat, dev seed 1)"
    },
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -111,7 +111,7 @@
   },
   "legacy_task_id": "stuntcar-trickopen-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:d6163b03f4fd138e1b2b49283bb49c635be72fa6926d27bc32f21ac5b2e384b8",
+   "source": "sha256:d7a2b2921aa9d7af15a07cc5cc747fddaa2a804322022f8caa9382b291c32ade",
    "stale": null
   },
   "resolver": "framework.task.lock",
