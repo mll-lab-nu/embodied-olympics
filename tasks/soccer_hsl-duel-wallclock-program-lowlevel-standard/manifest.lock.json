@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:5fd3175d1fda22a5461dcd249cc0f6001dcf4d0a22284a64f3887778982a4905",
+   "digest": "sha256:f6e0419060888daf3f4d47aea48a51050975e507f7bef6b9db03b6484c42ad10",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-21+core-0.2"
   },
   "practice_player": {
-   "digest": "sha256:835b698d3236810dbb24b5dd51a4e68cee2a679dc329dd52390effe47a5f0c29",
+   "digest": "sha256:d6646b60f0dc40c10218c97746ed41462e296b89ffa6647da918c312f9fd8c1d",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-player@soccer-rc-21+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:3a332de00ea147aca6f1da746faeb95ef7a2634b4a19ee25e8211ca1e1d42cfa",
+   "digest": "sha256:ac77f483c07c7b7a5401314c09507f611f80ed92f6bdfe7a3efeda9ac06f4325",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-21+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:91737a48bffeddf824ea7fd05d569426691b9e1e0e623296f6e17de699b97bc0",
+   "digest": "sha256:9a3fb563e471ddb99ba842c53685c572bb39f997a1a84a3729f1e5b3d25caa9b",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-21+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:dbab7bc6e12eaefbf24e9f6672e3c06dd3ecf6af8c2be96fc058652e337cb30e",
+   "digest": "sha256:911305b772918245573ebb571277021660b34402de2d0b14eee4c4bfec61ffb5",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-21+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:3633a1c7e62551ef914418ebba0baf24d25ba120dd32a6f237b03fb237aa0ec1",
+   "digest": "sha256:f0622ed3ba257cabdc22796220e4c7904c82fbb74b840c17b766d723b0561970",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-21+core-0.2"
   }
@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:31e085268b85b2e43434a43dc7019c4810c14dff6e232cdf2b2a6a0abab105ad",
+   "source": "sha256:75524685d45a358a0e7b0d5279d2c548c3dafecd2eebd48db2c1aeba6741df74",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",

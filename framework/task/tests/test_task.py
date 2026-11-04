@@ -153,7 +153,8 @@ class TaskSpec(unittest.TestCase):
         level to the Run) and the lock commits to that sub-cell's count; without it the whole cell; a level the
         format does not have is refused."""
         from framework.task import lock  # noqa: PLC0415
-        d = sportlib.decl("drone")
+        d = copy.deepcopy(sportlib.decl("drone"))
+        d["formats"]["racing"].pop("official_level", None)       # the sport's own declaration aside
         tid = "drone-racing-wallclock-program-lowlevel-standard"
         t = dict(dict(g.tasks_of("drone"))[tid])
         self.assertEqual(g.seed_cell(d, t), "racing")
