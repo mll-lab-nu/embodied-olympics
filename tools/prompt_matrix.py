@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The seat instruction and `game rules` of tasks under every competition kind (the unified instruction of 10-30):
 ad hoc (the frozen files), a Championship (a persistent round robin; the Task's persistent release) and an Arena (a
-fresh round robin rated by Bradley-Terry; the fresh release), or a fixed-opponent board for a one-entrant task. Each
+fresh round robin rated by Bradley-Terry; the fresh release), or for a one-entrant task a board (fresh: open_board@1;
+persistent: the solo series open_board_serial@1). Each
 rendering is linted (framework/task/prompt_lint.py). No sport name in this file.
 
     python3 tools/prompt_matrix.py [--out DIR] [--json FILE] [SPORT[:TASK_ID] ...]    (default: every published task)
@@ -72,8 +73,13 @@ def variants(sport: str, tid: str) -> list[tuple[str, dict | None, dict]]:
         out.append(("arena", dict(ARENA, **grand_prix) if race else ARENA, fresh))
     else:
         board = BOARD if any(s["kind"] == "platform" for s in ts["slots"]["sides"]) else SOLO_BOARD
-        if pers is not None:
-            out.append(("board-persistent", dict(board, continuity=CHAMPIONSHIP["continuity"]), pers))
+        if pers is not None:        # the persistent solo series: serial lines on the same seeds (PERSIST4 11-03)
+            serial = {"strategy": "open_board_serial@1", "concurrency": 4,
+                      "params": {"seeds": ["hidden-pool/x/1", "hidden-pool/x/2", "hidden-pool/x/3"]}}
+            out.append(("board-persistent", dict(board, continuity=CHAMPIONSHIP["continuity"], schedule=serial,
+                                                    title=CHAMPIONSHIP["title"],
+                                                    competition_id=CHAMPIONSHIP["competition_id"]),
+                        pers))
         out.append(("board", board, fresh))
     return out
 

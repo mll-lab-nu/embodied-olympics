@@ -4,8 +4,9 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.21"  # 0.5.21 (LOCALBATCH 11-03, the owner's approval: a coach seat whose several robots walk on
-# the program's own walker, each needing a command every world step): in-process play (core/local.py) as the live
+VERSION = "0.5.22"  # 0.5.22 (LOCALBATCH 11-03, numbered after PCAM's 0.5.21; the owner's approval: a coach seat whose
+# several robots walk on the program's own walker, each needing a command every world step): in-process play
+# (core/local.py) as the live
 # service takes acts: a player's batch body {"acts": [act, ...]} (core/acts.py batch_of: each act names its entity, one
 # act per entity; an act its layer refuses, 400 / 409, refused alone as core 0.5.18's rule, the batch refused whole
 # only when every act is; local.receive) queued together and taking effect at one boundary; and a realtime player's own
@@ -13,6 +14,11 @@ VERSION = "0.5.21"  # 0.5.21 (LOCALBATCH 11-03, the owner's approval: a coach se
 # `every`. Opt-in: a player's `every_s` stays core/client.py's live-loop wait (honouring it in process would change the
 # cadence of every sport whose players declare one). Without local_every_s and with single acts local play is what it
 # was (core/tests/test_actionqueue.py; core/tests/test_local_batch.py). No match, replay or score changes.
+# 0.5.21 (PCAM 11-03): a synchronous practice world draws the every-step camera as the match does:
+# with the task's camera model "stream" a sport that draws its own images learns it (Match.camera_model = "stream":
+# one frame of its cameras side by side, the match's image size), and an observation at step k shows the frame of step
+# k - L (L: the declared latency), the frame the match delivers at its available step k (core/practice.py
+# keep_frames, camera_job); before, it drew the request model's frames (another size) of the step itself
 # 0.5.20 (REQLIMIT 11-02, Chi): a per-sport request size limit. sport.toml [limits]
 # request_max_kib = N (a whole number of KiB from 64 to 1024) with `measured` (where the measurement is: the x1 latency
 # with the largest request, the post-match replay memory of the longest match); undeclared: 64 KiB, every sport's

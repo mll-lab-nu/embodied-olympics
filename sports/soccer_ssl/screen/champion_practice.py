@@ -1,7 +1,8 @@
-"""The champion practice player end to end (PRACTICESSL 11-02; sport.toml [devworld.practice_player.variants.champion]):
+"""The practice player (TIGERs Sumatra) end to end (PRACTICESSL 11-02; sport.toml [devworld.practice_player], since Chi 11-03
+the default and only practice player; before, the variant "champion" of the scripted coach):
 a scripted seat program practises against TIGERs Sumatra through the practice service's HTTP API, with the practice
 player in a process of its own as its container runs it (core/practice_player_server.py serving practice_player/:
-the coach and its variant champion), pinned to its own CPUs; the practice service (core/practice.py Worlds +
+Sumatra, or with --opponent coach the scripted coach as a baseline), pinned to its own CPUs; the practice service (core/practice.py Worlds +
 make_server) and the seat program on the seat's other CPUs.
 
     seat program (coach.Coach at the skill level, seat A)  --HTTP /new /observe /step-->  practice service (seat CPUs)
@@ -12,7 +13,8 @@ seconds of the practice player's process tree (the JVM included; /proc of our ow
 (the practice service, its world processes and the seat program), and the load of the machine.
 
   --pp-cpus 0-7     the practice player's CPUs (taskset); --seat-cpus 8-15: the rest (this process and the world)
-  --opponent        champion (default) | practice_player (the coach: a baseline)
+  --opponent        sumatra (default) | coach (the scripted coach in the practice player's place: a baseline);
+                    the practice service's opponent is practice_player either way
   --max-sim-s S     stop a game after S s of game time (default: the whole match, two halves of 300 s)
   --pace P          PRACTICE_CHAMPION_PACE (wall s per game s; default 1)
 
@@ -85,14 +87,13 @@ def post(url, body, timeout=600):
         return exc.code, json.loads(exc.read() or b"{}")
 
 
-def start_pp_server(pp_cpus: str | None, pace: float, port: int):
+def start_pp_server(pp_cpus: str | None, pace: float, port: int, cls: str = "champion:Champion"):
     """the practice player container's tree (generator practice_player_tree) and its server, pinned."""
     tree = tempfile.mkdtemp(prefix="pptree-")
     shutil.copytree(os.path.join(SPORT, "practice_player"), tree, dirs_exist_ok=True,
                     ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy2(os.path.join(REPO, "core", "practice_player_server.py"), tree)
-    env = {**os.environ, "PRACTICE_PLAYER_CLASS": "coach:Coach", "PRACTICE_PLAYER_PORT": str(port),
-           "PRACTICE_PLAYER_CLASSES": json.dumps({"champion": "champion:Champion"}),
+    env = {**os.environ, "PRACTICE_PLAYER_CLASS": cls, "PRACTICE_PLAYER_PORT": str(port),
            "PRACTICE_CHAMPION_PACE": str(pace), "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
            "PYTHONPATH": tree}
     cmd = ["python3", os.path.join(tree, "practice_player_server.py"), "serve"]
@@ -170,7 +171,7 @@ def play(base, seed, opponent, max_sim_s, every, pp_pid, first):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, nargs="+", default=[1])
-    ap.add_argument("--opponent", default="champion")
+    ap.add_argument("--opponent", default="sumatra", choices=["sumatra", "coach"])
     ap.add_argument("--pp-cpus", default=None)
     ap.add_argument("--seat-cpus", default=None)
     ap.add_argument("--max-sim-s", type=float, default=0)
@@ -180,7 +181,8 @@ def main(argv=None):
     ap.add_argument("--out", default=None)
     a = ap.parse_args(argv)
     pp_port = 18200 + os.getpid() % 1000
-    pp, tree = start_pp_server(a.pp_cpus, a.pace, pp_port)
+    pp, tree = start_pp_server(a.pp_cpus, a.pace, pp_port,
+                               "coach:Coach" if a.opponent == "coach" else "champion:Champion")
     if a.seat_cpus:
         os.sched_setaffinity(0, cpu_list(a.seat_cpus))
     os.environ.update({"PRACTICE_PLAYER_URL": f"http://127.0.0.1:{pp_port}", "PRACTICE_WORLDS": "2",
@@ -194,15 +196,14 @@ def main(argv=None):
     decl = spec_mod.load(PLUGIN)
     cfg = MatchConfig(sport="soccer_ssl", format="match", seats=("A",), seed=1, level=2, action_level="high")
     worlds = practice.Worlds(PLUGIN, cfg, "A", decl)
-    worlds.opponents = ["none", "practice_player", "champion"]
     srv = practice.make_server(worlds, practice.help_text(decl, worlds), 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{srv.server_address[1]}"
     rows = []
     try:
         for s in a.seeds:
-            r = play(base, s, a.opponent, a.max_sim_s, a.every, pp.pid, a.first)
-            r.update(pp_cpus=a.pp_cpus, seat_cpus=a.seat_cpus, pace=a.pace)
+            r = play(base, s, "practice_player", a.max_sim_s, a.every, pp.pid, a.first)
+            r.update(player=a.opponent, pp_cpus=a.pp_cpus, seat_cpus=a.seat_cpus, pace=a.pace)
             rows.append(r)
             print(json.dumps(r), flush=True)
             if a.out:

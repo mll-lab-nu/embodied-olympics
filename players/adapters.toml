@@ -80,3 +80,54 @@ persistent_start = "new_session_with_memory"
 snapshot_include = ["/app/output", "$HOME"]
 snapshot_exclude = []
 snapshot_skip = []
+
+# ---- the native harnesses (HARNESS7, 2026-11-03; players/harnesses/native_think.py). A subscription login copied
+# into the seat (players/credentials.py, at = "seat") lives at the paths in snapshot_exclude: never carried, never in
+# a snapshot; the adapters write transcripts to /logs/agent from the session stores, never the login files.
+[kimi-code]
+shell_markers = ["kimi", "node"]
+adapters = ["players.harnesses.kimi_think:KimiThink"]
+persistent_start = "resume_session"
+resume_args = ["--continue"]
+snapshot_include = ["/app/output", "$HOME", "/logs/agent/kimi-sessions"]
+snapshot_exclude = ["$HOME/.kimi-code/credentials", "$HOME/.kimi-code/logs"]
+snapshot_skip = ["$HOME/.nvm", "$HOME/.npm", "$HOME/.local/lib/node_modules", "$HOME/.kimi-code/bin",
+                 "$HOME/.kimi-code/updates", "$HOME/.cache/pip"]
+
+[grok-build]
+shell_markers = ["grok"]
+adapters = ["players.harnesses.grok_think:GrokThink"]
+persistent_start = "resume_session"
+resume_args = ["--continue"]
+snapshot_include = ["/app/output", "$HOME", "/logs/agent/sessions"]
+snapshot_exclude = ["$HOME/.grok/auth.json", "$HOME/.grok/credentials.json", "$HOME/.grok/logs"]
+snapshot_skip = ["$HOME/.grok/bin", "$HOME/.grok/downloads", "$HOME/.npm", "$HOME/.cache/pip"]
+
+[deepseek-harness]
+shell_markers = ["dsh", "node"]
+adapters = ["players.harnesses.dsh_think:DshThink"]
+persistent_start = "resume_session"
+resume_args = ["--session-id", "<the seat's session>"]
+snapshot_include = ["/app/output", "$HOME", "/logs/agent/dsh-home"]
+snapshot_exclude = ["/logs/agent/dsh-home/.credentials.yaml", "/logs/agent/dsh-home/.env", "$HOME/.env"]
+snapshot_skip = ["$HOME/.nvm", "$HOME/.npm", "$HOME/.local/lib/node_modules", "$HOME/.cache/pip"]
+
+[antigravity]
+shell_markers = ["agy", "antigravity", "language_server"]
+adapters = ["players.harnesses.antigravity_think:AntigravityThink"]
+persistent_start = "resume_session"
+resume_args = ["--continue"]
+snapshot_include = ["/app/output", "$HOME"]
+snapshot_exclude = ["$HOME/.gemini/antigravity-cli/antigravity-oauth-token", "$HOME/.gemini/antigravity-cli/cache",
+                    "$HOME/.gemini/config/projects", "$HOME/.gemini/antigravity-cli/installation_id"]
+snapshot_skip = ["$HOME/.local/bin/agy", "$HOME/.gemini/antigravity-cli/bin", "$HOME/.gemini/antigravity-cli/updater",
+                 "$HOME/.cache/pip"]
+
+[muse-code]
+shell_markers = ["muse"]
+adapters = ["players.harnesses.muse_think:MuseThink"]
+persistent_start = "resume_session"
+resume_args = ["exec", "--session-id", "<the seat's session>"]
+snapshot_include = ["/app/output", "$HOME", "/logs/agent/sessions"]
+snapshot_exclude = ["$HOME/.config/muse/credentials.json", "$HOME/.local/share/muse/credentials"]
+snapshot_skip = ["$HOME/.local/bin/muse", "$HOME/.local/share/muse/model-catalog", "$HOME/.cache/pip"]
