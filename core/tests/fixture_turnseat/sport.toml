@@ -1,0 +1,18 @@
+# The turn fixture with a platform seat (core/tests/test_turn_platform_seat.py, our branch): one seat A against a
+# scripted side "P" that answers inside A's action; its program runs in a process of its own (core/platform_seat.py
+# TurnSeat).
+[sport]
+name = "fixture_turnseat"
+protocol = "turn"
+revision = "fixture-turnseat-1"
+image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+status = "sport"
+
+[observation]
+fields = ["unit", "pos"]
+
+[formats.match]
+seats = ["A"]
+opponent = true
+
+[platform_seat]                       # the scripted side plays as a player seat (formats: opponent = true)
