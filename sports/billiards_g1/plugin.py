@@ -362,7 +362,8 @@ class PlatformStrokes:
             return plan
 
 
-class SeatMatch(E8.Match):
+# getattr: the practice sandbox's eightball.py has no Match (its sandbox-cut region), and a practice world has no platform seat
+class SeatMatch(getattr(E8, "Match", object)):
     """eightball.Match whose scripted opponent decides in its platform seat (STANDARDS A2 rule 1; core/platform_seat.py
     TurnSeat, our branch: Chi's question 53 assumed answered yes). On its turn the world sends the program the game
     (a copy without its stroke hook), the level, the seed and the BOSS's reading of your strokes, and waits: the
