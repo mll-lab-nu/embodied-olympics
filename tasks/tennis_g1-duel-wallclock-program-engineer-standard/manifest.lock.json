@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:b59340f1ea5367d8634eedaf95533cb5008f5ffcb17de9ebccb71e10989297d4",
+   "digest": "sha256:93971efa002cd62f27cbc695fbef95531d92bf893aa12b285456592de3c14db1",
    "in": "seat_runtime",
    "ref": "tennis_g1-practice@tennis_g1-8+core-0.5.20"
   },
@@ -24,7 +24,7 @@
    "ref": "tennis_g1-practice-player@tennis_g1-8+core-0.5.20"
   },
   "practice_world": {
-   "digest": "sha256:0ee43f1b7710d45d7979a002370c44961f2b01aece22446284df78888fa05ee9",
+   "digest": "sha256:878fb2d3d58a355d61a60c19998dd2ef75a803829477a8adde18886764188718",
    "in": "official_runtime",
    "ref": "tennis_g1-practice-world@tennis_g1-8+core-0.5.20"
   },
@@ -39,12 +39,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:9867a8d44829b399531db886f6a4aae77913e0e9e985e60c4a79c523ab0f4e2f",
+   "digest": "sha256:be188b4f7140fd90edff8eb7d6210154acefdcecd75af021fe0c01090336cbca",
    "in": "seat_runtime",
    "ref": "tennis-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9f1225da7b6cae926277247a7286f1e8a35b0ebe69ce6ffd933af3fc42dee29f",
+   "digest": "sha256:a4f0617b0cc25eaca14a7253a5319548b0c77d3b1bfdd0019b6f607c326e6e34",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "tennis_g1-toolkit@tennis_g1-8+core-0.5.20"
   },
   "world_decl": {
-   "digest": "sha256:c2f44b4d09599516c5b4d794b694d97723b119a8dd18f202d7e4371cf61970ed",
+   "digest": "sha256:0fd1e7a7e1f09e584330145246aa672e9f00cef9fbe5264bc5276832435adc73",
    "in": "official_runtime",
    "ref": "tennis_g1-world-decl@tennis_g1-8+core-0.5.20"
   },
   "world_plugin": {
-   "digest": "sha256:0faec98858136612488a1aa62a4729d989bc461626d60202693775024abfd9e4",
+   "digest": "sha256:530fbe7fe94c3d7cf2003ea3b30c155f1cff5b9ec136f2d815682899e2c1cc46",
    "in": "official_runtime",
    "ref": "tennis_g1-world@tennis_g1-8+core-0.5.20"
   }
@@ -109,7 +109,7 @@
   },
   "legacy_task_id": "tennis_g1-duel-wallclock-program-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:5619eeba17a8817cba5e850ad5d9e46404e09da1ba6c25fd8847c62c642ba0a5",
+   "source": "sha256:545a276f8e961d183d57ff9ff66abb555703ae79219616532051903b8d77bb4e",
    "stale": null
   },
   "resolver": "framework.task.lock",

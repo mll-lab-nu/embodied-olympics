@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:88b029aebb690b884849296c6232e4c8c5dea5f0e9a42936781d4c4e4fc6fe43",
+   "digest": "sha256:42cb393651a0e17403c0799419911ecdc316e0ad1651595608e7dbf50c8c96f0",
    "in": "seat_runtime",
    "ref": "tennis_g1-practice@tennis_g1-8+core-0.5.20"
   },
@@ -24,7 +24,7 @@
    "ref": "tennis_g1-practice-player@tennis_g1-8+core-0.5.20"
   },
   "practice_world": {
-   "digest": "sha256:855cd161abd8a0eb98e21fb0224b7cd5924834fe00777eda88290b8554d7cd2d",
+   "digest": "sha256:4c75fb482390e7aac3f3f1ee1a86b9984d3d69a62479487e7953cd0f6a5cb186",
    "in": "official_runtime",
    "ref": "tennis_g1-practice-world@tennis_g1-8+core-0.5.20"
   },
@@ -39,12 +39,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:91e6a49e3d246c254096c43c775e05cdb85cd3f239ff56575d64873779de103d",
+   "digest": "sha256:a635d4ef36349e69966780acc2254b39d6ea67e7f334fb5c4bfad5fcef653d74",
    "in": "seat_runtime",
    "ref": "tennis-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:798b23c1db242f6ce72681347edfb3b1e7442a8a5afe0068f58cb33b036e6119",
+   "digest": "sha256:d89c9535accbbddf2a2ea93ac1d81649a9788552a7522f7ad21fd2418ad29116",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "tennis_g1-toolkit@tennis_g1-8+core-0.5.20"
   },
   "world_decl": {
-   "digest": "sha256:9555ae1ec737a39be2e5d8baece4b398cef25cedfb108a41d541cdd6ebbd7d57",
+   "digest": "sha256:d780b3a973be73b36d8df602134e14432d4b8569ecef69eb35abe602c54ca13d",
    "in": "official_runtime",
    "ref": "tennis_g1-world-decl@tennis_g1-8+core-0.5.20"
   },
   "world_plugin": {
-   "digest": "sha256:0faec98858136612488a1aa62a4729d989bc461626d60202693775024abfd9e4",
+   "digest": "sha256:530fbe7fe94c3d7cf2003ea3b30c155f1cff5b9ec136f2d815682899e2c1cc46",
    "in": "official_runtime",
    "ref": "tennis_g1-world@tennis_g1-8+core-0.5.20"
   }
@@ -118,7 +118,7 @@
   },
   "legacy_task_id": "tennis_g1-match-wallclock-program-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:5619eeba17a8817cba5e850ad5d9e46404e09da1ba6c25fd8847c62c642ba0a5",
+   "source": "sha256:545a276f8e961d183d57ff9ff66abb555703ae79219616532051903b8d77bb4e",
    "stale": null
   },
   "resolver": "framework.task.lock",
