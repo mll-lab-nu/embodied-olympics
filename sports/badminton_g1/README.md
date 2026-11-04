@@ -173,6 +173,20 @@ and its serves stay the truth practice player's. It was trained with PPO in the 
 (`seat/shuttle_gpu.py`; `diag/pptwin_train.py`: legal serves to both courts incl. measured G1 serves, rally shots and
 its own returns mirrored, rallies of several strokes) and measured in the official world (`diag/pptwin_games.py`,
 `pptwin_recv.py`, `pptwin_record.py`, `pptwin_agg.py`). One control call takes about 1 ms (p99 about 2 ms) on a CPU.
+
+Retest-only opponent levels (GROWTH2 11-04; sport.toml [devworld.practice_player] platform_levels = [21, 22]): the
+growth re-test plays a frozen program of format match against the practice player instead of the reference G1, with
+RCB_LEVEL = 21 (the truth practice player, `truthpartner:TruthPartner`: the "strong" tier) or 22 (`twinstroke:
+TwinStrokePartner`, the default practice player: the "strongest" tier). The levels are not in [formats.match] or
+[official] levels, the seeds, the instruction, RULES or `/spec`; the world refuses them in format duel. The opponent
+(`opponent.PartnerOpponent`, opponent.py's PARTNERS) plays robot B at the joint layer as its practice world runs it:
+the view of its seat (`Match.partner_view`: its robot's whitelisted state with `practice_truth`, no images, as
+realtime_images = false), a decision every `every_s` of the class (21: 20 ms, 22: 10 ms) while a point is in play,
+its act body checked by the joint layer and applied at the boundary where the world has it (L 0). Where the core waits
+for the platform (core/local.py, synchronous worlds) it runs in the world's process, deterministic; in a real-time
+world in one process of its own pinned to the platform seat's CPUs ([platform_seat] cpus = 2, RO_PLATFORM_CPUS), the
+world never waiting for it. With these levels declared, tools/sportlib.py copies `practice_player/` into the simulator
+directory (private_official: never in a practice sandbox or a seat).
 In the official world it returns 122 of 129 serves of the 11-01 match serve types (the truth practice player 58) and
 88 % of 285 measured G1 serves (58 %); against the camera reference it won 32 of 32 practice-world games with a point
 share of 0.86 (the truth practice player 0.73, paired +13 points), returning the third stroke 91 % of the time (65 %);
@@ -226,6 +240,8 @@ only through its cameras).
 What each `sport.toml` revision changed (moved here from sport.toml's comments on 11-04, BLACKBOX: the seats' practice
 trees carry sport.toml, so it names no detail of the platform's players).
 
+- 12 (G1HAND 11-04, Chi): the right rubber hand is no longer drawn (the racket's grip ran through its fingers); the racket sits on the wrist's end face in an adapter (a flange and a clamp sleeve, scene.py racket_adapter). Drawing only (the players' head-camera images and the spectators' video): the hand had no collision geom and no mass of its own (its mass stays in the wrist_yaw_link's inertial), the adapter has neither; the physics, world.py's model and the GPU twin are unchanged
+- 11 (GROWTH2 11-04): format match takes the retest-only opponent levels 21 / 22 (the practice player as the opponent: "The practice player"); level 1 and every task unchanged in play
 - 10 (RACKET 11-04, Chi): the strings are the oval inside the frame (racket.xml ellipsoid 0.085 x 0.10 m; the hit test contact.rim <= 1 in rally.py and the twin), was a 0.10 m circle (the drawn strings a box) reaching the frame's outside edge
 - 9 (G1PPTWIN 11-03, Chi): the practice player plays its rallies with a controller trained in the GPU twin (twinstroke:TwinStrokePartner, every control step; screening/pptrain_g1twin_1103_zh.md)
 - 8 (G1GATE 11-03, Chi via the coordinator): the Engineer reference (the oracle and the practice player) waits between shots 1.70 m from the net (was 1.45 m) and turns back to face the net twice as fast (practice_player/engref.py HOME, YAW_K): the gate drill's back-move feeds and wide returns. The toss for service follows BWF Law 6 (D7): a coin toss drawn from the match seed (plugin.toss_winner; as curling's hammer and billiards' break), its winner chooses to serve or receive first ({'type': 'service'}; default: serve); before, the side named first always served

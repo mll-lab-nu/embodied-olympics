@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0598d99512ccd7ce654c547a7d78def283d86538ae14da4cb86aa55f2d3bd333",
+   "digest": "sha256:507a10a9c464f2b220c1e25e4c2b89cab04e8b36674b96afc03de7a04de5f0f7",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.24"
+   "ref": "eo-host@0.5.26"
   },
   "judge": {
-   "digest": "sha256:7e472de250ebd0c24ae4a1b1619dedfe3e848170efaf65c625417e5d9a729865",
+   "digest": "sha256:f13663efb5af27d97f800787bd3f6404eae749e5f7aa5c7e706acb9b331b018a",
    "ref": "drone-judge@drone-race-21b+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6c57984e15241750f54931765b192c5321f94d463f6757ae2ecf2d39b9a2447d",
+   "digest": "sha256:8b7693ac50946e67597dfacd3ccdd9a8bbf07cbe14df12e3863ef4d924ba588e",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21b+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-21b+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:fac68b82be620b930b1f3a18c0f8cc5289b33654d75cc5944f7d9566a4afad6b",
+   "digest": "sha256:a0caf2fc8b89b8bd264718be50329ca085da9d1755a537f61fd63d3ad76ad766",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21b+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.24"
+   "ref": "renderers@0.5.26"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "drone-heat-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:97082a3885b32c272120aa077d795a89a9119f33e1638b6c8042b737048ecdaf",
+   "digest": "sha256:72ac51de77b9247ba5260fe502c13a53bbf9ed27286a4f73c4a243c006b85a78",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.24",
+  "core": "0.5.26",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "drone-heat-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:a7a6b1f4677b0f416bc998312c78eafcde4768d2a60d75bec212dc65f332ead9",
+   "source": "sha256:075ef41adb11ac1c893188946c29fbdb35bb3def3aa8be8c8f356c7a204627ac",
    "stale": null
   },
   "resolver": "framework.task.lock",

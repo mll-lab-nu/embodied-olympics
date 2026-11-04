@@ -55,7 +55,9 @@ DIVISION = "A"
 FORMAT_OF = {"match": "match", "duel": "duel"}
 
 
-def build(fmt="duel", seed=1, first="A", level=None, action_level="high", draws=None):
+def build(fmt="duel", seed=1, first="A", level=None, action_level="high", draws=None, own_state=None):
+    """own_state: the match option (sport.toml [own_state]; None: the default, "vision" since soccer_ssl-12); "exact"
+    for the tests that read a robot's pose or its controller's plan from the observation or the reply as a probe"""
     fmt = FORMAT_OF.get(fmt, fmt)
     f = DECL["formats"][fmt]
     cfg = MatchConfig(
@@ -68,6 +70,7 @@ def build(fmt="duel", seed=1, first="A", level=None, action_level="high", draws=
         action_level=action_level,
         sides=f.get("sides"),
         draws=draws,
+        params={} if own_state is None else {"own_state": own_state},
     )
     return P.SPORT.build(cfg), P.SPORT.action_layer(action_level)
 
@@ -157,8 +160,9 @@ def test_low_level_is_the_firmware_interface():
 
 # ------------------------------------------------------------------------------------------------ observation
 def test_observation_fields_and_frames():
-    """the observation is the whitelist; own robots in the team frame (yellow attacks -x in the world in half 1)."""
-    m, layer = build("duel")
+    """the observation is the whitelist; own robots in the team frame (yellow attacks -x in the world in half 1; read with
+    own_state = "exact", the default gives no own pose)."""
+    m, layer = build("duel", own_state="exact")
     steps(m, 5)
     allowed = set(DECL["observation"]["fields"])
     for seat in ("A", "B"):
@@ -694,8 +698,9 @@ def test_move_max_speed_caps_the_move():
 
 def test_move_avoid_goes_around_the_named_circles():
     """avoid: the robot passes a standing opponent on its straight line without touching it (no crash, no pushing)
-    and arrives; the same move without avoid is a crash foul. Malformed circles are refused."""
-    m, layer = build("duel")
+    and arrives; the same move without avoid is a crash foul. Malformed circles are refused. (own_state = "exact": the
+    reply's avoiding flag, which the default leaves out.)"""
+    m, layer = build("duel", own_state="exact")
     w, rid, opp = m.w, ("blue", 2), ("yellow", 2)
     _alone(w, (rid, opp))
     w.referee.force("RUNNING", ball=w.ball.pos)
