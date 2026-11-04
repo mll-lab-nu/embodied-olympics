@@ -325,16 +325,22 @@ def strike_curve(base: World, speed: float, target) -> np.ndarray:
 def strike_rates(draws: int = 20000, seed: int = 0, senses=SENSES) -> dict:
     """The match's expected share of strikes at the zone's middle per speed of SPEEDS: each pitch's crossing at its
     release's timing error (strike_curve), interpolated at `draws` draws of N(0, hands.SIGMA_T), averaged over the
-    worlds of senses (setup)."""
+    worlds of senses (setup). A draw whose nearest flown error never crossed the plane (the ball hit the batter) is
+    no strike; the others interpolated between the errors that crossed (a never-crossing one inside the
+    interpolation counted the draws of both its neighbouring millisecond intervals as no strike, 11-03)."""
     mid = (0.0, 0.5 * (F.ZONE_LO + F.ZONE_HI))
     t = np.clip(np.random.default_rng(seed).normal(size=draws) * 1000.0 * hands.SIGMA_T, OFFSETS_MS[0], OFFSETS_MS[-1])
+    near = np.abs(t[:, None] - OFFSETS_MS[None]).argmin(axis=1)
     out = {s: 0.0 for s in SPEEDS}
     for x in senses:
         base = setup(sense=x)
         for s in SPEEDS:
             C = strike_curve(base, s, mid)
-            y, z = np.interp(t, OFFSETS_MS, C[:, 0]), np.interp(t, OFFSETS_MS, C[:, 1])
-            out[s] += float(np.mean((np.abs(y) <= F.ZONE_HALF + BL.RADIUS) & (z >= F.ZONE_LO - BL.RADIUS) &
+            ok = ~np.isnan(C[:, 0])
+            if not ok.any():
+                continue
+            y, z = np.interp(t, OFFSETS_MS[ok], C[ok, 0]), np.interp(t, OFFSETS_MS[ok], C[ok, 1])
+            out[s] += float(np.mean(ok[near] & (np.abs(y) <= F.ZONE_HALF + BL.RADIUS) & (z >= F.ZONE_LO - BL.RADIUS) &
                                     (z <= F.ZONE_HI + BL.RADIUS))) / len(senses)
     return out
 
