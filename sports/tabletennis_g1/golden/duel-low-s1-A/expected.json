@@ -1,12 +1,12 @@
 {
  "expect": {
-  "state_sha": "57b83543fd9a5c3b2bd098bd52b6cdb05a32ec1d4c59f8c3ee8118c52f5ca4b8",
+  "state_sha": "b481e1f4a3bbd96e871a62b2fae85e92066f80a64a11b6cbc583fd42f90933c9",
   "scores": {
-   "A": 4,
-   "B": 6
+   "A": 11,
+   "B": 9
   },
-  "winner": "B",
-  "k": 7359
+  "winner": "A",
+  "k": 14109
  },
  "source": "core/local.py, players {'A': 'reference', 'B': 'reference'}, cfg {'sport': 'tabletennis_g1', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'low', 'sides': None}"
 }
