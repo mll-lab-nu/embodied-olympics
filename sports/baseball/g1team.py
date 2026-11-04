@@ -36,6 +36,21 @@ import robots as R
 import simplify
 from waiting import Waiting
 from walkplan import WalkPlan
+from bodies import servo as SV
+
+
+def _actuators_setstate(self, state):
+    """#514's bodies/servo.py Actuators.__setstate__ (fix/servo-implicit-copy) for a library without it: a copied
+    world (World.copy, the catch planner's copy, the tests' deepcopy) or an unpickled one rebuilds its damping view on
+    its own model's actuator_biasprm. A copied view is an array of its own: the damping it writes never reaches the
+    model, and the robots' power runs over the cap at the first step. The library's own is kept once #514 is on main."""
+    self.__dict__.update(state)
+    if self.implicit:
+        self._bias = (self.m.actuator_biasprm.reshape(-1), self.aid * self.m.actuator_biasprm.shape[1] + 2)
+
+
+if "__setstate__" not in SV.Actuators.__dict__:
+    SV.Actuators.__setstate__ = _actuators_setstate
 
 WAIST, ARMS, UPPER = slice(12, 15), slice(15, 29), slice(12, 29)    # the arbiter's joint order
 UPPER_KP = [500.0] * 3 + [400.0] * 14              # the high level's waist and arm gains: the arbiter's caps
@@ -143,7 +158,6 @@ BATCHED = "38cbb6ac59583e7a"
 def _source_hash() -> str | None:
     import hashlib
     import inspect
-    from bodies import servo as SV
     try:
         from bodies import sensing as SN
         fns = (Arbiter.apply, SV.Actuators.write, SV.Actuators.limit, SN.JointSensing.measure)

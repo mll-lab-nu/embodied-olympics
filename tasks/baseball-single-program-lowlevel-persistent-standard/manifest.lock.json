@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:abab5936e06fde4cdd3f33dd04c0e6c2b68e4381374a95dc9988184e2389a2a6",
+   "digest": "sha256:0bcb1f36239753415d368ea46245c6334281873524fefcbc9f95f5815c686bf4",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-13+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "baseball-practice-player@baseball-g1-13+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:bd67c72f7929a5e50571fa966175be4f66b501f7ce5cdc18069b961fbeb3c351",
+   "digest": "sha256:89e8587359ea75a9f5c46bdd10d40d8898eeafacb317e454994ed53213ef97a4",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-13+core-0.5"
   },
@@ -44,7 +44,7 @@
    "ref": "baseball-single-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:aa6ead0453ab588fc5c33b1313c43ad398029e44f680c2d5149253f3c8c99b83",
+   "digest": "sha256:05968d2457598e6d5000c412b1cfffd4fa8c01fdfa7f808b574577f92a168848",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "baseball-world-decl@baseball-g1-13+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:09c325942d04a1b687753b3180540a266eac7713681355a5f3c5eebce6e3d373",
+   "digest": "sha256:68bcb8547968528e3f74cbb0b17f13d9f079cd92010b466cfdc7c4507092559c",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-13+core-0.5"
   }
@@ -118,7 +118,7 @@
   },
   "legacy_task_id": "baseball-single-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:bb3bd64c4a29bbd59ba0e6126203c8b997556028ffdaad2e1ecdb3ade98d8c08",
+   "source": "sha256:831c9e5e747574308f24ab3e99d0431cdeaa8e01a41db7bf111d82f33ecdb734",
    "stale": null
   },
   "resolver": "framework.task.lock",
