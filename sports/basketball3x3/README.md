@@ -266,8 +266,8 @@ The check ball and the reference (low-11, earlier the same day):
 
 
 * **The check ball 8.4-8.6 m from the ring** (`world.CHECK` holder_r; D5; low-10: 6.95-7.25 m, 0.2-0.5 m behind the
-  arc, where a standing throw scored 0.95 and nothing made the holder move): beyond any standing throw, so the holder
-  walks in to shoot. Evidence (2026-10-31, `bb3rel_scratch/cbtest/`): a standing throw needs at least 11.9 m/s from
+  arc, where a standing throw scored 0.95 and nothing made the holder move): chosen so that the holder walks in to
+  shoot. Evidence (2026-10-31, `bb3rel_scratch/cbtest/`): a standing throw needs at least 11.9 m/s from
   8.5 m (12.2 m/s from 9 m; from any release height 0.78-1.35 m at least 11.44), above the upper-bound thrower's
   about 11.6 m/s (`RESULTS.md`); an upper-bound walk-in player (the true state, FALCON's walk to about 7.05 m, a
   closed-loop aim that re-plans after the walk and aims the throw's maximum-range release 6-10 cm long against the
@@ -276,6 +276,12 @@ The check ball and the reference (low-11, earlier the same day):
   (`ub/RESULTS_UB.md`). holder_angle, holder_yaw, guard_ahead and live_s are unchanged. The holder's defender,
   1.1 m in front of it (7.3-7.5 m from the ring), now stands in its walking path to a 2-point shot: measured below
   (agent R1); the owner may change it.
+  The probe's numbers bound its standing underhand throws only, not every throw from the spot. In the owner's 4 h
+  match (2026-11-04, low-15, Opus 5.5 vs L2, run ADHOC-20261104T064845-1a390b), the agent's holder never walked:
+  - it threw a hop overhead throw from the spot (8.19-8.26 m, released at 11.5-12.4 m/s) and made 4 of 8;
+  - the match ended 8:8.
+  The seat's texts were corrected on 11-04 to state the distance and this probe, not "beyond any standing throw".
+  The rules are unchanged; whether the spot or the levels should change is open for the owner (the card's N15).
 * **The reference walks in and shoots** (agent R1, 2026-10-31: "The walk-in shot" below). In in-process team games
   against a passive team (every robot placed, the other team standing; 9 games per variant, each 12:0) its check-ball
   possessions scored 54/56 (96 %, Wilson 88-99 %) with the ball's true position (the screening's reference) and 54/56
@@ -422,7 +428,7 @@ nothing was called (`bb3rel_scratch/bb3rel/BJ/`). The owner's rule:
   (its scene with the hand mass, its official hoop, its ball physics and basket test, the elliptic friction cone; C's
   search re-run on it, 4000 evaluations from C's elites; agent L 2026-10-26): under the ring 0.6 m 0.96, 0.9 m 1.00;
   mid-range 5.33 m 1.00; the arc 6.8 m 0.95; the corners 6.65 m 0.985; the 7.73 m spot fails (0.67); low-10's
-  check-ball spots 6.95 and 7.25 m 0.95 (low-11's check ball, 8.4-8.6 m, is beyond any standing throw: above). With
+  check-ball spots 6.95 and 7.25 m 0.95 (low-11's check ball, 8.4-8.6 m: above). With
   the 2.60 m ring 16 of 16 (the weakest 0.96). On MuJoCo's pyramidal cone (C's physics) C's throws give C's rates here exactly (15/16, the weakest passing spot 0.96; 2.60 m: 16/16, 0.95). Release
   speeds needed: 6.8-7.0 m/s under the ring, 9.5 m/s mid-range, 10.5-10.6 m/s from the arc, 11.1 m/s at 7.73 m. B9
   replays the 16 throws through the world's joint interface at the spots' real headings: 16/16 made (also with the
@@ -604,7 +610,7 @@ scene with its drag (1 ms steps, the robot held rigid), `tests` C1-C3; every con
 ## The game (FIBA 3x3 2024 with the deviations of `sport.toml`)
 
 * **16 check balls in turn** (D2, the low-11 section above): each starts with a check ball at the top of the arc (the
-  holder 8.4-8.6 m from the ring, low-11: beyond a standing throw's reach, it walks in to shoot), the holder's defender
+  holder 8.4-8.6 m from the ring, low-11), the holder's defender
   1.1 m in front of it (low-11: so in the holder's path to a 2-point shot; open), live 0.5 s after the referee's
   placement (the defence sets; until then the holder's hand does not open, the ball cannot be taken and the clocks
   stop), and ends at a made basket (the net, `court.py` `NET_*`, slows a ball through the ring; the referee stops play
@@ -893,7 +899,7 @@ a preview); before, it played the generic loop and its throw was refused.
   (a basket ends the check ball; nobody takes the ball, above).
 * **The scripted levels** (coach.py; low-11, agent LV 2026-10-31) are development opponents (to find bugs and rule
   loopholes; L2 the usual opponent of the test matches), not calibrated to targets: the fixed-opponent board is paused
-  (the maintainer, 2026-10-27). low-11's check ball is beyond any standing throw, so every level's holder walks in
+  (the maintainer, 2026-10-27). From low-11's check ball every level's holder walks in
   with the reference's walk-in data (above); none plays by contact; every level plays on the placement's clock
   (`coach.OnTime`: it decides for its commands' effect step and counts PLACE_S from the referee's placement, so its
   programs start at phase 0 of their data):

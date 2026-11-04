@@ -1998,8 +1998,8 @@ def shot_request(st, spec, bal=None, angles=None, prefer=None, min_rate=ENTRY_MI
 
 
 # ------------------------------------------------------------------------------------------------ the walk-in shot
-# Low-11 (the owner, 2026-10-31): the check ball's holder stands 8.4-8.6 m from the ring, beyond any standing throw (an
-# underhand throw needs about 11.9 m/s from 8.5 m, the arm gives 11.6), its defender 1.1 m in front of it. The
+# Low-11 (the owner, 2026-10-31): the check ball's holder stands 8.4-8.6 m from the ring (from the probe of that day, a
+# standing underhand throw needs about 11.9 m/s from 8.5 m, the arm gave 11.6), its defender 1.1 m in front of it. The
 # reference walks in round the defender and shoots from about 7 m (agent R1):
 #   the program  a fixed list of walking commands on the reference's 0.1 s tick, started PLACE_S after the placement
 #                from the check ball's standing state: FALCON's response from that state is deterministic, so every

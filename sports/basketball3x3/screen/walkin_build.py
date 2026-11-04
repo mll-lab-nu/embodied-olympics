@@ -1,7 +1,7 @@
 """The reference's walk-in shot: its data builder (low-11; agent R1 2026-10-31, moved into the sport by agent LV).
 
-Builds `builtin_players.WALKIN_B64` (README "The walk-in shot"): low-11's check ball (8.4-8.6 m from the ring) is
-beyond any standing throw, so the reference walks in to about 7 m and throws there. FALCON's response from the check
+Builds `builtin_players.WALKIN_B64` (README "The walk-in shot"): from low-11's check ball (8.4-8.6 m from the ring) the
+reference walks in to about 7 m and throws there. FALCON's response from the check
 ball's standing state is deterministic: a fixed list of walking commands on the reference's 0.1 s tick, started PLACE_S
 after the placement, ends in the same stance (relative to its start) from any placement, to 1e-4 m and rad; it depends
 only on the phase of the start's tick (0-4 world steps after PLACE_S). So everything is measured offline in the

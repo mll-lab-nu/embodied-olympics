@@ -1731,7 +1731,7 @@ def test_exploit_competition_calls_step_as_the_contract_says():
     team-program tick (skill_api.COMPETITION_STEP_S, 0.1 s; the API test: every world step) with the world's clock in
     state["t"], until STEP_AFTER_S after the ball leaves the hand: the first seconds of seed 1, team A's check ball
     (robot 1 throws once it has stood PLACE_S, its request the reference's own), without images; each robot has its
-    own instance, the others are never called. low-11 (the check ball 8.4-8.6 m, beyond any standing throw): our
+    own instance, the others are never called. low-11 (the check ball 8.4-8.6 m from the ring): our
     strategy walks in first (its walk-in shot, agent R1) and calls throw() about 5.5 s after the placement (its
     request: the release state of the table throw of the planned genes), so the match runs 600 steps."""
     ev = _evaluator()
@@ -2254,7 +2254,7 @@ def test_walkin_stance_model_inputs():
 @throw_dependent()
 def test_b10_reference_throws_from_the_check_ball():
     """B10 (low-11): the reference's own walk-in shot from check-ball spots (world.CHECK holder_r 8.4-8.6 m from the
-    ring, beyond any standing throw; the holder facing the ring +- 0.35 rad; its program started at each of the five
+    ring; the holder facing the ring +- 0.35 rad; its program started at each of the five
     phases of its tick after PLACE_S): its walking program, whose path keeps WALKIN_CLEAR from the defender's nominal
     spot, then the whole-body throw it plans on its data for the stance reached, through the low level's checks: a
     two-point release (the pelvis beyond the arc) with time for the flight before the shot clock ends, the robot
@@ -2916,8 +2916,8 @@ def test_gpu_seats_have_the_training_kit():
 
 
 def test_levels_walk_in_from_the_check_ball():
-    """The scripted levels (coach.py, low-11): with the first check ball (its holder 8.4-8.6 m from the ring, beyond any
-    standing throw) each level's holder walks in, its first walking command in effect exactly PLACE_S after the
+    """The scripted levels (coach.py, low-11): with the first check ball (its holder 8.4-8.6 m from the ring) each level's
+    holder walks in, its first walking command in effect exactly PLACE_S after the
     placement (the placement's decision grid: phase 0 of its programs' data), and shoots a two-point shot within the
     shot clock; L1 and L2's other robots stand. L1 walks its facing's bin's program and throws that program's nominal
     throw (coarse_throw: the builder's grid centre, never re-aimed); L2 and L3 the reference's walk-in shot (its

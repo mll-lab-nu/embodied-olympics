@@ -2,7 +2,7 @@
 sport.toml [package]: only the official world builds it, never the seat or a practice sandbox).
 
 The levels (low-11, agent LV 2026-10-31; development opponents, not calibrated targets: README "The scripted
-levels"). low-11's check ball (8.4-8.6 m from the ring) is beyond any standing throw, so every level's holder walks in
+levels"). From low-11's check ball (8.4-8.6 m from the ring) every level's holder walks in
 from it with the reference's walk-in data (builtin_players walkin_*: a walking program from the check ball's standing
 state, then a whole-body throw for the stance reached); the levels differ in how surely they shoot it and in what
 their other robots do; none of them plays by contact:
@@ -185,7 +185,7 @@ class ShootNow(OnTime):
             return super().offence(st, ref, t)
         if any(pl["done"] < pl["rows"] for pl in st.get("plans", {}).values()):
             return None
-        cmd = self.walk_in_shot(st, ref, t)  # a check ball (low-11: beyond any standing throw): walk in, shoot
+        cmd = self.walk_in_shot(st, ref, t)  # a check ball (low-11: 8.4-8.6 m from the ring): walk in, shoot
         if cmd is not False:
             return cmd
         return self.shoot(st, ref, t, walk=False)
