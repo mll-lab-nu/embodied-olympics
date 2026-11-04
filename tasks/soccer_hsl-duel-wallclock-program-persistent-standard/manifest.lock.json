@@ -103,7 +103,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:945e7cb4c42887ad31c6f8f8ad36a742f7792773721e71811941955087d82625",
+   "source": "sha256:ce3fce0299edab864e73b41db35ef023217ee06164c4fa32989058b05f04ee7c",
    "stale": null
   },
   "resolver": "framework.task.lock",

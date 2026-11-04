@@ -156,6 +156,101 @@
     "world_lag_p99_s": 0.5
    },
    "why": []
+  },
+  {
+   "backend_certification": "eo-contract/apptainer/g4-standard-96/20261104 (TEAMHSL, cloud-vm, whole machine: gcp_whole.sh)",
+   "backend_id": "apptainer-gcp-chi2gpu-local",
+   "code_note": "#663 at 0a129fd23 (core 0.5.25, soccer-rc-24); c36946c39 after it changes only the practice note text",
+   "code_sha": "0a129fd23",
+   "gpus_per_seat": 1,
+   "integrity": {
+    "acts": 107234,
+    "late_acts": 0,
+    "late_step_max_s": 0.07378683199931402,
+    "late_step_p99_s": 0.004768747000161967,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.000598,
+    "world_lag_max_s": 0.0538,
+    "world_lag_p99_s": 0.0005
+   },
+   "judged_at": "2026-11-04T15:06:11Z",
+   "limits": "memory not exercised (the seat container's memory limit is not visible inside apptainer); CPUs and the MIG halves fully loaded",
+   "load": {
+    "A1": {
+     "burners": 16,
+     "busy_cores": 14.94,
+     "cpu_s": 30495.8,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 540305,
+      "wall_s": 2040.29
+     },
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 2041.3
+    },
+    "A2": {
+     "burners": 16,
+     "busy_cores": 14.94,
+     "cpu_s": 30490.4,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 539848,
+      "wall_s": 2040.26
+     },
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 2041.2
+    },
+    "A3": {
+     "burners": 16,
+     "busy_cores": 14.93,
+     "cpu_s": 30473.3,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 604805,
+      "wall_s": 2040.26
+     },
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 2041.2
+    }
+   },
+   "machine_class": "gcp g4-standard-96 (2 RTX PRO 6000 in 4 MIG 2g.48gb halves, 96 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:6374d33d20daff14464f59e565c8db96096bc871028253244c98b13050b82ad2",
+   "report": "ADHOC-20261104T142305-ac5b1d/run-1 on gcp g4-standard-96 (2 RTX PRO 6000 in 4 MIG 2g.48gb halves, 96 vCPU, AMD EPYC 9B45)",
+   "result": "pass",
+   "run_id": "ADHOC-20261104T142305-ac5b1d/run-1",
+   "seats": 3,
+   "slowdown": 1.0,
+   "sport": "soccer_hsl",
+   "task_key": "soccer-hsl-team-match-engineer",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
   }
  ],
  "schema": "eo-fullload/1",
