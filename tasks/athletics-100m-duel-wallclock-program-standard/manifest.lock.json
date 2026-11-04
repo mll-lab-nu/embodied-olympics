@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:776180b05ecc87e1195a2be61683943008523a0c3924142c8f1b5ae2d87d2365",
+   "digest": "sha256:1f806981f8d939059961399431e8cb4c75ee12f3d32077e13e5fae918c201327",
    "in": "official_runtime",
    "ref": "eo-host@0.5.25"
   },
   "judge": {
-   "digest": "sha256:b2c0d674b91ccdc7e1370b63977577fb2e82d4326048008197d9f373d625afb2",
+   "digest": "sha256:97c4ac3022d85538cae54e7ea2ffdea61227c28ecc76bf872c4c4912f78408db",
    "ref": "athletics-judge@athletics-10"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:2f8b1fc1b3c44927bade39155781aa2575da4839f2abd21a1a25b2619d078255",
+   "digest": "sha256:a5150f00996d05b0e855280b3be577737f38465c657ae54386662b714a229564",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -39,16 +39,16 @@
    "ref": "athletics-100m-duel-practice-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b45c4c233644d00399c445e8b7e3ea7dc8e752913efdf2ab150fbd75d5a02a58",
+   "digest": "sha256:e82bd699add0fdf67244d299eb744de3e389af79f2fb200b2d5dd33466e6b952",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:f1aa3d47e0a310e4fdfc8276dbec58fcbf695fdb0b51f39d0f0078dabfdefa29",
+   "digest": "sha256:2817fbc334b89a8b3d1016849e3844ee8a5f4bf7faf41f5ed049bcdb056f0180",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:9523822774024b4f674bfa9a02c8a204125c3775bb9a2d862b64129821fa095e",
+   "digest": "sha256:f3bd763d1a2ba93dc9b8e7d81ac8d411972cf76dd431aeffbb65f2766e1df038",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:e56ff05303048aae2001f8d19a4e3159d4b222e6d91ab1b11ffac6580a0acc6f",
+  "digest": "sha256:0443b6712c61afe8f9689f5d97cb099f71eb885dfbc8ae6fe97cf560c1f52c56",
   "path": "instruction.md"
  },
  "private": {
@@ -85,20 +85,8 @@
   ],
   "gaps": [
    {
-    "path": "slots.first.meaning",
-    "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
-   },
-   {
     "path": "action.layer_delay_steps",
     "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
-   },
-   {
-    "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
-   },
-   {
-    "path": "scoring.continuous",
-    "why": "[score] has no range"
    },
    {
     "path": "integrity.tolerance",
@@ -107,10 +95,6 @@
    {
     "path": "seat_resources",
     "why": "no seat pool ([pool]): the player container's own limits"
-   },
-   {
-    "path": "practice.package",
-    "why": "api (no sandbox in the seat): the sport's code is not split into public and private files yet"
    }
   ],
   "generator": "gen-2",
@@ -125,8 +109,8 @@
   },
   "legacy_task_id": "athletics-100m-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:983c532013661b9a6ad6dbfa7153414a040bba510f722ae98e04c38a839361b2",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:e8b0525e86f4bcc2ac2a6afebb8c3ffabc3d313bec586b19f3ca489eaf221f62",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "athletics-10"
@@ -134,7 +118,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "athletics-100m-duel-practice-athlete",
  "taskspec": {
-  "digest": "sha256:19cde97f0c3b723d5302ec45827d77103514577e539a3e339dc7a9755c05ebf1",
+  "digest": "sha256:e2436fe28df377c8b0656315892bd5a746dfbb3cc9862cb82904e86838865200",
   "path": "taskspec.json"
  }
 }

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:415fc59e9682b96cc2a723cac4122997cd3994447fc6f324ea8c08830b65792f",
+   "digest": "sha256:7470d806c835d0524a00d04b4d2d337641e835d3b6230c90cb0baac38659c971",
    "in": "official_runtime",
    "ref": "eo-host@0.5.25"
   },
   "judge": {
-   "digest": "sha256:908ce074f039151fccab24e279c1d5d551a61e6d3b4a7ab17f9f2ceed23df0d2",
+   "digest": "sha256:e364189e6599980362ab9b4acabf4483554815eb8cf36c8ef52bc5bcec2a9b98",
    "ref": "athletics-judge@athletics-10"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:a1a948ac3ca7e1322c89e05602d03686c562d3290680f7878d1d75f7b07c8231",
+   "digest": "sha256:bbc4af77b7a30c93a9835f140ce1ecd4e0482e9d313daba64f160a1f8da569aa",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -39,16 +39,16 @@
    "ref": "athletics-100m-practice-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:402ae5319cf5638e534b2e26494767a2d365c152759fe989f2082a1a5433540a",
+   "digest": "sha256:68e6588c8f3eee11b487e7a83e1f2692c06f7f910b41c7512ef65a1ea91dbb17",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:ca57ee12325bdb3879efe673b5a2eb869adfb72cc3b62ecac95d0d3e5d1c922b",
+   "digest": "sha256:bfd3c9351049113fbb0bca7f6975f077cc0f7b518ed8c82c01d2502bc5464b53",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:9523822774024b4f674bfa9a02c8a204125c3775bb9a2d862b64129821fa095e",
+   "digest": "sha256:f3bd763d1a2ba93dc9b8e7d81ac8d411972cf76dd431aeffbb65f2766e1df038",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:46ba5b97ce747c2415bc187182ef5c9462f7c9fa8494b433f3c9b5417187eb34",
+  "digest": "sha256:8e0301f5bc7658f296b7510a836f9c48b1799f663023f78ca50c29c29b568b58",
   "path": "instruction.md"
  },
  "private": {
@@ -89,24 +89,12 @@
     "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
    },
    {
-    "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
-   },
-   {
-    "path": "scoring.continuous",
-    "why": "[score] has no range"
-   },
-   {
     "path": "integrity.tolerance",
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/athletics/fullload.json)"
    },
    {
     "path": "seat_resources",
     "why": "no seat pool ([pool]): the player container's own limits"
-   },
-   {
-    "path": "practice.package",
-    "why": "api (no sandbox in the seat): the sport's code is not split into public and private files yet"
    }
   ],
   "generator": "gen-2",
@@ -121,8 +109,8 @@
   },
   "legacy_task_id": "athletics-100m-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:983c532013661b9a6ad6dbfa7153414a040bba510f722ae98e04c38a839361b2",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:e8b0525e86f4bcc2ac2a6afebb8c3ffabc3d313bec586b19f3ca489eaf221f62",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "athletics-10"
@@ -130,7 +118,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "athletics-100m-practice-athlete",
  "taskspec": {
-  "digest": "sha256:4d4d5c7745bae73f9ec854cdbcde1e27ac7e9d1a2d7ce99bd411da5dd5fad02c",
+  "digest": "sha256:a0ad3e758ef1df5514eefc235adb8d0af076186870f1199bcdf76ba191c1b7cc",
   "path": "taskspec.json"
  }
 }

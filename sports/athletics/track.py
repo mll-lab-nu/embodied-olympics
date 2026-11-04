@@ -45,10 +45,59 @@ from bodies import load_body  # noqa: E402
 from bodies.control.arbiter import Arbiter  # noqa: E402
 from bodies.unitree_g1 import body as G1B  # noqa: E402  (the G1's joint names and stand height)
 
-import run_policy as RP  # noqa: E402
+try:
+    import run_policy as RP  # noqa: E402
+except (ImportError, OSError):   # an Engineer seat's practice sandbox (tools/gen_package.py): the platform's running
+    RP = None                    # policy (the high level's run, its code and weights) is withheld; the low level never runs it
+
+
+class _NoRun:
+    """In place of run_policy.RunPolicy where the running policy is withheld: the memory of one that never ran (the
+    same state digest as RunPolicy's before its first step), no step (the low level admits no run)."""
+
+    def reset(self):
+        pass
+
+    def memory(self):
+        return [np.zeros(29), np.zeros(3)]
 
 REVISION = "athletics-7"
 BODY = load_body("unitree_g1")
+
+
+class _StandIn:
+    """The library rig's walker where Unitree's walking policy is withheld (an Engineer seat's practice sandbox,
+    tools/gen_package.py: no walker's code or parameters, Chi 10-30). This world never walks the G1 (its legs are
+    held, planned or run by the running policy), so the rig only reads the walker's default leg angles and gains and
+    hashes its memory: the stance and PD of body.toml [legs] (the same numbers as unitree_walk.toml's) and the memory
+    of a policy that never stepped (LSTM 64 + 64, last action 12: the same state digest)."""
+
+    def __init__(self, decl):
+        self.default = np.array(decl["legs"]["stance"], float)
+        self.reset()
+
+    def reset(self):
+        self.action = np.zeros(12)
+        self.targets = self.default.copy()
+
+    def state(self):
+        return np.zeros(64 + 64 + 12)
+
+    def step(self, *a, **k):
+        raise RuntimeError("no walking policy in this world")
+
+    def wrist_torque(self, kp):
+        return np.zeros(len(kp))
+
+
+if "kp" not in BODY.decl.get("walk", {}):          # unitree_walk.toml withheld: its module and parameters from [legs]
+    import types
+    _w = BODY.decl.setdefault("walk", {})
+    _w.update(kp=list(BODY.decl["legs"]["kp"]), kd=list(BODY.decl["legs"]["kd"]),
+              default_angles=list(BODY.decl["legs"]["stance"]))
+    _mod = types.ModuleType("bodies.unitree_g1.unitree_walk")
+    _mod.WalkPolicy = _StandIn
+    sys.modules.setdefault("bodies.unitree_g1.unitree_walk", _mod)
 CONTROL_DT = float(BODY.dt)                    # 10 ms: one control step (one command boundary)
 SUB = int(BODY.substeps)                       # 10 physics steps of 1 ms
 PHYS_DT = CONTROL_DT / SUB
@@ -393,7 +442,7 @@ class Runner:
         self.torso_geom = tg
         self.torso_pts = _hull_points(m, tg)
         self.cam = m.camera(p + HEAD_CAM["name"]).id
-        self.runp = RP.RunPolicy()                  # the high level's run (None: not running)
+        self.runp = RP.RunPolicy() if RP is not None else _NoRun()   # the high level's run
         self.run_cmd = None
         self.run_rejected = 0
         self.takeover = []                          # high level: the groups the player's own plan drives (run: not)

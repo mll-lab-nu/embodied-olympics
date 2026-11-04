@@ -85,9 +85,11 @@ success = { score_at_least = 0.7334 } # at least one valid finish: no finish sco
 [formats.100m-duel]                   # two players in lanes 4 and 5
 seats = ["A", "B"]
 first = ["A", "B"]                    # FIRST_PLAYER's robot runs in lane 4 in race 1
+first_meaning = "the first player runs in lane 4 in race 1 (the heat); the lanes swap in race 2 and are drawn by the seed for race 3"
 [formats.110mh-duel]
 seats = ["A", "B"]
 first = ["A", "B"]
+first_meaning = "the first player runs in lane 4 in race 1 (the heat); the lanes swap in race 2 and are drawn by the seed for race 3"
 # The Athlete track's 100 m (the high level) is a practice task, not official (owner 2026-10-27, docs/screening/athletics.md
 # section 6.1): a camera-free program that runs at 4 m/s on the platform's running policy and holds its IMU heading
 # finishes 11 of 20 seeds as fast as the Reference (the simple-baseline gate fails; docs/construction_zh.md "不适合设高层
@@ -102,6 +104,7 @@ preview = true
 [formats.100m-duel-practice]
 seats = ["A", "B"]
 first = ["A", "B"]
+first_meaning = "the first player runs in lane 4 in race 1 (the heat); the lanes swap in race 2 and are drawn by the seed for race 3"
 preview = true
 
 [tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
@@ -220,6 +223,15 @@ name = "performance"
 text = "larger is better, in m/s: alone, the race distance divided by the mean time of the three attempts (an attempt without a valid finish counts the race's time limit); the duel, the race distance divided by the best valid time (0 without a valid finish)"
 from = "hook"                         # plugin.py continuous_score(): one definition per event
 forfeit = 0.0
+range = [0, 12]                       # m/s: alone at least 100 / 120 = 0.833 (110 / 150 = 0.733) without a finish; the
+                                      # fastest human 100 m averages 10.4 m/s; the G1's gait about 3-4 m/s
+
+[safe_action]                         # what the robot does when the seat sends nothing, and after its side left (eo-taskspec/1
+                                      # action.safe_action): the arbiter's rule, whatever the level
+on_silence = "hold_last"              # a plan's last row is held when its rows run out; the high level's run command stays in force
+on_exit = "hold"                      # Match.failsafe (core default): nothing new is applied, the command in force holds; the
+                                      # race ends for that robot by its rules (time limit, down 10 s, lane)
+text = "If your program sends nothing, the robot keeps what it was last told: when a plan's rows run out its last row is held (the joint targets on your gains), and at the high level the running policy keeps your last run command; before your first command the robot stands on the stand gains. If your side leaves, the same holds and the race ends for your robot by its rules (the time limit, down for 10 s, leaving the lane)."
 
 [tiebreaks]
 order = ["races", "best_time", "progress", "draw"]
@@ -400,6 +412,24 @@ action_level = "low"
 agent_timeout_s = 10000
 timing = { start_timeout_s = 7200 }
 pool = { gpus = 1 }
+[[tasks]]                             # STANDARDS A4-persist (11-04): the Engineer track's persistent tasks, a solo series (one line
+track = "engineer"                    # per entrant, its program, statistics and notes carried from meeting to meeting; the series
+id = "athletics-100m-wallclock-program-lowlevel-persistent-standard"   # ranks by its last round, last_round@1)
+format = "100m"
+action_level = "low"
+continuity = "persistent"
+agent_timeout_s = 10000
+timing = { start_timeout_s = 7200 }
+pool = { gpus = 1 }
+[[tasks]]
+track = "engineer"
+id = "athletics-110mh-wallclock-program-lowlevel-persistent-standard"
+format = "110mh"
+action_level = "low"
+continuity = "persistent"
+agent_timeout_s = 10000
+timing = { start_timeout_s = 7200 }
+pool = { gpus = 1 }
 [[tasks]]
 track = "engineer"
 id = "athletics-100m-duel-wallclock-program-lowlevel-standard"
@@ -416,6 +446,10 @@ action_level = "low"
 agent_timeout_s = 10000
 timing = { start_timeout_s = 7200 }
 pool = { gpus = 1 }
+
+[options]                             # this sport's TaskSpec option defaults (core/taskspec.py)
+practice_package = "open"             # package 1, the fully open practice (the import boundary holds: [package]); an Engineer
+                                      # seat's /opt/practice holds no running policy (track.py runs without it at the low level)
 
 [devworld]                            # the practice world (core/practice.py; athletics-11, 11-04: the card audit's B9)
 opponents = ["none", "practice_player", "self"]   # none = the event alone (lane 4, three races); practice_player = the

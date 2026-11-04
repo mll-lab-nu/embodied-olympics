@@ -1,0 +1,131 @@
+{
+ "artifacts": {
+  "host_runtime": {
+   "digest": "sha256:d1bb5b6ccfd9b1ac06444599c809937d49940849d4d119f03dcac3d8e153bd50",
+   "in": "official_runtime",
+   "ref": "eo-host@0.5.25"
+  },
+  "judge": {
+   "digest": "sha256:d1aff2dade4b74de53c732b95ed4bae5cc67163e681ae03d5d8b345ef6b91d34",
+   "ref": "athletics-judge@athletics-10"
+  },
+  "official_runtime": {
+   "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
+  },
+  "practice": {
+   "digest": "sha256:461fc6c7a1c6197c440a5f394254d3c3746ca0845b63d84c04b4a42201068e9f",
+   "in": "seat_runtime",
+   "ref": "athletics-practice@athletics-10"
+  },
+  "practice_player": {
+   "digest": "sha256:53a72b125a2decd1320295140aa6cb6e5ef647e9c7d1853946139ec2731bc757",
+   "in": "official_runtime",
+   "ref": "athletics-practice-player@athletics-10"
+  },
+  "practice_world": {
+   "digest": "sha256:3bb180098a81f39066d283167da0813eee303c9e9ec67b95c3985b23baea7129",
+   "in": "official_runtime",
+   "ref": "athletics-practice-world@athletics-10"
+  },
+  "renderer": {
+   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
+   "in": "official_runtime",
+   "ref": "renderers@0.5.25"
+  },
+  "robot_assets": {
+   "digest": "sha256:8e86e6d42072af69ead4fcdbda6a7385f0d7638d72167b7b015a247bf5bcfc59",
+   "in": "official_runtime",
+   "ref": "unitree_g1"
+  },
+  "rules": {
+   "digest": "sha256:8153e179836280b392a488b306a2a13f964282922a0829922f7fda44c3ce6ece",
+   "in": "seat_runtime",
+   "ref": "athletics-100m-engineer-persistent-rules"
+  },
+  "seat_runtime": {
+   "digest": "sha256:54898d8ba9d4b1abd42418cc60c3fc2212ae2a5ff0b7ac4d8908df2a67df7307",
+   "ref": "build:environment"
+  },
+  "toolkit": {
+   "digest": "sha256:d0469267e028a4650fa2785bc19dbbceac8ff3cdd90fdd15ce505349ca13cc7a",
+   "in": "seat_runtime",
+   "ref": "athletics-toolkit@athletics-10"
+  },
+  "world_decl": {
+   "digest": "sha256:70a7221b94b408b25bb20091dc0ecc7f90a6f17e96083bcb2e4208c3ecdbdfdd",
+   "in": "official_runtime",
+   "ref": "athletics-world-decl@athletics-10"
+  },
+  "world_plugin": {
+   "digest": "sha256:f3bd763d1a2ba93dc9b8e7d81ac8d411972cf76dd431aeffbb65f2766e1df038",
+   "in": "official_runtime",
+   "ref": "athletics-world@athletics-10"
+  }
+ },
+ "compat": {
+  "seat_protocol": "eo-seat/1",
+  "snapshot_format": "eo-snapshot/1",
+  "world_interface": "eo-world/1"
+ },
+ "instruction": {
+  "digest": "sha256:5be4bb3cac665950103572cc58d161837e2dcec3c39ceb8104b955faf98bb2df",
+  "path": "instruction.md"
+ },
+ "private": {
+  "seed_pool": {
+   "commitment": {
+    "cell": "100m",
+    "count": 20,
+    "published": "sha256:bf03f7230f09c3fd97697ff804aa0b0a435534f7106fb5eb877926b41b5a4b04",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:cb063fdc44b9db976a56261a75c045cbbdd4745887d64932a8b43473330cfa26",
+   "ref": "private://athletics/hidden-seeds"
+  }
+ },
+ "provenance": {
+  "core": "0.5.25",
+  "declared": [
+   {
+    "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   },
+   {
+    "declared": "split per container (player + practice), each cap enforced, their sum the seat's memory: never more than the declared memory in total",
+    "path": "seat_resources.memory",
+    "source": "sport.toml [pool] memory_mib; release rule 11-03"
+   }
+  ],
+  "gaps": [
+   {
+    "path": "integrity.tolerance",
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/athletics/fullload.json)"
+   }
+  ],
+  "generator": "gen-2",
+  "images": {
+   "official_runtime": {
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7",
+     "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
+    ],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+   }
+  },
+  "legacy_task_id": "athletics-100m-wallclock-program-lowlevel-persistent-standard",
+  "plugin_facts": {
+   "source": "sha256:e8b0525e86f4bcc2ac2a6afebb8c3ffabc3d313bec586b19f3ca489eaf221f62",
+   "stale": null
+  },
+  "resolver": "framework.task.lock",
+  "sport_revision": "athletics-10"
+ },
+ "schema": "eo-task-lock/1",
+ "task_key": "athletics-100m-engineer-persistent",
+ "taskspec": {
+  "digest": "sha256:5165c6d599bf64056ea56c6f533cf447a79c93206012eb2217ba22804b84000d",
+  "path": "taskspec.json"
+ }
+}

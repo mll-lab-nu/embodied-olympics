@@ -5,9 +5,9 @@
   "layer_delay_steps": 0,
   "limits": "derived",
   "safe_action": {
-   "on_exit": "stop",
+   "on_exit": "hold",
    "on_silence": "hold_last",
-   "text": "If you send nothing, your robot keeps its last command."
+   "text": "If your program sends nothing, the robot keeps what it was last told: when a plan's rows run out its last row is held (the joint targets on your gains), and at the high level the running policy keeps your last run command; before your first command the robot stands on the stand gains. If your side leaves, the same holds and the race ends for your robot by its rules (the time limit, down for 10 s, leaving the lane)."
   }
  },
  "action_layer": "joint",
@@ -81,11 +81,11 @@
  },
  "practice": {
   "access": "throughout",
-  "package": "api",
+  "package": "open",
   "sandbox": {
-   "in_seat": false,
-   "resettable_host": false,
-   "truth": false
+   "in_seat": true,
+   "resettable_host": true,
+   "truth": true
   },
   "sidecar": {
    "exposes": "public_and_practice_player",
@@ -125,7 +125,13 @@
  },
  "schema": "eo-taskspec/1",
  "scoring": {
-  "continuous": null,
+  "continuous": {
+   "name": "performance",
+   "range": [
+    0.0,
+    12.0
+   ]
+  },
   "hook": "judge",
   "points": null,
   "result": "winner"
@@ -186,7 +192,7 @@
     "A",
     "B"
    ],
-   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+   "meaning": "the first player runs in lane 4 in race 1 (the heat); the lanes swap in race 2 and are drawn by the seed for race 3"
   },
   "robots": [
    {

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:8591d3b8ef67a1756c13bbc331623d768511dc42b87c6b482f6984256d25580f",
+   "digest": "sha256:a285239cbcfe394ccf30b2892d02440e6eee6949a1044b7bbedc72aba6b0ec7d",
    "in": "official_runtime",
    "ref": "eo-host@0.5.25"
   },
   "judge": {
-   "digest": "sha256:626a073185b95665e1b1ab87735223e5717914e2cbb3ed8221b46bcd8582097e",
+   "digest": "sha256:bae01f40d5ddb71337f39e7583da805ab5e5d457b91f375a0ff98aaa66c742ea",
    "ref": "athletics-judge@athletics-10"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:c1b7cd250658857f8673bac420b9eb52e72cec11c0c57a1495c25bce452fc266",
+   "digest": "sha256:7a24d0f3f773bac3735712232b7269ae5e6196b198d54b810cafbce7ab896647",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -22,6 +22,11 @@
    "digest": "sha256:53a72b125a2decd1320295140aa6cb6e5ef647e9c7d1853946139ec2731bc757",
    "in": "official_runtime",
    "ref": "athletics-practice-player@athletics-10"
+  },
+  "practice_world": {
+   "digest": "sha256:463dfb7675fc1092d7b800ecea6344d9f871a2db4a4a69f7ea33f7fd2a5a4a52",
+   "in": "official_runtime",
+   "ref": "athletics-practice-world@athletics-10"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
@@ -39,7 +44,7 @@
    "ref": "athletics-100m-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a5f6c0b2b71c85a8b8bcc876a11bdd35129d84faaf333c712a0767b6a6bb3dec",
+   "digest": "sha256:0cad52b24e6f660cbad9836e46821cc00e4df15e15c86a4da0b3945626cb6ef4",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,12 +53,12 @@
    "ref": "athletics-toolkit@athletics-10"
   },
   "world_decl": {
-   "digest": "sha256:4baaf8893fa2fa7ae8db39cc5e66564ac11656e64cd04855c5159da465aa7148",
+   "digest": "sha256:8ed4dde3997404af613e258d8e952096c379ab2be399117440eb3163fdcc4f21",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:9523822774024b4f674bfa9a02c8a204125c3775bb9a2d862b64129821fa095e",
+   "digest": "sha256:f3bd763d1a2ba93dc9b8e7d81ac8d411972cf76dd431aeffbb65f2766e1df038",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -64,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:ef4cd8f95c6a133182f927f9a20175c3a20a43dec9836b580d15d0fef12cb9b8",
+  "digest": "sha256:3a9e3be423a98c4831fd8607b5f4f704f42f22d3ff961d2c5c1a7e73c1da22d9",
   "path": "instruction.md"
  },
  "private": {
@@ -95,24 +100,8 @@
   ],
   "gaps": [
    {
-    "path": "slots.first.meaning",
-    "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
-   },
-   {
-    "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
-   },
-   {
-    "path": "scoring.continuous",
-    "why": "[score] has no range"
-   },
-   {
     "path": "integrity.tolerance",
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/athletics/fullload.json)"
-   },
-   {
-    "path": "practice.package",
-    "why": "api (no sandbox in the seat): the sport's code is not split into public and private files yet"
    }
   ],
   "generator": "gen-2",
@@ -127,8 +116,8 @@
   },
   "legacy_task_id": "athletics-100m-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:983c532013661b9a6ad6dbfa7153414a040bba510f722ae98e04c38a839361b2",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:e8b0525e86f4bcc2ac2a6afebb8c3ffabc3d313bec586b19f3ca489eaf221f62",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "athletics-10"
@@ -136,7 +125,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "athletics-100m-duel-engineer",
  "taskspec": {
-  "digest": "sha256:6c219a0649dbff5ad7fe8ac27504ddf9adddef999b2d9263cf563df133a20911",
+  "digest": "sha256:fea85c4dd4255e2b0b72407fbee3f3d619d54174f703b8f4e5ed149820453db4",
   "path": "taskspec.json"
  }
 }

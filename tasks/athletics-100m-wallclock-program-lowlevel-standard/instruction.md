@@ -64,8 +64,8 @@ Your goal is the best result you can reach by developing, operating and continuo
 
 ## 5. Resources & Practice
 ### Practice
-- A practice service runs next to your seat (`game practice`; `http://practice:8100/` explains it): copies of this world that you reset and step yourself; practice opponents: none (no opponent plays), the practice player (the practice runner: our strongest program of the event and level in the next lane (low level: the reference's trained gait, 3.0 m/s on the 100 m, its hurdle gait at 2.5 m/s over the hurdles; high level: the platform's running policy at 4 m/s), lane keeping and the hurdle distance from its own robot's true place (declared: your robot never reads it); a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id) or your own program. It is available before, during and after play.
-- You can reset a practice world and set up a short scene with `game practice set`: your robot's distance along the track (for example 5 m before a hurdle) and the gun, against any of the practice opponents; then play it for a few seconds. You need not play whole matches.
+- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays), the practice player (the practice runner: our strongest program of the event and level in the next lane (low level: the reference's trained gait, 3.0 m/s on the 100 m, its hurdle gait at 2.5 m/s over the hurdles; high level: the platform's running policy at 4 m/s), lane keeping and the hurdle distance from its own robot's true place (declared: your robot never reads it); a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id) or your own program). Read `/opt/practice/README.md`. It is available before, during and after play.
+- You can reset a practice world and set up a short scene with `game practice set` (or a world's `set` in `/opt/practice`): your robot's distance along the track (for example 5 m before a hurdle) and the gun, against any of the practice opponents; then play it for a few seconds. You need not play whole matches.
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
@@ -118,7 +118,7 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
 - Operation: `game start` · `game time` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
-- Development: `game practice` · `/opt/robot/toolkit.toml` · `/opt/robot/g1_robot_only.xml` · `/opt/robot/lib/bodies/gpu/README.md`
+- Development: `/opt/practice/README.md` · `game practice` · `/opt/robot/toolkit.toml` · `/opt/robot/g1_robot_only.xml` · `/opt/robot/lib/bodies/gpu/README.md`
 Before you develop or deploy your programs, read `game spec` and `game rules`.
 
 ## The skill contract (legacy task)
