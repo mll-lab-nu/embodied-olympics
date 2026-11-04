@@ -81,9 +81,14 @@ file of yours, outside the repository: copy `framework/backends/apptainer_site.e
   ChatGPT chatgpt.com:443, OpenRouter openrouter.ai:443). A credential FILE may be `remote:PATH`, a file on the
   site's submit side that is read only there.
 - GPU-tier tasks: a seat whose compose service reserves a GPU gets one GPU in its own job step (`[gpu] gres`, e.g.
-  `gpu:{n}`); the seat and its practice run with `--nv`, the world and the other sidecars get none (`--gres=none`).
-  Before anything of the entrant runs, a probe inside the seat checks nvidia-smi, the driver (`[gpu] min_driver`,
-  525 for CUDA 12), the GPU stack's cache directories and a small PyTorch CUDA operation when the image has PyTorch.
+  `gpu:{n}`); the seat and its practice see that GPU only, the world and the other sidecars get none (`--gres=none`).
+  `[gpu] isolation`: `nvccli` (default with the local scheduler; apptainer `--nvccli` with `NVIDIA_VISIBLE_DEVICES` =
+  the seat's GPU or MIG instance, so nvidia-container-cli, which must be installed on the node, puts only that
+  device into the container) or `nv` (default under Slurm; `--nv` shows every GPU and MIG instance of the node, so
+  only for a scheduler whose device cgroup hides the others). Before anything of the entrant runs, a probe inside
+  the seat checks nvidia-smi, the driver (`[gpu] min_driver`, 525 for CUDA 12), the GPU stack's cache directories, a
+  small PyTorch CUDA operation when the image has PyTorch, and every GPU / MIG instance it can create a CUDA context
+  on: more than it was given fails the Run (`platform/gpu.json` keeps the evidence).
   Big seat images (several GB of training stack) are converted once; `build = "local"` builds the SIF here.
 - Persistent lines are not supported on this backend yet (the pre-start check refuses them).
 - Many runs on one ssh site at once: sshd caps the sessions on one connection (MaxSessions), so a few dozen runs
