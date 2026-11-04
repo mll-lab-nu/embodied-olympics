@@ -1,27 +1,27 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:407807cba8affbc69d2d017a81daaf49e83d3ec7feacf8eb7d9d16124c2f233c",
+   "digest": "sha256:e4687b1cc3f5aa7399b9125806070207ceaf8f4d1dd8710322ae27af975f77f8",
    "in": "official_runtime",
    "ref": "eo-host@0.5.21"
   },
   "judge": {
-   "digest": "sha256:d2bb046c76dbebd2e89798295330e885eb0fd74aaef6cae99a10f19690262cbb",
-   "ref": "stuntcar-judge@stuntcar-18+core-0.4"
+   "digest": "sha256:644d48bf9778d679384a512c5234eef812a9587aa2cbaeccce62c28f80b67477",
+   "ref": "stuntcar-judge@stuntcar-19+core-0.4"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:5e653449eddc8e277a9d1d3edfaf7ac200d7f3207f4a3f618307e6d1cfc58212",
+   "digest": "sha256:162079913fea6f8a564362d3c1d2dede361e479b17ee0b8485263e23a325f23f",
    "in": "seat_runtime",
-   "ref": "stuntcar-practice@stuntcar-18+core-0.4"
+   "ref": "stuntcar-practice@stuntcar-19+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:0b4753c737b04c078dd18405ab2c1e58835617c30b0be89749c3e4c57e697c43",
+   "digest": "sha256:0d46a446b89b2a01b8068c71193a0d80fbcc1c7c344c009b7902660f9ed270ef",
    "in": "official_runtime",
-   "ref": "stuntcar-practice-world@stuntcar-18+core-0.4"
+   "ref": "stuntcar-practice-world@stuntcar-19+core-0.4"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
@@ -34,28 +34,28 @@
    "ref": "stuntcar-robot"
   },
   "rules": {
-   "digest": "sha256:b3cf82abf64b11b34faefcbc77eb1921dc3409588f01a2350c4127d16ed01794",
+   "digest": "sha256:ca4fd34430d8563480439f717626ccb110f1ee5e8156f467e02e6e3f9d03d332",
    "in": "seat_runtime",
    "ref": "stuntcar-trickopen-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:be211618e770a28ee63eecf77b13c7aefdf9a30a051d7f9c941101eb693a8f58",
+   "digest": "sha256:5e9341969bb9164559fcf7b2ad10c8dab1d64601e8215fd322d60983f98a5b1a",
    "ref": "build:environment"
   },
   "toolkit": {
    "digest": "sha256:8abd8d86834ca3f3f91c9b3edf09cab05a2203435193956bef48bc659ecf7c55",
    "in": "seat_runtime",
-   "ref": "stuntcar-toolkit@stuntcar-18+core-0.4"
+   "ref": "stuntcar-toolkit@stuntcar-19+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:b40ed414dc6d08ced729c16c03f99d4632e0f5d8f67d8fdf1e18519c086e6bc2",
+   "digest": "sha256:59c35ab559e0053a62cea93a5e60bc1a14a1ac4d6aebb225db5c007ad4de00d5",
    "in": "official_runtime",
-   "ref": "stuntcar-world-decl@stuntcar-18+core-0.4"
+   "ref": "stuntcar-world-decl@stuntcar-19+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:9f95424d35a1545d6132cca48b89ece8317e2abb902effe9ae961d13854dd976",
+   "digest": "sha256:5400b6edc45f1aabbd5955cc4465f7567887ff503bca5eb6f8ab8a5c6f42cddf",
    "in": "official_runtime",
-   "ref": "stuntcar-world@stuntcar-18+core-0.4"
+   "ref": "stuntcar-world@stuntcar-19+core-0.4"
   }
  },
  "compat": {
@@ -111,16 +111,16 @@
   },
   "legacy_task_id": "stuntcar-trickopen-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:ea2ee092dc68f66f7070f90384e86c7ad2be2dd5222e61a0353a238c8116d542",
+   "source": "sha256:94633d4c78cbf98a1e095bc494e4709017052b1d946284abcf4234612adfb254",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "stuntcar-18+core-0.4"
+  "sport_revision": "stuntcar-19+core-0.4"
  },
  "schema": "eo-task-lock/1",
  "task_key": "stuntcar-trickopen-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:06142f374d6b7441e9c0a2238474239fb1d2cf9cc64239057de309a7446149c0",
+  "digest": "sha256:36d4d09d9ccafa7f351ceed523e8bc131675131c9c646219d3591e6914897eec",
   "path": "taskspec.json"
  }
 }
