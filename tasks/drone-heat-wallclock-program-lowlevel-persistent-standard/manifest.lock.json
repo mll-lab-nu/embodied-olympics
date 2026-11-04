@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:8b4026db020d5e0efba527e67eacab83e6e007cd721c7a54dffda79da900f0c6",
+   "digest": "sha256:771c3f50166b84e9707795b70baca01393a6f769c81f48d67fa0c581a2d907f2",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.26"
+   "ref": "eo-host@0.5.27"
   },
   "judge": {
-   "digest": "sha256:1e5aa07a2edcbf6c5408597cdc1204fc78499041fee1b2ac2d3b8d9c10879301",
+   "digest": "sha256:62a90896716906c6b5419b89ebb2b4bf9ac6b82865311eea6ea95e9594a9257d",
    "ref": "drone-judge@drone-race-21b+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:db50bb05c08397a083676ef05f8160b6ec327a983f5234d8b7f5e22a9e2abff5",
+   "digest": "sha256:afece0b82e17ed236f59b5031ef3b2f50939538c294884f203ea8102aab45105",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21b+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-21b+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:4a33ac885830b83200cafa48749dd944fd7ffafae842cdccdcfeed6c01ae766d",
+   "digest": "sha256:c4c009e6d35d345611797164f10a110ebdfcd91a38718a7f05ac3165bad5c3d5",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21b+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.26"
+   "ref": "renderers@0.5.27"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "drone-heat-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:363ef564a64567c6df57794750d36342398ac8b902953a11dd64f369b9d8ac98",
+   "digest": "sha256:c87ad8ef03bdf769790d68b2a826b58f3d2d56b4578ed8326e670ae6a6d13d93",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.26",
+  "core": "0.5.27",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
@@ -125,7 +125,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-heat-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:22bf2e019fbd51fac51c0264a0fd390e9f8c89ffbb8d16300ab256be64e70dab",
+  "digest": "sha256:a52172b92acbf4d8aa5364ad6bce960c41b32ea6d0c5a4ae04d365a6007f5531",
   "path": "taskspec.json"
  }
 }

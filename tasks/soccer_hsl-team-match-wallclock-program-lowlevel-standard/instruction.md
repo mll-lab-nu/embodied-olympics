@@ -13,7 +13,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets. Declared exceptions, which concern information only (`game spec` names those of your level): every level: the scripted team knows its own robots' exact poses (as the coach formats' players do, D14), while in this one-seat-per-robot format each of your robots has only its own head camera, IMU and leg odometry.
+- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): every level: the scripted team knows its own robots' exact poses (as the coach formats' players do, D14), while in this one-seat-per-robot format each of your robots has only its own head camera, IMU and leg odometry.
 - Talk to your teammates with `game say` (read with `game team`); only your side can read it.
 - While the world stands still (preparation and review windows) each seat may send one message every 1 s of real time, at most 600 per seat in each such period, outside the match's message budget; during play the budget and limits in `game spec` (`team_channel`) apply.
 - Team workspace `/team`: during preparation it is shared with your teammates (a file any seat writes, changes or deletes there appears the same way in the others' `/team` within about a second; when two seats change the same file, the newer change wins). When the match starts each seat keeps its own read-only copy of `/team` as it is at that moment; from then on nothing is shared between seats and the team channel is the only link to your teammates. Everything outside it (your other files, programs, GPU) is your seat's own.
@@ -51,18 +51,22 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 4. Robot & Interface
 ### Robot and control
 - You control one robot, a Booster T1 (23 DoF) with 23 actuated joints (head 2, arms 2 × 4, waist 1, legs 2 × 6). Your robot is held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level (joint-level) commands (`game spec` lists them with their fields, units and the joint order). How you prepare and what you build is up to you.
+- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level (joint-level) commands: `joints`, `traj` and `hold` (`game spec` gives each command's fields, units and the joint order). How you prepare and what you build is up to you.
 - Send commands with `game act`.
+- Your robot's camera is in its head and moves with the head: the head joints (`aahead_yaw_joint`, `aahead_pitch_joint`) are yours to command, so you can turn the camera to change the view.
 
 ### Observations
-- What you see: your robot's own state; the referee's information (the fields: `game spec`).
+- What you see: one camera (`robot1`), 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- `game status` returns your robot's state at once, without images; `game observe` adds the camera images.
+- Camera latency: every camera takes a frame at every control step; an `observe` call returns at once the frame taken two control steps (40 ms of game time) before, one frame per call (the newest you can have; at the start of play and after each placement the first image comes two steps later): an image shows the world as it was, so use its step stamp to account for the delay.
 
 ### Control timing and latency
+- Control step: 20 ms of game time (0.02 s of real time).
 - Physics step: 5 ms of game time.
-- Commands: an accepted command takes effect at a fixed delay after it arrives (`game spec`); one command in flight per robot.
+- Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.02 s of real time) after it arrives.
 - Actuator latency: after a command takes effect, the robot's motor controllers act on targets 20 ms old (this robot's actuator delay).
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robot responds. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
-- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
+- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.02 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
 ## 5. Resources & Practice
