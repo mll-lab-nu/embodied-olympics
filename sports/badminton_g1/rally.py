@@ -5,8 +5,9 @@ The shuttle lives in robot A's frame (side 0); robot B's world (side 1) is in it
 about z (court.mirror). After both robots' MuJoCo steps (their physics step, sport.toml [timing] physics_dt_s, 2 ms) the
 shuttle takes its own steps, PER_SUB of them (2) with the racket's pose interpolated between the robot's last step and
 this one; every shuttle step, the side allowed to hit (its turn, the shuttle on its half) is checked for the shuttle's
-centre crossing its string plane between the last shuttle step and this one within contact.R_HEAD of the head centre; a crossing is an impact (contact.impact with the robot's effective mass at
-the contact point from its own model), the robot gets the opposite impulse, and that side may not hit again until
+centre crossing its string plane between the last shuttle step and this one inside the strings' oval (contact.HEAD_W
+across the face, contact.HEAD_H along the shaft: contact.rim <= 1); a crossing is an impact (contact.impact with the
+robot's effective mass at the contact point from its own model), the robot gets the opposite impulse, and that side may not hit again until
 the referee gives it the next turn. Then the shuttle flies one step; touching a robot's body (G1FIX, Chi 11-02, BWF
 Law 13: the step's segment meets one of the robot's collision geoms, any link but the racket: mujoco.mj_ray over the
 collision group; the shuttle stops where it touched, event body), crossing the net plane below the net top (between
@@ -41,8 +42,9 @@ class Shuttle:
         self.live = False
         self.hitter = None                      # the side whose racket may meet it now (None: nobody's)
         self.events: list[dict] = []
-        self._prev = None                       # (side, head centre, normal, shuttle position) at the last shuttle step
-        self._rk = None                         # (side, head centre, normal, n) at the last robot physics step
+        self._prev = None                       # (side, head centre, normal, shuttle position, shaft axis) at the last
+                                                # shuttle step
+        self._rk = None                         # (side, head centre, normal, n, shaft axis) at the last robot physics step
         self._n = 0                             # shuttle steps taken (live)
         self.k = 0
         self.stopped = False                    # it touched a body and stays there (shown in the frames: Law 13)
@@ -69,19 +71,19 @@ class Shuttle:
         s = self.hitter
         if s is not None:
             w = worlds[s]
-            c, n, _ = w.racket()
+            c, n, h = w.racket_face()
             rk = self._rk
             if part == parts:
-                self._rk = (s, c, n, self._n)
+                self._rk = (s, c, n, self._n, h)
             elif rk is not None and rk[0] == s and self._n - rk[3] == part:
                 f = part / parts
-                c, n = rk[1] + f * (c - rk[1]), rk[2] + f * (n - rk[2])
+                c, n, h = rk[1] + f * (c - rk[1]), rk[2] + f * (n - rk[2]), rk[4] + f * (h - rk[4])
                 n = n / np.linalg.norm(n)
             sp = to_side(s, self.p)
             prev = self._prev
             if prev is not None and prev[0] == s and sp[1] < 0.0:
-                self._check_hit(w, s, prev, c, n, sp)
-            self._prev = (s, c, n, sp) if self.hitter == s else None
+                self._check_hit(w, s, prev, c, n, sp, h)
+            self._prev = (s, c, n, sp, h) if self.hitter == s else None
         p1, v1 = C.sh_step(self.p, self.v)
         for s_ in self.body_sides:                # the shuttle touching a robot's body (any link but the racket)
             w = worlds[s_] if s_ < len(worlds) else None
@@ -112,8 +114,8 @@ class Shuttle:
             return
         self.p, self.v = p1, v1
 
-    def _check_hit(self, w, side, prev, c, n, sp):
-        _, cp, npv, spp = prev
+    def _check_hit(self, w, side, prev, c, n, sp, h):
+        _, cp, npv, spp, hp = prev
         s0, s1 = float((spp - cp) @ npv), float((sp - c) @ n)
         if s0 * s1 > 0 or (s0 == 0 and s1 == 0):
             return
@@ -123,8 +125,13 @@ class Shuttle:
         nn = npv + f * (n - npv)
         nn = nn / np.linalg.norm(nn)
         r = ps - pc
-        off = float(np.linalg.norm(r - (r @ nn) * nn))
-        if off > CT.R_HEAD:
+        rp = r - (r @ nn) * nn                    # the contact in the string plane
+        off = float(np.linalg.norm(rp))
+        hh = hp + f * (h - hp)                    # the shaft's axis in that plane, and across the face
+        hh = hh - (hh @ nn) * nn
+        hh = hh / np.linalg.norm(hh)
+        rho = CT.rim(float(rp @ np.cross(nn, hh)), float(rp @ hh))
+        if rho > 1.0:
             return
         v_head = w.point_velocity(ps)
         v_in = to_side(side, self.v)
@@ -133,7 +140,7 @@ class Shuttle:
         m_n = w.effective_mass(ps, n_out)
         slip = rel - (rel @ n_out) * n_out
         m_t = w.effective_mass(ps, slip) if np.linalg.norm(slip) > 1e-9 else m_n
-        v_out, imp, info = CT.impact(v_head, v_in, n_out, m_n, m_t, off)
+        v_out, imp, info = CT.impact(v_head, v_in, n_out, m_n, m_t, off, rho=rho)
         if info["approach"] <= 0.0:
             return
         w.apply_impulse(ps, -imp)
@@ -142,7 +149,7 @@ class Shuttle:
         self.v = tuple(float(x) for x in to_side(side, v_out))
         self.hitter, self._prev, self._rk = None, None, None
         self.events.append({"kind": "hit", "side": side, "k": self.k, "pos": [float(x) for x in ps],
-                            "offcentre": off, "head_vel": [float(x) for x in v_head], "normal": [float(x) for x in n_out],
+                            "offcentre": off, "rim": rho, "head_vel": [float(x) for x in v_head], "normal": [float(x) for x in n_out],
                             "v_in": [float(x) for x in v_in], "v_out": [float(x) for x in v_out],
                             "speed": float(np.linalg.norm(v_out)), "racket_speed": float(np.linalg.norm(v_head)),
                             "approach": info["approach"], "e": info["e"], "m_eff": m_n})
