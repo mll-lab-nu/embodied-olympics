@@ -21,6 +21,30 @@ def _fields(ctx: dict) -> dict:
     return sf if isinstance(sf, dict) else {}
 
 
+# The part of final.json sport_fields a seat sees in the feed (D1-feed, SERIESFEED / LEAKAUDIT 11-04), an allow-list:
+# what race control and the timing screen publish to every team. A new world field reaches no seat until it is listed.
+TOP_PUBLIC = ("level", "results", "classification", "race_scores", "continuous", "passed", "t_plan_s",
+              "circuit_length_m")
+CONFIG_PUBLIC = ("fmt", "level", "laps", "grid", "field")   # never the seed (a hidden seed's circuit) or practice
+
+
+def feed_fields(ctx: dict) -> dict:
+    """The seat's view of the previous race's sport_fields: the referee's results and every call (race control
+    publishes each decision and its numbers), the classification (positions, laps, times, lap times, penalties: the
+    timing screen), the points, the continuous scores, the referee's plan lap and the circuit length; of the config
+    the format, level, laps and grid. Every car is the same car and every car's program is its own seat's: nothing here
+    is another seat's command or program state. Not given: the world seed, the practice settings and any other key."""
+    final = ctx.get("final") or {}
+    sf = final.get("sport_fields")
+    if not isinstance(sf, dict):
+        return {}
+    out = {k: sf[k] for k in TOP_PUBLIC if k in sf}
+    cfg = sf.get("config")
+    if isinstance(cfg, dict):
+        out["config"] = {k: cfg[k] for k in CONFIG_PUBLIC if k in cfg}
+    return out
+
+
 def series_stats(ctx: dict) -> dict:
     you = ctx.get("you_side") or ctx.get("you")
     sf = _fields(ctx)

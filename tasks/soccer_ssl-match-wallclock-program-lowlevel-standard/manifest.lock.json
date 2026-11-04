@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:47443651c8a34a958ad2020f594d7345b28f3e0b743d8c4372f438343bda6008",
+   "digest": "sha256:ce621f66f659bb04e9bbc120ccb30b411655257c25c169822f9b168309341120",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.25"
+   "ref": "eo-host@0.5.26"
   },
   "judge": {
-   "digest": "sha256:a0a1115644d9fbcf554cd09acfc70af02470029f42a31021d875f282f84256c1",
+   "digest": "sha256:904be96c5c736e0d38db74e8210322313442aca9bfe5c9b8ab0f02dcd069bafb",
    "ref": "soccer_ssl-judge@soccer_ssl-12"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:c045ca72846887dbdd2323166436328ecfd7ba5b7c54b0324641eb1641f99daa",
+   "digest": "sha256:07d0eb9584f9e0ce3e193e381df1a8bd143c313336d852036168f0a115a69009",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-12"
   },
@@ -28,14 +28,14 @@
    "ref": "eao-internal/ssl-tigers"
   },
   "practice_world": {
-   "digest": "sha256:609c7bdbca70335b7a464dabbba54b90685e58bb3e4a78e01592c475c11078c1",
+   "digest": "sha256:d5f2f8086e6301c1ca239228e0cc30fa297b0c8cf9cc8e407de6301a07e9c738",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-12"
   },
   "renderer": {
-   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
+   "digest": "sha256:375967d65ff69020934f4f1f06d90f9eff7fe406427274636884953fe9d138d6",
    "in": "official_runtime",
-   "ref": "renderers@0.5.25"
+   "ref": "renderers@0.5.26"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -48,7 +48,7 @@
    "ref": "soccer-ssl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:38fee8ee924f7843430c280afa7d866537f96f2c8fc37c72f7732f7891724366",
+   "digest": "sha256:5e0c54e29466672159a6b1ccb53ed1b371a0bbd7d207cee2f0146df7736e3b8e",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -93,7 +93,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.25",
+  "core": "0.5.26",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",

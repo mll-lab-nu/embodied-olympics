@@ -49,6 +49,7 @@
   "allow": [
    "core/",
    "renderers/",
+   "sports/racing_full/RULES_race.md",
    "sports/racing_full/assets/formula/formula_full_lo.npz",
    "sports/racing_full/assets/formula/gen/build.py",
    "sports/racing_full/assets/formula/gen/cars.py",
@@ -69,6 +70,7 @@
    "sports/racing_full/assets/formula/tex/roundel_F.png",
    "sports/racing_full/car.py",
    "sports/racing_full/driver.py",
+   "sports/racing_full/grandprix.py",
    "sports/racing_full/plugin.py",
    "sports/racing_full/sport.toml",
    "sports/racing_full/track.py",

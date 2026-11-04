@@ -547,6 +547,10 @@ def test_six_practice_racers_race_clean():
     feed = SS.series_stats({"you_side": "C", "final": {"sport_fields": fs}})
     assert feed['format'] == 'race' and feed['your_result']['car'] == 'C'
     assert len(feed['your_lap_times_s']) == 1 and len(feed['classification']) == 6
+    ff = SS.feed_fields({"you_side": "C", "final": {"sport_fields": dict(fs, new_world_key=1)}})   # D1-feed allow-list
+    assert set(ff) <= set(SS.TOP_PUBLIC) | {"config"} and "new_world_key" not in ff
+    assert "seed" not in ff["config"] and ff["config"]["grid"] == list(fs["config"]["grid"])
+    assert len(ff["classification"]) == 6
 
 
 if __name__ == "__main__":

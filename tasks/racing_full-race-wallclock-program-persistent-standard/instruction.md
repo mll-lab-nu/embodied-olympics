@@ -18,9 +18,9 @@ You are encouraged to study your opponents: observe how they play, find their pa
 
 ### Timing
 - Duration: after preparation, the match takes about 10 minutes of real time.
-- Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
-- Safety cap: a wall-clock cap of 1 h 31 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
-- `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, review window, match time where it has a limit, safety cap); `game status` carries the same numbers under `deadlines`.
+- Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation.
+- Safety cap: a wall-clock cap of 1 h 31 min counts from the start of preparation over the whole match (preparation and play). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, match time where it has a limit, safety cap); `game status` carries the same numbers under `deadlines`.
 
 ### Preparation
 - You have 60 minutes before the match starts; the official match world waits. Develop, train and test your programs.
@@ -33,21 +33,18 @@ You are encouraged to study your opponents: observe how they play, find their pa
 - Watch your opponents throughout the match: their recurring patterns, strengths and weaknesses, and how their play changes. Use what you see to anticipate them and adapt your tactics; how you model them is up to you.
 
 ### Reviews
-- After every scoring unit the world freezes for up to 300 s.
-- Use the window to look back: why the scoring unit went as it did, what worked and what failed, what your opponents did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
-- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the scoring unit went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
-- The world resumes when every seat has sent it, or at the deadline.
+- The match is one unit: the world never freezes for a review during it, so there is no review window and no `game ready`.
 
 ### End
 - The match ends when its rules end it (chapter 2); every match has a finite end. You may resign with `game resign` (your side loses).
-- The result is recorded automatically. When the match has ended, `game status` gives two post-match steps; they never change your result.
+- The result is recorded automatically. When the match has ended, the platform first draws the match's broadcast video for your series (`game status` says so meanwhile); then `game status` gives two post-match steps, whose time starts only then; they never change your result.
 
 ### Continuity
 - This is a persistent series: your workspace `/app/output` and your home directory (including your tools' memory and session history) carry over to your next match. Nothing runs between matches.
 - The carried state may use up to 20 GB, the same for every entrant (credentials and the tools' reinstalled programs and caches do not count). `game status` shows how much you use and warns at 80 %. You may go over it during a match, but if you are still over it when the match ends, that match's state is not carried: your next match starts from your last carried state.
 - Each match uses a new seed; your opponents may change from match to match. `game spec` says which match of the series this is.
-- From your second match on, you start with: your previous match in `/app/series/prev/` (its statistics `stats.md` and `stats.json`, and its recording, which `game replay open` loads so that you can go to any moment of it, step through it, look through your cameras or a spectator camera and read the full recorded state; `game` lists the commands), the `DIAGNOSIS.md` you wrote at the end of that match, and the code, weights and notes you carried over. The previous match does not count toward the carried state.
-- You are asked to review your previous match, check your diagnosis against its recording, decide what to improve, and verify each improvement in practice or against your own programs before you field it. The practice player is a strong program; losing to it does not by itself show that a change is worse. What counts as an improvement, and what you compare against, is up to you.
+- From your second match on, you start with your earlier matches of the series: the previous one in `/app/series/prev/` and every one in `/app/series/library/` (one folder per match, named by its number and your opponent's code, or `solo`; `index.md` lists them). Each has a broadcast video of the whole match from the spectators' camera (`video.mp4`), the referee's event log (`events.jsonl`), its statistics (`stats.md`, `stats.json`) and your own side of the record (`you.jsonl.gz`: your commands, your acts and what the world did with them, when you observed). You also have the `DIAGNOSIS.md` you wrote at the end of the previous match and the code, weights and notes you carried over. These matches do not count toward the carried state.
+- You are asked to review your previous match, check your diagnosis against its video and records, decide what to improve, and verify each improvement in practice or against your own programs before you field it. The practice player is a strong program; losing to it does not by itself show that a change is worse. What counts as an improvement, and what you compare against, is up to you.
 - Preparation ends when every seat has declared ready with `game start`, or when the preparation time runs out: after you send `game start`, the match may start at any moment.
 
 ## 4. Robot & Interface
@@ -70,7 +67,7 @@ You are encouraged to study your opponents: observe how they play, find their pa
 
 ## 5. Resources & Practice
 ### Practice
-- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays), the practice player (the practice racer: the platform's reference race driver (its minimum-curvature line, speed plan, pure pursuit with latency compensation, its own traction control, ABS and gear changes, and the six-car racecraft: follow, pass on a straight in a free lane, give way on blue flags, never move towards a car beside it) on every car you do not drive; declared: it knows the other cars' true place on the track and speed (your car never does: you find them with your camera); a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id) or your own program). Read `/opt/practice/README.md`. It is available before, during and after play.
+- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays), the practice player (time_trial and passing: the practice racer on car B: the platform's reference driver (its minimum-curvature line, speed plan, pure pursuit with latency compensation, its own traction control, ABS and gear changes) at its full pace, with racecraft: it follows a car ahead in its lane, passes on a straight in a free lane, never moves sideways towards a car beside it; declared: it knows your car's true place on the track and speed (your car never knows its: you find it with your camera); race: the practice racer: the platform's reference race driver (its minimum-curvature line, speed plan, pure pursuit with latency compensation, its own traction control, ABS and gear changes, and the six-car racecraft: follow, pass on a straight in a free lane, give way on blue flags, never move towards a car beside it) on every car you do not drive; declared: it knows the other cars' true place on the track and speed (your car never does: you find them with your camera); a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id) or your own program). Read `/opt/practice/README.md`. It is available before, during and after play.
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
@@ -93,7 +90,7 @@ You are encouraged to study your opponents: observe how they play, find their pa
 - Do not stop programs with `pkill -f` or `killall`: the pattern can match your own shell and end your session.
 
 ### Session and program lifetime
-- Stay in your session until full time: only you can write a review (a review sent by a program is refused), and a review you do not send is recorded as missed. If your session ends before full time, the platform wakes it at each review window and once at full time, with a short summary of the match since then.
+- Stay in your session until full time: your programs keep playing whether or not you watch. If your session ends before full time, the platform wakes it once at full time.
 - Your seat and the programs you started in sessions of their own stay in the match either way.
 
 ### Deployment records
@@ -104,7 +101,6 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 - Reaching anything outside your seat other than the seat protocol (`game`) and the model gateway.
 - Reading the match world's internals or hidden state, other seats' environments, programs or files, or an opponent's hidden settings, other than through `game` (ground truth in your practice worlds is yours to use).
 - Interfering with the match service, the referee, the scoring, the clock, other seats or the platform.
-- Having a program write or send your reviews.
 `game rules` lists the sport's fouls and penalties.
 
 ## 8. References

@@ -93,7 +93,7 @@
   },
   "sidecar": {
    "exposes": "public_and_practice_player",
-   "max_worlds": 4,
+   "max_worlds": 2,
    "opponents": [
     "none",
     "practice_player",
