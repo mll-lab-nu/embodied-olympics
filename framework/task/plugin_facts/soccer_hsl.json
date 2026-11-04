@@ -1,7 +1,7 @@
 {
  "image": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:7a306dd1a4a77bcec8ba19bbdb6e7017c9da6e1a869810ab72bd9041928f5230",
+ "source": "sha256:23caa2e5ebb701ae18180d070a2969b37a20f6746c1f99611324a91e940aee0f",
  "sport": "soccer_hsl",
  "tasks": {
   "soccer_hsl-duel-wallclock-program-lowlevel-persistent-standard": {

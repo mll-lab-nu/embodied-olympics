@@ -1248,6 +1248,31 @@ class Reference:
         return {r: np.array(m["p"][:2], float) for r, m in self.mates.items()
                 if r not in self.robots and now["t_sim"] - m.get("t", -9) <= MATE_RECENT_S and not m.get("f")}
 
+    def say_async(self, c, text):
+        """soccer-rc-24 (TEAMHSL 11-04): the team message from a thread of its own with its own client of the seat, so
+        that the control loop never waits for `say` (a synchronous say every 0.2 s put about one batch in ten a control
+        step late at x1: the joint gait falls on late rows); the newest text replaces one not sent yet."""
+        import threading
+        if getattr(self, "_say_q", None) is None:
+            self._say_q = [None]
+            self._say_ev = threading.Event()
+            mouth = type(c)(c.base, c.seat)
+
+            def run():
+                while True:
+                    self._say_ev.wait()
+                    self._say_ev.clear()
+                    t, self._say_q[0] = self._say_q[0], None
+                    if t is None:
+                        continue
+                    try:
+                        mouth.call("say", {"text": t})
+                    except Exception:  # noqa: BLE001
+                        pass
+            threading.Thread(target=run, daemon=True, name="ref-say").start()
+        self._say_q[0] = text
+        self._say_ev.set()
+
     def message(self, view):
         """Team formats: every 0.2 game s the robot's pose (its own estimate) and its own latest ball sighting."""
         now = self.localize(view["state"])
@@ -1723,7 +1748,7 @@ class Reference:
                         nxt = rep["now"]
                 text = self.message({"state": now})      # the team formats: pose and ball sighting every 0.2 s
                 if text:
-                    c.call("say", {"text": text})
+                    self.say_async(c, text)
         finally:
             stop.set()
 
@@ -2048,7 +2073,7 @@ class JointReference(Reference):
                         nxt = rep["now"]
                 text = self.message(view)              # the team formats: pose and ball sighting every 0.2 s
                 if text:
-                    c.call("say", {"text": text})
+                    self.say_async(c, text)
         finally:
             stop.set()
 

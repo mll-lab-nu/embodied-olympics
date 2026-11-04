@@ -496,8 +496,10 @@ class Service(Views, PhaseRules):
         """final.json `team_space` (core 0.5.25): frozen or not, and per side whether the copies were identical at
         the kick-off (the manifests: <data>/team_space.json)."""
         ts = self.teamspace
-        if self.phase == "over":                 # a match that ends without a kick-off (no-show) stops the sync too
-            ts.freeze()
+        if self.phase == "over":                 # a match that ends without a kick-off (no-show) stops the sync too;
+            ts.freeze()                          # once sealed, the folders can be removed again (non-root runtimes)
+            if ts.result is not None:
+                ts.release()
         res = ts.result or {}
         return {"frozen": ts.frozen.is_set(), "sealed": bool(res), "stats": dict(ts.stats),
                 "identical": {side: v.get("identical") for side, v in (res.get("sides") or {}).items()}}

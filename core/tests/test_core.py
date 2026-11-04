@@ -2670,10 +2670,9 @@ def test_team_space_syncs_until_the_kick_off_then_each_copy_is_its_own():
     ts.sync_once()
     assert not (a2 / "late.txt").exists()
     assert secret.read_text() == "never copied"
-    for dirpath, dirnames, filenames in os.walk(root, topdown=False):
-        for n in dirnames:
-            os.chmod(os.path.join(dirpath, n), 0o755)
-    _sh.rmtree(root, ignore_errors=True)
+    ts.release()                                                          # after the match: removable again
+    _sh.rmtree(root)
+    assert not root.exists()
 
 
 if __name__ == "__main__":

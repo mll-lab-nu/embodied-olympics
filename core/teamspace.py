@@ -167,6 +167,7 @@ class TeamSpace:
         self.stats = {"passes": 0, "copied": 0, "deleted": 0, "bytes": 0, "errors": 0, "conflicts": 0}
         self.thread = None
         self.result: dict | None = None
+        self.released = False
 
     # ------------------------------------------------------------------ lifecycle
     def prepare(self) -> "TeamSpace":
@@ -385,6 +386,24 @@ class TeamSpace:
                                "bytes": {s: m["bytes"] for s, m in v["seats"].items()}}
                         for side, v in out["sides"].items()})
         return out
+
+    def release(self) -> None:
+        """After the match (the world's final write once it is over): where the world is not root (a container runtime
+        that runs every container as the same user, e.g. apptainer), give the folders their owner's write bit back so
+        that the runner can remove the run's directory; the copies stay as they were otherwise. Root: nothing (the
+        runtime removes its volumes)."""
+        if os.geteuid() == 0 or self.released:
+            return
+        self.released = True
+        for seats in self.sides.values():
+            for s in seats:
+                for dirpath, dirnames, _ in os.walk(self.root / s, followlinks=False):
+                    for p in [dirpath] + [os.path.join(dirpath, n) for n in dirnames]:
+                        try:
+                            if not os.path.islink(p):
+                                os.chmod(p, (os.lstat(p).st_mode & 0o777) | 0o700)
+                        except OSError:
+                            pass
 
     def _status(self, seat: str, phase: str) -> None:
         """<copy>/.teamspace/status.json: what the copy is now (information for the seat; never synced)."""
