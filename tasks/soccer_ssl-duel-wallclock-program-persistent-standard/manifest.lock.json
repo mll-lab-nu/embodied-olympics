@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ce6bebe927db7b449d61ad637fc3101d7b8fbe7cc0e0637c55a594cb8aea8ef4",
+   "digest": "sha256:5766c76ff03c72534b67457cf798f025acdeb52e64f0cd71f9cc310915ef3377",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.23"
+   "ref": "eo-host@0.5.24"
   },
   "judge": {
-   "digest": "sha256:7808262400c039d7e61f27707c94e71586f319cc5186de2f6784155081343ae6",
+   "digest": "sha256:fc0431aff718650c80d588c0a72ec987448f0a2dbd2369b76607218d38cc5621",
    "ref": "soccer_ssl-judge@soccer_ssl-11c"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f2369bd7a58790955ac776a725076f51516f83b5cb7f80ea0b0202eea0327994",
+   "digest": "sha256:ab65925c7f3a5858a1c70738e0751dd8c722bfbdb693e239226ef3ef8423959a",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11c"
   },
@@ -30,7 +30,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.23"
+   "ref": "renderers@0.5.24"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -43,7 +43,7 @@
    "ref": "soccer-ssl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8f04e037ee0e731155eb02fa4ac30fee6c1d839da14d495a870c89ffffa3f4f5",
+   "digest": "sha256:023ec4b5f1b4d5ab17fddcba55c3e0b4b82cbc32ff781eee7be077552217bfda",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -63,7 +63,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:f24951ab43ea0a2c4f85891a2a94cc8891ccf88301985c9bc96b5f1906c31449",
+  "digest": "sha256:23adaa2acee09921ffb0c938c84161ae573031488e5dd506035e3a603decfc47",
   "path": "instruction.md"
  },
  "private": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.23",
+  "core": "0.5.24",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",
@@ -122,7 +122,7 @@
   },
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:6bfd43f1c7f3f62a393178131b5796f0f0e28b66627905641e88dddad241604b",
+   "source": "sha256:195f2e0ec49f8780fa68b42a66eef927a3ded6b53af4a523a2c72f86d4736f4e",
    "stale": null
   },
   "resolver": "framework.task.lock",

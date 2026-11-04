@@ -334,7 +334,7 @@ class ApptainerBackend(Backend):
                     b.uploads[f"seats/{s}/agent_host/solution"] = Path(task.path) / "solution"   # its driver
             self._carry_job(h)
             for s, d in plan.series_feed.items():        # persistent: the previous match's feed, in the seat's /app
-                b.uploads[f"seats/{s}/fs/app/series/prev"] = Path(d)
+                b.uploads[f"seats/{s}/fs/app/series"] = Path(d)      # prev/ and library/
             ck = self._ckpt_job(h)
             if ck:
                 b.job["ckpt"] = ck
