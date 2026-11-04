@@ -177,11 +177,13 @@ opponent = true                       # success = winning a valid match (core/gr
 opponent_name = "the official opponent, a team played by a platform seat (levels 1-3: peers that see what the camera reference sees and use your interface, D13; level 4: the BOSS, privileged, D14; both on your open-control arbiter)"
 levels = [1, 2, 3, 4]                 # scripted.make: 1-3 the peers (PeerTeam), 4 the BOSS (Boss)
 boss = 4
+first_meaning = "the side that bats first: in the top half of every inning (the visitors); the other side fields first"   # spec.py slots.first (A4-persist gap)
 boss_privileges = ["the ball's true state and every robot's (yours too), 2 control steps old", "your commands 2 control steps after they take effect", "its release scatter (D9) cancelled: its pitches and throws leave as aimed", "a batter without timing or height error", "the platform's runner at 2.5 / 1.0 m/s, 1.57 rad/s", "the platform's skills unchecked by your interface (its reach by the platform's inverse kinematics)"]
 peer_exceptions = ["legs on the platform's runner at the level's caps", "the runner's pelvis lowered to 0.55 m before a scoop", "batter, pitcher and catcher placed with the legs held at their angles at the caps (the platform's stance)"]
 [formats.duel]                        # two players, one side each
 seats = ["A", "B"]
 first = ["A", "B"]                    # FIRST_PLAYER bats first (the visitors: the top of the inning)
+first_meaning = "the side that bats first: in the top half of every inning (the visitors); the other side fields first"   # spec.py slots.first (A4-persist gap)
 
 [tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
                                       # the plugin's action level that serves each track; both action levels: the skill level serves Athlete, the joint level Engineer
