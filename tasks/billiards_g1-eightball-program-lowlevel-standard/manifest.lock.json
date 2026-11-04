@@ -126,8 +126,8 @@
   },
   "legacy_task_id": "billiards_g1-eightball-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:22d8cd7286c17fb9841d6cdfcf1bfb533f421fef262340b997b3ce3123b0f840",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:7c95c8a6dd09f1c1221936659a3e4bb1104338b335b524396b346abc9e8c30a7",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "billiards_g1-8"
