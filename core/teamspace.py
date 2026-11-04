@@ -1,4 +1,4 @@
-"""The team workspace (core 0.5.25, TEAMHSL, Chi 11-04): in a format with more than one seat per side, the seats of a
+"""The team workspace (core 0.5.27, TEAMHSL, Chi 11-04): in a format with more than one seat per side, the seats of a
 side share one workspace during the preparation, and each seat keeps its own frozen copy during the match.
 
 Layout (the generator's compose, sport.toml [team_space]): every seat mounts its OWN volume at the task's path (e.g.

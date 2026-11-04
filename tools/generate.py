@@ -643,6 +643,9 @@ def sim_env(d, t) -> dict:
            # framework/run/series_feed.video_env)
            "RO_VIDEO_FPS": "${RO_VIDEO_FPS:-}", "RO_VIDEO_SIZE": "${RO_VIDEO_SIZE:-}",
            "RO_VIDEO_PROCS": "${RO_VIDEO_PROCS:-1}",
+           # core 0.5.25: a persistent series' video is complete (every frame, checked, retried) and the post-match
+           # window waits for it (the Runner sets both; series_feed.video_env)
+           "RO_VIDEO_COMPLETE": "${RO_VIDEO_COMPLETE:-}", "RO_VIDEO_ATTEMPTS": "${RO_VIDEO_ATTEMPTS:-}",
            "RO_READY_FROM_SHELL": "1" if opts["review.source"] == "shell" else "0",   # review.source (core/sources.py)
            "RO_T0": "${RO_T0:-" + opts["timing.t0"] + "}",   # the start barrier (core/phases.py; tools: service_start)
            **({"LP_NUM_THREADS": str(int(d["observation"]["render_threads"]))}     # llvmpipe threads per render
@@ -2109,7 +2112,7 @@ TEAM_SPACE_ROOT = "/teamspace"       # the world's mount of every seat's team wo
 
 
 def team_space(d, t) -> str | None:
-    """The seat path of the team workspace (core 0.5.25, sport.toml [team_space] path, e.g. "/team") when the task's
+    """The seat path of the team workspace (core 0.5.27, sport.toml [team_space] path, e.g. "/team") when the task's
     format gives a side more than one seat and the task's track is listed ([team_space] tracks), else None. Each seat
     mounts its own volume there; the world syncs the copies of a side until the kick-off (core/teamspace.py)."""
     ts_decl = d.get("team_space")
@@ -2260,7 +2263,7 @@ def compose(d, t) -> str:
         env["RO_DEVWORLD_GATE"] = json.dumps(DEVWORLD_GATE)
     if il is not None:
         lines += [f"      - skillipc_{s.lower()}_trusted:/skillipc/{s}" for s in seats]
-    tsp = team_space(d, t)                          # core 0.5.25: every seat's team workspace copy, synced by the world
+    tsp = team_space(d, t)                          # core 0.5.27: every seat's team workspace copy, synced by the world
     ts_seats = team_space_seats(d, t) if tsp else []
     lines += [f"      - team_{s.lower()}:{TEAM_SPACE_ROOT}/{s}" for s in ts_seats]
     lines += ["    working_dir: /srv", f"    command: {command}",
@@ -2281,7 +2284,7 @@ def compose(d, t) -> str:
             lines += ["    volumes: [agent_output:/app/output]", "    networks: [play, egress]"]
         else:
             vols = ([f"output_{s.lower()}:/app/output"] if il is not None else []) + \
-                ([f"team_{s.lower()}:{tsp}"] if s in ts_seats else [])   # its own team workspace copy (core 0.5.25)
+                ([f"team_{s.lower()}:{tsp}"] if s in ts_seats else [])   # its own team workspace copy (core 0.5.27)
             if vols:                                # the seat's output (read by its skill container), its team copy
                 lines.append(f"    volumes: [{', '.join(vols)}]")
             lines += [f"    networks: [net_{s.lower()}, egress_{s.lower()}]"]

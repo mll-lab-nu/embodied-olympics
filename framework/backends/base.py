@@ -139,7 +139,9 @@ class Plan:
     series_feed: dict = field(default_factory=dict)  # seat -> local dir: its series feed (prev/, library/; persistent, from
     #                                                  match 2 on; framework/run/series_feed.py), put at SERIES_DIR
     wall_cap_s: float = 7200.0
-    grace_s: float = 120.0
+    grace_s: float = 120.0                         # the seats live this long after the match
+    video_wait_s: float = 0.0                      # persistent (Chi 11-04): the most a backend waits, after the seats'
+    #                                                reclaim, for the world's complete broadcast video (0: none)
     inject: list = field(default_factory=list)     # fault injections: [{"fault", "after_s"}] (tests)
     hooks: dict = field(default_factory=dict)      # test hooks: {"running": fn(backend, handle)}
     options: dict = field(default_factory=dict)    # backend-specific (env_file, harbor, ...)
@@ -149,6 +151,44 @@ class Plan:
 
 
 CONTAINER_EVENTS = ("container_exit", "container_kill", "oom_kill")
+
+VIDEO_PENDING = ("pending", "drawing")      # core 0.5.25: final.json video_state while the series video is not ready
+VIDEO_POLL_S = 2.0
+
+
+def await_series_video(plan: Plan, events, read_final, alive, poll_harness, pause=time.sleep) -> dict:
+    """After the match of a persistent Run, once its seats are reclaimed (match end + grace; Chi 11-04: the broadcast
+    video is the platform's output, always complete, and only the NEXT match needs it): while the world's final.json
+    says the video is pending or being drawn, the backend keeps the world (never the seats) and the Run is not
+    collected, so the line's next match is not prepared yet; poll_harness: anything still to note. Ends when the world
+    says ready or failed, the world stops, or plan.video_wait_s runs out. Events series_video_wait (when there was something to wait for) and series_video {state, waited_s,
+    why}. -> {"state", "waited_s"}; a world that names no video state (another core, no series video): no wait."""
+    t = time.time()
+    fin = read_final() or {}
+    state = fin.get("video_state")
+    if not plan.video_wait_s or state not in VIDEO_PENDING:
+        if plan.video_wait_s and state in ("ready", "failed"):       # ready before the backend looked: said all the same
+            why = None if state == "ready" else ((fin.get("video_info") or {}).get("why") or state)
+            events.add("series_video", state=state, waited_s=0.0, **({"why": str(why)[:300]} if why else {}))
+        return {"state": state, "waited_s": 0.0}
+    events.add("series_video_wait", state=state)
+    while True:
+        poll_harness()
+        fin = read_final() or {}
+        state = fin.get("video_state")
+        if state not in VIDEO_PENDING:
+            break
+        if not alive():
+            state = "world_exited"
+            break
+        if time.time() - t > plan.video_wait_s:
+            state = "timeout"
+            break
+        pause(VIDEO_POLL_S)
+    waited = round(time.time() - t, 1)
+    why = None if state == "ready" else ((fin.get("video_info") or {}).get("why") or state)
+    events.add("series_video", state=state, waited_s=waited, **({"why": str(why)[:300]} if why else {}))
+    return {"state": state, "waited_s": waited}
 
 
 class EventLog:
@@ -341,6 +381,8 @@ def gpu_class_matches(want: str, name: str) -> bool:
 class Backend(abc.ABC):
     kind = "abstract"
     version = "0.0.0"
+    delivers_series_feed = True      # puts a persistent seat's series feed at SERIES_DIR (and waits for the world's
+    #                                  series video after the match: await_series_video)
 
     def __init__(self, backend_id: str | None = None, certification: str | None = None):
         self.backend_id = backend_id or f"{self.kind}-{_host()}"

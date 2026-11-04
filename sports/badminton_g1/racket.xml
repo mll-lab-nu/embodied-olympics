@@ -1,7 +1,7 @@
 <mujoco model="hand_badminton">
   <!-- A badminton racket on the wrist mount, held in a handshake grip (BWF Law 3: overall length <= 680 mm, head
        <= 290 x 230 mm; a typical racket: 675 mm, 83-90 g strung, balance point about 290 mm from the butt). The butt
-       sits 2 cm behind the mount (inside the hand), the shaft along +z, the head centre 0.54 m beyond the mount
+       sits 2 cm behind the mount (in the adapter's clamp: scene.py), the shaft along +z, the head centre 0.54 m beyond the mount
        (0.56 m from the butt), the head 0.23 x 0.20 m: the frame an oval, the strings the oval
        inside it (half axes 0.085 m across, 0.10 m along the shaft: contact.HEAD_W / HEAD_H, the hittable area). The
        face is the mount's x-z plane: its normal = the mount's local y (on the G1 the palm's normal, the wrist_yaw_link's

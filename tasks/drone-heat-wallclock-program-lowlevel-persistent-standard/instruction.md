@@ -40,7 +40,7 @@ You are encouraged to study your opponents: observe how they play, find their pa
 
 ### End
 - The match ends when its rules end it (chapter 2); every match has a finite end. You may resign with `game resign` (your side loses).
-- The result is recorded automatically. When the match has ended, `game status` gives two post-match steps; they never change your result.
+- The result is recorded automatically. When the match has ended, `game status` gives two post-match steps; they never change your result. This match's broadcast video comes with your next match.
 
 ### Continuity
 - This is a persistent series: your workspace `/app/output` and your home directory (including your tools' memory and session history) carry over to your next match. Nothing runs between matches.

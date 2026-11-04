@@ -39,7 +39,7 @@ import json
 import sys
 from pathlib import Path
 
-PACKAGES = ("task", "entry", "world", "judge", "competition", "analyze", "ckpt")
+PACKAGES = ("task", "entry", "world", "judge", "competition", "analyze", "ckpt", "growth")
 
 
 def _assign(task, specs: list[str], entries_mod) -> dict:

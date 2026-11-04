@@ -231,7 +231,8 @@ def test_load_burners_report_their_cpu_time():
                 while time.time() < t_end and not (Path(d) / "cpu0.json").exists():
                     time.sleep(0.5)
                 rep = json.load(open(Path(d) / "cpu0.json"))
-                assert rep["i"] == 0 and rep["mem_mb"] == 0, rep
+                assert rep["i"] == 0 and rep["mem_mb"] == 0 and rep["rss_mb"] > 0, rep
+                assert "mem_error" not in plan, plan                 # fraction 0: no memory asked for
                 assert json.load(open(Path(d) / "plan.json"))["cpus"] == plan["cpus"]
             finally:
                 for pid in plan["pids"]:                 # our own burners only, by PID
@@ -242,6 +243,39 @@ def test_load_burners_report_their_cpu_time():
         finally:
             os.environ.pop("STUB_LOAD_DIR", None)
             os.environ.pop("STUB_LOAD_MEM_FRACTION", None)
+
+
+def test_load_memory_budget_from_declared_and_cgroup_path():
+    """The full-load seat's memory budget: the declared seat memory (STUB_LOAD_MEMORY_MB) and the tightest limit on the
+    process's own cgroup path (apptainer: the root shows none), the smaller wins; neither: an error, not 0 MB."""
+    spec = importlib.util.spec_from_file_location("stub_agent_mem", STUB)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d) / "cg"
+        scope = root / "user.slice" / "app.slice" / "eo-seat_A.scope"
+        scope.mkdir(parents=True)
+        (root / "user.slice" / "memory.max").write_text("max\n")
+        (scope / "memory.max").write_text(str(32 << 30) + "\n")
+        proc = Path(d) / "cgroup"
+        proc.write_text("0::/user.slice/app.slice/eo-seat_A.scope\n")
+        dirs = mod.own_cgroup_dirs(str(proc), str(root))
+        assert dirs[0] == str(scope) and dirs[-1] == str(root), dirs
+        assert mod.cgroup_memory_limit(dirs) == (32768, str(scope))
+        assert mod.cgroup_memory_limit([str(root)]) == (0, "")
+        real = mod.cgroup_memory_limit
+        try:
+            mod.cgroup_memory_limit = lambda dirs=None: (32768, str(scope))
+            os.environ["STUB_LOAD_MEMORY_MB"] = "16384"
+            b = mod.memory_budget()
+            assert (b["mb"], b["source"]) == (16384, "declared+cgroup"), b
+            mod.cgroup_memory_limit = lambda dirs=None: (0, "")
+            os.environ.pop("STUB_LOAD_MEMORY_MB")
+            b = mod.memory_budget()
+            assert b["mb"] == 0 and "no memory budget" in b["error"], b
+        finally:
+            mod.cgroup_memory_limit = real
+            os.environ.pop("STUB_LOAD_MEMORY_MB", None)
 
 
 def test_practice_loop_records_worlds_and_refusals():

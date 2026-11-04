@@ -14,7 +14,8 @@ Lifecycle: provision = images, `up` (built-in entries only: network-lean, no egr
 the task's networks, the seats' credentials from their files), the carry-in snapshot loaded into each seat and verified
 by digest, the adapters' harnesses installed, the install-time egress cut and every seat checked to be on internal
 networks only; start = each seat's entry launched (its exit is an event: the seat container lives on until the match is
-over plus the grace period); wait = the world's final.json (graded_ready), the world dying, or the wall cap (the Host's
+over plus the grace period; a persistent Run: then the world alone until its broadcast video is ready); wait = the
+world's final.json (graded_ready), the world dying, or the wall cap (the Host's
 own, from t0; this backend's fallback a margin later ends the match through the management channel, SIGUSR2), then
 the grace period, then every seat reclaimed whatever its harness does (a harness still running is an event); collect =
 the world's /data, every seat's /app/output and harness logs, the carry-out snapshots from the stopped seats; release =
@@ -220,6 +221,7 @@ class ComposeBackend(Backend):
             for s in plan.entries:
                 h.homes[s] = self._home(h, s)
             h.numeric = self._world_probe(h)
+            self._gpu_check(h)                   # before anything of the entrant: each GPU seat reaches its GPU only
             for s in plan.entries:               # the platform's log dir (Harbor makes it so too): a carried harness
                 h.p.exec(h.seat_svc[s], "mkdir -p /logs/agent && chmod 777 /logs/agent", timeout=120, user="root")
             for s, c in plan.carry_in.items():   # state dir may live under it
@@ -323,6 +325,38 @@ class ComposeBackend(Backend):
         except (ValueError, IndexError):
             out = {"error": (r.stderr or r.stdout or "")[-300:]}
         canon.write_json(h.plan.run_dir / "platform" / "world_runtime.json", out)
+        return out
+
+    def _gpu_check(self, h: ComposeHandle) -> dict:
+        """Each GPU seat's probe (apptainer_node/gpu_probe.py, run inside the seat container before anything of the
+        entrant, GPUISO 11-04): nvidia-smi, the driver, PyTorch, and every GPU / MIG instance the seat can create a
+        CUDA context on (`usable`). The NVIDIA runtime gives the container only the device(s) of its compose
+        device_ids (RCB_POOL_GPU_<seat>, a MIG UUID on a MIG card); a seat that can compute on more than it was given
+        could use another seat's GPU: the Run's provisioning failed (BackendError). platform/gpu.json keeps it."""
+        probe = (Path(__file__).resolve().parent / "apptainer_node" / "gpu_probe.py").read_text()
+        out, bad = {}, []
+        for s in h.plan.entries:
+            cid = h.p.cid(h.seat_svc[s])
+            res = _container_resources(next(iter(dk.inspect([cid])), None)) if cid else {}
+            if not res.get("gpu"):
+                continue
+            r = dk.sh(["docker", "exec", "-i", cid, "python3", "-"], input=probe, timeout=900)
+            try:
+                got = json.loads((r.stdout or "").strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                got = {"error": (r.stderr or r.stdout or "")[-300:]}
+            use = got.get("usable")
+            n = None if res["gpu"] == "all" else len([x for x in res["gpu"].split(",") if x])
+            got["isolation"] = {"mode": "docker", "reserved": res["gpu"], "usable": use}
+            if use is not None and n is not None and len(use) > n:
+                bad.append(f"seat {s}: can use {len(use)} GPU device(s), {n} reserved ({res['gpu']}): {', '.join(use)}")
+            out[s] = got
+        if out:
+            canon.write_json(h.plan.run_dir / "platform" / "gpu.json", out)
+            h.events.add("gpu_probe", ok=not bad, isolation="docker", seats={
+                s: {"usable": v.get("usable"), "reserved": v["isolation"]["reserved"]} for s, v in out.items()})
+        if bad:
+            raise BackendError("GPU check failed: " + " | ".join(bad))
         return out
 
     def _probe(self, h: ComposeHandle) -> dict:
@@ -652,6 +686,12 @@ class ComposeBackend(Backend):
             stop.pause(min(POLL_S, max(0.0, t_end - time.time())))
         self._poll_harness(h)
         self._reclaim(h)
+        # a persistent Run: the world goes on drawing the match's whole broadcast video (its own CPUs; the seats are
+        # reclaimed already); the Run is collected, and the line's next match prepared, only once it is ready
+        # (base.await_series_video, Chi 11-04)
+        from .base import await_series_video  # noqa: PLC0415
+        await_series_video(h.plan, h.events, lambda: self._final(h), lambda: h.p.running("sim")["running"],
+                           lambda: None, pause=stop.pause)
         return dict(h.ended or {})
 
     def _reclaim(self, h: ComposeHandle) -> None:

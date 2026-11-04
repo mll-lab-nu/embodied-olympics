@@ -30,6 +30,7 @@ library's body entries, bodies/vendor_body.py). The four groups of contract ②:
 """
 from __future__ import annotations
 
+import json
 import math
 import os
 import threading
@@ -179,12 +180,32 @@ def _has_nat_gait(variant=None) -> bool:
 
 # the practice player's modes (scene practice_player; practice_player/team.py) and those whose team walks on the
 # scripted levels' nat gait (PRACTICEMAX soccer-rc-14: strong; PPTRAIN 11-02: tactic)
-PRACTICE_MODES = ("tactic3", "tactic2", "tactic", "strong", "loco", "camera")
-NAT_MODES = ("tactic3", "tactic2", "tactic", "strong")
+PRACTICE_MODES = ("tactic4", "tactic3", "tactic2", "tactic", "strong", "loco", "camera")
+NAT_MODES = ("tactic4", "tactic3", "tactic2", "tactic", "strong")
 # PPTRAIN-HSL2: a mode's own practice-world gait (rl/scripted/<body>/loco_nat_<variant>.npz; nat_gait.nat_path), used
 # where that file is in the tree (else the nat gait)
-PRACTICE_GAIT = {"tactic2": "pp2", "tactic3": "pp3"}
-PRACTICE_DEFAULT = "tactic3"                      # soccer-rc-17 (PPTRAIN-HSL3 11-03); -16: tactic2; -15: tactic; -14: strong
+PRACTICE_GAIT = {"tactic2": "pp2", "tactic3": "pp3", "tactic4": "pp3"}
+PRACTICE_DEFAULT = "tactic4"                      # soccer-rc-23 (PPTRAIN-HSL3 11-04); -20: tactic3; soccer-rc-17 (PPTRAIN-HSL3 11-03); -16: tactic2; -15: tactic; -14: strong
+
+# soccer-rc-24 (GROWTH2 11-04): the retest-only platform levels (sport.toml [devworld.practice_player] platform_levels,
+# tools/sportlib.retest_levels): off the official ladder (in no format's levels, no seed cell, nothing a seat is told),
+# accepted only by format match with its platform seat. At such a level team B is the practice player at its default
+# mode (PRACTICE_DEFAULT, whichever that is), playing as it plays a practice world: the high level, its declared true
+# state (referee.practice_truth), its mode's practice-world gait, a view every [devworld.practice_player] every steps;
+# its program (practice_player/, in the simulator directory for this) runs in the platform seat's process
+# (PracticePlayerProgram), its acts parsed by the high level's layer at their effect step (SoccerMatch.apply).
+PP_DECL = (DECL.get("devworld") or {}).get("practice_player") or {}
+PP_PLATFORM_LEVELS = tuple(int(x) for x in PP_DECL.get("platform_levels") or ())
+PP_EVERY = int(PP_DECL.get("every") or 5)
+
+
+def pp_platform_level(cfg) -> bool:
+    """Does the match's level name a retest-only platform level (the practice player as team B)?"""
+    lv = getattr(cfg, "level", None)
+    try:
+        return lv not in (None, "") and int(lv) in PP_PLATFORM_LEVELS
+    except (TypeError, ValueError):
+        return False
 
 
 def practice_player_truth(w, team) -> dict:
@@ -288,8 +309,21 @@ class SoccerMatch(MatchBase):
         # the practice service's opponent "none" (core/practice.py, Soccer.practice_config): team B is off the field
         # (World absent: out of the world, no contacts, in no state; no scripted coach); never set by a match
         self.no_opponent = pr.get("opponent") == "none" and self.single
+        # soccer-rc-24 (GROWTH2): a retest-only platform level (PP_PLATFORM_LEVELS): team B is the practice player at
+        # its default mode, in format match only and only as its platform seat (never a duel, a practice world or the
+        # world's own coach)
+        self.pp_mode = None
+        if pp_platform_level(cfg):
+            if getattr(cfg, "format", None) != "match" or pr or not self.single:
+                raise ValueError(f"level {cfg.level} (the practice player as the platform's opponent, a retest-only "
+                                 "level) is played in format match only")
+            if not getattr(cfg, "platform_seat", None):
+                raise ValueError(f"level {cfg.level} (the practice player as the platform's opponent) plays only as "
+                                 "the platform seat (MatchConfig.platform_seat)")
+            self.pp_mode = PRACTICE_DEFAULT
+            pr = {"opponent": "practice_player", "mode": self.pp_mode}   # the practice world's gait (below); cfg unchanged
         self.level = 0 if self.no_opponent else int(cfg.level or 2) if self.single else 0   # default: level 2
-        if self.single and not self.no_opponent and self.level not in S.SCRIPTED_LEVELS:
+        if self.single and not self.no_opponent and self.level not in S.SCRIPTED_LEVELS and not self.pp_mode:
             raise ValueError(f"opponent level must be one of {list(S.SCRIPTED_LEVELS)}")
         first = str(cfg.first or "A")[:1]
         self.first = first if first in S.TEAMS else "A"
@@ -298,6 +332,8 @@ class SoccerMatch(MatchBase):
         # its team at the high level, the seat's team at the joint level: a mixed-level world)
         self.levels = {s: (cfg.action_level or "high") for s in cfg.seats}
         self.levels.update(pr.get("levels") or {})
+        if self.pp_mode:
+            self.levels["B"] = "high"                     # the practice player's level (its acts: SoccerMatch.apply)
         joint = tuple(sorted({s[0] for s in cfg.seats if self.levels[s] == "low"}))
         # core 0.5.6 (SCRIPTSEAT, Chi 10-31; core/platform_seat.py): with MatchConfig.platform_seat the scripted team
         # plays as a player seat: its coach decides in a process of its own (Soccer.platform_program, coach.CoachProgram)
@@ -313,7 +349,8 @@ class SoccerMatch(MatchBase):
         gv = PRACTICE_GAIT.get(pr.get("mode", PRACTICE_DEFAULT)) if nat else None
         if gv and _has_nat_gait(gv):
             nat = {"B": "own@" + gv}
-        self.w = S.World(scripted={"B": self.level} if self.single and not self.no_opponent else None,
+        self.w = S.World(scripted={"B": self.level} if self.single and not self.no_opponent and not self.pp_mode
+                         else None,
                          seed=int(cfg.seed), first_kickoff=self.first, joint=joint, nat_gait=nat,
                          absent=("B",) if self.no_opponent else (), remote=("B",) if self.seat_mode else ())
         # a fixture that allows a draw (core 0.5.2, MatchConfig.draws = "goals": the Championship round robin): a level
@@ -403,16 +440,65 @@ class SoccerMatch(MatchBase):
     def platform_observe(self, side, k):
         """core 0.5.6: the coach's snapshot of step k (coach.snapshot: the truth of its frame every step, the referee
         state and its robots' programs at its decision steps); CamView, in the program, gives the level what its
-        team's cameras show at the players' camera latency (as in the world before)."""
+        team's cameras show at the players' camera latency (as in the world before). At a retest-only platform level
+        (soccer-rc-24) the practice player's view instead (pp_view)."""
+        if self.pp_mode:
+            return self.pp_view(k)
         import coach as _coach
         c = self.w.coaches["B"]
         return _coach.snapshot(self.w, "B", c.lv["every"])
 
+    def pp_view(self, k):
+        """soccer-rc-24 (GROWTH2): what the practice player sees at step k, as a practice world gives it (core/practice.py
+        pp_view): every PP_EVERY steps of play, team B's `now` (the core keys and the match's whitelisted observation
+        of team B, its seat's) with the declared true state (referee.practice_truth); no images (sport.toml
+        [devworld.practice_player] realtime_images = false). The first view also carries its /spec (pp_spec)."""
+        w = self.w
+        if k % PP_EVERY or w.stopped or w.done:
+            return None
+        from core import spec as _spec
+        from core.observe import filter_fields
+        if getattr(self, "_pp_allowed", None) is None:
+            self._pp_allowed = _spec.whitelist(DECL)
+        state, _ = filter_fields(self.observe("B"), self._pp_allowed)
+        state = {"seat": "B", "phase": "running", "done": False, "world": "running", "step": int(k),
+                 "t_sim": k * self.dt, **state}
+        state["referee"] = dict(state.get("referee") or {}, practice_truth=practice_player_truth(w, "B"))
+        view = {"state": state, "observation": {}}
+        if not getattr(self, "_pp_spec_sent", False):
+            view["spec"] = self.pp_spec()
+            self._pp_spec_sent = True
+        return json.loads(json.dumps(view, default=float))
+
+    def pp_spec(self) -> dict:
+        """The practice player's /spec, as a practice world gives its seat (core/practice.py pp_seat_spec): the duel's
+        seat B at the high level, its mode."""
+        import dataclasses
+        from core.local import seat_spec
+        cfg = dataclasses.replace(self.cfg, format="duel", seats=("A", "B"), sides=None, level=None,
+                                  action_level="high")
+        sp = seat_spec(SPORT, cfg, "B", m=self, plugin=os.path.join(HERE, "plugin.py"))
+        sp["practice_player"] = {"mode": self.pp_mode}
+        return sp
+
     def apply(self, seat, cmd):
         """A command takes effect at this control step (World.command). A robot that is penalized (or, at the high
         level, fallen) at the boundary keeps its course: the command is refused. The scripted team's command (core
-        0.5.6, its platform seat: {robot, cmd}) is set as the coach inside the world set it (World._set_prog)."""
+        0.5.6, its platform seat: {robot, cmd}) is set as the coach inside the world set it (World._set_prog); at a
+        retest-only platform level (soccer-rc-24) it is the practice player's act body, read by the high level's
+        layer as team B's (refused as a seat's act would be)."""
         w = self.w
+        if seat == OPP and self.pp_mode:
+            if w.stopped or w.done:
+                return {"rejected": "the world is stopped"}
+            from core.sport import parse_action
+            refused = dict(self.refused)
+            try:
+                c = parse_action(RobotLayer(), "B", cmd, self, {})
+            except Refused as e:
+                self.refused = refused                    # team B is no seat of the match: no seat's count
+                return {"rejected": str(e)}
+            return self.apply("B", c)
         if seat == OPP and self.seat_mode:
             if w.stopped or w.done:
                 return {"rejected": "the world is stopped"}
@@ -767,7 +853,10 @@ class Soccer:
 
     def platform_program(self, side, cfg):
         """core 0.5.6 (core/platform_seat.py): the scripted team's program in its platform seat's process: the coach of
-        the match's level (as World builds it: coach.make_coach) at the seat's camera latency (core/parity.py)."""
+        the match's level (as World builds it: coach.make_coach) at the seat's camera latency (core/parity.py); at a
+        retest-only platform level (soccer-rc-24) the practice player (PracticePlayerProgram)."""
+        if pp_platform_level(cfg):
+            return PracticePlayerProgram(int(cfg.seed))
         import coach as _coach
         return _coach.CoachProgram("B", int(cfg.level or 2), parity.seat_timing(cfg, DECL).latency("camera"))
 
@@ -802,10 +891,10 @@ class Soccer:
         scene = dict(scene or {})
         if set(scene) - {"first", "practice_player"}:
             raise Refused('scene: only {"first": "you" | "opponent"} (opponent self: "A" | "B") and, opponent '
-                          'practice_player, {"practice_player": "tactic3" | "tactic2" | "tactic" | "strong" | "loco" | "camera"}')
+                          'practice_player, {"practice_player": "tactic4" | "tactic3" | "tactic2" | "tactic" | "strong" | "loco" | "camera"}')
         mode = scene.pop("practice_player", None)
         if mode is not None and (opponent != "practice_player" or mode not in PRACTICE_MODES):
-            raise Refused('scene.practice_player: "tactic3", "tactic2", "tactic", "strong", "loco" or "camera" (default %s), opponent practice_player only' % PRACTICE_DEFAULT)
+            raise Refused('scene.practice_player: "tactic4", "tactic3", "tactic2", "tactic", "strong", "loco" or "camera" (default %s), opponent practice_player only' % PRACTICE_DEFAULT)
         first = {"you": "A", "opponent": "B"}.get(scene.get("first") or cfg.first or "A", scene.get("first") or "A")
         if first not in S.TEAMS:
             raise Refused("scene.first must be you or opponent (opponent self: A or B)")
@@ -1027,8 +1116,15 @@ class Soccer:
                                                         "ball is; in the offender's own penalty area: a penalty kick"
                                                         % S.CENTER_R,
                                    "free_kick": "the kicking team has %g s; opponents must leave the %g m radius "
-                                                "within %g s (else removal penalty)" % (S.FREE_KICK_S, S.CENTER_R,
-                                                                                       S.FK_LEAVE_S)}},
+                                                "within %g s (a robot back from a removal penalty while the free kick runs: "
+                                                "within that time of its return; else removal penalty)" % (
+                                                    S.FREE_KICK_S, S.CENTER_R,
+                                                                                       S.FK_LEAVE_S),
+                                   "failed_free_kick": "a free kick the kicking team has not taken after %g s expires "
+                                                       "(event ball_free with failed: true; set_play none): play "
+                                                       "resumes normally, either team may play the ball at once and "
+                                                       "the defending team may score directly (HSL Law 13.4); no game "
+                                                       "stuck is judged before (see referee)" % S.FREE_KICK_S}},
             "frame": "your team's frame: you attack the goal at x = +%g and defend the goal at x = -%g; y to the left "
                      "when facing +x; z up; yaw counter-clockwise from +x" % (S.HALF_L, S.HALF_L),
             "pitch": {"field_length": 2 * S.HALF_L, "field_width": 2 * S.HALF_W, "goal_width": S.GOAL_W,
@@ -1123,8 +1219,11 @@ class Soccer:
                                                   "does; Engineer: your rows act on it, its state shows penalized."
                                                   "lying); once it has stood %g s it is held standing at the spot; "
                                                   "its penalty ends only once it stands (lying, the penalty runs on "
-                                                  "past its time); a half's end clears it as every penalty"
-                                                  % S.UP_HOLD_S,
+                                                  "past its time); still lying %g s after its penalty time ran out, "
+                                                  "its robot handler stands it up at the spot and it serves %g s "
+                                                  "more (event handler_assist), then re-enters; a half's end clears "
+                                                  "it as every penalty" % (S.UP_HOLD_S, S.HANDLER_ASSIST_S,
+                                                                           S.HANDLER_EXTRA_S),
                           "goal": "a fallen robot against the goalposts or net is not leaving the field (the fall "
                                   "rules apply)"},
                       "stance": "feet (outer edges) more than %g x the shoulder width (%g m) apart for more than %g s: "
@@ -1166,6 +1265,9 @@ class Soccer:
                                                         % S.LOCAL_STUCK_GAP_S,
                                              "then": "the robot nearest the ball (of those within) gets a removal "
                                                      "penalty that does not count towards the increments"},
+                        "during_set_play": "no game stuck of either kind while a set play runs (set_play not "
+                                           "none: a free kick, kick-off or penalty kick before its ball is in play); "
+                                           "the counts start when it ends (the GameController autoreferee's)",
                         "global_game_stuck": {"no_robot_within_m": S.GLOBAL_STUCK_NEAR_M, "for_s": S.GLOBAL_STUCK_S,
                                               "then": "dropped ball",
                                               "also": "a ball that has not moved %g m in %g s of play, whoever is "
@@ -1199,6 +1301,30 @@ class Soccer:
         return {"reference": bp.Reference, "chase": bp.Chase, "stand": bp.Stand, "random": bp.Random,
                 "reference_step": bp.StepReference, "chase_step": bp.StepChase,
                 "reference_overhead": bp.OverheadReference, "chase_overhead": bp.OverheadChase}
+
+
+class PracticePlayerProgram:
+    """soccer-rc-24 (GROWTH2): the practice player (practice_player/team.py Practice, its mode from the spec the first
+    view carries: PRACTICE_DEFAULT) as the platform seat's program at a retest-only platform level: each view of
+    SoccerMatch.pp_view in, its act body (one robot's command, or none) out as the command."""
+
+    def __init__(self, seed: int):
+        import sys
+        d = os.path.join(HERE, "practice_player")      # in the simulator directory for the retest levels only
+        if not os.path.isfile(os.path.join(d, "team.py")):
+            raise RuntimeError("the practice player (practice_player/) is not in this tree: the retest-only platform "
+                               "levels need the simulator directory tools/sportlib.py assembles for them")
+        if d not in sys.path:
+            sys.path.insert(0, d)
+        self.seed, self.p = int(seed), None
+
+    def decide(self, job):
+        view = job["obs"]
+        if self.p is None:
+            import team as _pp_team                   # practice_player/team.py
+            self.p = _pp_team.Practice(view["spec"], "B", self.seed)
+        body = self.p.act({"state": view["state"], "observation": view.get("observation") or {}})
+        return {"commands": [body] if body else []}
 
 
 SPORT = Soccer()

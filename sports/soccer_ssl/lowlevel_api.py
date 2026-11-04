@@ -341,10 +341,11 @@ def describe() -> dict:
         },
         "command_timeout_s": COMMAND_TIMEOUT,
         "silence": SILENCE,
-        "feedback": "the reply (above); state.robots[N]: pose, vel (your frame), vel_body (the robot's frame), "
-        "base_cmd (vel_body, until, lapsed), the kicker and dribbler fields; events base_timeout (a command lapsed "
-        "while the robot moved), base_resync (a push moved the robot off its setpoint), the kicker's events, and a "
-        "command event when a robot's command result changes (clipped, kicker_not_ready, ...)",
+        "feedback": "the reply (above); state.robots[N] (own_state = vision): no pose and no velocity (your robots are in SSL-"
+        "Vision's detections), base_cmd (vel_body, until, lapsed: the command you sent), the kicker and dribbler "
+        "fields, ball_in_beam; events base_timeout (a command lapsed while the robot moved), base_resync (a push "
+        "moved the robot off its setpoint), the kicker's events, and a command event when a robot's command result "
+        "changes (clipped, kicker_not_ready, ...)",   # soccer_ssl-12: own_state "vision" (sport.toml [own_state])
         "entity": f"RobotCommand.id: the robot's number, 0-{K.ROBOTS_PER_TEAM - 1} (0 = keeper); substitute: entity "
         "'N' (a string)",
         "frame": "move_command.local_velocity: the robot's own frame (forward, left); the observation: your team's "

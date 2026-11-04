@@ -191,8 +191,8 @@ ENV: dict = {
     "RO_TASKSPEC": Var("deploy", None, "the TaskSpec file (default: taskspec.json next to core/)"),
     "RCB_ACT_RULE": Var("deploy", "per_response", "per_response | program: the metering's decision rule"),
     "RO_DEVWORLD_GATE": Var("deploy", None, "the practice gate file the sim writes (devworld access)"),
-    "RO_TEAM_SPACE": Var("deploy", None, "the team workspace root the sim syncs until the kick-off (core 0.5.25)"),
-    "RO_TEAM_SPACE_UID": Var("deploy", None, "the seats' user id, owner of the team workspace copies (core 0.5.25)"),
+    "RO_TEAM_SPACE": Var("deploy", None, "the team workspace root the sim syncs until the kick-off (core 0.5.27)"),
+    "RO_TEAM_SPACE_UID": Var("deploy", None, "the seats' user id, owner of the team workspace copies (core 0.5.27)"),
     # the Run's binding of this match (the Fixture, resolved by the Runner)
     "RO_SEED": Var("fixture", "1", "the match seed (a hidden official seed: with RO_SEED_SALT)"),
     "RO_SEED_SALT": Var("fixture", "", "a hidden official seed's salt (core/seeds.py; the sim only)"),
@@ -222,6 +222,10 @@ ENV: dict = {
     "RO_VIDEO_SIZE": Var("deploy", None, "core 0.5.24: the replay video's image size WxH (else the camera's)"),
     "RO_VIDEO_PROCS": Var("deploy", "1", "core 0.5.24: the replay video's render processes (0: this process's CPUs "
                           "but one, at most 8, as many as the free memory holds)"),
+    "RO_VIDEO_COMPLETE": Var("deploy", "0", "core 0.5.25: 1: the replay video must be complete (a persistent series' "
+                             "feed): every frame at the set rate, checked against the match, retried, and the "
+                             "post-match window opens only once it is ready (RCB_VIDEO_TIMEOUT_S: one attempt's)"),
+    "RO_VIDEO_ATTEMPTS": Var("deploy", "3", "core 0.5.25: attempts at a complete replay video (RO_VIDEO_COMPLETE=1)"),
     "RO_SESSION_EVENTS": Var("deploy", None, "the Backend's session events file (JSON lines: harness exits)"),
     "RO_ABORT_FILE": Var("deploy", None, "why the platform stops a match (SIGUSR2): {reason, where}"),
     "RO_CAMERA_PROCS": Var("deploy", "1", "render processes per seat's camera worker: a job's tiles drawn side by "

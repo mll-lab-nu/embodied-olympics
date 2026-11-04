@@ -1797,9 +1797,13 @@ def test_replay_video_appears_only_when_complete():
 def test_video_live_frames_parallel_and_budget():
     """core 0.5.24 (SERIESFEED): with the video on, StateLog records the video's frames during the match and
     render_video draws them without a replay (source live, the same frames as the replay path, the record removed once
-    drawn); RO_VIDEO_PROCS spawned processes draw contiguous parts joined in order; a budget too small for every frame
-    draws every n-th one (stride); none at all: no replay.mp4 and video.json says why."""
+    drawn); RO_VIDEO_PROCS spawned processes draw contiguous parts joined in order. Core 0.5.25 (Chi 11-04: always the
+    whole match): every frame or no video; a bounded render out of budget, before or while drawing, leaves no
+    replay.mp4 (never the start of a match, never every n-th frame); the kept file is checked (frame count, first and
+    last step) and its sha256 recorded; RO_VIDEO_COMPLETE=1 has no budget of its own; a check that fails keeps
+    nothing."""
     os.environ.setdefault("MUJOCO_GL", "osmesa")
+    import hashlib
     from core import local, spectator
     from core.episode import EpisodeRows, _first, header_cfg, replay
     sport = load_plugin(PLUGIN_IMG)
@@ -1811,29 +1815,37 @@ def test_video_live_frames_parallel_and_budget():
     data = Path(tempfile.mkdtemp(prefix="core-test-"))
     local.play(sport, cfg, {"A": Mover(), "B": Mover()}, data=data, render=False, plugin=PLUGIN_IMG)
     base = spectator.render_video(PLUGIN_IMG, data, environ={})
-    assert base["video"] and base["source"] == "replay", base
+    assert base["video"] and base["complete"] and base["source"] == "replay", base
+    assert base["k_last"] == base["k_end"] and base["file_frames"] == base["frames"], base
+    assert base["sha256"] == "sha256:" + hashlib.sha256((data / "replay.mp4").read_bytes()).hexdigest()
     decl = __import__("core.spec", fromlist=["load"]).load(PLUGIN_IMG)
     env = {"RCB_RENDER_VIDEO": "1", "RCB_DATA": str(data)}
     rows = EpisodeRows(data / "episode.jsonl")
     hc = header_cfg(_first(rows, lambda r: r["ev"] == "header"))
-    log = []
 
-    def live(match, *_):                                 # the match loop calls Broadcast.frame() after each step
-        if not log:
-            log.append(spectator.StateLog(sport, hc, match, decl, environ=env))
-        log[0].frame()
-    replay(sport, rows, observer=live)
-    log[0].close()
+    def record():
+        log = []
+
+        def live(match, *_):                             # the match loop calls Broadcast.frame() after each step
+            if not log:
+                log.append(spectator.StateLog(sport, hc, match, decl, environ=env))
+            log[0].frame()
+        replay(sport, EpisodeRows(data / "episode.jsonl"), observer=live)
+        log[0].close()
+    record()
     assert (data / spectator.STATES).exists()
     info = spectator.render_video(PLUGIN_IMG, data, environ={"RO_VIDEO_PROCS": "2"})
-    assert info["video"] and info["source"] == "live" and info["procs"] == 2, info
-    assert info["frames"] == base["frames"] and info["stride"] == 1, (info, base)
+    assert info["video"] and info["complete"] and info["source"] == "live" and info["procs"] == 2, info
+    assert info["frames"] == base["frames"] and "stride" not in info and "partial" not in info, (info, base)
     assert not (data / spectator.STATES).exists()        # drawn: the record goes
     import imageio.v2 as imageio
     assert sum(1 for _ in imageio.get_reader(str(data / "replay.mp4"))) == info["frames"]
-    tight = spectator.render_video(PLUGIN_IMG, data, environ={"RCB_VIDEO_TIMEOUT_S": str(spectator.MARGIN_S + 0.02)})
-    assert not tight["video"] and "no time left" in tight["why"] and not (data / "replay.mp4").exists(), tight
-    # out of time while drawing: the finished start of the match is kept (segments in match order)
+    tight = spectator.render_video(PLUGIN_IMG, data, environ={"RCB_VIDEO_TIMEOUT_S": str(spectator.MARGIN_S - 1)})
+    assert not tight["video"] and "ran out of its budget" in tight["why"] and not (data / "replay.mp4").exists(), tight
+    whole = spectator.render_video(PLUGIN_IMG, data, environ={"RCB_VIDEO_TIMEOUT_S": str(spectator.MARGIN_S - 1),
+                                                              "RO_VIDEO_COMPLETE": "1"})
+    assert whole["video"] and whole["complete"] and whole["frames"] == base["frames"], whole    # no budget of its own
+    # out of time while drawing: nothing is kept (never the start of the match)
     import time as time_mod
     real, draw, late = time_mod.monotonic, spectator._draw_segment, []
     seg = spectator.SEGMENT
@@ -1848,8 +1860,99 @@ def test_video_live_frames_parallel_and_budget():
         part = spectator.render_video(PLUGIN_IMG, data, environ={"RO_VIDEO_PROCS": "1"})
     finally:
         time_mod.monotonic, spectator._draw_segment, spectator.SEGMENT = real, draw, seg
-    assert part["video"] and part["frames"] == 5 and part["partial"]["of"] == base["frames"], part
-    assert "ran out of its budget" in part["why"] and (data / "replay.mp4").exists(), part
+    assert not part["video"] and part["frames"] == 0 and "ran out of its budget" in part["why"], part
+    assert not (data / "replay.mp4").exists()
+    # the check: a file that lost a frame is never kept
+    count = spectator.count_frames
+    spectator.count_frames = lambda p: count(p) - 1
+    try:
+        bad = spectator.render_video(PLUGIN_IMG, data, environ={"RO_VIDEO_COMPLETE": "1"})
+    finally:
+        spectator.count_frames = count
+    assert not bad["video"] and not bad["complete"] and "frames of the" in bad["why"], bad
+    assert not (data / "replay.mp4").exists() and not list(data.glob("*.part.mp4"))
+    chk = spectator.check_video
+    assert chk(data / "none.mp4", 3, [2, 4, 6], 6, 2, True)["why"].startswith("the video's frames could not be counted")
+    spectator.count_frames = lambda p: 3
+    try:
+        assert chk(data / "x.mp4", 3, [2, 4, 6], 6, 2, True)["why"] is None
+        assert "ends at step 6" in chk(data / "x.mp4", 3, [2, 4, 6], 8, 2, True)["why"]
+        assert "skips 4 steps" in chk(data / "x.mp4", 3, [2, 6, 8], 8, 2, True)["why"]
+        assert "starts at step 4" in chk(data / "x.mp4", 3, [4, 6, 8], 8, 2, True)["why"]
+        # core 0.5.26: the match's own last step; a recording without the forced end frame stops within one interval
+        assert chk(data / "x.mp4", 3, [2, 4, 6], 7, 2, True)["why"] is None
+        assert "ends at step 6" in chk(data / "x.mp4", 3, [2, 4, 6], 5, 2, True)["why"]
+        assert "ends at step 4" in chk(data / "x.mp4", 3, [2, 3, 4], 5, 1, False)["why"]
+    finally:
+        spectator.count_frames = count
+
+
+def test_video_render_processes_fit_the_pids_limit():
+    """core 0.5.26 (TEST1104): the render processes fit the world's pids limit: llvmpipe's threads per process =
+    CPUs / processes, ffmpeg found once before they start (IMAGEIO_FFMPEG_EXE), the processes capped by pids.max -
+    pids.current; render_video puts this process's variables back."""
+    from core import spectator
+    env = spectator.render_env(4)
+    ncpu = len(os.sched_getaffinity(0))
+    assert env["LP_NUM_THREADS"] == str(max(1, ncpu // 4)) and os.path.isfile(env["IMAGEIO_FFMPEG_EXE"]), env
+    assert spectator.render_env(10 ** 6)["LP_NUM_THREADS"] == "1"
+    cg = Path(tempfile.mkdtemp(prefix="core-test-cg-"))
+    (cg / "pids.max").write_text("256\n")
+    (cg / "pids.current").write_text("80\n")
+    real = spectator._cgroup_dirs
+    spectator._cgroup_dirs = lambda: [cg]
+    try:
+        assert spectator._pids_procs() == (256 - 80 - spectator.PIDS_KEEP) // spectator.PROC_PIDS
+        (cg / "pids.max").write_text("max\n")
+        assert spectator._pids_procs() == spectator.PROCS_MAX
+    finally:
+        spectator._cgroup_dirs = real
+    before = {k: os.environ.get(k) for k in spectator.RENDER_ENV}
+    real_inner = spectator._render_video
+
+    def inner(*a, **k):
+        os.environ.update(spectator.render_env(2))
+        return {"video": False}
+    spectator._render_video = inner
+    try:
+        spectator.render_video("x", Path("/nonexistent"))
+    finally:
+        spectator._render_video = real_inner
+    assert {k: os.environ.get(k) for k in spectator.RENDER_ENV} == before
+
+
+def test_state_log_records_the_services_forced_end():
+    """core 0.5.26: a realtime match the service ends between two frames (a stop, a check's end) has its last step
+    recorded (Broadcast.frame(force=True) at the end), so its video runs to its own end."""
+    from core import spectator
+
+    class Ph:
+        state = "running"
+
+    class M:
+        k, dt = 0, 0.01
+
+        def phase(self):
+            return Ph()
+
+        def render_state(self):
+            return {"qpos": [float(self.k)]}
+
+    class Sp:
+        protocol = "realtime"
+    data = Path(tempfile.mkdtemp(prefix="core-test-"))
+    m = M()
+    log = spectator.StateLog(Sp(), None, m, {"broadcast": {"fps": 10}},
+                             environ={"RCB_RENDER_VIDEO": "1", "RCB_DATA": str(data)})
+    assert log.every == 10
+    for k in range(0, 384):
+        m.k = k
+        log.frame()
+    log.frame(force=True)                                # the service's end at step 383
+    log.close()
+    head, rows = spectator.read_states(data / spectator.STATES)
+    ks = [k for k, kind, _ in rows if kind == "frame"]
+    assert ks[-1] == 383 and ks[-2] == 380, ks[-3:]
 
 
 def test_video_needs_a_broadcast_camera():
@@ -2597,7 +2700,7 @@ def test_team_channel_message_heavy_3v3_keeps_x1():
 
 
 def test_team_channel_frozen_world_rule_and_side_budget():
-    """core 0.5.25 (TEAMHSL): with freeze_min_interval_s declared, a frozen world's messages (preparation, a review)
+    """core 0.5.27 (TEAMHSL): with freeze_min_interval_s declared, a frozen world's messages (preparation, a review)
     follow the wall-clock rule (one per interval, freeze_max_messages per seat and freeze), outside the match's
     budget; without it one per seat per freeze (game time); side_max_messages caps a side's messages in play."""
     from core.channel import TeamChannel
@@ -2627,7 +2730,7 @@ def test_team_channel_frozen_world_rule_and_side_budget():
 
 
 def test_team_space_syncs_until_the_kick_off_then_each_copy_is_its_own():
-    """core 0.5.25 (TEAMHSL): core/teamspace.py syncs the seats' copies of a side (create, change, delete, folders,
+    """core 0.5.27 (TEAMHSL): core/teamspace.py syncs the seats' copies of a side (create, change, delete, folders,
     symlinks copied as links and never followed, the other side never), freezes at the kick-off (copies read-only,
     manifests in team_space.json, identical), and shares nothing after it."""
     from core import teamspace

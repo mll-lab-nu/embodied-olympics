@@ -7,10 +7,10 @@ side, a core service so that no sport writes it. Declared in sport.toml:
     max_messages = 200       # per seat and match
     recent_s = 2.0           # optional: the default window of observe / status without a read mark (game seconds)
     recent_max = 20          # optional: at most this many messages in that window
-    side_max_messages = 600  # optional (core 0.5.25): per side and match, shared by its seats (HSL Law 3: per team)
-    freeze_min_interval_s = 1.0   # optional (core 0.5.25): WALL seconds between two messages of one seat while the
+    side_max_messages = 600  # optional (core 0.5.27): per side and match, shared by its seats (HSL Law 3: per team)
+    freeze_min_interval_s = 1.0   # optional (core 0.5.27): WALL seconds between two messages of one seat while the
                                   # world stands still (preparation, a review); without it the game-time rule above
-    freeze_max_messages = 600     # optional (core 0.5.25): per seat and freeze (the preparation, each review)
+    freeze_max_messages = 600     # optional (core 0.5.27): per seat and freeze (the preparation, each review)
 
 A message is stamped with the sender's game time (step k) and a sequence number `seq` (1, 2, ... per side, core
 0.2.20) and shown to the other seats of the SAME side only, from that step on; the other side never sees it. Every
@@ -28,9 +28,9 @@ read mark.
 Cost (core 0.5.20): a read is O(log n + the messages it returns) and a send O(1) (per-side and per-reader
 indexes; a read at an earlier step than the newest message's, which only a test does, falls back to the scan). The
 interval between two messages of a seat is game time: while the world stands still (preparation before the kick-off,
-a stoppage's review) a seat can send one message unless the sport declares the frozen rule (core 0.5.25, below).
+a stoppage's review) a seat can send one message unless the sport declares the frozen rule (core 0.5.27, below).
 
-Frozen world (core 0.5.25, TEAMHSL, Chi 11-04): with `freeze_min_interval_s` declared, a message sent while the
+Frozen world (core 0.5.27, TEAMHSL, Chi 11-04): with `freeze_min_interval_s` declared, a message sent while the
 world stands still (the preparation before the kick-off, a stoppage's review) follows the frozen rule instead: at most
 one per seat every freeze_min_interval_s seconds of WALL time and freeze_max_messages per seat and freeze, outside
 the match's budget (max_messages, side_max_messages) and the game-time interval; it is stamped with the frozen step k
@@ -67,7 +67,7 @@ class TeamChannel:
         fi = self.conf.get("freeze_min_interval_s")
         self.freeze_min_interval_s = float(fi) if fi is not None else None
         self.freeze_max_messages = int(self.conf.get("freeze_max_messages", 600))
-        self._side_sent: dict[str, int] = {}     # side -> its messages in play (core 0.5.25: side_max_messages)
+        self._side_sent: dict[str, int] = {}     # side -> its messages in play (core 0.5.27: side_max_messages)
         self._frozen: dict[str, tuple] = {}      # seat -> (freeze id, messages in it, wall time of the last)
         self.page_max = 500
         self.log: list[dict] = []
@@ -99,7 +99,7 @@ class TeamChannel:
 
     def say(self, seat: str, text, k: int, dt: float, frozen=None, now: float | None = None) -> tuple[int, dict]:
         """A message of `seat` at step k. `frozen`: None while the world runs, else an id of the current freeze (the
-        preparation, a review: core 0.5.25) with `now` the wall clock (seconds); the frozen rule applies when the
+        preparation, a review: core 0.5.27) with `now` the wall clock (seconds); the frozen rule applies when the
         sport declares freeze_min_interval_s."""
         if not self.enabled:
             if self.declared:
@@ -146,7 +146,7 @@ class TeamChannel:
         return msg
 
     def budget(self, seat: str) -> dict:
-        """What `seat` has left of the match's budget (in play) and of the current freeze's (core 0.5.25)."""
+        """What `seat` has left of the match's budget (in play) and of the current freeze's (core 0.5.27)."""
         side = self.cfg.side_of(seat)
         out = {"seat_left": max(0, self.max_messages - self._sent.get(seat, 0))}
         if self.side_max_messages is not None:
@@ -160,7 +160,7 @@ class TeamChannel:
             self._ordered = False                 # only a caller that steps back in time; reads then scan the log
         self._side.setdefault(side, []).append(msg)
         ks.append(k)
-        if count:                                 # core 0.5.25: a frozen world's messages are outside the budget
+        if count:                                 # core 0.5.27: a frozen world's messages are outside the budget
             self._sent[seat] = self._sent.get(seat, 0) + 1
         for r in self.cfg.seats_of(side):
             if r != seat:

@@ -1147,3 +1147,122 @@ def test_practice_world_draws_the_match_camera():
         else:
             os.environ["RO_TASKSPEC"] = old
         taskspec.reset()
+
+
+# ---------------------------------------------------------------------------------------------- GROWTH2 (11-04)
+def _retest_point(m, serve=None, n=900):
+    """Play one point of a retest-level match (the platform's commands as the Host gives them); serve: (p, v) of a
+    serve A delivers 10 steps after the point's ready step (A's frame). -> the point."""
+    g = m.g
+    for _ in range(n):
+        for side, c in m.platform_commands(m.k, True):
+            assert side == "opponent" and c["type"] in ("plan", "toss", "stance", "service", "none"), c
+            m.apply(side, {k: v for k, v in c.items() if k not in ("decided_step", "info_steps")})
+        if serve is not None and g.leg["state"] == "held" and g.k >= g.leg["ready"] + 10:
+            g.sh.launch(np.array(serve[0], float), np.array(serve[1], float), hitter=0)
+            g.leg.update(state="served", turn=1, last_hitter=0, last_k=g.k, delivered_k=g.k)
+            g.sh.hitter = 1
+            m.heard[1].append({"k": g.k, "who": "opponent", "what": "serve"})
+            serve = None
+        n0 = len(g.points)
+        m.step()
+        if len(g.points) > n0:
+            return g.points[-1]
+    raise AssertionError("the point did not end")
+
+
+def _retest_match(level, server, action_level="high", seed=1):
+    """A format-match world at a retest level whose next point `server` serves (A at the skill layer stands on its
+    walking policy and sends nothing)."""
+    m = SPORT.build(MatchConfig(sport="badminton_g1", format="match", seats=("A",), seed=seed, level=level,
+                                action_level=action_level))
+    g = m.g
+    g.leg["state"] = "done"
+    g.points.append({"point": 0, "server": server, "winner": server, "how": "test setup", "score": list(g.score),
+                     "step": 0})
+    m.reviewed = 1
+    g.next_point()
+    return m
+
+
+def test_retest_levels_play_the_practice_player():
+    """GROWTH2 (11-04): format match's retest-only levels 21 / 22 put the practice player (the truth practice player /
+    twinstroke, opponent.PARTNERS) on robot B at the joint layer, as its practice world runs it: it reads its own
+    seat's view with the shuttle's true state (never A's), serves legally and returns A's serve; at the Engineer
+    track (the seat's L 0) its commands carry their decision step and take effect at once."""
+    import opponent as OP
+    serve = json.loads((DATA / "recv_serves.json").read_text())
+    f = next(s for s in serve if s["cls"] == "ref27_R_short")      # a serve both practice players return
+    p, v = RL.to_side(1, f["p0"]), RL.to_side(1, f["v0"])          # B's serve to A, turned into A's serve to B
+    for lv in (21, 22):
+        m = _retest_match(lv, server=1)
+        assert m.partner and m.g.modes == ("falcon", "joint") and isinstance(m.opp, OP.PartnerOpponent)
+        assert m.opp.ref == OP.PARTNERS[lv]
+        assert "practice_truth" in m.partner_view()["state"]["robot"] and "practice_truth" not in m.observe("A")["robot"]
+        pt = _retest_point(m)
+        assert [(s["side"], s["serve"]) for s in m.g.shots] == [(1, True)] and pt["winner"] == 1 and \
+            "serve landed in" in pt["how"], (lv, pt)
+        assert m.opp.stats["acts"] > 0 and m.opp.stats["refused"] == 0 and m.opp.stats["faults"] == 0
+        m = _retest_match(lv, server=0)
+        pt = _retest_point(m, (p.tolist(), v.tolist()))
+        assert any(s["side"] == 1 and not s["serve"] for s in m.g.shots), (lv, pt, m.g.shots)
+        assert m.opp.every == (2 if lv == 21 else 1)
+        m = _retest_match(lv, server=1, action_level="low")
+        assert m.g.modes == ("joint", "joint") and m.opp.timed
+        cmds = []
+        for _ in range(80):
+            for side, c in m.platform_commands(m.k, True):
+                assert c["decided_step"] == m.k and c["info_steps"]["truth"] == m.k
+                cmds.append(c)
+                m.apply(side, {k: v for k, v in c.items() if k not in ("decided_step", "info_steps")})
+            m.step()
+        assert cmds and m.opp.report()["partner"] == OP.PARTNERS[lv]
+
+
+def test_retest_levels_are_never_offered():
+    """GROWTH2 (11-04): the retest-only levels are declared for the platform only (sport.toml [devworld.practice_player]
+    platform_levels: the simulator directory then holds practice_player/, a private_official directory): not in format
+    match's levels, the official ladder, the hidden seed cells or a seat's /spec; the duel refuses them; level 1 is the
+    reference G1 as before."""
+    import opponent as OP
+    lv = DECL["devworld"]["practice_player"]["platform_levels"]
+    assert sorted(lv) == sorted(OP.PARTNERS) == [21, 22] and tuple(lv) == P.RETEST_LEVELS
+    assert not set(lv) & set(DECL["formats"]["match"]["levels"]) and not set(lv) & set(DECL["official"]["levels"])
+    assert not any(k.endswith(("L21", "L22")) for k in DECL["official"]["hidden_seeds"]["counts"])
+    assert "practice_player" in DECL["package"]["private_official"]
+    for x in lv:
+        try:
+            SPORT.build(MatchConfig(sport="badminton_g1", format="duel", seats=("A", "B"), seed=1, level=x,
+                                    first="A", action_level="low"))
+            raise AssertionError(f"the duel took level {x}")
+        except ValueError:
+            pass
+    m = SPORT.build(cfg("match", level="low"))
+    assert not m.partner and isinstance(m.opp, OP.Opponent) and m.g.modes == ("joint", "falcon")
+    spec = json.dumps(SPORT.spec(m.cfg, "A", m))
+    assert "platform_levels" not in spec and "practice_truth" not in spec and "PartnerOpponent" not in spec
+
+
+def test_retest_opponent_in_real_time():
+    """GROWTH2 (11-04): in a real-time world (slowdown set, the core never waits for the platform) the retest
+    opponent runs in one process of its own (on the platform seat's CPUs where the deployment reserves them), started
+    before t0; its acts come back while the world runs and take effect at the first boundary after they are back."""
+    import time as _time
+    m = SPORT.build(MatchConfig(sport="badminton_g1", format="match", seats=("A",), seed=1, level=22,
+                                action_level="low", slowdown=1.0))
+    try:
+        assert m.opp.proc is not None and m.opp.proc.is_alive() and m.opp.every == 1
+        n = 0
+        for _ in range(300):
+            for side, c in m.platform_commands(m.k, False):
+                assert c["decided_step"] <= m.k
+                m.apply(side, {k: v for k, v in c.items() if k not in ("decided_step", "info_steps")})
+                n += 1
+            t0 = _time.monotonic()
+            m.step()
+            _time.sleep(max(0.0, 0.01 - (_time.monotonic() - t0)))
+        r = m.opp.report()
+        assert n > 0 and r["acts"] == n and r["faults"] == 0 and r["decisions"] > 100, r
+    finally:
+        m.opp.close()
+    assert m.opp.proc is None

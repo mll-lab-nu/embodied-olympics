@@ -201,7 +201,7 @@ def main():
             except Exception as e:  # noqa: BLE001
                 log("seat", sn.seat, "poll failed:", repr(e))
         fin = world_final()
-        if fin.get("graded_ready") and fin.get("reason"):
+        if fin.get("graded_ready") and fin.get("reason"):   # the post-match window runs from here (never the video)
             graded_at = graded_at or time.time()
             if time.time() - graded_at >= after_end:
                 break
