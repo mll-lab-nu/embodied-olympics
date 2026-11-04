@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:10c03db20283b8e3c34a16ccf6e1c638d62f0dddc2b667ec2e872f1edcfdefb3",
+   "digest": "sha256:9a3f38684892c68b93e2d70619cff59991aca2631364702dbe621d93d9289c98",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.23"
+   "ref": "eo-host@0.5.24"
   },
   "judge": {
-   "digest": "sha256:f6e0d25efb50c29d75fa9c48fa4390ae41f0314b2f937a77a43c50cecde76680",
+   "digest": "sha256:3c4c7e933123fb14adf403949b18c5b69e1fa7a8e9a99348c7f7b2c83883f779",
    "ref": "drone-judge@drone-race-21b+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:8785eb48f39a4ad88ae51e2f719e3f70bce5c68871a39f17a99b7879eb46e2d3",
+   "digest": "sha256:33737bfe6d52cc220de89ccaba3f1bfe1b66e796a0fa6ac511054ec53abdf8f1",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21b+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-21b+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:7a57547b53bf464b2d2493be80fd8726b4825963a109edccd2bf5752cc52104f",
+   "digest": "sha256:753df356b3b626e813fe4f78ab383527aed5cbcf320e3a5d6c559d5dda250bdf",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21b+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.23"
+   "ref": "renderers@0.5.24"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "drone-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:cd7d976a2cb18dc3c6cad792c50ded45b3a6848a79ff3b953dd494aa1ce41530",
+   "digest": "sha256:b166c6f81e076ba56d78967e89eeeb2de2e3ea316f0f37d6614c18325121cb9c",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.23",
+  "core": "0.5.24",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "drone-race-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:ce32997fa94eb8b88718d9927b6d07159888703881a32c879087907315e52ed7",
+   "source": "sha256:a7a6b1f4677b0f416bc998312c78eafcde4768d2a60d75bec212dc65f332ead9",
    "stale": null
   },
   "resolver": "framework.task.lock",

@@ -104,13 +104,11 @@ class FakeBackend(Backend):
             got = self._digest(h, s)
             canon.write_json(plan.run_dir / "carry" / f"{s}.in.json", {"expected": c["digest"], "loaded": got})
             events.add("carry_in_loaded", seat=s, digest=got)
-        for s, d in plan.series_feed.items():        # persistent: the previous match's feed (never carried)
-            dst = root / s / "app" / "series" / "prev"
-            dst.mkdir(parents=True, exist_ok=True)
-            for f in Path(d).iterdir():
-                if f.is_file():
-                    shutil.copyfile(f, dst / f.name)
-            events.add("series_feed", seat=s, files=sorted(x.name for x in dst.iterdir()))
+        for s, d in plan.series_feed.items():        # persistent: the series feed (prev/, library/; never carried)
+            dst = root / s / "app" / "series"
+            shutil.copytree(d, dst, dirs_exist_ok=True)
+            events.add("series_feed", seat=s, files=sorted(x.relative_to(dst).as_posix() for x in dst.rglob("*")
+                                                           if x.is_file()))
         for s, files in self.seat_files.items():
             for rel, text in files.items():
                 p = root / s / rel.lstrip("/")

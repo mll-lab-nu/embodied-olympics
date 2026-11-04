@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:9df572840d550dea473436e58c93c003e04a03ca1a919035d287d5f176619596",
+   "digest": "sha256:a31282983141a292aef4000bc7484063543eace0862d1411b20186876f8681fd",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.23"
+   "ref": "eo-host@0.5.24"
   },
   "judge": {
-   "digest": "sha256:463f8918aa1eaf4ce7e4ab2339500aec6650be46e9c5768990cfeb48e1a86102",
+   "digest": "sha256:8f44db714157a27d8982fb946db12cdfb97a723b20579ae65d49c1fbc5dd8837",
    "ref": "soccer_ssl-judge@soccer_ssl-11c"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:04c976ca330428a01df88d8b2c253549da7833b479f172a866e1c85fcbff2690",
+   "digest": "sha256:d011473b1b16b926d1c1b2f77061c36ae88bdfb5854781131fc2792ebf830bae",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11c"
   },
@@ -30,7 +30,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.23"
+   "ref": "renderers@0.5.24"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -43,7 +43,7 @@
    "ref": "soccer-ssl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8e9ceaba8f412bd6c21b0ae0c46a3dd34451408667883f0bd69c4cd2c2f3f918",
+   "digest": "sha256:5942bbae2b0dde57c7b8ed0a19515e5406d82308d80d4cc8a2ddd235842956c8",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -83,7 +83,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.23",
+  "core": "0.5.24",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",
@@ -134,7 +134,7 @@
   },
   "legacy_task_id": "soccer_ssl-match-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:6bfd43f1c7f3f62a393178131b5796f0f0e28b66627905641e88dddad241604b",
+   "source": "sha256:195f2e0ec49f8780fa68b42a66eef927a3ded6b53af4a523a2c72f86d4736f4e",
    "stale": null
   },
   "resolver": "framework.task.lock",

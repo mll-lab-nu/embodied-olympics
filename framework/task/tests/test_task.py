@@ -299,11 +299,15 @@ class Instruction(unittest.TestCase):
         self.assertIn("This is a persistent series", pers)
         self.assertIn("up to 20 GB", pers)
         # mechanism C (PERSISTIMPL 11-02): from match 2, what the seat has and what is asked; never how
-        self.assertIn("From your second match on, you start with: your previous match in `/app/series/prev/`", pers)
-        self.assertIn("the `DIAGNOSIS.md` you wrote at the end of that match, and the code, weights and notes you "
-                      "carried over", pers)
-        self.assertIn("You are asked to review your previous match, check your diagnosis against its recording, "
-                      "decide what to improve, and verify each improvement", pers)
+        self.assertIn("From your second match on, you start with your earlier matches of the series: the previous "
+                      "one in `/app/series/prev/` and every one in `/app/series/library/`", pers)
+        self.assertIn("a broadcast video of the whole match from the spectators' camera (`video.mp4`), the referee's "
+                      "event log (`events.jsonl`)", pers)                      # SERIESFEED 11-04: no recording
+        self.assertNotIn("replay", pers)
+        self.assertIn("the `DIAGNOSIS.md` you wrote at the end of the previous match and the code, weights and notes "
+                      "you carried over", pers)
+        self.assertIn("You are asked to review your previous match, check your diagnosis against its video and "
+                      "records, decide what to improve, and verify each improvement", pers)
         self.assertNotIn("How you do it is up to you.", pers)
         self.assertIn("before you field it. The practice player is a strong program; losing to it does not by itself "
                       "show that a change is worse. What counts as an improvement, and what you compare against, is up "
