@@ -153,7 +153,8 @@ class TaskSpec(unittest.TestCase):
         level to the Run) and the lock commits to that sub-cell's count; without it the whole cell; a level the
         format does not have is refused."""
         from framework.task import lock  # noqa: PLC0415
-        d = sportlib.decl("drone")
+        d = copy.deepcopy(sportlib.decl("drone"))
+        d["formats"]["racing"].pop("official_level", None)       # the sport's own declaration aside
         tid = "drone-racing-wallclock-program-lowlevel-standard"
         t = dict(dict(g.tasks_of("drone"))[tid])
         self.assertEqual(g.seed_cell(d, t), "racing")
@@ -298,11 +299,15 @@ class Instruction(unittest.TestCase):
         self.assertIn("This is a persistent series", pers)
         self.assertIn("up to 20 GB", pers)
         # mechanism C (PERSISTIMPL 11-02): from match 2, what the seat has and what is asked; never how
-        self.assertIn("From your second match on, you start with: your previous match in `/app/series/prev/`", pers)
-        self.assertIn("the `DIAGNOSIS.md` you wrote at the end of that match, and the code, weights and notes you "
-                      "carried over", pers)
-        self.assertIn("You are asked to review your previous match, check your diagnosis against its recording, "
-                      "decide what to improve, and verify each improvement", pers)
+        self.assertIn("From your second match on, you start with your earlier matches of the series: the previous "
+                      "one in `/app/series/prev/` and every one in `/app/series/library/`", pers)
+        self.assertIn("a broadcast video of the whole match from the spectators' camera (`video.mp4`), the referee's "
+                      "event log (`events.jsonl`)", pers)                      # SERIESFEED 11-04: no recording
+        self.assertNotIn("replay", pers)
+        self.assertIn("the `DIAGNOSIS.md` you wrote at the end of the previous match and the code, weights and notes "
+                      "you carried over", pers)
+        self.assertIn("You are asked to review your previous match, check your diagnosis against its video and "
+                      "records, decide what to improve, and verify each improvement", pers)
         self.assertNotIn("How you do it is up to you.", pers)
         self.assertIn("before you field it. The practice player is a strong program; losing to it does not by itself "
                       "show that a change is worse. What counts as an improvement, and what you compare against, is up "
@@ -327,8 +332,10 @@ class Instruction(unittest.TestCase):
             ts = json.loads((ts_dir / "taskspec.json").read_text())
             seats = sum(len(s["seats"]) for s in ts["slots"]["sides"] if s["kind"] == "entrant")
             self.assertEqual("- Preparation ends when" in md, seats > 1, ts_dir)   # duel: when both have started
-            self.assertEqual("The practice player is a strong program" in md, "the practice player (a program of the platform's" in md,
-                             ts_dir)
+            tid = ts_dir.name                     # the improvement line as the generator writes it for this Task
+            sport = tid.split("-", 1)[0]          # (its practice player clause only where practice offers one)
+            ctx = g.task_context(sportlib.decl(sport), dict(dict(g.tasks_of(sport))[tid]), tid)
+            self.assertIn(instruction.improvement_line(ctx), md, ts_dir)
 
     def test_persistent_improvement_line(self):
         """PERSISTBRIEF (Chi 11-03, option B): the practice player clause only where practice offers it."""
@@ -469,9 +476,9 @@ class Followups1030(unittest.TestCase):
     def test_engineer_commands_come_from_game_spec(self):
         d, t, ctx, ts, _ = built()
         text = instruction.render(ts, d, t, ctx)
-        self.assertIn("commands: `hold`, `slew` and `traj` (`game spec` gives each command's fields, units and the "
-                      "joint order)", text)
-        lint = prompt_lint.lint(text.replace("`slew` and `traj`", "`slew` and `joints`"), ts, d, t, ctx)
+        self.assertIn("commands: `traj`, `slew` and `hold` (`game spec` gives each command's fields, units and the "
+                      "joint order)", text)              # the action layer's schema order (plugin facts since 0e708c9eb)
+        lint = prompt_lint.lint(text.replace("`slew` and `hold`", "`slew` and `joints`"), ts, d, t, ctx)
         self.assertTrue([x for x in lint if "Engineer commands" in x], lint)
         cx = dict(ctx, actions=[])                       # no probed action types: the pointer only
         self.assertIn("commands (`game spec` lists them with their fields, units and the joint order)",

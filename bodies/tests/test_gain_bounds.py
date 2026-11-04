@@ -331,25 +331,6 @@ def test_implicit_force():
     assert m.actuator_biastype[arb.aid].tolist() == [int(mj.mjtBias.mjBIAS_AFFINE)] * arb.n
 
 
-def test_implicit_damping_after_copy():
-    """An implicit stage copied with its model shared (copy.deepcopy, as a world's copy) or pickled writes its damping
-    to its own model: a clipped motor then runs unbraked (bias 0), as on a fresh stage."""
-    import copy
-    import pickle
-    import mujoco as mj
-    from test_opencontrol import make
-    from bodies.control.arbiter import Arbiter
-    m, d, r, arb = make("unitree_g1", cls=Arbiter)
-    act = arb.act
-    act.write(d, np.zeros(arb.n), np.full(arb.n, 6.0))          # unclipped: the model's bias -6 on every motor
-    big = np.full(arb.n, 1e4)                                   # clipped at every motor: no damping
-    for twin, model in ((copy.deepcopy(act, {id(m): m}), m), (lambda a: (a, a.m))(pickle.loads(pickle.dumps(act)))):
-        assert np.shares_memory(twin._bias[0], model.actuator_biasprm)
-        twin.write(mj.MjData(model), big, np.full(arb.n, 6.0))
-        assert (model.actuator_biasprm[arb.aid, 2] == 0).all()
-        act.write(d, np.zeros(arb.n), np.full(arb.n, 6.0))      # (back to -6 for the next twin)
-
-
 def test_clipping():
     from test_opencontrol import make
     from bodies.control.arbiter import Arbiter

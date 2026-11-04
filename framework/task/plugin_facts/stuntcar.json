@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:cdb6e723848a72bcb49fe9e506fef59fe295c677446dce9b805573c740838aa5",
+ "source": "sha256:1f04c6df7675dbcd04236171cb78ee88d73157abf3056a71a416ae194a2f2b25",
  "sport": "stuntcar",
  "tasks": {
   "stuntcar-trickopen-wallclock-program-lowlevel-persistent-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "stuntcar-17+core-0.4",
+   "revision": "stuntcar-21+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -75,7 +75,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "stuntcar-17+core-0.4",
+   "revision": "stuntcar-21+core-0.4",
    "seats": {
     "A": {
      "actions": [

@@ -5,12 +5,14 @@ declared_service_guarantees; the integrity tolerance's calibration: framework/ta
 A full-load match is an ordinary match of the Task, played on one official machine slot of the class, with the
 platform's load test seat `stub-load` in every entrant seat (players/players.toml; players/harnesses/stub_agent.py
 STUB_LOAD): the reference program plays, and from the kick-off on every CPU the seat may use and its GPU are kept busy
-(burners at nice 19, half the container's memory touched). The Task passes on that class when
+(burners at nice 19, half the seat's memory budget held resident: stub_agent.py memory_budget). The Task passes on that
+class when
 
   * the Run is judged valid and its integrity check passes: the world kept its timing within the Task's tolerance
     (integrity.tolerance: world lag p99 / max, late steps, render and plan misses) while every seat was at full load;
   * every seat really was under load: its burners' CPU time over their wall time is at least --min-busy (0.8) of the
-    seat's CPUs, and a seat with a GPU kept its GPU burner running.
+    seat's CPUs, a seat with a GPU kept its GPU burner running, and the burners held at least --min-mem (0.9) of the
+    memory they planned (the plan has a memory budget: no budget found fails the row instead of loading 0 MB).
 
     python3 tools/fullload.py judge RUN_DIR [RUN_DIR ...] --machine-class NAME [--min-busy 0.8] [--json]
         one row per Run (eo-fullload/1 rows): pass / fail and why, the measured integrity numbers, the load per seat
@@ -55,14 +57,20 @@ def seat_load(seat_dir: Path) -> dict:
     wall = max((float(r.get("wall_s") or 0) for r in reps), default=0.0)
     cpu = sum(float(r.get("cpu_s") or 0) for r in reps)
     gpu = _read(d / "gpu.json")
-    return {"plan": {k: plan.get(k) for k in ("cpus", "mem_mb", "memory_limit_mb", "gpu")},
+    rss = [r.get("rss_mb") for r in reps if isinstance(r.get("rss_mb"), (int, float))]
+    cg = next((r["cgroup"] for r in reps if isinstance(r.get("cgroup"), dict)), None)
+    return {"plan": {k: plan.get(k) for k in ("cpus", "mem_mb", "mem_fraction", "memory_limit_mb", "memory", "mem_error",
+                                              "gpu") if k in plan},
             "burners": len(reps), "wall_s": round(wall, 1), "cpu_s": round(cpu, 1),
             "busy_cores": round(cpu / wall, 2) if wall > 0 else 0.0,
+            "mem_rss_mb": round(sum(rss), 1) if rss else None,
+            "mem_rss_peak_mb": round(sum(float(r.get("rss_peak_mb") or 0) for r in reps), 1) if rss else None,
+            "seat_cgroup": cg,
             "gpu": ({k: gpu.get(k) for k in ("gpu", "matmuls", "wall_s", "error") if k in gpu}
                     if isinstance(gpu, dict) else None)}
 
 
-def judge(run_dir: Path, machine_class: str, min_busy: float = 0.8) -> dict:
+def judge(run_dir: Path, machine_class: str, min_busy: float = 0.8, min_mem: float = 0.9) -> dict:
     run_dir = Path(run_dir)
     run = _read(run_dir / "run.json") or {}
     verdict = _read(run_dir / "verdict.json") or {}
@@ -88,6 +96,16 @@ def judge(run_dir: Path, machine_class: str, min_busy: float = 0.8) -> dict:
         cpus = int(ld["plan"].get("cpus") or 0)
         if cpus <= 0 or ld["busy_cores"] < min_busy * cpus:
             why.append(f"seat {s}: {ld['busy_cores']} busy cores of {cpus} (< {min_busy:g})")
+        pl = ld["plan"]
+        frac = pl.get("mem_fraction", 0.5)              # an older stub (no fraction recorded): the default half
+        if frac and (pl.get("mem_error") or not pl.get("mem_mb")):
+            why.append(f"seat {s}: no memory load ({pl.get('mem_error') or 'mem_mb 0: no memory budget found'})")
+        elif frac and (ld.get("mem_rss_peak_mb") or 0) < min_mem * pl["mem_mb"]:
+            why.append(f"seat {s}: the burners held {ld.get('mem_rss_peak_mb')} MB of the {pl['mem_mb']} MB planned "
+                       f"(< {min_mem:g})")
+        oom = ((ld.get("seat_cgroup") or {}).get("memory.events") or {}).get("oom_kill")
+        if oom:
+            why.append(f"seat {s}: {oom} OOM kill(s) in the seat's cgroup")
         if need_gpu and not ((ld.get("gpu") or {}).get("matmuls")):
             why.append(f"seat {s}: the GPU burner did not run ({(ld.get('gpu') or {}).get('error')})")
     meas = final.get("integrity") or {}
@@ -133,6 +151,7 @@ def main(argv=None) -> int:
     q.add_argument("runs", nargs="+")
     q.add_argument("--machine-class", required=True)
     q.add_argument("--min-busy", type=float, default=0.8)
+    q.add_argument("--min-mem", type=float, default=0.9)
     q.add_argument("--json", action="store_true")
     q = sub.add_parser("record")
     q.add_argument("sport")
@@ -143,7 +162,7 @@ def main(argv=None) -> int:
     q.add_argument("--backend", default="apptainer")
     a = ap.parse_args(argv)
     if a.cmd == "judge":
-        rows = [judge(Path(r), a.machine_class, a.min_busy) for r in a.runs]
+        rows = [judge(Path(r), a.machine_class, a.min_busy, a.min_mem) for r in a.runs]
         if a.json:
             print(json.dumps(rows, indent=1, sort_keys=True))
         else:
@@ -152,7 +171,9 @@ def main(argv=None) -> int:
                       + " ".join(f"{k}={v}" for k, v in r["integrity"].items())
                       + "".join(f"\n  - {w}" for w in r["why"])
                       + "".join(f"\n  seat {s}: {ld.get('busy_cores')} busy cores of "
-                                f"{(ld.get('plan') or {}).get('cpus')}, gpu {ld.get('gpu')}" for s, ld in r["load"].items()))
+                                f"{(ld.get('plan') or {}).get('cpus')}, memory {ld.get('mem_rss_peak_mb')} MB held of "
+                                f"{(ld.get('plan') or {}).get('mem_mb')} planned, gpu {ld.get('gpu')}"
+                                for s, ld in r["load"].items()))
         return 0 if all(r["result"] == "pass" for r in rows) else 1
     rows = json.loads(Path(a.rows).read_text())
     if a.cmd == "record":

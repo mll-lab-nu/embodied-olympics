@@ -207,7 +207,7 @@ def test_boss_plays_and_its_privileges_are_wired():
 
 def test_levels_and_boss_declared():
     """sport.toml: official levels 1-4 offered by the single format, D13 (the peers) and D14 (the BOSS: every
-    privilege Boss has), the parameter table matches the code."""
+    privilege Boss has); the parameter table (README.md, not in the seats' files: BLACKBOX) matches the code."""
     f = DECL["formats"]["single"]
     assert f["levels"] == [1, 2, 3, 4] == DECL["official"]["levels"] and f["boss"] == 4
     devs = {d["id"]: d["text"] for d in DECL["deviations"]}
@@ -215,7 +215,8 @@ def test_levels_and_boss_declared():
         assert word in devs["D14"], word
     for word in ("camera reference", "open-control arbiter", "runner", "never your robots"):
         assert word in devs["D13"], word
-    P = f["level_params"]
+    md = (HERE / "README.md").read_text()
+    P = tomllib.loads(md.split("### The levels' parameters", 1)[1].split("```toml", 1)[1].split("```", 1)[0])["formats"]["single"]["level_params"]
     for lv in (1, 2, 3):
         p, L = P[f"L{lv}"], scripted.LEVELS[lv]
         assert abs(p["sight_noise_px"] - scripted.SIGHT[lv] * scripted.SIGMA_PX) < 1e-9 and p["pitch_looks"] == scripted.NEED[lv]

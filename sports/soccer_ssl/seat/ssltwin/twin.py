@@ -1,12 +1,13 @@
 """SSLTwin: TwinWorld (the batched physics) with the match's start positions, restarts, SSL-Vision and readable state.
 
-    tw = SSLTwin(num_envs=4096, n_blue=1, n_yellow=1, device="cuda", seed=0)
+    tw = SSLTwin(num_envs=4096, device="cuda", seed=0)   # the match's 11 v 11 (n_blue=, n_yellow= set the team sizes)
     tw.reset()                                    # every world at the kick-off formation, blue kicking off
     ev = tw.step(cmd, n=5)                        # cmd: RobotControl fields per robot, n control steps of 10 ms
     st = tw.state()                               # the true state (tensors, num_envs first)
     sv = tw.seen()                                # SSL-Vision's tracker output, as a seat receives it
 
-Robots: R = n_blue + n_yellow, blue first (index i < n_blue), in the world frame (blue attacks +x). Both teams are the
+Robots: R = n_blue + n_yellow, blue first (index i < n_blue), in the world frame (blue attacks +x). The default is the
+match's: 11 v 11 (Division A's team size); robots per team can be set (0 to 11 each, at least one robot). Both teams are the
 caller's: each step() takes a command for every robot; a robot that is sent nothing keeps its last command until the
 firmware's timeout lapses it (then it brakes to rest and stands).
 
@@ -36,9 +37,9 @@ FIELDS = ("forward", "left", "angular", "kick_speed", "kick_angle", "dribbler_sp
 
 
 class SSLTwin:
-    def __init__(self, num_envs=1024, n_blue=1, n_yellow=0, vision=True, max_n=10, device="cpu", seed=0, graph=None,
-                 dtype=torch.float32, **world_kw):
-        """vision: run the batched SSL-Vision model and tracker (seen()); max_n: the most control steps one step()
+    def __init__(self, num_envs=1024, n_blue=None, n_yellow=None, vision=True, max_n=10, device="cpu", seed=0,
+                 graph=None, dtype=torch.float32, **world_kw):
+        """n_blue, n_yellow: the robots per team, by default the match's (the division's team size); vision: run the batched SSL-Vision model and tracker (seen()); max_n: the most control steps one step()
         call runs (the vision ring's size); graph: replay CUDA graphs on a CUDA device (default: on CUDA)."""
         self.w = TwinWorld(num_envs, n_blue, n_yellow, device=device, dtype=dtype, seed=seed, **world_kw)
         w = self.w

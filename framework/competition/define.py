@@ -21,7 +21,8 @@ Boards (the release formats, decided 10-28 / 11-02):
                 line has played (the strategy assigns them from the pool). A Task with one entrant side (a time
                 trial, a trick show; PERSIST4 11-03): open_board_serial@1, each line plays --matches N runs on the
                 first N seeds of --seeds, the same for every entrant, every line at once (concurrency = entrants),
-                ranked by last_round@1 (the last round, ties by the best round).
+                ranked by last_round@1 (the last round, ties by the best round), or by the series rule the Task
+                declares (TaskSpec scoring.series_rule: best_round@1, the best round, ties by the second best).
 
 Seeds (--seeds): "indices:18,19" (hidden references hidden-pool/<cell>/<i> of the Task's cell), "cell:racing/l1;
 indices:18" (a sub-cell), "draw:REVEAL:N" (the committed sha256-rank draw of N distinct seeds, revealed value REVEAL)
@@ -162,13 +163,15 @@ def define(*, board: str, task: model.TaskInfo, entrants: list, comp_id: str, se
         raise DefineError("--board: arena or persistent")
     if draws == "decided":
         params.pop("draws", None)
-    if board == "persistent" and sides == 1 and not rule:   # EVALOPS 11-03: a solo series ranks by its last round
-        rule = "last_round@1"
+    if board == "persistent" and sides == 1 and not rule:   # EVALOPS 11-03: a solo series ranks by its last round,
+        rule = task.series_rule or "last_round@1"          # or by the rule its Task declares (scoring.series_rule;
+                                                           # the stunt car: best_round@1, Chi 11-04)
     rule = rule or ("league_table@1" if draws == "allowed" else agg.default_rule(task))
     primary = {"pairwise_matrix+bradley_terry@1": ("pairwise_matrix", "bradley_terry"),
                "win_rate@1": ("win_rate", "mean_point_share"), "mean_score@1": ("mean_score", None),
                "points_total@1": ("points_table", "bradley_terry"), "league_table@1": ("league_table", None),
-               "points_table@1": ("points_table", "bradley_terry"), "last_round@1": ("last_round", None)}
+               "points_table@1": ("points_table", "bradley_terry"), "last_round@1": ("last_round", None),
+               "best_round@1": ("best_round", None)}
     pri, sec = primary.get(rule, (rule.split("@")[0], None))
     per_round = (max(1, len(names) // 2) if sides == 2 else len(names)) if board == "persistent" else n_fixtures
     rec = {"schema": "eo-competition/1", "competition_id": comp_id, "official": official,
