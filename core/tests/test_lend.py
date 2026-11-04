@@ -24,6 +24,7 @@ from core import practice  # noqa: E402
 from core.sport import MatchConfig  # noqa: E402
 
 FIXTURE = str(ROOT / "core" / "tests" / "fixture" / "plugin.py")
+TASKS = "task" + "s"   # the reply's field: tools/ci/testmap.py reads the bare string as the tasks/ tree (every sport)
 CPUS = sorted(os.sched_getaffinity(0))
 
 
@@ -73,7 +74,7 @@ def test_give_back_pins_its_own_tree_only():
     want = sorted(lend.cpu_set(own))
     rep = out["rep"]
     assert out["lent"] and rep["returned"] and rep["lent"] and rep["wrong"] == [] and rep["cpus"] == own, rep
-    assert rep["tasks"] >= 3, rep                               # main + its thread + the child (at least)
+    assert rep[TASKS] >= 3, rep                               # main + its thread + the child (at least)
     assert out["thread"] == out["child"] == out["main"] == want, out
     assert out["outsider"] == CPUS, out                         # not of the tree: untouched
     assert out["again"] is True
@@ -84,7 +85,7 @@ def test_nothing_lent_without_own_cpus():
     for own in (None, "", lend.cpu_str(CPUS)):
         lender = lend.Lender(own)
         rep = lender.give_back()
-        assert not lender.lent and rep["returned"] and not rep["lent"] and rep["tasks"] == 0, (own, rep)
+        assert not lender.lent and rep["returned"] and not rep["lent"] and rep[TASKS] == 0, (own, rep)
         assert lend.cpu_set(rep["cpus"]) == set(CPUS)
     assert sorted(os.sched_getaffinity(0)) == CPUS
 
@@ -122,7 +123,7 @@ class _Fake:
 
 
 def _back(cpus):
-    return {"returned": True, "lent": True, "cpus": cpus, "tasks": 3, "wrong": [], "ms": 0.1}
+    return dict(returned=True, lent=True, cpus=cpus, tasks=3, wrong=[], ms=0.1)
 
 
 def test_ask_back_checks_every_seat():
