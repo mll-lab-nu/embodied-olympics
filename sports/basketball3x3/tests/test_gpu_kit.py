@@ -162,6 +162,35 @@ def test_cpu_chain_is_the_arbiter():
     assert float(np.abs(d.qpos - cc.d.qpos).max()) == 0.0
 
 
+def test_basketball_twin_defaults_are_the_match():
+    """TWINDEFAULT (Chi 11-03, STANDARDS C4-twin): BasketballTwin, compose() and chain_of() default to the match, its
+    3 v 3: all six G1s (A1-A3, B1-B3, the world's robots, three a team, D4) in one world; fewer robots stay a
+    parameter (robots=...). Read from the source for BasketballTwin: it needs the kit's GPU stack to import."""
+    import ast
+    import basketball_twin_model as BTM
+    import world as W
+    assert list(BTM.ROBOTS) == list(W.ROBOTS) == ["A1", "A2", "A3", "B1", "B2", "B3"], (BTM.ROBOTS, W.ROBOTS)
+    assert sum(r[0] == "A" for r in BTM.ROBOTS) == sum(r[0] == "B" for r in BTM.ROBOTS) == 3
+    assert BTM.robot_names() == list(W.ROBOTS)
+    lib = os.path.join(HERE, "seat", "lib")
+    for f, cls, fn in (("basketball_twin_gpu.py", "BasketballTwin", "__init__"),
+                       ("basketball_twin_model.py", None, "compose"), ("basketball_twin_model.py", None, "chain_of")):
+        tree = ast.parse(open(os.path.join(lib, f)).read())
+        scope = tree.body if cls is None else next(c for c in tree.body if isinstance(c, ast.ClassDef)
+                                                   and c.name == cls).body
+        node = next(n for n in scope if isinstance(n, ast.FunctionDef) and n.name == fn)
+        names = [a.arg for a in node.args.args]
+        defaults = dict(zip(names[len(names) - len(node.args.defaults):], node.args.defaults))
+        assert "robots" in defaults and ast.unparse(defaults["robots"]) == "None", (f, fn, ast.unparse(defaults.get("robots")))
+    if not MATCH:
+        print("  (not the match's MuJoCo: the compiled model skipped)")
+        return
+    m = mujoco.MjModel.from_xml_string(BTM.compose())
+    pelvis = sorted(m.body(i).name for i in range(m.nbody) if m.body(i).name.endswith("pelvis"))
+    assert pelvis == [f"{r}_pelvis" for r in W.ROBOTS], pelvis
+    assert m.nu == 6 * 29
+
+
 def test_compose_fields_any_robots():
     """compose() drops the robots a twin does not field and keeps the others' contact bits (robot k: bit k). Its
     default, as BasketballTwin's (robots=None), is the match: all six robots, A1-A3 and B1-B3 (TWINDEFAULT, Chi 11-03,

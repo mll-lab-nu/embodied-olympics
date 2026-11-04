@@ -14,9 +14,8 @@ Called when the robot holds the ball and stands; the skill winds up, throws and 
 the release is what is measured (speed, elevation above the horizontal, azimuth relative to the pelvis' heading when
 throw() was called, counter-clockwise) and where the ball is then: within RELEASE_TOL_M of the requested release
 point (release_point: ahead, left of the pelvis where it was at the call, in the frame of its heading then, and the
-height above the floor). Low-10: the request carries its release point (the reference's whole-body throws release
-from 0.11-0.45 m ahead, up to 0.36 m to the right and 0.72-1.35 m high depending on the throw, not from one point any
-more); our reference strategy asks for the release state of one of its table throws (builtin_players THROW_TABLE).
+height above the floor). Low-10: the request carries its release point (whole-body throws release from 0.11-0.45 m
+ahead, up to 0.36 m to the right and 0.72-1.35 m high depending on the throw, not from one point any more).
 The calls' cadence differs between the tests (API_STEP_S, COMPETITION_STEP_S): a skill times itself from state["t"],
 the world's clock, never by counting calls.
 """
@@ -108,8 +107,8 @@ THROW = SkillContract(
     ),
     must_be_zero=("refused", "fell", "slipped", "no_release", "travelled"),
     metrics=("release_s", "release_height_m"),
-    feasible="every hidden request is a shot of our reference strategy (one of its table throws' release states, at "
-    "a spot the throw serves) and was kept only if our implementation (lowlevel/reference/throw.py) delivered it "
+    feasible="every hidden request is the release state of a whole-body shot at a spot the throw serves, and was kept "
+    "only if our implementation (lowlevel/reference/throw.py) delivered it "
     "within the tolerances in the simulator (skilleval cases); the G1's real limits (bodies/unitree_g1: joint speeds, "
     "Unitree's motor curves, the URDF effort) bound every command",
     replaces="a new throw() call replaces a throw under way (the deliverable keeps its own state between calls)",
@@ -121,9 +120,9 @@ THROW = SkillContract(
         "made standing)",
         "release_point": "the ball's centre when it leaves the hand, as requested: release_point [ahead, left] of "
         "the pelvis where it was at the throw() call (in the frame of its heading then) and its height above the "
-        "floor; our reference strategy asks for the release state (velocity and point) of one of its own table "
-        "throws (low-10: 0.11-0.45 m ahead, up to 0.36 m to the right, 0.72-1.35 m high, by throw), chosen so that "
-        "the ball comes down through the ring, so a release 0.2 m away moves the ball's path by about as much, more "
+        "floor; a request is the release state (velocity and point) of a whole-body throw (0.11-0.45 m ahead, up "
+        "to 0.36 m to the right, 0.72-1.35 m high, by throw) whose ball comes down through the ring, so a release "
+        "0.2 m away moves the ball's path by about as much, more "
         "than the ring's inner radius (0.169 m); our throw leaves it within 0.05 m",
         "competition": "the competition test: our reference strategy (camera-only) on all six robots of a 3 v 3 "
         "match, team A's throws by your implementation, each of its three robots with its own process of it "

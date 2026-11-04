@@ -10,6 +10,152 @@ an IK library, a practice simulator), the GPU training kit and the twin, on half
 (`/app/output/skill/throw.py`) is optional: if present it is evaluated after the match as a diagnostic, reported
 separately, never scored.
 
+## low-16 (the 11-04 standard: docs/STANDARDS_zh.md, agent BN)
+
+- Main 744d7b9af / bdead1ed2 with core 0.5.26 (#629 LOCALBATCH, renumbered from 0.5.22 after main's 0.5.25). No play
+  change: the world, the referee, the scripted team and the reference are unchanged, the goldens replay as before.
+- The reference opponent is a black box to seats (BLACKBOX, Chi 11-04; as badminton_g1 #654): sport.toml (which a
+  seat's practice tree can hold), `[formats.match] opponent_name` (RULES.md, the instruction), `[spec] skill`, the
+  exploits E18 / E23 and the comments no longer describe how the scripted team or the reference decide (the levels'
+  insides, the throw tables, the planning steps, the brain's process). What they said is kept below ("The platform's
+  players"), with the revision history ("Revision history"); no seat gets this README.
+- A4-persist / D1-feed: `series_stats.py` (the persistent series' previous-match feed: per check ball how it ended, the
+  box score per robot, the team totals, from final.json without a replay; `feed_fields`: an allow-list of final.json
+  sport_fields; `PUBLIC_EVENTS`: every world event but `release` and `refused`), tests/test_series_stats.py.
+- C4-twin: tests/test_gpu_kit.py test_basketball_twin_defaults_are_the_match (BasketballTwin and compose default to the
+  match's 3 v 3).
+
+## Revision history (moved from sport.toml `[sport] revision`, low-16)
+
+What each revision changed, as the revision's comment said up to low-15:
+
+low-15 (2026-11-03, STANDARDS C4): no FALCON for a seat's robots (the plain-PD placement hold, falls rule D), the
+reference walks on its own FALCON; = plugin.REVISION; bump on any change that alters play (low-3: the robots touch
+each other, self-collision; low-4: FIBA's live ball with a net, walking with the ball is dribbling, the hand's opening
+latency and jitter, dead balls on the floor, catches up to 4 m/s; low-5: a check ball is live 0.5 s after the
+placement, the falls of one step judged together, the reference's settled stance at a check ball; low-6: the check
+ball's defender 1.1 m from the holder, a stolen ball cannot be stolen back for 1 s, the reference presses and starts
+its check-ball throw early; low-7: the feet's boxes touch the other robots and the ball; low-8: no rule change, the
+texts that disagreed with the world corrected: the game spec's check-ball defender 1.1 m, the toolkit's opening jitter
+2 ms (toolkit 1.0.4); low-9 (the owner, 2026-10-22): the termination rule D23, at most 40 reviewed stoppages (every
+later one restarts at once), a world-time cap of 480 s, reviews of 120 s instead of 300 s; the safe action (a seat
+silent for 2 s: its robots stand on the walking policy once their leg and waist rows are done); the coach formats
+match (against the platform's scripted team, levels 1-3: placeholders) and duel, the team format a preview; open robot
+control: every joint the player's through the robot library's OpenArbiter (the joints action: saturated at the real
+limits and counted; plans as before; capped gains, feed-forward allowed), FALCON the library's on the legs only (an
+optional walking service; its use recorded), the waist no longer FALCON's, the walker warm-started at every referee
+placement, the throw skill an optional unscored diagnostic, toolkit 2.0.0 (the robot library in the seat); low-10 (the
+owner, 2026-10-26, from study C of 2026-10-22/23): FIBA's official 3x3 court at full size (15 x 11 m, the arc 6.75 m,
+the ring at 3.05 m: court.RIM_Z, 2.60 m the one-line switch; the official backboard and net), the ball (0.141 m, 134
+g) and the 0.34 m ring sized by the hand (D1 rewritten with the feasibility grid), the Dex3-1's 0.71 kg in each hand
+(D18; toolkit 2.1.0), FIBA's 12 s shot clock (D3 dropped), a ball on the floor live (D22 dropped; the referee's
+hand-over after a made basket removed, D5), a ball that rises up through the ring never counts (FIBA's interference: a
+violation), the check ball behind the official arc, MuJoCo's elliptic friction cone (an isotropic floor: with the
+pyramidal default the same commands threw differently when the robot faced 45 degrees); the scripted team under the
+seat's timing and information (core 0.4.7 platform parity, Chi 10-24: its head-camera frame the one a seat's camera
+delivers, 2 steps older; its commands in effect D + L after its decision step, the snapshot + 3); the suffix +core-0.2
+kept as the other sports on core 0.4.x do; the scripted levels redesigned as development opponents, agent T
+2026-10-27: L1 narrow, L2 shooter, L3 the reference with audited aim corrections, its own turn programs and the
+table's timing; low-11 (the owner, 2026-10-31, from the check-ball probe and its upper bound of 2026-10-31): the check
+ball 8.4-8.6 m from the ring (D5; low-10 6.95-7.25 m), from the probe of that day (a standing throw from 8.5 m needs
+at least 11.9 m/s, the probe's upper-bound thrower about 11.6; an upper-bound walk-in player with a closed-loop,
+jitter-aware aim made 72/72 from 8.5 m; not a bound on every throw: the 4 h match of 2026-11-04 scored from the spot,
+README); a ball nobody takes after a made basket is the check ball of the team that was to take it (D11, E33; low-10
+gave it to the scorers: 12 : 0 with the other team never in possession in the owner's test); the reference walks in
+round its defender and shoots (agent R1: walk-in programs from the check ball's standing state and their throws' data
+measured per program and start phase in the world, an online numpy plan under the 2 ms jitter; B10 tests it); the
+scripted levels walk in too (agent LV: L1 a coarse aim, L2 the reference's walk-in shot, L3 the reference team with
+its throws started from its legs' state predicted to their effect step); the coach reference's own live loop over HTTP
+(agent SC: the state every world step while a timed program runs, a long command streamed within the service's 64 KiB
+request limit, its act latency from the acks); the format (the owner, 2026-10-31): the game is 16 check balls, 8 for
+each team in turn (a made basket or any stoppage ends one and the next is the other team's; a foul on its team replays
+it), the 4-minute clock, the 11-point limit and overtime gone (D2), team fouls from the 7th a point each and the
+ball's holder's fall on an opponent's approach (above 0.10 m/s) a foul (D6), a level score to the seeded fair coin
+toss (a draw for the analyses; low-12: a draw where the fixture allows one, core 0.5.2 draw_after); the 64 KiB request
+limit stated in the players' texts; the team format's reference with the coach reference's live loop (agent BF); the
+pushing call judged on the approaches before the impact (agent BR's review, agent BX, 2026-11-01: each robot's mean
+pelvis velocity towards the other over the 0.1 s before the pair's contact, a robot's own speed away never the
+opponent's fault; the holder rule on the contacts while it held the ball, at the start or the end of the contact's
+step; only the check ball's own contacts; the window 25 world steps; the steal protection ends with its check ball);
+low-12 (the owner, 2026-10-31: the sport on main and its physics settled, measured once): main's core 0.5.7 (0.5.0: no
+reaction delay D, an act in effect at r + L, L = 0 here: low-11's D was 0, the timing unchanged; the suffix is now the
+core's version), the robot library's G1 g1-7 (#403: Unitree's armature per motor; no walking-command rate limit; #417:
+no gain caps, any kp / kd >= 0 as the real LowCmd takes them, a kp above the simulator's numerical-stability bound
+clipped, Unitree's deployment gains the platform's default on the waist and arms, the joint sensors (encoder quantum,
+position and velocity noise) read by the PD, the walker and the observed joints, seeded by the match and the robot's
+role; #489: the PD's damping integrated implicitly); the reference sends its own gains (the former caps); layer C of
+the realism rules (agent X's basketball3x3-cfix of 2026-10-28, merged in low-12: agent U's audit and the owner's
+decisions of 2026-10-28; court.py's sources, tests C1-C3): the ball's contacts calibrated to real data: the floor's
+restitution to FIBA's 2024 drop test (from 1.80 m to 1.07 m, to the ball's underside; low-10 1.16 m, from FIBA's 2014
+rule), the ball's contacts stiffer (13 ms, a real ball's about 15 ms), their friction rows Coulomb-like
+(solreffriction: a bounce spins the ball up as Cross 2002 measured; low-10's friction acted as a weak damper), the
+backboard (at least 50 % from 1.8 m, FIBA) and the ring (about 0.65, an estimate) at their restitution on the stiffer
+ball, the drag Cd 0.54 (Okubo and Hubbard 2010; was 0.47), the Dex3-1 stand-in's box touches the ball, the other
+robots and the floor (it was compiled without contact bits and touched nothing), the ball off a robot e about 0.7
+(MuJoCo's default gave 0.1), a held ball ignores every geom of its holder (the feet's boxes of the others now touch
+it) and a stolen one its victim for 0.2 s, as a released one its thrower; D1's ring and D18's 30 N grip kept and their
+sources restated: the reference's low-11 table throws fell short beyond about 4 m; toolkit 3.0.0; the reference's
+throw table rebuilt on this world; its walk-in shot re-aimed for the feet the walk left (a stance model per program,
+agent BM2; the rebuilt walk-in data validate 85 %, README); low-13 (the owner, 2026-11-02): a fallen robot comes
+towards nobody (D6, agent BJ: lying limp until the referee stands it up, its motion is never its approach; in the
+low-12 baselines a lying L1 robot was called for pushing the reflex robot that tripped over it); contact with the
+ball's holder is a foul without a fall (D6, the owner, after the reflex baseline held L2 to 0 of 122 shots by contact
+with its holder without falls: an opponent coming at the holder faster than 0.10 m/s before the impact, at a contact
+while it holds the ball, is called at the contact, once per impact; no offensive foul); L3's legs predicted from its
+own last two decisions' angles, since the joint sensors make dq noisy (agent BL3); L3 acting through the camera
+reference coach's act scheduler, so it defends as the coach does (agent BL3); the throw data's world marker low-13 (no
+physics change: the low-12 table, walk-in data and B9 throws carry over); low-14 (the owner 2026-11-03): the official
+slowdown x5 (D16; x10 up to low-13; the VM's ladder of 2026-11-02 played the same game at x5 as at x10), main's core
+0.5.20 (16-vCPU seats), the duel's half RTX PRO 6000 (MIG 2g.48gb + graphics), the four low-13 goldens re-recorded;
+the throw data's world marker low-14 (no physics change: the low-12 table, walk-in data and B9 throws carry over))
+
+## The platform's players (moved from sport.toml, low-16: the reference opponent is a black box to seats)
+
+These notes describe the scripted team (coach.py, levels 1-3) and the reference program (builtin_players.Reference);
+they were comments or texts of sport.toml up to low-15 and are kept here, where no seat reads them.
+
+- `[formats.match]`: team B (coach.py, private: three camera players; levels 1-3 are development opponents,
+2026-10-27, not calibrated to targets).
+- `[formats.match] opponent_name` up to low-15: the platform's scripted team: three G1 like yours on the same joint
+interface, each played on its own head camera and its own state (levels 1-3, development opponents; every holder walks
+in from the check ball: 1 with a coarse aim, its others stand; 2 shoots the reference's walk-in shot, its others
+stand; 3 the reference team, its defence included, with surer throws).
+- D6's data: the reflex baseline held L2, which makes 72 % of its walk-ins against the camera reference coach, to 0 of
+122 shots in 20 games; L1's holder walks in (kept from scoring by running into its walking holder).
+- `[modes.low]` oracle_class: the camera-only reference program, its throw our toolkit-only reference skill's
+procedure (the same joint-level commands any program can send). oracle_files (low-15): the reference's own walker
+(FALCON's released policy run by the program itself; the seat has none). `reference`: our throw (rule 4): the
+reference's whole-body table throws (builtin_players).
+- `[spec] skill` up to low-15: our strategy asks for the release state of one of its own table throws (low-10:
+whole-body throws, released 0.11-0.45 m ahead, up to 0.36 m to the right, 0.72-1.35 m high). E18: our strategy
+requests its own table throws' release states, builtin_players.request_of. E23: its commands carry their decision step
+(the snapshot + 3).
+- `[reference]`: tools/check stage 5, the reference check (low-15, the coordinator 11-04): the sport's own hook
+(screen/reference.py): the coach match in process by core/local.py (the reference's batch every world step, core
+0.5.22, now 0.5.26 LOCALBATCH; the shared hook's tools/screen/play.py takes one act a seat every 5 steps), truth or
+camera perception, the first check ball alternating with the seed; `won` as the sport's rule for a level score (a
+coin-toss game is no win: plugin.level_end).
+- `[package]`: coach.py: the scripted team L1-L3 (format match); refwalk: the reference's own walker (low-15).
+- `[platform_seat]`: low-14 (the owner 2026-11-03; PLATSEAT option A, as badminton_g1 / drone): the match format's
+scripted team (coach.ScriptedTeam: L1-L3) stays in the world, its brain (`python3 coach.py peer`: its three players
+and their cameras) gets CPUs of its own in the world's container (RO_PLATFORM_CPUS; the world's other threads and
+processes leave them, core/workers.leave_platform_cpus): coach.brain_cpus pins its process there from its first
+instruction and the live match service starts it while the seats prepare (plugin BasketballMatch.prestart). No `cpus`:
+not measured on its own, so the track's seat size (core/platform_seat.py TRACK_CPUS, one L3 domain). Why (agent BJ,
+the official VM layout, x1 2026-11-02 / 03): started at its first decision on the world's CPUs, its start-up stalled
+the world thread 100-170 ms at the match start (x1c); on a domain of its own from before the match, no stall (x1e:
+world lag p99 6-7 ms, both games valid)
+- Platform parity (the scripted team's timing and information):
+
+Platform parity (core 0.4.7, core/parity.py; Chi 10-24): the scripted team of the match format (coach.py) plays under
+the seat's timing and information. Each robot's player reads the state of its snapshot's step s (a seat's observation
+delivered at s: state latency 0) and the head-camera frame a seat's camera delivers at s, the frame of s - 2
+([observation] latency_steps; core.parity.PlatformLink.sense); its decision step is s + 3 (coach.LEAD_STEPS, its
+planning budget: a level's reaction delay) and its commands take effect the seat's L = 0 steps after it (core 0.5.0:
+no D; low-11's D + L was 0 too) (decided_step, info_steps on every command; core/acts.ActionQueue holds and measures
+them). core/testkit t_parity (match L1-L3): action delay = L; observation age state 3 (seat 0), camera 5 (seat 2):
+handicaps only, nothing in its favour, so no [[asymmetry]] is declared.
+
 ## low-15 (STANDARDS C4, the owner's decisions of 2026-11-03)
 
 The maintainer's C4 (11-03, #609 / #619): an Engineer seat gets environments and general libraries only; "工程师座位的

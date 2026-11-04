@@ -516,9 +516,9 @@ class BasketballMatch(MatchBase):
         return self.scripted.due(self, int(k), bool(wait))
 
     def lead_steps(self) -> int:
-        """The steps from a scripted decision's snapshot to its effect: the scripted team's reaction delay
-        (coach.LEAD_STEPS, its planning budget) + the seat's L (core 0.5.0: no D; core/parity.py: its commands take
-        effect L after its decision step, as a seat's act after its receipt)."""
+        """The steps from a scripted decision's snapshot to its effect: the scripted team's own steps (private)
+        + the seat's L (core 0.5.0: no D; core/parity.py: its commands take effect L after its decision step, as a
+        seat's act after its receipt)."""
         import coach
 
         return int(coach.LEAD_STEPS) + self.seat_timing.lead()
