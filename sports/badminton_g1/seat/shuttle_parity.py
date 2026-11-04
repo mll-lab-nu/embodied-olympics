@@ -152,10 +152,11 @@ def run_gpu(S: dict, sensing: bool = False, device: str = "cuda:0") -> dict:
     v0 = torch.as_tensor(S["v0"], dtype=torch.float32, device=dev)
     first = torch.zeros(n, dtype=torch.int32, device=dev)
     t0 = time.time()
-    RC, RN = [], []
-    c0, n0 = tw.racket()
+    RC, RN, RH = [], [], []
+    c0, n0, h0 = tw.racket_face()
     RC.append(c0.cpu().numpy())
     RN.append(n0.cpu().numpy())
+    RH.append(h0.cpu().numpy())
     for k in range(K_STEPS):
         ids = (kl == k).nonzero().flatten()
         if len(ids):
@@ -163,19 +164,20 @@ def run_gpu(S: dict, sensing: bool = False, device: str = "cuda:0") -> dict:
         tw.step(R[:, k], kp=KP, kd=KD)
         new = (first == 0) & (tw.event != SG.NONE)
         first = torch.where(new, tw.event, first)
-        cc, nn = tw.racket()
+        cc, nn, hh = tw.racket_face()
         RC.append(cc.cpu().numpy())
         RN.append(nn.cpu().numpy())
+        RH.append(hh.cpu().numpy())
     torch.cuda.synchronize() if dev.type == "cuda" else None
     H, Rt = tw.hit, tw.ret
     hit = (first == SG.HIT).cpu().numpy()
     g = lambda x: x.double().cpu().numpy()  # noqa: E731
     return {"first": first.cpu().numpy().tolist(), "hit": hit.tolist(), "pos": g(H["pos"]).tolist(),
-            "v_out": g(H["v_out"]).tolist(), "off": g(H["offcentre"]).tolist(), "m_eff": g(H["m_eff"]).tolist(),
+            "v_out": g(H["v_out"]).tolist(), "off": g(H["offcentre"]).tolist(), "rim": g(H["rim"]).tolist(), "m_eff": g(H["m_eff"]).tolist(),
             "head_vel": g(H["head_vel"]).tolist(), "step": H["step"].cpu().numpy().tolist(),
             "ret_kind": Rt["kind"].cpu().numpy().tolist(), "ret_end": g(Rt["end"]).tolist(),
             "ret_good": Rt["good"].cpu().numpy().tolist(), "wall_s": round(time.time() - t0, 2),
-            "racket_c": np.stack(RC, 1), "racket_n": np.stack(RN, 1),
+            "racket_c": np.stack(RC, 1), "racket_n": np.stack(RN, 1), "racket_h": np.stack(RH, 1),
             "pelvis_z": g(tw.state()["root_pos"][:, 2]).tolist()}
 
 
@@ -222,7 +224,7 @@ def _cpu_one(args):
             e = ev[0]
             out["first"] = {"hit": 1, "net": 2, "land": 3, "body": 4}[e["kind"]]
             if e["kind"] == "hit":
-                out.update(pos=e["pos"], v_out=e["v_out"], off=e["offcentre"], m_eff=e["m_eff"],
+                out.update(pos=e["pos"], v_out=e["v_out"], off=e["offcentre"], rim=e["rim"], m_eff=e["m_eff"],
                            head_vel=e["head_vel"], step=e["k"])
                 if sh.live:
                     P, V, how = C.predict(sh.p, sh.v)
@@ -338,17 +340,19 @@ def coarse_contact(S: dict, G: dict, m_nominal: float | None = None) -> dict:
     """The contact as a twin without the match's details would do it (PPTRAIN-G1's diag/train_recv.py, 11-02): the
     racket's head centre and normal at the control steps only (10 ms), interpolated over ten 1 ms parts, the head's
     velocity the centre's finite difference over the control step (no rotation, no J qvel), a nominal effective mass
-    (contact.M_NOMINAL), no body. On the twin's own racket paths (G racket_c / racket_n) and the same launches."""
+    (contact.M_NOMINAL), no body; the strings' oval. On the twin's own racket paths (G racket_c / racket_n / racket_h)
+    and the same launches."""
     import contact as CT
     import court as C
     m_n = CT.M_NOMINAL if m_nominal is None else m_nominal
     n = len(S["x"])
     out = {"hit": np.zeros(n, bool), "v_out": np.zeros((n, 3)), "good": np.zeros(n, bool)}
-    Rc, Rn = G["racket_c"], G["racket_n"]
+    Rc, Rn, Rh = G["racket_c"], G["racket_n"], G["racket_h"]
     for i in range(n):
         p, v = np.asarray(S["p0"][i], float), np.asarray(S["v0"][i], float)
         for k in range(int(S["k_launch"][i]), K_STEPS):
             c0, c1, n0, n1 = Rc[i, k], Rc[i, k + 1], Rn[i, k], Rn[i, k + 1]
+            h0, h1 = Rh[i, k], Rh[i, k + 1]
             vh = (c1 - c0) / 0.01
             done = False
             for j in range(1, 11):
@@ -364,9 +368,14 @@ def coarse_contact(S: dict, G: dict, m_nominal: float | None = None) -> dict:
                     nn = npv + fr * (ni - npv)
                     nn /= np.linalg.norm(nn)
                     r = ps - pc
-                    off = np.linalg.norm(r - (r @ nn) * nn)
-                    if off <= CT.R_HEAD:
-                        vo, _, info = CT.impact(vh, v1, nn, m_n, m_n, off)
+                    rp = r - (r @ nn) * nn
+                    off = np.linalg.norm(rp)
+                    hh = h0 + (fp + fr * (f - fp)) * (h1 - h0)
+                    hh = hh - (hh @ nn) * nn
+                    hh /= np.linalg.norm(hh)
+                    rho = CT.rim(rp @ np.cross(nn, hh), rp @ hh)
+                    if rho <= 1.0:
+                        vo, _, info = CT.impact(vh, v1, nn, m_n, m_n, off, rho=rho)
                         if info["approach"] > 0:
                             out["hit"][i] = True
                             out["v_out"][i] = vo
