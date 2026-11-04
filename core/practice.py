@@ -1444,11 +1444,27 @@ class Worlds:
         return out
 
 
+def service_memory() -> int | None:
+    """core 0.5.23: this service's memory limit in bytes (its container's cgroup: v2 memory.max, else v1), None when
+    unlimited or unreadable."""
+    for path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        try:
+            with open(path) as f:
+                v = f.read().strip()
+        except OSError:
+            continue
+        if v.isdigit() and int(v) < (1 << 50):
+            return int(v)
+        return None
+    return None
+
+
 def help_text(decl, worlds, protocol="realtime") -> str:
     """GET /: the player-facing usage (operations, parameters and their ranges, limits); no internals (the user's
     decision of 2026-10-19: no developer text, paths or environment names)."""
     dw = decl.get("devworld") or {}
     turn = protocol == "turn"
+    mem = service_memory()
     when = {"throughout": "open the whole time: before you start, after you start and during the match.",
             "preparation": "open until the match starts; then every world is closed and calls are refused (403).",
             "preparation_review": "open while you prepare and in every review; while the match plays calls are "
@@ -1469,6 +1485,10 @@ def help_text(decl, worlds, protocol="realtime") -> str:
         f"{worlds.idle / 60:g} minutes is closed; request bodies at most "
         f"{spec_mod.request_max_kib(decl)} KiB; seeds S in [0, {SEED_BASE}) "
         f"(the world seed is {SEED_BASE} + S, never a match's).",
+        *([f"Memory: {mem / (1 << 30):.0f} GiB for this service, all its open worlds together; a realtime world with "
+           "cameras keeps the frames it draws (a self world draws every seat's); when the worlds need more, a world is "
+           "stopped (out of memory) and has to be opened again; your seat's own programs are not affected."]
+          if mem else []),
         "",
         "POST /new {\"seed\": S, \"opponent\"?: one of the opponents (default none), \"scene\"?: {...}, "
         "\"first\"?: \"you\" | \"opponent\" (who serves / throws first, where the sport lets you choose)"

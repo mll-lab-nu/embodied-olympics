@@ -19,7 +19,8 @@ VERSION = "0.5.23"  # 0.5.23 (RTCORE 11-04, Chi 11-03; numbered after #629's 0.5
 # realtime_images = false (RTVAL 11-04; realtime_images_scene: the /new scene values of a mode that does): in a realtime
 # world its seat gets the state only (RealtimeService no_image_seats: no render worker, no every-step frames, no reply
 # images). tools/practice_check.py --realtime (core.practice --rt-check) takes the compose's memory and pids limits,
-# --cpuset and --observe. No match, replay or score changes.
+# --cpuset and --observe. GET / states the service's memory (its cgroup limit) and what a realtime world with cameras
+# keeps in it. No match, replay or score changes.
 # 0.5.21 (PCAM 11-03): a synchronous practice world draws the every-step camera as the match does:
 # with the task's camera model "stream" a sport that draws its own images learns it (Match.camera_model = "stream":
 # one frame of its cameras side by side, the match's image size), and an observation at step k shows the frame of step
