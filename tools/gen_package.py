@@ -158,16 +158,23 @@ def _glob_rx(pat: str) -> re.Pattern:
     return re.compile(out + r"\Z")
 
 
-def exempt(rel: str) -> bool:
+def exempt(rel: str, decl: dict | None = None) -> bool:
+    """A sport file no [package] group holds. decl (sport.toml): a sport with retest-only platform levels
+    (sportlib.retest_levels) has its practice player in the simulator directory, so that directory is held (by
+    private_official: withheld from every seat and checked by the leak probe)."""
     top = rel.split("/", 1)[0]
+    if decl is not None and sportlib.retest_levels(decl) and top == sportlib.practice_player_dir(decl):
+        return False
     return top in EXEMPT or top.startswith("diag") or rel.endswith(".pyc")
 
 
 def sport_files(sport_dir: Path) -> list[str]:
     """The files of a sport directory that a [package] group must hold (relative posix paths, sorted)."""
     sport_dir = Path(sport_dir)
+    decl = sportlib.tomllib.loads((sport_dir / "sport.toml").read_text()) if (sport_dir / "sport.toml").is_file() else None
     return sorted(p.relative_to(sport_dir).as_posix() for p in sport_dir.rglob("*")
-                  if p.is_file() and "__pycache__" not in p.parts and not exempt(p.relative_to(sport_dir).as_posix()))
+                  if p.is_file() and "__pycache__" not in p.parts
+                  and not exempt(p.relative_to(sport_dir).as_posix(), decl))
 
 
 def package_decl(decl: dict) -> dict | None:
@@ -515,7 +522,7 @@ def build_sandbox(sim_dir, decl: dict, out, keep_weights: set | None = None, ski
     sfiles = [p.relative_to(sport).as_posix() for p in sport.rglob("*")
               if p.is_file() and "__pycache__" not in p.parts and not p.name.endswith(".pyc")]
     render = {f for f in sfiles if f.split("/", 1)[0] == "presentation"}   # the players' scene (renderer rule 6)
-    skip = {f for f in sfiles if exempt(f) and f not in render}           # a sim assembled with the sport's tests
+    skip = {f for f in sfiles if exempt(f, decl) and f not in render}     # a sim assembled with the sport's tests
     man = load_manifest(sport, decl, [f for f in sfiles if f not in render and f not in skip])
     if out.exists():
         shutil.rmtree(out)

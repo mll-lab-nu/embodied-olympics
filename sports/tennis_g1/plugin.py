@@ -47,7 +47,7 @@ PP_NAMES = ("practice_player", *[str(v) for v in (_PP.get("variants") or {})])  
 PP_TRUTH = {n for n in PP_NAMES if ({**_PP, **((_PP.get("variants") or {}).get(n) or {})}).get("truth_state")}
 #                                            tennis_g1-9: the practice opponents that read their own seat's truth
 #                                            (declared: [devworld.practice_player] truth_state; state.robot.practice_truth)
-REVISION = "tennis_g1-8+core-0.5.24"                       # = sport.toml revision
+REVISION = "tennis_g1-9+core-0.5.25"                       # = sport.toml revision
 N_JOINTS = 29
 N_UPPER = 17
 MAX_ROWS = 300
@@ -218,7 +218,8 @@ class TennisG1(MatchBase):
         #                                    practice player's seat reads the ball's true state (declared truth_state)
         modes = {**{_side(s): "held" for s in held}, **{_side(s): "none" for s in self.walk_off}}
         self.g = RF.Game(seed=cfg.seed, first=(cfg.first or "A") if self.duel else "A",
-                         fixed_server=fixed if fixed in SEATS else None, modes=modes)
+                         fixed_server=fixed if fixed in SEATS else None, modes=modes,
+                         level_to=None if self.duel else "B")   # D14 (c): in format match a level game is the level's
         self.platform = None
         self.level = None
         if not self.duel:
@@ -321,8 +322,9 @@ class TennisG1(MatchBase):
         return {"A": s["A"], self.side_names["B"]: s["B"]}
 
     def tiebreaks(self):
-        """game (D1 / D8: the winner of the tie-break; None when it ended level: 10:10, or a level score at a D8
-        bound) -> coin_toss (the last resort: a fair coin from the match seed, referee.coin_toss). A fixture that
+        """game (D1 / D8: the winner of the tie-break; in format match a level game is the platform's level's, D14
+        option (c), the owner 2026-11-04: referee.Game level_to = "B"; None when a duel ended level: 10:10, or a level
+        score at a D8 bound) -> coin_toss (the last resort: a fair coin from the match seed, referee.coin_toss). A fixture that
         allows a draw (MatchConfig.draws = "game", sport.toml [tiebreaks] draw_after; core 0.5.2) ends a level game
         as a draw instead (core/outcome.py never asks the coin then)."""
         names = self.side_names
@@ -331,12 +333,16 @@ class TennisG1(MatchBase):
 
     def level_end(self) -> dict | None:
         """The record of a game that ended level (None otherwise): the score, why (10:10 | points | game_time), what
-        decided it (draw: the fixture allows one; coin_toss: the last resort, with its winner). Analyses count such a
-        game as level, never as a win (final.json level_end; core decided_by "draw" or "coin_toss")."""
+        decided it (format match: level_to_opponent, D14 (c); format duel: draw where the fixture allows one, else
+        coin_toss, the last resort, with its winner). Analyses count such a game as level, never as a win (final.json
+        level_end; core decided_by "game" in format match, "draw" or "coin_toss" in format duel)."""
         g = self.g
         if not g.level:
             return None
         draws = bool(getattr(self.cfg, "draws", None))
+        if g.level_to is not None:              # D14 (c): format match, the platform's level takes a level game
+            return {"score": {self.side_names[s]: g.score[s] for s in GW.SIDES}, "why": g.level_why,
+                    "result": "level_to_opponent", "coin_toss_winner": None}
         return {"score": {self.side_names[s]: g.score[s] for s in GW.SIDES}, "why": g.level_why,
                 "result": "draw" if draws else "coin_toss",
                 "coin_toss_winner": None if draws else self.side_names[g.coin_toss()]}

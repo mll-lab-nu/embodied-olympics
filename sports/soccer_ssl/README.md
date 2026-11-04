@@ -75,9 +75,12 @@ official and never offered. Package 1 (open): the import boundary holds (`[packa
   their team (S1); the same team on the ball at two no-progress stops in a row gives the other team a free kick
   (S21). A held ball stays visible to SSL-Vision from the cameras in front of the holder (at most 19.8 % of it inside
   the robot seen from above, §3.2.4). Tests: `tests/test_holding.py`.
-- **Observation.** Four 800 x 600 overhead tiles (2 x 2, the quadrants as they lie), 40 ms late
-  (`vision.t_capture`); your robots' own state (pose, velocity, dribbler, capacitor, armed kick, break beam, target,
-  eta); the game controller's information; the unit's events. No ball or opponent coordinates.
+- **Observation.** SSL-Vision's detection packets (66.7 Hz, 40 ms late, RC2021 noise), the automatic referee's
+  tracker, the game controller's message; your robots' radio feedback only (dribbler, capacitor, armed kick, break
+  beam, the command in force; since soccer_ssl-12 NO pose and NO velocity: your robots are in the detections as
+  everything else, S14, `sport.toml [own_state]`; the built-in teams track them with `builtin_players.OwnTracker`);
+  the referee's information; the unit's events. No ball, robot or opponent coordinates outside the detections and the
+  tracker.
 - **The Engineer track** (action level `low`, `lowlevel_api.py`, deviation S19, soccer_ssl-10): no `move`. An act is
   one `RobotControl` of the SSL simulation protocol (github.com/RoboCup-SSL/ssl-simulation-protocol) in protobuf JSON,
   as a team's software sends it to the league's simulators: per robot a `RobotCommand` with

@@ -730,10 +730,11 @@ def _outcome(m, draws):
 
 
 def test_level_at_10_10_is_a_draw_or_a_coin_toss():
-    """D1 (the owner, 2026-10-31): 10:10 ends the game level (each player has served 10 points). A fixture that allows a
-    draw (MatchConfig.draws = "game", sport.toml [tiebreaks] draw_after) ends the match as a draw: winner None,
-    decided_by "draw"; any other fixture goes to the last resort, the coin toss of the match seed. The record says
-    level (final.json level_end; won False); 11:9 is still a win."""
+    """D1 (the owner, 2026-10-31): 10:10 ends the game level (each player has served 10 points). In format duel a
+    fixture that allows a draw (MatchConfig.draws = "game", sport.toml [tiebreaks] draw_after) ends the match as a
+    draw: winner None, decided_by "draw"; any other fixture goes to the last resort, the coin toss of the match seed.
+    D14 (c): in format match the platform's level wins a level game (the seat must break its serve to win), whatever
+    the fixture. The record says level (final.json level_end; won False); 11:9 is still a win."""
     import dataclasses
     import tomllib
     import referee as RF
@@ -751,18 +752,23 @@ def test_level_at_10_10_is_a_draw_or_a_coin_toss():
             g.score = {"A": 10, "B": 9}
             g._start_point(g.k)
             _end_point_won_by(m, "B")
-            assert g.done and g.winner is None and g.level and g.level_why == "10:10" and g.decided_by == "level"
+            to = None if fmt == "duel" else "B"                       # D14 (c): format match, the platform's level
+            assert g.done and g.winner == to and g.level and g.level_why == "10:10" and g.decided_by == "level"
             assert m.phase().state == "finished"
             o = _outcome(m, draws)
             names = m.side_names
-            if draws:
+            rec = m.final_fields()["level_end"]
+            assert rec["score"] == {names["A"]: 10, names["B"]: 10} and rec["why"] == "10:10"
+            if fmt == "match":
+                assert o.winner == names["B"] and o.decided_by == "game" and not o.draw, o
+                assert rec["result"] == "level_to_opponent" and rec["coin_toss_winner"] is None
+            elif draws:
                 assert o.winner is None and o.decided_by == outcome.DRAW and o.draw, o
             else:
                 assert o.decided_by == "coin_toss" and o.winner == names[RF.coin_toss(7, "A")] and not o.draw, o
-            rec = m.final_fields()["level_end"]
-            assert rec["score"] == {names["A"]: 10, names["B"]: 10} and rec["why"] == "10:10"
-            assert rec["result"] == ("draw" if draws else "coin_toss")
-            assert rec["coin_toss_winner"] == (None if draws else names[RF.coin_toss(7, "A")])
+            if fmt == "duel":
+                assert rec["result"] == ("draw" if draws else "coin_toss")
+                assert rec["coin_toss_winner"] == (None if draws else names[RF.coin_toss(7, "A")])
             if fmt == "match":
                 assert m.final_fields()["won"] is False             # a level game is never counted as won
                 m.platform.close()

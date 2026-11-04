@@ -134,6 +134,80 @@ def test_game_command_echoes_the_request_on_stderr_first():
     assert err.getvalue() == ""
 
 
+def series_end():
+    """A realtime duel with the post-match step whose video must be complete (core 0.5.25, RO_VIDEO_COMPLETE=1; the
+    render itself is replaced by the test's attempts), ended and graded."""
+    svc, post = tc.service(["A", "B"], fmt="duel")
+    with_step(svc)
+    svc.video_required, svc.video_state = True, "pending"
+    for s in "AB":
+        post["start"](s, {})
+    svc.end("collected")
+    fin = tc.finish(svc)
+    return svc, post, fin
+
+
+def attempt(svc, info):
+    def run(env):
+        run.envs.append(dict(env))
+        (svc.data / "video.json").write_text(__import__("json").dumps(info.pop(0)))
+    run.envs = []
+    return run
+
+
+def test_the_post_match_window_opens_only_once_the_series_video_is_ready():
+    """Chi 11-04: the result is final at the whistle, but the post-match step waits for the broadcast video: until it
+    is ready every reply says so (post_match pending, no text: nothing to wake on) and the window's time does not
+    run; a failed attempt is retried (half the processes after a failed render process); once ready the request
+    appears with its whole window, and final.json says video_state ready and when the window opened."""
+    import json
+    svc, post, fin = series_end()
+    assert fin["video_state"] == "pending" and fin["post_match_opened"] is None, fin
+    pm = svc.status("A")[1]["post_match"]
+    assert pm["pending"] == "video" and "text" not in pm and pm["left_s"] == 240, pm
+    time.sleep(1.2)
+    assert svc.status("A")[1]["post_match"]["left_s"] == 240             # no time runs while it waits
+    run = attempt(svc, [{"video": False, "why": "a render process failed: BrokenProcessPool", "procs": 4},
+                        {"video": True, "complete": True, "frames": 40, "fps": 10.0, "procs": 2}])
+    svc.series_video(run=run)
+    assert [e.get("RO_VIDEO_PROCS") for e in run.envs][1] == "2", run.envs
+    pm = svc.status("A")[1]["post_match"]
+    assert pm["text"] == REQUEST["text"] and 238 <= pm["left_s"] <= 240, pm      # the whole window, from now
+    fin = json.loads((svc.data / "final.json").read_text())
+    assert fin["video_state"] == "ready" and fin["post_match_opened"] and fin["video"] is True, fin
+    assert [a["ok"] for a in fin["video_info"]["attempts"]] == [False, True], fin["video_info"]
+    assert fin["winner"] is not None or fin["reason"]                         # the result was never touched
+
+
+def test_a_series_video_that_cannot_be_drawn_fails_loudly():
+    """Every attempt failed: video_state failed, final.json and video.json say why after how many attempts (the
+    Runner marks the series step invalid from it), and the window opens all the same."""
+    import json
+    svc, post, fin = series_end()
+    run = attempt(svc, [{"video": False, "why": f"the video holds {n} frames of the 40 drawn"} for n in (39, 38, 37)])
+    svc.series_video(run=run)
+    assert len(run.envs) == 3
+    fin = json.loads((svc.data / "final.json").read_text())
+    assert fin["video_state"] == "failed" and fin["video"] is False, fin
+    assert fin["video_info"]["why"].startswith("no complete video after 3 attempt(s)"), fin["video_info"]
+    assert json.loads((svc.data / "video.json").read_text())["required"] is True
+    assert "text" in svc.status("A")[1]["post_match"]
+
+
+def test_game_command_says_the_step_is_not_open_yet():
+    import contextlib
+    import io
+    root = HERE.parents[1]
+    sys.path.insert(0, str(root))
+    game = {"__name__": "game"}
+    src = (root / "core" / "game.py").read_text().replace("@@COMMANDS@@", "{}").replace("@@SHORTCUTS@@", "")
+    exec(compile(src, "game", "exec"), game)
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+        game["show"]({"phase": "over", "post_match": {"pending": "video", "notice": "drawing the video"}})
+    assert err.getvalue().startswith("POST-MATCH STEP NOT OPEN YET: drawing the video"), err.getvalue()
+
+
 def main():
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)]
     bad = 0

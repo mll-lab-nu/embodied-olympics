@@ -188,7 +188,8 @@ class SSLTwin:
     def seen(self):
         """SSL-Vision's tracker output as a seat receives it (40 ms late, noisy, the ball sometimes missed; world
         frame): ball (B, 4) x, y, vx, vy and ball_seen (B,); robots (B, R, 6) x, y, yaw, vx, vy, w and robots_seen
-        (B, R). A seat's own robots come from their own sensors (state() for those indices)."""
+        (B, R), every robot of both teams: a seat's own robots too, as the match gives them (soccer_ssl-12, S14: no own pose
+        or velocity in the observation; state() is the true state, a training tool's view)."""
         if self.vision is None:
             raise ValueError("seen(): this twin runs without vision (SSLTwin(..., vision=True))")
         ball, ball_ok, rob, rob_ok = self.vision.tracked(self.w.k)

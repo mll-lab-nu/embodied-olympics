@@ -2,10 +2,12 @@
 """Unit tests of the series feed of a persistent series (framework/run/series_feed.py, PERSISTFEED 11-02, SERIESFEED
 11-04): the statistics builder on a synthetic Run (result, score timeline, per-robot public events, removals and their
 durations, this seat's programs / reviews / invalid acts / usage, nothing of the opponent's seat), the match's files
-(the broadcast video when the world drew one, the referee's event log, the seat's own rows; never another seat's
-commands, a seed or the full state), the library of earlier matches, which previous match each seat of a fixture gets
-(a seat that changed sides), the sport hooks, and the Runner on the fake backend: match 2 of a line gets match 1's
-feed at /app/series, the feed is sealed with the Run and never carried, and the world is asked for the video.
+(the broadcast video, always complete and checked: never a feed without it; the referee's event log, the seat's own
+rows; never another seat's commands, a seed or the full state), the library of earlier matches, which previous match
+each seat of a fixture gets (a seat that changed sides), the sport hooks, and the Runner on the fake backend: match 2
+of a line gets match 1's feed at /app/series, the feed is sealed with the Run and never carried, the world is asked for
+the complete video, the seats' post-match window and reclaim wait for it however long it takes, and a video that
+cannot be drawn fails loudly and stops the line's next match (Chi 11-04).
 
     python3 framework/run/tests/test_series_feed.py        (standard library only)
 """
@@ -27,8 +29,20 @@ from framework.run import canon, carry, entries, fixture as fx, series_feed as s
 from framework.run.tests.test_run import TT, Base  # noqa: E402
 
 
-def synthetic_run(root: Path, hidden: bool = False) -> Path:
-    """A finished duel A v B (B won 2:1) with the rows a real core writes."""
+def add_video(rd: Path, frames: int = 500, **extra) -> bytes:
+    """A complete, checked broadcast video in a Run's world/ (core 0.5.25 video.json); its bytes."""
+    import hashlib  # noqa: PLC0415
+    data = b"\x00\x00\x00\x18ftypmp42video" + bytes(str(rd), "utf-8")
+    (rd / "world" / "replay.mp4").write_bytes(data)
+    canon.write_json(rd / "world" / "video.json", {"video": True, "complete": True, "frames": frames,
+                                                 "file_frames": frames, "fps": 10.0, "size": [848, 480],
+                                                 "source": "live", "k_end": 2500,
+                                                 "sha256": "sha256:" + hashlib.sha256(data).hexdigest(), **extra})
+    return data
+
+
+def synthetic_run(root: Path, hidden: bool = False, video: bool = True) -> Path:
+    """A finished duel A v B (B won 2:1) with the rows a real core writes (and its complete video unless video=False)."""
     rd = root / "FX-1" / "run-1"
     (rd / "world").mkdir(parents=True)
     head = {"ev": "header", "ts": 1.0, "cfg": {"sport": "toy", "format": "duel", "seats": ["A", "B"], "seed": 7,
@@ -86,6 +100,8 @@ def synthetic_run(root: Path, hidden: bool = False) -> Path:
         json.dumps({"n": 1, "name": "main", "t": 99.0, "cmd": "python3 a.py"}) + "\n"
         + json.dumps({"n": 2, "name": "train", "t": 50.0, "cmd": "train"}) + "\n"
         + json.dumps({"n": 3, "name": "main", "t": 120.0, "cmd": "python3 a.py"}) + "\n")
+    if video:
+        add_video(rd)
     return rd
 
 
@@ -111,8 +127,8 @@ class Stats(unittest.TestCase):
         rd = synthetic_run(self.tmp)
         p = sf._Pass(rd, self.tmp / "out")
         info = sf.write_feed(p, "A", self.tmp / "out" / "A", position=1, run_id="FX-1/run-1")
-        self.assertFalse(info["video"])                         # the world drew no video of this match
-        self.assertEqual(sorted(info["files"]), ["events.jsonl", "stats.json", "stats.md", "you.jsonl.gz"])
+        self.assertTrue(info["video"])                          # the whole match, checked by the world
+        self.assertEqual(sorted(info["files"]), sorted(sf.FEED_FILES))
         st = canon.read_json(self.tmp / "out" / "A" / "stats.json")
         self.assertEqual(st["schema"], sf.SCHEMA)
         self.assertNotIn("run", st)                             # LEAKAUDIT H6: no Run id (the schedule, reruns)
@@ -147,8 +163,8 @@ class Stats(unittest.TestCase):
         self.assertEqual(ys["other_programs_launched"], {"train": 1})
         self.assertNotIn("sport_fields", st)                  # only through the sport's feed_fields hook
         self.assertEqual(st["opponent"], {"B": "c-b"})
-        self.assertIsNone(st["video"]["file"])
-        self.assertIn("No video of this match", (self.tmp / "out" / "A" / "stats.md").read_text())
+        self.assertEqual((st["video"]["file"], st["video"]["complete"], st["video"]["seconds"]), ("video.mp4", True, 50.0))
+        self.assertIn("the whole match from the spectators' camera", (self.tmp / "out" / "A" / "stats.md").read_text())
         text = (self.tmp / "out" / "A" / "stats.json").read_text() + (self.tmp / "out" / "A" / "stats.md").read_text()
         for secret in ("SECRET", "bbb1", "999"):                 # nothing of the opponent's seat
             self.assertNotIn(secret, text)
@@ -163,9 +179,6 @@ class Stats(unittest.TestCase):
         commands or acts, a seed (dev or hidden), or a recording a world could be rebuilt from."""
         for hidden in (False, True):
             rd = synthetic_run(self.tmp / f"h{int(hidden)}", hidden=hidden)
-            (rd / "world" / "replay.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42video")
-            canon.write_json(rd / "world" / "video.json", {"video": True, "frames": 500, "fps": 10.0, "size": [848, 480],
-                                                         "stride": 1, "source": "live"})
             p = sf._Pass(rd, self.tmp / f"o{int(hidden)}")
             out = self.tmp / f"o{int(hidden)}" / "B"
             info = sf.write_feed(p, "B", out, position=2)
@@ -196,15 +209,31 @@ class Stats(unittest.TestCase):
             p.cleanup()
             self.assertEqual(list(Path(self.tmp / f"o{int(hidden)}").glob(".own-*")), [])
 
-    def test_partial_video_is_said(self):
-        rd = synthetic_run(self.tmp)
-        (rd / "world" / "replay.mp4").write_bytes(b"x")
-        canon.write_json(rd / "world" / "video.json", {"video": True, "frames": 300, "fps": 10.0, "size": [848, 480],
-                                                     "partial": {"frames": 300, "of": 900, "covers_s": 30.0}})
-        p = sf._Pass(rd, self.tmp / "w")
-        sf.write_feed(p, "A", self.tmp / "o" / "A", position=1)
-        self.assertIn("the first 30 s of the match (the rest could not be drawn in time)",
-                      (self.tmp / "o" / "A" / "stats.md").read_text())
+    def test_never_a_feed_without_the_complete_video(self):
+        """Chi 11-04: the video is the platform's output, always the whole match: a match without a complete, checked
+        video (none drawn, a failed render, an old partial one, a file that is not the checked one) gives no feed;
+        SeriesVideoMissing, never a feed without it."""
+        cases = {"none": None,
+                 "failed": {"video": False, "complete": False, "why": "no complete video after 3 attempt(s)"},
+                 "partial": {"video": True, "frames": 300, "fps": 10.0, "partial": {"frames": 300, "of": 900}},
+                 "other file": "sha"}
+        for name, info in cases.items():
+            rd = synthetic_run(self.tmp / name.replace(" ", "_"), video=info == "sha")
+            if isinstance(info, dict):
+                canon.write_json(rd / "world" / "video.json", info)
+                if info.get("video"):
+                    (rd / "world" / "replay.mp4").write_bytes(b"x")
+            elif info == "sha":
+                (rd / "world" / "replay.mp4").write_bytes(b"another file")
+            c = sf.video_check(rd)
+            self.assertFalse(c["ok"], name)
+            p = sf._Pass(rd, self.tmp / "w")
+            with self.assertRaises(sf.SeriesVideoMissing, msg=name):
+                sf.write_feed(p, "A", self.tmp / "o" / name.replace(" ", "_"), position=1)
+            p.cleanup()
+        self.assertIn("sha256", sf.video_check(self.tmp / "other_file" / "FX-1" / "run-1")["why"])
+        self.assertIn("3 attempt", sf.video_check(self.tmp / "failed" / "FX-1" / "run-1")["why"])
+        self.assertTrue(sf.video_check(synthetic_run(self.tmp / "ok"))["ok"])
 
     def test_library_grows_by_one_match(self):
         """Chi 11-04: /app/series/library/NN_ALIAS holds every earlier match of the line: match N's library = match
@@ -224,15 +253,19 @@ class Stats(unittest.TestCase):
         a, b = lib / "01_c-b" / "stats.json", seat2 / "library" / "01_c-b" / "stats.json"
         self.assertEqual(a.stat().st_ino, b.stat().st_ino)            # linked
         md = (lib / "index.md").read_text()
-        self.assertIn("| 1 | c-b | lost | 1 : 2 | no | `library/01_c-b/` |", md)
+        self.assertIn("| 1 | c-b | lost | 1 : 2 | yes | `library/01_c-b/` |", md)
         self.assertEqual(sf.entry_name(3, {}), "03_solo")
         self.assertEqual(sf.entry_name(4, {"B": "Opponent-7", "C": "Opponent-9"}), "04_Opponent-7+Opponent-9")
 
     def test_video_env(self):
-        env = sf.video_env(660)
-        self.assertEqual(env["RCB_RENDER_VIDEO"], "1")
-        self.assertEqual(float(env["RCB_VIDEO_TIMEOUT_S"]), 660 - sf.VIDEO_MARGIN_S)
-        self.assertEqual(float(sf.video_env(30)["RCB_VIDEO_TIMEOUT_S"]), 60.0)
+        """The complete video (core 0.5.25): every frame at 848x480, 10 frames per second, checked and retried; one
+        attempt's bound, never the post-match grace."""
+        env = sf.video_env()
+        self.assertEqual((env["RCB_RENDER_VIDEO"], env["RO_VIDEO_COMPLETE"]), ("1", "1"))
+        self.assertEqual((env["RO_VIDEO_SIZE"], env["RO_VIDEO_FPS"]), ("848x480", "10"))
+        self.assertEqual(int(env["RO_VIDEO_ATTEMPTS"]), sf.VIDEO_ATTEMPTS)
+        self.assertEqual(float(env["RCB_VIDEO_TIMEOUT_S"]), sf.VIDEO_ATTEMPT_S)
+        self.assertGreater(sf.video_wait_s(), sf.VIDEO_ATTEMPTS * sf.VIDEO_ATTEMPT_S)
 
     def test_refusal_classes(self):
         for text, cls in (("q[7] must be in [-3.3, 3.3]", "value out of range"),
@@ -428,7 +461,7 @@ class RunnerFeed(Base):
         r2 = self.runner(be2).run(second, hooks={"running": look})[-1]
         self.assertTrue(r2["outcome"]["valid"])
         for s in tv.seats:
-            self.assertEqual(seen[s], ["events.jsonl", "stats.json", "stats.md", "you.jsonl.gz"])
+            self.assertEqual(seen[s], sorted(sf.FEED_FILES))
             self.assertEqual(seen[s + "_lib"], ["01_" + first["codes"][[x for x in tv.seats if x != s][0]], "index.md"])
             self.assertEqual(seen[s + "_stats"]["you"]["seat"], s)
             self.assertNotIn("run", seen[s + "_stats"])
@@ -444,12 +477,87 @@ class RunnerFeed(Base):
             self.assertIn(f, sealed)                                    # sealed with the Run's evidence
         self.assertEqual(sealed["series/A/prev/stats.json"]["name"], "series:A/prev/stats.json")
         self.assertEqual(seen["env"]["RCB_RENDER_VIDEO"], "1")          # the world draws this match's video
+        self.assertEqual(seen["env"]["RO_VIDEO_COMPLETE"], "1")         # whole, checked
+        self.assertEqual(seen["A_stats"]["video"]["complete"], True)
+        self.assertTrue(canon.read_json(rdir / "platform" / "series_video.json")["valid"])
         self.assertEqual(r2["carry"]["A"]["out_candidate"], r1["carry"]["A"]["out_candidate"])   # never carried
         events = [json.loads(x) for x in (rdir / "platform" / "events.jsonl").read_text().splitlines()]
         self.assertEqual(sorted(e["seat"] for e in events if e.get("ev") == "series_feed"), sorted(tv.seats))
         r = self.runner(FakeBackend()).run(fx.make(tv, ents))[-1]          # fresh: no feed
         self.assertFalse((self.tmp / "runs" / r["run_id"].split("/")[0] / "run-1" / "series").exists())
 
+
+    def line(self, tv, ents, n=2):
+        return fx.make(tv, ents, continuity="persistent",
+                       carry_in={s: {"line": f"L-{s}", "position": 1, "of": n, "snapshot": "empty", "from_run": None}
+                                 for s in tv.seats})
+
+    def next_of(self, tv, ents, r1, n=2):
+        return fx.make(tv, ents, continuity="persistent",
+                       carry_in={s: {"line": f"L-{s}", "position": 2, "of": n,
+                                     "snapshot": r1["carry"][s]["out_candidate"], "from_run": r1["run_id"]}
+                                 for s in tv.seats})
+
+    def test_a_slow_video_holds_the_series(self):
+        """Chi 11-04: a render that takes longer than the old in-grace budget (here the render 0.6 s, the grace 0.2 s)
+        is never cut: the seats wait (series_video_wait), their post-match window opens once the video is ready, the
+        seats are reclaimed the whole grace after that moment, the video is complete, and match 2 shows it."""
+        tv = self.view(TT)
+        ents = {s: entries.resolve("oracle") for s in tv.seats}
+        first = self.line(tv, ents)
+        logs = []
+        from framework.run import runner  # noqa: PLC0415
+        r = runner.Runner(FakeBackend(video_s=0.6), runs_dir=self.tmp / "runs", log=logs.append, refused_wait_s=0,
+                          options={"grace_s": 0.2})
+        r1 = r.run(first)[-1]
+        self.assertTrue(r1["outcome"]["valid"])
+        rdir = self.tmp / "runs" / first["fixture_id"] / "run-1"
+        events = [json.loads(x) for x in (rdir / "platform" / "events.jsonl").read_text().splitlines()]
+        kinds = [e["ev"] for e in events]
+        self.assertLess(kinds.index("match_end"), kinds.index("series_video_wait"))
+        done = next(e for e in events if e["ev"] == "series_video")
+        self.assertEqual(done["state"], "ready")
+        self.assertGreaterEqual(done["waited_s"], 0.5)                    # it waited for the whole render
+        opened = next(e for e in events if e["ev"] == "post_match_open")
+        self.assertGreaterEqual(opened["after_match_s"], 0.6)             # the window opens after the video
+        for e in (e for e in events if e["ev"] == "seat_reclaimed"):
+            self.assertAlmostEqual(e["after_match_s"], opened["after_match_s"] + 0.2, places=2)   # grace after it
+        sv = canon.read_json(rdir / "platform" / "series_video.json")
+        self.assertTrue(sv["valid"] and sv["state"] == "ready" and sv["waited_s"] >= 0.5, sv)
+        self.assertTrue(any("series video complete" in str(x) for x in logs), logs)
+        ev = canon.read_json(rdir / "evidence.json")
+        self.assertIn("platform/series_video.json", {i["path"] for i in ev["items"]})
+        seen = {}
+
+        def look(backend, h):
+            seen["video"] = (h.root / "A" / "app" / "series" / "prev" / "video.mp4").read_bytes()
+        r2 = self.runner(FakeBackend()).run(self.next_of(tv, ents, r1), hooks={"running": look})[-1]
+        self.assertTrue(r2["outcome"]["valid"])
+        self.assertEqual(seen["video"], (rdir / "world" / "replay.mp4").read_bytes())
+
+    def test_a_video_that_cannot_be_drawn_fails_loudly(self):
+        """Chi 11-04: every attempt failed: the match result stands, platform/series_video.json says the series step
+        is invalid and why, the Runner logs an ERROR, and the line's next match is refused (RunnerError) instead of
+        starting without the video."""
+        from framework.run import runner  # noqa: PLC0415
+        tv = self.view(TT)
+        ents = {s: entries.resolve("oracle") for s in tv.seats}
+        first = self.line(tv, ents)
+        logs = []
+        r1 = runner.Runner(FakeBackend(video_fail=True), runs_dir=self.tmp / "runs", log=logs.append,
+                           refused_wait_s=0).run(first)[-1]
+        self.assertTrue(r1["outcome"]["valid"])                            # the match itself is not voided
+        rdir = self.tmp / "runs" / first["fixture_id"] / "run-1"
+        sv = canon.read_json(rdir / "platform" / "series_video.json")
+        self.assertFalse(sv["valid"])
+        self.assertIn("3 attempt", sv["why"])
+        self.assertEqual(sv["state"], "failed")
+        self.assertTrue(any("SERIES VIDEO MISSING" in str(x) for x in logs), logs)
+        be = FakeBackend()
+        with self.assertRaises(runner.RunnerError) as cm:
+            self.runner(be).run(self.next_of(tv, ents, r1))
+        self.assertIn("no complete broadcast video", str(cm.exception))
+        self.assertEqual(be.calls, [])                                     # nothing started
 
     def test_carried_line_keeps_its_code(self):
         """Chi 11-04: `eo run --persistent --carry-from RUN` keeps each line's opponent code (the seats see the same
