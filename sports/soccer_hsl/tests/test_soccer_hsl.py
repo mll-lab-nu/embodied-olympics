@@ -3043,7 +3043,7 @@ def test_team_reference_tracks_every_teammate_and_calibrates_its_odometry():
 def test_team_match_engineer_seat_practices_with_all_three_robots():
     """TEAMHSL 11-04 (soccer-rc-24): a seat of the Engineer team_match (one robot) gets practice worlds as the coach
     formats: opponent none / practice_player / self, team A's three robots in team A's frame; the official levels are
-    still refused; the 6-seat team format has none."""
+    still refused; the 6-seat team format too (TEAMDUEL 11-04), a side B seat in team A's frame."""
     seats = ("A1", "A2", "A3")
     tcfg = MatchConfig(sport="soccer_hsl", format="team_match", seats=seats, seed=1, first="A", level=2,
                        action_level="low", sides={s: "A" for s in seats})
@@ -3061,11 +3061,9 @@ def test_team_match_engineer_seat_practices_with_all_three_robots():
     assert c_self.format == "duel" and P.SPORT.practice_seats(c_self, "A3") == ("A", "B")
     six = MatchConfig(sport="soccer_hsl", format="team", seats=seats + ("B1", "B2", "B3"), seed=1, first="A",
                       action_level="low", sides={**{s: "A" for s in seats}, "B1": "B", "B2": "B", "B3": "B"})
-    try:
-        P.SPORT.practice_config(six, "A1", "none", 0, None)
-        raise AssertionError("the team format has no practice worlds")
-    except Refused:
-        pass
+    c_b2 = P.SPORT.practice_config(six, "B2", "none", 0, None)    # TEAMDUEL 11-04 (soccer-rc-27): the 6-seat team
+    assert c_b2.format == "match" and c_b2.seats == ("A",)          # duel's seats practise as team A too, any side
+    assert P.SPORT.practice_seats(P.SPORT.practice_config(six, "B1", "self", 0, None), "B1") == ("A", "B")
 
 
 if __name__ == "__main__":
