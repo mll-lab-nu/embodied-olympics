@@ -8,7 +8,9 @@ over and finished on 2026-10-27 (revision badminton-g1-3):
    the shuttle (5.1 g) and the robot's effective mass at the contact point (from its own MuJoCo model,
    `1 / (n' J M^-1 J' n)`: arm, racket and body, 0.05-0.3 kg along the face normal) exchange an impulse
    `(1 + e) u / (1/m_s + 1/m)` along the normal, Coulomb friction (0.4) along the face, the robot gets the opposite
-   impulse. e = 0.52 at the head centre (falls by 30 % towards the frame). A resting shuttle leaves at ~1.4-1.5 x the
+   impulse. e = 0.52 at the head centre (falls by 30 % towards the frame). The hittable area is the strings' oval inside
+   the frame (half axes 0.085 m across the face, 0.10 m along the shaft; `contact.HEAD_W` / `HEAD_H`, `contact.rim`);
+   until badminton-g1-10 it was a 0.10 m circle, whose sides reached the frame's outside edge (17.6 % more area). A resting shuttle leaves at ~1.4-1.5 x the
    head's normal speed. The pilot and the Franka sport used `4 x head speed` (a gain); that is gone. The shuttle has
    the real feather shuttle's drag (terminal speed 6.8 m/s).
 2. **One reference opponent at platform parity** (`opponent.py`, style `ref`; format `match`, level 1): a G1 with the
@@ -203,7 +205,7 @@ The Engineer seat's GPU kit (`docs/gpu_training_kit.md`) has the official twin o
 |---|---|---|
 | `ShuttleTwin` | `GpuTwin` with a shuttle per world: `launch(ids, p, v)`, `step(rows, ...)`, then `event`, `hit`, `ret`, `d_min` | `rally.Shuttle.substep` / `_check_hit` / `step_all` |
 | flight | gravity and quadratic drag, 1 ms semi-implicit Euler, two steps after each 2 ms physics step | `court.sh_step`, `court.SHUTTLE_DT` |
-| contact | the string plane (the racket site's x axis) interpolated between physics steps, crossed within `R_HEAD`; the racket's velocity `J(point) qvel`; the effective mass along the normal and the slip from MuJoCo Warp's factorised mass matrix; the impact law; the opposite impulse on the robot | `rally._check_hit`, `world.effective_mass`, `contact.impact` |
+| contact | the string plane (the racket site's x axis) interpolated between physics steps, crossed inside the strings' oval (`contact.rim` <= 1: `HEAD_W` across, `HEAD_H` along the shaft); the racket's velocity `J(point) qvel`; the effective mass along the normal and the slip from MuJoCo Warp's factorised mass matrix; the impact law; the opposite impulse on the robot | `rally._check_hit`, `world.effective_mass`, `contact.impact` |
 | net, floor, body | below the net top between the posts or outside the posts; the floor; the robot's collision geoms (MuJoCo Warp's ray cast) | `court.net_cross`, `rally.Shuttle.substep` (mj_ray) |
 | lines | a hit's return flown to its end at once (`fly`, float64, one Warp kernel) and judged | `court.Court.in_court` |
 | `ShotSampler` | legal serves into a service court (from the server's spot, hit below `SERVE_MAX_Z`, upwards) and rally shots into your half (landing areas as arguments: deep, short, wide), kept by their exact flights | `court.Court.spot` / `in_service`, Law 9.1 |
