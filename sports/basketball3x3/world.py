@@ -66,7 +66,9 @@ TEAM_RGBA = {"A": (0.12, 0.32, 0.92, 1.0), "B": (0.88, 0.12, 0.12, 1.0)}
 PHYS_DT = 0.001
 ARB_STEPS = 2  # arbiter control steps (10 ms) per world step
 CONTROL_DT = 0.02
-MODES = {"3v3": ROBOTS, "solo": ("A1",)}
+MODES = {"3v3": ROBOTS, "solo": ("A1",), "A": TEAM_ROBOTS["A"], "B": TEAM_ROBOTS["B"]}  # "A" / "B": one team on the
+# court and nobody else (the practice world's opponent none, devworld.py: the other team is not built), a game whose
+# check balls are all that team's; a match never builds one
 
 GAME_UNITS = 16  # the game (D2, the owner 2026-10-31): 16 check balls, one team's and the other's in turn from
 # FIRST_PLAYER's team (8 each), each ended by a made basket or a stoppage; a foul on the scheduled team replays it (not
@@ -553,7 +555,7 @@ class World:
         self.rule_d = bool(self.plain) and FALL_RULE == "D"  # falls rule D: nobody lifts during live play
         self.robots = MODES[mode]
         self.team_robots = {t: tuple(r for r in self.robots if r[0] == t) for t in TEAMS}
-        self.game = mode == "3v3"
+        self.game = mode != "solo"  # 3v3, or one team alone (MODES "A" / "B": the practice world's opponent none)
         if stream is None:
             from core.rng import stream as _s
 
@@ -607,6 +609,8 @@ class World:
         # the check balls (D2): the schedule (FIRST_PLAYER's team first, then in turn), how many have counted, how many
         # were replayed (a foul on the scheduled team: D6), whether the one under way replays one
         self.schedule = [self.first if i % 2 == 0 else OTHER[self.first] for i in range(GAME_UNITS)]
+        if self.game and not self.team_robots[OTHER[self.first]]:  # one team alone: every check ball its own
+            self.schedule = [self.first] * GAME_UNITS
         self.played, self.replays, self.replaying = 0, 0, False
         self.team_fouls = {"A": 0, "B": 0}  # D6: every called foul; from TEAM_FOUL_PENALTY each one costs a point
         self.penalty_points = {"A": 0, "B": 0}  # the points a team got from the other's team fouls
@@ -721,7 +725,9 @@ class World:
         a0 = float(rng.uniform(-CHECK["holder_angle"], CHECK["holder_angle"]))
         hx, hy = r0 * math.cos(a0), r0 * math.sin(a0)
         f = (r0 - CHECK["guard_ahead"]) / r0
-        spots = list(zip(o[1:], CHECK["mates"])) + [(dfn[0], (hx * f, hy * f))] + list(zip(dfn[1:], CHECK["guards"]))
+        spots = list(zip(o[1:], CHECK["mates"]))
+        if dfn:  # (one team alone: no defence)
+            spots += [(dfn[0], (hx * f, hy * f))] + list(zip(dfn[1:], CHECK["guards"]))
         self.place(o[0], hx, hy, math.atan2(-hy, -hx) + float(rng.uniform(-CHECK["holder_yaw"], CHECK["holder_yaw"])))
         for r, (x, y) in spots:
             x, y = x + j * float(rng.uniform(-1, 1)), y + j * float(rng.uniform(-1, 1))

@@ -194,6 +194,61 @@ FALCON 走路策略要拿掉" (the owner's D4 = B superseded).
   (the shared hook's `tools/screen/play.py` takes one act a seat every 5 steps), truth or camera perception, the first
   check ball alternating with the seed, `won` without coin-toss games.
 
+## The practice world and the practice player (low-16, 2026-11-04; agent BP)
+
+The maintainer's card audit (11-04): "篮球没有练习世界，请补上". STANDARDS C3 (C3-strong, C3-rt). The practice service
+(`core/practice.py`) runs copies of the match's world; `devworld.py` (public) holds the sport's part, called by the plugin's
+`practice_config` / `practice_seats` / `practice_set` / `practice_scene` hooks. Every change to the match's code path is
+gated on `MatchConfig.params["practice"]`, which a match never has.
+
+* **Your robots are exactly the match's** in every practice world:
+  - plain joint PD at the default gains holds them at a placement until your commands replace it;
+  - no walker: walk and release are refused;
+  - falls rule D.
+* **Opponents** (both formats; `[devworld] opponents_by_format`):
+  - `none`: your team alone. The other team is not built: `World(mode="A" | "B")`, not in the world, the cameras or the
+    referee. Every one of the 16 check balls is yours.
+  - `practice_player`: the duel's world, with the practice player on the other team. Its robots walk on the robot
+    library's FALCON, the platform side's, as the scripted team's do in the match: the plugin leaves its team out of
+    `plain` and offers its seat the walker.
+  - `self`: the duel's world, both teams yours (both plain).
+  - The official levels and the reference are never a practice opponent.
+  - Who takes the first check ball: `/new` first (you | opponent), else the practice seed (even: you, odd: the
+    opponent; `none`: always you).
+* **/set and the scene:**
+  - the match's check ball for either team (`{"check": "you" | "opponent"}`, its layout from a practice stream of its own);
+  - robots placed as the referee places them;
+  - the ball held (the holder's team in possession, cleared, the shot clock as set, live after 0.5 s), on the floor or in
+    flight (nobody's, live at once).
+  - The score and the check-ball count stay as they are.
+* **Package `api`:** no ground truth for the seat, no in-seat sandbox.
+* **The practice player is official level 3's program** (the owner 11-04: the practice player may be the same program
+  as an official level, as soccer_ssl's Sumatra is its level 4's).
+  - What it is: `practice_player/team.py` `PracticeTeam`, L3's three players (`coach.Level3`) under the reference coach's
+    act scheduler (`builtin_players.CoachReference`, as `coach.TeamQueue`). One act a call, every 5 world steps, at
+    the seat's action layer (walk / joints / plan / grip; its seat is offered the walker).
+  - How it is packaged: `reference_play.py` (= `builtin_players.py`) and `levels.py` (= `coach.py` up to
+    `robot_player`, `import reference_play as BP`, without the brain's `core.parity`) are vendored by
+    `screen/pp_vendor.py`. `tests/test_practice.py` E31 keeps them byte-equal to what the script writes from the current
+    sources, and checks that no file of `practice_player/` has a private file's content or imports an official module
+    (as `framework/task/practice.py` does).
+  - It differs from the official L3 in two ways, both for the practice world:
+    - perception: mode `truth` (default; declared `truth_state`). Its seat's observation carries the ball's true
+      position and velocity (`referee.practice_truth`, `devworld.pp_truth`; yours never does) in place of the head
+      cameras' estimate; mode `camera` (scene `{"practice_player": "camera"}`) is the official L3's head cameras;
+    - timing: it decides for its acts' effect step as the practice world times it (`layer_delay_steps`, 0), where the
+      official L3 decides 3 steps ahead (`coach.LEAD_STEPS`, the platform side's reaction delay).
+* **Strength:** pending (`screen/pp_strength.py`).
+* **The retest-only platform level 21** (`[devworld.practice_player] platform_levels = [21]`; the growth re-test's
+  strongest tier, as soccer_hsl / badminton_g1 / flagfootball):
+  - format match with the practice player as team B: `plugin.PPTeam`, team B's coach-seat observation with the true
+    ball, a decision every 5 steps, the seat's action layer, `decided_step` = the state's step, its robots on FALCON;
+  - only `RCB_LEVEL=21`: never in `[formats.match] levels`, `[official]` or a seed cell, nothing a seat is told;
+    refused in the duel;
+  - the simulator directory holds `practice_player/` only with main's #661 (`tools/sportlib.retest_levels`), which also
+    wants `practice_player` under `[package] private_official` (add it when this branch is merged with main;
+    #661's `framework/task/secretset.py` then keeps it out of the official-opponent checks).
+
 ## low-14 (the owner, 2026-11-03)
 
 Revision `basketball3x3-low-14+core-0.5.20`: no physics change (the throw data's world marker moved to low-14: the

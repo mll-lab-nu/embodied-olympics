@@ -20,7 +20,7 @@ declare -A FILES=(
   [stuntcar]="tests/test_specleak.py"
   [soccer_ssl]="tests/test_specleak.py"
   [badminton_g1]="tests/test_specleak.py"
-  [basketball3x3]="tests/test_basketball3x3.py tests/test_gpu_kit.py tests/test_series_stats.py"
+  [basketball3x3]="tests/test_basketball3x3.py tests/test_gpu_kit.py tests/test_series_stats.py tests/test_practice.py"
 )
 # basketball3x3 (low-15, STANDARDS E1: every sport's own tests in CI): test_basketball3x3.py about 6 min on the dev
 # host's CPU, test_gpu_kit.py seconds (its GPU parity part skips itself without the GPU kit), test_series_stats.py
