@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:cd43eeaba0ea62aa6da60d8a71d20b7032639e6a3b6a674c5ad176ac9d162ea6",
+   "digest": "sha256:e7e4fa2ca89182950d531efae34561f87240627b0e28beacd88461fec913f631",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.24"
+   "ref": "eo-host@0.5.23"
   },
   "judge": {
-   "digest": "sha256:aad425dd6e50e98569db84bc5597e9557c504d741232cefc0f9c788756b468b0",
-   "ref": "stuntcar-judge@stuntcar-18+core-0.4"
+   "digest": "sha256:f115c7d929a703935ae4ee1c1b592f1088149ef2b9b40a9f1ecf3ab0561727b0",
+   "ref": "stuntcar-judge@stuntcar-20+core-0.4"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e2418d89fe4e444edda7d393eb2194608d72005d2826025d1e740178969c040d",
+   "digest": "sha256:72f6af824fd455f8d59abe1412af87d8605274bba9bce8ae1a20ad733d295fe7",
    "in": "seat_runtime",
-   "ref": "stuntcar-practice@stuntcar-18+core-0.4"
+   "ref": "stuntcar-practice@stuntcar-20+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:fb31ad77d766b93abaa409acb9a4bfbd476522dfbae61e80c4f2891c0fcaef97",
+   "digest": "sha256:9b2d4ace9d3835ee3fca9dd81f44f98c6cb72382a734576ffba8c6ec061f3f32",
    "in": "official_runtime",
-   "ref": "stuntcar-practice-world@stuntcar-18+core-0.4"
+   "ref": "stuntcar-practice-world@stuntcar-20+core-0.4"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.24"
+   "ref": "renderers@0.5.23"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,28 +34,28 @@
    "ref": "stuntcar-robot"
   },
   "rules": {
-   "digest": "sha256:b5f845f86d432a64abb98341ef7970783805f3cea88faad5800291d02660c975",
+   "digest": "sha256:36dc29e79c689c7adb5b978f68e4a827e6acf710f3e177fc02c950f93bcf0926",
    "in": "seat_runtime",
    "ref": "stuntcar-trickopen-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e7b428d094357616a05009aaf658968e4d8c5e01dd88b7b64c893bf5715a316a",
+   "digest": "sha256:dcaed5dc618a2538dc2271b5943a66617b844666b3f089038df88a0c3fead9e6",
    "ref": "build:environment"
   },
   "toolkit": {
    "digest": "sha256:8abd8d86834ca3f3f91c9b3edf09cab05a2203435193956bef48bc659ecf7c55",
    "in": "seat_runtime",
-   "ref": "stuntcar-toolkit@stuntcar-18+core-0.4"
+   "ref": "stuntcar-toolkit@stuntcar-20+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:b40ed414dc6d08ced729c16c03f99d4632e0f5d8f67d8fdf1e18519c086e6bc2",
+   "digest": "sha256:d1a453b2195829d2b3c28ed525a0e77a77b4554d5d96953a7446948570f6adf3",
    "in": "official_runtime",
-   "ref": "stuntcar-world-decl@stuntcar-18+core-0.4"
+   "ref": "stuntcar-world-decl@stuntcar-20+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:9f95424d35a1545d6132cca48b89ece8317e2abb902effe9ae961d13854dd976",
+   "digest": "sha256:5b22a46f928c3c6ce77d7423c66ee5d89860595a6bde4819ac50471732042d47",
    "in": "official_runtime",
-   "ref": "stuntcar-world@stuntcar-18+core-0.4"
+   "ref": "stuntcar-world@stuntcar-20+core-0.4"
   }
  },
  "compat": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.24",
+  "core": "0.5.23",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
@@ -111,16 +111,16 @@
   },
   "legacy_task_id": "stuntcar-trickopen-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:ea2ee092dc68f66f7070f90384e86c7ad2be2dd5222e61a0353a238c8116d542",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:8986636ff4843020eb9a972a050e72f0a4da6708357e8e1dd0da966a4dab072e",
+   "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "stuntcar-18+core-0.4"
+  "sport_revision": "stuntcar-20+core-0.4"
  },
  "schema": "eo-task-lock/1",
  "task_key": "stuntcar-trickopen-engineer",
  "taskspec": {
-  "digest": "sha256:afa7d570fbdee171635257ab9d9a8cd053d6f471759ce292cfe7e0f1173d8051",
+  "digest": "sha256:0dce08d1502a43c472f12237b92c849445871ca03f10bd699a9c416c2135507c",
   "path": "taskspec.json"
  }
 }
