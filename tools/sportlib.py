@@ -190,9 +190,18 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool |
     if with_tests and (src / "tests").is_dir():
         shutil.copytree(src / "tests", dst / "tests", ignore=IGNORE)
     nd = practice_player_dir(d)
-    if with_tests and nd is not None and (src / nd).is_dir() and not (dst / nd).exists():
+    if (with_tests or retest_levels(d)) and nd is not None and (src / nd).is_dir() and not (dst / nd).exists():
         shutil.copytree(src / nd, dst / nd, ignore=IGNORE)
     return out
+
+
+def retest_levels(d: dict) -> list:
+    """The retest-only platform levels of the sport (sport.toml [devworld.practice_player] platform_levels, e.g.
+    [21]): levels off the official ladder, never offered to a seat, at which the platform seat plays the practice player
+    (the growth re-test's strongest tier, framework/growth). A sport that declares them also gets its practice player's
+    directory in the simulator directory (the platform seat runs in the world's container); the sport lists that
+    directory under [package] private_official, so it never reaches a seat."""
+    return list(((d.get("devworld") or {}).get("practice_player") or {}).get("platform_levels") or [])
 
 
 def practice_player_dir(d: dict) -> str | None:
