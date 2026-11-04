@@ -53,7 +53,7 @@ STRUCTURE_OF = {"round_robin@1": ("round_robin", "fresh"),
                 "open_board_serial@1": ("repeated_attempts", "persistent"),
                 "ladder@1": ("ladder", "fresh"),
                 "heats_final@1": ("time_trial+heats_final", None),
-                "grand_prix@1": ("mass_start", "fresh")}
+                "grand_prix@1": ("mass_start", None)}    # persistent: PR #649 (the strategy refuses it on main)
 STRATEGY = {}
 for _sid, (_st, _c) in STRUCTURE_OF.items():
     for _cc in ((_c,) if _c else CONTINUITIES):
