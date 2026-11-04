@@ -9,9 +9,14 @@ agent shell marker, so its `game ready` counts as the agent's own); MODE:
             STUB_SLOW_WAKE=N: the N-th wake hangs (the wake's budget must stop it)
 
 STUB_LOAD=1 (the legal full-load test, tools/fullload.py): from the kick-off on, the seat also runs one CPU burner per
-CPU it may use (nice 19, so the reference program keeps priority inside the seat), touching STUB_LOAD_MEM_FRACTION of
-the container's memory limit in total (default 0.5), and a GPU burner when the seat has a GPU and torch; each
-burner reports its CPU time every 20 s under /logs/agent/load/ (the record that the seat really was under load).
+CPU it may use (nice 19, so the reference program keeps priority inside the seat), holding STUB_LOAD_MEM_FRACTION of
+the seat's memory budget resident in total (default 0.5; re-touched every 20 s), and a GPU burner when the seat has a GPU
+and torch; each burner reports its CPU time and resident memory every 20 s under /logs/agent/load/ (the record that the
+seat really was under load), burner 0 also the seat cgroup's memory (current, peak, swap, OOM kills) when it can read it.
+The budget (memory_budget): the smaller of STUB_LOAD_MEMORY_MB (the seat's declared memory, TaskSpec seat_resources.memory,
+which the backend passes in: stub_wake.py seat_memory_mb) and the tightest memory limit on the seat's own cgroup path
+(/proc/self/cgroup under /sys/fs/cgroup: apptainer has no cgroup namespace, so the cgroup root shows no limit); with
+neither, the load plan records `mem_error` and tools/fullload.py fails the row (no silent 0 MB).
 
 STUB_PRACTICE=OPPONENT (e.g. the sport's champion practice player): from the start of the seat's session (the
 preparation) on, a practice process of its own opens one practice world against that opponent (`game practice new`)
@@ -46,19 +51,57 @@ LOAD_DIR = os.environ.get("STUB_LOAD_DIR", "/logs/agent/load")
 BURNER = r"""
 import json, os, sys, time
 i, path, mem_mb = int(sys.argv[1]), sys.argv[2], int(sys.argv[3])
+cg = sys.argv[4] if len(sys.argv) > 4 else ""      # burner 0: the seat cgroup's directory, sampled with each report
 buf = bytearray(mem_mb << 20)
-for k in range(0, len(buf), 4096):
-    buf[k] = 1
-t0, last, x = time.time(), 0.0, 1
+
+
+def touch():
+    for k in range(0, len(buf), 4096):
+        buf[k] = (buf[k] + 1) & 0xFF
+
+
+def rss_mb():
+    try:
+        for ln in open("/proc/self/status"):
+            if ln.startswith("VmRSS:"):
+                return round(int(ln.split()[1]) / 1024, 1)
+    except OSError:
+        pass
+    return None
+
+
+def cgroup():
+    out = {}
+    for k in ("memory.current", "memory.peak", "memory.swap.current", "memory.max"):
+        try:
+            v = open(os.path.join(cg, k)).read().strip()
+            out[k] = round(int(v) / 1048576, 1) if v.isdigit() else v
+        except (OSError, ValueError):
+            pass
+    try:
+        out["memory.events"] = {a: int(b) for a, b in (ln.split() for ln in open(os.path.join(cg, "memory.events")))}
+    except (OSError, ValueError):
+        pass
+    return out
+
+
+touch()
+t0, last, x, peak = time.time(), 0.0, 1, 0.0
 while True:
     for _ in range(100000):
         x = (x * 1103515245 + 12345) & 0x7FFFFFFF
     now = time.time()
     if now - last >= 20:
         last = now
+        touch()
         c = os.times()
-        json.dump({"i": i, "cpu_s": round(c.user + c.system, 2), "wall_s": round(now - t0, 2), "mem_mb": mem_mb},
-                  open(path + ".tmp", "w"))
+        r = rss_mb()
+        peak = max(peak, r or 0.0)
+        rep = {"i": i, "cpu_s": round(c.user + c.system, 2), "wall_s": round(now - t0, 2), "mem_mb": mem_mb,
+               "rss_mb": r, "rss_peak_mb": peak}
+        if cg:
+            rep["cgroup"] = cgroup()
+        json.dump(rep, open(path + ".tmp", "w"))
         os.replace(path + ".tmp", path)
 """
 GPU_BURNER = r"""
@@ -84,15 +127,74 @@ while True:
 """
 
 
-def memory_limit_mb() -> int:
-    for f in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
-        try:
-            v = open(f).read().strip()
+def own_cgroup_dirs(proc: str = "/proc/self/cgroup", root: str = "/sys/fs/cgroup") -> list[str]:
+    """The directories of this process's cgroup and its ancestors, leaf first: cgroup v2 (`0::PATH`) under ROOT, v1 the
+    memory controller's path under ROOT/memory. Apptainer has no cgroup namespace: the seat's limit sits on its own
+    path (a systemd scope or a Slurm step), not on ROOT, which is the host's root and has no memory.max."""
+    out = []
+    try:
+        lines = open(proc).read().splitlines()
+    except OSError:
+        return out
+    for ln in lines:
+        parts = ln.split(":", 2)
+        if len(parts) != 3:
+            continue
+        hid, ctrls, path = parts
+        if hid == "0" and ctrls == "":
+            base = root
+        elif "memory" in ctrls.split(","):
+            base = os.path.join(root, "memory")
+        else:
+            continue
+        rel = path.strip("/")
+        while True:
+            d = os.path.join(base, rel) if rel else base
+            if d not in out:
+                out.append(d)
+            if not rel:
+                break
+            rel = os.path.dirname(rel)
+    return out
+
+
+def cgroup_memory_limit(dirs=None) -> tuple[int, str]:
+    """(MB, the cgroup directory) of the tightest memory limit on this process's cgroup path; (0, "") with none."""
+    best = (0, "")
+    for d in own_cgroup_dirs() if dirs is None else dirs:
+        for f in ("memory.max", "memory.limit_in_bytes"):
+            try:
+                v = open(os.path.join(d, f)).read().strip()
+            except OSError:
+                continue
             if v.isdigit() and int(v) < 1 << 50:
-                return int(v) >> 20
-        except OSError:
-            pass
-    return 0
+                mb = int(v) >> 20
+                if mb > 0 and (best[0] == 0 or mb < best[0]):
+                    best = (mb, d)
+    return best
+
+
+def memory_limit_mb() -> int:
+    """The seat's memory limit as the cgroup shows it (0: none visible)."""
+    return cgroup_memory_limit()[0]
+
+
+def memory_budget() -> dict:
+    """The seat's memory budget for the burners: the smaller of the declared one (STUB_LOAD_MEMORY_MB, the TaskSpec's
+    seat_resources.memory from the backend) and the cgroup limit on the seat's own path; `mb` 0 with `error` when
+    neither is known (the full-load row then fails: tools/fullload.py)."""
+    try:
+        declared = int(float(os.environ.get("STUB_LOAD_MEMORY_MB") or 0))
+    except ValueError:
+        declared = 0
+    cg_mb, cg_dir = cgroup_memory_limit()
+    known = [v for v in (declared, cg_mb) if v > 0]
+    out = {"mb": min(known) if known else 0, "declared_mb": declared, "cgroup_mb": cg_mb, "cgroup_dir": cg_dir,
+           "source": ("declared+cgroup" if len(known) == 2 else "declared" if declared else "cgroup" if cg_mb else None)}
+    if not known:
+        out["error"] = ("no memory budget: STUB_LOAD_MEMORY_MB unset and no memory limit on the seat's cgroup path "
+                        f"({own_cgroup_dirs()[:1] or 'no /proc/self/cgroup'})")
+    return out
 
 
 def has_gpu(smi) -> bool:
@@ -130,14 +232,19 @@ def start_load() -> dict:
     import shutil  # noqa: PLC0415
     os.makedirs(LOAD_DIR, exist_ok=True)
     cpus = len(os.sched_getaffinity(0))
-    frac = float(os.environ.get("STUB_LOAD_MEM_FRACTION") or 0.5)
-    mem = int(memory_limit_mb() * frac)
+    f = os.environ.get("STUB_LOAD_MEM_FRACTION")
+    frac = float(f) if f not in (None, "") else 0.5
+    budget = memory_budget()
+    mem = int(budget["mb"] * frac)
+    if frac > 0 and not budget["mb"]:               # loud: the plan records it, fullload.py fails the row
+        print(f"STUB_LOAD: {budget['error']}", file=sys.stderr, flush=True)
     src = os.path.join(LOAD_DIR, "burner.py")
     open(src, "w").write(BURNER)
     pids = []
     for i in range(cpus):
         pids.append(subprocess.Popen(["nice", "-n", "19", sys.executable, src, str(i),
-                                      os.path.join(LOAD_DIR, f"cpu{i}.json"), str(mem // max(cpus, 1))],
+                                      os.path.join(LOAD_DIR, f"cpu{i}.json"), str(mem // max(cpus, 1)),
+                                      *([budget["cgroup_dir"]] if i == 0 and budget["cgroup_dir"] else [])],
                                      start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                      stderr=subprocess.DEVNULL).pid)
     gpu = has_gpu(shutil.which("nvidia-smi"))
@@ -149,9 +256,10 @@ def start_load() -> dict:
                                      start_new_session=True,
                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                      stderr=subprocess.DEVNULL).pid)
-    plan = {"cpus": cpus, "mem_mb": mem, "memory_limit_mb": memory_limit_mb(), "gpu": gpu, "gpu_python": gpu_py,
-            "at": round(time.time(), 3),
-            "pids": pids}
+    plan = {"cpus": cpus, "mem_mb": mem, "mem_fraction": frac, "memory_limit_mb": budget["mb"], "memory": budget,
+            "gpu": gpu, "gpu_python": gpu_py, "at": round(time.time(), 3), "pids": pids}
+    if frac > 0 and not budget["mb"]:
+        plan["mem_error"] = budget["error"]
     json.dump(plan, open(os.path.join(LOAD_DIR, "plan.json"), "w"))
     return plan
 
