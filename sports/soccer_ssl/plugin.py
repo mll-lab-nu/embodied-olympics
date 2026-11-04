@@ -69,6 +69,21 @@ PRACTICE_PLAYERS = (PRACTICE_PLAYER, *(((DECL.get("devworld") or {}).get(PRACTIC
 VISION_DELAY_STEPS = int(round(float(SPEC["vision"]["latency_s"]) / W.CONTROL_DT))
 DEFAULT_LEVEL = int(DECL["formats"]["match"].get("default_level", 2))
 LEVELS = tuple(DECL["formats"]["match"]["levels"])
+# the own robots' state in the observation (SSLS14, Chi 11-04; sport.toml [own_state]): "exact" (S14: pose and velocity
+# from the robots' own sensors, exact and without delay; the default of this release) or "vision" (only what a real
+# SSL team gets: its robots in SSL-Vision's detections and the radio feedback, no pose, no velocity). A match option:
+# MatchConfig.params own_state (RO_PARAMS), else [own_state] default; it applies to every team of the match (the
+# player seats and the scripted levels alike; TIGERs Sumatra always runs its own tracker on the detections)
+OWN_STATE = dict(DECL.get("own_state") or {})
+OWN_STATE_MODES = ("exact", "vision")
+
+
+def own_state_mode(cfg) -> str:
+    """the match's own-state mode (cfg.params own_state, else sport.toml [own_state] default, else "exact")."""
+    v = (getattr(cfg, "params", None) or {}).get("own_state") or OWN_STATE.get("default") or "exact"
+    if v not in OWN_STATE_MODES:
+        raise ValueError(f"own_state must be one of {list(OWN_STATE_MODES)}, not {v!r}")
+    return str(v)
 UNIT_ENDS = {"GOAL": "goal", "HALF_TIME": "half_time", "FULL_TIME": "full_time"}   # the reviews (soccer_ssl-2:
 # no review after each shoot-out kick; at most GOAL_REVIEWS goals are reviewed: the finite bound, sport.toml
 # [termination])
@@ -308,6 +323,7 @@ class SSLMatch(MatchBase):
         first = str(cfg.first or "A")[:1]
         self.first_team = TEAM_OF.get(first, "blue")
         self.perception = "vision"  # SSL-Vision's detections (the archived previews had camera images / onboard)
+        self.own_state = own_state_mode(cfg)   # SSLS14: "exact" (S14) or "vision" (the own robots from SSL-Vision)
         self.gc = GCState()
         # SSLX1 (10-31): in a real-time world SSL-Vision's frames are drawn in a process of their own (sim/vision.py
         # VisionProc: the same packets, off the world thread); RCB_SSL_VISION_PROC=0 draws them here
@@ -467,6 +483,7 @@ class SSLMatch(MatchBase):
         w = self.w
         tv = w.truth_view("yellow", them=False)
         us = {}
+        vis = self.own_state == "vision"
         for n, r in tv["us"].items():
             rig = w.rigs[("yellow", int(n))]
             if r.get("on_field") and hasattr(rig, "ball_in_beam"):     # the beam only (rig.state() has it too)
@@ -474,9 +491,14 @@ class SSLMatch(MatchBase):
             else:
                 st = rig.state() if (r.get("on_field") and hasattr(rig, "state")) else {}
                 beam = bool(st.get("ball_in_beam", False))
-            us[n] = dict(r, ball_in_beam=beam)
-        return {"t": tv["t"], "step": w.k, "team": "yellow", "sign": w.sign("yellow"), "us": us,
-                "referee": tv["referee"], "vision": self.opp_vision.packets(w.k, 10)}
+            # own_state "vision" (SSLS14): no pose and no velocity, its robots only in the detections (its tracker:
+            # opponents ScriptedTeam.vision_view, builtin_players.OwnTracker)
+            us[n] = (dict(on_field=bool(r.get("on_field")), ball_in_beam=beam) if vis else dict(r, ball_in_beam=beam))
+        out = {"t": tv["t"], "step": w.k, "team": "yellow", "sign": w.sign("yellow"), "us": us,
+               "referee": tv["referee"], "vision": self.opp_vision.packets(w.k, 10)}
+        if vis:
+            out["own_state"] = "vision"
+        return out
 
     def execute_platform(self, body) -> dict:
         """core 0.5.6: one command of the scripted team's program, checked at its effect step as the in-world path
@@ -499,7 +521,7 @@ class SSLMatch(MatchBase):
         r = self.w.execute(team, int(cmd["entity"]), cmd["type"], args)
         out = {"robot": int(cmd["entity"]), "skill": cmd["type"], "status": r.get("status")}
         for k in ("eta", "target", "max_speed", "avoiding", "wait_s", "reason", "until", "vel_body", "slip_rad_s"):
-            if k in r:
+            if k in r and not (self.own_state == "vision" and k in W.OWN_STATE_VISION_DROP):
                 out[k] = r[k]
         return out
 
@@ -611,7 +633,10 @@ class SSLMatch(MatchBase):
     def team_event(self, e: dict, team: str):
         """A referee event as `team` sees it (team frame, us / them), or its own robot's event; None otherwise."""
         if e.get("type") in ("skill", "robot_event"):
-            return self.w.own_event(e, team)
+            x = self.w.own_event(e, team)
+            if x is not None and self.own_state == "vision":   # SSLS14: nothing computed from the exact pose
+                x = {k: v for k, v in x.items() if k not in W.OWN_STATE_VISION_DROP and k != "err_m"}
+            return x
         s = self.w.sign(team)
         out = {}
         for k, v in e.items():
@@ -710,7 +735,7 @@ class SSLMatch(MatchBase):
                 "tracked_frame": V.tracked(w.k),
             },
             "gc": self.gc.message(w),
-            "robots": {str(n): w.own_state((team, n)) for n in robots_of(seat)},
+            "robots": {str(n): w.own_state((team, n), self.own_state) for n in robots_of(seat)},
             "referee": w.referee_view(team),
             "events": self.events_for(team),
         }
@@ -1058,6 +1083,16 @@ class SSLSport:
         # the low level (the Engineer track) replaces the skill texts with its own (sport.toml [spec_low])
         level = dict(DECL.get("spec_low") or {}) if low else {}
         contract = {"control_contract": LL.describe()} if low else {"skill_contract": K.describe()}
+        if getattr(m, "own_state", "exact") == "vision":
+            # SSLS14: the own robots from SSL-Vision (sport.toml [own_state.vision]): the observation text of the
+            # level, what the robots' feedback still carries, and the option itself; the default ("exact") adds nothing
+            V = dict(OWN_STATE.get("vision") or {})
+            level = {**level, "observation": V["observation_low" if low else "observation"], "own_state": "vision",
+                     "own_state_note": V["note"]}
+            if low:
+                contract["control_contract"] = dict(contract["control_contract"], feedback=V["feedback_low"])
+                was, now = V["actions_low"]
+                level["actions"] = str(level.get("actions", "")).replace(was, now)
         return {
             **level,
             "team": team,
