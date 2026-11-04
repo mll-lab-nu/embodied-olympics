@@ -31,7 +31,14 @@ except ImportError:  # python 3.10
     import tomli as tomllib  # type: ignore
 
 DEFAULT_ALLOW = {"anthropic": ["api.anthropic.com:443"], "chatgpt": ["chatgpt.com:443"],
-                 "openrouter": ["openrouter.ai:443"], "azure": [], "azure_sol": []}
+                 "openrouter": ["openrouter.ai:443"], "azure": [], "azure_sol": [],
+                 # the native-harness vendor routes (players/metering/think_proxy.py VENDOR_ROUTES): the vendor's API,
+                 # and for a subscription route also the auth hosts its harness's OAuth refresh tunnels to
+                 "moonshot": ["api.moonshot.ai:443"], "xai": ["api.x.ai:443"], "deepseek": ["api.deepseek.com:443"],
+                 "meta": ["api.meta.ai:443"], "gemini": ["generativelanguage.googleapis.com:443"],
+                 "cloudcode": ["cloudcode-pa.googleapis.com:443", "oauth2.googleapis.com:443",
+                               "www.googleapis.com:443"],
+                 "kimi_code": ["api.kimi.com:443", "auth.kimi.com:443"]}
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=30",
             "-o", "ServerAliveCountMax=3"]
 

@@ -47,6 +47,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -721,6 +722,52 @@ def _pipe(a, b) -> None:
         b.close()
 
 
+def cloudcode_quota(path: str, status: int, body: bytes, rec: dict) -> None:
+    """A subscription seat's plan usage, as its harness reads it (Code Assist retrieveUserQuota: per-model buckets with
+    the remaining fraction and the reset time), into the call record and USAGE["cloudcode_quota"]; an upstream error
+    (e.g. 429 RESOURCE_EXHAUSTED when the plan's window is used up) into rec["upstream_error"]. No credential is in
+    either."""
+    try:
+        obj = json.loads(body) if body else None
+    except ValueError:
+        obj = None
+    if status >= 400:
+        err = obj.get("error") if isinstance(obj, dict) else None
+        rec["upstream_error"] = (json.dumps(err) if err else body[:500].decode(errors="replace"))[:500]
+    elif path.split("?")[0].endswith(":retrieveUserQuota") and isinstance(obj, dict):
+        rec["cloudcode_quota"] = obj
+        with LOCK:
+            USAGE["cloudcode_quota"] = {"at": round(time.time(), 3), **obj}
+            publish()
+
+
+def open_tunnel(host: str, port: int, timeout: float = 30) -> socket.socket:
+    """A TCP connection to host:port for a CONNECT tunnel: through this proxy's own HTTPS proxy when it has one
+    (HTTPS_PROXY: e.g. the world's allow-listed egress proxy under apptainer, where the world has no other way out),
+    else direct. Raises OSError when the upstream proxy refuses."""
+    proxy = urllib.request.getproxies().get("https")
+    if not proxy or urllib.request.proxy_bypass(host):
+        return socket.create_connection((host, port), timeout=timeout)
+    u = urllib.parse.urlsplit(proxy if "://" in proxy else "http://" + proxy)
+    up = socket.create_connection((u.hostname, u.port or 80), timeout=timeout)
+    try:
+        up.sendall(f"CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\n\r\n".encode())
+        head = b""
+        while b"\r\n\r\n" not in head:
+            chunk = up.recv(1)
+            if not chunk or len(head) > 8192:
+                raise OSError("upstream proxy closed during CONNECT")
+            head += chunk
+        line = head.split(b"\r\n", 1)[0]
+        status = line.split()
+        if len(status) < 2 or status[1] != b"200":
+            raise OSError(f"upstream proxy refused CONNECT: {line[:80]!r}")
+    except BaseException:
+        up.close()
+        raise
+    return up
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -756,7 +803,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         host, _, port = target.partition(":")
         try:
-            up = socket.create_connection((host, int(port or 443)), timeout=30)
+            up = open_tunnel(host, int(port or 443))
         except OSError as exc:
             rec.update(status=502, error=type(exc).__name__)
             log_call(rec)
@@ -955,6 +1002,8 @@ class Handler(BaseHTTPRequestHandler):
                 except (ValueError, TypeError):
                     audit.failed = True
             rec["completed"] = bool(resp.status == 200 and audit.success and not audit.failed)
+            if VENDOR is not None and VENDOR["wire"] == "cloudcode" and not streamed:
+                cloudcode_quota(self.path, resp.status, bytes(whole), rec)
         finally:
             resp.close()
             rec["output_tokens"] = account(audit.usage) if audit.usage else 0
