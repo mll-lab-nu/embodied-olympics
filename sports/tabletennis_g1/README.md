@@ -61,7 +61,8 @@ trees carry sport.toml, so it names no detail of the platform's players).
 - g1tt-12 (2026-11-04, Chi 11-04): one game to 11 (from 10:10 a lead of 2, at 14:14 the next point wins; at most 29
   points scored), the guard 32 points with lets (D8; was 16), [termination] 32 units / 985.92 s, the agent time limit
   20 460 s; the practice player is our reference program reading the ball's true position (refpartner.RefPartner;
-  was partner.Partner); the opponent described to seats by what it sees, how it acts and its level only; series_stats.py
+  was partner.Partner); the opponent described to seats by what it sees, how it acts and its level only (sport.toml, plugin.py, the toolkit
+  manifest 3.0.3); series_stats.py
   (A4-persist, D1-feed), [safe_action], first_meaning, the duel's persistent task
 - g1tt-11 (2026-11-02, the STANDARDS audit): a let opens no review window (A4.3: deliberate net services bought reviews), preparation 2 h (C1: the humanoid Engineer default; the 11-02 sweep 1 / 2 / 4 h), wall caps recomputed; the official ladder is L1-L3 (A2.2: the BOSS L4 was no stronger than L3, owner decision H1 of 11-02; its code stays in sim/opponent.py for v0.2).
 - g1tt-10 (2026-11-01, framework v0.1, docs/UPDATE_v0.1.md): real time x1 (was x10), the every-step camera at L = 2 (was 4 frames on request at L = 6), the opponent a platform seat (core 0.5.6; was planned off the world thread inside the world), no walking service ([seat.low] policies = []: FALCON gone; the legs the program's from every point's start), implicit PD damping (bodies g1-7, #489), L1-L3 recalibrated.

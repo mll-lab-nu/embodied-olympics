@@ -85,7 +85,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Parity with the match's MuJoCo 3.3.7 (sports/tabletennis_g1/tests/test_gpu_kit.py; the CPU chain steps the open-control arbiter bit for bit): the pelvis held in the air, tracking rows, the joints within 1e-3 rad up to the first self-contact (0.5 s; 4e-7 rad without the sensors' noise, which each side draws on its own: the same law, not the same numbers); on the floor, tracking, within 0.007 rad and 0.8 mm (0.47 s); open loop, falling, within 0.046 rad and 8 mm over the first 2 s (the kit's tolerance: 0.05 rad). After contacts single trajectories drift apart; statistics agree.
 
 ### Compute and workspace
-- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 32 GB of memory and one GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 36 GB of memory and one GPU, shared by everything you run (your tools, programs, training and practice).
 - Your GPU is half an NVIDIA RTX PRO 6000 Blackwell: one MIG 2g.48gb+gfx instance with 48 GB of GPU memory, about 1.1 × an RTX 4090.
 - Make full use of your resources, including your GPU, during preparation and whenever you train.
 - There is no internet: everything you need is installed.

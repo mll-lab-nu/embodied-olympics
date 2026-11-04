@@ -4,14 +4,14 @@
 # and a robot-only simulator of it (lib/g1_robot_sim.py: the match's robot and arbiter without the venue), the robot
 # library's own code as the simulator runs it. No walking policy (framework v0.1: [seat.low] policies = []; lib/g1_hold.py
 # fills the library rig's walker slot without one). No task
-# skill: no stroke, striker, planner or ball model is given (the platform's opponent and our reference player use our
-# learned whole-body striker: it is not shipped). The seat has this file as /opt/ro/toolkit.toml. Changing it changes
+# skill: no stroke, striker, planner or ball model is given (our reference player's learned whole-body striker is not
+# shipped). The seat has this file as /opt/ro/toolkit.toml. Changing it changes
 # the task: bump [toolkit] version and the sport's revision, refresh the sha256 (python3 -m skilleval.toolkit check
 # sports/tabletennis_g1/seat/toolkit.toml --fix).
 
 [toolkit]
 id = "tabletennis_g1-g1-low"
-version = "3.0.2"                      # 3.0.2 (C4, Chi 11-03, #609): the GPU kit's rl.py with no training example or training script, gpu_rl lists the environment only; 3.0.1: the sha256 of bodies/servo.py and selfcollision.py after main 7de9d955d (no API change); 3.0.0 (g1tt-10, framework v0.1): no walking policy (FALCON, AGILE and Unitree's policy out of the seat; lib/g1_hold.py), walk refused, g1-7 (implicit PD damping); 2.0.0 (g1tt-9, 10-31 decision (a)): the GPU training kit (/opt/train, bodies/gpu, the G1's twin model and chain: sport.toml [seat.low.train_kit]); 1.1.0 (g1tt-9): g1-6 (#417: gains clipped at the stability bound, Unitree's
+version = "3.0.3"                      # 3.0.3 (g1tt-12, #654 BLACKBOX): the manifest says nothing of the platform opponent; 3.0.2 (C4, Chi 11-03, #609): the GPU kit's rl.py with no training example or training script, gpu_rl lists the environment only; 3.0.1: the sha256 of bodies/servo.py and selfcollision.py after main 7de9d955d (no API change); 3.0.0 (g1tt-10, framework v0.1): no walking policy (FALCON, AGILE and Unitree's policy out of the seat; lib/g1_hold.py), walk refused, g1-7 (implicit PD damping); 2.0.0 (g1tt-9, 10-31 decision (a)): the GPU training kit (/opt/train, bodies/gpu, the G1's twin model and chain: sport.toml [seat.low.train_kit]); 1.1.0 (g1tt-9): g1-6 (#417: gains clipped at the stability bound, Unitree's
                                        # deployment gains, the joint sensors, latency 0), bodies/sensing.py, the armature
 sport = "tabletennis_g1"
 level = "low"
@@ -306,7 +306,7 @@ source = "bodies/unitree_g1/body.toml (g1-7): the joint ranges of the model, the
 enforced_by = "bodies/control/opencontrol.py (OpenArbiter: saturation at the ranges and speed limits, gains clipped at the stability bound; bodies/sensing.py: the joint sensors) and bodies/servo.py (Actuators: the motor curves and the URDF effort): the shared limit / servo path of the robot library; the sport's reflexes (sim/g1world.py)"
 
 [forbidden]
-skills = ["hit: no stroke skill at this level", "the learned whole-body striker of our reference player and the platform's opponent (lowlevel/reference/striker.py, g1tt_striker.npz): a pretrained task skill, not given"]
+skills = ["hit: no stroke skill at this level", "the learned whole-body striker of our reference player (lowlevel/reference/striker.py, g1tt_striker.npz): a pretrained task skill, not given"]
 modules = ["plugin.py", "builtin_players.py", "sim/opponent.py", "lowlevel/reference/striker.py", "lowlevel/reference/ttplan.py", "lowlevel/reference/g1tt_striker.npz"]
 develop = "open robot control: everything the match needs (balance and footwork; seeing the ball; the stroke that puts the blade at the right place, face and speed at the right moment; the service) from the joint interface and these tools, decomposed as the player likes"
 

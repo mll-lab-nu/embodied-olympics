@@ -52,7 +52,7 @@
    "vcpu": null
   },
   "platform_seat": {
-   "basis": "measured: PLATSEAT 11-01 (review-notes/screening/platseat_1101_zh.md): the opponent's process pinned to 1, 2, 4, 8 and 16 vCPU of its own (L1-L4, 8-12 matches per size, x1, release/tabletennis_g1-v0.1 7e0b8c573): at 1 vCPU replies p99 23 steps late, 27 dropped, the player won 12/12; at 2 vCPU 5/8; from 4 vCPU the program p99 7-8 ms, replies p99 3-7 steps late and the player 2-3/8 at every size (knee 4, + 2 headroom)",
+   "basis": "measured: PLATSEAT 11-01 (review-notes/screening/platseat_1101_zh.md): the opponent's process pinned to 1, 2, 4, 8 and 16 vCPU of its own (every level, 8-12 matches per size, x1, release/tabletennis_g1-v0.1 7e0b8c573): at 1 and 2 vCPU its replies came late and were dropped; from 4 vCPU its replies p99 3-7 steps late at every size (knee 4, + 2 headroom)",
    "vcpu": 6
   },
   "practice_players": {
@@ -148,7 +148,7 @@
    "model": "NVIDIA RTX PRO 6000 Blackwell"
   },
   "gpus": 1,
-  "memory": "32GiB",
+  "memory": "36GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"

@@ -235,8 +235,8 @@ class G1TT(MatchBase):
 
     def platform_observe(self, side, k):
         """core 0.5.6, under the world's lock after step k: the opponent's view (sim/opponent.py view: its robot at
-        the state latency, the ball at the camera latency, the referee's state, the contacts heard; the truth of
-        TP1 / TP2 for levels 3-4)."""
+        the state latency, the ball at the camera latency, the referee's state, the contacts heard; the declared
+        exceptions of sport.toml [spec] opponent)."""
         return self.g.opp_view() if side == OPPONENT else None
 
     def apply(self, seat, cmd):
