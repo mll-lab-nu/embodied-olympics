@@ -1,17 +1,17 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:6e6e02c51ee3fef9ef4c52a7758c3404c3b9df55b50baab589de3c315421d425",
+ "source": "sha256:af90ba10a9cf17db6862f0a0ccaf52b365cd1dfb7522b1efd3348da582884a23",
  "sport": "javelin",
  "tasks": {
-  "javelin-single-program-lowlevel-standard": {
+  "javelin-single-program-lowlevel-persistent-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "javelin-22",
+   "revision": "javelin-23",
    "seats": {
     "A": {
      "actions": [
@@ -60,6 +60,88 @@
       "reference_m",
       "release_arm_min_deg",
       "release_axis_max_deg",
+      "release_chest_max_deg",
+      "release_jitter_s",
+      "revision",
+      "robot",
+      "rounds",
+      "runway_width_m",
+      "scatter",
+      "seat",
+      "sector_deg",
+      "series",
+      "settle_s",
+      "side",
+      "skill_contract",
+      "tiebreaks",
+      "trial_cap_s",
+      "venue",
+      "wind",
+      "wind_max_m_s",
+      "windsock_full_speed_m_s",
+      "windsocks",
+      "world"
+     ]
+    }
+   }
+  },
+  "javelin-single-program-lowlevel-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "javelin-23",
+   "seats": {
+    "A": {
+     "actions": [
+      "stance",
+      "plan",
+      "handback"
+     ],
+     "cameras": [
+      {
+       "camera": "head_left",
+       "focal_px": 462.86923211847585,
+       "fovy_deg": 42.5,
+       "height": 360,
+       "moves": "with the robot: the camera head_left of /spec robot.mjcf, fixed on its link torso_link; in the link's frame it sits at mount.pos_m, looks along mount.forward with mount.up the image's up",
+       "name": "head",
+       "width": 640
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "action_level",
+      "actions",
+      "aero",
+      "air_density_kg_m3",
+      "arc_radius_m",
+      "body",
+      "cameras",
+      "fall_rule",
+      "field",
+      "field_levels",
+      "flight",
+      "format",
+      "gravity_m_s2",
+      "high",
+      "images",
+      "implement",
+      "measuring",
+      "plan",
+      "play",
+      "power",
+      "power_cap_kw",
+      "practice",
+      "protocol",
+      "reference_m",
+      "release_arm_min_deg",
+      "release_axis_max_deg",
+      "release_chest_max_deg",
       "release_jitter_s",
       "revision",
       "robot",
