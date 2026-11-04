@@ -92,6 +92,7 @@
    "sports/soccer_hsl/plugin.py",
    "sports/soccer_hsl/rl/scripted/booster_t1_23dof/loco_nat.npz",
    "sports/soccer_hsl/rl/scripted/booster_t1_23dof/loco_nat_pp2.npz",
+   "sports/soccer_hsl/rl/scripted/booster_t1_23dof/loco_nat_pp3.npz",
    "sports/soccer_hsl/rl/skills/booster_t1_23dof/dribble.npz",
    "sports/soccer_hsl/rl/skills/booster_t1_23dof/getup.npz",
    "sports/soccer_hsl/rl/skills/booster_t1_23dof/kick.npz",
