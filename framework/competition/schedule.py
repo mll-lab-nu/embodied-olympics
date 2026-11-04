@@ -6,9 +6,14 @@ when it can be played (fresh: at once; persistent: after both lines' previous fi
 
     round_robin@1         fresh duel / team: every pair, several seeds, each seed twice with the seats swapped
     round_robin_serial@1  persistent duel: lines per entrant, cycles, a new seed per line and fixture, serial lines
+    round_robin_knockout_serial@1
+                          persistent duel: a single round robin in rounds, then a knockout seeded by the round-robin
+                          table (semi-finals 1 v 4, 2 v 3, final, bronze); serial lines
     grand_prix@1          N sides in one fixture (races): fixed or rotating seats, rotating start positions
     open_board@1          one entrant against the Task's platform side, the same seed set for everyone, entrants
                           admitted over time (fresh only)
+    open_board_serial@1   persistent solo series: one line per entrant (one seat, against nothing or the Task's
+                          platform side), the same seeds in the same order for everyone, serial lines
     ladder@1              one entrant against platform opponent levels (one Task per level), all levels or climbing
     heats_final@1         a time trial ranks the entrants, snake-seeded heats, the heats' first places fly a final
                           (drone racing after FAI F9U / MultiGP: 6 entrants -> two heats of 3 -> a final of 4)
@@ -20,6 +25,7 @@ validate.py checks the rest (every Task has a draw point, the aggregation counts
 """
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from itertools import combinations
 
@@ -238,11 +244,12 @@ class RoundRobin(Strategy):
 
 
 # ------------------------------------------------------------------ persistent round robin (serial lines)
-def balanced_cycle(entrants: list) -> list[tuple]:
-    """One cycle of a two-seat round robin: every pair twice, once in each seat order. The first half lists every pair
-    once (round-robin rounds of disjoint pairs, circle method), each oriented to give the first seat to the entrant
-    with fewer first seats so far; the second half repeats the pairs with the seats swapped."""
-    names = list(entrants)
+def circle_rounds(entrants: list) -> list[list[tuple]]:
+    """A single round robin in rounds of disjoint pairs (circle method; an odd field gives each entrant one bye): every
+    pair once, each oriented to give the first seat to the entrant with fewer first seats so far (6 entrants: 5 rounds
+    of 3 pairs)."""
+    entrants = list(entrants)
+    names = entrants[:]
     if len(names) % 2:
         names.append(None)
     n = len(names)
@@ -251,14 +258,23 @@ def balanced_cycle(entrants: list) -> list[tuple]:
     for _ in range(n - 1):
         rounds.append([(order[i], order[n - 1 - i]) for i in range(n // 2)])
         order = [order[0]] + [order[-1]] + order[1:-1]
-    first_half, a_count = [], {e: 0 for e in entrants}
+    out, a_count = [], {e: 0 for e in entrants}
     for rnd in rounds:
+        cur = []
         for x, y in rnd:
             if x is None or y is None:
                 continue
             a, b = (x, y) if (a_count[x], entrants.index(x)) <= (a_count[y], entrants.index(y)) else (y, x)
             a_count[a] += 1
-            first_half.append((a, b))
+            cur.append((a, b))
+        out.append(cur)
+    return out
+
+
+def balanced_cycle(entrants: list) -> list[tuple]:
+    """One cycle of a two-seat round robin: every pair twice, once in each seat order. The first half lists every pair
+    once (circle_rounds, in round order); the second half repeats the pairs with the seats swapped."""
+    first_half = [p for rnd in circle_rounds(list(entrants)) for p in rnd]
     return first_half + [(b, a) for a, b in first_half]
 
 
@@ -375,6 +391,303 @@ class RoundRobinSerial(Strategy):
                                 draws=draws_allowed(ctx)))
             last[a] = last[b] = fid
         return rows
+
+
+# ------------------------------------------------------------------ persistent round robin + knockout (serial lines)
+KO_STAGES = ("semi_final", "final", "bronze")
+
+
+def lot_bit(*parts) -> int:
+    """A fixed coin: the low bit of sha256("<part>|<part>|..."), the same on every host."""
+    return int(hashlib.sha256("|".join(str(p) for p in parts).encode()).hexdigest(), 16) & 1
+
+
+class RoundRobinKnockoutSerial(RoundRobinSerial):
+    """The Persistent duel board (EVALOPS 11-03, Chi: "单循环 + 淘汰"): one line per entrant; a single round robin in
+    rounds of disjoint pairs (6 entrants: 15 fixtures in 5 rounds, each fixture made once both lines' previous
+    fixtures have their results); when every round-robin fixture is terminal (resolved or no_result), the round-robin
+    table (aggregate rule points_table@1) seeds the knockout: semi-finals 1 v 4 and 2 v 3, then the final (the
+    winners) and the bronze match (the losers); 6 entrants: 19 fixtures in 7 rounds. A knockout fixture continues
+    each line from its last commit (carry_in = the line's last submission) and never allows a draw (the sport's own
+    tiebreak decides it); a knockout fixture with no result (reruns used up), or a level one, goes to the higher seed.
+    Lines that do not qualify stop after the round robin. Knockout seats are drawn by a fixed lot
+    (sha256 of competition, fixture, "seats"); `first` is the competition's first side as in the round robin.
+
+    params: rounds ([[[a, b], ...], ...]: the round robin's rounds of disjoint [seat 1, seat 2] pairs; default
+            circle_rounds of the entrants), seeds (the pool: a fixture takes the first seed neither line has played),
+            knockout {qualify: 4 | 2, bronze: true, seats: lot | higher_seed_first}, draws (allowed: the round robin's
+            fixtures may end level; the knockout never), materialize on_predecessors_resolved, first."""
+    name = "round_robin_knockout_serial"
+    persistent = True
+    draws = True
+    RULE = "points_table@1"
+
+    # ---------------------------------------------------------------- parameters
+    def ko(self, ctx: Context) -> dict:
+        k = dict(ctx.comp.params.get("knockout") or {})
+        q = int(k.get("qualify", 4))
+        if q not in (2, 4):
+            raise StrategyError("params.knockout.qualify: 4 (semi-finals, final, bronze) or 2 (a final)")
+        seats = k.get("seats", "lot")
+        if seats not in ("lot", "higher_seed_first"):
+            raise StrategyError("params.knockout.seats: lot or higher_seed_first")
+        return {"qualify": q, "bronze": bool(k.get("bronze", True)) and q == 4, "seats": seats}
+
+    def rounds(self, ctx: Context) -> list[list[tuple]]:
+        spec = ctx.comp.params.get("rounds")
+        if spec is None:
+            return circle_rounds(ctx.entrants)
+        if not isinstance(spec, list) or not spec:
+            raise StrategyError("params.rounds: a list of rounds, each a list of [entrant in seat 1, entrant in "
+                                "seat 2]")
+        out, seen = [], set()
+        for i, rnd in enumerate(spec, 1):
+            cur, busy = [], set()
+            for p in rnd:
+                if not (isinstance(p, (list, tuple)) and len(p) == 2 and p[0] != p[1]):
+                    raise StrategyError(f"params.rounds: {p!r} is not [entrant in seat 1, entrant in seat 2]")
+                for e in p:
+                    if e not in ctx.entrants:
+                        raise StrategyError(f"params.rounds: {e!r} is not an entrant")
+                    if e in busy:
+                        raise StrategyError(f"params.rounds: round {i} names {e} twice (a round's pairs are disjoint)")
+                    busy.add(e)
+                key = frozenset(p)
+                if key in seen:
+                    raise StrategyError(f"params.rounds: {p[0]} v {p[1]} twice (a single round robin)")
+                seen.add(key)
+                cur.append(tuple(p))
+            out.append(cur)
+        n = len(ctx.entrants)
+        if len(seen) != n * (n - 1) // 2:
+            raise StrategyError(f"params.rounds: {len(seen)} pairs; a single round robin of {n} entrants has "
+                                f"{n * (n - 1) // 2}")
+        return out
+
+    def _schedule(self, ctx: Context) -> list[tuple]:
+        """(round, index in round, a, b) in play order (RoundRobinSerial's (cycle, round, a, b) shape)."""
+        return [(r, i, a, b) for r, rnd in enumerate(self.rounds(ctx), 1) for i, (a, b) in enumerate(rnd, 1)]
+
+    def ko_count(self, ctx: Context) -> int:
+        k = self.ko(ctx)
+        return 4 if k["qualify"] == 4 and k["bronze"] else 3 if k["qualify"] == 4 else 1
+
+    def total(self, ctx: Context) -> int:
+        return len(self._schedule(ctx)) + self.ko_count(ctx)
+
+    def width(self, ctx: Context) -> int:
+        return width_for(self.total(ctx))
+
+    # ---------------------------------------------------------------- check / plan
+    def check(self, ctx: Context) -> tuple[list, list]:
+        errs, warns = [], []
+        if ctx.comp.mode != "persistent":
+            errs.append(f"{self.id} plans persistent lines; the competition's continuity.mode is fresh")
+        key, task = self._task(ctx)
+        if task is not None and (len(task.entrant_sides) != 2 or any(len(s.seats) != 1 for s in task.entrant_sides)):
+            errs.append(f"{self.id} needs a task with two entrant sides of one seat each (one seat per line)")
+        if ctx.comp.params.get("materialize", "on_predecessors_resolved") != "on_predecessors_resolved":
+            errs.append("params.materialize: on_predecessors_resolved (a persistent fixture's carry_in is known only "
+                        "after the previous fixture of each line has its result)")
+        if ctx.comp.params.get("cycles", 1) != 1 or ctx.comp.params.get("cycle_order") is not None:
+            errs.append(f"{self.id}: a single round robin given by params.rounds (no cycles / cycle_order)")
+        rule = (getattr(ctx.comp, "aggregate", None) or {}).get("rule")
+        if rule not in (None, self.RULE):
+            errs.append(f"aggregate.rule {rule}: {self.id} seeds the knockout by {self.RULE}, the table it publishes")
+        try:
+            k = self.ko(ctx)
+            if len(ctx.entrants) < max(3, k["qualify"]):
+                errs.append(f"{self.id} needs at least {max(3, k['qualify'])} entrants (knockout of {k['qualify']})")
+            sched = self._schedule(ctx)
+            pool = self._seeds(ctx, ctx.comp.params.get("seeds"), task)
+            errs += seeds_mod.problems(pool, official=ctx.comp.official, task=task)
+            self.assign_seeds(ctx, sched, pool)
+            per_line: dict = {}
+            for _, _, a, b in sched:
+                per_line[a] = per_line.get(a, 0) + 1
+                per_line[b] = per_line.get(b, 0) + 1
+            longest = max(per_line.values()) + (2 if k["qualify"] == 4 else 1)
+            if ctx.comp.policies.persistent_seeds == "distinct":
+                need = self.total(ctx)
+            else:      # the last knockout fixture: two lines, each at most longest - 1 seeds played, and the seed
+                need = 2 * (longest - 1) + 2       # the other knockout fixture of that step took
+            if len(pool) < need:
+                errs.append(f"the seed pool ({len(pool)} seeds) may run out in the knockout: give at least {need} "
+                            "(no hidden seed twice in a line, decision 10)")
+            if len(set(per_line.values())) > 1:
+                warns.append(f"lines of different lengths {per_line}: the cumulative preparation differs by line")
+            if task is not None and ctx.comp.params.get("first") not in (None, *task.first_choices):
+                errs.append(f"params.first {ctx.comp.params.get('first')!r} is not one of {task.first_choices}")
+        except StrategyError as e:
+            errs.append(str(e))
+        return errs, warns
+
+    def plan(self, ctx: Context) -> list[Planned]:
+        key, task = self._task(ctx)
+        if task is None:
+            raise StrategyError(f"task {key} is unknown: its slots are needed to plan")
+        a_seat, b_seat = task.entrant_sides[0].seats[0], task.entrant_sides[1].seats[0]
+        sched = self._schedule(ctx)
+        sd = self.assign_seeds(ctx, sched, self._seeds(ctx, ctx.comp.params.get("seeds"), task))
+        first = ctx.comp.params.get("first") or task.first_default
+        w = self.width(ctx)
+        last: dict = {}
+        rows = []
+        for n, ((r, _, a, b), seed) in enumerate(zip(sched, sd), 1):
+            fid = fixture_id(ctx.comp, n, w)
+            deps = [last[e] for e in (a, b) if e in last]
+            rows.append(Planned(fid, key, {a_seat: a, b_seat: b}, seed, first,
+                                {"stage": "round_robin", "round": r, "pair": f"{a} vs {b}"},
+                                {a_seat: line_name(a), b_seat: line_name(b)}, list(dict.fromkeys(deps)),
+                                draws=draws_allowed(ctx)))
+            last[a] = last[b] = fid
+        return rows
+
+    # ---------------------------------------------------------------- the knockout
+    @staticmethod
+    def stage_rows(state, *stages) -> list:
+        return [r for r in state.ordered_rows() if r.labels.get("stage", "round_robin") in stages]
+
+    def seeding(self, ctx: Context) -> list:
+        """The round-robin table's order (points_table@1 over the round robin's results, every entrant listed)."""
+        from . import aggregate  # noqa: PLC0415  (aggregate imports this module lazily too)
+        return [r["entrant"] for r in aggregate.round_robin_table(ctx.comp, ctx.state, ctx.entrants)["rows"]]
+
+    @staticmethod
+    def ko_result(row, seed_of: dict) -> tuple:
+        """(winner, loser, decided_by) of a terminal knockout row: the Verdict's ranks; one valid ranked side wins;
+        no result or a level result: the higher seed."""
+        a, b = list(row.seats.values())[:2]
+        hi, lo = sorted((a, b), key=lambda e: seed_of.get(e, 10 ** 6))
+        if row.status != "resolved" or not row.result:
+            return hi, lo, "higher seed (no result)"
+        res = row.result
+        rk = {e: res["ranks"].get(e) for e in (a, b) if (res.get("valid") or {}).get(e)}
+        rk = {e: v for e, v in rk.items() if v is not None}
+        if len(rk) == 2 and rk[a] != rk[b]:
+            w = a if rk[a] < rk[b] else b
+            return w, (b if w == a else a), "result"
+        if len(rk) == 1:
+            w = next(iter(rk))
+            return w, (b if w == a else a), "result (the other side has no valid result)"
+        return hi, lo, "higher seed (level result)"
+
+    def _last_row(self, state, entrant: str) -> str | None:
+        mine = [r for r in state.ordered_rows() if entrant in r.seats.values()]
+        return mine[-1].fixture_id if mine else None
+
+    def _ko_seed(self, ctx: Context, task, a: str, b: str, taken: set):
+        """The first pool seed neither line has played (or, distinct, no fixture has), nor `taken` this step."""
+        pool = self._seeds(ctx, ctx.comp.params.get("seeds"), task)
+        used_any, used_by = set(taken), {a: set(), b: set()}
+        for r in ctx.state.ordered_rows():
+            k = seeds_mod.key(r.seed)
+            used_any.add(k)
+            for e in r.seats.values():
+                if e in used_by:
+                    used_by[e].add(k)
+        for s in pool:
+            k = seeds_mod.key(s)
+            if ctx.comp.policies.persistent_seeds == "distinct":
+                ok = k not in used_any
+            else:
+                ok = k not in used_by[a] and k not in used_by[b] and k not in taken
+            if ok:
+                return s
+        raise StrategyError(f"the seed pool ({len(pool)} seeds) has no seed {a} and {b} have both not played")
+
+    def _ko_row(self, ctx: Context, n: int, stage: str, match: str, rnd: int, hi: str, lo: str, seeds_lbl: str,
+                taken: set) -> Planned:
+        key, task = self._task(ctx)
+        a_seat, b_seat = task.entrant_sides[0].seats[0], task.entrant_sides[1].seats[0]
+        fid = fixture_id(ctx.comp, n, self.width(ctx))
+        swap = self.ko(ctx)["seats"] == "lot" and lot_bit(ctx.comp.id, fid, "seats")
+        a, b = (lo, hi) if swap else (hi, lo)
+        seed = self._ko_seed(ctx, task, a, b, taken)
+        taken.add(seeds_mod.key(seed))
+        deps = [d for d in (self._last_row(ctx.state, a), self._last_row(ctx.state, b)) if d]
+        first = ctx.comp.params.get("first") or task.first_default
+        return Planned(fid, key, {a_seat: a, b_seat: b}, seed, first,
+                       {"stage": stage, "round": rnd, "match": match, "seeds": seeds_lbl, "pair": f"{a} vs {b}"},
+                       {a_seat: line_name(a), b_seat: line_name(b)}, list(dict.fromkeys(deps)), draws=False)
+
+    def advance(self, ctx: Context) -> list[Planned]:
+        """Semi-finals (or the final of two) once the round robin is all terminal; the final and the bronze match
+        once both semi-finals are terminal."""
+        if ctx.state is None:
+            return []
+        k = self.ko(ctx)
+        rr = self.stage_rows(ctx.state, "round_robin")
+        semis = self.stage_rows(ctx.state, "semi_final")
+        finals = self.stage_rows(ctx.state, "final", "bronze")
+        if not rr or not all(r.terminal for r in rr):
+            return []
+        n_rr = len(rr)
+        rnd = 1 + max(int(r.labels.get("round", 0)) for r in rr)
+        seeding = self.seeding(ctx)
+        seed_of = {e: i + 1 for i, e in enumerate(seeding)}
+        taken: set = set()
+        if k["qualify"] == 2:
+            if finals:
+                return []
+            return [self._ko_row(ctx, n_rr + 1, "final", "F", rnd, seeding[0], seeding[1], "1v2", taken)]
+        if not semis:
+            return [self._ko_row(ctx, n_rr + 1, "semi_final", "SF1", rnd, seeding[0], seeding[3], "1v4", taken),
+                    self._ko_row(ctx, n_rr + 2, "semi_final", "SF2", rnd, seeding[1], seeding[2], "2v3", taken)]
+        if finals or len(semis) != 2 or not all(r.terminal for r in semis):
+            return []
+        sf = sorted(semis, key=lambda r: r.labels["match"])
+        res = [self.ko_result(r, seed_of) for r in sf]
+        w1, w2 = sorted((res[0][0], res[1][0]), key=seed_of.get)
+        out = [self._ko_row(ctx, n_rr + 3, "final", "F", rnd + 1, w1, w2, f"{seed_of[w1]}v{seed_of[w2]}", taken)]
+        if k["bronze"]:
+            l1, l2 = sorted((res[0][1], res[1][1]), key=seed_of.get)
+            out.append(self._ko_row(ctx, n_rr + 4, "bronze", "B", rnd + 1, l1, l2, f"{seed_of[l1]}v{seed_of[l2]}",
+                                    taken))
+        return out
+
+    def bracket(self, ctx: Context) -> dict:
+        """The knockout as the standings show it: seeding (empty until the round robin is complete) and every knockout
+        row with its winner."""
+        rr = self.stage_rows(ctx.state, "round_robin")
+        done = bool(rr) and all(r.terminal for r in rr)
+        seeding = self.seeding(ctx) if done else []
+        seed_of = {e: i + 1 for i, e in enumerate(seeding)}
+        out = []
+        for r in self.stage_rows(ctx.state, *KO_STAGES):
+            a, b = list(r.seats.values())[:2]
+            m = {"fixture_id": r.fixture_id, "stage": r.labels["stage"], "match": r.labels.get("match"),
+                 "round": r.labels.get("round"), "seeds": [seed_of.get(a), seed_of.get(b)], "a": a, "b": b,
+                 "status": r.status, "winner": None, "loser": None, "decided_by": None, "summary": r.summary}
+            if r.terminal:
+                m["winner"], m["loser"], m["decided_by"] = self.ko_result(r, seed_of)
+            out.append(m)
+        q = self.ko(ctx)["qualify"]
+        return {"seeding": seeding, "qualify": q, "qualified": seeding[:q], "planned_total": self.total(ctx),
+                "matches": out}
+
+    def classification(self, ctx: Context) -> dict:
+        """The board's places: final winner and loser 1 and 2, bronze winner and loser 3 and 4 (a final of two: 1 and
+        2), then the round-robin table's order; places not yet decided keep the round-robin order (final false)."""
+        table = self.seeding(ctx)
+        br = self.bracket(ctx)
+        by = {m["stage"]: m for m in br["matches"]}
+        placed, notes = [], {}
+        for stage, words in (("final", ("final winner", "final loser")), ("bronze", ("bronze winner", "bronze loser"))):
+            m = by.get(stage)
+            if m and m["winner"]:
+                for e, w in zip((m["winner"], m["loser"]), words):
+                    placed.append(e)
+                    notes[e] = w
+        rest = [e for e in table if e not in placed]
+        rows = [{"entrant": e, "rank": i, "note": notes.get(e) or f"round robin {_ordinal(table.index(e) + 1)}"}
+                for i, e in enumerate(placed + rest, 1)]
+        final = len(br["matches"]) == self.ko_count(ctx) and all(m["winner"] for m in br["matches"])
+        return {"rows": rows, "final": final}
+
+
+def _ordinal(n: int) -> str:
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
 # ------------------------------------------------------------------ N sides in one fixture
@@ -533,6 +846,9 @@ class OpenBoard(_Solo):
         errs, warns = [], []
         key, task = self._task(ctx)
         errs += self._solo_task_problems(key, task)
+        if ctx.comp.mode == "persistent":
+            errs.append(f"{self.id} is a fresh format; a persistent solo series uses open_board_serial@1 (its fixtures "
+                        "wait for the line's previous result)")
         if ctx.comp.admission and ctx.comp.mode != "fresh":
             errs.append("admission over time is for fresh competitions only")
         p = ctx.comp.params
@@ -575,6 +891,70 @@ class OpenBoard(_Solo):
 
     def admit(self, ctx: Context, entrant: str, index: int) -> list[Planned]:
         return self._rows_for(ctx, entrant, index)
+
+
+class OpenBoardSerial(_Solo):
+    """The persistent solo series (PERSIST4, Chi 11-03: "单人项目的话，持续项目都需要加"): one line per entrant, every
+    entrant plays the same seeds in the same order (comparable results, as open_board@1), one after another: the
+    entrant's fixture k is made only after its fixture k - 1 has its result (its carry_in is then known). A seed is
+    never played twice in a line (the seed list repeats none); lines are disjoint, so they may run side by side up to
+    schedule.concurrency. The Task has one entrant side of one seat, against nothing (a time trial, a trick show) or
+    the Task's platform side. Entrants are fixed at the start (no admission in a persistent competition); entrant k
+    (0-based) gets fixtures <code>-F<k*id_block + i>."""
+    name = "open_board_serial"
+    admits = False
+    persistent = True
+
+    def check(self, ctx: Context) -> tuple[list, list]:
+        errs, warns = [], []
+        if ctx.comp.mode != "persistent":
+            errs.append(f"{self.id} plans persistent lines; the competition's continuity.mode is fresh (a fresh solo "
+                        "board is open_board@1)")
+        key, task = self._task(ctx)
+        errs += self._solo_task_problems(key, task)
+        if task is not None and task.entrant_sides and len(task.entrant_sides[0].seats) != 1:
+            errs.append(f"{self.id} needs a task whose entrant side has one seat (one seat per line)")
+        if ctx.comp.admission:
+            errs.append("admission over time is for fresh competitions only")
+        if ctx.comp.policies.persistent_seeds == "distinct":
+            errs.append(f"{self.id} plays the same seeds for every entrant: policy persistent_seeds unique_per_line")
+        mat = ctx.comp.params.get("materialize", "on_predecessors_resolved")
+        if mat != "on_predecessors_resolved":
+            errs.append("params.materialize: on_predecessors_resolved (a persistent fixture's carry_in is known only "
+                        "after the previous fixture of its line has its result)")
+        p = ctx.comp.params
+        try:
+            sd = self._seeds(ctx, p.get("seed_refs", p.get("seeds")), task)
+            keys = [seeds_mod.key(s) for s in sd]
+            if len(set(keys)) != len(keys):
+                errs.append("the seed list repeats a seed: no hidden seed twice in a line (decision 10)")
+            if p.get("seeds_per_entrant") is not None and int(p["seeds_per_entrant"]) != len(sd):
+                errs.append(f"params.seeds_per_entrant {p['seeds_per_entrant']} but {len(sd)} seeds")
+            if len(sd) >= self._block(ctx):
+                errs.append(f"{len(sd)} seeds do not fit params.id_block {self._block(ctx)}")
+            errs += seeds_mod.problems(sd, official=ctx.comp.official, task=task)
+        except StrategyError as e:
+            errs.append(str(e))
+        return errs, warns
+
+    def plan(self, ctx: Context) -> list[Planned]:
+        key, task = self._task(ctx)
+        if task is None:
+            raise StrategyError(f"task {key} is unknown: its slots are needed to plan")
+        p = ctx.comp.params
+        sd = self._seeds(ctx, p.get("seed_refs", p.get("seeds")), task)
+        seat = task.entrant_sides[0].seats[0]
+        rows = []
+        for k, e in enumerate(ctx.entrants):
+            prev = None
+            for i, seed in enumerate(sd, 1):
+                r = self._row(ctx, key, task, e, seed, {"entrant": e, "seed_index": i})
+                r.fixture_id = self._number(ctx, k, i - 1)
+                r.lines = {seat: line_name(e)}
+                r.depends_on = [prev] if prev else []
+                prev = r.fixture_id
+                rows.append(r)
+        return rows
 
 
 class Ladder(_Solo):
@@ -707,9 +1087,18 @@ class HeatsFinal(Strategy):
     6). Stages are planned as the previous one resolves (advance()); the time trial stays the main score (its own
     table); this strategy's table is the event's classification.
 
+    Persistent mode (EVALOPS E2, 11-03; continuity.mode persistent, the three Tasks' persistent releases): one line
+    per entrant through all three stages, each fixture waiting for the previous fixture of every line it seats
+    (depends_on), so its carry_in is the line's last commit: the trial runs in seed order, then the entrant's heat,
+    then the final for the qualifiers (the others stop after their heat). A line never plays a seed twice: the trial
+    seeds, the heat seeds and the final seed are all different (policy persistent_seeds unique_per_line; the same
+    trial seeds for every entrant).
+
     params: trial {task, seeds}, heat {task, seeds: one per heat, or one for all}, final {task, seeds: [one]},
-            heats (2), advance (2), first (a side, default each Task's first)."""
+            heats (2), advance (2), first (a side, default each Task's first), materialize (persistent:
+            on_predecessors_resolved)."""
     name = "heats_final"
+    persistent = True                           # fresh or persistent (continuity.mode)
 
     STAGES = ("trial", "heat", "final")
 
@@ -726,8 +1115,27 @@ class HeatsFinal(Strategy):
 
     def check(self, ctx: Context) -> tuple[list, list]:
         errs, warns = [], []
-        if ctx.comp.mode != "fresh":
-            errs.append(f"{self.id} is a fresh format")
+        if ctx.comp.mode == "persistent":
+            if ctx.comp.params.get("materialize", "on_predecessors_resolved") != "on_predecessors_resolved":
+                errs.append("params.materialize: on_predecessors_resolved (a persistent fixture's carry_in is known "
+                            "only after the previous fixture of each of its lines has its result)")
+            if ctx.comp.policies.persistent_seeds == "distinct":
+                errs.append(f"{self.id} flies the same trial seeds for every entrant: policy persistent_seeds "
+                            "unique_per_line")
+            if ctx.comp.admission:
+                errs.append("admission over time is for fresh competitions only")
+            try:
+                keys = {st: [seeds_mod.key(x) for x in self._seeds(ctx, self._stage(ctx, st)[2].get("seeds"),
+                                                                    self._stage(ctx, st)[1])]
+                        for st in self.STAGES}
+                line_keys = keys["trial"] + [keys["heat"][0]] + keys["final"]      # what one line may play
+                if len(set(keys["trial"])) != len(keys["trial"]) or \
+                        set(keys["trial"]) & set(keys["heat"] + keys["final"]) or \
+                        set(keys["heat"]) & set(keys["final"]):
+                    errs.append("persistent: a line never plays a seed twice; the trial, heat and final seeds must all "
+                                f"differ ({len(line_keys)} per line)")
+            except StrategyError:
+                pass                                                    # reported below
         try:
             heats, adv, fsize = self._numbers(ctx)
             tk, tt, tp = self._stage(ctx, "trial")
@@ -770,11 +1178,30 @@ class HeatsFinal(Strategy):
         w = width_for(self._total(ctx))
         rows, n = [], 0
         for e in ctx.entrants:
+            prev = None
             for i, seed in enumerate(self._seeds(ctx, p.get("seeds"), task), 1):
                 n += 1
-                rows.append(Planned(fixture_id(ctx.comp, n, w), key, seats_for(task, {task.entrant_sides[0].id: e}),
-                                    seed, self._first(ctx, task), {"stage": "trial", "entrant": e, "seed_index": i}))
+                r = Planned(fixture_id(ctx.comp, n, w), key, seats_for(task, {task.entrant_sides[0].id: e}),
+                            seed, self._first(ctx, task), {"stage": "trial", "entrant": e, "seed_index": i})
+                if ctx.comp.mode == "persistent":           # the entrant's trial runs one after another
+                    r.lines = {seat: line_name(e) for seat in r.seats}
+                    r.depends_on = [prev] if prev else []
+                    prev = r.fixture_id
+                rows.append(r)
         return rows
+
+    @staticmethod
+    def _continue_lines(ctx: Context, row: Planned) -> Planned:
+        """Persistent: the row's seats continue their entrants' lines, after each line's last fixture."""
+        if ctx.comp.mode != "persistent":
+            return row
+        row.lines = {seat: line_name(e) for seat, e in row.seats.items()}
+        last = {}
+        for r in ctx.state.ordered_rows():
+            for e in r.seats.values():
+                last[e] = r.fixture_id
+        row.depends_on = list(dict.fromkeys(last[e] for e in row.seats.values() if e in last))
+        return row
 
     @staticmethod
     def _rows(ctx: Context, stage: str) -> list:
@@ -820,10 +1247,9 @@ class HeatsFinal(Strategy):
             out = []
             for h, group in enumerate(snake(ranked, heats), 1):
                 seats = {seat: e for seat, e in zip(task.seats, group)}
-                out.append(Planned(fixture_id(ctx.comp, n0 + h, w), key, seats, sd[(h - 1) % len(sd)],
-                                   self._first(ctx, task),
-                                   {"stage": "heat", "heat": h, "seeding": ",".join(str(ranked.index(e) + 1)
-                                                                                    for e in group)}))
+                out.append(self._continue_lines(ctx, Planned(
+                    fixture_id(ctx.comp, n0 + h, w), key, seats, sd[(h - 1) % len(sd)], self._first(ctx, task),
+                    {"stage": "heat", "heat": h, "seeding": ",".join(str(ranked.index(e) + 1) for e in group)})))
             return out
         if len(heat_rows) == heats and all(r.terminal for r in heat_rows) and not final_rows:
             key, task, p = self._stage(ctx, "final")
@@ -832,8 +1258,9 @@ class HeatsFinal(Strategy):
             trank = [e for e, _ in self.trial_ranking(ctx)]
             lineup = [e for i in range(adv)                             # heat winners first, then the seconds,
                       for e in sorted((pl[i] for pl in places if i < len(pl)), key=trank.index)]   # each by trial rank
-            return [Planned(fixture_id(ctx.comp, n0 + heats + 1, w), key, dict(zip(task.seats, lineup)), sd[0],
-                            self._first(ctx, task), {"stage": "final"})]
+            return [self._continue_lines(ctx, Planned(fixture_id(ctx.comp, n0 + heats + 1, w), key,
+                                                      dict(zip(task.seats, lineup)), sd[0], self._first(ctx, task),
+                                                      {"stage": "final"}))]
         return []
 
     def classification(self, ctx: Context) -> list[dict]:
@@ -855,7 +1282,8 @@ class HeatsFinal(Strategy):
         return out
 
 
-STRATEGIES = {s.id: s for s in (RoundRobin(), RoundRobinSerial(), GrandPrix(), OpenBoard(), Ladder(), HeatsFinal())}
+STRATEGIES = {s.id: s for s in (RoundRobin(), RoundRobinSerial(), RoundRobinKnockoutSerial(), GrandPrix(), OpenBoard(),
+                                 OpenBoardSerial(), Ladder(), HeatsFinal())}
 
 
 def get(strategy_id: str) -> Strategy:

@@ -43,6 +43,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import docker_limits  # noqa: E402
 
 
+def service_image(compose: str, prefix: str) -> str | None:
+    """The image of the compose file's first service named `prefix` or `prefix`_<seat>, else None."""
+    for blk in re.split(r"\n  (?=[a-z_]+:\n)", compose):
+        name = blk.split(":", 1)[0].strip()
+        if name == prefix or name.startswith(prefix + "_") and not name.endswith("_net"):
+            for line in blk.splitlines():
+                if line.startswith("    image: "):
+                    return line.split(": ", 1)[1].split("#", 1)[0].strip()
+    return None
+
+
 def practice_env(compose: str, seat: str | None) -> tuple[str, dict]:
     """(image, environment) of the task's practice service of `seat` (default: the first), ${X:-d} -> d."""
     blocks = re.split(r"\n  (?=[a-z_]+:\n)", compose)
@@ -207,6 +218,10 @@ def main(argv):
             env = {**env, "PRACTICE_PLAYER_URL": "", "PYTHONPATH": "/practice_player",
                    "PRACTICE_PLAYER_LOCAL": json.dumps({"practice_player": pp["player"], **variants})}
             cmd += ["-v", f"{practice_player_dir}:/practice_player:ro"]
+        if pp.get("image") and (argv[1] == pp.get("name", "practice_player") or argv[1] in variants):
+            # a practice player with a container image of its own (SSLCHAMP 11-03: soccer_ssl's Sumatra; the official
+            # image plus the player's runtime): the check runs in that image, as the practice player's container does
+            image = service_image((task / "environment" / "docker-compose.yaml").read_text(), "practice_player") or image
     for k, v in env.items():
         cmd += ["-e", f"{k}={v}"]
     cmd += [image, "python3", "-m", "core.practice", "--check", *argv[1:]]

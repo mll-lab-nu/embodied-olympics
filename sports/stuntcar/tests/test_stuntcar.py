@@ -244,7 +244,7 @@ def test_exploit_trick_measured_and_diverse():
     flip = run.judge_jump(_flat_jump(ev, [0.0, -360.0, 0.0]))
     cork = run.judge_jump(_flat_jump(ev, [360.0, 360.0, 0.0]))
     assert one["trick"] == "roll_right_1" and abs(one["content"]["turns"] - 1.0) < 0.02
-    assert abs(two["dd_terms"]["rotation"] - 2 * one["dd_terms"]["rotation"]) < 0.05        # linear, never halved
+    assert abs(two["dd_terms"]["rotation"] - 2 * one["dd_terms"]["rotation"]) < 0.05        # linear up to 3 turns
     assert abs(flip["dd_terms"]["rotation"] - one["dd_terms"]["rotation"]) < 0.03           # no axis labels
     assert cork["dd_terms"]["combo"] > 0.3 and one["dd_terms"]["combo"] < 0.01             # two axes at once
     assert abs(one["dd"] - (1.0 + sum(one["dd_terms"].values()))) < 1e-3
@@ -254,9 +254,9 @@ def test_exploit_trick_measured_and_diverse():
     hard = run.judge_jump(_flat_jump(ev, [-360.0, 0.0, 0.0], g=8.0))
     assert not hard["fail"] and hard["deductions"]["peak_load"] == 9.0
     # a reversal and an axis change link two full turns (STUNTGAME 11-01)
-    rv = _content([((10.0, 0, 0), 2 * math.pi / 10.0), ((-10.0, 0, 0), 2 * math.pi / 10.0)])
+    rv = _content([((10.0, 0, 0), 2 * math.pi / 10.0), ((0.0, 0, 0), 0.05), ((-10.0, 0, 0), 2 * math.pi / 10.0)])   # a stop between (stuntcar-17)
     assert rv["reversals"] == 1 and rv["axis_changes"] == 0 and len(rv["segments"]) == 2
-    ax = _content([((10.0, 0, 0), 2 * math.pi / 10.0), ((0, 6.0, 0), 2 * math.pi / 6.0)])
+    ax = _content([((10.0, 0, 0), 2 * math.pi / 10.0), ((0.0, 0, 0), 0.05), ((0, 6.0, 0), 2 * math.pi / 6.0)])
     assert ax["axis_changes"] == 1 and ax["reversals"] == 0
     # the total: points x novelty; mirrored and 2-vs-3 rolls the same way are near-duplicates
     roll3 = _content([((10.0, 0, 0), 3 * 2 * math.pi / 10.0)])
@@ -274,7 +274,9 @@ def test_exploit_trick_measured_and_diverse():
 
 def test_exploit_wobble_and_unstable_holds_score_nothing():
     """E10 (anti-gaming): shaking the car (+-10 deg at 2 Hz) is no rotation and no reversal; a held tilt counts only when
-    the attitude stays within 3 deg for at least 0.5 s while tilted at least 60 deg (STUNTGAME 11-01: was 20)."""
+    the attitude stays within 3 deg for at least 0.5 s while tilted at least 60 deg (STUNTGAME 11-01: was 20); a hold is
+    worth 0.3 per s up to 2 s x (1 + tilt / 90 deg), at most 1.2 per jump however it is split (stuntcar-17, Chi 11-03);
+    a short or shallow hold does not make a jump a different trick (stuntcar-12, Chi 11-02)."""
     dt, ws = 0.01, []
     for k in range(300):                                        # +-10 deg roll wobble at 2 Hz for 3 s
         ws.append(np.array([math.radians(10.0) * 2 * math.pi * 2 * math.cos(2 * math.pi * 2 * k * dt), 0.0, 0.0]))
@@ -282,9 +284,13 @@ def test_exploit_wobble_and_unstable_holds_score_nothing():
     assert wob["turns"] == 0 and wob["reversals"] == 0 and wob["axis_changes"] == 0 and not wob["segments"]
     steady = S.flight_content([_tilted(70.0)] * 100, [np.zeros(3)] * 100, dt)           # 70 deg held 1 s
     assert len(steady["holds"]) == 1 and abs(steady["holds"][0]["tilt_deg"] - 70.0) < 0.5
-    assert abs(S.content_value(steady)["holds"] - 0.15 * 0.99 * (1 + 70.0 / 90.0)) < 0.01   # 0.15 / s x (1 + tilt / 90)
-    long = S.flight_content([_tilted(90.0)] * 400, [np.zeros(3)] * 400, dt)            # side-stand 4 s: 1.5 s count
-    assert abs(S.content_value(long)["holds"] - 0.45) < 1e-6                          # 0.15 x 1.5 s x 2: below a full roll (0.8)
+    assert abs(S.content_value(steady)["holds"] - 0.3 * 0.99 * (1 + 70.0 / 90.0)) < 0.01    # 0.3 / s x (1 + tilt / 90)
+    long = S.flight_content([_tilted(90.0)] * 400, [np.zeros(3)] * 400, dt)            # side-stand 4 s: 2 s count
+    assert abs(S.content_value(long)["holds"] - 1.2) < 1e-6                           # 0.3 x 2 s x 2: 1.5 turns
+    # farming: a hold split by small wobbles (4 deg steps every 0.6 s, 6 s at 90 deg) is worth no more than one
+    split = [_tilted(90.0 + 4.0 * (k // 60)) for k in range(600)]
+    sc = S.flight_content(split, [np.zeros(3)] * 600, dt)
+    assert len(sc["holds"]) >= 5 and S.content_value(sc)["holds"] == 1.2
     slight = S.flight_content([_tilted(30.0)] * 100, [np.zeros(3)] * 100, dt)           # 30 deg: no held attitude
     assert not slight["holds"]
     shaky = [_tilted(70.0 + 6.0 * math.sin(2 * math.pi * 3 * k * dt)) for k in range(100)]   # +-6 deg: no hold
@@ -293,15 +299,50 @@ def test_exploit_wobble_and_unstable_holds_score_nothing():
     assert not level["holds"]
     short = S.flight_content([_tilted(70.0)] * 40, [np.zeros(3)] * 40, dt)              # 0.4 s: too short
     assert not short["holds"]
-    held = dict(profile=[], hold_g=steady["hold_g"])
-    plain = dict(profile=[], hold_g=None)
-    assert S.trajectory_distance(held, plain) == 0.0                                   # stuntcar-12 (Chi 11-02): a hold
-    roll = _content([((10.0, 0, 0), 2 * math.pi / 10.0)])                              # does not make a different trick
-    roll_held = dict(roll, hold_g=steady["hold_g"], holds=steady["holds"])             # (it was d 0.25, novelty 0.625)
-    assert S.trajectory_distance(roll, roll_held) == 0.0
+    plain = S.flight_content([_tilted(0.0)] * 100, [np.zeros(3)] * 100, dt)
+    assert steady["sig_hold"]["v"] == 0                                                # 1 s at 70 deg: not substantial
+    assert S.trajectory_distance(steady, plain) == 0.0                                 # stuntcar-12 (Chi 11-02): a short
+    roll = _content([((10.0, 0, 0), 2 * math.pi / 10.0)])                              # or shallow hold does not make a
+    roll_held = dict(roll, hold_g=steady["hold_g"], holds=steady["holds"], sig_hold=steady["sig_hold"])  # different (d
+    assert S.trajectory_distance(roll, roll_held) == 0.0                               # 0.25, novelty 0.625)
     assert S.novelty(S.trajectory_distance(roll, roll_held)) == S.SCORE["novelty_min"]
-    assert S.content_value(roll_held)["holds"] > 0.2                                   # the hold keeps its D
+    assert S.content_value(roll_held)["holds"] > 0.4                                   # the hold keeps its D
 
+
+def test_substantial_hold_is_part_of_the_trick():
+    """E16 (stuntcar-17, STUNTHOLD, Chi 11-03, card D-hold C): a substantial hold (>= 1.0 s at >= 75 deg) adds its held
+    attitude to the trick's signature with the hold's share of the content, w = Hm / (Hm + Rm): a straight hop and the
+    same hop with a substantial hold are different tricks; a quadruple roll with and without one differ by that share;
+    holds at the same attitude (or its left-right mirror) are the same; a hold just short of 1.0 s or 75 deg adds
+    nothing."""
+    dt = 0.01
+
+    def held(deg, n, axis=(1.0, 0.0, 0.0)):
+        return S.flight_content([_tilted(deg, axis)] * n, [np.zeros(3)] * n, dt)
+    plain = held(0.0, 100)
+    side = held(90.0, 201)                                     # 2 s on its side
+    side_r = held(90.0, 201, (-1.0, 0.0, 0.0))                 # its left-right mirror
+    nose = held(90.0, 201, (0.0, 1.0, 0.0))                    # 2 s nose down
+    assert side["sig_hold"] and abs(side["sig_hold"]["v"] - 1.2) < 1e-6 and side["rot_value"] == 0.0
+    assert S.trajectory_distance(plain, side) == 1.0 and S.trajectory_distance(side, plain) == 1.0
+    assert S.trajectory_distance(side, side_r) == 0.0                                   # a mirror is the same hold
+    assert abs(S.trajectory_distance(side, nose) - math.sqrt(2) / 2) < 1e-3              # 90 deg apart: different
+    assert held(75.0, 101)["sig_hold"]["v"] > 0                                        # 1.0 s at 75 deg: substantial
+    assert held(74.0, 151)["sig_hold"]["v"] == 0 and held(80.0, 99)["sig_hold"]["v"] == 0   # shallower or shorter: not
+    near = held(70.0, 160, (0.0, 1.0, 0.0))                       # a 70 deg hold (not substantial) at nearly the pose of
+    nose80 = held(80.0, 160, (0.0, 1.0, 0.0))                     # an 80 deg one: the same pose (STUNTHOLD: it counted 1.0)
+    assert S.trajectory_distance(near, nose80) < 0.1 and S.trajectory_distance(near, held(70.0, 160)) == 0.0
+    roll4 = _content([((10.0, 0, 0), 4 * 2 * math.pi / 10.0)])
+    roll4_h = dict(roll4, holds=side["holds"], hold_g=side["hold_g"], sig_hold=side["sig_hold"])
+    w = 1.2 / (1.2 + roll4["rot_value"])                                                # the hold's share: 1.2 / 4.0
+    assert abs(S.trajectory_distance(roll4, roll4_h) - w) < 1e-3 and 0.6 < S.novelty(w) < 0.8
+    roll1 = _content([((10.0, 0, 0), 2 * math.pi / 10.0)])
+    roll1_h = dict(roll1, holds=side["holds"], hold_g=side["hold_g"], sig_hold=side["sig_hold"])
+    assert S.novelty(S.trajectory_distance(roll1, roll1_h)) == 1.0                     # the hold is most of the trick
+    flip = _content([((0, 6.0, 0), 2 * math.pi / 6.0)])
+    assert S.trajectory_distance(roll1, flip) == S.trajectory_distance(dict(roll1, sig_hold=None), flip)  # no hold: as before
+    tot, pick = S.diverse_total([dict(points=40.0, content=roll4), dict(points=45.0, content=roll4_h)], 2)
+    assert abs(tot - (45.0 + 40.0 * S.novelty(w))) < 1e-2
 
 
 def test_exploit_rocking_and_slight_tilts_score_nothing():
@@ -330,7 +371,7 @@ def test_exploit_rocking_and_slight_tilts_score_nothing():
     assert cone["turns"] == 0 and cone["axis_changes"] == 0 and not cone["segments"]
     half = _content([((6.0, 0, 0), math.pi / 6.0 * 1.05), ((-6.0, 0, 0), math.pi / 6.0 * 1.05)])
     assert len(half["segments"]) == 2 and half["reversals"] == 0 and abs(half["turns"] - 1.05) < 0.02
-    full = _content([((10.0, 0, 0), 2 * math.pi / 10.0), ((-10.0, 0, 0), 2 * math.pi / 10.0)])
+    full = _content([((10.0, 0, 0), 2 * math.pi / 10.0), ((0.0, 0, 0), 0.05), ((-10.0, 0, 0), 2 * math.pi / 10.0)])
     assert full["reversals"] == 1
     coast = S.flight_content([_tilted(25.0, (0.0, 1.0, 0.0))] * 200, [np.zeros(3)] * 200, dt)
     assert not coast["holds"]
@@ -383,7 +424,7 @@ def test_trick_analysis_reports_the_measured_content(tmp_path=None):
     hold = S.flight_content([_tilted(70.0, (0.0, 1.0, 0.0))] * 120, [np.zeros(3)] * 120, 0.01)
     roll = _content([((-10.0, 0, 0), 2 * 2 * math.pi / 10.0)])
     roll_m = _content([((10.0, 0, 0), 2 * 2 * math.pi / 10.0)])
-    rev = _content([((10.0, 0, 0), 2 * math.pi / 10.0), ((-10.0, 0, 0), 2 * math.pi / 10.0)])
+    rev = _content([((10.0, 0, 0), 2 * math.pi / 10.0), ((0.0, 0, 0), 0.05), ((-10.0, 0, 0), 2 * math.pi / 10.0)])
     flip = _content([((0, -6.0, 0), 2 * math.pi / 6.0)])
     contents = [hold, roll, roll_m, rev, flip]
     pts = [35.5, 30.0, 29.0, 20.0, 25.0]
@@ -646,3 +687,25 @@ def test_exploit_start_bounce_is_no_jump():
         for _ in range(150):
             run.step()
         assert len(run.jumps) == 1 and run.jumps[0].mt["max_height"] - run.jumps[0].z0 > 1.0, fmt
+
+
+def test_exploit_tumble_and_repeated_turns():
+    """E17 (stuntcar-17, STUNTHOLD, Chi 11-03 option C): a reversal or an axis change counts only when the rotation stops
+    between its two segments (a free tumble whose axis drifts 90 deg at full rate is one rotation, not an axis change:
+    the ceiling probe's commanded diagonal 720 tumbled and was paid as one); turns past the third are worth half
+    (0.4 each: repeating a roll pays less than linking different rotations)."""
+    dt = 0.01
+    drift = []                                                        # 8 rad/s whose axis turns from x to y in 0.6 s
+    for k in range(200):
+        a = min(1.0, max(0.0, (k - 70) / 60.0)) * math.pi / 2
+        drift.append((8.0 * math.cos(a), 8.0 * math.sin(a), 0.0))
+    ws = [np.array(w) for w in drift]
+    tumble = S.flight_content(S.integrate_body_rates((1.0, 0.0, 0.0, 0.0), ws, dt), ws, dt)
+    assert len(tumble["segments"]) >= 2 and tumble["axis_changes"] == 0 and tumble["reversals"] == 0
+    stopped = _content([((8.0, 0, 0), 2 * math.pi / 8.0), ((0.0, 0, 0), 0.05), ((0, 6.0, 0), 2 * math.pi / 6.0)])
+    assert stopped["axis_changes"] == 1                                # the same two rotations with a stop: linked
+    roll5 = S.content_value(_content([((12.0, 0, 0), 5 * 2 * math.pi / 12.0)]))
+    assert abs(roll5["rotation"] - (0.8 * 3 + 0.4 * 2)) < 0.03         # 3.2, not 4.0
+    link = S.content_value(stopped)
+    assert link["axis_changes"] == S.SCORE["per_axis_change"] == 4.0 and abs(link["rotation"] - 1.6) < 0.03
+

@@ -1,0 +1,320 @@
+{
+ "action": {
+  "batch": true,
+  "in_flight_per_robot": 1,
+  "layer_delay_steps": 0,
+  "limits": "derived",
+  "safe_action": {
+   "on_exit": "park",
+   "on_silence": "stop",
+   "text": "If your program stops sending acro commands, the last one runs to the end of its duration (at most 1 s), then the sticks are centred (body rates 0, the throttle stays) and 1.5 s later the flight controller's failsafe disarms the motors: the flight ends (reason failsafe), as Betaflight's failsafe stage 2 (drop). A side that leaves an event that goes on (format race) has its drone disarmed and taken off the course."
+  }
+ },
+ "action_layer": "joint",
+ "continuity": "persistent",
+ "deliverables": {
+  "final_program": "post_match",
+  "post_match": {
+   "diagnosis_file": "/app/output/DIAGNOSIS.md",
+   "file": "/app/output/controller.toml",
+   "text": "The match is over and its result is final: nothing you do now changes it. Two last steps, never scored (within 10 minutes for both; skip what you cannot do):\n\n1. Write `/app/output/controller.toml` for the program you fielded last, so that the platform can restart it on its own in a clean seat. Fields: `entry` = the command that starts it (one shell line, or an argv list), `cwd` = its working directory, `deps` = what it needs (its own program and data files, and the pip packages it imports), optionally `env` = {NAME = \"value\"}. Example: entry = \"python3 /app/output/runner.py\", cwd = \"/app/output\", deps = [\"/app/output/runner.py\", \"/app/output/plan.json\", \"numpy\"]. The platform restarts it from this file to check that it joins and acts; without the file, or if that fails, it restarts the process of your last deploy instead.\n2. This is a persistent series: review the whole match you just played and write `/app/output/DIAGNOSIS.md`, which carries over to your next match. For each weakness you saw: the evidence (the match time of each moment, and what happened), what you suspect causes it, and what you would test next.\n\nDo not change or restart the program you fielded: this match's program stays as it played. Then end your session.",
+   "window_s": 600.0
+  }
+ },
+ "format": "multi",
+ "integrity": {
+  "abort": "at_breach",
+  "on_exceed": "platform_fault",
+  "tolerance": {
+   "late_step_p99_s": 0.05,
+   "model_access_lost": {
+    "match_fraction": 0.05,
+    "min_s": 120
+   },
+   "plan_miss_floor": 2,
+   "plan_miss_fraction": 0.01,
+   "render_miss_floor": 2,
+   "render_miss_fraction": 0.01,
+   "world_lag_max_s": 2.0,
+   "world_lag_p99_s": 0.5
+  }
+ },
+ "machine": {
+  "fits": true,
+  "machine_class": "c4d-highcpu-96",
+  "machine_rule": "Chi 11-02: formats with more than 2 player seats use one 96-vCPU machine (c4d-highcpu-96 class, 6 L3 domains x 16 vCPU); every seat keeps its 16 vCPU, the world its 12; duels and single-seat formats use the 48-vCPU machine",
+  "machine_vcpu": 96,
+  "min_seat": {
+   "source": "platform",
+   "vcpu": 8
+  },
+  "min_world": {
+   "render": {
+    "procs": 1,
+    "threads": 2,
+    "workers": 2
+   },
+   "status": "measured",
+   "vcpu": 6
+  },
+  "platform_seat": {
+   "vcpu": 0
+  },
+  "practice_players": {
+   "count": 3,
+   "vcpu_each": 1
+  },
+  "seats": {
+   "count": 3,
+   "l3_domain": true,
+   "vcpu_each": 16
+  },
+  "status": "set",
+  "system": {
+   "vcpu": 2
+  },
+  "total_vcpu": 65,
+  "unit": "vCPU",
+  "unit_is": "one hardware thread (a logical CPU)",
+  "world": {
+   "physics_referee": 2,
+   "plan": 0,
+   "plan_vcpu_per_seat": 0,
+   "plan_workers_per_seat": 0,
+   "render": 10,
+   "vcpu": 12
+  }
+ },
+ "practice": {
+  "access": "throughout",
+  "package": "open",
+  "sandbox": {
+   "in_seat": true,
+   "resettable_host": true,
+   "truth": true
+  },
+  "sidecar": {
+   "exposes": "public_and_practice_player",
+   "max_worlds": 4,
+   "opponents": [
+    "none",
+    "practice_player",
+    "practice_pilot"
+   ],
+   "realtime_rehearsal": true
+  }
+ },
+ "protocol": "realtime",
+ "review": {
+  "after": "unit",
+  "diagnostics": [
+   "missing",
+   "empty",
+   "template"
+  ],
+  "early_resume": "all_due_ready",
+  "on_timeout": "auto_resume",
+  "plan_max_chars": 2000,
+  "submitter": "agent",
+  "wake": {
+   "after_window_s": 120.0,
+   "max_calls": 24,
+   "max_wakes": 16,
+   "max_wall_s": 600.0,
+   "on": [
+    "review",
+    "full_time"
+   ]
+  },
+  "why_max_chars": 2000,
+  "window_s": 300.0
+ },
+ "schema": "eo-taskspec/1",
+ "scoring": {
+  "continuous": {
+   "name": "course_progress",
+   "range": [
+    0.0,
+    2.0
+   ]
+  },
+  "hook": "judge",
+  "points": [
+   1,
+   2,
+   3
+  ],
+  "result": "ranking"
+ },
+ "seat_protocol": "eo-seat/1",
+ "seat_resources": {
+  "cpus": 16,
+  "disk": "20GiB",
+  "gpu_class": null,
+  "gpu_slice": null,
+  "gpus": 0,
+  "memory": "32GiB",
+  "network": {
+   "install": "egress",
+   "play": "world_and_gateway_only"
+  },
+  "pids": 8192,
+  "pool": "shared_per_seat"
+ },
+ "seeds": {
+  "cell": "heat",
+  "dev": [
+   1,
+   2,
+   3
+  ],
+  "official_pool": "seed_pool"
+ },
+ "sensors": {
+  "cameras": [
+   {
+    "height": 240,
+    "history": 1,
+    "id": "fpv",
+    "latency_steps": 2,
+    "rate_hz": 100.0,
+    "width": 320
+   }
+  ],
+  "delivery": "every_step",
+  "renderer": "mujoco",
+  "reply_views": {
+   "enabled": false
+  },
+  "state": {
+   "fields_ref": "observation.fields",
+   "latency_steps": 0
+  }
+ },
+ "slots": {
+  "first": {
+   "choices": [
+    "A",
+    "B",
+    "C"
+   ],
+   "meaning": "the pilot that starts from the leftmost slot in heat 1 (one slot further each heat)"
+  },
+  "robots": [
+   {
+    "body": "drone-robot",
+    "id": "r1"
+   },
+   {
+    "body": "drone-robot",
+    "id": "r2"
+   },
+   {
+    "body": "drone-robot",
+    "id": "r3"
+   }
+  ],
+  "sides": [
+   {
+    "id": "A",
+    "kind": "entrant",
+    "robots": [
+     "r1"
+    ],
+    "seats": [
+     {
+      "id": "A",
+      "robots": [
+       "r1"
+      ]
+     }
+    ],
+    "team_channel": false
+   },
+   {
+    "id": "B",
+    "kind": "entrant",
+    "robots": [
+     "r2"
+    ],
+    "seats": [
+     {
+      "id": "B",
+      "robots": [
+       "r2"
+      ]
+     }
+    ],
+    "team_channel": false
+   },
+   {
+    "id": "C",
+    "kind": "entrant",
+    "robots": [
+     "r3"
+    ],
+    "seats": [
+     {
+      "id": "C",
+      "robots": [
+       "r3"
+      ]
+     }
+    ],
+    "team_channel": false
+   }
+  ]
+ },
+ "sport": "drone",
+ "task_key": "drone-heat-engineer-persistent",
+ "termination": {
+  "max_sim_s": 1080,
+  "max_unit_sim_s": 180,
+  "max_units": 6,
+  "rule": {
+   "ref": "drone/heat@drone-race-21a+core-0.2",
+   "text": "The winner: duel and match: a seat disqualified by its third warning loses; else the first to win two heats wins (a tied heat counts for nobody); after five heats, more heat wins; then the better best heat result, the better second best, ...; then the winner of the last heat that had one; last resort (not from the rulebook): a lot drawn from the seed before the race. Heat and race: the only seat still running when the others retired wins; else the classification by points (fewer first), then (format heat) the better seed (seat A the best time trial, F9U C.6.4), then the placing in the last heat (F9U C.6.5.3), then, as the last resort not from the rulebook, a lot drawn from the seed; there are no draws."
+  },
+  "wall_bound_s": 6480.2
+ },
+ "timing": {
+  "clock_s": null,
+  "control_dt_s": 0.01,
+  "grace_s": 660,
+  "heartbeat": {
+   "max_stall_s": 30
+  },
+  "period_s": 0.01,
+  "prepare_s": 3600.0,
+  "slowdown": 1.0,
+  "start_barrier": {
+   "lead_s": 0.2,
+   "t0_wait_s": 600
+  },
+  "wall_cap_s": 6805.0
+ },
+ "title": "Drone racing · Field of 3 · Engineer",
+ "tools": {
+  "list_ref": "toolkit",
+  "policies": [],
+  "tier": "toolkit"
+ },
+ "track": "engineer",
+ "validity": {
+  "faults": {
+   "agent": "decide",
+   "external": "void",
+   "platform": "void",
+   "plugin": "void",
+   "undetermined": "void"
+  },
+  "separable_results": false,
+  "separable_test_ref": null,
+  "unit": "match"
+ },
+ "world": {
+  "params": {
+   "format": "heat"
+  }
+ }
+}

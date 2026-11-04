@@ -181,5 +181,126 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual(rep["standings"]["rule"], "heats_final@1")
 
 
+def _persistent_setup(trial_seeds=("hidden-pool/trial/1",), heat_seeds=("hidden-pool/heat/1", "hidden-pool/heat/2")):
+    """The three demo Tasks' persistent releases and a persistent heats_final@1 board over them (EVALOPS E2)."""
+    side = dryrun._side
+    specs = [
+        dryrun.demo_taskspec("trial-demo-engineer-persistent", fmt="single", sides=[side("A", "r1")], first=["A"],
+                             cell="trial", result="score", units=3, continuity="persistent"),
+        dryrun.demo_taskspec("heat-demo-engineer-persistent", fmt="multi", result="ranking",
+                             sides=[side(s, f"r{i}") for i, s in enumerate("ABC", 1)], first=list("ABC"),
+                             cell="heat", units=3, points=[1, 2, 3], continuity="persistent"),
+        dryrun.demo_taskspec("final-demo-engineer-persistent", fmt="multi", result="ranking",
+                             sides=[side(s, f"r{i}") for i, s in enumerate("ABCD", 1)], first=list("ABCD"),
+                             cell="final", units=4, points=[1, 2, 3, 4], continuity="persistent"),
+    ]
+    tasks = {}
+    for ts in specs:
+        lock, rel = dryrun.demo_release(ts)
+        tasks[ts["task_key"]] = (ts, lock, rel)
+    entries = dryrun.demo_entries()
+    cat = model.RecordCatalog(records.RecordSet([r for t in tasks.values() for r in t] + list(entries.values())),
+                              source="test")
+    _, _, comp = _setup()
+    rec = dict(comp.rec)
+    rules = dryrun.demo_competitions(dryrun.demo_tasks(), entries)["demo-duel-rrp"]["continuity"]["persistent"]
+    rec.update(competition_id="demo-heats-final-p", code="DHP", title="Demo persistent time trial, heats and final",
+               tasks=[dryrun._tref(tasks, k) for k in tasks],
+               continuity={"mode": "persistent", "persistent": dict(rules)})
+    rec["schedule"] = {"strategy": "heats_final@1", "concurrency": 6,
+                       "params": {"heats": 2, "advance": 2, "materialize": "on_predecessors_resolved",
+                                  "trial": {"task": "trial-demo-engineer-persistent", "seeds": list(trial_seeds)},
+                                  "heat": {"task": "heat-demo-engineer-persistent", "seeds": list(heat_seeds)},
+                                  "final": {"task": "final-demo-engineer-persistent",
+                                            "seeds": ["hidden-pool/final/1"]}}}
+    return tasks, cat, model.Competition(rec, source="test")
+
+
+class Persistent(unittest.TestCase):
+    """EVALOPS E2 (plan section 4): the drone's Persistent board: the time trial (6 runs, one per entrant) -> 2 heats
+    of 3 -> a final of 4, every line carried on from fixture to fixture (depends_on chain, carry_in = the line's last
+    commit), the heat thirds' lines stopping after their heat."""
+
+    def check(self, comp, cat):
+        tasks = {r["key"]: cat.task(r) for r in comp.task_refs}
+        return validate.check(comp, tasks, {e["entrant"]: cat.entry(e["entry"]) for e in comp.entrants}, schema=False)
+
+    def test_validates_and_needs_distinct_seeds(self):
+        _, cat, comp = _persistent_setup()
+        self.assertEqual(self.check(comp, cat).errors, [])
+        _, cat, bad = _persistent_setup(trial_seeds=("hidden-pool/trial/1", "hidden-pool/trial/1"))
+        self.assertTrue(any("never plays a seed twice" in e for e in self.check(bad, cat).errors))
+        _, cat, fresh_tasks = _setup()
+        rec = dict(comp.rec, tasks=fresh_tasks.rec["tasks"])
+        rec["schedule"] = fresh_tasks.rec["schedule"]
+        rep = validate.check(model.Competition(rec), {r["key"]: cat.task(r) for r in fresh_tasks.task_refs},
+                             {e["entrant"]: cat.entry(e["entry"]) for e in comp.entrants}, schema=False)
+        self.assertTrue(any("fresh release" in e for e in rep.errors), rep.errors)   # persistent releases only
+
+    def test_lines_carry_through_the_stages(self):
+        _, cat, comp = _persistent_setup()
+        with tempfile.TemporaryDirectory() as tmp:
+            d = H.driver(tmp, comp, cat)
+            out = d.plan()
+            self.assertEqual(len(out["planned"]), 6)                     # one trial run per entrant
+            self.assertEqual(len(out["made"]), 6)                        # every line starts at once
+            runner = dryrun.SimulatedRunner(Path(tmp) / "runs", d.catalog,
+                                            faults={"DHP-F07": {1: ("platform", "gateway_down")}})
+            busy_ok = []
+            orig = runner.run
+
+            def watch(fx):
+                busy = [ln for r in d.state.rows.values() if r.status == "running" for ln in r.lines.values()]
+                busy_ok.append(len(busy) == len(set(busy)))
+                return orig(fx)
+            runner.run = watch
+            res = d.run(runner)
+            self.assertEqual(res["failed"], {})
+            self.assertTrue(all(busy_ok))
+            st = d.state
+            rows = st.ordered_rows()
+            self.assertEqual([r.labels["stage"] for r in rows], ["trial"] * 6 + ["heat"] * 2 + ["final"])
+            self.assertTrue(all(r.status == "resolved" for r in rows))
+            last = {}
+            for r in rows:                                               # each waits for its lines' last fixture
+                want = sorted({last[e] for e in r.seats.values() if e in last})
+                self.assertEqual(sorted(r.depends_on), want, r.fixture_id)
+                self.assertEqual(r.lines, {s: f"L-{e}" for s, e in r.seats.items()})
+                for e in r.seats.values():
+                    last[e] = r.fixture_id
+            finalists = set(rows[-1].seats.values())
+            self.assertEqual(len(finalists), 4)
+            for ln in st.lines.values():                                 # the carry chain is unbroken
+                done = [c for c in ln.commits if c.committed]
+                self.assertEqual([c.position for c in done], list(range(1, len(done) + 1)))
+                self.assertEqual(done[0].carry_in, "empty")
+                for a, b in zip(done, done[1:]):
+                    self.assertEqual(b.carry_in, a.carry_out)
+                self.assertEqual(len(done), 3 if ln.entrant in finalists else 2, ln.line)
+                seeds = [c.seed_ref for c in done]
+                self.assertEqual(len(seeds), len(set(seeds)))
+            for r in rows[6:]:                                           # the sealed fixture's carry_in
+                fx = d.fixture(r.fixture_id)
+                for seat, c in fx["carry_in"].items():
+                    self.assertNotEqual(c["snapshot"], "empty")
+                    self.assertEqual(c["from_run"], st.rows[last_trial(rows, r.seats[seat], r)].final_run)
+            d.close()
+            rep = d.aggregate()
+            self.assertEqual([x["rank"] for x in rep["primary"]["rows"]], [1, 2, 3, 4, 5, 6])
+
+    def test_brief(self):
+        from framework.competition import brief  # noqa: PLC0415
+        tasks, _, comp = _persistent_setup()
+        b = brief.brief(comp.rec, tasks["heat-demo-engineer-persistent"][0])
+        self.assertTrue(any("a time-trial run for you, then a heat, then the final if you finish in the first 2" in x
+                            for x in b["setup"]), b["setup"])
+
+
+def last_trial(rows, entrant, before) -> str:
+    """The fixture of `entrant`'s line just before `before`."""
+    mine = [r.fixture_id for r in rows if entrant in r.seats.values() and r.order < before.order]
+    return mine[-1]
+
+
 if __name__ == "__main__":
     unittest.main()
