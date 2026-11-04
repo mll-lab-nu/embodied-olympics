@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:20b7e58284820da9529bca2e5eab2484db17fd63eae167aa97d69ef8b0618af4",
+   "digest": "sha256:04944a6119818e429b6a2a1a13c977b24bd7fb76b9987ba196d5787f4afff6cd",
    "ref": "build:environment"
   },
   "toolkit": {
