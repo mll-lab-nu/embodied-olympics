@@ -535,7 +535,7 @@ def goal_attribution(run_dir: Path) -> list | None:
         tr = ga.load(run_dir)
     except Exception:  # noqa: BLE001
         return None
-    if tr is None:
+    if tr is None or tr.get("rejected"):                # no chains, or a replay that missed the match: last touch
         return None
     out = []
     for g in tr.get("goals") or []:

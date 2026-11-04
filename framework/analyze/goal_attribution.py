@@ -133,7 +133,9 @@ def _decide(y, z, t, half_w, h, tol, why):
 def attribute(goal: dict, phys: dict | None = None) -> dict:
     """The attribution of one traced goal: {"by" (the credited robot), "team" (the scoring side, the world's label),
     "own_goal", "kind": "goal" | "deflected" | "own_goal", "deflected_by": [robots], "last_touch" (the referee's
-    robot), "checks": [{robot, on_target, why, margin_m, borderline, cross}], "why"}.
+    robot), "checks": [{robot, on_target, why, margin_m, borderline, cross}], "why"}. A goal the referee credited to
+    no robot (awarded, e.g. HSL Law 14.1: the keeper left its line before a penalty kick) stays uncredited: kind
+    "awarded", by None, whatever touched the ball before.
     goal: {"team": the scoring side, "robot": the referee's last touch, "sign": +1 / -1 (the goal's side in x),
            "teams": {robot: side} (optional; else the robot name's prefix), "touches": [{"robot", "k0", "k1",
            "pre": {p, v, w} | None}] oldest first, "phys": ...}."""
@@ -149,12 +151,13 @@ def attribute(goal: dict, phys: dict | None = None) -> dict:
                 return s
         return None
     base = {"team": team, "last_touch": last, "rule": "ball_path"}
+    if goal.get("awarded") or last is None:   # the referee credited no robot (e.g. a penalty goal awarded for the
+        return {**base, "by": None, "own_goal": False, "kind": "awarded", "deflected_by": [], "checks": [],
+                "why": "awarded" + (f": {goal['awarded']}" if isinstance(goal.get("awarded"), str) else
+                                    " (the referee credited no robot)")}     # keeper's early move): stays uncredited
     spells = [s for s in goal.get("touches") or [] if s.get("robot")]
     if last is not None and (not spells or spells[-1]["robot"] != last):   # the referee's last touch ends the chain
         spells = spells + [{"robot": last, "pre": None}]
-    if not spells:
-        return {**base, "by": None, "own_goal": False, "kind": "goal", "deflected_by": [], "checks": [],
-                "why": "no touch recorded (an awarded goal)"}
     if side(spells[-1]["robot"]) == team:
         return {**base, "by": spells[-1]["robot"], "own_goal": False, "kind": "goal", "deflected_by": [],
                 "checks": [], "why": "the scoring side touched it last"}
@@ -184,7 +187,10 @@ def attribute(goal: dict, phys: dict | None = None) -> dict:
 
 
 def label(a: dict, base: str = "goal") -> str:
-    """A short text of an attribution: 'goal (A2)', 'goal (A2, deflected in by B1)', 'own goal (B1)'."""
+    """A short text of an attribution: 'goal (A2)', 'goal (A2, deflected in by B1)', 'own goal (B1)',
+    'goal (awarded)'."""
+    if a.get("kind") == "awarded":
+        return f"{base} (awarded)"
     if a.get("kind") == "own_goal":
         return f"own goal ({a.get('by')})"
     if a.get("kind") == "deflected":
@@ -216,7 +222,9 @@ def trace_path(run_dir) -> Path | None:
 def load(run_dir) -> dict | None:
     """The Run's goal chains with every goal attributed: {"schema", "sport", "goals": [{k, team, robot, ...,
     "attribution": attribute()}], "rule", "from"}: what the world recorded during the match (final.json), else a goal
-    trace replayed afterwards (tools/goal_trace.py: matches of worlds before OWNGOAL); None without either."""
+    trace replayed afterwards (tools/goal_trace.py: matches of worlds before OWNGOAL); None without either. A trace
+    whose replay did not reproduce the match (replay.state_sha_match false) is rejected: no goals, "rejected" says why
+    (the callers keep the referee's labels)."""
     tr, src = _world_chains(run_dir), "world/final.json goal_chains"
     if tr is None:
         p = trace_path(run_dir)
@@ -229,6 +237,10 @@ def load(run_dir) -> dict | None:
         src = str(p)
         if not isinstance(tr, dict) or tr.get("schema") != SCHEMA:
             return None
+        if (tr.get("replay") or {}).get("state_sha_match") is False:     # the replay played another game: unusable
+            return {"schema": SCHEMA, "sport": tr.get("sport"), "goals": [], "rule": RULE, "from": src,
+                    "rejected": "the replayed trace's state_sha differs from the match's (another source or float "
+                                "mode): the referee's last touch is kept"}
     tr = dict(tr)
     phys = tr.get("phys")
     for g in tr.get("goals") or []:

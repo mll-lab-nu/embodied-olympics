@@ -231,7 +231,7 @@ def markdown(a: dict) -> str:
     for s, x in seats.items():                 # the goals the ball's path credits differently from the referee
         for u in ((x.get("score") or {}).get("units") or []):
             g = u.get("goal")
-            if not (g and g.get("kind") != "goal" and u.get("won")):
+            if not (g and g.get("kind") in ("deflected", "own_goal") and u.get("won")):
                 continue
             chk = "；".join(f"{c['robot']} 触球前{'在门框内' if c.get('on_target') else '不进门'}（{c.get('why')}"
                            + (f"，余量 {c['margin_m']} m" if c.get("margin_m") is not None else "") + "）"
@@ -240,7 +240,9 @@ def markdown(a: dict) -> str:
                       f"{g.get('last_touch')}；" + (f"计入 {g['by']} 的射门，被 {'、'.join(g['deflected_by'])} 碰进"
                                                    if g["kind"] == "deflected" else f"乌龙 {g['by']}")
                       + (f"。{chk}" if chk else ""))
-    if ga:
+    if ga and ga.get("rejected"):
+        L += ["", "## 7. 进球归属（按球路）", "", f"- 没有采用 {ga['source']}：{ga['rejected']}。进球按裁判记的最后触球。"]
+    elif ga:
         L += ["", "## 7. 进球归属（按球路）", "",
               f"- 依据 {ga['source']}（{ga['matched']}/{ga['goals']} 球对上）。规则：{ga['rule']}。"]
         L += gl or ["- 每个进球都和裁判记的最后触球一致。"]

@@ -129,7 +129,18 @@ class Attribute(unittest.TestCase):
         a = G.attribute(ssl_goal([{"robot": "blue5", "k0": 1, "k1": 2, "pre": at_rest(5.0, 0.0, R_SSL)}]), SSL)
         self.assertEqual((a["kind"], a["by"], a["own_goal"]), ("goal", "blue5", False))
         a = G.attribute({"team": "A", "robot": None, "sign": 1, "touches": []}, HSL)
-        self.assertEqual((a["kind"], a["by"]), ("goal", None))
+        self.assertEqual((a["kind"], a["by"], a["own_goal"]), ("awarded", None, False))
+
+    def test_an_awarded_goal_takes_no_robot_from_the_touches_before(self):
+        # HSL Law 14.1: the keeper left its line before the penalty kick, the referee awards the goal (no scorer);
+        # the chain still holds earlier touches (a defender's, an on-target shot's): nobody is credited
+        g = {"t": 80.0, "team": "A", "robot": None, "sign": 1, "awarded": "the goalkeeper left its line",
+             "touches": [{"robot": "A2", "k0": 10, "k1": 11, "pre": at_rest(5.0, 0.0, R_HSL)},
+                         {"robot": "B1", "k0": 20, "k1": 21, "pre": rolling(6.4, 0.1, 2.0, 0.0, R_HSL)}]}
+        a = G.attribute(g, HSL)
+        self.assertEqual((a["kind"], a["by"], a["own_goal"], a["deflected_by"]), ("awarded", None, False, []))
+        self.assertIn("left its line", a["why"])
+        self.assertEqual(G.label(a), "goal (awarded)")
 
     def test_a_defending_touch_straight_from_a_restart_is_an_own_goal(self):
         a = G.attribute(ssl_goal([{"robot": "yellow3", "k0": 1, "k1": 2, "pre": None}]), SSL)
@@ -196,6 +207,39 @@ class Integration(unittest.TestCase):
         units = series_feed._analysis_units(d, "A")
         self.assertEqual([(v["by"], v["own_goal"]) for v in units],
                          [("blue5", False), ("yellow0", True), ("blue5", False)])
+
+    def test_an_awarded_goal_in_the_analysis_has_no_scorer(self):
+        d = self._ssl_run([("blue", None)])
+        write_trace(d, "soccer_ssl", [{"t": 10.0, "team": "blue", "robot": None, "sign": 1, "awarded": "penalty",
+                                       "touches": [{"robot": "yellow0", "k0": 9, "k1": 9,
+                                                    "pre": rolling(5.6, 0.25, 4.0, 0.05, R_SSL)}]}])
+        u = single.analyze(load.load(d))["seats"]["A"]["score"]["units"][0]
+        self.assertEqual((u["by"], u["own_goal"], u["how"], u["goal"]["kind"]), (None, False, "GOAL (awarded)",
+                                                                                   "awarded"))
+
+    def test_a_trace_whose_replay_missed_the_match_is_rejected(self):
+        """tools/goal_trace.py writes its trace even when the replay's state_sha differs (and exits 1): the loader
+        ignores it, the analysis keeps the referee's label and says why, the feed gets no attribution"""
+        d = self._ssl_run([("blue", "yellow0")])
+        goals = [ssl_goal([{"robot": "blue5", "k0": 1, "k1": 2, "pre": at_rest(3.0, 0.2, R_SSL)},
+                           {"robot": "yellow0", "k0": 9, "k1": 9, "pre": rolling(5.6, 0.25, 4.0, 0.05, R_SSL)}],
+                          t=10.0)]
+        (d / G.FILE).write_text(json.dumps({"schema": G.SCHEMA, "sport": "soccer_ssl", "phys": SSL, "goals": goals,
+                                            "replay": {"state_sha_match": False}}))
+        tr = G.load(d)
+        self.assertEqual(tr["goals"], [])
+        self.assertIn("state_sha", tr["rejected"])
+        a = single.analyze(load.load(d))
+        self.assertEqual(a["seats"]["A"]["score"]["units"][0]["how"], "own_goal (yellow0)")
+        self.assertIn("rejected", a["goal_attribution"])
+        self.assertIn("没有采用", render.markdown(a))
+        self.assertIsNone(series_feed.goal_attribution(d))
+        # the same trace with a matching replay is used
+        (d / G.FILE).write_text(json.dumps({"schema": G.SCHEMA, "sport": "soccer_ssl", "phys": SSL, "goals": goals,
+                                            "replay": {"state_sha_match": True}}))
+        self.assertEqual(single.analyze(load.load(d))["seats"]["A"]["score"]["units"][0]["how"],
+                         "GOAL deflected in (blue5, off yellow0)")
+        self.assertEqual(series_feed.goal_attribution(d)[0]["kind"], "deflected")
 
     def test_the_worlds_own_chains_come_first(self):
         """a world that records the goal chains (final.json sport_fields goal_chains) needs no replay; a replayed

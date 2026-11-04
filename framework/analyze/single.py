@@ -330,6 +330,9 @@ def _attribute_goals(seq: list, d: RunData) -> tuple[list, dict | None]:
         u["attribution"] = "last_touch"
     if tr is None:
         return seq, None
+    if tr.get("rejected"):
+        return seq, {"source": tr.get("from"), "rule": tr.get("rule"), "goals": 0, "matched": 0,
+                     "rejected": tr["rejected"]}
     goals = tr.get("goals") or []
     used = set()
     for u in seq:
@@ -356,6 +359,11 @@ def _attribute_goals(seq: list, d: RunData) -> tuple[list, dict | None]:
                                 for c in a.get("checks") or []]}
         if a["kind"] == "goal" and not u.get("own_goal"):
             continue                                       # an ordinary goal: as the referee had it
+        if a["kind"] == "awarded":                         # credited to no robot (the referee's award): none here
+            u["by"], u["own_goal"] = None, False
+            if not u.get("how_given"):
+                u["how"] = f"{u.get('ev', 'goal')} (awarded)"
+            continue
         u["by"], u["own_goal"] = a.get("by") or u.get("by"), bool(a.get("own_goal"))
         if u.get("how_given"):
             continue
