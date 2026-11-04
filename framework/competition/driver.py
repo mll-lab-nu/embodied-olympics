@@ -420,7 +420,8 @@ class Driver:
                          "summary": r.summary, "depends_on": r.depends_on, "labels": dict(r.labels),
                          "lines": dict(r.lines)})
         return {"competition_id": self.comp.id, "strategy": self.comp.strategy, "mode": self.comp.mode,
-                "official": self.comp.official, "closed": st.closed, "counts": st.counts(),
+                "taxonomy": self.comp.taxonomy(self.tasks), "official": self.comp.official, "closed": st.closed,
+                "counts": st.counts(),
                 "entrants": [{"entrant": e, "code": st.code(e) if reveal else None} for e in st.entrants()],
                 "lines": [{"line": ln.line, "entrant": ln.entrant, "position": ln.position, "snapshot": ln.snapshot,
                            "commits": len(ln.commits)} for ln in st.lines.values()],

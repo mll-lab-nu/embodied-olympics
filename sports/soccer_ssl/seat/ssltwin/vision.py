@@ -10,7 +10,8 @@ Per env, from the true states after each control step:
     filters the delivered detections: position and velocity of the ball and of every robot.
 Not modelled (documented gaps): the occlusion of the ball by robots (enable_invisible_ball), false balls at the
 dribbler, camera overlap (one detection per object instead of up to four averaged), detection areas and pixels.
-Own robots are not needed here: a seat knows its own robots exactly (World.own_state).
+Own robots are tracked too (every robot index): since soccer_ssl-12 a seat gets its own robots only through SSL-Vision
+(S14; the match's observation has no own pose); the twin's state() stays the true state, a training tool's view.
 """
 from __future__ import annotations
 
