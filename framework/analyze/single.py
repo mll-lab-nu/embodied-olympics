@@ -12,6 +12,7 @@ from itertools import permutations
 from framework.judge import review as review_diag
 
 from . import SCHEMA, VERSION
+from . import goal_attribution as goal_attr
 from .load import RunData
 
 SELF_WORDS = {"you", "self", "me", "us", "home"}
@@ -313,8 +314,60 @@ def _scan(raw, sides: _Sides, finals, dt, unit_name=None) -> list:
         srv = x.get("server")
         seq.append({"ts": r.get("ts"), "scores": dict(cur), "scorer": up[0] if len(up) == 1 else up,
                     "how": str(how), "server": sides.canon(srv) if isinstance(srv, str) and srv else None,
-                    "by": robot if isinstance(robot, str) else None, "own_goal": own, "k": k, "sim_t": sim_t})
+                    "by": robot if isinstance(robot, str) else None, "own_goal": own, "k": k, "sim_t": sim_t,
+                    "ev": str(x.get("ev") or x.get("type") or "goal"), "how_given": bool(x.get("how") or x.get("why")
+                                                                                         or x.get("reason"))})
     return seq
+
+
+def _attribute_goals(seq: list, d: RunData) -> tuple[list, dict | None]:
+    """Football attribution of the goals (OWNGOAL, framework/analyze/goal_attribution.py) when the Run has a goal trace
+    (tools/goal_trace.py): a goal whose last touch was the conceding side's is the shooter's when the ball was already
+    going in (`by` the shooter, how "<goal> deflected in (shooter, off defender)"), an own goal only when that touch
+    turned it in. Without a trace the referee's last touch stays (attribution "last_touch")."""
+    tr = goal_attr.load(d.path)
+    for u in seq:
+        u["attribution"] = "last_touch"
+    if tr is None:
+        return seq, None
+    goals = tr.get("goals") or []
+    used = set()
+    for u in seq:
+        best = None
+        for i, g in enumerate(goals):
+            if i in used:
+                continue
+            if u.get("k") is not None and g.get("k_goal") is not None:
+                if int(g["k_goal"]) == int(u["k"]):
+                    best = i
+                    break
+                continue
+            if u.get("sim_t") is not None and g.get("t") is not None and abs(float(g["t"]) - u["sim_t"]) <= 0.06:
+                best = i
+                break
+        if best is None:
+            continue
+        used.add(best)
+        a = goals[best]["attribution"]
+        u["attribution"] = "ball_path"
+        u["goal"] = {"kind": a["kind"], "by": a.get("by"), "last_touch": a.get("last_touch"),
+                     "deflected_by": a.get("deflected_by") or [], "why": a.get("why"),
+                     "checks": [{k: c.get(k) for k in ("robot", "on_target", "why", "margin_m", "borderline")}
+                                for c in a.get("checks") or []]}
+        if a["kind"] == "goal" and not u.get("own_goal"):
+            continue                                       # an ordinary goal: as the referee had it
+        u["by"], u["own_goal"] = a.get("by") or u.get("by"), bool(a.get("own_goal"))
+        if u.get("how_given"):
+            continue
+        if a["kind"] == "own_goal":
+            u["how"] = f"own_goal ({a.get('by')})"
+        elif a["kind"] == "deflected":
+            off = ", ".join(a.get("deflected_by") or [])
+            u["how"] = f"{u.get('ev', 'goal')} deflected in ({a.get('by')}, off {off})"
+        else:
+            u["how"] = f"{u.get('ev', 'goal')} ({a.get('by')})"
+    return seq, {"source": str(goal_attr.trace_path(d.path)), "rule": tr.get("rule"),
+                 "goals": len(goals), "matched": len(used), "replay": tr.get("replay")}
 
 
 def _score_events(d: RunData) -> list:
@@ -362,7 +415,8 @@ def _score_view(seq, seat, clock: _Clock):
         won = (u["scorer"] == seat) if isinstance(u["scorer"], str) else seat in u["scorer"]
         units.append({"i": i, "ts": u["ts"], "t": _r(clock.rel(u["ts"])), "t_match": _r(clock.since_start(u["ts"])),
                       "sim_t": _r(u["sim_t"]), "for": f, "against": a, "won": won, "how": u["how"],
-                      "server": u.get("server"), "by": u.get("by"), "own_goal": bool(u.get("own_goal"))})
+                      "server": u.get("server"), "by": u.get("by"), "own_goal": bool(u.get("own_goal")),
+                      **({"goal": u["goal"]} if u.get("goal") else {})})
         if f - a > max_lead:
             max_lead, best = f - a, (f, a)
         if a - f > max_def:
@@ -782,6 +836,7 @@ def analyze(d: RunData) -> dict:
     sides = _sides(d, _score_events(d) or _final_units(d))
     dt = _dt(d.rows)
     seq, score_src = _units(d, sides, clock, dt)
+    seq, goal_attribution = _attribute_goals(seq, d)
     finals = ((d.verdict.get("diagnostics") or {}).get("world_end") or {}).get("scores") or d.final.get("scores")
     seats = {}
     for s in d.seats:
@@ -803,6 +858,7 @@ def analyze(d: RunData) -> dict:
            "continuity": d.fixture.get("continuity"), "label": (d.fixture.get("labels") or {}).get("tag"),
            "started": (d.run.get("timeline") or {}).get("match_start"),
            "final_scores": finals, "ranking": d.verdict.get("ranking"), "score_source": score_src, "sim_dt_s": dt,
+           "goal_attribution": goal_attribution,
            "score_labels": {"map": sides.labels, "source": sides.source} if sides.labels else None,
            "seats": seats, "platform": _platform(d, clock),
            "heuristics": ["loss classes: keyword classes of the World's `how` strings (LOSS_CLASSES)",
@@ -810,6 +866,10 @@ def analyze(d: RunData) -> dict:
                           "tool call that writes files in that window, else a PLAN that says keep",
                           "list scores are oriented by the first named winner, else by the verdict's final scores",
                           "World score labels (team colours) map to seats by the final score, ties by final.json "
-                          "first_kickoff / winner_team, else by side order"]}
+                          "first_kickoff / winner_team, else by side order",
+                          "goals (with a goal trace, tools/goal_trace.py): credited by the ball's path "
+                          "(framework/analyze/goal_attribution.py): an on-target shot that the conceding side touched "
+                          "on its way in is the shooter's goal (deflected in), an own goal only when that touch "
+                          "turned the ball in; without a trace the referee's last touch"]}
     out["findings"] = findings(out)
     return out

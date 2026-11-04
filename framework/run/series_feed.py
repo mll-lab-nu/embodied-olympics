@@ -29,7 +29,8 @@ own host (tools/seeds.py resolve) only to write that world seed.
 
 The sport's extra statistics: sports/<sport>/series_stats.py, if present, defines series_stats(ctx) -> dict (JSON),
 called with {"events": [every world event row's events, with k and t], "sides": {seat: side}, "you": seat,
-"you_side": side, "header": the episode header's cfg, "dt", "final": the world's final.json}; it returns public facts
+"you_side": side, "header": the episode header's cfg, "dt", "final": the world's final.json, "goal_attribution": the
+goals credited by the ball's path (goal_attribution(); None without the Run's goal trace)}; it returns public facts
 only (what both sides saw: never a seat's reviews, deploys or usage, which final.json also holds). A failing hook is
 recorded as its error and never stops the feed. The world's own public summary, final.json `sport_fields`, is copied
 as it is (up to 256 KiB).
@@ -525,6 +526,26 @@ def _analysis_units(run_dir: Path, seat: str) -> list | None:
         return None
 
 
+def goal_attribution(run_dir: Path) -> list | None:
+    """The goals of a Run credited by the ball's path (framework/analyze/goal_attribution.py, from the Run's goal
+    trace): [{k, t, team (scoring side), by (credited robot), own_goal, kind, last_touch, deflected_by}], None without
+    a trace. The analysis's score timeline reads the same trace."""
+    try:
+        from framework.analyze import goal_attribution as ga  # noqa: PLC0415
+        tr = ga.load(run_dir)
+    except Exception:  # noqa: BLE001
+        return None
+    if tr is None:
+        return None
+    out = []
+    for g in tr.get("goals") or []:
+        a = g["attribution"]
+        out.append({"k": g.get("k_goal", g.get("k")), "t": g.get("t"), "team": g.get("team"), "by": a.get("by"),
+                    "own_goal": bool(a.get("own_goal")), "kind": a.get("kind"), "last_touch": a.get("last_touch"),
+                    "deflected_by": a.get("deflected_by") or []})
+    return out
+
+
 def sport_extra(p: _Pass, seat: str, smap: dict, final: dict | None = None):
     """The sport's own statistics (sports/<sport>/series_stats.py series_stats(ctx)), or None without a hook."""
     sport = p.head.get("sport") or p.cfg.get("sport")
@@ -537,7 +558,7 @@ def sport_extra(p: _Pass, seat: str, smap: dict, final: dict | None = None):
         spec.loader.exec_module(mod)
         out = mod.series_stats({"events": list(p.events), "sides": dict(smap), "you": seat,
                                 "you_side": smap.get(seat, seat), "header": dict(p.cfg), "dt": p.dt,
-                                "final": dict(final or {})})
+                                "final": dict(final or {}), "goal_attribution": goal_attribution(p.run_dir)})
         json.dumps(out)
         return out
     except Exception as e:  # noqa: BLE001  (information only: the feed goes on without it)

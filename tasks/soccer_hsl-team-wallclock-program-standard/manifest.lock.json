@@ -103,7 +103,7 @@
   },
   "legacy_task_id": "soccer_hsl-team-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:31e085268b85b2e43434a43dc7019c4810c14dff6e232cdf2b2a6a0abab105ad",
+   "source": "sha256:762a0e7eda62cbafabea5b15414184d116da914a967ad0b4bdadbcfb1c7ddc5d",
    "stale": null
   },
   "resolver": "framework.task.lock",
