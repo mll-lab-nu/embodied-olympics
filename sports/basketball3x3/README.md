@@ -238,7 +238,22 @@ gated on `MatchConfig.params["practice"]`, which a match never has.
       cameras' estimate; mode `camera` (scene `{"practice_player": "camera"}`) is the official L3's head cameras;
     - timing: it decides for its acts' effect step as the practice world times it (`layer_delay_steps`, 0), where the
       official L3 decides 3 steps ahead (`coach.LEAD_STEPS`, the platform side's reaction delay).
-* **Strength:** pending (`screen/pp_strength.py`).
+* **Strength** (`screen/pp_strength.py`, in process, mode truth, its robots on FALCON as in its practice world; the first
+  check ball alternating with the seed; a coin-toss game counts as level; host + a 48-vCPU CPU VM; summary
+  `screen/pp_strength_summary.py`):
+
+  | Opponent | Games (seeds) | Won / lost / level | Points | Point share [95 %] |
+  |---|---|---|---|---|
+  | official L3 (the same program) | 10 (1-10) | 3 / 5 / 2 | 116:122 | 0.489 [0.442, 0.539] |
+  | the camera reference coach (the practice world's configuration: the reference plain, on its own walker) | 8 (1-4, 7-10) | 6 / 1 / 1 | 116:84 | 0.583 [0.532, 0.638] |
+  | official L2 | 10 (1-10) | 10 / 0 / 0 | 142:66 | 0.692 [0.642, 0.737] |
+  | official L1 | 10 (1-10) | 10 / 0 / 0 | 140:28 | 0.847 [0.767, 0.930] |
+
+  - The reference against the same levels (stage 5's hook, seeds 1-20): point share 0.816 / 0.652 / 0.468.
+  - So the practice player is level with L3, its own program, and above the reference against every level and head to
+    head (C3-strong).
+  - Field goals: 58/80 against L3's 61/79, 58/64 against the reference's 42/64.
+  - Wall per game in process: L-levels 3.5-4.5 min; the camera reference ~15-23 min (it draws images every world step).
 * **The retest-only platform level 21** (`[devworld.practice_player] platform_levels = [21]`; the growth re-test's
   strongest tier, as soccer_hsl / badminton_g1 / flagfootball):
   - format match with the practice player as team B: `plugin.PPTeam`, team B's coach-seat observation with the true
