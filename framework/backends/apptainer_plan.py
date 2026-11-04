@@ -499,13 +499,31 @@ def _apptainer(site, c: Container, binds: list, sif: str, extra=()) -> list[str]
         a += ["-B", "$R/mgmt:/eo/mgmt", "-B", "$R/world_data:/data"]    # the world's /data: its report, read live
     if c.role == "seat":
         a += ["--writable-tmpfs"]
-    if c.gpus:
-        a += ["--nv"]                                     # the host's driver and nvidia-smi; the step's GPU only
+    if c.gpus:                                            # the host's driver and nvidia-smi; with nvccli only the
+        a += ["--nvccli" if site.gpu_isolation() == "nvccli" else "--nv"]   # step's GPU / MIG instance (gpu_env)
     return a + list(extra) + [sif]
 
 
 GPU_ENV = ('[ -n "${CUDA_VISIBLE_DEVICES:-}" ] && export APPTAINERENV_CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES" '
            'SINGULARITYENV_CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES"; true')
+
+# isolation nvccli (Site.gpu_isolation): nvidia-container-cli gives the container the devices in NVIDIA_VISIBLE_DEVICES
+# (read from apptainer's own environment, never the container's) and nothing else: the step's GPU(s) / MIG
+# instance(s) the controller or the scheduler put in CUDA_VISIBLE_DEVICES; every GPU of the node only for a step
+# without a reservation. Inside, CUDA_VISIBLE_DEVICES names the same devices: UUIDs as they are, indices renumbered
+# from 0 (the container's own numbering). Capabilities: compute, utility (nvidia-smi) and graphics (EGL rendering
+# with the image's glvnd loader).
+GPU_ENV_NVCCLI = (
+    'if [ -n "${CUDA_VISIBLE_DEVICES:-}" ]; then export NVIDIA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES"; '
+    'case "$CUDA_VISIBLE_DEVICES" in *GPU-*|*MIG-*) v="$CUDA_VISIBLE_DEVICES" ;; '
+    '*) v=$(echo "$CUDA_VISIBLE_DEVICES" | awk -F, \'{for (i = 0; i < NF; i++) printf "%s%d", (i ? "," : ""), i}\') ;; '
+    'esac; export APPTAINERENV_CUDA_VISIBLE_DEVICES="$v" SINGULARITYENV_CUDA_VISIBLE_DEVICES="$v"; '
+    'else export NVIDIA_VISIBLE_DEVICES=all; fi; export NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics')
+
+
+def gpu_env(site) -> str:
+    """The step script's line that hands the step's GPU(s) to its GPU containers (Site.gpu_isolation)."""
+    return GPU_ENV_NVCCLI if site.gpu_isolation() == "nvccli" else GPU_ENV
 
 
 def _q(x: str) -> str:
@@ -525,7 +543,7 @@ def _script(site, name: str, members: list, cont: dict, binds: dict, sifs: dict,
              "set -u", 'R=$EO_R; NT=$EO_NT',
              f'{site.python} "$R/ctl/stepinfo.py" > "$R/status/res_{name}.json" 2>/dev/null']
     if any(m.gpus for m in members):                      # the step's GPU (Slurm / the controller set it) into the
-        lines.append(GPU_ENV)                             # containers, which start with a clean environment
+        lines.append(gpu_env(site))                       # containers, which start with a clean environment
     names = {m.name for m in members}
     for i, m in enumerate(members):
         for (srv, cli), ports in clients.items():
