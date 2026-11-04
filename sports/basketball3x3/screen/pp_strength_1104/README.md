@@ -11,6 +11,6 @@ The evidence behind `sport.toml [devworld.practice_player] strength`. None of th
 
 | File | What |
 |---|---|
-| `strength_host.jsonl` | the dev host under the basketball heavy lock: L3 seeds 1-10, ref seeds 1-6 |
+| `strength_host.jsonl` | the dev host under the basketball heavy lock: L3 seeds 1-10, ref seeds 1-6 (ref 4-6 under a host load of 30-43: wall 23-31 min) |
 | `strength_vm.jsonl` | G3's 48-vCPU CPU VM, batch b1: L1 1-10, L2 1-10, ref 7-10. Its reference games' wall_s include a 38.7 min freeze for BN's x1 series; the games are step-synchronous, so the results are unaffected |
 | `summary.txt` | the summary of both |
