@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:33d07efd24b173fec37be34aff51b782fdd33fa8cc616adb1ba308dd5a812a42",
+   "digest": "sha256:486e5abe59abd9222c0d7d663fbddb7e27b9fcca25ba0e33a7b5f99c3c9ba3e6",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-10+core-0.4"
   },
@@ -24,7 +24,7 @@
    "ref": "badminton_g1-practice-player@badminton-g1-10+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:1eadc64acb70f9e8004c049fa26e452df306795d9f60bc4d35baade9d6f1f914",
+   "digest": "sha256:f7cb05a9611ab354e79e19d8e1da596eb49c41c65171a0a2a70449757a62b951",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-10+core-0.4"
   },
@@ -44,11 +44,11 @@
    "ref": "badminton-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4737f63fd197062319e1d70a7c7b5998b75df0720bdc311ede2f9ffc5a8bfd4e",
+   "digest": "sha256:90247e2de7ee244603d435a5e2fdbecba01711ca45d58e8a8f6a14311d2dfd89",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:c1b924af8ec1f4c0c3288013c1705be5a297da4e7edb232d4e00b0332ec8e815",
+   "digest": "sha256:9c0c968f84008e0742d1eb5fb67345aa21355ab21e81d7739db56d541fec1108",
    "in": "seat_runtime",
    "ref": "badminton_g1-toolkit@badminton-g1-10+core-0.4"
   },
@@ -58,7 +58,7 @@
    "ref": "badminton_g1-world-decl@badminton-g1-10+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:47dac47258f660d73ac135907094e900a73104003a6a16cc0bb16342b3f44138",
+   "digest": "sha256:371b6618b61246f4de17e206edf68f461b144a87a14f8f619bf04e68cad7a9ee",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-10+core-0.4"
   }
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "badminton_g1-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:bb1321c42aa885fbe296c5e9ac0092ee3d09227f6c7595b49b32c9cc6e568582",
+   "source": "sha256:b3b384377961eb58564b086af70ea946174eee43234691c8bbb608166f5e1ebb",
    "stale": null
   },
   "resolver": "framework.task.lock",
