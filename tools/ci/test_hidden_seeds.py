@@ -52,6 +52,7 @@ def main():
     assert tools_seeds.given_problem({"duel": [123456, 234567]}, [1, 2, 3]) is None
     print("ok: tools/seeds.py new --from refuses dev, diagnostic, practice and public seeds")
     calibration_pool(tools_seeds)
+    add_cell(tools_seeds)
     print("hidden seeds check tests passed")
 
 
@@ -70,6 +71,58 @@ levels = [1, 2, 3]
 [formats.duel]
 seats = ["A", "B"]
 """
+
+
+def add_cell(ts):
+    """tools/seeds.py add: a format added after the set was registered gets its own cell; every other cell keeps its
+    seeds, salts and commitments; a cell the set has is refused; the new set goes to --out (the registered file stays
+    until the new registration lands); the seeds are never printed. Made-up sport, temporary repo and seeds dir."""
+    import contextlib  # noqa: PLC0415
+    import io  # noqa: PLC0415
+    import os  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as d:
+        repo, sdir = Path(d) / "repo", Path(d) / "seeds"
+        (repo / "sports" / "fakesport").mkdir(parents=True)
+        toml = repo / "sports" / "fakesport" / "sport.toml"
+        toml.write_text(TOML)
+        old_repo, old_env = ts.REPO, os.environ.get("RO_SEEDS_DIR")
+        ts.REPO, os.environ["RO_SEEDS_DIR"] = repo, str(sdir)
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                assert ts.main(["new", "fakesport", "--count", "4"]) == 0
+            before = ts.load_private("fakesport")
+            pub0 = json.loads((repo / "sports/fakesport/seed_commitments.json").read_text())
+            toml.write_text(toml.read_text() + '\n[formats.heat]\nseats = ["A", "B", "C"]\n')
+            pending = Path(d) / "pending" / "fakesport.hidden_seeds.json"
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                assert ts.main(["add", "fakesport", "--counts", "heat=5", "--out", str(pending)]) == 0
+                assert ts.main(["check", "fakesport"]) == 1           # the registered file is the old set
+                assert ts.main(["check", "fakesport", "--private", str(pending)]) == 0
+            assert ts.load_private("fakesport") == before, "the registered file is untouched with --out"
+            new = ts.load_private("fakesport", str(pending))
+            assert oct(pending.stat().st_mode & 0o777) == "0o600"
+            assert {c: new["cells"][c] for c in before["cells"]} == before["cells"]
+            assert len(new["cells"]["heat"]) == 5
+            pub = json.loads((repo / "sports/fakesport/seed_commitments.json").read_text())
+            assert all(pub["cells"][c] == v for c, v in pub0["cells"].items()), "old commitments kept"
+            assert pub["counts"]["heat"] == 5 and pub["sha256"] != pub0["sha256"]
+            assert '"heat" = 5' in toml.read_text() and pub["sha256"] in toml.read_text()
+            flat = [e["seed"] for v in new["cells"].values() for e in v]
+            assert len(set(flat)) == len(flat) and not set(flat) & {1, 2, 3}
+            assert not any(str(x) in out.getvalue() for x in flat), "never echo a seed"
+            try:
+                ts.add_cells(new, {"heat": 2})
+                raise AssertionError("an existing cell was replaced")
+            except ValueError:
+                pass
+        finally:
+            ts.REPO = old_repo
+            if old_env is None:
+                os.environ.pop("RO_SEEDS_DIR", None)
+            else:
+                os.environ["RO_SEEDS_DIR"] = old_env
+    print("ok: tools/seeds.py add adds a cell and keeps the others")
 
 
 def calibration_pool(ts):

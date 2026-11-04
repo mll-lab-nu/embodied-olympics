@@ -35,7 +35,7 @@ FALCON 走路策略要拿掉" (the owner's D4 = B superseded).
   forward; and the body's old waist / arm hold (servo gains with gravity compensation, `Gravity.upper`, 0.01 Nm from
   MuJoCo's bias) until the program commands those groups. Its B10 walk-in shots: 6/6 as low-14's (without the
   hold emulation 0/6: the arms sagged). The coach reference sends one batch a world step (live: `wait`, the batch; the
-  images observed and decoded in a process of its own); in process core 0.5.21 (#629: batches and `local_every_s`).
+  images observed and decoded in a process of its own); in process core 0.5.22 (#629: batches and `local_every_s`).
   An act latency of one step degrades its gait (the carried ball slips): the live loop keeps 0 at x5.
 * **The twin** (agent BT, merged): see "The GPU twin". Toolkit 4.1.0.
 * **The levels against the reference on its own walker** (the VM, 60 in-process matches, seeds 1-10, both first

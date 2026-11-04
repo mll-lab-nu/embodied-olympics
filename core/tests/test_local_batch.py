@@ -1,4 +1,4 @@
-"""Core 0.5.21: in-process play (core/local.py) takes a player's act batch as the live service does, and a realtime
+"""Core 0.5.22: in-process play (core/local.py) takes a player's act batch as the live service does, and a realtime
 player's own cadence (`local_every_s`), on the synthetic realtime fixture (core/tests/fixture: two entities per seat).
 
     python3 core/tests/test_local_batch.py          (repository root)

@@ -3,7 +3,7 @@ reference check, tools/check.py stage_reference): one coach match of the referen
 process, by core/local.py, as the goldens and the screening play.
 
 low-15: the reference walks on its own walker, so its coach seat sends one batch of its three robots' commands every
-world step (core 0.5.21: local.receive, the player's local_every_s); tools/screen/play.py takes one act a seat every
+world step (core 0.5.22: local.receive, the player's local_every_s); tools/screen/play.py takes one act a seat every
 `every` steps, so this hook plays through core/local.py instead of the shared hook (tools/screen/reference_hook.py).
 
   perception "truth"   the reference with the ball's true position (screen/hooks.py CoachTruth: the calibration)

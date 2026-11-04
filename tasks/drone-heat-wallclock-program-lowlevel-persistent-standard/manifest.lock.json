@@ -1,0 +1,131 @@
+{
+ "artifacts": {
+  "host_runtime": {
+   "digest": "sha256:c4d1dca2dbe33956261fd935bf3597f0fd71871523d8f7d6326c8392f59a9f0c",
+   "in": "official_runtime",
+   "ref": "eo-host@0.5.22"
+  },
+  "judge": {
+   "digest": "sha256:ffb28d839d3a7843fd697102670af6473bb65cc654a6583a5e21ead8656d6cea",
+   "ref": "drone-judge@drone-race-21a+core-0.2"
+  },
+  "official_runtime": {
+   "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
+  },
+  "practice": {
+   "digest": "sha256:e39409d2285240ca47b3bea00e8aa276ec4892681f6c8b4ca425820284c1afff",
+   "in": "seat_runtime",
+   "ref": "drone-practice@drone-race-21a+core-0.2"
+  },
+  "practice_player": {
+   "digest": "sha256:b88e712b8ec83dd201e8ed1923e9efb8b126c1fe279d5440469ba067d31eaedf",
+   "in": "official_runtime",
+   "ref": "drone-practice-player@drone-race-21a+core-0.2"
+  },
+  "practice_world": {
+   "digest": "sha256:a2adec8bccf55b568ff58b00f041d322af8bc80e151ff733b1e69a293bfad4d3",
+   "in": "official_runtime",
+   "ref": "drone-practice-world@drone-race-21a+core-0.2"
+  },
+  "renderer": {
+   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
+   "in": "official_runtime",
+   "ref": "renderers@0.5.22"
+  },
+  "robot_assets": {
+   "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
+   "in": "official_runtime",
+   "ref": "drone-robot"
+  },
+  "rules": {
+   "digest": "sha256:afb88d233db15996f4b4570a7b47d5eb81f303df90a0b9a5969f83cb15b0c597",
+   "in": "seat_runtime",
+   "ref": "drone-heat-engineer-persistent-rules"
+  },
+  "seat_runtime": {
+   "digest": "sha256:0c29fabd30d736eda308075f7fbc7acbd5084ce1656f845bcaa4a1e2b9d9fad9",
+   "ref": "build:environment/seat"
+  },
+  "toolkit": {
+   "digest": "sha256:521bf581f51cf85f1ad33c0c0c88db3f7c9be111f80de91d488c356df52bd043",
+   "in": "seat_runtime",
+   "ref": "drone-toolkit@drone-race-21a+core-0.2"
+  },
+  "world_decl": {
+   "digest": "sha256:77217831b2990e63102143555c067cde4bd586b3d4411927fa9239402643273d",
+   "in": "official_runtime",
+   "ref": "drone-world-decl@drone-race-21a+core-0.2"
+  },
+  "world_plugin": {
+   "digest": "sha256:67aa17a859e4ad7e0607e2c870ba17ef30de65256efa79c75f660776a3bdd322",
+   "in": "official_runtime",
+   "ref": "drone-world@drone-race-21a+core-0.2"
+  }
+ },
+ "compat": {
+  "seat_protocol": "eo-seat/1",
+  "snapshot_format": "eo-snapshot/1",
+  "world_interface": "eo-world/1"
+ },
+ "instruction": {
+  "digest": "sha256:b0571b0d717d8ae59d7873dd282ee8fc4efe4c8775b1d0990d9ede76fc00b9db",
+  "path": "instruction.md"
+ },
+ "private": {
+  "seed_pool": {
+   "commitment": {
+    "cell": "heat",
+    "count": 20,
+    "published": "sha256:e014a2c1e05b46f557ed97996dfd05cd9146048d9062a5e52721a8f26692889a",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:280ae56b10b8fab70575ef2cd13aaa7189d6da0fb5f88123b3a08bcd2ac657c2",
+   "ref": "private://drone/hidden-seeds"
+  }
+ },
+ "provenance": {
+  "core": "0.5.22",
+  "declared": [
+   {
+    "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   },
+   {
+    "declared": "split per container (player + practice), each cap enforced, their sum the seat's memory: never more than the declared memory in total",
+    "path": "seat_resources.memory",
+    "source": "sport.toml [pool] memory_mib; release rule 11-03"
+   }
+  ],
+  "gaps": [
+   {
+    "path": "integrity.tolerance",
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/drone/fullload.json)"
+   }
+  ],
+  "generator": "gen-2",
+  "images": {
+   "official_runtime": {
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7",
+     "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
+    ],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+   }
+  },
+  "legacy_task_id": "drone-heat-wallclock-program-lowlevel-persistent-standard",
+  "plugin_facts": {
+   "source": "sha256:bf98aae97c473663eb6e7676524d25bb0dda00ec7ab95ed90b27084f9190bb93",
+   "stale": null
+  },
+  "resolver": "framework.task.lock",
+  "sport_revision": "drone-race-21a+core-0.2"
+ },
+ "schema": "eo-task-lock/1",
+ "task_key": "drone-heat-engineer-persistent",
+ "taskspec": {
+  "digest": "sha256:2f596d7f3d916078a01c4d2a65ee3979cb046e72ba42a933be21b9c0c3ee4f39",
+  "path": "taskspec.json"
+ }
+}
