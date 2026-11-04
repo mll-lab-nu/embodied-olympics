@@ -49,9 +49,13 @@
    "vcpu": 8
   },
   "min_world": {
-   "render": null,
-   "status": "not_measured",
-   "vcpu": null
+   "render": {
+    "procs": 1,
+    "threads": 2,
+    "workers": 2
+   },
+   "status": "measured",
+   "vcpu": 6
   },
   "platform_seat": {
    "vcpu": 0
@@ -94,7 +98,8 @@
    "max_worlds": 4,
    "opponents": [
     "none",
-    "practice_player"
+    "practice_player",
+    "practice_pilot"
    ],
    "realtime_rehearsal": true
   }
@@ -134,7 +139,11 @@
    ]
   },
   "hook": "judge",
-  "points": null,
+  "points": [
+   1,
+   2,
+   3
+  ],
   "result": "ranking"
  },
  "seat_protocol": "eo-seat/1",
@@ -263,10 +272,10 @@
   "max_unit_sim_s": 180,
   "max_units": 6,
   "rule": {
-   "ref": "drone/heat@drone-race-20+core-0.2",
+   "ref": "drone/heat@drone-race-21b+core-0.2",
    "text": "The winner: duel and match: a seat disqualified by its third warning loses; else the first to win two heats wins (a tied heat counts for nobody); after five heats, more heat wins; then the better best heat result, the better second best, ...; then the winner of the last heat that had one; last resort (not from the rulebook): a lot drawn from the seed before the race. Heat and race: the only seat still running when the others retired wins; else the classification by points (fewer first), then (format heat) the better seed (seat A the best time trial, F9U C.6.4), then the placing in the last heat (F9U C.6.5.3), then, as the last resort not from the rulebook, a lot drawn from the seed; there are no draws."
   },
-  "wall_bound_s": 4680.2
+  "wall_bound_s": 6480.2
  },
  "timing": {
   "clock_s": null,
@@ -276,13 +285,13 @@
    "max_stall_s": 30
   },
   "period_s": 0.01,
-  "prepare_s": 1800.0,
+  "prepare_s": 3600.0,
   "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 4915.0
+  "wall_cap_s": 6805.0
  },
  "title": "Drone racing · Field of 3 · Engineer",
  "tools": {

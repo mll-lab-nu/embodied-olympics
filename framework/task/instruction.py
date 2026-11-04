@@ -256,7 +256,8 @@ def _hours(s: float) -> str:
     return f"{h:g} hours"
 
 
-def _practice_opponents(sandbox: list, sidecar: list, pp: str | None = None, variants: dict | None = None) -> str:
+def _practice_opponents(sandbox: list, sidecar: list, pp: str | None = None, variants: dict | None = None,
+                        pp_describe: str | None = None) -> str:
     names = []
     for x in [*sandbox, *sidecar]:
         if x in names:
@@ -269,7 +270,8 @@ def _practice_opponents(sandbox: list, sidecar: list, pp: str | None = None, var
         elif x == "self":
             text.append("your own program")
         elif pp is not None and x == pp:        # the sport's black-box practice player (decided 10-21)
-            text.append("the practice player (a program of the platform's, not the official opponent; in the "
+            text.append("the practice player (" + (f"{pp_describe}; " if pp_describe else "")   # its describe, if declared
+                        + "a program of the platform's, not the official opponent; in the "
                         "practice service `game practice` only, which names its opponent id)")
         elif x in (variants or {}):              # its variants (core 0.5.17): [devworld.practice_player.variants.<x>] describe
             d = str((variants[x] or {}).get("describe") or "another practice player of the platform's, not the official "
@@ -295,7 +297,17 @@ def verify_where(ctx, realtime: bool) -> str:
         where.append("in short scenes you set up")
     if "self" in [*sb, *sc]:
         where.append("against your own programs")
-    return " " + listing(where, "or")
+    return " " + (", or ".join(where) if len(where) > 2 else listing(where, "or"))   # Chi 11-03: "…, or …, or …"
+
+
+def improvement_line(ctx) -> str:
+    """What counts as an improvement (PERSISTBRIEF, Chi 11-03, option B as edited): the practice player clause only where this
+    Task's practice offers it (sandbox or sidecar opponents name practice_player)."""
+    sb, sc = ctx.get("sandbox_opponents") or [], ctx.get("sidecar_opponents") or []
+    pp = bool(ctx.get("pkg_open") or sc) and "practice_player" in [*sb, *sc]
+    return (("The practice player is a strong program; losing to it does not by itself show that a change is "
+             "worse. " if pp else "")
+            + "What counts as an improvement, and what you compare against, is up to you.")
 
 
 def scene_line(ctx, opponents: list, realtime: bool) -> str | None:
@@ -523,10 +535,12 @@ def kit_lines(kit: dict, gpus: int, practice: bool) -> list[str]:
     out.append("- Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab`; another order can end "
                f"the process with a segmentation fault. The kit's modules (`bodies.gpu.*` in `{lib}`) import in this "
                "order.")
+    out += [f"- {x}" for x in kit.get("world") or []]   # the sport's match-world twin first (Chi 11-03: the default)
     if kit["twins"]:
         calls = listing(f"`GpuTwin(\"{tw['model']}\", \"{tw['chain']}\", num_envs={kit['num_envs']})`"
                         + (f" ({tw['name']})" if tw.get("name") else "") for tw in kit["twins"])
-        out.append(f"- The official GPU twin (`bodies.gpu.twin`): {calls} runs thousands of copies of the match robot "
+        label = "The robot-only GPU twin" if kit.get("world") else "The official GPU twin"
+        out.append(f"- {label} (`bodies.gpu.twin`): {calls} runs thousands of copies of the match robot "
                    "on the GPU and executes your rows as the match does (the chain file: row limiter, action latency, "
                    "PD, motor curves, limits). `bodies.gpu.rl` wraps it as rsl_rl's VecEnv (no task: you write it); "
                    "`bodies.gpu.mjlab_compat` gives mjlab the same robot and chain. The twin holds your robot and "
@@ -737,8 +751,9 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     end = [f"- The match ends when its rules end it (chapter 2); every match has a finite end. You may resign with "
            f"`game resign` ({you_lose}).",
            "- The result is recorded automatically."
-           + ((" When the match has ended, `game status` gives two post-match steps; they never change your "
-               "result." if persistent else " When the match has ended, `game status` gives one short post-match "
+           + ((" When the match has ended, the platform first draws the match's broadcast video for your series "
+               "(`game status` says so meanwhile); then `game status` gives two post-match steps, whose time starts "
+               "only then; they never change your result." if persistent else " When the match has ended, `game status` gives one short post-match "
                "step; it never changes your result.") if f["post_match"] else "")]
     if persistent:
         cont = ["- This is a persistent series: your workspace `/app/output` and your home directory (including your "
@@ -750,16 +765,21 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                 "- Each match uses a new seed" + ("." if platform or solo else
                                                  f"; your {opp_word} may change from match to match.")
                 + " `game spec` says which match of the series this is.",
-                "- From your second match on, you start with: your previous match in `/app/series/prev/` (its "
-                "statistics `stats.md` and `stats.json`, and its recording"
-                + (", which `game replay open` loads so that you can go to any moment of it, step through it, look "
-                   "through your cameras or a spectator camera and read the full recorded state; `game` lists the "
-                   "commands)" if f["sidecar"] else " `replay.jsonl.gz`)")
-                + f", the `{DIAGNOSIS_NAME}` you wrote at the end of that match, and the code, weights and notes you "
-                "carried over. The previous match does not count toward the carried state.",
+                "- From your second match on, you start with your earlier matches of the series: the previous one in "
+                "`/app/series/prev/` and every one in `/app/series/library/` (one folder per match, named by its "
+                "number and your opponent's code, or `solo`; `index.md` lists them). Each has a broadcast video of the whole "
+                "match from the spectators' camera (`video.mp4`), the referee's event log (`events.jsonl`), its "
+                "statistics (`stats.md`, `stats.json`) and your own side of the record (`you.jsonl.gz`: your commands, "
+                "your acts and what the world did with them, when you observed). You also have the "
+                f"`{DIAGNOSIS_NAME}` you wrote at the end of the previous match and the code, weights and notes you "
+                "carried over. These matches do not count toward the carried state.",
                 "- You are asked to review your previous match, check your diagnosis "
-                "against its recording, decide what to improve, and verify each improvement"
-                + verify_where(ctx, f["realtime"]) + " before you field it. How you do it is up to you."]
+                "against its video and records, decide what to improve, and verify each improvement"
+                + verify_where(ctx, f["realtime"]) + " before you field it. " + improvement_line(ctx)]
+        if not one_seat:                    # core/phases.py start_rule: play begins once every seat has started
+            both = "both seats have" if f["n_seats"] == 2 else "every seat has"
+            cont.append(f"- Preparation ends when {both} declared ready with `game start`, or when the preparation "
+                        "time runs out: after you send `game start`, the match may start at any moment.")
     else:
         cont = ["- This match starts from a clean seat: nothing carries over into it from earlier matches, and nothing "
                 "carries out of it."]
@@ -880,7 +900,8 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     sc_opp = ctx.get("sidecar_opponents") or []
     pp = ((ctx.get("decl") or {}).get("devworld") or {}).get("practice_player")
     opp_names = _practice_opponents(sb_opp, sc_opp, "practice_player" if isinstance(pp, dict) else None,
-                                    (pp.get("variants") or {}) if isinstance(pp, dict) else None)
+                                    (pp.get("variants") or {}) if isinstance(pp, dict) else None,
+                                    str(pp.get("describe") or "") or None if isinstance(pp, dict) else None)
     access = ts["practice"]["access"]
     service_when = {"throughout": "",
                     "preparation": " The practice service next to your seat (`game practice`) closes when the match "

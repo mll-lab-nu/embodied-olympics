@@ -171,6 +171,8 @@ def demo_tasks() -> dict:
         demo_taskspec("solo-demo-athlete-l2", fmt="single", track="athlete",
                       sides=[_side("A", "r1"), _side("B", "r2", platform=_level("L2"))], first=["A"],
                       cell="solo-l2"),
+        demo_taskspec("trial-demo-engineer-persistent", fmt="trial", result="score", sides=[_side("A", "r1")],
+                      first=["A"], cell="trial-demo", continuity="persistent"),
     ]
     for ts in specs:
         lock, rel = demo_release(ts)
@@ -248,6 +250,28 @@ def demo_competitions(tasks: dict, entries: dict) -> dict:
                                                                        "reveal": "dryrun-reveal-1"}}}},
                             "aggregate": pw}
     six = list(STAND_INS)
+    out["demo-trial-series"] = {**common, "competition_id": "demo-trial-series", "code": "DTS",
+                                "title": "Demo time trial, persistent solo series", "season": "demo-season-1",
+                                "tasks": [_tref(tasks, "trial-demo-engineer-persistent")],
+                                "entrants": _entrants(entries, trio),
+                                "continuity": {"mode": "persistent", "persistent": persistent_rules},
+                                "schedule": {"strategy": "open_board_serial@1", "concurrency": 3,
+                                             "params": {"seeds_per_entrant": 3, "first": "A",
+                                                        "materialize": "on_predecessors_resolved",
+                                                        "seeds": [f"hidden-pool/trial-demo/{i}" for i in (2, 5, 9)]}},
+                                "aggregate": {"rule": "mean_score@1", "primary": "mean_score", "secondary": None,
+                                              "missing": "no_result"}}
+    out["demo-duel-rrko"] = {**common, "competition_id": "demo-duel-rrko", "code": "DKO",   # EVALOPS 11-03
+                             "title": "Demo duel, persistent round robin then knockout", "season": "demo-season-1",
+                             "tasks": [_tref(tasks, "duel-demo-engineer-persistent")],
+                             "entrants": _entrants(entries, six),
+                             "continuity": {"mode": "persistent", "persistent": persistent_rules},
+                             "schedule": {"strategy": "round_robin_knockout_serial@1", "concurrency": 3,
+                                          "params": {"first": "A", "materialize": "on_predecessors_resolved",
+                                                     "knockout": {"qualify": 4, "bronze": True, "seats": "lot"},
+                                                     "seeds": [f"hidden-pool/duel-demo/{i}" for i in range(16)]}},
+                             "aggregate": {"rule": "points_table@1", "primary": "points_table",
+                                           "secondary": "bradley_terry", "missing": "no_result"}}
     out["demo-field-gp"] = {**common, "competition_id": "demo-field-gp", "code": "DGP",
                             "title": "Demo field of six, three races", "season": "demo-season-1",
                             "tasks": [_tref(tasks, "field-demo-engineer")], "entrants": _entrants(entries, six),

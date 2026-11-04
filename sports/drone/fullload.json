@@ -4,6 +4,531 @@
   {
    "backend_certification": "eo-contract/apptainer/c4d-highcpu-96/20261103",
    "backend_id": "apptainer-gcp-cpu-local",
+   "code_sha": "0d521a8ef8be605b81a75b231b08ef992403541a",
+   "gpus_per_seat": 0,
+   "integrity": {
+    "acts": 7692,
+    "late_acts": 0,
+    "late_step_max_s": 0.04715792899878579,
+    "late_step_p99_s": 0.0038187574013136315,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.000286,
+    "world_lag_max_s": 0.0372,
+    "world_lag_p99_s": 0.0003
+   },
+   "judged_at": "2026-11-03T14:34:07Z",
+   "limits": "memory not exercised: the seat container's memory limit is not visible inside apptainer, so the burners touched none; CPUs fully loaded; the whole machine (more than 2 player seats), dev seed 1",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 15.79,
+     "cpu_s": 13590.8,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 860.5
+    },
+    "B": {
+     "burners": 16,
+     "busy_cores": 15.85,
+     "cpu_s": 13639.8,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 860.5
+    },
+    "C": {
+     "burners": 16,
+     "busy_cores": 15.81,
+     "cpu_s": 13603.0,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 860.6
+    }
+   },
+   "machine_class": "gcp c4d-highcpu-96 whole machine (6 L3 domains, 96 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:db573d4919ee64dfe10feddc54ae2421461f585c233c9f6d0aa752ccc2e7c778",
+   "report": "ADHOC-20261103T141508-5e5698/run-1 on gcp c4d-highcpu-96 whole machine (6 L3 domains, 96 vCPU, AMD EPYC 9B45) at 0d521a8ef8be (stub-load seats, dev seed 1)",
+   "result": "pass",
+   "run_id": "ADHOC-20261103T141508-5e5698/run-1",
+   "seats": 3,
+   "slowdown": 1.0,
+   "sport": "drone",
+   "task_key": "drone-heat-athlete",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  },
+  {
+   "backend_certification": "eo-contract/apptainer/c4d-highcpu-96/20261103",
+   "backend_id": "apptainer-gcp-cpu-local",
+   "code_sha": "0d521a8ef8be605b81a75b231b08ef992403541a",
+   "gpus_per_seat": 0,
+   "integrity": {
+    "acts": 62747,
+    "late_acts": 0,
+    "late_step_max_s": 0.053555446000245865,
+    "late_step_p99_s": 0.003908378703017663,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.001177,
+    "world_lag_max_s": 0.0436,
+    "world_lag_p99_s": 0.0006
+   },
+   "judged_at": "2026-11-03T14:51:19Z",
+   "limits": "memory not exercised: the seat container's memory limit is not visible inside apptainer, so the burners touched none; CPUs fully loaded; the whole machine (more than 2 player seats), dev seed 1",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 15.62,
+     "cpu_s": 13443.2,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 860.5
+    },
+    "B": {
+     "burners": 16,
+     "busy_cores": 15.68,
+     "cpu_s": 13178.8,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 840.5
+    },
+    "C": {
+     "burners": 16,
+     "busy_cores": 15.56,
+     "cpu_s": 13076.6,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 840.5
+    }
+   },
+   "machine_class": "gcp c4d-highcpu-96 whole machine (6 L3 domains, 96 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:a3ccb653a158635a472caeb92a65dfcbce542c05c962b50cb8e3fc4de3e8e905",
+   "report": "ADHOC-20261103T143340-a6c7f7/run-1 on gcp c4d-highcpu-96 whole machine (6 L3 domains, 96 vCPU, AMD EPYC 9B45) at 0d521a8ef8be (stub-load seats, dev seed 1)",
+   "result": "pass",
+   "run_id": "ADHOC-20261103T143340-a6c7f7/run-1",
+   "seats": 3,
+   "slowdown": 1.0,
+   "sport": "drone",
+   "task_key": "drone-heat-engineer",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  },
+  {
+   "backend_id": "apptainer-gcp-cpu-local",
+   "gpus_per_seat": 0,
+   "integrity": {
+    "acts": 38912,
+    "late_acts": 0,
+    "late_step_max_s": 0.04350471399993694,
+    "late_step_p99_s": 0.003504945899828728,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.000656,
+    "world_lag_max_s": 0.0335,
+    "world_lag_p99_s": 0.0005
+   },
+   "judged_at": "2026-11-04T09:07:10Z",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 15.74,
+     "cpu_s": 17955.7,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 1140.6
+    },
+    "B": {
+     "burners": 16,
+     "busy_cores": 15.81,
+     "cpu_s": 18030.5,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 1140.6
+    },
+    "C": {
+     "burners": 16,
+     "busy_cores": 15.89,
+     "cpu_s": 18127.9,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 1140.6
+    }
+   },
+   "machine_class": "gcp c4d-highcpu-96 whole machine (6 L3 domains, 96 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:e9a109987abc2487b95714879031cf954337d28d8559b5a473206b7032453343",
+   "report": "ADHOC-20261104T084329-f192a0/run-1 on gcp c4d-highcpu-96 whole machine (6 L3 domains, 96 vCPU, AMD EPYC 9B45) at 6104e95dc (stub-load seats, dev seed 1)",
+   "result": "pass",
+   "run_id": "ADHOC-20261104T084329-f192a0/run-1",
+   "seats": 3,
+   "slowdown": 1.0,
+   "sport": "drone",
+   "task_key": "drone-heat-engineer-persistent",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  },
+  {
+   "backend_certification": "eo-contract/apptainer/c4d-highcpu-96/20261103",
+   "backend_id": "apptainer-gcp-cpu-local",
+   "code_sha": "0d521a8ef8be605b81a75b231b08ef992403541a",
+   "gpus_per_seat": 0,
+   "integrity": {
+    "acts": 12729,
+    "late_acts": 0,
+    "late_step_max_s": 0.08673512099994696,
+    "late_step_p99_s": 0.005250275448779573,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.000798,
+    "world_lag_max_s": 0.0768,
+    "world_lag_p99_s": 0.0007
+   },
+   "judged_at": "2026-11-03T15:12:50Z",
+   "limits": "memory not exercised: the seat container's memory limit is not visible inside apptainer, so the burners touched none; CPUs fully loaded; the whole machine (more than 2 player seats), dev seed 1",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 15.78,
+     "cpu_s": 16104.2,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 1020.6
+    },
+    "B": {
+     "burners": 16,
+     "busy_cores": 15.81,
+     "cpu_s": 16138.0,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 1020.6
+    },
+    "C": {
+     "burners": 16,
+     "busy_cores": 15.88,
+     "cpu_s": 16207.8,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 1020.6
+    },
+    "D": {
+     "burners": 16,
+     "busy_cores": 15.78,
+     "cpu_s": 16103.4,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 1020.6
+    }
+   },
+   "machine_class": "gcp c4d-highcpu-96 whole machine (6 L3 domains, 96 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:41ba64fa7243ff11e01e67be74957e2a382d17df5550c559ea37d01a7fc929d3",
+   "report": "ADHOC-20261103T145112-d8155e/run-1 on gcp c4d-highcpu-96 whole machine (6 L3 domains, 96 vCPU, AMD EPYC 9B45) at 0d521a8ef8be (stub-load seats, dev seed 1)",
+   "result": "pass",
+   "run_id": "ADHOC-20261103T145112-d8155e/run-1",
+   "seats": 4,
+   "slowdown": 1.0,
+   "sport": "drone",
+   "task_key": "drone-race-athlete",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  },
+  {
+   "backend_certification": "eo-contract/apptainer/c4d-highcpu-96/20261103",
+   "backend_id": "apptainer-gcp-cpu-local",
+   "code_sha": "0d521a8ef8be605b81a75b231b08ef992403541a",
+   "gpus_per_seat": 0,
+   "integrity": {
+    "acts": 69409,
+    "late_acts": 0,
+    "late_step_max_s": 0.07588959100394277,
+    "late_step_p99_s": 0.005076001957932023,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.001546,
+    "world_lag_max_s": 0.0659,
+    "world_lag_p99_s": 0.0007
+   },
+   "judged_at": "2026-11-03T15:32:58Z",
+   "limits": "memory not exercised: the seat container's memory limit is not visible inside apptainer, so the burners touched none; CPUs fully loaded; the whole machine (more than 2 player seats), dev seed 1",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 15.67,
+     "cpu_s": 14428.1,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 920.6
+    },
+    "B": {
+     "burners": 16,
+     "busy_cores": 15.67,
+     "cpu_s": 14421.4,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 920.6
+    },
+    "C": {
+     "burners": 16,
+     "busy_cores": 15.71,
+     "cpu_s": 14458.5,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 920.5
+    },
+    "D": {
+     "burners": 16,
+     "busy_cores": 15.7,
+     "cpu_s": 14452.5,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 920.5
+    }
+   },
+   "machine_class": "gcp c4d-highcpu-96 whole machine (6 L3 domains, 96 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:5134055aedf3496a2618b5be42df1439c2c7e58683565bcc2570046e43255f1e",
+   "report": "ADHOC-20261103T151245-3a0bea/run-1 on gcp c4d-highcpu-96 whole machine (6 L3 domains, 96 vCPU, AMD EPYC 9B45) at 0d521a8ef8be (stub-load seats, dev seed 1)",
+   "result": "pass",
+   "run_id": "ADHOC-20261103T151245-3a0bea/run-1",
+   "seats": 4,
+   "slowdown": 1.0,
+   "sport": "drone",
+   "task_key": "drone-race-engineer",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  },
+  {
+   "backend_id": "apptainer-gcp-cpu-local",
+   "gpus_per_seat": 0,
+   "integrity": {
+    "acts": 73703,
+    "late_acts": 0,
+    "late_step_max_s": 0.08887469499995859,
+    "late_step_p99_s": 0.005398025139852508,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.001605,
+    "world_lag_max_s": 0.0789,
+    "world_lag_p99_s": 0.0008
+   },
+   "judged_at": "2026-11-04T09:35:18Z",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 15.66,
+     "cpu_s": 20999.2,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 1340.8
+    },
+    "B": {
+     "burners": 16,
+     "busy_cores": 15.72,
+     "cpu_s": 21073.7,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 1340.8
+    },
+    "C": {
+     "burners": 16,
+     "busy_cores": 15.72,
+     "cpu_s": 21076.1,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 1340.8
+    },
+    "D": {
+     "burners": 16,
+     "busy_cores": 15.87,
+     "cpu_s": 21276.8,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 1340.8
+    }
+   },
+   "machine_class": "gcp c4d-highcpu-96 whole machine (6 L3 domains, 96 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:3f214610ee19c5cd98e541d02eb58733a9b8d786141707020951d37891fd9316",
+   "report": "ADHOC-20261104T090602-3cc75c/run-1 on gcp c4d-highcpu-96 whole machine (6 L3 domains, 96 vCPU, AMD EPYC 9B45) at 6104e95dc (stub-load seats, dev seed 1)",
+   "result": "pass",
+   "run_id": "ADHOC-20261104T090602-3cc75c/run-1",
+   "seats": 4,
+   "slowdown": 1.0,
+   "sport": "drone",
+   "task_key": "drone-race-engineer-persistent",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  },
+  {
+   "backend_certification": "eo-contract/apptainer/c4d-highcpu-96/20261103",
+   "backend_id": "apptainer-gcp-cpu-local",
    "code_sha": "ec68935ee595751a12edd921e0ae8e692f30d83c",
    "gpus_per_seat": 0,
    "integrity": {
@@ -42,6 +567,63 @@
    "slowdown": 1.0,
    "sport": "drone",
    "task_key": "drone-racing-engineer",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  },
+  {
+   "backend_certification": "eo-contract/apptainer/c4d-highcpu-96/20261103",
+   "backend_id": "apptainer-gcp-cpu-local",
+   "code_note": "persist4/drone (#626) on main 63c2076a1",
+   "code_sha": "b6c3dfa1af42328a213e5c8e2407407f1bb4f5d3",
+   "gpus_per_seat": 0,
+   "integrity": {
+    "acts": 14514,
+    "late_acts": 0,
+    "late_step_max_s": 0.011074091991758905,
+    "late_step_p99_s": 0.0019082576734945178,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.0,
+    "world_lag_max_s": 0.0094,
+    "world_lag_p99_s": 0.0002
+   },
+   "judged_at": "2026-11-03T17:28:39Z",
+   "limits": "memory not exercised: the seat container's memory limit is not visible inside apptainer, so the burners touched none; CPUs fully loaded",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 15.77,
+     "cpu_s": 13570.5,
+     "gpu": null,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_mb": 0,
+      "memory_limit_mb": 0
+     },
+     "wall_s": 860.5
+    }
+   },
+   "machine_class": "gcp c4d-highcpu-96 slot (2 L3 domains, 32 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:7409cce492ec251b399dcb6b7ee937baf4faa35b46bdc37e030bcbfc75c60aa4",
+   "report": "ADHOC-20261103T170835-bec87d/run-1 on gcp c4d-highcpu-96 slot (2 L3 domains, 32 vCPU, AMD EPYC 9B45) at b6c3dfa1af42 (stub-load seat, dev seed 1)",
+   "result": "pass",
+   "run_id": "ADHOC-20261103T170835-bec87d/run-1",
+   "seats": 1,
+   "slowdown": 1.0,
+   "sport": "drone",
+   "task_key": "drone-racing-engineer-persistent",
    "tolerance": {
     "late_step_p99_s": 0.05,
     "model_access_lost": {

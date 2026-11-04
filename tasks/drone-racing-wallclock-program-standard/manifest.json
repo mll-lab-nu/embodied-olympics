@@ -40,7 +40,7 @@
  },
  "private": {
   "seed_pool": {
-   "cell": "racing",
+   "cell": "racing/L2",
    "kind": "seed_pool",
    "ref": "private://drone/hidden-seeds"
   }

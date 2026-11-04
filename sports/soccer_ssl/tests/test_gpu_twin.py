@@ -72,7 +72,7 @@ def test_calibration_file():
 
 
 def test_official_adapter():
-    """the official world moves a robot through the RobotControl path; numpy_obs gives the twin's observation"""
+    """the official world moves a robot through the RobotControl path"""
     try:
         import mujoco
     except ImportError:
@@ -81,7 +81,7 @@ def test_official_adapter():
     if not mujoco.__version__.startswith("3.3."):
         print(f"  (skipped: MuJoCo {mujoco.__version__}; the official world runs on the match's 3.3.x: python3)")
         return
-    from ssltwin.official import OfficialWorld, numpy_obs
+    from ssltwin.official import OfficialWorld
     ow = OfficialWorld(1, 0, kick_noise=False)
     ow.set_robots([(0.0, 0.0, 0.0)])
     ow.set_ball(1.0, 0.0)
@@ -90,19 +90,40 @@ def test_official_adapter():
         ow.step()
     x = ow.state()["robots"][0][0]
     assert 0.7 < x < 0.95, x
-    o = numpy_obs(ow, [0], ball=(1.0, 0.0, 0.0, 0.0))
-    assert o.shape == (1, 18)
 
 
 def test_environment_only():
-    """NOMETHOD (Chi 11-03): the seat's twin is an environment: no training example, trained-policy runner, drill
-    preset or reward of its own (the env's knobs are the world's, its step returns the score's change)"""
+    """NOMETHOD / TWINRULE (Chi 11-03, STANDARDS C4): the seat's twin holds what exists in the match and none of a
+    competitor's decisions: no training example, policy runner, drill, reward, episode wrapper, action or observation
+    encoding, scripted opponent"""
     pkg = os.path.join(SPORT, "seat", "ssltwin")
-    for f in ("ppo_example.py", "policy.py", "drills.py"):
+    for f in ("ppo_example.py", "policy.py", "drills.py", "env.py", "scripted.py"):
         assert not os.path.exists(os.path.join(pkg, f)), f
-    src = open(os.path.join(pkg, "env.py")).read()
-    for word in ("drill", "shaping", "goal_reward", "out_penalty", "_potentials"):
+    src = "".join(open(os.path.join(pkg, f)).read() for f in os.listdir(pkg) if f.endswith(".py"))
+    for word in ("reward", "shaping", "episode_s", "obs_dim", "numpy_obs", "action_to_command", "keeper(", "chaser(",
+                 "self-play", "curriculum"):
         assert word not in src, word
+
+
+def test_defaults_are_the_match():
+    """TWINDEFAULT (Chi 11-03, STANDARDS C4): SSLTwin, TwinWorld and OfficialWorld default to the match's team sizes
+    (the division's: 11 v 11 in Division A); fewer robots stay a parameter"""
+    import ast  # noqa: PLC0415
+    pkg = os.path.join(SPORT, "seat", "ssltwin")
+    for f, cls in (("twin.py", "SSLTwin"), ("world.py", "TwinWorld"), ("official.py", "OfficialWorld")):
+        tree = ast.parse(open(os.path.join(pkg, f)).read())
+        init = next(n for c in ast.walk(tree) if isinstance(c, ast.ClassDef) and c.name == cls
+                    for n in c.body if isinstance(n, ast.FunctionDef) and n.name == "__init__")
+        names = [a.arg for a in init.args.args]
+        defaults = dict(zip(names[len(names) - len(init.args.defaults):], init.args.defaults))
+        for k in ("n_blue", "n_yellow"):
+            assert isinstance(defaults[k], ast.Constant) and defaults[k].value is None, (cls, k)   # None = the match
+    if _skip_without_torch():
+        return
+    from ssltwin.twin import SSLTwin  # noqa: PLC0415
+    tw = SSLTwin(2, vision=False, graph=False)
+    assert (tw.nb, tw.ny) == (P.load("A").max_robots, P.load("A").max_robots) == (11, 11)
+    assert SSLTwin(2, n_blue=1, n_yellow=0, vision=False, graph=False).R == 1
 
 
 # ------------------------------------------------------------------------------------------------ torch
@@ -202,51 +223,96 @@ def test_kick_off_the_line():
     assert vy[2] > 0.5 and w.bv[2, 0] > 5.0, w.bv[2]    # the plunger's edge
 
 
+def _rc(B, R, **kw):
+    import torch
+    c = {f: torch.zeros(B, R) for f in ("forward", "left", "angular", "kick_speed", "kick_angle", "dribbler_speed")}
+    c.update(kw)
+    return c
+
+
 def test_deterministic():
     if _skip_without_torch():
         return
     import torch
-    from ssltwin.env import SSLTwinEnv
+    from ssltwin.twin import SSLTwin
 
     def run():
-        env = SSLTwinEnv(64, 1, 1, opponent="keeper", obs_mode="vision", seed=5, graph=False)
-        o = env.reset()
+        tw = SSLTwin(64, 1, 1, seed=5, graph=False)
+        tw.reset()
         g = torch.Generator().manual_seed(1)
-        tot = 0.0
+        goals = 0
         for _ in range(60):
-            o, r, d, _ = env.step(torch.rand(64, 1, 5, generator=g) * 2 - 1)
-            tot += float(r.sum())
-        return o, tot
-    (a, ta), (b, tb) = run(), run()
-    assert torch.equal(a, b) and ta == tb
+            r = torch.rand(64, 2, 3, generator=g) * 2 - 1
+            ev = tw.step(_rc(64, 2, forward=r[..., 0] * 2.0, left=r[..., 1] * 2.0, angular=r[..., 2] * 5.0,
+                              kick_speed=torch.full((64, 2), 4.0)), n=5)
+            goals += int(ev["goal"].abs().sum())
+        return tw.state(), tw.seen(), goals
+    (a, sa, ga), (b, sb, gb) = run(), run()
+    assert all(torch.equal(a[k], b[k]) for k in a) and all(torch.equal(sa[k], sb[k]) for k in sa) and ga == gb
 
 
-def test_starts_and_score():
-    """caller-set starts; a goal changes the score by +1, keeps it in info and restarts from the kick-off formation"""
+def test_place_score_and_restart():
+    """placement; a goal is an event (+1, the score) and the conceding team kicks off; restarts=False moves nothing"""
     if _skip_without_torch():
         return
     import torch
-    from ssltwin.env import SSLTwinEnv
-
-    def starts(env, e):
-        n, hl = e.numel(), env.w.p.half_l
-        pose = torch.zeros(n, env.R, 3)
+    from ssltwin.twin import SSLTwin
+    for restarts in (True, False):
+        tw = SSLTwin(4, 1, 1, vision=False, seed=3, graph=False)
+        tw.reset()
+        hl = tw.w.p.half_l
+        pose = torch.zeros(4, 2, 3)
         pose[:, 0, 0] = hl - 0.6
-        ball = torch.tensor([[hl - 0.45, 0.0]]).expand(n, 2)
-        return pose, ball
-    env = SSLTwinEnv(4, 1, 0, opponent="none", obs_mode="truth", seed=3, graph=False, starts=starts, kick_speed=4.0)
-    env.reset()
-    assert abs(float(env.w.bp[0, 0]) - (env.w.p.half_l - 0.45)) < 1e-6
-    act = torch.zeros(4, 1, 5)
-    act[..., 0], act[..., 3] = 0.5, 1.0
-    total = torch.zeros(4)
-    for _ in range(40):
-        _, sc, done, info = env.step(act)
-        total += sc
-        assert not bool(done.any())
-    assert torch.equal(total, torch.ones(4)), total
-    assert torch.equal(info["score"][:, 0], torch.ones(4, dtype=info["score"].dtype)), info["score"]
-    assert float(env.w.bp[:, :2].abs().max()) < 0.5, env.w.bp     # back on the centre spot for the kick-off
+        pose[:, 1, 0], pose[:, 1, 1] = -3.0, 2.0
+        tw.place(None, pose=pose, ball=torch.tensor([[hl - 0.45, 0.0]]).expand(4, 2))
+        assert abs(float(tw.state()["ball_pos"][0, 0]) - (hl - 0.45)) < 1e-6
+        total = torch.zeros(4, dtype=torch.long)
+        for _ in range(8):
+            ev = tw.step(_rc(4, 2, forward=torch.tensor([[0.5, 0.0]]).expand(4, 2),
+                              kick_speed=torch.tensor([[4.0, 0.0]]).expand(4, 2)), n=5, restarts=restarts)
+            total += ev["goal"]
+            if restarts is False and bool((total > 0).all()):
+                break
+        assert torch.equal(total, torch.ones(4, dtype=torch.long)), total
+        assert torch.equal(ev["score"][:, 0], torch.ones(4, dtype=ev["score"].dtype)), ev["score"]
+        bx = tw.state()["ball_pos"][:, 0]
+        if restarts:
+            assert float(bx.abs().max()) < 0.5, bx                          # back on the centre spot
+            ypose = tw.state()["robot_pose"][:, 1]
+            assert float(ypose[:, 0].min()) > 0.0                            # yellow in its own half to kick off
+        else:
+            assert float(bx.min()) > hl, bx                                  # left in the goal
+
+
+def test_both_teams_commanded():
+    """both teams are the caller's: yellow commands drive yellow; a robot sent nothing stands; unknown fields fail"""
+    if _skip_without_torch():
+        return
+    import torch
+    from ssltwin.twin import SSLTwin, mirror_pose
+    tw = SSLTwin(8, 1, 1, seed=2, graph=False)
+    tw.reset()
+    p0 = tw.state()["robot_pose"].clone()
+    send = torch.tensor([[False, True]]).expand(8, 2)
+    for _ in range(20):
+        tw.step(_rc(8, 2, forward=torch.tensor([[0.0, 1.0]]).expand(8, 2), send=send), n=5)
+    p1 = tw.state()["robot_pose"]
+    assert float((p1[:, 1, :2] - p0[:, 1, :2]).norm(dim=-1).min()) > 0.5      # yellow drove
+    assert float((p1[:, 0, :2] - p0[:, 0, :2]).norm(dim=-1).max()) < 1e-6     # blue was sent nothing: it stands
+    for _ in range(5):
+        tw.step(None, n=10)                                                    # nothing sent: yellow's command lapses
+    v = tw.state()["robot_vel"][:, 1, :2].norm(dim=-1)
+    assert float(v.max()) < 0.05, v
+    sv = tw.seen()
+    assert sv["ball"].shape == (8, 4) and sv["robots"].shape == (8, 2, 6)
+    mp = mirror_pose(p1)
+    assert torch.allclose(mp[..., :2], -p1[..., :2]) and float(mp[..., 2].abs().max()) <= math.pi + 1e-5
+    try:
+        tw.step({"throttle": torch.zeros(8, 2)})
+    except ValueError as e:
+        assert "unknown command fields" in str(e)
+    else:
+        raise AssertionError("an unknown command field was accepted")
 
 
 def test_graph_equals_eager():
