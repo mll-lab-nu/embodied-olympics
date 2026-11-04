@@ -162,3 +162,17 @@ def test_every_final_field_is_classified():
         finally:
             if m.platform is not None:
                 m.platform.close()
+
+
+def test_retest_metrics_read_the_referees_count():
+    """The growth re-test's record metrics (retest_metrics.py features, framework/growth): strokes from the
+    referee's own count per point (the server makes ceil(h / 2), the receiver floor(h / 2)), the seat's serve not a
+    return, a return that ended the point out not in; receives and breaks of the opponent's serves."""
+    spec = importlib.util.spec_from_file_location("tennis_g1_retest_metrics", SPORT / "retest_metrics.py")
+    R = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(R)
+    f = R.features({"sport_fields": _final("opponent")}, [], "A")
+    assert f == {"points": 3, "falls": 1, "no_fall": False, "serves": 1, "serves_in": 1, "returns": 3,
+                 "returns_in": 2, "opp_strokes": 5, "receives": 2, "receives_ok": 1, "breaks": 1,
+                 "rally3_points": 1, "points_n": 3}, f
+    assert R.features({"sport_fields": {}}, [], "A") == {} and R.NEEDS_EVENTS is False
