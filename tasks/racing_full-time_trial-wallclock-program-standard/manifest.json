@@ -48,10 +48,35 @@
  "public_closure": {
   "allow": [
    "core/",
-   "renderers/"
+   "renderers/",
+   "sports/racing_full/assets/formula/formula_full_lo.npz",
+   "sports/racing_full/assets/formula/gen/build.py",
+   "sports/racing_full/assets/formula/gen/cars.py",
+   "sports/racing_full/assets/formula/gen/common.py",
+   "sports/racing_full/assets/formula/gen/full.py",
+   "sports/racing_full/assets/formula/gen/sdf.py",
+   "sports/racing_full/assets/formula/tex/plate_A.png",
+   "sports/racing_full/assets/formula/tex/plate_B.png",
+   "sports/racing_full/assets/formula/tex/plate_C.png",
+   "sports/racing_full/assets/formula/tex/plate_D.png",
+   "sports/racing_full/assets/formula/tex/plate_E.png",
+   "sports/racing_full/assets/formula/tex/plate_F.png",
+   "sports/racing_full/assets/formula/tex/roundel_A.png",
+   "sports/racing_full/assets/formula/tex/roundel_B.png",
+   "sports/racing_full/assets/formula/tex/roundel_C.png",
+   "sports/racing_full/assets/formula/tex/roundel_D.png",
+   "sports/racing_full/assets/formula/tex/roundel_E.png",
+   "sports/racing_full/assets/formula/tex/roundel_F.png",
+   "sports/racing_full/car.py",
+   "sports/racing_full/driver.py",
+   "sports/racing_full/plugin.py",
+   "sports/racing_full/sport.toml",
+   "sports/racing_full/track.py",
+   "sports/racing_full/world.py"
   ],
   "deny": [
-   "sports/racing_full/builtin_players.py"
+   "sports/racing_full/builtin_players.py",
+   "sports/racing_full/grade.py"
   ]
  },
  "schema": "eo-task-manifest/1",

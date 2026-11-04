@@ -204,10 +204,15 @@ class Defender:
 
 # ---------------------------------------------------------------------------------------------------- world
 class World:
-    def __init__(self, seed=1, fmt='time_trial', level=1, seat_mode=False, view_lag=0):
+    def __init__(self, seed=1, fmt='time_trial', level=1, seat_mode=False, view_lag=0, field=None):
         self.seed, self.fmt, self.level = int(seed), fmt, int(level)
         self.passing = fmt == 'passing'
-        self.seats = SEATS if self.passing else ('A',)
+        # B13 (11-04): field = the cars on the course of a practice world (plugin.practice_config): ('A',) your car
+        # alone (opponent none: a passing world without its defender), ('A', 'B') with car B (#23) driven by the practice
+        # player or by you (seat_mode: its commands come through set_command('B', ...)), in either format; a match has
+        # its format's cars (time_trial A; passing A and the defender B)
+        self.seats = tuple(field) if field else (SEATS if self.passing else ('A',))
+        self.two = 'B' in self.seats
         self.tr = T.circuit(self.seed)
         self.model = mujoco.MjModel.from_xml_string(scene_xml(self.seed, self.seats, look='physics'))
         self.data = mujoco.MjData(self.model)
@@ -229,7 +234,7 @@ class World:
         # (Defender, in a process of its own) decides from defender_view() and its commands come back through the
         # core's act path (set_command('B', ...)); step() decides nothing for it. Without it (an old episode, a
         # screening run) the defender is decided inside the step from the same view, as before
-        self.seat_mode = bool(seat_mode) and self.passing
+        self.seat_mode = bool(seat_mode) and self.two
         self.view_lag = max(0, int(view_lag))          # the steps the defender sees your car late (the camera's L)
         self.start_unit()
 
@@ -244,9 +249,9 @@ class World:
         mujoco.mj_forward(m, d)
         self.unit_k = 0
         self.commands['A'] = dict(throttle=0.0, brake=1.0, steer=0.0, gear=1)
-        if self.passing:
+        if self.two:
             self.commands['B'] = dict(throttle=0.0, brake=1.0, steer=0.0, gear=1)
-        self.defender = (Defender(self.tr, self.level) if self.passing and not self.seat_mode else None)
+        self.defender = (Defender(self.tr, self.level) if self.two and not self.seat_mode else None)
         self.att_ring = {}                             # k -> your car as the defender sees it (view_lag steps late)
         self.def_queue = []
         if getattr(self, 'platform_link', None) is not None:
@@ -323,7 +328,7 @@ class World:
             A.command(0.0, 1.0, 0.0, A.gear)
         else:
             c = self.commands['A']; A.command(c['throttle'], c['brake'], c['steer'], c['gear'])
-        if self.passing:
+        if self.two:
             B = self.cars['B']
             if self.defender is not None:              # inside the world (no platform seat): the same program, same view
                 link = getattr(self, 'platform_link', None)   # core 0.4.7 (core/parity.py): the seat's act timing
@@ -346,7 +351,7 @@ class World:
         t = round(self.unit_k * DT, 2)
         for s in self.seats:
             ev += self._referee_car(s, t)
-        if self.passing:
+        if self.two:
             ev += self._referee_pair(t)
         ev += self._unit_end(t)
         return ev
@@ -417,7 +422,7 @@ class World:
                            gap_m=round(gap, 2)))
             self.calls.append(ev[-1])
         self.contact_prev = touch
-        if (self.pass_k is None and -gap >= PASS_LEAD and not A['dnf'] and not A['limit_out']
+        if (self.passing and self.pass_k is None and -gap >= PASS_LEAD and not A['dnf'] and not A['limit_out']
                 and self.unit_k - A['last_limit_k'] >= PASS_CLEAN_S / DT):
             self.pass_k = self.unit_k
             ev.append(dict(type='pass_complete', t=t, lead_m=round(-gap, 2)))
@@ -439,8 +444,10 @@ class World:
                 why, won = 'contact: the attacker at fault', False
             elif A['limits'] >= MAX_LIMITS:
                 why, won = f'{MAX_LIMITS} track-limit calls', False
-            elif self.st['B']['prog'] >= DEF_LAPS * self.tr.length or self.st['B']['dnf']:
+            elif self.two and (self.st['B']['prog'] >= DEF_LAPS * self.tr.length or self.st['B']['dnf']):
                 why, won = f'the defender completed {DEF_LAPS} laps', False
+            elif not self.two and A['prog'] >= DEF_LAPS * self.tr.length:     # a practice world without a defender
+                why, won = f'you drove {DEF_LAPS} laps (no defender on the course)', False
             elif t >= min(MAX_ATTEMPT_S, DEF_LAPS * 2.5 * self.t_plan / PACE[self.level]):
                 why, won = 'time limit', False
             if why is None:
