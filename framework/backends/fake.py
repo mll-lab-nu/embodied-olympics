@@ -11,8 +11,9 @@ until the Runner's monitor aborts it (abort(): the Host ends it, reason aborted,
 integrity_abort, where}), a reading says `over`, or LIVE_WAIT_S passes (then it completes as "valid").
 A persistent Run's broadcast video (the plan asks for it: RO_VIDEO_COMPLETE=1, video_wait_s): the fake world "draws"
 it for video_s seconds after the match (final.json video_state drawing, then ready with world/replay.mp4 and a
-complete video.json; video_fail: failed, no file); the backend waits for it (base.await_series_video), then the grace
-(slept only with grace_sleep, else recorded: events post_match_open and seat_reclaimed carry the virtual times).
+complete video.json; video_fail: failed, no file) while the seats' post-match window runs from the match end (event
+post_match_open) and the seats are reclaimed match end + grace (slept only with grace_sleep, else virtual: the events
+carry after_match_s); then the backend waits for the video (base.await_series_video) before the Run is collected.
 """
 from __future__ import annotations
 
@@ -230,8 +231,8 @@ class FakeBackend(Backend):
         return {"ended": "match_over"}
 
     def _series_video(self, h, w: Path, final: dict) -> None:
-        """The fake world's complete broadcast video (core 0.5.25): drawing for video_s, then ready (or failed); the
-        backend waits for it, then the grace."""
+        """The fake world's complete broadcast video (core 0.5.26): drawing for video_s from the match end, then ready
+        (or failed); the window opens at the end, the seats go at end + grace, then the backend waits for the video."""
         import hashlib
         import threading
         from .base import await_series_video
@@ -249,21 +250,24 @@ class FakeBackend(Backend):
                         "fps": 10.0, "size": [848, 480], "source": "live", "k_end": 10,
                         "sha256": "sha256:" + hashlib.sha256(data).hexdigest()}
             (w / "video.json").write_text(json.dumps(info))
-            (w / "final.json").write_text(json.dumps({**final, "video_state": "failed" if self.video_fail else "ready",
-                                                      "video": bool(info["video"]), "video_info": info,
-                                                      "post_match_opened": time.time()}))
+            tmp = w / "final.json.tmp"                  # atomically, as the Host writes it (the backend reads it)
+            tmp.write_text(json.dumps({**final, "video_state": "failed" if self.video_fail else "ready",
+                                       "video": bool(info["video"]), "video_info": info,
+                                       "video_ready": time.time()}))
+            tmp.replace(w / "final.json")
         t = threading.Thread(target=draw, daemon=True)
         t0 = time.time()
         t.start()
-        got = await_series_video(h.plan, h.events, lambda: json.loads((w / "final.json").read_text()),
-                                 lambda: True, lambda: None, pause=lambda x: time.sleep(min(x, 0.01)))
-        t.join()
-        opened = time.time() - t0
-        h.events.add("post_match_open", after_match_s=round(opened, 3), video=got.get("state"))
+        h.events.add("post_match_open", after_match_s=0.0,
+                     video=json.loads((w / "final.json").read_text()).get("video_state"))
         if self.grace_sleep:
             time.sleep(h.plan.grace_s)
         for s in h.plan.entries:
-            h.events.add("seat_reclaimed", seat=s, after_match_s=round(opened + h.plan.grace_s, 3))
+            h.events.add("seat_reclaimed", seat=s, after_match_s=round(h.plan.grace_s, 3))
+        await_series_video(h.plan, h.events, lambda: json.loads((w / "final.json").read_text()),
+                           lambda: True, lambda: None, pause=lambda x: time.sleep(min(x, 0.01)))
+        t.join()
+        h.events.add("collect_after_video", after_match_s=round(time.time() - t0, 3))
 
     def collect(self, h, run_dir):
         self.calls.append(("collect", h.plan.run_id))

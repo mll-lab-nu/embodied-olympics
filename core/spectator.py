@@ -120,7 +120,10 @@ class StateLog:
         except Exception:  # noqa: BLE001  (spectator output only)
             self.f = None
 
-    def frame(self):
+    def frame(self, force: bool = False):
+        """Record this step's frame when it is on the video's grid (realtime: every `every` steps), at the end of play,
+        or (force, core 0.5.26) when the service ends the match: a match ended early by the platform (a stop, an
+        abort, a check's end) is drawn to its own last step."""
         if self.f is None:
             return
         m = self.m
@@ -128,7 +131,7 @@ class StateLog:
             for st in (m.spectator_frames() if self.events else ()) or ():
                 self.dump((int(m.k), "event", _copy_state(st, small=True)))
             k = int(m.k)
-            if self.realtime and (k == self.last_k or (k % self.every and m.phase().state != FINISHED)):
+            if self.realtime and (k == self.last_k or (k % self.every and m.phase().state != FINISHED and not force)):
                 return
             self.last_k = k
             self.dump((k, "frame", _copy_state(m.spectator_state() if self.own else m.render_state(), small=True)))
@@ -192,7 +195,7 @@ class Broadcast:
             self.log = None
 
     def frame(self, force: bool = False):
-        self.states.frame()
+        self.states.frame(force=force)
         if self.log is None:
             return
         try:
@@ -263,7 +266,7 @@ def video_settings(decl: dict, cam: dict, environ=None) -> dict:
             ncpu = len(os.sched_getaffinity(0))
         except (AttributeError, OSError):
             ncpu = os.cpu_count() or 1
-        procs = max(1, min(PROCS_MAX, ncpu - 1, _mem_procs()))
+        procs = max(1, min(PROCS_MAX, ncpu - 1, _mem_procs(), _pids_procs()))
     return {"fps": fps, "width": w, "height": h, "procs": int(procs),
             "budget_s": float(taskspec.setting_float("RCB_VIDEO_TIMEOUT_S", environ=environ) or 300.0)}
 
@@ -293,6 +296,57 @@ def _mem_procs() -> int:
         except (OSError, ValueError):
             continue
     return PROCS_MAX
+PROC_PIDS = 16           # tasks (threads) one render process may hold: itself and its few Python threads, llvmpipe's
+#                          LP_NUM_THREADS, ffmpeg with one encoder thread; the world container's pids limit is 256
+PIDS_KEEP = 48           # left for the world's own processes
+
+
+def _cgroup_dirs() -> list:
+    cands = [Path("/sys/fs/cgroup")]
+    try:                                         # this process's own cgroup (a scope under the host's view: apptainer)
+        rel = next((x[3:] for x in Path("/proc/self/cgroup").read_text().splitlines() if x.startswith("0::")), "")
+        if rel.strip("/"):
+            cands.insert(0, Path("/sys/fs/cgroup") / rel.strip().lstrip("/"))
+    except OSError:
+        pass
+    return cands
+
+
+def _pids_procs() -> int:
+    """How many render processes the container's pids limit allows next to what runs now (core 0.5.26: 8 processes of
+    llvmpipe's default thread count, one per visible CPU, ran a 256-pid world out of tasks: `No ffmpeg exe could be
+    found` and broken pipes); PROCS_MAX without a limit to read."""
+    for cg in _cgroup_dirs():
+        try:
+            mx = (cg / "pids.max").read_text().strip()
+            if mx == "max":
+                continue
+            free = int(mx) - int((cg / "pids.current").read_text().strip()) - PIDS_KEEP
+            return max(1, int(free // PROC_PIDS))
+        except (OSError, ValueError):
+            continue
+    return PROCS_MAX
+
+
+def render_env(procs: int) -> dict:
+    """The render processes' environment (core 0.5.26): llvmpipe's threads LP_NUM_THREADS = this process's CPUs over
+    the processes (at least 1; the parallelism is the processes'), and IMAGEIO_FFMPEG_EXE resolved once here, so no
+    process has to find (run) ffmpeg on its own while its siblings start."""
+    try:
+        ncpu = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        ncpu = os.cpu_count() or 1
+    out = {"LP_NUM_THREADS": str(max(1, ncpu // max(1, procs)))}
+    try:
+        import imageio_ffmpeg
+        out["IMAGEIO_FFMPEG_EXE"] = os.environ.get("IMAGEIO_FFMPEG_EXE") or imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:  # noqa: BLE001  (the render then fails loudly, with the library's own message)
+        pass
+    return out
+
+
+STALL_S = 600.0          # a complete render whose processes finish no segment for this long gives up the attempt (a
+#                          pool that keeps restarting workers that die at start never raises: TEST1104 repro)
 MARGIN_S = 20.0          # of a bounded render's budget: kept for the concatenation and the process's own exit
 SEGMENT = 300            # frames per work unit: the processes take segments in match order
 
@@ -327,7 +381,8 @@ def _draw_segment(job):
     """One segment of frames (index, states, path) drawn into its own mp4 by this process's renderer."""
     import imageio.v2 as imageio
     i, states, path = job
-    w = imageio.get_writer(str(path), fps=_W["fps"], codec="libx264", quality=7, macro_block_size=8)
+    w = imageio.get_writer(str(path), fps=_W["fps"], codec="libx264", quality=7, macro_block_size=8,
+                           output_params=["-threads", "1"])     # one encoder thread: the processes are the parallelism
     try:
         for st in states:
             img = _W["R"].render(st, [_W["cd"]])[0]
@@ -337,7 +392,23 @@ def _draw_segment(job):
     return i
 
 
+RENDER_ENV = ("LP_NUM_THREADS", "IMAGEIO_FFMPEG_EXE")
+
+
 def render_video(plugin: str, data: Path, fps: float | None = None, hold_s: float = 1.0, environ=None) -> dict:
+    """_render_video with this process's render variables (render_env) put back afterwards."""
+    saved = {k: os.environ.get(k) for k in RENDER_ENV}
+    try:
+        return _render_video(plugin, data, fps, hold_s, environ)
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+def _render_video(plugin: str, data: Path, fps: float | None = None, hold_s: float = 1.0, environ=None) -> dict:
     """Replay data/episode.jsonl and draw the spectator camera -> data/replay.mp4 (+ video.json).
 
     Core 0.5.24 (SERIESFEED, Chi 11-04: a persistent series shows each seat a broadcast video of its previous match):
@@ -405,20 +476,28 @@ def render_video(plugin: str, data: Path, fps: float | None = None, hold_s: floa
         for st in extra or ():                       # event frames (e.g. a contact between two regular frames)
             states.append(_copy_state(st))
             n_event += 1
+        seen["m"] = match
         if realtime and match.k % every and match.phase().state != FINISHED:
             return
         st = _copy_state(match.spectator_state() if own else match.render_state())
         states.extend([st] * repeat)
         ks.append(int(match.k))
 
+    seen: dict = {}
     if source == "replay":
         replay(sport, rows, observer=keep)
+        m_end = seen.get("m")
+        if realtime and m_end is not None and ks and int(m_end.k) != ks[-1]:
+            # core 0.5.26: a match the platform ended between two frames (a stop, a check's end): its last step too
+            states.append(_copy_state(m_end.spectator_state() if own else m_end.render_state()))
+            ks.append(int(m_end.k))
     t_replay = time.monotonic() - t0
     from renderers.label import frame_label
+    procs = max(1, min(vs["procs"], len(states) or 1))
+    os.environ.update(render_env(procs))             # before any renderer is built here or in a spawned process
     R = renderers.load(name)(scene)
     tag = frame_label(R, scene)                      # None: the default renderer on the match scene (no tag)
     R.close()
-    procs = max(1, min(vs["procs"], len(states) or 1))
     info = {"video": False, "complete": False, "frames": 0, "fps": fps, "renderer": name,
             "camera": cam.get("name", ""), "size": [vs["width"], vs["height"]], "scene": scene_what, "label": tag,
             "event_frames": n_event, "procs": procs, "mode": "complete" if complete else "bounded",
@@ -455,10 +534,11 @@ def render_video(plugin: str, data: Path, fps: float | None = None, hold_s: floa
             it = pool.imap_unordered(_draw_segment, jobs)
             for _ in jobs:
                 try:
-                    done.add(it.next() if deadline is None else
+                    done.add(it.next(timeout=STALL_S) if deadline is None else
                              it.next(timeout=max(0.0, deadline - time.monotonic())))
                 except mp.TimeoutError:
-                    why = late
+                    why = late if deadline is not None else (
+                        f"no part of the video finished in {STALL_S:g} s (the render processes stalled)")
                     break
         except Exception as exc:  # noqa: BLE001  (a render process failed)
             why = f"a render process failed: {type(exc).__name__}: {str(exc)[:200]}"
@@ -533,7 +613,9 @@ def check_video(path: Path, n_frames: int, ks: list, k_end: int | None, every: i
         return {"why": f"the video holds {got} frames of the {n_frames} drawn", "facts": facts}
     if not ks:
         return {"why": "no regular frame of the match", "facts": facts}
-    if k_end is not None and ks[-1] != k_end:
+    if k_end is not None and not (0 <= k_end - ks[-1] < max(1, every) if realtime else ks[-1] == k_end):
+        # core 0.5.26: the match's own last step (final.json `steps`, an early end included); a recording from before
+        # its last frame was forced may stop within one frame interval of it (nothing a 10 fps video could show)
         return {"why": f"the video ends at step {ks[-1]}, the match at step {k_end}", "facts": facts}
     if realtime:
         if ks[0] > every:

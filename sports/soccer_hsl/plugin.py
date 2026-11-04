@@ -1116,8 +1116,15 @@ class Soccer:
                                                         "ball is; in the offender's own penalty area: a penalty kick"
                                                         % S.CENTER_R,
                                    "free_kick": "the kicking team has %g s; opponents must leave the %g m radius "
-                                                "within %g s (else removal penalty)" % (S.FREE_KICK_S, S.CENTER_R,
-                                                                                       S.FK_LEAVE_S)}},
+                                                "within %g s (a robot back from a removal penalty while the free kick runs: "
+                                                "within that time of its return; else removal penalty)" % (
+                                                    S.FREE_KICK_S, S.CENTER_R,
+                                                                                       S.FK_LEAVE_S),
+                                   "failed_free_kick": "a free kick the kicking team has not taken after %g s expires "
+                                                       "(event ball_free with failed: true; set_play none): play "
+                                                       "resumes normally, either team may play the ball at once and "
+                                                       "the defending team may score directly (HSL Law 13.4); no game "
+                                                       "stuck is judged before (see referee)" % S.FREE_KICK_S}},
             "frame": "your team's frame: you attack the goal at x = +%g and defend the goal at x = -%g; y to the left "
                      "when facing +x; z up; yaw counter-clockwise from +x" % (S.HALF_L, S.HALF_L),
             "pitch": {"field_length": 2 * S.HALF_L, "field_width": 2 * S.HALF_W, "goal_width": S.GOAL_W,
@@ -1212,8 +1219,11 @@ class Soccer:
                                                   "does; Engineer: your rows act on it, its state shows penalized."
                                                   "lying); once it has stood %g s it is held standing at the spot; "
                                                   "its penalty ends only once it stands (lying, the penalty runs on "
-                                                  "past its time); a half's end clears it as every penalty"
-                                                  % S.UP_HOLD_S,
+                                                  "past its time); still lying %g s after its penalty time ran out, "
+                                                  "its robot handler stands it up at the spot and it serves %g s "
+                                                  "more (event handler_assist), then re-enters; a half's end clears "
+                                                  "it as every penalty" % (S.UP_HOLD_S, S.HANDLER_ASSIST_S,
+                                                                           S.HANDLER_EXTRA_S),
                           "goal": "a fallen robot against the goalposts or net is not leaving the field (the fall "
                                   "rules apply)"},
                       "stance": "feet (outer edges) more than %g x the shoulder width (%g m) apart for more than %g s: "
@@ -1255,6 +1265,9 @@ class Soccer:
                                                         % S.LOCAL_STUCK_GAP_S,
                                              "then": "the robot nearest the ball (of those within) gets a removal "
                                                      "penalty that does not count towards the increments"},
+                        "during_set_play": "no game stuck of either kind while a set play runs (set_play not "
+                                           "none: a free kick, kick-off or penalty kick before its ball is in play); "
+                                           "the counts start when it ends (the GameController autoreferee's)",
                         "global_game_stuck": {"no_robot_within_m": S.GLOBAL_STUCK_NEAR_M, "for_s": S.GLOBAL_STUCK_S,
                                               "then": "dropped ball",
                                               "also": "a ball that has not moved %g m in %g s of play, whoever is "
