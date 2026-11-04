@@ -7,7 +7,8 @@ every player observing every 2 control steps: the practice player's and the refe
   partner          the practice player up to g1tt-11 (partner.Partner, cameras only)
   reference        the camera-only reference player (builtin_players.OpenReference)
 
-  PP=partner python3 ... runs the old practice player in the practice player's place.
+  PP=partner python3 ... runs the old practice player in the practice player's place; WHO=reference python3 ... L1 ...
+  plays the camera reference on A against the level instead (the reference's own strength, the same games).
 
     python3 sports/tabletennis_g1/screen/practice_player_hooks.py L1 OUT.json [seeds]          the partner (seat A, format match)
                                                                                    against the platform's opponent L1
@@ -71,8 +72,9 @@ def play(vs: str, seed: int) -> dict:
     if vs.startswith("L"):
         cfg = MatchConfig(sport=S.name, format="match", seats=("A",), seed=seed, first="A", level=int(vs[1:]),
                           action_level=ACTION_LEVEL)
-        roles = {"A": "practice_player"}
-        cfg = dataclasses.replace(cfg, params={"practice": {"opponent": "practice_player", "practice_player": "A"}})
+        roles = {"A": os.environ.get("WHO", "practice_player")}
+        if roles["A"] == "practice_player":
+            cfg = dataclasses.replace(cfg, params={"practice": {"opponent": "practice_player", "practice_player": "A"}})
     else:
         cfg = MatchConfig(sport=S.name, format="duel", seats=("A", "B"), seed=seed, first="A" if seed % 2 else "B",
                           action_level=ACTION_LEVEL)
@@ -85,11 +87,11 @@ def play(vs: str, seed: int) -> dict:
     t0 = time.time()
     res = local.play(S, cfg, players, render=True, plugin=path, every=EVERY)
     ff = res["final_fields"]
-    pp = next(s for s, v in roles.items() if v == "practice_player")
+    pp = "A" if vs.startswith("L") else next(s for s, v in roles.items() if v == "practice_player")
     sc = res["scores"]
     other = next(s for s in sc if s != pp)
     serves = [x for x in ff.get("serves") or [] if x.get("server") == ("A" if pp == "A" else "B")]
-    return {"vs": vs, "seed": seed, "first": cfg.first, "finished": res["finished"], "pp_won": res["winner"] == pp,
+    return {"who": roles.get("A") if vs.startswith("L") else "practice_player", "vs": vs, "seed": seed, "first": cfg.first, "finished": res["finished"], "pp_won": res["winner"] == pp,
             "points": [sc[pp], sc[other]], "k": res["k"], "wall_s": round(time.time() - t0),
             "pp_serves": [x.get("verdict") or "?" for x in serves],
             "pp_serve_codes": [x.get("code") for x in serves if x.get("verdict") != "good"],
