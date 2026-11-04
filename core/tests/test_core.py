@@ -1833,6 +1833,23 @@ def test_video_live_frames_parallel_and_budget():
     assert sum(1 for _ in imageio.get_reader(str(data / "replay.mp4"))) == info["frames"]
     tight = spectator.render_video(PLUGIN_IMG, data, environ={"RCB_VIDEO_TIMEOUT_S": str(spectator.MARGIN_S + 0.02)})
     assert not tight["video"] and "no time left" in tight["why"] and not (data / "replay.mp4").exists(), tight
+    # out of time while drawing: the finished start of the match is kept (segments in match order)
+    import time as time_mod
+    real, draw, late = time_mod.monotonic, spectator._draw_segment, []
+    seg = spectator.SEGMENT
+
+    def slow(job):                                       # after the first segment the clock jumps past the budget
+        out = draw(job)
+        late.append(1)
+        return out
+    spectator._draw_segment, spectator.SEGMENT = slow, 5
+    time_mod.monotonic = lambda: real() + (10 ** 6 if late else 0)
+    try:
+        part = spectator.render_video(PLUGIN_IMG, data, environ={"RO_VIDEO_PROCS": "1"})
+    finally:
+        time_mod.monotonic, spectator._draw_segment, spectator.SEGMENT = real, draw, seg
+    assert part["video"] and part["frames"] == 5 and part["partial"]["of"] == base["frames"], part
+    assert "ran out of its budget" in part["why"] and (data / "replay.mp4").exists(), part
 
 
 def test_realtime_resume_time_is_not_game_time():

@@ -615,8 +615,12 @@ def stats_md(st: dict) -> str:
         lines += ["", "## Sport statistics", ""] + md_block(st["sport_stats"])
     v = st.get("video") or {}
     if v.get("file"):
-        lines += ["", f"Video: `{v['file']}`, the whole match from the spectators' camera ({_n(v.get('seconds'))} s, "
-                  f"{_n(v.get('fps'))} frames per second, {v.get('size', ['?', '?'])[0]}x{v.get('size', ['?', '?'])[1]})."]
+        size = v.get("size") or ["?", "?"]
+        part = v.get("partial") or {}
+        lines += ["", f"Video: `{v['file']}`, " + (f"the first {_n(part.get('covers_s'))} s of the match (the rest could "
+                                                     "not be drawn in time)" if part else "the whole match")
+                  + f" from the spectators' camera ({_n(v.get('seconds'))} s, {_n(v.get('fps'))} frames per second, "
+                  f"{size[0]}x{size[1]})."]
     else:
         lines += ["", "No video of this match: " + str(v.get("why") or "it was not drawn") + "."]
     lines += ["Details: stats.json. The referee's event log: events.jsonl. Your own side of the record (your "
@@ -729,7 +733,7 @@ def _video(run_dir: Path, dest: Path) -> dict:
     facts (world/video.json), or why there is none."""
     info = canon.read_json(Path(run_dir) / "world" / "video.json") or {}
     src = Path(run_dir) / "world" / "replay.mp4"
-    keep = {k: info[k] for k in ("fps", "size", "frames", "stride", "source") if k in info}
+    keep = {k: info[k] for k in ("fps", "size", "frames", "stride", "source", "partial") if k in info}
     if not src.is_file():
         why = info.get("why") or ("the platform did not draw a video of this match" if not info else
                                   "the video was not finished")

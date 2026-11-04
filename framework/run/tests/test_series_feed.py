@@ -158,6 +158,7 @@ class Stats(unittest.TestCase):
             self.assertEqual((out / "video.mp4").read_bytes(), (rd / "world" / "replay.mp4").read_bytes())
             st = canon.read_json(out / "stats.json")
             self.assertEqual((st["video"]["file"], st["video"]["seconds"], st["video"]["fps"]), ("video.mp4", 50.0, 10.0))
+            self.assertIn("the whole match from the spectators' camera", (out / "stats.md").read_text())
             with gzip.open(out / "you.jsonl.gz", "rt") as f:
                 own = [json.loads(x) for x in f]
             head = own[0]
@@ -176,6 +177,16 @@ class Stats(unittest.TestCase):
                 self.assertNotIn(bad, blob, (hidden, bad))         # A's commands, programs, reviews; any seed
             p.cleanup()
             self.assertEqual(list(Path(self.tmp / f"o{int(hidden)}").glob(".own-*")), [])
+
+    def test_partial_video_is_said(self):
+        rd = synthetic_run(self.tmp)
+        (rd / "world" / "replay.mp4").write_bytes(b"x")
+        canon.write_json(rd / "world" / "video.json", {"video": True, "frames": 300, "fps": 10.0, "size": [848, 480],
+                                                     "partial": {"frames": 300, "of": 900, "covers_s": 30.0}})
+        p = sf._Pass(rd, self.tmp / "w")
+        sf.write_feed(p, "A", self.tmp / "o" / "A", position=1)
+        self.assertIn("the first 30 s of the match (the rest could not be drawn in time)",
+                      (self.tmp / "o" / "A" / "stats.md").read_text())
 
     def test_library_grows_by_one_match(self):
         """Chi 11-04: /app/series/library/NN_ALIAS holds every earlier match of the line: match N's library = match

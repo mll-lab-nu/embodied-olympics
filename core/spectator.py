@@ -290,7 +290,10 @@ def _mem_procs() -> int:
             continue
     return PROCS_MAX
 MARGIN_S = 20.0          # of the budget: kept for the concatenation and the process's own exit
-PROBE_FRAMES = 6         # frames drawn before the plan (the first one also builds the renderer)
+PROBE_FRAMES = 8         # frames drawn before the plan, spread over the match (one more builds the renderer)
+PLAN_FACTOR = 1.35       # the plan's margin over the probe (the encoding 5-15 %; a probe 180 ms that ran ~215 ms)
+SEGMENT = 300            # frames per work unit: the processes take segments in match order; at the deadline the
+#                          finished start of the match is kept
 
 
 def _copy_state(st, small: bool = False):
@@ -307,34 +310,42 @@ def _copy_state(st, small: bool = False):
     return out
 
 
-def _draw_part(states, scene, name, cam, tag, path, fps):
-    """One process's share: draw `states` in order into the mp4 `path`."""
-    import imageio.v2 as imageio
+_W: dict = {}                # a render process's renderer (set once by _init_worker)
+
+
+def _init_worker(scene, name, cam, tag, fps):
     import renderers
     from renderers.base import CameraDef
-    R = renderers.load(name)(scene)
-    cd = CameraDef.from_dict(cam)
-    stamp = None
+    _W.update(R=renderers.load(name)(scene), cd=CameraDef.from_dict(cam), tag=tag, fps=fps)
     if tag is not None:
-        from renderers.label import stamp as stamp
-    w = imageio.get_writer(str(path), fps=fps, codec="libx264", quality=7, macro_block_size=8)
+        from renderers.label import stamp
+        _W["stamp"] = stamp
+
+
+def _draw_segment(job):
+    """One segment of frames (index, states, path) drawn into its own mp4 by this process's renderer."""
+    import imageio.v2 as imageio
+    i, states, path = job
+    w = imageio.get_writer(str(path), fps=_W["fps"], codec="libx264", quality=7, macro_block_size=8)
     try:
         for st in states:
-            img = R.render(st, [cd])[0]
-            w.append_data(stamp(img, tag) if stamp is not None else img)
+            img = _W["R"].render(st, [_W["cd"]])[0]
+            w.append_data(_W["stamp"](img, _W["tag"]) if "stamp" in _W else img)
     finally:
         w.close()
+    return i
 
 
 def render_video(plugin: str, data: Path, fps: float | None = None, hold_s: float = 1.0, environ=None) -> dict:
     """Replay data/episode.jsonl and draw the spectator camera -> data/replay.mp4 (+ video.json).
 
     Core 0.5.24 (SERIESFEED, Chi 11-04: a persistent series shows each seat a broadcast video of its previous match):
-    the replay keeps the spectator state of every frame (one pass, no image yet); the frames are then drawn by
-    RO_VIDEO_PROCS processes (spawned), each a contiguous share into its own part, joined without re-encoding. The whole render
-    fits its budget (RCB_VIDEO_TIMEOUT_S): after the replay, the first frames' drawing time plans the rest, and when
-    every frame would not fit, every n-th frame is drawn (video.json `stride`, the frame rate divided by n: the same
-    match time). A render that still runs out of time leaves no replay.mp4 (video.json says why)."""
+    the frames recorded live (StateLog), else a replay that keeps the spectator state of every frame (one pass, no
+    image yet), are drawn by RO_VIDEO_PROCS spawned processes, segments of SEGMENT frames taken in match order, each
+    into its own part, joined without re-encoding. The render fits its budget (RCB_VIDEO_TIMEOUT_S): frames spread
+    over the match are timed first, and when every frame would not fit, every n-th frame is drawn (video.json
+    `stride`, the frame rate divided by n: the same match time). A render that still runs out of time keeps the
+    finished start of the match (video.json `partial`: how much it covers, and why); none finished: no replay.mp4."""
     import time
     t0 = time.monotonic()
     (Path(data) / "replay.mp4").unlink(missing_ok=True)          # a new render replaces any earlier video
@@ -402,11 +413,11 @@ def render_video(plugin: str, data: Path, fps: float | None = None, hold_s: floa
         return _video_info(data, {**info, "why": "the replay drew no frame"})
     cd = CameraDef.from_dict(cam)
     R.render(states[0], [cd])                        # builds the renderer at this size (not timed)
-    probe = states[:PROBE_FRAMES]
+    probe = states[::max(1, len(states) // PROBE_FRAMES)][:PROBE_FRAMES]     # spread over the match
     t1 = time.monotonic()
     for st in probe:
         R.render(st, [cd])
-    per_frame = (time.monotonic() - t1) / len(probe) * 1.15     # + the encoding (measured: 5-15 %)
+    per_frame = (time.monotonic() - t1) / len(probe) * PLAN_FACTOR    # + the encoding, + a margin
     R.close()
     procs = max(1, min(vs["procs"], len(states)))
     left = deadline - time.monotonic()
@@ -420,45 +431,57 @@ def render_video(plugin: str, data: Path, fps: float | None = None, hold_s: floa
     out_fps = fps / stride
     out = Path(data) / "replay.mp4"
     part = out.with_suffix(".part.mp4")               # renamed once complete: a killed render leaves no replay.mp4
-    parts = [Path(data) / f".replay.part{i:02d}.mp4" for i in range(procs)]
-    cuts = [round(i * len(frames) / procs) for i in range(procs + 1)]
-    ok = True
+    seg = max(1, min(SEGMENT, -(-len(frames) // procs)))
+    jobs = [(i, frames[a:a + seg], Path(data) / f".replay.seg{i:05d}.mp4")
+            for i, a in enumerate(range(0, len(frames), seg))]
+    done: set = set()
     why = None
     t2 = time.monotonic()
     if procs == 1:
-        _draw_part(frames, scene, name, cam, tag, parts[0], out_fps)
+        _init_worker(scene, name, cam, tag, out_fps)
+        for j in jobs:
+            if time.monotonic() > deadline:
+                why = f"the render ran out of its budget ({vs['budget_s']:g} s)"
+                break
+            done.add(_draw_segment(j))
+        _W.clear()
     else:
         import multiprocessing as mp
         ctx = mp.get_context("spawn")                # never fork: the renderer's threads (llvmpipe) hang a forked child
-        jobs = [ctx.Process(target=_draw_part, args=(frames[cuts[i]:cuts[i + 1]], scene, name, cam, tag, parts[i],
-                                                     out_fps), daemon=True) for i in range(procs)]
-        for j in jobs:
-            j.start()
-        for j in jobs:
-            j.join(max(0.0, deadline - time.monotonic()))
-        if any(j.is_alive() for j in jobs):
-            for j in jobs:
-                if j.is_alive():
-                    j.kill()
-            ok, why = False, f"the render ran out of its budget ({vs['budget_s']:g} s)"
-        elif any(j.exitcode != 0 for j in jobs):
-            ok, why = False, "a render process failed"
+        pool = ctx.Pool(procs, initializer=_init_worker, initargs=(scene, name, cam, tag, out_fps))
+        try:                                         # segments in match order: what finishes first is the start
+            it = pool.imap_unordered(_draw_segment, jobs)
+            for _ in jobs:
+                try:
+                    done.add(it.next(timeout=max(0.0, deadline - time.monotonic())))
+                except mp.TimeoutError:
+                    why = f"the render ran out of its budget ({vs['budget_s']:g} s)"
+                    break
+        except Exception as exc:  # noqa: BLE001  (a render process failed)
+            why = f"a render process failed: {str(exc)[:200]}"
+        finally:
+            pool.terminate()
+            pool.join()
     t_draw = time.monotonic() - t2
+    n_ok = 0                                         # the longest run of finished segments from the start
+    while n_ok in done:
+        n_ok += 1
+    ok = n_ok > 0
+    covers = sum(len(jobs[i][1]) for i in range(n_ok))
     try:
         if ok:
-            if procs == 1:
-                parts[0].replace(part)
-            else:
-                _concat(parts, part, Path(data))
+            _concat([jobs[i][2] for i in range(n_ok)], part, Path(data))
             part.replace(out)
     except Exception as exc:  # noqa: BLE001  (spectator output only)
         ok, why = False, f"joining the parts failed: {str(exc)[:200]}"
     finally:
-        for p in parts:
-            p.unlink(missing_ok=True)
-    if ok and source == "live":
+        for j in jobs:
+            j[2].unlink(missing_ok=True)
+    if ok and source == "live" and covers == len(frames):
         (Path(data) / STATES).unlink(missing_ok=True)   # drawn: the episode keeps everything it was made from
-    info.update(video=ok, frames=len(frames) if ok else 0, fps=out_fps, stride=stride, procs=procs,
+    if ok and covers < len(frames):                  # a start of the match only: say how much
+        info["partial"] = {"frames": covers, "of": len(frames), "covers_s": round(covers / out_fps, 1)}
+    info.update(video=ok, frames=covers if ok else 0, fps=out_fps, stride=stride, procs=procs,
                 frame_ms=round(per_frame * 1000, 1), draw_s=round(t_draw, 1),
                 total_s=round(time.monotonic() - t0, 1), match_frames=len(states),
                 bytes=out.stat().st_size if ok and out.exists() else 0, **({"why": why} if why else {}))

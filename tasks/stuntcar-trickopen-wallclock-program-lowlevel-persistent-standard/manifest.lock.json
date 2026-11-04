@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:7f85206a0dc9fc6a8c5ed49b1c35d78a2acd9c9e6155ee4199f0b43c278747af",
+   "digest": "sha256:8c5bd9ae54bd96ea875d7012f3d7f6ec601923932e008ca2224e116b976ad16f",
    "in": "seat_runtime",
    "ref": "stuntcar-practice@stuntcar-18+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:2cf43eaa1e16ed3d0a3b9792d39d3a51a042b9a9b87929f3e4a5ea91cd26466c",
+   "digest": "sha256:cfc7cc2e00cce6ee2affd2cf819718b5d44895e320c18a61d022b1635fe5ae9e",
    "in": "official_runtime",
    "ref": "stuntcar-practice-world@stuntcar-18+core-0.4"
   },
@@ -39,7 +39,7 @@
    "ref": "stuntcar-trickopen-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4d07db31f5c419c0cf127414e99e6ca84a47456c8dbbdf4e7f2334f5722242ef",
+   "digest": "sha256:02f8d830dee447305d8c2c701fdc513651a26ff97831747aac54023191c47175",
    "ref": "build:environment"
   },
   "toolkit": {
