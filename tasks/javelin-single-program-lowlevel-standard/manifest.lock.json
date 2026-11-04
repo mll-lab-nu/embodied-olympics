@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:a40d9a44c11c9c73acd0db13dd2d06b6b25856f4cfcaeeaa1835985dc36406e8",
+   "digest": "sha256:ba89c8a6597be22a5b6523262e8a83869de6b8fc732f22eb85dcaebc8576b8b5",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-23"
   },
@@ -24,7 +24,7 @@
    "ref": "javelin-practice-player@javelin-23"
   },
   "practice_world": {
-   "digest": "sha256:0b77c711f4f54c3968f951b0905b65a5453b7a50a02a0c9f9abbf25b239f5103",
+   "digest": "sha256:215ae8aa6ddf9a2e95681ed5c81e34f74a7a6cde2ac382e8718a26b503eb3408",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-23"
   },
@@ -39,12 +39,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:45df97e2ec5aa7020af29e923896abeaabcabfb7688d18a0de8c633a703cc8dc",
+   "digest": "sha256:ec69939921e713a9abe7ca740bb499b0243fed7bdf39d16cce0e4d7de3fcb3ea",
    "in": "seat_runtime",
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:785cb818f356c760bc20f8789b1f6d7285abc3e38ffb1cc3e58c96ff371eb784",
+   "digest": "sha256:e69e7be5dbe1d6b0c0f2961a233aec42f2c74470fb11886951e697b2036bab0d",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "javelin-toolkit@javelin-23"
   },
   "world_decl": {
-   "digest": "sha256:42ba9d20c15cbcb0aed2f14ac481db246040f8a876bfcf4de0bf87b2e2b4b94e",
+   "digest": "sha256:1d54e660be59dcd1aaa67d202d2f58c8391711b0da3ef5b727387665cc87742c",
    "in": "official_runtime",
    "ref": "javelin-world-decl@javelin-23"
   },
   "world_plugin": {
-   "digest": "sha256:e5d76d6126085e2a87980e9e87571e0ff29d3d93a3e1f494f35d3486201f8144",
+   "digest": "sha256:3afbb20edb900b87e823bcd8bc7c813ff77302d8f5056023141ad7f95f0fcdd8",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-23"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:7a76bcca0598f2e5e20be7fd536aa91640445c1c0c3584a35a0f6f490168e2f6",
+  "digest": "sha256:308c7aeb26e4d0892f3b7287671ada7698a1ad4c3699f150c14a578d2dadd222",
   "path": "instruction.md"
  },
  "private": {
@@ -124,7 +124,7 @@
   },
   "legacy_task_id": "javelin-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:af90ba10a9cf17db6862f0a0ccaf52b365cd1dfb7522b1efd3348da582884a23",
+   "source": "sha256:0ef58a99cc392994b22575e65fbfb69ecda2adc5e8b850364883f135ab24db62",
    "stale": null
   },
   "resolver": "framework.task.lock",

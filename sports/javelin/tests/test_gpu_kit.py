@@ -181,6 +181,27 @@ def test_throw_twin_events():
     assert float(st["root_pos"][2, 2]) > 0.7
 
 
+def test_throw_twin_defaults_are_the_match():
+    """C4 (11-03): the twin's defaults build the official trial. ThrowTwin with no world loads the numbers beside the
+    model (seat/javelin_world.json = the match's: test_javelin_twin_files_are_the_match), one robot holding the match's
+    javelin per world (the match's athletes never touch: each throws alone on the runway); Conditions with no
+    arguments draws the match's winds (speed up to wind_max_m_s, any direction) and gripper timing errors (normal with
+    jitter_s, clipped at jitter_clip_sigma)."""
+    if not _kit_gpu():
+        return
+    import throw_gpu as TG
+    seat = os.path.join(HERE, "seat")
+    w = json.load(open(os.path.join(seat, "javelin_world.json")))
+    tw = TG.ThrowTwin(os.path.join(seat, "g1_javelin_twin.xml"), os.path.join(seat, "g1_chain.json"), num_envs=2)
+    assert tw.world == w and tw.m.neq == 1
+    s = TG.Conditions(device="cpu", seed=0).sample(20000)
+    v, j = s["wind"].norm(dim=-1), s["jitter_s"]
+    assert w["wind_max_m_s"] * 0.99 < float(v.max()) <= w["wind_max_m_s"] + 1e-9
+    assert abs(float(v.mean()) - w["wind_max_m_s"] / 2) < 0.05 * w["wind_max_m_s"]
+    assert float(j.abs().max()) <= w["jitter_clip_sigma"] * w["jitter_s"] + 1e-12
+    assert abs(float(j.std()) - w["jitter_s"]) < 0.05 * w["jitter_s"]
+
+
 def test_throw_parity():
     """The twin's javelin against the match world's, the same initial conditions (seat/throw_parity.py): needs the kit's
     Python with a GPU and RO_MATCH_PYTHON (MuJoCo 3.3.7); skips otherwise."""
