@@ -48,11 +48,11 @@
    "ref": "soccer-ssl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:701c965f53990dc143b05c9fc29cd9f94728e8a71103a18360b0903b7e3187ea",
+   "digest": "sha256:c0d0a4b01a8197420a4e3773a98171f69b885fe5aa0c25938903d65dfd6b4907",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:4cb521dd84f0df427d010f6b09a25986ae9a46fdb197fbfdff0bb8dbc7f0859c",
+   "digest": "sha256:32df3d80fa0f65698321c8d99b0fdeee7291e307d917be91d7fbb7f2df9a24a4",
    "in": "seat_runtime",
    "ref": "soccer_ssl-toolkit@soccer_ssl-11d"
   },

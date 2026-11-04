@@ -44,11 +44,11 @@
    "ref": "badminton-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ae3b5b9c8eb8e1cc1f0a0f7f3c246d651f20ba6f99cf10b5289a263b3b7a4653",
+   "digest": "sha256:e42debd20cb2c8d1a79448198e4eb7ee3444bd7f6d7702bcfee9790b2d6db9d0",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:9c0c968f84008e0742d1eb5fb67345aa21355ab21e81d7739db56d541fec1108",
+   "digest": "sha256:b98852f47a405b597d36ce135cd336c83c99817da13f3a86e2012292a1183bc9",
    "in": "seat_runtime",
    "ref": "badminton_g1-toolkit@badminton-g1-12+core-0.4"
   },
