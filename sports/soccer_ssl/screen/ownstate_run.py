@@ -95,6 +95,19 @@ def run(a):
     cfg = MatchConfig(sport="soccer_ssl", format="match", seats=("A",), seed=int(a.seed), first=a.first, level=a.level,
                       action_level="low" if low else "high", params={"own_state": a.own_state})
     m = P.SPORT.build(cfg)
+    opp_mode = a.opp_own_state or a.own_state
+    if opp_mode != a.own_state:
+        # a mixed match (an experiment only; the option is the whole match's): the in-world level under its own mode
+        inner = m.opponent_view
+
+        def opponent_view():
+            saved, m.own_state = m.own_state, opp_mode
+            try:
+                return inner()
+            finally:
+                m.own_state = saved
+
+        m.opponent_view = opponent_view
     L = max(1, parity.seat_timing(cfg, P.DECL).lead())
     team = m.team_of_seat("A")
     import builtin_players as BP  # noqa: PLC0415
@@ -113,7 +126,7 @@ def run(a):
         player = BP.TeamPlayer("reference", spec=spec, seat="A", seed=int(a.seed))
         seat_team, wait = None, (2 if low else 6)
     layer_schema = P.LOW_SCHEMA if low else P.SCHEMA
-    acc = Acc()
+    acc = {"A": Acc(), "opp": Acc()}
     t0 = time.time()
     inflight = None          # (k_effect, body)
     next_obs = 0
@@ -152,17 +165,17 @@ def run(a):
             else:
                 next_obs = m.k + wait
         # tracker accuracy: both teams' estimates against the truth (vision mode)
-        if a.own_state == "vision" and m.k % 5 == 0 and R.state == "RUNNING":
+        if "vision" in (a.own_state, opp_mode) and m.k % 5 == 0 and R.state == "RUNNING":
             ests = []
             if seat_team is not None and getattr(seat_team, "own_trk", None) is not None:
-                ests.append((team, seat_team.own_trk))
+                ests.append(("A", team, seat_team.own_trk))
             if player is not None and getattr(player, "own_trk", None) is not None:
-                ests.append((team, player.own_trk))
+                ests.append(("A", team, player.own_trk))
             ot = getattr(m.opp, "own_trk", None) if m.opp is not None and not isinstance(m.opp, int) else None
             if ot is not None:
-                ests.append(("yellow", ot))
+                ests.append(("opp", "yellow", ot))
             t_now = float(m.w.data.time)
-            for tm, trk in ests:
+            for who, tm, trk in ests:
                 s = m.w.sign(tm)
                 for n in range(P.N):
                     rid = (tm, n)
@@ -176,18 +189,18 @@ def run(a):
                     vx, vy = vec_to_team(s, v[0], v[1])
                     raw = trk.raw.get(n)
                     er = None if raw is None else math.hypot(raw[1] - x, raw[2] - y)
-                    acc.add(math.hypot(vx, vy), math.hypot(e[0] - x, e[1] - y), math.hypot(e[3] - vx, e[4] - vy),
+                    acc[who].add(math.hypot(vx, vy), math.hypot(e[0] - x, e[1] - y), math.hypot(e[3] - vx, e[4] - vy),
                             abs(BP.wrap(e[2] - yaw)), er)
         m.step()
     R = m.w.referee
     ev = R.events
     score = dict(R.score)
     us, them = score[team], score["yellow"]
-    res = dict(A=a.A, level=a.level, seed=a.seed, own_state=a.own_state, first=a.first, score=score, us=us, them=them,
+    res = dict(A=a.A, level=a.level, seed=a.seed, own_state=a.own_state, opp_own_state=opp_mode, first=a.first, score=score, us=us, them=them,
                net=us - them, stage=R.stage, world_s=round(float(m.w.data.time), 1), play_time=round(R.play_time, 1),
                wall_s=round(time.time() - t0, 1), acts=acts, refused=refused, opp_refused=m.opp_refused,
                fouls=dict(R.fouls), cards={t: dict(R.cards_given[t]) for t in R.cards_given},
-               event_types=dict(Counter(e.get("type") for e in ev)), tracker=acc.summary())
+               event_types=dict(Counter(e.get("type") for e in ev)), tracker={k: v.summary() for k, v in acc.items()})
     return res
 
 
@@ -198,6 +211,8 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--first", default=None, help="A | B (default: A on odd seeds)")
     ap.add_argument("--own-state", default="exact", choices=("exact", "vision"))
+    ap.add_argument("--opp-own-state", default=None, choices=("exact", "vision"),
+                    help="the in-world level's own mode (default: --own-state; a mixed match is an experiment only)")
     ap.add_argument("--shootout", action="store_true")
     ap.add_argument("--max-world", type=float, default=3600.0)
     ap.add_argument("--out", default=None)
