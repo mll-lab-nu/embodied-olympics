@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:25ac82f84063e5c8f5ce12ac2c3fb1f6d06e3ddee0b4e6eb3f943917842ef4e9",
+   "digest": "sha256:22010321c45e8ca998f790ee9410ca2d45350f03eea3cd4a6d77a142167820c1",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.19"
+   "ref": "eo-host@0.5.25"
   },
   "judge": {
-   "digest": "sha256:ee0b5150854d9c48673ca71527f3ff4ccfdaa4e2d876b49318c5a04b5a8842d7",
+   "digest": "sha256:cf4db707af3ba98492bff7a29bb08bb4494ff28e72658ddf6284d3add7f06a34",
    "ref": "racing_full-judge@racing-full-4.1+core-0.5"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.19"
+   "ref": "renderers@0.5.25"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,11 +34,11 @@
    "ref": "racing-full-time-trial-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:44c671281a74c40835f9a495aee8685400fcdab3ff73807299c0a7c272a60840",
+   "digest": "sha256:10b3b33b000f2d60dd0027d7b130ef736dd93bcb971117b2bf9a78207c19ce80",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:b3a4dd75cb85c3f5f4869e5da74335bc610fb5b5ed25cd3ee7af1a9fa76efcad",
+   "digest": "sha256:e0954392b8080845841fde08c7adb9a6817b3bdf87ed411d75bec452a9fea69a",
    "in": "official_runtime",
    "ref": "racing_full-world-decl@racing-full-4.1+core-0.5"
   },
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:8b7ef8ea501fb631197daed08cd1ac828e73de4ecf12fd548358f475d20c77cc",
+  "digest": "sha256:b659e319d1142a65fc82eff9e234b339bc9bd471a3fc4ceb6026d456901602fd",
   "path": "instruction.md"
  },
  "private": {
@@ -70,19 +70,18 @@
   }
  },
  "provenance": {
-  "core": "0.5.19",
+  "core": "0.5.25",
+  "declared": [
+   {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   }
+  ],
   "gaps": [
    {
-    "path": "slots.first.meaning",
-    "why": "not declared by the sport: a generic sentence"
-   },
-   {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
-   },
-   {
-    "path": "seat_resources.disk",
-    "why": "defaults.toml [seat] disk; no quota is enforced today"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/racing_full/fullload.json)"
    },
    {
     "path": "practice",
@@ -101,8 +100,8 @@
   },
   "legacy_task_id": "racing_full-time_trial-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:9263b6496979f09fcbac0a02f6c7585fd5511ed2455d8af10492b13098aa4b87",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:ca8d05cd00c4c3ab10a354d3ed9f56f205792dd1df7576afe84d9854f7e12c1e",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "racing-full-4.1+core-0.5"
@@ -110,7 +109,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-time-trial-engineer",
  "taskspec": {
-  "digest": "sha256:712cd7937af3bbcf0f3f33cae451b4bb9bd758eb91750cccab67759050c8841f",
+  "digest": "sha256:de39c5f1c7172b5a710fd2ca7fa9bd97ce8231c97192ab366ce25da9c8167864",
   "path": "taskspec.json"
  }
 }

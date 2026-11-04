@@ -97,6 +97,7 @@
    "opponents": [
     "none",
     "practice_player",
+    "practice_pilot",
     "self"
    ],
    "realtime_rehearsal": true
@@ -191,7 +192,7 @@
     "A",
     "B"
    ],
-   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+   "meaning": "the pilot that starts from the left slot in heat 1 (heat 2 swapped, then a seeded lot)"
   },
   "robots": [
    {
@@ -245,10 +246,10 @@
   "max_unit_sim_s": 180,
   "max_units": 10,
   "rule": {
-   "ref": "drone/duel@drone-race-19+core-0.2",
-   "text": "The winner: duel and match: a seat disqualified by its third warning loses; else the first to win two heats wins (a tied heat counts for nobody); after five heats, more heat wins; then the better best heat result, the better second best, ...; then the winner of the last heat that had one; last resort (not from the rulebook): a lot drawn from the seed before the race. Race: the only seat still running when the others retired wins; else the classification by points (fewer first), then the placing in the last heat, then, as the last resort not from the rulebook, a lot drawn from the seed; there are no draws."
+   "ref": "drone/duel@drone-race-21b+core-0.2",
+   "text": "The winner: duel and match: a seat disqualified by its third warning loses; else the first to win two heats wins (a tied heat counts for nobody); after five heats, more heat wins; then the better best heat result, the better second best, ...; then the winner of the last heat that had one; last resort (not from the rulebook): a lot drawn from the seed before the race. Heat and race: the only seat still running when the others retired wins; else the classification by points (fewer first), then (format heat) the better seed (seat A the best time trial, F9U C.6.4), then the placing in the last heat (F9U C.6.5.3), then, as the last resort not from the rulebook, a lot drawn from the seed; there are no draws."
   },
-  "wall_bound_s": 6600.2
+  "wall_bound_s": 8400.2
  },
  "timing": {
   "clock_s": null,
@@ -258,13 +259,13 @@
    "max_stall_s": 30
   },
   "period_s": 0.01,
-  "prepare_s": 1800.0,
+  "prepare_s": 3600.0,
   "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 6931.0
+  "wall_cap_s": 8821.0
  },
  "title": "Drone racing · Duel · Engineer",
  "tools": {

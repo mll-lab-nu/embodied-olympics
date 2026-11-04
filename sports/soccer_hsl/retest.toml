@@ -1,0 +1,161 @@
+# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, Chi 11-04).
+# Read by the re-test tool and by the release card; never enters a match (tools/sportlib.py NOT_IN_SIM).
+schema = "eo-retest/1"
+sport = "soccer_hsl"
+card = "soccer_hsl"
+kind = "duel"
+status = "filled"
+
+[retest]
+task = "soccer_hsl-match-wallclock-program-lowlevel-standard"   # the frozen program = team A vs the platform team B
+plays_as = "A"
+score = "goals"                     # score share = own goals / all goals (0.5 at 0:0; the match ends early at 10 apart)
+seeds = [9101, 9102, 9103, 9104]
+checkpoints = ["kickoff:1", "final:1", "final:3", "final:5", "final:last"]
+seat = { cpus = 8, gpus = 0, memory_gb = 16 }
+world_cpus = 12
+platform_cpus = 4
+wall_min = 40                       # PILOTRETEST: median 41.6 min per job incl. setup (27.6 min simulated at x1)
+
+[[retest.opponent]]
+tier = "middle"
+id = "L2"
+level = 2
+zh = "脚本队 L2（官方）"
+en = "scripted team L2 (official)"
+
+[[retest.opponent]]
+tier = "strong"
+id = "L4"
+level = 4
+zh = "脚本队 L4（最强脚本队，战术版）"
+en = "scripted team L4 (the strongest scripted team, tactical)"
+
+[[retest.opponent]]
+tier = "strongest"
+id = "PP"
+level = 21
+retest_only = true
+note = "platform level 21 (sport.toml [devworld.practice_player] platform_levels; PR #669): the platform seat runs practice_player/team.py at its default mode (tactic4 since #657) on the practice world's true-state view; platform seat 4 vCPU"
+zh = "练习选手（默认模式，现为 tactic4），复测专用级别 21"
+en = "the practice player (its default mode, now tactic4), retest-only level 21"
+
+[capabilities]                      # the card's contract (embodied-olympics-site cards/soccer_hsl)
+primary = ["C1", "C2", "C3", "C5"]
+secondary = ["C4"]
+excluded = []
+uncovered = {}
+
+[[node]]
+id = "stays_up"
+layer = 1
+zh = "站得住"
+en = "stays up"
+card = ["C1"]
+source = "record"
+metric = "stays_up"                 # falls <= 0.3 per robot-minute and no robot sent off for not getting up
+op = ">="
+value = 1
+games = 0.667
+crit_zh = "每人每分钟摔倒 ≤ 0.3 次且无人因起不来被罚下，≥ 2/3 场"
+crit_en = "<= 0.3 falls per robot-minute and nobody sent off for not getting up, in >= 2/3 of the matches"
+
+[[node]]
+id = "gets_up"
+layer = 1
+zh = "能起身"
+en = "gets up"
+card = ["C2"]
+source = "record"
+pool = true
+num = "get_ups"
+den = "falls"
+min_n = 3
+op = ">="
+value = 0.8
+crit_zh = "检查点所有复测场合计：起身 / 摔倒 ≥ 80 %（摔倒 < 3 次 = 未考到）"
+crit_en = "all re-test matches of the checkpoint: get-ups / falls >= 80 % (fewer than 3 falls: not examined)"
+
+[[node]]
+id = "moves"
+layer = 2
+zh = "走得动"
+en = "moves"
+card = ["C1", "C5"]
+source = "record"
+metric = "robots_walked_50m"
+op = ">="
+value = 2
+games = 0.667
+crit_zh = "至少 2 名机器人各走 ≥ 50 m，≥ 2/3 场"
+crit_en = "at least 2 robots walk >= 50 m each, in >= 2/3 of the matches"
+
+[[node]]
+id = "reaches_ball"
+layer = 2
+zh = "找到并碰到球"
+en = "finds and touches the ball"
+card = ["C3", "C1"]
+source = "record"
+metric = "touches"
+op = ">="
+value = 20
+games = 0.667
+crit_zh = "全队触球 ≥ 20 次 / 场，≥ 2/3 场"
+crit_en = ">= 20 team touches per match, in >= 2/3 of the matches"
+
+[[node]]
+id = "holds_ball"
+layer = 3
+zh = "控球不落下风（对中等）"
+en = "holds its share of the ball (vs middle)"
+card = ["C3", "C1"]
+source = "record"
+tier = "middle"
+metric = "touch_share"
+op = ">="
+value = 0.4
+games = 0.667
+crit_zh = "对中等对手：本方触球占双方触球 ≥ 40 %，≥ 2/3 场"
+crit_en = "vs the middle tier: own touches >= 40 % of all touches, in >= 2/3 of the matches"
+
+[[node]]
+id = "scores"
+layer = 3
+zh = "运动战进球（对中等）"
+en = "scores (vs middle)"
+card = ["C3", "C5"]
+source = "record"
+tier = "middle"
+metric = "scored"
+op = ">="
+value = 1
+games = 0.5
+crit_zh = "对中等对手：本方进球（不算乌龙）≥ 1，≥ 1/2 场"
+crit_en = "vs the middle tier: >= 1 goal of its own (own goals of the opponent excluded), in >= 1/2 of the matches"
+
+[[node]]
+id = "even_middle"
+layer = 4
+zh = "不输中等对手"
+en = "holds the middle tier"
+card = ["C5"]
+source = "score"
+tier = "middle"
+op = ">="
+value = 0.5
+crit_zh = "对中等对手的平均得分占比 ≥ 0.5"
+crit_en = "mean score share vs the middle tier >= 0.5"
+
+[[node]]
+id = "even_strongest"
+layer = 4
+zh = "不输最强对手"
+en = "holds the strongest tier"
+card = ["C5"]
+source = "score"
+tier = "strongest"
+op = ">="
+value = 0.5
+crit_zh = "对最强对手（练习选手）的平均得分占比 ≥ 0.5"
+crit_en = "mean score share vs the strongest tier (the practice player) >= 0.5"

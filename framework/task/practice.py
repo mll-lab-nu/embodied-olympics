@@ -182,12 +182,18 @@ def practice_player_problems(sport: str, d: dict, names: set | None = None, root
         rv = ((raw.get("variants") or {}).get(v)) or {}
         if is_official(v, names or set()) or v in ("none", "self"):
             out.append(f"[devworld.practice_player.variants.{v}]: {v!r} is an official opponent's or a reserved name")
-        for key in ("official", "name", "dir", "files", "needs", "resources", "variants"):   # describe, strength: its own
+        for key in ("official", "name", "dir", "files", "needs", "resources", "image", "variants"):   # describe, strength: its own
             if key in rv:
                 out.append(f"[devworld.practice_player.variants.{v}] {key}: a variant takes the practice player's "
                            "(one container, one directory, one rule); leave the key out")
         if not rv.get("player"):
             out.append(f"[devworld.practice_player.variants.{v}] needs player = \"module:Class\" (in practice_player/)")
+    if n.get("image") is not None:               # its container's own image (a pinned tag; default the official image)
+        from . import images as task_images  # noqa: PLC0415
+        try:
+            task_images.resolve(str(n["image"]))
+        except task_images.PinError as e:
+            out.append(f"[devworld.practice_player] image: {e}")
     rel_root = root or n["dir"]                  # root: another directory in its place (the tests)
     root = secretset.SPORTS / sport / rel_root
     if not root.is_dir():

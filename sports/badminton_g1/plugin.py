@@ -34,6 +34,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 from core import spec as spec_mod  # noqa: E402
+from core.rng import stream  # noqa: E402
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused  # noqa: E402
 
 import act as ACT  # noqa: E402
@@ -81,6 +82,17 @@ def act_lead(slowdown, level: str = "high") -> int:
     return spec_mod.layer_delay(DECL, level) or 0
 
 
+def toss_winner(cfg, named: int) -> int:
+    """The side that wins the toss for service (badminton-g1-8, BWF Law 6 / D7): a coin toss drawn from the match seed
+    (core.rng stream "coin_toss"), as curling's hammer and billiards' break: the side named first (cfg.first; format
+    match: you) wins when it falls 0, the other side when it falls 1. It depends on the seed only, so the two orders of
+    a seed mirror each other and over seeds each side wins it half the time (before, the side named first always
+    served). The winner chooses to serve or receive first (G1Match.choose_service; no choice: it serves); ends are not
+    offered (the hall's two halves are identical). Practice worlds keep their own rule (practice_config)."""
+    toss = int(stream(cfg, "coin_toss").integers(2))
+    return named if toss == 0 else 1 - named
+
+
 def court_of(cfg) -> C.Court:
     return C.COURT
 
@@ -88,6 +100,13 @@ def court_of(cfg) -> C.Court:
 PP_LEVEL = str(((DECL.get("devworld") or {}).get("practice_player") or {}).get("level") or "high")
 PP_TRUTH = bool(((DECL.get("devworld") or {}).get("practice_player") or {}).get("truth_state")) or \
     os.environ.get("RO_PP_TRUTH") == "1"         # PPTRAIN-G1: the practice player reads the shuttle's true state
+RETEST_LEVELS = tuple(int(x) for x in ((DECL.get("devworld") or {}).get("practice_player") or {}).get("platform_levels")
+                      or ())               # format match's retest-only levels (tools/sportlib.retest_levels): never offered
+#                                            to a seat; the opponent is then the platform's practice player
+
+
+def retest_level(cfg) -> bool:
+    return cfg.level is not None and len(cfg.seats) == 1 and int(cfg.level) in RETEST_LEVELS
 
 
 def side_modes(cfg, duel: bool, practice: dict) -> tuple:
@@ -98,6 +117,8 @@ def side_modes(cfg, duel: bool, practice: dict) -> tuple:
     the machine plays the shuttle), on either track."""
     if practice.get("opponent") == "none":
         return ("joint" if cfg.action_level == "low" else "falcon", "absent")
+    if not duel and retest_level(cfg):                          # the practice player at the joint layer, as in
+        return ("joint" if cfg.action_level == "low" else "falcon", "joint")   # its practice world
     if practice.get("opponent") == "practice_player" and PP_LEVEL == "low":   # G1FIX: the practice player (the
         mine = practice.get("seat") or cfg.seats[0]                            # Engineer reference) at the joint layer
         own = "joint" if cfg.action_level == "low" else "falcon"
@@ -125,16 +146,22 @@ class BadmintonG1(MatchBase):
         self.cfg = cfg
         self.dt = DT
         self.duel = len(cfg.seats) > 1
+        if self.duel and cfg.level is not None and int(cfg.level) in RETEST_LEVELS:
+            raise ValueError(f"opponent level {cfg.level}: format match only")
+        self.partner = retest_level(cfg)        # the opponent is the practice player (a retest-only level)
         self.court = court_of(cfg)
         self.practice = (cfg.params or {}).get("practice") or {}
         if self.duel:
             self.side_of = {cfg.seats[0]: 0, cfg.seats[1]: 1}
-            first = 0 if cfg.first in (None, cfg.seats[0]) else 1
+            named = 0 if cfg.first in (None, cfg.seats[0]) else 1
         else:
             self.side_of = {cfg.seats[0]: 0, OPPONENT: 1}
-            first = 0
+            named = 0
+        tw = None if self.practice else toss_winner(cfg, named)   # Law 6 (D7): the toss's winner serves unless it
+        first = named if tw is None else tw                       # chooses to receive (service)
         self.names = {v: k for k, v in self.side_of.items()}
-        self.g = M.G1Match(first=first, court=self.court, modes=side_modes(cfg, self.duel, self.practice))
+        self.g = M.G1Match(first=first, court=self.court, modes=side_modes(cfg, self.duel, self.practice),
+                           toss_winner=tw)
         self.level_ = None if self.duel else (cfg.level if cfg.level is not None else None)
         self.opp = None
         self.machine = None
@@ -145,8 +172,11 @@ class BadmintonG1(MatchBase):
             from core import parity
             self.OPP = opponent
             seat = parity.seat_timing(cfg, DECL)    # the seat's timing (core 0.5.0): L, the camera latency
-            self.opp = opponent.Opponent(opponent.LEVELS[int(self.level_)], int(cfg.seed), side=1, court=self.court,
-                                         timing=seat, lead=max(seat.lead(), act_lead(None, "high")))
+            if self.partner:
+                self.opp = opponent.PartnerOpponent(int(self.level_), int(cfg.seed), self, side=1, timing=seat)
+            else:
+                self.opp = opponent.Opponent(opponent.LEVELS[int(self.level_)], int(cfg.seed), side=1,
+                                             court=self.court, timing=seat, lead=max(seat.lead(), act_lead(None, "high")))
             if getattr(cfg, "slowdown", None):          # a real-time match (eo): start its planners before t0 and
                 self.opp.wall_step = DT * float(cfg.slowdown)   # give its plans their wall-clock budget
                 self.opp.warm_up()
@@ -256,7 +286,7 @@ class BadmintonG1(MatchBase):
 
     def apply(self, seat, cmd):
         g = self.g
-        if seat == OPPONENT:
+        if seat == OPPONENT and not self.partner:
             return self.OPP.install(g, 1, cmd)
         s = self.side_of[seat]
         typ = cmd.get("type")
@@ -277,6 +307,8 @@ class BadmintonG1(MatchBase):
             return {"tossed_step": int(g.k)}
         if typ == "stance":                     # G1RECV (D-g1reach-b): the receiver's stance per service court
             return g.set_stance(s, {k: cmd[k] for k in ("right", "left") if k in cmd})
+        if typ == "service":                    # badminton-g1-8 (Law 6, D7): the toss's winner serves or receives first
+            return g.choose_service(s, cmd["choice"] == "serve")
         if typ in ("move", "walk_to"):
             why = g.command(s, ACT.move_command(cmd.get("base") or cmd.get("goal")))
             return {"rejected": why} if why else {"command": f"walking to {cmd.get('base') or cmd.get('goal')}"}
@@ -338,15 +370,40 @@ class BadmintonG1(MatchBase):
                                                       "vel_err_mps")}}
         else:
             o["command"] = "none"
-        if not self.duel:
-            o["opponent_level"] = self.level_
-        if PP_TRUTH:                             # PPTRAIN-G1: the practice player's own seat (never yours) in a practice
-            pr = (self.cfg.params or {}).get("practice") or {}       # world with opponent practice_player reads the
-            if pr.get("opponent") == "practice_player" and seat != (pr.get("seat") or self.cfg.seats[0]):   # shuttle
-                o["robot"]["practice_truth"] = {"shuttle_pos": r(RL.to_side(s, g.sh.p), 4),                # (declared:
-                                                "shuttle_vel": r(RL.to_side(s, g.sh.v), 4),                # sport.toml
-                                                "live": bool(g.sh.live), "step": int(g.k)}   # truth_state)
+        if self.cfg.format != "duel":            # the format's keys in every world of it (PCAM 11-03): a duel task's
+            o["opponent_level"] = self.level_    # machine world (one seat) has none, a match task's practice-player
+                                                 # world (two robots) has it (null: no scripted level there)
+        pr = (self.cfg.params or {}).get("practice") or {}
+        if PP_TRUTH and pr.get("opponent") == "practice_player" and seat != (pr.get("seat") or self.cfg.seats[0]) \
+                or seat == OPPONENT and self.partner:   # PPTRAIN-G1: the practice player's own seat (never yours) reads
+            o["robot"]["practice_truth"] = {"shuttle_pos": r(RL.to_side(s, g.sh.p), 4),   # the shuttle's true state
+                                            "shuttle_vel": r(RL.to_side(s, g.sh.v), 4),   # (declared: sport.toml
+                                            "live": bool(g.sh.live), "step": int(g.k)}   # truth_state)
         return o
+
+    def partner_view(self) -> dict:
+        """The practice player's view as its practice world gives it (core/practice.py pp_view, realtime_images =
+        false): the whitelisted state of its robot with the shuttle's true state, no images (opponent.PartnerOpponent)."""
+        from core.observe import filter_fields
+        if "whitelist" not in _LOCAL:
+            _LOCAL["whitelist"] = spec_mod.whitelist(DECL)
+        st, _ = filter_fields(self.observe(OPPONENT), _LOCAL["whitelist"])
+        core = {"seat": "B", "phase": "running", "done": False, "world": "running", "step": int(self.g.k),
+                "t_sim": self.g.k * DT}
+        return json.loads(json.dumps({"state": {**core, **st}, "observation": {}}, default=float))
+
+    def partner_spec(self) -> dict:
+        """The practice player's /spec (the joint layer, robot B; opponent.PartnerOpponent)."""
+        import dataclasses
+        c = dataclasses.replace(self.cfg, action_level="low")
+        return json.loads(json.dumps({"seat": "B", "side": 1, "protocol": "realtime", "revision": REVISION,
+                                      "action_level": "low", "play": c.play, "format": c.format,
+                                      **SPORT.spec(c, OPPONENT, self), "action": {"layer_delay_steps": 0}},
+                                     default=float))
+
+    def partner_parse(self, body) -> dict:
+        """The practice player's act body -> the joint layer's command for robot B (Refused as a seat's)."""
+        return JointLayer().parse(OPPONENT, body, self, {})
 
     def _snaps(self):
         g = self.g
@@ -372,6 +429,15 @@ class BadmintonG1(MatchBase):
 
     def render_state(self):
         return {"qpos": [q.tolist() for q in self.g.snapshot_view()["qpos"]]}
+
+    def spectator_state(self):
+        """The spectators' video (core/spectator.py): both robots in the court's frame (B turned from its own) and
+        the shuttle, the state of Sport.scene(cfg). Spectator output only: the match never calls it."""
+        import scene as SC
+        v = self.g.snapshot_view()
+        return {"qpos": np.r_[v["qpos"][0], SC.turned(v["qpos"][1])],
+                "mocap_pos": np.asarray(v["sh"] if v["live"] else (0.0, 0.0, -5.0), float),
+                "mocap_quat": SC.shuttle_quat(v["shv"])}
 
     def final_fields(self):
         g = self.g
@@ -547,7 +613,8 @@ class Machine:
 
 # ---------------------------------------------------------------------------------------------- action layers
 NONE = {"none": {}}
-HIGH_SCHEMA = {**SA.ACT.request_schema(), **SA.TOSS.request_schema(), **SA.MOVE.request_schema(), **NONE, **SA.STANCE}
+HIGH_SCHEMA = {**SA.ACT.request_schema(), **SA.TOSS.request_schema(), **SA.MOVE.request_schema(), **NONE, **SA.STANCE,
+               **SA.SERVICE}
 LOW_SCHEMA = SA.LOW_SCHEMA
 
 
@@ -592,6 +659,16 @@ def parse_stance(body):
                                  if k in body}}
 
 
+def parse_service(body):
+    """badminton-g1-8 (Law 6, D7): {"type": "service", "choice": "serve" | "receive"}: the toss's winner's choice."""
+    extra = sorted(set(body) - {"type", "choice"})
+    if extra:
+        raise Refused(f"unknown field(s) {extra} for service")
+    if body.get("choice") not in ("serve", "receive"):
+        raise Refused("service needs choice: serve or receive (the toss's winner, before the first serve opens)")
+    return {"type": "service", "choice": body["choice"]}
+
+
 def parse_base(body, key="base"):
     b = _vec(body, key, 2)
     if not (abs(b[0]) <= SA.MOVE_X and SA.MOVE_Y[0] <= b[1] <= SA.MOVE_Y[1]):
@@ -629,6 +706,8 @@ class SkillLayer:
             return {"type": "none"}
         if typ == "stance":
             return parse_stance(body)
+        if typ == "service":
+            return parse_service(body)
         if typ == "move":
             return {"type": "move", "base": parse_base(body)}
         if typ == "toss":
@@ -735,6 +814,8 @@ class JointLayer:
             return parse_toss(seat, body, match, 1)
         if typ == "stance":
             return parse_stance(body)
+        if typ == "service":
+            return parse_service(body)
         groups = body.get("groups")
         if not isinstance(groups, list) or not groups or any(g not in SA.GROUP_WIDTH for g in groups) or \
                 len(set(groups)) != len(groups) or groups != sorted(groups, key=list(SA.GROUP_WIDTH).index):
@@ -921,9 +1002,9 @@ _LOCAL = {}
 
 
 class _ReplayOpponent:
-    """The official opponent's command installation in a replay world (core 0.5.19 replay_build), without its program
-    (opponent.py, private): the same steps as opponent.install (kept identical; tests/test_replay_build.py replays the
-    match golden with it)."""
+    """The official opponent's command installation in a world built with replay=True (no program of its own:
+    opponent.py is private): the same steps as opponent.install (kept identical). Core 0.5.24 removed the seats'
+    replay worlds, its only user; the world option stays for offline tools."""
 
     @staticmethod
     def install(m, side: int, cmd: dict) -> dict:
@@ -953,12 +1034,6 @@ class BadmintonG1Sport:
 
     def build(self, cfg):
         return BadmintonG1(cfg)
-
-    def replay_build(self, cfg):
-        """core 0.5.19 replay worlds (a persistent seat's previous match): the match's world without the official
-        opponent's program (opponent.py is not in the practice trees); the replay applies its recorded commands, and
-        its tick only reads the world, so the replay is the same."""
-        return BadmintonG1(cfg, replay=True)
 
     def action_layer(self, level):
         level = {"skill": "high", "joint": "low"}.get(level, level)
@@ -1072,7 +1147,14 @@ class BadmintonG1Sport:
                                "nominal_effective_mass_kg": CT.M_NOMINAL},
             "match": {"win_points": M.WIN_POINTS, "cap_points": M.CAP_POINTS, "max_hits": M.MAX_HITS,
                       "max_points_played": M.MAX_POINTS, "opponent_level": m.level_ if not m.duel else None,
-                      "first_server": m.names[m.g.first]},
+                      "first_server": m.names[m.g.first],
+                      "toss": None if m.g.coin is None else {
+                          "winner": m.names[m.g.coin["winner"]],
+                          "rule": "BWF Law 6: the toss is drawn from the match seed; its winner chooses to serve or "
+                                  "receive first with {'type':'service','choice':'serve'|'receive'} before the first "
+                                  "point's serve opens (1 s after the start; state.serve.toss: won, choice, "
+                                  "choose_until_s); without a choice it serves first. The choice of ends is not offered: "
+                                  "the hall's two halves are identical"}},
             "serve": {"spot_right_court_xy": c.spot(True).tolist(), "spot_left_court_xy": c.spot(False).tolist(),
                       "feet_tolerance_m": {"horizontal": M.FOOT_TOL, "lift": M.FOOT_LIFT},
                       "window_s": round(C.SERVE_WINDOW_STEPS * DT, 3), "ready_s": round(C.READY_STEPS * DT, 3),

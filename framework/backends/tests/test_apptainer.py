@@ -171,6 +171,11 @@ class JobPlan(unittest.TestCase):
         src = b.containers[sa].src
         self.assertIn(f"{src} {sa}", hosts)
         self.assertIn(f"@{src}", b.files["ctl/relays/sim.txt"])
+        # a seat's program finds the match at $SIM_URL (11-02), the name its own hosts file resolves to its relay
+        for s, svc in ((x, tv.services[x]) for x in tv.seats):
+            self.assertIn("SIM_URL='http://sim:8000'", b.files[f"env/{svc}.env"].splitlines(), s)
+            self.assertTrue(any(x.split()[:1] == ["127.0.0.1"] and "sim" in x.split()[1:]
+                                for x in b.files[f"ctl/hosts/{svc}"].splitlines()), s)
         # the seed only in the world's env (0600, node-local), never in the files
         self.assertIn("4242", b.world_env)
         self.assertFalse(any("4242" in t for t in b.files.values()))
@@ -291,6 +296,75 @@ volumes:
 """
 
 
+PLATFORM_COMPOSE = """
+services:
+  sim:
+    image: sha256:aaaa
+    command: python3 /srv/core/launch.py
+    cpus: 12
+    cpuset: "${RCB_SIM_CPUS:-1-6,25-30,16,40}"
+    mem_limit: 8g
+    networks: [default, play]
+    environment:
+      RO_SEATS: "A"
+      RO_PLATFORM_CPUS: "${RCB_PLATFORM_CPUS:-16,40}"
+  player:
+    build:
+      context: .
+    command: ["sh", "-c", "sleep infinity"]
+    cpus: 8
+    cpuset: "${RCB_POOL_CPUS_A:-8-15}"
+    mem_limit: 12g
+    networks: [play]
+    environment:
+      SEAT: A
+networks:
+  play: {internal: true}
+"""
+
+
+class PlatformSeatCpus(unittest.TestCase):
+    """A match-format task (a platform seat in the world): the world's RO_PLATFORM_CPUS is the reservation's
+    RCB_PLATFORM_CPUS (FOOTBALL 11-03: the apptainer backend took the compose default, CPUs of the reference machine
+    outside the slot, and the match refused to start); without a reservation the world's last N CPUs ("last:N"),
+    never the default; the reservation sizes the platform group from the compose when the TaskSpec does not."""
+
+    def build(self, reservation=None):
+        d = Path(tempfile.mkdtemp(prefix="eo-plat-plan-"))
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "environment").mkdir()
+        (d / "environment" / "docker-compose.yaml").write_text(PLATFORM_COMPOSE)
+        (d / "task.toml").write_text('[agent]\nuser = "player"\n')
+        try:
+            import yaml  # noqa: F401,PLC0415
+        except ImportError:
+            if not shutil.which("docker"):
+                self.skipTest("needs PyYAML or docker compose to read a compose file")
+        task = SimpleNamespace(path=d, services={"A": "player"}, seats=["A"], per_seat={"cpus": 8}, taskspec={})
+        ent = entries.resolve("oracle")
+        plan = SimpleNamespace(world_env={"DUEL_SEED": "7"}, seat_env={"A": entries.seat_env(ent, "A")},
+                               entries={"A": ent}, reservation=reservation or {}, run_dir=Path("/tmp/x/run-1"),
+                               run_id="X/run-1", options={})
+        site = site_mod.Site(name="t", scheduler="local", workdir="/shared")
+        b = ap.build(task, plan, sifs={"world": "/i/w.sif", "seat": "/i/s.sif", "seat:A": "/i/s.sif"},
+                     entry_kinds={"A": "oracle"}, egress={}, site=site)
+        return task, b.containers["sim"].env
+
+    def test_reserved_and_unreserved(self):
+        from framework.backends import base  # noqa: PLC0415
+        task, env = self.build({"env": {"RCB_SIM_CPUS": "24-35,60-61", "RCB_PLATFORM_CPUS": "60-61",
+                                        "RCB_POOL_CPUS_A": "36-43"}})
+        self.assertEqual(env["RO_PLATFORM_CPUS"], "60-61")
+        _, env = self.build()
+        self.assertEqual(env["RO_PLATFORM_CPUS"], "last:2")
+        self.assertEqual(base.compose_platform_vcpu(task), 2)
+        self.assertEqual(base.platform_env(task, {"RCB_PLATFORM_CPUS": "5"}), {})
+        (Path(task.path) / "environment" / "docker-compose.yaml").write_text(PLATFORM_COMPOSE.replace(
+            '"${RCB_PLATFORM_CPUS:-16,40}"', '"${RCB_PLATFORM_CPUS:?4 vCPU: no default cpuset fits}"'))
+        self.assertEqual(base.compose_platform_vcpu(task), 4)
+        self.assertEqual(base.platform_env(SimpleNamespace(path="/nonexistent", taskspec={}), {}), {})
+
+
 class GpuPlan(unittest.TestCase):
     """A GPU seat (the compose file reserves a GPU for the seat and its practice): its step asks the scheduler
     for one GPU, the seat and its practice run with --nv, the world and the practice player get none."""
@@ -329,6 +403,39 @@ class GpuPlan(unittest.TestCase):
         self.assertNotIn("--nv", b.files["steps/world.sh"])
         self.assertNotIn("--nv", b.files["steps/practice_player.sh"])
         self.assertNotIn("agent_output", seat)                       # /app/output is the backend's own
+
+    def test_practice_player_own_image(self):
+        """A sidecar whose compose image is not the world's (sport.toml [devworld.practice_player] image, e.g. an
+        internal image with a third-party program) runs its own SIF; without one it runs the world's (SSLCHAMP 11-03:
+        the champion practice player got 409 in every seat because its container ran the official image)."""
+        try:
+            import yaml  # noqa: F401,PLC0415
+        except ImportError:
+            if not shutil.which("docker"):
+                self.skipTest("needs PyYAML or docker compose to read a compose file")
+        d = Path(tempfile.mkdtemp(prefix="eo-own-plan-"))
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "environment").mkdir()
+        (d / "task.toml").write_text('[agent]\nuser = "player"\n')
+        t = SimpleNamespace(path=d, services={"A": "player"}, seats=["A"], per_seat={"cpus": 6})
+        (d / "environment" / "docker-compose.yaml").write_text(GPU_COMPOSE)
+        self.assertEqual(ap.own_images(t), [])
+        own = GPU_COMPOSE.replace("  practice_player:\n    image: sha256:aaaa", "  practice_player:\n    image: sha256:bbbb")
+        (d / "environment" / "docker-compose.yaml").write_text(own)
+        self.assertEqual(ap.own_images(t), ["sha256:bbbb"])
+        ent = entries.resolve("oracle")
+        plan = SimpleNamespace(world_env={}, seat_env={"A": entries.seat_env(ent, "A")}, entries={"A": ent},
+                               reservation={}, run_dir=Path("/tmp/x/run-1"), run_id="X/run-1", options={})
+        site = site_mod.Site(name="t", scheduler="local", workdir="/shared")
+        sifs = {"world": "/i/w.sif", "seat": "/i/s.sif", "seat:A": "/i/s.sif"}
+        with self.assertRaises(KeyError):                            # its SIF is required, never the world's
+            ap.build(t, plan, sifs=sifs, entry_kinds={"A": "oracle"}, egress={}, site=site)
+        b = ap.build(t, plan, sifs={**sifs, ap.OWN_IMAGE + "sha256:bbbb": "/i/pp.sif"}, entry_kinds={"A": "oracle"},
+                     egress={}, site=site)
+        self.assertEqual(b.containers["practice_player"].image, "image:sha256:bbbb")
+        self.assertIn("/i/pp.sif", b.files["steps/practice_player.sh"])
+        self.assertNotIn("/i/w.sif", b.files["steps/practice_player.sh"])
+        self.assertIn("/i/w.sif", b.files["steps/world.sh"])
 
     def test_local_gpu_device(self):
         b = self.build(scheduler="local", reservation={"env": {"RCB_POOL_GPU_A": "1", "RCB_POOL_CPUS_A": "4-9"}})

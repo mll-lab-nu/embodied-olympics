@@ -332,6 +332,8 @@ class Driver:
                         recorded.append(self.record(rep))
                     except persistent.CarryIncomplete as e:   # its lines wait; the other fixtures go on
                         blocked[row.fixture_id] = str(e)
+                    except (model.CompetitionError, LedgerError) as e:   # one fixture's bad record never stops
+                        blocked[row.fixture_id] = f"{type(e).__name__}: {e}"   # the others (reported, not recorded)
         with self._lock:
             planned = self._climb()
             made = self._make("advance")
@@ -415,7 +417,8 @@ class Driver:
             rows.append({"fixture_id": r.fixture_id, "status": r.status, "task": r.task, "seats": dict(r.seats),
                          "seed": r.seed["ref"] if r.seed.get("kind") == "hidden" else f"dev {r.seed['value']}",
                          "first": r.first, "runs": [f"{x['run_id']}:{_run_word(x)}" for x in r.runs],
-                         "summary": r.summary, "depends_on": r.depends_on})
+                         "summary": r.summary, "depends_on": r.depends_on, "labels": dict(r.labels),
+                         "lines": dict(r.lines)})
         return {"competition_id": self.comp.id, "strategy": self.comp.strategy, "mode": self.comp.mode,
                 "official": self.comp.official, "closed": st.closed, "counts": st.counts(),
                 "entrants": [{"entrant": e, "code": st.code(e) if reveal else None} for e in st.entrants()],

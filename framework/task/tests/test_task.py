@@ -97,6 +97,38 @@ class TaskSpec(unittest.TestCase):
         d, t, ctx, ts, gaps = built()
         self.assertIn("action.safe_action", [x["path"] for x in gaps])      # table tennis declares none (yet)
 
+    def test_common_gaps_first_meaning_disk_fullload(self):
+        """EVALPREP 11-02: slots.first.meaning comes from sport.toml [formats.<f>] first_meaning (else the generic
+        sentence and a gap; a lone entrant side has nothing to choose); seat_resources.disk is the declared soft rule
+        (provenance.declared, never a gap); integrity.tolerance is closed by the sport's passing full-load row for the
+        Task (sports/<sport>/fullload.json), else a gap."""
+        def paths(gs):
+            return [x["path"] for x in spec.gap_list(gs)[0]]
+        d, t, ctx, ts, gaps = built()                                       # table tennis declares no first_meaning
+        self.assertIn("slots.first.meaning", paths(gaps))
+        self.assertNotIn("seat_resources.disk", paths(gaps))
+        self.assertIn("seat_resources.disk", [x["path"] for x in spec.gap_list(gaps)[1]])
+        self.assertIn("integrity.tolerance", paths(gaps))
+        d2 = dict(d, formats={**d["formats"], "duel": {**d["formats"]["duel"], "first_meaning": "the first server"}})
+        ctx2 = dict(ctx, decl=d2, fullload={"schema": "eo-fullload/1", "rows": [
+            {"task_key": ts["task_key"], "result": "pass", "report": "test"}]})
+        ts2, gaps2 = spec.build(ctx2)
+        self.assertEqual(ts2["slots"]["first"]["meaning"], "the first server")
+        self.assertNotIn("slots.first.meaning", paths(gaps2))
+        self.assertNotIn("integrity.tolerance", paths(gaps2))
+        self.assertEqual(spec.validate(ts2, gaps2)[0], [])
+        failed = dict(ctx, fullload={"schema": "eo-fullload/1", "rows": [
+            {"task_key": ts["task_key"], "result": "fail", "report": "test"}]})
+        self.assertIn("integrity.tolerance", paths(spec.build(failed)[1]))
+        _, _, _, solo, sgaps = built("drone-racing-wallclock-program-lowlevel-standard", "drone")
+        self.assertNotIn("slots.first.meaning", paths(sgaps))               # one entrant side, no platform side
+        self.assertEqual(solo["slots"]["first"]["choices"], ["A"])
+        # 11-03: the per-container memory split is a declaration; a vision format (SSL) has no camera gap
+        _, _, _, _, ssl = built("soccer_ssl-duel-wallclock-program-lowlevel-standard", "soccer_ssl")
+        self.assertNotIn("sensors.cameras", paths(ssl))
+        self.assertNotIn("seat_resources.memory", paths(ssl))
+        self.assertIn("seat_resources.memory", [x["path"] for x in spec.gap_list(ssl)[1]])
+
     def test_format_rule_keys(self):
         """[formats.<f>] rule_keys picks that format's [spec] rule texts for the instruction's Rules bullets."""
         d = {"formats": {"a": {"seats": ["A"]}, "b": {"seats": ["A"], "rule_keys": ["b_rules"]}},
@@ -114,6 +146,58 @@ class TaskSpec(unittest.TestCase):
         txt = spec.termination_text(d, "f", slots)
         self.assertNotIn("70", txt)
         self.assertIn("maximize your total score; there is no target to stop at", txt)
+
+    def test_official_level_seed_cell(self):
+        """DRONELOCK 11-03: a format with several levels declares the level its official board plays (sport.toml
+        [formats.<f>] official_level): the Task's seed cell is that level's sub-cell (its hidden references carry the
+        level to the Run) and the lock commits to that sub-cell's count; without it the whole cell; a level the
+        format does not have is refused."""
+        from framework.task import lock  # noqa: PLC0415
+        d = copy.deepcopy(sportlib.decl("drone"))
+        d["formats"]["racing"].pop("official_level", None)       # the sport's own declaration aside
+        tid = "drone-racing-wallclock-program-lowlevel-standard"
+        t = dict(dict(g.tasks_of("drone"))[tid])
+        self.assertEqual(g.seed_cell(d, t), "racing")
+        d2 = copy.deepcopy(d)
+        d2["formats"]["racing"]["official_level"] = 2
+        self.assertEqual(g.seed_cell(d2, t), "racing/L2")
+        ts, _ = spec.build(g.task_context(d2, t, tid))
+        self.assertEqual(ts["seeds"]["cell"], "racing/L2")
+        sp = lock.seed_pool(d2, ts["seeds"]["cell"])
+        self.assertEqual(sp["commitment"]["count"], int(d2["official"]["hidden_seeds"]["counts"]["racing/L2"]))
+        for bad in (4, "2", True):
+            d2["formats"]["racing"]["official_level"] = bad
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                g.seed_cell(d2, t)
+
+    def test_ranking_points_declared(self):
+        """DRONELOCK 11-03: a ranking Task's scoring.points is the sport's points table per place (sport.toml
+        [formats.<f>] points); without one it is null and a gap; a table of the wrong length, not monotonic or constant
+        is refused; validate() refuses points on a non-ranking Task."""
+        def paths(gs):
+            return [x["path"] for x in spec.gap_list(gs)[0]]
+        _, _, ctx, _, _ = built("drone-heat-wallclock-program-standard", "drone")      # three sides: a ranking
+        d = ctx["decl"]
+        undeclared = {k: v for k, v in d["formats"]["heat"].items() if k != "points"}
+        ts0, gaps0 = spec.build(dict(ctx, decl=dict(d, formats={**d["formats"], "heat": undeclared})))
+        self.assertEqual(ts0["scoring"]["result"], "ranking")
+        self.assertIsNone(ts0["scoring"]["points"])
+        self.assertIn("scoring.points", paths(gaps0))
+        declared = dict(d, formats={**d["formats"], "heat": {**undeclared, "points": [1, 2, 3]}})
+        ts, gaps = spec.build(dict(ctx, decl=declared))
+        self.assertEqual(ts["scoring"]["points"], [1, 2, 3])
+        self.assertNotIn("scoring.points", paths(gaps))
+        self.assertEqual(spec.validate(ts, gaps)[0], [])
+        for bad in ([1, 2], [1, 3, 2], [2, 2, 2], "1-2-3", [1, True, 3]):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                spec.build(dict(ctx, decl=dict(d, formats={**d["formats"], "heat": {**undeclared, "points": bad}})))
+        self.assertEqual(spec.points_of(dict(d, formats={"race": {"points": [25, 18, 15, 12]}}), "race", 4),
+                         [25, 18, 15, 12])                              # descending: more points first
+        _, _, _, duel, dgaps = built("drone-duel-wallclock-program-standard", "drone")
+        self.assertIsNone(duel["scoring"]["points"])                    # a winner Task has no points table
+        wrong = copy.deepcopy(duel)
+        wrong["scoring"]["points"] = [1, 2]
+        self.assertTrue(any("scoring.points" in e for e in spec.validate(wrong, dgaps)[0]))
 
     def test_solo_result_text(self):
         """A solo format's result_text says what its score is, before the success line; without one the text is the
@@ -215,12 +299,19 @@ class Instruction(unittest.TestCase):
         self.assertIn("This is a persistent series", pers)
         self.assertIn("up to 20 GB", pers)
         # mechanism C (PERSISTIMPL 11-02): from match 2, what the seat has and what is asked; never how
-        self.assertIn("From your second match on, you start with: your previous match in `/app/series/prev/`", pers)
-        self.assertIn("the `DIAGNOSIS.md` you wrote at the end of that match, and the code, weights and notes you "
-                      "carried over", pers)
-        self.assertIn("You are asked to review your previous match, check your diagnosis against its recording, "
-                      "decide what to improve, and verify each improvement", pers)
-        self.assertIn("How you do it is up to you.", pers)
+        self.assertIn("From your second match on, you start with your earlier matches of the series: the previous "
+                      "one in `/app/series/prev/` and every one in `/app/series/library/`", pers)
+        self.assertIn("a broadcast video of the whole match from the spectators' camera (`video.mp4`), the referee's "
+                      "event log (`events.jsonl`)", pers)                      # SERIESFEED 11-04: no recording
+        self.assertNotIn("replay", pers)
+        self.assertIn("the `DIAGNOSIS.md` you wrote at the end of the previous match and the code, weights and notes "
+                      "you carried over", pers)
+        self.assertIn("You are asked to review your previous match, check your diagnosis against its video and "
+                      "records, decide what to improve, and verify each improvement", pers)
+        self.assertNotIn("How you do it is up to you.", pers)
+        self.assertIn("before you field it. The practice player is a strong program; losing to it does not by itself "
+                      "show that a change is worse. What counts as an improvement, and what you compare against, is up "
+                      "to you.", pers)
         self.assertIn("gives two post-match steps", pers)
         for x in ("DIAGNOSIS", "/app/series/prev", "two post-match steps"):
             self.assertNotIn(x, fresh)
@@ -230,13 +321,32 @@ class Instruction(unittest.TestCase):
         ctx = {"pkg_open": True, "sidecar_opponents": ["none", "practice_player", "self"],
                "decl": {"devworld": {"set": True}}}
         self.assertEqual(instruction.verify_where(ctx, True),
-                         " in practice, in short scenes you set up or against your own programs")
+                         " in practice, or in short scenes you set up, or against your own programs")
         self.assertEqual(instruction.verify_where({"sidecar_opponents": ["none"]}, True), " in practice")
         self.assertEqual(instruction.verify_where({}, True), "")
         for ts_dir in sorted((REPO / "tasks").glob("*-persistent-*")):
             md = (ts_dir / "instruction.md").read_text()
             self.assertIn("From your second match on, you start with", md, ts_dir)
             self.assertIn("You are asked to review your previous match", md, ts_dir)
+            self.assertIn("What counts as an improvement, and what you compare against, is up to you.", md, ts_dir)
+            ts = json.loads((ts_dir / "taskspec.json").read_text())
+            seats = sum(len(s["seats"]) for s in ts["slots"]["sides"] if s["kind"] == "entrant")
+            self.assertEqual("- Preparation ends when" in md, seats > 1, ts_dir)   # duel: when both have started
+            tid = ts_dir.name                     # the improvement line as the generator writes it for this Task
+            sport = tid.split("-", 1)[0]          # (its practice player clause only where practice offers one)
+            ctx = g.task_context(sportlib.decl(sport), dict(dict(g.tasks_of(sport))[tid]), tid)
+            self.assertIn(instruction.improvement_line(ctx), md, ts_dir)
+
+    def test_persistent_improvement_line(self):
+        """PERSISTBRIEF (Chi 11-03, option B): the practice player clause only where practice offers it."""
+        tail = "What counts as an improvement, and what you compare against, is up to you."
+        pp = "The practice player is a strong program; losing to it does not by itself show that a change is worse. "
+        self.assertEqual(instruction.improvement_line({"pkg_open": True, "sandbox_opponents": ["practice_player"]}),
+                         pp + tail)
+        self.assertEqual(instruction.improvement_line({"sidecar_opponents": ["none", "practice_player"]}), pp + tail)
+        self.assertEqual(instruction.improvement_line({"sidecar_opponents": ["none", "self"]}), tail)
+        self.assertEqual(instruction.improvement_line({"sandbox_opponents": ["practice_player"]}), tail)  # not open
+        self.assertEqual(instruction.improvement_line({}), tail)
 
     def test_compose(self):
         d, t, ctx, ts, _ = built()
@@ -366,9 +476,9 @@ class Followups1030(unittest.TestCase):
     def test_engineer_commands_come_from_game_spec(self):
         d, t, ctx, ts, _ = built()
         text = instruction.render(ts, d, t, ctx)
-        self.assertIn("commands: `hold`, `slew` and `traj` (`game spec` gives each command's fields, units and the "
-                      "joint order)", text)
-        lint = prompt_lint.lint(text.replace("`slew` and `traj`", "`slew` and `joints`"), ts, d, t, ctx)
+        self.assertIn("commands: `traj`, `slew` and `hold` (`game spec` gives each command's fields, units and the "
+                      "joint order)", text)              # the action layer's schema order (plugin facts since 0e708c9eb)
+        lint = prompt_lint.lint(text.replace("`slew` and `hold`", "`slew` and `joints`"), ts, d, t, ctx)
         self.assertTrue([x for x in lint if "Engineer commands" in x], lint)
         cx = dict(ctx, actions=[])                       # no probed action types: the pointer only
         self.assertIn("commands (`game spec` lists them with their fields, units and the joint order)",
@@ -672,6 +782,46 @@ class PracticePublicOnly(unittest.TestCase):
                          out / "environment" / "practice_sandbox" / "sport" / "p.py")
             hits = [v for v in practice.violations(out) if v["kind"] == "practice_player"]
             self.assertTrue(hits and "practice player" in hits[0]["what"], hits)
+
+    def test_practice_player_own_image(self):
+        """[devworld.practice_player] image (SSLCHAMP 11-03): the practice player container runs that pinned image (by
+        digest) and the lock pins it as practice_player_runtime; an unpinned tag or a variant's own image is refused;
+        without the key it runs the official image."""
+        from framework.task import images, practice
+        from framework.task import lock as task_lock
+        d = sportlib.decl(TT)
+        self.assertNotIn("image", d["devworld"]["practice_player"])
+        self.assertEqual(g.practice_player_image(d), g.official_image(d))
+        tag = next(iter(images.load()["images"]))                       # any pinned tag stands in for it
+        own = copy.deepcopy(d)
+        own["devworld"]["practice_player"]["image"] = tag
+        self.assertEqual(practice.practice_player_problems(TT, own), [])
+        self.assertEqual(g.practice_player_image(own), images.load()["images"][tag]["digest"])
+        bad = copy.deepcopy(d)
+        bad["devworld"]["practice_player"]["image"] = "example.invalid/not-pinned:0"
+        self.assertTrue(any("image" in x and "no pin" in x for x in practice.practice_player_problems(TT, bad)))
+        bad = copy.deepcopy(own)
+        bad["devworld"]["practice_player"]["variants"] = {"v": {"player": "partner:Partner", "image": tag}}
+        self.assertTrue(any("variants.v] image" in x for x in practice.practice_player_problems(TT, bad)))
+        t = dict(dict(g.tasks_of(TT))[TT_HIGH])
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_HIGH, t, Path(tmp))
+            arts = json.loads((out / "manifest.lock.json").read_text())["artifacts"]
+            self.assertEqual(arts["practice_player"]["in"], "official_runtime")
+            self.assertNotIn("practice_player_runtime", arts)
+        ssl = sportlib.decl("soccer_ssl")                              # the sport that declares one (the champion)
+        tag = ssl["devworld"]["practice_player"]["image"]
+        tid, t = next((k, dict(v)) for k, v in g.tasks_of("soccer_ssl") if "duel" in k)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task("soccer_ssl", tid, t, Path(tmp))
+            lk = json.loads((out / "manifest.lock.json").read_text())
+            pin = images.resolve(tag)
+            self.assertEqual(lk["artifacts"]["practice_player"]["in"], "practice_player_runtime")
+            self.assertEqual(lk["artifacts"]["practice_player_runtime"], {"ref": pin["ref"], "digest": pin["digest"]})
+            self.assertIn("practice_player_runtime", images.lock_images(lk))      # the Runner checks it at the start
+            comp = (out / "environment" / "docker-compose.yaml").read_text()
+            self.assertIn(f"image: {pin['digest']}", comp)
+            self.assertNotIn("practice_player_runtime", task_lock.components(out))
 
     def test_public_task_passes(self):
         from framework.task import practice

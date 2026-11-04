@@ -96,9 +96,7 @@ from .sport import FINISHED, UNIT_OVER, Refused, check_body, parse_action
 
 SEED_BASE = 1_000_000
 N_MAX = 50
-BODY_MAX = 65536
-REPLAY_MAX = 512 << 20          # core 0.5.19: a replay file (POST /replay/new), gzip
-REPLAY_OPS = ("info", "seek", "step", "observe", "spectator", "truth")
+BODY_MAX = spec_mod.REQUEST_KIB_DEFAULT << 10      # a sport without [limits] request_max_kib (core 0.5.20: Worlds.body_max)
 HIDDEN_ENV = taskspec.HIDDEN_ENV            # dropped before any world starts (taskspec.scrub)
 ACCESS = ("throughout", "preparation", "preparation_review")      # the development access window (core 0.2.38)
 TURN_MSG = ("the development world is closed during the opponent's turn (your chess clock does not run then, so all "
@@ -113,6 +111,7 @@ CLOSED_MSG = ("the development world is closed: this task's development access w
 
 
 PRACTICE_PLAYER = "practice_player"       # the practice player's opponent name, the same in every sport
+ALL_SEATS_OPS = ("act", "start", "status")   # core 0.5.23: a "self" realtime world's all-seats calls (/rt/<id>/<op>)
 
 
 def practice_player_decl(decl: dict, name: str | None = None) -> dict | None:
@@ -258,6 +257,22 @@ class PracticeWorld(Views):
                                          seats=lambda: self.pp_seats, tick_errors="ignore",
                                          plan=ts0.layer_delay(spec_mod.layer_delay(self.decl, self.pp_level)))
         self.init_views(self.mine + self.pp_seats, lazy_render=True)   # plan workers now; render on first use
+        # core 0.5.21 (PCAM 11-03): the every-step camera as the match draws it. With the task's camera model "stream"
+        # a sport that draws its own images learns it before its first camera job (Match.camera_model, as
+        # RealtimeService.init_streams sets it: one frame of its cameras side by side, the match's image), and an
+        # observation at step k shows the frame of step k - L (L: the declared latency), which the match delivers
+        # at its available step k: this world keeps every step's camera job of the seats it draws for L + 1 steps
+        from .service import camera_model
+        self.stream_jobs = None
+        if camera_model(ts, self.decl) == "stream" and not self.cameras:
+            try:
+                self.m.camera_model = "stream"
+            except AttributeError:
+                pass
+            from collections import deque
+            n = max(1, int(self.obs_latency or 0) + 1)
+            self.stream_jobs = {s: deque(maxlen=n) for s in self.mine + self.pp_seats}
+            self.keep_frames()
         if self.pp is not None:
             self.pp_begin(seed)
         if scene:
@@ -268,6 +283,10 @@ class PracticeWorld(Views):
         self.phase = "running" if self.protocol == "realtime" else "play"
         if self.protocol == "realtime" and self.m.phase().state == UNIT_OVER:
             self.m.resume()                      # as the match's start leaves a frozen first unit
+        if self.stream_jobs is not None:         # core 0.5.21: the frame after the scene / the placement
+            for q in self.stream_jobs.values():
+                q.clear()
+            self.keep_frames()
         self.turn()
 
     @property
@@ -355,6 +374,22 @@ class PracticeWorld(Views):
         if seat not in self.mine:
             raise Refused(f"you control seat(s) {list(self.mine)} in this world")
         return self.observe_seat(seat, body)
+
+    def keep_frames(self):
+        """core 0.5.21: the camera job of this step for every seat drawn here (the every-step camera, stream_jobs)."""
+        if self.stream_jobs is None:
+            return
+        for s, q in self.stream_jobs.items():
+            q.append((int(self.m.k), Views.camera_job(self, s, None)))
+
+    def camera_job(self, seat, query=None):
+        """The match's camera job; with the every-step camera, the one of step k - L (the frame the match delivers
+        at step k), else the oldest kept (the world's first steps)."""
+        q = (self.stream_jobs or {}).get(seat)
+        if not q or query is not None:
+            return Views.camera_job(self, seat, query)
+        want = int(self.m.k) - int(self.obs_latency or 0)
+        return next((jm for k, jm in q if k == want), q[0][1])
 
     def observe_seat(self, seat, body):
         """The match's observation of `seat` (any seat of the world: the practice player's too)."""
@@ -485,6 +520,7 @@ class PracticeWorld(Views):
             if self.pp is not None:
                 self.pp_step()
             self.m.step()
+            self.keep_frames()
             ph = self.m.phase()
             if ph.state != "playing":
                 if self.pp is not None:
@@ -499,6 +535,7 @@ class PracticeWorld(Views):
                                       "reason": ph.reason, "scores": self.m.scores()})
                     if self.m.phase().state == UNIT_OVER:
                         self.m.resume()          # no reviews in practice: the next unit starts at once
+                        self.keep_frames()
                 break
         for e in mine + earlier:                 # reply images, drawn after the world moved (as in the match)
             job = e.pop("_job", None)
@@ -518,27 +555,11 @@ class PracticeWorld(Views):
     # the black-box practice player ---------------------------------------------------------------------
     def pp_spec(self, seat) -> dict:
         """What /spec tells the practice player's seat (core/local.py seat_spec at the practice player's level) and the act timing."""
-        from .local import seat_spec
-        cfg = dataclasses.replace(self.cfg, action_level=self.pp_level)
-        sp = seat_spec(self.sport, cfg, seat, self.m, self.plugin)
-        sp["action"] = {"layer_delay_steps": int(self.pp_sched.plan)}
-        return json.loads(json.dumps(sp, default=float))
+        return pp_seat_spec(self.sport, self.plugin, self.cfg, seat, self.m, self.pp_level, self.pp_sched.plan)
 
     def pp_begin(self, seed):
         """Each practice player seat's /begin (its variant by name); a failure refuses the world with the reason."""
-        try:
-            for s in self.pp_seats:
-                if self.pp_name == PRACTICE_PLAYER:
-                    self.pp.begin(self.pp_world, s, int(seed), self.pp_spec(s))
-                else:
-                    self.pp.begin(self.pp_world, s, int(seed), self.pp_spec(s), player=self.pp_name,
-                                  timeout=self.pp_begin_timeout)
-        except Exception as exc:  # noqa: BLE001  (its container's reason: e.g. not installed, busy)
-            try:
-                self.pp.end(self.pp_world)
-            except Exception:  # noqa: BLE001
-                pass
-            raise Refused(f"the practice player {self.pp_name} could not begin: {str(exc)[:300]}", 409) from None
+        pp_begin_seats(self.pp, self.pp_world, self.pp_seats, seed, self.pp_spec, self.pp_name, self.pp_begin_timeout)
 
     def pp_view(self, seat) -> dict:
         """The practice player's view (core/local.py's form): {"state": the match's `now` of its seat + the step, "observation":
@@ -653,11 +674,152 @@ class PracticeWorld(Views):
             w.close()
 
 
+def pp_realtime_images(nd: dict, scene) -> bool:
+    """core 0.5.23 (RTVAL 11-04): does the practice player get its seat's camera images in a realtime world?
+    [devworld.practice_player] (or a variant's) realtime_images = false: no (it reads its state only: its seat gets
+    no render worker, no every-step frames, no drawing per decision), unless the world's /new scene names one of
+    realtime_images_scene = {KEY = [VALUE, ...]} (a mode of the player that does read images); default true.
+    Synchronous worlds are not affected."""
+    if nd.get("realtime_images", True) is not False:
+        return True
+    for key, vals in (nd.get("realtime_images_scene") or {}).items():
+        if isinstance(scene, dict) and scene.get(key) in (vals if isinstance(vals, list) else [vals]):
+            return True
+    return False
+
+
+def pp_seat_spec(sport, plugin, cfg, seat, m, level, plan) -> dict:
+    """What /spec tells a practice player's seat (core/local.py seat_spec at its level) and its act timing (L)."""
+    from .local import seat_spec
+    sp = seat_spec(sport, dataclasses.replace(cfg, action_level=level), seat, m, plugin)
+    sp["action"] = {"layer_delay_steps": int(plan)}
+    return json.loads(json.dumps(sp, default=float))
+
+
+def pp_begin_seats(pp, world, seats, seed, spec_of, name, timeout=None):
+    """Each practice player seat's /begin (its variant by name); a failure ends the world in its container and refuses
+    the practice world with the reason (409)."""
+    try:
+        for s in seats:
+            if name == PRACTICE_PLAYER:
+                pp.begin(world, s, int(seed), spec_of(s))
+            else:
+                pp.begin(world, s, int(seed), spec_of(s), player=name, timeout=timeout)
+    except Exception as exc:  # noqa: BLE001  (its container's reason: e.g. not installed, busy)
+        try:
+            pp.end(world)
+        except Exception:  # noqa: BLE001
+            pass
+        raise Refused(f"the practice player {name} could not begin: {str(exc)[:300]}", 409) from None
+
+
+class RTPracticePlayer:
+    """core 0.5.23 (RTCORE 11-04): the practice player in a realtime practice world. Its program runs in its own
+    container, as in the synchronous worlds; here one thread per practice player seat relays for it through the
+    world's own seat routes (the observe and act handlers the seat's HTTP requests reach, core/realtime.py), so it
+    plays under the seat's rules while the world runs on the wall clock: at a step k at or after its next decision
+    step (a multiple of its `every`, while a unit is in play) it observes its seat (the match's observation path:
+    the whitelisted state, with the truth fields its sport declares for it, and its camera frame by the world's camera
+    model; none in a world without cameras), its container answers /act (the world runs on meanwhile: its own
+    latency), and its act goes through the act pipeline (received at the step the world is at then, effect at r + L
+    of its action level, one act per robot in flight, the reply after the effect). Its next decision step is the first
+    multiple of `every` at or after that effect step (the synchronous world's rule: it decides when nothing of its is
+    in flight). A fault or timeout of its container is no act that time. Counts: acts (took effect), refused (by the
+    layer or the admission), faults, decisions and late decisions (taken after their decision step)."""
+
+    def __init__(self, svc, pp, world, seats, every, name):
+        self.svc, self.pp, self.world, self.seats = svc, pp, world, tuple(seats)
+        self.every = max(1, int(every))
+        self.info = {"name": name, "seats": list(self.seats), "every": self.every, "acts": 0, "refused": 0,
+                     "faults": 0, "decisions": 0, "late_decisions": 0}
+        self.stop = threading.Event()
+        self.lock = threading.Lock()
+
+    def start(self):
+        for s in self.seats:
+            threading.Thread(target=self.run, args=(s,), daemon=True, name=f"practice-player-{s}").start()
+
+    def count(self, key):
+        with self.lock:
+            self.info[key] += 1
+
+    def report(self) -> dict:
+        with self.lock:
+            return json.loads(json.dumps(self.info))
+
+    def next_step(self, k) -> int:
+        """The first multiple of `every` at or after step k."""
+        return -(-int(k) // self.every) * self.every
+
+    def wait_for(self, k):
+        """Until the world runs a unit in play at step >= k -> that step; None once the world is over or stopped."""
+        svc = self.svc
+        with svc.cond:
+            while not self.stop.is_set() and svc.phase != "over":
+                if svc.phase == "running" and svc.m.k >= k and svc.m.phase().state == "playing":
+                    return int(svc.m.k)
+                svc.cond.wait(0.05)
+        return None
+
+    def run(self, seat):
+        svc, due = self.svc, 0
+        while True:
+            k = self.wait_for(due)
+            if k is None:
+                return
+            self.count("decisions")
+            if due > 0 and k > due:
+                self.count("late_decisions")
+            due = self.next_step(k + 1)
+            try:
+                code, o = svc.observe(seat, {})
+                if code != 200:
+                    continue
+                st = dict(o.get("now") or {})
+                st.setdefault("step", k)
+                st.setdefault("world", "running")
+                view = {"state": {"seat": seat, **st}, "observation": o.get("observation") or {}}
+                try:
+                    body = self.pp.act(self.world, seat, view).get("act")
+                except Exception:  # noqa: BLE001  (its container failed or timed out: no act this time)
+                    self.count("faults")
+                    continue
+                if body is None:
+                    continue
+                try:
+                    code, out = svc.pipeline.handle(seat, body)
+                except Refused:
+                    code, out = 400, {}
+                if code != 200:
+                    self.count("refused")
+                    continue
+                self.count("acts")
+                effs = [out.get("effect_step")] + [x.get("effect_step") for x in out.get("results") or []]
+                effs = [int(e) for e in effs if e is not None]
+                if effs:
+                    due = max(due, self.next_step(max(effs)))
+            except Exception:  # noqa: BLE001  (never stop the world for the practice player)
+                if self.stop.is_set() or svc.phase == "over":
+                    return
+                self.count("faults")
+                traceback.print_exc()
+
+    def close(self):
+        self.stop.set()
+        with self.svc.cond:
+            self.svc.cond.notify_all()
+        try:
+            self.pp.end(self.world)
+        except Exception:  # noqa: BLE001
+            pass
+
+
 class _RTService:
     """A realtime practice world: the match's RealtimeService on the practice config, no replay check at the end."""
 
     @staticmethod
     def make(sport, plugin, cfg_p, data, images=True, **kw):
+        """kw: RealtimeService's (ts, fixture, environ; core 0.5.23: seat_levels, the practice player's level)."""
         from .realtime import RealtimeService
 
         class PracticeMatch(RealtimeService):
@@ -690,7 +852,10 @@ def rt_speed(body: dict, cfg) -> dict:
 
 def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first, speed=None):
     """A realtime practice world's process: a RealtimeService on the practice config behind core.http on a loopback
-    port (the rate limits, act timing and images are the match's code), reviews answered at once."""
+    port (the rate limits, act timing and images are the match's code), reviews answered at once. Core 0.5.23 (RTCORE
+    11-04): opponent "self" (every seat yours: each seat's API, one caller may drive them all) and the practice player
+    (its container as in the synchronous worlds, playing its seats through the world's seat routes at its own action
+    level: RTPracticePlayer, RealtimeService seat_levels)."""
     import tempfile
     from pathlib import Path
     from .http import make_server
@@ -706,6 +871,7 @@ def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first, s
                                     timing={"prepare_s": float(taskspec.setting("PRACTICE_IDLE_S", environ=env))})
     taskspec.process_default("OMP_NUM_THREADS", "1")
     try:
+        scene0 = json.loads(json.dumps(scene)) if scene else None     # /new's scene as sent (a hook may consume it)
         probe = PracticeWorld.__new__(PracticeWorld)
         cfg_p, mine, sport = probe.practice_cfg(plugin, MatchConfig.from_json(cfg_json), seat, opponent, seed, scene,
                                                 first)
@@ -726,25 +892,46 @@ def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first, s
                     env.setdefault(name, str(val))
         if sport.protocol != "realtime":
             raise Refused("realtime practice worlds are for real-time sports (a turn sport waits for you anyway)")
-        if len(mine) != 1:
-            raise Refused("a realtime practice world has one seat of yours (not opponent self)")
         nd = practice_player_decl(spec_mod.load(plugin), opponent)
-        if nd is not None:
-            raise Refused(f"the practice player ({nd['name']}) plays in synchronous worlds only (no realtime rehearsal "
-                          "against it yet)", 409)
+        pp = pp_seats = None
+        kw = {}
+        if nd is not None:                        # core 0.5.23: the practice player, at its own action level
+            pp = pp_mod.connect()
+            if pp is None:
+                raise Refused("this practice service has no practice player (no practice player container in this "
+                              "task)", 409)
+            pp_seats = tuple(s for s in cfg_p.seats if s not in mine)
+            pp_level = str(nd.get("level") or cfg_p.action_level)
+            kw["seat_levels"] = {s: pp_level for s in pp_seats}
+            if not pp_realtime_images(nd, scene0):  # it reads no images: its seat is not drawn for (state only)
+                kw["no_image_seats"] = pp_seats
         fx = taskspec.fixture(cfg_p.seats, env)
         fx["modes"] = {s: "oracle" for s in cfg_p.seats}           # no metering in practice
         data = Path(tempfile.mkdtemp(prefix="rtworld-"))
         svc = _RTService.make(sport, plugin, cfg_p, data, ts=ts, fixture=fx, environ=env,
-                              images=speed.get("cameras", True))
+                              images=speed.get("cameras", True), **kw)
+        driver = None
+        if pp is not None:
+            world = secrets.token_hex(6)
+            try:                                  # its /begin, as the synchronous world's (seat spec at its level, L)
+                pp_begin_seats(pp, world, pp_seats, seed,
+                               lambda s: pp_seat_spec(sport, plugin, svc.cfg, s, svc.m, pp_level, svc.plan_of(s)),
+                               nd["name"], float(nd["begin_timeout_s"]) if nd.get("begin_timeout_s") else None)
+            except Refused:
+                svc.finalize()
+                raise
+            driver = RTPracticePlayer(svc, pp, world, pp_seats, nd["every"], nd["name"])
+            driver.info["images"] = not kw.get("no_image_seats")
         if scene:
             hk = getattr(sport, "practice_scene", None)
             if hk is not None:
                 hk(svc.m, mine[0], scene)
         threading.Thread(target=svc.loop, daemon=True).start()
-        for s2 in cfg_p.seats:                    # seats nobody drives in this world are started at once
-            if s2 not in mine:
+        for s2 in cfg_p.seats:                    # seats nobody drives in this world are started at once (the
+            if s2 not in mine:                    # practice player's too: it acts once the world runs)
                 svc.routes(True)["start"](s2, {})
+        if driver is not None:
+            driver.start()
         srv = make_server(svc, cfg_p.seats, {}, 0)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
 
@@ -759,10 +946,15 @@ def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first, s
                             pass
                 time.sleep(0.02)
         threading.Thread(target=reviews, daemon=True).start()
-        conn.send((200, {"seats": list(mine), "realtime": True, "port": srv.server_address[1],
-                         "slowdown": svc.slowdown, "cameras": bool(svc.draw_images),
-                         "camera_model": "stream" if svc.streams else ("request" if svc.draw_images else None),
-                         "now": svc.state(mine[0])}))
+        out = {"seats": list(mine), "realtime": True, "port": srv.server_address[1],
+               "slowdown": svc.slowdown, "cameras": bool(svc.draw_images),
+               "camera_model": "stream" if svc.streams else ("request" if svc.draw_images else None),
+               "now": svc.state(mine[0])}
+        if len(mine) > 1:                         # core 0.5.23: "self", every seat's `now`
+            out["now_by_seat"] = {s2: svc.state(s2) for s2 in mine}
+        if driver is not None:
+            out["practice_player"] = driver.report()
+        conn.send((200, out))
     except Refused as exc:
         conn.send((exc.code, {"error": str(exc)}))
         return
@@ -779,6 +971,15 @@ def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first, s
         if msg is None:
             break
         op, body = msg
+        if op == "info":                          # core 0.5.23: the practice player's counts (GET /worlds), the pace
+            with svc.cond:
+                w = {"step": int(svc.m.k), "phase": svc.phase, "period_s": svc.period, "run_steps": svc.run_steps,
+                     "run_wall_s": round(svc.run_wall + (time.monotonic() - svc.segment_start
+                                                          if svc.segment_start is not None else 0.0), 3),
+                     "late_max_s": round(float(svc.late_max), 4),
+                     "world_lag_max_s": round(float(svc.costs.mx["lag"]), 4), "slow_steps": dict(svc.costs.slow)}
+            conn.send((200, {"practice_player": driver.report() if driver is not None else None, "world": w}))
+            continue
         try:
             with svc.cond:
                 if op == "set":
@@ -799,6 +1000,8 @@ def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first, s
         except Exception as exc:  # noqa: BLE001
             traceback.print_exc()
             conn.send((500, {"error": f"practice world failed: {type(exc).__name__}: {str(exc)[:300]}"}))
+    if driver is not None:
+        driver.close()
     try:
         svc.end("collected") if svc.phase != "over" else None
     except Exception:  # noqa: BLE001
@@ -840,46 +1043,6 @@ def _world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first):
         w.close()
 
 
-def _replay_proc(conn, plugin, path):
-    """A replay world's process (core/replayworld.py): build it from the uploaded file, then answer messages."""
-    taskspec.process_default("OMP_NUM_THREADS", "1")
-    try:
-        from .replayworld import ReplayWorld
-        w = ReplayWorld(plugin, path)
-        conn.send((200, w.info({})))
-    except Refused as exc:
-        conn.send((exc.code, {"error": str(exc)}))
-        return
-    except Exception as exc:  # noqa: BLE001
-        traceback.print_exc()
-        conn.send((500, {"error": f"the replay world did not start: {type(exc).__name__}: {str(exc)[:300]}"}))
-        return
-    try:
-        while True:
-            try:
-                msg = conn.recv()
-            except EOFError:
-                return
-            if msg is None:
-                return
-            op, body = msg
-            try:
-                if op not in REPLAY_OPS:
-                    raise Refused(f"a replay world answers {', '.join(REPLAY_OPS)}", 404)
-                conn.send((200, getattr(w, op)(body)))
-            except Refused as exc:
-                conn.send((exc.code, {"error": str(exc)}))
-            except Exception as exc:  # noqa: BLE001
-                traceback.print_exc()
-                conn.send((500, {"error": f"replay world failed: {type(exc).__name__}: {str(exc)[:300]}"}))
-    finally:
-        w.close()
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
-
-
 # ---------------------------------------------------------------------------------------------- the service
 class Worlds:
     def __init__(self, plugin, cfg, seat, decl):
@@ -896,6 +1059,7 @@ class Worlds:
         if taskspec.setting("PRACTICE_OPPONENTS"):     # gen-2: the task's sidecar mounts only the public files, so it
             self.opponents = [x for x in taskspec.setting("PRACTICE_OPPONENTS").split(",") if x]   # offers what they build
         self.max = int(taskspec.setting("PRACTICE_WORLDS") or dw.get("max_worlds", 4))
+        self.body_max = spec_mod.request_max_bytes(decl)    # core 0.5.20: the sport's request limit, as the match's
         self.idle = float(taskspec.setting("PRACTICE_IDLE_S"))
         self.lock = threading.Lock()
         self.w: dict = {}
@@ -1034,15 +1198,20 @@ class Worlds:
                 p.kill()
             return code, out
         with self.lock:
-            self.w[wid].update(proc=p, conn=a, port=out.pop("port", None))
+            self.w[wid].update(proc=p, conn=a, port=out.pop("port", None), seats=list(out.get("seats") or []),
+                               pp=bool(out.get("practice_player")))
         if rt:
             out["seat_api"] = f"/rt/{wid}/{out['seats'][0]}/"
+            if len(out["seats"]) > 1:            # core 0.5.23: "self", every seat's API and the all-seats calls
+                out["seat_apis"] = {s: f"/rt/{wid}/{s}/" for s in out["seats"]}
+                out["all_seats_api"] = {"act": f"POST /rt/{wid}/act", "start": f"POST /rt/{wid}/start",
+                                        "status": f"GET /rt/{wid}/status"}
         return 200, {"id": wid, **out}
 
     def forward(self, path, method, raw, headers):
-        """/rt/<id>/<SEAT>/<endpoint>: a realtime world's seat API (its own core.http server on loopback)."""
-        import urllib.error
-        import urllib.request
+        """/rt/<id>/<SEAT>/<endpoint>: a realtime world's seat API (its own core.http server on loopback). Core 0.5.23:
+        in a world with the practice player only your own seats' (its seat is its own); in a "self" world also the
+        all-seats calls /rt/<id>/act, /rt/<id>/start, /rt/<id>/status (forward_all)."""
         self.refuse_closed()
         parts = path.split("?", 1)[0].strip("/").split("/", 2)
         if len(parts) < 3:
@@ -1053,10 +1222,23 @@ class Worlds:
             return 404, {"error": "no such realtime practice world"}
         x["last"] = time.monotonic()
         rest = path.split("/", 3)[3] if path.count("/") >= 3 else ""
+        first = rest.split("/", 1)[0].split("?", 1)[0]
+        seats = x.get("seats") or []
+        if len(seats) > 1 and first in ALL_SEATS_OPS and "/" not in rest.split("?", 1)[0]:
+            return self.forward_all(x, first, method, raw, headers)
+        if x.get("pp") and first not in seats:
+            return 403, {"error": f"you control seat(s) {seats} in this world (the practice player plays the others)"}
+        self.count("rt_" + (rest.split("/")[1].split("?")[0] if "/" in rest else rest), {})
+        return self.forward_one(x, rest, method, raw, headers)
+
+    @staticmethod
+    def forward_one(x, rest, method, raw, headers):
+        """One request to a realtime world's own server (path `rest`, e.g. A/act) -> (status, raw reply)."""
+        import urllib.error
+        import urllib.request
         url = f"http://127.0.0.1:{x['port']}/{rest}"
         hdr = {k: v for k, v in headers.items() if k.lower().startswith("x-ro-") or k.lower() == "content-type"}
         req = urllib.request.Request(url, data=raw if method == "POST" else None, headers=hdr, method=method)
-        self.count("rt_" + (rest.split("/")[1].split("?")[0] if "/" in rest else rest), {})
         try:
             with urllib.request.urlopen(req, timeout=120) as r:
                 return r.status, r.read()
@@ -1065,63 +1247,61 @@ class Worlds:
         except (urllib.error.URLError, OSError) as e:
             return 502, json.dumps({"error": f"the realtime practice world did not answer: {e}"}).encode()
 
-    def replay_new(self, src) -> tuple:
-        """core 0.5.19: POST /replay/new with a replay file as the body (the previous match of a persistent series,
-        /app/series/prev/replay.jsonl.gz): a replay world (core/replayworld.py) in its own process -> its id. It plays
-        the recording back only (no acts), so it shows ground truth in every task: the match is over."""
-        import tempfile
-        self.refuse_closed()
-        self.reap()
-        self.count("replay_new", {})
-        with self.lock:
-            if len(self.w) >= self.max:
-                return 429, {"error": f"at most {self.max} practice worlds at a time (replay worlds count): close one "
-                             "first", "open": list(self.w)}
-            wid = secrets.token_hex(6)
-            self.w[wid] = {"proc": None, "lock": threading.Lock(), "last": time.monotonic(), "opponent": "replay",
-                           "seed": None, "realtime": False, "replay": True}
-        fd, path = tempfile.mkstemp(prefix="replay-", suffix=".jsonl.gz")
-        with os.fdopen(fd, "wb") as f:
-            src(f)
-        ctx = mp.get_context(taskspec.setting("PRACTICE_START_METHOD"))
-        a, b = ctx.Pipe()
-        p = ctx.Process(target=_replay_proc, daemon=True, args=(b, self.plugin, path))
-        p.start()
-        b.close()
-        ok = a.poll(float(taskspec.setting("PRACTICE_START_S")) + 120.0)    # + the file's scan
-        try:
-            code, out = a.recv() if ok else (500, {"error": "the replay world did not start in time"})
-        except (EOFError, OSError):
-            code, out = 500, {"error": "the replay world's process ended while starting (see the service log)"}
-        if code != 200:
-            with self.lock:
-                self.w.pop(wid, None)
-            p.join(2)
-            if p.is_alive():
-                p.kill()
+    def forward_all(self, x, op, method, raw, headers):
+        """core 0.5.23, a "self" realtime world (every seat yours), the synchronous world's shape for one caller:
+        POST act {"acts": {SEAT: [act, ...]}} sends each seat's act (one act, or a batch of one act per robot) to that
+        seat's act at the same time, each received and timed by the seat's own rule -> {"call": "act", "by_seat":
+        {SEAT: that seat's act reply + "status"}}; POST start starts every seat; GET status -> {"now_by_seat": {SEAT:
+        that seat's status reply}}."""
+        seats = x["seats"]
+        want = {"act": "POST", "start": "POST", "status": "GET"}[op]
+        if method != want:
+            return 405, {"error": f"{want} /rt/<id>/{op}"}
+        if op == "act":
             try:
-                os.unlink(path)
-            except OSError:
-                pass
-            return code, out
-        with self.lock:
-            self.w[wid].update(proc=p, conn=a)
-        return 200, {"id": wid, **out}
+                body = json.loads(raw or b"{}")
+            except ValueError:
+                body = None
+            acts = body.get("acts") if isinstance(body, dict) else None
+            if (not isinstance(acts, dict) or not acts or any(s not in seats for s in acts)
+                    or any(not isinstance(v, list) or not v or not all(isinstance(a, dict) for a in v)
+                           for v in acts.values())):
+                raise Refused(f'POST /rt/<id>/act takes {{"acts": {{"SEAT": [act, ...], ...}}}} with seats of {seats} '
+                              "(one act, or one act per robot for a batch)")
+            reqs = {s: json.dumps(v[0] if len(v) == 1 else {"acts": v}).encode() for s, v in acts.items()}
+        else:
+            reqs = {s: (raw or b"{}") if method == "POST" else None for s in seats}
+        self.count("rt_all_" + op, {})
+        res: dict = {}
+
+        def one(s):
+            res[s] = self.forward_one(x, f"{s}/{op}", method, reqs[s], headers)
+        ts = [threading.Thread(target=one, args=(s,), daemon=True) for s in reqs]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        out = {}
+        for s in reqs:
+            code, b = res[s]
+            try:
+                r = json.loads(b) if b else {}
+            except ValueError:
+                r = {"error": b.decode(errors="replace")[:300]}
+            out[s] = {**(r if isinstance(r, dict) else {"reply": r}), "status": code}
+        if op == "status":
+            return 200, {"now_by_seat": out}
+        return 200, {"call": op, "by_seat": out}
 
     def call(self, op, body):
         self.refuse_closed()
         wid = str(body.get("id"))
         with self.lock:
             x = self.w.get(wid)
-        replay = bool(x and x.get("replay"))
-        if x is not None and replay and op not in REPLAY_OPS:
-            return 409, {"error": "a replay world plays back the recorded match: it answers /replay/info, seek, step, "
-                                  "observe, spectator and truth"}
-        if x is not None and not replay and op not in ("set", "step", "observe", "truth"):
-            return 404, {"error": "/replay/... takes the id of a replay world (POST /replay/new)"}
-        if (op == "truth" or body.get("truth")) and not self.truth and not replay:
-            raise Refused("this task's practice service gives no ground truth (the observation is the match's)")
-        self.count(("replay_" if replay else "") + op, body)
+        if op == "truth" or body.get("truth"):
+            if not self.truth:
+                raise Refused("this task's practice service gives no ground truth (the observation is the match's)")
+        self.count(op, body)
         if x is None or x.get("conn") is None:
             return 404, {"error": f"no such practice world (closed after {self.idle:g} s idle, or never opened)"}
         with x["lock"]:
@@ -1156,11 +1336,37 @@ class Worlds:
         self.reap()
         closed = self.closed()
         with self.lock:
-            return {"worlds": {i: {"opponent": x["opponent"], "seed": x["seed"],
-                                   "idle_s": round(time.monotonic() - x["last"], 1)} for i, x in self.w.items()},
-                    "max_worlds": self.max, "access": self.access, "now": closed or "open",
-                    "realtime_worlds": [i for i, x in self.w.items() if x.get("realtime")],
-                    "truth": self.truth, "calls": json.loads(json.dumps(self.calls))}
+            out = {"worlds": {i: {"opponent": x["opponent"], "seed": x["seed"],
+                                  "idle_s": round(time.monotonic() - x["last"], 1)} for i, x in self.w.items()},
+                   "max_worlds": self.max, "access": self.access, "now": closed or "open",
+                   "realtime_worlds": [i for i, x in self.w.items() if x.get("realtime")],
+                   "truth": self.truth, "calls": json.loads(json.dumps(self.calls))}
+            pp = {i: x for i, x in self.w.items() if x.get("realtime") and x.get("pp") and x.get("conn") is not None}
+        for i, x in pp.items():                  # core 0.5.23: a realtime world's practice player counts
+            with x["lock"]:
+                try:
+                    x["conn"].send(("info", {}))
+                    code, rep = x["conn"].recv()
+                except (EOFError, OSError):
+                    continue
+            if code == 200 and (rep or {}).get("practice_player") is not None and i in out["worlds"]:
+                out["worlds"][i]["practice_player"] = rep["practice_player"]
+        return out
+
+
+def service_memory() -> int | None:
+    """core 0.5.23: this service's memory limit in bytes (its container's cgroup: v2 memory.max, else v1), None when
+    unlimited or unreadable."""
+    for path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        try:
+            with open(path) as f:
+                v = f.read().strip()
+        except OSError:
+            continue
+        if v.isdigit() and int(v) < (1 << 50):
+            return int(v)
+        return None
+    return None
 
 
 def help_text(decl, worlds, protocol="realtime") -> str:
@@ -1168,6 +1374,7 @@ def help_text(decl, worlds, protocol="realtime") -> str:
     decision of 2026-10-19: no developer text, paths or environment names)."""
     dw = decl.get("devworld") or {}
     turn = protocol == "turn"
+    mem = service_memory()
     when = {"throughout": "open the whole time: before you start, after you start and during the match.",
             "preparation": "open until the match starts; then every world is closed and calls are refused (403).",
             "preparation_review": "open while you prepare and in every review; while the match plays calls are "
@@ -1181,11 +1388,17 @@ def help_text(decl, worlds, protocol="realtime") -> str:
         f"When: {when}",
         f"Opponents: {', '.join(worlds.opponents)} (public practice opponents, self-play"
         + (f" and {', '.join(x for x in practice_player_names(decl) if x in worlds.opponents)}: practice players, "
-           "programs of the platform's (not the official opponent) in their own container, synchronous worlds only"
-           if any(x in worlds.opponents for x in practice_player_names(decl)) else "") + "; the official opponents are not available in practice).",
+           "programs of the platform's (not the official opponent) in their own container"
+           if any(x in worlds.opponents for x in practice_player_names(decl)) else "") + "; the official opponents are "
+        "not available in practice). Every opponent plays in synchronous and in realtime worlds.",
         f"Limits: at most {worlds.max} open worlds at a time (close one first, else 429); a world idle for "
-        f"{worlds.idle / 60:g} minutes is closed; request bodies at most 64 KiB; seeds S in [0, {SEED_BASE}) "
+        f"{worlds.idle / 60:g} minutes is closed; request bodies at most "
+        f"{spec_mod.request_max_kib(decl)} KiB; seeds S in [0, {SEED_BASE}) "
         f"(the world seed is {SEED_BASE} + S, never a match's).",
+        *([f"Memory: {mem / (1 << 30):.0f} GiB for this service, all its open worlds together; a realtime world with "
+           "cameras keeps the frames it draws (a self world draws every seat's); when the worlds need more, a world is "
+           "stopped (out of memory) and has to be opened again; your seat's own programs are not affected."]
+          if mem else []),
         "",
         "POST /new {\"seed\": S, \"opponent\"?: one of the opponents (default none), \"scene\"?: {...}, "
         "\"first\"?: \"you\" | \"opponent\" (who serves / throws first, where the sport lets you choose)"
@@ -1213,19 +1426,24 @@ def help_text(decl, worlds, protocol="realtime") -> str:
                   "SIM_URL=http://practice:8100/rt/<id> (the `game` command and ro_client read it). Reviews there "
                   "are answered for you; /set and /truth work, /step and /observe do not.",
                   "",
+                  "Opponents in a realtime world: none; a practice player, whose program runs in its own container "
+                  "and plays its robots through the same seat interface on the same clock: it observes its seat, "
+                  "its acts take effect by the same timing rule as yours (its own thinking time passes in the world), "
+                  "it decides at its own cadence, and its seat's API is not yours; self, where every seat is yours: "
+                  "each seat's API is at /rt/<id>/<SEAT>/..., and one caller may also use POST /rt/<id>/start (every "
+                  "seat), POST /rt/<id>/act {\"acts\": {\"A\": [act, ...], \"B\": [act, ...]}} (each seat's acts "
+                  "sent at once, each timed by its seat's rule; one act, or one act per robot) -> {by_seat} and "
+                  "GET /rt/<id>/status -> {now_by_seat}. GET /worlds shows a realtime practice player's counts "
+                  "(acts, refused, faults, decisions, late decisions).",
+                  "",
                   f"Speed of a realtime world (choose it per world): \"slowdown\": S runs it at 1/S of real time (1 = "
                   f"real time, the match's pace; any number in [{SLOWDOWN_RANGE[0]:g}, {SLOWDOWN_RANGE[1]:g}], default "
-                  "the match's); \"cameras\": false draws no images at all (observe returns the state only), so the "
+                  "the match's); \"cameras\": false draws no images at all, for any seat of the world (observe returns the state "
+                  "only; a practice player then sees its state only), so the "
                   "control loop can be rehearsed at real time on few CPUs. With cameras, every control step's frame "
                   "is drawn as in the match; when the CPUs cannot keep up the frames come late (`late` in the "
                   "observation's frames), so pick a larger slowdown. The fastest practice is the synchronous world "
                   "(/step, no wall clock, ground truth with /truth where the task gives it)."]
-    lines += ["", "Replay worlds (a persistent series: your previous match, /app/series/prev/replay.jsonl.gz; `game "
-              "replay open`): POST /replay/new with the replay file as the body -> {id, k_end, t_end, you, ...}; then "
-              "POST /replay/<op> {\"id\", ...}: seek {\"t\": seconds | \"k\": step}, step {\"n\"}, observe (the "
-              "cameras of the seat you played, as in the match), spectator (a still of the spectator camera), truth "
-              "(the recorded world's full state), info; /replay/close {\"id\"}. The recording plays back as it was "
-              "(no acts); seeking backwards replays from the start. A replay world counts as one of your open worlds."]
     if dw.get("set"):
         lines += ["", f"/set in this sport: {dw['set']}"]
     if dw.get("note"):
@@ -1234,6 +1452,9 @@ def help_text(decl, worlds, protocol="realtime") -> str:
 
 
 def make_server(worlds, text, port):
+    body_max = int(getattr(worlds, "body_max", 0) or BODY_MAX)     # core 0.5.20: the sport's request limit
+    kib = body_max >> 10
+
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -1258,8 +1479,8 @@ def make_server(worlds, text, port):
             raw = b""
             if method == "POST":
                 n = int(self.headers.get("Content-Length", "0") or 0)
-                if not 0 <= n <= BODY_MAX:
-                    return self.reply(400, {"error": "request too large (at most 64 KiB)"})
+                if not 0 <= n <= body_max:
+                    return self.reply(400, {"error": f"request too large (at most {kib} KiB)"})
                 raw = self.rfile.read(n)
             try:
                 code, out = worlds.forward(self.path, method, raw, self.headers)
@@ -1279,33 +1500,6 @@ def make_server(worlds, text, port):
                 return None
             return self.reply(code, out)
 
-        def replay_upload(self):
-            """POST /replay/new: the body is a replay file (gzip or plain JSON lines, at most REPLAY_MAX bytes)."""
-            try:
-                n = int(self.headers.get("Content-Length", "0") or 0)
-            except ValueError:
-                n = -1
-            if not 0 < n <= REPLAY_MAX:
-                return self.reply(400, {"error": f"POST /replay/new takes the replay file as its body (at most "
-                                                 f"{REPLAY_MAX >> 20} MiB), e.g. `game replay open`"})
-
-            def src(f):
-                left = n
-                while left > 0:
-                    b = self.rfile.read(min(left, 1 << 20))
-                    if not b:
-                        break
-                    f.write(b)
-                    left -= len(b)
-            try:
-                code, out = worlds.replay_new(src)
-            except Refused as exc:
-                code, out = exc.code, {"error": str(exc)}
-            except Exception as exc:  # noqa: BLE001
-                traceback.print_exc()
-                code, out = 500, {"error": f"practice service failed: {type(exc).__name__}"}
-            return self.reply(code, out)
-
         def do_GET(self):
             if self.path.startswith("/rt/"):
                 return self.proxy("GET")
@@ -1319,12 +1513,10 @@ def make_server(worlds, text, port):
         def do_POST(self):
             if self.path.startswith("/rt/"):
                 return self.proxy("POST")
-            if self.path.split("?")[0].rstrip("/") == "/replay/new":
-                return self.replay_upload()
             try:
                 n = int(self.headers.get("Content-Length", "0"))
-                if not 0 <= n <= BODY_MAX:
-                    raise Refused("request too large (at most 64 KiB)")
+                if not 0 <= n <= body_max:
+                    raise Refused(f"request too large (at most {kib} KiB)")
                 body = json.loads(self.rfile.read(n) or b"{}")
                 if not isinstance(body, dict):
                     raise Refused("JSON object required")
@@ -1332,17 +1524,13 @@ def make_server(worlds, text, port):
             except Refused as exc:
                 return self.reply(exc.code, {"error": str(exc)})
             except Exception:  # noqa: BLE001
-                return self.reply(400, {"error": "malformed request: a JSON object of at most 64 KiB required"})
+                return self.reply(400, {"error": f"malformed request: a JSON object of at most {kib} KiB required"})
             ep = self.path.split("?")[0].strip("/")
             try:
                 if ep == "new":
                     code, out = worlds.new(body)
                 elif ep in ("set", "step", "observe", "truth"):
                     code, out = worlds.call(ep, body)
-                elif ep.startswith("replay/") and ep[7:] in REPLAY_OPS:
-                    code, out = worlds.call(ep[7:], body)
-                elif ep == "replay/close":
-                    code, out = worlds.close(str(body.get("id")))
                 elif ep == "close":
                     code, out = worlds.close(str(body.get("id")))
                 else:
@@ -1491,6 +1679,128 @@ def check(opponent="none", seed=0, query=None) -> dict:
     return out
 
 
+def proc_tree_cpu(pid: int) -> float:
+    """CPU seconds (user + system) of process `pid` and its descendants now (Linux /proc; 0 where unreadable)."""
+    tck = os.sysconf("SC_CLK_TCK")
+    kids: dict = {}
+    stats: dict = {}
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            with open(f"/proc/{d}/stat") as f:
+                rest = f.read().rsplit(")", 1)[1].split()
+        except OSError:
+            continue
+        kids.setdefault(int(rest[1]), []).append(int(d))           # ppid
+        stats[int(d)] = (int(rest[11]) + int(rest[12])) / tck      # utime + stime
+    out, todo = 0.0, [int(pid)]
+    while todo:
+        p = todo.pop()
+        out += stats.get(p, 0.0)
+        todo += kids.get(p, [])
+    return out
+
+
+def cgroup_cpu() -> float | None:
+    """CPU seconds this container (cgroup v2 cpu.stat usage_usec) has used, None if unreadable."""
+    try:
+        with open("/sys/fs/cgroup/cpu.stat") as f:
+            for line in f:
+                if line.startswith("usage_usec"):
+                    return int(line.split()[1]) / 1e6
+    except OSError:
+        pass
+    return None
+
+
+def cgroup_peak() -> int | None:
+    """This container's peak memory (cgroup v2 memory.peak), None if unreadable."""
+    try:
+        with open("/sys/fs/cgroup/memory.peak") as f:
+            return int(f.read().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def rt_check(opponent="practice_player", seed=0, seconds=20.0, slowdown=None, cameras=True, observe=False) -> dict:
+    """core 0.5.23 (RTCORE): a realtime practice world of the task against `opponent` (the practice player and its
+    variants, self or none), run as the practice service runs it (python3 -m core.practice --rt-check OPPONENT [SEED]
+    [--seconds N] [--slowdown S] [--no-cameras]; tools/practice_check.py --realtime): your seats start and act nothing
+    for `seconds` of wall time; -> its pace (control steps per wall second against the period's), the world's lag, the
+    practice player's counts (decisions, acts, refused, faults, late decisions), the CPU seconds per wall second of
+    the world's process tree and of this container. observe: your first seat observes back to back meanwhile (as a
+    program does; their count and the container's peak memory are reported). ok = the world opened, kept its pace
+    (>= 90 %) and the practice player acted without faults."""
+    from .serve import config_from_env
+    plugin = os.path.abspath(taskspec.setting("RO_PLUGIN"))
+    cfg = config_from_env()
+    decl = spec_mod.load(plugin)
+    seat = taskspec.setting("PRACTICE_SEAT") or cfg.seats[0]
+    worlds = Worlds(plugin, cfg, seat, decl)
+    if opponent not in worlds.opponents:
+        worlds.opponents.append(opponent)
+    body = {"seed": int(seed), "opponent": opponent, "realtime": True, "cameras": bool(cameras)}
+    if slowdown is not None:
+        body["slowdown"] = float(slowdown)
+    t0 = time.monotonic()
+    code, new = worlds.new(body)
+    if code != 200:
+        return {"ok": False, "error": new, "code": code}
+    t_new = time.monotonic() - t0
+    x = worlds.w[new["id"]]
+    pid = x["proc"].pid
+    out = {"task": f"{cfg.sport} {cfg.format} {cfg.action_level}", "seat": seat, "opponent": opponent,
+           "seats": new["seats"], "slowdown": new.get("slowdown"), "cameras": new.get("cameras"),
+           "camera_model": new.get("camera_model"), "new_s": round(t_new, 2)}
+
+    def info():
+        with x["lock"]:
+            x["conn"].send(("info", {}))
+            return x["conn"].recv()[1]
+    try:
+        for s in new["seats"]:
+            Worlds.forward_one(x, f"{s}/start", "POST", b"{}", {"Content-Type": "application/json"})
+        end = time.monotonic() + 300
+        while info()["world"]["phase"] == "prepare" and time.monotonic() < end:
+            time.sleep(0.1)
+        stop, seen = threading.Event(), {"n": 0, "bad": 0}
+
+        def looker():                            # --observe: a program's observations, back to back
+            while not stop.is_set():
+                c, _ = Worlds.forward_one(x, f"{new['seats'][0]}/observe", "POST", b"{}",
+                                          {"Content-Type": "application/json"})
+                seen["n" if c == 200 else "bad"] += 1
+        if observe:
+            threading.Thread(target=looker, daemon=True).start()
+        i0, c0, g0, w0 = info(), proc_tree_cpu(pid), cgroup_cpu(), time.monotonic()
+        while time.monotonic() - w0 < float(seconds):         # until the time is up or the world is over
+            time.sleep(0.5)
+            if info()["world"]["phase"] == "over":
+                break
+        i1, c1, g1, w1 = info(), proc_tree_cpu(pid), cgroup_cpu(), time.monotonic()
+        stop.set()
+    finally:
+        worlds.close(new["id"])
+    wall = w1 - w0
+    a, b = i0["world"], i1["world"]
+    run_s = max(1e-9, b["run_wall_s"] - a["run_wall_s"])
+    rate = (b["run_steps"] - a["run_steps"]) / run_s
+    out.update(wall_s=round(wall, 2), phase_end=b["phase"], steps=b["step"] - a["step"],
+               steps_per_s=round(rate, 2), steps_per_s_wanted=round(1.0 / b["period_s"], 2),
+               pace=round(rate * b["period_s"], 3), world_lag_max_s=b["world_lag_max_s"], late_max_s=b["late_max_s"],
+               slow_steps=b["slow_steps"], practice_player=i1.get("practice_player"),
+               cpu={"world_tree_per_s": round((c1 - c0) / wall, 2) if c1 >= c0 else None,   # (None: its workers
+                    #   ended with the world, their time left the tree; the container's counts them)
+                    "container_per_s": None if g0 is None or g1 is None else round((g1 - g0) / wall, 2)})
+    if observe:
+        out["observations"] = dict(seen)
+    out["memory_peak_bytes"] = cgroup_peak()
+    pp = out["practice_player"]
+    out["ok"] = bool(out["pace"] >= 0.9 and (pp is None or (pp["acts"] > 0 and pp["faults"] == 0)))
+    return out
+
+
 # ---------------------------------------------------------------------------------------------- numeric consistency
 # framework_arch_zh.md "练习环境" (fw-v1): (a) the same practice world in the seat's image (its practice sandbox) and in
 # the official world's image differs only in the floating-point tail (max |difference| <= NUMERIC_TOL of the ball's and
@@ -1571,6 +1881,21 @@ def main():
     if sys.argv[1:2] == ["--check"]:
         a = sys.argv[2:]
         res = check(a[0] if a else "none", int(a[1]) if len(a) > 1 else 0, json.loads(a[2]) if len(a) > 2 else None)
+        print(json.dumps(res, indent=1), flush=True)
+        return 0 if res.get("ok") else 1
+    if sys.argv[1:2] == ["--rt-check"]:     # core 0.5.23: --rt-check OPPONENT [SEED] [--seconds N] [--slowdown S]
+        a = sys.argv[2:]                    # [--no-cameras] [--observe] (tools/practice_check.py --realtime)
+        kw = {}
+        for flag, key in (("--seconds", "seconds"), ("--slowdown", "slowdown")):
+            if flag in a:
+                i = a.index(flag)
+                kw[key] = float(a[i + 1])
+                a = a[:i] + a[i + 2:]
+        for flag, key, val in (("--no-cameras", "cameras", False), ("--observe", "observe", True)):
+            if flag in a:
+                kw[key] = val
+                a.remove(flag)
+        res = rt_check(a[0] if a else "practice_player", int(a[1]) if len(a) > 1 else 0, **kw)
         print(json.dumps(res, indent=1), flush=True)
         return 0 if res.get("ok") else 1
     if sys.argv[1:2] == ["--compare"]:      # --compare RUN_A.json RUN_B.json: numeric_compare of two runs

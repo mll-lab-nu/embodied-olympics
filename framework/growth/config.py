@@ -1,0 +1,179 @@
+"""A sport's growth re-test configuration: sports/<sport>/retest.toml (schema eo-retest/1), read here and by the
+release cards (the card renders the opponents, seeds, score and the capability tree from the same file).
+
+The file sits with the sport but never enters a match: tools/sportlib.py NOT_IN_SIM leaves it out of the simulator
+directory (no task, image or source_sha changes when it is edited). Its tables:
+
+  schema, sport, card (the card id on the release site), kind = duel | solo, status = filled | template
+  [retest]       task (the fixed re-test task), plays_as (the seat the frozen program takes), seeds, checkpoints,
+                 seat {cpus, gpus, memory_gb}, wall_min (one re-test match, for the cost table), score (what the
+                 World's scores count: goals / points / rally points / event points / time), direction (solo:
+                 higher | lower), dnf (solo: the ratio of a unit the program did not finish), reference (solo: the
+                 reference program's entry), units (solo: [{id, env}] fixed cases each seed runs, e.g. tracks)
+  [[retest.opponent]]  duel: tier = middle | strong | strongest (中等 / 强 / 最强), id, level (the platform seat's
+                 RCB_LEVEL), retest_only (a level id off the official ladder: the practice player in the platform
+                 seat), available (false: the level is not in the platform seat yet; `why`), env, zh, en
+  [capabilities] primary / secondary / excluded (the card's capability contract ids), uncovered = {id: why}
+  [[node]]       the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating
+                 opponents), each with card = [capability ids], source = record | drill | score and its criterion:
+                   record: metric (sports/<sport>/retest_metrics.py features()), op, value, games (the fraction of
+                           the checkpoint's re-test matches that must meet it; default 2/3) or pool = true (the
+                           metric pooled over the checkpoint's matches: num / den sums, min_n events or untested)
+                   drill:  drill (a [[drill]] id), op, value (the success fraction)
+                   score:  tier (an opponent tier), op, value (the mean score share / ratio)
+  [[drill]]      id, zh, en, env (the world's drill selection, e.g. {RCB_DRILL = "trial"}), cases (RCB_DRILL_CASE
+                 values), seeds, success (a metric over final.json `drill.rows`), available / why
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # python 3.10
+    import tomli as tomllib  # type: ignore
+
+SCHEMA = "eo-retest/1"
+REPO = Path(__file__).resolve().parents[2]
+SPORTS = REPO / "sports"
+TEMPLATES = SPORTS / "_retest_templates"   # sports not on main under their card id yet: the owners' templates
+TIERS = ("middle", "strong", "strongest")
+TIER_NAMES = {"middle": ("中等", "middle"), "strong": ("强", "strong"), "strongest": ("最强", "strongest")}
+LAYERS = {1: ("身体", "body"), 2: ("任务基础", "task basics"), 3: ("比赛", "match play"), 4: ("赢对手", "beating opponents")}
+SOURCES = ("record", "drill", "score")
+OPS = {">=": lambda a, b: a >= b, "<=": lambda a, b: a <= b, ">": lambda a, b: a > b, "<": lambda a, b: a < b,
+       "==": lambda a, b: a == b}
+DEFAULT_CHECKPOINTS = {"duel": ["kickoff:1", "final:1", "final:3", "final:5", "final:last"],
+                       "solo": ["kickoff:1", "final:*"]}
+DEFAULT_GAMES = 2 / 3
+
+
+def path_of(sport: str) -> Path:
+    p = SPORTS / sport / "retest.toml"
+    return p if p.is_file() else TEMPLATES / f"{sport}.toml"
+
+
+def load(sport_or_path) -> dict:
+    p = Path(sport_or_path)
+    if not p.suffix:
+        p = path_of(str(sport_or_path))
+    cfg = tomllib.loads(p.read_text())
+    cfg["_path"] = str(p)
+    r = cfg.setdefault("retest", {})
+    r.setdefault("checkpoints", DEFAULT_CHECKPOINTS.get(cfg.get("kind", "duel")))
+    r.setdefault("plays_as", "A")
+    r.setdefault("seat", {"cpus": 8, "gpus": 0})
+    return cfg
+
+
+def all_configs() -> dict:
+    out = {}
+    for p in sorted(SPORTS.glob("*/retest.toml")) + sorted(TEMPLATES.glob("*.toml")):
+        c = load(p)
+        out.setdefault(c["sport"], c)
+    return out
+
+
+def opponents(cfg: dict, available_only: bool = True) -> list:
+    ops = list((cfg.get("retest") or {}).get("opponent") or [])
+    return [o for o in ops if o.get("available", True)] if available_only else ops
+
+
+def check(cfg: dict) -> list[str]:
+    """The file's problems (an empty list: it is complete). A template may leave criteria open (value = nan is not
+    allowed in TOML: a template node without `value` is reported only when status = filled)."""
+    errs = []
+    filled = cfg.get("status", "filled") == "filled"
+    if cfg.get("schema") != SCHEMA:
+        errs.append(f"schema {cfg.get('schema')!r} != {SCHEMA}")
+    kind = cfg.get("kind")
+    if kind not in ("duel", "solo"):
+        errs.append(f"kind {kind!r}: duel | solo")
+    r = cfg.get("retest") or {}
+    if filled and not r.get("task"):
+        errs.append("retest.task missing")
+    if not r.get("seeds"):
+        errs.append("retest.seeds missing")
+    if kind == "duel":
+        tiers = [o.get("tier") for o in opponents(cfg, False)]
+        for t in TIERS:
+            if t not in tiers:
+                errs.append(f"opponent tier {t} missing (write it with available = false and `why` when empty)")
+        for o in opponents(cfg, False):
+            if o.get("tier") not in TIERS:
+                errs.append(f"opponent {o.get('id')}: tier {o.get('tier')!r}")
+            if o.get("available", True) is False and not o.get("why"):
+                errs.append(f"opponent {o.get('id')}: available = false needs `why`")
+    elif filled and not r.get("reference"):
+        errs.append("solo: retest.reference (the reference program's entry) missing")
+    nodes = cfg.get("node") or []
+    if len(nodes) != 8:
+        errs.append(f"{len(nodes)} nodes (8: layers 1-4 x 2)")
+    for layer in LAYERS:
+        k = sum(1 for n in nodes if n.get("layer") == layer)
+        if k != 2:
+            errs.append(f"layer {layer}: {k} nodes (2)")
+    caps = cfg.get("capabilities") or {}
+    tagged = {c for n in nodes for c in n.get("card") or []}
+    known = set(caps.get("primary") or []) | set(caps.get("secondary") or []) | set(caps.get("excluded") or [])
+    for n in nodes:
+        nid = n.get("id")
+        if not n.get("card"):
+            errs.append(f"node {nid}: no card capability tag")
+        for c in n.get("card") or []:
+            if known and c not in known:
+                errs.append(f"node {nid}: capability {c} is not in the card's contract")
+            if c in (caps.get("excluded") or []):
+                errs.append(f"node {nid}: capability {c} is excluded from the contract")
+        src = n.get("source")
+        if src not in SOURCES:
+            errs.append(f"node {nid}: source {src!r}")
+        if filled and n.get("value") is None:
+            errs.append(f"node {nid}: no pass line (value)")
+        if n.get("op", ">=") not in OPS:
+            errs.append(f"node {nid}: op {n.get('op')!r}")
+        if src == "record" and not (n.get("metric") or (n.get("pool") and n.get("num") and n.get("den"))):
+            errs.append(f"node {nid}: record node without metric (or pool = true with num / den)")
+        for k in ("zh", "en", "crit_zh", "crit_en"):
+            if not n.get(k):
+                errs.append(f"node {nid}: no {k} (the card shows it)")
+        if src == "drill" and n.get("drill") not in {d.get("id") for d in cfg.get("drill") or []}:
+            errs.append(f"node {nid}: drill {n.get('drill')!r} not declared")
+        if src == "score" and kind == "duel" and n.get("tier") not in TIERS:
+            errs.append(f"node {nid}: score node needs tier")
+    unc = caps.get("uncovered") or {}
+    for c in caps.get("primary") or []:
+        if c not in tagged and c not in unc:
+            errs.append(f"primary capability {c} has no node (add one, or list it in capabilities.uncovered with why)")
+    for c, why in unc.items():
+        if not why:
+            errs.append(f"uncovered {c}: no reason")
+    return errs
+
+
+def card_view(cfg: dict) -> dict:
+    """What a release card shows (JSON; tools/../cards render it): opponents x seeds, the score, the 8 nodes."""
+    r = cfg.get("retest") or {}
+    return {"schema": "eo-retest-card/1", "sport": cfg.get("sport"), "card": cfg.get("card") or cfg.get("sport"),
+            "kind": cfg.get("kind"), "status": cfg.get("status", "filled"), "task": r.get("task"),
+            "seeds": r.get("seeds"), "checkpoints": r.get("checkpoints"), "seat": r.get("seat"),
+            "score": r.get("score"), "direction": r.get("direction"), "reference": r.get("reference"),
+            "units": [u.get("id") for u in r.get("units") or []],
+            "opponents": [{k: o.get(k) for k in ("tier", "id", "level", "zh", "en", "retest_only", "available", "why")}
+                          for o in opponents(cfg, False)],
+            "capabilities": cfg.get("capabilities") or {},
+            "nodes": [{k: n.get(k) for k in ("id", "layer", "zh", "en", "card", "source", "metric", "drill", "tier",
+                                             "op", "value", "games", "pool", "min_n", "crit_zh", "crit_en")}
+                      for n in cfg.get("node") or []],
+            "drills": [{k: d.get(k) for k in ("id", "zh", "en", "available", "why")} for d in cfg.get("drill") or []]}
+
+
+def dump_cards(out: Path) -> list[str]:
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    names = []
+    for s, c in all_configs().items():
+        (out / f"{s}.json").write_text(json.dumps(card_view(c), ensure_ascii=False, indent=1, sort_keys=True))
+        names.append(s)
+    return names

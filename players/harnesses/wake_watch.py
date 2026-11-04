@@ -9,7 +9,9 @@ STATE_FILE (JSON, kept between calls): {"since_k": the step of the last wake (or
 [steps of the review windows that woke the seat], "programs": {pid: argv} seen at the last wake}.
 Output: {"why": "review" | "over" | "timeout" | "turn" | "error", "seat", "phase", "step", "t_sim", "score",
 "review_left_s", "events": [world events after since_k, at most MAX_EVENTS], "programs": {"running": [...],
-"new": [...]}, "post_match": the world's post-match request when it has one}.
+"new": [...]}, "post_match": the world's post-match request when it has one}. After the match, while the world says
+its post-match step is pending (core 0.5.25: the platform draws a persistent series' video first), the watch goes on
+waiting until the request opens.
 
 Standard library and the seat's ro_client only (it is uploaded into the seat; the repository is not there).
 """
@@ -94,9 +96,13 @@ def main(argv) -> int:
         out = {"why": "timeout", "seat": seat, "phase": phase, "step": step, "t_sim": n.get("t_sim"),
                "score": score_of(n)}
         if n.get("done") is True or phase in ("over", "finished"):
+            pm = n.get("post_match")
+            if isinstance(pm, dict) and pm.get("pending") and not pm.get("text"):
+                time.sleep(2)               # core 0.5.25: the platform still draws the match's video; the post-match
+                continue                    # step opens (with its text) once it is ready: wait for it
             out["why"] = "over"
-            if n.get("post_match"):
-                out["post_match"] = n["post_match"]
+            if pm:
+                out["post_match"] = pm
             break
         if phase == "review" and ready.get(seat) is False:
             if step not in woken:
