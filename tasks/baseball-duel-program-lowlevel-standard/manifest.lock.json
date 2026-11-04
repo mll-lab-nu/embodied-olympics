@@ -19,7 +19,7 @@
    "ref": "baseball-practice@baseball-g1-13+core-0.5"
   },
   "practice_player": {
-   "digest": "sha256:648138c55f7cc2ae33b15cc4bf9b8c34c2e4c23584d45f035d883848359d1027",
+   "digest": "sha256:33347e333d51fdc891535c840c956d2db123236539a078569dec73262c0e98a6",
    "in": "official_runtime",
    "ref": "baseball-practice-player@baseball-g1-13+core-0.5"
   },
@@ -58,7 +58,7 @@
    "ref": "baseball-world-decl@baseball-g1-13+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:1893de56f7cc6d2290182d90db72b5c9e6f4fa40262d5a91d2191736acfd531a",
+   "digest": "sha256:1ae597843ddf437e624cdff64c6f7e69c4f99ecbcb13bee0431aa561bde7f043",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-13+core-0.5"
   }
