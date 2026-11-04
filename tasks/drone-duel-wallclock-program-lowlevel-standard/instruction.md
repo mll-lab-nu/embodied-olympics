@@ -19,11 +19,11 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ### Timing
 - Duration: after preparation, the match takes up to 80 minutes of real time.
 - Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
-- Safety cap: a wall-clock cap of 1 h 55 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- Safety cap: a wall-clock cap of 2 h 27 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, review window, match time where it has a limit, safety cap); `game status` carries the same numbers under `deadlines`.
 
 ### Preparation
-- You have 30 minutes before the match starts; the official match world waits. Develop, train and test your programs.
+- You have 60 minutes before the match starts; the official match world waits. Develop, train and test your programs.
 - Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
 - Preparation time you do not use is not given back: your robot plays from the start with whatever you have deployed then.
 
@@ -33,9 +33,9 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Watch your opponent throughout the match: its recurring patterns, strengths and weaknesses, and how its play changes. Use what you see to anticipate it and adapt your tactics; how you model it is up to you.
 
 ### Reviews
-- After every scoring unit the world freezes for up to 300 s.
-- Use the window to look back: why the scoring unit went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
-- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the scoring unit went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
+- After every round or heat the world freezes for up to 300 s.
+- Use the window to look back: why the round or heat went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
+- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the round or heat went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
 - The world resumes when both seats have sent it, or at the deadline.
 
 ### End

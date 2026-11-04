@@ -24,7 +24,7 @@
     eo comp export STATE... --out DIR [--check]   every record, for the spec checker
     eo comp dryrun OUT [--check]            the demo scenario with stand-in reference players (no model, no simulator)
     eo comp define --board arena|persistent --task KEY|DIR --entrant ENTRY ... --id ID --seeds SPEC [--matches N]
-                   [--seat-orders both|one] [--draws allowed|decided] [--reruns 1] [--out FILE]
+                   [--format rr|rr+ko] [--seat-orders both|one] [--draws allowed|decided] [--reruns 1] [--out FILE]
                                             one release board's definition for one Task (framework/competition/define.py)
 
 DEF is a JSON or YAML file holding one eo-competition/1 record (other records in the file, such as Task releases and
@@ -368,6 +368,7 @@ def cmd_define(a) -> int:
     task = cat.task(ref)
     rec = define_mod.define(board=a.board, task=task, entrants=ents, comp_id=a.id, seeds=a.seeds, matches=a.matches,
                             seat_orders=a.seat_orders, draws=a.draws, reruns=a.reruns, concurrency=a.concurrency,
+                            fmt=a.format,
                             rule=a.rule, season=a.season, title=a.title, code=a.code, official=not a.unofficial)
     comp = model.Competition(rec)
     rep = validate.check(comp, {ref["key"]: task}, {e.entrant: e for e in ents})
@@ -479,6 +480,9 @@ def add_commands(p: argparse.ArgumentParser) -> None:
     q.add_argument("--id", required=True, help="the competition id")
     q.add_argument("--seeds", default=None, help="indices:I,J | cell:C;indices:I | draw:REVEAL:N | dev:N,M")
     q.add_argument("--matches", type=int, default=None, help="persistent: rounds (matches per line)")
+    q.add_argument("--format", default="rr", choices=("rr", "rr+ko"),
+                   help="persistent duel: rr (round_robin_serial@1, --matches rounds) or rr+ko (a single round robin, "
+                        "then semi-finals 1v4 2v3, final and bronze: round_robin_knockout_serial@1)")
     q.add_argument("--seat-orders", default="both", choices=("both", "one"))
     q.add_argument("--draws", default="decided", choices=("allowed", "decided"))
     q.add_argument("--reruns", type=int, default=1, help="reruns after a void Run (max_runs = 1 + reruns)")

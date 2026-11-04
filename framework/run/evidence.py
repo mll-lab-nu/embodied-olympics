@@ -12,7 +12,7 @@ Run directory layout (relative paths in the items):
     seats/<S>/  output/ (the seat's /app/output), agent/ (the harness's logs, e.g. oracle.txt)
     platform/   events.jsonl (backend events), delivered.json (resources actually delivered), backend files
     carry/      <seat>.in.json / <seat>.out.json (+ the snapshot manifests) of a persistent match
-    series/     <seat>/ stats.json, stats.md, replay.jsonl.gz + feed.json: each seat's previous-match feed (a
+    series/     <seat>/ prev/ (video.mp4, events.jsonl, you.jsonl.gz, stats.*), library/ + feed.json: each seat's feed (a
                 persistent match from the second on; framework/run/series_feed.py)
     task/       the Task release's files the match ran under (taskspec.json, instruction.md, manifest.lock.json,
                 release.json; contract.json and sport_grade.py of the legacy verifier)

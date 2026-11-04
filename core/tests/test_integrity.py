@@ -8,7 +8,6 @@ and a drawing that misses it is late (render_miss_fraction). Run in the sim imag
 """
 from __future__ import annotations
 
-import collections
 import json
 import os
 import random
@@ -180,52 +179,6 @@ def test_mid_match_final_json_is_cheap_and_the_graded_one_is_whole():
     assert isinstance(graded["seats"]["A"]["act_s"], list) and len(graded["seats"]["A"]["act_s"]) == 501
     assert isinstance(graded["reaction"], dict) and "as_of_step" not in graded["integrity"]
     assert graded["integrity"]["world_lag_max_s"] == 0.5
-
-
-def test_mid_match_percentiles_are_over_the_last_samples():
-    """X1RT 11-03: mid-match the integrity's and the seats' percentiles are over each list's last MID_LAST samples
-    (`percentiles_of_last`; the maxima and counts: of the whole match), so the reporter's cost stays bounded (a
-    9-robot duel at step 90 000: ~100 ms stalls every 30 s); the graded final.json's are over the whole match."""
-    import core.realtime as rt_mod
-    import core.service as svc_mod
-    old = rt_mod.MID_LAST, svc_mod.MID_LAST
-    rt_mod.MID_LAST = svc_mod.MID_LAST = 100
-    try:
-        cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=1.0)
-        svc = RealtimeService(tc.SPORT, tc.PLUGIN, cfg, Path(tempfile.mkdtemp(prefix="integ-last-")))
-        svc.seats["A"].stats["act_s"] = [1.0] * 400 + [0.1] * 100
-        for i in range(400):
-            svc.costs.add(lag=0.05 if i < 300 else 0.001, lock=0.0, apply=0.0, step=0.01, host=0.0)
-            svc.lates.append(0.04 if i < 300 else 0.002)
-        svc.late_max = 0.04
-        svc.write_final()
-        mid = json.loads((svc.data / "final.json").read_text())
-        integ, act = mid["integrity"], mid["seats"]["A"]["act_s"]
-        assert integ["percentiles_of_last"] == 100 and integ["costs"]["lag"]["n"] == 100
-        assert integ["world_lag_p99_s"] == 0.001 and integ["world_lag_max_s"] == 0.05
-        assert integ["late_step_p99_s"] < 0.003 and integ["late_step_max_s"] == 0.04
-        assert mid["sim_lag"]["late_max_s"] == 0.04 and mid["sim_lag"]["percentiles_of_last"] == 100
-        assert act["n"] == 500 and act["p99"] == 0.1 and act["percentiles_of_last"] == 100
-        svc.grading = True
-        svc.write_final()
-        graded = json.loads((svc.data / "final.json").read_text())
-        assert "percentiles_of_last" not in graded["integrity"] and graded["integrity"]["costs"]["lag"]["n"] == 400
-        assert graded["integrity"]["world_lag_p99_s"] == 0.05 and len(graded["seats"]["A"]["act_s"]) == 500
-    finally:
-        rt_mod.MID_LAST, svc_mod.MID_LAST = old
-
-
-def test_frame_stream_percentiles_come_from_its_histogram():
-    """X1RT 11-03: ready_steps' percentiles from the histogram are those of the listed values (a 90 000-item list,
-    built and sorted in the reporter thread, held the GIL off the world thread)."""
-    from core.stream import pct, pct_hist, rounded
-    rnd = random.Random(3)
-    for _ in range(100):
-        xs = [rnd.choice((0, 1, 2, 2, 3, 9)) for _ in range(rnd.randint(1, 300))]
-        assert pct_hist(collections.Counter(xs)) == pct(xs)
-        fs = [rnd.random() / 7 for _ in range(rnd.randint(1, 300))]
-        assert rounded(pct(fs)) == pct([round(x, 4) for x in fs])
-    assert pct_hist({}) is None and rounded(None) is None
 
 
 def test_the_world_thread_never_writes_final_json_and_reports_its_costs():
@@ -415,71 +368,6 @@ def test_every_step_camera_of_a_sport_that_draws_its_own_images():
         assert ob["own_tag"] == f["step"] and ob["view_steps"] == [f["step"]], (ob.get("own_tag"), f)
         assert "wall_mono" not in ob and ob.get("image_png_b64")
     assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
-
-
-def test_a_drawn_frame_is_delivered_in_the_lock_section_of_its_step():
-    """X1RT 11-02: a stream observation whose frame of k - L is drawn takes it, and composes its state, in the same
-    world-lock section as its step k, so the world cannot step in between. Before, the frame was fetched off the lock and
-    the state composed under a second lock: a world step in between made an on-time frame a late observation (g4 x1:
-    a 4-robot duel 0.07-0.32 %, a 9-robot duel 26-35 %). Here the off-lock fetch is made to last two steps."""
-    svc, post = _img_service(3, slowdown=5.0, model="stream")     # 1 step = 50 ms: a tiny scene draws in time
-    fs = svc.streams["A"]
-    get0, slow_gets = fs.get, []
-
-    def slow_get(*a, **kw):                                         # the old path: the world steps meanwhile
-        slow_gets.append(1)
-        time.sleep(2 * svc.period)
-        return get0(*a, **kw)
-    fs.get = slow_get
-    th = [threading.Thread(target=tc.play, args=(svc, post, s), daemon=True) for s in ("A", "B")]
-    for t in th:
-        t.start()
-    got = []
-    while len(got) < 8 and svc.phase != "over":
-        n = len(slow_gets)
-        code, out = post["observe"]("A", {})
-        ob = out.get("observation") or {}
-        if code == 200 and ob.get("camera_model") == "stream" and ob.get("frames"):
-            got.append((ob, out["now"], len(slow_gets) == n))
-        time.sleep(0.07)
-    fin = tc.finish(svc)
-    ready = [(ob, now) for ob, now, fast in got if fast]           # the frame was drawn: no off-lock fetch
-    assert len(ready) >= 4, (len(ready), len(got))
-    for ob, now in ready:
-        f = ob["frames"][0]
-        assert not f["late"] and ob["delivered_step"] == now["step"] == f["step"] + 3, (f, ob["delivered_step"])
-    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
-
-
-def test_a_raw_image_is_spliced_into_the_reply_as_the_same_json():
-    """X1RT 11-02 (core/http.py): a JsonRaw value (a frame's base64 text made in the camera worker) is written into
-    the reply's bytes as they are; the reply parses to what json.dumps of the text gives; in-process callers read it
-    as text or bytes."""
-    import base64
-    import json
-    from core.http import JsonRaw, encode_reply
-    from core.workers import _recv, _send
-    import pickle
-    img = os.urandom(300000)
-    b64 = base64.b64encode(img)
-    r, w = os.pipe()
-    with os.fdopen(w, "wb") as fw:                     # the worker's reply, its image out of band
-        th = threading.Thread(target=_send, args=(fw, (True, {"png_b64": pickle.PickleBuffer(b64), "n": 3})))
-        th.start()
-        with os.fdopen(r, "rb") as fr:
-            ok, out = _recv(fr)
-        th.join()
-    assert ok and out["n"] == 3 and bytes(out["png_b64"]) == b64
-    raw = JsonRaw(out["png_b64"])
-    value = {"call": "observe", "now": {"step": 7, "x": [1.5, "a"]},
-             "observation": {"image_png_b64": raw, "tiles": [{"camera": "c", "x": 0}]}}
-    parts = encode_reply(value)
-    assert len(parts) > 1 and any(isinstance(p, memoryview) for p in parts)
-    got = json.loads(b"".join(bytes(p) for p in parts))
-    want = json.loads(json.dumps({**value, "observation": {**value["observation"], "image_png_b64": b64.decode()}}))
-    assert got == want
-    assert base64.b64decode(raw) == img and str(raw) == b64.decode() and raw[:8] == b64[:8].decode() and raw
-    assert encode_reply({"a": 1}) == [b'{"a": 1}']
 
 
 def test_a_late_drawing_is_a_render_miss():

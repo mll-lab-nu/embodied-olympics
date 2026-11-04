@@ -65,7 +65,8 @@ def scene_xml(court: C.Court = C.COURT, robots: int = 2) -> str:
     for i in range(robots):
         RB.B.mount(root, PRE[i], (0.0, 0.0, 0.0), 0.0, hand=RB.HAND, arm="right", accent=ACCENT[i],
                    head_pitch=RB.HEAD_PITCH, lod="25k", self_collision=False)
-    sh = ET.SubElement(wb, "body", name="shuttle", mocap="true", pos="0 0 -5")
+        racket_adapter(root, PRE[i])
+    sh =ET.SubElement(wb, "body", name="shuttle", mocap="true", pos="0 0 -5")
     ET.SubElement(sh, "geom", name="shuttle_cork", type="sphere", size="0.06", material="cork", contype="0",
                   conaffinity="0")
     ET.SubElement(sh, "geom", name="shuttle_skirt", type="ellipsoid", size="0.035 0.035 0.10", pos="0 0 -0.16",
@@ -78,6 +79,33 @@ def scene_xml(court: C.Court = C.COURT, robots: int = 2) -> str:
             if cam.get("name", "").endswith(CAMS):
                 cam.set("fovy", f"{RB.CAM_FOVY:g}")
     return ET.tostring(root, encoding="unicode")
+
+
+ADAPTER_RGBA = "0.5 0.52 0.56 1"                   # anodised aluminium, darker than the shell
+# the racket adapter at the right wrist, in the right_wrist_yaw_link's frame (x along the forearm; the link's end face
+# at x = 0.0415, where the rubber hand is bolted on; the racket's grip axis at y = -0.003, z = 0, its butt at x = 0.06):
+# a flange on the end face and a clamp sleeve around the grip's butt. (name, fromto, radius)
+ADAPTER = (("flange", (0.0405, -0.003, 0.0, 0.0505, -0.003, 0.0), 0.026),
+           ("clamp", (0.0505, -0.003, 0.0, 0.098, -0.003, 0.0), 0.0175))
+
+
+def racket_adapter(root: ET.Element, pre: str) -> None:
+    """The racket hand drawn as a real G1 would carry a racket (G1HAND, Chi 11-04): the right rubber hand taken off
+    (the racket's grip ran through it) and the racket held on the wrist by an adapter (a flange on the wrist's end face
+    and a clamp around the grip's butt). Drawing only: the rubber hand is a visual mesh (no collision, density 0; its
+    mass stays in the wrist_yaw_link's inertial, now the adapter's) and the adapter geoms have no mass and no contacts,
+    so the robot's model in world.py, its twin and the play are unchanged."""
+    mesh = pre + "g1_right_rubber_hand"
+    wrist = next(b for b in root.iter("body") if b.get("name") == pre + "right_wrist_yaw_link")
+    for g in [g for g in wrist.findall("geom") if g.get("mesh") == mesh]:
+        wrist.remove(g)
+    asset = root.find("asset")
+    for m in [m for m in asset.findall("mesh") if m.get("name") == mesh]:
+        asset.remove(m)
+    for name, ft, r in ADAPTER:
+        ET.SubElement(wrist, "geom", name=f"{pre}racket_adapter_{name}", type="cylinder",
+                      fromto=" ".join(f"{x:g}" for x in ft), size=f"{r:g}", rgba=ADAPTER_RGBA, group="2",
+                      contype="0", conaffinity="0", density="0")
 
 
 def quat_z(a):

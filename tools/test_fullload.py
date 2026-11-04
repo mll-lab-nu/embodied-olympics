@@ -11,7 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fullload  # noqa: E402
 
 
-def run_dir(root: Path, integrity="pass", busy=8.0, cpus=8, valid=True, gpus=0, gpu_ok=True) -> Path:
+def run_dir(root: Path, integrity="pass", busy=8.0, cpus=8, valid=True, gpus=0, gpu_ok=True, mem_mb=1600, held=1.0,
+            mem_error=None, oom=0) -> Path:
     d = root / "R" / "run-1"
     (d / "world").mkdir(parents=True)
     (d / "task").mkdir()
@@ -28,9 +29,17 @@ def run_dir(root: Path, integrity="pass", busy=8.0, cpus=8, valid=True, gpus=0, 
     for s in ("A", "B"):
         ld = d / "seats" / s / "agent" / "load"
         ld.mkdir(parents=True)
-        (ld / "plan.json").write_text(json.dumps({"cpus": cpus, "gpu": bool(gpus)}))
+        plan = {"cpus": cpus, "gpu": bool(gpus), "mem_mb": mem_mb, "mem_fraction": 0.5,
+                "memory": {"mb": 2 * mem_mb, "source": "declared"}}
+        if mem_error:
+            plan["mem_error"] = mem_error
+        (ld / "plan.json").write_text(json.dumps(plan))
         for i in range(cpus):
-            (ld / f"cpu{i}.json").write_text(json.dumps({"i": i, "cpu_s": 100.0 * busy / cpus, "wall_s": 100.0}))
+            per = mem_mb / cpus * held
+            rep = {"i": i, "cpu_s": 100.0 * busy / cpus, "wall_s": 100.0, "rss_mb": per, "rss_peak_mb": per}
+            if i == 0:
+                rep["cgroup"] = {"memory.current": 2.0 * mem_mb, "memory.events": {"oom": oom, "oom_kill": oom}}
+            (ld / f"cpu{i}.json").write_text(json.dumps(rep))
         if gpus:
             (ld / "gpu.json").write_text(json.dumps({"gpu": "G", "matmuls": 50} if gpu_ok else {"gpu": None,
                                                                                                 "error": "no torch"}))
@@ -43,6 +52,7 @@ class FullLoad(unittest.TestCase):
             r = fullload.judge(run_dir(Path(t)), "c4d-96/48vcpu")
             self.assertEqual(r["result"], "pass", r["why"])
             self.assertEqual((r["seats"], r["load"]["A"]["busy_cores"]), (2, 8.0))
+            self.assertEqual(r["load"]["A"]["mem_rss_peak_mb"], 1600.0)
             repo = Path(t) / "repo"
             (repo / "sports" / "soccer_ssl").mkdir(parents=True)
             p = fullload.record("soccer_ssl", [r], repo)
@@ -52,7 +62,10 @@ class FullLoad(unittest.TestCase):
                                                           "seats": 2, "result": "pass", "report": r["report"],
                                                           "task": "t-duel"})
         for kw, word in ((dict(integrity="fail"), "integrity"), (dict(busy=4.0), "busy cores"),
-                         (dict(valid=False), "not valid"), (dict(gpus=1, gpu_ok=False), "GPU burner")):
+                         (dict(valid=False), "not valid"), (dict(gpus=1, gpu_ok=False), "GPU burner"),
+                         (dict(mem_mb=0, mem_error="no memory budget: x"), "no memory load"),
+                         (dict(mem_mb=0), "no memory budget"), (dict(held=0.5), "MB of the"),
+                         (dict(oom=1), "OOM kill")):
             with tempfile.TemporaryDirectory() as t:
                 r = fullload.judge(run_dir(Path(t), **kw), "m")
                 self.assertEqual(r["result"], "fail")

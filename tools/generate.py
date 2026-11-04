@@ -80,6 +80,8 @@ Optional declarations (absent = nothing changes in the written task):
                                   model): its body.toml and the limit / servo path (tools/sportlib.copy_leg_limits)
   [[tasks]] slowdown              realtime: the task's default slowdown (else [timing] slowdown)
   [[tasks]] agent_timeout_s       the agent's time budget (default 7200)
+  [[tasks]] series_rule           a persistent solo Task: its series' ranking rule (TaskSpec scoring.series_rule;
+                                  last_round@1 or best_round@1; absent: the competition default last_round@1)
   [[tasks]] timing                the task's own [timing] keys over the sport's (task_decl), e.g. a longer
                                   preparation for one track: timing = { start_timeout_s = 7200 }
   [timing] replay_timeout_s,      the sim's limits after the match: the fresh-process replay (default 600 s), then the
@@ -240,14 +242,16 @@ KIT_LIB = ("__init__.py", "servo.py", "limits.py", "sources.py")   # the library
 
 
 def train_kit(d, t) -> dict | None:
-    """The sport's train_kit declaration for this task ({"twins", "notes"}), None when it has none."""
+    """The sport's train_kit declaration for this task ({"twins", "world", "notes"}), None when it has none. world:
+    the sport's twin of the match world (its bullets come before the robot-only twins: the default is the match)."""
     top = d.get("seat") or {}
     lv = top.get(t.get("action_level", "high")) or {}
     k = lv.get("train_kit", top.get("train_kit"))
     if not k:
         return None
     k = {} if k is True else dict(k)
-    return {"twins": list(k.get("twins") or []), "notes": list(k.get("notes") or k.get("read_first") or [])}
+    return {"twins": list(k.get("twins") or []), "world": list(k.get("world") or []),
+            "notes": list(k.get("notes") or k.get("read_first") or [])}
 
 
 def kit_image() -> str:
@@ -282,7 +286,7 @@ def kit_facts(d, t) -> dict | None:
     return {"python": KIT.TRAIN_PYTHON, "requirements": str(Path(KIT.TRAIN_PYTHON).parents[1] / "requirements.txt"),
             "versions": dict(KIT.VERSIONS), "match_mujoco": KIT.MATCH_MUJOCO, "lib": lib,
             "readme": f"{lib}/bodies/gpu/README.md", "num_envs": 4096,
-            "twins": [dict(x) for x in kit["twins"]],
+            "twins": [dict(x) for x in kit["twins"]], "world": list(kit["world"]),
             "tolerances": {k: dict(v) for k, v in KP.TOLERANCES.items()}, "notes": list(kit["notes"])}
 
 
@@ -632,8 +636,15 @@ def sim_env(d, t) -> dict:
            "RO_CONTINUITY": "${RO_CONTINUITY:-}",          # persistent: position, line length, carry, quota (Runner)
            # core 0.5.2: the fixture allows a draw (the Runner; only for a sport with a draw point)
            **({"RO_DRAWS": "${RO_DRAWS:-}"} if (d.get("tiebreaks") or {}).get("draw_after") else {}),
-           "RO_REPLAY_TIMEOUT_S": str(replay), "RCB_VIDEO_TIMEOUT_S": str(video),
+           "RO_REPLAY_TIMEOUT_S": str(replay), "RCB_VIDEO_TIMEOUT_S": "${RCB_VIDEO_TIMEOUT_S:-" + str(video) + "}",
            "RO_VIDEO_RENDERER": "${RO_VIDEO_RENDERER:-}",
+           # core 0.5.24: the video's frame rate, size and render processes (a persistent Run's: the Runner,
+           # framework/run/series_feed.video_env)
+           "RO_VIDEO_FPS": "${RO_VIDEO_FPS:-}", "RO_VIDEO_SIZE": "${RO_VIDEO_SIZE:-}",
+           "RO_VIDEO_PROCS": "${RO_VIDEO_PROCS:-1}",
+           # core 0.5.25: a persistent series' video is complete (every frame, checked, retried) and the post-match
+           # window waits for it (the Runner sets both; series_feed.video_env)
+           "RO_VIDEO_COMPLETE": "${RO_VIDEO_COMPLETE:-}", "RO_VIDEO_ATTEMPTS": "${RO_VIDEO_ATTEMPTS:-}",
            "RO_READY_FROM_SHELL": "1" if opts["review.source"] == "shell" else "0",   # review.source (core/sources.py)
            "RO_T0": "${RO_T0:-" + opts["timing.t0"] + "}",   # the start barrier (core/phases.py; tools: service_start)
            **({"LP_NUM_THREADS": str(int(d["observation"]["render_threads"]))}     # llvmpipe threads per render
@@ -839,6 +850,21 @@ def seat_cpus(d, t) -> int:
     return n
 
 
+def seed_cell(d, t) -> str:
+    """The hidden seed cell an official match of the task draws from: "<format>/L<level>" for a format with one level,
+    or with several levels and a declared official one (sport.toml [formats.<format>] official_level: the level the
+    official board plays; its sub-cell's references carry the level to the Run), else the format's whole cell."""
+    fmt = d["formats"][t["format"]]
+    levels = [int(x) for x in (fmt.get("levels") or [])]
+    lv = fmt.get("official_level")
+    if lv is not None:
+        if isinstance(lv, bool) or not isinstance(lv, int) or lv not in levels:
+            raise ValueError(f"{d['sport']['name']}: [formats.{t['format']}] official_level = {lv!r}: one of its "
+                             f"levels {levels}")
+        return f"{t['format']}/L{lv}"
+    return f"{t['format']}/L{levels[0]}" if len(levels) == 1 else t["format"]
+
+
 def taskspec(d, t, tid) -> dict:
     """The task's runtime options file for the core (schema ro-taskspec/1, environment/sim/taskspec.json; the Task's
     own TaskSpec v1 is taskspec.json at the task's root, task_files). `timing` holds what the sim service runs with (sim_env): prepare_s
@@ -871,7 +897,7 @@ def taskspec(d, t, tid) -> dict:
             "deliverables": task_spec.deliverables(opts["final_program"], persistent=continuity(t) == "persistent"),
             "practice": None if dw is None else {"opponents": list(dw["opponents"]), "max_worlds": dw["max_worlds"],
                                                  "truth": pkg_open(d, t)},
-            "seed_cell": f"{t['format']}/L{levels[0]}" if len(levels) == 1 else t["format"],
+            "seed_cell": seed_cell(d, t),
             # the Engineer seat's preset platform policies ([seat.low] policies; only an Engineer task has the key)
             **({"policies": list(seat_policies(d, t))} if seat_policies(d, t) is not None else {})}
 
@@ -1013,24 +1039,18 @@ def offers_practice_player(d, t) -> bool:
     return any(x in offered for x in task_practice.practice_player_names(d))
 
 
-def practice_player_tree(d, out: Path, t: dict | None = None) -> None:
+def practice_player_tree(d, out: Path) -> None:
     """environment/practice_player: what the practice player container mounts (core/practice_player_server.py + the sport's practice player directory), never
-    in the seat image, the sim or the practice tree. [devworld.practice_player] toolkit = true: also the seat's toolkit at
-    its level ([seat.<level>] files under /opt/robot/, the seat image's own copies) as /srv/robot/<path>."""
+    in the seat image, the sim or the practice tree."""
     n = task_practice.practice_player_decl(d)
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(sportlib.SPORTS / d["sport"]["name"] / n["dir"], out, ignore=sportlib.IGNORE)
     shutil.copy2(REPO / "core" / "practice_player_server.py", out / "practice_player_server.py")
-    files = {rel: rel for rel in n.get("files") or []}          # [devworld.practice_player] files: public files it imports
-    if n.get("toolkit"):
-        level = n.get("level") or (t or {}).get("action_level", "high")
-        files.update({"robot/" + dst[len("/opt/robot/"):]: rel for dst, rel in
-                      seat_extras(d, {"action_level": level})["files"].items() if dst.startswith("/opt/robot/")})
-    for dst, rel in sorted(files.items()):
+    for rel in n.get("files") or []:              # [devworld.practice_player] files: public files it imports
         src = sportlib.SPORTS / d["sport"]["name"] / rel
-        (out / dst).parent.mkdir(parents=True, exist_ok=True)
-        (shutil.copytree(src, out / dst, ignore=sportlib.IGNORE) if src.is_dir() else shutil.copy2(src, out / dst))
+        (out / rel).parent.mkdir(parents=True, exist_ok=True)
+        (shutil.copytree(src, out / rel, ignore=sportlib.IGNORE) if src.is_dir() else shutil.copy2(src, out / rel))
 
 
 def practice_player_resources(d) -> dict:
@@ -1331,7 +1351,7 @@ def task_context(d, t, tid) -> dict:
         "practice_tree": practice_tree_rel(d, t), "facts": fct,
         "facts_source": (task_facts.load(d["sport"]["name"]) or {}).get("source"),
         "facts_stale": task_facts.stale(d["sport"]["name"]),
-        "levels": levels, "seed_cell": f"{t['format']}/L{levels[0]}" if len(levels) == 1 else t["format"],
+        "levels": levels, "seed_cell": seed_cell(d, t),
         "official": official(d), "seats": list(fmt["seats"]), "uses_kit": sportlib.uses_kit(d["sport"]["name"]),
         # the Athlete's skills: [modes.high] skills, else the probed action types, else the skills the low level
         # withholds ([modes.low] forbidden: "the Athlete track's skills")
@@ -1433,34 +1453,8 @@ def devworld(d, t) -> dict | None:
             opp = [str(x) for x in by[key]]
             break
     access = task_options(d, t)["practice.access"]
-    lend = bool(dw.get("lend_world_cpus", False))       # X1RT 11-03 (core/lend.py; lend_share)
-    if lend and d["sport"]["protocol"] != "realtime":
-        raise ValueError("[devworld] lend_world_cpus: realtime sports only (the world asks its vCPUs back before it "
-                         "first runs)")
     return {"opponents": opp, "set": dw.get("set", ""),
-            "max_worlds": int(dw.get("max_worlds", 4)), "note": dw.get("note", ""), "access": access, "lend": lend}
-
-
-def lend_share(d, t) -> int:
-    """X1RT 11-03 (core/lend.py): how many of the world's vCPUs each seat's practice service holds in the preparation,
-    on top of its seat's (sport.toml [devworld] lend_world_cpus = true, a task with a [pool]: the world's whole cores
-    split equally, as tools/pool_alloc.py practice_cpus does); 0 = none lent. The world asks them back before it first
-    runs; the seat's own container never holds them."""
-    dw = devworld(d, t)
-    if dw is None or not dw["lend"] or pool(d, t) is None:
-        return 0
-    world = sim_cpus(d, t) - int(platform_seat_cpus(d, t) or 0)
-    return world // 2 // len(d["formats"][t["format"]]["seats"]) * 2
-
-
-def world_share(world: str, i: int, n: int) -> list[int]:
-    """Seat i's (of n) equal share of a CPU list's whole cores (the official layout's world "1-6,25-30": cores 1-6
-    with their siblings 25-30), as tools/pool_alloc.py practice_cpus splits the allocator's world."""
-    parts = [core_workers_cpu_list(x) for x in str(world).split(",")]
-    cores = list(zip(*parts)) if len(parts) == 2 and len(parts[0]) == len(parts[1]) else \
-        [(c,) for c in sorted(c for p in parts for c in p)]
-    m = len(cores) // n
-    return sorted(c for core in cores[i * m:(i + 1) * m] for c in core)
+            "max_worlds": int(dw.get("max_worlds", 4)), "note": dw.get("note", ""), "access": access}
 
 
 # The development access window (core 0.2.38, core/practice.py): a task option, sport.toml [devworld] access or a task
@@ -1578,6 +1572,22 @@ def sandbox_smoke(d, t) -> str:
             "&& rm -f /var/log/ro_practice/usage.jsonl\n")
 
 
+def rt_opponents_line(svc, names) -> str:
+    """core 0.5.23: the realtime rehearsal's opponents (every opponent of the practice service), for the README."""
+    pp = [x for x in svc if x not in ("none", "self")]
+    if not pp and "self" not in svc:
+        return ""
+    out = " Every opponent above plays in a realtime rehearsal too"
+    if pp:
+        out += (f" ({', '.join('`' + x + '`' for x in pp)}: its program runs in its own container on the same clock, "
+                "observes its seat and acts by the same timing rule as you)")
+    if "self" in svc:
+        out += ("; with `self` every seat is yours: each seat's API is at `/rt/ID/SEAT/...`, and one program may also "
+                "send `POST /rt/ID/act {\"acts\": {\"A\": [...], \"B\": [...]}}`, `POST /rt/ID/start` and "
+                "`GET /rt/ID/status`")
+    return out + "."
+
+
 def practice_readme(d, t, tree: Path) -> None:
     """README.md of the practice tree (the instruction points the agent to /opt/practice/README.md), added to the
     tree's MANIFEST.json (group platform)."""
@@ -1625,7 +1635,7 @@ def practice_readme(d, t, tree: Path) -> None:
                      "`game practice help` explains), then point your program at `SIM_URL=http://practice:8100/rt/ID`. The step-based worlds "
                      "have no wall clock (an act there returns at once); in the match and the realtime rehearsal an "
                      "act's reply comes only once it has taken effect, so try your loop's timing there."
-                     if realtime else ""),
+                     + rt_opponents_line(svc, names) if realtime else ""),
                   ""]
     lines += ["## Not here", "",
               "The official opponents' code and parameters, the reference player, the hidden seeds and the platform's "
@@ -1673,7 +1683,7 @@ def practice_services(d, t, seats, single) -> list[str]:
                     else []),
                   "    working_dir: /srv", '    command: ["python3", "-m", "core.practice"]',
                   *pool_lines(d, t, "practice", s, [f"    cpus: {seat_cpus(d, t)}", "    mem_limit: 4g",
-                                                     "    pids_limit: 256"], lend=lend_share(d, t)),
+                                                     "    pids_limit: 256"]),
                   "    cap_drop: [NET_RAW]", '    security_opt: ["no-new-privileges:true"]', "    networks:",
                   f"      {net}:", "        aliases: [practice]", *([f"      {pp_net}: {{}}"] if pp_net else []),
                   "    environment:"]
@@ -1686,8 +1696,6 @@ def practice_services(d, t, seats, single) -> list[str]:
             lines.append('      PRACTICE_PLAYER_URL: "http://practice-player:8200"')
         if pkg_open(d, t):
             lines.append('      PRACTICE_TRUTH: "1"')
-        if lend_share(d, t):                      # X1RT 11-03: its seat's own vCPUs (core/lend.py)
-            lines.append(f"      PRACTICE_OWN_CPUS: {json.dumps(seat_cpuset(d, t, s))}")
         if devworld_gated(d, t):
             lines += [f"      DEVWORLD_ACCESS: {json.dumps(dw['access'])}", f"      DEVWORLD_GATE: {json.dumps(DEVWORLD_GATE)}"]
             if d["sport"]["protocol"] == "turn":
@@ -1885,13 +1893,7 @@ def platform_cpuset(d, t) -> str | None:
     return cpuset_var("RCB_PLATFORM_CPUS", None if lay is None else lay["platform"], int(n))
 
 
-def seat_cpuset(d, t, s: str) -> str:
-    """Seat s's pool cpuset as compose writes it (the allocator's RCB_POOL_CPUS_<seat>, else the official layout's)."""
-    lay = cpu_layout(d, t)
-    return cpuset_var(f"RCB_POOL_CPUS_{s}", None if lay is None else lay["seats"][s], seat_cpus(d, t))
-
-
-def pool_lines(d, t, role: str, seat: str, default: list[str], lend: int = 0) -> list[str]:
+def pool_lines(d, t, role: str, seat: str, default: list[str]) -> list[str]:
     """Compose limit lines of one container of `seat`'s pool (role: player | practice | skill); `default` = the old
     per-container lines (cpus / mem_limit / pids_limit). role "sim": the sim's own lines (`default`, unchanged) plus
     its cpuset, so that no seat's load lands on the simulator's CPUs.
@@ -1899,28 +1901,24 @@ def pool_lines(d, t, role: str, seat: str, default: list[str], lend: int = 0) ->
     Default cpusets (no allocator) follow the official machine's layout (cpu_layout: the world on core 0's L3 domain,
     every player seat and the platform seat a whole domain of its own); a task that needs more domains has none and
     compose stops. The runner overrides them per trial (tools/pool_alloc.py, the same layout from the host's sysfs L3
-    domains). A task without a pool keeps its per-container limits and is pinned the same way. `lend` (role practice,
-    lend_share): the practice service also holds that many of the world's vCPUs in the preparation."""
+    domains). A task without a pool keeps its per-container limits and is pinned the same way."""
     p = pool(d, t)
     seats = d["formats"][t["format"]]["seats"]
     lay = cpu_layout(d, t)
 
+    def seat_set(s: str) -> str:
+        return cpuset_var(f"RCB_POOL_CPUS_{s}", None if lay is None else lay["seats"][s], seat_cpus(d, t))
+
     if role == "sim":
         return [*default, f'    cpuset: "{sim_cpuset(d, t)}"']
     if p is None:                                  # no [pool]: the old per-container limits, pinned the same way (FWINT2
-        return [*default, f'    cpuset: "{seat_cpuset(d, t, seat)}"']   # 10-20: HarborBackend runs the compose as it is)
+        return [*default, f'    cpuset: "{seat_set(seat)}"']   # 10-20: HarborBackend runs the compose as it is)
     if role not in p["roles"]:
         raise ValueError(f"pool_lines: role {role!r} is not in this task's pool {p['roles']}")
     m = p["memory_mib"][role]
     mem = f"{m // 1024}g" if m % 1024 == 0 else f"{m}m"
-    cpuset = seat_cpuset(d, t, seat)
-    if role == "practice" and lend:                # X1RT 11-03 (lend_share): the seat's pool + its share of the world's
-        n = len(seats)
-        fallback = None if lay is None else cpu_list_str(sorted(set(core_workers_cpu_list(lay["seats"][seat])) |
-                                                                set(world_share(lay["world"], seats.index(seat), n))))
-        cpuset = cpuset_var(f"RCB_PRACTICE_CPUS_{seat}", fallback, p["cpus"] + lend)
-    lines = [f"    cpus: {p['cpus'] + (lend if role == 'practice' else 0)}",   # a cap if the cpuset is ever left out;
-             f'    cpuset: "{cpuset}"',                                       # the cpuset is the shared limit
+    lines = [f"    cpus: {p['cpus']}",                       # a cap if the cpuset is ever left out; the cpuset is the
+             f'    cpuset: "{seat_set(seat)}"',               # shared limit
              f"    mem_limit: {mem}", f"    memswap_limit: {mem}",       # no swap beyond the limit
              f"    pids_limit: {p['pids'][role]}"]
     if p["gpus"] and role in ("player", "practice"):          # the GPU tier: the same single GPU for both
@@ -2043,7 +2041,9 @@ def machine(d, t) -> dict:
     its fixed split: physics + referee, rendering, the Athlete seats' plan workers), the platform seat (core 0.5.6: a
     scripted opponent's program; its size the sport's measured one, else a player seat's: platform_seat_cpus), the
     system's vCPUs and the practice players' containers (one
-    per seat whose practice offers one). The task's declared minimum stable world (min_world) rides along, for
+    per seat whose practice offers one; vcpu_each = the vCPUs each adds to the machine: 0 for one pinned inside its
+    seat's own vCPUs, [devworld.practice_player] resources cpuset = "seat", core 0.5.17, whose cpus is only a cap
+    within the seat). The task's declared minimum stable world (min_world) rides along, for
     outside users. The TaskSpec's `machine` block records it all."""
     cm = core_machine()
     seats = d["formats"][t["format"]]["seats"]
@@ -2052,6 +2052,7 @@ def machine(d, t) -> dict:
     pw, pc = plan_layout(d, t)
     split = cm.world_split(len(seats) if pw else 0)
     pp = has_sidecar(d, t) and offers_practice_player(d, t)
+    ppr = practice_player_resources(d) if pp else {}
     m = {"unit": "vCPU", "unit_is": "one hardware thread (a logical CPU)",
          "seats": {"count": len(seats), "vcpu_each": seat_cpus(d, t),
                    "l3_domain": seat_cpus(d, t) == int(cm.VCPU_PER_L3_DOMAIN)},
@@ -2062,7 +2063,7 @@ def machine(d, t) -> dict:
                            **({"by_level": platform_seat_by_level(d, t)} if platform_seat_by_level(d, t) else {})},
          "system": {"vcpu": int(cm.SYSTEM_VCPU)},
          "practice_players": {"count": len(seats) if pp else 0,
-                              "vcpu_each": int(practice_player_resources(d)["cpus"]) if pp else 0},
+                              "vcpu_each": int(ppr["cpus"]) if pp and ppr.get("cpuset") != "seat" else 0},
          "machine_vcpu": int(cm.MACHINE_VCPU),
          "min_world": min_world(d, t), "min_seat": min_seat(d, t)}
     m["total_vcpu"] = sum(task_spec.machine_parts(m).values())
@@ -2102,8 +2103,10 @@ def machine_line(m: dict) -> str:
     parts = [f"{m['seats']['count']} seat(s) x {m['seats']['vcpu_each']}",
              f"world {w['vcpu']} (physics+referee {w['physics_referee']}, render {w['render']}, plan {w['plan']})",
              f"platform seat {m['platform_seat']['vcpu']}", f"system {m['system']['vcpu']}"]
-    if m["practice_players"]["count"]:
+    if m["practice_players"]["count"] and m["practice_players"]["vcpu_each"]:
         parts.append(f"practice players {m['practice_players']['count']} x {m['practice_players']['vcpu_each']}")
+    elif m["practice_players"]["count"]:                # cpuset "seat": inside the seats' vCPUs, nothing extra
+        parts.append(f"practice players {m['practice_players']['count']} (inside their seats)")
     mw = m["min_world"]
     low = (f"min world {mw['vcpu']}" + (f" (K{mw['render']['workers']} P{mw['render']['procs']} "
                                         f"LP{mw['render']['threads']})" if mw["render"] else "")
@@ -2212,9 +2215,6 @@ def compose(d, t) -> str:
     if gated:                                       # devworld_access = preparation: the gate (core/practice.py)
         lines.append(f"      - {GATE_VOLUME}:{DEVWORLD_GATE.rsplit('/', 1)[0]}")
         env["RO_DEVWORLD_GATE"] = json.dumps(DEVWORLD_GATE)
-    if lend_share(d, t):                            # X1RT 11-03 (core/lend.py): the practice services to ask back
-        env["RO_LEND_PRACTICE"] = json.dumps(",".join(
-            f"{s}=http://{'practice' if single else 'practice_' + s.lower()}:8100" for s in seats))
     if il is not None:
         lines += [f"      - skillipc_{s.lower()}_trusted:/skillipc/{s}" for s in seats]
     lines += ["    working_dir: /srv", f"    command: {command}",
@@ -2470,7 +2470,7 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     if world_tree is not None and world_tree != tree:   # weights isolation: the sidecar's full tree, never the seat's
         sandbox_tree(d, env / "sim", env / world_tree)
     if offers_practice_player(d, t):                           # the practice player's container mount (never the seat's)
-        practice_player_tree(d, env / "practice_player", t)
+        practice_player_tree(d, env / "practice_player")
     if pkg_open(d, t):
         (player / "ro_practice.py").write_text(RO_PRACTICE)
     if not single:

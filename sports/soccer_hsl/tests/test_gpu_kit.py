@@ -24,6 +24,28 @@ import mujoco  # noqa: E402
 BODIES = ("booster_t1_23dof", "booster_t2")
 
 
+def test_soccer_twin_defaults_are_the_match():
+    """TWINDEFAULT (Chi 11-03, STANDARDS C4): SoccerTwin and compose default to the match's 3 v 3 (the rules' team
+    size); fewer robots stay a parameter. Read from the source: SoccerTwin needs the kit's GPU stack to import."""
+    import ast
+    import soccer_twin_model as STM
+    assert STM.MAX_PER_TEAM == 3
+    lib = os.path.join(HERE, "seat", "lib")
+    for f, cls, fn in (("soccer_twin_gpu.py", "SoccerTwin", "__init__"), ("soccer_twin_model.py", None, "compose")):
+        tree = ast.parse(open(os.path.join(lib, f)).read())
+        scope = tree.body if cls is None else next(c for c in tree.body if isinstance(c, ast.ClassDef)
+                                                   and c.name == cls).body
+        node = next(n for n in scope if isinstance(n, ast.FunctionDef) and n.name == fn)
+        names = [a.arg for a in node.args.args]
+        defaults = dict(zip(names[len(names) - len(node.args.defaults):], node.args.defaults))
+        for k in ("team_a", "team_b"):
+            assert "MAX_PER_TEAM" in ast.unparse(defaults[k]), (f, k, ast.unparse(defaults[k]))
+    xml = STM.compose("booster_t1_23dof")
+    m = mujoco.MjModel.from_xml_string(xml)
+    trunks = sorted(m.body(i).name for i in range(m.nbody) if m.body(i).name.endswith(":trunk"))
+    assert trunks == [f"{r}:trunk" for r in ("A1", "A2", "A3", "B1", "B2", "B3")], trunks
+
+
 def test_seat_chains_are_the_match_chains():
     """seat/<body>_chain.json = the chain bodies/vendor_body.py JointPD gives on the seat's robot-only model (rerun
     seat/make_robot_only.py when a body, the PD or the motors change)."""
