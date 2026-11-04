@@ -8,9 +8,12 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
-spec = importlib.util.spec_from_file_location("ath_series_stats", Path(__file__).resolve().parents[1] / "series_stats.py")
-H = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(H)
+_HOOK = Path(__file__).resolve().parents[1] / "series_stats.py"
+H = None
+if _HOOK.is_file():        # the simulator's copy of the sport has no series_stats.py (tools/sportlib.py NOT_IN_SIM):
+    spec = importlib.util.spec_from_file_location("ath_series_stats", _HOOK)   # core/testkit.py t_exploits imports
+    H = importlib.util.module_from_spec(spec)                                    # every tests/test_*.py there, and
+    spec.loader.exec_module(H)                                                   # calls only the exploit tests
 
 R = {"lane": 4, "status": "finished", "time": 47.8, "reason": None, "progress_m": 110.0, "hurdles_down": 3,
      "reaction_s": 0.16}
@@ -27,6 +30,7 @@ DUEL = {"event": "100m", "rounds": ["heat", "semi-final", "final"],
 
 
 def test_solo_races():
+    assert H is not None, f"{_HOOK} missing"
     out = H.series_stats({"you_side": "A", "final": {"sport_fields": SOLO}})
     assert out["races"][0] == {"race": 1, "round": "race 1", "you": R}, out["races"][0]
     assert out["races"][1]["you"]["status"] == "dq"
