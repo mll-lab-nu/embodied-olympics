@@ -37,8 +37,22 @@ def jobs_of(files) -> list[dict]:
     return out
 
 
+def waived(r: dict) -> bool:
+    """A judged re-test whose only faults are the CPU seat (under_resourced) and the episode compressed on the cluster
+    (evidence_missing "missing episode" with world/episode.jsonl.zst back): the measurement stands (runjob.py)."""
+    if r.get("valid_waived"):
+        return True
+    if r.get("state") != "judged" or not r.get("wscores"):
+        return False
+    zst = r.get("episode_zst")
+    if zst is None and r.get("run_dir"):
+        zst = (Path(r["run_dir"]) / "world" / "episode.jsonl.zst").is_file()
+    notes = list(zip(r.get("faults") or [], r.get("fault_notes") or []))
+    return all(c == "under_resourced" or (c == "evidence_missing" and zst and "missing episode" in n) for c, n in notes)
+
+
 def ok(r: dict) -> bool:
-    return not r.get("error") and bool(r.get("valid") or r.get("valid_waived")) and \
+    return not r.get("error") and bool(r.get("valid") or waived(r)) and \
         (r.get("job", {}).get("kind") == "reference" or bool(r.get("program_acted")))
 
 

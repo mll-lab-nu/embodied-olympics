@@ -20,7 +20,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from . import captree, config as C, record, score as S
-from .queue import jobs_of
+from .queue import jobs_of, waived
 
 
 def _side(r: dict, me: str) -> str:
@@ -53,8 +53,8 @@ def rows_of(jobs: list, work: Path, cfg: dict, events: bool = True) -> tuple[lis
         r = json.loads(f.read_text())
         row = {k: j.get(k) for k in ("id", "kind", "line", "label", "cp", "match", "opponent", "tier", "seed", "unit",
                                      "drill", "case", "which")}
-        row.update(valid=bool(r.get("valid") or r.get("valid_waived")), waived=bool(r.get("valid_waived")
-                   and not r.get("valid")), faults=r.get("faults"), error=(r.get("error") or "")[:300] or None,
+        wv = waived(r)
+        row.update(valid=bool(r.get("valid") or wv), waived=bool(wv and not r.get("valid")), faults=r.get("faults"), error=(r.get("error") or "")[:300] or None,
                    gpu_needed=bool(r.get("gpu_needed")), gateway_cut_ok=r.get("gateway_cut_ok"),
                    program_acted=r.get("program_acted"), run_dir=r.get("run_dir"), site=r.get("site"),
                    wall_s=(r.get("ended", 0) - r.get("started", 0)) or None)

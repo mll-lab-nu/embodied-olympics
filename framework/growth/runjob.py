@@ -357,8 +357,15 @@ def main(argv=None) -> int:
                        steps=fin.get("steps"))
             # the fixed re-test gives the frozen program fewer resources than its match (a CPU seat): a verdict whose
             # only faults are under_resourced is still a measurement (recorded, not hidden)
-            rec["valid_waived"] = bool(fin.get("scores")) and last["state"] == "judged" and \
-                all(c == "under_resourced" for c in faults)
+            # --keep-root compresses the world's episode on the cluster before the copy back, so the local judge reads
+            # "missing episode" (evidence_missing): the measurement stands when that is the only evidence fault and
+            # the compressed episode came back (episode_zst)
+            ep_zst = (rd / "world" / "episode.jsonl.zst").is_file()
+            notes = [(f.get("code"), f.get("note") or "") for f in (v.get("faults") or [])]
+            rec["episode_zst"] = ep_zst
+            rec["valid_waived"] = bool(fin.get("scores")) and last["state"] == "judged" and all(
+                c == "under_resourced" or (c == "evidence_missing" and ep_zst and "missing episode" in n)
+                for c, n in notes)
             for s in ents:
                 st = (fin.get("seats") or {}).get(s) or {}
                 rec["seats"][s].update(joined=(fin.get("joined") or {}).get(s), applied=st.get("applied"),
