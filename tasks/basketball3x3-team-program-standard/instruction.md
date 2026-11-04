@@ -74,7 +74,7 @@ You are encouraged to study your opponents: observe how they play, find their pa
 - Your robot's model: `/opt/ro/g1_robot_only.xml`.
 
 ### Compute and workspace
-- Your seat has 10 vCPUs (hardware threads), 32 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 16 vCPUs (hardware threads), 32 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.
 

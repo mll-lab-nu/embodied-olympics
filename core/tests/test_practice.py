@@ -362,10 +362,10 @@ def test_a_realtime_practice_world_streams_the_practising_seat_only():
 
 
 def test_stepped_world_gives_the_match_frame_timing():
-    """X1RT 11-03 (5b): a stepped practice world of a stream-camera task gives an observation at step k the frame of
-    step k - L (the match's observe_stream keys), none in a unit's first L steps; a fresh world answers as the match's
-    frozen world (drawn now); the frame a /step ends at is sent to be drawn while the world steps, once the seat has
-    observed after a /step; the practice player sees the frame of k - L as well."""
+    """core 0.5.21 (PCAM 11-03): a stepped practice world of a stream-camera task whose sport draws its own images sets
+    the stream camera model and gives an observation at step k the camera job of step k - L (in the world's first L
+    steps the oldest kept), stamped as the match stamps it (step k - L, available at k: core 0.5.23); the practice
+    player sees the frame of k - L as well."""
     from core import taskspec
     L = 3
     with tempfile.TemporaryDirectory() as tmp:
@@ -374,38 +374,28 @@ def test_stepped_world_gives_the_match_frame_timing():
         taskspec.reset()
         try:
             w = practice.PracticeWorld(plugin, rt_cfg(("A", "B"), fmt="duel"), "A", "none", 0)
-            assert set(w.lagged) == {"A"} and w.m.camera_model == "stream"
+            assert set(w.stream_jobs) == {"A"} and w.m.camera_model == "stream"
             k0 = int(w.m.k)
-            ob = w.observe({})["observation"]                   # fresh: drawn now, as the match's frozen world
-            assert [f["step"] for f in ob["frames"]] == [k0] and "camera_model" not in ob, ob
-            w.step({"acts": [], "n": 2})                        # 2 < L steps into the unit: no frame yet
-            ob = w.observe({})["observation"]
-            assert ob["frames"] == [] and "no frame yet" in ob["note"] and ob["camera_model"] == "stream", ob
-            fs = w.lagged["A"]
+            assert w.observe({})["observation"]["own_tag"] == k0
+            w.step({"acts": [], "n": 2})                        # 2 < L steps: the oldest kept
+            assert w.observe({})["observation"]["own_tag"] == k0
             for n in (10, 1, 7):
-                taken = fs.stats["frames_taken"]
                 w.step({"acts": [], "n": n})
-                assert fs.stats["frames_taken"] == taken + 1    # sent while stepping (the seat observed after a /step)
                 ob = w.observe({})["observation"]
                 k = int(w.m.k)
-                assert [f["step"] for f in ob["frames"]] == [k - L] and ob["delivered_step"] == k, ob
                 assert ob["own_tag"] == k - L and ob["image_png_b64"] and ob["latency_steps"] == L, ob
-            w.step({"acts": [], "n": 5})
-            taken = fs.stats["frames_taken"]
-            w.step({"acts": [], "n": 5})                        # not observed since the last /step: nothing ahead
-            assert fs.stats["frames_taken"] == taken
+                assert [(f["step"], f["available_step"]) for f in ob["frames"]] == [(k - L, k)], ob   # 0.5.23
             w.close()
             plugin = _cam_fixture(Path(tmp) / "pp", L)
             taskspec.reset()
             w = practice.PracticeWorld(plugin, rt_cfg(("A", "B"), fmt="duel"), "A", "practice_player", 0)
-            assert set(w.lagged) == {"A", "B"}
+            assert set(w.stream_jobs) == {"A", "B"}
             seen, act = [], w.pp.act
-            w.pp.act = lambda world, seat, view: (seen.append((int(w.m.k), [f["step"] for f in
-                                                                             view["observation"]["frames"]])),
+            w.pp.act = lambda world, seat, view: (seen.append((int(w.m.k), view["observation"].get("own_tag"))),
                                                   act(world, seat, view))[1]
             k0 = int(w.m.k)
             w.step({"acts": [], "n": 10})
-            assert seen == [(k, [k - L] if k - L >= k0 else []) for k in range(k0, k0 + 10) if k % 2 == 0], seen
+            assert seen == [(k, max(k0, k - L)) for k in range(k0, k0 + 10) if k % 2 == 0], seen
             w.close()
         finally:
             os.environ.pop("PRACTICE_PLAYER_LOCAL", None)

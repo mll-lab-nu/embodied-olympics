@@ -64,8 +64,8 @@
   },
   "seats": {
    "count": 2,
-   "l3_domain": false,
-   "vcpu_each": 10
+   "l3_domain": true,
+   "vcpu_each": 16
   },
   "status": "set",
   "system": {
@@ -79,8 +79,8 @@
    "plan": 0,
    "plan_vcpu_per_seat": 0,
    "plan_workers_per_seat": 0,
-   "render": 22,
-   "vcpu": 24
+   "render": 10,
+   "vcpu": 12
   }
  },
  "practice": {
@@ -149,7 +149,7 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 10,
+  "cpus": 16,
   "disk": "20GiB",
   "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
   "gpu_slice": {
@@ -297,7 +297,7 @@
   "max_unit_sim_s": 951,
   "max_units": 53,
   "rule": {
-   "ref": "soccer_hsl/duel@soccer-rc-17+core-0.2",
+   "ref": "soccer_hsl/duel@soccer-rc-18+core-0.2",
    "text": "The winner: more goals after two halves wins (or a 10-goal lead at any time, the mercy rule); if level, in a fixture that allows a draw (a round-robin match: /spec result.draws) the match is a draw, otherwise a penalty shoot-out of 3 kicks each (the team that kicked off first shoots first); if still level, up to 3 sudden-death rounds, each won by the better kick category (goal, saved, post, wide, other, no kick); then (last resort, not from the rulebook) a coin toss drawn from the seed; a match ends as a draw only in a fixture that allows one (game spec result.draws); every other match is decided."
   },
   "wall_bound_s": 16781.2

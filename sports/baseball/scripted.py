@@ -121,12 +121,16 @@ RUNNER = {1: (1.0, 0.5, 1.0), 2: (1.5, 0.7, 1.5), 3: (2.0, 0.9, 2.0), 4: (2.5, 1
 # forward speed (move: the walk_plan goal's speed, the navigator's top); the sideways and turning entries are no
 # longer a level's (a goal carries one speed: the runner's caps bound them)
 RUNNER_LEGS = 4                                 # the level whose caps the platform runner has for every level
+FIELD_V = 2.0                                   # m/s: a fielder's forward speed at every level at least (task 54,
+                                                # 11-03: chasing the ball at a level's own 1.0-1.5 m/s, levels 1-2 had
+                                                # the ball 20 s after the bat); its runners keep their level's (RUNNER)
 RUNNER_ACCEL = (5.0, 5.0, 10.0)                 # the runner's command rate limit (vx, vy, wz per s: v2's runner.ACCEL)
 RUNNER_LAG = (0.45, 0.65, 0.3)                  # s: the navigator's model of it (navigate.py: speeding up, slowing
                                                 # down, sideways; beach volleyball's navcal.py fit of v2)
-LOWER_H, LOWER_S = 0.55, 0.5                    # m, s: v2's pelvis height before a scoop's crouch (the runner study,
-                                                # _local/bbfeas/runner tests2.py "h55": 30 of 30 scoops, no fall, no
-                                                # FALCON squaring; v1 needed the squaring) and the time it takes
+LOWER_H = 0.55                                  # m: v2's pelvis height before a scoop's crouch until 11-03 (the runner
+                                                # study, _local/bbfeas/runner tests2.py "h55": 30 of 30 scoops, no
+                                                # fall; in matches the crouch from there turned the ball out of reach:
+                                                # stagger), kept for the runner's height tests
 REPLAN = simplify.steps(0.1)                    # control steps between fielding plans (0.1 s)
 FIELD_ROLES = ("pitcher", "first", "short", "centre", "catcher")
 R_OF = POS_ROBOT
@@ -142,6 +146,12 @@ def runner_caps(level: int = RUNNER_LEGS) -> tuple:
     cap = (f, min(f, 1.5), side, turn)
     env = getattr(importlib.import_module(RUNNER_POLICY), "CAP", None)
     return cap if env is None else tuple(min(a, b) for a, b in zip(cap, env))
+
+
+def field_speed(level: int) -> float:
+    """A fielder's forward speed at `level` (m/s): the level's runners' (RUNNER), at least FIELD_V, within the runner's
+    caps (runner_caps: RUNNER_LEGS's, the platform runner every level's legs have)."""
+    return min(max(RUNNER[level][0], FIELD_V), runner_caps(RUNNER_LEGS)[0])
 
 
 def runner_legs(level: int | None = None) -> tuple:
@@ -267,7 +277,7 @@ class Team:
         self.legs = runner_legs()               # its robots' legs (match.hand_over): every level's runner
         self.rng = stream(match.cfg, f"scripted/{side}")
         self.geo = fielding.geometry()
-        self.chase_geo = dict(self.geo, walk=runner_caps(level)[0], turn_s=self.geo["turn_s"] + RACE_LAG_S)
+        self.chase_geo = dict(self.geo, walk=field_speed(level), turn_s=self.geo["turn_s"] + RACE_LAG_S)
                                                 # a chase's plan (tactics.assign) on foot at its level's caps, its
                                                 # start and stop (race_s): the ball met on its way, not followed
         self.memory = {}                        # speed -> [pitches, batter on base]: the batters' record
@@ -302,6 +312,7 @@ class Team:
             self.targets = {}                          # runner -> the base it runs to
             self.ease_due = {}                         # role -> the step by which its throw's rows have begun
             self.quick = {}                            # role -> its quick throw under way (throwing.QuickThrow)
+            self.no_quick = {}                         # role -> m from the coverer's glove its last quick throw failed
             self.flying = {}                           # role -> the step its stop under a fly ball was sent (fly)
             self.recv = {}                             # role -> [its catch of our throw (receiving.Receiver), the
                                                        # step it ends by if the ball has not left the hand]
@@ -540,8 +551,7 @@ class Team:
             return
         a = max(-SHADE_MAX, min(SHADE_MAX, float(np.median(self.spray))))
         first, short, _ = F.default_stations()
-        centre = [SHADE_R * math.cos(a), SHADE_R * math.sin(a)]
-        self.apply({"type": "align", "stations": [list(first), list(short), centre]})
+        self.apply({"type": "align", "stations": [list(first), list(short), list(shade_spot(a))]})
 
     def learned(self, on_base: bool):
         """A plate appearance's end: the batter's record against the last speed (the levels that learn)."""
@@ -769,7 +779,8 @@ class Team:
                                                              # one only while it rolls)
             elif low and rolling and v[0] * (pos[chaser][0] - x) + v[1] * (pos[chaser][1] - y) > 0:
                 face, head_on = math.atan2(-v[1], -v[0]), True   # rolling its way: met head-on, into the glove
-            sx, sy, face = tactics.spot_for(geo, pos[chaser], (x, y), low, face)
+            sx, sy, face = tactics.spot_for(dict(geo, scoop_reach=self.reach_offset(chaser)), pos[chaser], (x, y),
+                                            low, face)
             self.approach = ((x, y), face, head_on)
             i = R_OF[chaser]
             still = self.steady(chaser, (STILL_MPS, TURN_STILL))
@@ -870,21 +881,23 @@ class Team:
         """The holder's throw to first on the open-control arbiter: the quick throw (throwing.quick_throw, the R4
         agent's: a glove sling, its release and waist aim chosen for a catch in the air or on one hop, its aim closed at
         the drive), the when and where this team's: within QUICK_REACH of the coverer's glove (else it runs the ball
-        towards the bag), facing it (turned in place first), about still for SETTLE_S, the coverer set on the bag;
-        none to be made: it runs the ball over."""
+        towards the bag, and stops there for the throw), facing it (turned in place first), about still for SETTLE_S,
+        the coverer set on the bag; none to be made: it runs the ball nearer (QUICK_RETRY) for another."""
         m, W = self.m, self.m.W
         i = R_OF[role]
         to, _, _ = self.bag_throw(pos[role])
         d = math.dist(to, pos[role])
-        if d > QUICK_REACH:
-            self.move(role, bag, None)
+        if d > QUICK_REACH or d > self.no_quick.get(role, math.inf) - QUICK_RETRY:
+            self.move(role, bag, None)                   # too far (or as far as its last try): nearer first
             return
         face = math.atan2(to[1] - pos[role][1], to[0] - pos[role][0])
         if abs((face - W.team.heading(i) + math.pi) % (2 * math.pi) - math.pi) > FACE_TOL:
             self.move(role, pos[role], face, (TURN_POS_TOL, FACE_TOL / 2), hold_face=True)
             return
         if not self.steady(role, THROW_STILL, THROW_N) or (m.k - self.moved.get(role, -10 ** 9)) * DT < SETTLE_S:
-            return
+            if self.moves.get(role) is not None and self.moves[role][1] is None:
+                self.move(role, pos[role], W.team.heading(i))   # walking the ball in: within reach, it stops (a
+            return                                              # walk never steadies: no throw, task 54)
         if math.dist(pos[self.cover], cover_spot(pos[role])[0]) > ARRIVE or \
                 math.hypot(*W.team.vel(R_OF[self.cover])) > STILL_MPS:
             return
@@ -893,7 +906,8 @@ class Team:
         if qt is None:
             key = str(why).split(":")[0][:60]
             self.throws["not"][key] = self.throws["not"].get(key, 0) + 1
-            self.move(role, bag, None)                   # no quick throw from here: it runs the ball over
+            self.no_quick[role] = d
+            self.move(role, bag, None)                   # no quick throw from here: it runs the ball nearer
             return
         self.throws["quick"] += 1
         self.quick[role] = qt
@@ -1119,22 +1133,14 @@ class Team:
         return team.arbs[i].rig.policy if team.walker_on[i] == "run" and team.arbs[i].owner["legs"] == "walk" else None
 
     def stagger(self, role) -> bool:
-        """Is role not ready to crouch for a scoop from the runner? v2 (a height command): its pelvis not yet lowered
-        to LOWER_H (the scoop lowers it first: prep); v1: its stance staggered (the runner's stop: a foot more than
-        STAGGER_M ahead of the other; the platform's crouch from there fell about half the time: the scoop squares it
-        first with FALCON)."""
-        pol = self.runner(role)
-        if pol is None:
-            return False
-        if getattr(pol, "height_nominal", None) is not None:
-            return pol.height > LOWER_H + 1e-6
-        return abs(self.m.W.team.staggered(R_OF[role])) > STAGGER_M
+        """Is role not ready to crouch for a scoop: on the runner? Its crouch from the runner (lowered to LOWER_H or
+        not) turned it 0.19 rad on average, spread 0.15 rad, and 3 of 4 of its scoops missed (the ball turned out of
+        the left arm's reach); from FALCON's squared stance the turn is CROUCH_TURN's, spread 0.05 rad (task 54,
+        11-03: 37 and 51 crouches). The scoop squares it on FALCON first (prep)."""
+        return self.runner(role) is not None
 
     def prep(self, role) -> tuple[dict, float]:
-        """The act readying role for a scoop's crouch and its time (stagger): v2 lower, v1 square."""
-        pol = self.runner(role)
-        if pol is not None and getattr(pol, "height_nominal", None) is not None:
-            return {"type": "lower", "entity": role, "height": LOWER_H}, LOWER_S
+        """The act readying role for a scoop's crouch and its time (stagger): its feet squared on FALCON."""
         return {"type": "square", "entity": role}, SQUARE_S
 
     def runner_height(self, role, h=None):
@@ -1191,8 +1197,8 @@ class Team:
             self.busy["catcher"] = m.k + len(cmd["q"])
 
     def race_s(self, frm, to) -> float:
-        """s a fielder at frm takes on foot to `to` at its level's forward cap (runner_caps), its start and stop."""
-        return math.dist(frm, to) / runner_caps(self.level)[0] + RACE_LAG_S
+        """s a fielder at frm takes on foot to `to` at its level's fielding speed (field_speed), its start and stop."""
+        return math.dist(frm, to) / field_speed(self.level) + RACE_LAG_S
 
     def batter_runner(self):
         """The batter-runner still short of first base: (its lineup id, its slot), or None."""
@@ -1245,11 +1251,23 @@ class Team:
         return None
 
     def scoop_reach(self, role) -> tuple[float, float]:
-        """The middle of the ground a fielder's scoop reaches (geo scoop_reach) where it stands now."""
+        """Where on the ground a ball is now for a fielder's scoop to take it at the middle of its reach (reach_offset)
+        where it stands now."""
         i = R_OF[role]
         (x, y), h = self.m.W.team.pos(i), self.m.W.team.heading(i)
-        f, s = self.geo["scoop_reach"]
+        f, s = self.reach_offset(role)
         return x + f * math.cos(h) - s * math.sin(h), y + f * math.sin(h) + s * math.cos(h)
+
+    def reach_offset(self, role) -> tuple[float, float]:
+        """Forward and left of role's pelvis now, the ball that its scoop takes at the middle of its reach (geo
+        scoop_reach, the crouched pelvis's): crouched, that middle; standing, the crouch's turn and sit back undone
+        (CROUCH_TURN, CROUCH_BACK)."""
+        f, s = self.geo["scoop_reach"]
+        W, i = self.m.W, R_OF[role]
+        if fielding.crouched(float(W.data.qpos[W.team.rigs[i].fqadr + 2])):
+            return f, s
+        a = CROUCH_TURN
+        return f * math.cos(a) - s * math.sin(a) - CROUCH_BACK, f * math.sin(a) + s * math.cos(a)
 
     def eases(self):
         """A thrower's waist and arms eased back to the ready pose over EASE_S from its throw's last row (a fielder's
@@ -1341,7 +1359,7 @@ class Team:
         if W.team.arbs[i].owner["legs"] != "walk":           # its legs not the walker's (being handed back): waits
             return
         (x, y), h = W.team.pos(i), W.team.heading(i)
-        f0, l0 = self.geo["scoop_reach"]
+        f0, l0 = self.reach_offset(role)
         face = math.atan2(ball[1] - y, ball[0] - x) - math.atan2(l0, f0)   # the ball at the reach's bearing
         if math.dist(self.scoop_reach(role), ball) <= IN_REACH:
             if self.settling.get(role) != "stop":
@@ -1439,12 +1457,24 @@ class Team:
         fine = role in R_OF and self.m.W.team.walker_on[R_OF[role]] == "stand" and d < FALCON_KEEP   # FALCON's last
                                                          # metre (to_falcon)
         self.send({"type": "move", "entity": role, "x": float(xy[0]), "y": float(xy[1]), "face": face,
-                   "speed": RUNNER[self.level][0],
+                   "speed": field_speed(self.level) if role in R_OF else RUNNER[self.level][0],
                    "hold_face": hold_face and face is not None, "at_once": True,
                    **({"walker": "stand"} if fine else {})})
 
 
 @functools.cache
+def shade_spot(a: float) -> tuple[float, float]:
+    """The shaded centre fielder's station on the angle a (rad from the centre line): SHADE_R from home, or nearer home
+    on that line until SHADE_CLEAR from the base paths (at SHADE_R on 18.29 m bases it stood on the second-third
+    path, 0.6 m the rule's: its align refused, task 54 11-03)."""
+    r = SHADE_R
+    while r > F.MIN_HOME and (F.station_problem(r * math.cos(a), r * math.sin(a)) is not None or min(
+            F._to_segment((r * math.cos(a), r * math.sin(a)), F.base_xy(b), F.base_xy(b + 1)) for b in range(4))
+            < SHADE_CLEAR):
+        r -= 0.25
+    return r * math.cos(a), r * math.sin(a)
+
+
 def swing_aims() -> tuple[np.ndarray, np.ndarray]:
     """The swings a batter aims (batting.targets: n x 2, height and y) and their barrels at the contact (batting.bat_at
     at BARREL_S: n x len(BARREL_S) x 3)."""
@@ -1598,6 +1628,7 @@ AIM_SNAP = (0.04, 0.02)                         # m, rad: a pitcher this near it
                                                 # of the world's step)
 QUICK_REACH = 14.5                              # m: a holder this near the coverer's glove throws (quick_throw: one hop
                                                 # caught 90 % up to 14.5 m, R4's throw study), farther it runs it in
+QUICK_RETRY = 2.0                               # m: a quick throw that failed tried again only this much nearer
 QUICK_AFTER_S = 0.3                             # s: the thrower left alone this long after its release
 COVER_FOOT, FOOT_Y = BP.COVER_FOOT, BP.FOOT_Y   # m: shared with the reference (builtin_players.cover_spot)
 QUICK_AIR = (0.8, 1.25)                         # m: the quick throw in the air chosen for the coverer's chest (its
@@ -1629,6 +1660,8 @@ SPRAY_R, SPRAY_N = 10.0, 3                      # m, balls: a batted ball this f
 SHADE_R = 23.0                                  # m: the shaded centre fielder's depth (0.7 of the fence: MLB centre
                                                 # fielders start 312-318 ft from home, 0.8 of a 400 ft fence; ours
                                                 # shallower: its throws carry about 10 m)
+SHADE_CLEAR = 1.0                               # m: its station this far from the base paths at least (the default
+                                                # stations' margin: field.default_stations)
 SHADE_MAX = math.radians(35)                    # its angle at most this off the centre line
 FLY_Z = (0.8, 1.3)                              # m: the ball's centre this high coming down where a standing receiver
                                                 # takes a fly ball (fly_catch: chest to high)
@@ -1658,7 +1691,13 @@ CARRY_MARGIN = 0.1                              # m: throw_carry's bound beyond 
                                                 # h = 2 ms)
 THROW_S = fielding.THROW_PREP_S + 0.2           # s: from the throw's send to past its release
 SCOOP_V = 0.3                                   # m/s: a chaser slower than this may crouch for a ball on its way
-STAGGER_M = 0.12                                # m: a stance staggered more than this is squared before a scoop
+STAGGER_M = 0.12                                # m: a stance staggered more than this is squared before a scoop (b9)
+CROUCH_TURN = 0.066                             # rad: the pelvis's turn (to its left) as FALCON's squared stance
+                                                # crouches, the feet planted (task 54, 11-03: 51 crouches, BOSS and
+                                                # L3; 5.3 rad more per m of the left foot behind, unused: FALCON's
+                                                # small steps as it settles change that by 2-4 cm, its point then
+                                                # jumped 0.1 m and the fielder circled the ball)
+CROUCH_BACK = 0.018                             # m: and the pelvis this much back
 SQUARE_S = 2.0                                  # s: the square (skills: held 0.2 s, handed to FALCON, its stance squared)
 GLOVE_TOL = 0.05                                # m: a glove re-aimed only when its point moved this much
 SLOW_BALL = 0.3                                 # m/s: a ball this slow is scooped by a chaser standing still only
@@ -1833,6 +1872,13 @@ class Sight:
         return None if best is None else best[1]
 
 
+def rolled(v0: float, dt: float) -> tuple[float, float]:
+    """A ball rolling at v0 m/s: the metres it goes in dt s and its speed then, slowed at fielding.ROLL_DECEL to a
+    stop (tactics.path's roll; the grass's drag BL.GRASS_K is 0)."""
+    t = min(max(dt, 0.0), v0 / fielding.ROLL_DECEL)
+    return v0 * t - 0.5 * fielding.ROLL_DECEL * t * t, v0 - fielding.ROLL_DECEL * t
+
+
 class Track:
     """Its own fits of the ball's way from its looks (t, point): a pitch's (kind "pitch": builtin_players.Flight under
     gravity from its first look clear of the pitcher's hand) or the ball in play's (kind "play": its latest looks, a
@@ -1923,8 +1969,12 @@ class Track:
                     return m, np.zeros(3)
             (p0, v), *_ = np.linalg.lstsq(A, P, rcond=None)
             p0[2], v[2] = BL.RADIUS, 0.0
-            dt = t - t0
-            return p0 + v * dt, v
+            dt, sp = t - t0, float(np.hypot(v[0], v[1]))
+            if dt <= 0.0 or sp < 1e-9:
+                return p0 + v * dt, v
+            d, s1 = rolled(sp, dt)                      # past its last look: slowed to a stop on the grass (on at
+            return p0 + v / sp * d, v / sp * s1         # its last speed, the chaser of a ball no longer seen
+                                                        # walked after it to the fence: L1-L3, 11-03)
         P = P.copy()
         P[:, 2] += 0.5 * BP.G * s * s                           # in the air: under gravity
         (p0, v), *_ = np.linalg.lstsq(A, P, rcond=None)

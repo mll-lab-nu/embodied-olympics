@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:f35d189dbeb3c4499349081adeef0ee35a219c04db78aa5d026d1ecb5b333c64",
+   "digest": "sha256:39c7c788eef3edbfb2c3c8fce7e635e2baefd9467dc0037a13e03c56cfb50cbf",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.22"
+   "ref": "eo-host@0.5.23"
   },
   "judge": {
-   "digest": "sha256:2dd63838a4f706e0bc92dd0fa3779c4cf669dad7311575db8e941d327b216382",
+   "digest": "sha256:42fea39c85b1ae6c1a49a8cd6e87afeac055e9b05d6754a65e5542184ccc94cc",
    "ref": "racing_full-judge@racing-full-2+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.22"
+   "ref": "renderers@0.5.23"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "racing-full-time-trial-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:79dc90aaf9041a0d6673b45f9c484fdc044a68ac930173c2a7b32e573ef49178",
+   "digest": "sha256:d6cd7abbed2da6d76e38b9081de314605e502007dddf196ef93b32210c964c68",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:c4ffbdfbdd029048ca0928e08ba73a5d6f889a435bb8acb2364e9e5a3d48fbf9",
+  "digest": "sha256:9548381b9c8d51af23b257439bde8465674e44bea464dc9641ea11ce2ff5a1ee",
   "path": "instruction.md"
  },
  "private": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.22",
+  "core": "0.5.23",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -121,7 +121,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-time-trial-engineer",
  "taskspec": {
-  "digest": "sha256:9fb38f18fc75d4227d106544a8a93ea483ab3b6a785006f47828a52f122afe51",
+  "digest": "sha256:f3c43348d51d90763333759bea6a33e561b52eb2d4a9e3f1e3aa08eedb3aaf47",
   "path": "taskspec.json"
  }
 }

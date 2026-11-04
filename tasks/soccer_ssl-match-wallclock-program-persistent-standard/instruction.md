@@ -33,9 +33,9 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Watch your opponent throughout the match: its recurring patterns, strengths and weaknesses, and how its play changes. Use what you see to anticipate it and adapt your tactics; how you model it is up to you.
 
 ### Reviews
-- After every scoring unit the world freezes for up to 300 s; at half time, up to 600 s.
-- Use the window to look back: why the scoring unit went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
-- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the scoring unit went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
+- After every goal the world freezes for up to 300 s; at half time, up to 600 s.
+- Use the window to look back: why the goal went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
+- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the goal went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
 - The world resumes when you have sent it, or at the deadline.
 
 ### End
@@ -68,12 +68,12 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 5. Resources & Practice
 ### Practice
-- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays), the practice player (a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id) or `champion` (the champion practice player: TIGERs Mannheim's Sumatra, the AI of the RoboCup SSL Division A champions, run unmodified as a black box (you cannot read its code or settings), a strong practice opponent; it commands the other team with RobotControl every second control step, a world against it runs no faster than real time, and its container uses up to 8 of your seat's vCPU while that world is open (one such world at a time); in the practice service `game practice` only)). Read `/opt/practice/README.md`. It is available before, during and after play.
+- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays) or the practice player (a strong practice opponent: TIGERs Mannheim's Sumatra, the AI of the RoboCup SSL Division A champions, run unmodified as a black box (you cannot read its code or settings); it commands the other team with RobotControl every second control step, a world against it runs no faster than real time, and its container runs on your seat's vCPU (up to 8 of them, about 2-3 on average) while that world is open (one such world at a time); a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id)). Read `/opt/practice/README.md`. It is available before, during and after play.
 - You can reset a practice world and set up a short scene with `game practice set` (or a world's `set` in `/opt/practice`): the positions of your robots, the ball and (with an opponent) the opponents' robots, against any of the practice opponents; then play it for a few seconds. You need not play whole matches.
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Compute and workspace
-- Your seat has 10 vCPUs (hardware threads), 4 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 4 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.
 

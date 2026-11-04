@@ -40,7 +40,7 @@
   }
  },
  "machine": {
-  "fits": false,
+  "fits": true,
   "machine_vcpu": 48,
   "min_seat": {
    "source": "platform",
@@ -56,18 +56,18 @@
   },
   "practice_players": {
    "count": 2,
-   "vcpu_each": 8
+   "vcpu_each": 0
   },
   "seats": {
    "count": 2,
-   "l3_domain": false,
-   "vcpu_each": 10
+   "l3_domain": true,
+   "vcpu_each": 16
   },
   "status": "set",
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 62,
+  "total_vcpu": 46,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -75,8 +75,8 @@
    "plan": 0,
    "plan_vcpu_per_seat": 0,
    "plan_workers_per_seat": 0,
-   "render": 22,
-   "vcpu": 24
+   "render": 10,
+   "vcpu": 12
   }
  },
  "practice": {
@@ -93,8 +93,7 @@
    "opponents": [
     "none",
     "self",
-    "practice_player",
-    "champion"
+    "practice_player"
    ],
    "realtime_rehearsal": true
   }
@@ -146,7 +145,7 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 10,
+  "cpus": 16,
   "disk": "20GiB",
   "gpu_class": null,
   "gpu_slice": null,
@@ -359,7 +358,7 @@
   "max_unit_sim_s": 3600,
   "max_units": 10,
   "rule": {
-   "ref": "soccer_ssl/duel@soccer_ssl-11",
+   "ref": "soccer_ssl/duel@soccer_ssl-11a",
    "text": "The winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, in a fixture that allows a draw (a round-robin match: /spec result.draws) the match is a draw, otherwise a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed; a match ends as a draw only in a fixture that allows one (game spec result.draws); every other match is decided."
   },
   "wall_bound_s": 8700.2

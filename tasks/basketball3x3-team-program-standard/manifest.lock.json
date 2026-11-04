@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:5320ff30873b62e45323da8695884b19f44f7ee2e310e9d9fb2756d145f450dc",
+   "digest": "sha256:99567481b567d72f2253d629643c3484b41c64b4a849f417fc81d2ea5fab87ae",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.22"
+   "ref": "eo-host@0.5.23"
   },
   "judge": {
-   "digest": "sha256:dfea6ed5cd64f876e1254a743912a73009c09df50e533f0fb6babf585ccf7e80",
+   "digest": "sha256:9d41fc6178f3a3bf7286ba05667958f0d17509c51743f91992d862273e11b855",
    "ref": "basketball3x3-judge@basketball3x3-low-8+core-0.2"
   },
   "official_runtime": {
@@ -21,10 +21,10 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.22"
+   "ref": "renderers@0.5.23"
   },
   "robot_assets": {
-   "digest": "sha256:1170e2a7a9714e50add9a0a05a0da25bad285a083dd7251e8da21aacd30d1e19",
+   "digest": "sha256:4cbe63f244193232eb062ce29c5d1e57c63d221c081a60b541b0ba0b2b065b2f",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -34,7 +34,7 @@
    "ref": "basketball3x3-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1ae96d9c8e24e083833e09bc38670b0d3c03d3058030ce94eef299fa089ab71f",
+   "digest": "sha256:4b3b2295af84deb0fce838cf63a2e22625bc1cf802f92dc142f84e7982088613",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:65d9475decb132955713a6001b8874f3f89ece978f0ae9180cad9c738803db2c",
+  "digest": "sha256:5e5144e56539ab9bfc4f8880589b6b2f8640010537646446bea88cc31a1c03f7",
   "path": "instruction.md"
  },
  "private": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.22",
+  "core": "0.5.23",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -130,7 +130,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "basketball3x3-team-engineer",
  "taskspec": {
-  "digest": "sha256:b49617b12ceb217eb57eedc9b10dd006c3fdd872fb0aa5f770b5a1d03e775b62",
+  "digest": "sha256:bfb9b01493ab83300fecb2fae7b2f7bce7ee774418dcc8796961b1b545b33eb2",
   "path": "taskspec.json"
  }
 }

@@ -34,9 +34,9 @@ You are encouraged to study your opponents: observe how they play, find their pa
 - Watch your opponents throughout the match: their recurring patterns, strengths and weaknesses, and how their play changes. Use what you see to anticipate them and adapt your tactics; how you model them is up to you.
 
 ### Reviews
-- After every scoring unit the world freezes for up to 120 s; at half time, up to 600 s.
-- Use the window to look back: why the scoring unit went as it did, what worked and what failed, what your opponents did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
-- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the scoring unit went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
+- After every goal the world freezes for up to 120 s; at half time, up to 600 s.
+- Use the window to look back: why the goal went as it did, what worked and what failed, what your opponents did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
+- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the goal went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
 - The world resumes when every seat has sent it, or at the deadline.
 
 ### End
@@ -72,7 +72,7 @@ You are encouraged to study your opponents: observe how they play, find their pa
 - This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
 
 ### Compute and workspace
-- Your seat has 10 vCPUs (hardware threads), 8 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 8 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.
 

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:764c26b673d3b5ab4009d6532a905a1d47b1c15fa593955e5c1dba09f5d20123",
+   "digest": "sha256:d11c690fd00d74003955ad6e28a1588e528ac9498c462d4756841ee7d4616833",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.22"
+   "ref": "eo-host@0.5.23"
   },
   "judge": {
-   "digest": "sha256:87d06061a4567fc50c07b682e8524dc96060de3ef76779c975891e93b6d1de7e",
+   "digest": "sha256:2597470d91ee11f994415c4647599e10469d75645228c84cd28d237efd8b5791",
    "ref": "javelin-judge@javelin-12"
   },
   "official_runtime": {
@@ -21,10 +21,10 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.22"
+   "ref": "renderers@0.5.23"
   },
   "robot_assets": {
-   "digest": "sha256:7124cf592c0b61503c588e6b1cf78f95eb11315c8849bc2b95ba1db8a5375b36",
+   "digest": "sha256:725e0cd8ae8be24c6f3983413d723c7b954ed820f818b96649bbd53999e724b2",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -34,11 +34,11 @@
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c63a90ba4da6cc6b1a64d24d6fd6e74fdbd3abe94a53ea1826c952dfb72ceabd",
+   "digest": "sha256:f032fa3b4f8d21e353a0e8de6aa3f955f1d30a07a34ca6ef5784520a4f27c5c9",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:141eae3558acdcfd815b8d0a07994a3d00facc52a97185a9a933ff79bc7a72cb",
+   "digest": "sha256:a8a4a48df9f117e1240b2a02eaed327be3571c916701106e0a235dd4a6e3d611",
    "in": "seat_runtime",
    "ref": "javelin-toolkit@javelin-12"
   },
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:7e913b0662e4fe7fb7d5e96a893288df93cebc7896fa5b8af56d77d4b81ed4f8",
+  "digest": "sha256:52e6af7ae28f314447bfae5eeb18155272c1b41eb7eb8478cf6d8b7f92d0f4e1",
   "path": "instruction.md"
  },
  "private": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.22",
+  "core": "0.5.23",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -142,7 +142,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "javelin-single-engineer",
  "taskspec": {
-  "digest": "sha256:00b068379c8511987b2cd7fea77c2ca6647061a53010658a22b86539dea17e98",
+  "digest": "sha256:750bf18c1730bd9009f1d1a34542b4d81a0eb9cce822abc89d018188943fd342",
   "path": "taskspec.json"
  }
 }

@@ -98,7 +98,7 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 10,
+  "cpus": 16,
   "disk": "40GiB",
   "gpu_class": null,
   "gpu_slice": null,

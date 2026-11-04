@@ -194,6 +194,65 @@ class Advance(unittest.TestCase):
                                    "entry_digest": self.entries["delta"]["entry_digest"]})
 
 
+class SoloSeries(unittest.TestCase):
+    """PERSIST4 (Chi 11-03): the persistent solo series (open_board_serial@1): one line per entrant, one seat, no
+    opponent; each run waits for its line's previous result and carries its snapshot; lines run side by side."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.tasks, self.entries, self.cat, self.comps = H.demo()
+        self.d = H.driver(self.tmp.name, H.comp(self.comps["demo-trial-series"]), self.cat)
+        self.d.plan()
+        self.task = self.d.tasks["trial-demo-engineer-persistent"]
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def made(self):
+        return sorted(r.fixture_id for r in self.d.state.ordered_rows() if r.status != "planned")
+
+    def test_each_line_waits_for_its_previous_run(self):
+        self.assertEqual(self.made(), ["DTS-F0001", "DTS-F0051", "DTS-F0101"])   # every line's first run
+        f1 = self.d.fixture("DTS-F0001")
+        self.assertEqual(list(f1["seats"]), ["A"])
+        c = f1["carry_in"]["A"]
+        self.assertEqual((c["position"], c["of"], c["snapshot"], c["from_run"]), (1, 3, "empty", None))
+        out = {"A": S + "c1" * 32}
+        self.d.record(H.report("DTS-F0001", H.attempt(f1, self.task, 1, winner="A", out=out)))
+        self.d.advance()
+        self.assertEqual(self.made(), ["DTS-F0001", "DTS-F0002", "DTS-F0051", "DTS-F0101"])
+        f2 = self.d.fixture("DTS-F0002")
+        self.assertEqual(f2["depends_on"], ["DTS-F0001"])
+        c2 = f2["carry_in"]["A"]
+        self.assertEqual((c2["line"], c2["position"], c2["snapshot"], c2["from_run"]),
+                         (c["line"], 2, out["A"], "DTS-F0001/run-1"))
+        self.assertNotEqual(f2["seed"], f1["seed"])
+        self.assertEqual(f2["created"]["by"], "open_board_serial@1 (advance)")
+
+    def test_whole_series(self):
+        runner = dryrun.SimulatedRunner(Path(self.tmp.name) / "runs", self.d.catalog,
+                                        faults={"DTS-F0052": {1: ("undetermined", "x")}})
+        out = self.d.run(runner)
+        self.assertEqual(out["failed"], {})
+        st = self.d.state
+        self.assertEqual(st.counts()["resolved"], 9)
+        self.assertEqual(len(st.lines), 3)
+        seeds_of = {}
+        for ln in st.lines.values():
+            committed = [c for c in ln.commits if c.committed]
+            self.assertEqual([c.position for c in committed], [1, 2, 3])
+            seeds = [c.seed_ref for c in committed]
+            self.assertEqual(len(seeds), len(set(seeds)))
+            seeds_of[ln.line] = seeds
+        self.assertEqual(len({tuple(v) for v in seeds_of.values()}), 1)     # the same seeds, in the same order
+
+    def test_open_board_is_not_a_persistent_format(self):
+        rec = dict(self.comps["demo-trial-series"])
+        rec["schedule"] = dict(rec["schedule"], strategy="open_board@1")
+        rep = validate.check(H.comp(rec), {k: self.d.tasks[k] for k in self.d.tasks},
+                             {e: self.cat.entry({"entry": self.entries[e]["entry_id"]}) for e in ("alpha",)})
+        self.assertTrue(any("open_board_serial@1" in e for e in rep.errors), rep.errors)
+
+
 class Rules(unittest.TestCase):
     def setUp(self):
         self.tasks, self.entries, self.cat, self.comps = H.demo()

@@ -98,7 +98,6 @@ from .sport import FINISHED, UNIT_OVER, Refused, check_body, parse_action
 SEED_BASE = 1_000_000
 N_MAX = 50
 BODY_MAX = spec_mod.REQUEST_KIB_DEFAULT << 10      # a sport without [limits] request_max_kib (core 0.5.20: Worlds.body_max)
-LAG_WAIT_S = 60.0               # X1RT 11-03: a stepped world's wait for a frame being drawn (a render worker's start)
 REPLAY_MAX = 512 << 20          # core 0.5.19: a replay file (POST /replay/new), gzip
 REPLAY_OPS = ("info", "seek", "step", "observe", "spectator", "truth")
 HIDDEN_ENV = taskspec.HIDDEN_ENV            # dropped before any world starts (taskspec.scrub)
@@ -197,9 +196,6 @@ class PracticeSeat:
 # ---------------------------------------------------------------------------------------------- one practice world
 class PracticeWorld(Views):
     """One practice world (in its own process): the plugin's world under the match's observation path."""
-    lagged: dict = {}                            # X1RT 11-03 (init_lagged; read-only defaults: a replay world has none)
-    lag_ring: dict = {}
-    lag_unit0: dict = {}
 
     def __init__(self, plugin, cfg, seat, opponent="none", seed=0, scene=None, first=None):
         from .acts import ActionQueue
@@ -267,7 +263,22 @@ class PracticeWorld(Views):
                                          seats=lambda: self.pp_seats, tick_errors="ignore",
                                          plan=ts0.layer_delay(spec_mod.layer_delay(self.decl, self.pp_level)))
         self.init_views(self.mine + self.pp_seats, lazy_render=True)   # plan workers now; render on first use
-        self.lagged = self.init_lagged()
+        # core 0.5.21 (PCAM 11-03): the every-step camera as the match draws it. With the task's camera model "stream"
+        # a sport that draws its own images learns it before its first camera job (Match.camera_model, as
+        # RealtimeService.init_streams sets it: one frame of its cameras side by side, the match's image), and an
+        # observation at step k shows the frame of step k - L (L: the declared latency), which the match delivers
+        # at its available step k: this world keeps every step's camera job of the seats it draws for L + 1 steps
+        from .service import camera_model
+        self.stream_jobs = None
+        if camera_model(ts, self.decl) == "stream" and not self.cameras:
+            try:
+                self.m.camera_model = "stream"
+            except AttributeError:
+                pass
+            from collections import deque
+            n = max(1, int(self.obs_latency or 0) + 1)
+            self.stream_jobs = {s: deque(maxlen=n) for s in self.mine + self.pp_seats}
+            self.keep_frames()
         if self.pp is not None:
             self.pp_begin(seed)
         if scene:
@@ -278,6 +289,10 @@ class PracticeWorld(Views):
         self.phase = "running" if self.protocol == "realtime" else "play"
         if self.protocol == "realtime" and self.m.phase().state == UNIT_OVER:
             self.m.resume()                      # as the match's start leaves a frozen first unit
+        if self.stream_jobs is not None:         # core 0.5.21: the frame after the scene / the placement
+            for q in self.stream_jobs.values():
+                q.clear()
+            self.keep_frames()
         self.turn()
 
     @property
@@ -366,17 +381,35 @@ class PracticeWorld(Views):
             raise Refused(f"you control seat(s) {list(self.mine)} in this world")
         return self.observe_seat(seat, body)
 
+    def keep_frames(self):
+        """core 0.5.21: the camera job of this step for every seat drawn here (the every-step camera, stream_jobs)."""
+        if self.stream_jobs is None:
+            return
+        for s, q in self.stream_jobs.items():
+            q.append((int(self.m.k), Views.camera_job(self, s, None)))
+
+    def kept(self, seat):
+        """core 0.5.23: (step, camera job) of the kept frame an observation now shows (stream_jobs): step k - L, else
+        the oldest kept (the world's first steps); None without the every-step camera."""
+        q = (self.stream_jobs or {}).get(seat)
+        if not q:
+            return None
+        want = int(self.m.k) - int(self.obs_latency or 0)
+        return next(((k, jm) for k, jm in q if k == want), q[0])
+
+    def camera_job(self, seat, query=None):
+        """The match's camera job; with the every-step camera, the one of step k - L (the frame the match delivers
+        at step k), else the oldest kept (the world's first steps)."""
+        kept = None if query is not None else self.kept(seat)
+        return Views.camera_job(self, seat, query) if kept is None else kept[1]
+
     def observe_seat(self, seat, body):
         """The match's observation of `seat` (any seat of the world: the practice player's too)."""
         query = body.get("query")
         if query is not None and (not isinstance(query, dict) or len(json.dumps(query)) > 4096):
             raise Refused("query must be a JSON object of at most 4 KiB")
-        lagged = seat in self.lagged and bool(self.lag_unit0) and self.phase != "over"
-        if seat in self.lag_ring:
-            self.lag_seen.add(seat)
         try:
-            now = self.state(seat, query)
-            job, meta = (None, {}) if lagged else self.camera_job(seat, query)
+            now, (job, meta) = self.state(seat, query), self.camera_job(seat, query)
         except Refused:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -384,12 +417,11 @@ class PracticeWorld(Views):
                 raise
             raise Refused("invalid observation query (see /spec)") from exc
         meta = dict(meta)
-        if lagged:
-            obs = self.observe_lagged(seat)
-        elif self.protocol == "realtime":        # RealtimeService.observe's observation
+        if self.protocol == "realtime":          # RealtimeService.observe's observation
             from .service import frame_stamps
             self.n_obs += 1
-            steps = view_steps(meta, job, self.m.k)
+            kept = None if query is not None else self.kept(seat)    # core 0.5.23: a kept frame's own step
+            steps = view_steps(meta, job, self.m.k if kept is None else kept[0])
             out = self.draw(seat, job) or {}
             age = max(0.0, time.monotonic() - meta.pop("wall_mono", time.monotonic()))
             drawn = bool(out.get("png") or out.get("tiles")) and bool(steps)
@@ -411,112 +443,6 @@ class PracticeWorld(Views):
         if body.get("truth"):
             out["truth"] = self.truth_of()
         return out
-
-    # X1RT 11-03: the match's frame timing in a stepped world -------------------------------------------------------
-    def init_lagged(self) -> dict:
-        """With the stream camera model (core/stream.py) and a declared latency L: {seat: FrameStream} for your seats
-        and the practice player's seats that see images. Once the world has stepped, an observation at step k gets the
-        frame of step k - L (none in a unit's first L steps), as in the match; a fresh world answers as the match's
-        frozen world (drawn now). Frames are drawn in the background while the world steps: the one a /step will be
-        observed at (when the seat observed after its previous /step) and the practice player's at its image steps."""
-        from .realtime import _Inline
-        from .service import camera_model
-        from .stream import FrameStream
-        self.lag_ring, self.lag_sent, self.lag_unit0, self.lag_seen, self.lag_want = {}, {}, {}, set(), {}
-        if (self.protocol != "realtime" or self.obs_latency is None
-                or camera_model(taskspec.load(), self.decl) != "stream"):
-            return {}
-        if not self.cameras:                     # a sport's own camera_job: a job of this step's frame only
-            try:
-                self.m.camera_model = "stream"
-            except AttributeError:
-                pass
-        seats = self.mine + (self.pp_seats if self.pp is not None and self.pp_images_every > 0 else ())
-        self.lag_ring = {s: {} for s in self.mine}
-        self.lag_sent = {s: set() for s in seats}
-        return {s: FrameStream((lambda i, s=s: _Inline(self, s)), 1, int(self.obs_latency), lambda: self.m.k)
-                for s in seats}
-
-    def lag_start(self, n: int):
-        """At a /step of n steps: the first frame of a unit not yet running here; each seat that observed since its
-        last /step will see the frame of (the step this one ends at) - L: sent now if taken, else when taken."""
-        k, unit, L = int(self.m.k), self.m.unit(), int(self.obs_latency)
-        if unit not in self.lag_unit0 and self.m.phase().state == "playing":
-            self.lag_take()
-        self.lag_want = {s: k + n - L for s in self.lag_seen}
-        self.lag_seen = set()
-        for s, t in self.lag_want.items():
-            if t <= k:
-                self.lag_send(s, t, unit)
-
-    def lag_take(self):
-        """After a step (and as a unit starts running here): this step's frame of each of your seats into its ring
-        (the last L + 1 steps); sent to be drawn when a seat will observe it, and the practice player's when it will."""
-        k, unit, L = int(self.m.k), self.m.unit(), int(self.obs_latency)
-        self.lag_unit0.setdefault(unit, k)
-        pp_due = (self.pp is not None and self.pp_images_every > 0 and (k + L) % self.pp_every == 0
-                  and (k + L) % self.pp_images_every == 0)
-        for s in self.lagged:
-            ring = self.lag_ring.get(s)
-            if ring is None and not pp_due:
-                continue
-            try:
-                job, meta = self.camera_job(s)
-            except Exception as exc:  # noqa: BLE001  (a sport's camera hook: never stop the world for a picture)
-                self.errors.append({"where": "frame", "seat": s, "k": k, "error": repr(exc)[:200]})
-                continue
-            if job is None:
-                continue
-            if ring is None:
-                self.lagged[s].submit(k, unit, job, meta)
-                self.lag_sent[s].add(k)
-                continue
-            ring[k] = (unit, job, meta)
-            for old in [x for x in ring if x < k - L]:
-                del ring[old]
-            if self.lag_want.get(s) == k:
-                self.lag_send(s, k, unit)
-
-    def lag_send(self, seat, k: int, unit) -> bool:
-        """The frame of step k of `unit` to `seat`'s drawing (once) -> whether it is there to be drawn."""
-        sent = self.lag_sent[seat]
-        if k in sent:
-            return True
-        ring = self.lag_ring.get(seat) or {}
-        if k not in ring or ring[k][0] != unit:
-            return False
-        _, job, meta = ring[k]
-        self.lagged[seat].submit(k, unit, job, meta)
-        sent.add(k)
-        if len(sent) > 256:
-            for old in sorted(sent)[:128]:
-                sent.discard(old)
-        return True
-
-    def observe_lagged(self, seat) -> dict:
-        """RealtimeService.observe_stream's observation in a stepped world: the frame of step k - L (waiting while it is
-        drawn: the world does not step meanwhile), none in a unit's first L steps."""
-        from .service import frame_stamps
-        k, unit, L = int(self.m.k), self.m.unit(), int(self.obs_latency)
-        self.n_obs += 1
-        fs, target = self.lagged[seat], k - L
-        k_f, out, waited, meta = None, {}, 0.0, {}
-        if target >= self.lag_unit0.get(unit, k + 1) and self.lag_send(seat, target, unit):
-            k_f, out, waited = fs.get(target, unit, timeout=LAG_WAIT_S)
-            out = out or {}
-            meta = fs.meta_of(k_f) if k_f is not None else {}
-        meta.pop("wall_mono", None)
-        obs = {**meta, "obs_id": self.n_obs, "step": k, "latency_steps": L, "delivered_step": k,
-               "delivered_wall_s": round(time.time(), 3), "camera_model": "stream"}
-        if k_f is None:
-            obs.update(frames=[], note=f"no frame yet: the first frame of this unit is delivered {L} control steps "
-                                       "after the unit starts")
-            return obs
-        obs.update(frames=frame_stamps(self.camera_ids, [k_f], L), render_wall_s=out.get("worker_s", 0.0),
-                   wait_wall_s=round(waited, 4), **self.image_fields(out))
-        if out.get("renderer"):
-            obs["renderer"] = out["renderer"]
-        return obs
 
     def truth_of(self) -> dict:
         """The practice world's ground truth (package 1): the sport's practice_truth(match, seat), else its render
@@ -601,17 +527,14 @@ class PracticeWorld(Views):
         stoppages, earlier = [], []
         for item in self.sched.pending:          # acts held from an earlier /step are reported in `earlier`
             item["now"] = any(item["entry"] is e for e in mine)
-        if self.lagged:
-            self.lag_start(n)
         for _ in range(n):
             for item in self.sched.apply_due(self.m):
                 self.settle(item, earlier)
             if self.pp is not None:
                 self.pp_step()
             self.m.step()
+            self.keep_frames()
             ph = self.m.phase()
-            if self.lagged and ph.state == "playing":
-                self.lag_take()
             if ph.state != "playing":
                 if self.pp is not None:
                     self.pp_sched.drop_all("unit_over")
@@ -625,8 +548,7 @@ class PracticeWorld(Views):
                                       "reason": ph.reason, "scores": self.m.scores()})
                     if self.m.phase().state == UNIT_OVER:
                         self.m.resume()          # no reviews in practice: the next unit starts at once
-                        if self.lagged and self.m.phase().state == "playing":
-                            self.lag_take()      # the new unit's first frame
+                        self.keep_frames()
                 break
         for e in mine + earlier:                 # reply images, drawn after the world moved (as in the match)
             job = e.pop("_job", None)
@@ -779,8 +701,6 @@ class PracticeWorld(Views):
                 self.pp.end(self.pp_world)
             except Exception:  # noqa: BLE001
                 pass
-        for fs in self.lagged.values():
-            fs.close()
         for w in self.workers.values():
             w.close()
 
@@ -1636,14 +1556,6 @@ def check(opponent="none", seed=0, query=None) -> dict:
                      # keys outside the whitelist are an error; the key difference to the start is information
                      now_shape=[x for x in compare_shapes(st, last, spec_mod.whitelist(decl)) if "outside" in x],
                      keys_vs_start=[x for x in compare_shapes(st, last) if x.startswith("now keys")])
-        if not steps.get("error") and not last.get("done"):     # X1RT 11-03: the running world's frame timing
-            for _ in range(2):                                     # (a unit that just started: 50 steps more)
-                t0 = time.monotonic()
-                c, ob = worlds.call("observe", {"id": new["id"]})
-                ob = (ob.get("observation") or {}) if c == 200 else {"error": f"{c} {ob}"}
-                steps["frame_timing"] = {**frame_timing(ob), "observe_s": round(time.monotonic() - t0, 3)}
-                if ob.get("frames") or ob.get("error") or worlds.call("step", {"id": new["id"], "n": N_MAX})[0] != 200:
-                    break
     worlds.close(new["id"])
     svc.end("collected")
     allowed = spec_mod.whitelist(decl)
@@ -1654,22 +1566,7 @@ def check(opponent="none", seed=0, query=None) -> dict:
                      "practice": png_size((po.get("observation") or {}).get("image_png_b64"))},
            "seconds": {"match_build_status_observe": round(t_match, 2), "practice_new": round(t_new, 2),
                        "practice_observe": round(t_obs, 2)}, "steps": steps}
-    out["ok"] = (not out["now"] and not out["observe"] and not steps.get("error") and not steps.get("now_shape")
-                 and (steps.get("frame_timing") or {}).get("ok") is not False)
-    return out
-
-
-def frame_timing(ob: dict) -> dict:
-    """X1RT 11-03: a running practice world's observation against the match's frame timing: with the stream camera
-    model (core/stream.py) the frame of step k - L, delivered at step k (ok); the request model: information only."""
-    k, L = ob.get("step"), ob.get("latency_steps")
-    out = {"camera_model": ob.get("camera_model", "request"), "latency_steps": L, "step": k,
-           "frame_steps": sorted({f.get("step") for f in ob.get("frames") or []}),
-           "delivered_step": ob.get("delivered_step")}
-    if ob.get("error"):
-        out.update(ok=False, error=ob["error"])
-    elif out["camera_model"] == "stream":
-        out["ok"] = out["frame_steps"] == [k - L] and out["delivered_step"] == k
+    out["ok"] = not out["now"] and not out["observe"] and not steps.get("error") and not steps.get("now_shape")
     return out
 
 

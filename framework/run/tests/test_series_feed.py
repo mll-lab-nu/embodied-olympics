@@ -190,6 +190,16 @@ class Stats(unittest.TestCase):
         self.assertNotIn("\n\n\n", md)
         self.assertIn("more in stats.json", "\n".join(sf.md_block({"x": "y" * 50}, budget=20)))
 
+    def test_solo_result_line(self):
+        """PERSIST4 (11-03): a one-side event (a time trial, a trick show) has no opponent: the result line gives the
+        seat's score alone."""
+        st = {"match": 1, "result": {"you": "finished", "score_you_opp": [1.674282, None], "how": "match_over",
+                                     "end_t": 77.77, "solo": True},
+              "you": {"seat": "A", "side": "A", "side_index": 0}, "events": {}, "your_seat": {}}
+        md = sf.stats_md(st)
+        self.assertIn("- Result: your score 1.67 (no opponent in this event), ended by match_over at t = 77.77 s.", md)
+        self.assertNotIn("you : opponent", md)
+
     def test_sport_hook(self):
         rd = synthetic_run(self.tmp)
         p = sf._Pass(rd, self.tmp / "out")

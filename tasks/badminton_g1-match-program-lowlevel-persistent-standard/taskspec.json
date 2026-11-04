@@ -61,14 +61,14 @@
   },
   "seats": {
    "count": 1,
-   "l3_domain": false,
-   "vcpu_each": 10
+   "l3_domain": true,
+   "vcpu_each": 16
   },
   "status": "set",
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 40,
+  "total_vcpu": 34,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -76,8 +76,8 @@
    "plan": 0,
    "plan_vcpu_per_seat": 0,
    "plan_workers_per_seat": 0,
-   "render": 22,
-   "vcpu": 24
+   "render": 10,
+   "vcpu": 12
   }
  },
  "practice": {
@@ -138,7 +138,7 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 10,
+  "cpus": 16,
   "disk": "20GiB",
   "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
   "gpu_slice": {
@@ -249,7 +249,7 @@
   "max_unit_sim_s": 2410,
   "max_units": 40,
   "rule": {
-   "ref": "badminton_g1/match@badminton-g1-7+core-0.4",
+   "ref": "badminton_g1/match@badminton-g1-9+core-0.4",
    "text": "The winner: the side with more points; at equal points (the match limit) the side that won the last point; if no point was won, the side that received first (format match: the opponent); there are no draws."
   },
   "wall_bound_s": 22000.2
