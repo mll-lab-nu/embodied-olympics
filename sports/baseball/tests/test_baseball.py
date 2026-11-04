@@ -714,8 +714,8 @@ def test_open_robot_control():
     without q, a joints with walk, walk, walk_plan, the legs' release and the platform's reach are refused; the
     walker's use is recorded per side and robot over the steps the side commanded it (final_fields walker_usage: never
     the walker), not at the high level."""
-    from bodies.control.arbiter import Arbiter
-    from bodies.control.opencontrol import OpenArbiter
+    from g1team import Arbiter
+    from g1team import OpenArbiter
     from g1team import OwnLegs
     single = MatchConfig(sport="baseball", format="single", seats=("A",), seed=1, first="A", action_level="low",
                          level=1)

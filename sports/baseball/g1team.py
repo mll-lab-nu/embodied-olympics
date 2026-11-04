@@ -26,8 +26,8 @@ import weakref
 import mujoco
 import numpy as np
 from bodies import selfcollision as SC
-from bodies.control.arbiter import Arbiter
-from bodies.control.opencontrol import OpenArbiter
+from bodies.control.arbiter import Arbiter as LibArbiter
+from bodies.control.opencontrol import OpenArbiter as LibOpenArbiter
 from bodies.unitree_g1 import body as G1B
 from bodies.unitree_g1.body import STAND_Z, quat_z
 
@@ -321,6 +321,44 @@ def _apply_batch(B, d, j):
 
 
 NO_WALKER = "no walking policy: your program drives the legs (joints with 29 targets)"
+
+
+WALK_S = 0.02                                   # s: the walking policies' step (FALCON, the runner: 50 Hz)
+
+
+class Walk50:
+    """The robot library's walking policy every WALK_S at baseball's control step (RCB_BB_CTRL_MS, simplify.py). The
+    library's arbiter runs it on every second control step (its 10 ms step: 50 Hz), so at the 20 ms step it would run
+    at 25 Hz; here it runs every round(WALK_S / dt) steps: every step at 20 ms, every second one at 10 ms (the
+    library's own case, left to it). The library's count is set to its due parity for the step and put back after;
+    the walkers here (FALCON, the runner) read no phase from it (whole_body)."""
+
+    def _walk_targets(self, d):
+        every = max(1, int(round(WALK_S / self.dt)))
+        if every == 2:
+            return super()._walk_targets(d)
+        assert self.whole_body, "a phase-reading walker (unitree) at a control step other than 10 ms"
+        k = self.k_walk
+        self.k_walk = 0 if k % every == 0 else 1          # the library's policy step when its count is even
+        try:
+            return super()._walk_targets(d)
+        finally:
+            self.k_walk = k + 1
+
+
+class Arbiter(Walk50, LibArbiter):
+    """The library's plain arbiter (bodies/control/arbiter.py), its walking policy every 20 ms (Walk50)."""
+
+
+class OpenArbiter(Walk50, LibOpenArbiter):
+    """The library's open-control arbiter (bodies/control/opencontrol.py), its walking policy every 20 ms (Walk50);
+    /spec gives the walker's rate as it runs."""
+
+    def spec(self) -> dict:
+        out = super().spec()
+        if isinstance(out.get("walker"), dict):
+            out["walker"]["rate_hz"] = 1.0 / (self.dt * max(1, int(round(WALK_S / self.dt))))
+        return out
 
 
 class OwnLegs(OpenArbiter):

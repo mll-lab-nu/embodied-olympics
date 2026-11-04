@@ -420,7 +420,7 @@ class G1Rig:
                 self.mode, self.kicker = "walk", None
                 self.policy.reset()
                 self.k = 0
-        if self.mode == "walk" and self.k % max(1, int(round(0.02 / self.dt))) == 0:   # the policy at 50 Hz
+        if self.mode == "walk" and self.k % 2 == 0:
             j, v = self.fqadr, self.fvadr
             if self.walker != "unitree":          # all 29 joints, u's arm targets and waist yaw (falcon.py; agile.py
                                                   # reads the joints only)

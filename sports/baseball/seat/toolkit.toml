@@ -15,7 +15,7 @@
 
 [toolkit]
 id = "baseball-g1-low"
-version = "5.3.0"                            # 5.3.0 (2026-11-03, baseball-g1-13): Little League's field size (sim/field.py: bases 18.29 m, the fence 61 m, the backstop 7.62 m; robot_sim's places from it); 5.2.0 (2026-11-03, C4 layer 2): the field twin (field_gpu.py, umpire_gpu.py, g1_field_twin.xml: nine G1s, the ball, the bat and the field per world; the umpire's calls as events; ball_gpu.py, ball_numbers.json: the ball's air, the bat's hands and impact, the holds, a pitch sampler); 5.1.1 (2026-11-03, standard C4, Chi 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only); 5.1.0: the match's 2 ms physics step with the elliptic
+version = "5.3.1"                            # 5.3.1 (2026-11-04): the robot library's arbiter.py, opencontrol.py, body.py and servo.py are main's again (the 20 ms walking cadence is baseball's own, g1team.Walk50; #514 not needed); 5.3.0 (2026-11-03, baseball-g1-13): Little League's field size (sim/field.py: bases 18.29 m, the fence 61 m, the backstop 7.62 m; robot_sim's places from it); 5.2.0 (2026-11-03, C4 layer 2): the field twin (field_gpu.py, umpire_gpu.py, g1_field_twin.xml: nine G1s, the ball, the bat and the field per world; the umpire's calls as events; ball_gpu.py, ball_numbers.json: the ball's air, the bat's hands and impact, the holds, a pitch sampler); 5.1.1 (2026-11-03, standard C4, Chi 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only); 5.1.0: the match's 2 ms physics step with the elliptic
                                              # cone (g1-11, the user's decision of 2026-11-01): the role
                                              # models, robot_sim (five physics steps per control step),
                                              # the twins and chains (kp_max a quarter of 1 ms's: 4 I / h^2);
@@ -136,7 +136,7 @@ name = "bodies_servo"
 kind = "library"
 file = "/opt/robot/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "f67ad6553a608f0936d0a2ae88daf0bef9c2de488199a3fc6cab8cdc94c31418"
+sha256 = "598f5c3cfe7e372eaf8dfde16ccaceb4da706b777f094112a1bb10b5470bf986"
 version = "g1-4"
 api = ["the one trusted servo path: setpoint limits, Unitree's motor torque-speed curves, the URDF effort (Actuators)"]
 
@@ -207,7 +207,7 @@ name = "arbiter"
 kind = "controller"
 file = "/opt/robot/bodies/control/arbiter.py"
 source = "../../bodies/control/arbiter.py"
-sha256 = "8fea1b46db240c5779ac54cf6c6386803e5087bda527b9b590e60c6ec6dd102b"
+sha256 = "ee822d7295fcba6fd7fd9e77980b81a686cc22addf40ec87778b93c065c2dbbd"
 version = "g1-4"
 api = ["Arbiter(rig): joint groups (legs, waist, arms), walk, plan, release, the plan checks: the base of the match's joint interface (OpenArbiter)"]
 
@@ -216,7 +216,7 @@ name = "opencontrol"
 kind = "controller"
 file = "/opt/robot/bodies/control/opencontrol.py"
 source = "../../bodies/control/opencontrol.py"
-sha256 = "be12db530bec2be93c0c345a17e7a8b798620ef600325a32688ab56325eb94c7"
+sha256 = "17dc0d151b35ab79c4a2f26ffc154be3b11a1e0800aca69219afd4932ae4f411"
 version = "g1-4"
 api = ["OpenArbiter(rig, gains='capped', feedforward=True): the library's open robot control, under the match's joint interface (g1team.OwnLegs: no walker, walk refused): command(d, q, qd, tau, kp, kd) every control step, targets saturated, observe(), spec()", "walker_usage(arb): the record of the walker's use (always none here)"]
 
@@ -234,7 +234,7 @@ name = "g1_body"
 kind = "library"
 file = "/opt/robot/bodies/unitree_g1/body.py"
 source = "../../bodies/unitree_g1/body.py"
-sha256 = "e6562f693ff9c925a0a2ad66f1116e57f75fc666d4d640985d59bf275e9d267d"
+sha256 = "50e48e1a78c2e715d44c4a93dff797a6697973a6d8ab62c9ba9d827408a96c4f"
 version = "g1-4"
 api = ["G1Body: mount, rig, robot_only_xml; G1Rig: place (the seat holds no walker's module: robot_sim.rig_without_walker builds a rig without one)"]
 

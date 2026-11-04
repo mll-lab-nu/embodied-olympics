@@ -370,8 +370,7 @@ class OpenArbiter(Arbiter):
                     measured_state="the joint sensors' reading (bodies/sensing.py)" if self.sense is not None
                     else "exact"),
             sensing=_sensing_spec(self.D) if self.sense is not None else None,
-            walker=dict(name=getattr(self.rig, "walker", "unitree"),
-                        rate_hz=1.0 / (self.dt * max(1, int(round(0.02 / self.dt)))),   # 50 Hz (arbiter.py)
+            walker=dict(name=getattr(self.rig, "walker", "unitree"), rate_hz=1.0 / (2 * self.dt),
                         command_max=r(L["command_max"]),
                         command_accel=r(L["command_accel"]) if "command_accel" in L else None,
                         kp=r(self.walk_kp), kd=r(self.walk_kd)),
