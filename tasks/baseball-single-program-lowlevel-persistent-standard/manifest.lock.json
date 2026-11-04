@@ -53,7 +53,7 @@
    "ref": "baseball-toolkit@baseball-g1-13+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:c4ad4462a6fbb45df161d227630e290d2e1bc02acc3ef68399c4c384f912962d",
+   "digest": "sha256:918c5bbc141ab6d00eae1992cf03a3b7a7359743110479e6fc8d9efcb5b59c29",
    "in": "official_runtime",
    "ref": "baseball-world-decl@baseball-g1-13+core-0.5"
   },
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:a7546defd2c1847d2e5bf5c232825917c9abeeaa43fa180b5cac476753c712dd",
+  "digest": "sha256:02926b1e8354a71cb5f2443b6b3ce1e52f88c1d5c0f529409669532d3b209a57",
   "path": "instruction.md"
  },
  "private": {
@@ -102,14 +102,6 @@
     "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
    },
    {
-    "path": "timing.control_dt_s",
-    "why": "no plugin facts (framework/task/facts.py probe)"
-   },
-   {
-    "path": "sensors.cameras",
-    "why": "the probe found no camera of the seat"
-   },
-   {
     "path": "integrity.tolerance",
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/baseball/fullload.json)"
    },
@@ -130,8 +122,8 @@
   },
   "legacy_task_id": "baseball-single-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:ac2d01555d3b5941eda118d7ed73cca546c0bf3205817927fc542fb0c30f7f28",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:e4fff2cd4a396d95cc9f253b77739e0afb38eaf5ffec59b67bee9a171efea4b5",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "baseball-g1-13+core-0.5"
@@ -139,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-single-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:06cf87c52cefaf16904f42e580ed455c8722a1a75931754f21e7571e100a8a91",
+  "digest": "sha256:992da4363f9221700a53b77068dc10bd2f73a50959a371f7c6455247271288ca",
   "path": "taskspec.json"
  }
 }

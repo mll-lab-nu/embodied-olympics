@@ -1,8 +1,8 @@
 # Robot baseball · Fixed opponent · Engineer track
 
 ## 1. Goal
-You control a legged humanoid (Unitree G1, 29 DOF) in a Robot baseball match from seat `A`. Your opponent is a scripted player built into the world (one of the levels L1-L4, set for each match; `game spec` names it).
-Your goal is to win by developing, operating and continuously improving your robot's control within the rules.
+You control a team of five legged humanoids (Unitree G1, 29 DOF) in a Robot baseball match from seat `A`. Your opponent is a scripted team built into the world (one of the levels L1-L4, set for each match; `game spec` names it).
+Your goal is to win by developing, operating and continuously improving your robots' control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
 ## 2. Rules & Scoring
@@ -13,7 +13,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets. Declared exceptions, which concern information only (`game spec` names those of your level): L1, L2, L3: its sight is a geometric model of the broadcast, centre-field and its own fielders' head cameras (no image drawn: the frame budget): a look every 2 control steps (40 ms) at the ball as it was 2 steps before (as old as your images: the camera latency), the head cameras posed as they are now; its noise and misses fitted to the camera reference (D13); L4: the BOSS reads the true world state instead of cameras: the ball's position, velocity and spin, every robot's state (your runners too), 2 control steps old as your images are, and the umpire's contact calls (D14); L4: the BOSS reads your commands 2 control steps after they take effect (the camera latency): your batter's rows sent before its pitch that turn the waist 0.5 rad are a committed swing, and it throws its chase pitch, not at three balls nor after 2 reads your batter did not swing at (D14).
+- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): L1, L2, L3: its sight is a geometric model of the broadcast, centre-field and its own fielders' head cameras (no image drawn: the frame budget): a look every 2 control steps (40 ms) at the ball as it was 2 steps before (as old as your images: the camera latency), the head cameras posed as they are now; its noise and misses fitted to the camera reference (D13); L4: the BOSS reads the true world state instead of cameras: the ball's position, velocity and spin, every robot's state (your runners too), 2 control steps old as your images are, and the umpire's contact calls (D14); L4: the BOSS reads your commands 2 control steps after they take effect (the camera latency): your batter's rows sent before its pitch that turn the waist 0.5 rad are a committed swing, and it throws its chase pitch, not at three balls nor after 2 reads your batter did not swing at (D14).
 - `game spec` gives this match's details (your side and your robots, the opponent's level).
 
 ### Timing
@@ -25,10 +25,10 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ### Preparation
 - You have 2 hours before the match starts; the official match world waits. Develop, train and test your programs.
 - Send `game start` when you are ready; the match begins when you start. If you have not started when preparation ends, you lose (no-show).
-- Preparation time you do not use is not given back: your robot plays from the start with whatever you have deployed then.
+- Preparation time you do not use is not given back: your robots play from the start with whatever you have deployed then.
 
 ### Live match
-- The world runs continuously: your robot does what your programs (or you) command, and nothing waits for you.
+- The world runs continuously: your robots do what your programs (or you) command, and nothing waits for you.
 - You may keep developing, training and testing during play and deploy improved programs at any time.
 - Watch your opponent throughout the match: its recurring patterns, strengths and weaknesses, and how its play changes. Use what you see to anticipate it and adapt your tactics; how you model it is up to you.
 
@@ -51,18 +51,21 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 4. Robot & Interface
 ### Robot and control
-- You control one robot, a legged humanoid (Unitree G1, 29 DOF). Your robot is held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level commands (`game spec` lists them with their fields and units). How you prepare and what you build is up to you.
-- Send commands with `game act`.
+- You control five robots, each a legged humanoid (Unitree G1, 29 DOF). Your robots are held to the real robot's limits (`game spec` lists them).
+- You are the Engineer: the match takes no skill commands. You drive your robots with actuator-level commands: `joints`, `plan`, `release`, `drop_bat`, `align` and `batch` (`game spec` gives each command's fields and units). How you prepare and what you build is up to you.
+- Send commands with `game act`; commands for several robots sent as one batch take effect at the same control step.
 
 ### Observations
-- What you see: each head camera is the real G1's Intel RealSense D435i colour camera (69.4 x 42.5 deg), fixed on the trunk and mounted level: the G1 has no neck, so a robot looks elsewhere by turning its waist, leaning its trunk or turning its body; the broadcast's two cameras are fixed, behind the backstop and behind the pitcher; your robot's own state; the referee's information (the fields: `game spec`).
+- What you see: three cameras (`b1`, `broadcast`, `centrefield`); each head camera is the real G1's Intel RealSense D435i colour camera (69.4 x 42.5 deg), fixed on the trunk and mounted level: the G1 has no neck, so a robot looks elsewhere by turning its waist, leaning its trunk or turning its body; the broadcast's two cameras are fixed, behind the backstop and behind the pitcher; your robots' own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- `game status` returns your robots' state at once, without images; `game observe` adds the camera images.
+- Camera latency: every camera takes a frame at every control step; an `observe` call returns at once the frame taken two control steps (40 ms of game time) before, one frame per call (the newest you can have; at the start of play and after each placement the first image comes two steps later): an image shows the world as it was, so use its step stamp to account for the delay.
 
 ### Control timing and latency
-- Commands: an accepted command takes effect at a fixed delay after it arrives (`game spec`); one command in flight per robot.
+- Control step: 20 ms of game time (0.02 s of real time).
+- Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.02 s of real time) after it arrives.
 - Actuator latency: this robot adds no actuator delay after a command takes effect.
-- The world keeps moving while your program computes and communicates, so that time adds to how late your robot responds. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
-- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
+- The world keeps moving while your program computes and communicates, so that time adds to how late your robots respond. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
+- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.02 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); it sends the commands for several robots as one batch (`Seat.act([...])`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
 ## 5. Resources & Practice
@@ -96,7 +99,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 6. Program Operation
 ### Running programs
-- You may act yourself or run programs that observe and command your robot continuously. `game program start "YOUR_COMMAND"` starts a program in a session of its own (output in `/app/output/program.log`): it keeps running while you think, inspect, develop or do other work, and after your session ends.
+- You may act yourself or run programs that observe and command your robots continuously. `game program start "YOUR_COMMAND"` starts a program in a session of its own (output in `/app/output/program.log`): it keeps running while you think, inspect, develop or do other work, and after your session ends.
 - By hand, the same start is `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it.
 - Your seat's environment holds the match's address in `SIM_URL` (`http://sim:8000`) and the seat's id in `SEAT`: `game`, `ro_client` and the programs you start reach the match through them.
 

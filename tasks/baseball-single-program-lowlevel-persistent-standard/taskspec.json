@@ -166,7 +166,32 @@
   "official_pool": "seed_pool"
  },
  "sensors": {
-  "cameras": [],
+  "cameras": [
+   {
+    "height": 180,
+    "history": 1,
+    "id": "b1",
+    "latency_steps": 2,
+    "rate_hz": 50.0,
+    "width": 320
+   },
+   {
+    "height": 270,
+    "history": 1,
+    "id": "broadcast",
+    "latency_steps": 2,
+    "rate_hz": 50.0,
+    "width": 480
+   },
+   {
+    "height": 180,
+    "history": 1,
+    "id": "centrefield",
+    "latency_steps": 2,
+    "rate_hz": 50.0,
+    "width": 320
+   }
+  ],
   "delivery": "every_step",
   "renderer": "mujoco",
   "reply_views": {
@@ -192,6 +217,38 @@
    {
     "body": "unitree_g1",
     "id": "r2"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r3"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r4"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r5"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r6"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r7"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r8"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r9"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r10"
    }
   ],
   "sides": [
@@ -199,13 +256,21 @@
     "id": "A",
     "kind": "entrant",
     "robots": [
-     "r1"
+     "r1",
+     "r2",
+     "r3",
+     "r4",
+     "r5"
     ],
     "seats": [
      {
       "id": "A",
       "robots": [
-       "r1"
+       "r1",
+       "r2",
+       "r3",
+       "r4",
+       "r5"
       ]
      }
     ],
@@ -227,7 +292,11 @@
     "id": "B",
     "kind": "platform",
     "robots": [
-     "r2"
+     "r6",
+     "r7",
+     "r8",
+     "r9",
+     "r10"
     ]
    }
   ]
@@ -246,12 +315,12 @@
  },
  "timing": {
   "clock_s": null,
-  "control_dt_s": null,
+  "control_dt_s": 0.02,
   "grace_s": 660,
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": null,
+  "period_s": 0.02,
   "prepare_s": 7200.0,
   "slowdown": 1.0,
   "start_barrier": {

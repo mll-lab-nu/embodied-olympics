@@ -172,7 +172,7 @@
     "history": 1,
     "id": "b1",
     "latency_steps": 2,
-    "rate_hz": 100.0,
+    "rate_hz": 50.0,
     "width": 320
    },
    {
@@ -180,7 +180,7 @@
     "history": 1,
     "id": "broadcast",
     "latency_steps": 2,
-    "rate_hz": 100.0,
+    "rate_hz": 50.0,
     "width": 480
    },
    {
@@ -188,7 +188,7 @@
     "history": 1,
     "id": "centrefield",
     "latency_steps": 2,
-    "rate_hz": 100.0,
+    "rate_hz": 50.0,
     "width": 320
    }
   ],
@@ -317,12 +317,12 @@
  },
  "timing": {
   "clock_s": null,
-  "control_dt_s": 0.01,
+  "control_dt_s": 0.02,
   "grace_s": 300,
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.01,
+  "period_s": 0.02,
   "prepare_s": 7200.0,
   "slowdown": 1.0,
   "start_barrier": {
