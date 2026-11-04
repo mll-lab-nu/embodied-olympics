@@ -102,6 +102,25 @@ def test_exploit_hidden_state_not_observed():
     shown = _numbers([spec, obs], [])
     for h in hidden:
         assert not any(abs(h - v) < 1e-9 for v in shown), h
+    # stuntcar-19 (LEAKAUDIT 11-04): the gas gauges are instruments with a per-run bias, noise and a resolution: neither
+    # the air fill nor a circuit's regulator set point (both hidden) can be estimated from many readings. Over 16
+    # events, the mean of 60 readings at rest (step 0 on: the regulator already holds its set point) misses the true
+    # value by an RMS error of at least half the hidden value's own spread across events (and at least 2 kg / 2 bar)
+    est_fill, true_fill, est_reg, true_reg = [], [], [], []
+    for seed in range(1, 17):
+        ev = S.Event(seed, 2, "trickopen")
+        run = ev.run
+        reads = []
+        for _ in range(60):
+            run.step()
+            reads.append(run.ins())
+        est_fill.append(float(np.mean([r["air_kg"] for r in reads])))
+        true_fill.append(float(run.cond["m_air"]))
+        est_reg += [float(np.mean([r["manifold_bar"] for r in reads])), float(np.mean([r["main_manifold_bar"] for r in reads]))]
+        true_reg += [run.thr.p_reg["flight"] / 1e5, run.thr.p_reg["thrust"] / 1e5]
+    for est, true, floor in ((est_fill, true_fill, 2.0), (est_reg, true_reg, 2.0)):
+        rms = float(np.sqrt(np.mean((np.array(est) - np.array(true)) ** 2)))
+        assert rms >= max(floor, 0.5 * float(np.std(true))), (rms, float(np.std(true)))
 
 
 def test_exploit_contact_and_zone_rules():

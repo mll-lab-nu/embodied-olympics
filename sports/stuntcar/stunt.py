@@ -773,7 +773,15 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 #     a quadruple roll vs the same with a 2 s hold at 90 deg: w 0.30, novelty 0.75; with a 1 s hold at 75 deg: 0.41
 # The display label (trick_name, signature) stays the completed units per body axis; it does not score.
 AXES = ("roll", "pitch", "yaw")
-INS = dict(pos_m=0.02, vel_m_s=0.05, att_deg=0.2, rate_deg_s=0.3, tank_bar=1.0, latency_steps=1)
+INS = dict(pos_m=0.02, vel_m_s=0.05, att_deg=0.2, rate_deg_s=0.3, tank_bar=1.0, latency_steps=1,
+           # stuntcar-19 (LEAKAUDIT 11-04): the gas gauges are real instruments, not the simulator's state: each tank's
+           # air-mass gauge (estimated from its pressure and temperature) reads with a calibration bias fixed per run
+           # (uniform within +-air_bias_frac of the reading), noise air_kg_noise (1 sigma) and a resolution air_kg_step;
+           # each circuit's manifold (regulator outlet) pressure transducer with a bias fixed per run (uniform within
+           # +-manifold_bias_frac of the reading, an uncalibrated automotive transducer across temperature), noise and a
+           # resolution; so neither the air fill nor the regulator set point can be read off them (exploit E4)
+           air_bias_frac=0.03, air_kg_noise=0.5, air_kg_step=0.5,
+           manifold_bias_frac=0.08, manifold_bar_noise=0.5, manifold_bar_step=0.1)
 RUN_LIMIT_S = {"bigair": 30.0, "standard": 30.0, "precision": 30.0, "slopestyle": 50.0, "trick": 30.0, "distanceflight": 30.0, "trickopen": 30.0}
 
 
@@ -1121,8 +1129,14 @@ class Run:
     """One attempt on the course: the car at rest on the run-up, the gas and the conditions of this run; the command
     in force (ten nozzle throttles, four wheel torques, until a step); the referee's measurements and its result."""
 
-    def __init__(self, course, number, cond, rng_err, rng_noise, rng_ins):
+    def __init__(self, course, number, cond, rng_err, rng_noise, rng_ins, rng_gauge=None):
         self.c, self.number, self.cond = course, number, cond
+        # stuntcar-19: the gas gauges' own random stream (bias per run, then the per-sample noise), apart from the INS
+        # noise; without one (a run built directly), a fixed stream
+        self.rng_gauge = rng_gauge if rng_gauge is not None else np.random.default_rng(1000 + int(number))
+        gb = self.rng_gauge.uniform(-1.0, 1.0, 4)
+        self.gauge_bias = dict(flight_air=INS["air_bias_frac"] * gb[0], thrust_air=INS["air_bias_frac"] * gb[1],
+                               flight_man=INS["manifold_bias_frac"] * gb[2], thrust_man=INS["manifold_bias_frac"] * gb[3])
         self.fmt = course["format"]
         self.kind = "bigair" if self.fmt == "standard" else self.fmt
         self.m = compiled(course)
@@ -1532,6 +1546,8 @@ class Run:
         mujoco.mju_mulQuat(q2, q, dq)
         q2 /= np.linalg.norm(q2)
         tyre, _ = self.contacts()
+        fa = self._gauge(self.tank.by["flight"].m, "flight_air", "air_kg")
+        ma = self._gauge(self.tank.by["thrust"].m, "thrust_air", "air_kg")
         return dict(pos=[round(float(v), 5) for v in d.qpos[0:3] + r.normal(0, INS["pos_m"], 3)],
                     vel=[round(float(v), 5) for v in d.qvel[0:3] + r.normal(0, INS["vel_m_s"], 3)],
                     quat=[round(float(v), 7) for v in q2],
@@ -1540,10 +1556,17 @@ class Run:
                     steer=round(float(d.qpos[self.qadr_steer]), 4),
                     tank_bar=round(float(self.tank.by["flight"].p / 1e5 + r.normal(0, INS["tank_bar"])), 3),
                     main_tank_bar=round(float(self.tank.by["thrust"].p / 1e5 + r.normal(0, INS["tank_bar"])), 3),
-                    air_kg=round(float(self.tank.m), 3), flight_air_kg=round(float(self.tank.by["flight"].m), 3),
-                    main_air_kg=round(float(self.tank.by["thrust"].m), 3),
-                    manifold_bar=round(float(self.thr.pm["flight"] / 1e5), 3),
-                    main_manifold_bar=round(float(self.thr.pm["thrust"] / 1e5), 3), t=round(self.k * DT, 3))
+                    air_kg=round(fa + ma, 3), flight_air_kg=fa, main_air_kg=ma,
+                    manifold_bar=self._gauge(self.thr.pm["flight"] / 1e5, "flight_man", "manifold_bar"),
+                    main_manifold_bar=self._gauge(self.thr.pm["thrust"] / 1e5, "thrust_man", "manifold_bar"),
+                    t=round(self.k * DT, 3))
+
+    def _gauge(self, true, bias_key, kind):
+        """stuntcar-19: one gauge reading: the true value x (1 + the run's bias) + noise, at the gauge's resolution."""
+        g = self.rng_gauge
+        v = float(true) * (1.0 + self.gauge_bias[bias_key]) + float(g.normal(0.0, INS[kind + "_noise"]))
+        step = INS[kind + "_step"]
+        return round(max(0.0, round(v / step) * step), 3)
 
     def ins(self):
         """The estimate the car's computer has now: INS latency_steps control steps old."""
@@ -1636,7 +1659,7 @@ class Event:
     def start_run(self):
         n = len(self.results) + 1
         self.run = Run(self.course, n, conditions(self._rng(f"cond{n}"), self.level, self.fmt), self._rng("nozzle_errors"),
-                       self._rng(f"noise{n}"), self._rng(f"ins{n}"))
+                       self._rng(f"noise{n}"), self._rng(f"ins{n}"), self._rng(f"gauge{n}"))
 
     def is_practice(self, n):
         return n <= self.f["practice"]
