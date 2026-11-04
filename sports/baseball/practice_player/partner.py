@@ -43,6 +43,7 @@ import base64
 import io
 import json
 import math
+import os
 import re
 from pathlib import Path
 
@@ -327,8 +328,14 @@ class Track:
 
 
 def control_dt(spec) -> float:
-    """The control step (s) as /spec states it (open_control.control_dt_s): one plan row per step."""
-    return float(spec["open_control"]["control_dt_s"])
+    """The control step (s): one plan row per step. As /spec states it (open_control.control_dt_s), else (a practice world
+    for a high-level seat: no open_control in its /spec) as the world reads it: RCB_BB_CTRL_MS, by default 20 ms at 2 ms
+    physics and 10 ms at 1 ms (RCB_BB_PHYS_MS; simplify.py)."""
+    dt = (spec.get("open_control") or {}).get("control_dt_s")
+    if dt:
+        return float(dt)
+    phys = int((os.environ.get("RCB_BB_PHYS_MS") or "2").strip())
+    return int((os.environ.get("RCB_BB_CTRL_MS") or ("10" if phys == 1 else "20")).strip()) / 1000.0
 
 
 def motions_file(dt: float) -> str:
