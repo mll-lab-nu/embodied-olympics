@@ -118,16 +118,12 @@ def test_feed_fields_allow_list():
 
 
 def test_public_events_are_the_plugins_point_calls():
-    """Every event kind the plugin's step announces is classified; the only one is the referee's point call."""
+    """Every event kind the plugin's step announces is classified; the only one is the referee's point call (the
+    framework reads PUBLIC_EVENTS from this file: framework/run/series_feed.py public_events; a sport's tests import
+    no framework module, tools/ci/check-sport-isolation.sh)."""
     src = (SPORT / "plugin.py").read_text()
     kinds = set(re.findall(r'return \[\{"kind": "([a-z_]+)"', src))
     assert kinds == H.PUBLIC_EVENTS == {"point"}, kinds
-    sys.path.insert(0, str(REPO))
-    try:
-        from framework.run import series_feed as sf
-    except ImportError:                                 # the sport tests' image without the framework's deps: skipped
-        return
-    assert sf.public_events("tennis_g1") == frozenset({"point"})
 
 
 def _match(fmt):
