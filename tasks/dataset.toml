@@ -387,21 +387,21 @@ digest = "sha256:5e6bb1141ceb6f7910756590dabfc9c3d48ab28833675be2bfbf859077f732a
 
 [[tasks]]
 name = "robot-coding-bench/flagfootball-duel-wallclock-program-lowlevel-persistent-standard"
-digest = "sha256:f8ec52eae1db77050528d21c025a3c8ea701804106fc6fe8d06a71654a37f113"
+digest = "sha256:e05d1c3afd944b15047138c72a2096eda1ded8196d75e9cd5902064d60b056c3"
 
 [[tasks]]
 name = "robot-coding-bench/flagfootball-duel-wallclock-program-lowlevel-standard"
-digest = "sha256:4bb0b371ef40d1420e913870f14c586ccf652c102a6b27be51dc9a0177fdf605"
+digest = "sha256:51fbad78d97bf98d6b59a8e0a710fe54faaa9bcfcc394119b7fdf4d7a0f2e8d2"
 
 [[tasks]]
 name = "robot-coding-bench/flagfootball-duel-wallclock-program-standard"
-digest = "sha256:6961a50a40a932610b363227b4f0720c44e0a81c028a602a1a64abeab5943d41"
+digest = "sha256:b08437820f2f330c043f3b722e9076ecacf8322853164e482cd4aa61ba8f9815"
 
 [[tasks]]
 name = "robot-coding-bench/flagfootball-match-wallclock-program-lowlevel-standard"
-digest = "sha256:4d60abd4bdb4cf073c82309c22ea95b17c8a63885b199421f47d90f484e035a1"
+digest = "sha256:9451635854ebab52b361b999a96fce1ceebdf629051e4f198c8ac4cc6797d8f9"
 
 [[tasks]]
 name = "robot-coding-bench/flagfootball-match-wallclock-program-standard"
-digest = "sha256:047a2b8fadf34d6f65ea4b5de7f3e9d0fdb0114286049eba3822b9c5e186744b"
+digest = "sha256:55c779e2320122378004409ee055a536a84b056a6b4c48094cc0613ac243ec8e"
 
