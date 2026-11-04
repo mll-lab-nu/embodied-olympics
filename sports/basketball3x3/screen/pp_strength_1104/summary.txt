@@ -1,0 +1,4 @@
+L1 (truth): 10 games (seeds 1-10), won 10 lost 0 level 0; points 140:28; point share 0.847 [0.768, 0.927]; field goals 70/79 vs 14/80; wall 281 s median
+L2 (truth): 10 games (seeds 1-10), won 10 lost 0 level 0; points 142:66; point share 0.692 [0.643, 0.736]; field goals 71/80 vs 33/80; wall 254 s median
+L3 (truth): 10 games (seeds 1-10), won 3 lost 5 level 2; points 116:122; point share 0.489 [0.444, 0.538]; field goals 58/80 vs 61/79; wall 209 s median
+ref (truth): 8 games (seeds 1-10, [1, 2, 3, 4, 7, 8, 9, 10]), won 6 lost 1 level 1; points 116:84; point share 0.583 [0.533, 0.638]; field goals 58/64 vs 42/64; wall 2464 s median
