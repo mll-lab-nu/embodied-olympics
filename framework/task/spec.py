@@ -232,6 +232,10 @@ def build(ctx: dict) -> tuple[dict, list]:
             if side["kind"] == "entrant" and len(side["seats"]) > 1:
                 side["team_space"] = {"path": ctx["team_space"], "shared": "preparation",
                                       "match": "own_copy_read_only"}
+    if ctx.get("continuity") == "persistent":    # TEAMDUEL 11-04 (Chi): a persistent team format carries one line per
+        for side in slots["sides"]:              # seat position of the entrant's side (the k-th seat continues line k)
+            if side["kind"] == "entrant" and len(side["seats"]) > 1:
+                side["persistent_lines"] = "per_entrant_seat"
     dt = facts.get("control_dt") if realtime else None
     if realtime and not dt:
         gaps.append({"path": "timing.control_dt_s", "why": "no plugin facts (framework/task/facts.py probe)"})

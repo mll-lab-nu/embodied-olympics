@@ -965,7 +965,9 @@ def continuity(t) -> str:
 
 def persistent_seating(d, t) -> None:
     """Decided 10-21 (fwspec decision 13): persistent v1 only for formats with one seat per side (a coach match, one
-    seat commanding all of its side's robots, is one seat). A persistent task of another format fails the generation."""
+    seat commanding all of its side's robots, is one seat). A persistent task of another format fails the generation,
+    unless its [[tasks]] entry declares `persistent_team = true` (TEAMDUEL 11-04, Chi: the HSL team duel; each seat of
+    a side is its own persistent line, framework/competition/schedule.py seat_lines)."""
     if continuity(t) != "persistent":
         return
     f = d["formats"][t["format"]]
@@ -974,6 +976,8 @@ def persistent_seating(d, t) -> None:
     for seat in f["seats"]:
         count[side_of.get(seat, seat)] = count.get(side_of.get(seat, seat), 0) + 1
     multi = sorted(side for side, n in count.items() if n > 1)
+    if multi and t.get("persistent_team"):        # TEAMDUEL 11-04 (Chi): declared per task: one line per seat position
+        return
     if multi:
         raise ValueError(f"{d['sport']['name']} {t.get('id') or t['format']}: persistent v1 is only for formats with "
                          f"one seat per side; format {t['format']} seats several on side(s) {multi} (a coach match, "
@@ -2077,6 +2081,10 @@ def machine(d, t) -> dict:
                  machine_rule=MACHINE_MULTI_RULE, fits=m["total_vcpu"] <= int(multi["vcpu"]))
         if gpu:                                    # TEAMHSL 11-04 (Chi): one GPU half per seat on a 2-card machine
             halves = int(multi["gpu_halves"])
+            if gpu * len(seats) > halves and multi.get("gpu_class_large"):   # TEAMDUEL 11-04 (Chi): the six seats
+                halves = int(multi["gpu_halves_large"])                     # of the team duel: a 4-card machine
+                m.update(machine_vcpu=int(multi["vcpu_large"]), machine_class=str(multi["gpu_class_large"]),
+                         fits=m["total_vcpu"] <= int(multi["vcpu_large"]))
             m["gpu_halves"] = {"needed": gpu * len(seats), "machine": halves}
             m["fits"] = m["fits"] and gpu * len(seats) <= halves
     return {"status": "set", **m}
@@ -2084,7 +2092,8 @@ def machine(d, t) -> dict:
 
 MACHINE_MULTI_RULE = ("Chi 11-02: formats with more than 2 player seats use one 96-vCPU machine (c4d-highcpu-96 class, "
                       "6 L3 domains x 16 vCPU; with GPU seats the g4-standard-96 class, 2 RTX PRO 6000 = 4 MIG "
-                      "halves, Chi 11-04); every seat keeps its 16 vCPU, the world its 12; duels and single-seat "
+                      "halves, Chi 11-04; more than 4 GPU seats the g4-standard-192 class, 4 cards = 8 halves, "
+                      "TEAMDUEL 11-04); every seat keeps its 16 vCPU, the world its 12; duels and single-seat "
                       "formats use the 48-vCPU machine")
 
 

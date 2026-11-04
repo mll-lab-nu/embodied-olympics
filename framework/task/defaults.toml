@@ -113,6 +113,9 @@ class = "c4d-highcpu-96"           # machine (core/machine.py). tools/generate.p
 l3_domains = 6                     # seats_over player seats gets machine_vcpu = vcpu, machine_class = class, and fits
 gpu_class = "g4-standard-96"       # TEAMHSL 11-04 (Chi): such a task with GPU seats: 96 vCPU + 2 RTX PRO 6000
 gpu_halves = 4                     # = 4 MIG 2g.48gb halves (one per seat; the team_match's 3 fit)
+gpu_class_large = "g4-standard-192"  # TEAMDUEL 11-04 (Chi): GPU seats beyond gpu_halves (the team duel's 6): 192 vCPU
+gpu_halves_large = 8               # + 4 RTX PRO 6000 = 8 MIG halves, the whole machine for one match
+vcpu_large = 192
                                    # against it; its compose has no default cpusets (tools/pool_alloc.py places the
                                    # seats on the host's L3 domains)
 
