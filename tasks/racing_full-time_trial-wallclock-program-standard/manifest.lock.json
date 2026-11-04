@@ -78,6 +78,11 @@
   "core": "0.5.25",
   "declared": [
    {
+    "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
+    "path": "integrity.tolerance",
+    "source": "sports/racing_full/fullload.json: ADHOC-20261104T142303-dc2abf/run-1 on gcp c4d-highcpu-48 whole machine (3 L3 domains, 48 vCPU, AMD EPYC 9B45)"
+   },
+   {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
     "path": "seat_resources.disk",
     "source": "decisions 9 and 14 (10-21); release rule 11-02"
@@ -89,10 +94,6 @@
    }
   ],
   "gaps": [
-   {
-    "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/racing_full/fullload.json)"
-   },
    {
     "path": "practice.package",
     "why": "api (no sandbox in the seat): the sport's code is not split into public and private files yet"
