@@ -29,8 +29,8 @@ import lowlevel_api as LL  # noqa: E402
 BODY = tomllib.loads(open(os.path.join(T.ROOT, "bodies", "ssl_robot", "body.toml"), "rb").read().decode())
 
 
-def build_low(fmt="duel", seed=1, level=None):
-    return T.build(fmt, seed=seed, level=level, action_level="low")
+def build_low(fmt="duel", seed=1, level=None, own_state=None):
+    return T.build(fmt, seed=seed, level=level, action_level="low", own_state=own_state)
 
 
 def alone(m, rid, pose):
@@ -178,7 +178,7 @@ def test_robot_command_is_the_robots_whole_command():
     driving with its dribbler on and its kicker armed, sent a RobotCommand with only a move, stops its dribbler and
     is disarmed; one with no move_command brakes to rest; values beyond the limits are held at them (clipped); any
     kick_angle > 0 is the chip kicker at the robot's fixed angle."""
-    m, low = build_low()
+    m, low = build_low(own_state="exact")
     rid = ("blue", 2)
     alone(m, rid, (-3.0, 0.0, 0.0))
     T.ball(m.w, 5.5, 4.2)
@@ -318,7 +318,7 @@ def test_exploit_low_level_silence_stops_the_robot():
     """E14: a robot's RobotCommand holds for the firmware's 0.1 s; not renewed, the robot brakes to rest at its limits
     (event base_timeout, base_cmd lapsed) and stands there, its dribbler stops and its kicker is disarmed; renewing
     it in time keeps the robot going."""
-    m, low = build_low()
+    m, low = build_low(own_state="exact")
     rid = ("blue", 2)
     alone(m, rid, (-4.0, 0.0, 0.0))
     T.ball(m.w, 5.5, 4.2)
@@ -380,7 +380,7 @@ def test_engineer_oracle_drives_to_a_pose():
     overshooting the goal by more than 3 cm."""
     import builtin_players as BP
 
-    m, low = build_low()
+    m, low = build_low(own_state="exact")
     rid = ("blue", 3)
     alone(m, rid, (-4.0, -2.0, 0.0))
     drv = BP.BaseDriver()

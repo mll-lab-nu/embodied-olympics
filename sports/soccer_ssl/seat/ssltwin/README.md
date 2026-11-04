@@ -4,8 +4,9 @@
 omni robots with the official firmware's limits, the ball with sliding, rolling, chips and bounces, the dribbler's
 capped grip, the kicker, robot contacts and a minimal referee. It speaks the Engineer track's command
 (the SSL simulation protocol's RobotControl: `local_velocity`, `kick_speed` / `kick_angle`, `dribbler_speed`, the
-0.1 s command timeout) and gives what a seat receives (own robots exactly, the ball and the other robots through
-SSL-Vision 40 ms late with noise and the tracker). It holds what exists in the match (the robots of both teams, the
+0.1 s command timeout) and gives what a seat receives (every robot, your own included, and the ball through
+SSL-Vision 40 ms late with noise and the tracker: `seen()`; since soccer_ssl-12 the match gives no own pose or
+velocity, S14) and, as a training tool, the true state of everything (`state()`: the match gives none of it). It holds what exists in the match (the robots of both teams, the
 ball, the field, the referee's goals, outs and restarts as events, SSL-Vision) and none of a competitor's decisions:
 no reward, opponent behaviour, episode structure, action or observation encoding, training method or policy. The match
 itself always runs in the official world.
@@ -19,7 +20,7 @@ from ssltwin.twin import SSLTwin
 tw = SSLTwin(num_envs=16384, device="cuda", seed=0)     # the match's 11 v 11 by default
 tw.reset()                                                 # the kick-off formation in every world
 ev = tw.step(cmd, n=5)                                     # cmd: RobotControl fields, (B, R) tensors; 5 x 10 ms
-st, sv = tw.state(), tw.seen()                             # the true state; SSL-Vision's tracker output
+st, sv = tw.state(), tw.seen()                             # the true state (training only); SSL-Vision's tracker output (own robots too, as in the match)
 ```
 
 ## Files
@@ -85,9 +86,11 @@ restarts and SSL-Vision. Robots: blue first, world frame (blue attacks +x); both
   the events: goal (+1 / -1 / 0), out, score, t. With `restarts` the referee's restarts apply (after a goal the
   conceding team kicks off; after an out the ball goes to the restart position); the clock never ends a game.
 - **Reading**: `state()` is the true state (robot poses and velocities, dribbler contact, kicker charge, the ball,
-  score, clock, last touch; no seat receives the ball's or the other team's true state in a match); `seen()` is
-  SSL-Vision's tracker output as a seat receives it (40 ms late, noisy, the ball sometimes missed). A seat's own robots
-  come from their own sensors.
+  score, clock, last touch; a training tool's view: in a match no seat receives any robot's or the ball's true pose,
+  its own robots' included since soccer_ssl-12, S14); `seen()` is SSL-Vision's tracker output as a seat receives it
+  (40 ms late, noisy, the ball sometimes missed), every robot of both teams. In a match a seat's own robots come only
+  through SSL-Vision, plus their radio feedback (break beam, capacitor, dribbler, armed kick: `dribbler_contact`,
+  `kicker_charge` here).
 - **Frames**: `mirror(xy)` / `mirror_pose(pose)` give world coordinates in the other team's frame.
 - **Deterministic**: the same seed and the same commands give the same states on the same device.
 

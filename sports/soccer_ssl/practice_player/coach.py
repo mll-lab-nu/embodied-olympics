@@ -385,6 +385,56 @@ class Coach:
         elif self.ball.p is not None and ob:
             self.hidden(t_cap)
 
+    def own_from_vision(self, st, robots):
+        """soccer_ssl-12 (S14: the observation gives no own pose or velocity): its own robots from the newest capture
+        of SSL-Vision's packets (team frame), velocities from the captures' differences, carried forward to now with
+        those velocities; a robot not seen yet stays off its books. (A simple screening baseline's tracker; the
+        built-in teams have builtin_players.OwnTracker, an official file the practice player never imports.)"""
+        frame = st.get("frame") or {}
+        s = int(frame.get("attack_sign") or (st.get("referee") or {}).get("attack_sign") or 1)
+        prev = getattr(self, "own_prev", {})
+        cur = getattr(self, "own_cur", {})
+        for pk_t, rob in self._own_caps((st.get("vision") or {}).get("packets")):
+            for i, (x, y, th) in rob.items():
+                x, y, th = s * x, s * y, wrap(th if s > 0 else th + math.pi)
+                old = cur.get(i)
+                if old is not None and old[0] < pk_t:
+                    dt = pk_t - old[0]
+                    v = ((x - old[1]) / dt, (y - old[2]) / dt) if dt < 0.3 else (0.0, 0.0)
+                    pv = prev.get(i)
+                    if pv is not None and dt < 0.3:          # a light smoothing of the differences
+                        v = (0.5 * v[0] + 0.5 * pv[0], 0.5 * v[1] + 0.5 * pv[1])
+                    prev[i] = v
+                if old is None or old[0] < pk_t:
+                    cur[i] = (pk_t, x, y, th)
+        self.own_prev, self.own_cur = prev, cur
+        t_now = float(st.get("t_sim") or 0.0)
+        out = {}
+        for k, r in robots.items():
+            c = cur.get(int(k))
+            if not r.get("on_field") or c is None:
+                out[k] = r
+                continue
+            v = prev.get(int(k), (0.0, 0.0))
+            ago = max(0.0, t_now - c[0])
+            out[k] = dict(r, pose=[c[1] + v[0] * ago, c[2] + v[1] * ago, c[3]], vel=[v[0], v[1], 0.0])
+        return out
+
+    def _own_caps(self, packets):
+        """[(t_capture, {robot id: (x, y, orientation)})] of its own colour, oldest first, vision frame, metres."""
+        caps: dict = {}
+        for pk in packets or []:
+            d = pk.get("detection") or {}
+            t = d.get("t_capture")
+            if t is None:
+                continue
+            c = caps.setdefault(round(float(t), 4), {})
+            for r in d.get("robots_" + str(self.colour)) or []:
+                c.setdefault(int(r["robot_id"]), []).append((r["x"] / 1000.0, r["y"] / 1000.0,
+                                                            float(r.get("orientation", 0.0))))
+        return [(t, {i: (sum(q[0] for q in v) / len(v), sum(q[1] for q in v) / len(v), v[0][2])
+                     for i, v in caps[t].items()}) for t in sorted(caps)]
+
     def held_now(self, t_now):
         """the ball in one of its own robots' break beam: at that robot's front, moving with it."""
         held = [n for n, r in self.rob.items() if r.get("ball_in_beam")]
@@ -562,6 +612,8 @@ class Coach:
         self.t = float(st.get("t_sim") or 0.0)
         self.t_eff = self.t + self.D * DT
         robots = st.get("robots") or {}
+        if any(r.get("on_field") and "pose" not in r for r in robots.values()):
+            robots = self.own_from_vision(st, robots)    # soccer_ssl-12 (S14): no own pose in the observation
         self.rob = {int(n): r for n, r in robots.items() if r.get("on_field") and r.get("pose")}
         ref = st.get("referee") or {}
         self.ref = ref
