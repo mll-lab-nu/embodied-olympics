@@ -10,8 +10,9 @@ prepare). The one source of the bridge between our world and an unmodified Sumat
     seat program (experiments, any seat)        tools/ssl_tigers/sumatra_seat.py: the same bridge over eo-seat/1
 
 Sumatra itself is TIGERs' software under their licence (educational, research and non-commercial use only). It is
-never in this repository and never in a task image: the eao-ssl-tigers image (tools/ssl_tigers/docker) builds it from
-its public source at image build time, with the SSL .proto files (GPL-3.0 repositories) compiled to Python there.
+never in this repository: the eai-olympiad-ssl-sumatra image (tools/images/olympiad-ssl-sumatra; public with the
+release, TIGERs Mannheim allowed its redistribution) builds it unmodified from its public source at image build time,
+with the SSL .proto files (GPL-3.0 repositories) compiled to Python there.
 Without SUMATRA_HOME (default /opt/ssl/sumatra) and those modules, available() is False and level 4 is refused.
 
 Isolation: this file is under opponents/ (sport.toml [package] private_official): it never enters a seat, the
@@ -122,7 +123,7 @@ SSL_PROTO_PATH = os.environ.get("SSL_PROTO_PATH", "/opt/sslproto")   # the image
 
 
 def _pb():
-    """the generated SSL protobuf modules (in the eao-ssl-tigers image only)."""
+    """the generated SSL protobuf modules (in the eai-olympiad-ssl-sumatra image only)."""
     import sys
     if os.path.isdir(SSL_PROTO_PATH) and SSL_PROTO_PATH not in sys.path:
         sys.path.append(SSL_PROTO_PATH)
@@ -438,7 +439,7 @@ class SumatraProgram:
     def __init__(self, cfg, colour: str = "yellow", spec_geometry: dict | None = None):
         if not available():
             raise RuntimeError("TIGERs Sumatra is not in this image (SUMATRA_HOME, the SSL protobuf modules): level 4 "
-                               "runs only in the eao-ssl-tigers image (tools/ssl_tigers/docker)")
+                               "runs only in the eai-olympiad-ssl-sumatra image (tools/images/olympiad-ssl-sumatra)")
         self.colour = colour
         self.root = tempfile.mkdtemp(prefix="sumatra-")
         self.ports = {k: free_port() for k in ("vision", "referee", "team", "control")}

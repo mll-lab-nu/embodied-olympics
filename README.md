@@ -74,6 +74,16 @@ Setup, every command and how to add a sport: **[docs/QUICKSTART.md](docs/QUICKST
 
 All static checks: `bash tools/ci/run_all.sh`. One sport's checks: `tools/check <sport>`.
 
+## Acknowledgements
+
+The RoboCup SSL sport's practice player is **Sumatra**, the central AI of [TIGERs Mannheim](https://tigers-mannheim.de)
+(RoboCup Small Size League, DHBW Mannheim), run unmodified from [their public source](https://github.com/TIGERs-Mannheim/Sumatra)
+(commit `496376d7`). We thank TIGERs Mannheim for allowing us to use and redistribute it. Sumatra is not in this
+repository; it is built into the image `ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra` ([recipe](tools/images/olympiad-ssl-sumatra/)),
+which carries TIGERs' licence (educational, research and non-commercial use only), a NOTICE and the list of the
+third-party software it bundles. The RoboCup SSL protocol definitions (SSL-Vision, game controller, simulation protocol,
+GPL-3.0) are compiled into that image only. See [NOTICE](NOTICE).
+
 ## License
 
-MIT, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Our code: MIT, see [LICENSE](LICENSE). Third-party parts keep their own licences: [NOTICE](NOTICE).
