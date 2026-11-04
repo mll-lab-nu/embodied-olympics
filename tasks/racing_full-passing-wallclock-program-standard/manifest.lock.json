@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.25"
   },
   "judge": {
-   "digest": "sha256:b54bff790197faac47fc9579f510b226b30c768b13471a3280129f6a1b8739b3",
+   "digest": "sha256:4e3a03adee1043d8163a07b56aa4a3a5c3901527a563b125e4e7eaa4a9c2ca96",
    "ref": "racing_full-judge@racing-full-4.1+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:0b4c7ac5a8d56eb8438fedd1115910a89a3a0979d97d067192243dd560def69a",
+   "digest": "sha256:b96e944788937161eb8a9c9fbd21e150339efe4183bbcf46aea232904ea7ff43",
    "in": "seat_runtime",
    "ref": "racing_full-practice@racing-full-4.1+core-0.5"
   },
@@ -43,12 +43,12 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:95d287a8ce0a59b52fffdec286b28dee94b0c67e5b40e50940bf60c8fce9bf15",
+   "digest": "sha256:82599c5d2caafb2802474429642c3ba1a0b89075473ec7a77c8b08a9e8a0b062",
    "in": "official_runtime",
    "ref": "racing_full-world-decl@racing-full-4.1+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:cf67bb7cc9ec046e6e2b506b202e0724f085a4448d1c09458182f6c67b9635d8",
+   "digest": "sha256:fcb8c0049b7bba5d35b5eeb5efae73cc2b764956f32f7c17fd628c227b0fc436",
    "in": "official_runtime",
    "ref": "racing_full-world@racing-full-4.1+core-0.5"
   }
@@ -98,10 +98,6 @@
     "why": "one task holds levels [1, 2, 3, 4] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
    },
    {
-    "path": "slots.first.meaning",
-    "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
-   },
-   {
     "path": "integrity.tolerance",
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/racing_full/fullload.json)"
    },
@@ -123,7 +119,7 @@
   "legacy_task_id": "racing_full-passing-wallclock-program-standard",
   "plugin_facts": {
    "source": "sha256:68e8c67ddc4813585ef6ea4db59d24372c9eb4d6d3a83b5a4c575ba20638a79e",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "racing-full-4.1+core-0.5"
@@ -131,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-passing-engineer",
  "taskspec": {
-  "digest": "sha256:553d277ea14acac44cd6946ed42ea8850fbd63304d8fc1df97d20040deb6f57f",
+  "digest": "sha256:13dd6fba751ebb6b6a87251cc5c0839d966277428a76eec3ad4cf219d80f38a3",
   "path": "taskspec.json"
  }
 }

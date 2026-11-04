@@ -82,6 +82,7 @@ objective = "maximize"                # the instruction states the open objectiv
 seats = ["A"]
 opponent = true                       # the scripted defender (side "opponent"); success = a complete pass
 levels = [1, 2, 3, 4]
+first_meaning = "your car, the only attacker: nothing to choose; in each attempt the defender starts 25 m ahead of you"
 
 [tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
                                       # the plugin's action level that serves each track; one action level (low), assigned by the definition (Athlete = the platform's skills, Engineer = the joint / actuator interface)
