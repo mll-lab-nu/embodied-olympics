@@ -519,8 +519,44 @@ first_any = true
 sha256 = "51a0d3d8fab46e552747319cd8000b7aa93ec94c5e390f39cf6f52da5e263fe3"
 counts = { "team" = 20 }
 
+[devworld]                            # the practice service (core/practice.py; plugin.py practice_* -> devworld.py, public): copies of
+                                      # the match's world (decided 10-21: public content + a declared non-official practice player);
+                                      # low-16 (the maintainer's card audit 11-04: "the basketball has no practice world")
+opponents = ["none", "practice_player", "self"]   # none: your team alone (the other team is not built); practice_player: the
+                                      # practice player ([devworld.practice_player]) plays the other team in the duel's world; self:
+                                      # the duel's world, both teams yours. The official levels L1-L3 and the reference are never a
+                                      # practice opponent (decided 10-21)
+opponents_by_format = { match = ["none", "practice_player", "self"], duel = ["none", "practice_player", "self"] }
+set = "the match's check ball or referee placements: {\"check\": \"you\" | \"opponent\"} alone (the match's check ball for that team: every robot and the ball placed as at a check ball, live after 0.5 s), or any of {\"robots\": {\"1\": {\"xy\": [x, y], \"yaw\": a}, ...} (your robots 1-3; yaw optional, default facing the ring), \"opponents\": {...} (the other team's robots; not with opponent none), \"ball\": {\"holder\": \"1\" | \"o1\"} (in that robot's closed right hand, the carry pose; o1-o3 are theirs) | {\"xy\": [x, y]} (at rest on the floor, live) | {\"pos\": [x, y, z], \"v\": [vx, vy, vz]} (in flight, no spin), \"shot_clock_s\": 1-12 (with a holder)}, in the court's frame (game spec frame). A placed robot stands as the referee places it at a check ball (your robots: held by the plain PD hold until your commands replace it), inside the lines with 0.3 m to spare and at least 0.7 m from every other robot; a placed holder keeps the ball. With a holder: possession to its team, cleared, the shot clock at 12 s (or shot_clock_s), live after 0.5 s; a free ball: nobody's possession, live at once. The score and the check-ball count are unchanged. In a self world your robots are team A's. Reply {ok, placed} (what you sent, nothing derived). /new's scene takes the same fields (and first: you | opponent)"
+set_scene = "the match's check ball for either team, or your robots, the opponents' robots and the ball where you choose"   # the instruction's short-scene hint (framework/task/instruction.py scene_line)
+max_worlds = 2
+formats = ["match", "duel"]
+levels = ["low"]
+note = "A practice world is the match's world (the same court, robots, joint interface, referee, cameras and check balls) with the world seed 1 000 000 + your seed; you keep your seat's team letter (A blue, B red), and your robots are exactly the match's (at every check ball plain joint PD at the default gains holds them until your commands replace it; no walking or balance controller; nobody lifts a fallen robot during live play). Opponent none: your team alone on the court (the other team is not built: no robot anywhere but yours), every one of the 16 check balls yours. Opponent practice_player: the duel's world with the practice player on the other team: a program of the platform's in its own container (a black box you cannot read), the official level 3's program on its own side's true ball position (declared: its seat's observation carries the ball's true position and velocity; yours never does), its robots walking on FALCON's released policy, the platform's, as the scripted team's do in the match; scene {\"practice_player\": \"camera\"} plays the same program on its head cameras instead (as level 3 sees the match). Opponent self: the duel's world with both teams yours (acts {A: [...], B: [...]}). Who takes the first check ball: /new first (you | opponent), else your practice seed (even: you, odd: the opponent; opponent none: always you). A stoppage restarts at once (no reviews); a world ends as a match does (16 check balls, 480 s of world time). A synchronous world advances only when you step it; a realtime world (/new realtime) runs on the wall clock at the match's pace. No ground truth is served (the practice package is api). Practice never counts and is never recorded in the match."
+
+[devworld.practice_player]             # the practice player (core/practice_player.py): a program of the platform's in its own container,
+                                      # reached only through the practice service; its files are practice_player/ (never in the sim, the
+                                      # seat image or the practice tree: tools/sportlib.py NOT_IN_SIM)
+official = false                      # the owner 2026-11-04: the same program as official level 3 (coach.Level3 under the reference
+                                      # coach's act scheduler, as coach.TeamQueue), as soccer_ssl's Sumatra is its level 4's; repackaged
+                                      # in practice_player/ (reference_play.py, levels.py: vendored by screen/pp_vendor.py, kept in sync by
+                                      # tests/test_practice.py) so that framework/task/practice.py's checks hold (no official file's
+                                      # content, no official import); declared in README.md and the PR
+player = "team:PracticeTeam"          # practice_player/team.py: L3's three players, one act a call (core/local.py's player interface)
+level = "low"                         # the seat's action layer (RobotLayer); its seat is offered the walker (FALCON on the legs, the
+                                      # platform side's, as the scripted team's): walk, joints, plan, grip
+truth_state = true                    # declared: in a practice world against it its seat's observation carries the ball's true position
+                                      # and velocity (referee.practice_truth: plugin.BasketballMatch.observe, devworld.pp_truth); the
+                                      # practising seat's never does. Mode camera (scene practice_player) reads its head cameras instead
+realtime_images = false               # core 0.5.23: in a realtime world its seat's frames are not drawn (it plays on its declared truth),
+realtime_images_scene = { practice_player = ["camera"] }   # except its camera mode
+every = 5                             # it decides every 5 world steps (0.1 s) when it has no act in flight, as official L3 (coach.EVERY)
+resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player[_<seat>]): numpy + Pillow
+describe = "the official level 3's program on its own side's true ball position (declared; your observation never carries it), its robots walking on FALCON's released policy, the platform's; scene practice_player camera: the same program on its head cameras"
+strength = "pending (screen/pp_strength.py)"
+
 [package]                             # the public module manifest (tools/gen_package.py; paths relative to this directory)
-shared_physics = ["plugin.py", "sport.toml", "world.py", "court.py", "skill_api.py"]
+shared_physics = ["plugin.py", "sport.toml", "world.py", "court.py", "skill_api.py", "devworld.py"]   # devworld.py: the practice worlds' hooks (low-16)
 public_practice = ["seat", "lowlevel/cases/public.jsonl"]   # the Engineer toolkit and the public practice requests
 private_official = ["coach.py", "builtin_players.py", "grade.py", "toolkit_build.py", "lowlevel/evaluator.py",
                     "lowlevel/reference", "lowlevel/boundary", "lowlevel/cases/hidden.jsonl",
