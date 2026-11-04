@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:4451bb52136b56063a7c255eb3ab0c9107a19698acf2763f82e7a7a6e56fb81a",
+   "digest": "sha256:19e919ca4ccf5b2ebda5bcf07c4fb3d38f7249684f5570240d1ff1f52f752479",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.22"
+   "ref": "eo-host@0.5.23"
   },
   "judge": {
-   "digest": "sha256:491c7060a0939a3571944291bd3a9011adb962ae42e33d81f1bd09ecfc6fe704",
+   "digest": "sha256:f014a6c007574c9bebd4ebca22bc44eb114ccad98b86a5218534b9108033ede2",
    "ref": "baseball-judge@baseball-g1-13+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:3ab6e3579c12f3f8ada10b7ab5c5c3b5045e6c4faf53f50fb693ba2fd99d7404",
+   "digest": "sha256:5b05ee871d51299a1b552cb614fc13175ea3a7694b72b4519e953100524544a6",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-13+core-0.5"
   },
@@ -24,14 +24,14 @@
    "ref": "baseball-practice-player@baseball-g1-13+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:d5fa68fd9749468ef0e832116f07ce6bec3f16ae102c2ebbc42b53aa8e799548",
+   "digest": "sha256:94762476f34fcfe1faa07bfa6da6ae45369dd60a3b49d9f5ecf2577b609bf06f",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-13+core-0.5"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.22"
+   "ref": "renderers@0.5.23"
   },
   "robot_assets": {
    "digest": "sha256:04f3a7d4f572e7ddeb293b03237e8f2929f26cb1e070274a0bbb6bfba8ab6774",
@@ -44,7 +44,7 @@
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5af5309acf41e35d9373d43745f75b94d129a4b282c707cab59101df788e59fd",
+   "digest": "sha256:5344e3164e51b38b053b03d1064651ef009022bf8f63a50f1199e7507a22090b",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -74,7 +74,7 @@
  },
  "private": {},
  "provenance": {
-  "core": "0.5.22",
+  "core": "0.5.23",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

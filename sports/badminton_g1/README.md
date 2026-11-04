@@ -37,7 +37,8 @@ over and finished on 2026-10-27 (revision badminton-g1-3):
 | `plugin.py`, `skill_api.py`, `sport.toml`, `grade.py`, `builtin_players.py` | contract 2, the skill contracts, the declarations, the grade hook, the camera reference player (the tasks' oracle) |
 | `practice_player/refpartner.py`, `engref.py`, `g1kit.py`, `walker_g1.py`, `rl/` | the black-box practice player, the Engineer reference (its own container; never in the simulator or the seat); also the tasks' oracle |
 | `practice_player/partner.py` | the skill-layer partner (the practice player before G1FIX round 3; kept for the record) |
-| `practice_player/truthpartner.py`, `hardserve.py` | PPTRAIN 11-02: the practice player reading the shuttle's true state (declared, its seat only; the default), the hard-serve variant |
+| `practice_player/truthpartner.py`, `hardserve.py` | PPTRAIN 11-02: the practice player reading the shuttle's true state (declared, its seat only), the hard-serve variant |
+| `practice_player/twinstroke.py`, `rl/g1_twinstroke.npz` | G1PPTWIN 11-03: the practice player (the default): the truth practice player with a rally controller trained in the GPU twin |
 | `seat/shuttle_gpu.py`, `seat/shuttle_parity.py` | the GPU twin with the shuttle (seat: `/opt/ro/lib/shuttle_gpu.py`), its parity test against the match world |
 | `diag/twin_receive_train.py`, `diag/twin_receive_drill.py`, `diag/twin_receive_replay.py` | G1TWIN's demonstration (platform only, not in the seat): a receive policy trained in the twin, played in the official world, the same serves replayed in the twin |
 | `screen/qualify.py`, `screen/reference.py` | in-process matches of two platform brains at the seat's timing (the qualification), the tools/check stage-5 hook |
@@ -159,6 +160,22 @@ to a seat; as HSL's practice player reads the ball. It returns 64.9 % of the 11-
 cameras) and won 26 of 26 practice-world games against the camera reference. The G1FIX practice player
 (`refpartner:RefPartner`) and the hard-serve variant (`hardserve:HardServePartner`) stay selectable in sport.toml.
 Measurements: screening/pptrain_badminton_g1_1102_zh.md.
+
+Since G1PPTWIN 11-03 (Chi: "the practice player is the strongest program we have") the practice player plays its rallies
+with a learned controller (`twinstroke.py`, `rl/g1_twinstroke.npz`; sport.toml player `twinstroke:TwinStrokePartner`,
+every control step): from the serve's delivery (receiving) or 0.3 s after its own serve to the end of the point, an MLP
+reads the robot's state, the racket and the shuttle's true state with its predicted descent through 0.7 / 1.1 / 1.5 m,
+and sets the right arm, an offset of the waist and an offset of the pelvis target; the walking policy (`walker_g1.py`)
+drives the legs towards that target with the Engineer reference's position controller. Placement, the receive stance
+and its serves stay the truth practice player's. It was trained with PPO in the GPU twin with the shuttle
+(`seat/shuttle_gpu.py`; `diag/pptwin_train.py`: legal serves to both courts incl. measured G1 serves, rally shots and
+its own returns mirrored, rallies of several strokes) and measured in the official world (`diag/pptwin_games.py`,
+`pptwin_recv.py`, `pptwin_record.py`, `pptwin_agg.py`). One control call takes about 1 ms (p99 about 2 ms) on a CPU.
+In the official world it returns 122 of 129 serves of the 11-01 match serve types (the truth practice player 58) and
+88 % of 285 measured G1 serves (58 %); against the camera reference it won 32 of 32 practice-world games with a point
+share of 0.86 (the truth practice player 0.73, paired +13 points), returning the third stroke 91 % of the time (65 %);
+it won 32 of 32 games against the truth practice player (353:133). Measurements: screening/pptrain_g1twin_1103_zh.md.
+`truthpartner:TruthPartner` stays selectable.
 
 The skill-layer partner (`practice_player/partner.py`, v2 G1FIX: its own toss tracking, a stroke-variant ladder, a
 high/deep and a short/flat legal serve) is kept for the record: 23.2 % of the 13 match serve types returned, 96.3 %

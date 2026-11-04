@@ -71,6 +71,24 @@ class Define(unittest.TestCase):
             define.define(board="persistent", task=self.task("duel-demo-engineer"), entrants=self.ents,
                           comp_id="x", seeds="indices:1", matches=3)
 
+    def test_persistent_solo_series(self):
+        """PERSIST4 (11-03): a persistent Task with one entrant side gets open_board_serial@1, N runs per line on
+        the first N seeds, every line playable at once."""
+        t = self.task("trial-demo-engineer-persistent")
+        rec = define.define(board="persistent", task=t, entrants=self.ents, comp_id="pers-solo", season="s",
+                            seeds="indices:3,5,8,13", matches=3)
+        sch = rec["schedule"]
+        self.assertEqual((sch["strategy"], sch["concurrency"], rec["aggregate"]["rule"]),
+                         ("open_board_serial@1", 4, "last_round@1"))       # EVALOPS 11-03: rank by round N
+        self.assertEqual(sch["params"]["seeds"], ["hidden-pool/trial-demo/3", "hidden-pool/trial-demo/5",
+                                                  "hidden-pool/trial-demo/8"])
+        self.assertEqual(rec["continuity"]["mode"], "persistent")
+        out = self.check_and_plan(rec, t)
+        self.assertEqual((len(out["planned"]), len(out["made"])), (12, 4))   # each line's first run at once
+        with self.assertRaises(define.DefineError):                          # more runs than seeds
+            define.define(board="persistent", task=t, entrants=self.ents, comp_id="x", seeds="indices:1,2",
+                          matches=3)
+
     def test_seed_specs(self):
         t = self.task("duel-demo-engineer")
         self.assertEqual(define.seeds_spec("cell:duel-demo/l1;indices:2", t, True)["cell"], "duel-demo/l1")
