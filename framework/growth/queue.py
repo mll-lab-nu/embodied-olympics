@@ -1,0 +1,153 @@
+"""The growth re-test's queue (framework/growth): run a plan's jobs (runjob.py, one process per job) on the sites of
+a SITES file, at most `max` in flight per site, resumable.
+
+SITES (JSON, re-read every loop; max 0 drains a site):
+    {"<name>": {"site": "<apptainer site .toml>", "scheduler": "slurm" | "local", "max": N,
+                "keep": "<cluster dir for the seats' outputs>", "rev": true (take jobs from the end of the list),
+                "node_cores": "0-127", "ledger": "<file>" (local scheduler on a held node)}}
+The site files are the apptainer backend's (framework/backends/apptainer_site.example.toml); nothing here names a
+site. Work directory WORK: res/<job>.json (results), logs/<job>.log, logs/<job>.pid / .site, runs/<site>/ (the
+replay Runs; their large raw files stay on the cluster with `keep`), entries/ (the snapshot entries, shared), STOP
+(touch it: no new starts; running jobs finish).
+
+A job is done when its result has no error and its verdict is valid (or valid_waived: under_resourced only); it is
+retried up to MAX_TRIES times (INFRA_TRIES for infrastructure faults). Only this queue's own child processes are
+ever signalled (by PID); a restarted queue adopts the live children recorded in logs/<job>.pid.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+MAX_TRIES = 3
+INFRA_TRIES = 6
+INFRA = ("aborted_backend", "no_end", "world_stall", "render_deadline_miss", "world_lag", "late_step",
+         "plan_deadline_miss")
+RUNJOB = Path(__file__).resolve().parent / "runjob.py"
+
+
+def jobs_of(files) -> list[dict]:
+    out = []
+    for f in files:
+        out += [json.loads(x) for x in Path(f).read_text().splitlines() if x.strip()]
+    return out
+
+
+def ok(r: dict) -> bool:
+    return not r.get("error") and bool(r.get("valid") or r.get("valid_waived")) and \
+        (r.get("job", {}).get("kind") == "reference" or bool(r.get("program_acted")))
+
+
+def status(work: Path, j: dict) -> tuple[str, int]:
+    f = work / "res" / f"{j['id']}.json"
+    if not f.is_file():
+        return "todo", 0
+    r = json.loads(f.read_text())
+    tries = int(r.get("tries", 1))
+    if ok(r):
+        return "done", tries
+    infra = any(str(x).startswith(INFRA) for x in r.get("faults") or [])
+    return ("failed" if tries >= (INFRA_TRIES if infra else MAX_TRIES) else "retry"), tries
+
+
+def argv_of(j: dict, work: Path, name: str, sc: dict, python: str) -> list[str]:
+    jf = work / "jobs" / f"{j['id']}.json"
+    jf.parent.mkdir(parents=True, exist_ok=True)
+    jf.write_text(json.dumps(j, sort_keys=True))
+    a = [python, str(RUNJOB), "--tree", j["tree"], "--job", str(jf), "--site", str(Path(sc["site"]).resolve()),
+         "--scheduler", sc.get("scheduler", "slurm"), "--runs-dir", str(work / "runs" / name),
+         "--entries-dir", str(work / "entries"), "--out", str(work / "res" / f"{j['id']}.json")]
+    if sc.get("node_cores"):
+        a += ["--node-cores", sc["node_cores"]]
+    if sc.get("ledger"):
+        a += ["--ledger", sc["ledger"]]
+    if sc.get("keep"):
+        a += ["--keep-root", sc["keep"]]
+    return a
+
+
+def summary(work: Path, files) -> dict:
+    n = {}
+    for j in jobs_of(files):
+        s = status(work, j)[0]
+        n[s] = n.get(s, 0) + 1
+    return n
+
+
+def run(files, work, sites_file, python=None, poll_s=30, start_gap_s=10, log=print) -> int:
+    work = Path(work)
+    python = python or os.environ.get("EO_PYTHON") or sys.executable
+    for d in ("res", "logs", "jobs"):
+        (work / d).mkdir(parents=True, exist_ok=True)
+    running: dict = {}
+
+    class Adopted:                                  # a child of an earlier queue process, still running
+        def __init__(self, pid):
+            self.pid, self.returncode = pid, None
+
+        def poll(self):
+            try:
+                with open(f"/proc/{self.pid}/cmdline", "rb") as f:
+                    if RUNJOB.name.encode() not in f.read():
+                        raise ProcessLookupError
+                return None
+            except (ProcessLookupError, FileNotFoundError, PermissionError):
+                self.returncode = -1
+                return -1
+    for j in jobs_of(files):
+        pf = work / "logs" / f"{j['id']}.pid"
+        if pf.is_file():
+            ad = Adopted(int(pf.read_text().strip()))
+            if ad.poll() is None:
+                sf = work / "logs" / f"{j['id']}.site"
+                running[j["id"]] = (ad, sf.read_text().strip() if sf.is_file() else "?")
+                log(f"adopted {j['id']} pid {ad.pid}")
+    while True:
+        sites = json.loads(Path(sites_file).read_text())
+        jobs = jobs_of(files)
+        for jid, (p, site) in list(running.items()):
+            if p.poll() is None:
+                continue
+            del running[jid]
+            f = work / "res" / f"{jid}.json"
+            prev = work / "res" / f"{jid}.prev.json"
+            tries = json.loads(prev.read_text()).get("tries", 1) + 1 if prev.is_file() else 1
+            if f.is_file():
+                r = json.loads(f.read_text())
+                r["tries"], r["site"] = tries, site
+                f.write_text(json.dumps(r, indent=1, sort_keys=True))
+                log(f"done {jid} on {site}: ok {ok(r)} scores {r.get('wscores')} faults {r.get('faults')} "
+                    f"gateway_cut_ok {r.get('gateway_cut_ok')} err {(r.get('error') or '')[:160]}")
+            else:
+                log(f"done {jid} on {site}: rc {p.returncode}, no result")
+        pending = [j for j in jobs if j["id"] not in running and status(work, j)[0] in ("todo", "retry")]
+        if not pending and not running:
+            log(f"all jobs done: {summary(work, files)}")
+            return 0
+        if not (work / "STOP").exists():
+            while pending:
+                name = next((n for n, c in sites.items()
+                             if sum(1 for _, s in running.values() if s == n) < int(c.get("max", 0))), None)
+                if name is None:
+                    break
+                sc = sites[name]
+                j = pending.pop(-1 if sc.get("rev") else 0)
+                f = work / "res" / f"{j['id']}.json"
+                if f.is_file():
+                    f.replace(work / "res" / f"{j['id']}.prev.json")
+                lf = open(work / "logs" / f"{j['id']}.log", "a")
+                p = subprocess.Popen(argv_of(j, work, name, sc, python), stdout=lf, stderr=subprocess.STDOUT,
+                                     stdin=subprocess.DEVNULL, start_new_session=True)
+                (work / "logs" / f"{j['id']}.pid").write_text(str(p.pid))
+                (work / "logs" / f"{j['id']}.site").write_text(name)
+                running[j["id"]] = (p, name)
+                log(f"start {j['id']} on {name} pid {p.pid}")
+                time.sleep(start_gap_s)
+        elif not running:
+            log("STOP and nothing running")
+            return 0
+        time.sleep(poll_s)
