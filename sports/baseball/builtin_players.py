@@ -753,14 +753,14 @@ class Reference:
         (cx, cy), _ = cover_spot(self.first, (me["x"], me["y"]))      # where the coverer takes it (cover_cmd)
         to = math.atan2(cy - me["y"], cx - me["x"])
         face = to - math.radians(THROW_AZ)  # the throw heads THROW_AZ left of the facing
-        if abs((face - me["yaw"] + math.pi) % (2 * math.pi) - math.pi) > THROW_FACE:
-            return {holder: move(holder, (me["x"], me["y"]), face)}            # turned for the throw first
         fx, fy, fz = RELEASE_AT
         frm = np.array([me["x"] + fx * math.cos(to) - fy * math.sin(to), me["y"] + fx * math.sin(to) +
                         fy * math.cos(to), fz])
         got = aim(frm, (cx, cy, CATCH_Z), THROW_SPEED)
-        if got is None:
-            return {}
+        if got is None:                 # out of the throw's reach (the mound is 14 m from first): it walks the ball
+            return {holder: move(holder, self.first)}       # nearer first (the opponents' too, scripted.py)
+        if abs((face - me["yaw"] + math.pi) % (2 * math.pi) - math.pi) > THROW_FACE:
+            return {holder: move(holder, (me["x"], me["y"]), face)}            # turned for the throw first
         cmd = {"type": "throw", "entity": holder, "speed": THROW_SPEED, "elevation": float(got[0]),
                "azimuth": float(got[1])}
         self.throw = {"by": holder, "from": frm, "el": got[0], "az": got[1], "t": t + THROW_S, "cmd": cmd}
