@@ -16,7 +16,7 @@ official world run with the match's `python3` (MuJoCo 3.3.7, no torch).
 ```python
 import sys; sys.path.insert(0, "/opt/robot/lib")          # where the seat has this package
 from ssltwin.twin import SSLTwin
-tw = SSLTwin(num_envs=16384, n_blue=1, n_yellow=1, device="cuda", seed=0)
+tw = SSLTwin(num_envs=16384, device="cuda", seed=0)     # the match's 11 v 11 by default
 tw.reset()                                                 # the kick-off formation in every world
 ev = tw.step(cmd, n=5)                                     # cmd: RobotControl fields, (B, R) tensors; 5 x 10 ms
 st, sv = tw.state(), tw.seen()                             # the true state; SSL-Vision's tracker output
@@ -76,7 +76,7 @@ One `step()` is one 10 ms control step of the official world:
 `SSLTwin(num_envs, n_blue, n_yellow, vision=True, max_n=10, device, seed)`: TwinWorld with the match's placements,
 restarts and SSL-Vision. Robots: blue first, world frame (blue attacks +x); both teams are the caller's.
 
-- **Team sizes** 1..11 each (1v1, 3v3, 6v6, 11v11).
+- **Team sizes**: defaults to the match: 11 v 11; robots per team can be set (0..11 each, at least one robot).
 - **Placement**: `reset(env_ids, kickoff)` puts worlds at the official kick-off formation (score, clock and counters
   zero); `place(env_ids, pose, ball, ball_vel, robot_vel)` puts robots and the ball anywhere.
 - **Steps**: `step(cmd, n, restarts=True)` sends one RobotControl per robot (forward, left, angular, kick_speed,

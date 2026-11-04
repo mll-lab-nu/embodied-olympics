@@ -76,9 +76,14 @@ def variants(sport: str, tid: str) -> list[tuple[str, dict | None, dict]]:
         if pers is not None:        # the persistent solo series: serial lines on the same seeds (PERSIST4 11-03)
             serial = {"strategy": "open_board_serial@1", "concurrency": 4,
                       "params": {"seeds": ["hidden-pool/x/1", "hidden-pool/x/2", "hidden-pool/x/3"]}}
+            # ranked as `eo comp define` ranks it: the Task's series rule (TaskSpec scoring.series_rule, e.g. the stunt
+            # car's best_round@1, Chi 11-04), else last_round@1 (EVALOPS 11-03)
+            srule = (pers["ts"].get("scoring") or {}).get("series_rule") or "last_round@1"
             out.append(("board-persistent", dict(board, continuity=CHAMPIONSHIP["continuity"], schedule=serial,
                                                     title=CHAMPIONSHIP["title"],
-                                                    competition_id=CHAMPIONSHIP["competition_id"]),
+                                                    competition_id=CHAMPIONSHIP["competition_id"],
+                                                    aggregate={"rule": srule, "primary": srule.split("@")[0],
+                                                               "missing": "no_result"}),
                         pers))
         out.append(("board", board, fresh))
     return out

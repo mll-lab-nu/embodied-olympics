@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ef4ddb4d86bf886c972659ef506bcd73d532714d552976fcf6634eca2799dde5",
+   "digest": "sha256:f0c3e8aa963d0f8afae62251684d70ef81af901e4e3cef6d35a2b2b29769c34a",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11c"
   },
@@ -28,7 +28,7 @@
    "ref": "eao-internal/ssl-tigers"
   },
   "practice_world": {
-   "digest": "sha256:7d37677ed9f815b373b2f4dc7ad37192237fd7051171724e188e3ce0d273ead5",
+   "digest": "sha256:cf50bb7f9459f8192bfbe42cd8cb7ee719223b95ad2358b4c5291366f524e861",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-11c"
   },
@@ -48,21 +48,21 @@
    "ref": "soccer-ssl-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:fac4fe9184f0a7ceb6cba89a276a338a56523e33aec3f85555885b2ba4501681",
+   "digest": "sha256:703c8b2ec849fb07e004a2ac98a16781d36b5dee9c573e4ea64acfc7d2e1cdd9",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:1f94b463a4f44e5444daf3cde195694ae15477418945b4a925b74edec3787092",
+   "digest": "sha256:4cb521dd84f0df427d010f6b09a25986ae9a46fdb197fbfdff0bb8dbc7f0859c",
    "in": "seat_runtime",
    "ref": "soccer_ssl-toolkit@soccer_ssl-11c"
   },
   "world_decl": {
-   "digest": "sha256:eca9051678521b5fac895e9ba91b7f56b6ae7c07b4a73686468d001e057414b4",
+   "digest": "sha256:f3c1ba77087bc57b6173b6166d040d07e4d967aae40f63d55a0b9a94c4f9f289",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-11c"
   },
   "world_plugin": {
-   "digest": "sha256:88bff445a0051f97a4f89c2bb46a24cdaa3d17d6bf9934cb6ec873350a7bbb83",
+   "digest": "sha256:ecee8d2deca22b440972e2d17555b3937fa3c11af8012732b63cece4bc2d7b0f",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-11c"
   }
@@ -73,7 +73,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:028006cc384a89e3dea393da8bf1e14f3a1d64dbd4ac4e73d77ae4b80d50b869",
+  "digest": "sha256:38d197f50e0caeccb7e2250b650361e0242adf66c592d153abbbe5b13e1f4bfa",
   "path": "instruction.md"
  },
  "private": {
@@ -141,7 +141,7 @@
   },
   "legacy_task_id": "soccer_ssl-match-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:c99b79083e04bf64008e7ae016d9368d9b52721f4ebdb0ea5b517decbe8d3e99",
+   "source": "sha256:1f534b95be433522840661817b10a73d8fa3f1da1b6f048469cc4c2f750bf0e4",
    "stale": null
   },
   "resolver": "framework.task.lock",

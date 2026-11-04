@@ -69,9 +69,11 @@ def kickoff_spots(team: str, kicking: bool) -> list[tuple[float, float, float]]:
     return [(s * x, s * y, yaw) for x, y in spots]
 
 
-def compose(body: str = "booster_t1_23dof", team_a: int = 1, team_b: int = 0, kickoff: str = "A") -> str:
-    """The twin's MJCF text: the match model with robots A1..A<team_a>, B1..B<team_b> (the others dropped), the
-    robots' and the ball's qpos0 at the kick-off formation (team `kickoff` kicking)."""
+def compose(body: str = "booster_t1_23dof", team_a: int = MAX_PER_TEAM, team_b: int = MAX_PER_TEAM,
+            kickoff: str = "A") -> str:
+    """The twin's MJCF text: the match model with robots A1..A<team_a>, B1..B<team_b> (the others dropped; the
+    default is the match's, 3 v 3), the robots' and the ball's qpos0 at the kick-off formation (team `kickoff`
+    kicking)."""
     if body not in BODIES:
         raise ValueError(f"body must be one of {BODIES}")
     keep = set(robot_names(team_a, team_b))
