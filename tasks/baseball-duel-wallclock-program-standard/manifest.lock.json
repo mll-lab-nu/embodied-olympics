@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:71abadacd701cbc8265ad9775dd577b28516e74c841c392bae103ce98d3f8057",
+   "digest": "sha256:e1062ccbc2f374b8f458f2be64ee3f1ce894fa5bf6a4b45499de8b5995dba10e",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.21"
+   "ref": "eo-host@0.5.23"
   },
   "judge": {
-   "digest": "sha256:5ac1d2327fa9566e171f505eb3a21ee3730e65c00512571a002602c70ab431d2",
+   "digest": "sha256:f52992f21acea51766e55696f2451884b724fd10cdf490e273ca9e4f42edc182",
    "ref": "baseball-judge@baseball-wallclock-3+duel-2+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.21"
+   "ref": "renderers@0.5.23"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -59,7 +59,7 @@
  },
  "private": {},
  "provenance": {
-  "core": "0.5.21",
+  "core": "0.5.23",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

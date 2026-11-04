@@ -357,6 +357,8 @@ player = "twinstroke:TwinStrokePartner"   # the default; README.md lists the sel
 level = "low"                          # it acts at the joint layer (plan / toss)
 truth_state = true                     # its own seat (never yours), in a practice world with opponent practice_player,
                                        # reads the shuttle's true position and velocity (state.robot.practice_truth)
+realtime_images = false                # in a realtime practice world it gets its state only (it plays from the state and
+                                       # its declared truth; its seat's frames are not drawn: core 0.5.23)
 every = 1                              # a call every control step (10 ms); one call p99 about 2 ms on a CPU
 files = ["contact.py"]                 # the public impact law it imports
 resources = { cpus = 2, memory = "2g", pids = 64 }   # its own CPUs

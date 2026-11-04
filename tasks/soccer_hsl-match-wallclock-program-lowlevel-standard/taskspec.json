@@ -160,7 +160,7 @@
    "model": "NVIDIA RTX PRO 6000 Blackwell"
   },
   "gpus": 1,
-  "memory": "32GiB",
+  "memory": "36GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"

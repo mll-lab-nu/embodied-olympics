@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:938e36b196b7201bbdef1809b4b51e9ccb30da64dc5c8e7c5839fe4c95dd559a",
+   "digest": "sha256:2c756951e5e35dc7b91ebd0c765ac2458133213b61d28ce575914bf2e47187f1",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.21"
+   "ref": "eo-host@0.5.23"
   },
   "judge": {
-   "digest": "sha256:9caf984471a8ee1f1edec2a129c1abf8118860277b7a4aeffce27a93c146f427",
+   "digest": "sha256:5e59fb649e74b95fc64043857485b28a3111279c92520794a10064d36e7b6165",
    "ref": "drone-judge@drone-race-21b+core-0.2"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:cced5fc301741a3073b16095ddf150c9010514f1e421f6a8e308590c2214d0c4",
+   "digest": "sha256:530c15672fd255675f92c8b12da550aee7c06200a835523e1f2d81382bd2794d",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21b+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:fbffe440138c7b60f94e14cf4728402f6906864b8871151d864241fbc2c843e7",
+   "digest": "sha256:b9699a662f558bdbb1d71c02fc7b31d018632e524aea6db42f1eb8cdc6693286",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21b+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.21"
+   "ref": "renderers@0.5.23"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "drone-racing-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:28189e0d04817166e76f1de3b25e475c8bcfba315d8adecc1489f8b5431cf51e",
+   "digest": "sha256:f7c244c21ce2767fe00a50b596f1546675640c83f3c01df8bbf562da334da10b",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.21",
+  "core": "0.5.23",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
