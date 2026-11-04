@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:2d2f9befa3461a764ef575d352805bfa83567a32f5959e6c63d941dc4f5e6604",
+   "digest": "sha256:4f61a44191f7c227f9bb28a1a4631182ddb21f04135f1783e91698bfdb2b31b6",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-20+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-20+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:025095c787f943f0ddf5d6792faf73ab689e02c116a660a1d5d1a6c4b56ed7a3",
+   "digest": "sha256:936f045808b9839c7e65856273579dcf118bc38c6f0bd22b05178cbdf9ddbe22",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-20+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f9d91a52dd1d967db2450d0e5aef7a15608dcb7eeb034f7b8b77c53aff1cf459",
+   "digest": "sha256:1a0f5c6fddc8c3cb2dbf942fb776b38ecbf7bdc6aca7e230c30f0b25885479fe",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-20+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:2430d71fa7c3454d9c6f103cfb194bbfc51fd99eb5dd9396849f8b6143c57a9a",
+   "digest": "sha256:7a5b9fc7272303f93732fa3fdbec15fa32d2ecebd336bf38178c79e952040641",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-20+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:04f99e53fc8e23d84f51f0835c0f8915d6b928e9e06d0c9a951c4451b716eeca",
+   "digest": "sha256:5ec5bcafa615c2ff8716f3f443aae111c6e255c87f657bd5756f1108881c4740",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-20+core-0.2"
   }
@@ -116,7 +116,7 @@
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:75524685d45a358a0e7b0d5279d2c548c3dafecd2eebd48db2c1aeba6741df74",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-20+core-0.2"
