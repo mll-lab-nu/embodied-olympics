@@ -144,9 +144,30 @@ class Pool(unittest.TestCase):
         self.assertTrue(cm.fits([16, 16]))                                 # 16 + 16 + 12 + 2 = 46
         self.assertTrue(cm.fits([16], 16))                                 # a seat against a platform seat
         self.assertFalse(cm.fits([16, 16, 16]))
+        for tid, t in g.tasks_of("drone"):                                # Chi 11-02: more than 2 player seats -> 96
+            m = g.machine(g.sportlib.decl("drone"), t)
+            n = m["seats"]["count"]
+            self.assertEqual(m["machine_vcpu"], 96 if n > 2 else 48, tid)
+            self.assertEqual(m.get("machine_class"), "c4d-highcpu-96" if n > 2 else None, tid)
+            self.assertTrue(m["fits"] or n <= 2, tid)
         for tid, t in g.tasks_of("tabletennis"):                          # the declared minimum seat (SEATCPU)
             self.assertEqual(g.min_seat(d, t), {"vcpu": {"athlete": 4, "engineer": 8}[g.track(d, t)],
                                                 "source": "platform"}, tid)
+
+    def test_pinned_practice_player_adds_no_vcpu(self):
+        """GENFIX 11-02: a practice player pinned inside its seat (resources cpuset = "seat", SSL's Sumatra) adds no
+        vCPU to the machine (its cpus is a cap within the seat's 16); an unpinned one still adds its cpus."""
+        d = sportlib.decl("soccer_ssl")
+        duel = next(t for _, t in g.tasks_of("soccer_ssl") if t["format"] == "duel")
+        self.assertEqual(g.practice_player_resources(d).get("cpuset"), "seat")
+        m = g.machine(d, duel)
+        self.assertEqual((m["practice_players"]["count"], m["practice_players"]["vcpu_each"]), (2, 0))
+        self.assertEqual((m["total_vcpu"], m["fits"]), (46, True))
+        self.assertIn("practice players 2 (inside their seats)", g.machine_line(m))
+        pp = d["devworld"]["practice_player"]
+        pp["resources"] = {k: v for k, v in pp["resources"].items() if k != "cpuset"}   # unpinned: counted
+        m = g.machine(d, duel)
+        self.assertEqual((m["practice_players"]["vcpu_each"], m["total_vcpu"], m["fits"]), (8, 62, False))
 
     def test_one_cpuset_per_seat(self):
         f = lambda d, t: {(r, s): g.pool_lines(d, t, r, s, []) for r in ("player", "practice", "skill") for s in "AB"}

@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "stuntcar-trickopen-engineer-persistent/ac02be150f78",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:fe6972e56d97894a347bc9e3bd9e04d535c2c540b53588db73d8897e16da6cc3",
+  "lock": "sha256:409733aa881eef2f8186f473fddd132c4c6389763e889489f3d37bde37d14edb",
+  "taskspec": "sha256:c1a5c61100f1de1668dffe5c2a6661c6d42fcfa939458c14d4f24e957adcba3e"
+ },
+ "release": "sha256:ac02be150f787e61ff7ab143a754a8ef803b8282bb5f6d5bef7515dfc36b4f0d",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "stuntcar-trickopen-engineer-persistent"
+}

@@ -1097,6 +1097,48 @@ def test_scripted_levels_walk_on_the_nat_gait():
     w.sk["A2"]["mode"] = "getup"                                # back on its feet after a get-up: Loco first
     w._skill_targets("A2")
     assert sw.use_v1 and sw.hold_k == int(round(S.NAT_GETUP_V1_S / S.CONTROL_DT)) - 1
+    assert sw.v1.step_k == int(round(S.GETUP_STEP_S / S.CONTROL_DT)) - 1   # stepping in place first (soccer-rc-17)
+
+
+def test_getup_hand_over_steps_in_place():
+    """soccer-rc-17 (GETUPFIX 11-03): after a get-up the walking skill steps in place GETUP_STEP_S (its command held at
+    zero, its gait clock running), then follows the command; a scripted-gait robot that got up and is told to stand
+    stays up (up to soccer-rc-16 the still Loco bridge toppled it from the get-up's twisted crouch within about 0.3 s)."""
+    import nat_gait as NG
+    w = world(nat_gait={"A": "own"})
+    if "getup" not in w.skl["A2"] or not os.path.isfile(NG.nat_path(S.BODY_NAME)):
+        return
+    lo = w.skl["A2"]["loco"].v1
+    n = int(round(S.GETUP_STEP_S / S.CONTROL_DT))
+    lo.reset()
+    lo.step_k = 3
+    q, z3 = w.rob["A2"].q(w.d), np.zeros(3)
+    qd, quat = np.zeros_like(q), w.rob["A2"].quat(w.d)
+    for _ in range(3):
+        lo.action(quat, z3, q, qd, [0.8, 0.0, 0.0])
+    assert np.all(lo.cmd == 0.0) and lo.phase > 0.0 and lo.step_k == 0   # held at zero, the clock ran
+    lo.action(quat, z3, q, qd, [0.8, 0.0, 0.0])
+    assert lo.cmd[0] > 0.0                                               # then the command
+    for r in S.ROBOTS:
+        if r != "A2":
+            w._penalize(r, "test", counts=False)
+    w.ko, w.state, w.ready = None, "play", None
+    _down(w, "A2")
+    up = None
+    for _ in range(int(20.0 / S.CONTROL_DT)):
+        w.still_k = 0
+        w.advance()
+        if w.fallen["A2"] is None and [e for e in w.events if e["ev"] == "get_up" and e["robot"] == "A2"]:
+            up = w.k
+            break
+    assert up is not None
+    w.command("A2", dict(type="stand"))
+    w.advance()
+    assert lo.step_k == n - 1
+    for _ in range(int(2.0 / S.CONTROL_DT)):
+        w.still_k = 0
+        w.advance()
+    assert w.fallen["A2"] is None
 
 
 def test_exploit_soft_net_and_delayed_reset():
@@ -1534,8 +1576,8 @@ def test_practice_player_reads_the_true_state_declared():
         tr = m.observe("B")["referee"]["practice_truth"]
         assert set(tr) == {"ball", "ball_v", "robots"} and {"us1", "them1"} <= set(tr["robots"])
         assert abs(tr["ball"][0] + m.w.ball_xy()[0]) < 1e-3          # team B's frame
-        assert P.SPORT.spec(c, "B", m)["practice_player"] == {"mode": "tactic"} and "practice_player" not in P.SPORT.spec(c, "A", m)
-        import nat_gait as NG                             # mode tactic (default, soccer-rc-15): the scripted levels' gait
+        assert P.SPORT.spec(c, "B", m)["practice_player"] == {"mode": "tactic2"} and "practice_player" not in P.SPORT.spec(c, "A", m)
+        import nat_gait as NG                             # mode tactic2 (default, soccer-rc-16): the nat gait class, its own weights
         assert all(isinstance(m.w.skl[r]["loco"], NG.NatSwitch) for r in S.TEAM_ROBOTS["B"])
         assert not m.w.skl["A1"]                         # your team: the joint level (no skill layer)
     for opp in ("none", "self"):                          # no true state in the other practice worlds
@@ -1578,7 +1620,7 @@ def test_practice_player_reads_the_true_state_declared():
         r = w.step({"acts": [{"type": "hold", "entity": "1"}], "n": 30})
         assert r["practice_player"]["acts"] >= 1 and r["practice_player"]["faults"] == 0, r["practice_player"]
         p = next(iter(w.pp.players.values()))
-        assert p.mode == "tactic" and p.stats["truth"] >= 1 and p.stats["camera"] == 0, p.stats
+        assert p.mode == "tactic2" and p.stats["truth"] >= 1 and p.stats["camera"] == 0, p.stats
         assert "practice_truth" not in w.state("A")["referee"]
         w.close()
         w = practice_mod.PracticeWorld(plugin_path, mcfg, "A", "practice_player", 0,
@@ -1635,6 +1677,37 @@ def test_practice_player_tactic_mode():
     finally:
         os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
         taskspec.reset()
+
+
+def test_practice_player_tactic2_mode():
+    """PPTRAIN-HSL2 11-02: mode tactic2 (the default since soccer-rc-16): the Tactic plan with the league search's
+    parameters (practice_player/tactic2.json) on its own practice-world gait (rl/scripted/<body>/loco_nat_pp2.npz,
+    plugin.PRACTICE_GAIT); mode tactic keeps the nat gait and tactic.json; the official levels never get the variant."""
+    practice_player_dir = os.path.join(HERE, "practice_player")
+    if practice_player_dir not in sys.path:
+        sys.path.insert(0, practice_player_dir)
+    import nat_gait as NG
+    import tactic
+    import team
+    assert P.PRACTICE_DEFAULT == "tactic2" and team.DEFAULT_MODE == "tactic2"
+    duel = MatchConfig(sport="soccer_hsl", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+    for mode, gait in (("tactic2", "loco_nat_pp2.npz"), ("tactic", "loco_nat.npz"), ("strong", "loco_nat.npz")):
+        c = P.SPORT.practice_config(duel, "A", "practice_player", 3, {"practice_player": mode})
+        m = P.SPORT.build(c)
+        assert P.SPORT.spec(c, "B", m)["practice_player"] == {"mode": mode}
+        for r in S.TEAM_ROBOTS["B"]:
+            sw = m.w.skl[r]["loco"]
+            assert isinstance(sw, NG.NatSwitch) and os.path.basename(sw.nat.path) == gait, (mode, sw.nat.path)
+            assert sw.head == "own"
+        pl = team.Practice(P.SPORT.spec(c, "B", m), "B", 3)
+        if mode == "tactic2":
+            assert isinstance(pl.p, team.Tactic2) and pl.p.P == tactic.load_params("tactic2.json")
+            assert pl.p.P["no_charge"] == 1 and set(pl.p.P) == set(tactic.DEFAULT)
+    mcfg = MatchConfig(sport="soccer_hsl", format="match", seats=("A",), seed=1, first="A", level=3, action_level="high")
+    m = P.SPORT.build(mcfg)                                  # an official level walks on the nat gait itself
+    assert all(os.path.basename(m.w.skl[r]["loco"].nat.path) == "loco_nat.npz" for r in S.TEAM_ROBOTS["B"])
+    z = np.load(NG.nat_path(S.BODY_NAME, "pp2"))
+    assert [str(j) for j in z["joints"]] == list(S.JOINT_NAMES) and "PPTRAIN-HSL2" in str(z["source"])
 
 
 def test_exploit_decentralized_observation_has_no_pose():

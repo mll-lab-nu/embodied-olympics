@@ -163,8 +163,8 @@
    {
     "height": 240,
     "history": 1,
-    "id": "chase",
-    "latency_steps": 0,
+    "id": "driver",
+    "latency_steps": 2,
     "rate_hz": 100.0,
     "width": 320
    }
@@ -217,7 +217,7 @@
   "max_unit_sim_s": 30.0,
   "max_units": 5,
   "rule": {
-   "ref": "stuntcar/trickopen@stuntcar-14+core-0.4",
+   "ref": "stuntcar/trickopen@stuntcar-17+core-0.4",
    "text": "You play alone; your objective is to score as high as possible: maximize your total score; there is no target to stop at."
   },
   "wall_bound_s": 3450.2

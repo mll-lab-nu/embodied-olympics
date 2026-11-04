@@ -36,7 +36,7 @@ Host Python must be >= 3.11 (the tools use `tomllib`).
 
 ### R.1 The match machine
 
-**[11-02] A match must run on one 48-vCPU machine (a hard requirement)** (3 L3 cache domains of 16 vCPU). The table gives the default split; if x1 cannot be reached with it, the parts' CPU counts can be adjusted (e.g. a few more for the world, fewer for the platform seat), but the total must still fit this 48-vCPU machine. Bring the measurements and discuss it with us first; the platform makes the change. 1 vCPU = one hardware thread (with SMT one physical
+**[11-02] A match must run on one 48-vCPU machine (a hard requirement)** (3 L3 cache domains of 16 vCPU; formats with more than 2 player seats use a 96-vCPU machine, see the exception below). The table gives the default split; if x1 cannot be reached with it, the parts' CPU counts can be adjusted (e.g. a few more for the world, fewer for the platform seat), but the total must still fit this 48-vCPU machine. Bring the measurements and discuss it with us first; the platform makes the change. 1 vCPU = one hardware thread (with SMT one physical
 core = 2 vCPU).
 
 | Part | vCPU | Memory | pids limit | GPU | Set in | Can a sport change it? |
@@ -49,8 +49,13 @@ core = 2 vCPU).
 
 - A duel (two player seats): 16 + 16 + 12 + 2 = 46 <= 48. One player seat against a platform opponent: 16 + platform
   seat + 12 + 2.
-- Formats with more than 2 player seats (drone race, team formats) do not fit one machine; the TaskSpec marks
-  `fits = false` and this version sets no machine for them.
+- **Exception (Chi 11-02: formats with more than 2 player seats use one 96-vCPU machine)**: the c4d-highcpu-96 class
+  (6 L3 domains of 16 vCPU). Every seat keeps its 16 vCPU (one whole L3 domain) and the world its 12; e.g. the drone
+  heat 3 x 16 + 12 + 2 + 3 = 65 and the final 4 x 16 + 12 + 2 + 4 = 82, both <= 96. The TaskSpec's `machine` says
+  `machine_vcpu = 96`, `machine_class = "c4d-highcpu-96"` and `fits` against 96 (set in `framework/task/defaults.toml
+  [machine.multi]`). Such a task's compose has no default cpusets; `tools/pool_alloc.py` places the seats on the host's
+  L3 domains. Duels and single-seat formats keep the 48-vCPU machine. Engineer team formats with one seat per robot
+  still have no machine (Chi 10-31); a format that does not fit 96 either (e.g. 6 seats, 110) is marked `fits = false`.
 - Minimums for outside users only (never the official setting): the minimum stable seat `[seat.min_cpus]` Athlete 4 /
   Engineer 8 (a sport that differs writes `sport.toml [machine] min_seat_vcpu`); the minimum stable world
   `[machine] min_world_vcpu` and its render config `min_render` (VCPUMIN measurement; `"VCPUMIN"` when not measured).
@@ -111,9 +116,9 @@ Check: `python3 tools/generate.py machine <sport>` prints each task's machine ta
 practice players, total, `fits`); regenerate after a change (`python3 tools/generate.py <sport>`) and pass
 `python3 tools/generate.py check`.
 
-**Known issue (11-02)**: a practice player with `cpuset = "seat"` (pinned onto its seat's vCPUs) is still counted as
-extra vCPU in the machine table. The SSL duels therefore show 62 vCPU and `fits = NO` although the practice player
-lives inside the seat's 16. Until the generator is fixed, the SSL duel's fit follows the real in-seat allocation.
+A practice player with `cpuset = "seat"` (pinned onto its seat's vCPUs) adds no vCPU in the machine table
+(`practice_players.vcpu_each = 0`; its `cpus` is only a cap inside the seat's 16); an unpinned one still counts its
+`cpus`. SSL duel: 16 + 16 + 12 + 2 = 46, `fits = yes`.
 
 ### R.6 Containers on your host, in tests and on clusters
 
@@ -338,6 +343,30 @@ no practice player file; the release check in `framework/task/practice.py` passe
 
 All values and fields: [R. Shared resource settings](#res). A seat with a GPU has a pinned training environment
 (/opt/train), the robot's GPU twin and a parity test ([gpu_training_kit.md](gpu_training_kit.md)).
+
+**[11-03] Seat kits give environments and general libraries only** (Chi): environments (the twin, its observation /
+action API, the minimal referee, physics, samplers of legal incoming balls, parity tests, scripted opponents that are
+part of the world) and general libraries (a ready RL trainer: rsl_rl, PyTorch, mjlab, Warp) may ship; training
+examples (e.g. WalkTask, PPO example scripts), reward functions, curricula or drill presets and example policies may
+not. As before, Engineer seats get no pretrained skill policies (walking, kicking, ...; [C1](#c1)). Instruction and doc
+text states what the environment supports and never recommends a method.
+
+**[11-03] Twin support principle** (Chi): the training twin contains everything that physically exists in the official
+match, and none of the decisions a competitor makes. Four layers:
+
+| Layer | What | Rule |
+|---|---|---|
+| 1 Body | the robot batched on the GPU, executed as in the match, with parity tests | must provide |
+| 2 What exists in the match | ball / shuttle, net, field, the other robots' bodies, contacts; rule events (goal, out, fault) as data; a placement / reset API | should provide (re-implementing match physics is not what we measure) |
+| 3 Neutral utilities | state read / inject, coordinate mirror, time advance, legal-state samplers with range arguments (no recommended distribution) | may provide |
+| 4 Methods | self-play schedulers, opponent pools, pairing / orchestration wrappers, rewards, curricula, training loops, example policies | never |
+
+Three questions per tool: does the real match contain it (provide); is it a neutral multi-use utility (may provide);
+does it make a training decision for the competitor (do not provide). Seat text states what the twin contains and can
+do, never recommends a method; utilities are not named after a method (no "SelfPlay API"; a neutral name such as
+cross-world state transfer). Sports whose players physically interact (soccer) keep all robots in one world; sports
+where the only coupling is the ball over a net (badminton) may use one robot per world plus state transfer, which is
+physically equivalent.
 
 <a id="d"></a>
 ## D. Fairness & integrity

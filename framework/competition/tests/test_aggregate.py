@@ -12,6 +12,7 @@ import math
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
@@ -153,6 +154,21 @@ class FromVerdicts(unittest.TestCase):
         pairs = agg.pairs_of(res)
         self.assertEqual(len(pairs), 10)                       # 5 valid entrant sides: C(5, 2)
         self.assertTrue(all("gamma" not in (a, b) for a, b, _ in pairs))
+
+    def test_solo_score_without_a_rank_counts(self):
+        """A solo score Task (a time trial): the Judge ranks nobody; a valid side's score is its result (EVALPREP 11-03:
+        the drone time trial's scores were dropped for want of a rank, and its board stayed empty)."""
+        solo = SimpleNamespace(seat_side={"A": "A"}, platform_sides=[])
+        row = Row("DDA-F01", "drone-racing", {"A": "alpha"}, {}, "A")
+        v = {"schema": "eo-verdict/1", "fixture_id": "DDA-F01", "run_id": "DDA-F01/run-1", "valid": True,
+             "sides": {"A": {"kind": "entrant", "entries": {"A": "alpha@v1"}, "status": "finished", "rank": None,
+                             "score": 1.65, "valid": True, "metrics": {"continuous": 1.65}}}, "winner": None}
+        res = agg.result_from_verdict(v, row, solo)
+        self.assertEqual((res["valid"]["alpha"], res["scores"]["alpha"], res["ranking"]), (True, 1.65, []))
+        table = agg.rule_mean_score(["alpha"], [res])
+        self.assertEqual(table["rows"][0]["points"], 1.65)
+        v["sides"]["A"].update(score=None)                      # no rank and no score: no result for the side
+        self.assertFalse(agg.result_from_verdict(v, row, solo)["valid"]["alpha"])
 
     def test_void_and_foreign_verdicts_are_refused(self):
         v = H.verdict(self.fx, self.field, valid=False)

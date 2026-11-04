@@ -6,10 +6,15 @@ levels L1-L4 (coach.py) and imports none of the sport's files.
 
     Practice(spec, seat, seed).act(view) -> {"type": ..., "entity": "N", ...} | None
 
-Four modes (PRACTICEMAX, Chi 11-02: the practice player as strong as we can make it, the others kept selectable;
-PPTRAIN 11-02, soccer-rc-15: mode tactic, learned in the official world, is the default):
+Five modes (PRACTICEMAX, Chi 11-02: the practice player as strong as we can make it, the others kept selectable;
+PPTRAIN 11-02, soccer-rc-15: mode tactic, learned in the official world; PPTRAIN-HSL2 11-02, soccer-rc-16: tactic2,
+from the continual league search, is the default):
 
-  tactic  (default) the strong plan below with team play (carrying the ball, chasing where the ball will be, the
+  tactic2 (default) tactic's plan with the league search's parameters (tactic2.json: also team-mate spacing, calm
+          walking after a get-up, no charging into opponents, the kick line-up tolerances) on its own push-robust
+          practice-world gait (rl/scripted/<body>/loco_nat_pp2.npz: the nat gait's trainer, warm-started from it,
+          trained against shoves; review doc pptrainhsl2)
+  tactic  the strong plan below with team play (carrying the ball, chasing where the ball will be, the
           goalkeeper's rush) and its decision parameters learned by search over official-world matches (tactic.py,
           tactic.json; review doc pptrainsoccerhsl), on the declared true state and the nat gait
   strong  the strongest program we have at this interface: the truth reference's plan (ref_plan.py: every
@@ -33,8 +38,8 @@ import camera_team
 import ref_plan as RP
 import tactic as TP
 
-MODES = ("tactic", "strong", "loco", "camera")
-DEFAULT_MODE = "tactic"                       # PPTRAIN 11-02 (soccer-rc-15); strong stays selectable
+MODES = ("tactic2", "tactic", "strong", "loco", "camera")
+DEFAULT_MODE = "tactic2"                      # PPTRAIN-HSL2 11-02 (soccer-rc-16); tactic (-15) and strong stay selectable
 
 
 class Strong(RP.CamCoach):
@@ -75,6 +80,16 @@ class Tactic(TP.TacticMixin, Strong):
         self.P = TP.load_params()
 
 
+class Tactic2(Tactic):
+    """Mode tactic2 (PPTRAIN-HSL2 11-02): tactic's plan with the parameters of the continual league search
+    (tactic2.json: team-mate spacing, calm after a get-up, kick alignment, ...), on its own push-robust gait in the
+    practice world (rl/scripted/<body>/loco_nat_pp2.npz, plugin.PRACTICE_GAIT; the world gives the gait)."""
+
+    def __init__(self, spec, seat, seed=0):
+        super().__init__(spec, seat, seed)
+        self.P = TP.load_params("tactic2.json")
+
+
 def mode_of(spec) -> str:
     m = str(((spec.get("practice_player") or {}).get("mode")) or DEFAULT_MODE)
     return m if m in MODES else DEFAULT_MODE
@@ -85,7 +100,7 @@ class Practice:
 
     def __init__(self, spec, seat, seed=0):
         self.mode = mode_of(spec)
-        self.p = {"camera": camera_team.Practice, "tactic": Tactic}.get(self.mode, Strong)(spec, seat, seed)
+        self.p = {"camera": camera_team.Practice, "tactic": Tactic, "tactic2": Tactic2}.get(self.mode, Strong)(spec, seat, seed)
 
     @property
     def stats(self):
