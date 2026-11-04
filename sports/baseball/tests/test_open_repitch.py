@@ -20,8 +20,9 @@ SPORT = load_plugin(PLUGIN)
 import builtin_players as BP  # noqa: E402  (the sport's directory is on the path once the plugin is loaded)
 from world import DT  # noqa: E402
 
-LATE = round(0.4 / DT)           # control steps past its k0: the first pitch's first part reaches the world then
+LATE = round(0.6 / DT)           # control steps past its k0: the first pitch's first part reaches the world then (0.4 s: at 20 ms its jump is within one step's move, taken)
 STEPS = round(20.0 / DT)
+PARTS = {0.01: 3, 0.02: 2}[DT]    # one pitch's parts (split_plan, REQUEST_BYTES each): half the rows at 20 ms
 
 
 def test_a_refused_pitch_is_pitched_again():
@@ -74,6 +75,6 @@ def refused_pitch_is_pitched_again():
         w.close()
     first, *again = sent
     assert first[0] >= first[1] + LATE and first[2], sent              # late: refused
-    assert len(again) == 3 and not any(x[2] for x in again), sent       # its other parts not sent; pitched again: taken
+    assert len(again) == PARTS and not any(x[2] for x in again), sent   # its other parts not sent; pitched again: taken
     assert again[0][1] > first[0], sent
     assert released is not None and released[1] > 0, (released, sent)  # released before the pitch clock ran out

@@ -63,6 +63,9 @@ THROW_AZ = ((5.0, 51.9), (6.0, 50.6), (7.0, 45.7), (8.0, 19.1), (9.0, 15.5))
 if simplify.PHYS_MS == 2:                                  # the 2 ms fielder table's (throws_fielder_2ms.json, the
     RELEASE_AT = (0.05, -0.28, 0.73)                       # same medians; its fastest safe release 9.9 m/s)
     THROW_AZ = ((5.0, 40.3), (6.0, 40.5), (7.0, 15.1), (8.0, 2.6), (9.0, 19.1))
+if simplify.CTRL_MS == 20:                                 # the 20 ms fielder table's (throws_fielder_20ms.json, the
+    RELEASE_AT = (0.07, -0.20, 0.73)                       # same medians; its fastest safe release 9.2 m/s)
+    THROW_AZ = ((5.0, 41.1), (6.0, 49.8), (7.0, 36.6), (8.0, 25.3), (9.0, 14.8))
 # (m/s, deg): a fielder's throw's heading from its facing by its speed (the median of throws_fielder.json's safe
 # releases 5-35 deg up: the slower, the earlier in the swing, the more to the left); faster than 9 m/s, 9's (the
 # table's fastest safe release is 9.5 m/s: tactics.throw_heading's interpolation holds the last)

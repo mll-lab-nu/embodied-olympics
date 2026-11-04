@@ -502,9 +502,9 @@ class Team:
         k0 = min((c["k0"] for c in (low or {}).get("cmds", [low or {}]) if c.get("type") == "plan" and
                   c.get("k0") is not None), default=None)
         self.pitch_try = None if k0 is None else (k0, int(team.arbs[R.PITCHER].step_i) + k0 - m.k, tries)
-        self.ease_due["pitcher"] = m.k + 400            # its arms back to the ready pose after the pitch (eases: the
-                                                        # runner took the legs at the follow-through: 2 falls in 4 L2
-                                                        # matches 1-2 s after the hand-off)
+        self.ease_due["pitcher"] = m.k + simplify.steps(4.0)   # its arms back to the ready pose after the pitch
+                                                        # (eases: the runner took the legs at the follow-through:
+                                                        # 2 falls in 4 L2 matches 1-2 s after the hand-off)
 
     def pitch_again(self):
         """Its pitch's plan not taken REPITCH_AFTER steps past its step (k0) (the platform seat's reply late, past k0:
@@ -861,7 +861,7 @@ class Team:
         sp, el, az = throw
         d = math.dist(to, pos[role])
         self.act_for(role, {"type": "throw", "entity": role, "speed": sp, "elevation": el, "azimuth": az}, THROW_S)
-        self.ease_due[role] = m.k + round(THROW_S / DT) + 100       # its arms back to the ready pose after it
+        self.ease_due[role] = m.k + round(THROW_S / DT) + simplify.steps(1.0)  # its arms back after it
         if not self.receiver(pos[role], m.k + round(THROW_S / DT)):
             self.send(glove(self.cover, (*to, CATCH_Z), (pos[role][0] - to[0], pos[role][1] - to[1], OPEN_UP * d)))
         self.thrown = True
@@ -899,7 +899,7 @@ class Team:
         self.quick[role] = qt
         self.busy[role] = qt.release_k + round(QUICK_AFTER_S / DT)
         self.moves.pop(role, None)
-        self.ease_due[role] = qt.release_k + 200         # its arms back to the ready pose after the sling
+        self.ease_due[role] = qt.release_k + simplify.steps(2.0)  # its arms back to the ready pose after the sling
         self.thrown = True
         x, y, z = qt.meet[:3]
         if not self.receiver(pos[role], qt.release_k):

@@ -111,7 +111,7 @@ def video(out: str, seed: int = 4, seconds: float = 150.0, keep: float = 50.0, f
                                 ffmpeg_params=["-pix_fmt", "yuv420p"])
     n_frames, releases, last_release = 0, [], None
     while m.k * m.dt < seconds and m.phase().state != "finished":
-        if m.k % 2 == 0:                                 # (as the partner observes: its legs' 50 Hz)
+        if m.k % max(1, round(0.02 / m.dt)) == 0:       # (as the partner observes: its legs' 50 Hz)
             v = w.pp_view("A")
             body = me.act(v)
             acts = [body] if body is not None else []

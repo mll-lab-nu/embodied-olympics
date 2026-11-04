@@ -20,7 +20,8 @@ import reference_check as RC  # noqa: E402
 import referee  # noqa: E402
 import scripted  # noqa: E402
 
-LATE = round(0.4 / DT)           # control steps past its plan's step: the first pitch's reply comes then
+LATE = round(0.48 / DT)          # control steps past its plan's step, under REPITCH_AFTER (0.5 s): the first pitch's reply comes then
+#                                 (at 20 ms a reply 0.46 s late is taken: its jump is within one step's move)
 STEPS = round(9.0 / DT)
 
 
@@ -74,8 +75,11 @@ def test_a_late_pitch_is_pitched_again():
     assert r["platform_seat"]["opponent"]["mode"] == "process"
     held = sport.held
     assert held is not None and "due" in held, held
-    first, *again = [p for p in sport.plans if p[2] > 150]
-    assert first[1] == held["k0"] and first[0] == held["k0"] + LATE and "continuity" in (first[3] or ""), first
-    assert again and again[0][3] is None and again[0][1] > first[0], sport.plans          # pitched again: taken
+    pitches = [p for p in sport.plans if p[2] > 150]
+    first = next(p for p in pitches if p[1] == held["k0"])                                # the late one: refused
+    assert first[0] == held["k0"] + LATE and "continuity" in (first[3] or ""), first
+    again = [p for p in pitches if p[1] != held["k0"]]
+    assert again and again[0][3] is None and again[0][1] > held["k0"], sport.plans         # pitched again: taken
+    assert sport.released is not None, (sport.plans, {k: v for k, v in held.items() if k != "cmds"})
     k, k0 = sport.released
-    assert k > first[0] and (k - k0) * scripted.DT < referee.PITCH_CLOCK, (sport.released, first)
+    assert k > again[0][0] and (k - k0) * scripted.DT < referee.PITCH_CLOCK, (sport.released, first)

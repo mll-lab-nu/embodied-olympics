@@ -770,7 +770,9 @@ class Receiver:
         return self._with_walk(self._step(k, tr, holding), self._align(k, tr))
 
     def _step(self, k: int, tr, holding: bool) -> dict | None:
-        """step's command but the walker's (_align)."""
+        """step's command but the walker's (_align). The balance's step (BALANCE_EVERY) at 10 ms is its own (the glove's
+        plans, the catch, the stances in the steps between); at 20 ms every step's (one plan a step): the step's own
+        upper command then carries the balance's legs (_with_balance)."""
         if self.plant and self.held is None and self.phase == "track" and not self.aligning:
             if self._feet_down():
                 return self._plant_legs(k)
@@ -783,7 +785,22 @@ class Receiver:
                 return self._abort(k)                     # planted and tipping still: back to FALCON (it steps;
                                                           # from the crouch it fell: the crouch only balances)
             elif k % BALANCE_EVERY == 0 and self.pending is None:
-                return self._balance(k)
+                if BALANCE_EVERY > 1:
+                    return self._balance(k)
+                return self._with_balance(k, self._step_on(k, tr, holding))
+        return self._step_on(k, tr, holding)
+
+    def _with_balance(self, k: int, cmd: dict | None) -> dict:
+        """cmd (the step's command, 20 ms) with the balance's legs: the balance alone if none, cmd as it is if it moves
+        the legs itself (a stance, the walker)."""
+        if cmd is None:
+            return self._balance(k)
+        if cmd.get("type") != "joints" or "walk" in cmd or len(cmd["q"][0]) != 17:
+            return cmd
+        return self._with_legs(k, cmd, self._balance_legs())
+
+    def _step_on(self, k: int, tr, holding: bool) -> dict | None:
+        """_step after the plant and the balance: the legs taken, the catch, the phases, the glove's plan."""
         if self.pending is not None and k >= self.pending[0]:
             s, self.pending = self.pending[1], None
             return self._hold_legs(k, s)
@@ -881,7 +898,7 @@ class Receiver:
             self.aligning = True
             if self.legs == "runner" and self.plant and RUNNER_TURN_WALKER:
                 self._walker()
-        if self.aligning and k % 2 == 0:
+        if self.aligning and k % REPLAN == 0:              # the walker's command every 20 ms
             vy = float(np.clip(SHIFT_GAIN * side, -SHIFT_RATE, SHIFT_RATE)) if abs(side) >= SHIFT_OFF else 0.0
             wz = float(np.clip(TURN_GAIN * err, -TURN_RATE, TURN_RATE)) if abs(err) >= TURN_OFF else 0.0
             return {"type": "joints", "entity": self.entity, "walk": [0.0, vy, wz]}
@@ -913,6 +930,15 @@ class Receiver:
         """Held legs (planted, crouched: no walker) kept from tipping: the ankles' and the hips' pitch targets moved
         against the pelvis's pitch from the stance's (as it came in force) and its rate (BALANCE), the arm's rows
         from now sent with them."""
+        Q, V, k0 = self.rows if self.rows is not None else (self._now(k)[0][None], np.zeros((1, 17)), k)
+        j = min(max(k - k0, 0), len(Q) - 1)
+        cmd = self._send(k, Q[j:], V[j:], hold_rows=0)
+        self.rows = (Q[j:], V[j:], k)
+        return self._with_legs(k, cmd, self._balance_legs())
+
+    def _balance_legs(self):
+        """The balance's legs row (L[None], its torques[None]): the ankles' and hips' pitch targets moved against the
+        pelvis's pitch from the stance's (tilt_ref) and its rate (BALANCE)."""
         r = self.team.rigs[self.i]
         e = self._pitch() - self.tilt_ref
         rate = float(self.team.data.qvel[r.fvadr + 4])          # the pelvis's pitch rate (its body frame's y)
@@ -922,11 +948,7 @@ class Receiver:
         dh = float(np.clip(kh * e + 0.5 * kd * rate, -cap, cap))
         L[[4, 10]] += da
         L[[0, 6]] += dh
-        Q, V, k0 = self.rows if self.rows is not None else (self._now(k)[0][None], np.zeros((1, 17)), k)
-        j = min(max(k - k0, 0), len(Q) - 1)
-        cmd = self._send(k, Q[j:], V[j:], hold_rows=0)
-        self.rows = (Q[j:], V[j:], k)
-        return self._with_legs(k, cmd, (L[None], self.held["tau"][None]))
+        return L[None], self.held["tau"][None]
 
     def _abort(self, k: int) -> dict:
         """Held legs tipping: back to the walker now (it steps to catch the robot), the glove brought in; the catch

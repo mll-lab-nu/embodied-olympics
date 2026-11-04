@@ -18,7 +18,7 @@ import builtin_players as BP  # noqa: E402  (the sport's directory is on the pat
 from world import DT  # noqa: E402
 import reference_check as RC  # noqa: E402
 
-STEPS = round(26.0 / DT)         # L3 seed 1 against the truth reference: 6 moves refused this far before 11-01
+STEPS = round(90.0 / DT)         # L3 seed 1 against the truth reference: 6 moves refused in 26 s before 11-01 (20 ms: the first ball in play at 52 s)
 
 
 class Watched(RC._Recorded):

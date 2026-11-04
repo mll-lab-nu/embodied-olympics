@@ -37,11 +37,10 @@ import os
 import numpy as np
 from PIL import Image
 
-try:
-    import simplify                     # the platform's own (the sport's directory)
-    CTRL_S = simplify.CTRL_S
-except ImportError:                     # a seat's solution ships this file alone: the release's control step, 20 ms
-    CTRL_S = int((os.environ.get("RCB_BB_CTRL_MS") or "20").strip()) / 1000.0
+# the control step as simplify.py reads it (this file ships alone in a seat's solution and imports no sport module):
+# 20 ms at 2 ms physics, 10 ms at 1 ms
+_PHYS_MS = int((os.environ.get("RCB_BB_PHYS_MS") or "2").strip())
+CTRL_S = int((os.environ.get("RCB_BB_CTRL_MS") or ("10" if _PHYS_MS == 1 else "20")).strip()) / 1000.0
 
 # ------------------------------------------------------------------------------------------- the rules' facts (/spec)
 G = 9.81
