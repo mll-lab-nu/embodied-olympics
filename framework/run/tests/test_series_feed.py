@@ -59,6 +59,8 @@ def synthetic_run(root: Path, hidden: bool = False) -> Path:
             {"ev": "resume", "ts": 109.0, "k": 300},
             ev(1750, {"ev": "penalty_over", "k": 1750, "t": 35.0, "robot": "B2"}),
             {"ev": "refused_invalid", "ts": 110.0, "seat": "A", "k": 400, "error": "q[3] must be in [-3.3, 3.3]"},
+            {"ev": "refused_invalid", "ts": 110.0, "seat": "A", "k": 450, "error": "q[7] must be in [-3.3, 3.3]"},
+            {"ev": "refused_invalid", "ts": 110.0, "seat": "A", "k": 500, "error": "robot 2 is penalized (pushing)"},
             {"ev": "refused_invalid", "ts": 110.0, "seat": "B", "k": 400, "error": "B SECRET error"},
             ev(2000, {"ev": "goal", "k": 2000, "t": 40.0, "team": "B", "robot": "B1", "score": {"A": 1, "B": 1}}),
             ev(2500, {"ev": "goal", "k": 2500, "t": 50.0, "team": "A", "robot": "A2", "own_goal": True,
@@ -67,6 +69,9 @@ def synthetic_run(root: Path, hidden: bool = False) -> Path:
             {"ev": "end", "ts": 150.0, "k": 2500, "reason": "time"}]
     (rd / "world" / "episode.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     canon.write_json(rd / "world" / "final.json", {"scores": {"A": 1, "B": 2}, "winner": "B",
+                                                   "seats": {"A": {"attempts": 9, "applied": 9, "refused": 3,
+                                                                   "refused_invalid": 3, "dropped": 0},
+                                                             "B": {"attempts": 999, "refused": 1}},
                                                    "sport_fields": {"summary": {"goals": 3}},
                                                    "reviews": [{"seat": "B", "why": "B SECRET final"}]})
     canon.write_json(rd / "verdict.json", {"valid": True, "winner": "B", "sides": {"A": {"score": 1},
@@ -107,7 +112,17 @@ class Stats(unittest.TestCase):
         ys = st["your_seat"]
         self.assertEqual(ys["program_versions"], ["aaa1"])
         self.assertEqual([r["why"] for r in ys["reviews"]], ["A why"])
-        self.assertEqual(ys["invalid_acts"]["count"], 1)
+        ia = ys["invalid_acts"]
+        self.assertEqual(ia["count"], 3)
+        self.assertEqual(ia["by_class"], {"value out of range": 2, "robot unavailable (penalized, removed or fallen)": 1})
+        self.assertEqual([(x["reason"], x["count"]) for x in ia["by_reason"]],
+                         [("q[i] must be in [-3.3, 3.3]", 2), ("robot N is penalized (pushing)", 1)])
+        self.assertEqual(ia["by_reason"][0]["exact"], {"q[3] must be in [-3.3, 3.3]": 1, "q[7] must be in [-3.3, 3.3]": 1})
+        self.assertEqual((ia["by_reason"][0]["t_first"], ia["by_reason"][0]["t_last"]), (8.0, 9.0))
+        self.assertEqual(ys["acts"], {"attempts": 9, "applied": 9, "refused": 3, "refused_invalid": 3, "dropped": 0})
+        md = (self.tmp / "out" / "A" / "stats.md").read_text()
+        self.assertIn("## Your refused acts by reason", md)
+        self.assertIn("2 × `q[i] must be in [-3.3, 3.3]` (value out of range, t = 8 to 9 s)", md)
         self.assertEqual(ys["model_usage"], {"input_tokens": 10, "output_tokens": 2})
         self.assertEqual([x["n"] for x in ys["launches"]], [1, 3])
         self.assertEqual(ys["launches_in_match"], 1)
@@ -149,6 +164,41 @@ class Stats(unittest.TestCase):
         self.assertEqual(sf.WORLD_SEED_SCHEME, seeds.WORLD)
         for args in (("soccer_hsl", 123456, "0f" * 16), ("x", 7, ""), ("y", 999999, "a" * 32)):
             self.assertEqual(sf.world_seed(*args), seeds.world_seed(*args))
+
+    def test_refusal_classes(self):
+        for text, cls in (("q[7] must be in [-3.3, 3.3]", "value out of range"),
+                          ("robot 3 is penalized (leaving the field)", "robot unavailable (penalized, removed or fallen)"),
+                          ("robot 1 has fallen; it is stood up 3 s after the fall",
+                           "robot unavailable (penalized, removed or fallen)"),
+                          ("invalid action: the action layer could not read it (see /spec for the command schema)",
+                           "malformed"),
+                          ("v must be a finite number", "malformed"), ("something new", "other")):
+            self.assertEqual(sf.refusal_class(text), cls, text)
+        self.assertEqual(sf.refusal_reason("robot 3 is penalized (B2 pushed back)"), "robot N is penalized (B2 pushed back)")
+        many = [{"k": i, "error": f"field_{i} must be in [0, 1]"} for i in range(sf.REASONS_MAX + 3)]
+        out = sf.refusal_reasons(many, lambda k: k)
+        self.assertEqual(len(out["by_reason"]), sf.REASONS_MAX)
+        self.assertEqual(out["other_reasons"], {"reasons": 3, "count": 3})
+
+    def test_md_block(self):
+        md = "\n".join(sf.md_block({"time_added_s": 12.5, "per_robot": {"you": {"A1": {"touches": 3, "walked_m": 1.25}},
+                                                                     "opponent": {"B1": {"touches": 1}}},
+                                    "shootout": {"kicks": [{"n": 1, "result": "goal"}, {"n": 2, "result": "saved"}]}}))
+        self.assertIn("- time added s: 12.5", md)
+        self.assertIn("| A1 | 3 | 1.25 |", md)
+        self.assertIn("| 2 | 2 | saved |", md)
+        self.assertNotIn("\n\n\n", md)
+        self.assertIn("more in stats.json", "\n".join(sf.md_block({"x": "y" * 50}, budget=20)))
+
+    def test_solo_result_line(self):
+        """PERSIST4 (11-03): a one-side event (a time trial, a trick show) has no opponent: the result line gives the
+        seat's score alone."""
+        st = {"match": 1, "result": {"you": "finished", "score_you_opp": [1.674282, None], "how": "match_over",
+                                     "end_t": 77.77, "solo": True},
+              "you": {"seat": "A", "side": "A", "side_index": 0}, "events": {}, "your_seat": {}}
+        md = sf.stats_md(st)
+        self.assertIn("- Result: your score 1.67 (no opponent in this event), ended by match_over at t = 77.77 s.", md)
+        self.assertNotIn("you : opponent", md)
 
     def test_sport_hook(self):
         rd = synthetic_run(self.tmp)

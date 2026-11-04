@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a08fe4974febe450584895f55bcc6f707818f04bdbeebecf7d1c31bff6d0948c",
+   "digest": "sha256:174ae5e2d4b8601fc8a1b48e60c05b7a232e06ef533b9d65fc6adaf83d90bf0b",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.19"
+   "ref": "eo-host@0.5.21"
   },
   "judge": {
-   "digest": "sha256:6b84a92f8c9b4a5426c56b057a0670092c45aee5aff9543abb4bedddcb786149",
+   "digest": "sha256:4bcba61a7d4af57ba5f9e01df29b98ee5a992b62f105d62723e7c56fa380bed1",
    "ref": "racing_full-judge@racing-full-4.1+core-0.5"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.19"
+   "ref": "renderers@0.5.21"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:094292f49380207aecfb29677d605fa0c0942fc3019634ab41f7b564d8f82814",
+  "digest": "sha256:0341b0a47deb4978475ccfec54df9ea0a461805d86a65e8942fca3be6e5643a7",
   "path": "instruction.md"
  },
  "private": {
@@ -74,7 +74,14 @@
   }
  },
  "provenance": {
-  "core": "0.5.19",
+  "core": "0.5.21",
+  "declared": [
+   {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   }
+  ],
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -82,15 +89,11 @@
    },
    {
     "path": "slots.first.meaning",
-    "why": "not declared by the sport: a generic sentence"
+    "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
-   },
-   {
-    "path": "seat_resources.disk",
-    "why": "defaults.toml [seat] disk; no quota is enforced today"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/racing_full/fullload.json)"
    },
    {
     "path": "practice",

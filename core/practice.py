@@ -96,7 +96,7 @@ from .sport import FINISHED, UNIT_OVER, Refused, check_body, parse_action
 
 SEED_BASE = 1_000_000
 N_MAX = 50
-BODY_MAX = 65536
+BODY_MAX = spec_mod.REQUEST_KIB_DEFAULT << 10      # a sport without [limits] request_max_kib (core 0.5.20: Worlds.body_max)
 REPLAY_MAX = 512 << 20          # core 0.5.19: a replay file (POST /replay/new), gzip
 REPLAY_OPS = ("info", "seek", "step", "observe", "spectator", "truth")
 HIDDEN_ENV = taskspec.HIDDEN_ENV            # dropped before any world starts (taskspec.scrub)
@@ -258,6 +258,22 @@ class PracticeWorld(Views):
                                          seats=lambda: self.pp_seats, tick_errors="ignore",
                                          plan=ts0.layer_delay(spec_mod.layer_delay(self.decl, self.pp_level)))
         self.init_views(self.mine + self.pp_seats, lazy_render=True)   # plan workers now; render on first use
+        # core 0.5.21 (PCAM 11-03): the every-step camera as the match draws it. With the task's camera model "stream"
+        # a sport that draws its own images learns it before its first camera job (Match.camera_model, as
+        # RealtimeService.init_streams sets it: one frame of its cameras side by side, the match's image), and an
+        # observation at step k shows the frame of step k - L (L: the declared latency), which the match delivers
+        # at its available step k: this world keeps every step's camera job of the seats it draws for L + 1 steps
+        from .service import camera_model
+        self.stream_jobs = None
+        if camera_model(ts, self.decl) == "stream" and not self.cameras:
+            try:
+                self.m.camera_model = "stream"
+            except AttributeError:
+                pass
+            from collections import deque
+            n = max(1, int(self.obs_latency or 0) + 1)
+            self.stream_jobs = {s: deque(maxlen=n) for s in self.mine + self.pp_seats}
+            self.keep_frames()
         if self.pp is not None:
             self.pp_begin(seed)
         if scene:
@@ -268,6 +284,10 @@ class PracticeWorld(Views):
         self.phase = "running" if self.protocol == "realtime" else "play"
         if self.protocol == "realtime" and self.m.phase().state == UNIT_OVER:
             self.m.resume()                      # as the match's start leaves a frozen first unit
+        if self.stream_jobs is not None:         # core 0.5.21: the frame after the scene / the placement
+            for q in self.stream_jobs.values():
+                q.clear()
+            self.keep_frames()
         self.turn()
 
     @property
@@ -355,6 +375,22 @@ class PracticeWorld(Views):
         if seat not in self.mine:
             raise Refused(f"you control seat(s) {list(self.mine)} in this world")
         return self.observe_seat(seat, body)
+
+    def keep_frames(self):
+        """core 0.5.21: the camera job of this step for every seat drawn here (the every-step camera, stream_jobs)."""
+        if self.stream_jobs is None:
+            return
+        for s, q in self.stream_jobs.items():
+            q.append((int(self.m.k), Views.camera_job(self, s, None)))
+
+    def camera_job(self, seat, query=None):
+        """The match's camera job; with the every-step camera, the one of step k - L (the frame the match delivers
+        at step k), else the oldest kept (the world's first steps)."""
+        q = (self.stream_jobs or {}).get(seat)
+        if not q or query is not None:
+            return Views.camera_job(self, seat, query)
+        want = int(self.m.k) - int(self.obs_latency or 0)
+        return next((jm for k, jm in q if k == want), q[0][1])
 
     def observe_seat(self, seat, body):
         """The match's observation of `seat` (any seat of the world: the practice player's too)."""
@@ -485,6 +521,7 @@ class PracticeWorld(Views):
             if self.pp is not None:
                 self.pp_step()
             self.m.step()
+            self.keep_frames()
             ph = self.m.phase()
             if ph.state != "playing":
                 if self.pp is not None:
@@ -499,6 +536,7 @@ class PracticeWorld(Views):
                                       "reason": ph.reason, "scores": self.m.scores()})
                     if self.m.phase().state == UNIT_OVER:
                         self.m.resume()          # no reviews in practice: the next unit starts at once
+                        self.keep_frames()
                 break
         for e in mine + earlier:                 # reply images, drawn after the world moved (as in the match)
             job = e.pop("_job", None)
@@ -896,6 +934,7 @@ class Worlds:
         if taskspec.setting("PRACTICE_OPPONENTS"):     # gen-2: the task's sidecar mounts only the public files, so it
             self.opponents = [x for x in taskspec.setting("PRACTICE_OPPONENTS").split(",") if x]   # offers what they build
         self.max = int(taskspec.setting("PRACTICE_WORLDS") or dw.get("max_worlds", 4))
+        self.body_max = spec_mod.request_max_bytes(decl)    # core 0.5.20: the sport's request limit, as the match's
         self.idle = float(taskspec.setting("PRACTICE_IDLE_S"))
         self.lock = threading.Lock()
         self.w: dict = {}
@@ -1184,7 +1223,8 @@ def help_text(decl, worlds, protocol="realtime") -> str:
            "programs of the platform's (not the official opponent) in their own container, synchronous worlds only"
            if any(x in worlds.opponents for x in practice_player_names(decl)) else "") + "; the official opponents are not available in practice).",
         f"Limits: at most {worlds.max} open worlds at a time (close one first, else 429); a world idle for "
-        f"{worlds.idle / 60:g} minutes is closed; request bodies at most 64 KiB; seeds S in [0, {SEED_BASE}) "
+        f"{worlds.idle / 60:g} minutes is closed; request bodies at most "
+        f"{spec_mod.request_max_kib(decl)} KiB; seeds S in [0, {SEED_BASE}) "
         f"(the world seed is {SEED_BASE} + S, never a match's).",
         "",
         "POST /new {\"seed\": S, \"opponent\"?: one of the opponents (default none), \"scene\"?: {...}, "
@@ -1234,6 +1274,9 @@ def help_text(decl, worlds, protocol="realtime") -> str:
 
 
 def make_server(worlds, text, port):
+    body_max = int(getattr(worlds, "body_max", 0) or BODY_MAX)     # core 0.5.20: the sport's request limit
+    kib = body_max >> 10
+
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -1258,8 +1301,8 @@ def make_server(worlds, text, port):
             raw = b""
             if method == "POST":
                 n = int(self.headers.get("Content-Length", "0") or 0)
-                if not 0 <= n <= BODY_MAX:
-                    return self.reply(400, {"error": "request too large (at most 64 KiB)"})
+                if not 0 <= n <= body_max:
+                    return self.reply(400, {"error": f"request too large (at most {kib} KiB)"})
                 raw = self.rfile.read(n)
             try:
                 code, out = worlds.forward(self.path, method, raw, self.headers)
@@ -1323,8 +1366,8 @@ def make_server(worlds, text, port):
                 return self.replay_upload()
             try:
                 n = int(self.headers.get("Content-Length", "0"))
-                if not 0 <= n <= BODY_MAX:
-                    raise Refused("request too large (at most 64 KiB)")
+                if not 0 <= n <= body_max:
+                    raise Refused(f"request too large (at most {kib} KiB)")
                 body = json.loads(self.rfile.read(n) or b"{}")
                 if not isinstance(body, dict):
                     raise Refused("JSON object required")
@@ -1332,7 +1375,7 @@ def make_server(worlds, text, port):
             except Refused as exc:
                 return self.reply(exc.code, {"error": str(exc)})
             except Exception:  # noqa: BLE001
-                return self.reply(400, {"error": "malformed request: a JSON object of at most 64 KiB required"})
+                return self.reply(400, {"error": f"malformed request: a JSON object of at most {kib} KiB required"})
             ep = self.path.split("?")[0].strip("/")
             try:
                 if ep == "new":

@@ -143,13 +143,22 @@ def slots_of(d: dict, fmt: str, facts: dict, gaps: list) -> dict:
                                 "each level its own Task"})
         sides.append({"id": pid, "kind": "platform", "robots": [new_robot() for _ in range(n)], "controller": ctl})
     choices = [x for x in (f.get("first") or []) if x in [s["id"] for s in sides]] or [order[0]]
-    first = {"choices": choices,
-             "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"}
-    gaps.append({"path": "slots.first.meaning", "why": "not declared by the sport: a generic sentence"})
+    meaning = str(f.get("first_meaning") or "").strip()
+    alone = "first" not in f and len(sides) == 1          # one entrant side, no platform side: nothing to choose
+    if meaning:                                             # sport.toml [formats.<format>] first_meaning
+        first = {"choices": choices, "meaning": meaning}
+    elif alone:
+        first = {"choices": choices, "meaning": "the only side: there is no choice of who starts"}
+    else:
+        first = {"choices": choices,
+                 "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"}
+        gaps.append({"path": "slots.first.meaning", "why": "not declared by the sport (sport.toml [formats.<format>] "
+                                                           "first_meaning): a generic sentence"})
     return {"robots": robots, "sides": sides, "first": first}
 
 
-def cameras_of(facts: dict, seat: str, dt, realtime: bool, gaps: list, latency=None, stream: bool = False) -> list:
+def cameras_of(facts: dict, seat: str, dt, realtime: bool, gaps: list, latency=None, stream: bool = False,
+               no_camera: str | None = None) -> list:
     """The seat's cameras. latency_steps: sport.toml [observation] latency_steps (the frame of step c is delivered at
     step c + L; the Host holds it until then and counts a later frame as a render miss), measured per sport; not
     declared: 0, a gap (the Host then delivers at once and nearly every realtime frame is late). stream (the
@@ -187,7 +196,11 @@ def cameras_of(facts: dict, seat: str, dt, realtime: bool, gaps: list, latency=N
                          "why": "turn-based: an image on request, no frame rate" if not realtime else "no control step"})
         out.append(row)
     if not cams:
-        gaps.append({"path": "sensors.cameras", "why": "the probe found no camera of the seat"})
+        if no_camera:            # the format declares a perception without cameras (e.g. SSL-Vision's detections)
+            gaps.append({"path": "sensors.cameras", "declared": f"no seat camera: the format's perception is "
+                         f"{no_camera!r}", "source": "sport.toml [formats.<format>] perception"})
+        else:
+            gaps.append({"path": "sensors.cameras", "why": "the probe found no camera of the seat"})
     return out
 
 
@@ -272,8 +285,10 @@ def build(ctx: dict) -> tuple[dict, list]:
     platform = [s for s in slots["sides"] if s["kind"] == "platform"]
     result = ("ranking" if len(slots["sides"]) > 2 else "score" if len(entrants) == 1 and not platform
               else "winner")
-    if result == "ranking":
-        gaps.append({"path": "scoring.points", "why": "no points table declared for the ranking"})
+    points = points_of(d, fmt, len(slots["sides"])) if result == "ranking" else None
+    if result == "ranking" and points is None:
+        gaps.append({"path": "scoring.points", "why": "no points table declared for the ranking (sport.toml "
+                                                      "[formats.<format>] points: the points per place)"})
     if sc and rng is None:
         gaps.append({"path": "scoring.continuous", "why": "[score] has no range"})
     ts = {
@@ -298,7 +313,9 @@ def build(ctx: dict) -> tuple[dict, list]:
                    "limits": opts.get("act.limits", "derived"), "batch": realtime, "safe_action": safe},
         "sensors": {"renderer": str(obs.get("renderer", "mujoco")),
                     "cameras": cameras_of(facts, first_seat, dt, realtime, gaps, obs.get("latency_steps"),
-                                          stream=realtime and obs.get("camera_model") == "stream"),
+                                          stream=realtime and obs.get("camera_model") == "stream",
+                                          no_camera="vision" if (d["formats"][fmt].get("perception") == "vision")
+                                          else None),
                     **({"delivery": "every_step"} if realtime and obs.get("camera_model") == "stream" else {}),
                     "state": {"fields_ref": "observation.fields", "latency_steps": 0},
                     "reply_views": ({"enabled": True, "latency_steps": 0} if (facts.get("reply_views") or
@@ -339,7 +356,7 @@ def build(ctx: dict) -> tuple[dict, list]:
                                         "match_fraction": defaults.get("integrity.model_access_match_fraction")}},
                       "on_exceed": "platform_fault", "abort": defaults.get("integrity.abort")},
         "validity": {**VALIDITY, "faults": dict(VALIDITY["faults"])},
-        "scoring": {"result": result, "hook": "judge", "points": None,
+        "scoring": {"result": result, "hook": "judge", "points": points,
                     # core 0.5.2: where a fixture may allow a draw (sport.toml [tiebreaks] draw_after; absent: every
                     # match is decided; only written when declared, so other Tasks' records are unchanged)
                     **({"draws": {"after": str(draw_after), "allowed_by": "fixture"}}
@@ -353,24 +370,57 @@ def build(ctx: dict) -> tuple[dict, list]:
         # the match machine's vCPUs, each part declared on its own (Chi 10-31; tools/generate.py machine)
         **({"machine": dict(ctx["machine"])} if ctx.get("machine") else {}),
     }
-    gaps.append({"path": "integrity.tolerance", "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s "
-                 "and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost "
-                 "max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"})
-    if ctx.get("continuity") == "persistent":
-        gaps.append({"path": "seat_resources.disk", "why": "the persistent snapshot cap (defaults.toml [series], decision 9): the Runner measures the carried paths at the carry-out and carries nothing over it; no disk quota is enforced while the match runs (no storage quotas on the hosts without root)"})
+    fl = fullload_row(ctx.get("fullload"), ts)
+    if fl:                       # the sport's legal full-load test passed on the official machine class for this Task
+        gaps.append({"path": "integrity.tolerance", "declared": "the decided defaults (FWSPEC-4, 10-21), held under "
+                     "the legal full load of this Task on the official machine class",
+                     "source": f"sports/{ts['sport']}/{FULLLOAD_FILE}: {fl.get('report')}"})
     else:
-        gaps.append({"path": "seat_resources.disk", "why": "defaults.toml [seat] disk; no quota is enforced today"})
+        gaps.append({"path": "integrity.tolerance", "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s "
+                     "and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost "
+                     "max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet "
+                     f"(sports/{ts['sport']}/{FULLLOAD_FILE})"})
+    # the seat's disk: a declared soft rule (Chi's decisions 9 and 14 of 10-21, confirmed for the release 11-02): the
+    # size is declared and measured, not enforced while the match runs; a per-seat quota is post-release work
+    gaps.append({"path": "seat_resources.disk", "declared": DISK_RULE_PERSISTENT if ctx.get("continuity") ==
+                 "persistent" else DISK_RULE_FRESH, "source": "decisions 9 and 14 (10-21); release rule 11-02"})
     if pool is None:
         gaps.append({"path": "seat_resources", "why": "no seat pool ([pool]): the player container's own limits"})
     elif pool.get("memory_mib", {}).get("practice"):
-        gaps.append({"path": "seat_resources.memory", "why": "split per container today (player + practice), not one "
-                                                             "pool per seat"})
+        # declared as done (coordinator for Chi, 11-03): the player and practice containers are capped apart, each
+        # cap enforced, their sum the seat's memory (stricter than one pool); a real per-seat pool is post-release
+        gaps.append({"path": "seat_resources.memory", "declared": "split per container (player + practice), each "
+                     "cap enforced, their sum the seat's memory: never more than the declared memory in total",
+                     "source": "sport.toml [pool] memory_mib; release rule 11-03"})
     if dw is None:
         gaps.append({"path": "practice", "why": "no practice world for this task (decision 2): no sandbox, no sidecar"})
     elif opts.get("practice.package") != "open":
         gaps.append({"path": "practice.package", "why": "api (no sandbox in the seat): the sport's code is not split "
                                                          "into public and private files yet"})
     return ts, gaps
+
+
+FULLLOAD_FILE = "fullload.json"
+DISK_RULE_PERSISTENT = ("soft cap: the carried paths are measured at the carry-out and nothing over the cap is "
+                        "carried (defaults.toml [series]); no quota is enforced while the match runs")
+DISK_RULE_FRESH = "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs"
+
+
+def fullload_row(record: dict | None, ts: dict) -> dict | None:
+    """The passing row of the sport's legal full-load record (sports/<sport>/fullload.json, eo-fullload/1, written by
+    tools/fullload.py) for this Task (its task_key), else None."""
+    if not isinstance(record, dict) or record.get("schema") != "eo-fullload/1":
+        return None
+    for row in record.get("rows") or []:
+        if isinstance(row, dict) and row.get("task_key") == ts.get("task_key") and row.get("result") == "pass":
+            return row
+    return None
+
+
+def gap_list(gaps: list) -> tuple[list, list]:
+    """(gaps, declared): build() reports both in one list; an entry with `declared` is a dependency the Task declares
+    by a decided rule (provenance.declared of the lock), every other one is a gap."""
+    return [g for g in gaps if "declared" not in g], [g for g in gaps if "declared" in g]
 
 
 def gpu_slice() -> dict:
@@ -468,6 +518,27 @@ def safe_action_of(d: dict, track: str) -> dict | None:
         raise ValueError(f"{d['sport']['name']}: [safe_action] needs on_silence in {SAFE_SILENCE}, on_exit in "
                          f"{SAFE_EXIT} and a text (track {track})")
     return out
+
+
+def points_of(d: dict, fmt: str, places: int) -> list | None:
+    """TaskSpec scoring.points of a ranking: the sport's points table per place (sport.toml [formats.<format>] points,
+    points[i] = the points of place i + 1 in the unit the sport's ranking counts, e.g. one heat); None when the format
+    declares none (a gap). One entry per place of the ranking (`places` sides); monotonic and not constant: an
+    ascending table means fewer points rank first, a descending one more points."""
+    raw = (d.get("formats") or {}).get(fmt, {}).get("points")
+    if raw is None:
+        return None
+    where = f"{d['sport']['name']}: [formats.{fmt}] points"
+    if not isinstance(raw, list) or not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in raw):
+        raise ValueError(f"{where} must be a list of numbers (the points per place, place 1 first)")
+    pts = [float(x) if isinstance(x, float) and not x.is_integer() else int(x) for x in raw]
+    if len(pts) != places:
+        raise ValueError(f"{where} has {len(pts)} entries for a ranking of {places} places")
+    up = all(a <= b for a, b in zip(pts, pts[1:]))
+    down = all(a >= b for a, b in zip(pts, pts[1:]))
+    if not (up or down) or pts[0] == pts[-1]:
+        raise ValueError(f"{where} {pts} must rise or fall with the place and not be constant")
+    return pts
 
 
 def wake_settings(realtime: bool) -> dict:
@@ -685,6 +756,12 @@ def validate(ts: dict, gaps: list | None = None) -> tuple[list, list]:
     p = ts["practice"]
     if p["access"] != "throughout" or p["package"] != "open":
         warns.append(f"practice {p['access']} / {p['package']}: a research variant, never an official task")
+    sc = ts["scoring"]
+    if sc.get("points") is not None:
+        if sc["result"] != "ranking":
+            errs.append(f"scoring.points is a ranking's table; result is {sc['result']}")
+        elif len(sc["points"]) != len(sl["sides"]):
+            errs.append(f"scoring.points has {len(sc['points'])} places, the slots {len(sl['sides'])} sides")
     if not KEY_RX.match(ts["task_key"]):
         errs.append(f"task_key {ts['task_key']!r} is not a TaskKey")
     errs += machine_problems(ts)

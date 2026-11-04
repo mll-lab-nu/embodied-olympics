@@ -24,6 +24,8 @@ Rules (name@version; a version fixes the behaviour):
                                       count-back (more firsts, then seconds, ...), then mean rank; the secondary
                                       bradley_terry rates the pairs the rankings imply.
     mean_score@1                      score tasks: mean score with a 95% normal interval.
+    heats_final@1                     the time trial -> heats -> final classification (schedule heats_final@1);
+                                      the time trial's own table stays the main score
     ladder@1                          platform levels in climbing order: levels cleared (win rate >= pass.win_rate
                                       with >= pass.min_valid valid results), then the win rate at the next level.
     league_table@1                    the football round robin (league.py): win 3, draw 1 (level after regular
@@ -31,6 +33,15 @@ Rules (name@version; a version fixes the behaviour):
                                       fewest fouls, fewest card points, the gait score (the Engineer track's legged
                                       events only, framework/task/season.py), lots. Fouls, cards and gait records come
                                       from the competition's league-stats file (league.collect).
+    points_table@1                    any two-entrant round robin (EVALOPS 11-03): win 3, draw 1 (a level result,
+                                      only where the fixture allows a draw), loss 0; ties on points: score difference
+                                      (the Verdict's side scores), head-to-head among the level entrants (points, then
+                                      score difference), lots (sha256, league.lots); Bradley-Terry as a reference
+                                      column.
+                                      round_robin_knockout_serial@1 seeds its knockout by it; its standings are the
+                                      knockout classification over the round-robin table.
+    last_round@1                      a persistent solo series (open_board_serial@1): the last round's score, ties by
+                                      the best round, then lots.
 """
 from __future__ import annotations
 
@@ -43,10 +54,11 @@ from .model import entrant_of
 Z95 = 1.959963984540054
 ELO = 400.0 / math.log(10.0)
 RULES = ("pairwise_matrix+bradley_terry@1", "win_rate@1", "points_total@1", "mean_score@1", "ladder@1",
-         league.RULE)
+         "heats_final@1", league.RULE, "points_table@1", "last_round@1")
+KNOCKOUT = "round_robin_knockout_serial@1"
 # the rules that count a draw (a tie for first: half a win each way; core 0.5.2, fixtures that allow a draw; the
 # league table's draw is one point each, framework/competition/league.py)
-DRAW_RULES = ("pairwise_matrix+bradley_terry@1", "win_rate@1", league.RULE)
+DRAW_RULES = ("pairwise_matrix+bradley_terry@1", "win_rate@1", league.RULE, "points_table@1")
 
 
 # ------------------------------------------------------------------ verdict -> result
@@ -84,7 +96,10 @@ def result_from_verdict(verdict: dict, row, task) -> dict:
             if row.seats.get(seat) is not None and entrant_of(eid) != row.seats[seat]:
                 raise ValueError(f"{verdict.get('run_id')}: seat {seat} holds {eid}, the fixture names "
                                  f"{row.seats[seat]}")
-        ok = bool(sv.get("valid", True)) and sv.get("status") != "void" and sv.get("rank") is not None
+        # a side counts when it is valid with a rank, or (a solo score Task: the Judge ranks nobody, the score is the
+        # result) with a score (EVALPREP 11-03: a drone time trial's valid score was dropped for want of a rank)
+        ok = bool(sv.get("valid", True)) and sv.get("status") != "void" and \
+            (sv.get("rank") is not None or sv.get("score") is not None)
         out["sides"][side] = name
         out["scores"][name] = sv.get("score") if ok else None
         out["ranks"][name] = sv.get("rank") if ok else None
@@ -92,7 +107,7 @@ def result_from_verdict(verdict: dict, row, task) -> dict:
         out["valid"][name] = ok
         if sv.get("metrics"):
             out["metrics"][name] = dict(sv["metrics"])
-        if ok:
+        if ok and sv.get("rank") is not None:
             order.append((sv["rank"], len(order), name))
     out["ranking"] = [n for _, _, n in sorted(order)]
     w = verdict.get("winner")
@@ -445,8 +460,189 @@ def rule_mean_score(names: list, results: list, *, metric=None, secondary=None) 
     return {"rows": rows, "matrix": {}, "pairwise": [], "notes": []}
 
 
+# ------------------------------------------------------------------ points_table@1 (generic 3/1/0)
+PT_WIN, PT_DRAW, PT_LOSS = 3, 1, 0
+PT_CRITERIA = ("head-to-head points", "head-to-head score difference", "lots")
+
+
+def pt_outcome(res: dict) -> tuple | None:
+    """(a, b, score a, score b, points a, points b) of a two-entrant result by its ranks (the lower rank wins, equal
+    ranks are a draw); None when it does not count (not two valid ranked entrant sides, or a platform side)."""
+    names = [n for n in dict.fromkeys((res.get("sides") or {}).values()) if (res.get("valid") or {}).get(n)]
+    if len(names) != 2 or res.get("platform"):
+        return None
+    a, b = names
+    ra, rb = (res.get("ranks") or {}).get(a), (res.get("ranks") or {}).get(b)
+    if ra is None or rb is None:
+        return None
+    sa, sb = (res.get("scores") or {}).get(a), (res.get("scores") or {}).get(b)
+    pa, pb = (PT_DRAW, PT_DRAW) if ra == rb else (PT_WIN, PT_LOSS) if ra < rb else (PT_LOSS, PT_WIN)
+    return a, b, sa, sb, pa, pb
+
+
+def rule_points_table(names: list, results: list, *, metric=None, secondary=None, salt: str = "",
+                      everyone: bool = False) -> dict:
+    """points_table@1: win 3, draw 1 (a level result: only where the fixture allows a draw), loss 0. Ties on points:
+    1. score difference (the Verdict's side scores: goals, points, games, ends), 2. head-to-head among the entrants
+    still level (points, then score difference in the matches between them), 3. lots (league.lots: sha256 of
+    `salt` and the entrant, fixed before the start, the same on every host). Every rank is distinct. `everyone`: list
+    entrants without a counted result too (0 points; seeding). secondary bradley_terry: a reference rating column."""
+    acc = {n: defaultdict(float) for n in names}
+    games = defaultdict(list)
+    missing = level = 0
+    for res in results:
+        o = pt_outcome(res)
+        if o is None:
+            continue
+        a, b, sa, sb, pa, pb = o
+        if sa is None or sb is None:
+            missing += 1
+            sa = sb = 0.0
+        level += pa == pb
+        for me, op, f, ag, pts in ((a, b, float(sa), float(sb), pa), (b, a, float(sb), float(sa), pb)):
+            r = acc.setdefault(me, defaultdict(float))
+            r["played"] += 1
+            r["won"] += pts == PT_WIN
+            r["drawn"] += pts == PT_DRAW
+            r["lost"] += pts == PT_LOSS
+            r["points"] += pts
+            r["sf"] += f
+            r["sa"] += ag
+            games[me].append((op, f, ag, pts))
+    rows = []
+    for n, r in acc.items():
+        if not r.get("played") and not everyone:
+            continue
+        rows.append({"entrant": n, "played": int(r["played"]), "won": int(r["won"]), "drawn": int(r["drawn"]),
+                     "lost": int(r["lost"]), "points": int(r["points"]), "score_for": league._num(r["sf"]),
+                     "score_against": league._num(r["sa"]), "score_difference": league._num(r["sf"] - r["sa"]),
+                     "_lots": league.lots(salt, n)})
+    primary = lambda r: (-r["points"], -r["score_difference"])  # noqa: E731
+    sec = lambda r: (-r["_h2h"][0], -r["_h2h"][1], r["_lots"])  # noqa: E731
+    rows = league.break_ties(rows, primary, games, sec, list(PT_CRITERIA))
+    for k, r in enumerate(rows, 1):
+        r["rank"] = k
+        r["note"] = (f"{r['won']}-{r['drawn']}-{r['lost']}, score {league._fmt(r['score_for'])}:"
+                     f"{league._fmt(r['score_against'])}" + (f", decided by {r['decided_by']}"
+                                                              if r.get("decided_by") else ""))
+        for k2 in [k2 for k2 in r if k2.startswith("_")]:
+            r.pop(k2)
+    out = {"rows": rows, "matrix": {}, "pairwise": [], "notes": []}
+    if secondary == "bradley_terry":
+        pw = rule_pairwise_bt(names_in(names, results), results)
+        by = {r["entrant"]: r for r in pw["rows"]}
+        for r in rows:
+            r["rating"] = (by.get(r["entrant"]) or {}).get("rating")
+        out["matrix"], out["pairwise"] = pw["matrix"], pw["pairwise"]
+        out["notes"] += [f"Bradley-Terry rating for reference: {x}" for x in pw["notes"]]
+    if missing:
+        out["notes"].append(f"{missing} result(s) without side scores: score difference 0 for both")
+    if level:
+        out["notes"].append(f"{level} level result(s): a draw each (1 point)")
+    out["notes"].append("order: points (win 3, draw 1, loss 0) > score difference > head-to-head (points, score "
+                        "difference) > lots")
+    return out
+
+
+def round_robin_rows(state) -> list:
+    """The resolved round-robin rows of a competition (rows without a stage label are round robin)."""
+    return [r for r in state.ordered_rows() if r.labels.get("stage", "round_robin") == "round_robin"
+            and r.status == "resolved" and r.result]
+
+
+def round_robin_table(comp, state, entrants: list, *, rating: bool = False) -> dict:
+    """The round robin's points_table@1 with every entrant listed (the knockout's seeding and the published table:
+    one function, one salt)."""
+    return rule_points_table(list(entrants), [r.result for r in round_robin_rows(state)], everyone=True,
+                             secondary="bradley_terry" if rating else None, salt=f"{comp.id}|round_robin")
+
+
+def _knockout(comp, state, tasks, as_of) -> dict:
+    """round_robin_knockout_serial@1: the round-robin table, the bracket and the board's classification."""
+    from .schedule import STRATEGIES, Context  # noqa: PLC0415
+    st = STRATEGIES[comp.strategy]
+    names = state.entrants() or comp.entrant_names
+    ctx = Context(comp=comp, tasks=tasks, entrants=names, state=state)
+    rr = round_robin_table(comp, state, names, rating=True)
+    rr_rows = [r for r in state.ordered_rows() if r.labels.get("stage", "round_robin") == "round_robin"]
+    rr.update({"group": "round_robin", "rule": "points_table@1", "tasks": sorted({r.task for r in rr_rows}),
+               "fixtures": {"fixtures": len(rr_rows), "resolved": sum(r.status == "resolved" for r in rr_rows),
+                            "no_result": sum(r.status == "no_result" for r in rr_rows),
+                            "pending": sum(not r.terminal for r in rr_rows)}})
+    cl = st.classification(ctx)
+    by = {r["entrant"]: r for r in rr["rows"]}
+    rows = []
+    for r in cl["rows"]:
+        t = by.get(r["entrant"]) or {}
+        rows.append({"entrant": r["entrant"], "rank": r["rank"], "played": t.get("played"), "won": t.get("won"),
+                     "points": t.get("points"), "rating": t.get("rating"), "note": r["note"]})
+    primary = {"group": "classification", "rule": comp.strategy, "final": cl["final"], "rows": rows,
+               "matrix": {}, "pairwise": [],
+               "notes": [] if cl["final"] else ["provisional: places not yet decided keep the round-robin order"]}
+    return {"competition_id": comp.id, "rule": comp.aggregate.get("rule"), "as_of": as_of, "tables": [rr],
+            "round_robin": rr, "knockout": st.bracket(ctx), "primary": primary,
+            "standings": standings_record(comp.aggregate.get("rule"), as_of, primary)}
+
+
+# ------------------------------------------------------------------ last_round@1 (persistent solo series)
+LR_CRITERIA = ("best round", "lots")
+
+
+def _side_value(res: dict | None, entrant: str):
+    if not res or not (res.get("valid") or {}).get(entrant):
+        return None
+    v = (res.get("scores") or {}).get(entrant)
+    return float(v) if v is not None else entrant_score(res, entrant)
+
+
+def _last_round(comp, state, tasks) -> dict:
+    """last_round@1 (EVALOPS 11-03): a persistent solo series (open_board_serial@1) ranked by each line's result in
+    the last round (params.seeds_per_entrant, default the most rounds planned for a line; higher first), ties by the
+    line's best round, then lots (sha256, as points_table@1). A line without a valid result in the last round ranks
+    below every line with one, among them by its best round."""
+    names = state.entrants() or comp.entrant_names
+    rows_of = defaultdict(dict)
+    for r in state.ordered_rows():
+        e = r.labels.get("entrant") or next(iter(r.seats.values()), None)
+        i = int(r.labels.get("seed_index", 0) or 0)
+        rows_of[e][i] = r
+    n = int(comp.params.get("seeds_per_entrant") or max((max(v) for v in rows_of.values() if v), default=0))
+    salt = f"{comp.id}|last_round"
+    rows = []
+    for e in names:
+        per = [_side_value(rows_of[e][i].result, e) if i in rows_of[e] and rows_of[e][i].status == "resolved"
+               else None for i in range(1, n + 1)]
+        vals = [v for v in per if v is not None]
+        if not vals and not rows_of[e]:
+            continue
+        last = per[-1] if per else None
+        best = max(vals) if vals else None
+        rows.append({"entrant": e, "played": len(vals), "last_round": n, "last_round_score": last,
+                     "best_score": best, "rounds": per, "points": last, "_lots": league.lots(salt, e),
+                     "_key": (last is None, -(last or 0.0)), "_sec": (best is None, -(best or 0.0))})
+    rows.sort(key=lambda r: (r["_key"], r["_sec"], r["_lots"]))
+    keys = [(r["_key"], r["_sec"], r["_lots"]) for r in rows]
+    for k, r in enumerate(rows):
+        nb = [x for x in (k - 1, k + 1) if 0 <= x < len(rows) and keys[x][0] == keys[k][0]]
+        if nb:
+            first = min(1 if keys[k][1] != keys[x][1] else 2 for x in nb)
+            r["decided_by"] = LR_CRITERIA[first - 1]
+        r["rank"] = k + 1
+        fmt = lambda v: "-" if v is None else f"{v:g}"  # noqa: E731
+        r["note"] = (f"round {n} {fmt(r['last_round_score'])}, best {fmt(r['best_score'])}"
+                     + (f", decided by {r['decided_by']}" if r.get("decided_by") else ""))
+        for k2 in ("_lots", "_key", "_sec"):
+            r.pop(k2)
+    done = bool(state.rows) and all(r.terminal for r in state.rows.values())
+    return {"group": "last_round", "rule": "last_round@1", "tasks": sorted({r.task for r in state.rows.values()}),
+            "rows": rows, "matrix": {}, "pairwise": [], "final": done,
+            "notes": [f"order: round {n} score (higher first) > best round > lots; no valid result in round {n}: "
+                      "below every line with one"] + ([] if done else ["provisional: the series is still running"])}
+
+
 RULE_FUNCS = {"pairwise_matrix+bradley_terry@1": rule_pairwise_bt, "win_rate@1": rule_win_rate,
-              "points_total@1": rule_points_total, "mean_score@1": rule_mean_score}
+              "points_total@1": rule_points_total, "mean_score@1": rule_mean_score,
+              "points_table@1": rule_points_table}
 
 
 def default_rule(task) -> str:
@@ -525,6 +721,26 @@ def _ladder(comp, state, tasks, tables: list) -> dict:
             "matrix": {}, "pairwise": [], "notes": [f"cleared = win rate >= {win} with >= {min_valid} valid results"]}
 
 
+def _heats_final(comp, state, tasks) -> dict:
+    """heats_final@1: the event's classification (the final's places, then the heat places below the advancing
+    ones), with each entrant's time-trial value (the main score, its own table)."""
+    from .schedule import STRATEGIES, Context  # noqa: PLC0415
+    hf = STRATEGIES["heats_final@1"]
+    ctx = Context(comp=comp, tasks=tasks, entrants=state.entrants() or comp.entrant_names, state=state)
+    trial = dict(hf.trial_ranking(ctx))
+    rows = []
+    for r in hf.classification(ctx):
+        v = trial.get(r["entrant"])
+        rows.append({"entrant": r["entrant"], "rank": r["place"], "played": None, "points": None,
+                     "trial": None if v is None else round(v, 6), "note": r["stage"]})
+    notes = [] if rows else ["no classification before the final has its result"]
+    return {"group": "heats_final", "rule": "heats_final@1",
+            "tasks": [comp.params.get(s, {}).get("task") for s in hf.STAGES], "rows": rows, "matrix": {},
+            "pairwise": [], "notes": notes,
+            "trial_ranking": [{"entrant": e, "trial": None if v is None else round(v, 6)}
+                              for e, v in hf.trial_ranking(ctx)]}
+
+
 def gait_tiebreak(task) -> bool:
     """Whether a table's Task takes the gait score as its last tiebreak (framework/task/season.py)."""
     if task is None or not task.taskspec:
@@ -540,6 +756,8 @@ def aggregate(comp, state, tasks: dict, *, as_of: str | None = None, league_stat
     rule = (comp.aggregate.get("rule") or "")
     secondary = comp.aggregate.get("secondary")
     as_of = as_of or canon.utc_now()
+    if comp.strategy == KNOCKOUT:
+        return _knockout(comp, state, tasks, as_of)
     names = state.entrants() or comp.entrant_names
     tables = []
     for (eq, sg), g in groups_of(comp, state, tasks).items():
@@ -550,6 +768,9 @@ def aggregate(comp, state, tasks: dict, *, as_of: str | None = None, league_stat
         if r_id == league.RULE:
             t = league.table(names_in(names, g["results"]), g["results"], stats=league_stats,
                              gait=gait_tiebreak(task), salt=f"{comp.id}|{eq}|{sg}")
+        elif r_id == "points_table@1":
+            t = rule_points_table(names_in(names, g["results"]), g["results"], secondary=sec,
+                                  salt=f"{comp.id}|{eq}|{sg}")
         else:
             t = RULE_FUNCS[r_id](names_in(names, g["results"]), g["results"], metric=metric, secondary=sec)
         t.update({"group": eq, "seed_group": sg, "tasks": g["tasks"], "rule": r_id, "fixtures": g["counts"],
@@ -558,6 +779,10 @@ def aggregate(comp, state, tasks: dict, *, as_of: str | None = None, league_stat
     primary = None
     if rule == "ladder@1":
         primary = _ladder(comp, state, tasks, tables)
+    elif rule == "heats_final@1":
+        primary = _heats_final(comp, state, tasks)
+    elif rule == "last_round@1":
+        primary = _last_round(comp, state, tasks)
     elif tables:
         primary = tables[0] if len(tables) == 1 else max(tables, key=lambda t: t["fixtures"]["resolved"])
     report = {"competition_id": comp.id, "rule": rule, "as_of": as_of, "tables": tables,

@@ -52,8 +52,12 @@ def shootout_in_round_robin(res: dict) -> bool:
     return sc.get(a) is not None and sc.get(a) == sc.get(b) and rk.get(a) is not None and rk.get(a) != rk.get(b)
 
 
-def _lots(salt: str, name: str) -> str:
+def lots(salt: str, name: str) -> str:
+    """The fixed lot of `name` in table `salt`: sha256("<salt>|lots|<name>"), smaller first."""
     return hashlib.sha256(f"{salt}|lots|{name}".encode()).hexdigest()
+
+
+_lots = lots
 
 
 def outcome(res: dict) -> tuple | None:
@@ -141,25 +145,11 @@ def table(names: list, results: list, *, stats: dict | None = None, gait: bool =
             row["_gait"] = Fraction(sum(c), len(c)) if c else Fraction(0)
             row["gait_score"] = round(float(row["_gait"]), 3)
             row["gait_matches"] = len(c)
-        row["_lots"] = _lots(salt, n)
+        row["_lots"] = lots(salt, n)
         rows.append(row)
     primary = lambda r: (-r["points"], -r["goal_difference"], -r["goals_for"])  # noqa: E731
-    rows.sort(key=lambda r: (*primary(r), r["entrant"]))
-    out_rows, i = [], 0
-    while i < len(rows):
-        j = i
-        while j < len(rows) and primary(rows[j]) == primary(rows[i]):
-            j += 1
-        grp = rows[i:j]
-        if len(grp) > 1:
-            members = {r["entrant"] for r in grp}
-            for r in grp:
-                h = [(gf, gaa, p) for op, gf, gaa, p in games[r["entrant"]] if op in members]
-                r["_h2h"] = (sum(p for *_, p in h), sum(gf - gaa for gf, gaa, _ in h), sum(gf for gf, _, _ in h))
-            grp.sort(key=lambda r: _secondary(r, gait))
-            _decided(grp, gait)
-        out_rows += grp
-        i = j
+    out_rows = break_ties(rows, primary, games, lambda r: _secondary(r, gait),
+                          list(CRITERIA) + (["gait score"] if gait else []) + ["lots"])
     for k, r in enumerate(out_rows, 1):
         r["rank"] = k
         r["note"] = (f"{r['won']}-{r['drawn']}-{r['lost']}, goals {_fmt(r['goals_for'])}:{_fmt(r['goals_against'])}"
@@ -189,10 +179,39 @@ CRITERIA = ("head-to-head points", "head-to-head goal difference", "head-to-head
             "fewest card points")
 
 
-def _decided(grp: list, gait: bool) -> None:
+def head_to_head(games: dict, entrant: str, members: set) -> tuple:
+    """(points, score difference, score for) of `entrant` in its games against the other `members` of a tied group;
+    games[name] = [(opponent, score for, score against, points)]."""
+    h = [(gf, gaa, p) for op, gf, gaa, p in games.get(entrant, []) if op in members]
+    return sum(p for *_, p in h), sum(gf - gaa for gf, gaa, _ in h), sum(gf for gf, _, _ in h)
+
+
+def break_ties(rows: list, primary, games: dict, secondary, criteria: list) -> list:
+    """The generic round-robin order (league_table@1, points_table@1): rows sorted by primary(row) (smaller first);
+    each group level on primary gets r["_h2h"] = head_to_head(games, r, group) and is sorted by secondary(row), whose
+    tuple ends with the row's lots, so every place is distinct; each row of such a group gets `decided_by`, the name
+    (criteria[i] for the secondary key's element i) of the criterion that separated it from its neighbour."""
+    rows = sorted(rows, key=lambda r: (*primary(r), r["entrant"]))
+    out, i = [], 0
+    while i < len(rows):
+        j = i
+        while j < len(rows) and primary(rows[j]) == primary(rows[i]):
+            j += 1
+        grp = rows[i:j]
+        if len(grp) > 1:
+            members = {r["entrant"] for r in grp}
+            for r in grp:
+                r["_h2h"] = head_to_head(games, r["entrant"], members)
+            grp.sort(key=secondary)
+            decided(grp, secondary, criteria)
+        out += grp
+        i = j
+    return out
+
+
+def decided(grp: list, secondary, names: list) -> None:
     """Each row of a tied group (sorted) gets the criterion that separated it from the row above (or below)."""
-    names = list(CRITERIA) + (["gait score"] if gait else []) + ["lots"]
-    keys = [_secondary(r, gait) for r in grp]
+    keys = [secondary(r) for r in grp]
     for k, r in enumerate(grp):
         nb = [x for x in (k - 1, k + 1) if 0 <= x < len(grp)]
         first = min(next(i for i, (u, v) in enumerate(zip(keys[k], keys[x])) if u != v) for x in nb)
@@ -285,4 +304,5 @@ def collect(state, runs_dir: Path) -> dict:
     return out
 
 
-__all__ = ["RULE", "LEAGUE_STATS_FILE", "table", "outcome", "collect", "fouls_of"]
+__all__ = ["RULE", "LEAGUE_STATS_FILE", "table", "outcome", "collect", "fouls_of", "break_ties", "head_to_head",
+           "lots"]

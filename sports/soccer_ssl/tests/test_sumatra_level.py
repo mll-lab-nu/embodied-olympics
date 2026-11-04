@@ -1,5 +1,5 @@
 """Level 4, TIGERs Sumatra (opponents/sumatra.py; Chi 11-01: an evaluation opponent; since Chi 11-02 the same Sumatra is also the
-champion practice player, practice_player/champion.py, which shares no file with it):
+practice player, practice_player/champion.py, which shares no file with it):
 the match refuses it without a platform seat or without Sumatra in the image; it is private (never in a seat, the
 practice sandbox or a practice world); the bridge maps the SSL simulation protocol's RobotCommand onto the Engineer
 track's commands (dribbler_speed in rpm). Sumatra itself is not needed (it is only in the eao-ssl-tigers image).
@@ -47,8 +47,8 @@ def test_level4_needs_a_platform_seat_and_sumatra():
 def test_level4_is_private_and_never_a_practice_opponent():
     assert "opponents" in DECL["package"]["private_official"]           # opponents/sumatra.py never leaves the world
     assert 4 not in DECL["formats"]["match"]["levels"]                    # not a level a task offers
-    assert set(DECL["devworld"]["opponents"]) <= {"none", "self", "practice_player", "champion"}   # champion: the practice
-    # player's variant (practice_player/champion.py, Chi 11-02), its own copy of the bridge in its own container
+    assert set(DECL["devworld"]["opponents"]) <= {"none", "self", "practice_player"}   # practice_player: Sumatra since
+    # Chi 11-03 (practice_player/champion.py), its own copy of the bridge in its own container
     S = load_plugin(PLUGIN)
     g = type(S).build.__globals__
     assert g["SUMATRA_LEVEL"] == 4 and g["SUMATRA_LEVEL"] not in g["LEVELS"]

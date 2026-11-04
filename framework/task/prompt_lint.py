@@ -65,7 +65,9 @@ def banned_words() -> set:
     except OSError:
         extra = []
     words |= {x.strip() for x in extra if x.strip() and not x.startswith("#")}
-    return {w.lower() for w in words if w.lower() not in ("code", "the")}
+    # parts of harness / model names that are ordinary words of the seat text ("build" of grok-build, "pro" of
+    # kimi-k3.1-pro: "RTX PRO 6000", "build a program"); the whole names stay banned
+    return {w.lower() for w in words if w.lower() not in ("code", "the", "build", "pro")}
 
 
 def banned_pattern() -> re.Pattern:
@@ -91,7 +93,8 @@ def _sources(ts, d, t, ctx, f, competition) -> str:
              ins.parity_sentence(ts, ctx), ins._skill_text(ctx), f.get("rulebook") or "",
              " ".join(ins.not_allowed_lines(d, t, ts)), ins.skill_ban_line(d, t) or "",
              " ".join(str(x) for x in ctx.get("toolkit") or []), str(ctx.get("toolkit_path") or ""),
-             str(ctx.get("robot_model") or ""), " ".join(ins.policy_lines(ctx))]
+             str(ctx.get("robot_model") or ""), " ".join(ins.policy_lines(ctx)),
+             ins.seat_default("SIM_URL")]       # the match's address in every seat's environment (core/taskspec.py)
     if f.get("train_kit"):                     # the GPU training kit's chapter-5 bullets (versions, tolerances, notes)
         parts += ins.kit_lines(f["train_kit"], f["gpus"], True)
     decl = ctx.get("decl") or d
