@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:42cb393651a0e17403c0799419911ecdc316e0ad1651595608e7dbf50c8c96f0",
+   "digest": "sha256:d0beed805d0f99f8dc7441d8ce0cd5c70182c5c456d664974b6581c78e6e26c7",
    "in": "seat_runtime",
    "ref": "tennis_g1-practice@tennis_g1-8+core-0.5.20"
   },
@@ -24,7 +24,7 @@
    "ref": "tennis_g1-practice-player@tennis_g1-8+core-0.5.20"
   },
   "practice_world": {
-   "digest": "sha256:4c75fb482390e7aac3f3f1ee1a86b9984d3d69a62479487e7953cd0f6a5cb186",
+   "digest": "sha256:69d91609a0cf9d8d0d1976edf8df7172bc304be09de49a4bb116b09bde7064db",
    "in": "official_runtime",
    "ref": "tennis_g1-practice-world@tennis_g1-8+core-0.5.20"
   },
@@ -44,7 +44,7 @@
    "ref": "tennis-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d89c9535accbbddf2a2ea93ac1d81649a9788552a7522f7ad21fd2418ad29116",
+   "digest": "sha256:bed974a091446a1437d5583d276576a8bb9a22118fc65a2ba21351015059464c",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "tennis_g1-toolkit@tennis_g1-8+core-0.5.20"
   },
   "world_decl": {
-   "digest": "sha256:d780b3a973be73b36d8df602134e14432d4b8569ecef69eb35abe602c54ca13d",
+   "digest": "sha256:bc41596b5d774a78bd8db51025999d236238012b435b10022ba28e767c7e1022",
    "in": "official_runtime",
    "ref": "tennis_g1-world-decl@tennis_g1-8+core-0.5.20"
   },
   "world_plugin": {
-   "digest": "sha256:530fbe7fe94c3d7cf2003ea3b30c155f1cff5b9ec136f2d815682899e2c1cc46",
+   "digest": "sha256:0cc3a4dd4cdb18953a41e691ed0046bc200b7d5cf2eaae18f2eb36b8a4ef0e1d",
    "in": "official_runtime",
    "ref": "tennis_g1-world@tennis_g1-8+core-0.5.20"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:9e5509bfddf1033bb905294df5842a54b4f6be8658aaa4ada203b0bdb2f6331c",
+  "digest": "sha256:d57b990cc940238fd566de8ca894e4752ea26b23201b56668f063cf7bda855fe",
   "path": "instruction.md"
  },
  "private": {
@@ -118,7 +118,7 @@
   },
   "legacy_task_id": "tennis_g1-match-wallclock-program-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:545a276f8e961d183d57ff9ff66abb555703ae79219616532051903b8d77bb4e",
+   "source": "sha256:8b647649b1622e7f0f6ecc57d78116b173a44f62dc7d47b5314cfb7ad6b67de2",
    "stale": null
   },
   "resolver": "framework.task.lock",

@@ -60,13 +60,7 @@ the court, the racket impact, the touches, the toss device and the referee's rul
 simulator's own files (`sim/ball.py`, `sim/court.py`, shipped beside it); one robot per world (tennis couples the two
 robots only through the ball), with a neutrally named cross-world state transfer. Its parity with the match's own code:
 `seat/ball_parity.py` (the twin against `sim/g1world.py`, `sim/ball.py`, `sim/referee.py` on MuJoCo 3.3.7);
-`tests/test_gpu_kit.py` (the CPU parts run on the kit's Python without a GPU). Measured 11-03 with Warp's CPU device
-(the joint sensors off): the flight's every event in the same 1 ms step (256 balls, 2e-14 m), the first event of 512
-aimed swings the same in 511 (202 / 201 hits; the one a ball at the strung area's rim), the ball's velocity out within
-2.5 mm/s at the median and 14 mm/s at the 95th percentile, the touches of 1024 held balls all the same, the referee's
-first decision on 8000 random event sequences all the same; with the sensors on 256 / 256 and 11 / 39 mm/s. The run on
-a GPU: `ball_parity.py --device cuda` (the remaining differences are MuJoCo Warp 3.11 in float32 against MuJoCo C 3.3.7
-in float64, stated, not tuned away).
+`tests/test_gpu_kit.py` (the CPU parts run on the kit's Python without a GPU). Measured 11-04 on the task's GPU (a MIG 2g.48gb slice of an RTX PRO 6000 Blackwell, the joint sensors off): the flight's every event in the same 1 ms step (1024 balls, 8062 events, 1e-12 m), the first event of 512 aimed swings the same in all 512 (204 / 204 hits; 1 left out at the match's joint-velocity reflex), the ball's velocity out within 0.04 mm/s at the median and 3.4 mm/s at the 95th percentile, the touches of 1024 held balls all the same, the referee's first decision on 8000 random event sequences all the same; with the sensors on 255 / 256 and 10 / 54 mm/s (11-03 on Warp's CPU device: 511 / 512, 2.5 / 14 mm/s). Speed on that GPU: the twin with the ball, touches and rules about 23 800 robot control steps a second at 1024 worlds and 58 500 at 4096 (the plain twin 66 800 and 122 600). The run: `ball_parity.py --device cuda` (the remaining differences are MuJoCo Warp 3.11 in float32 against MuJoCo C 3.3.7 in float64, stated, not tuned away).
 
 | Tool (seat file) | What it is | Layer |
 |---|---|---|
