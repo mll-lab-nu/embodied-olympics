@@ -205,7 +205,7 @@
     "A",
     "B"
    ],
-   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+   "meaning": "the side named first: it serves first when the seed's coin toss falls 0, else the other side serves first (FIVB 7.1: the toss's winner takes the service)"
   },
   "robots": [
    {
