@@ -27,7 +27,10 @@ import grandprix as GP  # noqa: E402
 sys.path.insert(0, str(HERE / "practice_player"))
 import racer as RACER  # noqa: E402
 sys.path.insert(0, str(HERE))
-import series_stats as SS  # noqa: E402
+try:
+    import series_stats as SS  # noqa: E402  (a runner-host module: tools/check's sim leaves it out, sportlib.NOT_IN_SIM)
+except ImportError:
+    SS = None
 
 DT = GP.DT
 
@@ -450,7 +453,10 @@ def test_race_match_park_failsafe_retire():
     m.step()
     assert sorted(m.ranking()) == sorted(GP.SEATS) and len(m.ranking()) == 6
     assert set(m.scores()) == set(GP.SEATS) and set(m.continuous_score()) == set(GP.SEATS)
-    assert m.cameras('C') == [] and len(m.cameras('A')) == 1
+    # a retired car keeps its camera (parked off the course: an empty view), so its seat's every-step stream goes on
+    # and its observations are not render misses
+    cam = m.cameras('C')
+    assert len(cam) == 1 and len(m.cameras('A')) == 1 and min(abs(v) for v in cam[0]['pos'][:2]) > 4000.0
 
 
 def test_exploit_world_state_hidden_in_race():
@@ -536,6 +542,8 @@ def test_six_practice_racers_race_clean():
     assert sorted(r['points'] for r in rows) == sorted(GP.POINTS)
     assert m.w.results[0]['why'] == 'all cars finished or out'
     fs = m.final_fields()
+    if SS is None:                                    # tools/check stage 2 (the sim without series_stats.py)
+        return
     feed = SS.series_stats({"you_side": "C", "final": {"sport_fields": fs}})
     assert feed['format'] == 'race' and feed['your_result']['car'] == 'C'
     assert len(feed['your_lap_times_s']) == 1 and len(feed['classification']) == 6

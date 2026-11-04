@@ -414,8 +414,11 @@ class RaceMatch(MatchBase):
         return out
 
     def cameras(self, seat, query=None):
-        if self.w.st[seat]["status"] != "running" or self.practice_player_seat(seat):
+        if self.practice_player_seat(seat):
             return []                                # the practice racer drives from truth_world: no image drawn
+        # a car out of the race (finished, retired, disqualified) keeps its camera, parked off the course with it (an
+        # empty view, cheap to draw): with no camera the every-step stream took no frame and each of the seat's later
+        # observations counted as a render miss (11-04 VM runs: 85 % misses after five cars retired, the run void)
         return [mount_camera(self.w, seat, camera_of(query))]
 
     def render_state(self):
