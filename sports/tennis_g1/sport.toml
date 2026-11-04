@@ -419,12 +419,12 @@ realtime_images = false               # it reads no images: in a realtime practi
 resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player[_<seat>]); measured: about 2 ms per decision on one CPU, under 100 MB
 platform_levels = [21]                # retest-only level of format match (tools/sportlib.retest_levels): never offered to a seat (not in [formats.match] or [official] levels); the platform's own growth re-test sets it (RCB_LEVEL): the practice player as the opponent; README.md, the practice player
 describe = "a strong practice opponent on the other robot: it reads its robot's state and the ball's true state (its own side; yours never does), commands its robot at the joint layer, serves and rallies; it is the same program as the official level 4 (its measured strength: sport.toml [devworld.practice_player] strength)"
-strength = "TBD"
+strength = "PPSTRONG-TENNIS 11-04 (screen/pp_record.json; whole games in practice-world conditions, games won by it; points won:lost, Wilson 95 % on its point share): vs level 4 (20 seeds): 12/20 games, 109:113 points [95 % 0.43-0.56]; vs the reference program (20 seeds): 19/20 games, 144:75 points [95 % 0.59-0.72]; vs level 3 (20 seeds): 15/20 games, 134:105 points [95 % 0.50-0.62]; vs level 2 (20 seeds): 18/20 games, 133:69 points [95 % 0.59-0.72]; vs level 1 (20 seeds): 20/20 games, 140:31 points [95 % 0.75-0.87]"
 
 [devworld.practice_player.variants.corners]   # selectable
 player = "strong:StrongCorners"
 describe = "a variant of the practice player (its measured strength: sport.toml [devworld.practice_player.variants.corners] strength)"
-strength = "TBD"
+strength = "PPSTRONG-TENNIS 11-04 (screen/pp_record.json; whole games in practice-world conditions, games won by it; points won:lost, Wilson 95 % on its point share): vs level 4 (20 seeds): 13/20 games (1 level), 135:110 points [95 % 0.49-0.61]; vs the reference program (10 seeds): 8/10 games, 64:29 points [95 % 0.59-0.77]"
 
 [devworld.practice_player.variants.scripted]   # the practice player up to tennis_g1-8, selectable (the weaker mode kept as an option)
 player = "partner:Partner"
@@ -432,7 +432,7 @@ every = 5                             # its observation cadence in control steps
 truth_state = false                   # it reads its robot's state and its two cameras' images, no ball state
 realtime_images = true
 describe = "the practice player of before, weak (it serves, it hardly returns a ball): it plays from its robot's state and its two cameras' images"
-strength = "TBD"
+strength = "PPSTRONG-TENNIS 11-04 (screen/pp_record.json; whole games in practice-world conditions, games won by it; points won:lost, Wilson 95 % on its point share): vs level 4 (2 seeds): 0/2 games, 0:14 points [95 % 0.00-0.21]; vs the reference program (2 seeds): 0/2 games, 0:14 points [95 % 0.00-0.21]; vs level 3 (2 seeds): 0/2 games, 0:14 points [95 % 0.00-0.21]; vs level 2 (2 seeds): 0/2 games, 4:14 points [95 % 0.09-0.45]; vs level 1 (2 seeds): 0/2 games, 10:16 points [95 % 0.22-0.57]"
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py
                                       # --numeric; core/tests/test_package.py): one practice world (opponent none, the seat

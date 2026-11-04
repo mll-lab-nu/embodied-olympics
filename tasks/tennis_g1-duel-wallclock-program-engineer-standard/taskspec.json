@@ -93,6 +93,8 @@
    "opponents": [
     "none",
     "practice_player",
+    "corners",
+    "scripted",
     "self"
    ],
    "realtime_rehearsal": true
