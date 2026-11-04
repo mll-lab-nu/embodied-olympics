@@ -25,8 +25,10 @@ VERSION = "0.5.23"  # 0.5.23 (X1RT 11-03, tasks 44 and 55): real time at x1 for 
 # vCPUs and checks each task), records the replies (final.json integrity.lend) and a share not given back within
 # lend.RETURN_S is a technical failure. Only platform code runs in a practice container; a seat's own container never
 # holds a world vCPU. (11) A realtime practice world draws the every-step frames of the practising seat only
-# (stream_seats; the other side's, which nobody drives, were drawn every step for nobody). With task 43's PNG by
-# ISA-L's deflate (observe.png; zlib when the sim image has no isal). No match, replay or score changes.
+# (stream_seats; the other side's, which nobody drives, were drawn every step for nobody). (12) A stepped practice
+# world stamps its kept frame with that frame's step (k - L, available at k: the match's stamps; 0.5.21 said k).
+# With task 43's PNG by ISA-L's deflate (observe.png; zlib when the sim image has no isal). No match, replay or
+# score changes.
 # 0.5.21 (PCAM 11-03): a synchronous practice world draws the every-step camera as the match does:
 # with the task's camera model "stream" a sport that draws its own images learns it (Match.camera_model = "stream":
 # one frame of its cameras side by side, the match's image size), and an observation at step k shows the frame of step

@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c601a1e278e02e6b2061fa7fff38d99c788b123bc1bca60543ed4bec97771d00",
+   "digest": "sha256:d04c9af2f0ded400828f54b9a0e6a23a25045bf0d00d654651d65ae28a8f5884",
    "in": "official_runtime",
    "ref": "eo-host@0.5.23"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6632d10e99174b461a18dcdb688226b26cb69e926cb646b4f8ab0f4fe22ce055",
+   "digest": "sha256:c2f7fc02b1d6fc2629d41947a44e768744d74617193a90a4e980e238d989dc0f",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-9+core-0.4"
   },
@@ -24,7 +24,7 @@
    "ref": "badminton_g1-practice-player@badminton-g1-9+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:9f06ab8db96c885ebd9bdda415c3e6ec76a25653741b98c32cf59d0b6a1ac9c9",
+   "digest": "sha256:06127d6ccef13446a7b03119f1653e18c286386e076420056ebebfe076c68b2d",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-9+core-0.4"
   },
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:062785fd66ba226865929a8f36258208f55b120eb67792565e2af2c35aaa4d81",
+   "digest": "sha256:60e8c97baff4a9c8e212364caf9dacb816f31d937b230420506161a595300ed5",
    "ref": "build:environment/seat"
   },
   "toolkit": {

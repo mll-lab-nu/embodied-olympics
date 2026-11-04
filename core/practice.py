@@ -388,14 +388,20 @@ class PracticeWorld(Views):
         for s, q in self.stream_jobs.items():
             q.append((int(self.m.k), Views.camera_job(self, s, None)))
 
+    def kept(self, seat):
+        """core 0.5.23: (step, camera job) of the kept frame an observation now shows (stream_jobs): step k - L, else
+        the oldest kept (the world's first steps); None without the every-step camera."""
+        q = (self.stream_jobs or {}).get(seat)
+        if not q:
+            return None
+        want = int(self.m.k) - int(self.obs_latency or 0)
+        return next(((k, jm) for k, jm in q if k == want), q[0])
+
     def camera_job(self, seat, query=None):
         """The match's camera job; with the every-step camera, the one of step k - L (the frame the match delivers
         at step k), else the oldest kept (the world's first steps)."""
-        q = (self.stream_jobs or {}).get(seat)
-        if not q or query is not None:
-            return Views.camera_job(self, seat, query)
-        want = int(self.m.k) - int(self.obs_latency or 0)
-        return next((jm for k, jm in q if k == want), q[0][1])
+        kept = None if query is not None else self.kept(seat)
+        return Views.camera_job(self, seat, query) if kept is None else kept[1]
 
     def observe_seat(self, seat, body):
         """The match's observation of `seat` (any seat of the world: the practice player's too)."""
@@ -414,7 +420,8 @@ class PracticeWorld(Views):
         if self.protocol == "realtime":          # RealtimeService.observe's observation
             from .service import frame_stamps
             self.n_obs += 1
-            steps = view_steps(meta, job, self.m.k)
+            kept = None if query is not None else self.kept(seat)    # core 0.5.23: a kept frame's own step
+            steps = view_steps(meta, job, self.m.k if kept is None else kept[0])
             out = self.draw(seat, job) or {}
             age = max(0.0, time.monotonic() - meta.pop("wall_mono", time.monotonic()))
             drawn = bool(out.get("png") or out.get("tiles")) and bool(steps)

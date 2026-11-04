@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c101702284795dfce7e98c747d8c39ba2ebc4ae14eb2d769aea14f83c1a9a584",
+   "digest": "sha256:cc47f86a76c93c7201e85a932a126074d1929eeeef72f61b4ac3dc54cd883a58",
    "in": "official_runtime",
    "ref": "eo-host@0.5.23"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:bb6a4c006f16e9043c84bcf80f3b4198cce728cb6c77b26fb3bee3c31bdae59c",
+   "digest": "sha256:9979c35c0ec339e88988a4aab938ba9345a05952e7a4e76f73d918538510f901",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-18+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-18+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:cb67d84f569b68193dd388750595c091407f939d46ea3aeca7004fa58c87dc08",
+   "digest": "sha256:bb3614bb7b012e4c44086d923ad87a2cfd63024fdbe442e1e4f20c1b0497f935",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-18+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c4cf5ac29f3b13cf748992c48fa74a100f7d918f1aa07bb7bce504ea8f1505ce",
+   "digest": "sha256:f4ab44217e75ae2683b40a5c179ef95b8f3ff56018e59c6790975a8a9648b955",
    "ref": "build:environment/seat"
   },
   "toolkit": {
