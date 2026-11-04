@@ -1,0 +1,23 @@
+Embodied Olympics: the RoboCup SSL practice player image (ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra)
+
+This image contains Sumatra, the central AI software of TIGERs Mannheim (https://tigers-mannheim.de), the RoboCup
+Small Size League team of DHBW Mannheim. Sumatra is copyright TIGERs Mannheim and is used here with their
+permission (email to the Embodied Olympics team, 2026-11-03) under their licence, /opt/ssl/sumatra/LICENSE:
+educational, research or non-commercial use only; it may not be sold or used for any commercial purpose.
+
+  Upstream:  https://github.com/TIGERs-Mannheim/Sumatra
+  Commit:    496376d77d9e208736257f4410ad1dd5ca9cf72d
+  Build:     ./gradlew installDist -x test, from the public source at that commit (recipe:
+             tools/images/olympiad-ssl-sumatra/Dockerfile of the Embodied Olympics repository)
+  Source:    /opt/ssl/src/sumatra-496376d77d9e208736257f4410ad1dd5ca9cf72d.tar.gz (with the source of the GPL / LGPL
+             libraries Sumatra bundles; /opt/ssl/src/SHA256SUMS)
+  Changes:   none. Sumatra is unmodified; it runs as a separate program and talks to the Embodied Olympics world
+             only through the RoboCup SSL network protocols (SSL-Vision, game controller, simulation protocol). The
+             Embodied Olympics adapter (its own code, MIT licence, not in this image) writes a run-time moduli and
+             user configuration of Sumatra's own configuration system into a private copy of /opt/ssl/sumatra/config.
+
+Thanks to TIGERs Mannheim for allowing us to use and redistribute Sumatra.
+
+Other third-party software in this image (the libraries Sumatra bundles, the Temurin JDK, the RoboCup SSL protocol
+definitions) is listed with its licence in /opt/ssl/THIRD_PARTY.md. Anyone who redistributes this image must keep
+this NOTICE, /opt/ssl/sumatra/LICENSE and /opt/ssl/THIRD_PARTY.md with it and keep to the non-commercial terms.

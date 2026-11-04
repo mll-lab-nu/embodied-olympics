@@ -31,6 +31,7 @@ when attacking +x), looking at the pitch: the whole field in one image.
 from __future__ import annotations
 
 import importlib
+import math
 import os
 import struct
 import sys
@@ -141,7 +142,7 @@ NET_SOLREF = (0.05, 2.0)
 NET_SOLIMP = (0.3, 0.9, 0.03, 0.5, 2.0)
 NET_FRICTION = (0.8, 0.005, 0.0001)
 NET_T = 0.04                        # half the collision thickness
-IDENTITY_VERSION = "team-colour-number/1"
+IDENTITY_VERSION = "team-colour-number/2"         # /2 (DECALS 11-04): big digits front and back only, no vendor marks
 TEAM_RGB = {"A": (40, 90, 245), "B": (230, 40, 40)}
 ROBOT_NUMBERS = {r: int(r[1:]) for r in ROBOTS}
 TEAM_RGBA = {r: tuple(v / 255 for v in TEAM_RGB[TEAM_OF[r]]) + (1.0,) for r in ROBOTS}
@@ -345,51 +346,135 @@ def _boards(wb):
 def identity_spec():
     """Public roster, never locations: team colour + unique number within a team."""
     return dict(version=IDENTITY_VERSION, team_colours={"A": "blue", "B": "red"},
-                team_rgb=TEAM_RGB, number_colour="white", number_faces=["front", "back"] + (["top"] if TEAM_SIZE > 2 else []),
+                team_rgb=TEAM_RGB, number_colour="white", number_faces=["front", "back"],
                 roster={r: dict(team=TEAM_OF[r], number=ROBOT_NUMBERS[r]) for r in ROBOTS},
                 recognition="Colour identifies team; read the jersey number or track the player to identify an individual. "
                             "Numbers may be occluded or too small to read; no hidden player detections are provided.")
 
 
-def add_jersey_number(body, number, top=False, box=None):
-    """Bold white 1..99 on the torso, with no contact or inertia contribution.
+# The jersey numbers (DECALS 11-04, Chi: the vendor's marks off the T1, only the digits, big, on the chest and the
+# back, nothing on the neck or shoulders): white strokes alone (no plate), each a thin bar laid on the trunk. For a body
+# of NUMBER_FACES they follow the trunk's surface NUMBER_GAP off it (rays along -x / +x onto the trunk's visual mesh,
+# trunk_surface), centred at the heights there, and its `logo` geom is left out (robot_root); another body (the T2)
+# gets them flat on its collision box's front and back.
+NUMBER_FACES = {"booster_t1_23dof": dict(logo="Logo", front=0.1075, back=0.115)}
+NUMBER_GAP = 0.003                     # the strokes' inner face this far off the trunk's surface (m)
+NUMBER_SIZE = dict(half_h=0.075, half_w=0.045, half_w2=0.030, pitch2=0.072, stroke=0.0115)   # m: a digit's half height,
+                                       # half width (one digit; half_w2, pitch2: each of two), the strokes' half width
+NUMBER_RGBA = (1.0, 1.0, 1.0, 1.0)
+DIGIT_STROKES = {'a': ((-1, 1), (1, 1)), 'b': ((1, 1), (1, 0)), 'c': ((1, 0), (1, -1)), 'd': ((-1, -1), (1, -1)),
+                 'e': ((-1, 0), (-1, -1)), 'f': ((-1, 1), (-1, 0)), 'g': ((-1, 0), (1, 0))}
+DIGIT_SEGMENTS = ('abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgecd', 'abc', 'abcdefg', 'abfgcd')
 
-    Front and back of the trunk's collision box (box: (centre, half sizes) in the trunk frame); with `top` (3 v 3, 5 v 5)
-    also on the top of the trunk behind the head, readable from the tactical camera.
-    """
+
+def number_strokes(number: int, zc: float) -> list:
+    """The jersey number's strokes ((y0, z0), (y1, z1)) in a face's own frame (y to the reader's right, z up), centred
+    at y = 0, z = zc: seven segments, a "1" with a flag and a foot (NUMBER_SIZE)."""
+    S = NUMBER_SIZE
+    text = str(number)
+    hw = S["half_w"] if len(text) == 1 else S["half_w2"]
+    out = []
+    for i, digit in enumerate(text):
+        cy = (i - (len(text) - 1) / 2) * S["pitch2"]
+        segs = [DIGIT_STROKES[s] for s in DIGIT_SEGMENTS[int(digit)]]
+        if digit == '1':
+            segs = [((0, 1), (0, -1)), ((-.55, .65), (0, 1)), ((-.55, -1), (.55, -1))]
+        out += [((cy + hw * y0, zc + S["half_h"] * z0), (cy + hw * y1, zc + S["half_h"] * z1)) for (y0, z0), (y1, z1)
+                in segs]
+    return out
+
+
+def strokes_mesh(spec, name, strokes, xs, d=0.001, n=6):
+    """One mesh of the strokes, each a thin bar laid on the surface x = xs(y, z) (+ NUMBER_GAP; 2 d thick), its ends
+    carried on by the half width (square corners); n cells along a stroke so that it follows the surface."""
+    w = NUMBER_SIZE["stroke"]
+    vs, fs = [], []
+
+    def tri(a, b, c, outward):
+        (ya, za), (yb, zb), (yc, zc) = (vs[3 * a + 1], vs[3 * a + 2]), (vs[3 * b + 1], vs[3 * b + 2]), \
+            (vs[3 * c + 1], vs[3 * c + 2])
+        ccw = (yb - ya) * (zc - za) - (zb - za) * (yc - ya) > 0       # counter-clockwise seen from +x
+        fs.extend([a, b, c] if ccw == outward else [a, c, b])
+    for (y0, z0), (y1, z1) in strokes:
+        L = math.hypot(y1 - y0, z1 - z0)
+        uy, uz = (y1 - y0) / L, (z1 - z0) / L
+        ny_, nz_ = -uz, uy
+        base = len(vs) // 3
+        for off in (2 * d, 0.0):                                       # the outer, then the inner face
+            for k in range(n + 1):
+                t = -w + (L + 2 * w) * k / n
+                for s in (-w, w):
+                    y, z = y0 + uy * t + ny_ * s, z0 + uz * t + nz_ * s
+                    vs.extend([xs(y, z) + NUMBER_GAP + off, y, z])
+        o, i_ = base, base + 2 * (n + 1)
+        for k in range(n):
+            a, b, c, e = 2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2
+            tri(o + a, o + b, o + c, True); tri(o + a, o + c, o + e, True)
+            tri(i_ + a, i_ + b, i_ + c, False); tri(i_ + a, i_ + c, i_ + e, False)
+        ring = [2 * k for k in range(n + 1)] + [2 * k + 1 for k in range(n, -1, -1)]
+        for k in range(len(ring)):                                     # the rim: the bar's edges and ends
+            p, q = ring[k], ring[(k + 1) % len(ring)]
+            fs.extend([o + p, i_ + p, i_ + q, o + p, i_ + q, o + q])
+    msh = spec.add_mesh(name=name)
+    msh.uservert = vs
+    msh.userface = fs
+    msh.inertia = mujoco.mjtMeshInertia.mjMESH_INERTIA_SHELL
+    return name
+
+
+def _stl_triangles(path):
+    with open(path, "rb") as fh:
+        data = fh.read()
+    n = struct.unpack_from("<I", data, 80)[0]
+    rec = np.frombuffer(data, dtype=np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")]), count=n, offset=84)
+    return rec["v"].astype(float)
+
+
+def trunk_surface(root: ET.Element, prefix: str = "", logo: str | None = None):
+    """(y, z, side) -> x of the trunk visual mesh's surface in the trunk link, side +1 the front (the largest x hit by
+    a ray along -x), -1 the back (the smallest); the mesh file of the trunk's first visual mesh geom."""
+    trunk = next(b for b in root.iter("body") if b.get("name") == prefix + "trunk")
+    mesh = next(g.get("mesh") for g in trunk.findall("geom")
+                if g.get("mesh") and not (logo and g.get("mesh").endswith(logo)))
+    fn = next(m.get("file") for m in root.iter("mesh") if m.get("name") == mesh)
+    T = _stl_triangles(fn)
+    v0, e1, e2 = T[:, 0], T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]
+
+    def surf(y, z, side):
+        o, d = np.array([side * 1.0, y, z]), np.array([-side * 1.0, 0.0, 0.0])
+        p = np.cross(d, e2)
+        det = np.einsum("ij,ij->i", e1, p)
+        ok = np.abs(det) > 1e-12
+        inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+        s_ = o - v0
+        u = np.einsum("ij,ij->i", s_, p) * inv
+        q = np.cross(s_, e1)
+        v = (q @ d) * inv
+        t = np.einsum("ij,ij->i", e2, q) * inv
+        hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 0)
+        if not hit.any():
+            raise RuntimeError(f"no trunk surface at y={y} z={z}")
+        return side * (1.0 - float(t[hit].min()))
+    return surf
+
+
+def add_jersey_number(spec, body, number, surf=None, box=None, zc=None):
+    """The jersey number (1..99) on the chest and the back: white strokes, no plate, no contact or mass; laid on the
+    trunk's surface (surf: trunk_surface, zc: {face: centre height}) or flat on the collision box's front and back
+    (box: (centre, half sizes) in the trunk frame)."""
     if not isinstance(number, int) or not 1 <= number <= 99:
         raise ValueError("jersey number must be an integer in 1..99")
-    (bx, _by, bz), (hx, _hy, hz) = box if box is not None else ((0.06, 0.0, 0.12), (0.085, 0.09, 0.145))
-    front_x, back_x, zc = bx + hx + 0.01, bx - hx - 0.006, bz + 0.03
-    top_z, top_x = bz + hz + 0.006, bx - 0.45 * hx
-    segments = {
-        'a': ((-1, 1), (1, 1)), 'b': ((1, 1), (1, 0)), 'c': ((1, 0), (1, -1)),
-        'd': ((-1, -1), (1, -1)), 'e': ((-1, 0), (-1, -1)),
-        'f': ((-1, 1), (-1, 0)), 'g': ((-1, 0), (1, 0)),
-    }
-    digits = ('abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgecd', 'abc', 'abcdefg', 'abfgcd')
-    text = str(number)
-    for i, digit in enumerate(text):
-        strokes = [segments[s] for s in digits[int(digit)]]
-        if digit == '1':
-            strokes = [((0, 1), (0, -1)), ((-.55, .65), (0, 1)), ((-.55, -1), (.55, -1))]
-        centre = (i - (len(text) - 1) / 2) * .077
-        half_width = .032 if len(text) == 1 else .025
-        for face, x, mirror in (("front", front_x, 1), ("back", back_x, -1)):
-            for j, ((y0, z0), (y1, z1)) in enumerate(strokes):
-                points = [x, mirror * (centre + half_width * y0), zc + .065 * z0,
-                          x, mirror * (centre + half_width * y1), zc + .065 * z1]
-                body.add_geom(name=f"jersey_{face}_{i}_{j}", type=mujoco.mjtGeom.mjGEOM_CAPSULE,
-                              fromto=points, size=[.01, 0, 0], rgba=[1, 1, 1, 1],
-                              contype=0, conaffinity=0, mass=0, group=1)
-        if top:                                      # on the top of the trunk, readable from above (the tactical camera)
-            for j, ((y0, z0), (y1, z1)) in enumerate(strokes):
-                # upright when seen from behind the robot: the digit's "up" is the robot's forward (+x)
-                points = [top_x + .045 * z0, -(centre + half_width * 1.2 * y0), top_z,
-                          top_x + .045 * z1, -(centre + half_width * 1.2 * y1), top_z]
-                body.add_geom(name=f"jersey_top_{i}_{j}", type=mujoco.mjtGeom.mjGEOM_CAPSULE,
-                              fromto=points, size=[.01, 0, 0], rgba=[1, 1, 1, 1],
-                              contype=0, conaffinity=0, mass=0, group=1)
+    if surf is not None:
+        faces = (("front", lambda y, z: surf(y, z, 1), zc["front"]), ("back", lambda y, z: -surf(-y, z, -1), zc["back"]))
+    else:
+        (bx, _by, bz), (hx, _hy, _hz) = box if box is not None else ((0.06, 0.0, 0.12), (0.085, 0.09, 0.145))
+        faces = (("front", lambda y, z: bx + hx, bz + 0.03), ("back", lambda y, z: -(bx - hx), bz + 0.03))
+    spec.add_material(name="jersey_white", rgba=list(NUMBER_RGBA), emission=0.25, specular=0.3)
+    for face, xs, z0 in faces:                       # back: turned 180 deg about z (its frame's y = -y)
+        mn = strokes_mesh(spec, f"jersey_{face}_{number}", number_strokes(number, z0), xs)
+        body.add_geom(name=f"jersey_{face}", type=mujoco.mjtGeom.mjGEOM_MESH, meshname=mn,
+                      quat=[1, 0, 0, 0] if face == "front" else [0, 0, 0, 1], material="jersey_white", contype=0,
+                      conaffinity=0, mass=0, group=1)
 
 
 # ---------------------------------------------------------------------------------------------- the robots
@@ -446,6 +531,9 @@ def robot_root(prefix: str = "", team_rgba=None, body=None, bw=None) -> ET.Eleme
         vis = next(g for g in trunk.findall("geom") if g.get("mesh") and g.get("contype", "x") == "0"
                    or (g.get("mesh") and g.get("class", "").endswith("visual")))
         vis.set("rgba", " ".join(repr(float(x)) for x in team_rgba))
+        logo = (NUMBER_FACES.get(B.name) or {}).get("logo")
+        for g in [g for g in trunk.findall("geom") if logo and (g.get("mesh") or "").endswith(logo)]:
+            trunk.remove(g)                         # DECALS 11-04: the vendor's marks off the trunk (the numbers only)
     head = links[prefix + W["head_link"]]
     ET.SubElement(head, "camera", name=prefix + "egocentric", pos=" ".join(repr(float(x)) for x in W["cam_pos"]),
                   quat=" ".join(repr(float(x)) for x in cam_quat(W["cam_pitch_deg"])), fovy=repr(CAM_FOVY_DEG))
@@ -489,13 +577,15 @@ def robot_spec(r: str) -> mujoco.MjSpec:
     the feet's contact (FOOT_SOLREF), the jersey numbers."""
     root = robot_root("", TEAM_RGBA[r])
     trunk_box = _collision_box(next(b for b in root.iter("body") if b.get("name") == "trunk"))
+    cfg = NUMBER_FACES.get(BODY_NAME)
+    surf = trunk_surface(root, logo=cfg["logo"]) if cfg is not None else None
     rs = mujoco.MjSpec.from_string(ET.tostring(root, encoding="unicode"))
     i = ROBOTS.index(r)
     others = sum(robot_bit(j) for j in range(len(ROBOTS)) if j != i)
     for g in _robot_geoms(rs):
         g.contype, g.conaffinity = robot_bit(i), 1 | others
     set_foot_contact(rs)
-    add_jersey_number(rs.body("trunk"), ROBOT_NUMBERS[r], top=TEAM_SIZE > 2, box=trunk_box)
+    add_jersey_number(rs, rs.body("trunk"), ROBOT_NUMBERS[r], surf=surf, box=trunk_box, zc=cfg)
     return rs
 
 
