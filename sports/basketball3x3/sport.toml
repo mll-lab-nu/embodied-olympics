@@ -565,6 +565,9 @@ truth_state = true                    # declared: in a practice world against it
 realtime_images = false               # core 0.5.23: in a realtime world its seat's frames are not drawn (it plays on its declared truth),
 realtime_images_scene = { practice_player = ["camera"] }   # except its camera mode
 every = 5                             # it decides every 5 world steps (0.1 s) when it has no act in flight, as official level 3
+platform_levels = [21]                # the retest-only platform level (tools/sportlib.py retest_levels; the growth re-test): format
+                                      # match with the practice player as team B (plugin.PPTeam), RCB_LEVEL=21 only, never in
+                                      # [formats.match] levels, [official] or a seed cell, nothing a seat is told
 resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player[_<seat>])
 describe = "the official level 3's program on its own side's true ball position (declared; your observation never carries it), its robots walking on FALCON's released policy, the platform's; scene practice_player camera: the same program on its head cameras"
 strength = "pending (screen/pp_strength.py)"

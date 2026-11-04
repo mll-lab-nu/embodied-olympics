@@ -93,6 +93,15 @@ gated on `MatchConfig.params["practice"]`, which a match never has.
     - timing: it decides for its acts' effect step as the practice world times it (`layer_delay_steps`, 0), where the
       official L3 decides 3 steps ahead (`coach.LEAD_STEPS`, the platform side's reaction delay).
 * **Strength:** pending (`screen/pp_strength.py`).
+* **The retest-only platform level 21** (`[devworld.practice_player] platform_levels = [21]`; the growth re-test's
+  strongest tier, as soccer_hsl / badminton_g1 / flagfootball):
+  - format match with the practice player as team B: `plugin.PPTeam`, team B's coach-seat observation with the true
+    ball, a decision every 5 steps, the seat's action layer, `decided_step` = the state's step, its robots on FALCON;
+  - only `RCB_LEVEL=21`: never in `[formats.match] levels`, `[official]` or a seed cell, nothing a seat is told;
+    refused in the duel;
+  - the simulator directory holds `practice_player/` only with main's #661 (`tools/sportlib.retest_levels`), which also
+    wants `practice_player` under `[package] private_official` (add it when this branch is merged with main;
+    #661's `framework/task/secretset.py` then keeps it out of the official-opponent checks).
 
 ## low-14 (the owner, 2026-11-03)
 

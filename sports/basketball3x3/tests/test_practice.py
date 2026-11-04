@@ -326,3 +326,36 @@ def test_practice_player_plays_on_its_truth():
         if not _step(m, 1):
             break
     assert acts >= 10 and walks >= 1, (acts, walks)
+
+
+def test_retest_level_21_is_the_practice_player():
+    """The retest-only platform level 21 ([devworld.practice_player] platform_levels; the growth re-test): format match
+    with the practice player as team B (plugin.PPTeam) as it plays a practice world (team B's observation with the true
+    ball, a decision every 5 steps, the seat's action layer, its robots on FALCON), never a task level and never
+    offered (not in [formats.match] levels or [official]); refused in the duel."""
+    levels = DECL["devworld"]["practice_player"]["platform_levels"]
+    assert levels == [21] and 21 not in DECL["formats"]["match"]["levels"]
+    assert 21 not in (DECL.get("official") or {}).get("levels", [])
+    try:
+        SPORT.build(dataclasses.replace(_cfg("duel"), level=21))
+        raise AssertionError("level 21 built in the duel")
+    except ValueError:
+        pass
+    if not PP_DIR.is_dir():
+        print("practice_player/ not shipped here: skipped")
+        return
+    m = SPORT.build(_cfg("match", seed=3, level=21))
+    assert m.platform_team == "B" and m.level == 21 and m.walker_offered("opponent") and not set(W.TEAM_ROBOTS["B"]) & m.w.plain
+    cmds = []
+    for k in range(200):
+        if m.w.stopped:
+            m.resume()
+        for side, cmd in m.platform_commands(m.w.k, wait=True):
+            assert side == "opponent" and cmd["decided_step"] == m.w.k and "late_steps" not in cmd
+            cmds.append(cmd)
+            m.apply(side, {x: v for x, v in cmd.items() if x not in ("decided_step", "info_steps")})
+        m.step()
+    tm = m.scripted.timing  # (a refusal is the layer's, e.g. a fallen robot's command: as in its practice world)
+    assert type(m.scripted).__name__ == "PPTeam" and tm["errors"] == 0 and tm["refused"] <= tm["jobs"] // 10, tm
+    assert len(cmds) >= 20 and any(c["type"] == "walk" for c in cmds), len(cmds)
+    m.scripted.close()
