@@ -2,8 +2,10 @@
   <!-- A badminton racket on the wrist mount, held in a handshake grip (BWF Law 3: overall length <= 680 mm, head
        <= 290 x 230 mm; a typical racket: 675 mm, 83-90 g strung, balance point about 290 mm from the butt). The butt
        sits 2 cm behind the mount (inside the hand), the shaft along +z, the head centre 0.54 m beyond the mount
-       (0.56 m from the butt), the head 0.23 x 0.20 m. The face is the mount's x-z plane: its normal = the mount's
-       local y (on the G1 the palm's normal, the wrist_yaw_link's y), the site "center"'s x axis. 0.09 kg. -->
+       (0.56 m from the butt), the head 0.23 x 0.20 m: the frame an oval, the strings the oval
+       inside it (half axes 0.085 m across, 0.10 m along the shaft: contact.HEAD_W / HEAD_H, the hittable area). The
+       face is the mount's x-z plane: its normal = the mount's local y (on the G1 the palm's normal, the wrist_yaw_link's
+       y), the site "center"'s x axis; the shaft its z axis. 0.09 kg. -->
   <worldbody>
     <body name="hand">
       <geom name="grip" type="capsule" fromto="0 0 -0.02 0 0 0.19" size="0.013" mass="0.050" rgba="0.1 0.1 0.12 1"
@@ -12,7 +14,7 @@
             group="2"/>
       <geom name="frame" type="ellipsoid" pos="0 0 0.54" size="0.10 0.008 0.115" mass="0.020" rgba="0.85 0.85 0.9 1"
             group="2"/>
-      <geom name="strings" type="box" pos="0 0 0.54" size="0.085 0.002 0.10" mass="0.008" rgba="0.9 0.9 0.6 0.6"
+      <geom name="strings" type="ellipsoid" pos="0 0 0.54" size="0.085 0.002 0.10" mass="0.008" rgba="0.9 0.9 0.6 0.6"
             group="2"/>
       <site name="center" pos="0 0 0.54" quat="0.7071068 0 0 0.7071068" size="0.005" group="4"/>
     </body>

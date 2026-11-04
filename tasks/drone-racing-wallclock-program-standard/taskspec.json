@@ -154,7 +154,7 @@
   "pool": "shared_per_seat"
  },
  "seeds": {
-  "cell": "racing",
+  "cell": "racing/L2",
   "dev": [
    1,
    2,
@@ -222,7 +222,7 @@
   "max_unit_sim_s": 180,
   "max_units": 3,
   "rule": {
-   "ref": "drone/racing@drone-race-20+core-0.2",
+   "ref": "drone/racing@drone-race-21b+core-0.2",
    "text": "You play alone; your score is your best round's course progress: a finished round (3 laps, then gate 1) scores 1 + (180 s - its time) / 180 s, so every finish beats every unfinished round and a faster finish scores more; an unfinished round scores (its gate crossings in order + 0.5 x (180 s - the time at the last of them) / 180 s) / (3 N + 1), where N is the circuit's number of gates and 3 N + 1 the crossings of a full flight, below 1: more gates first, at equal gates the earlier time; a round without a gate scores 0; success is a valid, complete match with a score of at least 1."
   },
   "wall_bound_s": 3240.2

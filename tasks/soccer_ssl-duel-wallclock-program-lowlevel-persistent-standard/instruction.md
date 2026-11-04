@@ -19,11 +19,11 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ### Timing
 - Duration: after preparation, the match takes up to 2 hours of real time.
 - Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
-- Safety cap: a wall-clock cap of 2 h 32 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- Safety cap: a wall-clock cap of 3 h 3 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, review window, match time where it has a limit, safety cap); `game status` carries the same numbers under `deadlines`.
 
 ### Preparation
-- You have 30 minutes before the match starts; the official match world waits. Develop, train and test your programs.
+- You have 60 minutes before the match starts; the official match world waits. Develop, train and test your programs.
 - Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
 - Preparation time you do not use is not given back: your robots play from the start with whatever you have deployed then.
 
@@ -33,21 +33,22 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Watch your opponent throughout the match: its recurring patterns, strengths and weaknesses, and how its play changes. Use what you see to anticipate it and adapt your tactics; how you model it is up to you.
 
 ### Reviews
-- After every scoring unit the world freezes for up to 300 s; at half time, up to 600 s.
-- Use the window to look back: why the scoring unit went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
-- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the scoring unit went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
+- After every goal the world freezes for up to 300 s; at half time, up to 600 s.
+- Use the window to look back: why the goal went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
+- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the goal went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
 - The world resumes when both seats have sent it, or at the deadline.
 
 ### End
 - The match ends when its rules end it (chapter 2); every match has a finite end. You may resign with `game resign` (your side loses).
-- The result is recorded automatically. When the match has ended, `game status` gives two post-match steps; they never change your result.
+- The result is recorded automatically. When the match has ended, the platform first draws the match's broadcast video for your series (`game status` says so meanwhile); then `game status` gives two post-match steps, whose time starts only then; they never change your result.
 
 ### Continuity
 - This is a persistent series: your workspace `/app/output` and your home directory (including your tools' memory and session history) carry over to your next match. Nothing runs between matches.
 - The carried state may use up to 20 GB, the same for every entrant (credentials and the tools' reinstalled programs and caches do not count). `game status` shows how much you use and warns at 80 %. You may go over it during a match, but if you are still over it when the match ends, that match's state is not carried: your next match starts from your last carried state.
 - Each match uses a new seed; your opponent may change from match to match. `game spec` says which match of the series this is.
-- From your second match on, you start with: your previous match in `/app/series/prev/` (its statistics `stats.md` and `stats.json`, and its recording, which `game replay open` loads so that you can go to any moment of it, step through it, look through your cameras or a spectator camera and read the full recorded state; `game` lists the commands), the `DIAGNOSIS.md` you wrote at the end of that match, and the code, weights and notes you carried over. The previous match does not count toward the carried state.
-- You are asked to review your previous match, check your diagnosis against its recording, decide what to improve, and verify each improvement in practice, in short scenes you set up or against your own programs before you field it. How you do it is up to you.
+- From your second match on, you start with your earlier matches of the series: the previous one in `/app/series/prev/` and every one in `/app/series/library/` (one folder per match, named by its number and your opponent's code, or `solo`; `index.md` lists them). Each has a broadcast video of the whole match from the spectators' camera (`video.mp4`), the referee's event log (`events.jsonl`), its statistics (`stats.md`, `stats.json`) and your own side of the record (`you.jsonl.gz`: your commands, your acts and what the world did with them, when you observed). You also have the `DIAGNOSIS.md` you wrote at the end of the previous match and the code, weights and notes you carried over. These matches do not count toward the carried state.
+- You are asked to review your previous match, check your diagnosis against its video and records, decide what to improve, and verify each improvement in practice, or in short scenes you set up, or against your own programs before you field it. The practice player is a strong program; losing to it does not by itself show that a change is worse. What counts as an improvement, and what you compare against, is up to you.
+- Preparation ends when both seats have declared ready with `game start`, or when the preparation time runs out: after you send `game start`, the match may start at any moment.
 
 ## 4. Robot & Interface
 ### Robot and control
@@ -68,7 +69,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 5. Resources & Practice
 ### Practice
-- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays), your own program, the practice player (a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id) or `champion` (the champion practice player: TIGERs Mannheim's Sumatra, the AI of the RoboCup SSL Division A champions, run unmodified as a black box (you cannot read its code or settings), the strongest practice opponent; it commands the other team with RobotControl every second control step, a world against it runs no faster than real time, and its container uses up to 8 of your seat's vCPU while that world is open (one such world at a time); in the practice service `game practice` only)). Read `/opt/practice/README.md`. It is available before, during and after play.
+- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays), your own program or the practice player (a strong practice opponent: TIGERs Mannheim's Sumatra, the AI of the RoboCup SSL Division A champions, run unmodified as a black box (you cannot read its code or settings); it commands the other team with RobotControl every second control step, a world against it runs no faster than real time, and its container runs on your seat's vCPU (up to 8 of them, about 2-3 on average) while that world is open (one such world at a time); a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id)). Read `/opt/practice/README.md`. It is available before, during and after play.
 - You can reset a practice world and set up a short scene with `game practice set` (or a world's `set` in `/opt/practice`): the positions of your robots, the ball and (with an opponent) the opponents' robots, against any of the practice opponents; then play it for a few seconds. You need not play whole matches.
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
@@ -80,7 +81,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Without a GPU the kit runs on the CPU: torch on the CPU and MuJoCo Warp on Warp's CPU device, much slower.
 - Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab`; another order can end the process with a segmentation fault. The kit's modules (`bodies.gpu.*` in `/opt/robot/lib`) import in this order.
 - `/opt/robot/lib/bodies/gpu/README.md` explains the kit: a quick start and the known gaps.
-- `/opt/robot/lib/ssltwin` (its `README.md`): a batched twin of this world in torch for your GPU (or CPU threads): thousands of independent games (1 to 11 robots a team) with the match's field, the robot's limits and setpoint generator, kicker, dribbler grip, ball physics and SSL-Vision model, a minimal referee (goals, outs, restart positions). It takes the same RobotControl fields and units as your act and gives the observation a seat gets (`obs_mode="vision"`) or the true state (`"truth"`; no seat gets it in a match); `step` returns the score's change and no reward of its own. `ssltwin.official` runs the match's own simulator behind the same interface (the practice world's code).
+- `/opt/robot/lib/ssltwin` (its `README.md`): a batched twin of this world in torch for your GPU (or CPU threads): thousands of independent games (by default the match's 11 v 11; the robots per team can be set) with the match's field, the robot's limits and setpoint generator, kicker, dribbler grip, ball physics and SSL-Vision model, a minimal referee (goals, outs, restart positions). `ssltwin.twin.SSLTwin` takes the same RobotControl fields and units as your act, for the robots of both teams, and gives SSL-Vision's output as a seat receives it (`seen()`) and the true state (`state()`; no seat gets it in a match); `reset` / `place` put robots and the ball anywhere, `step` returns the referee's events (goal, out, the score). `ssltwin.official` runs the match's own simulator behind the same interface (the practice world's code).
 - Parity with the match's simulator (`ssltwin.parity`, the same commands in both): the robot's base within 2 mm, kicks and passes within a few centimetres, rolling and bounces within 0.1-0.4 m over seconds, the same program within about 5 points in goals and outs on the same starts; the twin simplifies robot pushing (robots never turn from contacts), the ball's occlusion in SSL-Vision and the referee (no stops, placements, fouls or cards). Check what you train in practice, which runs the match's own simulator.
 
 ### Compute and workspace

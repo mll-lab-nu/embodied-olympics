@@ -4,14 +4,13 @@ numpy + MuJoCo only (no torch): run it with the match's python (`python3` in the
 /opt/train/bin/python. The robots get the same RobotCommand through the official firmware (World.execute(..., "radio"),
 the Engineer track's path); the referee is switched off (physics only: the caller judges goals and outs).
 
-    ow = OfficialWorld(n_blue=1, n_yellow=1, seed=0, vision=True)
+    ow = OfficialWorld(seed=0, vision=True)          # the match's 11 v 11; n_blue=, n_yellow= set the team sizes
     ow.set_robots([(x, y, yaw), ...]); ow.set_ball(x, y, z=None, vel=(vx, vy, vz))
     ow.command([(forward, left, angular, kick_speed, kick_angle, dribbler_speed) or None, ...])   # None: no command
     ow.step(); s = ow.state()
 """
 from __future__ import annotations
 
-import math
 import sys
 
 import numpy as np
@@ -28,9 +27,13 @@ def _official():
 
 
 class OfficialWorld:
-    def __init__(self, n_blue=1, n_yellow=0, seed=0, vision=False, kick_noise=True, division="A"):
+    def __init__(self, n_blue=None, n_yellow=None, seed=0, vision=False, kick_noise=True, division="A"):
+        """n_blue, n_yellow: the robots per team, by default the match's (the division's team size)."""
         W, D, M = _official()
         D.use(division)
+        size = int(D.DIVISIONS[division.upper()]["max_robots"])
+        n_blue = size if n_blue is None else int(n_blue)
+        n_yellow = size if n_yellow is None else int(n_yellow)
         if n_yellow and n_yellow != n_blue:
             raise ValueError("the official world builds the same team size for both teams (or one team)")
         teams = ("blue", "yellow") if n_yellow else ("blue",)
@@ -112,55 +115,6 @@ class OfficialWorld:
         x, y, z = (float(a) for a in self.w.ball.pos)
         g = self.F.in_goal(x, y, z)
         return g, (g == 0 and self.F.outside_field(x, y))
-
-
-def numpy_obs(ow: OfficialWorld, team_idx, ball=None, others=None, half_l=6.0, half_w=4.5, speed=3.0,
-              yaw_rate=20.0):
-    """SSLTwinEnv's observation vector (env.py _obs, blue team) built from the official world: own robots from
-    their own sensors (exact pose, velocity, break beam, charge), the ball and the other robots from `ball` / `others`
-    (the tracker's view by default). Pure numpy: a program that reads the twin's observation runs here unchanged."""
-    w = ow.w
-    if ball is None:
-        trk_ball, trk_rob = ow.tracked()
-    else:
-        trk_ball, trk_rob = ball, others or {}
-    out = []
-    for i in team_idx:
-        rid = ow.ids[i]
-        (x, y, yaw), _ = w.robot_pose(rid)
-        st = w.rigs[rid].state()
-        vb = st["vel_body"]
-        c, s = math.cos(yaw), math.sin(yaw)
-        if trk_ball is None:
-            bx = by = bvx = bvy = 0.0
-            ok = 0.0
-        else:
-            bx, by, bvx, bvy = trk_ball
-            ok = 1.0
-        rx, ry = bx - x, by - y
-        gx, gy = half_l - x, -y
-        f = [x / half_l, y / half_w, c, s, vb[0] / speed, vb[1] / speed, vb[2] / yaw_rate,
-             float(st["ball_in_beam"] or st["dribbler_engaged"]), float(st["kicker_charge"]),
-             (c * rx + s * ry) / 3.0, (-s * rx + c * ry) / 3.0, bx / half_l, by / half_w, bvx / 5.0, bvy / 5.0, ok,
-             (c * gx + s * gy) / 6.0, (-s * gx + c * gy) / 6.0]
-        mine = [j for j in range(len(ow.ids)) if j != i]
-        team = rid[0]
-        mine = [j for j in mine if ow.ids[j][0] == team] + [j for j in mine if ow.ids[j][0] != team]
-        for j in mine:
-            oj = ow.ids[j]
-            if oj[0] == team:
-                (ox, oy, _), (ovx, ovy, _) = w.robot_pose(oj)
-                okj = 1.0
-            elif oj in trk_rob:
-                ox, oy, _, ovx, ovy, _ = trk_rob[oj]
-                okj = 1.0
-            else:
-                ox = oy = ovx = ovy = 0.0
-                okj = 0.0
-            dx, dy = ox - x, oy - y
-            f += [(c * dx + s * dy) / 3.0, (-s * dx + c * dy) / 3.0, ovx / 3.0, ovy / 3.0, okj]
-        out.append(f)
-    return np.array(out, float)
 
 
 def base_mass_properties() -> dict:

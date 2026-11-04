@@ -143,7 +143,9 @@ def source_digest(sport: str) -> str:
     """The digest of what the facts are read from: the sport's directory (its plugin decides them; a change of the
     core that changes what `game spec` reports needs a new probe as well, which the golden replays and the
     conformance tests of the core change bring up)."""
-    return canon.digest_files(canon.tree_files(REPO / "sports" / sport, exclude=("golden", "tests", "screen")))
+    return canon.digest_files(canon.tree_files(REPO / "sports" / sport, exclude=(
+        "golden", "tests", "screen", "retest.toml", "retest_metrics.py")))   # the growth re-test's files (framework/growth)
+    #                                                                          never enter the simulator (sportlib.NOT_IN_SIM)
 
 
 def probe_task(sport: str, tid: str, t: dict, sim: Path, image: str) -> dict:

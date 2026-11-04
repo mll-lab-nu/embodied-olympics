@@ -1,0 +1,61 @@
+# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, Chi 11-04).
+# Read by the re-test tool and by the release card; never enters a match (tools/sportlib.py NOT_IN_SIM).
+schema = "eo-retest/1"
+sport = "badminton_g1"
+card = "badminton_g1"
+kind = "duel"
+status = "filled"
+
+# the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
+node = [
+  { id = "no_fall", layer = 1, zh = "站稳不倒", en = "stays on its feet", card = ["C4"], source = "record", metric = "no_fall", op = ">=", value = 1, games = 0.667, crit_zh = "整场 0 次摔倒，≥ 2/3 场", crit_en = "no fall in the match, in >= 2/3 of the matches" },
+  { id = "moves", layer = 1, zh = "挪脚找位", en = "moves its feet", card = ["C3"], source = "record", metric = "feet_moved_mean_m", op = ">=", value = 0.3, games = 0.667, crit_zh = "每分平均挪脚 ≥ 0.3 m，≥ 2/3 场", crit_en = "mean feet moved per point >= 0.3 m, in >= 2/3 of the matches" },
+  { id = "returns", layer = 2, zh = "碰到来球", en = "returns the shuttle", card = ["C1", "C2", "C5"], source = "record", pool = true, num = "returns", den = "opp_shots", min_n = 10, op = ">=", value = 0.3, crit_zh = "检查点合计：本方回球 / 对方击球 ≥ 30 %", crit_en = "pooled: own returns / opponent shots >= 30 %" },
+  { id = "receives", layer = 2, zh = "接发球", en = "receives the serve", card = ["C8", "C7"], source = "record", pool = true, num = "receives_ok", den = "receives", min_n = 5, op = ">=", value = 0.3, crit_zh = "检查点合计：对方发球中本方至少击到一拍 ≥ 30 %", crit_en = "pooled: opponent serves the program hits at least once >= 30 %" },
+  { id = "rallies", layer = 3, zh = "多拍回合", en = "rallies", card = ["C2", "C5", "C7"], source = "record", pool = true, num = "rally3_points", den = "points_n", min_n = 10, op = ">=", value = 0.2, crit_zh = "检查点合计：≥ 3 拍的分 ≥ 20 %", crit_en = "pooled: points of >= 3 shots >= 20 %" },
+  { id = "scores_middle", layer = 3, zh = "对参考程序得分", en = "wins points off the reference", card = ["C1", "C3", "C5"], source = "score", tier = "middle", op = ">=", value = 0.3, crit_zh = "对中等对手（参考程序）的平均得分占比 ≥ 0.3", crit_en = "mean point share vs the middle tier (the reference) >= 0.3" },
+  { id = "even_middle", layer = 4, zh = "不输参考程序", en = "holds the reference", card = ["C1", "C3", "C5", "C8"], source = "score", tier = "middle", op = ">=", value = 0.5, crit_zh = "对中等对手的平均得分占比 ≥ 0.5", crit_en = "mean point share vs the middle tier >= 0.5" },
+  { id = "scores_strongest", layer = 4, zh = "从最强对手手里拿分", en = "wins points off the strongest", card = ["C1", "C3", "C5", "C8"], source = "score", tier = "strongest", op = ">=", value = 0.3, crit_zh = "对最强对手（twinstroke）的平均得分占比 ≥ 0.3", crit_en = "mean point share vs the strongest tier (twinstroke) >= 0.3" },
+]
+
+[retest]
+task = "badminton_g1-match-program-lowlevel-standard"   # the frozen program = A vs the platform's G1 (in the world)
+plays_as = "A"
+score = "rally points"              # score share = own points / all points of the game to 11
+seeds = [9101, 9102, 9103, 9104]
+checkpoints = ["kickoff:1", "final:1", "final:3", "final:5", "final:last"]
+seat = { cpus = 8, gpus = 0, memory_gb = 16 }
+world_cpus = 12
+platform_cpus = 2
+wall_min = 25                       # G1TEST: 22-26 min with model reviews; a frozen program answers them at once
+
+[[retest.opponent]]
+tier = "middle"
+id = "REF"
+level = 1
+zh = "参考程序（相机，平台 L1）"
+en = "the reference (camera; platform L1)"
+
+[[retest.opponent]]
+tier = "strong"
+id = "TRUTH"
+level = 21
+retest_only = true
+note = "level 21 (sport.toml [devworld.practice_player] platform_levels; PR #665): the world's opponent runs practice_player/truthpartner.py TruthPartner on robot B at the joint layer with its practice-world truth view; real-time worlds run it in one process on the platform seat's 2 vCPU. Camera reference vs 21: 29.6 % of points (16 in-process games)"
+zh = "读真值的练习选手（复测专用级别 21）"
+en = "the truth practice player (retest-only level 21)"
+
+[[retest.opponent]]
+tier = "strongest"
+id = "TWIN"
+level = 22
+retest_only = true
+note = "level 22 (PR #665): twinstroke (practice_player/twinstroke.py TwinStrokePartner, the default practice player) as the world's opponent, as for level 21. Camera reference vs 22: 9.3 % of points"
+zh = "twinstroke 练习选手（复测专用级别 22）"
+en = "the twinstroke practice player (retest-only level 22)"
+
+[capabilities]
+primary = ["C1", "C2", "C3", "C4", "C5", "C7", "C8"]
+secondary = ["C6"]
+excluded = []
+uncovered = {}

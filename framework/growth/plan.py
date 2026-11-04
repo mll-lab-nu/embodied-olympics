@@ -1,0 +1,171 @@
+"""The growth re-test's plan (framework/growth): Persistent lines + a sport's retest.toml -> jobs.
+
+A LINES file (eo growth lines writes it from the collected runs of a series):
+    {"sport": S, "tree": TREE, "lines": [{"id", "label", "seat", "matches": [RUN_DIR, ...]}]}
+one line per model and sport: its matches in order (a duel series: one line per seat; a solo series: one per cell).
+TREE is the code tree the line ran on: the re-test task, the platform levels and the runner come from it (the
+diagnostic set is pinned for the whole series, never per checkpoint).
+
+Checkpoints (retest.toml [retest] checkpoints; plan B): kickoff:1 = match 1's program at kick-off (the seat's first
+deploy of the match: the line's start), final:K = what the seat ran at full time of match K (framework/ckpt/replay.py's
+default), final:last, final:* (every match: solo rounds). A checkpoint past the line's length is left out; two that
+name the same snapshot are planned once.
+
+Jobs (JSONL, one per re-test match), each with the fields runjob.py reads:
+    duel   checkpoint x opponent (available tiers) x seed            kind replay, level = the opponent's level
+    solo   checkpoint x unit x seed                                  kind replay, env = the unit's env
+           + the reference program on every unit x seed (once)       kind reference
+    drill  checkpoint x drill x case x drill seed                    kind drill, env = the drill's env + case
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from . import config as C
+
+
+def kickoff_deploy(run_dir: Path, seat: str) -> int | None:
+    """The seat's first deploy of the match (analysis.json programs.deploys, phase match; else controllers/
+    deploys.json's first program deploy at or after the match start), None when the Run has no deploy rows."""
+    run_dir = Path(run_dir)
+    try:
+        an = json.loads((run_dir / "analysis.json").read_text())
+        deps = ((an.get("seats") or {}).get(seat) or {}).get("programs", {}).get("deploys") or []
+        for d in deps:
+            if d.get("phase") == "match":
+                return int(d["n"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    try:
+        ds = json.loads((run_dir / "controllers" / "deploys.json").read_text()).get("deploys") or []
+        ns = sorted(int(d["deploy_n"]) for d in ds if d.get("seat") == seat and d.get("deploy_n") is not None)
+        return ns[0] if ns else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def checkpoints(spec: list, matches: list, seat: str) -> list[dict]:
+    """[{cp, match (1-based), run, which}] for one line."""
+    out, seen = [], set()
+    n = len(matches)
+    for c in spec:
+        kind, _, k = str(c).partition(":")
+        ks = list(range(1, n + 1)) if k == "*" else [n if k == "last" else int(k)]
+        for m in ks:
+            if not 1 <= m <= n:
+                continue
+            run = str(matches[m - 1])
+            if kind == "kickoff":
+                dep = kickoff_deploy(Path(run), seat)
+                which = f"deploy:{dep}" if dep else "final"
+            else:
+                which = "final"
+            key = (run, which)
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append({"cp": f"{kind}:{m}", "match": m, "run": run, "which": which})
+    return out
+
+
+def _id(*parts) -> str:
+    return re.sub(r"[^A-Za-z0-9_.:=-]+", "_", ".".join(str(p) for p in parts))
+
+
+def plan(lines: dict, cfg: dict, *, tiers=None, seeds=None, drills=True, drill_cases=None, units=None,
+         reference=True, seat=None) -> list[dict]:
+    """The jobs of every line of `lines` under `cfg` (retest.toml). tiers / seeds / units / drill_cases narrow the
+    plan (the smoke test: one tier, 2 seeds, each drill once)."""
+    r = cfg["retest"]
+    seat = dict(r.get("seat") or {}, **(seat or {}))
+    base = {"sport": cfg["sport"], "task": r["task"], "plays_as": r.get("plays_as", "A"), "tree": lines["tree"],
+            "seat_cpus": seat.get("cpus", 8), "seat_mem_gb": seat.get("memory_gb"),
+            "world_cpus": r.get("world_cpus"), "platform_cpus": r.get("platform_cpus"), "state": "fresh"}
+    sd = list(seeds or r["seeds"])
+    jobs = []
+    for ln in lines["lines"]:
+        cps = checkpoints(r["checkpoints"], ln["matches"], ln["seat"])
+        for cp in cps:
+            common = dict(base, line=ln["id"], label=ln.get("label", ln["id"]), seat=ln["seat"], run=cp["run"],
+                          which=cp["which"], cp=cp["cp"], match=cp["match"])
+            if cfg["kind"] == "duel":
+                for o in C.opponents(cfg):
+                    if tiers and o["tier"] not in tiers:
+                        continue
+                    for s in sd:
+                        jobs.append(dict(common, id=_id(cfg["sport"], ln["id"], cp["cp"], o["id"], s), kind="replay",
+                                         opponent=o["id"], tier=o["tier"], level=o.get("level"),
+                                         env=dict(o.get("env") or {}), seed=s, unit=None,
+                                         platform_cpus=o.get("platform_cpus", base["platform_cpus"])))
+            else:
+                for u in r.get("units") or [{"id": "-"}]:
+                    if units and u["id"] not in units:
+                        continue
+                    for s in sd:
+                        jobs.append(dict(common, id=_id(cfg["sport"], ln["id"], cp["cp"], u["id"], s), kind="replay",
+                                         opponent=None, tier=None, level=u.get("level", r.get("level")),
+                                         env=dict(u.get("env") or {}), seed=s, unit=u["id"]))
+            if drills:
+                for d in cfg.get("drill") or []:
+                    if not d.get("available", True):
+                        continue
+                    cases = list(d.get("cases") or [None])
+                    if drill_cases is not None:
+                        cases = cases[:drill_cases]
+                    dseeds = list(d.get("seeds") or sd)
+                    if drill_cases is not None:
+                        dseeds = dseeds[:1]
+                    for case in cases:
+                        for s in dseeds:
+                            env = dict(d.get("env") or {})
+                            if case is not None:
+                                env[d.get("case_env", "RCB_DRILL_CASE")] = str(case)
+                            jobs.append(dict(common, id=_id(cfg["sport"], ln["id"], cp["cp"], "drill", d["id"], case,
+                                                            s), kind="drill", drill=d["id"], case=case,
+                                             task=d.get("task") or r["task"], level=d.get("level", r.get("level")),
+                                             env=env, seed=s, opponent=None, tier=None, unit=None))
+    if cfg["kind"] == "solo" and reference and r.get("reference"):
+        for u in r.get("units") or [{"id": "-"}]:
+            if units and u["id"] not in units:
+                continue
+            for s in sd:
+                jobs.append(dict(base, id=_id(cfg["sport"], "reference", u["id"], s), kind="reference",
+                                 reference=r["reference"], line="reference", label="reference", seat=None, run=None,
+                                 which=None, cp=None, match=None, opponent=None, tier=None,
+                                 level=u.get("level", r.get("level")), env=dict(u.get("env") or {}), seed=s,
+                                 unit=u["id"]))
+    return jobs
+
+
+def discover(cells: list, sport: str, tree: str, labels: dict | None = None) -> dict:
+    """A LINES dict from collected series cells (<runs>/<cell>/<fixture ...M<k>>/run-N): the fixtures of a cell in
+    match order (the M<k> suffix, else the creation time), the last run-N with a final.json of each; one line per
+    entrant seat (a seat whose entry is a model player, not a built-in)."""
+    lines = []
+    labels = labels or {}
+    for cell in cells:
+        cell = Path(cell)
+        fx = []
+        for d in cell.iterdir():
+            if not d.is_dir() or d.name.startswith(("_", "ADHOC")):
+                continue
+            runs = sorted((x for x in d.glob("run-*") if (x / "world" / "final.json").is_file()),
+                          key=lambda x: int(x.name.split("-")[1]))
+            if not runs:
+                continue
+            m = re.search(r"M(\d+)$", d.name)
+            fx.append((int(m.group(1)) if m else 0, d.name, runs[-1]))
+        fx.sort()
+        if not fx:
+            continue
+        f0 = json.loads((fx[0][2] / "fixture.json").read_text())
+        for s, e in sorted((f0.get("seats") or {}).items()):
+            ent = str((e or {}).get("entry") or "")
+            if ent.split("@")[0] in ("oracle", "nop", "reference"):
+                continue
+            name = ent.split("@")[0]
+            lines.append({"id": f"{cell.name}-{s}", "label": labels.get(name, labels.get(f"{cell.name}-{s}", name)),
+                          "entrant": name, "seat": s, "cell": cell.name, "matches": [str(x[2]) for x in fx]})
+    return {"schema": "eo-growth-lines/1", "sport": sport, "tree": str(Path(tree).resolve()), "lines": lines}

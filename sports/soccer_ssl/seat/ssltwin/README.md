@@ -4,19 +4,22 @@
 omni robots with the official firmware's limits, the ball with sliding, rolling, chips and bounces, the dribbler's
 capped grip, the kicker, robot contacts and a minimal referee. It speaks the Engineer track's command
 (the SSL simulation protocol's RobotControl: `local_velocity`, `kick_speed` / `kick_angle`, `dribbler_speed`, the
-0.1 s command timeout) and gives the observation a seat gets (own robots exactly, the ball and the other robots
-through SSL-Vision 40 ms late with noise and the tracker). It is an environment: beyond the score it computes no reward and holds no
-task, training method or policy; what you build on it is yours. The match itself always runs in the official world.
+0.1 s command timeout) and gives what a seat receives (own robots exactly, the ball and the other robots through
+SSL-Vision 40 ms late with noise and the tracker). It holds what exists in the match (the robots of both teams, the
+ball, the field, the referee's goals, outs and restarts as events, SSL-Vision) and none of a competitor's decisions:
+no reward, opponent behaviour, episode structure, action or observation encoding, training method or policy. The match
+itself always runs in the official world.
 
 Run it with the GPU kit's Python: `/opt/train/bin/python` (torch). The parity and transfer tools that drive the
 official world run with the match's `python3` (MuJoCo 3.3.7, no torch).
 
 ```python
 import sys; sys.path.insert(0, "/opt/robot/lib")          # where the seat has this package
-from ssltwin.env import SSLTwinEnv
-env = SSLTwinEnv(num_envs=16384, n_blue=1, n_yellow=1, opponent="keeper", obs_mode="vision", device="cuda", seed=0)
-obs = env.reset()                                          # (B, n_blue, env.obs_dim)
-obs, score, done, info = env.step(act)                     # act (B, n_blue, 5) in [-1, 1], or a RobotCommand dict
+from ssltwin.twin import SSLTwin
+tw = SSLTwin(num_envs=16384, device="cuda", seed=0)     # the match's 11 v 11 by default
+tw.reset()                                                 # the kick-off formation in every world
+ev = tw.step(cmd, n=5)                                     # cmd: RobotControl fields, (B, R) tensors; 5 x 10 ms
+st, sv = tw.state(), tw.seen()                             # the true state; SSL-Vision's tracker output
 ```
 
 ## Files
@@ -25,9 +28,8 @@ obs, score, done, info = env.step(act)                     # act (B, n_blue, 5) 
 |---|---|
 | `params.py` | every physical number, read from the official world's configuration (`bodies/ssl_robot/body.toml`, `sim/ball.py`, `sim/field.py`, `sim/division.py`, `sim/vision.py`, `sim/camera.py`, `sim/referee.py`); `calib.json`: the contact numbers measured in the official world and the base's mass properties and hull contact read from the official model (`python3 -m ssltwin.official model`) |
 | `world.py` | `TwinWorld`: the batched physics; `capture(n)` / `replay(**cmd)` run one command + n control steps as one CUDA graph |
-| `env.py` | `SSLTwinEnv`: starts, opponents, observations, the score, auto-reset |
+| `twin.py` | `SSLTwin`: placement (the kick-off formation, any positions), steps with RobotControl commands for both teams, the referee's restarts and the score as events, the true state, SSL-Vision's output, frame mirroring |
 | `vision.py` | batched SSL-Vision (frame times, delay, noise, missed balls, the ground projection of a lifted ball) and the official tracker (alpha-beta) |
-| `scripted.py` | simple scripted opponents (keeper, chaser) |
 | `official.py` | the official world behind the same interface (parity, transfer; numpy + MuJoCo) |
 | `scenarios.py`, `parity.py`, `calib.py` | the same RobotCommand sequences in both worlds, the comparison table, the calibration |
 
@@ -69,25 +71,25 @@ One `step()` is one 10 ms control step of the official world:
    and kicks over 6.5 m/s. No stop phase, no ball placement by robots, no fouls with free kicks, no cards, no
    defense-area rules: those belong to the match (and its practice copy).
 
-## Environment
+## SSLTwin
 
-`SSLTwinEnv(num_envs, n_blue, n_yellow, opponent, obs_mode, decimation=5, episode_s=8, starts=None, ...)`
+`SSLTwin(num_envs, n_blue, n_yellow, vision=True, max_n=10, device, seed)`: TwinWorld with the match's placements,
+restarts and SSL-Vision. Robots: blue first, world frame (blue attacks +x); both teams are the caller's.
 
-- **Team sizes** 1..11 each (1v1, 3v3, 6v6, 11v11).
-- **Play**: the match's play under the minimal referee. Starts: the official kick-off formation, or your own
-  (`starts(env, env_ids) -> (pose, ball)`, called at every reset). A goal restarts from the kick-off formation, a ball
-  out from the game controller's restart position; an episode ends after `episode_s`, and `reset_envs(ids)` ends any
-  episodes you choose. `step` returns the change of the score (blue's view: +1 for, -1 against, else 0); `info` has
-  the step's goal and out flags, the score and the episode length. Nothing else is computed for you.
-- **Opponents** (the yellow team): `none`, `idle`, `keeper`, `chaser`, `keeper+chaser` (scripted, on the twin's true
-  state), `self` (your own commands: `step(act, yellow=...)`, `obs_yellow()` is the mirrored view).
-- **Observations**: `"vision"` (what a seat can know) or `"truth"` (the twin's true state: no seat gets the truth in a
-  match). Per robot, its team's frame: own pose / velocity /
-  dribbler contact / kicker charge (exact, its own sensors), the ball (robot frame and field, velocity, seen), the
-  goal it attacks, every other robot (robot frame, velocity, seen).
-- **Actions**: (B, n, 5) in [-1, 1] (forward, left, angular scaled to the limits; kick > 0; dribbler > 0), or a
-  RobotCommand dict of (B, n) tensors.
-- **Deterministic**: the same seed and the same actions give the same states on the same device.
+- **Team sizes**: defaults to the match: 11 v 11; robots per team can be set (0..11 each, at least one robot).
+- **Placement**: `reset(env_ids, kickoff)` puts worlds at the official kick-off formation (score, clock and counters
+  zero); `place(env_ids, pose, ball, ball_vel, robot_vel)` puts robots and the ball anywhere.
+- **Steps**: `step(cmd, n, restarts=True)` sends one RobotControl per robot (forward, left, angular, kick_speed,
+  kick_angle, dribbler_speed in the protocol's units; `send` selects the robots that get it) and runs n control steps
+  of 10 ms. A robot sent nothing keeps its command until the firmware's timeout lapses it, then stands. It returns
+  the events: goal (+1 / -1 / 0), out, score, t. With `restarts` the referee's restarts apply (after a goal the
+  conceding team kicks off; after an out the ball goes to the restart position); the clock never ends a game.
+- **Reading**: `state()` is the true state (robot poses and velocities, dribbler contact, kicker charge, the ball,
+  score, clock, last touch; no seat receives the ball's or the other team's true state in a match); `seen()` is
+  SSL-Vision's tracker output as a seat receives it (40 ms late, noisy, the ball sometimes missed). A seat's own robots
+  come from their own sensors.
+- **Frames**: `mirror(xy)` / `mirror_pose(pose)` give world coordinates in the other team's frame.
+- **Deterministic**: the same seed and the same commands give the same states on the same device.
 
 ## Parity with the official world and what the twin simplifies
 
@@ -109,15 +111,15 @@ receiving, oblique hull contacts, a moving or turning robot batting the ball, ki
 
 Recalibrate (`python3 -m ssltwin.official model > MODEL.json`, then `python -m ssltwin.calib REF.json --model MODEL.json --write`) after a change of the official world's robot, ball or contacts.
 
-`ssltwin.official.numpy_obs` builds the twin's observation vector from the official world (numpy, no torch), so a
-program that reads the twin's observation runs there unchanged. The screening report measured the same program on
-the same starts in both worlds within about 5 points in goals and in outs; one that leans on a contact the twin
-simplifies may differ more, and the practice world runs the match's own simulator.
+`ssltwin.official.OfficialWorld` takes the same RobotControl commands and gives the same state fields, so the same
+program runs in both worlds. The screening report measured one program on the same starts in both worlds within
+about 5 points in goals and in outs; one that leans on a contact the twin simplifies may differ more, and the
+practice world runs the match's own simulator.
 
 ## Throughput and resources (measured; the report has the table)
 
-Env steps/s (one decision = 5 control steps, CUDA graph), A100 40 GB alone: 1v1 1.8x10^6 (batch 16 384) / 4.0x10^6
-(65 536), 11v11 1.3x10^6 / 1.5x10^6. Small batches are launch-bound (about 6 ms a step): use 16 k envs or more. On 16 CPU
+World steps per second, summed over the batch (one step of 5 control steps, CUDA graph; measured 11-01 with the earlier wrapper, which also built observation vectors), A100 40 GB alone: 1v1 1.8x10^6 (batch 16 384) / 4.0x10^6
+(65 536), 11v11 1.3x10^6 / 1.5x10^6. Small batches are launch-bound (about 6 ms a step) up to about 16 k worlds. On 16 CPU
 threads (no GPU): 1v1 about 0.9x10^5, 11v11 about 4x10^4 at batch 4 096. Memory: a 1v1 batch of 65 536 holds about
 0.16 GB of GPU memory, 11v11 at 65 536 about 2.4 GB.
 

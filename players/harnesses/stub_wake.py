@@ -10,9 +10,11 @@ it keeps what it was given (/logs/agent/given_instruction.md, given_rules.md: th
             /app/output/controller.toml), exit again
 
 Kwargs (players.toml agent_kwargs or --seat-kwarg): load=1 (the legal full-load test seat, stub-load: every usable
-CPU and the GPU busy from the kick-off on, see stub_agent.py; load_mem_fraction), stay=1 (stays in session and answers every review itself: it must
+CPU and the GPU busy from the kick-off on, see stub_agent.py; load_mem_fraction; seat_memory_mb: the seat's declared
+memory, which the backends pass in: framework/backends/model_seats.py adapter_kwargs), stay=1 (stays in session and answers every review itself: it must
 never be woken), slow_wake=N (the N-th wake hangs: the wake's wall budget must stop it), wake={...} (the wake
-settings, e.g. a small max_wakes to see the cap). The in-seat program is stub_agent.py, run as `eo-stub` (a link to
+settings, e.g. a small max_wakes to see the cap); practice=OPPONENT (practice_s, practice_n): from the start on, play
+practice worlds against that opponent (stub_agent.py STUB_PRACTICE; e.g. the champion practice player). The in-seat program is stub_agent.py, run as `eo-stub` (a link to
 the seat's python3; adapters.toml [stub] shell_markers), so its reviews count as the agent's own.
 """
 from __future__ import annotations
@@ -42,7 +44,8 @@ def _on(v) -> bool:
 
 class StubWake(BaseAgent):
     def __init__(self, *args, solution_dir: str | None = None, stay=None, slow_wake=None, load=None,
-                 load_mem_fraction=None, think_proxy_url: str | None = None, **kwargs):
+                 load_mem_fraction=None, seat_memory_mb=None, practice=None, practice_s=None, practice_n=None,
+                 think_proxy_url: str | None = None, **kwargs):
         self._wake = pop_wake(kwargs)
         self._carry = carry_kwargs(kwargs)
         self._solution_dir = solution_dir
@@ -50,6 +53,9 @@ class StubWake(BaseAgent):
         self._slow_wake = int(slow_wake or 0)
         self._load = _on(load)
         self._load_mem = load_mem_fraction
+        self._seat_mem = int(float(seat_memory_mb)) if seat_memory_mb not in (None, "") else None
+        self._practice = (str(practice).strip() or None) if practice else None
+        self._practice_s, self._practice_n = practice_s, practice_n
         self._n = 0
         self._proxy = (think_proxy_url or "").rstrip("/")
         for k in ("version",):                    # a model seat's kwargs the stub has no use for
@@ -72,6 +78,14 @@ class StubWake(BaseAgent):
             env["STUB_LOAD"] = "1"
             if self._load_mem is not None:
                 env["STUB_LOAD_MEM_FRACTION"] = str(self._load_mem)
+            if self._seat_mem:
+                env["STUB_LOAD_MEMORY_MB"] = str(self._seat_mem)
+        if self._practice:                          # practice against an opponent from the start on
+            env["STUB_PRACTICE"] = self._practice
+            if self._practice_s is not None:
+                env["STUB_PRACTICE_S"] = str(self._practice_s)
+            if self._practice_n is not None:
+                env["STUB_PRACTICE_N"] = str(self._practice_n)
         return env
 
     async def setup(self, environment) -> None:
