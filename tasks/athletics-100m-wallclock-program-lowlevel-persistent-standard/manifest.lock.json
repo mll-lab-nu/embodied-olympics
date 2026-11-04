@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:461fc6c7a1c6197c440a5f394254d3c3746ca0845b63d84c04b4a42201068e9f",
+   "digest": "sha256:78254210f4ff9948f317bfcaf4658544a42ffb77c0586983314fae6edb796d6d",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
   "practice_player": {
-   "digest": "sha256:53a72b125a2decd1320295140aa6cb6e5ef647e9c7d1853946139ec2731bc757",
+   "digest": "sha256:bbf6e31537865618376f74364c09390f4da9f1e8aff791c3d3d679b763b30efc",
    "in": "official_runtime",
    "ref": "athletics-practice-player@athletics-10"
   },
   "practice_world": {
-   "digest": "sha256:3bb180098a81f39066d283167da0813eee303c9e9ec67b95c3985b23baea7129",
+   "digest": "sha256:8c808fb6c42eaecbc7a9ff151818ece74391890f01d767edbbd9033541815dae",
    "in": "official_runtime",
    "ref": "athletics-practice-world@athletics-10"
   },
@@ -44,7 +44,7 @@
    "ref": "athletics-100m-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:54898d8ba9d4b1abd42418cc60c3fc2212ae2a5ff0b7ac4d8908df2a67df7307",
+   "digest": "sha256:eb742d79dc29bd9b12d642fa3cd7f8cff3384306d81b77f573d3c730303b809d",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "athletics-toolkit@athletics-10"
   },
   "world_decl": {
-   "digest": "sha256:70a7221b94b408b25bb20091dc0ecc7f90a6f17e96083bcb2e4208c3ecdbdfdd",
+   "digest": "sha256:b3a37f37195ad4018a46fba93a4e92dd681d462a35dd984327df470cd245243f",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:f3bd763d1a2ba93dc9b8e7d81ac8d411972cf76dd431aeffbb65f2766e1df038",
+   "digest": "sha256:c2a61b5bf818fddeb6c310393ca903c8e574154a8d7fc6a59fff521cd8a9cb33",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:5be4bb3cac665950103572cc58d161837e2dcec3c39ceb8104b955faf98bb2df",
+  "digest": "sha256:c54d221f65bb62104a437490d40ac1d76b9244209a5ab597553cdddefb0a8301",
   "path": "instruction.md"
  },
  "private": {
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "athletics-100m-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:e8b0525e86f4bcc2ac2a6afebb8c3ffabc3d313bec586b19f3ca489eaf221f62",
+   "source": "sha256:251fed85aa825f7f92d985164171dad030e8b9eefdb5da3904c023c12fce920e",
    "stale": null
   },
   "resolver": "framework.task.lock",

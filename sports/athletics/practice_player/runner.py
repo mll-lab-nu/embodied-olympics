@@ -5,11 +5,13 @@ never in a seat, a seat image or the practice tree.
 
   low level, 100 m           the gait our reference skill of the 100 m runs (gaits.npz `sprint/`: the trained policy's
                              layers and constants, the same numbers) at 3.0 m/s, one two-row plan of all 29 joints every
-                             20 ms (every = 2 control steps), each from the state of its decision step and from the
-                             targets in effect; a decision while its last plan still runs (it took effect late in a
-                             realtime world) sends nothing, so a plan is never refused for its interval or continuity
-  low level, 110 m hurdles   the hurdle gait (gaits.npz `hurdles/`) at 2.5 m/s, its hurdle input = the true distance from
-                             the pelvis to the next standing hurdle of its lane and the hurdles' height
+                             20 ms (it observes every control step and plans when its last plan is done), each from the
+                             state of its decision step and from the targets in effect; a decision while its last plan
+                             still runs (it took effect late in a realtime world) sends nothing, so a plan is never
+                             refused for its interval or continuity
+  low level, 110 m hurdles   the hurdle gait (gaits.npz `hurdles/`) at 3.0 m/s (the reference runs it at 2.5: 3.0 scores
+                             higher over 20 seeds, sport.toml strength), its hurdle input = the true distance from the
+                             pelvis to the next standing hurdle of its lane and the hurdles' height
   high level, 100 m          the platform's running policy at 4 m/s (the run command; the fastest that holds)
 Lane keeping in every case: the turn rate holds the pelvis heading, is damped by the pelvis gyro and steers toward the
 lane's centre 1.5 m ahead from the true lane offset (pure pursuit, an integral term, an offset-rate damping above
@@ -25,7 +27,7 @@ import os
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VX_HIGH, VX_LOW, VX_HURDLES = 4.0, 3.0, 2.5      # m/s: the forward commands (the reference's, measured: README)
+VX_HIGH, VX_LOW, VX_HURDLES = 4.0, 3.0, 3.0      # m/s: the forward commands (the fastest that hold: sport.toml strength)
 K_YAW, K_STEER, K_GYRO, WZ_MAX = 1.5, 1.0, 0.1, 0.5
 K_INT, INT_MAX, K_RATE, RATE_N = 0.15, 0.3, 0.5, 10
 LOOKAHEAD = 1.5                                   # m

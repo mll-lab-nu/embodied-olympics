@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:bbc4af77b7a30c93a9835f140ce1ecd4e0482e9d313daba64f160a1f8da569aa",
+   "digest": "sha256:6fe32521788c3658469cf8f6ad3d9d410f8285e5df87ba92c2a4e29793bb47ce",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
   "practice_player": {
-   "digest": "sha256:53a72b125a2decd1320295140aa6cb6e5ef647e9c7d1853946139ec2731bc757",
+   "digest": "sha256:bbf6e31537865618376f74364c09390f4da9f1e8aff791c3d3d679b763b30efc",
    "in": "official_runtime",
    "ref": "athletics-practice-player@athletics-10"
   },
@@ -39,16 +39,16 @@
    "ref": "athletics-100m-practice-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:68e6588c8f3eee11b487e7a83e1f2692c06f7f910b41c7512ef65a1ea91dbb17",
+   "digest": "sha256:2c09c8e4814bf89151cb37f34c919d2f4c6e44e200185cc370a0827f0b79ebde",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:bfd3c9351049113fbb0bca7f6975f077cc0f7b518ed8c82c01d2502bc5464b53",
+   "digest": "sha256:c17bc5d990faefb236e9b0f47894bc31eb1e253044ffac279d79ed087be30fa7",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:f3bd763d1a2ba93dc9b8e7d81ac8d411972cf76dd431aeffbb65f2766e1df038",
+   "digest": "sha256:c2a61b5bf818fddeb6c310393ca903c8e574154a8d7fc6a59fff521cd8a9cb33",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:8e0301f5bc7658f296b7510a836f9c48b1799f663023f78ca50c29c29b568b58",
+  "digest": "sha256:5d96f4d627e976b0c860f1f080d71e5c75fdd085c58e61cbef043413b8b4caf1",
   "path": "instruction.md"
  },
  "private": {
@@ -109,7 +109,7 @@
   },
   "legacy_task_id": "athletics-100m-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:e8b0525e86f4bcc2ac2a6afebb8c3ffabc3d313bec586b19f3ca489eaf221f62",
+   "source": "sha256:251fed85aa825f7f92d985164171dad030e8b9eefdb5da3904c023c12fce920e",
    "stale": null
   },
   "resolver": "framework.task.lock",
