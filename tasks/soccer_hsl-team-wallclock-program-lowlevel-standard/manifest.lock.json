@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:83dded3d6ddbe1b0ebf9f12b23795f9d89141da59a9ac0f9b4333f3ccd5de678",
+   "digest": "sha256:0b5d762339d37700618467ad60fdcf2ac706499e0bca4f7e53fff43551e143ba",
    "in": "official_runtime",
    "ref": "eo-host@0.5.23"
   },
@@ -43,12 +43,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-18+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:4bcb7a11cb4183a8b1c3a742a6272f40685ac69a41f2ae3eeab99f9b9a3053ba",
+   "digest": "sha256:8671bbd4ad474d7f6fcb965dc584b592f549dc35c3775a8e61f1cc371b77e30b",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-18+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:6397f82015c8d9ab8393c3e226d9259084a9f92af9a620a2061eebf5461c9c80",
+   "digest": "sha256:c6650b5f22a68089d576703f4472cd7bc078f389007e0a16d73eb4c58fd992b3",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-18+core-0.2"
   }
@@ -105,7 +105,7 @@
   "legacy_task_id": "soccer_hsl-team-wallclock-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:31e085268b85b2e43434a43dc7019c4810c14dff6e232cdf2b2a6a0abab105ad",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-18+core-0.2"
