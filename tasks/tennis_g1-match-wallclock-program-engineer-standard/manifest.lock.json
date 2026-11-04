@@ -1,37 +1,37 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:30ab8178d81024cb6a9c2d812f1621bfbab696bbc52a267b87fc5f9f804a6b83",
+   "digest": "sha256:01277fbd92ad3de5b58ea8f41a569dfff07c9de4a34f9dc29bbd8c5ed498cf51",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.24"
+   "ref": "eo-host@0.5.25"
   },
   "judge": {
-   "digest": "sha256:22476887dfd8808a6773699f9e28e3f0a07d2ce575f53cdb4b34bf037bfe93b6",
-   "ref": "tennis_g1-judge@tennis_g1-8+core-0.5.24"
+   "digest": "sha256:fe66501a427875ebffe8ef3135cae8b7a155d15e27bc21d8cc2dfcd8f303956c",
+   "ref": "tennis_g1-judge@tennis_g1-8+core-0.5.25"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:d15a7afa3c32cb177abed5007f5680e97fb20d951c6e00af5e7c3618bbe0cc16",
+   "digest": "sha256:dc605518c0a3f29559ba42c23c2c6d60ba3917df54d5f66fefbc126e00060a2b",
    "in": "seat_runtime",
-   "ref": "tennis_g1-practice@tennis_g1-8+core-0.5.24"
+   "ref": "tennis_g1-practice@tennis_g1-8+core-0.5.25"
   },
   "practice_player": {
    "digest": "sha256:833020abb5fdff3cee68b0010f29f537d1f2b92860d0403f6e5e46a6060a79b7",
    "in": "official_runtime",
-   "ref": "tennis_g1-practice-player@tennis_g1-8+core-0.5.24"
+   "ref": "tennis_g1-practice-player@tennis_g1-8+core-0.5.25"
   },
   "practice_world": {
-   "digest": "sha256:005344e2d3850d5a98736ee702bd7dae4fa45885da09949d9ee318eae26061ad",
+   "digest": "sha256:4e83fbcc6cc84c15c01503fea0ea8c95b2619c5b5a0803f288d4d8a0cf2d1f42",
    "in": "official_runtime",
-   "ref": "tennis_g1-practice-world@tennis_g1-8+core-0.5.24"
+   "ref": "tennis_g1-practice-world@tennis_g1-8+core-0.5.25"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.24"
+   "ref": "renderers@0.5.25"
   },
   "robot_assets": {
    "digest": "sha256:5a527ec6b76b1f1936754e58498e6ea4d35cdbbc921b04e7e24ae7e4ff2e12df",
@@ -39,28 +39,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:6416914723ba146aaf111f31f9ae757e9f8942a7e801af5334112160c515c2e8",
+   "digest": "sha256:49f38965a93987c774b1e4d25a573b7b9d1972ea56a1d113a2229278163e4259",
    "in": "seat_runtime",
    "ref": "tennis-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:99b4d95c91d31753507a3fda5eb9b6204a090dc66658d0515e576288094d7a0d",
+   "digest": "sha256:669c51817e34c772db4b127ea74ff17321802bcc91a345b2e53fe885d5778cf3",
    "ref": "build:environment"
   },
   "toolkit": {
    "digest": "sha256:3a0a63b52c334e58f2467e550c5563addcd6af2f5164dfdc2799ced461f08b3b",
    "in": "seat_runtime",
-   "ref": "tennis_g1-toolkit@tennis_g1-8+core-0.5.24"
+   "ref": "tennis_g1-toolkit@tennis_g1-8+core-0.5.25"
   },
   "world_decl": {
-   "digest": "sha256:f683df5cefc387d4ab05c3e6c3b2e4d350f03ded84843c0214cb1557eebf32f2",
+   "digest": "sha256:40190269fcc3836bf14b4e2b8d0a8a0881a27dc04e3888a445a3ad14f7314ce5",
    "in": "official_runtime",
-   "ref": "tennis_g1-world-decl@tennis_g1-8+core-0.5.24"
+   "ref": "tennis_g1-world-decl@tennis_g1-8+core-0.5.25"
   },
   "world_plugin": {
-   "digest": "sha256:fd742db6364378229a349a3ebbd7ffc244e6d469d6735070a6517ecbe1cbf601",
+   "digest": "sha256:f7acb5a5fddf79716e1d1dfdde2a35888f6c22a60f36bbd3b070c802452ea646",
    "in": "official_runtime",
-   "ref": "tennis_g1-world@tennis_g1-8+core-0.5.24"
+   "ref": "tennis_g1-world@tennis_g1-8+core-0.5.25"
   }
  },
  "compat": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.24",
+  "core": "0.5.25",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -118,16 +118,16 @@
   },
   "legacy_task_id": "tennis_g1-match-wallclock-program-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:a079bc5f272c85aac680a0f11e88c00b71d918057c7118261dacb9dd0d284668",
+   "source": "sha256:278115a5a44f89fb34425381e73212d7c23a4a2c937fe169179980b86000ade9",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "tennis_g1-8+core-0.5.24"
+  "sport_revision": "tennis_g1-8+core-0.5.25"
  },
  "schema": "eo-task-lock/1",
  "task_key": "tennis-g1-match-engineer",
  "taskspec": {
-  "digest": "sha256:862a30418a642f3680ac87ab5e5571c8312c63c0d7b34d9da29dc6c7bd2b7ccd",
+  "digest": "sha256:b7ba32f338b012684f9914c14a605e7759378d7986f2bb8fdd44dcafc7df6302",
   "path": "taskspec.json"
  }
 }
