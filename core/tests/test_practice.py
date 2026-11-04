@@ -364,7 +364,8 @@ def test_a_realtime_practice_world_streams_the_practising_seat_only():
 def test_stepped_world_gives_the_match_frame_timing():
     """core 0.5.21 (PCAM 11-03): a stepped practice world of a stream-camera task whose sport draws its own images sets
     the stream camera model and gives an observation at step k the camera job of step k - L (in the world's first L
-    steps the oldest kept); the practice player sees the frame of k - L as well."""
+    steps the oldest kept), stamped as the match stamps it (step k - L, available at k: core 0.5.23); the practice
+    player sees the frame of k - L as well."""
     from core import taskspec
     L = 3
     with tempfile.TemporaryDirectory() as tmp:
@@ -383,6 +384,7 @@ def test_stepped_world_gives_the_match_frame_timing():
                 ob = w.observe({})["observation"]
                 k = int(w.m.k)
                 assert ob["own_tag"] == k - L and ob["image_png_b64"] and ob["latency_steps"] == L, ob
+                assert [(f["step"], f["available_step"]) for f in ob["frames"]] == [(k - L, k)], ob   # 0.5.23
             w.close()
             plugin = _cam_fixture(Path(tmp) / "pp", L)
             taskspec.reset()
