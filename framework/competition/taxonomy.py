@@ -9,7 +9,7 @@ five layers, each read on its own:
                                                       commanding its side's robots, or distributed, a seat per robot)
     structure    repeated_attempts | round_robin | round_robin+knockout | time_trial+heats_final | mass_start |
                  ladder                               how the matches are arranged (a "+" joins stages)
-    ranking      mean_score | points_table | best_round | last_round | pairwise_bradley_terry | win_rate |
+    ranking      mean_score | points_table | mean_round | best_round | last_round | pairwise_bradley_terry | win_rate |
                  points_total | league_table | classification | levels_cleared
                                                       how the results become one order; `attempts` {n, no_result:
                                                       excluded | counts_zero} where each entrant has n attempts
@@ -63,7 +63,7 @@ for _sid, (_st, _c) in STRUCTURE_OF.items():
 RANKING_OF = {"pairwise_matrix+bradley_terry@1": "pairwise_bradley_terry", "win_rate@1": "win_rate",
               "points_total@1": "points_total", "mean_score@1": "mean_score", "ladder@1": "levels_cleared",
               "heats_final@1": "classification", "league_table@1": "league_table", "points_table@1": "points_table",
-              "last_round@1": "last_round", "best_round@1": "best_round"}
+              "last_round@1": "last_round", "best_round@1": "best_round", "mean_round@1": "mean_round"}
 RULE = {v: k for k, v in RANKING_OF.items()}
 RANKINGS = tuple(RULE)
 
@@ -237,7 +237,8 @@ def _attempts(rec: dict) -> dict | None:
         return {"n": n, "no_result": "counts_zero", "stage": "time_trial"}
     if strategy == "open_board_serial@1":
         n = brief.series_length(rec) if mode_of(rec) == "persistent" else None
-        return {"n": n or params.get("seeds_per_entrant"), "no_result": "excluded"}
+        return {"n": n or params.get("seeds_per_entrant"),       # mean_round@1 counts a missing round 0 (Chi 11-04 PM)
+                "no_result": "counts_zero" if rule_id(rec) == "mean_round@1" else "excluded"}
     if strategy == "open_board@1":
         return {"n": params.get("seeds_per_entrant"), "no_result": "excluded"}
     return None

@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:99a6c68c7983230c3f9734819010d91713bb76222bf1b08e8c3000d92aa0ef9a",
+   "digest": "sha256:3900e9fdc44507cdbac4aa61a2fc6bf8d9e26dbb85d841ad552b007d36aecfc1",
    "in": "seat_runtime",
    "ref": "stuntcar-practice@stuntcar-21+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:17d77ef7f43d3bbcbc16997a65b85c810f34e68726aafe524fb9dec6bac9e2e6",
+   "digest": "sha256:7d37e17bd72ec372a1c5431051e883eb0727a0cb69aac1181ddace785b150700",
    "in": "official_runtime",
    "ref": "stuntcar-practice-world@stuntcar-21+core-0.4"
   },
@@ -39,7 +39,7 @@
    "ref": "stuntcar-trickopen-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:34de9665283b846cc22aeb5c6d1a325c7431a462201a085d29ef8fd308108679",
+   "digest": "sha256:3cfb1287bbb95c00537519fbde4b4e2246663bd569366f3477ed918184074eac",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "stuntcar-toolkit@stuntcar-21+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:2448fc9c160cd7f7d38d5161371f74813195020ed814743558c7be6ac4117ed4",
+   "digest": "sha256:f232350910abc647d4f2adf852a9cdc610bdc79c538d6b9f35aad63084b5aa82",
    "in": "official_runtime",
    "ref": "stuntcar-world-decl@stuntcar-21+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:5371736e65bbcd51c02174c37f4ad031f5c995811c8e9edb64ac2e13ec3f4c17",
+   "digest": "sha256:64ac5959f955207843733f074f02c4531b45220a41ad3dae01f3ba0fe2f3c182",
    "in": "official_runtime",
    "ref": "stuntcar-world@stuntcar-21+core-0.4"
   }
@@ -111,7 +111,7 @@
   },
   "legacy_task_id": "stuntcar-trickopen-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:1f04c6df7675dbcd04236171cb78ee88d73157abf3056a71a416ae194a2f2b25",
+   "source": "sha256:15c1ec4c91bdbda7ff416279bbb1c6a05e27e5ecdaa3431c5a5ed492e6ab9218",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -120,7 +120,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "stuntcar-trickopen-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:e433ad1a27de6cda57bd458676fac7960a8cd0e36267f28bacefd3f3a87709b6",
+  "digest": "sha256:e5a67ac3b04923b7fb909e5f6407f14f043b4e25f3835063fac6aeb3c4266665",
   "path": "taskspec.json"
  }
 }

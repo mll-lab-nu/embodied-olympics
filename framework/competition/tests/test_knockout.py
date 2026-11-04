@@ -9,7 +9,9 @@
   - points_table@1: a hand-computed table of six (a draw; a tie on points and score difference that head-to-head
     decides; a tie that only the lots decide), the same in any input order and under another hash seed;
   - last_round@1: the last round ranks, a tie there goes to the best round, a line without a last-round result last;
-  - best_round@1: the best round ranks, a tie there goes to the second-best round (Chi 11-04).
+  - best_round@1: the best round ranks, a tie there goes to the second-best round (Chi 11-04);
+  - mean_round@1: the mean of the rounds ranks, a round without a valid result counting 0, a tie there goes to the
+    best round, then the lots (Chi 11-04 PM).
 
     python3 framework/competition/tests/test_knockout.py      (python >= 3.10; standard library only)
 """
@@ -419,6 +421,74 @@ class BestRound(unittest.TestCase):
             rec["schedule"] = dict(rec["schedule"], strategy="round_robin_serial@1")
             rep = validate.check(H.comp(rec), dict(d.tasks), {})
             self.assertTrue(any("best_round@1" in e for e in rep.errors), rep.errors)
+
+
+class MeanRound(unittest.TestCase):
+    """mean_round@1 (Chi 11-04 PM, every solo sport of the release) on the persistent solo series: the mean of the 3
+    rounds ranks, a round without a valid result counting 0 (as heats_final@1's time trial, #673)."""
+
+    def play(self, scores, peek=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            tasks, entries, cat, comps = H.demo()
+            rec = dict(comps["demo-trial-series"])
+            rec["aggregate"] = {"rule": "mean_round@1", "primary": "mean_round", "secondary": None,
+                                "missing": "no_result"}
+            d = H.driver(tmp, H.comp(rec), cat)
+            d.plan()
+            task = d.tasks["trial-demo-engineer-persistent"]
+            first = True
+            while True:
+                ready = [r for r in d.state.ordered_rows() if r.status == "ready"]
+                if not ready:
+                    break
+                for r in ready:
+                    fx = d.fixture(r.fixture_id)
+                    v = scores[r.labels["entrant"]][r.labels["seed_index"] - 1]
+                    att = H.attempt(fx, task, 1, valid=False, rerun="none") if v is None else \
+                        H.attempt(fx, task, 1, ranks={"A": 1}, scores={"A": float(v)})
+                    d.record(H.report(r.fixture_id, att))
+                if first and peek is not None:
+                    peek(d.aggregate(write=False))
+                    first = False
+                d.advance()
+            rep = d.aggregate(write=False)
+            rec["schedule"] = dict(rec["schedule"], strategy="round_robin_serial@1")
+            bad = validate.check(H.comp(rec), dict(d.tasks), {})
+            return rep, bad
+
+    def test_mean_missing_counts_zero(self):
+        """alpha and beta level on the mean (6): alpha's best round (9) beats beta's (6); gamma's third round has no
+        valid result and counts 0, so its mean is (14 + 1 + 0) / 3 = 5 (its mean over the valid rounds, 7.5, would
+        have ranked it first)."""
+        seen = {}
+
+        def peek(rep):                      # after round 1: provisional, the sum so far / 3
+            seen.update({r["entrant"]: (r["mean_score"], r["pending"]) for r in rep["primary"]["rows"]})
+            seen["final"] = rep["primary"]["final"]
+        rep, bad = self.play({"alpha": [9, 3, 6], "beta": [6, 6, 6], "gamma": [14, 1, None]}, peek)
+        self.assertEqual(seen, {"alpha": (3.0, 2), "beta": (2.0, 2), "gamma": (round(14 / 3, 9), 2), "final": False})
+        rows = rep["primary"]["rows"]
+        self.assertTrue(rep["primary"]["final"])
+        self.assertEqual(rep["primary"]["rule"], "mean_round@1")
+        self.assertEqual([(r["entrant"], r["rank"]) for r in rows], [("alpha", 1), ("beta", 2), ("gamma", 3)])
+        self.assertEqual([r["mean_score"] for r in rows], [6.0, 6.0, 5.0])
+        self.assertEqual([r["best_score"] for r in rows], [9.0, 6.0, 14.0])
+        self.assertEqual((rows[0]["decided_by"], rows[1]["decided_by"]), ("best round", "best round"))
+        self.assertNotIn("decided_by", rows[2])
+        self.assertEqual((rows[2]["rounds"], rows[2]["no_result"], rows[2]["played"]), ([14.0, 1.0, None], 1, 2))
+        self.assertEqual([r["entrant"] for r in rep["standings"]["rows"]], ["alpha", "beta", "gamma"])
+        self.assertTrue(any("mean_round@1" in e for e in bad.errors), bad.errors)
+
+    def test_full_tie_goes_to_lots(self):
+        """alpha and beta level on the mean (6) and the best round (7): the lots (sha256 of the competition id and the
+        entrant) decide; gamma without a valid round: mean 0, last."""
+        rep, _ = self.play({"alpha": [7, 5, 6], "beta": [5, 7, 6], "gamma": [None, None, None]})
+        rows = rep["primary"]["rows"]
+        salt = f"{rep['competition_id']}|mean_round"
+        want = sorted(["alpha", "beta"], key=lambda e: league.lots(salt, e)) + ["gamma"]
+        self.assertEqual([r["entrant"] for r in rows], want)
+        self.assertEqual((rows[0]["decided_by"], rows[1]["decided_by"]), ("lots", "lots"))
+        self.assertEqual((rows[2]["mean_score"], rows[2]["best_score"], rows[2]["no_result"]), (0.0, None, 3))
 
 
 if __name__ == "__main__":

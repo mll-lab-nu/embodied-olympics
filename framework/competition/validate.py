@@ -278,7 +278,7 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
         if (comp.params or {}).get("draws") != "allowed":     # the round robin's level matches end as draws (10-28)
             rep.error("aggregate.rule league_table@1: the round robin's fixtures must allow a draw "
                       "(schedule.params.draws = allowed): a level match ends at full time, no shoot-out (Chi 10-28)")
-    if ag.get("rule") in ("last_round@1", "best_round@1") and comp.strategy != "open_board_serial@1":   # EVALOPS 11-03
+    if ag.get("rule") in ("last_round@1", "best_round@1", "mean_round@1") and comp.strategy != "open_board_serial@1":   # EVALOPS 11-03
         rep.error(f"aggregate.rule {ag.get('rule')} ranks a persistent solo series: schedule open_board_serial@1")
     if ag.get("rule") == "points_table@1":
         for key, t in (tasks or {}).items():

@@ -212,7 +212,7 @@ def practice_exposes(d: dict, ctx: dict) -> str:
     return practice_mod.PUBLIC_AND_PRACTICE_PLAYER if offers else practice_mod.PUBLIC_ONLY
 
 
-SERIES_RULES = ("last_round@1", "best_round@1")      # framework/competition/aggregate.py: persistent solo series
+SERIES_RULES = ("mean_round@1", "last_round@1", "best_round@1")      # framework/competition/aggregate.py: persistent solo series
 
 
 def build(ctx: dict) -> tuple[dict, list]:
@@ -364,8 +364,8 @@ def build(ctx: dict) -> tuple[dict, list]:
                     # match is decided; only written when declared, so other Tasks' records are unchanged)
                     **({"draws": {"after": str(draw_after), "allowed_by": "fixture"}}
                        if draw_after and result == "winner" else {}),
-                    # a persistent solo series' ranking rule (sport.toml [[tasks]] series_rule; Chi 11-04, the stunt
-                    # car: best_round@1; absent: the competition's default last_round@1, so other Tasks are unchanged)
+                    # a persistent solo series' ranking rule (sport.toml [[tasks]] series_rule, e.g. the stunt car's
+                    # mean_round@1; absent: the competition's default, mean_round@1 since Chi 11-04 PM)
                     **({"series_rule": str(t["series_rule"])} if t.get("series_rule") else {}),
                     "continuous": ({"name": str(sc["name"]), "range": [float(rng[0]), float(rng[1])]}
                                    if sc and rng is not None else None)},
