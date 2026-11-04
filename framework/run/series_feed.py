@@ -34,7 +34,8 @@ against the carried-state cap, and it is rebuilt from the earlier Runs' sealed f
 
 The sport's extra statistics: sports/<sport>/series_stats.py, if present, defines series_stats(ctx) -> dict (JSON),
 called with {"events": [every world event row's events, with k and t], "sides": {seat: side}, "you": seat,
-"you_side": side, "header": the episode header's cfg, "dt", "final": the world's final.json}; it returns public facts
+"you_side": side, "header": the episode header's cfg, "dt", "final": the world's final.json, "goal_attribution": the
+goals credited by the ball's path (goal_attribution(); None without the Run's goal chains)}; it returns public facts
 and facts of the seat `you` only (never another seat's reviews, deploys, usage, commands or internal state, which
 final.json also holds). It may define feed_fields(ctx) -> dict: the part of final.json `sport_fields` the seat may see
 (public, or its own); without it no sport field reaches the seat. A failing hook is recorded as its error and never
@@ -525,6 +526,26 @@ def _analysis_units(run_dir: Path, seat: str) -> list | None:
         return None
 
 
+def goal_attribution(run_dir: Path) -> list | None:
+    """The goals of a Run credited by the ball's path (framework/analyze/goal_attribution.py, from the goal chains the
+    world recorded, else a replayed goal trace): [{k, t, team (scoring side), by (credited robot), own_goal, kind,
+    last_touch, deflected_by}], None without them. The analysis's score timeline reads the same chains."""
+    try:
+        from framework.analyze import goal_attribution as ga  # noqa: PLC0415
+        tr = ga.load(run_dir)
+    except Exception:  # noqa: BLE001
+        return None
+    if tr is None or tr.get("rejected"):                # no chains, or a replay that missed the match: last touch
+        return None
+    out = []
+    for g in tr.get("goals") or []:
+        a = g["attribution"]
+        out.append({"k": g.get("k_goal", g.get("k")), "t": g.get("t"), "team": g.get("team"), "by": a.get("by"),
+                    "own_goal": bool(a.get("own_goal")), "kind": a.get("kind"), "last_touch": a.get("last_touch"),
+                    "deflected_by": a.get("deflected_by") or []})
+    return out
+
+
 def sport_extra(p: _Pass, seat: str, smap: dict, final: dict | None = None, hook: str = "series_stats"):
     """A hook of sports/<sport>/series_stats.py (series_stats(ctx): the sport's own statistics; feed_fields(ctx): the
     part of final.json sport_fields the seat may see), or None without it."""
@@ -540,7 +561,8 @@ def sport_extra(p: _Pass, seat: str, smap: dict, final: dict | None = None, hook
         if fn is None:
             return None
         out = fn({"events": list(p.events), "sides": dict(smap), "you": seat, "you_side": smap.get(seat, seat),
-                  "header": dict(p.cfg), "dt": p.dt, "final": dict(final or {})})
+                  "header": dict(p.cfg), "dt": p.dt, "final": dict(final or {}),
+                  "goal_attribution": goal_attribution(p.run_dir)})
         json.dumps(out)
         return out
     except Exception as e:  # noqa: BLE001  (information only: the feed goes on without it)
