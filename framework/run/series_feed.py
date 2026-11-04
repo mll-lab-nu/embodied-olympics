@@ -569,7 +569,7 @@ def stats_md(st: dict) -> str:
                          + (f" ({u['robot']})" if u.get("robot") else "")
                          + (f", {u['how']}" if u.get("how") else "") + f" -> {so[0]}:{so[1]}")
     ev = st.get("events") or {}
-    if ev.get("per_side"):
+    if any((ev.get("per_side") or {}).values()) or ev.get("get_up"):   # no heading over nothing (a solo event)
         lines += ["", "## Events per side", ""]
         for who_, c in ev["per_side"].items():
             if c:

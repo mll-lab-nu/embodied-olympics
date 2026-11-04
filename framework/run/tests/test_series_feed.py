@@ -239,6 +239,11 @@ class Stats(unittest.TestCase):
         md = sf.stats_md(st)
         self.assertIn("- Result: your score 1.67 (no opponent in this event), ended by match_over at t = 77.77 s.", md)
         self.assertNotIn("you : opponent", md)
+        self.assertNotIn("## Events per side", md)          # no events recorded: no empty heading
+        st["events"] = {"per_side": {"you": {}}}
+        self.assertNotIn("## Events per side", sf.stats_md(st))
+        st["events"] = {"per_side": {"you": {"gate": 19}}}
+        self.assertIn("## Events per side\n\n- you: gate 19", sf.stats_md(st))
 
     def test_sport_hook(self):
         rd = synthetic_run(self.tmp)

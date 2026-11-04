@@ -179,12 +179,12 @@ def _has_nat_gait(variant=None) -> bool:
 
 # the practice player's modes (scene practice_player; practice_player/team.py) and those whose team walks on the
 # scripted levels' nat gait (PRACTICEMAX soccer-rc-14: strong; PPTRAIN 11-02: tactic)
-PRACTICE_MODES = ("tactic2", "tactic", "strong", "loco", "camera")
-NAT_MODES = ("tactic2", "tactic", "strong")
+PRACTICE_MODES = ("tactic3", "tactic2", "tactic", "strong", "loco", "camera")
+NAT_MODES = ("tactic3", "tactic2", "tactic", "strong")
 # PPTRAIN-HSL2: a mode's own practice-world gait (rl/scripted/<body>/loco_nat_<variant>.npz; nat_gait.nat_path), used
 # where that file is in the tree (else the nat gait)
-PRACTICE_GAIT = {"tactic2": "pp2"}
-PRACTICE_DEFAULT = "tactic2"                      # soccer-rc-16 (PPTRAIN-HSL2 11-02); -15: tactic; -14: strong
+PRACTICE_GAIT = {"tactic2": "pp2", "tactic3": "pp3"}
+PRACTICE_DEFAULT = "tactic3"                      # soccer-rc-17 (PPTRAIN-HSL3 11-03); -16: tactic2; -15: tactic; -14: strong
 
 
 def practice_player_truth(w, team) -> dict:
@@ -801,10 +801,10 @@ class Soccer:
         scene = dict(scene or {})
         if set(scene) - {"first", "practice_player"}:
             raise Refused('scene: only {"first": "you" | "opponent"} (opponent self: "A" | "B") and, opponent '
-                          'practice_player, {"practice_player": "tactic2" | "tactic" | "strong" | "loco" | "camera"}')
+                          'practice_player, {"practice_player": "tactic3" | "tactic2" | "tactic" | "strong" | "loco" | "camera"}')
         mode = scene.pop("practice_player", None)
         if mode is not None and (opponent != "practice_player" or mode not in PRACTICE_MODES):
-            raise Refused('scene.practice_player: "tactic2", "tactic", "strong", "loco" or "camera" (default %s), opponent practice_player only' % PRACTICE_DEFAULT)
+            raise Refused('scene.practice_player: "tactic3", "tactic2", "tactic", "strong", "loco" or "camera" (default %s), opponent practice_player only' % PRACTICE_DEFAULT)
         first = {"you": "A", "opponent": "B"}.get(scene.get("first") or cfg.first or "A", scene.get("first") or "A")
         if first not in S.TEAMS:
             raise Refused("scene.first must be you or opponent (opponent self: A or B)")

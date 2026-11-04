@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f4b8bc4421478edefdb9a6ad770822331ae4f4ed2be8f1e4519b1637315f14e7",
+   "digest": "sha256:3af9c8abf252a995d8420f527d7550c32b5acad22639e01df66efadabbc335d2",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-9+core-0.4"
   },
@@ -24,7 +24,7 @@
    "ref": "badminton_g1-practice-player@badminton-g1-9+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:857c61a8eb25ec8e9ed3b2b11a477ad0958e8136d7f5d805023911477f8e6674",
+   "digest": "sha256:c3394e0ae7ca73e86e017c79b5f59f2909b108181347b35e20fbea0c6692b48f",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-9+core-0.4"
   },
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:17478dfde932c66ff8d3bc71b691281d9e49a04cc4480bd4a8800daff36e1138",
+   "digest": "sha256:0db4d727993493b1affbcde4c99ba192bf1a2aa0025bbd8e9bed09a060c902c8",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "badminton_g1-toolkit@badminton-g1-9+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:c1fddec3b493c28aeeb0763de36b7ff9f56648fb1ef98da26e5b54e1d065cabe",
+   "digest": "sha256:616e81de38ff72e50b554f4e75bfa85ac8db7e7d9be50c2029546cf67f77d30f",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-9+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:42ff80ab194d8bfb7df6d3552330265732b791937b0391ba998dff8b1fa7c232",
+   "digest": "sha256:676ded3f81f3b4df1571a7f9068215e23e796201f9c8d606ea4c55d6b6c0439c",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-9+core-0.4"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d5de4d7f2d05d2980068f2d1f756bff44c117eabd00f4206abaa9ee7d5fe684a",
+  "digest": "sha256:0b8f3a5d084e26a250c4cd70abc4452fd9678fd775ec10c4f023722333fc70cf",
   "path": "instruction.md"
  },
  "private": {

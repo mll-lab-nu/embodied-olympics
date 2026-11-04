@@ -535,10 +535,12 @@ def kit_lines(kit: dict, gpus: int, practice: bool) -> list[str]:
     out.append("- Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab`; another order can end "
                f"the process with a segmentation fault. The kit's modules (`bodies.gpu.*` in `{lib}`) import in this "
                "order.")
+    out += [f"- {x}" for x in kit.get("world") or []]   # the sport's match-world twin first (Chi 11-03: the default)
     if kit["twins"]:
         calls = listing(f"`GpuTwin(\"{tw['model']}\", \"{tw['chain']}\", num_envs={kit['num_envs']})`"
                         + (f" ({tw['name']})" if tw.get("name") else "") for tw in kit["twins"])
-        out.append(f"- The official GPU twin (`bodies.gpu.twin`): {calls} runs thousands of copies of the match robot "
+        label = "The robot-only GPU twin" if kit.get("world") else "The official GPU twin"
+        out.append(f"- {label} (`bodies.gpu.twin`): {calls} runs thousands of copies of the match robot "
                    "on the GPU and executes your rows as the match does (the chain file: row limiter, action latency, "
                    "PD, motor curves, limits). `bodies.gpu.rl` wraps it as rsl_rl's VecEnv (no task: you write it); "
                    "`bodies.gpu.mjlab_compat` gives mjlab the same robot and chain. The twin holds your robot and "
