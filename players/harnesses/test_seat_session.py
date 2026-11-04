@@ -341,6 +341,49 @@ def test_the_seat_watch_reports_a_due_review_its_events_and_skips_a_woken_window
         sys.modules.pop("ro_client", None)
 
 
+def test_the_seat_watch_waits_while_the_series_video_is_drawn():
+    """core 0.5.25 (Chi 11-04): after a persistent match the world draws the broadcast video before the post-match
+    step opens; its replies carry post_match {"pending": "video"} without text. The watch keeps waiting (no full-time
+    wake on a notice) and reports `over` with the request once it opens; the adapter never wakes on a pending one."""
+    import tempfile
+    import types
+    spec = importlib.util.spec_from_file_location("ro_wake_watch3", Path(__file__).with_name("wake_watch.py"))
+    ww = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ww)
+    real_sleep = ww.time.sleep
+    ww.time.sleep = lambda s: None                         # the watch's pause between polls (restored below)
+    pending = {"now": {"phase": "over", "done": True, "step": 99,
+                       "post_match": {"pending": "video", "notice": "drawing", "window_s": 600, "left_s": 600}}}
+    replies = [pending, pending, pending]
+    calls = []
+
+    class Seat:
+        def __init__(self, *a, **k):
+            pass
+
+        def call(self, ep, body=None):
+            calls.append(ep)
+            if ep == "spec":
+                return {"protocol": "eai-standard-realtime/1.0"}
+            return replies.pop(0) if replies else {"now": {"phase": "over", "done": True, "step": 99,
+                                                           "post_match": {"text": "pm", "left_s": 600}}}
+    sys.modules["ro_client"] = types.SimpleNamespace(settings=lambda: {"seat": "A", "sim_url": "x"}, Seat=Seat)
+    try:
+        import io
+        import contextlib
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            ww.main([os.path.join(tempfile.mkdtemp(), "state.json"), "5"])
+        out = json.loads(buf.getvalue())
+        assert out["why"] == "over" and out["post_match"] == {"text": "pm", "left_s": 600}, out
+        assert calls.count("wait") == 4, calls                 # three pending replies, then the open request
+    finally:
+        ww.time.sleep = real_sleep
+        sys.modules.pop("ro_client", None)
+    a, prompts = _wake_run([{"why": "over", "seat": "A", "post_match": {"pending": "video", "notice": "drawing"}}])
+    assert prompts == [], prompts                              # a notice is never a wake prompt
+
+
 def test_the_seat_watch_fetches_the_review_deadline_when_the_freeze_came_without_one():
     import tempfile
     import types

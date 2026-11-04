@@ -10,10 +10,19 @@ Boards (the release formats, decided 10-28 / 11-02):
     arena       Open Arena. A Task with two entrant sides: round_robin@1, every pair, each seed with the seats swapped
                 (--seat-orders both, A first; football: --seat-orders one --draws allowed, one match per pair with the
                 halves switching ends). A Task with one entrant side: open_board@1, the same seeds for every entrant.
-    persistent  Persistent Champion: one persistent line per entrant (a persistent Task), round_robin_serial@1 with
+    persistent  Persistent Champion: one persistent line per entrant (a persistent Task). --format rr+ko (the
+                release's Persistent duel board, EVALOPS 11-03): round_robin_knockout_serial@1, a single round robin
+                in the circle method's rounds (6 entrants: 15 fixtures in 5 rounds), then semi-finals 1v4 and 2v3, a
+                final and a bronze match seeded by points_table@1 (19 fixtures); --seeds a pool of at least
+                2 x (entrants + 1) seeds. --format rr (default):
+                round_robin_serial@1 with
                 --matches N rounds of disjoint pairs from the circle method (balanced_cycle: each pair once with the
                 first seat balanced, then swapped), M/2 fixtures per round at once; a seed per fixture that neither
-                line has played (the strategy assigns them from the pool).
+                line has played (the strategy assigns them from the pool). A Task with one entrant side (a time
+                trial, a trick show; PERSIST4 11-03): open_board_serial@1, each line plays --matches N runs on the
+                first N seeds of --seeds, the same for every entrant, every line at once (concurrency = entrants),
+                ranked by last_round@1 (the last round, ties by the best round), or by the series rule the Task
+                declares (TaskSpec scoring.series_rule: best_round@1, the best round, ties by the second best).
 
 Seeds (--seeds): "indices:18,19" (hidden references hidden-pool/<cell>/<i> of the Task's cell), "cell:racing/l1;
 indices:18" (a sub-cell), "draw:REVEAL:N" (the committed sha256-rank draw of N distinct seeds, revealed value REVEAL)
@@ -80,8 +89,12 @@ def rounds(entrants: list, n: int) -> list:
 def define(*, board: str, task: model.TaskInfo, entrants: list, comp_id: str, seeds: str | None,
            matches: int | None = None, seat_orders: str = "both", draws: str = "decided", reruns: int = 1,
            concurrency: int | None = None, rule: str | None = None, season: str | None = None,
-           title: str | None = None, code: str | None = None, official: bool = True) -> dict:
-    """The eo-competition/1 record. `entrants`: [model.EntryInfo] in order."""
+           title: str | None = None, code: str | None = None, official: bool = True, fmt: str = "rr") -> dict:
+    """The eo-competition/1 record. `entrants`: [model.EntryInfo] in order. fmt (persistent duels): rr or rr+ko."""
+    if fmt not in ("rr", "rr+ko"):
+        raise DefineError("--format: rr or rr+ko")
+    if fmt == "rr+ko" and board != "persistent":
+        raise DefineError("--format rr+ko is the Persistent duel board's format (--board persistent)")
     if task is None:
         raise DefineError("the Task is not in the catalog (an official board needs its release record)")
     names = [e.entrant for e in entrants]
@@ -108,27 +121,59 @@ def define(*, board: str, task: model.TaskInfo, entrants: list, comp_id: str, se
         if task.continuity != "persistent":
             raise DefineError(f"{task.key} is a {task.continuity} Task: the Persistent board plays its persistent "
                               "variant (continuity persistent)")
-        if sides != 2:
-            raise DefineError(f"{task.key}: the persistent board here is for duels (solo series: post-release)")
-        if not matches:
+        if fmt == "rr+ko":
+            if sides != 2:
+                raise DefineError(f"--format rr+ko: {task.key} has {sides} entrant sides; the knockout is for duels")
+            if len(names) < 4:
+                raise DefineError("--format rr+ko: at least four entrants (semi-finals 1v4, 2v3)")
+            strategy = "round_robin_knockout_serial@1"
+            rnds = schedule.circle_rounds(names)
+            if matches and matches != len(rnds):
+                raise DefineError(f"--matches {matches}: a single round robin of {len(names)} entrants has "
+                                  f"{len(rnds)} rounds (leave --matches out with --format rr+ko)")
+            params.update(rounds=[[[a, b] for a, b in rnd] for rnd in rnds],
+                          knockout={"qualify": 4, "bronze": True, "seats": "lot"},
+                          materialize="on_predecessors_resolved", seeds=sd, draws=draws)
+            n_fixtures = sum(len(r) for r in rnds) + 4
+            rule = rule or "points_table@1"
+        elif not matches:
             raise DefineError("--matches N: the number of rounds (each line plays one match per round)")
-        strategy = "round_robin_serial@1"
-        order = rounds(names, matches)
-        params.update(cycles=1, cycle_order=order, materialize="on_predecessors_resolved", seeds=sd, draws=draws)
+        elif sides == 2:
+            strategy = "round_robin_serial@1"
+            order = rounds(names, matches)
+            params.update(cycles=1, cycle_order=order, materialize="on_predecessors_resolved", seeds=sd, draws=draws)
+            n_fixtures = len(order)
+        elif sides == 1:                            # PERSIST4 (Chi 11-03): the solo series, the same seeds for all
+            strategy = "open_board_serial@1"
+            pool = model_seeds(sd, task)
+            if len(pool) < matches:
+                raise DefineError(f"--matches {matches}: the seeds give {len(pool)} (a line never plays a seed twice)")
+            refs = [s["ref"] if s["kind"] == "hidden" else s["value"] for s in pool[:matches]]
+            params.update(seeds_per_entrant=matches, materialize="on_predecessors_resolved",
+                          seeds=refs if pool[0]["kind"] == "hidden" else {"pool": "dev", "values": refs})
+            if draws == "allowed":
+                raise DefineError("--draws allowed: a solo series plans no fixture that may end in a draw")
+            n_fixtures = len(names) * matches
+        else:
+            raise DefineError(f"{task.key}: {sides} entrant sides; persistent boards are duels or solo series here")
         disk = ((task.taskspec or {}).get("seat_resources") or {}).get("disk") or "20GiB"
         cont = {"mode": "persistent", "persistent": {**PERSISTENT_RULES,
                                                      "disk": {**PERSISTENT_RULES["disk"], "cap": disk}}}
-        n_fixtures = len(order)
     else:
         raise DefineError("--board: arena or persistent")
     if draws == "decided":
         params.pop("draws", None)
+    if board == "persistent" and sides == 1 and not rule:   # EVALOPS 11-03: a solo series ranks by its last round,
+        rule = task.series_rule or "last_round@1"          # or by the rule its Task declares (scoring.series_rule;
+                                                           # the stunt car: best_round@1, Chi 11-04)
     rule = rule or ("league_table@1" if draws == "allowed" else agg.default_rule(task))
     primary = {"pairwise_matrix+bradley_terry@1": ("pairwise_matrix", "bradley_terry"),
                "win_rate@1": ("win_rate", "mean_point_share"), "mean_score@1": ("mean_score", None),
-               "points_total@1": ("points_table", "bradley_terry"), "league_table@1": ("league_table", None)}
+               "points_total@1": ("points_table", "bradley_terry"), "league_table@1": ("league_table", None),
+               "points_table@1": ("points_table", "bradley_terry"), "last_round@1": ("last_round", None),
+               "best_round@1": ("best_round", None)}
     pri, sec = primary.get(rule, (rule.split("@")[0], None))
-    per_round = max(1, len(names) // 2) if board == "persistent" else n_fixtures
+    per_round = (max(1, len(names) // 2) if sides == 2 else len(names)) if board == "persistent" else n_fixtures
     rec = {"schema": "eo-competition/1", "competition_id": comp_id, "official": official,
            "title": title or f"{task.key} · {'Open Arena' if board == 'arena' else 'Persistent Champion'}",
            "season": season,

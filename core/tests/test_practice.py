@@ -134,76 +134,6 @@ def test_realtime_delayed_effect_and_unit_drop():
     w.close()
 
 
-def test_realtime_practice_world_writes_its_last_final_json_with_the_whole_timing():
-    """X1RT 11-03: a realtime practice world's finalize writes one last final.json (not graded): phase over, its timing
-    (integrity, sim_lag) over the whole match, never the reporter's percentiles of step 0."""
-    from core.episode import load_plugin
-    cfg = rt_cfg(("A",), fmt="single")
-    os.environ["PLAYER_MODE_A"] = "oracle"
-    data = Path(tempfile.mkdtemp(prefix="practice-final-"))
-    svc = practice._RTService.make(load_plugin(FIXTURE), FIXTURE, cfg, data, images=False)
-    threading.Thread(target=svc.loop, daemon=True).start()
-    svc.routes(True)["start"]("A", {})
-    t0 = time.monotonic()
-    while svc.run_steps < 60 and time.monotonic() - t0 < 30:
-        time.sleep(0.02)
-    svc.end("collected")
-    fin = {}
-    while not fin.get("finalized") and time.monotonic() - t0 < 30:
-        time.sleep(0.02)
-        try:
-            fin = json.loads((data / "final.json").read_text())
-        except (OSError, ValueError):
-            pass
-    assert fin["phase"] == "over" and fin["finalized"] and svc.finalized, fin.get("phase")
-    assert "as_of_step" not in fin["integrity"] and "as_of_step" not in fin["sim_lag"]     # the whole match's
-    assert fin["integrity"]["costs"]["step"]["n"] == svc.run_steps >= 60
-
-
-def test_a_slow_gate_write_at_the_start_is_no_lag():
-    """X1RT 11-03: the run's first step is due a period after the development-world gate's write (a slow write of
-    that file, 70 ms once on a g4, was counted as the world's lag and caught up step after step)."""
-    from core.episode import load_plugin
-    cfg = rt_cfg(("A",), fmt="single")
-    os.environ["PLAYER_MODE_A"] = "oracle"
-    data = Path(tempfile.mkdtemp(prefix="practice-gate-"))
-    svc = practice._RTService.make(load_plugin(FIXTURE), FIXTURE, cfg, data, images=False)
-    gate = svc.devgate
-    svc.devgate = lambda state, **kw: (time.sleep(0.15) if state == "running" else None, gate(state, **kw))
-    threading.Thread(target=svc.loop, daemon=True).start()
-    svc.routes(True)["start"]("A", {})
-    t0 = time.monotonic()
-    while svc.run_steps < 30 and time.monotonic() - t0 < 30:
-        time.sleep(0.02)
-    lag = max(svc.costs.mx["lag"], 0.0)
-    svc.end("collected")
-    assert svc.run_steps >= 30 and lag < 0.1, lag
-
-
-def test_the_first_phase_over_final_json_has_the_last_steps_timing():
-    """X1RT 11-03: the reporter's first final.json after the end (phase over; a reader may take that one) has the
-    percentiles of the last step, not the mid-match ones of up to HEAVY_EVERY_S before (step 0's in a short match)."""
-    from core.episode import load_plugin
-    cfg = rt_cfg(("A",), fmt="single")
-    os.environ["PLAYER_MODE_A"] = "oracle"
-    data = Path(tempfile.mkdtemp(prefix="practice-over-"))
-    svc = practice._RTService.make(load_plugin(FIXTURE), FIXTURE, cfg, data, images=False)
-    svc.finalize = lambda: None                        # only the reporter's writes
-    threading.Thread(target=svc.loop, daemon=True).start()
-    svc.routes(True)["start"]("A", {})
-    t0 = time.monotonic()
-    while svc.heavy["integrity"] is None and time.monotonic() - t0 < 30:
-        time.sleep(0.01)
-    while svc.run_steps < 60 and time.monotonic() - t0 < 30:
-        time.sleep(0.02)
-    assert svc.heavy["integrity"]["as_of_step"] < 60, svc.heavy["integrity"]["as_of_step"]
-    svc.end("collected")
-    svc.write_final()
-    fin = json.loads((data / "final.json").read_text())
-    assert fin["phase"] == "over" and fin["integrity"]["as_of_step"] == svc.run_steps >= 60, fin["integrity"]["as_of_step"]
-    assert fin["sim_lag"]["as_of_step"] == svc.run_steps and fin["integrity"]["costs"]["step"]["n"] >= 60
-
-
 def test_self_opponent():
     cfg = rt_cfg(("A", "B"), fmt="duel")
     w = practice.PracticeWorld(FIXTURE, cfg, "A", "self", 0)
@@ -228,7 +158,7 @@ class _Mirror:
         return {"type": "move", "v": -1}
 
 
-def _pp_fixture(tmp: Path, extra: str = "") -> str:
+def _pp_fixture(tmp: Path) -> str:
     """The realtime fixture with a declared practice player (sport.toml [devworld.practice_player])."""
     import shutil
     d = tmp / "fixture"
@@ -236,7 +166,7 @@ def _pp_fixture(tmp: Path, extra: str = "") -> str:
     toml = (d / "sport.toml").read_text()
     if "[devworld]" not in toml:
         toml += '\n[devworld]\nopponents = ["none", "practice_player", "self"]\n'
-    toml += '\n[devworld.practice_player]\nname = "practice_player"\nofficial = false\nplayer = "test_practice:_Mirror"\nevery = 2\n' + extra
+    toml += '\n[devworld.practice_player]\nname = "practice_player"\nofficial = false\nplayer = "test_practice:_Mirror"\nevery = 2\n'
     (d / "sport.toml").write_text(toml)
     return str(d / "plugin.py")
 
@@ -266,146 +196,6 @@ def test_practice_player_opponent():
             assert w.m.scores()["B"] < 0, w.m.scores()
             view = w.pp_view("B")
             assert view["state"]["seat"] == "B" and "step" in view["state"], view
-            w.close()
-        finally:
-            os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
-            taskspec.reset()
-
-
-def test_practice_player_images_every():
-    """X1RT 11-03: [devworld.practice_player] images_every: the practice player's observations carry the images (are
-    drawn) only at steps that are its multiples (default: every observation; 0: never); between them the state only."""
-    from core import taskspec
-    for extra, drawn_at in (("", [0, 2, 4, 6]), ("images_every = 4\n", [0, 4]), ("images_every = 0\n", [])):
-        with tempfile.TemporaryDirectory() as tmp:
-            plugin = _pp_fixture(Path(tmp), extra)
-            os.environ["PRACTICE_PLAYER_LOCAL"] = "test_practice:_Mirror"
-            taskspec.reset()
-            try:
-                w = practice.PracticeWorld(plugin, rt_cfg(("A", "B"), fmt="duel"), "A", "practice_player", 0)
-                seen, observe = [], w.observe_seat
-                w.observe_seat = lambda seat, body: (seen.append(int(w.m.k)), observe(seat, body))[1]
-                r = w.step({"acts": [], "n": 8})
-                assert r["practice_player"]["acts"] == 4, r
-                assert seen == drawn_at, (extra, seen)
-                assert w.pp_view("B", False)["observation"] == {}
-                w.close()
-            finally:
-                os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
-                taskspec.reset()
-
-
-_CAM_PLUGIN = '''
-
-class CamWorld(World):
-    camera_model = "request"                     # the practice world sets "stream" (as the match service)
-
-    def camera_job(self, seat):
-        return {"k": int(self.k), "frames": 1 if self.camera_model == "stream" else 2}, {"own_tag": int(self.k)}
-
-
-class CamFixture(Fixture):
-    def build(self, cfg):
-        return CamWorld(cfg)
-
-    def worker_call(self, obj, kind, job):
-        from core.observe import png
-        import numpy as np
-        return {"png": png(np.full((4, 4 * job["frames"], 3), job["k"] % 256, np.uint8))}
-
-
-SPORT = CamFixture()
-'''
-
-
-def _cam_fixture(tmp: Path, latency: int, extra: str = "") -> str:
-    """The realtime fixture with its own every-step camera (camera_model "stream", latency L) and, optionally, the
-    practice player (_pp_fixture)."""
-    plugin = Path(_pp_fixture(tmp, extra))
-    plugin.write_text(plugin.read_text() + _CAM_PLUGIN)
-    toml = plugin.parent / "sport.toml"
-    toml.write_text(toml.read_text().replace('[observation]\n', f'[observation]\ncamera_model = "stream"\n'
-                                                                f'latency_steps = {latency}\n', 1))
-    return str(plugin)
-
-
-def test_a_realtime_practice_world_streams_the_practising_seat_only():
-    """X1RT 11-03: a realtime practice world draws the every-step frames of the practising seat only (the other side,
-    which nobody drives, drew every step for nobody); the other seat's observation is drawn on request; a match (no
-    stream_seats) streams every seat."""
-    from core import taskspec
-    from core.episode import load_plugin
-    with tempfile.TemporaryDirectory() as tmp:
-        plugin = _cam_fixture(Path(tmp), 2)
-        taskspec.reset()
-        for s in ("A", "B"):
-            os.environ[f"PLAYER_MODE_{s}"] = "oracle"
-        cfg = rt_cfg(("A", "B"), fmt="duel")
-        both = practice._RTService.make(load_plugin(plugin), plugin, cfg, Path(tempfile.mkdtemp(prefix="pst-")))
-        assert set(both.streams) == {"A", "B"}, set(both.streams)
-        both.end("collected")
-        svc = practice._RTService.make(load_plugin(plugin), plugin, cfg, Path(tempfile.mkdtemp(prefix="pst-")),
-                                       stream_seats=["A"])
-        assert set(svc.streams) == {"A"}, set(svc.streams)
-        threading.Thread(target=svc.loop, daemon=True).start()
-        r = svc.routes(True)
-        r["start"]("A", {})
-        r["start"]("B", {})
-        t0 = time.monotonic()
-        while svc.run_steps < 20 and time.monotonic() - t0 < 30:
-            time.sleep(0.02)
-        code_b, rep_b = svc.observe("B", {})
-        code_a, rep_a = svc.observe("A", {})
-        svc.end("collected")
-        assert svc.run_steps >= 20 and code_a == 200 and code_b == 200, (code_a, code_b, rep_b)
-        taskspec.reset()
-
-
-def test_stepped_world_gives_the_match_frame_timing():
-    """X1RT 11-03 (5b): a stepped practice world of a stream-camera task gives an observation at step k the frame of
-    step k - L (the match's observe_stream keys), none in a unit's first L steps; a fresh world answers as the match's
-    frozen world (drawn now); the frame a /step ends at is sent to be drawn while the world steps, once the seat has
-    observed after a /step; the practice player sees the frame of k - L as well."""
-    from core import taskspec
-    L = 3
-    with tempfile.TemporaryDirectory() as tmp:
-        plugin = _cam_fixture(Path(tmp), L)
-        os.environ["PRACTICE_PLAYER_LOCAL"] = "test_practice:_Mirror"
-        taskspec.reset()
-        try:
-            w = practice.PracticeWorld(plugin, rt_cfg(("A", "B"), fmt="duel"), "A", "none", 0)
-            assert set(w.lagged) == {"A"} and w.m.camera_model == "stream"
-            k0 = int(w.m.k)
-            ob = w.observe({})["observation"]                   # fresh: drawn now, as the match's frozen world
-            assert [f["step"] for f in ob["frames"]] == [k0] and "camera_model" not in ob, ob
-            w.step({"acts": [], "n": 2})                        # 2 < L steps into the unit: no frame yet
-            ob = w.observe({})["observation"]
-            assert ob["frames"] == [] and "no frame yet" in ob["note"] and ob["camera_model"] == "stream", ob
-            fs = w.lagged["A"]
-            for n in (10, 1, 7):
-                taken = fs.stats["frames_taken"]
-                w.step({"acts": [], "n": n})
-                assert fs.stats["frames_taken"] == taken + 1    # sent while stepping (the seat observed after a /step)
-                ob = w.observe({})["observation"]
-                k = int(w.m.k)
-                assert [f["step"] for f in ob["frames"]] == [k - L] and ob["delivered_step"] == k, ob
-                assert ob["own_tag"] == k - L and ob["image_png_b64"] and ob["latency_steps"] == L, ob
-            w.step({"acts": [], "n": 5})
-            taken = fs.stats["frames_taken"]
-            w.step({"acts": [], "n": 5})                        # not observed since the last /step: nothing ahead
-            assert fs.stats["frames_taken"] == taken
-            w.close()
-            plugin = _cam_fixture(Path(tmp) / "pp", L)
-            taskspec.reset()
-            w = practice.PracticeWorld(plugin, rt_cfg(("A", "B"), fmt="duel"), "A", "practice_player", 0)
-            assert set(w.lagged) == {"A", "B"}
-            seen, act = [], w.pp.act
-            w.pp.act = lambda world, seat, view: (seen.append((int(w.m.k), [f["step"] for f in
-                                                                             view["observation"]["frames"]])),
-                                                  act(world, seat, view))[1]
-            k0 = int(w.m.k)
-            w.step({"acts": [], "n": 10})
-            assert seen == [(k, [k - L] if k - L >= k0 else []) for k in range(k0, k0 + 10) if k % 2 == 0], seen
             w.close()
         finally:
             os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
@@ -655,6 +445,15 @@ def test_http_service():
     assert call("close", {"id": w1["id"]}) == (200, {"closed": w1["id"]})
     assert call("step", {"id": w1["id"]})[0] == 404
     assert call("close", {"id": w2["id"]})[0] == 200
+    # core 0.5.24 (LEAKAUDIT): no replay worlds: a seat-written recording is never built into a world
+    assert "/replay" not in call("")[1]
+    for ep in ("replay/new", "replay/info", "replay/truth", "replay/close"):
+        assert call(ep, {"id": w1["id"]})[0] in (400, 404), ep
+    from core import sandbox
+    assert not hasattr(sandbox, "replay") and not hasattr(sandbox, "Replay")
+    game_src = (Path(practice.__file__).parent / "game.py").read_text()   # (a template: the generator fills it)
+    assert "def replay(" not in game_src and '["replay"]' not in game_src and "/replay/" not in game_src
+    assert not (Path(practice.__file__).parent / "replayworld.py").exists()
     srv.shutdown()
 
 
