@@ -102,7 +102,9 @@ def grid_order(cfg_params, seats=SEATS):
 
 
 def scene_xml(seed, order=SEATS, look='formula'):
-    return WD.scene_xml(seed, SEATS, look=look, poses=grid_poses(T.circuit(int(seed)), order))
+    """The race's scene; the formula look carries the cars' far look (racing-full-5.1: car.LOD_*, drawn by the players'
+    camera beyond car.LOD_DISTANCE: sport.toml [observation.camera_lod] far_lod)."""
+    return WD.scene_xml(seed, SEATS, look=look, poses=grid_poses(T.circuit(int(seed)), order), lod=look == 'formula')
 
 
 class RaceWorld:

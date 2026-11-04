@@ -244,7 +244,7 @@
   "max_unit_sim_s": 380,
   "max_units": 2,
   "rule": {
-   "ref": "racing_full/passing@racing-full-5+core-0.5",
+   "ref": "racing_full/passing@racing-full-5.1+core-0.5",
    "text": "Passing: you, the attacker, win with a complete pass (or an attempt the defender loses by its fault); otherwise the defender wins, so every passing match has a winner."
   },
   "wall_bound_s": 4960.2

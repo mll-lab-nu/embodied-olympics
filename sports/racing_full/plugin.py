@@ -350,7 +350,22 @@ class RaceMatch(MatchBase):
         return cls + [s for s in self.seats if s not in cls]
 
     def tiebreaks(self):
-        return []
+        """sport.toml [formats.race] tiebreaks_order (decided by the owner 11-04; core 0.5.26 per-format order): a
+        race of six sides is decided by its classification (core/outcome.py: Match.ranking), and the names say how a
+        series of races ranks (framework/competition/aggregate.py points_total+last_race@1): the points, then the last
+        race's order, then count-back. Within one race all three come down to the classification: the most points
+        (25 to the winner, unique once a car is classified), the race's own order, the most wins (the winner)."""
+        def points(m):
+            sc = m.scores()
+            top = max(sc.values(), default=0)
+            best = [s for s, v in sc.items() if v == top]
+            return best[0] if top > 0 and len(best) == 1 else None
+
+        def last_race(m):
+            r = m.ranking()
+            return r[0] if r else None
+
+        return [("points", points), ("last_race", last_race), ("count_back", last_race)]
 
     def continuous_score(self):
         return {s: self.w.continuous().get(s, 0.0) for s in self.seats}

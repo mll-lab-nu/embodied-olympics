@@ -113,6 +113,35 @@ def _fmt(a, f='{:.4f}'):
     return ' '.join(f.format(x) for x in np.asarray(a).ravel())
 
 
+LOD_CELL = 0.10          # the far look's vertex grid [m] (racing-full-5.1): beyond LOD_DISTANCE a pixel of the 480 x 270,
+LOD_DISTANCE = 25.0      # 60-degree front camera spans 0.107 m or more, so the grid is at most about one pixel there
+LOD_MIN_FACES = 60       # (28,122 -> 8,107 triangles a car); parts with fewer triangles, and the textured decals, are
+                         # drawn as they are in the far look too
+LOD_GROUP = 4            # the far look's geom group (hidden by default; renderers/mujoco far_lod draws it)
+
+
+def cluster(V, F, N, cell=LOD_CELL):
+    """Vertex-clustering simplification of a mesh (deterministic): vertices snapped to a `cell` grid are merged (their
+    mean position and normal), faces that collapse are dropped. -> (V, F, N) or None when too little is left."""
+    key = np.floor(np.asarray(V) / cell).astype(np.int64)
+    _u, inv = np.unique(key, axis=0, return_inverse=True)
+    inv = inv.ravel()
+    k = int(inv.max()) + 1
+    cnt = np.bincount(inv, minlength=k).astype(float)[:, None]
+    V2 = np.zeros((k, 3)); N2 = np.zeros((k, 3))
+    np.add.at(V2, inv, V); np.add.at(N2, inv, N)
+    V2 /= cnt
+    N2 /= np.maximum(np.linalg.norm(N2, axis=1, keepdims=True), 1e-9)
+    F2 = inv[np.asarray(F)]
+    ok = (F2[:, 0] != F2[:, 1]) & (F2[:, 1] != F2[:, 2]) & (F2[:, 0] != F2[:, 2])
+    F2 = np.unique(F2[ok], axis=0)
+    if len(F2) < 4:
+        return None
+    used = np.unique(F2)
+    remap = -np.ones(k, int); remap[used] = np.arange(len(used))
+    return V2[used], remap[F2], N2[used]
+
+
 class _Formula:
     """The full-size formula look (assets/formula/formula_full_lo.npz, built by assets/formula/gen/full.py from the
     1:10 formula body the user chose for racing-v4). Visual only: no mass, no contacts."""
@@ -124,8 +153,33 @@ class _Formula:
         self.wheel = {ax: [(str(m), z[f'wheel_{ax}_{i}_V'], z[f'wheel_{ax}_{i}_F'], z[f'wheel_{ax}_{i}_N'])
                            for i, m in enumerate(z[f'wheel_{ax}_mats'])] for ax in ('f', 'r')}
 
-    def assets_xml(self, seats):
+    def lod_parts(self):
+        """The far look (racing-full-5.1, format race): {mesh name: (V, F, N)} of the simplified parts (cluster()),
+        the parts too small to simplify (or that keep too little) reuse their own mesh."""
+        if getattr(self, '_lod', None) is None:
+            lod = {}
+            for i, (m, V, F, N, UV) in enumerate(self.body):
+                if len(F) >= LOD_MIN_FACES and not len(UV):
+                    c = cluster(V, F, N)
+                    if c is not None:
+                        lod[f'Lb{i}'] = c
+            for ax, parts in self.wheel.items():
+                for i, (m, V, F, N) in enumerate(parts):
+                    if len(F) >= LOD_MIN_FACES:
+                        c = cluster(V, F, N)
+                        if c is not None:
+                            lod[f'Lw{ax}{i}'] = c
+            self._lod = lod
+        return self._lod
+
+    def lod_name(self, name):
+        return f'{name}_far' if name in self.lod_parts() else name
+
+    def assets_xml(self, seats, lod=False):
         out = []
+        if lod:
+            for name, (V, F, N) in self.lod_parts().items():
+                out.append(f'<mesh name="{name}_far" inertia="shell" vertex="{_fmt(V)}" normal="{_fmt(N)}" face="{_fmt(F, "{:d}")}"/>')
         for k, v in FORMULA_MATS.items():
             if k == 'rim': v = dict(v, rgba=self.meta['rim'])
             out.append(f'<material name="L_{k}" ' + ' '.join(f'{a}="{b}"' for a, b in v.items()) + '/>')
@@ -141,17 +195,20 @@ class _Formula:
                 out.append(f'<mesh name="Lw{ax}{i}" inertia="shell" vertex="{_fmt(V)}" normal="{_fmt(N)}" face="{_fmt(F, "{:d}")}"/>')
         return ''.join(out)
 
-    def body_geoms(self, seat, color):
+    def body_geoms(self, seat, color, far=False):
+        """far: the far look's geoms (group LOD_GROUP, hidden by default), the simplified meshes where there are."""
         g = []
         for i, (m, *_r) in enumerate(self.body):
             mat = f'L_{m}_{seat}' if m.startswith('decal_') else f'L_{m}'
             extra = f' rgba="{color}"' if m == 'paint' else ''
-            g.append(f'<geom type="mesh" mesh="Lb{i}" material="{mat}"{extra} contype="0" conaffinity="0" mass="0" group="2"/>')
+            mesh, grp = (self.lod_name(f'Lb{i}'), LOD_GROUP) if far else (f'Lb{i}', 2)
+            g.append(f'<geom type="mesh" mesh="{mesh}" material="{mat}"{extra} contype="0" conaffinity="0" mass="0" group="{grp}"/>')
         return g
 
-    def wheel_geoms(self, ax, right):
+    def wheel_geoms(self, ax, right, far=False):
         e = ' euler="0 0 3.14159265"' if right else ''
-        return [f'<geom type="mesh" mesh="Lw{ax}{i}" material="L_{m}"{e} contype="0" conaffinity="0" mass="0" group="2"/>'
+        return [f'<geom type="mesh" mesh="{self.lod_name(f"Lw{ax}{i}") if far else f"Lw{ax}{i}"}" material="L_{m}"{e} '
+                f'contype="0" conaffinity="0" mass="0" group="{LOD_GROUP if far else 2}"/>'
                 for i, (m, *_r) in enumerate(self.wheel[ax])]
 
 
@@ -178,18 +235,20 @@ def _cam_xml(name, cam):
             f'fovy="{cam["fovy"]}"/>')
 
 
-def car_xml(name='car', pos=(0, 0, 0), yaw=0.0, color='.85 .12 .10 1', p=None, look='formula', seat='A'):
+def car_xml(name='car', pos=(0, 0, 0), yaw=0.0, color='.85 .12 .10 1', p=None, look='formula', seat='A', lod=False):
     """One car: the free body `name` (physics) and four mocap wheel bodies `name_wheel_<w>` (visual only, posed by
-    Car.wheel_poses; empty in the physics look, so both looks have the same bodies). look 'physics': no visuals."""
+    Car.wheel_poses; empty in the physics look, so both looks have the same bodies). look 'physics': no visuals.
+    lod (racing-full-5.1, format race): the formula look also carries its far look (group LOD_GROUP)."""
     p = derived(p or PARAMS)
     z = pos[2] + p['h_cg']
     L, W = p['length'], p['width']
     vis, wheels, cams = [], [], ''
     if look == 'formula':
-        vis = formula().body_geoms(seat, color)
+        vis = formula().body_geoms(seat, color) + (formula().body_geoms(seat, color, far=True) if lod else [])
         cams = _cam_xml(f'{name}_front', FRONT_CAM) + _cam_xml(f'{name}_chase', CHASE_CAM)
     for w in WHEELS:                                   # the physics model has the same (empty) mocap bodies
-        geoms = ''.join(formula().wheel_geoms(w[0], w[1] == 'r')) if look == 'formula' else ''
+        geoms = ''.join(formula().wheel_geoms(w[0], w[1] == 'r') + (formula().wheel_geoms(w[0], w[1] == 'r', far=True)
+                                                                      if lod else [])) if look == 'formula' else ''
         wheels.append(f'<body name="{name}_wheel_{w}" mocap="true" pos="{pos[0]} {pos[1]} {p["r_wheel"]}">{geoms}</body>')
     out = (f'<body name="{name}" pos="{pos[0]} {pos[1]} {z}" euler="0 0 {yaw}"><freejoint name="{name}_root"/>'
            f'<inertial pos="0 0 0" mass="{p["mass"]}" diaginertia="{p["Ix"]} {p["Iy"]} {p["Iz"]}"/>'

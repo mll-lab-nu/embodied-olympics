@@ -7,7 +7,8 @@ FIA International Sporting Code Appendix L, chapter IV (driving conduct).
 
 The code is `grandprix.py` (`RaceWorld`). Every number below is a constant in that file and appears in
 `game spec referee` / `race_timing` / `result`. The rule texts the seat reads are in `sport.toml [formats.race.spec]`,
-and the deviations from the rulebook are D10-D18.
+and the deviations from the rulebook are D10-D19 (D19, 11-04: the race camera draws a car more than 25 m away with a
+simplified shape).
 
 ## Sources (read 2026-11-03)
 
@@ -52,10 +53,15 @@ and the deviations from the rulebook are D10-D18.
 - **Ranking.** A race is ranked by its classification. A series of three races ranks by the sum of each car's points
   (F1 table, places 1-6). Ties are broken by the order of race 3. This is the competition's table rule
   `points_total+last_race@1` (A2RL publishes no series rule; F1's count-back would favour a single win, and the last
-  race is the one every car drives with the most carried knowledge).
+  race is the one every car drives with the most carried knowledge). Owner decision 11-04: format race names its own
+  tiebreaks (`[formats.race] tiebreaks_order`: points, then the last race's order, then count-back, which the last
+  race's order already settles); the other formats keep the sport's `[tiebreaks]`.
 - **Start order.** Race 1 starts in seat order, and the competition assigns the seats by a seeded lot. Races 2 and 3
   start in the finishing order of the previous race (`grand_prix@1` persistent, `grid: previous_result`). As in a
   sprint series, the result carries into the next grid, and a car that won from pole must defend again from pole.
+  Owner decision 11-04: a grid format is fair by lot, as in F1 and A2RL. The check (stage 4) plays series of three
+  races of six identical reference drivers, race 1's grid drawn by lot, and asks that every seat's share of the
+  series points be equal within the interval; the advantage of pole is reported, not judged.
 - **Grid geometry.** A single file 20 m apart, staggered 1.5 m left and right, with a rolling start (S2). The cars
   start at rest, the formation runs at no more than 80 km/h, and the green flag falls at the timing line. At the
   first corner the field is about 100 m long and in single file, so the first corner is not a pile-up. Nobody can

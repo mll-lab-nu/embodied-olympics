@@ -1,37 +1,37 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b438bf99be835ad774e74bdc15bfc0ca391fa451d95da4784f299a42d8d96f32",
+   "digest": "sha256:d9cbcd996712df7201a2ed75976059a3a5dbe6c777a04a437d1ccb680c489741",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.23"
+   "ref": "eo-host@0.5.26"
   },
   "judge": {
-   "digest": "sha256:b3eec930efb8bedc763bf0d6867e5da414776f0e709281ea15344101d59e2723",
-   "ref": "racing_full-judge@racing-full-5+core-0.5"
+   "digest": "sha256:2949b74cbab3fb5075d046cb1fe4d43c3e26d5607f0d0cc5053f93c021835560",
+   "ref": "racing_full-judge@racing-full-5.1+core-0.5"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:36b3f1ea6d50906bf45f4f1f2ec634afbca1f176afa1a3c85a8d14e7fa07af19",
+   "digest": "sha256:68e50aaf79c2003568a128544db8ac3d1231a430fdd1d8ea25ab43bc76103664",
    "in": "seat_runtime",
-   "ref": "racing_full-practice@racing-full-5+core-0.5"
+   "ref": "racing_full-practice@racing-full-5.1+core-0.5"
   },
   "practice_player": {
    "digest": "sha256:5a5959bcb3f4c3d4a3d0a56d800a6d0c893c290a18aab98fb87d6c2e13f469bc",
    "in": "official_runtime",
-   "ref": "racing_full-practice-player@racing-full-5+core-0.5"
+   "ref": "racing_full-practice-player@racing-full-5.1+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:20bfb77afd8c6295f49a093950ee33777f236037e3f20ec60973657ed4b8f2fb",
+   "digest": "sha256:e6714ef733fbdb0471af10200100d7d565c41402638d74a8c252309736d9763a",
    "in": "official_runtime",
-   "ref": "racing_full-practice-world@racing-full-5+core-0.5"
+   "ref": "racing_full-practice-world@racing-full-5.1+core-0.5"
   },
   "renderer": {
-   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
+   "digest": "sha256:375967d65ff69020934f4f1f06d90f9eff7fe406427274636884953fe9d138d6",
    "in": "official_runtime",
-   "ref": "renderers@0.5.23"
+   "ref": "renderers@0.5.26"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,23 +39,23 @@
    "ref": "racing_full-robot"
   },
   "rules": {
-   "digest": "sha256:8371ad6b6225c4ad399fcda6034255789ab7011f4892020393abbbc15ab25028",
+   "digest": "sha256:a7e76b794c0170d0d1a40a2abdaeba476ec7df342aefed03a2bdf90eaf25cfdf",
    "in": "seat_runtime",
    "ref": "racing-full-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3679892e85bef26b5b889f6138e740d9ba95120fa3185db577c51a4c3e64ad36",
+   "digest": "sha256:aeddb534202f7dbabb554e5eaa69783a11082dde89dd1974f77cc52658fa7599",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:5097bcd71b60c9ff9dd8201be441e0f8284775a1cb0afaadad0aeab9f28c72fa",
+   "digest": "sha256:53006103ad1eeaef68b0c388b83312cb15ed900b42e702e0072675ee34cb576b",
    "in": "official_runtime",
-   "ref": "racing_full-world-decl@racing-full-5+core-0.5"
+   "ref": "racing_full-world-decl@racing-full-5.1+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:92d1184d471fe71ae3cf131e419facced553ea3351b48a6f79fc373574593676",
+   "digest": "sha256:255ed581e2318da812503a52a0b466ef8b2eb7642868fcfc87914b594a221272",
    "in": "official_runtime",
-   "ref": "racing_full-world@racing-full-5+core-0.5"
+   "ref": "racing_full-world@racing-full-5.1+core-0.5"
   }
  },
  "compat": {
@@ -80,8 +80,13 @@
   }
  },
  "provenance": {
-  "core": "0.5.23",
+  "core": "0.5.26",
   "declared": [
+   {
+    "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
+    "path": "integrity.tolerance",
+    "source": "sports/racing_full/fullload.json: ADHOC-20261104T150523-a55a0e/run-1 on c4d-highcpu-192 whole machine (12 L3 domains, 192 vCPU, AMD EPYC 9B45)"
+   },
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
     "path": "seat_resources.disk",
@@ -93,12 +98,7 @@
     "source": "sport.toml [pool] memory_mib; release rule 11-03"
    }
   ],
-  "gaps": [
-   {
-    "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/racing_full/fullload.json)"
-   }
-  ],
+  "gaps": [],
   "generator": "gen-2",
   "images": {
    "official_runtime": {
@@ -111,16 +111,16 @@
   },
   "legacy_task_id": "racing_full-race-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:0b6b62b74200775dafab1ce5cb3ea56214bec05cd6f39b5aae1dc91af70065fe",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:bff1c6d766c56aa73de3ff25a389afc0343400fa04380ec3ebee842251e3fa39",
+   "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "racing-full-5+core-0.5"
+  "sport_revision": "racing-full-5.1+core-0.5"
  },
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-race-engineer",
  "taskspec": {
-  "digest": "sha256:26ae5567adeffee26404da2523bbc83ac6822a4b3f24c256a9ad56e52479e135",
+  "digest": "sha256:9381fa92f980e6d4a383d8997786bb5c67d46cd74e555f080888da6950704d41",
   "path": "taskspec.json"
  }
 }

@@ -101,11 +101,12 @@ def _fmt(a, f='{:.3f}'):
     return ' '.join(f.format(x) for x in np.asarray(a).ravel())
 
 
-def scene_xml(seed, seats=('A',), look='formula', poses=None):
+def scene_xml(seed, seats=('A',), look='formula', poses=None, lod=False):
     """The MJCF scene of a circuit with `seats` cars on the grid. Physics: the ground plane (geom group 1, the
     wheels' rays) and the car boxes; every road marking, kerb, barrier and mast is a visual mesh. look 'physics'
     (the simulation): no visuals, no cameras; the bodies and joints are the same in both looks. poses: {seat: (xy,
-    yaw)} instead of grid_pose (format race: grandprix.grid_poses)."""
+    yaw)} instead of grid_pose (format race: grandprix.grid_poses). lod (format race, racing-full-5.1): the cars'
+    far look for the players' camera (car.LOD_*; sport.toml [observation.camera_lod] far_lod)."""
     tr = T.circuit(seed)
     W, K = T.WIDTH, T.KERB
     assets, geoms = [], []
@@ -138,11 +139,12 @@ def scene_xml(seed, seats=('A',), look='formula', poses=None):
         for p in masts:
             geoms.append(f'<geom type="box" pos="{p[0]:.2f} {p[1]:.2f} 9" size=".25 .25 9" contype="0" conaffinity="0" rgba=".35 .35 .38 1"/>'
                          f'<geom type="box" pos="{p[0]:.2f} {p[1]:.2f} 18.3" size="1.4 .5 .4" contype="0" conaffinity="0" material="lamp"/>')
-        assets.append('<material name="lamp" emission="1" rgba="1 .97 .85 1"/>' + C.formula().assets_xml(seats))
+        assets.append('<material name="lamp" emission="1" rgba="1 .97 .85 1"/>' + C.formula().assets_xml(seats, lod=lod))
     cars = []
     for k, seat in enumerate(seats):
         pos, yaw = poses[seat] if poses else grid_pose(tr, seat if len(seats) > 1 else 'A')
-        cars.append(C.car_xml(f'car_{seat}', pos=(pos[0], pos[1], 0.0), yaw=yaw, color=COLORS[seat], look=look, seat=seat))
+        cars.append(C.car_xml(f'car_{seat}', pos=(pos[0], pos[1], 0.0), yaw=yaw, color=COLORS[seat], look=look, seat=seat,
+                              lod=lod and look == 'formula'))
     lights = ('<light directional="true" pos="0 0 100" dir=".2 .3 -1" diffuse=".55 .55 .52" specular=".2 .2 .2" castshadow="false"/>'
               if look == 'formula' else '')
     return (f'<mujoco model="racing_full"><compiler angle="radian"/>'
