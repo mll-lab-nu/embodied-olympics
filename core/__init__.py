@@ -9,6 +9,8 @@ VERSION = "0.5.26"  # 0.5.26 (CORE1104, task 57; the user 11-04 09:4x: ours kept
 # and practice player. Where both did one thing, ours: a realtime practice world draws the practising seat only
 # (stream_seats) and also skips main's no_image_seats; an observation streams only for a seat with a stream. Main's
 # 0.5.23-0.5.25 (realtime practice players, seat_levels, the spectators' live record, the complete video) added.
+# Turn (TURNCORE, dev/pingyue-core-turn): TurnSeat (core/platform_seat.py), a turn status without the lock
+# (core/turn.py), the practice player in turn sports and [devworld.practice_player] toolkit (tools/generate.py).
 # 0.5.23-x1 (X1RT 11-03, tasks 44 and 55): real time at x1 for the G1 sports, on main's 0.5.21 (its
 # stepped practice world's frame of k - L, keep_frames, is the one kept). (1) A stream observation whose frame of k - L
 # is drawn takes it and composes its state in the same world-lock section (realtime.observe_stream): a right frame is
