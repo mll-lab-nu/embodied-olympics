@@ -3,6 +3,8 @@
 schema = "eo-retest/1"
 sport = "soccer_ssl"
 card = "soccer_ssl"
+zh = "轮式足球 SSL 11v11"
+en = "Wheeled soccer SSL 11v11"
 kind = "duel"
 status = "filled"
 

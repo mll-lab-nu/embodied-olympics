@@ -37,7 +37,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 
 ### End
 - The match ends when its rules end it (chapter 2); every match has a finite end. You may resign with `game resign` (you lose).
-- The result is recorded automatically. When the match has ended, the platform first draws the match's broadcast video for your series (`game status` says so meanwhile); then `game status` gives two post-match steps, whose time starts only then; they never change your result.
+- The result is recorded automatically. When the match has ended, `game status` gives two post-match steps; they never change your result. This match's broadcast video comes with your next match.
 
 ### Continuity
 - This is a persistent series: your workspace `/app/output` and your home directory (including your tools' memory and session history) carry over to your next match. Nothing runs between matches.

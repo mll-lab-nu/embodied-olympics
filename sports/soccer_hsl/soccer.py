@@ -58,7 +58,14 @@ TEAMS = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
 TEAM_ROBOTS = {t: tuple(r for r in ROBOTS if r[0] == t) for t in "AB"}
 N = TEAM_SIZE
-REVISION = "soccer-rc-22"                   # soccer-rc-22 (OWNGOAL 11-03; numbered after the open PRs #640-#642 =
+REVISION = "soccer-rc-25"                   # soccer-rc-25 (HSLSTALL 11-04, Chi: "handle it by the real rules";
+                                            # numbered after #669 = soccer-rc-24, #657 = -23): no game stuck during a
+                                            # set play (in_set_play; the autoreferee), a free kick nobody takes expires
+                                            # after FREE_KICK_S and lifts its restrictions (Law 13.4 Failed Free Kick);
+                                            # a robot back from a penalty gets FK_LEAVE_S from its return to leave a free
+                                            # kick's region (Law 12.5, 13.3); the handler stands up a robot lying at its
+                                            # spot HANDLER_ASSIST_S past its penalty, HANDLER_EXTRA_S more (Chi option B);
+                                            # soccer-rc-22 (OWNGOAL 11-03; numbered after the open PRs #640-#642 =
                                             # soccer-rc-19..21): every goal's touch chain recorded (goal_chain.py; data
                                             # only, play unchanged); soccer-rc-17 (GETUPFIX 11-03, review doc hslgetupfix): after a get-up the
                                             # walking skill steps in place GETUP_STEP_S first; soccer-rc-13 (Chi 2026-11-02, review docs exploitsoccerhsl, hslview, hslfix):
@@ -161,6 +168,12 @@ ATTEMPT_MERGE_S = 2.0
 # it as every penalty (the handlers place the robots). Up to soccer-rc-12 a removed robot was always stood up: a
 # program that never gets up lost at most 20 s + one removal per fall
 LYING_BENCH = True
+# soccer-rc-25 (Chi 11-04, option B; D10): a robot still lying at its penalty spot HANDLER_ASSIST_S after its penalty
+# time ran out is stood up there by its robot handler (HSL Law 12.2: the handlers remove and place penalized robots;
+# a robot that cannot recover is otherwise out for the rest of the half) and serves HANDLER_EXTRA_S more off the field
+# (event handler_assist), then re-enters as any removed robot; getting up by itself earlier returns it at once. Up to
+# soccer-rc-22 a robot that never got up lay there until the half's end
+HANDLER_ASSIST_S, HANDLER_EXTRA_S = 20.0, 30.0
 LYING_Z = 0.16                              # the supine trunk's height at the spot (T1)
 # the penalty spots of a team (HSL: at the height of the own penalty mark) BENCH_SPACING_M apart towards the halfway
 # line: a lying T1 is about 1.2 m long and a get-up moves it sideways (0.8 m up to soccer-rc-12: neighbours blocked
@@ -1195,6 +1208,21 @@ class World:
         else:
             lie["up_k"] = None
 
+    def _handler_assist(self, r):
+        """soccer-rc-25 (HANDLER_ASSIST_S): the robot still lies at its penalty spot HANDLER_ASSIST_S after its penalty
+        time ran out: its handler stands it up at the spot (held standing as any removed robot) and its penalty runs
+        HANDLER_EXTRA_S more."""
+        lie, p = self.lying.pop(r), self.penalty[r]
+        x, y = self.bench_xy(r)
+        self.place(r, x, y, float(np.arctan2(-y, 0.0)))
+        self.held.pop(r, None)
+        over = (self.k - p["until"]) * CONTROL_DT
+        p["until"] = self.k + int(round(HANDLER_EXTRA_S / CONTROL_DT))
+        p["assisted"] = True
+        self.stats[r]["handler_assists"] = self.stats[r].get("handler_assists", 0) + 1
+        self.event("handler_assist", robot=r, lying_s=round((self.k - lie["k0"]) * CONTROL_DT, 2),
+                   overdue_s=round(over, 2), extra_s=HANDLER_EXTRA_S)
+
     def _release(self, name):
         """The penalty is over: the robot re-enters the field by itself from where it stands (HSL Law 12.2)."""
         self.penalty[name] = None
@@ -2146,6 +2174,9 @@ class World:
                 p["until"] += 1
             if r in self.lying:                         # lying at its spot (LYING_BENCH): released only once standing
                 self._lying_step(r)
+                if r in self.lying and p and not p.get("pso") and \
+                        (k - p["until"]) * CONTROL_DT >= HANDLER_ASSIST_S - 1e-9:
+                    self._handler_assist(r)             # soccer-rc-25: the handler stands it up, HANDLER_EXTRA_S more
                 if r in self.lying:
                     continue
             if p and not p.get("pso") and k >= p["until"]:
@@ -2260,8 +2291,8 @@ class World:
         # game stuck (HSL Law 8.3; distances from the robots' edges, the autoreferee's check_game_stuck)
         edge = {r: float(np.hypot(*(self.rob[r].xy(d) - bxy))) - ROBOT_R for r in ROBOTS if not self.on_bench(r)}
         near = [r for r, e in edge.items() if e <= LOCAL_STUCK_NEAR_M]
-        if self.stuck_anchor is None or np.hypot(*(bxy - self.stuck_anchor)) > LOCAL_STUCK_M or \
-                (self.fk is not None and not self.fk["in_play"]):         # no game stuck before a free kick is taken
+        set_play = self.in_set_play()                     # no game stuck during a set play: every count starts
+        if self.stuck_anchor is None or np.hypot(*(bxy - self.stuck_anchor)) > LOCAL_STUCK_M or set_play:
             self.stuck_anchor, self.stuck_k, self.stuck_away_k = bxy, 0, 0
         else:                                             # 10 s of a still ball while robots are in proximity
             self.stuck_away_k = 0 if near else self.stuck_away_k + 1
@@ -2277,12 +2308,12 @@ class World:
             nearest = min(near, key=lambda r: (edge[r], r))
             self._penalize(nearest, "local game stuck", counts=False)
             self.stuck_anchor, self.stuck_k = bxy, 0
-        self.global_k = 0 if any(e <= GLOBAL_STUCK_NEAR_M for e in edge.values()) else self.global_k + 1
+        self.global_k = 0 if set_play or any(e <= GLOBAL_STUCK_NEAR_M for e in edge.values()) else self.global_k + 1
         if self.global_k * CONTROL_DT > GLOBAL_STUCK_S:
             self._allow_time(self.global_k * CONTROL_DT + READY_S + SET_S)
             return self._stop("global_game_stuck", "dropped")
         if self.still_anchor is None or np.hypot(*(bxy - self.still_anchor)) > LOCAL_STUCK_M or \
-                self.state != "play" or (self.fk is not None and not self.fk["in_play"]):
+                self.state != "play" or set_play:
             self.still_anchor, self.still_k = bxy, 0
         else:
             self.still_k += 1
@@ -2618,11 +2649,21 @@ class World:
         if not fk["in_play"]:
             if np.hypot(*(bxy - fk["spot"])) > 0.15 or (self.k - fk["k0"]) * CONTROL_DT >= FREE_KICK_S:
                 fk["in_play"] = True
-                self.event("ball_free", kind=fk["kind"])
+                failed = fk["kicker"] is None and np.hypot(*(bxy - fk["spot"])) <= 0.15
+                self.event("ball_free", kind=fk["kind"], **({"failed": True} if failed else {}))
+                if failed:                                       # HSL Law 13.4 Failed Free Kick (soccer-rc-25): the
+                    self.fk = None                               # kick expired untaken, play resumes normally: either
+                                                                 # team may play it, the defenders score directly
             else:
                 for r in TEAM_ROBOTS[OTHER[fk["team"]]]:
-                    if (self.k - fk["k0"]) * CONTROL_DT < FK_LEAVE_S:
-                        break
+                    # FK_LEAVE_S to leave the region from the award, or from the robot's return from a removal
+                    # penalty when that came later (soccer-rc-25: Law 12.5 "a robot making a reasonable effort to
+                    # return to the field of play following a standard penalty shall not be penalized for illegal
+                    # position", Law 13.3 "players that find themselves in violation ... as the free kick is awarded
+                    # must immediately make an effort to move away"; up to soccer-rc-22 a robot released inside the
+                    # region was removed again at once for where the referee had put it)
+                    if (self.k - max(fk["k0"], self.released_k[r])) * CONTROL_DT < FK_LEAVE_S:
+                        continue
                     if not self.on_bench(r) and self._fk_violator(r, fk["team"], fk["kind"], fk["spot"], FK_GRACE_M):
                         self._penalize(r, "illegal position at a free kick", counts=False)
         elif fk["other"] or (fk["kicker"] is None and (self.k - fk["k0"]) * CONTROL_DT >= FREE_KICK_S + 2.0):
@@ -2984,6 +3025,13 @@ class World:
 
     SET_PLAY = {"kick_in": "throw_in", "goal_kick": "goal_kick", "corner_kick": "corner_kick",
                 "direct_free_kick": "direct_free_kick"}
+
+    def in_set_play(self):
+        """A set play under way (the GameController's set_play is not none while playing): a free kick before its
+        ball is in play, a kick-off before its ball is in play, a penalty kick before the striker's touch. Game stuck
+        is not judged then (soccer-rc-25; the autoreferee's check_game_stuck)."""
+        return bool((self.fk is not None and not self.fk["in_play"]) or (self.ko is not None and not self.ko["in_play"])
+                    or (self.pk is not None and not self.pk["touched"]))
 
     def gc(self, team):
         """The GameController's view for a team (HSL Law 7.1; the official GameController's RoboCupGameControlData:

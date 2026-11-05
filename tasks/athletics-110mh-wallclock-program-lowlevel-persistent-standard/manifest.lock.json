@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:43c34e11333eca596f94d7662becb40b80f920a3b021c3d9cf29d96f642591be",
+   "digest": "sha256:38acfce5dfa12615c43d8cf3ed59f1dab2efc47461479507f7e019b14ccf63d9",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.25"
+   "ref": "eo-host@0.5.26"
   },
   "judge": {
-   "digest": "sha256:51e443b154b6fc6922173f6eef32e5121fb1d5b05e6cebee0a86c931634c4108",
+   "digest": "sha256:1cbfc3191739fa0e40e04f8c68215a90a950ac24f83204d6cd0ad19d86e0d2d2",
    "ref": "athletics-judge@athletics-10"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:79c8e111a9cc1de32fede892fc06dad800af3be3eff2710fa656167ea2d06e0b",
+   "digest": "sha256:5b2222bf35e9f5c2e7dbf6df9c889387f192f831c8e663d3658c14e66b04ed6e",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -24,14 +24,14 @@
    "ref": "athletics-practice-player@athletics-10"
   },
   "practice_world": {
-   "digest": "sha256:cf5e26a8734cac2a9347c107bc9b2731a453f52e80dee56c60c10101eff137fb",
+   "digest": "sha256:7b84581565b28459aa7eb2e9c8acd982490e83a30ea2c1698ba920aeb9ed2de6",
    "in": "official_runtime",
    "ref": "athletics-practice-world@athletics-10"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.25"
+   "ref": "renderers@0.5.26"
   },
   "robot_assets": {
    "digest": "sha256:8e86e6d42072af69ead4fcdbda6a7385f0d7638d72167b7b015a247bf5bcfc59",
@@ -44,7 +44,7 @@
    "ref": "athletics-110mh-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f587cd4716a0206154c06af8e407f08af3526a2f97de6c1af57208968cb278d9",
+   "digest": "sha256:9f06580fcf964c61d55258ed4847447f128428576c09b4f5a64858a694337ab0",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:27403e9d0d5973fd4678453404b225604059fa6634f7ab352cd5327793c702fe",
+  "digest": "sha256:8adbea6035c577c1336109133522b0272a6daa637e4fd125fc54236377ace099",
   "path": "instruction.md"
  },
  "private": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.25",
+  "core": "0.5.26",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",

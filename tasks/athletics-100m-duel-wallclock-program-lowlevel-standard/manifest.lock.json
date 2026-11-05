@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a285239cbcfe394ccf30b2892d02440e6eee6949a1044b7bbedc72aba6b0ec7d",
+   "digest": "sha256:5893c6cf0d27f5f5b428ce99342a4927ff444845b3343c28d3a54e31998360b7",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.25"
+   "ref": "eo-host@0.5.26"
   },
   "judge": {
-   "digest": "sha256:bae01f40d5ddb71337f39e7583da805ab5e5d457b91f375a0ff98aaa66c742ea",
+   "digest": "sha256:60f7c92733df18f5a652115d90e5e780bb13cce4f86c46f2dc0754c44edc807d",
    "ref": "athletics-judge@athletics-10"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:543c59951dfd1f22825dd4cb870b671dbc53c58b665625b465a523df7878374a",
+   "digest": "sha256:e971c87b3bc965119397ea12e2e0297768a5cda45bcef6004b3a43912a09cf33",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -24,14 +24,14 @@
    "ref": "athletics-practice-player@athletics-10"
   },
   "practice_world": {
-   "digest": "sha256:c447a77acc567ded673aa45fcf67d4faab10822be8bd9c5c36f0f5bf854906f0",
+   "digest": "sha256:d7b5fee5d66450e5ed16195553b5cc9548b8763802f559e596be22b858a10a0b",
    "in": "official_runtime",
    "ref": "athletics-practice-world@athletics-10"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.25"
+   "ref": "renderers@0.5.26"
   },
   "robot_assets": {
    "digest": "sha256:8e86e6d42072af69ead4fcdbda6a7385f0d7638d72167b7b015a247bf5bcfc59",
@@ -44,7 +44,7 @@
    "ref": "athletics-100m-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5fa504c26aabc963d866fe480ebd38ae18778b072488971ac9324d95c2bb2331",
+   "digest": "sha256:c9c5788ec73667c64639b1430644d8f5c4a8f574a9e60ec509b9199b52193ec3",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.25",
+  "core": "0.5.26",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",

@@ -4,7 +4,18 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.25"  # 0.5.25 (Chi 11-04: the broadcast video is the platform's output, so it is always complete): a
+VERSION = "0.5.26"  # 0.5.26 (TEST1104, 11-04): the series video's render processes stay within the world's pids
+# limit (256): llvmpipe's threads per process LP_NUM_THREADS = CPUs / processes (its default, one per visible CPU,
+# times 8 processes ran the container out of tasks: "No ffmpeg exe could be found", broken pipes), one libx264 thread
+# per process, ffmpeg found once (IMAGEIO_FFMPEG_EXE) before the processes start, the processes capped by pids.max
+# (spectator._pids_procs). A match the platform ends between two frames (a stop, a check's end) is drawn to its own
+# last step (StateLog records the service's forced end frame; the replay path adds it), and the check compares with
+# that step (a recording without the forced frame: within one frame interval). Chi 11-04 (design correction): only
+# the NEXT match needs the video, so the post-match window opens at the whistle again (its time runs from the end, as
+# before 0.5.25; no `pending` request) while the world draws the video; final.json `video_ready` (epoch) replaces
+# `post_match_opened`; the backend keeps the world, never the seats, until the video is ready. No match, replay or
+# score changes.
+# 0.5.25 (Chi 11-04: the broadcast video is the platform's output, so it is always complete): a
 # video is every frame of the whole match at the set rate, the joined file checked against the match before it is kept
 # (its frame count, the first and last step, no gap; video.json `complete`, `sha256`), or no video at all: the start
 # of a match (`partial`) and a lower frame rate (`stride`) are gone. RO_VIDEO_COMPLETE=1 (a persistent series, set by

@@ -559,6 +559,7 @@ class Provision(unittest.TestCase):
                     mock.patch.multiple(compose.ComposeBackend, _check_lock=lambda *a: None,
                                         _watch_events=lambda *a: None, _credentials_found=lambda *a: None,
                                         _home=lambda *a: "/home/player", _world_probe=lambda *a: {},
+                                        _gpu_check=lambda *a: {},
                                         _install=mock.Mock(side_effect=stop),
                                         release=lambda self, h: released.append(h)):
                 with self.assertRaises(KeyboardInterrupt):
@@ -658,3 +659,40 @@ class CompetitionRules(unittest.TestCase):
             self.assertEqual(sorted(c[2] for c in cps), ["seat_a", "seat_b"])
             self.assertTrue(all(c[3] == "/opt/rules/RULES.md" and "# Part B: the competition rules" in c[1]
                                 for c in cps))
+
+
+class ComposeGpuCheck(unittest.TestCase):
+    """GPUISO (11-04): a GPU seat of the compose backend runs the GPU probe inside its container before anything of
+    the entrant; a seat that can compute on more devices than its device_ids gave it fails the Run."""
+
+    def test_foreign_device_refused(self):
+        d = Path(tempfile.mkdtemp(prefix="eo-cgpu-"))
+        self.addCleanup(lambda: __import__("shutil").rmtree(d, True))
+        events = []
+        h = types.SimpleNamespace(plan=types.SimpleNamespace(entries={"A": None, "B": None}, run_dir=d),
+                                  seat_svc={"A": "player_a", "B": "player_b"},
+                                  p=types.SimpleNamespace(cid=lambda svc: "c-" + svc),
+                                  events=types.SimpleNamespace(add=lambda kind, **kw: events.append((kind, kw))))
+        gpu = {"c-player_a": "MIG-aaaa", "c-player_b": None}            # B: a CPU seat, never probed
+        usable = {"value": ["aaaa"]}
+        probed = []
+
+        def inspect(ids):
+            dev = gpu[ids[0]]
+            return [{"HostConfig": {"DeviceRequests": [{"Driver": "nvidia", "DeviceIDs": [dev],
+                                                        "Capabilities": [["gpu"]]}] if dev else []}}]
+
+        def sh(cmd, timeout=None, input=None, **kw):
+            probed.append(cmd[3])
+            self.assertIn("def usable", input)                          # the probe file itself, piped in
+            return subprocess.CompletedProcess(cmd, 0, json.dumps({"usable": usable["value"]}) + "\n", "")
+        be = compose.ComposeBackend(log=lambda *a: None)
+        with mock.patch.object(dk, "inspect", inspect), mock.patch.object(dk, "sh", sh):
+            out = be._gpu_check(h)
+            self.assertEqual(out["A"]["isolation"], {"mode": "docker", "reserved": "MIG-aaaa", "usable": ["aaaa"]})
+            self.assertEqual(probed, ["c-player_a"])
+            usable["value"] = ["aaaa", "bbbb"]
+            with self.assertRaises(base.BackendError):
+                be._gpu_check(h)
+        self.assertFalse(events[-1][1]["ok"])
+        self.assertTrue((d / "platform" / "gpu.json").is_file())
