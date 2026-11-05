@@ -111,8 +111,8 @@
   },
   "legacy_task_id": "racing_full-time_trial-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:d7f0bfb2ef9967fe69fbcb19afa4bc72e6b2d520b3b1dab32e7f9595216cef10",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:610b9e077500c9655366cad7738cce3d563c0c871e2bdb082a0f42acb70242a7",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "racing-full-5.1+core-0.5"
