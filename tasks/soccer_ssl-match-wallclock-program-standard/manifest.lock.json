@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:eec2978bb97e1866e7d85802333b265bf63fc4555d93e701c8e544b300354784",
+   "digest": "sha256:d6a0459a06ddb2664d046a6ebb0ba1527de4d4b2bd8a57a02acffdb791bc4292",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:1002aff892c833bae5617b6e220f1fc773cc3189e099ebe0516d273b9ac49fdd",
+   "digest": "sha256:52043e02cbe04b527deabc6ab361bd67edd6d1b46c31eae80c2279809cfe3e64",
    "ref": "soccer_ssl-judge@soccer_ssl-13"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:a3ecd46c07a96d4a8c285730e39082a8ab1c09b6a0caddd52fd7710e3a6508fe",
+   "digest": "sha256:6a182ccd1b1807f2669c52a7a77dbc9d2e90774af1b248aa17cc1a5e061f88a9",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-13"
   },
@@ -43,7 +43,7 @@
    "ref": "soccer-ssl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8ba3ec88b6c696d9e0ad8e7762b2978c727929879c10c2fcd4fd00c4ddfdd168",
+   "digest": "sha256:de6e35254e8b2b49730572a994a2f566720e1229cb0b10849b85395dd5ccd9cf",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -52,7 +52,7 @@
    "ref": "soccer_ssl-world-decl@soccer_ssl-13"
   },
   "world_plugin": {
-   "digest": "sha256:00b6b1b48acfcdd1198d440de0d2e0b94d34eb2a74679e1bb00fa9f421e38627",
+   "digest": "sha256:3ac6d7681c8ec0547b9ea45d84de8a327245ae0536c264b811081bfae0057ff7",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-13"
   }
@@ -111,7 +111,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/soccer_ssl/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/soccer_ssl/fullload.json)"
    },
    {
     "path": "seat_resources",

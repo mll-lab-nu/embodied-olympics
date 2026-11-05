@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:db45a293666246d3b043ec28838118777da7b3fb997b12476be1237e5db5ac86",
+   "digest": "sha256:436fa4c6552b048fd43a01d7188b8be877ffc3d68f0cd2028ae8f82545a0baac",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:b0f1a340c57f5b32481a9c23b588c66c7a2cd852e2004469201f067d237dfce6",
+   "digest": "sha256:309ed4b693c283da1f2c750dc4b67a513ffa4e9968ecdbca99e5a91d0405fcf9",
    "ref": "drone-judge@drone-race-22+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:444e163eb8431d9371dc8fad35daf17fd2488a916207d6cbd5ef344db3655ce4",
+   "digest": "sha256:bce2d7de1dd41ce843037afcdeda2cf2317034fd951cc0700e1ea11536c26fe1",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-22+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "drone-practice-player@drone-race-22+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:8b490beb360f8cdee0dee6f47470bac4b3c53723aad70f7ee63e913e5e69e2c0",
+   "digest": "sha256:bf85dd256d315630846abec0a47a0f5108dd089b1f995033643261141dfb1e42",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-22+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "drone-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:52c08d8d0f02f14a753bca6bbdae19cbd82fd91c7748d809b288c37d2c2ed0b5",
+   "digest": "sha256:326fdf0b9246146f5af4f50abfd581665cd417bddff9cf97733152aaff0366ea",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "drone-world-decl@drone-race-22+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:40048b9f6f768bdac0fad7185aa59c6247bfe4870977434e66087b93b00f9c48",
+   "digest": "sha256:43733b0b2cb9a25ae4bbb6bcf2d0392a31d92489345bce90433f0dadd99129a6",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-22+core-0.2"
   }
@@ -113,7 +113,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/drone/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/drone/fullload.json)"
    }
   ],
   "generator": "gen-2",

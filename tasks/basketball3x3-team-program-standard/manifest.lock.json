@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:614bfcaf3d41881c77fcbc77fe618916be5e4bbaf1be9e9a6b55b8f03cf40ad4",
+   "digest": "sha256:09e9ccae1a9a9b35c0a6bce1187f04971ab34b2c37162f8bf46165e25b21751b",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:307aa7d3bd762ab7724330b9a98b56a9feb1da6531e90d2a836042364f8a7b5d",
+   "digest": "sha256:0ea4b6779071f5de3c72fbebb3e995e60724ba9c0f9cd20ac2e99197d2d3333c",
    "ref": "basketball3x3-judge@basketball3x3-low-8+core-0.2"
   },
   "official_runtime": {
@@ -34,7 +34,7 @@
    "ref": "basketball3x3-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:605529ab91af9e8dc063fd41553066eaf4c14776a7cbdf3bd9cf100e439c5fdc",
+   "digest": "sha256:29241687f40fd17ec9d1a4a9906ae56b9a53cb08d41e55dcf49b90b53760ce3e",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,7 +48,7 @@
    "ref": "basketball3x3-world-decl@basketball3x3-low-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:7cc40f3e98531b30cbbdd4d190cb76ae88a452cf3989b68897f3f26ca828cc14",
+   "digest": "sha256:5ec723902de35a03fa2217d9e679cf67ec279c642ff996c349e7b9c0cf07bc4c",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-8+core-0.2"
   }
@@ -102,7 +102,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/basketball3x3/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/basketball3x3/fullload.json)"
    },
    {
     "path": "practice",

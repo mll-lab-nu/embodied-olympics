@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2c96347df2720d61b4f9c8c24b4a8e2b75852431bf6f87208dc5d593224e077e",
+   "digest": "sha256:9cef01eec54122033d129c19c245cff93f262599553c9014e50695daa39fd13b",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:9cf50d18a6aba12f16874ecf0836d049709be338ae11e8b8b7072c2c27872b12",
+   "digest": "sha256:83cc38704f80741842a3ac74d94d74fa26a8f21aa224df2388e1ee62dadb8a38",
    "ref": "drone-judge@drone-race-22+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:15ee40f5b7b625ae786b0ccbd4b37dd5fc521c4a27e3f8a4404965383769312e",
+   "digest": "sha256:f751ef5f7c21a8652273345dc4ad6f5be2c95d8d369fc2f81ea4e238f2f8f6e5",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-22+core-0.2"
   },
@@ -34,7 +34,7 @@
    "ref": "drone-racing-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:409a1ed50ada5e8fff8dda5311788628c6e7198cc13b8027645a33fccbee7abc",
+   "digest": "sha256:713511226246143466108b725c61f313b37853455c6211008bda7aa9d6290f37",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -43,7 +43,7 @@
    "ref": "drone-world-decl@drone-race-22+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:40048b9f6f768bdac0fad7185aa59c6247bfe4870977434e66087b93b00f9c48",
+   "digest": "sha256:43733b0b2cb9a25ae4bbb6bcf2d0392a31d92489345bce90433f0dadd99129a6",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-22+core-0.2"
   }
@@ -86,7 +86,7 @@
   "gaps": [
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/drone/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/drone/fullload.json)"
    }
   ],
   "generator": "gen-2",

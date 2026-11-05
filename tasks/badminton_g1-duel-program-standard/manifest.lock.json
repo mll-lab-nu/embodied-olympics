@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2c000ec579d32910537d02a2b8a6ad6ce747c2256c9eae9eb14af22bac0bc042",
+   "digest": "sha256:cfbb6a20afa8b4c3baf79aadd690f8ae1bc3c396d96c15d8e1a61a71483334d9",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:6ae86b045e9246fb05c0ef1cfd3011749161e7e89b7f369bf71024f6c4b9f374",
+   "digest": "sha256:2160b96e381cb647d3e23b139d542f124119ced8efe2450ebc7b9c1e6d2ee88b",
    "ref": "badminton_g1-judge@badminton-g1-12+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:d31e1fb76447b3e6171ba5304ee1ba26ab11ec317e7172f0b3fbd497288533c3",
+   "digest": "sha256:b0d932a046087791d0d9afe0f5a3bf260e91d5257303343cfa46b4576bbc54e9",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -39,7 +39,7 @@
    "ref": "badminton-g1-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:22b6c5e90808ba256f64945f451f5943227e08782b8a9f7f4c79371fbaa2bf62",
+   "digest": "sha256:6d7fb86165c821ec00a0520c6864b970cefaf5665086b1b97c6e234ea9a14ea9",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,7 +53,7 @@
    "ref": "badminton_g1-world-decl@badminton-g1-12+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:f2ad013c406568b40bea906c07bf760b6fd2d57d7c8ea6b85ceeb56df4d42c52",
+   "digest": "sha256:443d834b3bdd369546a11598f90745cfa6edca3d26cbce8ef1894f72d84a6ff3",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-12+core-0.4"
   }
@@ -96,7 +96,7 @@
   "gaps": [
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/badminton_g1/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/badminton_g1/fullload.json)"
    }
   ],
   "generator": "gen-2",

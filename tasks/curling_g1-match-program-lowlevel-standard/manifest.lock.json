@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e3746285b5cb3ea38a8c03feaf4c38a937249b91d74e47ee1bc1003e672af018",
+   "digest": "sha256:600f5719e91544aa69d10c81e740fcaf81c3e8820687ddbc8a7c012c91eb06c9",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:12e4693ff583a3a4e24365c5aae48c9099fb254a01f7db3c2dd2dacd82137285",
+   "digest": "sha256:439fbbb22257a20b2b96dddce908428703caa1c72096274fff665211a9171a2c",
    "ref": "curling_g1-judge@curling_g1-13"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:af9b7af319a5350ee2a3ce8cee91e9c5d2e206d0c121929c09309d0f71b790d2",
+   "digest": "sha256:98b76b8b5d0550119371591dcfe93b254a439a975e3ce1860b176118361dbb21",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-13"
   },
@@ -24,7 +24,7 @@
    "ref": "curling_g1-practice-player@curling_g1-13"
   },
   "practice_world": {
-   "digest": "sha256:4767a7a5fd9c44c17bfc731f4ad127746be2b33a0b7ab5b978835da128172a95",
+   "digest": "sha256:a68bbdee4574ae4f355e8a2de3e5ccd3bb234069c8186232475576324e9b597d",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-13"
   },
@@ -44,7 +44,7 @@
    "ref": "curling-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d5951bef5888a4251e880232df4042e90e89c89f54b353eabb63b163c787211c",
+   "digest": "sha256:0e07cd0d32725636deaa68cfd0b7a8a736434cc3527256fbc6cef2a7556619fb",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "curling_g1-world-decl@curling_g1-13"
   },
   "world_plugin": {
-   "digest": "sha256:84005323ae0e37e06a93ae1a72e0fc960f6696bb2a5c63ca939f046fd3d2c9bb",
+   "digest": "sha256:bafaf3951431d7a7825dbc971e108b9cc5ae809ffbc60ddb927aa52d7e1a1d09",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-13"
   }
@@ -92,9 +92,9 @@
   "core": "0.5.34",
   "declared": [
    {
-    "declared": "turn-based (Chi 11-05): only model access lost, the default rule max(300 s, 5 % of the session; the preparation give-back aside); world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it",
+    "declared": "turn-based: only model access lost, the default rule max(300 s, 5 % of the session; the preparation give-back aside); world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it",
     "path": "integrity.tolerance",
-    "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] turn_based_timing (Chi 11-05)"
+    "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] turn_based_timing"
    },
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
