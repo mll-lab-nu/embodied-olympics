@@ -2961,6 +2961,7 @@ def test_team_space_shared_again_in_review_windows_only():
     assert doc["freezes"][1]["after"] == "review@500" and not doc["freezes"][1]["identical"]["A"]
     w = doc["windows"]
     assert len(w) == 1 and w[0]["label"] == "review@500" and w[0]["closed_at"] and w[0]["copied"] >= 5, w
+    assert w[0]["open_stats"]["copied"] == doc["freezes"][0]["stats"]["copied"]      # nothing copied in play
     # the next window brings the new file; the end seals for good
     assert ts.open_window("review@900")
     ts.sync_once()

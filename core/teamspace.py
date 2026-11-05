@@ -232,7 +232,7 @@ class TeamSpace:
             if open_w is not None:
                 w = self.windows[-1]
                 w["closed_at"] = round(time.time(), 3)
-                base = w.pop("base")
+                base = w["open_stats"]
                 w.update({k: self.stats[k] - base[k] for k in ("passes", "copied", "deleted", "bytes")})
         self.wake.set()
 
@@ -247,7 +247,8 @@ class TeamSpace:
             self.epoch += 1
             self.opens += 1
             self.windows.append({"label": str(label), "opened_at": round(time.time(), 3), "closed_at": None,
-                                 "base": dict(self.stats)})
+                                 "open_stats": dict(self.stats)})     # the totals at the open (= at the last stop's
+            #                                                           seal: nothing is copied while the world runs)
             self.frozen.clear()
         self.wake.set()
         self.log("team_space_open", label=str(label))
@@ -478,7 +479,7 @@ class TeamSpace:
             man = {s: _manifest(self.root / s, self.hashes.setdefault(s, {})) for s in seats}
             digests = {s: m["digest"] for s, m in man.items()}
             out["sides"][side] = {"seats": man, "identical": len(set(digests.values())) == 1}
-        row = {"at": at, "why": why, "after": label,
+        row = {"at": at, "why": why, "after": label, "stats": dict(self.stats),
                "identical": {side: v["identical"] for side, v in out["sides"].items()},
                "files": {s: m["files"] for v in out["sides"].values() for s, m in v["seats"].items()},
                "bytes": {s: m["bytes"] for v in out["sides"].values() for s, m in v["seats"].items()}}

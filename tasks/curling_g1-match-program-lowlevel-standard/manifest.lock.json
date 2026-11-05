@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:7d98513e5eaf6ef72ab94a2aa14a2407a24810441f9c8d37aad5e66d743da5ce",
+   "digest": "sha256:9f2d4f870c13655b5068824cd1417f77c5f73be3edec800dd0086a538e8b4276",
    "in": "official_runtime",
    "ref": "eo-host@0.5.33"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:5d040baebd68e0b9d55568395b11bc44628cafb1ff3845fbaa48755ca94c12df",
+   "digest": "sha256:1ee98db225ec8fae0078eef6843681e09401cce810a426ea2fec6c22e6d4d834",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-13"
   },
@@ -24,7 +24,7 @@
    "ref": "curling_g1-practice-player@curling_g1-13"
   },
   "practice_world": {
-   "digest": "sha256:36c1bacc8db544a99b423f54b38d45ac7c7f0b8af288a259952d3626d5636c99",
+   "digest": "sha256:e5ea8024d9846f4575e617a2e9edb0a1886e12ff4fd53dff6990290a08591c2b",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-13"
   },
@@ -44,7 +44,7 @@
    "ref": "curling-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:25a5cf5f8d2f8014cabe8e35392b2b3078d3ee445aec428d60ff5637f631ca25",
+   "digest": "sha256:95ee925e683bba05e8eb266a969a5a989aec047ec713b2b45488e55e54215df8",
    "ref": "build:environment"
   },
   "toolkit": {
