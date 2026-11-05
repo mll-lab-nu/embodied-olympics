@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:025a51462cae0a0147264e5d11e47997dee7293b77704222eb1074034bab2ac9",
+   "digest": "sha256:56e9b1113ba9284c8a241a262b3d8adad9e4da1edd5689464dbbb8abede4d0f0",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-23"
   },
@@ -24,7 +24,7 @@
    "ref": "javelin-practice-player@javelin-23"
   },
   "practice_world": {
-   "digest": "sha256:ff201b8f13c331a789d586668dc9d19d4d58744fd8db1b9bbc2e974576845ae5",
+   "digest": "sha256:d273cc6c222e0c683e7d3f0112215eb79c48db3017b3fc32e7c82b49a9c4e39a",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-23"
   },
@@ -44,7 +44,7 @@
    "ref": "javelin-single-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9b7fbc10d9a24a341063b3e082f0cb290fa7f721509c3a48b9ece413f4e914b2",
+   "digest": "sha256:7abc8df6d6e3a5d02e1b0286e7f3be385a19ac2ee23aa33d2068502921d04006",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "javelin-toolkit@javelin-23"
   },
   "world_decl": {
-   "digest": "sha256:c6bc7701affe3f7556d4b2c1a2071ccb4a3263b02a06b8bffa6b727b078d483e",
+   "digest": "sha256:5bc92cd4922765af4195eb553ab352d696bef9db5bf965563bfccda3300eec83",
    "in": "official_runtime",
    "ref": "javelin-world-decl@javelin-23"
   },
   "world_plugin": {
-   "digest": "sha256:962fc545744b53e66b1a652dff26c02dff833b5c6bfef889034663a9775252dd",
+   "digest": "sha256:1f53d4836f7c99dd9246e1e1c6f5767d399618850a66f168c68bf35e4dee5d43",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-23"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:69908505c1eb93584aabc364e79f01a4e2cc8cb897b56710755c1a4183b06c06",
+  "digest": "sha256:ae422240f778f97ec5e8cbbb8a25ffae1ba9813d7c7646f8b16033040c6752f8",
   "path": "instruction.md"
  },
  "private": {
@@ -125,7 +125,7 @@
   },
   "legacy_task_id": "javelin-single-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:19fcb0136047a8f17fc59bbaf89130cedcb8a9d37b13a3a9fda8c0e77cbeaa43",
+   "source": "sha256:a5b2175e823c82d3be082049c1b49a7b0e4d10c935d8e64a0e1711ec25195045",
    "stale": null
   },
   "resolver": "framework.task.lock",

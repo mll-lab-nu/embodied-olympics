@@ -191,6 +191,8 @@ max_units = 48                        # every trial a unit: 6 rounds x 8 athlete
 max_unit_sim_s = 76.0                 # a trial: trial_cap_s (60 s) to the release, at most FLIGHT_CAP_S (15 s) of flight
                                       # (sports/_kit/throwing/world.py), then settle_s (1 s) standing
 max_sim_s = 3648.0                    # 48 x 76 s
+typical_sim_s = 195                   # the instructions' "about N" (framework/task/instruction.py match_duration): task 32's
+typical_units = 6                     # Opus finals against L3 (11-03/04) took 191-196 s simulated, with the player's 6 reviews
 
 [platform_seat]                       # core 0.5.6 (v0.1 1.4): the scripted athletes of the single format play as a player
 formats = ["single"]                  # seat: their program (kit.throwing.fieldseat) in a process of its own on a seat's

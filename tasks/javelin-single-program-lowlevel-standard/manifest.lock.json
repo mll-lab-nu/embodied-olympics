@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:65656babdf9e52bfbf6f6adf18a9f2ce84e35da7a6864ea6c3205d6716c95d10",
+   "digest": "sha256:3ad466181f6892cf0ff7db91eb1b4f95130d07c1b2511a60e1c7bf2f4ec70422",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-23"
   },
@@ -24,7 +24,7 @@
    "ref": "javelin-practice-player@javelin-23"
   },
   "practice_world": {
-   "digest": "sha256:ee05815e913502364cdf43f448cfafe005e00f62f055aa1ddad9f4f7582e7827",
+   "digest": "sha256:72d3bd208dd0c79a4fd0566215d0918c41266601782819c1768a522b2c5cb83f",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-23"
   },
@@ -44,7 +44,7 @@
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:eb69d02f9435ec0f73cfc011e2d28920f89b2eb190c180be2e1c21e303acc59f",
+   "digest": "sha256:0ce612fb409c2b35b4f65b027a12a258dbbd6655036854f518dcd9251b081c98",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "javelin-toolkit@javelin-23"
   },
   "world_decl": {
-   "digest": "sha256:c6bc7701affe3f7556d4b2c1a2071ccb4a3263b02a06b8bffa6b727b078d483e",
+   "digest": "sha256:5bc92cd4922765af4195eb553ab352d696bef9db5bf965563bfccda3300eec83",
    "in": "official_runtime",
    "ref": "javelin-world-decl@javelin-23"
   },
   "world_plugin": {
-   "digest": "sha256:962fc545744b53e66b1a652dff26c02dff833b5c6bfef889034663a9775252dd",
+   "digest": "sha256:1f53d4836f7c99dd9246e1e1c6f5767d399618850a66f168c68bf35e4dee5d43",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-23"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:5be427c814f147558de0caa4c5b5da02141caf2e96ef1368a240aab6632d16ad",
+  "digest": "sha256:2fb3f726bd4deaf9680f736763356d6f1bdec73c460524a81056ab354aaac114",
   "path": "instruction.md"
  },
  "private": {
@@ -125,7 +125,7 @@
   },
   "legacy_task_id": "javelin-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:19fcb0136047a8f17fc59bbaf89130cedcb8a9d37b13a3a9fda8c0e77cbeaa43",
+   "source": "sha256:a5b2175e823c82d3be082049c1b49a7b0e4d10c935d8e64a0e1711ec25195045",
    "stale": null
   },
   "resolver": "framework.task.lock",
