@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:45fc6e510d052fb692ac22b5534bc1586459262036e67aff3827b85fc50c1f00",
+   "digest": "sha256:0006c3ab94fc7f97fc6ce9e439fc71f96c139b7f4445d07d21b9773125d615ee",
    "in": "official_runtime",
    "ref": "eo-host@0.5.30"
   },
@@ -34,7 +34,7 @@
    "ref": "racing-full-time-trial-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:81e5f321306eb89e3755050c19b391df515da08e558a27a150dcb60e9745a76d",
+   "digest": "sha256:1b56e280238edbd5ce26650c0ced645702625f1ac476106fa753e7db23dc892c",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -121,7 +121,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-time-trial-engineer",
  "taskspec": {
-  "digest": "sha256:f3c43348d51d90763333759bea6a33e561b52eb2d4a9e3f1e3aa08eedb3aaf47",
+  "digest": "sha256:fd7cb67b4987fd521a9285c8b07a39cf022ae1189dbe884c28d8252de5268836",
   "path": "taskspec.json"
  }
 }

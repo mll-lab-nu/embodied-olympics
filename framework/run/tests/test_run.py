@@ -29,7 +29,7 @@ from framework.run.tests import shapes  # noqa: E402
 
 TT = shapes.duel()          # a two-seat duel of this tree (the framework names no sport)
 TEAM = shapes.team()        # a 2 v 2 team match
-SINGLE = shapes.single()    # one seat against a scripted side
+SOLO = shapes.solo()    # one seat against a scripted side
 
 
 def legacy_from_final(run_dir: Path, task) -> dict:
@@ -1066,7 +1066,7 @@ class LegacyRunner(unittest.TestCase):
         with mock.patch.dict(os.environ, {"EO_COMPETITION": "", "EO_COMPETITIONS_DIR": str(self.tmp)}):
             for extra in ((), ("--competition", "legacy-duel"),
                           ("--competition", official_competition(self.tmp, cid="friendly", official=False)),
-                          ("--competition", official_competition(self.tmp, task=SINGLE, cid="other-task"))):
+                          ("--competition", official_competition(self.tmp, task=SOLO, cid="other-task"))):
                 legacy, a = self.args("--seed", "hidden:3", *extra)
                 with self.assertRaises(SystemExit, msg=str(extra)):
                     legacy.build_fixture(a, tv)
@@ -1088,10 +1088,10 @@ class LegacyRunner(unittest.TestCase):
 
     def test_level_and_slowdown_are_overrides(self):
         from framework.run import legacy as lg  # noqa: PLC0415
-        seed = tasks.view(SINGLE).dev_seeds[0]
-        a = lg.parse(["--script", "single", "--task", SINGLE,
+        seed = tasks.view(SOLO).dev_seeds[0]
+        a = lg.parse(["--script", "solo", "--task", SOLO,
                       "--seat", "A=oracle", "--seed", str(seed), "--level", "2", "--slowdown", "20"])
-        f, _ = lg.build_fixture(a, tasks.view(SINGLE))
+        f, _ = lg.build_fixture(a, tasks.view(SOLO))
         self.assertEqual(f["overrides"], {"RCB_LEVEL": "2", "RCB_SLOWDOWN": "20"})
 
 

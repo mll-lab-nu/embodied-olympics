@@ -538,7 +538,7 @@ class ThrowSport:
         level."""
         from core import local
         from core.sport import MatchConfig
-        cfg = MatchConfig(sport=self.name, format="single", seats=("A",), seed=1, first="A", action_level="low",
+        cfg = MatchConfig(sport=self.name, format="solo", seats=("A",), seed=1, first="A", action_level="low",
                           level=1)
         return local.seat_spec(self, cfg, "A", plugin=os.path.join(self.here, "plugin.py"))
 

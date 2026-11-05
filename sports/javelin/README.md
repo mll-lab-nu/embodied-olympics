@@ -11,7 +11,7 @@ inside the 28.96 deg sector, and the robot neither touches the arc or the ground
 nor falls (any part but the feet on the ground). The mark is measured from where the tip lands to the arc, rounded down
 to the centimetre. Where to stand and whether to run up is the athlete's choice. The wind changes every
 round and is read off two windsocks. Six rounds (rounds 4-6 in the reverse ranking), best mark wins, ties by the next
-best marks. Single: you and 7 scripted robots (level 1-3; from round 4 one that does not lead throws its level's bolder technique), success = winning the final; the continuous score (`[score]`, reward `continuous_score`) is your best mark / the reference's mark in still air (`[spec] reference_m`). The robot collides with itself and with the implement (the robot library's self-collision; the hand holding it excepted).
+best marks. Solo: you and 7 scripted robots (level 1-3; from round 4 one that does not lead throws its level's bolder technique), success = winning the final; the continuous score (`[score]`, reward `continuous_score`) is your best mark / the reference's mark in still air (`[spec] reference_m`). The robot collides with itself and with the implement (the robot library's self-collision; the hand holding it excepted).
 
 **Actions.** Real time (1/10 speed), on your trial. Low level: `game stance` (where the robot stands ready: x, y on the runway,
 facing), then plans of joint targets for all 29 joints (one row per 10 ms, as often as you like; your program reads

@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:55e1491482c400f0884f086bfbcacbce7da1abc2a81d70228adf8b8b589a6a28",
+   "digest": "sha256:0d3315d1f3b81d2c48facb77a42c822d57feec52f47282c72d0512af5f9048a4",
    "in": "official_runtime",
    "ref": "eo-host@0.5.30"
   },
@@ -34,7 +34,7 @@
    "ref": "baseball-batting-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a008d01bbadeac09c0ac74a2e21df47df6f4a31cc92a72c1ae08492835d3e0b5",
+   "digest": "sha256:af70e3c8d5517c396c75e87d4f450ac6112bf0ca2abe94151aab71e55de9449b",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -126,7 +126,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-batting-athlete",
  "taskspec": {
-  "digest": "sha256:feb244f6e8ae5309e057b6da10d8db1ac007280dc0b286a5da95366622b549bc",
+  "digest": "sha256:9d1b976c12a464a9742dae311194ba65a84ee0c2ad66b263a62640de69fef344",
   "path": "taskspec.json"
  }
 }

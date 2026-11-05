@@ -42,7 +42,7 @@ affects_result = true
 [[deviations]]
 id = "D5"
 rule = "TR 25.5"
-text = "single format: the final is filled with 7 scripted robots of one level (they throw through the same world: same robot, wind and scatter)"
+text = "solo format: the final is filled with 7 scripted robots of one level (they throw through the same world: same robot, wind and scatter)"
 affects_result = true
 [[deviations]]
 id = "D6"
@@ -59,7 +59,7 @@ affects_result = true
 name = "unitree_g1"                   # welded to the palm by the sport, let go at the release), its joint arbiter and
 controllers = ["arbiter", "kinematics"]   # kinematics library
 
-[formats.single]
+[formats.solo]
 seats = ["A"]
 opponent = true                       # success = winning the final against the 7 scripted robots (core/grading.py)
 levels = [1, 2, 3]                    # the scripted robots' level (RCB_LEVEL; default 1)
@@ -166,14 +166,14 @@ measuring = "a valid trial: the javelin is thrown over the shoulder (D6); no par
 series = "6 rounds; rounds 1-3 in the draw order (bib 1, 2, ...), rounds 4-6 in the reverse ranking after round 3 (athletes without a valid mark first, in draw order) (TR 25.5); each athlete is credited with the best mark; a tie is decided by the second best mark, then the third best and so on (TR 25.22)"
 images = "during your trial: while your robot stands ready, and on request once it moves (game observe '{\"images\": true}'): two camera tiles, behind (from behind the runway down the sector) and side (from beside the landing area), both showing the windsocks; the runway and the arc, the sector lines and an arc every 10 m from the arc (thicker at 50 m); a magenta peg marks where your last valid or invalid trial first landed; the distance boards are drawn only; /spec `cameras` gives every camera's pose and intrinsics"
 body = "observation.body: last_release (the javelin's state as your hand let it go last time, as your robot measured it: t (s from that trial's whistle, the clock of trial.t_s), pos (m, world frame), speed (m/s), angle (deg above horizontal), heading (deg, 0 = +x, + = left), attitude (deg: the javelin's axis above horizontal)), and during your trial its sensors: joints, joint_speeds (joint encoders, /spec robot.joints order), pelvis_quat (pelvis orientation, w x y z), pelvis_gyro (pelvis angular velocity in its own frame, rad/s), fallen (the pelvis below fall_z_m), holding (the implement still in the hand), control (who drives each joint group: plan, walk, handover, hold); observation.trial: yours, t_s (game time since the whistle), moving, released"
-field = "single format: you and 7 scripted robots of the configured level (1-3) contest one final; you succeed by winning it. The scripted robots throw a standing technique of their level, aimed a few degrees apart; from round 4 one that does not lead the final (yours included) throws its level's bolder technique (farther, valid less often); they do not read the wind"
+field = "solo format: you and 7 scripted robots of the configured level (1-3) contest one final; you succeed by winning it. The scripted robots throw a standing technique of their level, aimed a few degrees apart; from round 4 one that does not lead the final (yours included) throws its level's bolder technique (farther, valid less often); they do not read the wind"
 field_levels = { "1" = { technique = "level1", spread = 6.0 }, "2" = { technique = "level2", spread = 6.0 }, "3" = { technique = "level3", spread = 4.0 } }
 reference_m = 18.88                     # the reference's technique (techniques.json standing) in still air: the score's unit (optimize.py select writes it)
 rounds = 6
 
 [tiebreaks]
 order = ["best", "next_best", "lot"]
-text = "the better best mark wins; if equal, the second best mark, then the third best and so on (TR 25.22); if every mark is equal, a drawing of lots from the match seed decides (last resort, not from the rulebook). In the single format you are compared with the best of the scripted robots in the same way"
+text = "the better best mark wins; if equal, the second best mark, then the third best and so on (TR 25.22); if every mark is equal, a drawing of lots from the match seed decides (last resort, not from the rulebook). In the solo format you are compared with the best of the scripted robots in the same way"
 last_resort_in_prompt = true
 
 [[exploits]]
@@ -244,8 +244,8 @@ seeds = [1, 2, 3]
 levels = [1, 2, 3]
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "0163d05a40c824936d3f821caad45fba909a51bdae9bfb9845daec4d03726eec"
-counts = { "single/L1" = 20, "single/L2" = 20, "single/L3" = 20 }
+sha256 = "7bf2419c2cfc3748833ef62b426a10971215e35209c175f0d7a273504d4328be"
+counts = { "solo/L1" = 20, "solo/L2" = 20, "solo/L3" = 20 }
 
 [check]
 stage_timeout_s = 21600               # a G1 trial is ~0.4 s of physics: 800 fairness matches take hours (3 h ran out under load)
@@ -262,11 +262,11 @@ episodes = "golden"
 
 [[tasks]]
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
-format = "single"
+format = "solo"
 action_level = "low"
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
-format = "single"
+format = "solo"
 action_level = "high"
 
 [broadcast]
@@ -286,7 +286,7 @@ physics = ["ballistics", "wind", "drag"]
 [[asymmetry]]
 id = "TP1"
 what = "unmeasured"
-formats = ["single"]
+formats = ["solo"]
 text = "the seven scripted athletes throw fixed open-loop joint plans through the same world (same robot, wind and scatter, D5) between your trials; they observe nothing and never react (they do not even read the wind), so they have no action latency or observation to compare with yours"
 
 [parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity

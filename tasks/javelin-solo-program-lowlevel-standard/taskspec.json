@@ -10,7 +10,7 @@
    "text": "If you send nothing, your robot keeps its last command."
   }
  },
- "action_layer": "skill",
+ "action_layer": "joint",
  "continuity": "fresh",
  "deliverables": {
   "final_program": "post_match",
@@ -21,7 +21,7 @@
    "window_s": 240.0
   }
  },
- "format": "single",
+ "format": "solo",
  "integrity": {
   "abort": "at_breach",
   "on_exceed": "platform_fault",
@@ -44,7 +44,7 @@
   "machine_vcpu": 48,
   "min_seat": {
    "source": "platform",
-   "vcpu": 4
+   "vcpu": 8
   },
   "min_world": {
    "render": null,
@@ -139,16 +139,16 @@
   "gpu_class": null,
   "gpu_slice": null,
   "gpus": 0,
-  "memory": "4GiB",
+  "memory": "32GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
   },
-  "pids": 128,
+  "pids": 8192,
   "pool": "shared_per_seat"
  },
  "seeds": {
-  "cell": "single",
+  "cell": "solo",
   "dev": [
    1,
    2,
@@ -239,14 +239,14 @@
   ]
  },
  "sport": "javelin",
- "task_key": "javelin-single-athlete",
+ "task_key": "javelin-solo-engineer",
  "termination": {
   "max_sim_s": null,
   "max_unit_sim_s": null,
   "max_units": null,
   "rule": {
-   "ref": "javelin/single@javelin-12",
-   "text": "The winner: the better best mark wins; if equal, the second best mark, then the third best and so on (TR 25.22); if every mark is equal, a drawing of lots from the match seed decides (last resort, not from the rulebook). In the single format you are compared with the best of the scripted robots in the same way; there are no draws."
+   "ref": "javelin/solo@javelin-12",
+   "text": "The winner: the better best mark wins; if equal, the second best mark, then the third best and so on (TR 25.22); if every mark is equal, a drawing of lots from the match seed decides (last resort, not from the rulebook). In the solo format you are compared with the best of the scripted robots in the same way; there are no draws."
   },
   "wall_bound_s": null
  },
@@ -266,11 +266,18 @@
   },
   "wall_cap_s": 7200.0
  },
- "title": "Javelin throw · Fixed opponent · Athlete",
+ "title": "Javelin throw · Fixed opponent · Engineer",
  "tools": {
-  "tier": "baseline"
+  "list_ref": "toolkit",
+  "policies": [
+   "falcon",
+   "agile",
+   "unitree_walk",
+   "g1_kick"
+  ],
+  "tier": "toolkit"
  },
- "track": "athlete",
+ "track": "engineer",
  "validity": {
   "faults": {
    "agent": "decide",
@@ -285,7 +292,7 @@
  },
  "world": {
   "params": {
-   "format": "single"
+   "format": "solo"
   }
  }
 }

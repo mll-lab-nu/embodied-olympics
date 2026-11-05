@@ -8,7 +8,7 @@
                               (tests/grade.py + tests/sport_grade.py + tests/contract.json) decides which seeds are
                               official for a format, level and slowdown
 
-Nothing here keeps a copy of a sport's configuration. run_round.py, monitor.py, live_board.py and run_single.sh read
+Nothing here keeps a copy of a sport's configuration. run_round.py, monitor.py, live_board.py and run_solo.sh read
 it through this module; tools/generate.py names the tasks (task_id).
 
 The plan of round r (rounds 1-3): for every format kind of a sport (single = one seat, duel = two, team = two sides of
@@ -22,7 +22,7 @@ format level outside them is a warm-up level: playable, never scheduled). Slowdo
 the task's default ([[tasks]] slowdown, else [timing] slowdown, else 20, as tools/generate.py writes it into the task).
 
     python3 tools/olympiad/plan.py show [SPORT ...]               the round 1-3 seeds of every task and level
-    python3 tools/olympiad/plan.py seed TASK [--level L] [--slowdown S] [--round R]   one seed (run_single.sh)
+    python3 tools/olympiad/plan.py seed TASK [--level L] [--slowdown S] [--round R]   one seed (run_solo.sh)
 """
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ from core import seeds as seedcore  # noqa: E402  (core/seeds.py: stdlib only)
 import sportlib  # noqa: E402
 
 ROUNDS = (1, 2, 3)
-KINDS = ("single", "duel", "team", "race")
+KINDS = ("solo", "duel", "team", "race")
 
 
 _DECL: dict = {}
@@ -83,7 +83,7 @@ def kind_of(fmt: dict) -> str:
     each), race (more than two sides)."""
     seats = fmt["seats"]
     if len(seats) == 1:
-        return "single"
+        return "solo"
     sides = set((fmt.get("sides") or {s: s for s in seats}).values())
     if len(sides) == 2:
         return "duel" if len(seats) == 2 else "team"

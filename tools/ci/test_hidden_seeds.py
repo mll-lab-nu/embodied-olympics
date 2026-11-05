@@ -44,7 +44,7 @@ def main():
     spec = importlib.util.spec_from_file_location("tools_seeds", REPO / "tools/seeds.py")
     tools_seeds = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tools_seeds)
-    for bad in ({"duel": [1, 2, 3]}, {"duel": [123456], "single/L1": [9101]}, {"duel": [1000002]}):
+    for bad in ({"duel": [1, 2, 3]}, {"duel": [123456], "solo/L1": [9101]}, {"duel": [1000002]}):
         why = tools_seeds.given_problem(bad)
         assert why and "hidden seeds are in" in why, (bad, why)
         assert not any(str(x) in why for v in bad.values() for x in v if x > 99), "never echo a seed"

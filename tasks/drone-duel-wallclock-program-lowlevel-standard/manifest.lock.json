@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ac6ce2b8222cb3a8f82461d89ae13626141b374353c00f99d25706067804d370",
+   "digest": "sha256:a6acb303a4746d042071f1f42ad167741f90a4ffa9c5f6578d6484fe38e6e77f",
    "in": "official_runtime",
    "ref": "eo-host@0.5.30"
   },
   "judge": {
-   "digest": "sha256:2194935109a9a75c30998551195e760ef9c46f1eda628bda610802835fa0d109",
+   "digest": "sha256:db9c1c1c3ec7b829e8866713ae1e23c568bf58ee06293b6c649d5a2ee6643220",
    "ref": "drone-judge@drone-race-21b+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:00f91f4a053537297245512a8b8a56cb5d58c5981b713a2258aa6cc57dc9a7ef",
+   "digest": "sha256:461d81a11004b7343a8290d12ecdb53bc1863910dbf1529fec5723326096b6da",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21b+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "drone-practice-player@drone-race-21b+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:162811cf25a5536b5942124216d9cb4cf0cbcff087aa813c6926be5a2c27f21d",
+   "digest": "sha256:e75d87b4c9804b37b988fdb0cc92e097549f3d9e9330b56c22cd33e59763f828",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21b+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "drone-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:034fe4ea486c2623a86cd82ba22cc9bf2b6f50aac692e24e6861e3046c859668",
+   "digest": "sha256:e6f323e5f70f33a165018cc97e08b8b50a36e03fd9bc1e72c5e1ded337a6a3ea",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "drone-world-decl@drone-race-21b+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:5d7ad2d2b05150a8daa4cd389c55c786da5b77cf0ef52bddf5c50dacf00cc560",
+   "digest": "sha256:97cfb9beb0bfdec5a43c64d4d0d142d1b73563c7c194e214e701590253c0f494",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-21b+core-0.2"
   }
@@ -117,7 +117,7 @@
   "legacy_task_id": "drone-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:075ef41adb11ac1c893188946c29fbdb35bb3def3aa8be8c8f356c7a204627ac",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "drone-race-21b+core-0.2"

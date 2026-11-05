@@ -360,7 +360,7 @@
     }
    }
   },
-  "beachvolleyball-single-program-lowlevel-standard": {
+  "beachvolleyball-solo-program-lowlevel-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
@@ -457,7 +457,7 @@
     }
    }
   },
-  "beachvolleyball-single-program-standard": {
+  "beachvolleyball-solo-program-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,

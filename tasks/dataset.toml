@@ -198,19 +198,19 @@ name = "robot-coding-bench/racing_full-time_trial-wallclock-program-standard"
 digest = "sha256:a91c00181baac0b0a2841403830ead3818b6e4bf2893c8d74fc66df55977b71b"
 
 [[tasks]]
-name = "robot-coding-bench/discus-single-program-lowlevel-standard"
+name = "robot-coding-bench/discus-solo-program-lowlevel-standard"
 digest = "sha256:12d0caf728d7a7f20b78a052d336289c6c7d4e12c6ea37a9ef5a903111d16027"
 
 [[tasks]]
-name = "robot-coding-bench/discus-single-program-standard"
+name = "robot-coding-bench/discus-solo-program-standard"
 digest = "sha256:52ed3725e7bca532d4eb887c7a35276e5e5e9095cd347d9ca3d24caa201fb9bd"
 
 [[tasks]]
-name = "robot-coding-bench/javelin-single-program-lowlevel-standard"
+name = "robot-coding-bench/javelin-solo-program-lowlevel-standard"
 digest = "sha256:6edb232449d46c199fa7c4c62cff923ca456ced049ce574bbeabd6f0bed8a72a"
 
 [[tasks]]
-name = "robot-coding-bench/javelin-single-program-standard"
+name = "robot-coding-bench/javelin-solo-program-standard"
 digest = "sha256:2901da8aa72b4c77d8586b4974a91ee1d9fab8222e879bf8d7ac67f1083512cb"
 
 [[tasks]]
@@ -230,11 +230,11 @@ name = "robot-coding-bench/beachvolleyball-duel-program-standard"
 digest = "sha256:b0d0e9088fc1cf9138c620c34772f151887183e30549d94ff4ed07bb9c4cb730"
 
 [[tasks]]
-name = "robot-coding-bench/beachvolleyball-single-program-lowlevel-standard"
+name = "robot-coding-bench/beachvolleyball-solo-program-lowlevel-standard"
 digest = "sha256:28258a5e55b54d41b9418ac47de33c912848f7f54a6972ab6c9ca37ede1bb0f9"
 
 [[tasks]]
-name = "robot-coding-bench/beachvolleyball-single-program-standard"
+name = "robot-coding-bench/beachvolleyball-solo-program-standard"
 digest = "sha256:4118950e12f17db43ec5bd990863e7742e0c06395cbf5e7b40dbfe40ea1d8eaa"
 
 [[tasks]]

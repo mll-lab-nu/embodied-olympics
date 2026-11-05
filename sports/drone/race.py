@@ -1639,13 +1639,13 @@ class Heat:
     clock. A shared heat ends when every flight is over, when its placing is decided (two drones), RACE_GRACE_S after
     the first finish (race), or at once for a restart (a mid-air collision before gate 1, F9U C.6.2 / C.8.2)."""
 
-    def __init__(self, seed, level, number, seats, kind="single", restart_of=None, pilot=None, index=None):
+    def __init__(self, seed, level, number, seats, kind="solo", restart_of=None, pilot=None, index=None):
         self.number, self.kind, self.seed = number, kind, seed
         self.index = number if index is None else index   # the counted heat this is (a restart: the one it restarts)
         self.seats = tuple(seats)
         self.restart_of = restart_of
         self.pilot = pilot
-        if kind == "single":
+        if kind == "solo":
             self.world = None
             self.races = {s: Race(seed, level, number) for s in self.seats}
         else:
@@ -1762,10 +1762,10 @@ class Event:
         i = self.seats.index(first) if first in self.seats else 0
         self.order = self.seats[i:] + self.seats[:i]   # start slots of heat 1 from the left: FIRST_PLAYER first
         if kind is None:
-            kind = "single" if len(self.seats) == 1 else "duel"
-        if kind not in ("single", "duel", "race", "match"):
+            kind = "solo" if len(self.seats) == 1 else "duel"
+        if kind not in ("solo", "duel", "race", "match"):
             raise ValueError("unknown event kind")
-        if (kind, len(self.seats)) not in (("single", 1), ("duel", 2), ("race", HEAT_SEATS), ("race", RACE_SEATS),
+        if (kind, len(self.seats)) not in (("solo", 1), ("duel", 2), ("race", HEAT_SEATS), ("race", RACE_SEATS),
                                            ("match", 1)):
             raise ValueError("seats do not fit the event kind")
         self.kind = kind
@@ -1780,13 +1780,13 @@ class Event:
         first = self.heat.races[self.seats[0]]
         self.fingerprint = hashlib.sha256(canonical(dict(
             version=VERSION, kind=self.kind, rounds=ROUNDS, heats_to_win=HEATS_TO_WIN, max_heats=MAX_HEATS,
-            course=(first.fingerprint if self.kind == "single" else self.heat.world.fingerprint))).encode()).hexdigest()
+            course=(first.fingerprint if self.kind == "solo" else self.heat.world.fingerprint))).encode()).hexdigest()
         self.closed = []
         self.closed_heats = []
         self.over = False
 
     def _new_heat(self, number, restart_of=None, index=None):
-        if self.kind == "single":
+        if self.kind == "solo":
             return Heat(self.seed, self.level, number, self.seats)
         flying = tuple(s for s in self.order if s not in self.retired)
         return Heat(self.seed, self.level, number, flying, self.kind, restart_of, self.pilot, index)
@@ -1811,7 +1811,7 @@ class Event:
                 elif self.kind in ("duel", "match") and self.out is None:
                     self.out = side
         n = len(self.counted())
-        if self.kind == "single":
+        if self.kind == "solo":
             self.over = len(self.closed) >= ROUNDS
         elif self.kind == "race":
             running = [x for x in self.seats if x not in self.retired]
@@ -1854,7 +1854,7 @@ class Event:
 
     def standing(self, seat):
         flights = [r for h in self.counted() for s, r in h["results"].items() if s == seat] \
-            if self.kind != "single" else self.flights(seat)
+            if self.kind != "solo" else self.flights(seat)
         keys = sorted(placing_key(r) for r in flights)
         finished = sorted(r["finish_time_s"] for r in flights if r["finished"])
         best = min(flights, key=placing_key) if flights else None
@@ -1864,7 +1864,7 @@ class Event:
                    third_time_s=finished[2] if len(finished) > 2 else None,
                    best_gates=best["gates_passed"] if best else 0,
                    best_key=[[k[0], k[1], k[2] if math.isfinite(k[2]) else None] for k in keys])
-        if self.kind != "single":
+        if self.kind != "solo":
             out["warnings"] = self.warnings.get(seat, 0)
         return out
 

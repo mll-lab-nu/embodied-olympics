@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:af4da1d8258de12e9ab4a3d6db6f66cfb270b1742bd63a7c83a81c0a0c9b87e0",
+   "digest": "sha256:06b3c61ac8208e84a72038465e7a993e1e325ca4098a33ce3e6a762ff9b52ef0",
    "in": "official_runtime",
    "ref": "eo-host@0.5.30"
   },
   "judge": {
-   "digest": "sha256:f2013f10e2dc8da717d0be64db496c9756d75845bf381018a2bb3f49c5805a69",
+   "digest": "sha256:b38be84aca6ce37fde4d4c6666d12e927cea944ad3748ded1f89d39abeb76a8b",
    "ref": "drone-judge@drone-race-21b+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:3118b2c76691567591828b34497167e7610a96855074a54340fc8ef60eb66345",
+   "digest": "sha256:7619ad897d214f6e34c06efc2696a1a2b10488ac9e00b43f6ca7b8da055f1e44",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21b+core-0.2"
   },
@@ -39,7 +39,7 @@
    "ref": "drone-heat-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:620f91421deb2d0bfe5b806e9ec52a7edd3c73023cba4afcbfed9eea98198dcb",
+   "digest": "sha256:70920b12efd8766434d751f1df6f2bc14b8a92c261f3cca101a83bc9cabc4076",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -48,7 +48,7 @@
    "ref": "drone-world-decl@drone-race-21b+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:5d7ad2d2b05150a8daa4cd389c55c786da5b77cf0ef52bddf5c50dacf00cc560",
+   "digest": "sha256:97cfb9beb0bfdec5a43c64d4d0d142d1b73563c7c194e214e701590253c0f494",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-21b+core-0.2"
   }
@@ -107,7 +107,7 @@
   "legacy_task_id": "drone-heat-wallclock-program-standard",
   "plugin_facts": {
    "source": "sha256:075ef41adb11ac1c893188946c29fbdb35bb3def3aa8be8c8f356c7a204627ac",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "drone-race-21b+core-0.2"

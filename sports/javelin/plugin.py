@@ -58,7 +58,7 @@ SPORT = throwing.make_sport(HERE, EVENT, Final)
 HighLayer = throwing.sport.HighLayer   # the high level's implementation of the skill throw (sport.toml [modes.high])
 
 
-def reference_match(format="single", level=None, seed=1, perception="truth"):
+def reference_match(format="solo", level=None, seed=1, perception="truth"):
     """sport.toml [reference] match: one final of the reference (sports/_kit/throwing/validate.py reference_match)."""
     from kit.throwing import validate
     return validate.reference_match(os.path.join(HERE, "plugin.py"), format, level, seed, perception)

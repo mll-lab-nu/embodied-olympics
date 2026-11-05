@@ -2,13 +2,13 @@
  "schema": "ro-hidden-seeds-public/2",
  "sport": "javelin",
  "counts": {
-  "single/L1": 20,
-  "single/L2": 20,
-  "single/L3": 20
+  "solo/L1": 20,
+  "solo/L2": 20,
+  "solo/L3": 20
  },
- "sha256": "0163d05a40c824936d3f821caad45fba909a51bdae9bfb9845daec4d03726eec",
+ "sha256": "7bf2419c2cfc3748833ef62b426a10971215e35209c175f0d7a273504d4328be",
  "cells": {
-  "single/L1": [
+  "solo/L1": [
    "d0ad324f56d2aa085cfa93debae4c2b1c5b027f88cb584671cb0f65b6eb69dd6",
    "18b035b036a87d210f89cfb1a416f2d9a1fd7607478bb2d355cb5618dc13f1a1",
    "c1be4425b287e3a9fe6fec1bfdb470a84f328d794de619759677375fa613df76",
@@ -30,7 +30,7 @@
    "4a8b7423520d013f2b9eca6cb7bbe27bd1cbab1a9fa240817c6ab21c6d51ecdc",
    "37b5059b504978c159e067615fa0b4498991d64b816cbd4aac495e5b647ccc6d"
   ],
-  "single/L2": [
+  "solo/L2": [
    "1e142ffb2cb836f85f0b2e3c4ebaf9c794bdc055d12bc4053c694bacb1a97f99",
    "84bf6ff122c3f9cb60514943bd393271b49e2cfa45fdf58db49b767482d040bb",
    "d5a34147ae1697a2e8b6cc57816fabf3c59d6465235e0e992ff2db539ebc57cc",
@@ -52,7 +52,7 @@
    "6c8476e35f6fc62743d3c655a6d8eb7386181e8e99170b87b80f6d1cc12deb9b",
    "e58e23b677c9890206801498771a37e56322f35ca9228a0c7a1cbfb781c7f858"
   ],
-  "single/L3": [
+  "solo/L3": [
    "1bb5e0695eba21d4a9be67204be40e1c0eae9ddb03ec91e77753d26b54f98508",
    "b6c0cca8cc770a829f85b3e855cd3fce0589deb879233173309d8bcb7456c276",
    "6ea0669ee69104a0ca6631573feb150a9a50725bf726a7285f44f3429e99193d",

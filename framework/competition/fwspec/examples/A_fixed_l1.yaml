@@ -37,7 +37,7 @@ sport: tabletennis
 world: {params: {}}
 track: athlete
 action_layer: skill
-format: single                 # 由 slots 推出：只有一个参赛座位
+format: solo                 # 由 slots 推出：只有一个参赛座位
 protocol: realtime
 seat_protocol: eo-seat/1
 continuity: fresh

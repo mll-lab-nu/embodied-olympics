@@ -230,7 +230,7 @@ def run(plugin: str, matches: int, seed: int) -> dict:
     out = []
     for i in range(matches):
         level = ("low", "high")[i % 2]
-        cfg = MatchConfig(sport=ev.name, format="single", seats=("A",), seed=int(SEEDS[i % len(SEEDS)]), first="A",
+        cfg = MatchConfig(sport=ev.name, format="solo", seats=("A",), seed=int(SEEDS[i % len(SEEDS)]), first="A",
                           action_level=level, level=int(1 + i % 3))
         rep, log, dig, fin = play(sport, ev, cfg, rng=rng)
         rep2, _, dig2, fin2 = play(sport, ev, cfg, script=log)

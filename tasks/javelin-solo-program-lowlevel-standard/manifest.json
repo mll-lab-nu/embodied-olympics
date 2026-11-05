@@ -46,12 +46,12 @@
  "private": {
   "opponent": {
    "kind": "opponent",
-   "ref": "private://beachvolleyball/opponent"
+   "ref": "private://javelin/opponent"
   },
   "seed_pool": {
-   "cell": "single",
+   "cell": "solo",
    "kind": "seed_pool",
-   "ref": "private://beachvolleyball/hidden-seeds"
+   "ref": "private://javelin/hidden-seeds"
   }
  },
  "public_closure": {
@@ -61,7 +61,6 @@
    "bodies/control/__init__.py",
    "bodies/control/arbiter.py",
    "bodies/control/kinematics.py",
-   "bodies/control/opencontrol.py",
    "bodies/hands",
    "bodies/limits.py",
    "bodies/realism.py",
@@ -76,6 +75,7 @@
    "bodies/unitree_g1/body.toml",
    "bodies/unitree_g1/falcon.py",
    "bodies/unitree_g1/falcon.toml",
+   "bodies/unitree_g1/kick.py",
    "bodies/unitree_g1/meshes",
    "bodies/unitree_g1/meshes_25k",
    "bodies/unitree_g1/model.xml",
@@ -90,49 +90,19 @@
    "bodies/unitree_g1/unitree_walk.toml",
    "core/",
    "renderers/",
-   "sports/beachvolleyball/aero.py",
-   "sports/beachvolleyball/b9.py",
-   "sports/beachvolleyball/court.py",
-   "sports/beachvolleyball/impact.py",
-   "sports/beachvolleyball/lowlevel/cases/public.jsonl",
-   "sports/beachvolleyball/navigate.py",
-   "sports/beachvolleyball/plan.py",
-   "sports/beachvolleyball/plugin.py",
-   "sports/beachvolleyball/referee.py",
-   "sports/beachvolleyball/robot.py",
-   "sports/beachvolleyball/scene/ads.png",
-   "sports/beachvolleyball/scene/banner.png",
-   "sports/beachvolleyball/scene/sand.png",
-   "sports/beachvolleyball/scene/sea.png",
-   "sports/beachvolleyball/scenery.py",
-   "sports/beachvolleyball/seat/g1_robot_only.xml",
-   "sports/beachvolleyball/seat/lib/practice.py",
-   "sports/beachvolleyball/seat/lib/robot_sim.py",
-   "sports/beachvolleyball/seat/toolkit.toml",
-   "sports/beachvolleyball/skill_api.py",
-   "sports/beachvolleyball/sport.toml",
-   "sports/beachvolleyball/tactics.py",
-   "sports/beachvolleyball/waiting.py",
-   "sports/beachvolleyball/wind.py",
-   "sports/beachvolleyball/world.py"
+   "sports/javelin/lowlevel/cases/public.jsonl",
+   "sports/javelin/seat/robot_only.xml",
+   "sports/javelin/seat/thrower.xml",
+   "sports/javelin/seat/toolkit.toml"
   ],
   "deny": [
-   "sports/beachvolleyball/audit.py",
-   "sports/beachvolleyball/baselines.py",
-   "sports/beachvolleyball/builtin_players.py",
-   "sports/beachvolleyball/drill.py",
-   "sports/beachvolleyball/drill_feeds.json",
-   "sports/beachvolleyball/fast.py",
-   "sports/beachvolleyball/grade.py",
-   "sports/beachvolleyball/levels.py",
-   "sports/beachvolleyball/lowlevel/boundary/hit.py",
-   "sports/beachvolleyball/lowlevel/cases/hidden.jsonl",
-   "sports/beachvolleyball/lowlevel/evaluator.py",
-   "sports/beachvolleyball/lowlevel/practice_world.py",
-   "sports/beachvolleyball/lowlevel/reference/hit.py",
-   "sports/beachvolleyball/reference_check.py",
-   "sports/beachvolleyball/scripted.py",
-   "sports/beachvolleyball/sensitivity.py"
+   "sports/javelin/builtin_players.py",
+   "sports/javelin/lowlevel/boundary/throw.py",
+   "sports/javelin/lowlevel/cases/hidden.jsonl",
+   "sports/javelin/lowlevel/evaluator.py",
+   "sports/javelin/lowlevel/reference/data.json",
+   "sports/javelin/lowlevel/reference/throw.py",
+   "sports/javelin/lowlevel/reference_results.json"
   ]
  },
  "schema": "eo-task-manifest/1",
@@ -147,6 +117,12 @@
    "decl": "core/__init__.py",
    "name": "eo-host"
   },
+  "kit": [
+   {
+    "decl": "sports/_kit/",
+    "name": "kit"
+   }
+  ],
   "policies": [
    {
     "commands": [
@@ -263,6 +239,24 @@
      "ref": "bodies/unitree_g1/body.toml S5, bodies/unitree_h1/body.toml S5",
      "repo": "https://github.com/unitreerobotics/unitree_rl_gym"
     }
+   },
+   {
+    "commands": [
+     "kick"
+    ],
+    "decl": "bodies/policies.toml",
+    "files": [
+     {
+      "path": "bodies/unitree_g1/kick.py",
+      "role": "code",
+      "sha256": "c664f7b536ac81667426decde49f937f1068d775c5fb7605a812cc0e95d5e110"
+     }
+    ],
+    "id": "g1_kick",
+    "source": {
+     "kind": "platform",
+     "note": "model-based (inverse kinematics of both feet, a centre-of-mass loop; body.toml [kick] gains), written for the robot library; no learning"
+    }
    }
   ],
   "renderer": {
@@ -270,13 +264,13 @@
    "name": "renderers"
   },
   "sport": {
-   "decl": "sports/beachvolleyball/sport.toml",
-   "name": "beachvolleyball"
+   "decl": "sports/javelin/sport.toml",
+   "name": "javelin"
   }
  },
  "task": {
   "instruction": "instruction.md",
   "spec": "taskspec.json"
  },
- "task_key": "beachvolleyball-single-engineer"
+ "task_key": "javelin-solo-engineer"
 }

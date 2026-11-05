@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:8f8d9a8f20fdce086cd3699247cf77863cbc7dee7be8616f3c2de5668c2c0e21",
+   "digest": "sha256:6dd22db55b9b894facba0f149e38ad39fced8fe3911d4d86b473e2a5fc15d2fe",
    "in": "official_runtime",
    "ref": "eo-host@0.5.30"
   },
   "judge": {
-   "digest": "sha256:716f674ff9df06bdd69bef97d1384b96bc5d2c5a23f13454b4a58d5d691bd730",
+   "digest": "sha256:38c810e5dec388996d445c5d4930a4273bf4b9bda3e6c07b0fe5c3af3cb8adc3",
    "ref": "drone-judge@drone-race-21b+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:48328ba51b6a80c6fa475f70286f8bc2b7c9bc5f83c93d3fdddd59e8c57afdf8",
+   "digest": "sha256:6e69bca870d6004f9329e174773fb948a7bd67ec1b17411adeb5d8014cb7fb06",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21b+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "drone-practice-player@drone-race-21b+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:df8470e1e6e7b1e36e909480fc8e5ac719631ec9d2b6d890208b324f63c7f65d",
+   "digest": "sha256:ebb5bd5dee72a5617407c216824e1de4f96ee9eeea2a629b8760ce4d7f4a101c",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21b+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "drone-heat-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:40df3653dfcbc9bea64e4d0a3969140a60087c67f829d99987fbe25b7b244f29",
+   "digest": "sha256:3d57a7cafdf59879cf9673aa2aa2125ffa04b6160eeed928d3756c6f0185c0f1",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "drone-world-decl@drone-race-21b+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:5d7ad2d2b05150a8daa4cd389c55c786da5b77cf0ef52bddf5c50dacf00cc560",
+   "digest": "sha256:97cfb9beb0bfdec5a43c64d4d0d142d1b73563c7c194e214e701590253c0f494",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-21b+core-0.2"
   }
@@ -117,7 +117,7 @@
   "legacy_task_id": "drone-heat-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
    "source": "sha256:075ef41adb11ac1c893188946c29fbdb35bb3def3aa8be8c8f356c7a204627ac",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "drone-race-21b+core-0.2"

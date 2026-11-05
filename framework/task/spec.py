@@ -3,7 +3,7 @@ the sport's declarations (sport.toml), the generator's resolved options (tools/g
 does not declare yet, the plugin facts (framework/task/facts.py). fw_pattern_1020.md 3.0 ①, 3.2, 3.8.
 
     build(ctx) -> (taskspec, gaps)     ctx: the generator's task context (task_context in tools/generate.py)
-    derive_format(slots) -> preset     single | duel | team | multi, from the slot structure
+    derive_format(slots) -> preset     solo | duel | team | multi, from the slot structure
     validate(ts) -> (errors, warnings) the cross-field rules the schema cannot state (fwspec check_examples.py)
     task_key(sport, fmt, track, ...)   the human-readable key: <sport>-<format>-<track>[-persistent], "_" -> "-"
 
@@ -65,7 +65,7 @@ def derive_format(slots: dict) -> str:
         return "team"
     if len(entrants) == 2:
         return "duel"
-    return "single"
+    return "solo"
 
 
 def _size(v) -> str:

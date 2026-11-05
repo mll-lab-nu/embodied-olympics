@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run one configuration of a single-player Olympiad task (default tasks/tabletennis-match-wallclock-program-standard).
-#   run_single.sh [--task NAME] --agent ENTRANT [--level L] [--slowdown S] [--seed N|hidden:I] [--tag TAG]
+#   run_solo.sh [--task NAME] --agent ENTRANT [--level L] [--slowdown S] [--seed N|hidden:I] [--tag TAG]
 # (--level for a format with levels, else omitted; --slowdown for real-time sports, default the task's own)
 # A thin wrapper of the framework Runner (framework/run/legacy.py; IMPL-RUN 10-20): one Fixture (a public dev seed:
 # ad-hoc; hidden:I: an official fixture bound to the hidden pool), run by the Runner on HarborBackend, with its Run record,
@@ -64,5 +64,5 @@ watch=()
 [ "${RO_SNAPSHOTS:-1}" = 0 ] || watch+=(--watch snapshots)
 if [ -d "$(task_dir "$task")/environment/practice_sandbox" ] || grep -q 'DEVWORLD_GATE' "$(task_dir "$task")/environment/docker-compose.yaml" 2>/dev/null; then watch+=(--watch audit); fi
 seat_opus_token A     # the seat's own Claude account, if set (v02_run.sh)
-eo_legacy --script single --task "$(task_dir "$task")" --seat "A=$agent" --seed "$seed" ${level:+--level "$level"} \
+eo_legacy --script solo --task "$(task_dir "$task")" --seat "A=$agent" --seed "$seed" ${level:+--level "$level"} \
   ${slowdown:+--slowdown "$slowdown"} --tag "$tag" ${envf:+--env-file "$envf"} "${seatenv[@]}" "${watch[@]}"

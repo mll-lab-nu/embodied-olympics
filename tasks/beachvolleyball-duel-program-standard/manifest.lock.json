@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c881a20e608929a1de9bdb4167404e4133bff2fae4ee2a7e62ee6860cee41060",
+   "digest": "sha256:fcc9ef47aca6f514af74429254fbfa14792966d955ada5a51af8ac5360c54277",
    "in": "official_runtime",
    "ref": "eo-host@0.5.30"
   },
   "judge": {
-   "digest": "sha256:3df233f614e0238bd2309ad319759a7f63e7e3723554346e8700f6f75be907f0",
+   "digest": "sha256:2405571e76d9305407d74bbeab1562f1fae86fa83b039931863a26591cc0a2ab",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -29,21 +29,21 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:b6aa284bdab934f4dfcec2f34e4daf69d1828d1f1a54c613fe667d518b8360af",
+   "digest": "sha256:662166b2222ebd498169c47637ccaa73a548e0e5f564c5e1f12a5110ff0c0b6b",
    "in": "seat_runtime",
    "ref": "beachvolleyball-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7696e4830fa862fff07d34efaf9c405937fb490bc392682d19e45e18cb462ea9",
+   "digest": "sha256:6782d54bdcebc642b71780631a8ad2964af7aeb3e4905b31707f188cd61a0f14",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:6d1bca877bae52046693fb57fc923b4809303439edd532d64ead83c2c22f1927",
+   "digest": "sha256:36469bc6ccdf0043946b62ee7be1162e356ea2c0f1a1331b1ce8d2a18fabe01b",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:22de58e85f5f5d252d5fe951a228a279acea65b8d13d340234bebffde00b6af8",
+   "digest": "sha256:537699bff5ce5872ca6cf014e0bec47bea7db581055f803c9a05ed7e00d0b5a0",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -62,10 +62,10 @@
    "commitment": {
     "cell": "duel",
     "count": 20,
-    "published": "sha256:d9f5d507f91aab3822fcbda483c837c48d9d71fd1a0a1951b9863d13cb27f4a1",
+    "published": "sha256:41f2329913b1d58486dd5884f3b994cf6483850d91b109f1894c0b90af7c96e7",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:91e8bf07bdf8b2b2ba95ee3c091fb28b535fa17983b20ccc84a7f37e221c0af0",
+   "digest": "sha256:c2ebcf57e83e7d61678bff42465d51a1b168e8a553ed77d3bda0e5500d3fbfb2",
    "ref": "private://beachvolleyball/hidden-seeds"
   }
  },

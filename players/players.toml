@@ -95,7 +95,7 @@ config_version = "4"
 
 # astra-sub: GPT-6 Astra on a ChatGPT (Pro) subscription instead of Azure. Codex 0.158.0 is logged in "with ChatGPT"
 # through a placeholder auth.json and talks to its seat's metering proxy at <think_proxy_url>/backend-api/codex; the proxy
-# replaces the placeholders with the subscription's CODEX_ACCESS_TOKEN / CODEX_ACCOUNT_ID (seat-scoped: run_single.sh /
+# replaces the placeholders with the subscription's CODEX_ACCESS_TOKEN / CODEX_ACCOUNT_ID (seat-scoped: run_solo.sh /
 # run_duel.sh read them from .env and pass them to that seat's proxy only) and forwards to https://chatgpt.com; the seat
 # reaches the ChatGPT backend only (route "chatgpt"). Same harness version and play configuration as astra, reasoning
 # effort high like every player (Chi 11-03; config_version 3 was medium, 2 high).
@@ -180,7 +180,7 @@ config_version = "3"
 # luna-minish / astra-minish: GPT-6 Luna and GPT-6 Astra in the minimal shell agent (players/harnesses/minish.py; FWTEST2
 # test branch, fw_pattern_1020.md §4 acceptance 2): the model and one `bash` tool in a loop, through the seat's metering
 # proxy (OpenAI Responses API) like every other harness. Same models, routes and credentials as luna / astra; Luna on
-# Azure: LUNA_ROUTE=azure with run_single.sh, as for luna.
+# Azure: LUNA_ROUTE=azure with run_solo.sh, as for luna.
 [[player]]
 id = "luna-minish"
 model = "openrouter/openai/gpt-6-luna"

@@ -1,5 +1,5 @@
 """Model-free validation of a throwing event (docs/construction_zh.md step 4): the reference player, simple baselines
-and the reference with one capability weakened (two strengths each), in single-format matches against each level,
+and the reference with one capability weakened (two strengths each), in solo-format matches against each level,
 over 20 seeds per level (construction v2: baselines per level, capability
 sensitivity paired on the seed: the paired difference and its 95 % interval). Every match is the sport's own (core/local.py play, the low level, no images); a player is the
 sport's built-in Reference wrapped by what it changes.
@@ -190,7 +190,7 @@ def one(args):
     from core.local import play, seat_spec
     from core.sport import MatchConfig
     sport = load_plugin(plugin)
-    cfg = MatchConfig(sport=sport.name, format="single", seats=("A",), seed=seed, first="A", action_level=action,
+    cfg = MatchConfig(sport=sport.name, format="solo", seats=("A",), seed=seed, first="A", action_level=action,
                       level=level)
     player = make_player(config, seat_spec(sport, cfg, "A", plugin=plugin), seed, plugin)
     r = play(sport, cfg, {"A": player}, render=False, plugin=plugin)
@@ -203,7 +203,7 @@ def one(args):
             "score": round(best / ref, 4) if ref else 0.0, "valid": len(marks)}
 
 
-def reference_match(plugin: str, format: str = "single", level: int | None = None, seed: int = 1,
+def reference_match(plugin: str, format: str = "solo", level: int | None = None, seed: int = 1,
                     perception: str = "truth") -> dict:
     """sport.toml [reference] match (tools/check stage 5, docs/screening/README.md "Reference check"): one final of the
     sport's [players] reference at the low level (the only one offered: its standing technique's plans) against the
@@ -254,7 +254,7 @@ def write_screen(rows: list[dict], data: str, batch: str) -> int:
         d = os.path.join(data, "runs", v, f"L{r['level']}_s{r['seed']}")
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "result.json"), "w") as f:
-            json.dump({"variant": v, "format": "single", "level": r["level"], "seed": r["seed"], "first": None,
+            json.dump({"variant": v, "format": "solo", "level": r["level"], "seed": r["seed"], "first": None,
                        "action_level": "high" if b == "high" else "low", "batch": b,
                        "winner": "A" if r["won"] else None,
                        "summary": {"won": r["won"], "point_share": r["score"], "best_m": r["best_m"],

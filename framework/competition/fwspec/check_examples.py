@@ -135,7 +135,7 @@ def derive_format(ts) -> str:
     if len(entrant_sides) == 2:
         return "duel"
     if entrant_seats == 1:
-        return "single"
+        return "solo"
     return "?"
 
 

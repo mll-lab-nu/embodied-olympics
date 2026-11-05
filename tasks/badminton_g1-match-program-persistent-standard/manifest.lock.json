@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a870d13f47183cd14763e3a27122774cecfd91928edb4aa11471febf537cbd5c",
+   "digest": "sha256:9b32b6233c579239fb9a147c7650a94af5276b5cecfdda0fa969b3bf321daa96",
    "in": "official_runtime",
    "ref": "eo-host@0.5.30"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:8414cc2a506dc9d9da1db2e09d23a88b19477958e4b6954a93c7fcd7bf7039cd",
+   "digest": "sha256:f1eaccd7fc735cbc1e19a73ba3c6a39fe3d869fe7fb564c6f2582a67e1516433",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -39,7 +39,7 @@
    "ref": "badminton-g1-match-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:97a77867e72e0c04b0a90a5d9e506a78be549cd8572e9e8047d222ed14543313",
+   "digest": "sha256:f9e2b1e1e726f4276eaad1cc3fcf78076c159c0a3472e760a4dfb8eee3c04ad0",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -128,7 +128,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "badminton-g1-match-athlete-persistent",
  "taskspec": {
-  "digest": "sha256:032c2dcb75360943e3b96610250ae35f119e4c07871b8fc5d6c5aa2ef8365772",
+  "digest": "sha256:869ed2cdc5f395bbb3cf9dd3b9996574da281546f350ba94a4813498a9ddd8db",
   "path": "taskspec.json"
  }
 }

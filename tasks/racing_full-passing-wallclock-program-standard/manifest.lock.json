@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:5ec9b9e2d3acdef2a5f83b2a017f7127617430cf07cd8ecbcb5b4d76bb962890",
+   "digest": "sha256:aeeb13f522c9129f44a35ab2eb022c699c7ce6f4df382579e09ef8b70093ac0d",
    "in": "official_runtime",
    "ref": "eo-host@0.5.30"
   },
@@ -34,7 +34,7 @@
    "ref": "racing-full-passing-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8084b76fe2ed8cbd915b79329351a754afc734f82eaa7d3e98e30016c311ece7",
+   "digest": "sha256:8f3b2e18c469c9016f00291338aceeeee61f4650537533f0291603d5ef5ac363",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -133,7 +133,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-passing-engineer",
  "taskspec": {
-  "digest": "sha256:011ac6f3bc911c0af83ffb34a5ba230b157340249dec31e2339e4a982e91d2aa",
+  "digest": "sha256:994adc405918c5b744f6a750ab5dc79a385ad4c80285c9620d4cae4d69aca9e7",
   "path": "taskspec.json"
  }
 }

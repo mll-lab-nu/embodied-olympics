@@ -2,7 +2,7 @@
 or a side that never started, "no_show"; sides that retired before it rank last, the last to retire first), then the
 sport's tiebreaks in order (rulebook result -> rulebook tiebreak -> capped extra play -> last resort; the last one must
 decide). A match with more than two sides is decided by the sport's classification (Match.ranking, best first). A solo
-match (single format without an opponent: tiebreaks() == []) has no winner; its result is the score against the
+match (solo format without an opponent: tiebreaks() == []) has no winner; its result is the score against the
 success line. A match that did not finish has no winner.
 
 Draws (core 0.5.2): only where the Run's fixture allows them (eo-fixture/1 `draws`, e.g. a football round-robin
