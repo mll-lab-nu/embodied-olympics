@@ -24,7 +24,7 @@ node = [
 ]
 
 [retest]
-task = "athletics-100m-wallclock-program-lowlevel-standard"
+task = "athletics-100m-engineer-standard"
 plays_as = "A"
 score = "performance (m/s over 3 attempts)"
 reference = "reference"

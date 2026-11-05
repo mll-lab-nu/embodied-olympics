@@ -274,10 +274,10 @@ capability needs at least one supporting statement).
   At least one persistent Engineer task is listed and each prints `[]` (no lock gaps);
   `python3 tools/prompt_matrix.py --out DIR` reports 0 problems.
 - **Example**:
-  - Solo series: the drone time trial #626 (`drone-racing-wallclock-program-lowlevel-persistent-standard`,
+  - Solo series: the drone time trial #626 (`drone-racing-engineer-persistent-standard`,
     `sports/drone/series_stats.py`); stuntcar #627 (`sports/stuntcar/series_stats.py`), with `series_rule` added
     by #646 (framework) and #648 (stuntcar), now `mean_round@1`.
-  - Duels: badminton_g1 #597 (`badminton_g1-duel-program-lowlevel-persistent-standard`,
+  - Duels: badminton_g1 #597 (`badminton_g1-duel-engineer-persistent-standard`,
     `sports/badminton_g1/series_stats.py`).
 
 <a id="a5"></a>

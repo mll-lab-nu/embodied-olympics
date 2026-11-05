@@ -1115,7 +1115,7 @@ def test_practice_world_draws_the_match_camera():
     import os
     from PIL import Image
     from core import practice, taskspec
-    ts = Path(PLUGIN).parents[2] / "tasks" / "badminton_g1-duel-program-lowlevel-standard" / "taskspec.json"
+    ts = Path(PLUGIN).parents[2] / "tasks" / "badminton_g1-duel-engineer-standard" / "taskspec.json"
     old = os.environ.get("RO_TASKSPEC")
     os.environ["RO_TASKSPEC"] = str(ts)
     taskspec.reset()

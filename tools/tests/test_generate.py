@@ -25,8 +25,8 @@ import generate as g  # noqa: E402
 import sportlib  # noqa: E402
 
 BED = "badminton_g1"                     # the generator's test bed: a realtime racket sport, duel + match, both tracks
-BED_HIGH = "badminton_g1-match-program-standard"
-BED_LOW = "badminton_g1-duel-program-lowlevel-standard"
+BED_HIGH = "badminton_g1-match-athlete-standard"
+BED_LOW = "badminton_g1-duel-engineer-standard"
 
 
 def bed(tid=BED_HIGH):
@@ -74,12 +74,12 @@ class Options(unittest.TestCase):
                          ("barrier", "shell", "post_match", "derived"))
         self.assertEqual(o["timing.slowdown"], 20.0)                    # [timing] slowdown
         cd = sportlib.decl("curling_g1")                                 # turn-based: no slowdown
-        ct = dict(g.tasks_of("curling_g1"))["curling_g1-match-program-lowlevel-standard"]
+        ct = dict(g.tasks_of("curling_g1"))["curling_g1-match-engineer-standard"]
         self.assertIsNone(g.task_options(cd, ct)["timing.slowdown"])
         with self.assertRaises(ValueError):
             g.task_options(cd, dict(ct, _variant={"timing.slowdown": 5}))
         sd = sportlib.decl("soccer_hsl")                                 # a task without a practice world
-        st = dict(g.tasks_of("soccer_hsl"))["soccer_hsl-match-wallclock-program-standard"]
+        st = dict(g.tasks_of("soccer_hsl"))["soccer_hsl-match-athlete-standard"]
         sd["options"] = {"practice_package": "open"}
         self.assertEqual(g.task_options(sd, st)["practice.package"], "api")
         with self.assertRaises(ValueError):
@@ -314,7 +314,7 @@ class RacePrompt(unittest.TestCase):
         from the slot structure (instruction_design_1020.md §6)."""
         d = sportlib.decl("racing_full")
         tasks = dict(g.tasks_of("racing_full"))
-        tid = "racing_full-race-wallclock-program-standard"
+        tid = "racing_full-race-engineer-standard"
         race = instruction_of(d, tasks[tid], tid)
         self.assertIn("You compete against five other AI agents, one per side, each with the same robot as yours.",
                       race)
@@ -322,7 +322,7 @@ class RacePrompt(unittest.TestCase):
         self.assertIn("Your opponents' pseudonyms for this match are in `game spec`.", race)   # the category once (10-30)
         self.assertNotIn("Your opponent is another AI agent", race)
         dd = sportlib.decl("drone")                                       # the same generator, a two-seat duel
-        tid = "drone-duel-wallclock-program-standard"
+        tid = "drone-duel-athlete-standard"
         duel = instruction_of(dd, dict(g.tasks_of("drone"))[tid], tid)
         self.assertIn("Your opponent is another AI agent", duel)
 
@@ -370,7 +370,7 @@ class SandboxSmoke(unittest.TestCase):
                 self.assertIn(f'RO_SANDBOX_OPPONENTS="{",".join(opps)}"', layers, tid)
                 n += 1
         self.assertGreater(n, 0)
-        d, t = bed("badminton_g1-duel-program-standard")         # a duel whose practice world offers only "self"
+        d, t = bed("badminton_g1-duel-athlete-standard")         # a duel whose practice world offers only "self"
         d = copy.deepcopy(d)
         d["devworld"]["opponents_by_format"] = {"duel.high": ["self"]}
         self.assertEqual(g.sandbox_opponents(d, t, g.devworld(d, t)), ["self"])

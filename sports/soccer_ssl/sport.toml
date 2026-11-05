@@ -465,26 +465,23 @@ case_timeout_s = 2700                 # one replay's cap (tools/golden.py; defau
 # Division A (the main configuration): the coach formats (one seat commands the whole team), fresh and persistent
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
-id = "soccer_ssl-match-wallclock-program-standard"
 format = "match"
 action_level = "high"
 agent_timeout_s = 14400               # the 4 h cap (tools/ci/check-task-fields.sh); see [timing] for the match's length
 [[tasks]]
 track = "athlete"
-id = "soccer_ssl-duel-wallclock-program-standard"
 format = "duel"
 action_level = "high"
 agent_timeout_s = 14400
 [[tasks]]
 track = "athlete"
-id = "soccer_ssl-match-wallclock-program-persistent-standard"   # the Series release of the coach match (task_key
+                                                                # the Series release of the coach match (task_key
 format = "match"                                                # soccer-ssl-match-athlete-persistent; decided 10-21:
 action_level = "high"                                           # persistent for the coach formats)
 continuity = "persistent"
 agent_timeout_s = 14400
 [[tasks]]
 track = "athlete"
-id = "soccer_ssl-duel-wallclock-program-persistent-standard"
 format = "duel"
 action_level = "high"
 continuity = "persistent"
@@ -493,21 +490,18 @@ agent_timeout_s = 14400
 # SSL simulation protocol; substitute), no move skill; the scripted levels still play through the skills inside the world
 [[tasks]]
 track = "engineer"                    # the low level (sport.toml [tracks] engineer = "low")
-id = "soccer_ssl-match-wallclock-program-lowlevel-standard"
 format = "match"
 action_level = "low"
 agent_timeout_s = 14400
 timing = { start_timeout_s = 3600 }    # PREP1H (11-03, D3): the Engineer track prepares 1 h (the Athlete tasks: [timing] 30 min)
 [[tasks]]
 track = "engineer"
-id = "soccer_ssl-duel-wallclock-program-lowlevel-standard"
 format = "duel"
 action_level = "low"
 agent_timeout_s = 14400
 timing = { start_timeout_s = 3600 }    # PREP1H (11-03, D3): the Engineer track prepares 1 h (the Athlete tasks: [timing] 30 min)
 [[tasks]]
 track = "engineer"
-id = "soccer_ssl-match-wallclock-program-lowlevel-persistent-standard"
 format = "match"
 action_level = "low"
 continuity = "persistent"
@@ -515,7 +509,6 @@ agent_timeout_s = 14400
 timing = { start_timeout_s = 3600 }    # PREP1H (11-03, D3): the Engineer track prepares 1 h (the Athlete tasks: [timing] 30 min)
 [[tasks]]
 track = "engineer"
-id = "soccer_ssl-duel-wallclock-program-lowlevel-persistent-standard"
 format = "duel"
 action_level = "low"
 continuity = "persistent"

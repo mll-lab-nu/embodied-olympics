@@ -544,12 +544,10 @@ episodes = "golden"
 
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
-id = "drone-racing-wallclock-program-standard"
 format = "racing"
 action_level = "high"
 [[tasks]]
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
-id = "drone-racing-wallclock-program-lowlevel-standard"
 format = "racing"
 action_level = "low"
 agent_timeout_s = 9000                # PREP1H (11-03): 1 h of preparation + the match phase of before (MATCH_TIMEOUT_S 5400 s, unchanged; default 7200 = 30 min + 5400)
@@ -557,7 +555,6 @@ timing = { start_timeout_s = 3600, prepare_timeout_s = 3600 }   # PREP1H (11-03,
 [[tasks]]
 track = "engineer"                # the time trial's persistent release for the Persistent
                                   # Championship (a solo series: one line per entrant, its work carried from run to run)
-id = "drone-racing-wallclock-program-lowlevel-persistent-standard"
 format = "racing"
 action_level = "low"
 continuity = "persistent"
@@ -565,24 +562,20 @@ agent_timeout_s = 9000                # PREP1H (11-03): as the fresh Engineer ti
 timing = { start_timeout_s = 3600, prepare_timeout_s = 3600 }
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
-id = "drone-duel-wallclock-program-standard"
 format = "duel"
 action_level = "high"
 [[tasks]]
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
-id = "drone-duel-wallclock-program-lowlevel-standard"
 format = "duel"
 action_level = "low"
 agent_timeout_s = 9000                # PREP1H (11-03): 1 h of preparation + the match phase of before (MATCH_TIMEOUT_S 5400 s, unchanged; default 7200 = 30 min + 5400)
 timing = { start_timeout_s = 3600, prepare_timeout_s = 3600 }   # PREP1H (11-03, D20): the Engineer track prepares 1 h (the Athlete tasks: [timing] 30 min)
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
-id = "drone-race-wallclock-program-standard"
 format = "race"
 action_level = "high"
 [[tasks]]
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
-id = "drone-race-wallclock-program-lowlevel-standard"
 format = "race"
 action_level = "low"
 agent_timeout_s = 9000                # PREP1H (11-03): 1 h of preparation + the match phase of before (MATCH_TIMEOUT_S 5400 s, unchanged; default 7200 = 30 min + 5400)
@@ -590,7 +583,6 @@ timing = { start_timeout_s = 3600, prepare_timeout_s = 3600 }   # PREP1H (11-03,
 [[tasks]]
 track = "engineer"                # the final's persistent release for the Persistent
                                   # Championship (heats_final@1 persistent: each entrant's work carried from run to run)
-id = "drone-race-wallclock-program-lowlevel-persistent-standard"
 format = "race"
 action_level = "low"
 continuity = "persistent"
@@ -598,12 +590,10 @@ agent_timeout_s = 9000                # as the fresh Engineer task (PREP1H, 11-0
 timing = { start_timeout_s = 3600, prepare_timeout_s = 3600 }
 [[tasks]]
 track = "athlete"
-id = "drone-heat-wallclock-program-standard"
 format = "heat"
 action_level = "high"
 [[tasks]]
 track = "engineer"
-id = "drone-heat-wallclock-program-lowlevel-standard"
 format = "heat"
 action_level = "low"
 agent_timeout_s = 9000                # PREP1H (11-03): 1 h of preparation + the match phase of before (MATCH_TIMEOUT_S 5400 s, unchanged; default 7200 = 30 min + 5400)
@@ -611,7 +601,6 @@ timing = { start_timeout_s = 3600, prepare_timeout_s = 3600 }   # PREP1H (11-03,
 [[tasks]]
 track = "engineer"                # the heat's persistent release for the Persistent
                                   # Championship (heats_final@1 persistent: each entrant's work carried from run to run)
-id = "drone-heat-wallclock-program-lowlevel-persistent-standard"
 format = "heat"
 action_level = "low"
 continuity = "persistent"
@@ -619,12 +608,10 @@ agent_timeout_s = 9000                # as the fresh Engineer task (PREP1H, 11-0
 timing = { start_timeout_s = 3600, prepare_timeout_s = 3600 }
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
-id = "drone-match-wallclock-program-standard"
 format = "match"
 action_level = "high"
 [[tasks]]
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
-id = "drone-match-wallclock-program-lowlevel-standard"
 format = "match"
 action_level = "low"
 agent_timeout_s = 9000                # PREP1H (11-03): 1 h of preparation + the match phase of before (MATCH_TIMEOUT_S 5400 s, unchanged; default 7200 = 30 min + 5400)

@@ -24,7 +24,7 @@ node = [
 ]
 
 [retest]
-task = "billiards_g1-eightball-program-lowlevel-standard"
+task = "billiards_g1-eightball-engineer-standard"
 plays_as = "A"
 score = "balls (ball share)"
 seeds = [9101, 9102, 9103, 9104]

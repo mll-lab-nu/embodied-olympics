@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "badminton-g1-duel-athlete/a111f1141e16",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:93581b23a098f382871b6789e6ef7bff812ed02f963e52d95e37e3985c1dbc84",
+  "lock": "sha256:0d2ccb1d53886871a1ed9fb623a01e5f3af8f8bc8149747457b73500f10f19ed",
+  "taskspec": "sha256:d00b753132a48c4dd63bade78e7ad048a15ee44bac7d70d47d38c14d0754e3da"
+ },
+ "release": "sha256:a111f1141e1655d6e5508ce17a0146a573b39fec82f27c8211f4ee9e8636b4df",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "badminton-g1-duel-athlete"
+}

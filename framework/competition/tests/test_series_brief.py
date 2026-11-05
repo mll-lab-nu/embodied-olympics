@@ -41,7 +41,7 @@ def taskspec(key: str) -> dict:
 
 class Objective(unittest.TestCase):
     def test_series_length_and_improving_agent_opponents(self):
-        ts = taskspec("soccer_hsl-duel-wallclock-program-lowlevel-persistent-standard")
+        ts = taskspec("soccer_hsl-duel-engineer-persistent-standard")
         self.assertEqual(brief.series_length(SERIAL), 8)                          # 2 x (3 - 1) x 2 cycles
         self.assertEqual(brief.series_length(PILOT), 3)
         setup = " ".join(brief.brief(PILOT, ts)["setup"])
@@ -55,21 +55,21 @@ class Objective(unittest.TestCase):
                       "same.", pb)
 
     def test_lines_of_different_lengths(self):
-        ts = taskspec("soccer_hsl-duel-wallclock-program-lowlevel-persistent-standard")
+        ts = taskspec("soccer_hsl-duel-engineer-persistent-standard")
         odd = copy.deepcopy(SERIAL)
         odd["schedule"]["params"]["cycle_order"] = [["a", "b"], ["b", "a"], ["a", "c"]]
         self.assertIsNone(brief.series_length(odd))
         self.assertIn("The series has several official matches for you", " ".join(brief.brief(odd, ts)["setup"]))
 
     def test_fresh_brief_has_no_series_objective(self):
-        ts = taskspec("soccer_hsl-duel-wallclock-program-lowlevel-standard")
+        ts = taskspec("soccer_hsl-duel-engineer-standard")
         b = brief.brief(FRESH, ts)
         self.assertNotIn("series", " ".join(b["setup"]))
         self.assertIsNone(brief.series_length(FRESH))
         self.assertNotIn("The series:", brief.part_b(FRESH, ts))
 
     def test_no_technique_in_the_objective(self):
-        ts = taskspec("soccer_hsl-duel-wallclock-program-lowlevel-persistent-standard")
+        ts = taskspec("soccer_hsl-duel-engineer-persistent-standard")
         text = " ".join(brief.brief(PILOT, ts)["setup"]).lower()
         for word in ("train", "reinforcement", "ppo", "should", "tune", "imitat"):
             self.assertIsNone(re.search(r"\b" + word, text), word)

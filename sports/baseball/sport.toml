@@ -565,7 +565,6 @@ action_level = "low"
 agent_timeout_s = 14865    # the safety cap is 14826 s (1.05 x the 14120.2 s wall bound at x1, 2 h preparation, g1-12); g1-11: 10830; up to g1-10: 8460
 [[tasks]]
 track = "engineer"         # A4-persist (11-04): the Persistent Engineer task, the single one carried over a line of matches
-id = "baseball-match-program-lowlevel-persistent-standard"
 format = "match"
 action_level = "low"
 continuity = "persistent"  # series_stats.py: the previous match's statistics and the seat's part of sport_fields

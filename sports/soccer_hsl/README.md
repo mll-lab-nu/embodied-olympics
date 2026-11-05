@@ -16,10 +16,10 @@ same field; the tasks are 3 v 3. Four tasks:
 
 | task | format | seats |
 |---|---|---|
-| `soccer_hsl-match-wallclock-program-standard` | `match` | A (the three robots of team A) against the scripted team B of `soccer.Coach` (levels 1-4: 2 and 3 official, default 2; 1 a warm-up; 4 the strongest) |
-| `soccer_hsl-duel-wallclock-program-standard` | `duel` (format A) | A (team A) against B (team B) |
-| `soccer_hsl-team-wallclock-program-standard` | `team` (format B, preview) | A1, A2, A3 (side A) against B1, B2, B3 (side B): one robot each, the team channel between teammates |
-| `soccer_hsl-team-match-wallclock-program-standard` | `team_match` (preview) | A1, A2, A3 (one robot each, side A) against the scripted team B |
+| `soccer_hsl-match-athlete-standard` | `match` | A (the three robots of team A) against the scripted team B of `soccer.Coach` (levels 1-4: 2 and 3 official, default 2; 1 a warm-up; 4 the strongest) |
+| `soccer_hsl-duel-athlete-standard` | `duel` (format A) | A (team A) against B (team B) |
+| `soccer_hsl-team-athlete-standard` | `team` (format B, preview) | A1, A2, A3 (side A) against B1, B2, B3 (side B): one robot each, the team channel between teammates |
+| `soccer_hsl-team_match-athlete-standard` | `team_match` (preview) | A1, A2, A3 (one robot each, side A) against the scripted team B |
 
 `match_overhead` and `duel_overhead` are not in this revision (they stay on soccer-2v2-11, user decision 2026-10-17).
 
@@ -392,9 +392,9 @@ and the player is free to train its own gaits; the observation is the cameras, t
 
 | task | format | seats |
 |---|---|---|
-| `soccer_hsl-match-wallclock-program-lowlevel-standard` | `match` (coach format, fixed opponent) | A (the three robots of team A) against the scripted team B |
-| `soccer_hsl-duel-wallclock-program-lowlevel-standard` | `duel` (coach format) | A against B |
-| `soccer_hsl-team-wallclock-program-lowlevel-standard` | `team` (decentralized 3 v 3, PREVIEW) | A1-A3 against B1-B3, one robot each, the team channel (HSL Law 3.9: 512 bytes, one message per robot every 0.2 s) |
+| `soccer_hsl-match-engineer-standard` | `match` (coach format, fixed opponent) | A (the three robots of team A) against the scripted team B |
+| `soccer_hsl-duel-engineer-standard` | `duel` (coach format) | A against B |
+| `soccer_hsl-team-engineer-standard` | `team` (decentralized 3 v 3, PREVIEW) | A1-A3 against B1-B3, one robot each, the team channel (HSL Law 3.9: 512 bytes, one message per robot every 0.2 s) |
 
 - **Interface** (`plugin.LOW_SCHEMA`, `soccer.World` joint level; soccer-rc-9): per robot `joints` (a target for
   every joint, 23 on the T1, 31 on the T2, for the next 20 ms control step), `traj` (up to 50 rows), `hold`; a batch

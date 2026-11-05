@@ -23,7 +23,7 @@ node = [
 ]
 
 [retest]
-task = "racing_full-time_trial-wallclock-program-standard"
+task = "racing_full-time_trial-engineer-standard"
 plays_as = "A"
 score = "pace score (reference lap time / own best valid lap)"
 reference = "oracle"                # the platform's reference driver on the same seeds

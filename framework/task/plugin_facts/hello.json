@@ -4,7 +4,114 @@
  "source": "sha256:0963fabeeaa99596d63a6b56ffc2e3548f2c0dd0b1b34b99c8524f4992e712e4",
  "sport": "hello",
  "tasks": {
-  "hello-duel-program-lowlevel-standard": {
+  "hello-duel-athlete-standard": {
+   "camera_job": false,
+   "control_dt": null,
+   "layer_delay_steps": 0,
+   "layer_level": "high",
+   "protocol": "turn",
+   "reply_views": true,
+   "revision": "hello-3",
+   "seats": {
+    "A": {
+     "actions": [
+      "aim"
+     ],
+     "cameras": [
+      {
+       "focal_px": 329.6972903345547,
+       "fovy_deg": 40,
+       "height": 240,
+       "name": "thrower",
+       "width": 320
+      },
+      {
+       "focal_px": 392.50231421809684,
+       "fovy_deg": 34,
+       "height": 240,
+       "name": "overhead",
+       "width": 320
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "action_level",
+      "actions",
+      "ball_radius_m",
+      "balls_per_side",
+      "cameras",
+      "colours",
+      "execution_scatter_1sigma",
+      "format",
+      "gravity_m_s2",
+      "play",
+      "protocol",
+      "release_point_m",
+      "revision",
+      "rings",
+      "seat",
+      "side",
+      "skill_contract",
+      "sudden_death_pairs",
+      "target",
+      "throw",
+      "tiebreaks",
+      "world"
+     ]
+    },
+    "B": {
+     "actions": [
+      "aim"
+     ],
+     "cameras": [
+      {
+       "focal_px": 329.6972903345547,
+       "fovy_deg": 40,
+       "height": 240,
+       "name": "thrower",
+       "width": 320
+      },
+      {
+       "focal_px": 392.50231421809684,
+       "fovy_deg": 34,
+       "height": 240,
+       "name": "overhead",
+       "width": 320
+      }
+     ],
+     "entities": [],
+     "side": "B",
+     "skills_available": [],
+     "spec_keys": [
+      "action_level",
+      "actions",
+      "ball_radius_m",
+      "balls_per_side",
+      "cameras",
+      "colours",
+      "execution_scatter_1sigma",
+      "format",
+      "gravity_m_s2",
+      "play",
+      "protocol",
+      "release_point_m",
+      "revision",
+      "rings",
+      "seat",
+      "side",
+      "skill_contract",
+      "sudden_death_pairs",
+      "target",
+      "throw",
+      "tiebreaks",
+      "world"
+     ]
+    }
+   }
+  },
+  "hello-duel-engineer-standard": {
    "camera_job": false,
    "control_dt": null,
    "layer_delay_steps": 0,
@@ -113,7 +220,7 @@
     }
    }
   },
-  "hello-duel-program-standard": {
+  "hello-solo-athlete-standard": {
    "camera_job": false,
    "control_dt": null,
    "layer_delay_steps": 0,
@@ -169,58 +276,10 @@
       "tiebreaks",
       "world"
      ]
-    },
-    "B": {
-     "actions": [
-      "aim"
-     ],
-     "cameras": [
-      {
-       "focal_px": 329.6972903345547,
-       "fovy_deg": 40,
-       "height": 240,
-       "name": "thrower",
-       "width": 320
-      },
-      {
-       "focal_px": 392.50231421809684,
-       "fovy_deg": 34,
-       "height": 240,
-       "name": "overhead",
-       "width": 320
-      }
-     ],
-     "entities": [],
-     "side": "B",
-     "skills_available": [],
-     "spec_keys": [
-      "action_level",
-      "actions",
-      "ball_radius_m",
-      "balls_per_side",
-      "cameras",
-      "colours",
-      "execution_scatter_1sigma",
-      "format",
-      "gravity_m_s2",
-      "play",
-      "protocol",
-      "release_point_m",
-      "revision",
-      "rings",
-      "seat",
-      "side",
-      "skill_contract",
-      "sudden_death_pairs",
-      "target",
-      "throw",
-      "tiebreaks",
-      "world"
-     ]
     }
    }
   },
-  "hello-solo-program-lowlevel-standard": {
+  "hello-solo-engineer-standard": {
    "camera_job": false,
    "control_dt": null,
    "layer_delay_steps": 0,
@@ -275,65 +334,6 @@
       "throw",
       "tiebreaks",
       "toolkit",
-      "world"
-     ]
-    }
-   }
-  },
-  "hello-solo-program-standard": {
-   "camera_job": false,
-   "control_dt": null,
-   "layer_delay_steps": 0,
-   "layer_level": "high",
-   "protocol": "turn",
-   "reply_views": true,
-   "revision": "hello-3",
-   "seats": {
-    "A": {
-     "actions": [
-      "aim"
-     ],
-     "cameras": [
-      {
-       "focal_px": 329.6972903345547,
-       "fovy_deg": 40,
-       "height": 240,
-       "name": "thrower",
-       "width": 320
-      },
-      {
-       "focal_px": 392.50231421809684,
-       "fovy_deg": 34,
-       "height": 240,
-       "name": "overhead",
-       "width": 320
-      }
-     ],
-     "entities": [],
-     "side": "A",
-     "skills_available": [],
-     "spec_keys": [
-      "action_level",
-      "actions",
-      "ball_radius_m",
-      "balls_per_side",
-      "cameras",
-      "colours",
-      "execution_scatter_1sigma",
-      "format",
-      "gravity_m_s2",
-      "play",
-      "protocol",
-      "release_point_m",
-      "revision",
-      "rings",
-      "seat",
-      "side",
-      "skill_contract",
-      "sudden_death_pairs",
-      "target",
-      "throw",
-      "tiebreaks",
       "world"
      ]
     }

@@ -1967,7 +1967,7 @@
       "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
      }
     },
-    "legacy_task_id": "drone-racing-wallclock-program-lowlevel-persistent-standard",
+    "legacy_task_id": "drone-racing-engineer-persistent-standard",
     "plugin_facts": {
      "source": "sha256:075ef41adb11ac1c893188946c29fbdb35bb3def3aa8be8c8f356c7a204627ac",
      "stale": null
@@ -3651,7 +3651,7 @@
       "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
      }
     },
-    "legacy_task_id": "badminton_g1-duel-program-lowlevel-standard",
+    "legacy_task_id": "badminton_g1-duel-engineer-standard",
     "plugin_facts": {
      "source": "sha256:ffd63ed7cbf0d0172abba746390c9ef30235263088c559ef78897e8432d89ad4",
      "stale": null
@@ -4107,7 +4107,7 @@
       "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
      }
     },
-    "legacy_task_id": "badminton_g1-duel-program-lowlevel-persistent-standard",
+    "legacy_task_id": "badminton_g1-duel-engineer-persistent-standard",
     "plugin_facts": {
      "source": "sha256:ffd63ed7cbf0d0172abba746390c9ef30235263088c559ef78897e8432d89ad4",
      "stale": null
@@ -4601,7 +4601,7 @@
       "tag": "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0"
      }
     },
-    "legacy_task_id": "soccer_hsl-duel-wallclock-program-lowlevel-standard",
+    "legacy_task_id": "soccer_hsl-duel-engineer-standard",
     "plugin_facts": {
      "source": "sha256:d99639f6ffe90a71823c618fd067e42b62587db9370325d66c775ceadb661ded",
      "stale": null
@@ -5095,7 +5095,7 @@
       "tag": "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0"
      }
     },
-    "legacy_task_id": "soccer_hsl-duel-wallclock-program-lowlevel-persistent-standard",
+    "legacy_task_id": "soccer_hsl-duel-engineer-persistent-standard",
     "plugin_facts": {
      "source": "sha256:d99639f6ffe90a71823c618fd067e42b62587db9370325d66c775ceadb661ded",
      "stale": null
@@ -5664,7 +5664,7 @@
       "tag": "eao-internal/ssl-tigers:0.1.0"
      }
     },
-    "legacy_task_id": "soccer_ssl-duel-wallclock-program-lowlevel-standard",
+    "legacy_task_id": "soccer_ssl-duel-engineer-standard",
     "plugin_facts": {
      "source": "sha256:717c5d3a7b26a3c74b340ffafcd4b9feadeb2a1c5f898c332fa3a72c227db57a",
      "stale": null
@@ -6233,7 +6233,7 @@
       "tag": "eao-internal/ssl-tigers:0.1.0"
      }
     },
-    "legacy_task_id": "soccer_ssl-duel-wallclock-program-lowlevel-persistent-standard",
+    "legacy_task_id": "soccer_ssl-duel-engineer-persistent-standard",
     "plugin_facts": {
      "source": "sha256:717c5d3a7b26a3c74b340ffafcd4b9feadeb2a1c5f898c332fa3a72c227db57a",
      "stale": null
@@ -6644,7 +6644,7 @@
       "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
      }
     },
-    "legacy_task_id": "stuntcar-trickopen-wallclock-program-lowlevel-persistent-standard",
+    "legacy_task_id": "stuntcar-trickopen-engineer-persistent-standard",
     "plugin_facts": {
      "source": "sha256:1f04c6df7675dbcd04236171cb78ee88d73157abf3056a71a416ae194a2f2b25",
      "stale": null

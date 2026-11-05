@@ -15,10 +15,10 @@ rule tests (`tests/test_rules.py` and others) are written on its 9 x 6 m field.
 
 | task | format | seats |
 |---|---|---|
-| `soccer_ssl-match-wallclock-program-standard` | `match` (A) | A (the blue team's coach) against the scripted yellow team (levels 1-3: 1 warm-up, 2 and 3 official) |
-| `soccer_ssl-duel-wallclock-program-standard` | `duel` (A) | A (blue) against B (yellow), one program per team as in real SSL |
-| `soccer_ssl-{match,duel}-wallclock-program-persistent-standard` | `match`, `duel` (A) | the Series releases (the seat carries over) |
-| `soccer_ssl-{match,duel}-wallclock-program-lowlevel[-persistent]-standard` | `match`, `duel` (A) | the Engineer track (action level `low`, `lowlevel_api.py`): the robots' radio in the SSL simulation protocol (RobotControl), no move skill; fresh and persistent |
+| `soccer_ssl-match-athlete-standard` | `match` (A) | A (the blue team's coach) against the scripted yellow team (levels 1-3: 1 warm-up, 2 and 3 official) |
+| `soccer_ssl-duel-athlete-standard` | `duel` (A) | A (blue) against B (yellow), one program per team as in real SSL |
+| `soccer_ssl-{match,duel}-athlete-persistent-standard` | `match`, `duel` (A) | the Series releases (the seat carries over) |
+| `soccer_ssl-{match,duel}-engineer[-persistent]-standard` | `match`, `duel` (A) | the Engineer track (action level `low`, `lowlevel_api.py`): the robots' radio in the SSL simulation protocol (RobotControl), no move skill; fresh and persistent |
 
 Perception (soccer_ssl-3, 10-22): Division A's main formats (match, duel; Athlete and Engineer) give the players
 what real SSL teams receive: SSL-Vision's detection packets (`sim/vision.py`: per camera and frame, ~66.7 Hz, 40 ms late,

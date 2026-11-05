@@ -24,7 +24,7 @@ node = [
 ]
 
 [retest]
-task = "baseball-match-program-lowlevel-standard"   # the frozen program = A vs the platform seat's team
+task = "baseball-match-engineer-standard"   # the frozen program = A vs the platform seat's team
 plays_as = "A"
 score = "runs (share = own runs / all runs)"
 seeds = [9101, 9102, 9103, 9104]

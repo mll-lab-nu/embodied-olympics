@@ -20,7 +20,7 @@ node = [
 ]
 
 [retest]
-task = "stuntcar-trickopen-wallclock-program-lowlevel-standard"   # the whole event: 2 practice + 3 scored runs
+task = "stuntcar-trickopen-engineer-standard"   # the whole event: 2 practice + 3 scored runs
 plays_as = "A"
 score = "event points"
 direction = "higher"

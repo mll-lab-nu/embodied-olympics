@@ -8,7 +8,7 @@ kind = "duel"
 status = "filled"
 
 [retest]
-task = "soccer_hsl-match-wallclock-program-lowlevel-standard"   # the frozen program = team A vs the platform team B
+task = "soccer_hsl-match-engineer-standard"   # the frozen program = team A vs the platform team B
 plays_as = "A"
 score = "goals"                     # score share = own goals / all goals (0.5 at 0:0; the match ends early at 10 apart)
 seeds = [9101, 9102, 9103, 9104]
@@ -44,7 +44,7 @@ en = "the practice player (its default mode, now tactic4), retest-only level 21"
 # robot, the team channel as in the match). Same seeds, score (goals share), seat size for each of the six replayed
 # seats, world CPUs, metrics and aggregation as above; the opponent is the other side (tier `peer`), so the nodes
 # limited to a scripted tier (holds_ball, scores, even_middle, even_strongest) are not examined there.
-task = "soccer_hsl-team-wallclock-program-lowlevel-standard"
+task = "soccer_hsl-team-engineer-standard"
 en = "team re-test: the side's three final programs as one team against the other side's three final programs"
 # checkpoints: the duel's full-time ones (final:1, final:3, final:5, final:last; a Fresh match = final:1)
 

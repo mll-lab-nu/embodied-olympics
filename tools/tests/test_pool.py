@@ -15,8 +15,8 @@ import pool_alloc  # noqa: E402
 import sportlib  # noqa: E402
 
 BED = "badminton_g1"                     # the test bed: a realtime duel + match, both tracks
-TID = "badminton_g1-duel-program-lowlevel-standard"
-ATHLETE_TID = "badminton_g1-duel-program-standard"
+TID = "badminton_g1-duel-engineer-standard"
+ATHLETE_TID = "badminton_g1-duel-athlete-standard"
 
 
 def bed(pool=None, practice=False, tid=TID):
@@ -524,7 +524,7 @@ class Pool(unittest.TestCase):
         import tempfile
         from unittest import mock
         d = sportlib.decl("beachvolleyball")
-        t = dict(g.tasks_of("beachvolleyball"))["beachvolleyball-duel-program-lowlevel-standard"]
+        t = dict(g.tasks_of("beachvolleyball"))["beachvolleyball-duel-engineer-standard"]
         self.assertEqual(g.lend_share(d, t), 0)
         d["devworld"]["lend_world_cpus"] = True
         self.assertEqual(g.lend_share(d, t), 6)                           # world 12, two seats: 3 whole cores each

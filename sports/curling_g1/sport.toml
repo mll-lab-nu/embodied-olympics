@@ -548,7 +548,7 @@ seeds = 120                           # per official level (truth): 40 seeds put
                                       # L2 78.0 %, L3 66.0 % (seeds 1-400), 85 vs 78 wins on seeds 1-120
 camera_seeds = 40                     # the camera reference at the lowest official level
 
-[[tasks]]                             # curling-g1-match-engineer (directory curling_g1-match-program-lowlevel-standard)
+[[tasks]]                             # curling-g1-match-engineer (directory curling_g1-match-engineer-standard)
 track = "engineer"                    # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "match"
 action_level = "low"
@@ -556,13 +556,12 @@ timing = { start_timeout_s = 7200 }   # the Engineer standard (the user 10-31): 
 agent_timeout_s = 12811               # 7200 s preparation + 3600 s chess clock + 1400 s max_platform_s = 12200 s, x 1.05
 [[tasks]]                             # the match, persistent (STANDARDS A4-persist, 11-04): a series of matches carrying
 track = "engineer"                    # the seat over (series_stats.py: each end, the faults; feed_fields: public fields)
-id = "curling_g1-match-program-lowlevel-persistent-standard"
 format = "match"
 action_level = "low"
 continuity = "persistent"
 timing = { start_timeout_s = 7200 }   # as the match: 2 h of preparation
 agent_timeout_s = 12811
-[[tasks]]                             # curling-g1-duel-engineer (directory curling_g1-duel-program-lowlevel-standard)
+[[tasks]]                             # curling-g1-duel-engineer (directory curling_g1-duel-engineer-standard)
 track = "engineer"
 format = "duel"
 action_level = "low"

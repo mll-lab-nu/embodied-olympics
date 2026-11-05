@@ -136,8 +136,9 @@ hidden seed. A sport is *frozen* once its hidden seeds are registered (`python3 
 | **Engineer** | the robot model, joint / actuator interfaces with real limits, proprioception, physics and generic engineering tools (IK / FK, optimisers, planners, general RL libraries); no task motor skills | the robot's control itself, from joint commands up |
 
 - The two tracks answer different research questions; they are not two difficulty levels of one.
-- In `sport.toml` the tracks are the action levels of `[modes]` (`high` = Athlete, `low` = Engineer); task
-  directories of the Engineer track carry `-lowlevel-`, and `taskspec.json` names the `track`.
+- In `sport.toml` the tracks are the action levels of `[modes]` (`high` = Athlete, `low` = Engineer); a task
+  directory is named `<sport>-<format>-<track>[-persistent]-standard` (the task key's parts, sport and format as
+  written; the key itself, `taskspec.json` `task_key`, spells `_` as `-`), and `taskspec.json` names the `track`.
 - Engineer principles: no pretrained task skills and no prescribed set of skills to implement; a resource such as a
   walking policy exists only when the task declares it; compute tiers (CPU / GPU) restrict resources, never methods;
   the official score is the match result. A GPU tier is set for a sport only when evidence shows GPU training helps

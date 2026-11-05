@@ -466,13 +466,11 @@ episodes = "golden"
 [[tasks]]
 track = "engineer"                    # gen-2 Task A (official 10-23): the trick show, full rules, three signatures, open
                                       # objective; open robot control (thrust commands). `trick` has no Task since 10-23
-id = "stuntcar-trickopen-wallclock-program-lowlevel-standard"
 format = "trickopen"
 action_level = "low"
 [[tasks]]
 track = "engineer"                    # the trick show's persistent release for the Persistent
                                       # Championship (a solo series: one line per entrant, its work carried from run to run)
-id = "stuntcar-trickopen-wallclock-program-lowlevel-persistent-standard"
 format = "trickopen"
 action_level = "low"
 continuity = "persistent"
@@ -480,7 +478,7 @@ series_rule = "mean_round@1"          # 11-04 PM: every solo series of the relea
                                       # (a round without a valid result counts 0; ties by the best round); was best_round@1
                                       # (11-04 AM), and by the last round one round's luck decided the place (11-03 test:
                                       # 77.5 -> 122.4 -> 43.5)
-# gen-2 Task B (the distance flight, stuntcar-distanceflight-wallclock-program-lowlevel-standard) has no task in the
+# gen-2 Task B (the distance flight, stuntcar-distanceflight-engineer-standard) has no task in the
 # first release (11-01: the trick show only); its format stays playable as a preview
 
 [check]

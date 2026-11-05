@@ -430,13 +430,13 @@ observation = { camera_model = "stream", latency_steps = 2, render_workers = 6, 
                                       # two seats streamed at 100 Hz on 16 CPUs: p99 26 ms (review doc bmx1)
 [[tasks]]
 track = "athlete"
-id = "badminton_g1-match-program-persistent-standard"   # the Series release (a line of matches carrying the seat over)
+                                                        # the Series release (a line of matches carrying the seat over)
 format = "match"
 action_level = "high"
 continuity = "persistent"
 [[tasks]]
 track = "engineer"
-id = "badminton_g1-match-program-lowlevel-persistent-standard"   # nothing given, as the match: one GPU, 2 h first
+                                                                 # nothing given, as the match: one GPU, 2 h first
 format = "match"
 action_level = "low"
 continuity = "persistent"
@@ -450,7 +450,7 @@ observation = { camera_model = "stream", latency_steps = 2, render_workers = 4, 
                                       # 2 head cameras p99 22 ms in 2 processes; one seat streamed at 100 Hz on 8 CPUs: L 4
 [[tasks]]
 track = "engineer"
-id = "badminton_g1-duel-program-lowlevel-persistent-standard"   # the Engineer duel, persistent (the Persistent board's
+                                                                # the Engineer duel, persistent (the Persistent board's
 format = "duel"                                                 # round robin carries each entrant's work): as the duel
 action_level = "low"
 continuity = "persistent"

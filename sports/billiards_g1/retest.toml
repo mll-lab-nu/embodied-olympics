@@ -23,7 +23,7 @@ node = [
 ]
 
 [retest]
-task = "billiards_g1-eightball-program-lowlevel-standard"   # the frozen program = A vs the platform's opponent
+task = "billiards_g1-eightball-engineer-standard"   # the frozen program = A vs the platform's opponent
 plays_as = "A"
 score = "balls (ball share)"        # the sport's continuous score: own share of the balls cleared (plugin.ball_share)
 seeds = [9101, 9102, 9103, 9104]

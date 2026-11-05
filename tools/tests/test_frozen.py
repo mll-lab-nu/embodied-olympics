@@ -34,7 +34,7 @@ seeds = [1, 2]
 levels = [2, 3]
 {hidden}
 [[tasks]]
-id = "{name}-match-wallclock-program-standard"
+track = "athlete"
 format = "match"
 """
 
@@ -53,7 +53,7 @@ def sport(root: Path, name: str, publish=True, counts=None, tamper=None) -> None
     (root / "sports" / name).mkdir(parents=True, exist_ok=True)
     (root / "sports" / name / "sport.toml").write_text(
         TOML.format(name=name, publish="true" if publish else "false", hidden=hidden))
-    t = root / "tasks" / f"{name}-match-wallclock-program-standard"
+    t = root / "tasks" / f"{name}-match-athlete-standard"
     t.mkdir(parents=True, exist_ok=True)
     (t / "task.toml").write_text(f'[metadata]\nrevision = "{name}-3+core-0.2"\n')
 
@@ -87,7 +87,7 @@ class Frozen(unittest.TestCase):
         self.assertEqual(aa["hidden_seeds"]["counts"], {"duel": 20, "match/L2": 20, "match/L3": 20})
         self.assertEqual(aa["hidden_seeds"]["formats"], {"duel": None, "match": [2, 3]})
         self.assertEqual(aa["revision"], "aa-3+core-0.2")
-        self.assertEqual(aa["tasks"], [{"id": "aa-match-wallclock-program-standard", "format": "match",
+        self.assertEqual(aa["tasks"], [{"id": "aa-match-athlete-standard", "format": "match",
                                         "revision": "aa-3+core-0.2"}])
         self.assertEqual(aa["official_levels"], [2, 3])
         self.assertIsNone(aa["problem"])

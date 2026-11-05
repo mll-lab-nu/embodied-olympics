@@ -20,7 +20,7 @@ node = [
 ]
 
 [retest]
-task = "drone-racing-wallclock-program-lowlevel-standard"
+task = "drone-racing-engineer-standard"
 plays_as = "A"
 score = "course progress"           # the World's score of a unit (2 flights of one circuit): 1 + (180 - t) / 180 finished, else the gate fraction
 direction = "higher"

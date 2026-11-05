@@ -637,7 +637,7 @@ class CompetitionRules(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp) / "task"
             (t / "environment" / "seat").mkdir(parents=True)
-            src = repo / "tasks" / "badminton_g1-duel-program-lowlevel-standard"
+            src = repo / "tasks" / "badminton_g1-duel-engineer-standard"
             (t / "taskspec.json").write_text((src / "taskspec.json").read_text())
             (t / "instruction.md").write_text((src / "instruction.md").read_text())
             (t / "environment" / "seat" / "RULES.md").write_text("# Part A: the match rules\n\nx\n")

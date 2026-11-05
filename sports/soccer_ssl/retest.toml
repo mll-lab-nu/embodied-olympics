@@ -20,7 +20,7 @@ node = [
 ]
 
 [retest]
-task = "soccer_ssl-match-wallclock-program-lowlevel-standard"   # the frozen program = blue (A) vs the platform team
+task = "soccer_ssl-match-engineer-standard"   # the frozen program = blue (A) vs the platform team
 plays_as = "A"
 score = "goals"
 seeds = [9101, 9102, 9103, 9104]

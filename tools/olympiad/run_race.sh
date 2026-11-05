@@ -1,10 +1,10 @@
 #!/bin/bash
-# Run one configuration of a multi-player race (default tasks/drone-race-wallclock-program-standard): one agent per seat.
+# Run one configuration of a multi-player race (default tasks/drone-race-athlete-standard): one agent per seat.
 #   run_race.sh [--task NAME] --players P1,P2,... (one per seat in seat order A, B, ...) [--slowdown S] [--seed N|hidden:I] [--first A] [--tag TAG]
 # Each player is any id of players/players.toml; one player per seat of the task (its task.toml [[seats]]).
 # A thin wrapper of the framework Runner (framework/run/legacy.py; IMPL-RUN 10-20), as run_duel.sh.
 set -euo pipefail
-task=drone-race-wallclock-program-standard players= slowdown= seed=1 first=A tag=race
+task=drone-race-athlete-standard players= slowdown= seed=1 first=A tag=race
 while [ $# -gt 0 ]; do
   case $1 in
     --task) task=$2; shift 2;; --players) players=$2; shift 2;; --slowdown) slowdown=$2; shift 2;; --seed) seed=$2; shift 2;;

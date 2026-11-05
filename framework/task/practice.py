@@ -390,7 +390,7 @@ def violations(task: Path, d: dict | None = None) -> list[dict]:
     has_practice = bool(side.get("max_worlds")) or bool((prac.get("sandbox") or {}).get("in_seat"))
     fmt = ((ts.get("world") or {}).get("params") or {}).get("format") or ts.get("format")
     level = "low" if ts.get("action_layer") == "joint" else "high"
-    entry = {"format": fmt, "action_level": _task_level(d, task, fmt, level)}
+    entry = {"format": fmt, "action_level": _task_level(d, ts, fmt, level)}
     dec = declared_official(d, entry, has_practice)
     if dec:
         out.append({"kind": "declared", "where": f"sports/{sport}/sport.toml [devworld]",
@@ -398,10 +398,11 @@ def violations(task: Path, d: dict | None = None) -> list[dict]:
     return out
 
 
-def _task_level(d: dict, task: Path, fmt: str, default: str) -> str:
-    """The task entry's action level (sport.toml [[tasks]] by the task directory's id), else the default."""
+def _task_level(d: dict, ts: dict, fmt: str, default: str) -> str:
+    """The task entry's action level (the sport.toml [[tasks]] entry of the TaskSpec's format and track), else the
+    default."""
     for t in d.get("tasks") or []:
-        if t.get("id") == Path(task).name:
+        if t.get("format") == fmt and t.get("track") == ts.get("track"):
             return t.get("action_level", "high")
     return default
 

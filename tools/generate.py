@@ -383,11 +383,13 @@ def robot_name(d) -> str:
 
 
 def task_id(d, t) -> str:
-    """The task directory name: [[tasks]] id when given (a migrated sport keeps its legacy task name), else derived."""
+    """The task directory name: <sport>-<format>-<track>[-persistent]-standard, the parts of the task key (TaskSpec
+    task_key) with the sport's and the format's names as written (the key spells `_` as `-`), and the task protocol's
+    mode suffix (-standard). A [[tasks]] entry names no directory of its own."""
     if t.get("id"):
-        return t["id"]
-    low = t.get("action_level", "high") == "low" and "high" in d.get("modes", {}).get("action_levels", ["high"])
-    return f"{d['sport']['name']}-{t['format']}-{t.get('play', 'program')}{'-lowlevel' if low else ''}-standard"
+        raise ValueError(f"{d['sport']['name']}: [[tasks]] id = {t['id']!r}: the task directory is derived "
+                         f"(<sport>-<format>-<track>[-persistent]-standard); remove the id")
+    return task_spec.task_dir(d["sport"]["name"], t["format"], track(d, t), continuity(t))
 
 
 def task_decl(d, t) -> dict:
@@ -2104,9 +2106,10 @@ def world_size_problem(d) -> None:
     name = d["sport"]["name"]
     srcs = [("[observation]", d.get("observation") or {})] + \
            [(f"[formats.{f}]", v) for f, v in (d.get("formats") or {}).items() if isinstance(v, dict)] + \
-           [(f"[[tasks]] {x.get('id')}", x) for x in d.get("tasks") or [] if isinstance(x, dict)] + \
-           [(f"[[tasks]] {x.get('id')} observation", x.get("observation") or {}) for x in d.get("tasks") or []
-            if isinstance(x, dict)]
+           [(f"[[tasks]] {x.get('format')} {x.get('track')}", x) for x in d.get("tasks") or []
+            if isinstance(x, dict)] + \
+           [(f"[[tasks]] {x.get('format')} {x.get('track')} observation", x.get("observation") or {})
+            for x in d.get("tasks") or [] if isinstance(x, dict)]
     for where, src in srcs:
         for key in ("sim_cpus", "plan_cpus"):
             if isinstance(src, dict) and src.get(key) is not None:

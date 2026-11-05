@@ -56,6 +56,15 @@ def task_key(sport: str, fmt: str, track: str, continuity: str = "fresh", arm: s
     return key
 
 
+def task_dir(sport: str, fmt: str, track: str, continuity: str = "fresh") -> str:
+    """The Task's directory name: <sport>-<format>-<track>[-persistent]-standard, the task key's parts with the sport's
+    and the format's names as written (the key spells `_` as `-`) and the task protocol's mode suffix."""
+    parts = [sport, fmt, track]
+    if continuity == "persistent":
+        parts.append(defaults.get("continuity.persistent_key_suffix"))
+    return "-".join(parts + ["standard"])
+
+
 def derive_format(slots: dict, fmt: str | None = None) -> str:
     """The format preset, a label (fwspec check_examples.py derive_format): multi / team / duel from the slot
     structure; a task with one entrant seat is named by what the sport is: `solo` when the sport calls its

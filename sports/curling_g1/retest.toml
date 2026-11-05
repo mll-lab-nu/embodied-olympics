@@ -20,7 +20,7 @@ node = [
 ]
 
 [retest]
-task = "curling_g1-match-program-lowlevel-standard"   # the frozen program = A (yellow) vs the red team in the world
+task = "curling_g1-match-engineer-standard"   # the frozen program = A (yellow) vs the red team in the world
 plays_as = "A"
 score = "points (stone share)"      # score share = own points / all points of the match (4 ends)
 seeds = [9101, 9102, 9103, 9104]

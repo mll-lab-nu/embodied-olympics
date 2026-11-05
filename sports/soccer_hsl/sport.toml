@@ -552,21 +552,18 @@ episodes = "golden"                   # recorded on one lab workstation's CPU fa
 
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
-id = "soccer_hsl-match-wallclock-program-standard"
 format = "match"
 action_level = "high"
 agent_timeout_s = 12600                # 3.5 h at x1 (2026-10-30): 30 min preparation + 2 x 10 min halves (+ added time) + the ready / set phases and the reviews (wall cap ~11 450 s); up to 2026-10-30 5 h at x10
 pool = { memory = "8g", gpus = 0, pids = { player = 1024 } }   # no GPU; the seat's CPUs are the platform's seat size (16 vCPU since 10-31; 4 from 10-30, 2 before); the reference and three model-written Athlete programs measured busy 0.2-1.0 CPU at x1, no gain from 2 to 8
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
-id = "soccer_hsl-duel-wallclock-program-standard"
 format = "duel"
 action_level = "high"
 agent_timeout_s = 12600                # 3.5 h at x1 (2026-10-30): 30 min preparation + 2 x 10 min halves (+ added time) + the ready / set phases and the reviews (wall cap ~11 450 s); up to 2026-10-30 5 h at x10
 pool = { memory = "8g", gpus = 0, pids = { player = 1024 } }   # no GPU; the seat's CPUs are the platform's seat size (16 vCPU since 10-31; 4 from 10-30, 2 before); the reference and three model-written Athlete programs measured busy 0.2-1.0 CPU at x1, no gain from 2 to 8
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
-id = "soccer_hsl-team-wallclock-program-standard"
 format = "team"
 action_level = "high"
 agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
@@ -574,7 +571,6 @@ pool = { memory = "8g", gpus = 0, pids = { player = 1024 } }   # no GPU; the sea
 slowdown = 10                         # PREVIEW format: stays at x10 (one camera tile per seat, six seats)
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
-id = "soccer_hsl-team-match-wallclock-program-standard"
 format = "team_match"
 action_level = "high"
 agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
@@ -583,7 +579,6 @@ slowdown = 10                         # PREVIEW format: stays at x10 (one camera
 
 [[tasks]]                             # the Engineer track (2026-10-21): coach format (one seat, the three robots of team A) against the scripted team, joint level
 track = "engineer"
-id = "soccer_hsl-match-wallclock-program-lowlevel-standard"
 format = "match"
 action_level = "low"
 agent_timeout_s = 18000                # 5 h at x1: the Engineer standard's 2 h of preparation + 2 x 10 min halves (+ added time) + the ready / set phases and the reviews (2026-10-30: x1; the 30 min tasks: 12 600 s)
@@ -596,7 +591,6 @@ pool = { memory = "36g", gpus = 1, split = { practice = "12g" } }   # the practi
                                       # preparation and the review windows, each seat's own read-only copy in play) and the team channel (HSL
                                       # Law 3: 512 B, 12000 per team; frozen-world chat outside it)
 track = "engineer"
-id = "soccer_hsl-team-wallclock-program-lowlevel-standard"
 format = "team"
 action_level = "low"
 per_robot_machine = true              # tuned: one g4-standard-192 (192 vCPU, 4 RTX PRO 6000 = 8 MIG halves; the six seats take 6)
@@ -606,7 +600,6 @@ timing = { start_timeout_s = 7200 }   # the Engineer standard: 2 h of preparatio
 pool = { memory = "36g", gpus = 1, split = { practice = "12g" } }   # as the Engineer duel (per seat)
 [[tasks]]                             # the Engineer track: coach format duel (seat A team A, seat B team B), joint level
 track = "engineer"
-id = "soccer_hsl-duel-wallclock-program-lowlevel-standard"
 format = "duel"
 action_level = "low"
 agent_timeout_s = 18000                # 5 h at x1: the Engineer standard's 2 h of preparation + 2 x 10 min halves (+ added time) + the ready / set phases and the reviews (2026-10-30: x1; the 30 min tasks: 12 600 s)
@@ -619,7 +612,6 @@ pool = { memory = "36g", gpus = 1, split = { practice = "12g" } }   # the practi
                                       # /team (shared in the preparation and the review windows, each seat's own read-only copy in play) and the team
                                       # channel (HSL Law 3: 512 B, 12000 per team; frozen-world chat outside it). PREVIEW (format)
 track = "engineer"
-id = "soccer_hsl-team-match-wallclock-program-lowlevel-standard"
 format = "team_match"
 action_level = "low"
 per_robot_machine = true              # 11-04: tuned: one g4-standard-96 (96 vCPU, 2 RTX PRO 6000 = 4 MIG halves; the seats take 3)
@@ -630,7 +622,6 @@ pool = { memory = "36g", gpus = 1, split = { practice = "12g" } }   # as the Eng
 # robin carries each entrant's work from match to match): the coach duel of both tracks, persistent
 [[tasks]]
 track = "athlete"
-id = "soccer_hsl-duel-wallclock-program-persistent-standard"
 format = "duel"
 action_level = "high"
 continuity = "persistent"
@@ -638,7 +629,6 @@ agent_timeout_s = 12600                # 3.5 h at x1 (2026-10-30)
 pool = { memory = "8g", gpus = 0, pids = { player = 1024 } }
 [[tasks]]                             # the Engineer team duel's Olympics Championship release (each seat of a
 track = "engineer"                    # side its own persistent line: the k-th seat continues the k-th seat's work)
-id = "soccer_hsl-team-wallclock-program-lowlevel-persistent-standard"
 format = "team"
 action_level = "low"
 continuity = "persistent"
@@ -650,7 +640,6 @@ timing = { start_timeout_s = 7200 }
 pool = { memory = "36g", gpus = 1, split = { practice = "12g" } }
 [[tasks]]
 track = "engineer"
-id = "soccer_hsl-duel-wallclock-program-lowlevel-persistent-standard"
 format = "duel"
 action_level = "low"
 continuity = "persistent"

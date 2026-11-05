@@ -24,7 +24,7 @@ node = [
 ]
 
 [retest]
-task = "tabletennis_g1-match-wallclock-program-engineer-standard"
+task = "tabletennis_g1-match-engineer-standard"
 plays_as = "A"
 score = "points"
 seeds = [9101, 9102, 9103, 9104]
