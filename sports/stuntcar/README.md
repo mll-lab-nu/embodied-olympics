@@ -8,7 +8,8 @@ the best two scored jumps of different tricks count (judged by novelty: the rota
 hold, 1.0 s or more at 75 deg or more, with its share of the content; revision 17: a hold is worth 0.3 per s up to 2 s
 x (1 + tilt / 90 deg), at most 1.2 per jump; harder tricks worth much more: 0.8 per turn for 3 turns then 0.4,
 3.0 per reversal, 4.0 per axis change, 4.0 per combo turn, a link needs a stop between its rotations;
-screening/stunthold_1103_zh.md), the difficulty measured from the attitude trajectory in
+screening/stunthold_1103_zh.md; a jump's second link earns +3.0 once, revision 20, and its third link +6.0 more once,
+revision 22, screening/stuntceil2_1105_zh.md), the difficulty measured from the attitude trajectory in
 the air, the execution from the landing (load, sink, attitude, the heading to the course axis: 0.02 per deg up to
 10 deg, 0.1 beyond, 0 beyond 45 deg). A vehicle of the row is cleared only when the car lifted off before the row and
 flew over it (revision 12, screening/stuntfix_1102_zh.md). A rotation's turns are the attitude's net turn about its
