@@ -48,21 +48,50 @@ team and race. `sports/hello/` is a minimal example sport for contributors.
 
 ## Quick start
 
-Requirements: Linux, Python >= 3.11, Docker with compose v2. The simulator images are
+### Installation
+
+Python >= 3.11 on Linux or macOS:
+
+```bash
+git clone <this repository> embodied-olympics && cd embodied-olympics
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt          # mujoco, numpy, pillow, pyyaml, jsonschema (the pins of the CI)
+```
+
+### A first match on a laptop
+
+`hello` is the minimal example sport (a throwing game, `sports/hello/README.md`). Its built-in players play one match
+in this process: no Docker, a few seconds on one CPU.
+
+```bash
+python3 tools/play_local.py hello --format duel --seed 1 --out runs/hello-duel   # scores, winner, replay digest
+PYTHONPATH=.:framework:sports/hello python3 -m core.episode sports/hello/plugin.py runs/hello-duel   # replay it
+```
+
+On a machine without a display, add `MUJOCO_GL=egl` (or `MUJOCO_GL=osmesa`) in front of the first command: the
+reference player looks at the camera image. `tools/play_local.py SPORT` plays the built-in players of any sport the
+same way (heavier sports take minutes).
+
+### A full match of a release sport (a big machine)
+
+A live match runs every seat, the world and the platform's opponent in their own containers, with the CPUs the Task
+pins: the Athlete badminton match below needs about 34 whole vCPUs (one seat of 16, the world's 12, the platform
+seat, the practice player), so a 48-vCPU Linux host with Docker (compose v2). The simulator images are
 `ghcr.io/mll-lab-nu/eai-olympiad*` (recipes in `tools/images/`).
 
 ```bash
 python3 tools/generate.py                                                    # write every task package
 ./eo run --task badminton-g1-match-athlete --entry oracle                    # one match -> runs/<fixture>/run-1/
-./eo run --task badminton-g1-duel-engineer --entry A=oracle --entry B=oracle # a duel
 ./eo show runs/<fixture>/run-1                                               # the record, verdict and evidence check
 ./eo judge runs/<fixture>/run-1                                              # judge again from the evidence
-./eo comp plan competitions/<id>.yaml && ./eo comp run <id>                  # a competition
+./eo comp dryrun runs/comp-demo --check                                      # six demo competitions, stand-in players
 ```
 
-`oracle` is the built-in reference player. Model entries (`players/players.toml`) also need the pinned Harbor fork and
-your own model credentials, passed to the tools as files only (`.env.example` lists the variable names). Every command,
-the apptainer / Slurm backend and the competition workflow: **[docs/QUICKSTART.md](docs/QUICKSTART.md)**.
+`oracle` is the built-in reference player. A competition of your own is a definition file under `competitions/`
+(`competitions/README.md`: `eo comp plan competitions/<id>.yaml`, then `eo comp run <id>`). Model entries
+(`players/players.toml`) also need the pinned Harbor fork and your own model credentials, passed to the tools as
+files only (`.env.example` lists the variable names). Every command, the apptainer / Slurm backend and the competition
+workflow: **[docs/QUICKSTART.md](docs/QUICKSTART.md)**.
 
 ## How it works
 

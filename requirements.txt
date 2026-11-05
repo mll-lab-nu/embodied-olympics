@@ -1,0 +1,4 @@
+# Embodied Olympics: the Python packages of the tools, the in-process matches (tools/play_local.py) and the unit tests.
+# Python >= 3.11. The same pins as the CI venv (tools/ci/runner/requirements.txt). Live matches run in the pinned
+# simulator images (Docker) and need nothing more on the host.
+-r tools/ci/runner/requirements.txt

@@ -53,6 +53,7 @@ UNIT_FILES = (
     "tools/olympiad/test_sol_route.py", "tools/olympiad/test_codex_sub.py", "tools/olympiad/test_harbor_guard.py",
     "tools/olympiad/test_run_plan.py", "tools/ci/test_robot_limits.py", "tools/ci/test_hidden_seeds.py",
     "tools/ci/test_scope.py", "tools/ci/test_testmap.py", "tools/ci/test_public_clean.py", "tools/test_golden.py",
+    "tools/test_play_local.py",
     "tools/test_check.py",
     "tools/test_seed_count.py", "tools/test_docker_limits.py", "tools/olympiad/test_live_queue_resume.py",
     "players/metering/test_think_proxy.py", "players/metering/test_think_raw.py", "players/harnesses/test_model_guard.py",
