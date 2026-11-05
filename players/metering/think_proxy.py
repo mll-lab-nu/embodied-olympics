@@ -141,10 +141,13 @@ VENDOR_ROUTES = {
     #              is dropped (the model reasons as it always does)
     #   budget     vLLM requires budget_tokens with thinking {"type":"enabled"} (DeepSeek Harness sends none: 400);
     #              such a request is sent as {"type":"adaptive"} (its output_config.effort kept)
+    # `thinking_display`: the thinking.display values the server takes; another is dropped (Claude Code 2.1.318 sends
+    # "updates", which GLM's front answers 400; Claude Code then retries without it: two failed calls per session).
     # `effort_always`: the effort cap is also sent when the request names no thinking (GLM reasons at its own default,
     # above `high`, when no effort is named; measured 11-05).
     "selfhost_glm": {"upstream": "http://203.0.113.10:8080", "key": "SELFHOST_API_KEY", "auth": "bearer",
                      "wire": "anthropic", "thinking": "always_on", "effort_always": True,
+                     "thinking_display": ("summarized", "omitted"),
                      "paths": {("POST", "/v1/messages"), ("POST", "/v1/messages/count_tokens")}},
     "selfhost_deepseek": {"upstream": "http://203.0.113.10:8082", "key": "SELFHOST_API_KEY", "auth": "bearer",
                           "wire": "anthropic", "thinking": "budget", "effort_always": True,
@@ -440,10 +443,15 @@ def pin_effort(payload: dict, wire: str, pin: str, rec: dict) -> None:
         rec["effort_asked"] = asked
 
 
-def repair_thinking(payload: dict, rule: str | None, rec: dict) -> None:
-    """A self-hosted route's Messages dialect (VENDOR_ROUTES `thinking`), in place; rec["thinking_repair"] says what."""
+def repair_thinking(payload: dict, rule: str | None, rec: dict, display: tuple | None = None) -> None:
+    """A self-hosted route's Messages dialect (VENDOR_ROUTES `thinking`, `thinking_display`), in place;
+    rec["thinking_repair"] says what."""
     th = payload.get("thinking")
-    if not rule or not isinstance(th, dict):
+    if not isinstance(th, dict):
+        return
+    if display and "display" in th and th["display"] not in display:
+        rec["thinking_repair"] = f"display {th.pop('display')}->dropped"
+    if not rule:
         return
     if rule == "always_on" and th.get("type") == "disabled":
         payload.pop("thinking")
@@ -536,7 +544,7 @@ def screen(method: str, path: str, body: bytes | None, rec: dict) -> tuple[int, 
             if f in payload:
                 payload.pop(f)
                 gone.append(f)
-        repair_thinking(payload, VENDOR.get("thinking"), rec)
+        repair_thinking(payload, VENDOR.get("thinking"), rec, VENDOR.get("thinking_display"))
         if "count_tokens" in path:
             pass                                             # a token count is no model turn: no effort to cap
         elif VENDOR["wire"] == "cloudcode":

@@ -218,6 +218,9 @@ def test_selfhost_deepseek_harness():
         px.call("POST", "/v1/messages", {"model": "deepseek-v4.1-flash", "thinking": {"type": "enabled",
                                                                                      "budget_tokens": 900}}, headers=h)
         assert SEEN[-1]["body"]["thinking"] == {"type": "enabled", "budget_tokens": 900}          # a budget: kept
+        px.call("POST", "/v1/messages", {"model": "deepseek-v4.1-flash", "thinking": {"type": "adaptive",
+                                                                                     "display": "updates"}}, headers=h)
+        assert SEEN[-1]["body"]["thinking"] == {"type": "adaptive", "display": "updates"}         # vLLM takes it
         px.call("POST", "/v1/messages", {"model": "deepseek-v4.1-flash", "thinking": {"type": "disabled"}}, headers=h)
         assert SEEN[-1]["body"]["thinking"] == {"type": "disabled"} and "output_config" not in SEEN[-1]["body"]
         assert px.call("POST", "/v1/messages/count_tokens", {"model": "deepseek-v4.1-flash"}, headers=h)[0] == 200
@@ -248,6 +251,15 @@ def test_selfhost_glm_claude_code():
         rec = [c for c in px.calls() if c.get("thinking_repair")][0]
         assert rec["thinking_repair"] == "disabled->dropped" and rec["route"] == "selfhost_glm", rec
         assert px.usage()["input_tokens"] == 14 and px.usage()["output_tokens"] == 6
+        # Claude Code 2.1.318's first request: thinking.display "updates" (GLM's front: 400) is dropped; Claude Code's
+        # own effort is kept; the path's ?beta=true query is allowed
+        px.call("POST", "/v1/messages?beta=true", {"model": "glm-5.3-flash", "output_config": {"effort": "high"},
+                                                   "thinking": {"type": "adaptive", "display": "updates"}}, headers=h)
+        assert SEEN[-1]["body"]["thinking"] == {"type": "adaptive"}, SEEN[-1]["body"]
+        assert [c for c in px.calls() if c.get("thinking_repair") == "display updates->dropped"]
+        px.call("POST", "/v1/messages", {"model": "glm-5.3-flash", "thinking": {"type": "adaptive", "display":
+                                                                              "summarized"}}, headers=h)
+        assert SEEN[-1]["body"]["thinking"] == {"type": "adaptive", "display": "summarized"}
         assert px.call("POST", "/v1/messages", {"model": "claude-haiku-4-5"}, headers=h)[0] == 403
     with_proxy("selfhost_glm;effort=high", "glm-5.3-flash", "SELFHOST_API_KEY", run)
 
