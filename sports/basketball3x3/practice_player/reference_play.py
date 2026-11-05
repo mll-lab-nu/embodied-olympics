@@ -194,35 +194,42 @@ def _eyes_sight(obs, states, robots, t, unit):
     return seen
 
 
-def _eyes_main(cls, base, seat, spec, robots, out, stop):
+def _eyes_main(cls, base, seat, spec, robots, fd):
     """The eyes process (low-17): its own client of the seat (cls(base, seat): core/client.py's Seat) observes the
     seat's image as often as it comes, decodes it and finds the ball in each robot's tile (_eyes_sight); each
-    observation's sightings [(robot, xyz, t, unit)] go to the loop through `out` (a pipe's sending end)."""
-    import os
+    observation's sightings [(robot, xyz, t, unit)] go to the loop as one JSON line on the pipe `fd`. It ends with the
+    match (an observation that says done), when the service goes away, or when the loop has closed the pipe."""
+    import time
 
-    os.dup2(2, 1)  # (a stray print goes to stderr)
     _eyes_init(spec)
     cli = cls(base, seat)
-    while not stop.is_set():
+    while True:
         try:
             v = cli.call("observe", {})
         except Exception:  # noqa: BLE001 - the service went away: the loop ends too
-            return
+            break
         now = v.get("now") or {}
         if now.get("done"):
-            return
+            break
         obs = v.get("observation") or {}
         if now.get("world") != "running" or not obs.get("image_png_b64"):
-            stop.wait(0.05)
+            time.sleep(0.05)
             continue
         t = float(now.get("t", now.get("t_sim", 0.0)))
         try:
             got = _eyes_sight(obs, now.get("robots") or {}, robots, t, now.get("stoppages"))
-            if got:
-                out.send(got)
-        except Exception:  # noqa: BLE001 - one image less (a pipe the loop closed: the loop is over)
-            if stop.is_set():
-                return
+        except Exception:  # noqa: BLE001 - one image less
+            continue
+        if got:
+            try:
+                os.write(fd, (json.dumps(got) + "\n").encode())
+            except OSError:  # the loop closed the pipe: it is over
+                break
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+    return True
 
 
 class _Eyes:
@@ -230,40 +237,52 @@ class _Eyes:
     each robot's tile, outside the loop; the sightings [(robot, xyz, t, unit)] wait in `seen` for the loop, which
     meanwhile reads the state every world step and sends every robot's command (its legs plan among them) without
     waiting for an image. low-17 (x1): the observe calls themselves (their replies' JSON, the images' base64) in the
-    eyes' own process (_eyes_main, forked before the loop's other workers), no longer a thread of the loop's process:
-    nothing of the images holds the loop's GIL while it answers a state (low-15's thread parsed every image reply in
-    the loop's process); `seen` reads the pipe."""
+    eyes' own process (_eyes_main in a one-worker process pool, forked before the loop's other workers), no longer a
+    thread of the loop's process: nothing of the images holds the loop's GIL while it answers a state (low-15's thread
+    parsed every image reply in the loop's process); the sightings come back as JSON lines on a pipe, which `seen` reads
+    without waiting."""
 
     def __init__(self, c, spec, robots):
-        import multiprocessing as mp
+        import concurrent.futures as cf
         from collections import deque
 
-        ctx = mp.get_context("fork")
         self.robots = list(robots)
-        self._seen = deque()
-        self.r, w = ctx.Pipe(duplex=False)
-        self.stop = ctx.Event()
-        self.proc = ctx.Process(target=_eyes_main, args=(type(c), c.base, c.seat, spec, self.robots, w, self.stop),
-                                name="coach-eyes", daemon=True)
-        self.proc.start()
-        w.close()
+        self._seen, self._buf = deque(), b""
+        self.r, w = os.pipe()
+        os.set_blocking(self.r, False)
+        self.pool = cf.ProcessPoolExecutor(max_workers=1)
+        try:
+            self.fut = self.pool.submit(_eyes_main, type(c), c.base, c.seat, spec, self.robots, w)
+        finally:
+            os.close(w)  # (the eyes process has its own copy)
 
     @property
     def seen(self):
-        try:
-            while self.r.poll():
-                self._seen.append(self.r.recv())
-        except (EOFError, OSError):  # the eyes process ended: no more sightings
-            pass
+        while self.r is not None:
+            try:
+                chunk = os.read(self.r, 1 << 16)
+            except BlockingIOError:
+                break
+            except OSError:
+                chunk = b""
+            if not chunk:  # the eyes process ended
+                os.close(self.r)
+                self.r = None
+                break
+            self._buf += chunk
+        while b"\n" in self._buf:
+            line, self._buf = self._buf.split(b"\n", 1)
+            try:
+                self._seen.append([tuple(x) for x in json.loads(line)])
+            except ValueError:
+                pass
         return self._seen
 
     def close(self):
-        self.stop.set()
-        self.proc.join(timeout=2.0)
-        if self.proc.is_alive():
-            self.proc.terminate()
-            self.proc.join(timeout=1.0)
-        self.r.close()
+        if self.r is not None:
+            os.close(self.r)  # (its next sighting ends it; the match's end does anyway)
+            self.r = None
+        self.pool.shutdown(wait=False, cancel_futures=True)
 
 
 class Camera:
@@ -8633,6 +8652,8 @@ BATCH_MARGIN = 6000  # bytes of a batch left to the other robots' acts beside a 
 LEGS_AHEAD_MAX = 2  # low-17: world steps at most (a longer measured latency: the walker is not carried further)
 SIM_POOL = True  # low-17: the robots' simulator predictions in a process pool (_SimPool), else one after the other
 SIM_AHEAD = True  # low-17 (x1): the walking robot one step ahead from the toolkit's practice simulator (_SimAhead)
+AHEAD_YIELD_S = 0.001  # low-17: the decision thread's start after the act call it overlaps (_AheadWorker)
+AHEAD_SWITCH_S = 0.0005  # low-17: the interpreter's thread switch interval during the x1 loop (default 0.005 s)
 AHEAD_PERIOD_S = 0.05  # low-17 (x1): a live world step shorter than this (wall s, /spec timing period_s: x1 0.02, x2
 # 0.04) plays the loop that decides each world step's batch one step ahead (CoachReference._play_ahead); x5 (0.1 s) and
 # a service that does not say keep low-16's loop
@@ -8697,99 +8718,60 @@ def too_long(body, max_bytes=SEAT_BODY_MAX):
             and len(json.dumps(body)) > max_bytes - 200)
 
 
-class _Conn:
-    """low-17 (x1): the live loop's own HTTP/1.1 connection to the match service (kept alive, TCP_NODELAY): request()
-    sends a call and returns at once, response() reads its reply, so the loop decides the next world step's commands
-    while an act waits for its effect step (core/realtime.py replies to an act after it), and the next act goes out the
-    moment the reply brings its state. The same requests as core/client.Seat.call (the seat's path, JSON, an act's
-    request_id, the program's identity headers: the deploy record, D3); the headers are read off the critical path
-    (headers(), between the calls). Anything else than a reply (a dropped connection, a bare 429 of the HTTP layer) goes
-    to the client's own call(), which retries (an act's request_id: a resent act takes effect at most once). A seat
-    object without a base URL (a test's in-process service) is called through its own call()."""
+class _AheadWorker:
+    """low-17 (x1): CoachReference._play_ahead's decision one step ahead in a thread of its own, while the loop's thread
+    waits in the act call for its reply (the core client's Seat.call: its socket wait holds no GIL). The thread first
+    sleeps AHEAD_YIELD_S, so that the act it overlaps leaves before the decision takes the interpreter; the loop's
+    thread touches nothing of the players until it has the result (result())."""
 
-    def __init__(self, c):
-        self.c, self.base, self.http, self.out, self.hdr = c, getattr(c, "base", None), None, None, {}
-        if self.base is not None:
-            from urllib.parse import urlsplit
+    def __init__(self, coach):
+        import threading
 
-            u = urlsplit(self.base)
-            self.host, self.port, self.prefix = u.hostname, u.port or 80, u.path.rstrip("/")
+        self.coach, self.cv, self.job, self.out, self.stop = coach, threading.Condition(), None, None, False
+        self.th = threading.Thread(target=self.run, name="coach-ahead", daemon=True)
+        self.th.start()
 
-    def headers(self):
-        """The program's identity headers for the next act (core/client.Ident: its sha at most once a second)."""
-        ident = getattr(self.c, "ident", None)
-        if ident is not None:
+    def start(self, now):
+        with self.cv:
+            self.job, self.out = now, None
+            self.cv.notify()
+
+    def run(self):
+        import time
+
+        while True:
+            with self.cv:
+                while self.job is None and not self.stop:
+                    self.cv.wait(0.5)
+                if self.stop:
+                    return
+                now, self.job = self.job, None
+            time.sleep(AHEAD_YIELD_S)
+            t0 = time.perf_counter()
             try:
-                self.hdr = ident.headers()
-            except Exception:  # noqa: BLE001 - a record only
-                self.hdr = {}
+                out = (self.coach._decide(now, 1), None)
+            except Exception as exc:  # noqa: BLE001 - raised in the loop's thread (result)
+                out = (None, exc)
+            with self.cv:
+                self.out = (*out, time.perf_counter() - t0)
+                self.cv.notify_all()
 
-    def _open(self):
-        import http.client
-        import socket
-
-        h = http.client.HTTPConnection(self.host, self.port, timeout=float(getattr(self.c, "timeout", 600)))
-        h.connect()
-        h.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        self.http = h
+    def result(self):
+        """(the batch decided ahead, its decision's wall seconds); the decision's exception is raised here."""
+        with self.cv:
+            while self.out is None:
+                self.cv.wait(1.0)
+            body, exc, s = self.out
+            self.out = None
+        if exc is not None:
+            raise exc
+        return body, s
 
     def close(self):
-        if self.http is not None:
-            try:
-                self.http.close()
-            except Exception:  # noqa: BLE001
-                pass
-        self.http = None
-
-    def request(self, ep, body=None):
-        import http.client
-
-        self.out = (ep, body, False)
-        if self.base is None:
-            return
-        if ep == "act" and isinstance(body, dict) and "request_id" not in body:
-            import uuid
-
-            body = {**body, "request_id": uuid.uuid4().hex}  # (core/client.new_request_id)
-            self.out = (ep, body, False)
-        hdr = {"Content-Type": "application/json", **(self.hdr if ep in ("act", "ready", "start", "resign") else {})}
-        data = None if body is None else json.dumps(body).encode()
-        for i in range(2):
-            try:
-                if self.http is None:
-                    self._open()
-                self.http.request("GET" if data is None else "POST", f"{self.prefix}/{self.c.seat}/{ep}", body=data,
-                                  headers=hdr)
-                self.out = (ep, body, True)
-                return
-            except (OSError, http.client.HTTPException):
-                self.close()
-
-    def response(self):
-        import http.client
-
-        ep, body, sent = self.out
-        self.out = None
-        if not sent:  # (a test's service, or the connection would not take it: the client's own call)
-            return self.c.call(ep, body)
-        try:
-            r = self.http.getresponse()
-            raw = r.read()
-            if r.status == 429 and not raw:  # the HTTP layer's own limit (never reached the match): the client retries
-                return self.c.call(ep, body)
-            out = json.loads(raw) if raw else {}
-            if r.status >= 400:
-                out = {**(out if isinstance(out, dict) else {"error": str(out)}), "http_status": r.status}
-            if r.getheader("Connection", "").lower() == "close":
-                self.close()
-            return out
-        except (OSError, http.client.HTTPException, ValueError):
-            self.close()
-            return self.c.call(ep, body)
-
-    def call(self, ep, body=None):
-        self.request(ep, body)
-        return self.response()
+        with self.cv:
+            self.stop = True
+            self.cv.notify_all()
+        self.th.join(timeout=2.0)
 
 
 class CoachReference:
@@ -9117,33 +9099,32 @@ class CoachReference:
         one admitted after it a step later. The low-16 loop decided after each state came in, so its decision and both
         transports had to fit the few milliseconds between a step's end and the next one's start (about half its acts
         made it: #703's release-machine runs). This loop decides one step ahead and sends on arrival:
-          * while the act of world step k waits for its effect (its reply comes after step k, with the state of k + 1),
-            every robot's command for step k + 1 is decided on the state of k carried one step ahead (lat 1: the
-            walking robots' simulator step from their state and the command just sent, _SimAhead in its pool; the
-            others' joints and attitude carried by their speeds; t + 0.02 s), in _decide(now, 1);
-          * when the reply brings the state of k + 1 that batch goes out at once on the loop's own kept-alive
-            connection (_Conn), so the critical path is the two transports alone;
-          * a batch decided for a step the world has passed goes out as it is (the players' own records already count
-            it as sent) and the next one is decided ahead again; one decided before a stoppage (another unit) is
-            dropped; at a placement, a resume and the first step the batch is decided on the state itself (lat 0, as
-            the low-16 loop).
-        In process (core/local.py: goldens, the screening, stage 5) and at x5 nothing of this runs (play() keeps the
-        low-16 loop there). Its timing goes to stderr at the end (coach_reference_live: the critical path from the
-        state's arrival to the act sent, the decision ahead, the act latency by how the batch was decided)."""
-        import gc
+          * the batch of world step k goes out the moment the state of k comes in (the reply of the act before it);
+          * while that act waits for its effect (its reply comes after step k, with the state of k + 1), every robot's
+            command for step k + 1 is decided in a thread of its own (_AheadWorker) on the state of k carried one step
+            ahead (_decide(state, 1): the walking robots' simulator step from their state and the command just sent,
+            _SimAhead in its pool; the others' joints and attitude carried by their speeds; t + 0.02 s);
+          * so the critical path is the two transports alone; a batch decided for a step the world has passed goes out
+            as it is (the players' own records already count it as sent) and the next one is decided ahead again; one
+            decided before a stoppage (another unit) is dropped; at the first step, a placement and a resume the batch
+            is decided on the state itself (lat 0, as the low-16 loop).
+        The interpreter switches threads every AHEAD_SWITCH_S during the loop (sys.setswitchinterval), so the act
+        call's thread is never kept off for the default 5 ms. In process (core/local.py: goldens, the screening, stage
+        5) and at x5 nothing of this runs (play() keeps the low-16 loop there). Its timing goes to stderr at the end
+        (coach_reference_live: timing, lat_by: the act latency by how the batch was decided, sim: the simulator pool)."""
         import time as _time
 
-        conn = _Conn(c)
-        conn.headers()
         tm = self._t = {"crit": [], "ahead": [], "reply": [], "wait": []}
         by = self.log.setdefault("lat_by", {})
         pend = None  # (world step, unit, batch or None): decided ahead for that step
         now = None
-        gc.freeze()  # (the decoded data and the players: out of the collector's full passes during the match)
+        sw = sys.getswitchinterval()
+        sys.setswitchinterval(AHEAD_SWITCH_S)
+        worker = _AheadWorker(self)
         try:
             while True:
                 if now is None:
-                    now = conn.call("status")
+                    now = c.call("status")
                     self.log["status"] += 1
                 self._sightings(eyes, now)
                 if now.get("done"):
@@ -9155,13 +9136,13 @@ class CoachReference:
                 if (now.get("world") == "frozen" and now.get("phase") == "review"
                         and not (now.get("ready") or {}).get(c.seat)):
                     why, plan = self.review(now)
-                    conn.call("ready", {"why": why, "plan": plan})
-                    conn.call("wait", {"dt": self.dt})
+                    c.call("ready", {"why": why, "plan": plan})
+                    c.call("wait", {"dt": self.dt})
                     now, pend = None, None
                     continue
                 k, unit = now.get("step"), now.get("stoppages")
                 if now.get("world") != "running" or k is None:
-                    nxt = conn.call("wait", {"dt": self.dt})
+                    nxt = c.call("wait", {"dt": self.dt})
                     now, pend = (nxt.get("now") if isinstance(nxt.get("now"), dict) else None), None
                     continue
                 t_in = _time.perf_counter()
@@ -9170,22 +9151,24 @@ class CoachReference:
                 else:  # the first step, a placement, a resume: on the state itself
                     body, mode = self._decide(now, 0), "now"
                 pend = None
-                if body is not None:
-                    conn.request("act", body)
-                    tm["crit"].append(_time.perf_counter() - t_in)
-                    self.log["acts"] += 1
+                worker.start(now)  # the next step's batch, on this state carried one step ahead (after the act left)
                 t0 = _time.perf_counter()
-                conn.headers()
-                nb = self._decide(now, 1)  # the next step's batch, on this state carried one step ahead
+                if body is not None:
+                    tm["crit"].append(t0 - t_in)
+                    self.log["acts"] += 1
+                    rep = c.call("act", body)
+                else:  # nothing goes out this step: the next state from `wait`
+                    rep = None
+                    nxt = c.call("wait", {"dt": self.dt})
+                t1 = _time.perf_counter()
+                nb, s_ahead = worker.result()
                 pend = (int(k) + 1, unit, nb)
-                tm["ahead"].append(_time.perf_counter() - t0)
-                if body is None:  # nothing went out this step: the next state from `wait`
-                    nxt = conn.call("wait", {"dt": self.dt})
+                tm["ahead"].append(s_ahead)
+                if rep is None:
+                    tm["wait"].append(t1 - t0)
                     now = nxt.get("now") if isinstance(nxt.get("now"), dict) else None
-                    tm["wait"].append(_time.perf_counter() - t0)
                     continue
-                rep = conn.response()
-                tm["reply"].append(_time.perf_counter() - t0)
+                tm["reply"].append(t1 - t0)
                 res = rep.get("results")
                 effs = ([r.get("effect_step") for r in res if r.get("effect_step") is not None]
                         if isinstance(res, list) else [rep.get("effect_step")])
@@ -9206,7 +9189,8 @@ class CoachReference:
                 now = r_now if (isinstance(r_now, dict) and r_now.get("step") is not None
                                 and int(r_now["step"]) > int(k)) else None
         finally:
-            conn.close()
+            worker.close()
+            sys.setswitchinterval(sw)
             if eyes is not None:
                 eyes.close()
             if self.__dict__.get("_simpool"):
@@ -9214,7 +9198,8 @@ class CoachReference:
 
     def _timing(self):
         """low-17: the ahead loop's own timing (wall ms: p50, p90, p99, max): crit, from the state's arrival to its
-        batch sent; ahead, the next step's decision; reply, from that decision's start to the act's reply."""
+        batch's call; ahead, the next step's decision (its thread); reply, the act call (its effect step and the state
+        after it); wait, a `wait` call when nothing went out."""
         T = self.__dict__.get("_t") or {}
         out = {}
         for k in ("crit", "ahead", "reply", "wait"):
