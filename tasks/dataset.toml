@@ -423,17 +423,17 @@ digest = "sha256:55c779e2320122378004409ee055a536a84b056a6b4c48094cc0613ac243ec8
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-duel-program-persistent-standard"
-digest = "sha256:d094438626b36e1f639b035c1843b4d24b51b7a98143570302bb7d80de4c0564"
+digest = "sha256:7973f2a3fc66fc6b38f4831797e4da18a8526eb7d2b72de2a54510d85c000581"
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-duel-program-standard"
-digest = "sha256:597167bf95cdccb3ecde1851d1495aae80061aeba4b466922a1509a95b912c0a"
+digest = "sha256:536139c89778efb6a173812eb26227ca5245bd492242d865e7223b44e74389a6"
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-match-program-persistent-standard"
-digest = "sha256:f213e511a6a80b99a7b553e1c6b49fdb564f58343f13cfeb44ca8be4c4991b19"
+digest = "sha256:b8691107029729fc1eaa9765c9c026f97d903be3eca33e74df40502fe14bcc0b"
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-match-program-standard"
-digest = "sha256:e6ecb08224d8c87f4ace2924f8c0af81f9f310fed68d99b4cdbbed72d815157d"
+digest = "sha256:d0e3fc43d956bf6c2b7553a0415c973d5bb2a586fc91d47374459ac6653ff67f"
 
