@@ -260,7 +260,7 @@ def build(ctx: dict) -> tuple[dict, list]:
             "on_exit": defaults.get("safe_action.on_exit"),
             "text": fr or ("If you send nothing, your robot keeps its last command." if realtime else
                            "If you do not act, nothing moves; your chess clock runs on your turn.")}
-    declared = safe_action_of(d, track)
+    declared = safe_action_of(d, track, fmt)
     if declared is not None:                     # sport.toml [safe_action] (or [safe_action.<track>]): the sport's own
         safe = declared
     else:
@@ -517,11 +517,13 @@ SAFE_SILENCE = ("hold_last", "finish_then_ready", "brake_hold", "stop")   # fwsp
 SAFE_EXIT = ("park", "hold", "stop")
 
 
-def safe_action_of(d: dict, track: str) -> dict | None:
+def safe_action_of(d: dict, track: str, fmt: str | None = None) -> dict | None:
     """The sport's declared safe action for a track (sport.toml [safe_action]: on_silence, on_exit, text, or one such
-    table per track, [safe_action.athlete] / [safe_action.engineer]), checked against the schema's values; None when the
-    sport declares none (the defaults and a gap then)."""
-    sa = d.get("safe_action")
+    table per track, [safe_action.athlete] / [safe_action.engineer]; a format's own `[formats.<f>] safe_action` table,
+    flat or per track, replaces it for that format), checked against the schema's values; None when the sport declares
+    none (the defaults and a gap then)."""
+    own = ((d.get("formats") or {}).get(fmt) or {}).get("safe_action") if fmt else None
+    sa = own if isinstance(own, dict) else d.get("safe_action")
     if not isinstance(sa, dict):
         return None
     if isinstance(sa.get(track), dict):
@@ -676,7 +678,9 @@ def termination_text(d: dict, fmt: str, slots: dict) -> str:
     """The sentence of the instruction's Goal: how the match is won (the format's game line, else the tiebreaks). A solo
     format with `objective = "maximize"` states the open objective and never its success line (a pass mark the Judge
     records, not a target). A solo format's `result_text` (sport.toml [formats.<format>]) says what its score is; it
-    comes before the success line."""
+    comes before the success line. A format's own rule texts (rules.format_decl) replace the sport's."""
+    from .rules import format_decl  # noqa: PLC0415
+    d = format_decl(d, fmt)
     f = d["formats"][fmt]
     tb = (d.get("tiebreaks") or {}).get("text")
     entrants = [s for s in slots["sides"] if s["kind"] == "entrant"]

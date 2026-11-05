@@ -1,6 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
+<<<<<<< HEAD
    "digest": "sha256:8edcb60e712484ae8d87c716ec34865fba35dcc708a0fc60dc3887f288841f3b",
    "in": "official_runtime",
    "ref": "eo-host@0.5.30"
@@ -8,6 +9,15 @@
   "judge": {
    "digest": "sha256:7f22206dc8406763da55e64f73659d7f3585d8e75e21532195f7376d4d5622fa",
    "ref": "soccer_hsl-judge@soccer-rc-27+core-0.2"
+=======
+   "digest": "sha256:1c64f002aa0a556f23b465f89a615ec5358c040055f07c4f5c36770c1e3767c8",
+   "in": "official_runtime",
+   "ref": "eo-host@0.5.27"
+  },
+  "judge": {
+   "digest": "sha256:1e2bcf44f1bce73b4e59c126c295629cd91e48268cfc96db72d61c24e85c195c",
+   "ref": "soccer_hsl-judge@soccer-rc-26+core-0.2"
+>>>>>>> pr/697
   },
   "official_runtime": {
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
@@ -19,9 +29,13 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
+   "digest": "sha256:c8dc2f748f30412c1be6d9ae4e3c4313fe51f9792fa010d3bd308b5f00ca1eab",
    "in": "official_runtime",
+<<<<<<< HEAD
    "ref": "renderers@0.5.30"
+=======
+   "ref": "renderers@0.5.27"
+>>>>>>> pr/697
   },
   "robot_assets": {
    "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
@@ -70,7 +84,11 @@
   }
  },
  "provenance": {
+<<<<<<< HEAD
   "core": "0.5.30",
+=======
+  "core": "0.5.27",
+>>>>>>> pr/697
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

@@ -1,12 +1,21 @@
 {
  "artifacts": {
   "host_runtime": {
+<<<<<<< HEAD
    "digest": "sha256:a7861051705c8f41ba66420da3e926dea084c96d712b7bf469fc3b2a75d624e2",
    "in": "official_runtime",
    "ref": "eo-host@0.5.30"
   },
   "judge": {
    "digest": "sha256:0e6c169b4fd75633083b98b846ad2a2870f3295a1c7ba0d31b52517952adda50",
+=======
+   "digest": "sha256:c5a4593702d87728718380eb74c13fea0a4c90c836c4cb217c08d4987b7f5c6a",
+   "in": "official_runtime",
+   "ref": "eo-host@0.5.27"
+  },
+  "judge": {
+   "digest": "sha256:051a58c5f4606a81c6ac2d7269a10a70649bc1dfcec0451270d8ac44a26e1691",
+>>>>>>> pr/697
    "ref": "badminton_g1-judge@badminton-g1-12+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +23,11 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
+<<<<<<< HEAD
    "digest": "sha256:668cb69c84a0bf55eba2e057847680f6cada6faef6072fc76855f8c892754b52",
+=======
+   "digest": "sha256:2aba8dfd9be6ee8cfbcf1a4c46ccc1474afd86ea914f775bb4609aa54f72a360",
+>>>>>>> pr/697
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -24,14 +37,22 @@
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "practice_world": {
+<<<<<<< HEAD
    "digest": "sha256:09817a4a39427c9be5b15f7b2034b732e55c4960e83b7586308517b76309de31",
+=======
+   "digest": "sha256:12b65acaf5447e0deeaec42fe2145a57b7bcf9d5e851c3c7c04b85178bf25a8f",
+>>>>>>> pr/697
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-12+core-0.4"
   },
   "renderer": {
-   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
+   "digest": "sha256:c8dc2f748f30412c1be6d9ae4e3c4313fe51f9792fa010d3bd308b5f00ca1eab",
    "in": "official_runtime",
+<<<<<<< HEAD
    "ref": "renderers@0.5.30"
+=======
+   "ref": "renderers@0.5.27"
+>>>>>>> pr/697
   },
   "robot_assets": {
    "digest": "sha256:be7e12b045f665279e7151f9a531b3d8bfc6fd42e7f8cb83daebd9b4c716815d",
@@ -44,7 +65,11 @@
    "ref": "badminton-g1-duel-engineer-rules"
   },
   "seat_runtime": {
+<<<<<<< HEAD
    "digest": "sha256:674166be0c8dfcc0f01171f644a939d0985b24bbd02695308660dd65baf61bf2",
+=======
+   "digest": "sha256:ac3e8c19b6e4468e998c5f1628315414879277c7769d9ab76581d454626810f4",
+>>>>>>> pr/697
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +110,11 @@
   }
  },
  "provenance": {
+<<<<<<< HEAD
   "core": "0.5.30",
+=======
+  "core": "0.5.27",
+>>>>>>> pr/697
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",

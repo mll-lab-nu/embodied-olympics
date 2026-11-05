@@ -1,12 +1,21 @@
 {
  "artifacts": {
   "host_runtime": {
+<<<<<<< HEAD
    "digest": "sha256:a44804400a3d2b3c395d683e021ad9c96f8141ca800991584fcae6812ad00c2d",
    "in": "official_runtime",
    "ref": "eo-host@0.5.30"
   },
   "judge": {
    "digest": "sha256:bf5e54159480516970a74afbffb6dbff8817fa7e62acd79761c1b954a88a5fe9",
+=======
+   "digest": "sha256:34a1f53f682108bdfab5c0534cc154e11c735f2f8dbdd5ed511919d66a099587",
+   "in": "official_runtime",
+   "ref": "eo-host@0.5.27"
+  },
+  "judge": {
+   "digest": "sha256:d4ec62bc8a90b6c36bd2b0028e78d516588a75e369ce6864abbf1d8f9e80af04",
+>>>>>>> pr/697
    "ref": "drone-judge@drone-race-21b+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +23,11 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
+<<<<<<< HEAD
    "digest": "sha256:3bf5411a3423095fda0120aace07ffc5e536276f219126ef68ec247b9c59d73f",
+=======
+   "digest": "sha256:6a86f0617d1ad5aa3f2d87e719409600eaffd588a25120128fcb0ff11feeda14",
+>>>>>>> pr/697
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21b+core-0.2"
   },
@@ -24,14 +37,22 @@
    "ref": "drone-practice-player@drone-race-21b+core-0.2"
   },
   "practice_world": {
+<<<<<<< HEAD
    "digest": "sha256:afaf302ea973c10ad8a97518881f040c81fb65d560e48b3f1c61d19be1e6ef45",
+=======
+   "digest": "sha256:be0ad1c2c1428d11f8cba4ca0977f20a2b93b2d654401194cdd7d13924c7db18",
+>>>>>>> pr/697
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21b+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
+   "digest": "sha256:c8dc2f748f30412c1be6d9ae4e3c4313fe51f9792fa010d3bd308b5f00ca1eab",
    "in": "official_runtime",
+<<<<<<< HEAD
    "ref": "renderers@0.5.30"
+=======
+   "ref": "renderers@0.5.27"
+>>>>>>> pr/697
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +65,11 @@
    "ref": "drone-heat-engineer-rules"
   },
   "seat_runtime": {
+<<<<<<< HEAD
    "digest": "sha256:e9d587ed2965c8b004550952f7e158589881f5c18c81bee7a2a27ca8f538cc3e",
+=======
+   "digest": "sha256:a2b77349db27975993d25736caf28d3d457db9618cf23c0dff7d45777d1d628e",
+>>>>>>> pr/697
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +110,11 @@
   }
  },
  "provenance": {
+<<<<<<< HEAD
   "core": "0.5.30",
+=======
+  "core": "0.5.27",
+>>>>>>> pr/697
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",

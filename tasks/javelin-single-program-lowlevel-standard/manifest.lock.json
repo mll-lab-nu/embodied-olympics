@@ -1,6 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
+<<<<<<< HEAD
    "digest": "sha256:3742cfb3f8df8b06b5e26e67b6f9a972f55bbae84c586644c9bed9adbdc531f4",
    "in": "official_runtime",
    "ref": "eo-host@0.5.30"
@@ -8,6 +9,15 @@
   "judge": {
    "digest": "sha256:9a4cc53f570534b5667c6f3ba205a389023b13e27b03705f36a6355f3575dfee",
    "ref": "javelin-judge@javelin-23"
+=======
+   "digest": "sha256:8051242c12891ef2959e61046d4a597ec0e38538453581f1ad08878648d98320",
+   "in": "official_runtime",
+   "ref": "eo-host@0.5.27"
+  },
+  "judge": {
+   "digest": "sha256:00661ff9e94852e09dad80698b71e3aabc3cf9624fafbc51d49d15fe9c485c51",
+   "ref": "javelin-judge@javelin-12"
+>>>>>>> pr/697
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
@@ -29,9 +39,13 @@
    "ref": "javelin-practice-world@javelin-23"
   },
   "renderer": {
-   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
+   "digest": "sha256:c8dc2f748f30412c1be6d9ae4e3c4313fe51f9792fa010d3bd308b5f00ca1eab",
    "in": "official_runtime",
+<<<<<<< HEAD
    "ref": "renderers@0.5.30"
+=======
+   "ref": "renderers@0.5.27"
+>>>>>>> pr/697
   },
   "robot_assets": {
    "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
@@ -89,7 +103,11 @@
   }
  },
  "provenance": {
+<<<<<<< HEAD
   "core": "0.5.30",
+=======
+  "core": "0.5.27",
+>>>>>>> pr/697
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",

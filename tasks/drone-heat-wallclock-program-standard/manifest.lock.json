@@ -1,12 +1,21 @@
 {
  "artifacts": {
   "host_runtime": {
+<<<<<<< HEAD
    "digest": "sha256:af4da1d8258de12e9ab4a3d6db6f66cfb270b1742bd63a7c83a81c0a0c9b87e0",
    "in": "official_runtime",
    "ref": "eo-host@0.5.30"
   },
   "judge": {
    "digest": "sha256:f2013f10e2dc8da717d0be64db496c9756d75845bf381018a2bb3f49c5805a69",
+=======
+   "digest": "sha256:070f8d58433a853586cbccaee7a69e48e5a0421100fa67694035247b9049a740",
+   "in": "official_runtime",
+   "ref": "eo-host@0.5.27"
+  },
+  "judge": {
+   "digest": "sha256:85dd09937af035a22ae0067b31a1b36a171870ba422e5a76e8f9c629714c5dc6",
+>>>>>>> pr/697
    "ref": "drone-judge@drone-race-21b+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +23,11 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
+<<<<<<< HEAD
    "digest": "sha256:b857e1ad8eb33d9c352565dd04668f06e81708f6976d3038bfe5b707fd082356",
+=======
+   "digest": "sha256:c380a6507fea4652b031e3883da715da0237ffef6a855a04781ec1d5698c8ffd",
+>>>>>>> pr/697
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21b+core-0.2"
   },
@@ -24,9 +37,13 @@
    "ref": "drone-practice-player@drone-race-21b+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
+   "digest": "sha256:c8dc2f748f30412c1be6d9ae4e3c4313fe51f9792fa010d3bd308b5f00ca1eab",
    "in": "official_runtime",
+<<<<<<< HEAD
    "ref": "renderers@0.5.30"
+=======
+   "ref": "renderers@0.5.27"
+>>>>>>> pr/697
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +56,11 @@
    "ref": "drone-heat-athlete-rules"
   },
   "seat_runtime": {
+<<<<<<< HEAD
    "digest": "sha256:e744da3b4cef774f945bcce12d939a3d3c123fd61ff89fcd51b3636ca31e0115",
+=======
+   "digest": "sha256:25dda954bad9ef708723c7e92fa630aa23c10c68dcced6e43a1e6f416c6ec89b",
+>>>>>>> pr/697
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -75,7 +96,11 @@
   }
  },
  "provenance": {
+<<<<<<< HEAD
   "core": "0.5.30",
+=======
+  "core": "0.5.27",
+>>>>>>> pr/697
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",

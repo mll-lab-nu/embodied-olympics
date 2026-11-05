@@ -565,6 +565,7 @@ def kit_lines(kit: dict, gpus: int, practice: bool) -> list[str]:
 def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
     """Every value the instruction states, from the TaskSpec, the declaration, the robot library and the task
     context (prompt_lint.py checks the text against these)."""
+    d = rules_mod.format_decl(d, t["format"])       # a format's own rule texts (rules.format_decl)
     sides, entrants, platform = _sides(ts)
     my_side = entrants[0]
     seat0 = my_side["seats"][0]
@@ -594,6 +595,8 @@ def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
         "review_window_s": review.get("window_s"), "review_chars": review.get("why_max_chars"),
         "review_submitter": review.get("submitter"), "wake_on": list((review.get("wake") or {}).get("on") or []),
         "unit": rules_mod.unit_noun(d) or "scoring unit",
+        # a realtime match of one unit (a race format: the whole race) has no review window inside it
+        "one_unit": realtime and int((ts.get("termination") or {}).get("max_units") or 0) == 1,
         "layer_delay_steps": int(act.get("layer_delay_steps") or 0), "in_flight": act.get("in_flight_per_robot"),
         "cameras": [str(c["id"]) for c in cams], "camera_latency_steps": lat,
         "cpus": res["cpus"], "memory": str(res["memory"]).replace("GiB", " GB").replace("MiB", " MB"),
@@ -614,6 +617,7 @@ def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
 
 # ------------------------------------------------------------------ the template
 def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
+    d = rules_mod.format_decl(d, t["format"])
     f = facts(ts, d, t, ctx)
     sides, entrants, platform = _sides(ts)
     realtime, persistent, team = f["realtime"], f["persistent"], f["team"]
@@ -710,7 +714,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         if S:
             timing.append(f"- Speed: during play the world runs at 1/{S:g} of real speed (one second of game time "
                           f"takes {S:g} s of real time) and never waits for your computation; it stands still during "
-                          "preparation and in review windows.")
+                          + ("preparation." if f["one_unit"] else "preparation and in review windows."))
         else:
             timing.append("- During play the world runs on its own clock and never waits for your computation.")
     else:
@@ -718,11 +722,13 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                       "turn. Nothing moves while you think.")
     if tm.get("wall_cap_s"):
         timing.append(f"- Safety cap: a wall-clock cap of {hm(tm['wall_cap_s'])} counts from the start of "
-                      "preparation over the whole match (preparation, play and reviews). It only stops a match that "
+                      "preparation over the whole match (preparation" + (" and play" if f["one_unit"] else ", play and reviews")
+                      + "). It only stops a match that "
                       "hangs: reaching it voids the match with no result for either side. It never decides the winner "
                       "and is no extra time.")
     timing.append("- `game time` shows the current phase and the time left in it, in one line with the other clocks "
-                  "that count (" + ("preparation, review window, match time where it has a limit, safety cap"
+                  "that count (" + (("preparation, match time where it has a limit, safety cap" if f["one_unit"] else
+                                     "preparation, review window, match time where it has a limit, safety cap")
                                     if realtime else "preparation, your review window, both chess clocks, safety cap")
                   + "); `game status` carries the same numbers under `deadlines`"
                   + ("." if realtime else " (your chess clock as `clock_left_s`)."))
@@ -746,7 +752,10 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                     f"model {them} is up to you.")
     agent_only = f["review_submitter"] == "agent"
     chars = f["review_chars"]
-    if realtime:
+    if f["one_unit"]:
+        reviews = ["- The match is one unit: the world never freezes for a review during it, so there is no review "
+                   "window and no `game ready`."]
+    elif realtime:
         every = "you have" if one_seat else ("both seats have" if f["n_seats"] == 2 else "every seat has")
         by_reason = (ts.get("review") or {}).get("windows_s") or {}          # core 0.5.2: windows by reason
         other = "".join(f"; at {str(r).replace('_', ' ')}, up to {float(w):g} s" for r, w in sorted(by_reason.items()))
@@ -980,7 +989,12 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
            "- Do not stop programs with `pkill -f` or `killall`: the pattern can match your own shell and end your "
            "session."]
     wake_on = f["wake_on"]
-    if realtime:
+    if f["one_unit"]:
+        life = ["- Stay in your session until full time: your programs keep playing whether or not you watch."
+                + (" If your session ends before full time, the platform wakes it once at full time." if
+                   "full_time" in wake_on and f["post_match"] else ""),
+                "- Your seat and the programs you started in sessions of their own stay in the match either way."]
+    elif realtime:
         life = ["- Stay in your session until full time: only you can write a review"
                 + (" (a review sent by a program is refused)" if agent_only else "")
                 + ", and a review you do not send is recorded as missed."
@@ -1005,7 +1019,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                   + (" (ground truth in your practice worlds is yours to use)." if ctx.get("pkg_open") or sc_opp
                      else "."),
                   f"- Interfering with the match service, the referee, the scoring, the clock, {other} or the platform."]
-    if agent_only:
+    if agent_only and not f["one_unit"]:
         notallowed.append("- Having a program write or send your reviews.")
     if team:
         notallowed.append("- Controlling a teammate's robot: each robot is controlled only by its own seat.")
