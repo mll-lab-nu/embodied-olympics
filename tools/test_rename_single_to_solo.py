@@ -23,6 +23,10 @@ FILES = {
     "tools/olympiad/run_single.sh": "eo_legacy --script single\n",
     "tasks/x-single-program-standard/taskspec.json": '{"format": "single", "task_key": "x-single-athlete"}\n',
     "docs/TAXONOMY.md": "structure `single`\n",
+    "sports/baseball/sport.toml": '[formats.single]\nopponent = true\n[[tasks]]\nformat = "single"\n',
+    "sports/baseball/bb.py": 'cfg = MatchConfig(format="single")\nhit = dict(kind="single", bases=1)\n',
+    "sports/beachvolleyball/sport.toml": '[formats.single]\n[formats.match]\n',
+    "tasks/dataset.toml": 'name = "rcb/baseball-single-program-standard"\nname = "rcb/x-single-program-standard"\n',
 }
 HEADER = {"ev": "header", "cfg": {"sport": "x", "format": "single"}}
 ROW = {"ev": "observe", "hit": "single"}
@@ -56,7 +60,7 @@ class RenameTest(unittest.TestCase):
         return (self.root / f).read_text()
 
     def test_rename(self):
-        self.assertEqual(R.main(["--root", str(self.root)]), 0)
+        self.assertEqual(R.main(["--root", str(self.root)]), 1)                 # beachvolleyball: a collision
         toml = self.read("sports/x/sport.toml")
         self.assertIn("[formats.solo]", toml)
         self.assertIn('"solo/L1"', toml)
@@ -82,6 +86,13 @@ class RenameTest(unittest.TestCase):
             raw = (self.root / "sports/x/golden" / case).read_bytes()
             rows = [json.loads(x) for x in (gzip.decompress(raw) if gz else raw).decode().splitlines()]
             self.assertEqual(rows, [{"ev": "header", "cfg": {"sport": "x", "format": "solo"}}, ROW])
+        self.assertEqual(self.read("sports/baseball/sport.toml"), '[formats.match]\nopponent = true\n[[tasks]]\nformat = "match"\n')
+        self.assertEqual(self.read("sports/baseball/bb.py"), 'cfg = MatchConfig(format="match")\nhit = dict(kind="single", bases=1)\n')
+        self.assertEqual(self.read("tasks/dataset.toml"),
+                         'name = "rcb/baseball-match-program-standard"\nname = "rcb/x-solo-program-standard"\n')
+        self.assertEqual(self.read("sports/beachvolleyball/sport.toml"), '[formats.single]\n[formats.match]\n')  # collision
+        self.assertEqual(R.main(["--root", str(self.root), "--check"]), 1)      # the collision stays reported
+        (self.root / "sports/beachvolleyball/sport.toml").unlink()
         self.assertEqual(R.main(["--root", str(self.root), "--check"]), 0)      # idempotent
 
     def test_check_reports_work(self):
@@ -90,6 +101,10 @@ class RenameTest(unittest.TestCase):
 
     def test_private_seeds(self):
         p = self.root / "x.hidden_seeds.json"
+        q = self.root / "baseball.hidden_seeds.json"
+        q.write_text(json.dumps({"schema": "s", "sport": "baseball", "cells": {"single/L4": [{"seed": 3, "salt": "2" * 32}]}}))
+        R.main(["--private-seeds", str(q)])
+        self.assertEqual(list(json.loads(q.read_text())["cells"]), ["match/L4"])
         p.write_text(json.dumps({"schema": "s", "sport": "x", "cells": {"single/L1": [{"seed": 1, "salt": "0" * 32}],
                                                                          "duel": [{"seed": 2, "salt": "1" * 32}]}}))
         p.chmod(0o600)

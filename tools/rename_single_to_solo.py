@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Rename the competition format `single` to `solo` (Chi 11-05): one entrant competes alone for a result (distance,
-time, score: javelin, discus, sprints, a racing time trial), ranked by the mean of its rounds. In sport "singles" is
-1 v 1 (our duel); "solo" is performing alone. Backward compatibility is not kept (past results are demos).
+"""Rename the competition format `single` (Chi 11-05): in sport "singles" is 1 v 1 (our duel). A sport's one-seat
+format with NO opponent on the field, competing for a result (javelin, discus, archery, golf, bowling, a time trial),
+becomes `solo`; one where the seat plays AGAINST an opponent (a scripted pair, an official team) becomes `match`, as
+badminton / soccer against a scripted opponent already are (MATCH_SPORTS below). Shared, structural names (the TaskSpec
+preset of one entrant seat, the legacy run kinds of tools/olympiad) become `solo`. Backward compatibility is not kept
+(past results are demos).
 
     python3 tools/rename_single_to_solo.py [--root DIR] [--dry-run | --check] [-v]
     python3 tools/rename_single_to_solo.py --private-seeds FILE [FILE ...]
     python3 tools/generate.py && python3 tools/generate.py check        # then regenerate the tasks
 
+A sport of MATCH_SPORTS that already declares a `match` format is left alone and reported (exit 1): rename by hand.
 Idempotent: a second run changes nothing (--check exits 1 if anything is left to rename). Meant for any branch based
 on a tree with the format `single`: rebase, run it, regenerate the tasks, review `git diff`, commit. Before running,
 look for a format that is already called `solo` next to a `single` one (`git grep -n '"solo": {'`): both would
@@ -14,6 +18,7 @@ become one key (tools/test_golden.py had both; its one-seat-against-a-scripted-o
 
 What it renames (the format id and every name derived from it; the classification is in the PR / handoff
 review-notes/handoff/solorename.md):
+  (below, solo = the sport's new name: match for MATCH_SPORTS, solo for the others and for shared files)
   paths     tasks/<sport>-single-<...>/ -> tasks/<sport>-solo-<...>/ (git mv; then tools/generate.py rewrites them),
             sports/<sport>/golden/single-<case>/ -> solo-<case>/, tools/olympiad/run_single.sh -> run_solo.sh
   content   the quoted id "single" / 'single' (MatchConfig(format=...), sport.toml format = / formats = lists, the
@@ -73,17 +78,20 @@ KEEP_LINE = [re.compile(p) for p in (
     r'kind="single"\)',                                                            # disc golf single trees
     r'\bjobs?(?:\[0\])?\["single"\]', r'"single":\s*(?:self\.|match\.)?single\b',                   # badminton / tennis job flag
 )]
+# sports whose `single` format plays against an opponent on the field: their format becomes `match` (Chi 11-05);
+# racing: its /spec label "single" names its format `match` (one car against the scripted car)
+MATCH_SPORTS = ("beachvolleyball", "baseball", "racing")
 # the README format labels of the sports whose format was `single`
 SOLO_READMES = [f"sports/{s}/README.md" for s in (
-    "archery", "basketball", "beachvolleyball", "bowling", "discgolf", "discus", "golf", "hello", "javelin")]
+    "archery", "basketball", "beachvolleyball", "bowling", "discgolf", "discus", "golf", "hello", "javelin", "baseball")]
 
 W = r"(?<![\w-])"          # word start that is not after a hyphen
-RULES = [  # (name, pattern, replacement, files (globs, None = all), prose)
-    ("quoted", re.compile(r"""(["'])single\1"""), r"\1solo\1", None, False),
-    ("formats.single", re.compile(r"\bformats\.single\b"), "formats.solo", None, False),
-    ("cell", re.compile(r"\bsingle/L(\d)"), r"solo/L\1", None, False),
-    ("task-name", re.compile(r"(?<=[a-z0-9_])-single-(?=[a-z])"), "-solo-", None, False),
-    ("golden-case", re.compile(W + r"single-(?=(?:s\d+|random|high|low)\b)"), "solo-", None, False),
+RULES = [  # (name, pattern, replacement ({t} = the file's new name, {T} capitalized), files (None = all), prose)
+    ("quoted", re.compile(r"""(["'])single\1"""), r"\1{t}\1", None, False),
+    ("formats.single", re.compile(r"\bformats\.single\b"), "formats.{t}", None, False),
+    ("cell", re.compile(r"\bsingle/L(\d)"), r"{t}/L\1", None, False),
+    ("task-name", re.compile(r"\b([a-z0-9_]+)-single-(?=[a-z])"), None, None, False),      # by the name's sport
+    ("golden-case", re.compile(W + r"single-(?=(?:s\d+|random|high|low)\b)"), "{t}-", None, False),
     ("preset-list", re.compile(r"\bsingle(?=\s*(?:\||/|,)\s*duel\b)"), "solo", None, False),
     ("preset-list", re.compile(r"(?<=\[)single(?=,\s*duel\b)"), "solo", None, False),
     ("run-script", re.compile(r"\brun_single\b"), "run_solo", None, False),
@@ -96,13 +104,14 @@ RULES = [  # (name, pattern, replacement, files (globs, None = all), prose)
     ("test-shape", re.compile(r"\bdef single\(\) -> str:"), "def solo() -> str:", ["framework/run/tests/shapes.py"], False),
     ("test-shape", re.compile(r"^(\s+)single\(\)(\s+one entrant)", re.M), r"\1solo()  \2", ["framework/run/tests/shapes.py"], False),
     ("test-shape", re.compile(r"\bSINGLE\b"), "SOLO", ["framework/run/tests/test_run.py"], False),
-    ("backticked", re.compile(r"`single`"), "`solo`", None, True),
-    ("prose", re.compile(W + r"single(?=[- ]format)"), "solo", None, True),
-    ("prose", re.compile(W + r"Single(?=[- ]format)"), "Solo", None, True),
-    ("prose", re.compile(r"\b([Ff]ormats?) single\b"), r"\1 solo", None, True),
-    ("prose", re.compile(r"\*\*Single\*\*"), "**Solo**", SOLO_READMES, True),
-    ("prose", re.compile(W + r"Single:(?= )"), "Solo:", SOLO_READMES, True),
+    ("backticked", re.compile(r"`single`"), "`{t}`", None, True),
+    ("prose", re.compile(W + r"single(?=[- ]format)"), "{t}", None, True),
+    ("prose", re.compile(W + r"Single(?=[- ]format)"), "{T}", None, True),
+    ("prose", re.compile(r"\b([Ff]ormats?) single\b"), r"\1 {t}", None, True),
+    ("prose", re.compile(r"\*\*Single\*\*"), "**{T}**", SOLO_READMES, True),
+    ("prose", re.compile(W + r"Single:(?= )"), "{T}:", SOLO_READMES, True),
     ("fixup", re.compile(r"\bsolo solo\b"), "solo", None, True),
+    ("fixup", re.compile(r"\bmatch match\b"), "match", None, True),
 ]
 
 
@@ -114,16 +123,51 @@ def match(path: str, globs) -> bool:
     return any(fnmatch.fnmatch(path, g) for g in globs)
 
 
-def rename_paths(root: Path, files: list[str], dry: bool, log) -> list[tuple[str, str]]:
+SPORT_OF = [re.compile(p) for p in (r"^sports/([a-z0-9_]+)/", r"^tasks/([a-z0-9_]+)-", r"^framework/task/plugin_facts/([a-z0-9_]+)\.json$",
+                                    r"^sports/_retest_templates/([a-z0-9]+)_", r"^docs/screening/([a-z0-9_]+?)(?:[._/-]|$)")]
+
+
+def sport_of(path: str) -> str | None:
+    for rx in SPORT_OF:
+        m = rx.match(path)
+        if m:
+            return m.group(1)
+    return None
+
+
+def new_name(sport: str | None) -> str:
+    """The new name of a sport's `single` format: match against an opponent, else solo (and solo for shared files)."""
+    return "match" if sport in MATCH_SPORTS else "solo"
+
+
+def collisions(root: Path) -> set:
+    """MATCH_SPORTS that already declare a `match` format next to `single`: left alone, reported."""
+    out = set()
+    for s in MATCH_SPORTS:
+        t = root / "sports" / s / "sport.toml"
+        if t.exists() and re.search(r"(?m)^\[formats\.single\]", t.read_text()) and \
+                re.search(r"(?m)^\[formats\.match\]", t.read_text()):
+            out.add(s)
+    return out
+
+
+def task_rename(m: re.Match) -> str:
+    sport = next((s for s in MATCH_SPORTS if m.group(1) == s or m.group(1).startswith(s + "_")), None)
+    return f"{m.group(1)}-{new_name(sport)}-"
+
+
+def rename_paths(root: Path, files: list[str], dry: bool, log, skip=frozenset()) -> list[tuple[str, str]]:
     """The directories / files named after the format: tasks/<x>-single-<y>, sports/<s>/golden/single-<case>,
     tools/olympiad/run_single.sh."""
     moves = {}
     for f in files:
         p = f.split("/")
-        if p[0] == "tasks" and len(p) > 2 and re.search(r"(?<=[a-z0-9_])-single-(?=[a-z])", p[1]):
-            moves["tasks/" + p[1]] = "tasks/" + re.sub(r"(?<=[a-z0-9_])-single-(?=[a-z])", "-solo-", p[1])
+        if sport_of(f) in skip:
+            continue
+        if p[0] == "tasks" and len(p) > 2 and re.search(r"\b[a-z0-9_]+-single-(?=[a-z])", p[1]):
+            moves["tasks/" + p[1]] = "tasks/" + re.sub(r"\b([a-z0-9_]+)-single-(?=[a-z])", task_rename, p[1])
         elif p[0] == "sports" and len(p) > 3 and p[2] == "golden" and re.match(r"single-", p[3]):
-            moves["/".join(p[:4])] = "/".join(p[:3] + ["solo-" + p[3][len("single-"):]])
+            moves["/".join(p[:4])] = "/".join(p[:3] + [new_name(p[1]) + "-" + p[3][len("single-"):]])
         elif f == "tools/olympiad/run_single.sh":
             moves[f] = "tools/olympiad/run_solo.sh"
     done = []
@@ -141,6 +185,7 @@ def rename_paths(root: Path, files: list[str], dry: bool, log) -> list[tuple[str
 def rewrite(path: str, text: str, counts: dict) -> str:
     prose_ok = not match(path, PROSE_SKIP)
     only = next((v for g, v in ID_ONLY.items() if fnmatch.fnmatch(path, g)), None)
+    t = new_name(sport_of(path))
     out = []
     for line in text.splitlines(keepends=True):
         keep = any(k.search(line) for k in KEEP_LINE)
@@ -151,19 +196,19 @@ def rewrite(path: str, text: str, counts: dict) -> str:
                 continue
             if keep and name in ("quoted", "backticked", "prose"):
                 continue
-            line, n = pat.subn(rep, line)
+            line, n = pat.subn(task_rename if rep is None else rep.replace("{t}", t).replace("{T}", t.capitalize()), line)
             if n:
                 counts[name] = counts.get(name, 0) + n
         out.append(line)
     return "".join(out)
 
 
-def golden_headers(root: Path, files: list[str], dry: bool, counts: dict, log) -> None:
+def golden_headers(root: Path, files: list[str], dry: bool, counts: dict, log, skip=frozenset()) -> None:
     """A golden episode keeps every recorded row; only its header's cfg format changes (the replay reads the format
     from there). expected.json: its "source" line through the content rules."""
     hdr = re.compile(r'("format":\s*)"single"')
     for f in files:
-        if not fnmatch.fnmatch(f, "sports/*/golden/*/episode.jsonl*"):
+        if not fnmatch.fnmatch(f, "sports/*/golden/*/episode.jsonl*") or sport_of(f) in skip:
             continue
         p = root / f
         raw = p.read_bytes()
@@ -173,7 +218,7 @@ def golden_headers(root: Path, files: list[str], dry: bool, counts: dict, log) -
         line = first.decode()
         if '"ev": "header"' not in line and '"ev":"header"' not in line:
             continue
-        new, n = hdr.subn(r'\1"solo"', line, count=1)
+        new, n = hdr.subn(r'\1"' + new_name(sport_of(f)) + '"', line, count=1)
         if not n:
             continue
         counts["golden-header"] = counts.get("golden-header", 0) + 1
@@ -212,13 +257,13 @@ def reseal_seeds(root: Path, dry: bool, counts: dict, log) -> None:
 
 
 def rekey_private(paths: list[str]) -> int:
-    """Re-key the cells of private seed sets in place (single -> solo, single/L<n> -> solo/L<n>). Prints cell names
-    only."""
+    """Re-key the cells of private seed sets in place (single -> solo / match by the set's sport, single/L<n> ->
+    solo/L<n>). Prints cell names only."""
     for f in paths:
         p = Path(f)
         d = json.loads(p.read_text())
         cells = d.get("cells") or {}
-        ren = {c: re.sub(r"^single(?=$|/)", "solo", c) for c in cells}
+        ren = {c: re.sub(r"^single(?=$|/)", new_name(d.get("sport")), c) for c in cells}
         if all(a == b for a, b in ren.items()):
             print(f"{p.name}: nothing to re-key ({', '.join(sorted(cells))})")
             continue
@@ -249,13 +294,16 @@ def main(argv=None) -> int:
     files = git(root, "ls-files").split("\n")
     files = [f for f in files if f]
     counts: dict = {}
-    moves = rename_paths(root, files, dry, log)
+    skip = collisions(root)
+    for c in sorted(skip):
+        print(f"{c}: already has a `match` format next to `single`: left alone, rename it by hand")
+    moves = rename_paths(root, files, dry, log, skip)
     counts["paths"] = len(moves)
     if not dry:
         files = [f for f in git(root, "ls-files").split("\n") if f]
     changed = 0
     for f in files:
-        if match(f, SKIP):
+        if match(f, SKIP) or sport_of(f) in skip:
             continue
         p = root / f
         if not p.is_file() or p.is_symlink():
@@ -273,13 +321,13 @@ def main(argv=None) -> int:
             if not dry:
                 p.write_text(new, encoding="utf-8")
     counts["files"] = changed
-    golden_headers(root, files, dry, counts, log)
+    golden_headers(root, files, dry, counts, log, skip)
     reseal_seeds(root, dry, counts, log)
     left = {k: v for k, v in counts.items() if v}
     print(("would change: " if dry else "changed: ") + (", ".join(f"{k} {v}" for k, v in sorted(left.items())) or "nothing"))
     if not dry and moves:
         print("next: python3 tools/generate.py && python3 tools/generate.py check")
-    return 1 if a.check and (left.keys() - {"files"} or left.get("files")) else 0
+    return 1 if skip or (a.check and (left.keys() - {"files"} or left.get("files"))) else 0
 
 
 if __name__ == "__main__":
