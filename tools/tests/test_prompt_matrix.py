@@ -4,7 +4,7 @@
 Arena, a fixed-opponent or solo board; tools/prompt_matrix.py), pass the lint (framework/task/prompt_lint.py), and the
 committed instruction.md of every task is the template's current rendering.
 
-    python3.11+ tools/test_prompt_matrix.py
+    python3.11+ tools/tests/test_prompt_matrix.py
 """
 from __future__ import annotations
 
@@ -12,12 +12,12 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import generate as g  # noqa: E402
 import prompt_matrix as pm  # noqa: E402
 import sportlib  # noqa: E402
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 
 
 def published() -> list[str]:

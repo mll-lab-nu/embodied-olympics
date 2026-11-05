@@ -91,4 +91,3 @@ the package `renderers` from its parent directory.
 The path tracers export the scene with `renderers/export.py` (the format of
 `tools/olympiad/showcase/blender/export_scene.py`) and run the existing showcase scripts in their images; they need
 Docker, the image and (except Cycles on CPU) an NVIDIA GPU on the calling host, and mujoco in the calling process.
-`tools/olympiad/showcase/rerender.py` (whole-match re-renders of legacy tasks) is unchanged.

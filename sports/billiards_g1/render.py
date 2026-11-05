@@ -1,6 +1,6 @@
 """billiards' pinhole renderer of the table seen from above (PIL; no GPU, no OpenGL), for spectators only since
-billiards_g1-3: the broadcast helper (tools/olympiad/broadcast/billiards_helper.py: render, top_camera, its drawing
-helpers) and duel_core.render_video (a top-view replay video). The players see the table only through the G1's head
+billiards_g1-3 (render, top_camera and their drawing helpers, as the season-1 broadcast helper had them) and
+duel_core.render_video (a top-view replay video). The players see the table only through the G1's head
 camera (headcam.py).
 
 top: fixed, 2.6 m above the table centre looking straight down (image right = +y world, image down = +x world); an

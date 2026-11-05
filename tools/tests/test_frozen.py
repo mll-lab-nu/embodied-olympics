@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests of tools/frozen.py (frozen = a registered hidden seed set whose public commitments verify). Standard library
-only; CI runs them through tools/test_check.py."""
+only; CI runs them through tools/tests/test_check.py."""
 from __future__ import annotations
 
 import contextlib
@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import frozen  # noqa: E402
 from core import seeds  # noqa: E402
 

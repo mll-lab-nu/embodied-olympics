@@ -3,7 +3,7 @@
 step; turn: after each applied action), and a whole child run on a stand-in sport whose opponent keeps module state
 (caught) or keeps none (passes).
 
-    python3 tools/test_stateless_check.py
+    python3 tools/tests/test_stateless_check.py
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 
 import stateless_check as sc  # noqa: E402

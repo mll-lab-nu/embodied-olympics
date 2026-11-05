@@ -6,7 +6,7 @@ run for real against a stand-in Host in a scratch directory (no docker):
   * the match does not end by t0 + the wall cap + the margin (the bound shortened here): the hook ends it through the
     management channel (/data/abort.json + SIGUSR2: a platform fault) and returns once that is graded.
 
-    python3 tools/test_collect.py
+    python3 tools/tests/test_collect.py
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ import time
 import tomllib
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools"))
 import generate  # noqa: E402
 import sportlib  # noqa: E402

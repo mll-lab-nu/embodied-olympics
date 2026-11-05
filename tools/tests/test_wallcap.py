@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests of tools/wallcap.py (an idle seat's worst case against a Task's time limits). Standard library only; CI runs
-them through tools/test_check.py."""
+them through tools/tests/test_check.py."""
 from __future__ import annotations
 
 import json
@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import wallcap  # noqa: E402
 
 

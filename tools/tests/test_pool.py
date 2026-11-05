@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Unit tests of the per-seat resource pool (D4): tools/generate.py pool / pool_lines and tools/pool_alloc.py (no
-docker). python3.11+ tools/test_pool.py"""
+docker). python3.11+ tools/tests/test_pool.py"""
 from __future__ import annotations
 
 import sys
 import unittest
 from pathlib import Path
 
-TOOLS = Path(__file__).resolve().parent
+TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 sys.path.insert(0, str(TOOLS.parent))
 import generate as g  # noqa: E402
@@ -47,7 +47,7 @@ class Pool(unittest.TestCase):
 
     def test_absent_pool_keeps_old_lines(self):
         """No [pool] (an Athlete task: an Engineer seat always has one): the old per-container limits, plus the same
-        cpuset variables as a pool (FWINT2 10-20: every backend pins each seat's containers to its reserved CPUs,
+        cpuset variables as a pool (every backend pins each seat's containers to its reserved CPUs,
         HarborBackend included)."""
         old = ["    cpus: 2", "    mem_limit: 4g", "    pids_limit: 128"]
         ath = ATHLETE_TID
@@ -171,7 +171,7 @@ class Pool(unittest.TestCase):
             self.assertEqual(m["machine_vcpu"], 96 if n > 2 else 48, tid)
             self.assertEqual(m.get("machine_class"), "c4d-highcpu-96" if n > 2 else None, tid)
             self.assertTrue(m["fits"] or n <= 2, tid)
-        for tid, t in g.tasks_of(BED):                          # the declared minimum seat (SEATCPU)
+        for tid, t in g.tasks_of(BED):                          # the declared minimum seat
             self.assertEqual(g.min_seat(d, t), {"vcpu": {"athlete": 4, "engineer": 8}[g.track(d, t)],
                                                 "source": "platform"}, tid)
 
@@ -297,7 +297,7 @@ class Pool(unittest.TestCase):
         self.assertEqual(len(free), 96 - 16 - 48)
 
     def test_pinned_practice_player_adds_no_vcpu(self):
-        """GENFIX 11-02: a practice player pinned inside its seat (resources cpuset = "seat", SSL's Sumatra) adds no
+        """A practice player pinned inside its seat (resources cpuset = "seat", SSL's Sumatra) adds no
         vCPU to the machine (its cpus is a cap within the seat's 16); an unpinned one still adds its cpus."""
         d = sportlib.decl("soccer_ssl")
         duel = next(t for _, t in g.tasks_of("soccer_ssl") if t["format"] == "duel")
@@ -353,7 +353,7 @@ class Pool(unittest.TestCase):
                 pool_alloc.allocate("t2", {"A": 8}, 12, ["A"])
 
     def test_seats_get_one_l3_domain_each(self):
-        """SEATCPU B: on the official machine (g4-standard-48: 3 L3 domains of 8 cores, CPU c and c + 24
+        """On the official machine (g4-standard-48: 3 L3 domains of 8 cores, CPU c and c + 24
         the two threads of a core) a duel's world (12) lands in core 0's domain and each 16-vCPU seat gets one whole
         domain of its own (sysfs cache/index3/shared_cpu_list, tools/pool_alloc.py topology / take)."""
         import tempfile

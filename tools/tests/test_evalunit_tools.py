@@ -3,7 +3,7 @@
 start and the match end (frozen.json, with the deploys[] history and the link to the deployed version through
 output_sha = core/client.py program_sha), and tools/offline_eval.py --at match_start | match_end | both (seed guard,
 compare.json arithmetic). No docker: the watcher's container reads are replaced by a fake. python >= 3.11:
-    python3 tools/test_evalunit_tools.py
+    python3 tools/tests/test_evalunit_tools.py
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ import time
 import traceback
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 

@@ -145,7 +145,7 @@ and actions become rows. It holds no task: a subclass defines `observations()`, 
 PPO configuration; `export(run, env, path)` writes the actor as numpy arrays for a match program without torch.
 
 Seat kits ship environments and general libraries only: no task, reward function, curriculum, drill
-preset, training example or trained example policy (docs/STANDARDS.en.md C4).
+preset, training example or trained example policy (docs/STANDARDS.md C4).
 
 **mjlab** (`bodies/gpu/mjlab_compat.py`). Use it to build your own `ManagerBasedRlEnv` (terrain, commands,
 curriculum, domain randomization) with the match robot and chain:

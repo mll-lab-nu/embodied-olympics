@@ -5,7 +5,7 @@
 #   run_team.sh [--task NAME] --players A1=P,A2=Q[,B1=R,B2=S] [...]      (any player per seat: a mixed team)
 # Side A's seats are played by entrant --a, side B's by --b (a side = one entrant); a task without B seats plays side A
 # against the scripted team of --level (default 2). ENTRANT: any id of players/players.toml. --players names each seat's
-# player instead (FWTEST 494f2342, on the Runner wrapper: routes, model locks and markers come from players.toml).
+# player instead (on the Runner wrapper: routes, model locks and markers come from players.toml).
 # A thin wrapper of the framework Runner (framework/run/legacy.py; IMPL-RUN 10-20), as run_duel.sh.
 set -euo pipefail
 task=beachvolleyball-team-program-standard a= b= level= slowdown= seed=1 first=A tag=team players=

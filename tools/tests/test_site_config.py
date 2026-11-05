@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import site_config  # noqa: E402
 
 
@@ -46,8 +46,8 @@ class SiteConfig(unittest.TestCase):
         self.assertEqual(site_config.short_host("local"), "local")
 
     def test_example_parses(self):
-        self.use((Path(__file__).resolve().parent / "site.example.toml").read_text())
-        self.assertIn("olympiad", site_config.load())
+        self.use((Path(__file__).resolve().parents[1] / "site.example.toml").read_text())
+        self.assertIn("conformance", site_config.load())
 
 
 if __name__ == "__main__":

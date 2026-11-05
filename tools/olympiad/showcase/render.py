@@ -35,7 +35,7 @@ def free_cam(lookat, dist, az, el):
 
 
 class Director:
-    """The broadcast camera of each sport (the 'main' camera of tools/olympiad/broadcast/adapters.py; soccer: the
+    """The broadcast camera of each sport (the season-1 broadcast's 'main' camera; soccer: the
     ball-following side-high camera of the broadcast program). Deterministic: a function of the replayed states."""
 
     def __init__(self, sport, q, dt):

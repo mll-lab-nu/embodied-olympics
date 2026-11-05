@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Unit tests of tools/golden.py record (no docker, no simulator: the two in-image stages are faked):
-python3.11+ tools/test_golden.py"""
+python3.11+ tools/tests/test_golden.py"""
 from __future__ import annotations
 
 import ast
@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import golden  # noqa: E402
 import sportlib  # noqa: E402
 

@@ -5,7 +5,7 @@ files (TaskSpec v1, instruction, lock, release; framework/task/tests/test_task.p
 mapping (RO_T0, RO_AGENT_SHELLS, RO_READY_FROM_SHELL, the pinned image, the seat's privileges, the sidecar's mount),
 solve.sh's session, the legacy marking and `generate.py check` with tasks/STALE. No docker.
 
-    python3.11+ tools/test_generate.py
+    python3.11+ tools/tests/test_generate.py
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ import tomllib
 import unittest
 from pathlib import Path
 
-TOOLS = Path(__file__).resolve().parent
+TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import generate as g  # noqa: E402
 import sportlib  # noqa: E402
@@ -152,7 +152,7 @@ class TaskSpecFiles(unittest.TestCase):
         self.assertEqual(g.sim_env(d, t)["RO_READY_FROM_SHELL"], "0")
 
     def test_open_package_states_the_access_window(self):
-        """FWTEST 10-19: a package-1 (open) task with practice.access != throughout says when the practice service
+        """A package-1 (open) task with practice.access != throughout says when the practice service
         closes or pauses; throughout: available before, during and after play."""
         d, t = bed()
         ts_text = lambda d, t: instruction_of(d, t, BED_HIGH)      # noqa: E731
@@ -173,7 +173,7 @@ class TaskSpecFiles(unittest.TestCase):
                              (out.name, BED_HIGH, {"practice.access": "preparation"}))
             self.assertIn(f'name = "robot-coding-bench/{out.name}"', (out / "task.toml").read_text())
             # Harbor's task name rule (harbor.models.task.config: "org/name", letters, digits, -, _, .; no leading
-            # dot, no ".."): a tilde variant was refused, so Harbor could run no experiment arm (FWTEST 10-19)
+            # dot, no ".."): a tilde variant was refused, so Harbor could run no experiment arm
             name = re.search(r'^name = "([^"]+)"', (out / "task.toml").read_text(), re.M).group(1)
             self.assertRegex(name, r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$")
             self.assertNotIn("..", name)
@@ -209,7 +209,7 @@ class TaskEntryDecl(unittest.TestCase):
         self.assertEqual(g.taskspec(g.task_decl(d, t), t, BED_LOW)["timing"]["prepare_s"], 7200)
 
     def test_entry_observation_over_the_sport(self):
-        """BMX1 10-30: one track's every-step camera at x1 (camera_model, latency_steps, world_cpu) in its entry."""
+        """One track's every-step camera at x1 (camera_model, latency_steps, world_cpu) in its entry."""
         d, t = bed(BED_LOW)
         e = dict(t, observation={"camera_model": "stream", "latency_steps": 4, "world_cpu": True})
         dd = g.task_decl(d, e)
@@ -240,7 +240,7 @@ class TaskEntryDecl(unittest.TestCase):
 
 
 class ReviewWindows(unittest.TestCase):
-    """REVIEWWIN 11-04 (core 0.5.29): the review windows the world enforces (core/realtime.py review_window over the
+    """Core 0.5.29: the review windows the world enforces (core/realtime.py review_window over the
     runtime file environment/sim/taskspec.json, ro-taskspec/1) equal the Task's TaskSpec (review.window_s and
     review.windows_s, which the instruction states) for every generated task. Before, the runtime file carried no
     review.windows_s and a 600 s half time ran at review_s (HSL 120 s, SSL 300 s)."""
@@ -310,7 +310,7 @@ def instruction_of(d, t, tid) -> str:
 
 class RacePrompt(unittest.TestCase):
     def test_race_prompt_names_the_field(self):
-        """FWRACE 10-20: a race (more than two sides) must not be described as a duel; the opponent category comes
+        """A race (more than two sides) must not be described as a duel; the opponent category comes
         from the slot structure (instruction_design_1020.md §6)."""
         d = sportlib.decl("racing_full")
         tasks = dict(g.tasks_of("racing_full"))
@@ -350,7 +350,7 @@ class Stale(unittest.TestCase):
 
 class SandboxSmoke(unittest.TestCase):
     def test_smoke_world_is_one_the_task_offers(self):
-        """FWREGEN 10-20: the seat image's build-time smoke test built rp.new(0) (opponent "none") in every open task;
+        """The seat image's build-time smoke test built rp.new(0) (opponent "none") in every open task;
         the high-level table-tennis duel offers only "self" ([devworld] opponents_by_format), so the image did not
         build. Every open task's sandbox opponents must be ones its practice world offers, and the smoke test builds
         the first of them."""
@@ -380,7 +380,7 @@ class SandboxSmoke(unittest.TestCase):
 
 class BlasThreads(unittest.TestCase):
     def test_player_image_caps_numeric_threads_at_the_seat_cpus(self):
-        """FWREGEN 10-20: without a cap numpy's OpenBLAS starts one thread per host CPU in a 2-CPU (quota) seat and a
+        """Without a cap numpy's OpenBLAS starts one thread per host CPU in a 2-CPU (quota) seat and a
         1.5 s solve took hours (the full-size F1 reference player). Every written player image sets the three
         thread variables to the seat's CPUs (TaskSpec resource.cpus), before ENV SEAT."""
         n = 0
@@ -404,7 +404,7 @@ class BlasThreads(unittest.TestCase):
 
 class FastGame(unittest.TestCase):
     def test_seat_game_is_a_launcher_of_the_compiled_ro_game(self):
-        """CLIFAST 10-30 (core 0.5.3): the seat's `game` is a short launcher (-S) of ro_game, core/game.py with the
+        """Core 0.5.3: the seat's `game` is a short launcher (-S) of ro_game, core/game.py with the
         shortcuts and the seat settings' declared defaults filled in; the image compiles ro_game, ro_client and
         ro_taskspec once (the seat user cannot write site-packages)."""
         d, t = bed()

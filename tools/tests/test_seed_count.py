@@ -2,7 +2,7 @@
 """A conclusion on fewer than 6 seeds warns and does not block: tools/screen/gates.py (capability sensitivity),
 tools/offline_eval.py (the pooled result) and framework/ckpt/replay.py (eo replay-controller; its own test in
 framework/ckpt/tests/test_replay.py). No docker, no simulator:
-    python3.11+ tools/test_seed_count.py"""
+    python3.11+ tools/tests/test_seed_count.py"""
 from __future__ import annotations
 
 import contextlib
@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(HERE), str(HERE / "screen"), str(HERE.parent)]
 import gates  # noqa: E402
 import offline_eval  # noqa: E402

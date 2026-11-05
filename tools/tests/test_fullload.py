@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """tools/fullload.py on synthetic Run directories (no container): pass, a failed integrity check, an idle seat, the
-record and the host rows. python3 tools/test_fullload.py"""
+record and the host rows. python3 tools/tests/test_fullload.py"""
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import fullload  # noqa: E402
 
 

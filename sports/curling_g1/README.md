@@ -52,7 +52,7 @@ The throw contract (`skill_api.py`, `lowlevel/`, `[modes.low]` deliverable and c
 Run: `PYTHON=python3.12 tools/check curling_g1`; alone: `python3 -m core.testkit tests sports/curling_g1/plugin.py`
 (about 50 matches of real deliveries: tens of minutes). A match of 41 deliveries takes about 36 s of wall time.
 
-**v0.1 (curling_g1-12, 2026-11-01; docs/UPDATE_v0.1.en.md, the user's decisions of 10-31):** the ice's kd is drawn
+**v0.1 (curling_g1-12, 2026-11-01; docs/UPDATE_v0.1.md, the user's decisions of 10-31):** the ice's kd is drawn
 from 0.80-1.10 (was 0.97-1.03; real sheets' deceleration 0.057-0.076 m/s^2, Paulley 2026); a stone released without
 spin curls a random way, drawn per throw (was straight); every thrower's execution error is DigitalCurling3's default
 player's (0.0076 m/s, 0.1031 deg; was 0.004, 0.03, and each scripted level its own); levels 1-3 differ only in their
@@ -100,7 +100,7 @@ BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of h
   OpenArbiter); toolkit 1.3.0.
 - curling_g1-13 (2026-11-01): level 3 is the BOSS's search without its privileges (was level 2's planner two plies
   deep, which the reference beat as often as level 2 over seeds 1-600: 69 % / 68 %; now 60 %, seeds 1-200).
-- curling_g1-12 (2026-11-01, the v0.1 release, docs/UPDATE_v0.1.en.md; the user's decisions of 10-31): the ice's kd
+- curling_g1-12 (2026-11-01, the v0.1 release, docs/UPDATE_v0.1.md; the user's decisions of 10-31): the ice's kd
   0.80-1.10 (was 0.97-1.03), a stone released without spin curls a random way (was straight), every thrower's
   execution error DigitalCurling3's default player's (0.0076 m/s, 0.1031 deg; was 0.004, 0.03, and the scripted levels
   their own), levels 1-3 differ only in their decisions (level 2: level 3's planner one ply deep), the joint sensing

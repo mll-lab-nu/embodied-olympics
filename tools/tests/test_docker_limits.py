@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Unit tests of tools/docker_limits.py (no docker): every container our tools start carries --pids-limit and
---memory. python3.11+ tools/test_docker_limits.py"""
+--memory. python3.11+ tools/tests/test_docker_limits.py"""
 from __future__ import annotations
 
 import ast
@@ -12,15 +12,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-TOOLS = Path(__file__).resolve().parent
+TOOLS = Path(__file__).resolve().parents[1]
 REPO = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 import docker_limits  # noqa: E402
 
 # every file of ours that starts containers on a host (not the Harbor task compose files, not the sim's renderers)
 LAUNCHERS = ["tools/golden.py", "tools/check.py", "tools/live.py", "tools/arm_limits.py", "tools/offline_eval.py",
-             "tools/skill_eval.py", "tools/screen/batch.py", "tools/olympiad/broadcast.py",
-             "tools/olympiad/program_harness.py", "tools/olympiad/showcase/rerender.py"]
+             "tools/skill_eval.py", "tools/screen/batch.py"]
 
 
 def flag(argv, name):

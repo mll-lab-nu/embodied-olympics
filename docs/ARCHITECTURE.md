@@ -96,7 +96,7 @@ The framework packages:
    records model calls) and one **seat** per entrant: the harness's container (plus, when the sport has one, a
    practice service). A seat reaches the world only through `game` and its model only through the gateway; it never
    sees the simulator, the seeds or another seat. CPUs, memory, pids and GPUs per seat come from
-   `framework/task/defaults.toml` and the sport's declarations ([STANDARDS.en.md](STANDARDS.en.md), section R).
+   `framework/task/defaults.toml` and the sport's declarations ([STANDARDS.md](STANDARDS.md), section R).
 3. **Match.** Four phases:
    - *Preparation*: the world is frozen; the agent reads `game spec` and `game rules`, writes its program, may use the
      practice world. The match starts when every seat has run `game start` (a side that never starts loses by
@@ -181,7 +181,7 @@ only (`hidden-pool/<cell>/<index>`). The commands and the state layout: [competi
 ## 6. Rules
 
 The rules are grouped by where they are checked. Code comments cite them as "<group> rule N" (e.g. "sport rule 6").
-The commands that check each one, and the shared resource settings: [STANDARDS.en.md](STANDARDS.en.md).
+The commands that check each one, and the shared resource settings: [STANDARDS.md](STANDARDS.md).
 
 **Sport rules** (checked by `tools/check <sport>`)
 1. The observation holds only camera images, the seat's own body and the referee's information, listed as a whitelist

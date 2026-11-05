@@ -1,6 +1,6 @@
 """tools/play_local.py: the README's first match (hello, in process) runs and its episode replays in a fresh process.
 No camera images (the random players do not look), so no GL is needed.
-    python3 tools/test_play_local.py"""
+    python3 tools/tests/test_play_local.py"""
 import json
 import os
 import subprocess
@@ -8,7 +8,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 
 
 def test_hello_duel_plays_and_replays():

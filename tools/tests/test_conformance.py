@@ -2,7 +2,7 @@
 """Unit tests of tools/conformance.py (fw-v1) without docker: the case table, the seat helper's code, and the verdicts
 of the barrier, rate and idempotency checks on recorded numbers.
 
-    python3.11+ tools/test_conformance.py
+    python3.11+ tools/tests/test_conformance.py
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import types
 import unittest
 from pathlib import Path
 
-TOOLS = Path(__file__).resolve().parent
+TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import conformance as C  # noqa: E402
 import generate  # noqa: E402

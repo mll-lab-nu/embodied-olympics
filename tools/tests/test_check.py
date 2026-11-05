@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Unit tests of tools/check (stage 5's reference check, the [body] registry; no docker, no simulator):
-python3.11+ tools/test_check.py"""
+python3.11+ tools/tests/test_check.py"""
 from __future__ import annotations
 
 import io
@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import check  # noqa: E402
 
 DECL = {
@@ -602,7 +602,7 @@ class OpenControl(unittest.TestCase):
             self.assertNotIn("legacy", (task / "task.toml").read_text())
 
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "screen"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "screen"))
 from test_reference_hook import Hook, PlayOne, ReadResult, Stage5  # noqa: E402,F401
 
 class FairnessLevels(unittest.TestCase):
@@ -710,9 +710,9 @@ class FairnessEvery(unittest.TestCase):
         self.assertNotEqual(getattr(local.play, "__name__", ""), "_play_every")       # restored by the patch
 
 
-# tools/frozen.py (frozen = registered hidden seeds; tools/test_frozen.py) runs with these too
+# tools/frozen.py (frozen = registered hidden seeds; tools/tests/test_frozen.py) runs with these too
 from test_frozen import Frozen  # noqa: E402,F401
-# tools/wallcap.py (the idle seat's worst case against the time limits; tools/test_wallcap.py)
+# tools/wallcap.py (the idle seat's worst case against the time limits; tools/tests/test_wallcap.py)
 from test_wallcap import WallCap  # noqa: E402,F401
 
 
