@@ -4,9 +4,9 @@
 # does not start on this account). Each step caps itself: tools/ci/runner/limit.sh (CPU quota, memory,
 # tasks) or docker --cpus / --memory / --pids-limit; heavy steps wait for a 1-minute load below 40 first.
 # Scope: the job `scope` (tools/ci/scope.py) classifies the change (a PR: merge base..head; a push:
-# before..after; a manual run: everything). golden first runs the world-builds smoke of the sports it names (soccer
-# too; tools/ci/world_smoke.py) and their own test files where tools/ci/runner/sport_tests.sh lists them, then
-# replays their goldens ("all": every sport, soccer's goldens excepted as before; none: the job passes in seconds);
+# before..after; a manual run: everything). golden first runs the world-builds smoke of the sports it names
+# (tools/ci/world_smoke.py) and their own test files where tools/ci/runner/sport_tests.sh lists them, then
+# replays their goldens ("all": every sport; none: the job passes in seconds);
 # a text-only change (prose, docs, prose keys of a sport's TOML) runs only the static job (the generate check of
 # the sports it touches; docs alone: the repository-wide checks).
 # Split: the old `unit` job is three jobs that run in parallel on whichever runners are free:
@@ -178,7 +178,7 @@ jobs:
       - name: "Wait for a quiet host (1-minute load < 40)"
         if: env.GOLDEN_ANY == 'true' || env.SMOKE_ANY == 'true'
         run: bash tools/ci/runner/wait_load.sh 40 1800
-      - name: "World-builds smoke of the affected sports, soccer included (each task's world in the sim image, the seat toolkit's one-step smoke; last shard)"
+      - name: "World-builds smoke of the affected sports (each task's world in the sim image, the seat toolkit's one-step smoke; last shard)"
         if: env.SMOKE_ANY == 'true' && env.LAST_SHARD == 'true'
         run: |
           if [ "$SMOKE" = all ]; then only=(); else only=(--only "$SMOKE"); fi
@@ -189,12 +189,12 @@ jobs:
         run: |
           if [ "$SMOKE" = all ]; then only=(); else only=(--only "$SMOKE"); fi
           bash tools/ci/runner/sport_tests.sh "${only[@]}"
-      - name: "Golden replays of the affected sports in this shard, soccer excepted (soccer runs nightly; each case in docker with the sport's limits)"
+      - name: "Golden replays of the affected sports in this shard (each case in docker with the sport's limits)"
         if: env.GOLDEN_ANY == 'true'
         run: |
           if [ "$GOLDEN" = all ]; then only=(); else only=(--only "$GOLDEN"); fi
           echo "golden scope: $GOLDEN (shard ${{ matrix.shard }} of $GOLDEN_SHARDS)"
-          bash tools/ci/runner/limit.sh 200% 4G 1024 -- bash tools/ci/runner/golden.sh --except soccer "${only[@]}" \
+          bash tools/ci/runner/limit.sh 200% 4G 1024 -- bash tools/ci/runner/golden.sh "${only[@]}" \
               --shard "${{ matrix.shard }}/$GOLDEN_SHARDS"
       - name: "Remove this job's containers (golden- / eo-facts- / eo-smoke- / eo-stest-$RO_CI_TAG-*), also after a failure or a cancel"
         if: always() && (env.GOLDEN_ANY == 'true' || env.SMOKE_ANY == 'true')
