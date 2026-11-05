@@ -6,21 +6,20 @@
 schema = "eo-retest/1"
 sport = "billiards_g1"
 card = "billiards_g1"
-zh = "台球 G1"   # public-clean: allow (card zh label)
 en = "Billiards G1"
 kind = "duel"
 status = "filled"
 
 # the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
 node = [
-  { id = "legal_shot", layer = 1, zh = "合法击球", en = "legal shots", card = ["C2", "C4"], source = "record", pool = true, num = "legal", den = "shots", min_n = 10, op = ">=", value = 0.9, crit_zh = "检查点合计：本方合法击球 / 本方击球 ≥ 90 %", crit_en = "pooled: own legal shots / own shots >= 90 %" },   # public-clean: allow (card zh label)
-  { id = "stays_up", layer = 1, zh = "站稳", en = "stays up", card = ["C2"], source = "record", metric = "no_fall", op = ">=", value = 1, games = 0.667, crit_zh = "整场出杆不摔，≥ 2/3 场", crit_en = "no fall in a stroke all match, in >= 2/3 of the matches" },   # public-clean: allow (card zh label)
-  { id = "pots", layer = 2, zh = "进球", en = "pots balls", card = ["C1", "C2"], source = "record", pool = true, num = "pots_legal", den = "shots", min_n = 10, op = ">=", value = 0.3, crit_zh = "检查点合计：合法击球进的球 / 本方击球 ≥ 30 %", crit_en = "pooled: balls potted on legal shots / own shots >= 30 %" },   # public-clean: allow (card zh label)
-  { id = "runs", layer = 2, zh = "连续进球", en = "runs of pots", card = ["C3", "C1"], source = "record", metric = "runs2", op = ">=", value = 1, games = 0.667, crit_zh = "一次上台连续进 ≥ 2 球 ≥ 1 次 / 场，≥ 2/3 场", crit_en = ">= 1 visit potting >= 2 balls per match, in >= 2/3 of the matches" },   # public-clean: allow (card zh label)
-  { id = "safety", layer = 3, zh = "防守球", en = "plays safeties", card = ["C4"], source = "record", pool = true, num = "safety_ok", den = "safeties", min_n = 3, op = ">=", value = 0.3, crit_zh = "检查点合计：合法防守后对方犯规或没进球 ≥ 30 %", crit_en = "pooled: legal safeties after which the opponent fouls or pots none >= 30 %" },   # public-clean: allow (card zh label)
-  { id = "share_mid", layer = 3, zh = "球数占比（对中等）", en = "ball share (vs middle)", card = ["C1", "C3"], source = "score", tier = "middle", op = ">=", value = 0.3, crit_zh = "对中等对手（L2）的平均球数占比 ≥ 0.3", crit_en = "mean ball share vs the middle tier (L2) >= 0.3" },   # public-clean: allow (card zh label)
-  { id = "even_middle", layer = 4, zh = "不输中等对手", en = "holds the middle tier", card = ["C1", "C3", "C4"], source = "score", tier = "middle", op = ">=", value = 0.5, crit_zh = "对中等对手的平均球数占比 ≥ 0.5", crit_en = "mean ball share vs the middle tier >= 0.5" },   # public-clean: allow (card zh label)
-  { id = "even_strongest", layer = 4, zh = "不输最强对手", en = "holds the strongest tier", card = ["C1", "C3", "C4"], source = "score", tier = "strongest", op = ">=", value = 0.5, crit_zh = "对最强对手（练习选手）的平均球数占比 ≥ 0.5", crit_en = "mean ball share vs the strongest tier (the practice player) >= 0.5" },   # public-clean: allow (card zh label)
+  { id = "legal_shot", layer = 1, en = "legal shots", card = ["C2", "C4"], source = "record", pool = true, num = "legal", den = "shots", min_n = 10, op = ">=", value = 0.9, crit_en = "pooled: own legal shots / own shots >= 90 %" },
+  { id = "stays_up", layer = 1, en = "stays up", card = ["C2"], source = "record", metric = "no_fall", op = ">=", value = 1, games = 0.667, crit_en = "no fall in a stroke all match, in >= 2/3 of the matches" },
+  { id = "pots", layer = 2, en = "pots balls", card = ["C1", "C2"], source = "record", pool = true, num = "pots_legal", den = "shots", min_n = 10, op = ">=", value = 0.3, crit_en = "pooled: balls potted on legal shots / own shots >= 30 %" },
+  { id = "runs", layer = 2, en = "runs of pots", card = ["C3", "C1"], source = "record", metric = "runs2", op = ">=", value = 1, games = 0.667, crit_en = ">= 1 visit potting >= 2 balls per match, in >= 2/3 of the matches" },
+  { id = "safety", layer = 3, en = "plays safeties", card = ["C4"], source = "record", pool = true, num = "safety_ok", den = "safeties", min_n = 3, op = ">=", value = 0.3, crit_en = "pooled: legal safeties after which the opponent fouls or pots none >= 30 %" },
+  { id = "share_mid", layer = 3, en = "ball share (vs middle)", card = ["C1", "C3"], source = "score", tier = "middle", op = ">=", value = 0.3, crit_en = "mean ball share vs the middle tier (L2) >= 0.3" },
+  { id = "even_middle", layer = 4, en = "holds the middle tier", card = ["C1", "C3", "C4"], source = "score", tier = "middle", op = ">=", value = 0.5, crit_en = "mean ball share vs the middle tier >= 0.5" },
+  { id = "even_strongest", layer = 4, en = "holds the strongest tier", card = ["C1", "C3", "C4"], source = "score", tier = "strongest", op = ">=", value = 0.5, crit_en = "mean ball share vs the strongest tier (the practice player) >= 0.5" },
 ]
 
 [retest]
@@ -39,14 +38,12 @@ wall_min = 70                       # the practice player thinks 104 s a turn on
 tier = "middle"
 id = "L2"
 level = 2
-zh = "脚本 L2"   # public-clean: allow (card zh label)
 en = "scripted L2"
 
 [[retest.opponent]]
 tier = "strong"
 id = "L4"
 level = 4
-zh = "L4 BOSS"
 en = "L4 BOSS"
 
 [[retest.opponent]]
@@ -55,7 +52,6 @@ id = "PP"
 level = 21
 retest_only = true
 note = "level 21 (sport.toml [devworld.practice_player] platform_levels): the world's opponent is the practice player, mode strong (plugin.py PPOpponent: its own true table and its coming shot's scatter, whole strokes of joint rows as a low-level seat), in its platform seat's process. Its strength in practice-world duels (11-03, seeds 1-40 / 1-100): the reference beats it 5 of 40; it beats L3 34 of 40 and the BOSS 54 of 100. A level-21 match against the reference: not measured yet"
-zh = "练习选手（复测专用级别 21）"   # public-clean: allow (card zh label)
 en = "the practice player (retest-only level 21)"
 
 [capabilities]

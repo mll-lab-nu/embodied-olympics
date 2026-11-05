@@ -96,7 +96,7 @@ def growth(res: dict, out: Path, lang: str = "en", title: str | None = None) -> 
     ax.set_xlim(-0.3, max(len(xs) - 0.7, 0.7))
     ax.set_ylabel(t["duel"] if duel else t["solo"], fontsize=9)
     ax.grid(axis="y", color=GRID, lw=0.6)
-    ax.set_title((title or t["title"].format(sport=(res.get("names") or {}).get(lang, res["sport"]))) + "\n", fontsize=11, color=INK, loc="left")
+    ax.set_title((title or t["title"].format(sport=C.text(res.get("names") or {}, lang) or res["sport"])) + "\n", fontsize=11, color=INK, loc="left")
     ax.text(0, 1.02, t["sub"], transform=ax.transAxes, fontsize=7.5, color=SEC)
     if ax.get_legend_handles_labels()[0]:
         ax.legend(fontsize=8, frameon=False, loc="lower right")
@@ -133,7 +133,7 @@ def climb(res: dict, cfg: dict, out: Path, lang: str = "en", title: str | None =
         ax.set_xticks([x + 0.46 for x in range(len(xs))])
         ax.set_xticklabels([cp_label(c, lang) for c in xs], rotation=60, fontsize=7, ha="right")
         ax.set_yticks([y + 0.44 for y in range(len(nodes))])
-        ax.set_yticklabels([f"L{n['layer']} {n.get(lang) or n['id']}" for n in nodes] if i == 0 else [], fontsize=7.5)
+        ax.set_yticklabels([f"L{n['layer']} {C.text(n, lang) or n['id']}" for n in nodes] if i == 0 else [], fontsize=7.5)
         ax.tick_params(length=0)
         for s in ax.spines.values():
             s.set_visible(False)
@@ -157,7 +157,7 @@ def climb(res: dict, cfg: dict, out: Path, lang: str = "en", title: str | None =
                [Patch(facecolor="white", edgecolor=SEC, hatch="///", label=t["untested"]),
                 Patch(color=ST_COL["unavailable"], label=t["unavailable"])],
                loc="lower center", ncol=4, fontsize=7.5, frameon=False)
-    fig.suptitle(title or t["climb"].format(sport=(res.get("names") or {}).get(lang, res["sport"])), fontsize=11, x=0.02, ha="left", color=INK)
+    fig.suptitle(title or t["climb"].format(sport=C.text(res.get("names") or {}, lang) or res["sport"]), fontsize=11, x=0.02, ha="left", color=INK)
     fig.subplots_adjust(bottom=0.27, top=0.86, left=0.17, right=0.95)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)

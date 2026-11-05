@@ -3,21 +3,20 @@
 schema = "eo-retest/1"
 sport = "drone"
 card = "drone"
-zh = "无人机竞速"   # public-clean: allow (card zh label)
 en = "Drone racing"
 kind = "solo"
 status = "filled"
 
 # the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
 node = [
-  { id = "gate1", layer = 1, zh = "起飞并过第 1 门", en = "takes off and passes gate 1", card = ["C2"], source = "record", pool = true, num = "gate1", den = "flights", min_n = 4, op = ">=", value = 0.8, crit_zh = "检查点所有飞行：过第 1 门 ≥ 80 %", crit_en = "all flights of the checkpoint: gate 1 passed >= 80 %" },   # public-clean: allow (card zh label)
-  { id = "no_crash", layer = 1, zh = "不撞", en = "does not crash", card = ["C2"], source = "record", pool = true, num = "no_crash", den = "flights", min_n = 4, op = ">=", value = 0.7, crit_zh = "没撞、没出界的飞行 ≥ 70 %", crit_en = "flights without a collision or leaving the course >= 70 %" },   # public-clean: allow (card zh label)
-  { id = "lap1", layer = 2, zh = "找门飞完 1 圈", en = "finds the gates for a lap", card = ["C1"], source = "record", pool = true, num = "lap1", den = "flights", min_n = 4, op = ">=", value = 0.7, crit_zh = "飞完 1 圈的飞行 ≥ 70 %", crit_en = "flights completing a lap >= 70 %" },   # public-clean: allow (card zh label)
-  { id = "shutters", layer = 2, zh = "不撞挡板", en = "times the shutters", card = ["C5"], source = "record", pool = true, num = "no_shutter_hit", den = "flights", min_n = 4, op = ">=", value = 0.8, crit_zh = "没撞挡板的飞行 ≥ 80 %", crit_en = "flights not hitting a shutter >= 80 %" },   # public-clean: allow (card zh label)
-  { id = "finishes", layer = 3, zh = "飞完 3 圈", en = "finishes the race", card = ["C1", "C2"], source = "record", pool = true, num = "finished", den = "flights", min_n = 4, op = ">=", value = 0.6, crit_zh = "完赛的飞行 ≥ 60 %", crit_en = "flights finished >= 60 %" },   # public-clean: allow (card zh label)
-  { id = "finishes_reliably", layer = 3, zh = "稳定完赛", en = "finishes reliably", card = ["C4", "C5"], source = "record", pool = true, num = "finished", den = "flights", min_n = 4, op = ">=", value = 0.9, crit_zh = "完赛的飞行 ≥ 90 %", crit_en = "flights finished >= 90 %" },   # public-clean: allow (card zh label)
-  { id = "near_reference", layer = 4, zh = "接近参考程序", en = "near the reference", card = ["C4"], source = "score", op = ">=", value = 0.9, crit_zh = "对参考程序的平均比值 ≥ 0.9", crit_en = "mean ratio to the reference >= 0.9" },   # public-clean: allow (card zh label)
-  { id = "beats_reference", layer = 4, zh = "超过参考程序", en = "beats the reference", card = ["C4", "C1"], source = "score", op = ">=", value = 1.0, crit_zh = "对参考程序的平均比值 ≥ 1.0", crit_en = "mean ratio to the reference >= 1.0" },   # public-clean: allow (card zh label)
+  { id = "gate1", layer = 1, en = "takes off and passes gate 1", card = ["C2"], source = "record", pool = true, num = "gate1", den = "flights", min_n = 4, op = ">=", value = 0.8, crit_en = "all flights of the checkpoint: gate 1 passed >= 80 %" },
+  { id = "no_crash", layer = 1, en = "does not crash", card = ["C2"], source = "record", pool = true, num = "no_crash", den = "flights", min_n = 4, op = ">=", value = 0.7, crit_en = "flights without a collision or leaving the course >= 70 %" },
+  { id = "lap1", layer = 2, en = "finds the gates for a lap", card = ["C1"], source = "record", pool = true, num = "lap1", den = "flights", min_n = 4, op = ">=", value = 0.7, crit_en = "flights completing a lap >= 70 %" },
+  { id = "shutters", layer = 2, en = "times the shutters", card = ["C5"], source = "record", pool = true, num = "no_shutter_hit", den = "flights", min_n = 4, op = ">=", value = 0.8, crit_en = "flights not hitting a shutter >= 80 %" },
+  { id = "finishes", layer = 3, en = "finishes the race", card = ["C1", "C2"], source = "record", pool = true, num = "finished", den = "flights", min_n = 4, op = ">=", value = 0.6, crit_en = "flights finished >= 60 %" },
+  { id = "finishes_reliably", layer = 3, en = "finishes reliably", card = ["C4", "C5"], source = "record", pool = true, num = "finished", den = "flights", min_n = 4, op = ">=", value = 0.9, crit_en = "flights finished >= 90 %" },
+  { id = "near_reference", layer = 4, en = "near the reference", card = ["C4"], source = "score", op = ">=", value = 0.9, crit_en = "mean ratio to the reference >= 0.9" },
+  { id = "beats_reference", layer = 4, en = "beats the reference", card = ["C4", "C1"], source = "score", op = ">=", value = 1.0, crit_en = "mean ratio to the reference >= 1.0" },
 ]
 
 [retest]

@@ -13,14 +13,14 @@ where = "sports/tennis_g1 on origin/tennis-g1-7 (main: sports/tennis is the arm 
 
 # the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
 node = [
-  { id = "stays_up", layer = 1, zh = "站稳", en = "stays up", card = ["a3"], source = "record", metric = "stays_up", crit_zh = "整场不摔，≥ 2/3 场", crit_en = "no fall, in >= 2/3 of the matches" },   # public-clean: allow (card zh label)
-  { id = "serve_in", layer = 1, zh = "发球进区", en = "serves in", card = ["a3", "b1"], source = "record", metric = "serve_in", crit_zh = "发球进区 ≥ 60 %", crit_en = "serves in >= 60 %" },   # public-clean: allow (card zh label)
-  { id = "touches", layer = 2, zh = "碰到来球", en = "touches the ball", card = ["a1", "a2"], source = "record", metric = "touches", crit_zh = "来球碰到 ≥ 50 %", crit_en = ">= 50 % of incoming balls touched" },   # public-clean: allow (card zh label)
-  { id = "returns_in", layer = 2, zh = "回进场", en = "returns in", card = ["a2", "a4"], source = "record", metric = "returns_in", crit_zh = "回球进场 ≥ 30 %", crit_en = "returns in >= 30 %" },   # public-clean: allow (card zh label)
-  { id = "runs_to_ball", layer = 3, zh = "跑到击球点", en = "runs to the ball", card = ["a1", "a3"], source = "record", metric = "runs_to_ball", crit_zh = "需移动 ≥ 1 m 的来球回进场 ≥ 20 %", crit_en = "balls needing >= 1 m of movement returned in >= 20 %" },   # public-clean: allow (card zh label)
-  { id = "rallies", layer = 3, zh = "多拍", en = "rallies", card = ["a2", "b2"], source = "record", metric = "rallies", crit_zh = "≥ 3 拍的分 ≥ 20 %", crit_en = "points of >= 3 shots >= 20 %" },   # public-clean: allow (card zh label)
-  { id = "even_middle", layer = 4, zh = "不输中等对手", en = "holds the middle tier", card = ["a1", "a2", "b2"], source = "score", tier = "middle", crit_zh = "对中等对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the middle tier >= 0.5" },   # public-clean: allow (card zh label)
-  { id = "even_strongest", layer = 4, zh = "不输最强对手", en = "holds the strongest tier", card = ["a1", "a2", "b2"], source = "score", tier = "strongest", crit_zh = "对最强对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the strongest tier >= 0.5" },   # public-clean: allow (card zh label)
+  { id = "stays_up", layer = 1, en = "stays up", card = ["a3"], source = "record", metric = "stays_up", crit_en = "no fall, in >= 2/3 of the matches" },
+  { id = "serve_in", layer = 1, en = "serves in", card = ["a3", "b1"], source = "record", metric = "serve_in", crit_en = "serves in >= 60 %" },
+  { id = "touches", layer = 2, en = "touches the ball", card = ["a1", "a2"], source = "record", metric = "touches", crit_en = ">= 50 % of incoming balls touched" },
+  { id = "returns_in", layer = 2, en = "returns in", card = ["a2", "a4"], source = "record", metric = "returns_in", crit_en = "returns in >= 30 %" },
+  { id = "runs_to_ball", layer = 3, en = "runs to the ball", card = ["a1", "a3"], source = "record", metric = "runs_to_ball", crit_en = "balls needing >= 1 m of movement returned in >= 20 %" },
+  { id = "rallies", layer = 3, en = "rallies", card = ["a2", "b2"], source = "record", metric = "rallies", crit_en = "points of >= 3 shots >= 20 %" },
+  { id = "even_middle", layer = 4, en = "holds the middle tier", card = ["a1", "a2", "b2"], source = "score", tier = "middle", crit_en = "mean score share vs the middle tier >= 0.5" },
+  { id = "even_strongest", layer = 4, en = "holds the strongest tier", card = ["a1", "a2", "b2"], source = "score", tier = "strongest", crit_en = "mean score share vs the strongest tier >= 0.5" },
 ]
 
 [retest]
@@ -36,14 +36,12 @@ world_cpus = 12
 tier = "middle"
 id = "L2"
 level = 2
-zh = "脚本 L2（F2b）"   # public-clean: allow (card zh label)
 en = "scripted L2 (F2b)"
 
 [[retest.opponent]]
 tier = "strong"
 id = "L4"
 level = 4
-zh = "L4 BOSS（读真值的 F3）"   # public-clean: allow (card zh label)
 en = "L4 BOSS (F3 on the true state)"
 
 [[retest.opponent]]
@@ -51,7 +49,6 @@ tier = "strongest"
 id = "PP"
 level = 21
 retest_only = true
-zh = "练习选手（复测专用级别）"   # public-clean: allow (card zh label)
 en = "the practice player (retest-only level)"
 available = false
 why = "tennis_g1: a retest-only platform level that runs the practice player is a sports change by the owner (as for HSL / G1 / flag football); the current practice player only serves (EASY): a stronger one first"
