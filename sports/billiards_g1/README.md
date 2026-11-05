@@ -37,8 +37,8 @@ ball the look where it is nearest and not occluded) and stroke at the table they
 privileged: the true state, the platform's stroke skill, candidate strokes tried in the stroke stage before it
 chooses, and the player's strokes read: after each shot its call and the cue direction its joint command produced give
 the player's aim error (`eightball.read_error`), with which the BOSS judges the table it leaves. The reference program
-with the true positions wins 80 % against level 1, 57 % level 2, 28 % level 3 (seeds 1-60) and 18 % against the BOSS
-(11/60; 10/60 before the BOSS read strokes, `docs/screening/billiards_g1/boss/results.json`).
+with the true positions wins 26/40 against level 1, 21/40 level 2, 16/40 level 3 and 2/40 against the BOSS (the
+registered calibration set of hidden worlds, `tools/check billiards_g1` stage 5).
 
 | Part | What |
 |---|---|
