@@ -2971,6 +2971,101 @@ def test_no_review_after_a_dropped_ball():
     assert tuple(m.phase().review) == tuple(m.cfg.seats)
 
 
+def test_team_reference_tracks_every_teammate_and_calibrates_its_odometry():
+    """soccer-rc-16 (TEAMFIX 11-02): in the team formats the camera reference (one robot per seat) keeps every
+    teammate's latest message (3 v 3: two; up to soccer-rc-15 only the latest speaker), takes their reported distances to
+    the ball for the striker choice, prefers its own fresh ball sighting to a teammate's, drops a detection on its own
+    body, and takes the gyro bias it measures while standing off its dead-reckoned heading."""
+    import builtin_players as bp
+    m = P.SPORT.build(jcfg("team", seed=5))
+    ref = bp.Reference(P.SPORT.spec(m.cfg, "A2", m), "A2")
+    assert ref.team_fmt and ref.robots == ["2"] and ref.self_reject
+    now = {"t_sim": 10.0, "step": 500, "referee": {"state": "play"}, "team_messages": [
+        {"from": "A1", "k": 495, "text": json.dumps({"r": "1", "p": [-6.5, 0.0, 0.0], "f": 0, "b": None, "bt": None,
+                                                    "s": 0, "t": 9.9, "d": None})},
+        {"from": "A3", "k": 498, "text": json.dumps({"r": "3", "p": [1.0, 1.0, 0.0], "f": 0, "b": [1.5, 1.0],
+                                                    "bt": 9.95, "s": 0, "t": 9.96, "d": 0.5})}]}
+    ref.own = (np.array([2.0, 0.0]), 9.9)                    # its own sighting 0.1 s old
+    ref.ball = ref.own
+    ref._perceive_apply(now, now, 500, 10.0, [], [])
+    assert set(ref.mates) == {"1", "3"} and set(ref.mate_pos(now)) == {"1", "3"}
+    assert np.allclose(ref.ball[0], [2.0, 0.0])              # the own fresh sighting is kept
+    ref.own = ref.ball = (np.array([2.0, 0.0]), 9.0)         # 1 s old: the teammate's newer one is taken
+    ref._perceive_apply(now, now, 500, 10.0, [], [])
+    assert np.allclose(ref.ball[0], [1.5, 1.0]) and ref.ball_v is None
+    mine = {"2": np.array([-1.0, 0.0]), "3": np.array([1.0, 1.0])}
+    assert ref.role("2", mine, np.array([0.0, 0.0]), None) == "support"   # "3" reports 0.5 m, robot 2 is 1 m off
+    assert not ref.i_strike
+    # the own body: a ground point within SELF_BODY_M of the robot is never the ball
+    st = dict(m.observe("A2")["robots"]["2"], pose={"x": -1.0, "y": 0.0, "yaw": 0.0})
+    st["imu"] = dict(st["imu"], yaw=0.0)
+    assert bp.SELF_BODY_M == 0.22
+    # dead reckoning: a robot standing 30 s whose odometry turns by a gyro bias of 0.01 rad/s, then walking 30 s
+    ref = bp.Reference(P.SPORT.spec(m.cfg, "A2", m), "A2")
+    n = len(m.observe("A2")["robots"]["2"]["joint_pos"])
+    assert len(ref.leg_idx) == 12, ref.leg_idx                # the T1's legs: 2 x 6 joints
+    bias, x, y = 0.01, 0.0, 0.0
+    for k in range(3000):
+        t = k * 0.02
+        walk = k >= 1500 or 200 <= k < 400                    # straight ahead: the odometry along its own heading
+        if walk:
+            x, y = x + 0.5 * 0.02 * math.cos(bias * t), y + 0.5 * 0.02 * math.sin(bias * t)
+        q = [0.2 * math.sin(0.3 * k) if walk else 0.0] * n    # walking: the legs move; at rest: still
+        st = {"odometry": {"x": x, "y": y, "yaw": bias * t}, "fallen": False, "penalized": None, "imu": {},
+              "joint_pos": q}
+        out = ref.localize({"t_sim": t, "step": k, "referee": {"period": 1, "state": "ready"}, "robots": {"2": st}})
+    yaw = out["robots"]["2"]["pose"]["yaw"]
+    start = ref.START_SPOT(2)
+    assert abs(ref.bias_rate("2") - bias) < 1e-3, ref.bias_rate("2")
+    assert abs(bp.wrap(yaw - start[2])) < 0.03, yaw              # uncorrected: 0.6 rad off
+    assert abs(out["robots"]["2"]["pose"]["y"] - (start[1] + 17.0)) < 0.5   # walked 2 + 15 m along the start heading
+    # with the state's gyro (the joint level): the bias against the gyro's rate, also while the robot turns and walks
+    ref = bp.Reference(P.SPORT.spec(m.cfg, "A2", m), "A2")
+    rate, oyaw = 0.3, 0.0
+    for k in range(3000):
+        t = k * 0.02
+        oyaw += (rate + bias) * 0.02
+        st = {"odometry": {"x": 0.01 * k, "y": 0.0, "yaw": oyaw}, "fallen": False, "penalized": None, "imu": {},
+              "joint_pos": [0.2 * math.sin(0.3 * k)] * n, "gyro": [0.0, 0.0, rate], "trunk_quat": [1.0, 0.0, 0.0, 0.0]}
+        out = ref.localize({"t_sim": t, "step": k, "referee": {"period": 1, "state": "ready"}, "robots": {"2": st}})
+    assert abs(ref.bias_rate("2") - bias) < 1e-3, ref.bias_rate("2")
+    yaw = out["robots"]["2"]["pose"]["yaw"]
+    assert abs(bp.wrap(yaw - (start[2] + rate * 2999 * 0.02))) < 0.03, yaw        # uncorrected: 0.6 rad off
+    assert ref.BENCH_SPOT(3)[0] - ref.BENCH_SPOT(2)[0] == min(1.6, (bp.HALF_L - bp.PEN_MARK - 0.2) / 2)
+    # down: the heading follows the attitude turned by the gyro (a turn about the vertical; lying on the back, the body's
+    # x axis points up: a body rate about it turns the heading, where the heading's rate formula is singular)
+    one = (1.0, 0.0, 0.0, 0.0)
+    assert abs(bp.gyro_heading(0.3, one, (0, 0, 1.0), one, (0, 0, 1.0), 0.1) - 0.4) < 1e-9
+    back = (math.cos(math.pi / 4), 0.0, -math.sin(math.pi / 4), 0.0)          # pitched -90 deg: lying on its back
+    assert abs(bp.gyro_heading(0.3, back, (1.0, 0, 0), back, (1.0, 0, 0), 0.1) - 0.4) < 1e-6
+
+
+def test_team_match_engineer_seat_practices_with_all_three_robots():
+    """TEAMHSL 11-04 (soccer-rc-24): a seat of the Engineer team_match (one robot) gets practice worlds as the coach
+    formats: opponent none / practice_player / self, team A's three robots in team A's frame; the official levels are
+    still refused; the 6-seat team format too (TEAMDUEL 11-04), a side B seat in team A's frame."""
+    seats = ("A1", "A2", "A3")
+    tcfg = MatchConfig(sport="soccer_hsl", format="team_match", seats=seats, seed=1, first="A", level=2,
+                       action_level="low", sides={s: "A" for s in seats})
+    for opp in ("L2", "reference"):
+        try:
+            P.SPORT.practice_config(tcfg, "A2", opp, 0, None)
+            raise AssertionError(f"practice opponent {opp} must be refused")
+        except Refused:
+            pass
+    c_none = P.SPORT.practice_config(tcfg, "A2", "none", 5, None)
+    assert c_none.format == "match" and c_none.seats == ("A",) and c_none.seed == P.SPORT.PRACTICE_SEED_BASE + 5
+    m = P.SPORT.build(c_none)
+    assert m.no_opponent and set(m.w.joint) == set(S.TEAM_ROBOTS["A"])
+    c_self = P.SPORT.practice_config(tcfg, "A3", "self", 5, None)
+    assert c_self.format == "duel" and P.SPORT.practice_seats(c_self, "A3") == ("A", "B")
+    six = MatchConfig(sport="soccer_hsl", format="team", seats=seats + ("B1", "B2", "B3"), seed=1, first="A",
+                      action_level="low", sides={**{s: "A" for s in seats}, "B1": "B", "B2": "B", "B3": "B"})
+    c_b2 = P.SPORT.practice_config(six, "B2", "none", 0, None)    # TEAMDUEL 11-04 (soccer-rc-27): the 6-seat team
+    assert c_b2.format == "match" and c_b2.seats == ("A",)          # duel's seats practise as team A too, any side
+    assert P.SPORT.practice_seats(P.SPORT.practice_config(six, "B1", "self", 0, None), "B1") == ("A", "B")
+
+
 if __name__ == "__main__":
     import time
     for name, f in list(globals().items()):

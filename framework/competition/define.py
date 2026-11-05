@@ -165,6 +165,8 @@ def define(*, board: str, task: model.TaskInfo, entrants: list, comp_id: str, se
         disk = ((task.taskspec or {}).get("seat_resources") or {}).get("disk") or "20GiB"
         cont = {"mode": "persistent", "persistent": {**PERSISTENT_RULES,
                                                      "disk": {**PERSISTENT_RULES["disk"], "cap": disk}}}
+        if schedule.multi_seat(task):                # TEAMDUEL 11-04: a team format, one line per seat position
+            cont["persistent"].update(lines="per_entrant_seat", one_seat_per_side=False)
     else:
         raise DefineError("--board: arena or persistent")
     if draws == "decided":
