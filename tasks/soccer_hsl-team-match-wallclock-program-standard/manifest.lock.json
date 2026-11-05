@@ -24,26 +24,26 @@
    "ref": "renderers@0.5.34"
   },
   "robot_assets": {
-   "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
+   "digest": "sha256:63870a60623b110b9c01a7a2432dc80654485c1b0c12158ba9ae9f840fc4e7a6",
    "in": "official_runtime",
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:efa538d4a49ced01698c1fd6dd0a88f5e50c2032e532e771518aae8f498e094e",
+   "digest": "sha256:77ce28a2ef82ac3985832930d5127581258ee8a7e2379ed6c1fcae6e56ce83cd",
    "in": "seat_runtime",
    "ref": "soccer-hsl-team-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d2b5cc3fe27da5219ad65f8a9ee29efb5bbf2518b9184745e4cec2adfb8c6a06",
+   "digest": "sha256:d1e2ab449f1194f4d8b62feb93b657c4c930fa2d0a9245fcb0ef8b0c2597ec40",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:2cd31b20d0be0c44883603f17699c7f7d3738bbd46b47cd44e968f84ed6274bf",
+   "digest": "sha256:c38ab3dd7c1b0cc9a3e689b19ed3485aba791fcc8fb880c67ebf2ad8efbd8119",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-29+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:52420e3d6bb268534b90aad1210c64ccac987e68731a426f02da593771b59ed0",
+   "digest": "sha256:69cd1761cd6248b71c8029b1d5e8f4bd589c3d1ea2cf9ba5d584597c7ce065c1",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-29+core-0.2"
   }
@@ -59,7 +59,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:43f2290fbe94c1a6d95a2f990901839636688e180fd46c7a461475e34277b094",
+   "digest": "sha256:19591efa72773cf35420b537856f5276d5e97827f9824d2987bd1b7b9bc66afb",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {
@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "soccer_hsl-team-match-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:a5d22932f32470c91c62606195d4f0eb82fcf8c5a53479bfdd506eb274cba135",
+   "source": "sha256:14ac34da7f4455c4f8837c1647b77c5b86f07b4f52705f6b87dc9b192156dfb2",
    "stale": null
   },
   "resolver": "framework.task.lock",

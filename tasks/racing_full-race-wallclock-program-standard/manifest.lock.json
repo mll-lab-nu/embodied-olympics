@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:2dee01e1744cf7e9407ed80e943622dac5e8df5d82486474c2b468464ac67dfd",
+   "digest": "sha256:7ce11eadfd1099a950c9ab7afb17e55fc862ee4f19fbbbecc10bd73225242e5b",
    "in": "seat_runtime",
    "ref": "racing_full-practice@racing-full-5.1+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "racing_full-practice-player@racing-full-5.1+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:e5afecf059d81242833ba316cbcf625f68337efc52fe96b5c9c60661c44bd902",
+   "digest": "sha256:98dc38cc26bbd44454eb3c9fc9adfed9225876ec3aa523a14299b326f8f6661a",
    "in": "official_runtime",
    "ref": "racing_full-practice-world@racing-full-5.1+core-0.5"
   },
@@ -44,16 +44,16 @@
    "ref": "racing-full-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6016b54d9365c7330ed55f8b7459d4876d728a39c797762446b48c579eddff0b",
+   "digest": "sha256:bce9d6d9250af105ae2c9ce2abac9bed973150c225f0c9398c5e3fddfebd34c7",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:23dfc19685d545f4e88bf75fdcb5a31efed5d591595cc53af114336b3ced6527",
+   "digest": "sha256:d94b2b2db861986379758d2a09e2bdfaa520025c31955636c796d8047501a488",
    "in": "official_runtime",
    "ref": "racing_full-world-decl@racing-full-5.1+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:05fcf99a24b40d8b182ef1c068cbdcb157a6ae18e4bf217df148098a760347a3",
+   "digest": "sha256:5b5d5ec9a25cc9ed17f1a7bf7768652a1a1733cbc1eda56205a5f0b6fca783db",
    "in": "official_runtime",
    "ref": "racing_full-world@racing-full-5.1+core-0.5"
   }
@@ -111,8 +111,8 @@
   },
   "legacy_task_id": "racing_full-race-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:b6caf15eaa5706178089d0ab22fd63780bc8ccc3aff9c29aef2e4d7b12e5d0b9",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:fc33a8d633a18cfdb52f70acbb47e98595004e4e7ddf75b7a21910c376a6f165",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "racing-full-5.1+core-0.5"
@@ -120,7 +120,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-race-engineer",
  "taskspec": {
-  "digest": "sha256:463f30d2b12120061fda148421b3a01bc01ddcc8cdba007c417abe0ad4841861",
+  "digest": "sha256:314c5cea70314412b165558aa3860ffb0f42703433e3c2290e6d45c3b2edfd6c",
   "path": "taskspec.json"
  }
 }

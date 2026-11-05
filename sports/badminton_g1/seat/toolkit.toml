@@ -22,7 +22,7 @@ name = "court_library"
 kind = "library"
 file = "/opt/ro/lib/court.py"
 source = "court.py"
-sha256 = "cb65a7087c9811434226000bc4fab34cdd04b14db0543f5b7c27dbe706e7253c"
+sha256 = "4f84b427a267ecbfe36311d4667516493686969bb12a0f3438d5996fc9b51005"
 version = "1.0.0"
 api = ["the court's lines, the shuttle's flight with its drag, the launch solver, the serve's toss rules (numpy; the simulator's own file)"]
 

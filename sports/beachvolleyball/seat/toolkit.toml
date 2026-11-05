@@ -99,7 +99,7 @@ name = "bodies_package"
 kind = "library"
 file = "/opt/ro/bodies/__init__.py"
 source = "../../bodies/__init__.py"
-sha256 = "1d14ddf35f383b3cea6493cd15bb3567c45bfbfb8f92a412b84d432fc18b2906"
+sha256 = "b8cc350730b7a8c56fd73c8a7173035480c627ee989260ee5da2e46b919855db"
 version = "g1-4"
 api = ["load_body('unitree_g1'), assemble(...): the robot library"]
 [[tools]]
@@ -107,7 +107,7 @@ name = "bodies_limits"
 kind = "library"
 file = "/opt/ro/bodies/limits.py"
 source = "../../bodies/limits.py"
-sha256 = "3c1c255c17edcd97e2a9f817632073c72b5e2255b5c9cea92af51c2418ff4fe2"
+sha256 = "b4153166c303829ee814ae0eb3bc898db19fb4d9753502857aefa58b0d1f9deb"
 version = "g1-4"
 api = ["the library's limit checks"]
 [[tools]]
@@ -115,7 +115,7 @@ name = "bodies_selfcollision"
 kind = "library"
 file = "/opt/ro/bodies/selfcollision.py"
 source = "../../bodies/selfcollision.py"
-sha256 = "53a82c17936ff56912055702969cb7b12fbcfb506a9e292ca7f08a177b0e4b4a"
+sha256 = "241ece61b400ea9b5ad15a3b84b53557134e1ebe2b5183c554e74d76bcfa688b"
 version = "g1-4"
 api = ["the robot's self-collision (body.toml [self_collision]): its contact pairs (arms x trunk and legs, arm x arm, the palms too: robot.py palm_pairs), plan / add_pairs, the Monitor that records them; the arms cannot pass through the body"]
 [[tools]]
@@ -123,7 +123,7 @@ name = "bodies_servo"
 kind = "library"
 file = "/opt/ro/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "598f5c3cfe7e372eaf8dfde16ccaceb4da706b777f094112a1bb10b5470bf986"
+sha256 = "6144b642ed6bfa671c6eaca30846ab536b184ddd001c62f047835e6b05362125"
 version = "g1-4"
 api = ["the one trusted servo path: setpoint limits, Unitree's motor torque-speed curves, the URDF effort (Actuators)"]
 [[tools]]
@@ -131,7 +131,7 @@ name = "bodies_sources"
 kind = "library"
 file = "/opt/ro/bodies/sources.py"
 source = "../../bodies/sources.py"
-sha256 = "842931c9c5da7aa578bd6459baa8d3e16699226d8bdfb2e0f6f334f49670fa52"
+sha256 = "dcc5de439682c8c7454c27ebda7607e0946090635c1d2b8b4c79ea2ccabd7465"
 version = "g1-4"
 api = ["the sources of the library's numbers"]
 [[tools]]
@@ -139,7 +139,7 @@ name = "bodies_realism"
 kind = "library"
 file = "/opt/ro/bodies/realism.py"
 source = "../../bodies/realism.py"
-sha256 = "da4abac98489e7a25891237e2efbfde0584b039b9a6680bb98af2d3bce3fe3df"
+sha256 = "2bbceec8ff50155b877555718a0999c85344ca8498078f7a491fb99d33622010"
 version = "g1-5"
 api = ["the body-realism rule A + B + C (the G1's body.py writes the vendor armature with it)"]
 [[tools]]
@@ -147,7 +147,7 @@ name = "bodies_assembly"
 kind = "library"
 file = "/opt/ro/bodies/assembly.py"
 source = "../../bodies/assembly.py"
-sha256 = "e078cb49c05d9787532306292e8cee5e0ff28fd3d3c1b5361874dc95f5fd1fe2"
+sha256 = "f9a780fc1f09988a28f56d7d6b49a6ef103fb16008ca754f3f77fcbed6ff77ee"
 version = "g1-4"
 api = ["the assembled configuration (robot + attachments + controllers) and its hash"]
 [[tools]]
@@ -194,7 +194,7 @@ name = "g1_body"
 kind = "library"
 file = "/opt/ro/bodies/unitree_g1/body.py"
 source = "../../bodies/unitree_g1/body.py"
-sha256 = "50e48e1a78c2e715d44c4a93dff797a6697973a6d8ab62c9ba9d827408a96c4f"
+sha256 = "9de5d133846a417c8446fe2ee64a93029adddcb0e0b42da26b58c6d5cbd8599a"
 version = "g1-4"
 api = ["G1Body: mount, rig (walker='falcon'), robot_only_xml; G1Rig: place, the legs' policy"]
 
@@ -235,7 +235,7 @@ name = "g1_declaration"
 kind = "data"
 file = "/opt/ro/bodies/unitree_g1/body.toml"
 source = "../../bodies/unitree_g1/body.toml"
-sha256 = "6ee2e51a0517bfaf14e378e71941aa130e2bce803bea3ee5bbd3a9067ea59743"
+sha256 = "430a9d75b419b49aecc1b719277d2f7aad26d39235c9bc9c41231424c62e0852"
 api = ["the G1's limits, motors, controllers, walking policies ([walk], [walk.falcon]), the plan rules ([lowlevel]) and their sources"]
 [[tools]]
 name = "falcon_policy"
@@ -307,7 +307,7 @@ name = "g1_model"
 kind = "model"
 file = "/opt/ro/bodies/unitree_g1/model.xml"
 source = "../../bodies/unitree_g1/model.xml"
-sha256 = "00aa6a6949c5e694c153985a9e7298064058864021f7ce9cd490caad0894e33c"
+sha256 = "bb3c5cc2a8beee02d1d27d1274632b9c6997577bac7c91fe7ea062529570224e"
 api = ["the library's G1 MJCF (MuJoCo Menagerie unitree_g1)"]
 [[tools]]
 name = "g1_meshes"

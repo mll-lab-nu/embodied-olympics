@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:614bfcaf3d41881c77fcbc77fe618916be5e4bbaf1be9e9a6b55b8f03cf40ad4",
+   "digest": "sha256:0d588abd63c604a0e90af9ccca09f2f55c3e2ca55e1df271ff046ec4c5efcaba",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
@@ -24,7 +24,7 @@
    "ref": "renderers@0.5.34"
   },
   "robot_assets": {
-   "digest": "sha256:8e86e6d42072af69ead4fcdbda6a7385f0d7638d72167b7b015a247bf5bcfc59",
+   "digest": "sha256:a2bf00b179d7837fdc1cc11db5db39326d51bb7ed8b6dd1d525d5aeddb37a02d",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -34,11 +34,11 @@
    "ref": "basketball3x3-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:605529ab91af9e8dc063fd41553066eaf4c14776a7cbdf3bd9cf100e439c5fdc",
+   "digest": "sha256:c295989a5dc2240952a30fef8cad39cf31bb3901d8b84aef3587cedd07e42824",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:e65bec044f0b4056b44d1611a09b3f7e43abd54fd2cc8e529d2c771ec7ca2070",
+   "digest": "sha256:8909989a8668e5508dfc8824013c003470e8d037d201a27adce8897f2872dbd2",
    "in": "seat_runtime",
    "ref": "basketball3x3-toolkit@basketball3x3-low-8+core-0.2"
   },
@@ -48,7 +48,7 @@
    "ref": "basketball3x3-world-decl@basketball3x3-low-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:7cc40f3e98531b30cbbdd4d190cb76ae88a452cf3989b68897f3f26ca828cc14",
+   "digest": "sha256:698b1729e824ae229ce163ab925e6fed40ac5511d0504aa96a2505582bd826f2",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-8+core-0.2"
   }
@@ -121,8 +121,8 @@
   },
   "legacy_task_id": "basketball3x3-team-program-standard",
   "plugin_facts": {
-   "source": "sha256:736f77b03f5839d0565b8753a19bf20d37cbf6d761193dabe49854646611599f",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:c23b6dd53dbb6d6de6c236a99d8ac5d858fc230def147e98a502ba3dbd18e75a",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "basketball3x3-low-8+core-0.2"

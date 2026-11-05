@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b829292179e48344aa51278a14985073d17645bf04daca3e096edb938f927ea6",
+   "digest": "sha256:38263d918a2ea01325a2401e2fa134a379846e2d26cea39035e105a360add1d7",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
@@ -24,7 +24,7 @@
    "ref": "renderers@0.5.34"
   },
   "robot_assets": {
-   "digest": "sha256:5a527ec6b76b1f1936754e58498e6ea4d35cdbbc921b04e7e24ae7e4ff2e12df",
+   "digest": "sha256:1e2a856542f497e3dd4c4ff68627cbb21e3b4afdaf147143e84cc50a28b44086",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:a6d317fa9c1e61dc5435d2621241f09fecdd27ccae8a9e183f0d15ea3ac4d142",
+   "digest": "sha256:557e689a741e9be9e00412b8b266b13a96cc68f48b694a0bdf5ca37465238076",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:6ac6b7c4fbea36a5b946b9e7f281eca49cbc63a2a06a1085f9669672c3ad2322",
+   "digest": "sha256:2fc072437a0243c17a1afa09e71fb79293ecb9ed66ee11f447e433e679b713d8",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -128,8 +128,8 @@
   },
   "legacy_task_id": "beachvolleyball-duel-program-standard",
   "plugin_facts": {
-   "source": "sha256:0a7e9aa1b6331315e9d03f772f068a3dc4ad8667e166ed1f95f3999fd339bdd3",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:40e608b0b101eed69b698842289394ad91e1383cfca48c64f2171d4c710d60ce",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "beachvolleyball-6"

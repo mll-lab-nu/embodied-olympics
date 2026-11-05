@@ -24,26 +24,26 @@
    "ref": "renderers@0.5.34"
   },
   "robot_assets": {
-   "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
+   "digest": "sha256:63870a60623b110b9c01a7a2432dc80654485c1b0c12158ba9ae9f840fc4e7a6",
    "in": "official_runtime",
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:89a030dc709eb3b9432ace97b73d6e80a5cfd5c36db763c9e02adb45ab9de4aa",
+   "digest": "sha256:961a057a21a969d8f6719e8ee796296be86f9a1de58f274b96cb9593fa1ba6ae",
    "in": "seat_runtime",
    "ref": "soccer-hsl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:40f625abd33d61071d13370fe6971b84023dd937c5f16a1c396164314cbb923d",
+   "digest": "sha256:3a1d1bbfcccb85810dc52528bfbe12d57324e8f7c5c64b7f41c7c49a7fbd03d7",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:c1daf944af453ea3855ff75a5448deda4ee3810b9f8403d20545032a6cf711e3",
+   "digest": "sha256:03f3646efc0d03164ceae33752f45165328898955754b6bed5541ad702fc1e1b",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-29+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:52420e3d6bb268534b90aad1210c64ccac987e68731a426f02da593771b59ed0",
+   "digest": "sha256:69cd1761cd6248b71c8029b1d5e8f4bd589c3d1ea2cf9ba5d584597c7ce065c1",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-29+core-0.2"
   }
@@ -59,7 +59,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:43f2290fbe94c1a6d95a2f990901839636688e180fd46c7a461475e34277b094",
+   "digest": "sha256:19591efa72773cf35420b537856f5276d5e97827f9824d2987bd1b7b9bc66afb",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {
@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "soccer_hsl-match-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:a5d22932f32470c91c62606195d4f0eb82fcf8c5a53479bfdd506eb274cba135",
+   "source": "sha256:14ac34da7f4455c4f8837c1647b77c5b86f07b4f52705f6b87dc9b192156dfb2",
    "stale": null
   },
   "resolver": "framework.task.lock",

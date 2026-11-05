@@ -43,7 +43,7 @@
  "machine": {
   "fits": true,
   "format_size": {
-   "decided": "Chi 11-05: the six-car race with 8-vCPU seats and a 16-vCPU world on one 96-vCPU machine (6 x 8 + 16 + 2 = 66)",
+   "decided": "11-05: the six-car race with 8-vCPU seats and a 16-vCPU world on one 96-vCPU machine (6 x 8 + 16 + 2 = 66)",
    "seat_vcpu": 8,
    "world_vcpu": 16
   },
