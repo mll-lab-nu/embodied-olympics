@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:748e1f32d9d62208e4a2d5263e93337abd30e6fb4bca517d691569963daafff6",
+   "digest": "sha256:ca13264a4c6a3fc9a236d2013258fa7156ba37e409c89c15f42145bc79349129",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.31"
   },
   "judge": {
-   "digest": "sha256:203d48ec2496a9782a6d63c0ccf99e1a930227627f90b43428ab7cda1b089a00",
+   "digest": "sha256:5f820efcf37d15c77c8e4a5990e2dd4546fb3fb09b5cbb8af9eb964ca12e7f16",
    "ref": "soccer_hsl-judge@soccer-rc-27+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:3a2c56b61082cdaaf36c0f3d0b5b70016d02131b079b6b96a8976bbe52ac9a13",
+   "digest": "sha256:c1c4acc2e6352ab84208f80874d9807202cbab467ab287319adc15ef8a4285c9",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-27+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-27+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:cced3bf3aa271500d518fd831b1f35c7ab0ddee73c77e6380fc687475d844dfa",
+   "digest": "sha256:08c141b14d9ac55f49a574fac604ac32ce479080265ceca217e065585d58d739",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-27+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
+   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.31"
   },
   "robot_assets": {
    "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:433fe4c2c769f92ef31b5b078fb8fb734b36f4f15d83790631db72b773629871",
+   "digest": "sha256:828eea4a7e150c1ea27440e153e9c9faf7be3abbe48c5c51f598283fc26b558e",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.31",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",

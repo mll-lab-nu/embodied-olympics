@@ -154,6 +154,68 @@ class Pool(unittest.TestCase):
             self.assertEqual(g.min_seat(d, t), {"vcpu": {"athlete": 4, "engineer": 8}[g.track(d, t)],
                                                 "source": "platform"}, tid)
 
+    def test_format_size(self):
+        """Chi 11-05: a format of more than 2 player seats may declare its own seat and world size
+        ([machine.format_size.<format>]): the seats, the world container, its split, the sim cpuset and the 96-vCPU
+        machine follow it; every other format is unchanged; a size outside the floors, of a duel, or without who decided
+        it is refused."""
+        from core import machine as cm
+        d = sportlib.decl("drone")
+        multi = [(tid, t) for tid, t in g.tasks_of("drone") if len(d["formats"][t["format"]]["seats"]) > 2]
+        duel = [(tid, t) for tid, t in g.tasks_of("drone") if len(d["formats"][t["format"]]["seats"]) <= 2]
+        self.assertTrue(multi)
+        tid, t = multi[0]
+        before = g.machine(d, t)
+        size = {"seat_vcpu": 8, "world_vcpu": 16, "decided": "Chi 11-05 (test)"}
+        d8 = {**d, "machine": {**(d.get("machine") or {}), "format_size": {t["format"]: size}}}
+        m, n = g.machine(d8, t), len(d["formats"][t["format"]]["seats"])
+        self.assertEqual((m["seats"]["vcpu_each"], m["seats"]["l3_domain"], m["world"]["vcpu"]), (8, False, 16))
+        self.assertEqual(m["world"]["physics_referee"] + m["world"]["render"] + m["world"]["plan"], 16)
+        self.assertEqual(m["format_size"], size)
+        self.assertEqual(m["total_vcpu"], before["total_vcpu"] - n * 8 + 4)
+        self.assertEqual((m["machine_vcpu"], m["fits"]), (96, m["total_vcpu"] <= 96))
+        self.assertEqual((g.seat_cpus(d8, t), g.resource(d8, t)["cpus"], g.sim_cpus(d8, t)),
+                         (8, 8, 16 + m["platform_seat"]["vcpu"]))
+        self.assertIsNone(g.cpu_layout(d8, t))                             # no default cpusets: the allocator places
+        for xid, x in g.tasks_of("drone"):                                  # the other formats: unchanged
+            if x["format"] != t["format"]:
+                self.assertEqual(g.machine(d8, x), g.machine(d, x), xid)
+        self.assertEqual(g.world_vcpu(d8), cm.WORLD_VCPU)
+        lo = int(g.task_defaults.get(f"seat.min_cpus.{g.track(d, t)}"))    # the track's minimum stable seat
+        bad = [{**size, "seat_vcpu": lo - 2}, {**size, "seat_vcpu": 7}, {**size, "seat_vcpu": 18},
+               {**size, "world_vcpu": 10}, {**size, "world_vcpu": 18},
+               {k: v for k, v in size.items() if k != "decided"}, {**size, "decided": " "}, {**size, "cpus": 4}]
+        for b in bad:
+            with self.assertRaises(ValueError, msg=b):
+                g.machine({**d, "machine": {**(d.get("machine") or {}), "format_size": {t["format"]: b}}}, t)
+        for xid, x in duel:
+            with self.assertRaises(ValueError, msg=xid):
+                g.seat_cpus({**d, "machine": {**(d.get("machine") or {}), "format_size": {x["format"]: size}}}, x)
+
+    def test_eight_vcpu_seats_on_the_96_machine(self):
+        """Chi 11-05: on the c4d-highcpu-96 (6 L3 domains of 8 cores, threads c and c + 48) the allocator gives a
+        16-vCPU world one whole domain and packs six 8-vCPU seats two to a domain, each seat inside one domain and on
+        whole cores (tools/pool_alloc.py take, the order of allocate: the world first, then the seats)."""
+        cores = [{"threads": [c, c + 48], "l3": f"{8 * (c // 8)}-{8 * (c // 8) + 7},{8 * (c // 8) + 48}-"
+                  f"{8 * (c // 8) + 55}"} for c in range(48)]
+        dom = {t: c["l3"] for c in cores for t in c["threads"]}
+        free = {t for c in cores for t in c["threads"]}
+        world = pool_alloc.take(cores, free, 16, False)
+        free -= set(world)
+        self.assertEqual(len({dom[x] for x in world}), 1)
+        seats = []
+        for _ in range(6):
+            got = pool_alloc.take(cores, free, 8, False)
+            free -= set(got)
+            seats.append(got)
+            self.assertEqual(len(got), 8)
+            self.assertEqual(len({dom[x] for x in got}), 1)                  # one L3 domain
+            self.assertEqual(sorted(x for x in got if x < 48), sorted(x - 48 for x in got if x >= 48))   # whole cores
+        used = [dom[s[0]] for s in seats]
+        self.assertTrue(all(used.count(u) == 2 for u in used))             # two seats a domain
+        self.assertNotIn(dom[world[0]], used)                              # the world's domain is its own
+        self.assertEqual(len(free), 96 - 16 - 48)
+
     def test_pinned_practice_player_adds_no_vcpu(self):
         """GENFIX 11-02: a practice player pinned inside its seat (resources cpuset = "seat", SSL's Sumatra) adds no
         vCPU to the machine (its cpus is a cap within the seat's 16); an unpinned one still adds its cpus."""

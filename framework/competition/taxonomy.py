@@ -9,9 +9,12 @@ five layers, each read on its own:
                                                       commanding its side's robots, or distributed, a seat per robot)
     structure    repeated_attempts | round_robin | round_robin+knockout | time_trial+heats_final | mass_start |
                  ladder                               how the matches are arranged (a "+" joins stages)
-    ranking      mean_score | points_table | mean_round | best_round | last_round | pairwise_bradley_terry | win_rate |
-                 points_total | league_table | classification | levels_cleared
-                                                      how the results become one order; `attempts` {n, no_result:
+    ranking      mean_score | points_table | mean_round | best_round | last_round | pairwise_bradley_terry |
+                 win_rate | points_total | points_total+last_race | league_table | classification |
+                 levels_cleared
+                                                      how the results become one order (points_total+last_race:
+                                                      points_total with ties by the last race first, the F1-style
+                                                      series of a six-car race format); `attempts` {n, no_result:
                                                       excluded | counts_zero} where each entrant has n attempts
 
 The versioned ids that implement these layers stay what they were (schedule.strategy, aggregate.rule,
@@ -53,7 +56,7 @@ STRUCTURE_OF = {"round_robin@1": ("round_robin", "fresh"),
                 "open_board_serial@1": ("repeated_attempts", "persistent"),
                 "ladder@1": ("ladder", "fresh"),
                 "heats_final@1": ("time_trial+heats_final", None),
-                "grand_prix@1": ("mass_start", None)}    # persistent: PR #649 (the strategy refuses it on main)
+                "grand_prix@1": ("mass_start", None)}    # persistent: a race format's series (PR #649)
 STRATEGY = {}
 for _sid, (_st, _c) in STRUCTURE_OF.items():
     for _cc in ((_c,) if _c else CONTINUITIES):
@@ -61,7 +64,8 @@ for _sid, (_st, _c) in STRUCTURE_OF.items():
 
 # aggregation rule <-> ranking
 RANKING_OF = {"pairwise_matrix+bradley_terry@1": "pairwise_bradley_terry", "win_rate@1": "win_rate",
-              "points_total@1": "points_total", "mean_score@1": "mean_score", "ladder@1": "levels_cleared",
+              "points_total@1": "points_total", "points_total+last_race@1": "points_total+last_race",
+              "mean_score@1": "mean_score", "ladder@1": "levels_cleared",
               "heats_final@1": "classification", "league_table@1": "league_table", "points_table@1": "points_table",
               "last_round@1": "last_round", "best_round@1": "best_round", "mean_round@1": "mean_round"}
 RULE = {v: k for k, v in RANKING_OF.items()}
