@@ -205,7 +205,7 @@
    "choices": [
     "A"
    ],
-   "meaning": "the car on pole: the grid is the seat order, seat A on pole, F last"
+   "meaning": "nothing to choose: the grid is drawn by lot from the match seed (in races 2 and 3 of the persistent series: the previous race's finishing order); game spec config.field gives every car's grid slot"
   },
   "robots": [
    {
