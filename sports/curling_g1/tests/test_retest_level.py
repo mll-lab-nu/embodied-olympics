@@ -12,7 +12,6 @@ HERE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(HERE.parents[1]), str(HERE)]
 
 import plugin as P  # noqa: E402
-import retest_metrics as RM  # noqa: E402
 from core.sport import MatchConfig  # noqa: E402
 
 DECL = tomllib.loads((HERE / "sport.toml").read_text())
@@ -32,6 +31,7 @@ def test_declared_and_never_offered():
 
 
 def test_the_practice_player_throws_for_red():
+    import retest_metrics as RM   # here, not at import: the simulator's sport tree (stage 2) has no retest_metrics.py
     m = P.CurlingMatch(cfg(9101))               # seed 9101: the player has the hammer, so red throws first
     assert isinstance(m.g, P.RetestMatch)
     assert m.hammer1 == 0
