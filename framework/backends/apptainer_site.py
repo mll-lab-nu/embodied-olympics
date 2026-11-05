@@ -36,7 +36,7 @@ DEFAULT_ALLOW = {"anthropic": ["api.anthropic.com:443"], "chatgpt": ["chatgpt.co
                  # and for a subscription route also the auth hosts its harness's OAuth refresh tunnels to
                  "moonshot": ["api.moonshot.ai:443"], "xai": ["api.x.ai:443"], "deepseek": ["api.deepseek.com:443"],
                  "meta": ["api.meta.ai:443"], "gemini": ["generativelanguage.googleapis.com:443"],
-                 "cloudcode": ["cloudcode-pa.googleapis.com:443", "oauth2.googleapis.com:443",
+                 "cloudcode": ["daily-cloudcode-pa.googleapis.com:443", "oauth2.googleapis.com:443",
                                "www.googleapis.com:443"],
                  "kimi_code": ["api.kimi.com:443", "auth.kimi.com:443"]}
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=30",
