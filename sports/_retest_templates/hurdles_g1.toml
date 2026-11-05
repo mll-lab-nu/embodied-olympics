@@ -1,35 +1,34 @@
-# Growth re-test of hurdles_g1 (owner Kangrui; framework/growth, GROWTH 11-04): FILLED IN, kept here as a template.
-# The 110 m hurdles is sports/athletics (110mh) on the athletics release branch; sports/athletics/retest.toml is the
-# 100 m (card sprint_g1), and a sport directory holds one retest.toml (framework/growth/config.py path_of), so this
-# file stays here until the growth tool takes one file per card. Its record nodes use sports/athletics/
-# retest_metrics.py (the same counts: races, starts, upright, finished, no_foul, first_hurdle, few_hits, cv): plan the
-# 110 m hurdles lines with `eo growth plan --config` on a copy with sport = "athletics".
-# Capability ids: sport.toml [capabilities] a1-a4 / b1-b3 (2 = primary).
+# Growth re-test TEMPLATE for hurdles_g1 (owner Kangrui; framework/growth, GROWTH 11-04). Fill it in, then move it
+# to the sport's directory as sports/<sport>/retest.toml (status = "filled") with a retest_metrics.py next to it.
+# It lives here because the sport is not on main under this name: sports/athletics (110mh) on origin/release/athletics-v0.1 (not on main).
+# Capability ids: sport.toml [capabilities] a1-a4 / b1-b3 (2 = primary) until the sport's card has its C-contract;
+# then replace them with the card's ids. Pass lines (value) are the owner's: a node without one shows as
+# 'not measurable yet'; record nodes name a metric of the owner's retest_metrics.py (same id as the node).
 schema = "eo-retest/1"
 sport = "hurdles_g1"
 card = "hurdles_g1"
 kind = "solo"
 status = "template"
 owner = "Kangrui"
-where = "sports/athletics (110mh) on the athletics release branch; sports/athletics/retest.toml holds the 100 m"
+where = "sports/athletics (110mh) on origin/release/athletics-v0.1 (not on main)"
 
 # the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
 node = [
-  { id = "starts", layer = 1, zh = "起跑不摔", en = "starts without falling", card = ["a3"], source = "record", pool = true, num = "starts", den = "races", min_n = 6, op = ">=", value = 0.9, crit_zh = "跑过 5 m、没抢跑的趟 ≥ 90 %", crit_en = "races past 5 m without a false start >= 90 %" },
-  { id = "first_hurdle", layer = 1, zh = "过第 1 栏", en = "clears hurdle 1", card = ["a1", "a3"], source = "record", pool = true, num = "first_hurdle", den = "races", min_n = 6, op = ">=", value = 0.8, crit_zh = "骨盆过了第 1 个栏的趟 ≥ 80 %", crit_en = "races with the pelvis past hurdle 1 >= 80 %" },
-  { id = "finishes", layer = 2, zh = "跑完", en = "finishes", card = ["a2", "a1"], source = "record", pool = true, num = "finished", den = "races", min_n = 6, op = ">=", value = 0.8, crit_zh = "跑完的趟 ≥ 80 %", crit_en = "races finished >= 80 %" },
-  { id = "few_hits", layer = 2, zh = "碰倒栏不多于参考", en = "no more hurdles down than the reference", card = ["a1", "a2"], source = "record", pool = true, num = "few_hits", den = "races", min_n = 6, op = ">=", value = 0.5, crit_zh = "跑完且碰倒栏 ≤ 6（参考程序跑完时的中位数）的趟 ≥ 50 %", crit_en = "races finished with <= 6 hurdles down (the reference's median when it finishes) >= 50 %" },
-  { id = "speed_12", layer = 3, zh = "成绩 ≤ 参考 1.2 倍", en = "within 1.2 x the reference", card = ["a2", "a4"], source = "score", op = ">=", value = 0.83, crit_zh = "对参考程序的平均比值 ≥ 0.83", crit_en = "mean ratio to the reference >= 0.83" },
-  { id = "consistent", layer = 3, zh = "三次稳定", en = "consistent attempts", card = ["a4"], source = "record", metric = "cv", op = "<=", value = 0.05, crit_zh = "三趟都跑完、用时变异 ≤ 5 % 的比赛 ≥ 2/3", crit_en = "matches with all 3 races finished and a CV of the times <= 5 % >= 2/3" },
-  { id = "near_reference", layer = 4, zh = "接近参考程序", en = "near the reference", card = ["a2", "a3"], source = "score", op = ">=", value = 0.9, crit_zh = "对参考程序的平均比值 ≥ 0.9", crit_en = "mean ratio to the reference >= 0.9" },
-  { id = "beats_reference", layer = 4, zh = "超过参考程序", en = "beats the reference", card = ["a2", "a3"], source = "score", op = ">=", value = 1.0, crit_zh = "对参考程序的平均比值 ≥ 1.0", crit_en = "mean ratio to the reference >= 1.0" },
+  { id = "starts", layer = 1, zh = "起跑不摔", en = "starts without falling", card = ["a3"], source = "record", metric = "starts", crit_zh = "起跑 5 m 内不摔 ≥ 90 %", crit_en = "no fall in the first 5 m >= 90 %" },
+  { id = "first_hurdle", layer = 1, zh = "过第 1 栏", en = "clears hurdle 1", card = ["a1", "a3"], source = "record", metric = "first_hurdle", crit_zh = "过第 1 栏 ≥ 80 %", crit_en = "hurdle 1 cleared >= 80 %" },
+  { id = "finishes", layer = 2, zh = "跑完", en = "finishes", card = ["a2", "a1"], source = "record", metric = "finishes", crit_zh = "完赛 ≥ 80 %", crit_en = "finishes >= 80 %" },
+  { id = "few_hits", layer = 2, zh = "碰栏 ≤ 2", en = "<= 2 hurdles hit", card = ["a1", "a2"], source = "record", metric = "few_hits", crit_zh = "碰栏 ≤ 2 的完赛 ≥ 60 %", crit_en = "finishes with <= 2 hurdles hit >= 60 %" },
+  { id = "speed_12", layer = 3, zh = "成绩 ≤ 参考 1.2 倍", en = "within 1.2 x the reference", card = ["a2", "a4"], source = "score", crit_zh = "平均比值 ≥ 0.83", crit_en = "mean ratio >= 0.83" },
+  { id = "consistent", layer = 3, zh = "三次稳定", en = "consistent attempts", card = ["a4"], source = "record", metric = "consistent", crit_zh = "三次成绩变异 ≤ 5 %", crit_en = "CV of the 3 attempts <= 5 %" },
+  { id = "near_reference", layer = 4, zh = "接近参考程序", en = "near the reference", card = ["a2", "a3"], source = "score", crit_zh = "对参考程序的平均比值 ≥ 0.9", crit_en = "mean ratio to the reference >= 0.9" },
+  { id = "beats_reference", layer = 4, zh = "超过参考程序", en = "beats the reference", card = ["a2", "a3"], source = "score", crit_zh = "对参考程序的平均比值 ≥ 1.0", crit_en = "mean ratio to the reference >= 1.0" },
 ]
 
 [retest]
 task = "athletics-110mh-wallclock-program-lowlevel-standard"
 plays_as = "A"
-score = "performance (m/s: 110 / the mean of the 3 attempts' times; a race not finished counts at the 150 s limit)"
-reference = "oracle"                # the platform's reference program (the head camera); it does not finish every race at x1
+score = "performance (m/s over 3 attempts)"
+reference = "reference"
 direction = "higher"
 dnf = 0.0
 seeds = [9101, 9102, 9103, 9104, 9105, 9106]
@@ -37,10 +36,9 @@ checkpoints = ["kickoff:1", "final:*"]
 units = [{ id = "event" }]
 seat = { cpus = 8, gpus = 0, memory_gb = 16 }
 world_cpus = 12
-wall_min = 7                        # 3 races of 45-50 s at x1 + the starts + setup
 
 [capabilities]
-# a1 where am I; a2 whole-body dynamics; a3 control; a4 real time; b1 rules; b2 risk; b3 teamwork
+# a1 3D space; a2 physical dynamics; a3 embodiment / execution; a4 time / latency; b1 rules; b2 strategy / reading the opponent; b3 teamwork
 primary = ["a1", "a2", "a3", "a4"]
 secondary = ["b1", "b2"]
 excluded = ["b3"]
