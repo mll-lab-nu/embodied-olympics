@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.30"
   },
   "judge": {
-   "digest": "sha256:267b934a4a216b03ad306452c4762edfa779bf31e49f2cb72e4849b83d831054",
+   "digest": "sha256:649371fce1a6f4fb40deb6cdda66b8387d1b3c55c41d38382a0a24b0cb3026b4",
    "ref": "baseball-judge@baseball-g1-13+core-0.5"
   },
   "official_runtime": {

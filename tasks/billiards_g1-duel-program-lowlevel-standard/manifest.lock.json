@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.30"
   },
   "judge": {
-   "digest": "sha256:857b8e59a829df5e05841a78230337284689bc8178dd03677542047816257208",
+   "digest": "sha256:577c38ee64c71ebda5176925148bae5afa394310ffb83f1c7c139ee23da98677",
    "ref": "billiards_g1-judge@billiards_g1-8"
   },
   "official_runtime": {
@@ -83,6 +83,11 @@
   "core": "0.5.30",
   "declared": [
    {
+    "declared": "turn-based (Chi 11-05): only model access lost, the default rule max(120 s, 5 % of the session); world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it",
+    "path": "integrity.tolerance",
+    "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] turn_based_timing (Chi 11-05)"
+   },
+   {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
     "path": "seat_resources.disk",
     "source": "decisions 9 and 14 (10-21); release rule 11-02"
@@ -97,10 +102,6 @@
    {
     "path": "sensors.cameras[head].rate_hz",
     "why": "turn-based: an image on request, no frame rate"
-   },
-   {
-    "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/billiards_g1/fullload.json)"
    },
    {
     "path": "practice.package",
@@ -127,7 +128,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "billiards-g1-duel-engineer",
  "taskspec": {
-  "digest": "sha256:ea9561274f473261301fd4af709e40eb66ebc6db01254b50c64f69abc4247ee2",
+  "digest": "sha256:23bbbf2ef42556717d66602d3ad8147a8e27c9aa219bdf580dadc6f3fdc413f9",
   "path": "taskspec.json"
  }
 }

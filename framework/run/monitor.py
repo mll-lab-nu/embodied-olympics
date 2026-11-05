@@ -12,6 +12,9 @@ log) and compares the maximum and cumulative ones with the Task's tolerance:
                       outlasts). where "gateway.<seat>" (the gateway: platform),
                       "provider.<seat>" (external), "model.<seat>" (undetermined or mixed)
 
+A turn-based Task (Chi 11-05: protocol not realtime, its timing tolerances recorded as n/a) is judged on model access
+lost only: no world-lag spike stops its match (framework/judge/checks.py timing_not_applicable).
+
 Ratios (the lag p99, late-step p99, render and plan miss fractions) can still come back under their tolerance and are
 judged after the match. At a breach the monitor records the platform event integrity_breach {metric, value, limit,
 where, seat?} and ends the match through the Host's management channel (Backend.abort, reason integrity_abort): the
@@ -73,10 +76,13 @@ def model_access_limit(taskspec: dict) -> dict:
 def breach(readings: dict, taskspec: dict) -> dict | None:
     """The first maximum / cumulative breach in the live readings, or None: {metric, value, limit, where, seat?}."""
     from framework.judge import gateway  # noqa: PLC0415
+    from framework.judge.checks import timing_not_applicable  # noqa: PLC0415
     tol = (taskspec.get("integrity") or {}).get("tolerance") or {}
     lim = tol.get("world_lag_max_s")
     lag = readings.get("world_lag_max_s")
-    if isinstance(lim, (int, float)) and isinstance(lag, (int, float)) and lag > lim:
+    # a turn-based Task (Chi 11-05) has no timing threshold: only model access lost below can stop its match
+    if not timing_not_applicable(taskspec) and isinstance(lim, (int, float)) and isinstance(lag, (int, float)) and \
+            lag > lim:
         return {"metric": "world_lag_max_s", "value": lag, "limit": lim, "where": "world"}
     access = readings.get("model_access") or {}
     if access:

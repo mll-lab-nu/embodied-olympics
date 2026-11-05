@@ -613,6 +613,33 @@ class RunDirectory(unittest.TestCase):
                                             ("platform", "render_deadline_miss", "void_match")])
         self.assertFalse(v["valid"])
 
+    def test_turn_based_task_has_no_timing_threshold_only_model_access(self):
+        """Chi 11-05: a turn-based Task records world lag, late steps, render and plan misses as n/a and keeps only
+        model access lost: readings far over any realtime bound void nothing (recorded in
+        diagnostics.integrity_not_applicable, the check n/a), also where an older lock still carries the numbers; a
+        model-service outage over max(120 s, 5 %) still voids the match."""
+        na = {k: "n/a" for k in ("world_lag_p99_s", "world_lag_max_s", "late_step_p99_s", "render_miss_fraction",
+                                 "render_miss_floor", "plan_miss_fraction", "plan_miss_floor")}
+        turn = dict(na, model_access_lost={"min_s": 120, "match_fraction": 0.05})
+        bad = {"world_lag_p99_s": 30.0, "world_lag_max_s": 90.0, "late_step_p99_s": 12.0,
+               "render_miss_fraction": 0.5, "plan_miss_fraction": 0.5, "acts": 40, "late_acts": 20}
+        for ts in (dict(fx.v1_taskspec(tolerance=turn), protocol="turn"), dict(fx.v1_taskspec(), protocol="turn")):
+            world = fx.v1_world()
+            world["integrity"].update(bad)
+            v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), ts, world)))
+            check_schema(v)
+            self.assertEqual((v["checks"]["integrity"], v["valid"], codes(v)), ("n/a", True, []))
+            self.assertIn("world_lag_max_s", v["diagnostics"]["integrity_not_applicable"])
+        start = fx.END - 1200
+        out = [fx.bad_call(10 + i, start + 100 + 10 * i, status=503) for i in range(18)]
+        calls = {"A": [fx.ok_call(1, start + 10)] + out + [fx.ok_call(99, start + 100 + 10 * 18)],
+                 "B": [fx.ok_call(1, start + 10), fx.ok_call(2, fx.END - 10)]}
+        rows = [{"ev": "match_start", "k": 0, "ts": start}, {"ev": "end", "k": 200, "ts": fx.END,
+                                                              "reason": "completed"}]
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), dict(fx.v1_taskspec(tolerance=turn), protocol="turn"),
+                                               fx.v1_world(), calls=calls, rows=rows)))
+        self.assertEqual(codes(v), [("external", "model_access_lost", "void_match")])
+
     def test_a_miss_fraction_needs_more_late_items_than_its_floor(self):
         """MAINPORT 10-21 (decided by the lead 10-21): a duel with 1 late act of 65 (1.5 % > 1 %) was
         void. A miss fraction breaches only when late > max(fraction x total, floor), floor 2 by default: 1 or 2 of 65

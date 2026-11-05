@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.30"
   },
   "judge": {
-   "digest": "sha256:a48eec537573f417b07fc6021713b503ef6673dfe59a04540e492f8d90559a5a",
+   "digest": "sha256:d4dcc2bf262d39f10ca161122cbefe202d4c493464d2fbcecc47500cb1eafbf2",
    "ref": "curling_g1-judge@curling_g1-13"
   },
   "official_runtime": {
@@ -92,6 +92,11 @@
   "core": "0.5.30",
   "declared": [
    {
+    "declared": "turn-based (Chi 11-05): only model access lost, the default rule max(120 s, 5 % of the session); world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it",
+    "path": "integrity.tolerance",
+    "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] turn_based_timing (Chi 11-05)"
+   },
+   {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
     "path": "seat_resources.disk",
     "source": "decisions 9 and 14 (10-21); release rule 11-02"
@@ -114,10 +119,6 @@
    {
     "path": "sensors.cameras[head].rate_hz",
     "why": "turn-based: an image on request, no frame rate"
-   },
-   {
-    "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/curling_g1/fullload.json)"
    }
   ],
   "generator": "gen-2",
@@ -141,7 +142,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "curling-g1-match-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:7817407c7d0a56517f6361bb725154720ff23fff9c6d361fac9e26849d20899d",
+  "digest": "sha256:5d28bb38ef3357d9217dedad69bf1094a0eae800a64fc9ce0413f0c961cc3736",
   "path": "taskspec.json"
  }
 }

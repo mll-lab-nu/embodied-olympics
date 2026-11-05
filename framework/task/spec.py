@@ -359,10 +359,9 @@ def build(ctx: dict) -> tuple[dict, list]:
                    "plan_max_chars": defaults.get("review.text_max_chars"),
                    "diagnostics": list(defaults.get("review.diagnostics")),
                    "wake": wake_settings(realtime)},
-        "integrity": {"tolerance": {**{k: defaults.get(f"integrity.{k}") for k in
-                                       ("world_lag_p99_s", "world_lag_max_s", "late_step_p99_s",
-                                        "render_miss_fraction", "render_miss_floor", "plan_miss_fraction",
-                                        "plan_miss_floor")},
+        # Chi 11-05: a turn-based Task keeps only model access lost; its timing items are n/a (TIMING_TOLERANCES)
+        "integrity": {"tolerance": {**{k: (defaults.get(f"integrity.{k}") if realtime else turn_based_timing())
+                                       for k in TIMING_TOLERANCES},
                                     "model_access_lost": {
                                         "min_s": defaults.get("integrity.model_access_min_s"),
                                         "match_fraction": defaults.get("integrity.model_access_match_fraction")}},
@@ -386,7 +385,11 @@ def build(ctx: dict) -> tuple[dict, list]:
         **({"machine": dict(ctx["machine"])} if ctx.get("machine") else {}),
     }
     fl = fullload_row(ctx.get("fullload"), ts)
-    if fl:                       # the sport's legal full-load test passed on the official machine class for this Task
+    if not realtime:             # Chi 11-05: the world waits for each act, no timing to calibrate under full load
+        gaps.append({"path": "integrity.tolerance", "declared": TURN_BASED_RULE,
+                     "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] "
+                               "turn_based_timing (Chi 11-05)"})
+    elif fl:                     # the sport's legal full-load test passed on the official machine class for this Task
         gaps.append({"path": "integrity.tolerance", "declared": "the decided defaults (FWSPEC-4, 10-21), held under "
                      "the legal full load of this Task on the official machine class",
                      "source": f"sports/{ts['sport']}/{FULLLOAD_FILE}: {fl.get('report')}"})
@@ -416,6 +419,20 @@ def build(ctx: dict) -> tuple[dict, list]:
 
 
 FULLLOAD_FILE = "fullload.json"
+# integrity.tolerance's timing items (world lag p99 and spike, late steps, render and plan misses with their floors):
+# a realtime Task's are the decided defaults (calibrated by the sport's full-load row), a turn-based Task's n/a
+TIMING_TOLERANCES = ("world_lag_p99_s", "world_lag_max_s", "late_step_p99_s", "render_miss_fraction",
+                     "render_miss_floor", "plan_miss_fraction", "plan_miss_floor")
+TURN_BASED_RULE = ("turn-based (Chi 11-05): only model access lost, the default rule max(120 s, 5 % of the session); "
+                   "world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable "
+                   "(n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it")
+
+
+def turn_based_timing() -> str:
+    """The recorded value of a turn-based Task's timing tolerances (defaults.toml [integrity] turn_based_timing)."""
+    return str(defaults.get("integrity.turn_based_timing"))
+
+
 DISK_RULE_PERSISTENT = ("soft cap: the carried paths are measured at the carry-out and nothing over the cap is "
                         "carried (defaults.toml [series]); no quota is enforced while the match runs")
 DISK_RULE_FRESH = "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs"

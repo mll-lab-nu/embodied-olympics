@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.30"
   },
   "judge": {
-   "digest": "sha256:0e6c169b4fd75633083b98b846ad2a2870f3295a1c7ba0d31b52517952adda50",
+   "digest": "sha256:e6d1a542bc2d8dd8ba5e08475988983cc3aa51fa03f9e8f9ccd7227a3420e729",
    "ref": "badminton_g1-judge@badminton-g1-12+core-0.4"
   },
   "official_runtime": {

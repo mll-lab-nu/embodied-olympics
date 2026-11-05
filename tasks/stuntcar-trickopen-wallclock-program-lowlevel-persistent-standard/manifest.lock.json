@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.30"
   },
   "judge": {
-   "digest": "sha256:aeb73fec8156b84040a20e541037661e126e83fa313ac3e841cbfb3b72d8f0c1",
+   "digest": "sha256:0e5db9c7fee898f1edf3c047633c4d2a3f7cc0e9de7847ef17446d8368fa4b1a",
    "ref": "stuntcar-judge@stuntcar-21+core-0.4"
   },
   "official_runtime": {
