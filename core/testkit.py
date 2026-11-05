@@ -957,7 +957,7 @@ def advantage(wins: int, games: int, fair: float, lim: float) -> dict:
 
 
 def grid_decl(decl: dict, fmt: str) -> dict | None:
-    """sport.toml [fairness.grid] (core 0.5.27; decided by the owner 11-04, racing_full race): a grid format is fair by
+    """sport.toml [fairness.grid] (core 0.5.27; decided by the owner 11-04 for a race format): a grid format is fair by
     lot, as in F1 and A2RL: the start order is an advantage by design, so stage 4 does not judge the grid slot but the
     seats: `formats` (the grid formats), `param` (the match parameter that orders the grid: a list of the seats, pole
     first), `series` (races per series: race 1's grid by a seeded lot, every later race's by the previous race's
