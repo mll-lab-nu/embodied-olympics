@@ -8,7 +8,7 @@
     eo growth run JOBS.jsonl ... --work DIR --sites SITES.json [--python PY]
     eo growth status JOBS.jsonl ... --work DIR
     eo growth collect JOBS.jsonl ... --work DIR --out RES.json [--no-events]
-    eo growth figs RES.json --out-dir DIR [--langs zh,en]
+    eo growth figs RES.json --out-dir DIR [--langs en,...]
 """
 from __future__ import annotations
 
@@ -104,7 +104,7 @@ def cmd_figs(a) -> int:
     cfg = _cfg(a.config or res["sport"])
     out = Path(a.out_dir)
     for lang in a.langs.split(","):
-        sfx = "" if lang == "zh" else f"_{lang}"
+        sfx = "" if lang == "en" else f"_{lang}"
         print(F.growth(res, out / f"growth_{res['sport']}{sfx}.png", lang))
         print(F.climb(res, cfg, out / f"climb_{res['sport']}{sfx}.png", lang))
     return 0
@@ -154,11 +154,11 @@ def register(sub) -> None:
     q.add_argument("--config", default=None)
     q.add_argument("--no-events", action="store_true")
     q.set_defaults(f=cmd_collect)
-    q = s.add_parser("figs", help="growth curve + capability climb (zh / en)")
+    q = s.add_parser("figs", help="growth curve + capability climb (English text; names in each of --langs)")
     q.add_argument("res")
     q.add_argument("--out-dir", required=True)
     q.add_argument("--config", default=None)
-    q.add_argument("--langs", default="zh,en")
+    q.add_argument("--langs", default="en")
     q.set_defaults(f=cmd_figs)
 
 

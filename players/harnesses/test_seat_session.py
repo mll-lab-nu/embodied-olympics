@@ -1,4 +1,4 @@
-"""Offline tests of the seat lifecycle (players/harnesses/seat_session.py run_seat; fw_pattern_1020.md §7 decision 3):
+"""Offline tests of the seat lifecycle (players/harnesses/seat_session.py run_seat; the start barrier):
   * a harness that exits early is an event: the seat stays until the world reports the match over, then the grace;
   * a harness still running when the match is over is reclaimed after the grace period;
   * a harness that failed keeps its failure (re-raised after the hold), so Harbor's record shows it;
@@ -351,7 +351,7 @@ def test_the_seat_watch_reports_a_due_review_its_events_and_skips_a_woken_window
 
 
 def test_the_seat_watch_waits_while_the_series_video_is_drawn():
-    """core 0.5.25 (Chi 11-04): after a persistent match the world draws the broadcast video before the post-match
+    """core 0.5.25: after a persistent match the world draws the broadcast video before the post-match
     step opens; its replies carry post_match {"pending": "video"} without text. The watch keeps waiting (no full-time
     wake on a notice) and reports `over` with the request once it opens; the adapter never wakes on a pending one."""
     import tempfile
@@ -466,7 +466,7 @@ def test_carry_in_clears_unpacks_and_reads_back_without_credentials():
 
 def test_carry_in_makes_and_reads_back_only_the_roots_the_snapshot_holds():
     """A declared root the seat did not have at the snapshot (Codex's /tmp/codex-home/sessions after a session that
-    ended on its own) is neither made nor read back, so the loaded state can equal the snapshot (host-3, 10-21: the
+    ended on its own) is neither made nor read back, so the loaded state can equal the snapshot (a lab host, 10-21: the
     second match of a Codex line was refused, the empty dir made at the carry-in changed the read-back digest)."""
     import io  # noqa: PLC0415
     import tarfile  # noqa: PLC0415

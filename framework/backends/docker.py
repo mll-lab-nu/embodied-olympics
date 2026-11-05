@@ -135,7 +135,7 @@ DOCKER_DEFAULT_POOLS = 31        # no default-address-pools: 172.17-31.0.0/16 (1
 
 def network_pool_size(daemon_json: Path = Path("/etc/docker/daemon.json")) -> int:
     """How many networks the docker daemon can address: $EO_DOCKER_NETWORK_POOL, else the subnets of the daemon's
-    default-address-pools, else docker's built-in 31 (host-2 / host-3 have no pools configured; host-1 has /24 pools,
+    default-address-pools, else docker's built-in 31 (a host with no pools configured; one with /24 pools has
     thousands). A team match on Harbor needs 2 x seats + 1 networks."""
     if os.environ.get("EO_DOCKER_NETWORK_POOL"):
         return int(os.environ["EO_DOCKER_NETWORK_POOL"])

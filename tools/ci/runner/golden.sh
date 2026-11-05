@@ -3,7 +3,7 @@
 # sport's simulator image (docker --network none, the sport's limits from tools/docker_limits.py); EO_GOLDEN_JOBS
 # sports at a time (default 4; a replay is one process, mostly one core).
 #     tools/ci/runner/golden.sh [--except a,b] [--only a,b] [--shard I/N]
-# --shard I/N (fw-ci.yml: the golden job is N parallel shards on whichever runners are free, Chi 10-31): of the sports
+# --shard I/N (fw-ci.yml: the golden job is N parallel shards on whichever runners are free): of the sports
 # left, only those of shard I (0-based): the sports sorted by their replay seconds (SECONDS_OF below: a full fw-ci run
 # on a CI host, 10-31; a sport not listed counts 30 s per case), heaviest first, each to the shard with the fewest
 # seconds so far (shard N-1 starts with PRELOAD_LAST seconds: the world smoke and the sport tests run there). The
@@ -28,10 +28,8 @@ if [ -n "$shard" ] && [ ${#sports[@]} -gt 0 ]; then
   mapfile -t sports < <("$py" - "$shard" "${sports[@]}" <<'PY'
 import sys
 from pathlib import Path
-SECONDS_OF = {"soccer_ssl": 1223, "sim3d": 1025, "airhockey": 791, "beachvolleyball": 731, "basketball3x3": 638,
-              "soccer_hsl": 532, "billiards": 195, "discus": 176, "drone": 171, "javelin": 168, "racing": 94,
-              "tabletennis": 57, "badminton": 52, "curling": 52, "stuntcar": 32, "foosball": 24, "bowling": 21,
-              "tennis": 16, "racing_full": 13}
+SECONDS_OF = {"soccer_ssl": 1223, "beachvolleyball": 731, "basketball3x3": 638, "soccer_hsl": 532, "drone": 171,
+              "javelin": 168, "stuntcar": 32, "racing_full": 13}
 PRELOAD_LAST = 300
 i, n = (int(x) for x in sys.argv[1].split("/"))
 assert 0 <= i < n, sys.argv[1]

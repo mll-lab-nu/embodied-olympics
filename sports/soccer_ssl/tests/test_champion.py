@@ -1,4 +1,4 @@
-"""soccer_ssl's practice player (Chi 11-03: TIGERs Sumatra is the default and only one; sport.toml
+"""soccer_ssl's practice player (11-03: TIGERs Sumatra is the default and only one; sport.toml
 [devworld.practice_player], practice_player/champion.py: Sumatra behind its own bridge; 11-02 to 11-03 the variant
 "champion" of the scripted coach): the opponent "practice_player" builds the duel's world with
 Sumatra on the other team at the Engineer level; the champion imports no official module and shares no file with the
@@ -42,7 +42,7 @@ def _cfg(fmt="match", seats=("A",), level=2, action_level="high"):
 def test_declared_as_the_practice_player():
     pp = DECL["devworld"]["practice_player"]
     assert pp["player"] == "champion:Champion" and pp["level"] == "low" and pp["every"] == 2, pp
-    assert pp["official"] is False and "variants" not in pp, pp            # the only practice player (Chi 11-03)
+    assert pp["official"] is False and "variants" not in pp, pp            # the only practice player (11-03)
     assert pp["resources"]["cpuset"] == "seat" and pp["resources"]["cpus"] <= 8, pp["resources"]
     assert "Sumatra" in pp["describe"] and "black box" in pp["describe"] and "vCPU" in pp["describe"], pp["describe"]
     assert DECL["devworld"]["opponents"] == ["none", "self", "practice_player"], DECL["devworld"]["opponents"]

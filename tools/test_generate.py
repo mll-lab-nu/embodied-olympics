@@ -24,13 +24,13 @@ sys.path.insert(0, str(TOOLS))
 import generate as g  # noqa: E402
 import sportlib  # noqa: E402
 
-TT = "tabletennis"
-TT_HIGH = "tabletennis-match-wallclock-program-standard"
-TT_LOW = "tabletennis-duel-wallclock-program-lowlevel-standard"
+BED = "badminton_g1"                     # the generator's test bed: a realtime racket sport, duel + match, both tracks
+BED_HIGH = "badminton_g1-match-program-standard"
+BED_LOW = "badminton_g1-duel-program-lowlevel-standard"
 
 
-def tt(tid=TT_HIGH):
-    return sportlib.decl(TT), dict(dict(g.tasks_of(TT))[tid])
+def bed(tid=BED_HIGH):
+    return sportlib.decl(BED), dict(dict(g.tasks_of(BED))[tid])
 
 
 class Options(unittest.TestCase):
@@ -51,7 +51,7 @@ class Options(unittest.TestCase):
             g.option_layer({"timing.slowdown": -1}, "x")
 
     def test_precedence(self):
-        d, t = tt()
+        d, t = bed()
         d.setdefault("devworld", {})["access"] = "preparation"          # legacy sport key
         self.assertEqual(g.task_options(d, t)["practice.access"], "preparation")
         d["options"] = {"devworld_access": "preparation_review"}       # [options] over the legacy key
@@ -64,22 +64,22 @@ class Options(unittest.TestCase):
         self.assertEqual(g.task_options(d, t)["practice.access"], "preparation_review")
 
     def test_defaults_and_applicability(self):
-        d, t = tt()
+        d, t = bed()
         o = g.task_options(d, t)
         self.assertEqual(set(o), set(g.core_taskspec().DEFAULTS))
         # the lead's decision 10-21 (rule 3): review.source = shell, the review written by the model itself (it was
-        # seat, any process of the seat, from fw_pattern_1020.md §7 decision 3 until then); 10-24: final_program =
+        # seat, any process of the seat, from the start-barrier decision until then); 10-24: final_program =
         # post_match, the controller.toml request after the final whistle (core 0.4.9)
         self.assertEqual((o["timing.t0"], o["review.source"], o["final_program"], o["act.limits"]),
                          ("barrier", "shell", "post_match", "derived"))
-        self.assertEqual(o["timing.slowdown"], 10.0)                    # [timing] slowdown
-        cd = sportlib.decl("curling")                                    # turn-based: no slowdown
-        ct = dict(g.tasks_of("curling"))["curling-match-program-standard"]
+        self.assertEqual(o["timing.slowdown"], 20.0)                    # [timing] slowdown
+        cd = sportlib.decl("curling_g1")                                 # turn-based: no slowdown
+        ct = dict(g.tasks_of("curling_g1"))["curling_g1-match-program-lowlevel-standard"]
         self.assertIsNone(g.task_options(cd, ct)["timing.slowdown"])
         with self.assertRaises(ValueError):
             g.task_options(cd, dict(ct, _variant={"timing.slowdown": 5}))
-        sd = sportlib.decl("soccer")                                     # a task without a practice world
-        st = dict(g.tasks_of("soccer"))["soccer-match-wallclock-program-standard"]
+        sd = sportlib.decl("soccer_hsl")                                 # a task without a practice world
+        st = dict(g.tasks_of("soccer_hsl"))["soccer_hsl-match-wallclock-program-standard"]
         sd["options"] = {"practice_package": "open"}
         self.assertEqual(g.task_options(sd, st)["practice.package"], "api")
         with self.assertRaises(ValueError):
@@ -94,27 +94,27 @@ class Options(unittest.TestCase):
 
 class TaskSpecFiles(unittest.TestCase):
     def test_taskspec(self):
-        d, t = tt()
-        spec = g.taskspec(d, t, TT_HIGH)
+        d, t = bed()
+        spec = g.taskspec(d, t, BED_HIGH)
         for k in ("schema", "id", "variant_of", "arm", "sport", "revision", "core", "generator", "track", "format",
                   "seats", "sides", "level", "protocol", "resource", "timing", "options", "practice", "seed_cell"):
             self.assertIn(k, spec)
         self.assertEqual(spec["schema"], "ro-taskspec/1")
         self.assertEqual(spec["generator"], g.GENERATOR)
         self.assertEqual(spec["track"], "athlete")
-        self.assertEqual(spec["timing"]["prepare_s"], d["timing"]["prepare_timeout_s"])
+        self.assertEqual(spec["timing"]["prepare_s"], d["timing"]["start_timeout_s"])
         self.assertIsNone(spec["timing"]["clock_s"])
-        self.assertEqual(g.taskspec(*tt(TT_LOW), TT_LOW)["track"], "engineer")
+        self.assertEqual(g.taskspec(*bed(BED_LOW), BED_LOW)["track"], "engineer")
 
     def test_written_task(self):
-        d, t = tt()
+        d, t = bed()
         with tempfile.TemporaryDirectory() as tmp:
-            out = g.write_task(TT, TT_HIGH, t, Path(tmp))
+            out = g.write_task(BED, BED_HIGH, t, Path(tmp))
             a = (out / "environment" / "sim" / "taskspec.json").read_bytes()
             self.assertEqual(a, (out / "tests" / "taskspec.json").read_bytes())
             meta = tomllib.loads((out / "task.toml").read_text())["metadata"]
             self.assertEqual(meta["taskspec"]["sha256"], hashlib.sha256(a).hexdigest())
-            self.assertEqual(meta["taskspec"]["id"], TT_HIGH)
+            self.assertEqual(meta["taskspec"]["id"], BED_HIGH)
             spec = json.loads(a)
             self.assertEqual(meta["taskspec"]["options"], {k: v for k, v in spec["options"].items() if v is not None})
             self.assertIn("COPY taskspec.json /tests/taskspec.json", (out / "tests" / "Dockerfile").read_text())
@@ -136,7 +136,7 @@ class TaskSpecFiles(unittest.TestCase):
                 self.assertTrue((out / f).is_file(), f)
             ts = json.loads((out / "taskspec.json").read_text())
             self.assertEqual((ts["schema"], ts["task_key"], ts["track"]),
-                             ("eo-taskspec/1", "tabletennis-match-athlete", "athlete"))
+                             ("eo-taskspec/1", "badminton-g1-match-athlete", "athlete"))
             self.assertNotIn("legacy", meta)
             # a task built on a generated one rewrites its TaskSpec (tools/pilots/soccer_joint/make_v5_tasks.py)
             spec2 = dict(spec, id="other-standard")
@@ -146,7 +146,7 @@ class TaskSpecFiles(unittest.TestCase):
             self.assertEqual((out / "task.toml").read_text().count("[metadata.taskspec]"), 1)
 
     def test_review_source(self):
-        d, t = tt()
+        d, t = bed()
         self.assertEqual(g.sim_env(d, t)["RO_READY_FROM_SHELL"], "1")       # the lead 10-21: shell (rule 3)
         t["options"] = {"review_source": "seat"}                            # the research variant, by option
         self.assertEqual(g.sim_env(d, t)["RO_READY_FROM_SHELL"], "0")
@@ -154,8 +154,8 @@ class TaskSpecFiles(unittest.TestCase):
     def test_open_package_states_the_access_window(self):
         """FWTEST 10-19: a package-1 (open) task with practice.access != throughout says when the practice service
         closes or pauses; throughout: available before, during and after play."""
-        d, t = tt()
-        ts_text = lambda d, t: instruction_of(d, t, TT_HIGH)      # noqa: E731
+        d, t = bed()
+        ts_text = lambda d, t: instruction_of(d, t, BED_HIGH)      # noqa: E731
         self.assertIn("It is available before, during and after play.", ts_text(d, t))
         for access, words in (("preparation", "closes when the match starts"),
                               ("preparation_review", "is open while you prepare and in every review")):
@@ -163,14 +163,14 @@ class TaskSpecFiles(unittest.TestCase):
             self.assertIn(words, ts_text(d, t))
 
     def test_variant_written(self):
-        d, t = tt()
+        d, t = bed()
         with tempfile.TemporaryDirectory() as tmp:
-            rc = g.main(["--out", tmp, "--task", TT_HIGH, "--variant", "practice.access=preparation", TT])
+            rc = g.main(["--out", tmp, "--task", BED_HIGH, "--variant", "practice.access=preparation", BED])
             self.assertEqual(rc, 0)
-            out = Path(tmp) / f"{TT_HIGH}__access-preparation"
+            out = Path(tmp) / f"{BED_HIGH}__access-preparation"
             spec = json.loads((out / "environment" / "sim" / "taskspec.json").read_text())
             self.assertEqual((spec["id"], spec["variant_of"], spec["arm"]),
-                             (out.name, TT_HIGH, {"practice.access": "preparation"}))
+                             (out.name, BED_HIGH, {"practice.access": "preparation"}))
             self.assertIn(f'name = "robot-coding-bench/{out.name}"', (out / "task.toml").read_text())
             # Harbor's task name rule (harbor.models.task.config: "org/name", letters, digits, -, _, .; no leading
             # dot, no ".."): a tilde variant was refused, so Harbor could run no experiment arm (FWTEST 10-19)
@@ -179,16 +179,15 @@ class TaskSpecFiles(unittest.TestCase):
             self.assertNotIn("..", name)
             self.assertTrue((out / "README.md").read_text().startswith(f"# {out.name}\n"))
             with self.assertRaises(SystemExit):        # never into tasks/
-                g.main(["--task", TT_HIGH, "--variant", "practice.access=preparation", TT])
+                g.main(["--task", BED_HIGH, "--variant", "practice.access=preparation", BED])
 
     def test_legacy_marked(self):
-        d = sportlib.decl("discus")
-        tid, t = next((i, x) for i, x in g.tasks_of("discus") if x.get("action_level") == "low")
+        d = sportlib.decl("basketball3x3")                              # a skill-contract low task
+        tid, t = next((i, x) for i, x in g.tasks_of("basketball3x3") if x.get("action_level") == "low")
         self.assertTrue(g.legacy(d, t))
         self.assertIn("legacy = true", g.task_toml(d, t, tid))
-        hd = copy.deepcopy(d)
-        tid_h, th = next((i, x) for i, x in g.tasks_of("discus") if x.get("action_level", "high") == "high")
-        self.assertFalse(g.legacy(hd, th))
+        self.assertFalse(g.legacy(*bed(BED_HIGH)))                      # the high level
+        self.assertFalse(g.legacy(*bed(BED_LOW)))                       # open robot control (official = "open")
 
 
 class TaskEntryDecl(unittest.TestCase):
@@ -196,19 +195,22 @@ class TaskEntryDecl(unittest.TestCase):
     files an open oracle's module loads, copied into solution/ only)."""
 
     def test_entry_timing_over_the_sport(self):
-        d, t = tt(TT_LOW)
+        d, t = bed(BED_HIGH)                                            # an entry without its own timing
         self.assertIs(g.task_decl(d, t), d)
-        e = dict(t, timing={"prepare_timeout_s": 7200})
+        e = dict(t, timing={"start_timeout_s": 5400})
         dd = g.task_decl(d, e)
-        self.assertEqual(dd["timing"]["prepare_timeout_s"], 7200)
-        self.assertEqual({k: v for k, v in dd["timing"].items() if k != "prepare_timeout_s"},
-                         {k: v for k, v in d["timing"].items() if k != "prepare_timeout_s"})
-        self.assertEqual(d["timing"]["prepare_timeout_s"], 1800)            # the sport's own stays
-        self.assertEqual(g.taskspec(dd, e, TT_LOW)["timing"]["prepare_s"], 7200)
+        self.assertEqual(dd["timing"]["start_timeout_s"], 5400)
+        self.assertEqual({k: v for k, v in dd["timing"].items() if k != "start_timeout_s"},
+                         {k: v for k, v in d["timing"].items() if k != "start_timeout_s"})
+        self.assertEqual(d["timing"]["start_timeout_s"], 1800)              # the sport's own stays
+        self.assertEqual(g.taskspec(dd, e, BED_HIGH)["timing"]["prepare_s"], 5400)
+        d, t = bed(BED_LOW)                                             # the Engineer entries' longer preparation
+        self.assertEqual(t["timing"], {"start_timeout_s": 7200})
+        self.assertEqual(g.taskspec(g.task_decl(d, t), t, BED_LOW)["timing"]["prepare_s"], 7200)
 
     def test_entry_observation_over_the_sport(self):
         """BMX1 10-30: one track's every-step camera at x1 (camera_model, latency_steps, world_cpu) in its entry."""
-        d, t = tt(TT_LOW)
+        d, t = bed(BED_LOW)
         e = dict(t, observation={"camera_model": "stream", "latency_steps": 4, "world_cpu": True})
         dd = g.task_decl(d, e)
         self.assertEqual(dd["observation"]["latency_steps"], 4)
@@ -225,16 +227,16 @@ class TaskEntryDecl(unittest.TestCase):
 
     def test_written_task_and_oracle_files(self):
         from unittest import mock
-        d, t = tt(TT_LOW)
-        rel = "seat/robot_only.xml"
+        d, t = bed(BED_LOW)
+        rel = "seat/g1_badminton_chain.json"
         d2 = copy.deepcopy(d)
         d2["modes"]["low"]["oracle_files"] = [rel]
-        e = dict(t, timing={"prepare_timeout_s": 7200})
+        e = dict(t, timing={"start_timeout_s": 5400})
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(g.sportlib, "decl", lambda s: d2):
-            out = g.write_task(TT, TT_LOW, e, Path(tmp))
+            out = g.write_task(BED, BED_LOW, e, Path(tmp))
             spec = json.loads((out / "tests" / "taskspec.json").read_text())
-            self.assertEqual(spec["timing"]["prepare_s"], 7200)
-            self.assertEqual((out / "solution" / rel).read_bytes(), (sportlib.SPORTS / TT / rel).read_bytes())
+            self.assertEqual(spec["timing"]["prepare_s"], 5400)
+            self.assertEqual((out / "solution" / rel).read_bytes(), (sportlib.SPORTS / BED / rel).read_bytes())
 
 
 class ReviewWindows(unittest.TestCase):
@@ -270,7 +272,7 @@ class ReviewWindows(unittest.TestCase):
                     with_windows += bool(want)
         T.reset()
         self.assertGreater(n, 50)
-        self.assertGreater(with_windows, 0)                        # soccer_hsl, soccer_ssl, flagfootball, sim3d
+        self.assertGreater(with_windows, 0)                        # soccer_hsl, soccer_ssl
 
     def test_runtime_file_reads_its_windows(self):
         T = g.core_taskspec()
@@ -285,38 +287,17 @@ class PersistentSeating(unittest.TestCase):
     def test_persistent_only_one_seat_per_side(self):
         """Decided 10-21 (fwspec decision 13): persistent v1 only for formats with one seat per side; a coach match
         (one seat commanding all of its side's robots) is one seat. A persistent team task fails the generation."""
-        d = sportlib.decl("soccer")
-        tid, t = next((i, x) for i, x in g.tasks_of("soccer") if x["format"] == "team")
+        d = sportlib.decl("soccer_hsl")
+        tid, t = next((i, x) for i, x in g.tasks_of("soccer_hsl") if x["format"] == "team")
         with self.assertRaises(ValueError) as cm:
             g.task_context(d, dict(t, _continuity="persistent"), tid)
         self.assertIn("one seat per side", str(cm.exception))
-        d, t = tt(TT_HIGH)                                     # one seat per side: fine
+        d, t = bed(BED_HIGH)                                     # one seat per side: fine
         g.persistent_seating(d, dict(t, _continuity="persistent"))
-        tid, t = next((i, x) for i, x in g.tasks_of("soccer") if x["format"] == "duel")   # a coach duel: one seat
-        g.persistent_seating(sportlib.decl("soccer"), dict(t, _continuity="persistent"))  # commands both robots
-
-
-class SolveSession(unittest.TestCase):
-    def test_v5_solve_opens_the_session_first(self):
-        """FWTEST 10-19: tools/pilots/soccer_joint/make_v5_tasks.py rewrote solve.sh without the session line every generated
-        solve.sh starts with (the oracle seat's arrival at the start barrier)."""
-        import subprocess
-        sd = sportlib.decl("soccer")
-        if not any(g.has_sidecar(sd, t) for _, t in g.tasks_of("soccer")):
-            # gen-2 (design review D5): a practice sidecar mounts only the public list and soccer's world is still in a
-            # private file (soccer.py), so its tasks have no practice service; the v5 pilot builds on one
-            # (tools/pilots/soccer_joint/make_pilot_tasks.py compose). Back with the soccer split (no black-box sidecar:
-            # decided 10-21, practice shows public content only).
-            self.skipTest("soccer has no practice sidecar (public-only sidecars, soccer.py not split)")
-        v5 = TOOLS / "pilots" / "soccer_joint"
-        with tempfile.TemporaryDirectory() as tmp:
-            r = subprocess.run([sys.executable, "make_v5_tasks.py", tmp, "--level", "2"], cwd=v5, capture_output=True,
-                               text=True)
-            self.assertEqual(r.returncode, 0, r.stderr[-2000:])
-            for tier in ("cpu", "gpu"):
-                lines = (Path(tmp) / f"soccer-joint-v5-match-{tier}" / "solution" / "solve.sh").read_text().splitlines()
-                cmds = [x for x in lines if x.strip() and not x.startswith("#") and not x.startswith("set ")]
-                self.assertEqual(cmds[0] + "\n", g.SESSION_LINE)
+        bv = sportlib.decl("beachvolleyball")                    # a coach duel: one seat commands both robots
+        tid, t = next((i, x) for i, x in g.tasks_of("beachvolleyball") if x["format"] == "duel")
+        self.assertEqual(len(bv["formats"]["duel"]["seats"]), 2)
+        g.persistent_seating(bv, dict(t, _continuity="persistent"))
 
 
 def instruction_of(d, t, tid) -> str:
@@ -331,14 +312,18 @@ class RacePrompt(unittest.TestCase):
     def test_race_prompt_names_the_field(self):
         """FWRACE 10-20: a race (more than two sides) must not be described as a duel; the opponent category comes
         from the slot structure (instruction_design_1020.md §6)."""
-        d = sportlib.decl("racing")
-        tasks = dict(g.tasks_of("racing"))
-        race = instruction_of(d, tasks["racing-race-wallclock-program-standard"], "racing-race-wallclock-program-standard")
-        self.assertIn("You compete against three other AI agents, one per side, each with the same robot as yours.",
+        d = sportlib.decl("racing_full")
+        tasks = dict(g.tasks_of("racing_full"))
+        tid = "racing_full-race-wallclock-program-standard"
+        race = instruction_of(d, tasks[tid], tid)
+        self.assertIn("You compete against five other AI agents, one per side, each with the same robot as yours.",
                       race)
-        self.assertIn(f"# {d['sport']['title']} · Field of 4 · Engineer track", race)   # decided 10-21: racing is Engineer
+        self.assertIn(f"# {d['sport']['title']} · Field of 6 · Engineer track", race)   # racing_full is Engineer only
         self.assertIn("Your opponents' pseudonyms for this match are in `game spec`.", race)   # the category once (10-30)
-        duel = instruction_of(d, tasks["racing-duel-wallclock-program-standard"], "racing-duel-wallclock-program-standard")
+        self.assertNotIn("Your opponent is another AI agent", race)
+        dd = sportlib.decl("drone")                                       # the same generator, a two-seat duel
+        tid = "drone-duel-wallclock-program-standard"
+        duel = instruction_of(dd, dict(g.tasks_of("drone"))[tid], tid)
         self.assertIn("Your opponent is another AI agent", duel)
 
 
@@ -352,15 +337,15 @@ class Stale(unittest.TestCase):
 
     def test_check_does_not_fail_on_stale(self):
         """`generate.py check` of one sport: every DIFF task listed in STALE -> exit 0; one not listed -> 1."""
-        root = g.out_root(TT)
-        ids = [tid for tid, _ in g.tasks_of(TT)]
+        root = g.out_root(BED)
+        ids = [tid for tid, _ in g.tasks_of(BED)]
         with tempfile.TemporaryDirectory() as tmp:
             diff = [tid for tid in ids if not (root / tid).is_dir() or g.same_tree(
-                root / tid, g.write_task(TT, tid, dict(g.tasks_of(TT))[tid], Path(tmp)))]
+                root / tid, g.write_task(BED, tid, dict(g.tasks_of(BED))[tid], Path(tmp)))]
         if not diff:
-            self.skipTest("every tabletennis task is up to date")
-        self.assertEqual(g.check([TT], set(ids)), 0)
-        self.assertEqual(g.check([TT], set(ids) - {diff[0]}), 1)
+            self.skipTest("every test bed task is up to date")
+        self.assertEqual(g.check([BED], set(ids)), 0)
+        self.assertEqual(g.check([BED], set(ids) - {diff[0]}), 1)
 
 
 class SandboxSmoke(unittest.TestCase):
@@ -385,9 +370,11 @@ class SandboxSmoke(unittest.TestCase):
                 self.assertIn(f'RO_SANDBOX_OPPONENTS="{",".join(opps)}"', layers, tid)
                 n += 1
         self.assertGreater(n, 0)
-        d, t = tt("tabletennis-duel-wallclock-program-standard")
+        d, t = bed("badminton_g1-duel-program-standard")         # a duel whose practice world offers only "self"
+        d = copy.deepcopy(d)
+        d["devworld"]["opponents_by_format"] = {"duel.high": ["self"]}
         self.assertEqual(g.sandbox_opponents(d, t, g.devworld(d, t)), ["self"])
-        d, t = tt(TT_LOW)
+        d, t = bed(BED_LOW)
         self.assertEqual(g.sandbox_opponents(d, t, g.devworld(d, t)), ["none"])    # unchanged where "none" is offered
 
 
@@ -420,9 +407,9 @@ class FastGame(unittest.TestCase):
         """CLIFAST 10-30 (core 0.5.3): the seat's `game` is a short launcher (-S) of ro_game, core/game.py with the
         shortcuts and the seat settings' declared defaults filled in; the image compiles ro_game, ro_client and
         ro_taskspec once (the seat user cannot write site-packages)."""
-        d, t = tt()
+        d, t = bed()
         with tempfile.TemporaryDirectory() as tmp:
-            out = g.write_task(TT, TT_HIGH, t, Path(tmp))
+            out = g.write_task(BED, BED_HIGH, t, Path(tmp))
             env = out / "environment"
             seat = env if (env / "game").is_file() else env / "seat"
             self.assertEqual((seat / "game").read_text(), g.game_launcher())
@@ -442,7 +429,7 @@ class Draws(unittest.TestCase):
     def test_world_gets_ro_draws_only_with_a_draw_point(self):
         """core 0.5.2: the Runner's RO_DRAWS reaches the world only of a sport with a draw point ([tiebreaks]
         draw_after), so the other Tasks' compose files are unchanged; the TaskSpec says where a draw stands."""
-        d, t = tt(TT_LOW)
+        d, t = bed(BED_LOW)
         self.assertNotIn("RO_DRAWS", g.sim_env(d, t))
         d2 = copy.deepcopy(d)
         d2.setdefault("tiebreaks", {})["draw_after"] = (d2["tiebreaks"].get("order") or ["points"])[0]
@@ -467,8 +454,8 @@ class KitBase(unittest.TestCase):
 
     def test_no_copy_of_opt_train_in_the_seat(self):
         with tempfile.TemporaryDirectory() as t:
-            src = g.REPO / "sports" / TT
-            d, tk = tt(TT_LOW)
+            src = g.REPO / "sports" / BED
+            d, tk = bed(BED_LOW)
             d = copy.deepcopy(d)
             d.setdefault("seat", {}).setdefault("low", {})["train_kit"] = True
             out = g.seat_layers(src, d, dict(tk, action_level="low"), Path(t))
@@ -477,21 +464,32 @@ class KitBase(unittest.TestCase):
 
 
 class Policies(unittest.TestCase):
-    """[seat.low] policies (Chi 10-31): the Engineer seat's preset platform policies, one list checked against the
+    """[seat.low] policies: the Engineer seat's preset platform policies, one list checked against the
     robot library's catalog (bodies/policies.toml): listed files allowed, unlisted ones refused, the commands of an
-    unlisted policy refused, one chapter-5 line per listed policy and none for an empty list, the list recorded."""
-    G1 = "discus"
+    unlisted policy refused, one chapter-5 line per listed policy and none for an empty list, the list recorded.
+    The test bed's Engineer seat is given no policy; g1() gives it the catalog's G1 walkers and kick (listed, their
+    files in [seat.low] files), as a sport that hands its Engineer seat preset policies declares them."""
+    G1 = BED
     HSL = "soccer_hsl"
+    GIVEN = ["falcon", "agile", "unitree_walk", "g1_kick"]
 
     def g1(self):
+        sys.path.insert(0, str(g.REPO))
+        from bodies import policies as catalog
+        cat = catalog.load()
         d = copy.deepcopy(sportlib.decl(self.G1))
         t = next(dict(x) for _, x in g.tasks_of(self.G1) if x.get("track") == "engineer")
+        low = d["seat"]["low"]
+        low["policies"] = list(self.GIVEN)
+        low["files"] = dict(low["files"], **{f"/opt/robot/{f['path']}": f"../../{f['path']}" for pid in self.GIVEN
+                                             for f in cat.files(pid) if f["body"] == "unitree_g1"})
         return d, t, g.task_id(d, t)
 
     def test_sport_bodies(self):
         self.assertEqual(g.sport_bodies(sportlib.decl(self.HSL)), ["booster_t1_23dof", "booster_t2"])
         self.assertEqual(g.sport_bodies(sportlib.decl(self.G1)), ["unitree_g1"])
-        self.assertEqual(g.sport_bodies(sportlib.decl("soccer")), ["booster_t1"])
+        self.assertEqual(g.sport_bodies(sportlib.decl("soccer_ssl")), ["ssl_robot"])
+        self.assertEqual(g.sport_bodies(sportlib.decl("drone")), [])
 
     def test_listed_allowed_unlisted_refused(self):
         d, t, _ = self.g1()
@@ -563,18 +561,18 @@ class Policies(unittest.TestCase):
 
 class RequestLimit(unittest.TestCase):
     def test_request_max_kib(self):
-        """core 0.5.20 (REQLIMIT, Chi 11-02): sport.toml [limits] request_max_kib. Undeclared: 64 KiB and no
+        """core 0.5.20 (REQLIMIT): sport.toml [limits] request_max_kib. Undeclared: 64 KiB and no
         instruction line (every task as before); declared with `measured` (64 to 1024): one instruction line with the
         value; above the cap, below 64 or without `measured`: the generator refuses the sport (no task written)."""
-        d, t = tt()
+        d, t = bed()
         self.assertEqual(g.request_max_kib(d), 64)
-        self.assertNotIn("request's JSON body", instruction_of(d, t, TT_HIGH))
+        self.assertNotIn("request's JSON body", instruction_of(d, t, BED_HIGH))
         d2 = {**copy.deepcopy(d), "limits": {"request_max_kib": 256, "measured": "R-1: x1 lag p99 3 ms at 250 KiB"}}
         self.assertEqual(g.request_max_kib(d2), 256)
         self.assertIn("- One request's JSON body may be up to 256 KiB (`game spec`: request_limits.body_max_kib); "
-                      "a larger one is refused.", instruction_of(d2, t, TT_HIGH))
+                      "a larger one is refused.", instruction_of(d2, t, BED_HIGH))
         d64 = {**copy.deepcopy(d), "limits": {"request_max_kib": 64, "measured": "x"}}
-        self.assertNotIn("request's JSON body", instruction_of(d64, t, TT_HIGH))
+        self.assertNotIn("request's JSON body", instruction_of(d64, t, BED_HIGH))
         for bad, says in (({"request_max_kib": 2048, "measured": "x"}, "1024"),
                           ({"request_max_kib": 32, "measured": "x"}, "from 64"),
                           ({"request_max_kib": 256}, "measured"),
@@ -582,13 +580,13 @@ class RequestLimit(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad) as cm:
                 g.request_max_kib({**d, "limits": bad})
             self.assertIn(says, str(cm.exception))
-            self.assertIn(TT, str(cm.exception))
+            self.assertIn(BED, str(cm.exception))
         import generate as gen_mod                 # write_task refuses before writing anything
         orig = sportlib.decl
         try:
             gen_mod.sportlib.decl = lambda name: {**orig(name), "limits": {"request_max_kib": 4096, "measured": "x"}}
             with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
-                g.write_task(TT, TT_HIGH, t, Path(tmp))
+                g.write_task(BED, BED_HIGH, t, Path(tmp))
         finally:
             gen_mod.sportlib.decl = orig
 

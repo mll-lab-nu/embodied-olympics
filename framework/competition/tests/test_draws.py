@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws by fixture (core 0.5.2; Chi 10-28 / 10-30: a level football round-robin match ends as a draw, playoffs and
+"""Draws by fixture (core 0.5.2: a level football round-robin match ends as a draw, playoffs and
 the open board go to the shoot-out) on the framework side, and the review windows by reason in the TaskSpec:
 
   - schedule.params.draws = allowed: the round robins (fresh and persistent) plan fixtures that allow a draw, the

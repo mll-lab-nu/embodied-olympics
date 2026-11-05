@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The robot library's real limits are declared and go through the one trusted limit / servo path (bodies/README.md
-"限位与伺服"; audit 2026-10-08 S4). Static, stdlib only (no numpy, no simulator).
+"""The robot library's real limits are declared and go through the one trusted limit / servo path (bodies/README.md,
+limits and servo; audit 2026-10-08 S4). Static, stdlib only (no numpy, no simulator).
 
 Library (every robot of bodies/):
   L1  body.toml declares its limits with sources (bodies/sources.py source_problems: every quantity S<k> /
@@ -120,7 +120,7 @@ def main() -> int:
             F(f"L6 bodies/{r}/body.toml: {p}")
         if decl["body"].get("status") == "test-use":
             rd = BODIES / r / "README.md"
-            if not rd.exists() or not re.search(r"test use|TEST USE|测试", rd.read_text()):
+            if not rd.exists() or not re.search(r"test use|TEST USE|\u6d4b\u8bd5", rd.read_text()):
                 F(f"L3 bodies/{r}: status test-use but its README does not say so")
     for r in bodies:
         bp = BODIES / r / "body.py"

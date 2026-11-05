@@ -87,14 +87,14 @@ class Argv(unittest.TestCase):
     def test_golden_replay(self):
         import golden
         with clean_env():
-            runs = self.run_captured(lambda: golden.docker("darts", Path("/nonexistent/sim"), Path("/nonexistent/ep"),
+            runs = self.run_captured(lambda: golden.docker("hello", Path("/nonexistent/sim"), Path("/nonexistent/ep"),
                                                           "true", "t"))
         self.assertEqual(flag(runs[0], "--pids-limit"), str(docker_limits.DEFAULT_PIDS_LIMIT))
 
     def test_check_in_image(self):
         import check
         with mock.patch.object(check.sportlib, "assemble_sim", side_effect=lambda s, d, **kw: Path(d)):
-            self.run_captured(lambda: check.in_image("darts", ["--x"]))
+            self.run_captured(lambda: check.in_image("hello", ["--x"]))
 
 
 class EveryLauncher(unittest.TestCase):

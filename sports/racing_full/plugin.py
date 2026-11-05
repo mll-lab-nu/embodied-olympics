@@ -138,7 +138,7 @@ class RacingFullMatch(MatchBase):
                           seat_mode=self.seat_mode or bool(self.practice), view_lag=int(timing.camera or 0))
         self.seats = self.w.seats if self.practice else ("A",)
         self.dt = WD.DT
-        # core 0.4.7 (Chi 10-24, core/parity.py): without a platform seat the defender decides inside the world and its
+        # core 0.4.7 (10-24, core/parity.py): without a platform seat the defender decides inside the world and its
         # commands take effect L steps after the state it answers, as the attacker's (core 0.5.0: L = 0)
         if self.w.passing and not self.seat_mode and not self.practice:
             self.w.platform_link = parity.PlatformLink(timing, "B")

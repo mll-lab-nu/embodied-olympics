@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:053803a2de03913cee4807d994f64ff349d812524f500e40637839da21d130e9",
+   "digest": "sha256:3663da27192ddcb170200c3969a838be5b0674e246ff4f8db92307b9de38b2fa",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.34"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
-   "digest": "sha256:195693b471915929273977e1bf83d9c9c4eff5b2a6be742363fff412fb87eed7",
+   "digest": "sha256:f44f74736d1f57e995d4c9250e0f5fbc06532a64de0acf92c948c0c666a4bc8d",
    "ref": "billiards_g1-judge@billiards_g1-8"
   },
   "official_runtime": {
@@ -14,22 +14,22 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:855841b4b7bcb05f37ac0b8b037c5086d53fba7e6ba0b88cd5025e2351d4c729",
+   "digest": "sha256:7664915fea1cce8881eb33509628aa22a5c65f97da3c6f28120213fdae678421",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
   "practice_player": {
-   "digest": "sha256:3777722c7e903502e5f2400e2bea953bde4a51207684ae43b97dda13d6317f8c",
+   "digest": "sha256:6c7ac72ac0646357b819ec82e1d9f1cb7a59443f6e72791620262ccce00ebdf1",
    "in": "official_runtime",
    "ref": "billiards_g1-practice-player@billiards_g1-8"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.34"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
-   "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
+   "digest": "sha256:7607d6564b319dc7705d9d72c918ccdeeedc1300ff9f52002f7b35b4f95e67fd",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -39,21 +39,21 @@
    "ref": "billiards-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d6467b545a300d2727465c4d614aa619faec5bbccf907086e26efce77be731da",
+   "digest": "sha256:3b162200bc8ff9873576d59279c4eb5282d4b40e412304f543b60bc0e9176069",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:43fd34593cb86f4bf1744ee6cbe66a2f9352674c432f32d6e1a48389ea160b9b",
+   "digest": "sha256:0b2a42323944aba5f90d0c87dbed674e057a94cdae9b166bb7b6ed1944930bb4",
    "in": "seat_runtime",
    "ref": "billiards_g1-toolkit@billiards_g1-8"
   },
   "world_decl": {
-   "digest": "sha256:48a56ad6a079ddd7dd9b589406362f1711347f0f9c469dd2972b31c8ed2fea7b",
+   "digest": "sha256:a7f51904b53ee52185e2db44f94c81710298d413ee0c8db1c0237815a1929954",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-8"
   },
   "world_plugin": {
-   "digest": "sha256:ad2943b651f8d7a4bc2eda6e92af5e33f5f372eec7608e1e1630c8b23b4180ee",
+   "digest": "sha256:ca9593d74ae4e525debed069ab1e42b7f66010d1277c209fdf17a352a0bfe4fa",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-8"
   }
@@ -80,12 +80,12 @@
   }
  },
  "provenance": {
-  "core": "0.5.34",
+  "core": "0.5.36",
   "declared": [
    {
-    "declared": "turn-based (Chi 11-05): only model access lost, the default rule max(300 s, 5 % of the session; the preparation give-back aside); world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it",
+    "declared": "turn-based: only model access lost, the default rule max(300 s, 5 % of the session; the preparation give-back aside); world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it",
     "path": "integrity.tolerance",
-    "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] turn_based_timing (Chi 11-05)"
+    "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] turn_based_timing"
    },
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
@@ -119,8 +119,8 @@
   },
   "legacy_task_id": "billiards_g1-duel-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:14e9b51ac3ecaeac3940f49212b3552e70138f7897b1c735d3f3667eeed1935b",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:4f4979a3d3e206e1dcc5e2aa7d28263554ace34469d34aa448e928353bf80ea7",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "billiards_g1-8"

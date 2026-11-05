@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b829292179e48344aa51278a14985073d17645bf04daca3e096edb938f927ea6",
+   "digest": "sha256:430a8651ce2da1d2d497b0dc718e9009396e13a7b303094a712ce2d4339a83e3",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.34"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
-   "digest": "sha256:54f83ca933b01b4120424fb6bc318df43e2e561879145fefc0e547d3d81fb95b",
+   "digest": "sha256:e36ca962b3fd962c161276af38d5330c96ad3a2f73a474a07beb7a912ebe5e50",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -19,12 +19,12 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.34"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
-   "digest": "sha256:5a527ec6b76b1f1936754e58498e6ea4d35cdbbc921b04e7e24ae7e4ff2e12df",
+   "digest": "sha256:c55ac504c7b8dabac60d492d4b7184f70a698b5b82638ae1ad59ca498777c7f8",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -34,16 +34,16 @@
    "ref": "beachvolleyball-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c5c65a7fcb93eade136cb7ddadcd6a77d5629020a562237ef322f126be5498c2",
+   "digest": "sha256:39eb0e0bad0ca903c88796b33af5efd219b59b8b5c7b2d3a5531752c75d56b61",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:a6d317fa9c1e61dc5435d2621241f09fecdd27ccae8a9e183f0d15ea3ac4d142",
+   "digest": "sha256:557e689a741e9be9e00412b8b266b13a96cc68f48b694a0bdf5ca37465238076",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:6ac6b7c4fbea36a5b946b9e7f281eca49cbc63a2a06a1085f9669672c3ad2322",
+   "digest": "sha256:69acc0abafc74053a121c34ee8106b433304c0242f816d2accebbfffab91e56b",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.34",
+  "core": "0.5.36",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -109,7 +109,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/beachvolleyball/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/beachvolleyball/fullload.json)"
    },
    {
     "path": "practice",
@@ -128,8 +128,8 @@
   },
   "legacy_task_id": "beachvolleyball-duel-program-standard",
   "plugin_facts": {
-   "source": "sha256:0a7e9aa1b6331315e9d03f772f068a3dc4ad8667e166ed1f95f3999fd339bdd3",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:cbb339f26fae42e9255147256d55160c6675e32cdf239bf9c739a726498d3d93",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "beachvolleyball-6"

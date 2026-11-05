@@ -1,4 +1,4 @@
-"""The no-code audit of direct play (docs/benchmarks/roboolympics-modes.md, play switch `direct`), shared by every
+"""The no-code audit of direct play (play switch `direct`), shared by every
 sport: the generator copies it into tests/ of every task with declared switches; a grader applies it when final.json
 says `play` = "direct".
 

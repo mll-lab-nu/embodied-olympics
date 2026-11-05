@@ -41,7 +41,7 @@
   }
  },
  "machine": {
-  "note": "not set (untuned): an Engineer team format with one seat per robot; no such match has been tuned, so it has no machine and no GPU yet (Chi 10-31). Team play today is the coach format (one seat per team)",
+  "note": "not set (untuned): an Engineer team format with one seat per robot; no such match has been tuned, so it has no machine and no GPU yet. Team play today is the coach format (one seat per team)",
   "status": "not_set"
  },
  "practice": {

@@ -3,7 +3,7 @@
  "rows": [
   {
    "backend_certification": "eo-contract/apptainer/g4-standard-48/20261103",
-   "backend_id": "apptainer-gcp-chi1gpu-local",
+   "backend_id": "apptainer-gcp-1gpu-local",
    "code_note": "ec68935ee + #595 (players/harnesses/stub_agent.py only: the load seat's GPU burner)",
    "code_sha": "34642edd2",
    "gpus_per_seat": 1,
@@ -81,7 +81,7 @@
   },
   {
    "backend_certification": "eo-contract/apptainer/g4-standard-48/20261103",
-   "backend_id": "apptainer-gcp-chi1gpu-local",
+   "backend_id": "apptainer-gcp-1gpu-local",
    "code_note": "g1pers/duel-persistent (#597) on main f4de8d982",
    "code_sha": "8dbbee337c82a8e9e14ab69336da1bb76535f6c7",
    "gpus_per_seat": 1,

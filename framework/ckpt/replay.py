@@ -1,4 +1,4 @@
-"""Replaying a controller snapshot (opponent_capability_design section 4.1 "可重启检查", 4.3 "冻结评测命令"): a frozen
+"""Replaying a controller snapshot (the restart check and the frozen evaluation command): a frozen
 controller restarted in a clean seat, with no model, through the same Runner and backends as a match.
 
 A snapshot becomes a built-in Entry of kind `controller` (an eo-entry/1 record whose harness adapter is "controller"
@@ -46,7 +46,7 @@ playable.json repeat them with each replay match's own `gateway_requests` (its g
     controller_entry(run_dir, seat, snapshot=None, deploy=None, state="fresh", drop=(), gateway="cut") -> EntryView
     solution_dir(entry, task) -> Path          (the backends call it for a `controller` entry)
     run_matches(...) / playable(...)           framework/ckpt/cli.py: eo replay-controller
-The team workspace copy (a format with several seats per side; Chi 11-05): when the Run kept the seat's own copy of
+The team workspace copy (a format with several seats per side): when the Run kept the seat's own copy of
 the team workspace as of the match end (controllers/<seat>/team_copy.json, snap.team_copy), its files join the
 restored files at their seat path (e.g. /team/...), so a program that reads the team workspace finds it in the replay;
 launch.json `team_copy` {path, files, bytes, digest, unstored} records it (team=False leaves it out). A Run from before

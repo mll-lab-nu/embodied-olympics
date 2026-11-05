@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2d90016ed17ce044720cff81e8b15b6054fe37e5929bacd91a1d680c1a8b831a",
+   "digest": "sha256:928406ec26eb11caafd7e348b67de6a20dfca2557dd1baff86e0942b597e5182",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.34"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
-   "digest": "sha256:8b9c5336c02db0d8200d97f92771c84cb1c87ea9221939f2fac56033a81dbf8e",
+   "digest": "sha256:f6019244cb9f9d4a264838834de60a571aed66e8fcabe1597d29d5f6843abe34",
    "ref": "soccer_hsl-judge@soccer-rc-29+core-0.2"
   },
   "official_runtime": {
@@ -14,51 +14,51 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:b460378f21c44a137187c91de55d1bb5d2af497bdffda7932e7c7b86584d90b6",
+   "digest": "sha256:f3f6d0ef0af582c0b9294a1ec8724136a259fd659543712c9dda788a6ccd9d42",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-29+core-0.2"
   },
   "practice_player": {
-   "digest": "sha256:c1d44fefc02971235c39fd47ec2997d34684f8cf6df0ad56baad7b864dd7949e",
+   "digest": "sha256:eb0462756ffa72e4b9925776faa502a68f4e2b12e6436b02a567c7b1d6819873",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-player@soccer-rc-29+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:1a7d7e3fca58375d5554aed5488fcfe1fcfc8346a33896c2bfdd406da38afffa",
+   "digest": "sha256:e9e655f436a6f53c78147e25ed64836f698c3d582ee90cd96f6d85cd0ed4e0ba",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-29+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.34"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
-   "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
+   "digest": "sha256:63870a60623b110b9c01a7a2432dc80654485c1b0c12158ba9ae9f840fc4e7a6",
    "in": "official_runtime",
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:44f901a38207647736913f1ab2c66488e214e1b72088ebe70871bbbac7135d15",
+   "digest": "sha256:ef53fb787896c73423a6d9b02fe1f20a0a338bc49d2740c6606eae2590cea802",
    "in": "seat_runtime",
    "ref": "soccer-hsl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:24f8a6d7c365d91008cf6c6091926d70a3b483d4f699582f5e170a3099e10d4f",
+   "digest": "sha256:392afe67ca8a2f32e69f95fc4751803f471278b87f0a549f4ad5149abe48cbe4",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:ed147fa5a3314d1f29baeb4a2a7e4c5a1cfbc930d601de1169131f8a9ddf512a",
+   "digest": "sha256:0f7b3ecfd6f4f2bb2390f0cbaa6ec27c9bcacb91b8984777b316917755071fd6",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-29+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:3c3b7d06a4125a42de6a3d097188df669e046ceaa4a2abe47da34ec343584934",
+   "digest": "sha256:5ca114bddac3115680d593f0e7dcaf186b2556729a84341a31a39ac5b0f57409",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-29+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:52420e3d6bb268534b90aad1210c64ccac987e68731a426f02da593771b59ed0",
+   "digest": "sha256:d184c36fde170ca4e0da3fc761f864e149d7761a361860456803ca85e118000d",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-29+core-0.2"
   }
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.34",
+  "core": "0.5.36",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:a5d22932f32470c91c62606195d4f0eb82fcf8c5a53479bfdd506eb274cba135",
+   "source": "sha256:baecb59a5c0704e1b9dff843f43aba437ef64d43e8409b9ceba2c72f4386276d",
    "stale": null
   },
   "resolver": "framework.task.lock",

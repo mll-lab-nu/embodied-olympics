@@ -1,4 +1,4 @@
-"""The skill contract (docs/framework_zh.md §6.3.7, §9 robot and mode rule 10): one definition of a skill API that
+"""The skill contract (robot and mode rule 10): one definition of a skill API that
 both modes use. The high level's act IS the skill (the platform's implementation lowers it); the low level's
 deliverable implements the same call; the post-match API test measures an implementation against it.
 

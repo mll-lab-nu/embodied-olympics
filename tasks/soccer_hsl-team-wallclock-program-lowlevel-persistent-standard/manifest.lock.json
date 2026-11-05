@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:251fb003f7ba8b5d31f3360c2c7ee50a48b85c1ae3156a64f95bef637f5fc14a",
+   "digest": "sha256:495a6b6d275a00d44f93f9f83c0e96679137127493953c986603c33841f1aac0",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.34"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
-   "digest": "sha256:48f628ed43b4c56bf8e161c65a868ec878cefff6a2ccc2a79f53c987f0ee6a34",
+   "digest": "sha256:41816ece38ba0d954afd40f8888483a3989d710e64c631b930fe9930736a8257",
    "ref": "soccer_hsl-judge@soccer-rc-29+core-0.2"
   },
   "official_runtime": {
@@ -14,51 +14,51 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:c48a484252615c1890b36f825c11b4b3dd055c246693c39bb901e4e1c16e3ae6",
+   "digest": "sha256:323411107b40c28996a987fc2781cddab46f4967f23c2e62cb55fe6111a958a0",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-29+core-0.2"
   },
   "practice_player": {
-   "digest": "sha256:c1d44fefc02971235c39fd47ec2997d34684f8cf6df0ad56baad7b864dd7949e",
+   "digest": "sha256:eb0462756ffa72e4b9925776faa502a68f4e2b12e6436b02a567c7b1d6819873",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-player@soccer-rc-29+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:711870bd90ea3e3fe31e2af9effe77b240ccb7e57b4c1497ecfd8bd34ac9b064",
+   "digest": "sha256:829d8b8b449542cf0d14ee25b8a65974110fa59ba052938ac9a7307ec8730005",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-29+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.34"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
-   "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
+   "digest": "sha256:63870a60623b110b9c01a7a2432dc80654485c1b0c12158ba9ae9f840fc4e7a6",
    "in": "official_runtime",
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:99a1afb68b887bf9d5e0a549687a3a18465ac6bd9cfa16e8954db9605b8a6ee4",
+   "digest": "sha256:8179fe27188695156f0ae3c5d6661bd5747d32cab1003c68355ff92169a4cb9f",
    "in": "seat_runtime",
    "ref": "soccer-hsl-team-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:0a5b8223accb7a5328847083c778099e357e9c2bd46cb8da5e48d6d98f6c7c25",
+   "digest": "sha256:030db7f022d82a3c313a59e41c59330b9e92ac5b71965599072516b21b3d9a9b",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:ed147fa5a3314d1f29baeb4a2a7e4c5a1cfbc930d601de1169131f8a9ddf512a",
+   "digest": "sha256:0f7b3ecfd6f4f2bb2390f0cbaa6ec27c9bcacb91b8984777b316917755071fd6",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-29+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:3d1e632a4f46581fd54e687b50239f90c0561940509a8ef0b670d5cd5242a64a",
+   "digest": "sha256:2ace7b8979e1dbd146ed8c6782e7d9b8be4c7fd7efb1c739416092f2bf2bd41b",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-29+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:52420e3d6bb268534b90aad1210c64ccac987e68731a426f02da593771b59ed0",
+   "digest": "sha256:d184c36fde170ca4e0da3fc761f864e149d7761a361860456803ca85e118000d",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-29+core-0.2"
   }
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.34",
+  "core": "0.5.36",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "soccer_hsl-team-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:a5d22932f32470c91c62606195d4f0eb82fcf8c5a53479bfdd506eb274cba135",
+   "source": "sha256:baecb59a5c0704e1b9dff843f43aba437ef64d43e8409b9ceba2c72f4386276d",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -124,7 +124,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:3a0eb9deaa810421e2746e67494005c96d77bc7224a2783e155177ed3b45eef2",
+  "digest": "sha256:ee06a29a7a684a11273f687140665e0a861fdad4d189655243a8a75917c70ebd",
   "path": "taskspec.json"
  }
 }

@@ -2,7 +2,7 @@
  "about": "the legal full-load test per Task (tools/fullload.py): a match with every entrant seat at full load on one official machine slot of the class; a passing row closes integrity.tolerance",
  "rows": [
   {
-   "backend_id": "compose-pingyue-ro-bbn",
+   "backend_id": "compose-ro-bbn",
    "gpus_per_seat": 1,
    "integrity": {
     "acts": 528,
@@ -124,7 +124,7 @@
    "why": []
   },
   {
-   "backend_id": "compose-pingyue-ro-bbq",
+   "backend_id": "compose-ro-bbq",
    "gpus_per_seat": 1,
    "integrity": {
     "acts": 795,
@@ -246,7 +246,7 @@
    "why": []
   },
   {
-   "backend_id": "compose-pingyue-ro-bbn",
+   "backend_id": "compose-ro-bbn",
    "gpus_per_seat": 1,
    "integrity": {
     "acts": 565,
@@ -327,7 +327,7 @@
    "why": []
   },
   {
-   "backend_id": "compose-pingyue-ro-bbp",
+   "backend_id": "compose-ro-bbp",
    "gpus_per_seat": 1,
    "integrity": {
     "acts": 1408,

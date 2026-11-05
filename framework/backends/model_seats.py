@@ -277,11 +277,11 @@ def adapter_python() -> str | None:
 
 def runtime_row() -> dict:
     """The pre-start check's row for the adapters' runtime: the pinned Harbor fork (harbor_guard) and its python."""
-    from .harbor import guard, pin  # noqa: PLC0415
+    from .harbor import FORK, guard, pin  # noqa: PLC0415
     ok, msg = guard()
     py = adapter_python()
     p = pin() or "unpinned"
-    return {"name": "seat_adapters", "need": f"the pinned Harbor fork CHIGUI0/harbor@{p[:8]} (the seat adapters)",
+    return {"name": "seat_adapters", "need": f"the pinned Harbor fork {FORK}@{p[:8]} (the seat adapters)",
             "offer": (py or "no interpreter") if ok else msg[-200:], "ok": bool(ok and py)}
 
 
@@ -559,7 +559,7 @@ def cut_setup_networks(project: str, seats: dict, groups: dict, setup_nets: dict
 def seat_runtime(ev, d: Driver | None, cut: list, creds: list, installed: dict | None) -> dict:
     """fingerprint.json seat_runtime.<seat>: what ran the seat (adapter and its digest, the harness version the
     adapter installed, the adapters' runtime), the install times, the egress cut, the credential names (no value)."""
-    from .harbor import pin  # noqa: PLC0415
+    from .harbor import FORK, pin  # noqa: PLC0415
     h = ev.record.get("harness") or {}
     out = {"adapter": import_path(ev), "adapter_digest": (h.get("adapter") or {}).get("digest"),
            "harness": h.get("name"), "harness_version_declared": h.get("version"),
@@ -568,7 +568,7 @@ def seat_runtime(ev, d: Driver | None, cut: list, creds: list, installed: dict |
         st = d.setup or canon.read_json(d.dir / "setup.json", {}) or {}
         agent = st.get("agent") or {}
         out.update(harness_version_installed=agent.get("version"), agent_name=agent.get("name"),
-                   adapters_runtime={"harbor": f"CHIGUI0/harbor@{(pin() or 'unpinned')[:12]}",
+                   adapters_runtime={"harbor": f"{FORK}@{(pin() or 'unpinned')[:12]}",
                                      "python": st.get("python")},
                    install={"started": st.get("started_at"), "finished": st.get("finished_at")})
         ex = exit_record(d)

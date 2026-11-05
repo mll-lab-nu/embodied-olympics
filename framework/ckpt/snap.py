@@ -1,5 +1,5 @@
-"""Controller checkpoints: what a seat deployed, saved by the platform at every deploy (opponent_capability_design
-section 4: "控制器快照"). Standard library only, Python >= 3.6: the node side of ApptainerBackend runs this file with a
+"""Controller checkpoints: what a seat deployed, saved by the platform at every deploy (the
+controller snapshot). Standard library only, Python >= 3.6: the node side of ApptainerBackend runs this file with a
 cluster node's system Python (it is copied next to the job controller as ckpt_snap.py).
 
 A seat's controller is what plays when the agent stops editing: its program files, its weights, the files it reads,
@@ -333,7 +333,7 @@ class Store(object):
 # A format with several seats per side gives each seat its own copy of the side's team workspace (core/teamspace.py,
 # the TaskSpec side's team_space path, e.g. /team), read-only from the kick-off. A controller's program may read it, so
 # the seat's copy as of the match end is kept next to the snapshots (TEAM_COPY in the seat's directory, the files in
-# the same store): a replay restores it at that path (framework/ckpt/replay.py; the team format's re-test, Chi 11-05).
+# the same store): a replay restores it at that path (framework/ckpt/replay.py; the team format's re-test).
 # Every regular file and symlink of the copy is kept (no weights quota: the copy is the side's, bounded by TEAM_COPY_MAX
 # per seat, beyond which a file is recorded unstored), except the workspace's own status folder and temporary files.
 TEAM_COPY = "team_copy.json"

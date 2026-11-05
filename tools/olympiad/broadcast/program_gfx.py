@@ -3,7 +3,7 @@
 Pure Pillow, drawn into the frame by the render helper (so the MJPEG stream itself carries them): the score bug (top
 left), the LIVE / REPLAY tag with the speed note and the shot label (top right), the result banner of a replay, the
 agents' lower thirds (one per seat, seat colour, model name, latest public message / action / review) and the
-"RoboOlympics" stinger wipe between live and replay.
+"Embodied Olympics" stinger wipe between live and replay.
 
 The overlay dict (all keys optional) built by broadcast.Program:
   bug      {"sport": "Table tennis", "unit": "Point 3", "rows": [[seat, name, score(, note)], ...]}  (note: a small
@@ -31,7 +31,7 @@ import audience
 
 SEAT_RGB = audience.SEAT_RGB
 NAVY, BLUE, GOLD, RED = (11, 22, 52), (33, 85, 239), (242, 183, 5), (214, 40, 40)
-BRAND, BRAND_CN = "RoboOlympics", "Embodied agents at play"
+BRAND, BRAND_SUB = "Embodied Olympics", "Embodied agents at play"
 
 _FONTS: dict = {}
 _FILES: dict = {}
@@ -341,7 +341,7 @@ def rack_row(dr, ov, x0, y, hw, r, u, fs):
 
 def stinger(im, p):
     """The branded wipe: three slanted bands (gold, blue, navy) sweep in from the left, cover the frame with the
-    RoboOlympics logo around p = 0.5 (the cut happens under it) and sweep out to the right."""
+    Embodied Olympics logo around p = 0.5 (the cut happens under it) and sweep out to the right."""
     W, H = im.size
     u = H / 540.0
     dr = ImageDraw.Draw(im, "RGBA")
@@ -366,7 +366,7 @@ def stinger(im, p):
         a = int(255 * min(1.0, cover * 1.8))
         s = 0.92 + 0.08 * cover
         fbig, fsub = font(int(64 * u * s), "black"), font(int(21 * u * s), "bold")
-        sub = BRAND_CN.upper()
+        sub = BRAND_SUB.upper()
         tw, sw = textlength(BRAND, font=fbig), textlength(sub, font=fsub)
         r = 46 * u * s                                   # emblem: a hexagon with a stylised robot-arm stroke
         total = 2 * r + 28 * u + max(tw, sw)

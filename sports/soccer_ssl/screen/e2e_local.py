@@ -1,4 +1,4 @@
-"""End-to-end check of the camera reference (step 4, "端到端检查"): the built-in reference player (builtin_players
+"""End-to-end check of the camera reference (step 4, "end-to-end check"): the built-in reference player (builtin_players
 PLAYERS["reference"]: own robots' state + the overhead camera images only) plays a match against a scripted level
 through the real plugin and core's in-process loop (core/local.py: the whitelisted observation, the camera tiles drawn
 by core's renderer, the action layer). Halves can be shortened for the check (--half).

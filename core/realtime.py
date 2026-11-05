@@ -1,7 +1,7 @@
 """Protocol eai-standard-realtime/1.0: a continuous world paced at slowdown S (one control step every dt x S wall
 seconds), frozen at every unit end for the reviews of the seats the referee names (Phase.review).
 
-Phases (core 0.4.0, fw_pattern §7 decision 3; core/phases.py): prepare (until every seat sent start/ready; the
+Phases (core 0.4.0; core/phases.py): prepare (until every seat sent start/ready; the
 preparation window from t0: a side that has not started by then loses, "no_show"; if none started, the match does not
 count) -> running -> review (each seat in Phase.review sends ready WHY PLAN, written by the agent itself: the lead's
 decision 10-21, core/reviews.py; the world runs again when every seat due is ready, and at the window's end in any
@@ -122,7 +122,7 @@ def host_pressure() -> dict | None:
 
 
 class StepCosts:
-    """The world thread's timing (core 0.4.0, the integrity report: fw_pattern 原则 4): per control step the world's
+    """The world thread's timing (core 0.4.0, the integrity report): per control step the world's
     lag behind its schedule at the step's start, the wait for the world lock, and the cost of the boundary (the acts'
     lowering: an action layer planning at the boundary), of Match.step (physics, an in-world opponent, the referee)
     and of the Host's own work; percentiles in final.json `integrity`. A step whose boundary, Match.step or Host
@@ -195,7 +195,7 @@ ARBITRATION = ("every action of a seat, sent by you from your shell (game act) o
 
 
 def platform_latency(parity: dict | None) -> dict:
-    """Core 0.5.0 (Chi 10-29): {side: {"commands", "program_latency_steps": {min, p50, p90, max, n}}} of every
+    """Core 0.5.0: {side: {"commands", "program_latency_steps": {min, p50, p90, max, n}}} of every
     measured platform side (core/parity.py: effect step - decision step, the queue's or the world's own report): its
     planner's own time, a diagnostic like a seat's program latency (final.json reaction.platform)."""
     out = {}
@@ -226,7 +226,7 @@ class _Inline:
 
 
 def plan_workers_report(raw: dict) -> dict:
-    """core 0.5.6 (Chi 10-31): per seat with plan workers: their number, their CPUs (as each reported them), the plans'
+    """core 0.5.6: per seat with plan workers: their number, their CPUs (as each reported them), the plans'
     time (seconds: p50 / p99 / max) and the acts that took effect late (after r + L: a plan back after its budget)."""
     out = {}
     for s, r in raw.items():
@@ -311,7 +311,7 @@ class RealtimeService(Service):
         self.lend, self.lend_asked = None, False         # the replies (final.json integrity.lend); asked once
         self.container_cpus = set(os.sched_getaffinity(0))        # the world's container (before any pinning)
         self.streams = self.init_streams()      # core 0.5.4: the every-step camera (core/stream.py), {} = on request
-        # core 0.5.6 (core/platform_seat.py, Chi 10-31): a platform side that plays as a player seat: its program in its
+        # core 0.5.6 (core/platform_seat.py): a platform side that plays as a player seat: its program in its
         # own process on its own CPUs, its observation after every step, its replies received like a seat's acts
         from .platform_seat import PlatformSeats
         self.pseats = PlatformSeats(self.sport, self.plugin, self.cfg, self.m, receive=self.sched.platform_receive,
@@ -750,7 +750,7 @@ class RealtimeService(Service):
         with self.cond:
             if self.phase != "running" or self.m.unit() != unit:
                 return 409, {"error": "unit ended during response confirmation", "code": "unit_ended"}, False
-            r = self.m.k                                # the receive step (core 0.4.0, fw_pattern §7 decision 4)
+            r = self.m.k                                # the receive step (core 0.4.0)
             e = r + self.sched_of(seat).lead()          # its effect step: r + L, whatever the seat had seen
             seen = self.seen.get(seat)                  # diagnostics only (the reaction report)
             fl = self.flight[seat]
@@ -883,7 +883,7 @@ class RealtimeService(Service):
         return info
 
     def sched_platform(self, side, low, info):
-        """Core 0.4.1: a platform side's command took effect (counted). Core 0.5.0 (Chi 10-29): its planner's time is
+        """Core 0.4.1: a platform side's command took effect (counted). Core 0.5.0: its planner's time is
         its program latency, as a seat program's is, never a plan miss: final.json reaction.platform reports it
         (effect step - decision step, core/parity.py)."""
         st = self.platform_stats.setdefault(str(side), {"commands": 0})
@@ -1131,7 +1131,7 @@ class RealtimeService(Service):
 
     def timeout(self):
         """The ready window ran out. In prepare (the start window): a side that never started loses ("no_show", see
-        Service.close_start_window). In a review (core 0.4.0, fw_pattern §7 decision 3 b): the world runs again after
+        Service.close_start_window). In a review (core 0.4.0): the world runs again after
         the lead time, nobody loses; each missing review is recorded (a review_missing row, final.json
         review_missing; the Judge's diagnostics)."""
         if self.phase == "prepare":
@@ -1462,8 +1462,8 @@ class RealtimeService(Service):
                 "timing_invalid": False, "sim_lag": Later(sim_lag), "integrity": Later(integrity)}
 
     def collect(self, events: list | None = None):
-        """Harness sessions ended (SIGUSR1: the Backend's per-seat events, else every session; core 0.4.0, fw_pattern
-        §7 decision 3): only an event (core/phases.py session_end). The seats stay in the match: their programs play
+        """Harness sessions ended (SIGUSR1: the Backend's per-seat events, else every session; core 0.4.0):
+        only an event (core/phases.py session_end). The seats stay in the match: their programs play
         on, and the match ends by its rules, by the preparation deadline (no_show) or at the wall-clock cap."""
         with self.cond:
             self.session_end(events)

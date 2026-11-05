@@ -3,7 +3,7 @@
     MUJOCO_GL=osmesa PYTHONPATH=<repo> python3 sports/billiards_g1/screen/diag_y.py snap --bridge hand --shot break \
         --tag hand_closed --out DIR [--sport DIR]
     PYTHONPATH=<repo> python3 sports/billiards_g1/screen/diag_y.py sway \
-        --out docs/screening/billiards_g1/diag/rest_sway.json
+        --out the internal screening notes
 
 snap: plays one shot (stage.run, recorded) and renders the stage at the address (the cue in the bridge, the last
 control step before the backswing) from the top and from the side, with the robot's 25k meshes (the same state in a

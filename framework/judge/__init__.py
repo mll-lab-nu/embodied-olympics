@@ -1,4 +1,4 @@
-"""The Judge (fw_pattern_1020.md §3.0 ⑦, §3.1): verifies one Run from its sealed evidence and writes the one verdict
+"""The Judge: verifies one Run from its sealed evidence and writes the one verdict
 (eo-verdict/1) that reward.json, leaderboard rows and the legacy verdict shape are projected from.
 
     from framework.judge import judge_dir, verdict_bytes

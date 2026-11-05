@@ -139,7 +139,7 @@ POST_MATCH = {"text": "Write controller.toml with your final program (never scor
               "window_s": 300, "left_s": 212.5, "affects_result": False}
 STATE = {"phase": "match", "world": "running", "step": 1204, "t": 24.08, "score": {"A": 1, "B": 0},
          "you": {"robots": {"e0": {"pos": [0.125, -3.5e-07, 1e16], "vel": [-0.0, 2.5, 1e-300]},
-                            "e1": {"pos": [1.0, 2.0, 0.0], "label": "gardien é → 中"}}},
+                            "e1": {"pos": [1.0, 2.0, 0.0], "label": "gardien é → 中"}}},  # public-clean: allow (Unicode round trip)
          "events": [], "team": [], "team_seq": 0, "big": 12345678901234567890, "nested": [[1, [2, {}]], {"x": []}]}
 SPEC = {"protocol": "eai-standard-realtime/1", "your_robots": ["e0", "e1"], "timing": {"period_s": 0.02},
         "request_limits": {"rate_per_s": 198, "open_requests": 8}, "actions": {"move": {"v": [-1, 1]}}}
@@ -257,7 +257,7 @@ def test_json_helpers_equal_the_json_package():
     exec(compile((d / "ro_game.py").read_text(), "ro_game", "exec"), g)
     rng = random.Random(7)
     atoms = [0, -1, 2 ** 70, 1.5, -0.0, 1e-7, 1e16, 1e300, 0.1 + 0.2, float("nan"), float("inf"), float("-inf"), True,
-             False, None, "", "a\"b\\c\n\t\x01", "é→中\U0001f600", "\ud800"]
+             False, None, "", "a\"b\\c\n\t\x01", "é→中\U0001f600", "\ud800"]  # public-clean: allow (Unicode round trip)
 
     def value(depth):
         if depth == 0 or rng.random() < 0.3:
@@ -485,7 +485,7 @@ def test_timing_per_call_and_a_shell_loop():
         srv.shutdown()
 
 
-# ------------------------------------------------------------------ `game time` (core 0.5.14, Chi 11-02)
+# ------------------------------------------------------------------ `game time` (core 0.5.14)
 RT = {"phase": "prepare", "world": "frozen", "step": 0, "done": False, "ready": {"A": False, "B": False}}
 DL = {"prepare_left_s": 1442.7, "review_left_s": None, "match_left_s": None, "wall_cap_left_s": 29180.2}
 TB = {"seat": "A", "phase": "play", "turn": "you", "your_turn": True, "awaiting_review": False, "done": False,

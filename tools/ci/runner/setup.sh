@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# The fw CI self-hosted runners for CHIGUI0/roboolympics (IMPL-JUDGE 10-20), one per lab server: eo-host-1, eo-host-2,
-# eo-host-3 (EO_RUNNER_DIR / EO_RUNNER_NAME pick the one to install). The runner process is light; the jobs cap their
-# own steps (limit.sh, docker --cpus/--memory/--pids-limit) and wait for a quiet host (wait_load.sh). Labels:
-# self-hosted, linux, x64, eo-ci, and the runner's own name. fw-ci.yml (every PR into main / fw-v2, every push to them)
-# runs on any eo-ci runner; fw-nightly.yml stays on eo-host-1. A runner's .env may set EO_GOLDEN_JOBS (golden.sh).
+# A self-hosted GitHub Actions runner for this repository's fw CI (.github/workflows/fw-ci.yml, fw-nightly.yml), one per
+# host. The runner process is light; the jobs cap their own steps (limit.sh, docker --cpus/--memory/--pids-limit) and
+# wait for a quiet host (wait_load.sh). Labels: self-hosted, linux, x64, eo-ci, and the runner's own name. fw-ci.yml
+# runs on any eo-ci runner. A runner's .env may set EO_GOLDEN_JOBS (golden.sh).
 # A new host needs the pinned sim images of tools/images/digests.json (docker save IMAGE_ID | ssh HOST docker load);
 # tools/ci/runner/pin_images.sh pulls the missing ones it can and tags and anchors every pin against the shared
-# daemon's prunes (run it on each runner host after a cleanup; --check reports only).
+# daemon's prunes (run it on each runner host after a cleanup; --check reports only). README.md has the whole setup.
 #
 #   tools/ci/runner/setup.sh install   download the pinned runner (sha256 checked), register it with a registration
 #                                       token fetched through the gh CLI's own login (repository admin; valid 1 h),
@@ -14,13 +13,26 @@
 #   tools/ci/runner/setup.sh start | stop | status
 #   tools/ci/runner/setup.sh remove    stop it and unregister it (a removal token through gh)
 #
-# The runner runs as this user: jobs can read what this user can read. Only workflows of this private repository
-# reach it (fork pull requests do not run workflows in a private repository by default; fw-ci.yml also skips them).
-# Stop it by PID (stop), never by process name. It is not a system service: after a reboot run `setup.sh start`.
+# Settings (environment, or a site file of KEY=VALUE lines named by EO_RUNNER_ENV, kept outside the repository):
+#   EO_RUNNER_REPO    OWNER/REPO the runner serves (default: this checkout's GitHub origin)
+#   EO_RUNNER_NAME    the runner's name and own label (default: eo-<short host name>)
+#   EO_RUNNER_DIR     where the runner lives (default: ~/actions-runner/<name>)
+#   EO_RUNNER_LABELS  its labels (default: eo-ci,<name>)
+#
+# The runner runs as this user: jobs can read what this user can read. Only workflows of this repository reach it
+# (fork pull requests do not run workflows on self-hosted runners of a private repository by default; fw-ci.yml also
+# skips them). Stop it by PID (stop), never by process name. It is not a system service: after a reboot run
+# `setup.sh start`.
 set -euo pipefail
-REPO="${EO_RUNNER_REPO:-CHIGUI0/roboolympics}"
-DIR="${EO_RUNNER_DIR:-/data/user/gh-runner/eo-host-1}"
-NAME="${EO_RUNNER_NAME:-eo-host-1}"
+here="$(cd "$(dirname "$0")" && pwd)"
+if [ -n "${EO_RUNNER_ENV:-}" ]; then set -a; . "$EO_RUNNER_ENV"; set +a; fi
+origin_repo() {
+  git -C "$here/../../.." remote get-url origin 2>/dev/null | sed -E 's#^(git@github\.com:|https://github\.com/)##; s#\.git$##' || true
+}
+REPO="${EO_RUNNER_REPO:-$(origin_repo)}"
+[ -n "$REPO" ] || { echo "set EO_RUNNER_REPO=OWNER/REPO (no GitHub origin in this checkout)" >&2; exit 2; }
+NAME="${EO_RUNNER_NAME:-eo-$(hostname -s)}"
+DIR="${EO_RUNNER_DIR:-$HOME/actions-runner/$NAME}"
 LABELS="${EO_RUNNER_LABELS:-eo-ci,$NAME}"
 VERSION=2.338.0
 SHA256=af4b794c1bc41d73d40535e3fe092a39f9679cd8d965954c2aca25a05ca41d32

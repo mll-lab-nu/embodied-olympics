@@ -11,7 +11,7 @@
 # adapter: the Harbor agent class (players.toml agent_import_path names it per entry); every adapter opens the seat's
 #   session (`python3 -m ro_client --session`, players/harnesses/seat_session.py) right before it starts the harness.
 #
-# The persistent format (fw_pattern_1020.md §3.7; IMPL-RUN 10-20), declared per adapter and frozen with the Entry
+# The persistent format (IMPL-RUN 10-20), declared per adapter and frozen with the Entry
 # (framework/run/entries.py puts them in the eo-entry/1 record, so they enter its entry_digest):
 #   persistent_start   how each match of a persistent line opens (the resume policy; a players.toml row may set its
 #                      own): "resume_session" = `last` (continue the previous session, resume_args; a new session

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The practice sandbox by the sport's public module manifest (framework_arch_zh.md "练习环境"; the frozen interface of
-review-notes/handoff/fw_code_design_zh.md): which files of a sport a seat's fully open practice sandbox holds
+"""The practice sandbox by the sport's public module manifest (the frozen
+interface of the practice environment): which files of a sport a seat's fully open practice sandbox holds
 (TaskSpec option practice.package = "open"), the import boundary that keeps the official opponents and the hidden data
 out of it, and the sandbox tree with its MANIFEST.json.
 
@@ -18,12 +18,12 @@ sport.toml:
                                     # splitting the file)
     learned = ["rl/skills"]         # the sport's learned weights (the platform's trained skills and policies), files of
                                     # a public group: the practice world has them all; an Engineer seat's sandbox only
-                                    # those its toolkit declares by sha256 (weights isolation, Chi 10-30)
+                                    # those its toolkit declares by sha256 (weights isolation)
     not_weights = ["sim/instance.npz"]   # files of a weight type (*.npz, ...) that hold data, not learned weights
     skill_code = ["skills.py", "../../bodies/<robot>/walker.py"]   # the platform's skill implementation (code that
                                     # runs, loads or lays out its trained skills and policies; a path may name the
                                     # robot library's file): an Engineer seat holds none of it unless its toolkit
-                                    # declares it by sha256 (Chi 10-30); the practice world keeps it
+                                    # declares it by sha256; the practice world keeps it
     (a sport without [package] declares learned / not_weights / skill_code in a table [isolation] of their own)
 
 Rules (check_boundary):

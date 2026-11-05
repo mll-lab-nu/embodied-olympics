@@ -1,8 +1,7 @@
 """The judge's rules (ruleset eo-judge-rules/1): every fault in a verdict names the rule that produced it.
 
-Sources: fw_pattern_1020.md §7 (five decisions, 10-20), principle 6 (validity and blame follow the delivered
-evidence, "undetermined" allowed), §3.1 / §3.8 (the judge's inputs and checks); the coordinator's decision of 10-19
-(a seat that never opened its session is the platform's); the IMPL-JUDGE brief of 10-20.
+Principles: validity and blame follow the delivered evidence ("undetermined" is allowed); the judge checks its inputs
+against the locked Task; a seat that never opened its session is the platform's.
 """
 from __future__ import annotations
 
@@ -10,43 +9,41 @@ RULESET = "eo-judge-rules/1"
 
 RULES = {
     "R-COMPLETE": "Completion and validity are two things: a match the world finished is valid only if the platform "
-                  "delivered the declared environment (no void fault); a completed match is never valid by itself "
-                  "(fw_pattern §6 D2: '打完就有效' deleted).",
+                  "delivered the declared environment (no void fault); a completed match is never valid by itself.",
     "R-TERM": "The match ends by the sport's finite termination rule (completed), an explicit resignation, a no-show, "
-              "the platform's wall-clock cap, a platform fault (aborted), or it never starts (§7 item 5).",
+              "the platform's wall-clock cap, a platform fault (aborted), or it never starts.",
     "R-WALLCAP": "Hitting the wall-clock cap is a platform fault: the match is void and rerun, never settled by the "
-                 "score at that moment (§7 item 5).",
-    "R-REVIEW": "A missing review never loses (§7 item 3): the review window resumes the match at its deadline; "
+                 "score at that moment.",
+    "R-REVIEW": "A missing review never loses: the review window resumes the match at its deadline; "
                 "WHY / PLAN missing, empty or a template go to the diagnostics. A Host that ended a match or retired "
                 "a side because a review was late applied a rule the framework no longer has: a platform fault.",
-    "R-EXIT": "A harness or session ending is only an event; the seat's system stays in the match until it ends "
-              "(§7 item 3). A seat container that ends on its own is an event too, and one the kernel stopped for "
+    "R-EXIT": "A harness or session ending is only an event; the seat's system stays in the match until it ends. "
+              "A seat container that ends on its own is an event too, and one the kernel stopped for "
               "outgrowing the declared memory is the agent's own (recorded). A Host or runner that ended a match "
               "because the sessions ended (abandoned, collected before the end) cut it short: a platform fault.",
     "R-NOSHOW": "A seat that opened its session and had not sent start by the preparation deadline is absent: its "
-                "side loses (retired, exit no_show), the agent's own doing (§7 item 3).",
+                "side loses (retired, exit no_show), the agent's own doing.",
     "R-NOSESSION": "A seat that never opened its session while the start barrier waited (the harness or its "
-                   "container never came up) is the platform's failure (decision of 10-19).",
+                   "container never came up) is the platform's failure.",
     "R-RESIGN": "An explicit resignation: that side loses (retired, exit resigned), the agent's own doing.",
     "R-CLOCK": "A turn-based side whose clock ran out loses by the time rule (dnf), the agent's own doing.",
     "R-NOCODE": "Direct play: a model that called a tool (no-code audit) is disqualified, the agent's own doing.",
-    "R-PLUGIN": "An exception inside the sport plugin is a task fault (class plugin), never the agent's (principle "
-                "6; core/sport.py parse_action used to blame the player).",
+    "R-PLUGIN": "An exception inside the sport plugin is a task fault (class plugin), never the agent's "
+                "(core/sport.py parse_action used to blame the player).",
     "R-WORLD": "A failure of the world service (Host, renderer, practice gate, metering) is the platform's; an "
                "error the record cannot place between the plugin and the Host is undetermined.",
     "R-REPLAY": "The fresh-process replay must reproduce the live match (state, scores, winner, commands, source, "
-                "steps); a mismatch voids the match: the plugin's when the platform's evidence is otherwise clean "
-                "(fwspec 6.4), undetermined when the platform also failed.",
+                "steps); a mismatch voids the match: the plugin's when the platform's evidence is otherwise clean, "
+                "undetermined when the platform also failed.",
     "R-REPLAY-FP": "A replay is compared only under the run's execution fingerprint: one made with the match, or in "
                    "portable float mode, or in native mode on the same CPU model with the same MuJoCo / BLAS builds "
                    "and thread counts. Otherwise it is 'not comparable' (check n/a, recorded in diagnostics.replay), "
-                   "never a failed replay (handoff/rlopp_inventory_1020.md: a native humanoid match diverges at step "
-                   "372 on another CPU).",
+                   "never a failed replay (a native humanoid match was seen to diverge at step 372 on another CPU).",
     "R-API-CAUSE": "Model-call errors are blamed by cause, not by status alone: bad requests, the seat's own budget "
                    "and its own client going away are the agent's (recorded, never void); 401 / 403 / 402 / 404, "
                    "the platform account's 429 and failover errors are the platform's; 5xx, broken streams and "
-                   "upstream connection errors are the external service's; the rest is undetermined (D2).",
-    "R-API-OUTAGE": "Model access (decided 10-21; Chi 11-05, option C: integrity/model_access_lost@2): a "
+                   "upstream connection errors are the external service's; the rest is undetermined.",
+    "R-API-OUTAGE": "Model access (integrity/model_access_lost@2): a "
                     "model-service failure is judged only by the time a seat lost to it, never by error counts. The "
                     "time a seat lost in the preparation (t0 to the kick-off) is given back to it up to the Task's "
                     "cap (TaskSpec integrity.tolerance.model_access_lost prep_giveback_max_s, default 600 s): the world "
@@ -56,7 +53,7 @@ RULES = {
                     "(default max(300 s, 5 %)) voids the match, over the sealed gateway log's calls started before "
                     "the match end; play and review windows always count. The class is the cause's: the gateway "
                     "platform, the provider external, mixed or unplaced undetermined (gateway.py).",
-    "R-INTEGRITY": "Real-time integrity (decided 10-21): a world reading over its tolerance (world lag p99 and its "
+    "R-INTEGRITY": "Real-time integrity: a world reading over its tolerance (world lag p99 and its "
                    "single spike, late steps, render and plan misses, a miss fraction only with more late items than "
                    "its floor) is the platform's: void, rerun. A maximum or cumulative breach (the world lag spike, "
                    "a stalled world, a seat's lost model access past the Task's worst case) ends the match at once: "
@@ -73,10 +70,10 @@ RULES = {
                "images, fewer resources, or a world beyond the integrity tolerance did not get the declared "
                "environment: a platform fault; sealed evidence that is missing or changed: undetermined.",
     "R-SCOPE": "Void faults void the whole match by default; only a Task that declares validity.unit = side, "
-               "separable results and the test proving it voids one side (§7 item 5).",
+               "separable results and the test proving it voids one side.",
     "R-JUDGE": "The judge itself failed on this evidence: void, the platform's (a trial never passes silently).",
     "R-OFFICIAL": "Official results need a valid verdict, a frozen release, an official Fixture with a hidden seed, "
-                  "a certified backend and no runtime override (§3.3, §3.8).",
+                  "a certified backend and no runtime override.",
 }
 
 # what a void fault means for the Runner (Fixture.rerun.on_faults decides; this is the default)

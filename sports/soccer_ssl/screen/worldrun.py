@@ -28,7 +28,7 @@ if SPORT not in sys.path:
 
 class ServiceLatency:
     """LATENCY (2026-10-13): the timing a program meets in the official match service (core/realtime.py), measured with
-    the camera reference through the service at slowdown x10 (review screening/latency_standard_zh.md): an act takes
+    the camera reference through the service at slowdown x10 (internal review): an act takes
     effect `effect()` control steps after the step of the observation it answers (the snapshot), and the program
     observes again `wait()` steps after the effect (core/client.py: act, then wait 0.05 s, then observe). Steps are
     fixed (SSL_LAT_EFFECT=2) or drawn from a distribution (SSL_LAT_EFFECT=1:0.1,2:0.7,3:0.2; seeded by the match seed

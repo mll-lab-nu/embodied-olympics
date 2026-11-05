@@ -13,7 +13,7 @@ Kwargs (players.toml agent_kwargs or --seat-kwarg): load=1 (the legal full-load 
 CPU and the GPU busy from the kick-off on, see stub_agent.py; load_mem_fraction; seat_memory_mb: the seat's declared
 memory, which the backends pass in: framework/backends/model_seats.py adapter_kwargs), stay=1 (stays in session and answers every review itself: it must
 never be woken), slow_wake=N (the N-th wake hangs: the wake's wall budget must stop it), wake={...} (the wake
-settings, e.g. a small max_wakes to see the cap); prep_end=crash|blocked (the preparation wake, Chi 11-05: the
+settings, e.g. a small max_wakes to see the cap); prep_end=crash|blocked (the preparation wake: the
 first session ends abnormally in the preparation, by its exit code or by its stream only, see stub_agent.py
 STUB_PREP_END; the seat must be woken once and then deploy); practice=OPPONENT (practice_s, practice_n): from the start on, play
 practice worlds against that opponent (stub_agent.py STUB_PRACTICE; e.g. the champion practice player). The in-seat program is stub_agent.py, run as `eo-stub` (a link to

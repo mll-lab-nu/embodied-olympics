@@ -1,4 +1,4 @@
-"""bodies/policies.py (the preset policy catalog, Chi 10-31): the catalog is clean (every file exists with its sha256),
+"""bodies/policies.py (the preset policy catalog, 10-31): the catalog is clean (every file exists with its sha256),
 a sport's list is checked against it and the sport's bodies, licences are not counted when a seat's files are matched
 to policies, and the documents carry the table the catalog generates.
 
@@ -54,7 +54,7 @@ class Catalog(unittest.TestCase):
         text = (REPO / "bodies" / "policies.toml").read_text()
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "policies.toml"
-            p.write_text(text.replace('sha256 = "ee34d8be4c7222cb88ea3996bb155f96b4e2f3eba2e36529dfcf3ee191e17fa6"',
+            p.write_text(text.replace('sha256 = "afdb71635a32a116ab8156e7a7cab5ab3c4a47b48716a2b1edad18a8339b4efc"',
                                       'sha256 = "' + "0" * 64 + '"', 1).replace('bodies = ["unitree_g1"]',
                                                                               'bodies = ["no_robot"]', 1))
             bad = P.check(p)
@@ -70,7 +70,7 @@ class Catalog(unittest.TestCase):
 
     def test_documents_carry_the_generated_table(self):
         want = P.table_md()
-        for doc in ("bodies/README.md", "docs/framework_zh.md"):
+        for doc in ("bodies/README.md",):         # the library's README (the design docs that also carried it moved out)
             got = P.table_in((REPO / doc).read_text())
             self.assertEqual(got, want, f"{doc}: regenerate the table with python3 -m bodies.policies table")
 

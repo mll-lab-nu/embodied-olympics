@@ -1,4 +1,4 @@
-"""No indefinite possession (soccer_ssl-9, review-notes/screening/ssl_holding_1028_zh.md): the dribbler covers at
+"""No indefinite possession (soccer_ssl-9, internal design notes): the dribbler covers at
 most 20 % of a held ball seen from above (rulebook §3.2.4) and SSL-Vision sees the held ball unless the camera looks
 across a robot (sim/vision.py: the ER-Force ray test on the robots' real solid); every robot keeps 0.5 m from the ball
 in a stop (§5.1.1: robots still too close when the stop ends are moved away and their team counts a foul, S1); the

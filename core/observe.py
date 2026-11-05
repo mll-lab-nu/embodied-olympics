@@ -1,4 +1,4 @@
-"""Observations (sport rule 1, docs/framework_zh.md §9): what a seat gets is the camera images, its own body and the
+"""Observations (sport rule 1): what a seat gets is the camera images, its own body and the
 referee's information, and nothing else. The sport declares the fields of Match.observe() in sport.toml
 ([observation] fields); a field outside that whitelist is never delivered and is a technical error of the match.
 

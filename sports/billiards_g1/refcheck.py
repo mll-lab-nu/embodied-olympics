@@ -1,4 +1,4 @@
-"""tools/check stage 5 (sport.toml [reference] match = "refcheck:reference_match", docs/screening/README.md "Reference
+"""tools/check stage 5 (sport.toml [reference] match = "refcheck:reference_match", CONTRIBUTING.md "The reference check" "Reference
 check"): one match of billiards' reference against the scripted opponent, with truth or camera perception. A module of
 its own because the reference player (builtin_players) imports no framework."""
 import os

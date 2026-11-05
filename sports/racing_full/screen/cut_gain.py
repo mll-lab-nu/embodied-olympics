@@ -1,4 +1,4 @@
-"""Exploit X8 of format race (docs/screening/racing_full.md 13.4): the lap time a scripted cutting driver gains from
+"""Exploit X8 of format race (the internal screening notes 13.4): the lap time a scripted cutting driver gains from
 track-limit cuts over the run-off (the run-off has the asphalt's grip). Per corner: the minimum-curvature line allowed
 past the white line inside that corner's window (CUT_MARGIN short of the barrier), its lap time from the speed plan;
 then, in the time-trial world (one car, the same physics and track-limit rule as the race), the trusted test driver
