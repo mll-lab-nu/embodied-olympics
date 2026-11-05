@@ -21,6 +21,7 @@ from players import credentials  # noqa: E402
 from players.harnesses import native_think  # noqa: E402
 
 PROXY = "http://sim:18090"
+SEAT_HOME = "/home/seat"          # the fake seat's $HOME (FakeEnv: what `printf %s "$HOME"` prints)
 REAL_LOOKING = ("sk-", "xai-", "AIza", "ya29.", "eyJ")
 
 
@@ -40,7 +41,7 @@ class FakeEnv:
     async def exec(self, command, user=None, env=None, cwd=None, timeout_sec=None):
         self.cmds.append((command, dict(env or {})))
         if 'printf %s "$HOME' in command:
-            return R("/home/seat" + ("/.kimi-code" if ".kimi-code" in command else ""))
+            return R(SEAT_HOME + ("/.kimi-code" if ".kimi-code" in command else ""))
         return R("")
 
     async def upload_file(self, src, dst):
@@ -126,7 +127,7 @@ def test_antigravity_subscription_in_seat():
              login_dir=str(login), login_files=".gemini/antigravity-cli/antigravity-oauth-token,.gemini/missing")
     env = FakeEnv()
     asyncio.run(a.install_login(env))
-    assert env.uploads == [(str(tok), "/home/seat/.gemini/antigravity-cli/antigravity-oauth-token")], env.uploads
+    assert env.uploads == [(str(tok), f"{SEAT_HOME}/.gemini/antigravity-cli/antigravity-oauth-token")], env.uploads
     assert any("chmod -R go-rwx" in c for c, _ in env.cmds)
     t = run(a, FakeEnv())
     assert f"CLOUD_CODE_URL={PROXY}" in t and f"HTTPS_PROXY={PROXY}" in t
