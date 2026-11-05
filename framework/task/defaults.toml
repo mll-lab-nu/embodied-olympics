@@ -25,9 +25,17 @@ render_miss_fraction = 0.01
 render_miss_floor = 2              # a miss fraction breaches only above this many late items too (MAINPORT 10-21, the
 plan_miss_fraction = 0.01          # decided by the lead 10-21; 1 late act of 65 had voided a duel): late >
 plan_miss_floor = 2                # max(fraction x total, floor), i.e. at least 3 late and over 1 %
-model_access_min_s = 120           # model access lost (10-21): a seat may lose up to max(min_s, match_fraction x the
-model_access_match_fraction = 0.05 # session's duration: preparation + match, Chi 10-21) to model-service failures
-                                   # (gateway and provider alike; the lost time counts the whole session too)
+model_access_min_s = 300           # model access lost (10-21; floor 120 -> 300 s Chi 11-05, option C): a seat may
+model_access_match_fraction = 0.05 # lose up to max(min_s, match_fraction x the session's duration: preparation +
+                                   # match, Chi 10-21) to model-service failures (gateway and provider alike), not
+                                   # counting the preparation outage given back (below); play and reviews count
+model_access_prep_giveback_max_s = 600   # Chi 11-05, option C: model access a seat lost in the preparation (t0 to
+                                   # the kick-off) is given back to that seat up to this cap: its own preparation
+                                   # deadline moves later by it (core/phases.py; the world waits in the preparation
+                                   # anyway) and those seconds do not count. 600 s: a whole stream stall with its
+                                   # reconnect (~150 s) four times over, or a 10-minute provider incident; the
+                                   # kick-off and the wall cap move at most 10 min (the Runner's outer bounds add
+                                   # it); a longer preparation outage counts its rest toward the floor above
 
 [practice]                         # decision 2 and design review D5
 sidecar_mount = "public"           # what a practice sidecar mounts: only the public list (the practice tree), so it

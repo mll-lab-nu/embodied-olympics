@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:071a891c8e5fedf26f5b70c22dd9a7673038020c8e32119c322a828a753eac10",
+   "digest": "sha256:d6dae52176ec05f51f8958121f435268f92357feeac0d0226c493ed94d256145",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:857b8e59a829df5e05841a78230337284689bc8178dd03677542047816257208",
+   "digest": "sha256:c20b0724857b33f6615446813bc4c588cd7e5e29f02eba0a34951cb05c3dbdb9",
    "ref": "billiards_g1-judge@billiards_g1-8"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:054cc64f735517784f4654990717006af411bb31aac86d1bfb487cb1f782a88f",
+   "digest": "sha256:37350ee540e96df40b53fcf18ce0f2c807beb124e2cd4848ac0b243499915610",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.34"
   },
   "robot_assets": {
    "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
@@ -39,7 +39,7 @@
    "ref": "billiards-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:16904bbd906f467ea0e2ce1e0dff8ed27d15d5290dcf8e3e60b259863b9cc15b",
+   "digest": "sha256:2e5a8dce4fa50076b725848a8524355187090bf6298f02c6da70a35118faca8d",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:c72c38e6079e0ec392be3865886039fc50e68f3c851d635b6d3b4e07649c97f8",
+  "digest": "sha256:f57ce64832e5bd50b373e9d5fd76de0b297193f192f6201224273c4ce68b7325",
   "path": "instruction.md"
  },
  "private": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.34",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -100,7 +100,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/billiards_g1/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/billiards_g1/fullload.json)"
    },
    {
     "path": "practice.package",
@@ -127,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "billiards-g1-duel-engineer",
  "taskspec": {
-  "digest": "sha256:ea9561274f473261301fd4af709e40eb66ebc6db01254b50c64f69abc4247ee2",
+  "digest": "sha256:6efac339b5e016ebe115c90f87f30a7ed14ca3e6ccb8db46e16dc4dba08b215b",
   "path": "taskspec.json"
  }
 }

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:45fc6e510d052fb692ac22b5534bc1586459262036e67aff3827b85fc50c1f00",
+   "digest": "sha256:a3f0dd10433ef0e9754d1767ae42e9a3adcf3dbae8f18a4f36d0a1a7c393a2ce",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:edb42e4cd8aa54e185473c605c0143a54c77b42ceef38ee850b94baa7d112580",
+   "digest": "sha256:5684d6830a1a0389205016838009bd815adf6cfdfcc8381672c9319cd7b23fb0",
    "ref": "racing_full-judge@racing-full-2+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.34"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "racing-full-time-trial-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:81e5f321306eb89e3755050c19b391df515da08e558a27a150dcb60e9745a76d",
+   "digest": "sha256:b4c059b59e5a2f1072ee63aefd50d7972d534f0236f43579a2f06b0950afc1f0",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:9548381b9c8d51af23b257439bde8465674e44bea464dc9641ea11ce2ff5a1ee",
+  "digest": "sha256:0684114e14af69488d63fadc97aa08960130e1037b90b90b308f8211938985d8",
   "path": "instruction.md"
  },
  "private": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.34",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -93,7 +93,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/racing_full/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/racing_full/fullload.json)"
    },
    {
     "path": "practice",
@@ -121,7 +121,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-time-trial-engineer",
  "taskspec": {
-  "digest": "sha256:f3c43348d51d90763333759bea6a33e561b52eb2d4a9e3f1e3aa08eedb3aaf47",
+  "digest": "sha256:b359b148213de924607c6e769d36e0f15b09a0b7dcf7dc467c01c254c66c85ef",
   "path": "taskspec.json"
  }
 }

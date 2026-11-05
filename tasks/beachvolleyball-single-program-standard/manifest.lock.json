@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:6940d9062bf5e68d050747a6c780a8fa4ada9c1c114aa33985ff356a15a918b6",
+   "digest": "sha256:373d4f99baba85776979a45b004e0ce30ee7396434f9621bb64f4c7113aad2c5",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:7374b1fdffacffd9781a42167a77a48d55c19cee3c0ec8f75fb2593cbd068dc6",
+   "digest": "sha256:1ea05a8a49f1e6fa7a5c64038c05bf971eb4f3bd9430f82c52d85b564dc012ad",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.34"
   },
   "robot_assets": {
    "digest": "sha256:5a527ec6b76b1f1936754e58498e6ea4d35cdbbc921b04e7e24ae7e4ff2e12df",
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-single-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2886fea5e7a986f1a5904866a78e9b25555b3d7b8deac6e20779a9d5827f303b",
+   "digest": "sha256:50e9d36ddd6b1955bc5dde8fe1a6d9ec630803b7756610d644cb87955c29d016",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:1dc9a7bf1a01ac9bd524472b8d7513d97e229d8e1ff3d02c067e20a4351bc821",
+  "digest": "sha256:dc3e4c9467aac249b6d04743f6436ec4c6de0a82f1057745b2ac9434f940ef86",
   "path": "instruction.md"
  },
  "private": {
@@ -74,7 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.34",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -117,7 +117,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/beachvolleyball/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/beachvolleyball/fullload.json)"
    },
    {
     "path": "practice",
@@ -145,7 +145,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-single-athlete",
  "taskspec": {
-  "digest": "sha256:9d7289eca8e2df6ed2f65481accce73eb5b77e5beddbb0ee282015dc9e06e6cc",
+  "digest": "sha256:b9c95cf35e61f1a6605ac97c90962381c990c94c787d4ee16aa9b271ed063680",
   "path": "taskspec.json"
  }
 }

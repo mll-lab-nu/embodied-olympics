@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:8edcb60e712484ae8d87c716ec34865fba35dcc708a0fc60dc3887f288841f3b",
+   "digest": "sha256:f293e8d280e07c092437fee8c77ab96643503d504835a3464e0900e692f913e1",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:7f22206dc8406763da55e64f73659d7f3585d8e75e21532195f7376d4d5622fa",
+   "digest": "sha256:cb139481d7ff46001184dcd0b645df43a9cd6e88eabf6dd395b821e2b977cd66",
    "ref": "soccer_hsl-judge@soccer-rc-27+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.34"
   },
   "robot_assets": {
    "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
@@ -34,7 +34,7 @@
    "ref": "soccer-hsl-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:aa3ec1526166996b276e268f8388b6e2dd4eec85b1f8b4012111f718807fb98d",
+   "digest": "sha256:c5df1c63f1ef6059daa97b2613ff3f47e4a3f2028982a29eb8e62afd49d93c6b",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:e2274286abbb377772ec91548e0e7afb7e161d87845ccc199b71dfb11d39c3f2",
+  "digest": "sha256:f761d82a75364752c788adfd9b8fa2ec360fa0858ae5a8aa86102f0eb56039f8",
   "path": "instruction.md"
  },
  "private": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.34",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -85,7 +85,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/soccer_hsl/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/soccer_hsl/fullload.json)"
    },
    {
     "path": "practice",
@@ -112,7 +112,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-athlete",
  "taskspec": {
-  "digest": "sha256:0e3c6cc51ca907291d28cc2b43d3c51fbd978dd75796795778eb1c8a4e5c76b4",
+  "digest": "sha256:a9941b094f6770fc88716524dc66ee0af54745e46f77a43c73812643fd205349",
   "path": "taskspec.json"
  }
 }

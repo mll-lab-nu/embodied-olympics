@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a61073468ed09eeb28e6c4f58870dcb745178554a5997c9ce2e8dca39ee488ba",
+   "digest": "sha256:f5f07065775b21c7aa7bca5c00017a2f894e02bff6cc132bc88f2ce31e45ed51",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:a3a39ea97108efe27953eee550673adc04c198d92b00d5ba76ba32c077341f77",
+   "digest": "sha256:e0351f1f08d4b5f97259b7c9750a37e7f3897af47710467feb38288f179b98b1",
    "ref": "soccer_ssl-judge@soccer_ssl-12"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6c6c41cf7aa41eed3726c82bab9471024a95a1cf57be5cf9bed6765d9346afb8",
+   "digest": "sha256:66dc6ffc91ad2869871e358ed3eaadffbb52fda494ebe57068420b99415881cd",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-12"
   },
@@ -30,7 +30,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.34"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -43,7 +43,7 @@
    "ref": "soccer-ssl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c8de2837912ef1ea97ecb7fe207998b8d02261866848d52664ba3f69544200a2",
+   "digest": "sha256:9832b8852f1111d7ef428fa4192df431b6e903f02bb0dfcc4d70749e6700653a",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -63,7 +63,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:4671ebcdd6e1caa4291f4d31e2613efb367b8434d96a6144106e411088079881",
+  "digest": "sha256:85af574d1fa38c582efff3ba195a72ddb3498ca73bf35b961d0b449c0863a421",
   "path": "instruction.md"
  },
  "private": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.34",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",
@@ -99,7 +99,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/soccer_ssl/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/soccer_ssl/fullload.json)"
    },
    {
     "path": "seat_resources",
@@ -131,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-duel-athlete",
  "taskspec": {
-  "digest": "sha256:97a73278c78ebe785e6e09c482ddab97d39127d44f33eb9f0ab89b4ba7babc53",
+  "digest": "sha256:bacf7b6cdab7f257e83c56055004268d39be72271b9650de2481ccac382141c4",
   "path": "taskspec.json"
  }
 }

@@ -577,6 +577,8 @@ def time_line(o):
     if key is not None:
         left = d.get(key)
         out.append("left=" + ("not_started" if phase == "prepare" and left is None else sec(left)))
+    if phase == "prepare" and d.get("prepare_given_back_s"):        # core 0.5.34: your deadline moved by this much
+        out.append("given_back=" + sec(d["prepare_given_back_s"]))
     if turn is not None and phase == "play":
         out.append(f"turn={turn}")
         if turn == "review" and d.get("review_left_s") is not None:

@@ -462,6 +462,9 @@ TB = {"seat": "A", "phase": "play", "turn": "you", "your_turn": True, "awaiting_
       "clock_left_s": 812.4, "opponent_clock_left_s": 790.0}
 TIME_CASES = [   # name, the status reply (code, body), exit code, the line (stdout) or a piece of stderr
     ("rt_prepare", (200, {**RT, "deadlines": DL}), 0, "phase=prepare left=1442s wall_cap_left=29180s"),
+    ("rt_prepare_given_back", (200, {**RT, "deadlines": {**DL, "prepare_left_s": 1593.2,     # core 0.5.34
+                                                       "prepare_given_back_s": 150.5}}), 0,
+     "phase=prepare left=1593s given_back=150s wall_cap_left=29180s"),
     ("rt_prepare_unopened", (200, {**RT, "deadlines": {**DL, "prepare_left_s": None}}), 0,
      "phase=prepare left=not_started wall_cap_left=29180s"),
     ("rt_running", (200, {**RT, "phase": "running", "world": "running",
@@ -478,6 +481,9 @@ TIME_CASES = [   # name, the status reply (code, body), exit code, the line (std
     ("tb_prepare", (200, {"state": {**TB, "phase": "prepare", "turn": "start", "your_turn": False},
                           "deadlines": {**DL, "prepare_left_s": 290.0}}), 0,
      "phase=prepare left=290s wall_cap_left=29180s"),
+    ("tb_prepare_given_back", (200, {"state": {**TB, "phase": "prepare", "turn": "start", "your_turn": False},
+                                     "deadlines": {**DL, "prepare_left_s": 290.0, "prepare_given_back_s": 61.0}}), 0,
+     "phase=prepare left=290s given_back=61s wall_cap_left=29180s"),
     ("tb_your_turn", (200, {"state": TB, "deadlines": {**DL, "prepare_left_s": None}}), 0,
      "phase=play left=none turn=you clock_left=812s opponent_clock_left=790s wall_cap_left=29180s"),
     ("tb_review", (200, {"state": {**TB, "turn": "review", "awaiting_review": True},

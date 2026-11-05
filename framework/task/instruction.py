@@ -733,6 +733,12 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
             + f" If you have not started when preparation ends, {you_lose} (no-show).",
             f"- Preparation time you do not use is not given back: your {robot_s} {v('play')} from the start with whatever "
             "you have deployed then."]
+    gb = (((ts.get("integrity") or {}).get("tolerance") or {}).get("model_access_lost") or {}).get(
+        "prep_giveback_max_s")
+    if isinstance(gb, (int, float)) and gb > 0:   # Chi 11-05, option C: lost model access in preparation is given back
+        prep.append(f"- If your model service cannot be reached during preparation, the time you lost is added to "
+                    f"your own preparation deadline, up to {minutes(gb)} in all (the safety cap moves with it); "
+                    "`game time` then shows it as `given_back`.")
     live = []
     if realtime:
         live.append(f"- The world runs continuously: your {robot_s} {v('do')} what your programs (or you) command, and "

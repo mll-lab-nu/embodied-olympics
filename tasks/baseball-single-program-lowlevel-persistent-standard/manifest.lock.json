@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:d4d0ed209259f18226922d97527f20619d1b90c6d5e466455cb2eea695bc9384",
+   "digest": "sha256:26d1c6063afe371b22edda5716f3a8aae169f4af90e7bbfff77a422d2f976dcb",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:267b934a4a216b03ad306452c4762edfa779bf31e49f2cb72e4849b83d831054",
+   "digest": "sha256:7f87a69ce67e402f734489bb5038bfde85ccab69c2e9e09013bdc2a065cd4316",
    "ref": "baseball-judge@baseball-g1-13+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:08061b0bfa088fc16fee54d3c78368634689238e7afa865aaddffe00729942ef",
+   "digest": "sha256:13756ebbced57a9f76df98d5d2fb33715b259622deed8f87dce57989e3d09ab0",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-13+core-0.5"
   },
@@ -24,14 +24,14 @@
    "ref": "baseball-practice-player@baseball-g1-13+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:fc18ed6282062fdf441fd6444f980e28a1d8488a6af7e8662b11e69d82d56084",
+   "digest": "sha256:652ba18cdb41fa0687b8f59f74752a169efdc5325c7642cc2d77c26b7f10d281",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-13+core-0.5"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.34"
   },
   "robot_assets": {
    "digest": "sha256:5a527ec6b76b1f1936754e58498e6ea4d35cdbbc921b04e7e24ae7e4ff2e12df",
@@ -44,7 +44,7 @@
    "ref": "baseball-single-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a2e99b0cc18789c04f689ce5a2451f2101d4136b8710f66ac9673ab8ebe95312",
+   "digest": "sha256:49140f3c75a17b01c36a9c4b48641e3e6bace3d68a3d1a198becb127cec13e53",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d687b7850b4b8c20ce6149602cee852483b2bd7d7c86094ef5e098bfbb49ee44",
+  "digest": "sha256:4f908828e76d485a3cbe879a8e27e209b221fbf87c68b94ab6ad9fc97b7f1022",
   "path": "instruction.md"
  },
  "private": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.34",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
@@ -128,7 +128,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-single-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:1ce33cc0b043cc0f3855a1991090ca28ed5a2d6cf38fd2136bf78aebced25799",
+  "digest": "sha256:043b97c337d047025a440eeab1d1ae57a7a37bbd0c9b3ef2bdc8546f24e5f522",
   "path": "taskspec.json"
  }
 }

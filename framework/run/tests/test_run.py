@@ -582,7 +582,9 @@ class IntegrityMonitor(Base):
         threshold too."""
         tv, f = self.fixture()
         cap = tv.taskspec["timing"]["wall_cap_s"]
-        limit = max(120.0, 0.05 * cap)
+        tol = monitor.model_access_limit(tv.taskspec)            # Chi 11-05: + the preparation give-back cap
+        gb = float(tol.get("prep_giveback_max_s") or 0)
+        limit = round(max(float(tol["min_s"]), float(tol["match_fraction"]) * (cap + gb)) + gb, 1)
         self.assertEqual(monitor.worst_session_s(tv.taskspec), cap)
         lost = {"lost_s": limit + 1, "gateway_s": 0.0, "provider_s": limit + 1, "unknown_s": 0.0}
         under = dict(lost, lost_s=limit - 1, provider_s=limit - 1)
@@ -611,6 +613,19 @@ class IntegrityMonitor(Base):
         self.assertIsNone(monitor.breach({"model_access": {"E": {"lost_s": 1190, "gateway_s": 1190,
                                                                  "provider_s": 0, "unknown_s": 0}}}, ts))
         self.assertIsNone(monitor.breach({"world_lag_p99_s": 9.0}, ts))           # a ratio: judged after the match
+
+    def test_the_certain_breach_leaves_room_for_the_preparation_give_back(self):
+        """Chi 11-05, option C: the verdict leaves out at most prep_giveback_max_s of the preparation outage and the
+        preparation may grow by as much, so the certain breach is over max(300 s, 5 % x (worst + cap)) + cap."""
+        ts = {"timing": {"prepare_s": 1800, "wall_cap_s": 3623}, "termination": {"wall_bound_s": 3450.2},
+              "integrity": {"tolerance": {"model_access_lost": {"min_s": 300, "match_fraction": 0.05,
+                                                                "prep_giveback_max_s": 600}}}}
+        acc = {"lost_s": 901, "gateway_s": 0, "provider_s": 901, "unknown_s": 0}
+        found = monitor.breach({"model_access": {"A": acc}}, ts)
+        self.assertEqual((found["where"], found["limit"]), ("provider.A", 900.0))     # max(300, 202.5) + 600
+        self.assertIsNone(monitor.breach({"model_access": {"A": dict(acc, lost_s=900, provider_s=900)}}, ts))
+        del ts["integrity"]["tolerance"]["model_access_lost"]["prep_giveback_max_s"]      # no give-back: the floor
+        self.assertEqual(monitor.breach({"model_access": {"A": acc}}, ts)["limit"], 300.0)
 
     def test_default_on_off_only_for_a_non_official_fixture(self):
         tv, f = self.fixture()

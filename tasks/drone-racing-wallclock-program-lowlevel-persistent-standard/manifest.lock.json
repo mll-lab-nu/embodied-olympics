@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:7c5bc0a410a067582005227cb9ee0d1f4ae0061e9634a17b205f41bf3cb02fb6",
+   "digest": "sha256:132222621894c13bca68a712217513c75e3c3a9bc73a6119df23909fcd09529e",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:05d74f6cb9d334a45fe1c316884179a42981b46f22ad21487b8f4ef1a8aeee92",
+   "digest": "sha256:58b5497fa2c2c4ea60a3f5ecff3be9c895d2c9749833b76eae5c33200a1103db",
    "ref": "drone-judge@drone-race-21b+core-0.2"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:3a4ce8e72cc60b2e33da39d1c790fab3e09b1cdeb750ef051b31c76d514e647f",
+   "digest": "sha256:9e5676a41a2f5bba1b8f31050cdfb568396bb8f63702e91822cf8a28e3eae2fe",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21b+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:7c3ac9f41a4cb1114105e513dbdd60278393b9e5185eb5cbdeb613fe22b2fc41",
+   "digest": "sha256:9de65b4efcb6c0a19837beeeda0c3cd5d42925f75cdfb84ec3ce87ee085ee9d8",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21b+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.34"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "drone-racing-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:30f02ff2158b5c89bc3434f7d9628fe5cb85672209176cb26912bde7814ae25a",
+   "digest": "sha256:54cff0f2a5cb68ecbaf652b31b5254e31170b56b490f105c1160a5fcef88a600",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:e10d237c12eaa6b842247ac416cdde6d71280b9a1721d86491fb23c9ba91f1e9",
+  "digest": "sha256:181c3b6a45fe78eb0659ef416d701dee3e3f0f45bcba9186d79fe80ddf953cce",
   "path": "instruction.md"
  },
  "private": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.34",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
@@ -120,7 +120,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-racing-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:3c7faaf6852d454e996b4126f64452a4d9352c936978912dc57ad0041ef576d4",
+  "digest": "sha256:d7940b3fb248ff39d2b63b371eee89afb48a833f798d65d0ebb665c4b884b395",
   "path": "taskspec.json"
  }
 }

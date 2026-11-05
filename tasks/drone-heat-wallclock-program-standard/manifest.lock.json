@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:af4da1d8258de12e9ab4a3d6db6f66cfb270b1742bd63a7c83a81c0a0c9b87e0",
+   "digest": "sha256:236f9a7fda829dd75f6a6f77918b338bbc7137a2f06b2e1bb955425242300e5a",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:f2013f10e2dc8da717d0be64db496c9756d75845bf381018a2bb3f49c5805a69",
+   "digest": "sha256:db28879684713a7f2218721085ca388e0bffcb7876108092ceaed426b1ee7657",
    "ref": "drone-judge@drone-race-21b+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:b857e1ad8eb33d9c352565dd04668f06e81708f6976d3038bfe5b707fd082356",
+   "digest": "sha256:3d464b70895d751b5da2ef365d83a82cbb68555b053539caa42739f80020336b",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21b+core-0.2"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.34"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "drone-heat-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e744da3b4cef774f945bcce12d939a3d3c123fd61ff89fcd51b3636ca31e0115",
+   "digest": "sha256:2941ee8e0d398282e1f1e4c42f43c932831d36b007511adb39f9f54b798917aa",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:f1c09e76d8e9ad3b5169d194cfdcd7ea1bd109a568a8c6936283104021618e66",
+  "digest": "sha256:6bb5f0e3d0a4b28a5bc91b11236b490ac30c14927346aee759d4d47433312613",
   "path": "instruction.md"
  },
  "private": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.34",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
@@ -115,7 +115,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-heat-athlete",
  "taskspec": {
-  "digest": "sha256:4233a0152ebe0a024f14c32e7f08ede878377adba1ca5212c2abc54492558330",
+  "digest": "sha256:05a118ea9196a1bfae2dc61d0492bd9b4c58904add9624cdfa6eafe6e87ef77c",
   "path": "taskspec.json"
  }
 }

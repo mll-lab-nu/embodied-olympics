@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ac6ce2b8222cb3a8f82461d89ae13626141b374353c00f99d25706067804d370",
+   "digest": "sha256:6e696d04a4798c3e83c3ea45ee129a8b2d2018336114b071e8960b26aa7d057a",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:2194935109a9a75c30998551195e760ef9c46f1eda628bda610802835fa0d109",
+   "digest": "sha256:e93fc0ffb64340de5ca40e551b97b1312f88fcfe5305f2bfa7ed983f3f19dbba",
    "ref": "drone-judge@drone-race-21b+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ae19f308b9cae9b1df9833086125c8e603873385b3684d97a59be3818723f356",
+   "digest": "sha256:270cb0ccbadd3cf450807b6d93a3900cf0f6f17b1f812f02d88a9a2e9ddadeae",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21b+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-21b+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:4b80405a0b4ea216f17b8291c739acfeb97f564761bfa126b4b06b771ae57fcb",
+   "digest": "sha256:145f6dbd94cfafbc5437734e7af1d6e37f3315512900249fd2af528b55c47c9e",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21b+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.34"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "drone-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:030342837b8557afde787f7f0858212b6ceb8f53545825b9a8cdbb63279bfcb8",
+   "digest": "sha256:0064206ee8d73eccb876cd8597c72afe5f91b29fafdfe255bd47893ae5d0350f",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:7b72b67e6dfc7e2dea1030d7016e0b7ab06169c824f5f34a1b270ca340fb6840",
+  "digest": "sha256:6c409fa5707f007d28cc18f42338d1e0494ba923ac478d7da46fefb3020ad865",
   "path": "instruction.md"
  },
  "private": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.34",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -101,7 +101,7 @@
   "gaps": [
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/drone/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/drone/fullload.json)"
    }
   ],
   "generator": "gen-2",
@@ -125,7 +125,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-duel-engineer",
  "taskspec": {
-  "digest": "sha256:640d6b02613e47e2fb6349d8c93bad7f98d8e1019fb4d3ce88d7a4fac1ff532c",
+  "digest": "sha256:8c041b38f7f86726c84dd16c638b190e156f0342f843f8d492726e5681101c3f",
   "path": "taskspec.json"
  }
 }

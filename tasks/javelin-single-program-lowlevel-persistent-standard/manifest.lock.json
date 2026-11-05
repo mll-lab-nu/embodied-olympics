@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:092f2c0f16d58609bb0d8775dbe9cdc9b97ff8807fb9bb7956b3163e6a7bfd16",
+   "digest": "sha256:e6a69a1e2d6e50edcc177936061b7724ed6069bf4f20a4d237eda59332c901f2",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:4b4ad0a5baa401c51bfd8df7be5482d4ef0cfa85c97b59aee8ff02bf94bef838",
+   "digest": "sha256:090192a197a0f2e5ab49e2b3e0509272dc77b2b5b880c22c31731861231403ca",
    "ref": "javelin-judge@javelin-23"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f37875741a1914bb4042a53629c728eb003be255d8cc0f48acde1dd4f2c276af",
+   "digest": "sha256:b7245102f75775e1d15e0af8669ff8e40d0ff2f0a07a383c4def8321753e3a34",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-23"
   },
@@ -24,14 +24,14 @@
    "ref": "javelin-practice-player@javelin-23"
   },
   "practice_world": {
-   "digest": "sha256:dab4dd6b26e6dc84e8f90f8c2c5eedaf4f27175ff4392a0bd72833b401bc2804",
+   "digest": "sha256:b73219e4edca198c1e27be08333f28a293595a9b7a3cb6d70d05f1aa04de0934",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-23"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.34"
   },
   "robot_assets": {
    "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
@@ -44,7 +44,7 @@
    "ref": "javelin-single-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f50321c1ae747ec55e6be8cc60903b54f5adb0d9d9fce8abefbfa872ea2fa322",
+   "digest": "sha256:6b0c54403366fd2907629d144c71fa4e20ef4a0318775b6b0a5a35630f9e32e2",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:ae422240f778f97ec5e8cbbb8a25ffae1ba9813d7c7646f8b16033040c6752f8",
+  "digest": "sha256:d6c234a646d0eaa328be3175afde7d2ccf513d383a643d1b8e7a6f99479185ef",
   "path": "instruction.md"
  },
  "private": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.34",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
@@ -134,7 +134,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "javelin-single-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:f344862524fa09ba95cab34d6d29a9ae102996d061df6e1d6a7b87e22ab56147",
+  "digest": "sha256:37437e0e540d32c571c498d11e49c85a17b8630018ad488b6f471abc0d0ade76",
   "path": "taskspec.json"
  }
 }

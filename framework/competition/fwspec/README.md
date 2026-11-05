@@ -20,3 +20,8 @@ Local change (IMPL-COMPOSE-MODEL, 10-21, the persistent-mode spec): the Entry's 
 snapshot and reported apart as `reinstallable`), and the seat protocol's `continuity.carried` takes `harness_state`
 (the harness's own session history and memory, in state directories the Entry's adapter declares in
 `snapshot_include`). The draft in the review repository does not have them yet.
+
+Local change (VOIDC, Chi 11-05, option C): the TaskSpec's `integrity.tolerance.model_access_lost` takes an optional
+`prep_giveback_max_s`: the model access a seat lost in the preparation is given back to it, at most this long (its own
+preparation deadline moves later by it; the given-back time does not count toward the model access rule). The draft in
+the review repository does not have it yet.

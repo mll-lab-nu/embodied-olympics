@@ -363,9 +363,7 @@ def build(ctx: dict) -> tuple[dict, list]:
                                        ("world_lag_p99_s", "world_lag_max_s", "late_step_p99_s",
                                         "render_miss_fraction", "render_miss_floor", "plan_miss_fraction",
                                         "plan_miss_floor")},
-                                    "model_access_lost": {
-                                        "min_s": defaults.get("integrity.model_access_min_s"),
-                                        "match_fraction": defaults.get("integrity.model_access_match_fraction")}},
+                                    "model_access_lost": model_access_tolerance()},
                       "on_exceed": "platform_fault", "abort": defaults.get("integrity.abort")},
         "validity": {**VALIDITY, "faults": dict(VALIDITY["faults"])},
         "scoring": {"result": result, "hook": "judge", "points": points,
@@ -393,7 +391,8 @@ def build(ctx: dict) -> tuple[dict, list]:
     else:
         gaps.append({"path": "integrity.tolerance", "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s "
                      "and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost "
-                     "max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet "
+                     "max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by "
+                     "the sport's legal full-load test yet "
                      f"(sports/{ts['sport']}/{FULLLOAD_FILE})"})
     # the seat's disk: a declared soft rule (Chi's decisions 9 and 14 of 10-21, confirmed for the release 11-02): the
     # size is declared and measured, not enforced while the match runs; a per-seat quota is post-release work
@@ -419,6 +418,15 @@ FULLLOAD_FILE = "fullload.json"
 DISK_RULE_PERSISTENT = ("soft cap: the carried paths are measured at the carry-out and nothing over the cap is "
                         "carried (defaults.toml [series]); no quota is enforced while the match runs")
 DISK_RULE_FRESH = "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs"
+
+
+def model_access_tolerance() -> dict:
+    """TaskSpec integrity.tolerance.model_access_lost (defaults.toml [integrity]): the floor and the session fraction
+    of the model access rule (10-21; floor 300 s Chi 11-05) and the preparation give-back cap (Chi 11-05, option C).
+    The runtime TaskSpec carries the same block (tools/generate.py taskspec: the world gives the time back)."""
+    return {"min_s": defaults.get("integrity.model_access_min_s"),
+            "match_fraction": defaults.get("integrity.model_access_match_fraction"),
+            "prep_giveback_max_s": defaults.get("integrity.model_access_prep_giveback_max_s")}
 
 
 def fullload_row(record: dict | None, ts: dict) -> dict | None:

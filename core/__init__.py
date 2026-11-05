@@ -4,7 +4,17 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.30"  # 0.5.30 (TEAMHSL 11-04, numbered 0.5.25 on #663 and 0.5.27 on #687, renumbered after #686's 0.5.27,
+VERSION = "0.5.34"  # 0.5.34 (VOIDC 11-05, Chi's option C for model-access outages; a placeholder number, renumber at
+# merge: #694 takes 0.5.31, #713 0.5.32, a team-sync PR 0.5.33): the preparation give-back. The model access a seat lost
+# in the preparation (its gateway log, core/metering/model_access.py: the judge's arithmetic, service-side causes,
+# from t0 until the kick-off) is given back to that seat up to the Task's cap (TaskSpec integrity.tolerance.
+# model_access_lost prep_giveback_max_s; absent or 0: off, the rule before): its own preparation deadline moves later
+# by it, another seat's does not; the wall cap moves by the largest give-back. A seat whose own deadline passed while
+# another is inside its give-back is out of time (its start 409 prepare_deadline_passed); the start window closes as
+# before once nobody owes a start inside a deadline (at once when the last one starts). `deadlines` (status, start,
+# wait, session) carry the seat's own prepare_left_s and prepare_given_back_s; `game time` shows given_back=; rows
+# prep_giveback / prepare_expired; final.json prep_giveback. No match, replay or score changes.
+# 0.5.30 (TEAMHSL 11-04, numbered 0.5.25 on #663 and 0.5.27 on #687, renumbered after #686's 0.5.27,
 # #688's 0.5.28 and #692's 0.5.29; Chi: the Engineer team format, one seat per robot): (1) the team channel reads from
 # per-side and per-reader indexes (TEAMFIX's #581, never merged: O(log n + returned) instead of a scan of the log under
 # the world lock; a 3v3 at x1 fell 230 s behind); (2) a frozen world's messages (preparation, reviews) follow the

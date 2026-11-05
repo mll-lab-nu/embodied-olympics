@@ -490,6 +490,16 @@ class TaskSpec:
         """The task's safe action (eo-taskspec/1 action.safe_action), None: the sport's declaration."""
         return self.action.get("safe_action")
 
+    def prep_giveback_max_s(self) -> float:
+        """Core 0.5.34 (Chi 11-05, option C): the most preparation time the world gives back to a seat for model
+        access it lost in the preparation (integrity.tolerance.model_access_lost prep_giveback_max_s, in either
+        schema; the generator writes it into the runtime file too). 0: no file, or a file without it (no give-back,
+        the rule before 0.5.34)."""
+        integ = self.data.get("integrity")
+        tol = ((integ.get("tolerance") or {}).get("model_access_lost") if isinstance(integ, dict) else None)
+        v = tol.get("prep_giveback_max_s") if isinstance(tol, dict) else None
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else 0.0
+
     def record(self) -> dict:
         """final.json `taskspec`: {"id", "sha256", "options", "overrides"} (+ variant_of / arm when present; schema
         when it is not ro-taskspec/1)."""

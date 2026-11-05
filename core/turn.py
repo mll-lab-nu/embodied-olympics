@@ -173,7 +173,7 @@ class TurnService(Service):
         of this moment, for a status that finds the lock held (stale_status). Per seat: a state is its seat's view."""
         if isinstance(out, dict) and isinstance(out.get("state"), dict):
             self.snaps[seat] = (time.monotonic(), time.time(), copy.deepcopy(out["state"]),
-                                copy.deepcopy(out.get("deadlines") or self.deadlines_now()))
+                                copy.deepcopy(out.get("deadlines") or self.deadlines_now(seat)))
 
     def stale_status(self, seat):
         """Off the lock (our branch): the seat's own newest snapshot as the status reply, None before its first reply.
@@ -306,7 +306,7 @@ class TurnService(Service):
         return out
 
     def status(self, seat, body=None):
-        out = {"state": self.state(seat, since=self.team_since(body)), "deadlines": self.deadlines_now()}
+        out = {"state": self.state(seat, since=self.team_since(body)), "deadlines": self.deadlines_now(seat)}
         disk = self.disk_view(seat)                  # persistent: the soft cap (`game status` adds the use)
         if disk:
             out["disk"] = disk
@@ -329,13 +329,18 @@ class TurnService(Service):
             return early
         if self.phase != "prepare" or st.joined:
             return 409, {"error": "already started", "state": self.state(seat)}
+        late = self.prep_refused(seat)             # core 0.5.34: its own deadline passed (give-back)
+        if late:
+            return late[0], {**late[1], "state": self.state(seat)}
         st.meter.check_ready()
         st.joined = True
         self.ep.write("start", seat=seat)
         if all(s.joined for s in self.seats.values()):
             self.begin()
+        elif self.prep_decide_now():               # core 0.5.34: the last seat inside its give-back started
+            self.start_deadline = time.time()
         self.cond.notify_all()
-        return 200, {"started": True, "state": self.state(seat), "deadlines": self.deadlines_now()}
+        return 200, {"started": True, "state": self.state(seat), "deadlines": self.deadlines_now(seat)}
 
     def begin(self):
         self.phase, self.start_deadline = "play", None
@@ -492,10 +497,16 @@ class TurnService(Service):
                     self.review_timeout()               # core 0.4.0: play goes on, nobody loses
                 if self.phase == "prepare" and not self.t0_open():
                     self.check_t0_wait()                # core 0.3.0: the start barrier's own deadline
-                if self.phase == "prepare" and self.start_deadline and time.time() > self.start_deadline:
-                    self.start_deadline = None
-                    if self.close_start_window():
-                        self.begin()
+                elif self.phase == "prepare":
+                    self.poll_giveback()                # core 0.5.34: the preparation give-back
+                if self.phase == "prepare" and self.start_deadline and time.time() >= self.start_deadline:
+                    nxt = self.prep_hold()              # core 0.5.34: a seat may be inside its give-back
+                    if nxt is not None:
+                        self.start_deadline = time.time() + (nxt - time.monotonic())
+                    else:
+                        self.start_deadline = None
+                        if self.close_start_window():
+                            self.begin()
                 elif self.phase == "play" and self.on_turn and self.seats[self.on_turn].clock_left() < 0:
                     self.lose(self.on_turn, "clock")
 
@@ -514,10 +525,10 @@ class TurnService(Service):
             self.set_turn(self.m.to_move())
         self.cond.notify_all()
 
-    def deadlines_now(self) -> dict:
+    def deadlines_now(self, seat: str | None = None) -> dict:
         """With the lock held: Service.deadlines_now + (core 0.5.14) `review_left_s`: what is left of the review window
         of the seat whose review is due (yours when state.awaiting_review), else None; `game time` shows it."""
-        out = super().deadlines_now()
+        out = super().deadlines_now(seat)
         rd = getattr(self, "review_deadline", None)
         out["review_left_s"] = (max(0.0, round(rd - time.monotonic(), 1))
                                 if rd is not None and self.phase == "play" and self.review_due is not None else None)

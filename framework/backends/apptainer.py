@@ -53,7 +53,7 @@ from . import docker as dk
 from . import model_seats as ms
 from .apptainer_images import SifStore
 from .apptainer_site import Scheduler, Site, SiteError, Transport, fmt_time, parse_time, size_mb
-from .base import Backend, BackendError, EventLog, Plan, TransportFault
+from .base import Backend, BackendError, EventLog, Plan, TransportFault, giveback_extension_s
 
 NODE_FILES = Path(__file__).resolve().parent / "apptainer_node"
 POLL_S = 3.0
@@ -1046,9 +1046,11 @@ class ApptainerBackend(Backend):
                 h.ended = {"ended": "world_exited", "reason": None}
                 h.events.add("match_end", reason="world_exited")
                 break
-            cap = float(t0) + h.plan.wall_cap_s + WALL_CAP_MARGIN_S if t0 else deadline
+            ext = giveback_extension_s(fin)          # core 0.5.34: the preparation give-back moved the Host's cap
+            cap = float(t0) + h.plan.wall_cap_s + ext + WALL_CAP_MARGIN_S if t0 else deadline
             if time.time() > min(cap, deadline):
-                h.events.add("wall_cap", wall_cap_s=h.plan.wall_cap_s, t0=t0, fallback=True)
+                h.events.add("wall_cap", wall_cap_s=h.plan.wall_cap_s, t0=t0, fallback=True,
+                             **({"giveback_s": ext} if ext else {}))
                 self.abort(h, reason="wall_cap_exceeded", where="runner")
                 t = time.time()
                 while time.time() - t < 900:
