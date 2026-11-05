@@ -49,7 +49,7 @@ low-12 table, walk-in data and B9 throws carry over).
   RESULTS_PENDING.
 * **2 h of preparation** (D15; the maintainer 11-05: the standard 2 h, STANDARDS C1; the only 4 h real match, 11-04,
   used 82 min of its 4 h): `[timing] start_timeout_s = 7200` (14400 from low-14 to low-16). The worst-case wall time
-  is 12600 s (D23: 7200 s preparation + 41 x 120 s reviews + 480 s x 1), the safety cap 13230 s, the agent's time
+  is 12600 s (D23: 7200 s preparation + 41 x 120 s reviews + 480 s x 1), the safety cap 13231 s (3 h 40 min), the agent's time
   17400 s (2 h + the x1 worst case after 30 min of preparation, 7200 s, + 3000 s).
 * The scripted team's planning budget (coach.py LEAD_STEPS = 3 world steps) is 60 ms of wall at x1 (0.3 s at x5); the
   maintainer's x1 runs had 0 late acts.

@@ -609,7 +609,7 @@ episodes = "golden"
 track = "engineer"
 format = "match"
 action_level = "low"
-agent_timeout_s = 17400           # low-17: 2 h of preparation (D15) + 7200 s (the x1 worst case after 30 min of preparation: 1800 s + 41 x 120 s reviews + 480 s x 1) + 3000 s; the safety cap is 13230 s (the worst case 12600 s + 5 %); main's cap 23400 s (tools/ci/check-task-fields.sh: 5 h + the preparation beyond 30 min); 26520 s at x5 with 4 h (low-14 to low-16)
+agent_timeout_s = 17400           # low-17: 2 h of preparation (D15) + 7200 s (the x1 worst case after 30 min of preparation: 1800 s + 41 x 120 s reviews + 480 s x 1) + 3000 s; the safety cap is 13231 s (the worst case 12600 s + 5 %, rounded up); main's cap 23400 s (tools/ci/check-task-fields.sh: 5 h + the preparation beyond 30 min); 26520 s at x5 with 4 h (low-14 to low-16)
 pool = { gpus = 1 }
 # the seat's controller of three robots, its camera perception and its own tools share it (soccer_hsl); the seat's vCPUs are the platform's (framework/task/defaults.toml [seat.cpus]: 16 since main's SEATCPU option B, merged into low-14; 8 at low-12 / 13; low-11 declared cpus = 6) (low-14: memory and pids are the platform's Engineer seat, 32g / 8192, framework/task/defaults.toml)
 [[tasks]]                         # the Series release of the coach match (decided 10-21: persistent only with one seat per side)
