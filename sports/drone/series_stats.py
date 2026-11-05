@@ -7,7 +7,8 @@ from __future__ import annotations
 
 FLIGHT_FIELDS = ("round", "finished", "finish_time_s", "gates_passed", "gates_total", "laps_completed",
                  "last_gate_time_s", "reason", "hit", "disqualified", "start_slot")
-STANDING_FIELDS = ("flights", "finished", "best_time_s", "second_time_s", "third_time_s", "best_gates", "warnings")
+STANDING_FIELDS = ("flights", "finished", "course_progress", "best_time_s", "second_time_s", "third_time_s", "best_gates",
+                   "warnings")                      # course_progress: revision 22 (the best flight's, the racing score)
 
 
 def _r(v):
@@ -48,6 +49,24 @@ def series_stats(ctx: dict) -> dict:
         if ev.get(k) is not None:
             out[k] = ev[k]
     return out
+
+
+SCORE_LABEL = {"label": "course progress", "label_zh": "赛道进度"}   # sport.toml [score] label / label_zh
+
+
+def score_label(ctx: dict) -> dict | None:
+    """What the match's score is, for a page that shows it (Chi 11-05, PR #704 Q3): format racing scores the best
+    flight's course progress (a finish 1 + (180 s - time) / 180 s, else below 1), which orders flights but is no
+    share or ratio, so it is shown as "course progress" with the finished flights next to it. None in the shared
+    formats (their score counts heat wins or points)."""
+    ev = _event(ctx)
+    if ev.get("kind") not in (None, "single"):
+        return None
+    st = (ev.get("standings") or {}).get(ctx.get("you_side") or "A") or {}
+    n, done = st.get("flights"), st.get("finished")
+    if not isinstance(n, int) or not isinstance(done, int):
+        return dict(SCORE_LABEL)
+    return {**SCORE_LABEL, "beside": f"finished flights {done} of {n}", "beside_zh": f"完成 {done}/{n} 轮"}
 
 
 # the world events a seat reads after the match (framework/run/series_feed.py public_events): the referee's results

@@ -46,7 +46,8 @@ from .workers import ProcessWorker
 ROOT = Path(__file__).resolve().parent
 FINAL_SCHEMA = "ro-final/1"              # core 0.3.0: final.json's schema id
 # every seat's review counts in final.json `seats` (the lead 10-21; `review_counts` gives them per seat by name)
-REVIEW_COUNTS = ("reviews_due", "reviews_written", "reviews_missing", "reviews_refused_program")
+REVIEW_COUNTS = ("reviews_due", "reviews_written", "reviews_missing", "reviews_refused_program",
+                 "reviews_refused_unit")             # core 0.5.32: a ready naming a unit not open (REVIEWUNIT)
 CAMERA_KIND = "camera"           # the core's own render worker: the sport's cameras drawn by the task's renderer
 # final.json compatibility (the readers of Season 1: live_board, the site extractors, regrade_transient, broadcast):
 # every sport field (Match.final_fields(), also kept under "sport_fields") is lifted to the top level unless a core
@@ -993,7 +994,8 @@ class Service(Views, PhaseRules):
         for s, st in self.seats.items():
             g = st.stats.get
             out[s] = {"due": g("reviews_due", 0), "written": g("reviews_written", 0), "missing": g("reviews_missing", 0),
-                      "refused_program": g("reviews_refused_program", 0), "mode": getattr(st, "mode", None)}
+                      "refused_program": g("reviews_refused_program", 0),
+                      "refused_unit": g("reviews_refused_unit", 0), "mode": getattr(st, "mode", None)}
         return out
 
     def plugin_fault(self, seat, exc):

@@ -428,6 +428,9 @@ class TurnService(Service):
             st.count("refused_turn")
             return 409, {"error": "no review is due from you now (reviews follow each of your actions)",
                          "state": self.state(seat)}
+        if body.get("unit") is not None:                  # core 0.5.32 (REVIEWUNIT): real-time review windows only
+            return 400, {"error": "turn-based reviews follow each of your actions: send `game ready \"WHY\" "
+                                  "\"PLAN\"` without --unit", "code": "bad_request", "state": self.state(seat)}
         why, plan = body.get("why", ""), body.get("plan", "")
         if not (isinstance(why, str) and isinstance(plan, str)):
             return 400, {"error": "ready needs two texts: WHY and PLAN", "code": "bad_request"}

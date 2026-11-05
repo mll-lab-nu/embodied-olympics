@@ -4,7 +4,15 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.31"  # 0.5.31 (a six-car race format's freeze, decided by the owner 11-04; 0.5.26 on PR #649 and
+VERSION = "0.5.32"  # 0.5.32 (REVIEWUNIT 11-05, Chi's OK on PR #704's Q1; numbered after #714's 0.5.31 at the
+# merge): `game ready --unit N` (ready body `unit`): a review names the unit it is for and is taken only while that
+# unit's review window is open; otherwise 409 review_wrong_unit (the open window's unit in the reply), counted
+# (reviews_refused_unit, final.json review_counts refused_unit) and logged (a ready_refused row, reason unit). While a
+# window is open `now` carries review_unit (the unit that just ended). A ready without unit goes to the open window as
+# before (the instruction asks for --unit). Turn-based: reviews follow each action, a unit is refused (400). Before,
+# a review sent after its window closed was filed under the next window (TGB-F02: point 15's text as point 16). No
+# match, replay or score changes.
+# 0.5.31 (a six-car race format's freeze, decided by the owner 11-04; 0.5.26 on PR #649 and
 # 0.5.27 on #694; renumbered after #693's 0.5.27-0.5.30): a format may declare its own tiebreaks, [formats.<f>]
 # tiebreaks_order (core/outcome.py tiebreak_order; testkit tiebreaks_declared, /spec result.tiebreaks and the format's
 # texts use it; the sport's one [tiebreaks] order stays every other format's: unchanged). Stage 4 of a grid format,

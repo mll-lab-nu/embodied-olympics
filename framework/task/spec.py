@@ -376,7 +376,9 @@ def build(ctx: dict) -> tuple[dict, list]:
                     # a persistent solo series' ranking rule (sport.toml [[tasks]] series_rule, e.g. the stunt car's
                     # mean_round@1; absent: the competition's default, mean_round@1 since Chi 11-04 PM)
                     **({"series_rule": str(t["series_rule"])} if t.get("series_rule") else {}),
-                    "continuous": ({"name": str(sc["name"]), "range": [float(rng[0]), float(rng[1])]}
+                    "continuous": ({"name": str(sc["name"]), "range": [float(rng[0]), float(rng[1])],
+                                    # what pages call it (sport.toml [score] label / label_zh; only when declared)
+                                    **{k: str(sc[k]) for k in ("label", "label_zh") if sc.get(k)}}
                                    if sc and rng is not None else None)},
         "seeds": {"cell": ctx["seed_cell"], "official_pool": "seed_pool",
                   "dev": [int(x) for x in ((ctx.get("official") or {}).get("seeds") or [1, 2, 3])][:3] or [1]},
