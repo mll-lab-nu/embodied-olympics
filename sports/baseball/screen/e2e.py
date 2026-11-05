@@ -1,5 +1,5 @@
 """End-to-end matches for the termination bound (sport.toml [termination]: a half-inning's time limit and the
-slowdown): format single, the truth reference (builtin_players.Reference with the ball's true position, the high
+slowdown): format match, the truth reference (builtin_players.Reference with the ball's true position, the high
 level, as screen/opponents.py plays it) on seat A against the official opponent at LEVEL; or a duel of two truth
 references. In process, the match's time only (no slowdown).
 
@@ -60,7 +60,7 @@ class Watched:
 
 
 def play(fmt: str, level: int | None, seed: int) -> dict:
-    seats = ("A",) if fmt == "single" else ("A", "B")
+    seats = ("A",) if fmt == "match" else ("A", "B")
     cfg = MatchConfig(sport="baseball", format=fmt, seats=seats, seed=seed, first="A", action_level="high",
                       level=level)
     sport = Watched(P.SPORT)
@@ -101,7 +101,7 @@ def table(paths) -> str:
                        if h["length_s"] is not None)
         lengths += [h["length_s"] for h in r["halves"] if h["length_s"] is not None]
         limited += sum(h["how"] == "time limit" for h in r["halves"])
-        name = f"{r['format']} L{r['level']} s{r['seed']}" if r["format"] == "single" else f"duel s{r['seed']}"
+        name = f"{r['format']} L{r['level']} s{r['seed']}" if r["format"] == "match" else f"duel s{r['seed']}"
         out.append(f"| {name} | {r['match_s']} | {hs} | {r['scores']} |")
     L = np.asarray(lengths, float)
     if len(L):
@@ -117,8 +117,8 @@ if __name__ == "__main__":
     if a[0] == "table":
         print(table(a[1:]))
         sys.exit()
-    if a[0] == "single":
-        res = play("single", int(a[1]), int(a[2]))
+    if a[0] == "match":
+        res = play("match", int(a[1]), int(a[2]))
         path = a[3]
     else:
         res = play("duel", None, int(a[1]))

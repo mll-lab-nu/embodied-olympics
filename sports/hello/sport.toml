@@ -24,7 +24,7 @@ rule = "-"
 text = "the example has no official rulebook; every rule is listed in [spec] and in the prompt"
 affects_result = false
 
-[formats.single]
+[formats.solo]
 seats = ["A"]
 opponent = false                      # solo: no opponent; success = the score reaches the line
 success = { score_at_least = 30 }
@@ -162,7 +162,7 @@ episodes = "golden"                   # sports/hello/golden/<case>/episode.jsonl
 
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
-format = "single"
+format = "solo"
 action_level = "high"
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
@@ -170,7 +170,7 @@ format = "duel"
 action_level = "high"
 [[tasks]]
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
-format = "single"
+format = "solo"
 action_level = "low"
 [[tasks]]
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)

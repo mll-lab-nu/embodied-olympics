@@ -11,7 +11,7 @@ side, no double contact, no blocking the service, no reaching over before the op
 crossing space, in and out, the 5 s service from the service zone (a second service after a fault, D10), the service
 order; a service rises at least 4 m and comes down past the service line, 1.5 m from the net (D12). One set to 15 (2
 ahead), sides switched every 5 points, at 21-all the next point wins. Falls (D11): no fault; a robot not up within
-3 s is stood up where it lies. Single: you command both robots against a scripted pair (levels
+3 s is stood up where it lies. Match: you command both robots against a scripted pair (levels
 1-3). Duel: two coaches. Team: one seat per robot with a team channel.
 
 **Two modes** (skill API `hit`, `skill_api.py`). High (Agent as Athlete): `move`, `hit`, `toss`; the platform walks

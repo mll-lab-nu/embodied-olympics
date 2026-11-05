@@ -203,7 +203,7 @@ def regrade(trial: Path) -> dict:
     same = run_grader(grader, data, None)
     drift = sorted(k for k in set(same) | set(before) if not k.startswith("_")
                    and not k.endswith(("api_errors", "api_retries", "api_wait_s")) and same.get(k) != before.get(k))
-    return {"trial": str(trial), "task": task, "seats": {str(s or "single"): api[s] for s in seats},
+    return {"trial": str(trial), "task": task, "seats": {str(s or "solo"): api[s] for s in seats},
             "old_proxy_error": old_api, "new_proxy_error": new_api, "derived": derived,
             "before": before, "after": after, "grader_drift": drift}
 

@@ -715,6 +715,11 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
              # two-link jumps (roll-flip-roll, a reversal and an axis change) leave headroom above the models' one-link
              # jumps; single-link jumps and the reference unchanged
              per_second_link=3.0,
+             # stuntcar-22 (STUNTCEIL2, Chi 11-05): +6.0 more for a jump's third counted link (one bonus per jump, on top of
+             # the second link's +3.0; a fourth link earns no more): three-link jumps (roll-flip-roll-roll back) land
+             # (screening/stuntceil2_1105_zh.md), so the strongest model's two-link events sit near 0.6 of the ceiling;
+             # single- and two-link jumps and the reference unchanged
+             per_third_link=6.0,
              axis_change_deg=(45.0, 135.0), per_combo_turn=4.0,
              # holds: tilt 20 -> 60, 0.3 -> 0.15 per s, cap 1.2 -> 0.6 (Chi 11-01); stuntcar-17 (STUNTHOLD, Chi 11-03, B):
              # 0.3 per s counted up to 2 s, at most 1.2 per jump (a long hold ~ 1-1.5 turns)
@@ -739,9 +744,12 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 #     no reversal (> 135 deg) between them, its turn = the length of the sum of their rotation vectors (the integral of
 #     w), so a wobbling half turn still counts while rocking or tilting out and back (each swing its own chain) and coning
 #     (the swings cancel) earn nothing (STUNTGAME 11-01: rocking +-50 deg paid more than a full roll)
-#   D = 1.0 + row + rotation + 3.0 x reversals + 4.0 x axis changes + 4.0 x combo turns + second link + holds + A + H
+#   D = 1.0 + row + rotation + 3.0 x reversals + 4.0 x axis changes + 4.0 x combo turns + second link + third link
+#       + holds + A + H
 #     second link = 3.0 when the jump has two counted links or more (reversals as counted, at most 1, + axis changes;
 #       stuntcar-20, Chi 11-04), once per jump
+#     third link = 6.0 more when it has three counted links or more (stuntcar-22, STUNTCEIL2, Chi 11-05), once per
+#       jump; a fourth link earns no bonus
 #     (stuntcar-17, Chi 11-03 option C; were 0.8 x turns + 0.4 x reversals + 0.3 x axis changes + 0.5 x combo turns)
 #     rotation = 0.8 per turn for the first 3 turns, 0.4 per turn beyond (stuntcar-17; was 0.8 for every turn)
 #     turns = the counted segments' net rotation / 360 deg, at most 6; a segment's net
@@ -970,7 +978,8 @@ def flight_content(qs, ws, dt):
     hs = sub or holds
     ct["sig_hold"] = (dict(g=max(hs, key=lambda h: (_hold_value(h), h["s"]))["g_body"], v=cv["holds"] if sub else 0.0)
                       if hs else None)
-    ct["rot_value"] = round(cv["rotation"] + cv["reversals"] + cv["axis_changes"] + cv["combo"] + cv["second_link"], 4)
+    ct["rot_value"] = round(cv["rotation"] + cv["reversals"] + cv["axis_changes"] + cv["combo"] + cv["second_link"]
+                            + cv["third_link"], 4)
     return ct
 
 
@@ -983,6 +992,7 @@ def content_value(ct):
     """The content terms of D (see SCORE): turns, reversals, axis changes, combo, holds."""
     sc = SCORE
     hold = sum(_hold_value(h) for h in ct["holds"])
+    links = min(ct["reversals"], sc["max_reversals"]) + min(ct["axis_changes"], sc["max_axis_changes"])
     tt = min(ct["turns"], sc["max_turns"])
     tf = sc.get("turn_tail_from")
     rot = sc["per_turn"] * tt if tf is None or tt <= tf else sc["per_turn"] * tf + sc["per_turn_tail"] * (tt - tf)
@@ -991,9 +1001,10 @@ def content_value(ct):
                 axis_changes=round(sc["per_axis_change"] * min(ct["axis_changes"], sc["max_axis_changes"]), 4),
                 combo=round(sc["per_combo_turn"] * min(ct["combo_turns"], sc["max_turns"]), 4),
                 # stuntcar-20 (Chi 11-04): a jump with a second counted link (reversals as counted, at most 1, plus axis
-                # changes) earns one bonus; a third or later link earns no more
-                second_link=round(sc["per_second_link"] if (min(ct["reversals"], sc["max_reversals"])
-                                                            + min(ct["axis_changes"], sc["max_axis_changes"])) >= 2 else 0.0, 4),
+                # changes) earns one bonus; stuntcar-22 (STUNTCEIL2, Chi 11-05): a third counted link one more; a fourth
+                # or later link earns no more
+                second_link=round(sc["per_second_link"] if links >= 2 else 0.0, 4),
+                third_link=round(sc["per_third_link"] if links >= 3 else 0.0, 4),
                 holds=round(float(min(hold, sc["hold_max"])), 4))
 
 

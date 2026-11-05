@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:f8c8196dc5a189b52f3a26456559270971f7d248a94657c78925631fc861c247",
+   "digest": "sha256:9e08ad37d45b6615be67d3942c4da17e4d2d1e68674ff9e2760758237846fcc3",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.31"
+   "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:6aae038e23e68155ddf23a889d15c1d5e6ebeb004bed806b43c3831d64f215f3",
+   "digest": "sha256:201edd499b4a51faa194c3514f75a328adc4543cada3b24c1c7e7d0c0638d1c7",
    "ref": "curling_g1-judge@curling_g1-13"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:dd4713050da45fb0c950e8a328aa16900e9e8b4ed456ef88788813042f185aee",
+   "digest": "sha256:0407ee586a133a58160e6a6482b58a5e276bb6367c7aeae1dc3f5dbb4aef1406",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-13"
   },
@@ -24,14 +24,14 @@
    "ref": "curling_g1-practice-player@curling_g1-13"
   },
   "practice_world": {
-   "digest": "sha256:9287667fcb6bcb77458c603f6d1b258774b90d3baa69a1b2821b1f80679c6a9d",
+   "digest": "sha256:1a3765546726922f217715772fbd564a49178f4171550afccc0edb94f25cae8a",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-13"
   },
   "renderer": {
    "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-   "ref": "renderers@0.5.31"
+   "ref": "renderers@0.5.34"
   },
   "robot_assets": {
    "digest": "sha256:be7e12b045f665279e7151f9a531b3d8bfc6fd42e7f8cb83daebd9b4c716815d",
@@ -44,7 +44,7 @@
    "ref": "curling-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6d24effb27e151e240da34d7d57072671605dfb2c39d452d4724093b1990c978",
+   "digest": "sha256:c69561a7d333d2bae5acd2b410cccfeff5bdbbb694a0338649d4899bc4a875b8",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "curling_g1-world-decl@curling_g1-13"
   },
   "world_plugin": {
-   "digest": "sha256:ae8b9cb6bc68fd0dbe06b5ce8627cd4bf876a56580e3e57e0dc8124aad79bac7",
+   "digest": "sha256:cd99da1652062d0c6aa0ba64973785dcdab0b4596988db93f893a1e1744f209f",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-13"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:fb8a81bf2359a7a5b1cc913717072b6716369bf2afeaaf431dbe89b1207a07d8",
+  "digest": "sha256:5d392f7ae7eaafb63ec9f2ba0ac3169699f49348602fc8e4931059a5527a9f9e",
   "path": "instruction.md"
  },
  "private": {
@@ -89,8 +89,13 @@
   }
  },
  "provenance": {
-  "core": "0.5.31",
+  "core": "0.5.34",
   "declared": [
+   {
+    "declared": "turn-based (Chi 11-05): only model access lost, the default rule max(300 s, 5 % of the session; the preparation give-back aside); world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it",
+    "path": "integrity.tolerance",
+    "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] turn_based_timing (Chi 11-05)"
+   },
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
     "path": "seat_resources.disk",
@@ -114,10 +119,6 @@
    {
     "path": "sensors.cameras[head].rate_hz",
     "why": "turn-based: an image on request, no frame rate"
-   },
-   {
-    "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/curling_g1/fullload.json)"
    }
   ],
   "generator": "gen-2",
@@ -141,7 +142,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "curling-g1-match-engineer",
  "taskspec": {
-  "digest": "sha256:fa8de5cf24d2fa89416ad1ecaedb18364006e4a671cfabbc9a09dbb040842870",
+  "digest": "sha256:e101d44757005224a60c908f1f754b149b4c7fad9bba6c99f0fba77b376042bb",
   "path": "taskspec.json"
  }
 }

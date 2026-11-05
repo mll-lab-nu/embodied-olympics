@@ -4,7 +4,7 @@
     python3 tools/olympiad/monitor.py [--port 8046] [--hosts host-2.example.org] [--results DIR]
 
 Every 60 s it copies the result files (<results>/<sport>-round<r>.jsonl) of the other hosts into a local mirror and
-lists the matches running on every host (their run_single.sh / run_duel.sh / run_team.sh / run_race.sh processes). The
+lists the matches running on every host (their run_solo.sh / run_duel.sh / run_team.sh / run_race.sh processes). The
 page (Chinese) is rebuilt on each request: progress per sport and round against the plan, the matches running now, and
 the latest results. The plan (planned()): rounds 1-3 of run_round.py, i.e. of the sports' declarations (plan.py:
 sports/<sport>/sport.toml and tasks/), for every published sport with run_round's default players; a sport with a
@@ -41,12 +41,12 @@ def head_kind(sport):
     """The kind of match monitored for a sport: single for a scoring sport (no interaction between players), else its
     head-to-head kind: duel, or team for a sport whose only head-to-head format is a team one (basketball 3x3)."""
     kinds = {t["kind"] for t in plan.tasks(sport) if not plan.preview(t)}
-    if kinds <= {"single"}:
-        return "single"
+    if kinds <= {"solo"}:
+        return "solo"
     return "duel" if "duel" in kinds or "team" not in kinds else "team"
 
 
-SCORING = {s for s in SPORTS if head_kind(s) == "single"}           # singles only; the others: duels or team matches
+SCORING = {s for s in SPORTS if head_kind(s) == "solo"}           # singles only; the others: duels or team matches
 # Chinese labels for the page (display only; a sport without one shows its sport.toml title)
 LABELS = {"tabletennis": "乒乓球", "tennis": "网球", "badminton": "羽毛球", "baseball": "棒球", "darts": "飞镖",
           "archery": "射箭", "basketball": "篮球投篮", "bowling": "保龄球", "golf": "高尔夫推杆", "billiards": "台球（八球）",
@@ -103,7 +103,7 @@ def poll(hosts):
                                capture_output=True, text=True, timeout=60)
             if p.returncode:
                 errs.append(f"{h}: rsync {p.stderr.strip()[:200]}")
-        cmd = "ps -eo etimes,args | grep -E 'run_(single|duel|team|race)\\.sh --task' | grep -v grep"
+        cmd = "ps -eo etimes,args | grep -E 'run_(solo|duel|team|race)\\.sh --task' | grep -v grep"
         for h in ["local"] + hosts:
             try:
                 out = subprocess.run(cmd if h == "local" else ["ssh", "-o", "BatchMode=yes", f"user@{h}", cmd],
@@ -118,16 +118,16 @@ def poll(hosts):
 
 
 def parse_run(line):
-    m = re.match(r"(\d+)\s+/bin/bash tools/olympiad/run_(single|duel|team|race)\.sh (.*)", line)
+    m = re.match(r"(\d+)\s+/bin/bash tools/olympiad/run_(solo|duel|team|race)\.sh (.*)", line)
     if not m:
         return None
     secs, kind, args = int(m.group(1)), m.group(2), m.group(3).split()
     a = {args[i][2:]: args[i + 1] for i in range(0, len(args) - 1) if args[i].startswith("--")}
     sport = a.get("task", "").split("-")[0]
-    who = (MODEL.get(a.get("agent"), a.get("agent")) if kind == "single"
+    who = (MODEL.get(a.get("agent"), a.get("agent")) if kind == "solo"
            else " / ".join(MODEL.get(p, p) for p in a.get("players", "").split(",")) if kind == "race"
            else f"{MODEL.get(a.get('a'), a.get('a'))} 对 {MODEL.get(a.get('b'), a.get('b'))}")
-    cfg = ((f"L{a['level']}" if "level" in a else "单人") if kind == "single" else
+    cfg = ((f"L{a['level']}" if "level" in a else "单人") if kind == "solo" else
            {"duel": "对打", "team": "团体", "race": "多车赛"}[kind]) + \
         (f" ×{a['slowdown']}" if "slowdown" in a else "") + f" 种子 {a.get('seed')}"
     return dict(sport=NAMES.get(sport, sport), who=who, cfg=cfg, tag=a.get("tag", ""), minutes=secs // 60)
@@ -154,7 +154,7 @@ def score(rec):
 
 
 def who(rec):
-    if rec["kind"] == "single":
+    if rec["kind"] == "solo":
         lv = f" L{rec['level']}" if rec.get("level") is not None else ""
         return f"{MODEL.get(rec.get('player'), rec.get('player'))}{lv}"
     if rec["kind"] == "race":

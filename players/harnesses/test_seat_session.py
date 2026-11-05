@@ -222,6 +222,15 @@ def test_the_prompt_is_the_same_text_for_every_harness():
     assert w.wake_prompt(REVIEW, s) == w.wake_prompt(dict(REVIEW), dict(s))      # a function of the world's report
 
 
+def test_the_review_prompt_names_the_unit():
+    """core 0.5.32 (REVIEWUNIT): the watch reports the window's review_unit; the prompt asks for `game ready --unit N`
+    (without it, as before)."""
+    w = sys.modules["ro_wake"] if "ro_wake" in sys.modules else ss.wake_mod
+    s = dict(w.DEFAULTS)
+    assert '`game ready --unit 15 "WHY" "PLAN"`' in w.wake_prompt(dict(REVIEW, review_unit=15), s)
+    assert '`game ready "WHY" "PLAN"`' in w.wake_prompt(REVIEW, s) and "--unit" not in w.wake_prompt(REVIEW, s)
+
+
 def test_a_wake_that_spends_its_calls_is_stopped():
     a, prompts = _wake_run([REVIEW], wake={"max_calls": 3}, rerun_s=5.0, per_check=1)
     assert len(prompts) == 1 and a.stops >= 1, (prompts, a.stops)

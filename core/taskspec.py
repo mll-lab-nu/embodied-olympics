@@ -277,6 +277,10 @@ ENV: dict = {
     "RO_PNG_LEVEL": Var("deploy", "6", "zlib level of the players' PNG images (lossless at any level; sport.toml "
                         "[observation] png_level)"),
     "OMP_NUM_THREADS": Var("deploy", None, "BLAS threads of a worker process (process_default)"),
+    # the spectator video's render processes (core/spectator.py render_env, core 0.5.26): set for the render, put back
+    # after it (process_update / process_restore)
+    "LP_NUM_THREADS": Var("deploy", None, "llvmpipe's threads per render process (core/spectator.py render_env)"),
+    "IMAGEIO_FFMPEG_EXE": Var("deploy", None, "the ffmpeg the render processes use (resolved once when unset)"),
     # the float mode (core/floatmode.py, core 0.5.1): the Runner sets all three (portable) or none (native); the
     # world records them in its episode header, the replay entry points restart under the recorded ones
     "NPY_DISABLE_CPU_FEATURES": Var("deploy", None, "numpy's SIMD features switched off (float mode portable)"),
@@ -388,6 +392,27 @@ def process_default(name: str, value: str) -> None:
     os.environ.setdefault(name, value)
 
 
+def process_snapshot(names) -> dict:
+    """This process's values of declared names (None: unset), for process_restore."""
+    return {k: os.environ.get(k) for k in names if declared(k)}
+
+
+def process_update(values: dict) -> None:
+    """Set declared process knobs (the spectator video's render processes: core/spectator.py render_env)."""
+    for k in values:
+        declared(k)
+    os.environ.update(values)
+
+
+def process_restore(saved: dict) -> None:
+    """Put back what process_snapshot read (an unset name is unset again)."""
+    for k, v in saved.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+
+
 def _launch(name, n):
     """(name, n) of a program started by `game program` (core/client.py program_start), else None."""
     try:
@@ -489,6 +514,16 @@ class TaskSpec:
     def safe_action(self) -> dict | None:
         """The task's safe action (eo-taskspec/1 action.safe_action), None: the sport's declaration."""
         return self.action.get("safe_action")
+
+    def prep_giveback_max_s(self) -> float:
+        """Core 0.5.34 (Chi 11-05, option C): the most preparation time the world gives back to a seat for model
+        access it lost in the preparation (integrity.tolerance.model_access_lost prep_giveback_max_s, in either
+        schema; the generator writes it into the runtime file too). 0: no file, or a file without it (no give-back,
+        the rule before 0.5.34)."""
+        integ = self.data.get("integrity")
+        tol = ((integ.get("tolerance") or {}).get("model_access_lost") if isinstance(integ, dict) else None)
+        v = tol.get("prep_giveback_max_s") if isinstance(tol, dict) else None
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else 0.0
 
     def record(self) -> dict:
         """final.json `taskspec`: {"id", "sha256", "options", "overrides"} (+ variant_of / arm when present; schema
@@ -700,7 +735,7 @@ def read_eo(data: dict) -> dict:
     params = dict((data.get("world") or {}).get("params") or {})
     if "sport" in data:
         match["sport"] = data["sport"]
-    # the sport's own format name (world.params.format; `format` is only the preset single / duel / team / multi)
+    # the sport's own format name (world.params.format; `format` is only the preset solo / duel / team / multi)
     if params.get("format") or data.get("format"):
         match["format"] = params.get("format") or data["format"]
     # action_layer (skill | joint) and track are the task's declarations (TaskSpec.track / .action_layer); the

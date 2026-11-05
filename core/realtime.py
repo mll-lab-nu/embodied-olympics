@@ -512,6 +512,11 @@ class RealtimeService(Service):
                           **({"review_timeout_by_reason_s": {str(k): float(v) for k, v in
                                                              (self.ts.review.get("windows_s") or {}).items()}}
                              if self.ts.review.get("windows_s") else {}),
+                          "unit": "ready --unit N (body {\"unit\": N}): N = the unit your review is for, "
+                                  "`now.review_unit` while a review window is open (the unit that just ended); "
+                                  "refused (409 review_wrong_unit) when N is not the open window's unit: a review "
+                                  "sent after its window closed is never filed under a later unit (without unit "
+                                  "the ready goes to the window that is open when it arrives)",
                           "review_rule": "in a review every seat named by the referee sends ready WHY PLAN within "
                                          "review_timeout_s (review_timeout_by_reason_s[the unit's end reason] where "
                                          "given) of the freeze (the end of the unit, the same moment for "
@@ -546,6 +551,8 @@ class RealtimeService(Service):
                 "ready": {s: st.ready for s, st in self.seats.items()},
                 "world": "running" if self.phase == "running" else "frozen", "step": self.m.k,
                 "t_sim": self.m.k * self.m.dt}
+        if self.phase == "review":              # core 0.5.32 (REVIEWUNIT): the unit this review window is for
+            core["review_unit"] = int(self.m.unit())
         self.seen[seat] = self.m.k              # every reply's `now` is a world state the seat has seen
         if self.retired:
             core["retired"] = list(self.retired)
@@ -560,7 +567,7 @@ class RealtimeService(Service):
         the frozen wait / start replies give it; the instruction sends a seat to `game status` for it."""
         since = self.team_since(body)
         with self.cond:
-            out = {**self.state(seat, since=since), "deadlines": self.deadlines_now()}
+            out = {**self.state(seat, since=since), "deadlines": self.deadlines_now(seat)}
         disk = self.disk_view(seat)                  # persistent: the soft cap (`game status` adds the use)
         if disk:
             out = {**out, "disk": disk}
@@ -569,17 +576,29 @@ class RealtimeService(Service):
     def ready(self, seat, body):
         st = self.seats[seat]
         st.meter.settle()                                   # never under the world lock (may wait for a stream)
+        named = body.get("unit")                            # core 0.5.32 (REVIEWUNIT): the unit the review is for
+        if named is not None and (isinstance(named, bool) or not isinstance(named, int) or named < 0):
+            return 400, {"error": "unit must be a whole number: the number of the "
+                                  f"{self.review_unit} your review is for (`game status` review_unit)",
+                         "code": "bad_request"}
         with self.cond:
             early = self.before_t0(seat)                    # core 0.3.0: the start barrier
             if early:
                 return early
+            if named is not None and self.phase != "review":
+                return 409, self.wrong_unit(seat, named)
             if self.phase not in ("prepare", "review"):
                 return 409, {"error": "not awaiting ready", "now": self.state(seat)}
             if st.retired:
                 return 409, {"error": "your side has retired"}
+            late = self.prep_refused(seat)                  # core 0.5.34: its own deadline passed (give-back)
+            if late:
+                return late[0], {**late[1], "now": self.state(seat)}
             if self.phase == "review" and seat not in self.due():
                 return 409, {"error": "no review is due from you now"}
             unit = self.m.unit()
+            if named is not None and named != unit:
+                return 409, self.wrong_unit(seat, named)
             if st.ready:
                 return 409, {"error": "ready already submitted"}
             why, plan = body.get("why", ""), body.get("plan", "")
@@ -588,7 +607,7 @@ class RealtimeService(Service):
             if self.phase == "review":                    # the lead 10-21: from the agent itself
                 refused = self.review_gate(seat, why, plan, {"unit": unit, "k": int(self.m.k)})
                 if refused:
-                    return refused[0], {**refused[1], "now": self.state(seat), "deadlines": self.deadlines_now()}
+                    return refused[0], {**refused[1], "now": self.state(seat), "deadlines": self.deadlines_now(seat)}
             st.joined = st.ready = True
             # ready barrier (core 0.2.38): the deadlines were set when the phase opened (prepare: the service start;
             # review: the freeze at the unit end); a ready never sets or moves them
@@ -606,13 +625,38 @@ class RealtimeService(Service):
             self.ep.write("ready", seat=seat, unit=unit, why=why, plan=plan, source=src,
                           **({"proc": proc} if proc else {}))
             self.barrier()
+            if self.prep_decide_now():                    # core 0.5.34: the last seat inside its give-back started
+                self.ready_deadline = time.monotonic()
             self.cond.notify_all()
             # D2: ready returns at once (it used to block until the next run); the world resumes when every seat
             # due is ready (barrier + BARRIER_LEAD_S): status / wait tell the seat
             return 200, {"accepted": "ready", "now": self.state(seat),
                          "resume": "when every required seat is ready",
                          "waiting_for": [s for s in self.due() if not self.seats[s].ready],
-                         "deadlines": self.deadlines_now()}
+                         "deadlines": self.deadlines_now(seat)}
+
+    def wrong_unit(self, seat, named: int) -> dict:
+        """With the lock held (core 0.5.32, REVIEWUNIT; TGB-F02: a late review was filed under the next unit): the
+        refusal of a ready that names a unit whose review window is not the open one. The window of `named` has
+        closed (its review was recorded as missed, the world went on) or has not opened yet; nothing is recorded as
+        that unit's review. Counted (reviews_refused_unit) and logged (a ready_refused row, reason unit)."""
+        noun = self.review_unit
+        open_ = int(self.m.unit()) if self.phase == "review" else None
+        st = self.seats[seat]
+        st.count("reviews_refused_unit")
+        self.diag("ready_refused", seat=seat, reason="unit", named=int(named), open_unit=open_, k=int(self.m.k))
+        if open_ is None:
+            msg = (f"no review window is open now (phase {self.phase}): the window of {noun} {named} has closed or "
+                   f"has not opened; a review is taken only in its own window (`game status` review_unit)")
+        elif named < open_:
+            msg = (f"the review window of {noun} {named} has closed (a review not sent in its window is recorded as "
+                   f"missed); the open window is for {noun} {open_}: review {noun} {open_} with "
+                   f"`game ready --unit {open_} \"WHY\" \"PLAN\"`")
+        else:
+            msg = (f"{noun} {named} has not been played yet; the open window is for {noun} {open_}: review "
+                   f"{noun} {open_} with `game ready --unit {open_} \"WHY\" \"PLAN\"`")
+        return {"error": msg, "code": "review_wrong_unit", "named_unit": int(named), "review_unit": open_,
+                "now": self.state(seat), "deadlines": self.deadlines_now()}
 
     def barrier(self):
         if all(self.seats[s].ready for s in self.due()):
@@ -1045,15 +1089,15 @@ class RealtimeService(Service):
                 while (self.phase in ("prepare", "review") and not self.owes_ready(seat)
                        and time.monotonic() < end):
                     self.cond.wait(min(.5, max(.01, end - time.monotonic())))
-                return 200, {"now": self.state(seat, since=since), "deadlines": self.deadlines_now()}
+                return 200, {"now": self.state(seat, since=since), "deadlines": self.deadlines_now(seat)}
             target, unit = self.m.k + int(np.ceil(d / self.m.dt)), self.m.unit()
             while self.phase == "running" and self.m.unit() == unit and self.m.k < target:
                 self.cond.wait(.5)
             return 200, {"now": self.state(seat, since=since)}
 
-    def deadlines_now(self) -> dict:
+    def deadlines_now(self, seat: str | None = None) -> dict:
         """With the lock held: Service.deadlines_now + `review_left_s` in a review (from the freeze; core 0.2.38)."""
-        out = super().deadlines_now()
+        out = super().deadlines_now(seat)
         out["review_left_s"] = (max(0.0, round(self.ready_deadline - time.monotonic(), 1))
                                 if self.phase == "review" and self.ready_deadline is not None else None)
         return out
@@ -1091,6 +1135,10 @@ class RealtimeService(Service):
         the lead time, nobody loses; each missing review is recorded (a review_missing row, final.json
         review_missing; the Judge's diagnostics)."""
         if self.phase == "prepare":
+            nxt = self.prep_hold()              # core 0.5.34: a seat that owes its start may be inside its give-back
+            if nxt is not None:
+                self.ready_deadline = nxt       # the start window stays open for it; the others' time is up
+                return
             self.ready_deadline = None
             if self.close_start_window():
                 self.barrier()                  # the present seats have all started: run after the lead time
@@ -1125,6 +1173,8 @@ class RealtimeService(Service):
                     if self.phase in ("prepare", "review"):
                         if self.phase == "prepare" and not self.t0_open():
                             self.check_t0_wait()                    # core 0.3.0: the start barrier's own deadline
+                        elif self.phase == "prepare" and self.resume_at is None:
+                            self.poll_giveback()                    # core 0.5.34: the preparation give-back
                         if self.resume_at is not None and self.lend_back() and now >= self.resume_at and \
                                 self.streams_up():         # (lend_back: asked when the start is set, in its lead)
                             if self.m.phase().state == UNIT_OVER:
@@ -1140,6 +1190,7 @@ class RealtimeService(Service):
                             if starting:
                                 self.mark_match_start()     # snapshot point (a); devworld gate (core 0.2.38)
                             else:
+                                self.team_space_resume()    # core 0.5.33: the team workspace's own copies again
                                 self.devgate("running")     # a resume
                             # X1RT 11-03: the run's steps count from after the gate's file write (it once took 70 ms
                             # at a beach-volleyball resume: the world started that far behind and caught it up)
@@ -1210,6 +1261,7 @@ class RealtimeService(Service):
                             for s in self.due():                   # core 0.4.0: the review diagnostics' base
                                 self.seats[s].count("reviews_due")
                             self.devgate("review")                 # devworld_access = preparation_review: it reopens
+                            self.team_space_window()               # core 0.5.33: /team shared again in the window
                             self.run_wall += time.monotonic() - self.segment_start
                             self.segment_start = None
                             self.ready_deadline = time.monotonic() + self.review_window(ph.reason)

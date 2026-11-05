@@ -20,7 +20,7 @@ DECL = {
     "sport": {"image": "fixture:latest"},
     "formats": {
         "match": {"seats": ["A"], "opponent": True, "levels": [1, 2, 3]},     # L3 a warm-up level (not official)
-        "single": {"seats": ["A"], "opponent": True},                         # no own levels: the plugin decides
+        "scripted": {"seats": ["A"], "opponent": True},                     # no own levels: the plugin decides
         "duel": {"seats": ["A", "B"], "first": ["A", "B"]},
         "solo": {"seats": ["A"], "success": {"score_at_least": 1}},
         "batting": {"seats": ["A"], "levels": [2, 1]},                        # graded, no scripted opponent
@@ -95,7 +95,7 @@ class Record(unittest.TestCase):
 
     def test_levels_accepted(self):
         self.assertEqual(golden.opponent_levels(DECL, "match"), [1, 2, 3])     # warm-up L3 included
-        self.assertIsNone(golden.opponent_levels(DECL, "single"))             # every level the plugin plays
+        self.assertIsNone(golden.opponent_levels(DECL, "scripted"))         # every level the plugin plays
         self.assertEqual(golden.opponent_levels(DECL, "batting"), [1, 2])     # a graded format's own levels
         self.assertEqual(golden.opponent_levels(DECL, "duel"), [])
         self.assertEqual(golden.opponent_levels(DECL, "solo"), [])
@@ -112,14 +112,14 @@ class Record(unittest.TestCase):
         and leaves no case behind."""
         decl = {**DECL, "official": {"levels": [2, 3]}}
         with mock.patch.object(sportlib, "decl", lambda sport: decl), mock.patch("sys.stderr") as err:
-            exp, fake = self.run_record("match-L1-s7101", "single", 7101, "A", "low", "", opponent_level=1)
+            exp, fake = self.run_record("match-L1-s7101", "scripted", 7101, "A", "low", "", opponent_level=1)
             self.assertEqual(fake.cfg["level"], 1)
             self.assertIn("'level': 1", exp["source"])
             self.assertIn("warm-up", "".join(str(c) for c in err.write.call_args_list))
-            exp, fake = self.run_record("match-L3-s7303", "single", 7303, "A", "low", "", opponent_level=3)
+            exp, fake = self.run_record("match-L3-s7303", "scripted", 7303, "A", "low", "", opponent_level=3)
             self.assertEqual(fake.cfg["level"], 3)                            # an official level
             with self.assertRaises(SystemExit) as e:
-                self.run_record("match-L9", "single", 1, "A", "low", "", opponent_level=9)
+                self.run_record("match-L9", "scripted", 1, "A", "low", "", opponent_level=9)
             self.assertIn("opponent level must be one of", str(e.exception))
         self.assertTrue((self.sports / "fixture" / "golden" / "match-L1-s7101" / "expected.json").exists())
         self.assertFalse((self.sports / "fixture" / "golden" / "match-L9").exists())
@@ -127,7 +127,7 @@ class Record(unittest.TestCase):
     def test_level_below_one_refused(self):
         for lv in (0, -1):
             with self.subTest(level=lv), self.assertRaises(SystemExit):
-                self.run_record("x", "single", 1, "A", "low", "", opponent_level=lv)
+                self.run_record("x", "scripted", 1, "A", "low", "", opponent_level=lv)
 
     def test_replay_failure_and_disagreement(self):
         with self.assertRaises(SystemExit) as e:

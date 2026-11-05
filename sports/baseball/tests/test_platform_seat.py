@@ -1,7 +1,7 @@
 """baseball's official opponent as a platform seat (core 0.5.6, core/platform_seat.py; sport.toml [platform_seat];
 scripted.py Feed, Mirror, Program; match.py platform_seats, platform_observe, platform_apply):
 
-  - format single: the opponent side (every level, the BOSS too) plays as a player seat: its program runs in a process
+  - format match: the opponent side (every level, the BOSS too) plays as a player seat: its program runs in a process
     of its own, its commands are recorded as command rows of the side and replayed without it (same digest);
   - its observation is as old as a seat's: the referee's state at the state latency (0), the ball and your robots at
     the camera latency (2 steps); the BOSS reads your commands at the camera latency too;
@@ -54,7 +54,7 @@ class Swinger:
 
 
 def cfg(level, **kw):
-    return MatchConfig(sport="baseball", format="single", seats=("A",), seed=1, level=level, action_level="low", **kw)
+    return MatchConfig(sport="baseball", format="match", seats=("A",), seed=1, level=level, action_level="low", **kw)
 
 
 def play(level, data=None, **kw):

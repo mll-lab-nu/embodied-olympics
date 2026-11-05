@@ -412,7 +412,7 @@ class RunnerHook(unittest.TestCase):
         os.environ["RCB_POOL_LEDGER"] = str(self.tmp / "ledger.json")
         os.environ["EO_MAX_LOAD"] = "1000000"
         os.environ["EO_OFFICIAL_HOSTS"] = ""
-        self.tv = tasks.view(shapes.single())
+        self.tv = tasks.view(shapes.solo())
         real = tasks.resolve
         self.patches.append(mock.patch.object(tasks, "resolve", lambda ref: self.tv if str(ref).split("@", 1)[0]
                                               == self.tv.key else real(ref)))

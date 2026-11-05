@@ -11,6 +11,11 @@ checkpoint against the line's first (same opponents and seeds only). Then the ca
 
 Invalid jobs, jobs whose program never acted, and jobs with a model call (the gateway not cut) are left out and
 counted under `excluded`; gpu_needed lists the checkpoints to re-run in a GPU slot.
+
+A team re-test job (kind team, plan.plan_team) gives one row per side line, kind replay as a duel re-test row: the
+side's score share against the other side (opponent = the other side's line, tier `peer`), the side's record
+features; a side whose programs never acted is left out (never_acted) as a duel program would be, the other side's
+row stands (its opponent's frozen programs failing is part of what the other side met, as a duel's opponent).
 """
 from __future__ import annotations
 
@@ -41,12 +46,31 @@ def job_value(job: dict, r: dict) -> float | None:
     return float(own) if isinstance(own, (int, float)) else None
 
 
+def side_jobs(j: dict) -> list:
+    """A team job as one duel-shaped job per side line (the side plays as `plays_as`, its opponent is the other
+    side); any other job as it is."""
+    if j.get("kind") != "team":
+        return [j]
+    out = []
+    sides = j.get("sides") or {}
+    for side, sp in sorted(sides.items()):
+        if not sp.get("line"):
+            continue
+        other = [o for o in sorted(sides) if o != side]
+        opp = ",".join(sides[o].get("line") or o for o in other)
+        out.append(dict(j, id=f"{j['id']}:{side}", res_id=j["id"], kind="replay", team_side=side, plays_as=side,
+                        line=sp["line"], label=sp.get("label") or sp["line"], cp=sp.get("cp"), match=sp.get("match"),
+                        opponent=opp, tier=C.PEER))
+    return out
+
+
 def rows_of(jobs: list, work: Path, cfg: dict, events: bool = True) -> tuple[list, dict]:
     rows, excluded = [], defaultdict(list)
     sport = cfg["sport"]
     ev_needed = events and record.needs_events(sport)
+    jobs = [x for j in jobs for x in side_jobs(j)]
     for j in jobs:
-        f = Path(work) / "res" / f"{j['id']}.json"
+        f = Path(work) / "res" / f"{j.get('res_id') or j['id']}.json"
         if not f.is_file():
             excluded["missing"].append(j["id"])
             continue
@@ -61,11 +85,22 @@ def rows_of(jobs: list, work: Path, cfg: dict, events: bool = True) -> tuple[lis
         me = j.get("plays_as") or "A"
         mine = (r.get("seats") or {}).get(me) or {}
         row["gateway"] = mine.get("gateway_requests")
+        if j.get("team_side"):                  # the side's seats' gateway logs, summed
+            gs = [((r.get("seats") or {}).get(s) or {}).get("gateway_requests")
+                  for s in ((j.get("sides") or {}).get(j["team_side"]) or {}).get("seats") or {}]
+            gs = [g for g in gs if g]
+            row["gateway"] = {k: sum(int(g.get(k) or 0) for g in gs) for k in ("requests", "model_calls", "refused")} \
+                if gs else None
+            tcs = r.get("team_copy") or {}            # the side's restored team workspace copies (runjob)
+            row["team_copy"] = {s: (tcs.get(s) or {}).get("state")
+                                for s in ((j.get("sides") or {}).get(j["team_side"]) or {}).get("seats") or {}} \
+                if tcs else None
         if r.get("error") or not row["valid"]:
             excluded["invalid"].append(j["id"])
             rows.append(row)
             continue
-        if j["kind"] != "reference" and not r.get("program_acted"):
+        acted = (r.get("sides_acted") or {}).get(j["team_side"]) if j.get("team_side") else r.get("program_acted")
+        if j["kind"] != "reference" and not acted:
             excluded["never_acted"].append(j["id"])
             row["valid"] = False
             rows.append(row)
@@ -153,14 +188,18 @@ def summarise(rows: list, cfg: dict) -> dict:
 
 def collect(job_files, work, cfg, events: bool = True) -> dict:
     jobs = jobs_of(job_files)
+    team = any(j.get("kind") == "team" for j in jobs)
+    if team and cfg.get("format") != "team":
+        cfg = C.team_view(cfg) or cfg            # the team format's re-test: the duel's, with the team task
     rows, excluded = rows_of(jobs, Path(work), cfg, events)
     sm = summarise(rows, cfg)
     labels = {}
-    for j in jobs:
+    for j in (x for j in jobs for x in side_jobs(j)):
         labels.setdefault(j["line"], j.get("label") or j["line"])
     tree = captree.evaluate(rows, sm, cfg)
     gw = [x for x in rows if x["kind"] != "reference" and x.get("gateway") is not None]
     return {"schema": "eo-growth/1", "sport": cfg["sport"], "kind": cfg["kind"], "config": cfg.get("_path"),
+            **({"format": "team", "task": cfg["retest"].get("task")} if team else {}),
             "names": {"zh": cfg.get("zh") or cfg["sport"], "en": cfg.get("en") or cfg["sport"]},
             "made": time.strftime("%Y-%m-%dT%H:%M:%S"), "labels": labels, "rows": rows, "excluded": excluded,
             **sm, "tree": tree,

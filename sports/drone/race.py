@@ -546,24 +546,30 @@ def scene_xml(gates, panels=(), shutters=(), drone=True, dressed=False, cutaway=
     collision geometry and kinematics) for the players' and spectators' images; the physics model is never dressed.
     cutaway (display only, the replay's camera outside the hall): no ceiling and no near wall."""
     parts = []
-    for i, g in enumerate(gates):
+    for g in gates:
+        # revision 22 (DRONENAMES, Chi 11-05): every collision name carries the gate's own number (1 = the start /
+        # finish gate, as gates_passed, next_gate, gate_times and the tag count) and the part, side as seen flying
+        # through (the gate's +x): gate_3_right, gate_3_left, gate_3_top, gate_3_bottom, gate_3_stand_right,
+        # gate_3_stand_left, gate_3_tag; shutter_3; panel_1. Before: a 0-based index (gate_2_1 = gate 3's left post).
+        n = g.number
         geoms = []
-        for y, z, sy, sz in [
-            (-g.width / 2 - BORDER / 2, 0, BORDER / 2, g.height / 2 + BORDER),
-            (g.width / 2 + BORDER / 2, 0, BORDER / 2, g.height / 2 + BORDER),
-            (0, g.height / 2 + BORDER / 2, g.width / 2, BORDER / 2),
-            (0, -g.height / 2 - BORDER / 2, g.width / 2, BORDER / 2),
+        for side, y, z, sy, sz in [
+            ("right", -g.width / 2 - BORDER / 2, 0, BORDER / 2, g.height / 2 + BORDER),
+            ("left", g.width / 2 + BORDER / 2, 0, BORDER / 2, g.height / 2 + BORDER),
+            ("top", 0, g.height / 2 + BORDER / 2, g.width / 2, BORDER / 2),
+            ("bottom", 0, -g.height / 2 - BORDER / 2, g.width / 2, BORDER / 2),
         ]:
             look = 'material="look_gate"' if dressed else 'rgba="0.95 0.16 0.025 1"'
-            geoms.append(f'<geom name="gate_{i}_{len(geoms)}" type="box" pos="0 {y} {z}" '
+            geoms.append(f'<geom name="gate_{n}_{side}" type="box" pos="0 {y} {z}" '
                          f'size="{BORDER / 2} {sy} {sz}" {look}/>')
         low = g.center[2] - g.height / 2 - BORDER          # stands: grey posts from the floor to the frame
         if low > 0.05:
-            for k, y in enumerate((-g.width / 2 - BORDER / 2, g.width / 2 + BORDER / 2)):
-                geoms.append(f'<geom name="stand_{i}_{k}" type="box" pos="0 {y} {-g.height / 2 - BORDER - low / 2}" '
+            for side, y in (("right", -g.width / 2 - BORDER / 2), ("left", g.width / 2 + BORDER / 2)):
+                geoms.append(f'<geom name="gate_{n}_stand_{side}" type="box" '
+                             f'pos="0 {y} {-g.height / 2 - BORDER - low / 2}" '
                              f'size="{STAND} {STAND} {low / 2}" rgba="0.42 0.44 0.46 1"/>')
         tag_z = g.height / 2 + BORDER + TAG_OFFSET
-        geoms.append(f'<geom name="tag_{i}" type="box" pos="-0.057 0 {tag_z}" size="0.012 0.52 0.07" '
+        geoms.append(f'<geom name="gate_{n}_tag" type="box" pos="-0.057 0 {tag_z}" size="0.012 0.52 0.07" '
                      'rgba="0.015 0.015 0.015 1"/>')
         bits = [(g.number >> n) & 1 for n in (3, 2, 1, 0)]
         bits += [1 - b for b in bits]
@@ -575,13 +581,13 @@ def scene_xml(gates, panels=(), shutters=(), drone=True, dressed=False, cutaway=
             geoms += LOOKS.gate_parts(g, BORDER, STAND)
         c = " ".join(f"{x:.9g}" for x in g.center)
         parts.append(f'<body pos="{c}" euler="0 0 {g.yaw:.12g}">{"".join(geoms)}</body>')
-    for i, p in enumerate(panels):
+    for i, p in enumerate(panels, 1):
         c = " ".join(f"{x:.9g}" for x in p.center)
         parts.append(f'<geom name="panel_{i}" type="box" pos="{c}" euler="0 0 {p.yaw - math.pi / 2:.12g}" '
                      f'size="{PANEL_THICKNESS / 2} {p.width / 2} {PANEL_HEIGHT / 2}" rgba="0.025 0.2 0.95 1"/>')
-    for i, s in enumerate(shutters):
+    for s in shutters:
         c = " ".join(f"{x:.9g}" for x in s.position(0.0))
-        parts.append(f'<body name="shutter_body_{i}" mocap="true" pos="{c}" euler="0 0 {s.gate.yaw:.12g}">'
+        parts.append(f'<body name="shutter_body_{s.gate.number}" mocap="true" pos="{c}" euler="0 0 {s.gate.yaw:.12g}">'
                      f'<geom name="shutter_{s.gate.number}" type="box" '
                      f'size="{SHUTTER_THICKNESS / 2} {s.width / 2} {s.gate.height / 2 + BORDER}" '
                      'rgba="0.95 0.025 0.75 1"/></body>')
@@ -1639,13 +1645,13 @@ class Heat:
     clock. A shared heat ends when every flight is over, when its placing is decided (two drones), RACE_GRACE_S after
     the first finish (race), or at once for a restart (a mid-air collision before gate 1, F9U C.6.2 / C.8.2)."""
 
-    def __init__(self, seed, level, number, seats, kind="single", restart_of=None, pilot=None, index=None):
+    def __init__(self, seed, level, number, seats, kind="solo", restart_of=None, pilot=None, index=None):
         self.number, self.kind, self.seed = number, kind, seed
         self.index = number if index is None else index   # the counted heat this is (a restart: the one it restarts)
         self.seats = tuple(seats)
         self.restart_of = restart_of
         self.pilot = pilot
-        if kind == "single":
+        if kind == "solo":
             self.world = None
             self.races = {s: Race(seed, level, number) for s in self.seats}
         else:
@@ -1762,10 +1768,10 @@ class Event:
         i = self.seats.index(first) if first in self.seats else 0
         self.order = self.seats[i:] + self.seats[:i]   # start slots of heat 1 from the left: FIRST_PLAYER first
         if kind is None:
-            kind = "single" if len(self.seats) == 1 else "duel"
-        if kind not in ("single", "duel", "race", "match"):
+            kind = "solo" if len(self.seats) == 1 else "duel"
+        if kind not in ("solo", "duel", "race", "match"):
             raise ValueError("unknown event kind")
-        if (kind, len(self.seats)) not in (("single", 1), ("duel", 2), ("race", HEAT_SEATS), ("race", RACE_SEATS),
+        if (kind, len(self.seats)) not in (("solo", 1), ("duel", 2), ("race", HEAT_SEATS), ("race", RACE_SEATS),
                                            ("match", 1)):
             raise ValueError("seats do not fit the event kind")
         self.kind = kind
@@ -1780,13 +1786,13 @@ class Event:
         first = self.heat.races[self.seats[0]]
         self.fingerprint = hashlib.sha256(canonical(dict(
             version=VERSION, kind=self.kind, rounds=ROUNDS, heats_to_win=HEATS_TO_WIN, max_heats=MAX_HEATS,
-            course=(first.fingerprint if self.kind == "single" else self.heat.world.fingerprint))).encode()).hexdigest()
+            course=(first.fingerprint if self.kind == "solo" else self.heat.world.fingerprint))).encode()).hexdigest()
         self.closed = []
         self.closed_heats = []
         self.over = False
 
     def _new_heat(self, number, restart_of=None, index=None):
-        if self.kind == "single":
+        if self.kind == "solo":
             return Heat(self.seed, self.level, number, self.seats)
         flying = tuple(s for s in self.order if s not in self.retired)
         return Heat(self.seed, self.level, number, flying, self.kind, restart_of, self.pilot, index)
@@ -1811,7 +1817,7 @@ class Event:
                 elif self.kind in ("duel", "match") and self.out is None:
                     self.out = side
         n = len(self.counted())
-        if self.kind == "single":
+        if self.kind == "solo":
             self.over = len(self.closed) >= ROUNDS
         elif self.kind == "race":
             running = [x for x in self.seats if x not in self.retired]
@@ -1854,7 +1860,7 @@ class Event:
 
     def standing(self, seat):
         flights = [r for h in self.counted() for s, r in h["results"].items() if s == seat] \
-            if self.kind != "single" else self.flights(seat)
+            if self.kind != "solo" else self.flights(seat)
         keys = sorted(placing_key(r) for r in flights)
         finished = sorted(r["finish_time_s"] for r in flights if r["finished"])
         best = min(flights, key=placing_key) if flights else None
@@ -1863,8 +1869,12 @@ class Event:
                    second_time_s=finished[1] if len(finished) > 1 else None,
                    third_time_s=finished[2] if len(finished) > 2 else None,
                    best_gates=best["gates_passed"] if best else 0,
+                   # revision 22 (Chi 11-05): the best flight's course progress (course_progress: the racing score,
+                   # Match.continuous_score), shown next to `finished` (a finish scores 1 + (limit - time) / limit)
+                   course_progress=round(max((course_progress(r, LEVELS[self.level]["limit"]) for r in flights),
+                                             default=0.0), 6),
                    best_key=[[k[0], k[1], k[2] if math.isfinite(k[2]) else None] for k in keys])
-        if self.kind != "single":
+        if self.kind != "solo":
             out["warnings"] = self.warnings.get(seat, 0)
         return out
 

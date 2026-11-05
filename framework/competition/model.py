@@ -95,6 +95,12 @@ class TaskInfo:
         return ((self.taskspec or {}).get("scoring") or {}).get("series_rule")
 
     @property
+    def score_label(self) -> str | None:
+        """What pages call the Task's continuous score (TaskSpec scoring.continuous.label, from sport.toml [score]
+        label; e.g. "course progress", Chi 11-05), None when the sport names none."""
+        return (((self.taskspec or {}).get("scoring") or {}).get("continuous") or {}).get("label")
+
+    @property
     def draw_after(self) -> str | None:
         """The Task's draw point (TaskSpec scoring.draws.after, from sport.toml [tiebreaks] draw_after; core 0.5.2):
         a fixture may allow a draw only for such a Task. None: its matches are always decided."""

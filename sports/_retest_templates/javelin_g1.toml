@@ -25,7 +25,7 @@ node = [
 ]
 
 [retest]
-task = "javelin-single-program-lowlevel-standard"
+task = "javelin-solo-program-lowlevel-standard"
 plays_as = "A"
 score = "best mark / 18.88 m (mark_vs_reference)"
 reference = "oracle"

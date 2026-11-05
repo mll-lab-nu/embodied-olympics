@@ -1,5 +1,5 @@
 """Simple baseline players (docs/construction_zh.md, step 4: each loses most of its matches against every scripted
-level), single format, high level, in this process (core/local.py). Each serves as the reference player does (step
+level), match format, high level, in this process (core/local.py). Each serves as the reference player does (step
 4: the simple players all serve so; a baseline must not lose for not serving):
 
     fixed    does nothing else
@@ -109,7 +109,7 @@ def player(name: str, spec, seed: int, world=None):
 
 def match(name: str, level: int, seed: int, quick: bool = False) -> dict:
     sport = load_plugin(PLUGIN)
-    cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=seed, first="A",
+    cfg = MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=seed, first="A",
                       action_level="high", level=level)
     built, build, touches, touch = [], sport.build, [], W.World.touch
     players = {"A": player(name, local.seat_spec(sport, cfg, "A", plugin=PLUGIN), seed,
