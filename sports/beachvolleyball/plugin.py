@@ -24,6 +24,7 @@ from __future__ import annotations
 import functools
 import math
 import os
+import time
 
 import mujoco
 import numpy as np
@@ -35,7 +36,8 @@ import wind as windmod
 from court import HALF_L, HALF_W, SCALE
 from core.rng import stream
 from core.spec import load
-from core.sport import FINISHED, PLAYING, UNIT_OVER, LowLayer, MatchBase, Phase, Refused, check_command, sha_json
+from core.sport import (FINISHED, PLAYING, UNIT_OVER, LowLayer, MatchBase, Phase, Refused, check_command, parse_action,
+                        sha_json)
 from skill_api import HIT
 import world as WD
 from world import DT, World, scene_assets, scene_xml
@@ -57,6 +59,10 @@ PRACTICE_PLAYERS = ("practice_player", *(PP_DECL.get("variants") or {}))   # the
 PRACTICE_OPPONENTS = ("none", *PRACTICE_PLAYERS, "self")    # sport.toml [devworld] opponents: never an official level
                                                              # (decided 10-21: practice shows public content only)
 PP_TRUTH = bool(PP_DECL.get("truth_state"))                  # C3.3 (declared): the practice player (not its variants)
+RETEST_LEVELS = tuple(int(x) for x in PP_DECL.get("platform_levels") or ())   # the single format's retest-only levels
+                                                             # (tools/sportlib.retest_levels; GROWTH, as #664 / #665):
+                                                             # never offered to a seat; the platform seat then plays the
+                                                             # other side with the practice player (PPProgram)
 
 
 def robots_on_field(cfg) -> int:
@@ -153,14 +159,23 @@ class Volley(MatchBase):
         self.team = {0: self.order[0], 1: self.order[0], 2: self.order[1], 3: self.order[1]}
         self.practice = dict((cfg.params or {}).get("practice") or {})     # a practice world (D1; core/practice.py)
         self.no_opponent = self.single and self.practice.get("opponent") == "none"   # the launcher only
+        retest = cfg.level is not None and int(cfg.level) in RETEST_LEVELS
+        if retest and not self.single:
+            raise ValueError(f"opponent level {cfg.level}: a retest-only level of the single format")
+        self.pp = retest and not self.no_opponent and not self.practice   # the other side is the practice player
+        if self.pp and not getattr(cfg, "platform_seat", None):           # (PPProgram, in the platform seat)
+            raise ValueError(f"opponent level {cfg.level} (the practice player, retest only) plays only as a platform "
+                             "seat (MatchConfig.platform_seat)")
         self.n = robots_on_field(cfg)                        # 2 without an opponent: robots 2 and 3 are not built
         self.open = cfg.action_level == "low" and OPEN       # open robot control: every robot (the scripted pair's
-        players = [i for i in range(self.n) if self.team[i] != "scripted"]  # commands through the players' interface)
+        players = [i for i in range(self.n) if self.team[i] != "scripted" or self.pp]   # commands through the players'
+                                                             # interface; the practice player's robots are a player's)
         self.W = World(S, windmod.draw(cfg, "match", S["wind_max_m_s"]), WIND_POLES, n=self.n,
                        open_robots=range(self.n) if self.open else (), players=players,
                        walkerless=players if self.open and not PLAYER_WALKER else (), sensing_seed=cfg.seed)
         self.launches = 0                                    # practice: balls launched (practice_set)
         self.fall = R.Falls(self.n, FALL_UP_S)               # D11
+        self.fall_log: list = []                             # [t, robot] of each fall (recorded only: final_fields)
         self._owner = None                                   # (robot_contacts: geom -> robot)
         self.score = {s: 0 for s in self.order[:2]}
         self.half = {self.order[0]: -1, self.order[1]: 1}
@@ -186,8 +201,9 @@ class Volley(MatchBase):
         # tools' matches: b9.py, drill.py, levels.py; an episode recorded before) the pair plays inside the world
         self.scripted = None
         self.seat_mode = self.single and not self.no_opponent and bool(getattr(cfg, "platform_seat", None))
-        self.feed, self.fed_to = [], -1                      # seat mode: what the world applied, not yet observed
-                                                             # (platform_observe); the last boundary given
+        self.feed, self.fed_to = ([] if not self.pp else None), -1   # seat mode: what the world applied, not yet
+                                                             # observed (platform_observe); the last boundary given (the
+                                                             # practice player keeps no copy of the match: no feed)
         if self.seat_mode:
             from core import parity
             tm = parity.seat_timing(cfg, DECL)
@@ -229,7 +245,7 @@ class Volley(MatchBase):
         h = self.half[srv_side]
         if self.scripted:                                    # its robots' legs for this rally (before they are placed)
             self.scripted.prepare()
-        elif self.seat_mode:
+        elif self.seat_mode and not self.pp:                 # (the practice player's robots: their legs are its own)
             import scripted
             scripted.give_legs(self.W, [i for i in range(4) if self.team[i] == "scripted"], self.server,
                                scripted.tech_of(int(self.cfg.level or 1)))
@@ -341,7 +357,11 @@ class Volley(MatchBase):
         of its fall is stood up where its pelvis lies, on its own half at least STAND_UP_NET off the net and
         STAND_UP_APART from the other robots, facing the net, its plan dropped."""
         W = self.W
-        for i in self.fall.due(t, W.fallen, W.upright):
+        was = list(self.fall.down)
+        due = self.fall.due(t, W.fallen, W.upright)
+        self.fall_log += [[round(t, 3), i] for i, d in enumerate(was) if d is None and (self.fall.down[i] is not None
+                                                                                       or i in due)]
+        for i in due:
             h = self.side_of_robot(i)
             p = W.ground_xy(i)
             p[0] = h * max(STAND_UP_NET, h * p[0])
@@ -417,6 +437,8 @@ class Volley(MatchBase):
         boundary ({"to": k - L, "rows": [...]}), or None (nothing new). Its program plays its copy of the match on
         with them (scripted.Seat): the levels read the ball off it through their eyes, the BOSS the truth and your
         commands in force (sport.toml [formats.single] boss_text)."""
+        if side == "scripted" and self.pp:
+            return self.pp_view(k)
         if side != "scripted" or not self.seat_mode or self.feed is None:
             return None
         to = int(k) - self.seat_lat
@@ -428,6 +450,24 @@ class Volley(MatchBase):
             return None
         self.fed_to = max(self.fed_to, to)
         return {"to": to, "rows": rows}
+
+    def pp_view(self, k) -> dict | None:
+        """A retest-only level (RETEST_LEVELS): the practice player's view of step k, as its practice world gives it
+        (core/practice.py pp_view; sport.toml [devworld.practice_player] truth_state): the other side's state through
+        the whitelist with its side's ground truth on each robot (practice_truth_of), no images; None while no rally is
+        in play (the practice world asks it only then). "wall": when it was taken (PPProgram skips a stale one)."""
+        if self.waiting or self.over:
+            return None
+        from core.observe import filter_fields
+        if "whitelist" not in _PP:
+            from core import spec as spec_mod
+            _PP["whitelist"] = spec_mod.whitelist(DECL)
+        st, _ = filter_fields(self.observe("scripted"), _PP["whitelist"])
+        t = practice_truth_of(self, "scripted")
+        st["robots"] = {e: dict(r, practice_truth=t) for e, r in st["robots"].items()}
+        view = {"state": {"seat": "B", "phase": "running", "world": "running", "step": int(k), "t_sim": k * DT,
+                          "done": False, **st}, "observation": {}}
+        return {"view": view, "wall": time.monotonic()}
 
     def platform_apply(self, row) -> dict:
         """A row of the pair's program takes effect (received as a seat's act, at r + the act path's lead): its commands sent in turn
@@ -532,6 +572,9 @@ class Volley(MatchBase):
                 "self_collision": {RB.prefix(i).rstrip("_"): a.rig.selfcol.summary() for i, a in enumerate(self.W.arbs)},
                 "power": self.power_record(),
                 **({"walker_usage": self.walker_usage()} if self.W.open else {}),
+                "falls": {s: sum(1 for _, i in self.fall_log if self.team[i] == s) for s in self.order[:2]},
+                "fall_log": [[t, self.team[i], str(sum(1 for j in range(i) if self.team[j] == self.team[i]) + 1)]
+                             for t, i in self.fall_log],
                 **({"level": int(self.cfg.level or 1)} if self.single else {}),
                 **({"scripted_timing": self.scripted.timing_report()} if self.scripted else {})}
 
@@ -576,6 +619,13 @@ class Volley(MatchBase):
         if self.feed is not None and self.seat_mode:         # (the platform seat's copy applies it too)
             import scripted
             self.feed.append((self.k, "cmd", seat, scripted.plain(cmd)))
+        if seat == "scripted" and self.pp:                   # the practice player's act body, checked as a seat's
+            try:
+                cmd = parse_action(PlanLayer(), "scripted", cmd, self, {})
+            except Refused as e:
+                return {"refused": str(e)}
+            why = self.W.command(self.robot("scripted", cmd["entity"]), cmd)
+            return {"refused": why} if why else {"effect_step": self.k}
         if seat == "scripted":                               # a platform row: the scripted pair's commands
             return self.platform_apply(cmd) if self.seat_mode else self.scripted.install(cmd)
         i = self.robot(seat, cmd["entity"])
@@ -900,7 +950,10 @@ class VolleySport:
         return HighLayer() if level == "high" else PlanLayer()
 
     def platform_program(self, side, cfg):
-        """core 0.5.6: the scripted pair's program (scripted.Seat), built in the platform seat's process."""
+        """core 0.5.6: the scripted pair's program (scripted.Seat), built in the platform seat's process; at a retest-only
+        level the practice player (PPProgram)."""
+        if cfg.level is not None and int(cfg.level) in RETEST_LEVELS:
+            return PPProgram(self, cfg)
         import scripted
         return scripted.Seat(self, cfg)   # fw-v1: the dormant skill-in-the-loop wiring removed
 
@@ -1054,6 +1107,46 @@ class VolleySport:
             match.W.place(mine[int(e) - 1], x, y, yaw, SERVER_ARMS if mine[int(e) - 1] == match.server else None)
         mujoco.mj_forward(match.W.model, match.W.data)
         match._mut += 1
+
+
+_PP: dict = {}                                               # (pp_view: the whitelist, once)
+
+
+class PPProgram:
+    """A retest-only level's platform seat program (RETEST_LEVELS; sport.toml [devworld.practice_player]
+    platform_levels; framework/growth's strongest tier): the practice player (practice_player/strong.py Strong, its
+    default mode; in the simulator directory only when the levels are declared: tools/sportlib.py) plays the other
+    side as it plays its seat in a practice world with opponent practice_player: its /spec that world's (seat B), its
+    view Volley.pp_view (its side's state and true ball and wind), one act a view (a joint-layer command for one robot,
+    the robots in turn), checked as a seat's act (Volley.apply). In real time a view that waited more than one control
+    step for it (its program still on an earlier one) is skipped: as in a practice world it decides on the newest
+    state when nothing of its is in flight. Without a wall clock (core/local.py) it answers every view."""
+
+    def __init__(self, sport, cfg):
+        import sys
+        from core import local
+        from core.sport import MatchConfig
+        d = os.path.join(HERE, "practice_player")
+        if not os.path.isfile(os.path.join(d, "strong.py")):
+            raise ValueError(f"opponent level {cfg.level} needs the practice player in the simulator directory")
+        if d not in sys.path:
+            sys.path.insert(0, d)
+        import strong                                    # noqa: PLC0415  (private: [package] private_official)
+        duel = MatchConfig(sport=cfg.sport, format="duel", seats=("A", "B"), seed=int(cfg.seed), first="A",
+                           action_level=cfg.action_level, level=None)
+        pcfg = sport.practice_config(duel, "A", "practice_player", 0)
+        self.player = strong.Strong(local.seat_spec(sport, pcfg, "B", plugin=os.path.join(HERE, "plugin.py")), "B",
+                                    int(cfg.seed))
+        self.stale_s = DT * float(cfg.slowdown) if getattr(cfg, "slowdown", None) is not None else None
+        self.skipped = 0
+
+    def decide(self, job) -> dict:
+        obs = job["obs"]
+        if self.stale_s is not None and time.monotonic() - float(obs["wall"]) > self.stale_s:
+            self.skipped += 1
+            return {"commands": []}
+        body = self.player.act(obs["view"])
+        return {"commands": [body] if body else []}
 
 
 def practice_truth_of(m, seat) -> dict:

@@ -274,7 +274,8 @@ def make(name: str, cfg, base):
             self.units, self.rows, self.cur = units, [], None
             self.scatter = stream(c, f"drill/{name}/scatter")
             super().__init__(c)
-            self.scripted = None                                  # nobody plays the opponents' side
+            self.scripted = None                                  # nobody plays the opponents' side (nor a
+            self.seat_mode, self.feed = False, None               # platform seat: platform_seats() is empty)
             self.W.wind = np.zeros(3)                             # a calm hall: the windsocks hang
 
         # ------------------------------------------------------------------ units

@@ -484,6 +484,11 @@ level = "low"                         # it acts at the joint layer, as a duel's 
 every = 1                             # it observes every control step (it has no act in flight at L = 0) and commands one robot per call, the two in turn
 files = ["seat/g1_robot_only.xml", "seat/g1_twin.xml"]   # the public robot models its own kinematics and self-collision checks read (/srv/seat/)
 resources = { cpus = 1, memory = "2g", pids = 64 }   # its container (compose practice_player[_<seat>]): its planning (NumPy, MuJoCo kinematics) at every control step, one thread (the duel machine budget: 48 vCPU with two of them)
+platform_levels = [21]                # a retest-only level of the single format (tools/sportlib.retest_levels; GROWTH, as
+                                      # flagfootball #664, badminton_g1 #665): never offered to a seat (not in
+                                      # [formats.single] or [official] levels); the platform's growth re-test sets it
+                                      # (RCB_LEVEL); the platform seat then plays the other side with this practice player
+                                      # (plugin.py PPProgram; README.md)
 strength = "measured in process (screen/pp_strength.py: side A against the scripted pair, the first server by the match's coin toss; 11-04, tasks 42 and 45, revision 32: level 1's second touch 0.05 m): it wins 48/48 games against level 1, 37/48 against level 2, 17/48 against level 3 and 147/560 (26 %) against the BOSS; the reference program with cameras only wins 0/40 against it"
 
 [devworld.practice_player.variants.camera_partner]# C3.6: the weaker practice player of before
@@ -510,7 +515,9 @@ private_official = ["scripted.py", "boss.py", "peer.py", "fit_eyes.py", "levels.
                     "strokefit.py", "servefit.py", "serves_opt.json", "serves_fast.json", "serves_fast_opt.json", "b9.py",
                     "planproc.py", "servefit_brace.py", "serves_brace.json", "serves_brace_opt.json",
                     "lowlevel/evaluator.py", "lowlevel/practice_world.py", "lowlevel/reference", "lowlevel/boundary",
-                    "lowlevel/cases/hidden.jsonl", "runner", "receiver"]
+                    "lowlevel/cases/hidden.jsonl", "runner", "receiver",
+                    "practice_player"]   # practice_player/: its own container and, with platform_levels, the official
+                                      # world's simulator directory (the platform seat), never a seat or its sandbox
 lazy_private = ["plugin.py:scripted", "plugin.py:drill", "plugin.py:builtin_players", "plugin.py:plan", "plugin.py:tactics",
                 "world.py:navigate", "world.py:runner"]
 transitional_cut = []
