@@ -1,15 +1,15 @@
-# 配置 C：六车竞速大奖赛（racing，Engineer 赛道，6 方 × 1 座 × 1 辆车），3 场比赛（场次 GP6-F01..F03）。
-# GP6-F02 的第 1 次执行里 E 座位的网关被后端重启，E 的模型调用被拒 7 分钟：平台故障，按定稿整场作废、整场重赛
-# （车与车互相影响，validity.unit = match）；第 2 次执行里 D 车的 agent 在第 4 站认输，D 退赛，其余车照常跑完。
-# 同一个 Host、同一个 Judge、同一个 Backend 契约：和两人乒乓相比，只多了 TaskSpec 槽位里的方和座位。
-# 摘要是真实计算的 sha256 前 8 位（check_examples.py --fill）；f 开头的是证据文件等不计算的示意值。
+# Configuration C: a six-car racing grand prix (racing, Engineer track, 6 sides x 1 seat x 1 car), 3 races (fixtures GP6-F01..F03).
+# In the 1st execution of GP6-F02 the backend restarted seat E's gateway and E's model calls were refused for 7 minutes: a platform fault, so under the final rules the whole match is voided and rerun
+# (cars affect each other, validity.unit = match); in the 2nd execution car D's agent resigns at stage 4, D retires, the other cars run to the end.
+# The same Host, the same Judge, the same Backend contract: compared with a two-player table tennis duel, only the sides and seats in the TaskSpec's slots are added.
+# Digests are the first 8 hex characters of the really computed sha256 (check_examples.py --fill); values starting with f are illustrative values not computed (evidence files etc.).
 ---
 schema: eo-task-manifest/1
 task_key: racing-gp6-engineer-cpu
 task: {spec: taskspec.json, instruction: instruction.md}
 sources:
   sport: {name: racing, decl: sports/racing/sport.toml}
-  bodies: []                     # GAP（小）：赛车模型写在 sports/racing/race.py 里，bodies/ 下没有 f1tenth；robot_assets 只能从运动里取
+  bodies: []                     # GAP (small): the car model is written in sports/racing/race.py, there is no f1tenth under bodies/; robot_assets can only come from the sport
   host_runtime: {name: eo-host, decl: framework/world/VERSION}
   renderer: {name: mujoco-players, decl: renderers/VERSION}
 artifacts:
@@ -33,8 +33,8 @@ title: Racing · Grand prix of six · Engineer · CPU
 sport: racing
 world:
   params: {series: circuit}
-# 开放问题：现在的生成器把只有一个动作层的运动（racing）标成 athlete；按“Engineer 只给关节接口”的定义，
-# 速度和转向的伺服目标属于关节层，这里写 engineer。需要拍板：单动作层运动的赛道由运动逐层声明。
+# Open question: the current generator labels a sport with a single action layer (racing) athlete; by the definition "Engineer gets only the joint interface",
+# servo targets for speed and steering belong to the joint layer, so engineer is written here. To be decided: for single-layer sports the sport declares the track per layer.
 track: engineer
 action_layer: joint
 format: multi
@@ -65,7 +65,7 @@ timing:
   period_s: 0.1
   start_barrier: {t0_wait_s: 600, lead_s: 0.2}
   prepare_s: 1800
-  wall_cap_s: 9000               # 安全截止高于最坏界 7200.2 s；撞上算平台故障
+  wall_cap_s: 9000               # safety cutoff above the worst-case bound 7200.2 s; hitting it is a platform fault
   grace_s: 300
   clock_s: null
 termination:
@@ -80,9 +80,9 @@ termination:
   max_units: 6
   max_unit_sim_s: 60
   max_sim_s: 360
-  wall_bound_s: 7200.2           # = 1800 + 0.2 + 6 × 300 + 360 × 10（每站之后最多一次复盘，按 6 次算，偏保守）
+  wall_bound_s: 7200.2           # = 1800 + 0.2 + 6 x 300 + 360 x 10 (at most one review after each stage, counted as 6, conservative)
 action:
-  layer_delay_steps: 2           # L = 2 步（20 ms，示例用的规划预算）；core 0.5.0 起没有反应延迟 D：e = r + L
+  layer_delay_steps: 2           # L = 2 steps (20 ms, the example's planning budget); since core 0.5.0 there is no reaction delay D: e = r + L
   in_flight_per_robot: 3         # = L + 1
   limits: derived
   batch: true
@@ -110,8 +110,8 @@ practice:
   access: throughout
   package: open
   sandbox: {in_seat: true, resettable_host: true, truth: true}
-  # GAP：现在的 racing 没有练习世界（taskspec.json 里 practice 是 null，practice.package 是 api）；
-  # 按“练习场完全开放、全程开放”的定稿，这道题发布前要先做出座位里的沙盒和练习边车。
+  # GAP: racing has no practice world yet (practice is null in taskspec.json, practice.package is api);
+  # under the final rule "the practice ground is fully open, throughout", the in-seat sandbox and the practice sidecar must be built before this task is released.
   sidecar: {opponents: [none, L2], max_worlds: 2, realtime_rehearsal: true}
 tools: {tier: baseline}
 review:
@@ -129,7 +129,7 @@ integrity:
   on_exceed: platform_fault
   abort: at_breach
 validity:
-  unit: match                    # 车会互相挡路、碰撞，结果不可分离：任何一辆车的平台故障都让整场作废
+  unit: match                    # cars block and hit each other, results are not separable: a platform fault for any car voids the whole match
   separable_results: false
   separable_test_ref: null
   faults: {agent: decide, plugin: void, platform: void, external: void, undetermined: void}
@@ -148,7 +148,7 @@ instruction: {path: instruction.md, digest: "sha256:1d5f0001"}
 artifacts:
   official_runtime: {ref: registry.example/eo-official-racing, digest: "sha256:7ac1e0f1"}
   seat_runtime: {ref: registry.example/eo-seat-racing, digest: "sha256:7ac1e0f2"}
-  # Host 和渲染器和乒乓是同一个组件、同一个摘要：运动无关的部分不因运动而变
+  # Host and renderer are the same components with the same digests as in table tennis: sport-independent parts do not change with the sport
   host_runtime: {ref: eo-host@0.4.0, digest: "sha256:5e11a0f3", in: official_runtime}
   world_plugin: {ref: racing-world@4, digest: "sha256:7ac1e0f4", in: official_runtime}
   world_decl: {ref: racing-world-decl@4, digest: "sha256:7ac1e0fd", in: official_runtime}
@@ -181,7 +181,7 @@ supersedes: null
 equivalence:
   class: racing-gp6-engineer-cpu/eq1
   certified_against: []
-  golden: {cases: 6, identical: 6}     # 六车格式的新金标准用例（现有 8 个 racing 用例是四车和对打的）
+  golden: {cases: 6, identical: 6}     # new golden cases for the six-car format (the existing 8 racing cases are four-car and duel)
   conformance: {suite: eo-conformance@1, result: pass}
 ---
 schema: eo-competition/1
@@ -208,8 +208,8 @@ schedule:
     races: 3
     seeds: [hidden-pool/race6/2, hidden-pool/race6/8, hidden-pool/race6/15]
     seats: {A: opus-cc, B: astra-codex, C: sol-codex, D: luna-codex, E: fable-cc, F: luna-minish}
-    first: [A, C, E]               # 每场 6 站、发车位每站轮换一位，每辆车每场恰好有一站在杆位
-  concurrency: 1                   # 一场 6 座 × 2 整核 + 世界 2 整核 = 14 整核，正好占满一台主机的可用核
+    first: [A, C, E]               # 6 stages per race, the grid position rotates by one each stage, every car has pole position at exactly one stage per race
+  concurrency: 1                   # one race takes 6 seats x 2 whole cores + world 2 whole cores = 14 whole cores, exactly a host's available cores
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 aggregate: {rule: points_total@1, primary: points_table, secondary: null, missing: no_result}
 entry_policy: {budget_cap_usd: 60}
@@ -282,8 +282,8 @@ labels: {race: 3, seed_index: 3}
 created: {by: grand_prix@1, at: "2026-10-27T08:00:00Z"}
 fixture_digest: "sha256:15b67f41"
 ---
-# 开赛前检查：六个座位各 2 整核 + 世界 2 整核 = 14 整核，host-2 的 16 个物理核留 2 个给系统后正好 14 个空闲。
-# 同一场交给 harbor-4090 会在这里被拒：max_seats 4 < 6、未认证、内存按容器切分、harness 会话不能持续到比赛结束。
+# Pre-match check: six seats with 2 whole cores each + world 2 whole cores = 14 whole cores; host-b's 16 physical cores minus 2 for the system leave exactly 14 free.
+# The same race handed to harbor-4090 would be refused here: max_seats 4 < 6, uncertified, memory split per container, the harness session cannot last until the match ends.
 schema: eo-preflight/1
 run_id: GP6-F02/run-1
 mode: official
@@ -311,13 +311,13 @@ checks:
   - {name: "service_guarantee racing x10, 6 seats", category: certification, need: pass, offer: pass, ok: true}
 result: accept
 reservation:
-  host: host-2
+  host: host-b
   world_cpuset: "0-1,16-17"
   seat_cpusets: {A: "2-3,18-19", B: "4-5,20-21", C: "6-7,22-23", D: "8-9,24-25", E: "10-11,26-27", F: "12-13,28-29"}
   subnets: 13
   until: "2026-10-28T13:30:00Z"
 ---
-# 第 1 场：正常，有效。
+# Race 1: normal, valid.
 schema: eo-run/1
 run_id: GP6-F01/run-1
 fixture: {id: GP6-F01, digest: "sha256:a76421a9"}
@@ -337,11 +337,11 @@ timeline:
   sealed: "2026-10-28T08:40:05Z"
   judged: "2026-10-28T08:41:10Z"
   released: "2026-10-28T08:42:35Z"
-admission: {host: host-1, load_1m: 2.4, gpu_busy: false, decision: admit}
+admission: {host: host-a, load_1m: 2.4, gpu_busy: false, decision: admit}
 preflight: {ref: runs/GP6-F01/run-1/preflight.json, result: accept}
 execution_fingerprint:
   backend: compose-backend 0.1.0
-  host: {name: host-1, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  host: {name: host-a, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
   images: {official_runtime: "sha256:7ac1e0f1", seat_runtime: "sha256:7ac1e0f2"}
   host_runtime: "eo-host@0.4.0 sha256:5e11a0f3"
   numeric: {mujoco: 3.3.7, omp_num_threads: 1, blas: openblas-0.3.28}
@@ -439,16 +439,16 @@ diagnostics:
     D: {due: 5, submitted: 5, missing: 0, empty: 0, template: 1, undetermined: 0}
     E: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 1}
     F: {due: 5, submitted: 3, missing: 2, empty: 0, template: 0, undetermined: 0}
-  harness_exits: {F: 1}              # F 的 harness 在第 4 站后正常退出，它写的控制程序跑完了后两站
+  harness_exits: {F: 1}              # F's harness exited normally after stage 4; the control program it wrote ran the last two stages
   refused: {A: {invalid: 2, conflict: 0}, B: {invalid: 0, conflict: 4}, C: {invalid: 1, conflict: 0}, D: {invalid: 9, conflict: 0}, E: {invalid: 0, conflict: 0}, F: {invalid: 5, conflict: 12}}
 rerun: {recommended: false, reason: null}
 evidence_digest: "sha256:72f6fb65"
 judge: {name: eo-judge, version: 0.1.0, rules: "sha256:7ac1e0f6", digest: "sha256:f0e0d001", offline: true}
 meta: {judged_at: "2026-10-28T08:41:10Z", wall_s: 41.2}
 ---
-# 第 2 场第 1 次执行：第 3 站里后端重启了 E 座位的网关，E 的模型调用被拒。网关不可用累计超过 Task 的
-# gateway_outage_max_s（30 s）时，按 integrity.abort = at_breach，Runner 经 Host 的管理通道结束比赛（平台故障）。
-# Judge 从平台事件和 E 的网关日志判平台故障；车与车互相影响，整场作废，Runner 用同一个场次再开一次。
+# Race 2, 1st execution: during stage 3 the backend restarted seat E's gateway and E's model calls were refused. Once the gateway outage exceeds the Task's
+# gateway_outage_max_s (30 s) in total, under integrity.abort = at_breach the Runner ends the match through the Host's management channel (platform fault).
+# The Judge rules a platform fault from the platform events and E's gateway log; cars affect each other, the whole match is voided, and the Runner starts the same fixture again.
 schema: eo-run/1
 run_id: GP6-F02/run-1
 fixture: {id: GP6-F02, digest: "sha256:4f343153"}
@@ -468,11 +468,11 @@ timeline:
   sealed: "2026-10-28T11:04:10Z"
   judged: "2026-10-28T11:05:00Z"
   released: "2026-10-28T11:05:30Z"
-admission: {host: host-2, load_1m: 3.1, gpu_busy: false, decision: admit}
+admission: {host: host-b, load_1m: 3.1, gpu_busy: false, decision: admit}
 preflight: {ref: runs/GP6-F02/run-1/preflight.json, result: accept}
 execution_fingerprint:
   backend: compose-backend 0.1.0
-  host: {name: host-2, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  host: {name: host-b, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
   images: {official_runtime: "sha256:7ac1e0f1", seat_runtime: "sha256:7ac1e0f2"}
   host_runtime: "eo-host@0.4.0 sha256:5e11a0f3"
   numeric: {mujoco: 3.3.7, omp_num_threads: 1, blas: openblas-0.3.28}
@@ -492,7 +492,7 @@ delivered:
     D: {cpuset: "8-9,24-25", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway D", egress_cut: "2026-10-28T10:05:41Z"}
     E: {cpuset: "10-11,26-27", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway E (gateway restarted 10:58:02, refusing calls)", egress_cut: "2026-10-28T10:05:41Z"}
     F: {cpuset: "12-13,28-29", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway F", egress_cut: "2026-10-28T10:05:41Z"}
-  gateway:                                  # 每座位网关的可用性（秒）；E 超过 gateway_outage_max_s = 30
+  gateway:                                  # each seat's gateway availability (seconds); E exceeds gateway_outage_max_s = 30
     A: {outage_s: 0, provider_outage_s: 0}
     B: {outage_s: 0, provider_outage_s: 0}
     C: {outage_s: 0, provider_outage_s: 0}
@@ -540,7 +540,7 @@ missing: []
 sealed_at: "2026-10-28T11:04:10Z"
 evidence_digest: "sha256:2f9d7877"
 ---
-# 世界的自述：比赛在第 3 站被平台中止（end.reason platform_fault），result() 只有前两站的积分、没有最终名次。
+# The world's own account: the match was aborted by the platform during stage 3 (end.reason platform_fault); result() has only the points of the first two stages, no final ranking.
 schema: eo-world-report/1
 run_id: GP6-F02/run-1
 task_release: "sha256:2ef1835a"
@@ -627,8 +627,8 @@ evidence_digest: "sha256:2f9d7877"
 judge: {name: eo-judge, version: 0.1.0, rules: "sha256:7ac1e0f6", digest: "sha256:f0e0d001", offline: true}
 meta: {judged_at: "2026-10-28T11:05:00Z", wall_s: 31.9}
 ---
-# 第 2 场第 2 次执行：同一个场次（同一个种子、同一个发车顺序），六个座位全部从头开始（fresh：重新准备）。
-# D 车的 agent 在第 4 站发 resign：D 退赛（停到场外，保留前 3 站的积分，排在跑完的车后面），比赛继续，有效。
+# Race 2, 2nd execution: the same fixture (same seed, same starting order), all six seats start over (fresh: a new preparation).
+# Car D's agent sends resign at stage 4: D retires (parked off the track, keeping its points from the first 3 stages, ranked behind the cars that finished); the race goes on and is valid.
 schema: eo-run/1
 run_id: GP6-F02/run-2
 fixture: {id: GP6-F02, digest: "sha256:4f343153"}
@@ -648,11 +648,11 @@ timeline:
   sealed: "2026-10-28T13:22:40Z"
   judged: "2026-10-28T13:23:50Z"
   released: "2026-10-28T13:25:10Z"
-admission: {host: host-2, load_1m: 2.8, gpu_busy: false, decision: admit}
+admission: {host: host-b, load_1m: 2.8, gpu_busy: false, decision: admit}
 preflight: {ref: runs/GP6-F02/run-2/preflight.json, result: accept}
 execution_fingerprint:
   backend: compose-backend 0.1.0
-  host: {name: host-2, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  host: {name: host-b, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
   images: {official_runtime: "sha256:7ac1e0f1", seat_runtime: "sha256:7ac1e0f2"}
   host_runtime: "eo-host@0.4.0 sha256:5e11a0f3"
   numeric: {mujoco: 3.3.7, omp_num_threads: 1, blas: openblas-0.3.28}
@@ -752,7 +752,7 @@ run_id: GP6-F02/run-2
 task_release: "sha256:2ef1835a"
 valid: true
 official: {eligible: true, blockers: []}
-termination: completed           # D 认输只让 D 退赛；比赛按运动规则跑完 6 站
+termination: completed           # D's resignation only retires D; the race runs all 6 stages under the sport's rules
 sides:
   A: {kind: entrant, entries: {A: opus-cc@v3}, status: finished, exit: null, score: 126, rank: 1, metrics: {heat_score: 0.84}, valid: true}
   B: {kind: entrant, entries: {B: astra-codex@v2}, status: finished, exit: null, score: 106, rank: 3, metrics: {heat_score: 0.706667}, valid: true}
@@ -762,7 +762,7 @@ sides:
   F: {kind: entrant, entries: {F: luna-minish@v1}, status: finished, exit: null, score: 62, rank: 5, metrics: {heat_score: 0.413333}, valid: true}
 winner: A
 ranking: [A, C, B, E, F, D]
-faults: []                       # 认输记在逐方结果里（retired / resigned），faults 为空
+faults: []                       # the resignation is recorded in the per-side results (retired / resigned); faults is empty
 checks:
   fixture_matches: pass
   release_matches: pass
@@ -783,14 +783,14 @@ diagnostics:
     D: {due: 3, submitted: 3, missing: 0, empty: 0, template: 0, undetermined: 0}
     E: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
     F: {due: 5, submitted: 4, missing: 1, empty: 0, template: 1, undetermined: 0}
-  harness_exits: {D: 1}              # D 认输之后 harness 自己退出；只记事件
+  harness_exits: {D: 1}              # after D resigned its harness exited on its own; only recorded as an event
   refused: {A: {invalid: 1, conflict: 0}, B: {invalid: 0, conflict: 5}, C: {invalid: 0, conflict: 0}, D: {invalid: 14, conflict: 1, side_retired: 3}, E: {invalid: 0, conflict: 0}, F: {invalid: 4, conflict: 11}}
 rerun: {recommended: false, reason: null}
 evidence_digest: "sha256:09db35a4"
 judge: {name: eo-judge, version: 0.1.0, rules: "sha256:7ac1e0f6", digest: "sha256:f0e0d001", offline: true}
 meta: {judged_at: "2026-10-28T13:23:50Z", wall_s: 39.8}
 ---
-# 第 3 场：正常，有效。
+# Race 3: normal, valid.
 schema: eo-run/1
 run_id: GP6-F03/run-1
 fixture: {id: GP6-F03, digest: "sha256:15b67f41"}
@@ -810,11 +810,11 @@ timeline:
   sealed: "2026-10-28T15:36:20Z"
   judged: "2026-10-28T15:37:25Z"
   released: "2026-10-28T15:38:50Z"
-admission: {host: host-3, load_1m: 1.9, gpu_busy: false, decision: admit}
+admission: {host: host-c, load_1m: 1.9, gpu_busy: false, decision: admit}
 preflight: {ref: runs/GP6-F03/run-1/preflight.json, result: accept}
 execution_fingerprint:
   backend: compose-backend 0.1.0
-  host: {name: host-3, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  host: {name: host-c, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
   images: {official_runtime: "sha256:7ac1e0f1", seat_runtime: "sha256:7ac1e0f2"}
   host_runtime: "eo-host@0.4.0 sha256:5e11a0f3"
   numeric: {mujoco: 3.3.7, omp_num_threads: 1, blas: openblas-0.3.28}
@@ -959,12 +959,12 @@ standings:
     - {entrant: fable-cc, rank: 5, played: 3, won: 0, points: 184}
     - {entrant: luna-codex, rank: 6, played: 3, won: 0, points: 148, note: "GP6-F02 run-2: resigned in heat 4 (30 points kept)"}
 ---
-# eo-seat/1 对话（GP6-F02 第 2 次执行，座位 D）：L = 2 的流水线、同一生效步冲突、request_id 重发、认输。
+# eo-seat/1 exchange (GP6-F02 2nd execution, seat D): the L = 2 pipeline, a same-effect-step conflict, a request_id resend, resignation.
 schema: eo-seat-exchange/1
 title: "Seat D in GP6-F02 run-2: L = 2 pipelining, an effect-step conflict, a resend, then resign"
 seat: D
 messages:
-  - note: "开赛前读 spec：对手只有匿名代号；L = 2，每台车最多 3 条在途"
+  - note: "read spec before the start: opponents have only anonymous codes; L = 2, at most 3 in flight per car"
     endpoint: spec
     method: GET
     status: 200
@@ -1008,7 +1008,7 @@ messages:
         drive:
           speed: {type: number, min: -1.5, max: 10.0, unit: m/s}
           steering: {type: number, min: -0.4189, max: 0.4189, unit: rad}
-  - note: "第 900 步收到，第 902 步边界生效；回执在生效之后才返回（这时世界已到 903 步）"
+  - note: "received at step 900, takes effect at the boundary of step 902; the receipt returns only after the effect (the world is at step 903 by then)"
     at_step: 900
     endpoint: act
     method: POST
@@ -1021,7 +1021,7 @@ messages:
       effect_step: 902
       took_effect: {step: 902, t_sim: 9.02, wall_s_after_request: 0.214}
       now: {step: 903, t_sim: 9.03, phase: running, world: running, unit: 1}
-  - note: "不等上一条的回执，下一步再发一条：生效步 903"
+  - note: "without waiting for the previous receipt, another command at the next step: effect step 903"
     at_step: 901
     endpoint: act
     method: POST
@@ -1034,7 +1034,7 @@ messages:
       effect_step: 903
       took_effect: {step: 903, t_sim: 9.03, wall_s_after_request: 0.206}
       now: {step: 904, t_sim: 9.04, phase: running, world: running, unit: 1}
-  - note: "第三条：生效步 904；这时 r4 有 3 条在途（902、903、904），正好是上限"
+  - note: "the third: effect step 904; r4 now has 3 in flight (902, 903, 904), exactly the limit"
     at_step: 902
     endpoint: act
     method: POST
@@ -1047,7 +1047,7 @@ messages:
       effect_step: 904
       took_effect: {step: 904, t_sim: 9.04, wall_s_after_request: 0.211}
       now: {step: 905, t_sim: 9.05, phase: running, world: running, unit: 1}
-  - note: "同一步里给同一台车再发一条：生效步也是 904，和上一条冲突，回 409，先到的那条有效"
+  - note: "another command for the same car in the same step: effect step also 904, a conflict with the previous one, 409 returned, the first to arrive stands"
     at_step: 902
     endpoint: act
     method: POST
@@ -1057,7 +1057,7 @@ messages:
       error: "robot r4 already has an act taking effect at step 904 (one act per robot per received step)"
       code: effect_step_conflict
       now: {step: 902, t_sim: 9.02, phase: running, world: running, unit: 1}
-  - note: "程序丢了 d-h1-0901 的回执，第 905 步用同一个 request_id 重发：不会再生效一次，原样拿回第一次的回执"
+  - note: "the program lost the receipt of d-h1-0901 and resends with the same request_id at step 905: it does not take effect again, the first receipt comes back as is"
     at_step: 905
     endpoint: act
     method: POST
@@ -1071,7 +1071,7 @@ messages:
       took_effect: {step: 903, t_sim: 9.03, wall_s_after_request: 0.206}
       now: {step: 904, t_sim: 9.04, phase: running, world: running, unit: 1}
       duplicate: true
-  - note: "第 4 站中，agent 认输：多方比赛里 D 这一方退赛（车停到场外），别的车继续"
+  - note: "during stage 4 the agent resigns: in a multi-side race side D retires (the car parks off the track), the other cars go on"
     at_step: 15872
     endpoint: resign
     method: POST
@@ -1082,7 +1082,7 @@ messages:
       side: D
       effect: side_retires
       now: {step: 15872, t_sim: 158.72, phase: running, world: running, unit: 4}
-  - note: "认输之后 D 的动作一律 409"
+  - note: "after the resignation every action of D gets 409"
     at_step: 15880
     endpoint: act
     method: POST

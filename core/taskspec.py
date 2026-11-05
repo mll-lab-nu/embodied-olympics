@@ -12,7 +12,7 @@ RO_TASKSPEC names another file. Two schemas are read:
                              "options": {OPTION: value, ...}, "practice": {...},
                              "review": {"windows_s": {REASON: seconds}} (core 0.5.29: the sport's own review
                              windows by unit end reason, e.g. half_time; the TaskSpec's review.windows_s)}
-  "eo-taskspec/1" (fwspec)  review-notes/handoff/fwspec/taskspec.schema.yaml: slots, timing (control_dt_s, slowdown,
+  "eo-taskspec/1" (fwspec)  framework/competition/fwspec/taskspec.schema.yaml: slots, timing (control_dt_s, slowdown,
                              start_barrier, prepare_s, wall_cap_s, grace_s, clock_s), termination, action
                              (layer_delay_steps L, in_flight_per_robot K, limits, batch, safe_action; core 0.5.0:
                              reaction_delay_steps is refused), sensors, review, practice, ... (read_eo maps it
@@ -166,7 +166,7 @@ TRACKS = ("athlete", "engineer")                        # the track is the task'
 LAYERS = {"skill": "high", "joint": "low", "high": "high", "low": "low"}   # action layer -> the legacy action level
 
 
-# Values the framework has not decided yet (review-notes/handoff/fwspec_decisions_1020.md): the Host's defaults in
+# Values the framework has not decided yet: the Host's defaults in
 # ONE place; the code reads them from here only (change them here, nowhere else)
 UNDECIDED: dict = {
     "layer_delay_steps": 0,            # #3: the planning budget L of a task that declares none
@@ -491,7 +491,7 @@ class TaskSpec:
     @property
     def track(self) -> str | None:
         """athlete | engineer: the file's explicit declaration (eo-taskspec/1 requires it; load() refuses a file
-        without it), never inferred from the action layers (fwspec_decisions_1020 #5: a single-layer sport's track is
+        without it), never inferred from the action layers (fwspec decision 5: a single-layer sport's track is
         the task's to declare). None: no file, or a gen-1 file that does not state it."""
         return self.data.get("track") or None
 
@@ -516,7 +516,7 @@ class TaskSpec:
         return self.action.get("safe_action")
 
     def prep_giveback_max_s(self) -> float:
-        """Core 0.5.34 (Chi 11-05, option C): the most preparation time the world gives back to a seat for model
+        """Core 0.5.34: the most preparation time the world gives back to a seat for model
         access it lost in the preparation (integrity.tolerance.model_access_lost prep_giveback_max_s, in either
         schema; the generator writes it into the runtime file too). 0: no file, or a file without it (no give-back,
         the rule before 0.5.34)."""
@@ -740,7 +740,7 @@ def read_eo(data: dict) -> dict:
         match["format"] = params.get("format") or data["format"]
     # action_layer (skill | joint) and track are the task's declarations (TaskSpec.track / .action_layer); the
     # sport's own layer of an unmigrated plugin (high | low) still comes from RCB_ACTION_LEVEL: a single-layer sport
-    # may be an Athlete task on its one ("low") layer (fwspec_decisions_1020 #5)
+    # may be an Athlete task on its one ("low") layer (fwspec decision 5)
     rest = {k: v for k, v in params.items() if k not in ("format", "levels")}
     if rest:                                         # the sport's parameters (format / levels are the Host's)
         match["params"] = rest

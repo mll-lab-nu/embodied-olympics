@@ -274,7 +274,7 @@ class TaskSpec(unittest.TestCase):
         self.assertEqual(spec.validate(ts, gaps)[0], [])
 
     def test_turn_based_integrity_model_access_only(self):
-        """Chi 11-05: a turn-based Task keeps only model access lost (the default max(300 s, 5 %)); its timing items
+        """A turn-based Task keeps only model access lost (the default max(300 s, 5 %)); its timing items
         are recorded as n/a (never blank) and integrity.tolerance is declared by that rule, with or without a
         full-load row (a failed one included); a realtime Task keeps the numbers and the gap until its row passes."""
         _, _, ctx, ts, gaps = built("curling-duel-program-standard", "curling")
@@ -286,7 +286,7 @@ class TaskSpec(unittest.TestCase):
         self.assertNotIn("integrity.tolerance", [x["path"] for x in gap])
         rule = [x for x in declared if x["path"] == "integrity.tolerance"]
         self.assertEqual(len(rule), 1)
-        self.assertIn("Chi 11-05", rule[0]["declared"])
+        self.assertIn("turn-based", rule[0]["declared"])
         failed = dict(ctx, fullload={"schema": "eo-fullload/1", "rows": [
             {"task_key": ts["task_key"], "result": "fail", "report": "test"}]})
         self.assertNotIn("integrity.tolerance", [x["path"] for x in spec.gap_list(spec.build(failed)[1])[0]])
@@ -373,7 +373,7 @@ class Instruction(unittest.TestCase):
             self.assertIn(instruction.improvement_line(ctx), md, ts_dir)
 
     def test_persistent_improvement_line(self):
-        """PERSISTBRIEF (Chi 11-03, option B): the practice player clause only where practice offers it."""
+        """PERSISTBRIEF (option B): the practice player clause only where practice offers it."""
         tail = "What counts as an improvement, and what you compare against, is up to you."
         pp = "The practice player is a strong program; losing to it does not by itself show that a change is worse. "
         self.assertEqual(instruction.improvement_line({"pkg_open": True, "sandbox_opponents": ["practice_player"]}),
@@ -403,7 +403,7 @@ class Instruction(unittest.TestCase):
         self.assertEqual(instruction.opponent_kind(ts), "a team of two AI agents, one per robot")
 
     def test_seat_gpu_and_cpu_text(self):
-        """Chi 10-31: chapter 5 states the vCPU unit and the official seat GPU (half an RTX PRO 6000, its equivalence)."""
+        """Chapter 5 states the vCPU unit and the official seat GPU (half an RTX PRO 6000, its equivalence)."""
         g = spec.gpu_slice()
         self.assertEqual((g["model"], g["mig_profile"], g["memory"]), ("NVIDIA RTX PRO 6000 Blackwell", "2g.48gb+gfx", "48GB"))
         self.assertEqual(instruction.gpu_text(g), "Your GPU is half an NVIDIA RTX PRO 6000 Blackwell: one MIG 2g.48gb+gfx "
@@ -425,7 +425,7 @@ class Instruction(unittest.TestCase):
             self.assertTrue(lint(bad), bad[-200:])
 
     def test_short_scene_hint(self):
-        """Chi 11-02: a practice world that takes /set ([devworld] set) gets the short-scene line, naming
+        """A practice world that takes /set ([devworld] set) gets the short-scene line, naming
         `game practice set`, what /set places ([devworld] set_scene) and whom it works against ([devworld]
         set_opponents); without set, no line. The lint accepts `game practice set` only."""
         hint = "set up a short scene with `game practice set`"
@@ -459,7 +459,7 @@ class Instruction(unittest.TestCase):
 
 
 class Followups1030(unittest.TestCase):
-    """The follow-ups of 10-30 (ChatGPT review, approved by Chi): each new sentence only where it applies."""
+    """The follow-ups of 10-30 (design review): each new sentence only where it applies."""
 
     MODEL = """<mujoco><worldbody><body name="trunk"><freejoint name="root"/>
       <body name="head_yaw_link"><joint name="head_yaw_joint" axis="0 0 1"/>
@@ -632,7 +632,7 @@ class Release(unittest.TestCase):
             self.assertEqual(release.lookup(rec["release"], reg)["frozen_at"], "2026-10-20T00:00:00Z")
 
     def test_safety_cap_is_the_worst_case_plus_5_percent(self):
-        """FWSPEC-1 option A (the lead 10-21): sport.toml [termination] bounds give the worst-case legal duration
+        """FWSPEC-1 option A: sport.toml [termination] bounds give the worst-case legal duration
         (preparation + lead + every unit's review window + the simulated time at the slowdown) and the safety cap
         ceil(1.05 x it); without bounds the cap stays the agent time limit, a gap, and the Task cannot freeze."""
         from framework.task import spec
@@ -888,7 +888,7 @@ class PracticePublicOnly(unittest.TestCase):
 
 
 class WeightsIsolation(unittest.TestCase):
-    """Weights isolation (Chi 10-30): an Engineer seat holds only the learned weights its toolkit declares by sha256;
+    """Weights isolation: an Engineer seat holds only the learned weights its toolkit declares by sha256;
     the practice world (the sidecar) keeps them all; framework/task/practice.py refuses a leak (kind "weights")."""
 
     def test_sandbox_filter(self):
@@ -937,7 +937,7 @@ class WeightsIsolation(unittest.TestCase):
             self.assertEqual([v for v in practice.violations(out) if v["kind"] == "weights"], [])
 
     def test_skill_code_withheld_and_refused(self):
-        """[package] skill_code (Chi 10-30): an Engineer seat holds none of the platform's skill code its toolkit does
+        """[package] skill_code: an Engineer seat holds none of the platform's skill code its toolkit does
         not declare; a planted copy is refused (kind "skills"); the practice world keeps it."""
         import gen_package
         from framework.task import practice
@@ -978,7 +978,7 @@ class WeightsIsolation(unittest.TestCase):
 
 
 class PolicyIsolation(unittest.TestCase):
-    """[seat.low] policies (Chi 10-31): in an Engineer Task's seat image a listed preset policy's files are allowed and
+    """[seat.low] policies: in an Engineer Task's seat image a listed preset policy's files are allowed and
     an unlisted one's are refused (kind "policies"), whatever the toolkit declares; a Task without tools.policies keeps
     the earlier checks only."""
     SPORT = "discus"

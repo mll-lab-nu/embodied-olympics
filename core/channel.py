@@ -1,4 +1,4 @@
-"""The team channel (docs/framework_zh.md §6.1, one player per robot): short text messages between the seats of one
+"""The team channel (one player per robot): short text messages between the seats of one
 side, a core service so that no sport writes it. Declared in sport.toml:
 
     [team_channel]
@@ -30,7 +30,7 @@ indexes; a read at an earlier step than the newest message's, which only a test 
 interval between two messages of a seat is game time: while the world stands still (preparation before the kick-off,
 a stoppage's review) a seat can send one message unless the sport declares the frozen rule (core 0.5.30, below).
 
-Frozen world (core 0.5.30, TEAMHSL, Chi 11-04): with `freeze_min_interval_s` declared, a message sent while the
+Frozen world (core 0.5.30): with `freeze_min_interval_s` declared, a message sent while the
 world stands still (the preparation before the kick-off, a stoppage's review) follows the frozen rule instead: at most
 one per seat every freeze_min_interval_s seconds of WALL time and freeze_max_messages per seat and freeze, outside
 the match's budget (max_messages, side_max_messages) and the game-time interval; it is stamped with the frozen step k

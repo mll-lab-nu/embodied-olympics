@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:772d229eebfcd4eea4d83136568d164c43214738de3b76793170e088d05ba0f3",
+   "digest": "sha256:463aad1d5cfbd3e0744fd8304e7a178c6d11c9768eccecf3da91aa1b9ab8282f",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:f3929cb144643ec339948bb2cffc530578fef2155a8fc8c1102d72751da46a0d",
+   "digest": "sha256:40c0ba3cbf6188029831952e78e55d6f0dc27a67f9afc1ff6a0e059fe28815f4",
    "ref": "soccer_hsl-judge@soccer-rc-29+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:f6057e25ee694b3afee153b1e511f190bc5465b78df73d284ea367d018393c7f",
+   "digest": "sha256:9964a1e62c86c482c9a465a366176abdd2b0b1a198fe1b711cc64f4646e0abe1",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-29+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-29+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:1094258d1daf62023f2398c7d0f1828b87e9c41d64f4d55bacab879263e59192",
+   "digest": "sha256:1dbaa55375accf6dec0d4b183785b6b480d2e1e5b883866f6e885f8b04463e45",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-29+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:06ec52bace7be0a57a7b93c145adb0f7819ee04d71da2ad78f3c5a1015a055eb",
+   "digest": "sha256:f2b1d4091a85a27c3d61d85d91dd0bd1e7d2b5eaafcc9b0bc2e6c66717ca5745",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "soccer_hsl-world-decl@soccer-rc-29+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:52420e3d6bb268534b90aad1210c64ccac987e68731a426f02da593771b59ed0",
+   "digest": "sha256:0636313624954020fb68f57ecd01163e18b95a8a54075fbe97fe272f29bdfd19",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-29+core-0.2"
   }
@@ -101,7 +101,7 @@
   "gaps": [
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/soccer_hsl/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/soccer_hsl/fullload.json)"
    }
   ],
   "generator": "gen-2",

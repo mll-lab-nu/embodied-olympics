@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b2e2c3dc964af6c3c637e33047243809019d7bca8c51b27850ef096879caae20",
+   "digest": "sha256:6585c9b7846f582a4974f194bdd6bc4c4ee258c814924c7aa9011abd1875dab3",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:ce5f614365b81a631be62478e0087d2ed2e55ec8088c309ecb0f764eae94b48e",
+   "digest": "sha256:cb7016843d42279fe90c26a8c24940f6e95ec127b31ebc4e7de9b18051161785",
    "ref": "racing_full-judge@racing-full-5.1+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:0b0c550de026f76e49b6b66bb09f0de29dbf52d23a7d5f6734e7dbec31a155cd",
+   "digest": "sha256:93ccdd40d84d69aa0c7c822b7244f1a4fa4fd17bb079ff3bde37357db4599be6",
    "in": "seat_runtime",
    "ref": "racing_full-practice@racing-full-5.1+core-0.5"
   },
@@ -39,7 +39,7 @@
    "ref": "racing-full-time-trial-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9d168653a3f3ec8c056668b6472bd62b32c16aa79dead60b19788984af69e0ec",
+   "digest": "sha256:3f12ed6565bd684f402b9a59cb0e77dfc1994430d83430a39b1d2fd1acfdac1f",
    "ref": "build:environment"
   },
   "world_decl": {

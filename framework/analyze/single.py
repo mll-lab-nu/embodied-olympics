@@ -18,17 +18,17 @@ from .load import RunData
 SELF_WORDS = {"you", "self", "me", "us", "home"}
 # heuristic keyword classes of a lost unit's `how` string (first match wins; checked on the lower-cased text)
 LOSS_CLASSES = (
-    ("own_serve_fault", "自己发球失误", re.compile(r"serv\w*[ _-]?fault|not served|before the service")),
-    ("own_goal", "乌龙", re.compile(r"own[ _-]?goal")),
-    ("no_contact", "没碰到 / 没接到", re.compile(r"\bmiss|no \w*\s?contact|bounce twice|did not (reach|touch)|"
+    ("own_serve_fault", "own serve fault", re.compile(r"serv\w*[ _-]?fault|not served|before the service")),
+    ("own_goal", "own goal", re.compile(r"own[ _-]?goal")),
+    ("no_contact", "missed / not reached", re.compile(r"\bmiss|no \w*\s?contact|bounce twice|did not (reach|touch)|"
                                                  r"not reached|whiff|landed in\b")),
-    ("fall", "摔倒", re.compile(r"\bfall|\bfell\b|fallen|knocked down")),
-    ("own_fault", "自己失误（出界、犯规等）", re.compile(r"fault|foul|illegal|penalt|\bout\b|own half|volley|"
+    ("fall", "fall", re.compile(r"\bfall|\bfell\b|fallen|knocked down")),
+    ("own_fault", "own fault (out, foul, ...)", re.compile(r"fault|foul|illegal|penalt|\bout\b|own half|volley|"
                                                        r"non-blade|\bnet\b|double|crash|disqualif|timeout|delay")),
-    ("opponent_scored", "对手得分", re.compile(r"goal|winner|scored|\bace\b|point")),
+    ("opponent_scored", "opponent scored", re.compile(r"goal|winner|scored|\bace\b|point")),
 )
-OTHER_CLASS = ("other", "其他")
-# Chi 10-22: a delay fault (not serving in time) counts as an own serve fault and is also reported as its own
+OTHER_CLASS = ("other", "other")
+# A delay fault (not serving in time) counts as an own serve fault and is also reported as its own
 # sub-count: serve faults = technique faults + delay faults
 DELAY_FAULT = re.compile(r"delay|did not (toss|serve)|not .*within \d|too late|stall", re.I)
 KEEP_PLAN = re.compile(r"^\W*(no change|unchanged|keep|same|continue|stay|nothing to change|as before)", re.I)
@@ -234,9 +234,9 @@ def _norm_label(how: str) -> tuple[str, str]:
 
 def loss_class(how: str) -> tuple[str, str]:
     low = str(how or "").lower()
-    for key, zh, pat in LOSS_CLASSES:
+    for key, label, pat in LOSS_CLASSES:
         if pat.search(low):
-            return key, zh
+            return key, label
     return OTHER_CLASS
 
 
@@ -716,14 +716,14 @@ def _wake_summary(d: RunData, seat, wakes: list) -> dict:
                     "tokens": tok, **({"reason": w["reason"]} if w.get("reason") else {})})
     return {"count": len(wakes), "review": sum(1 for w in wakes if w.get("why") == "review"),
             "full_time": sum(1 for w in wakes if w.get("why") == "full_time"),
-            "prepare": sum(1 for w in wakes if w.get("why") == "prepare"),   # Chi 11-05: after an abnormal end
+            "prepare": sum(1 for w in wakes if w.get("why") == "prepare"),   # after an abnormal end
             "review_sent": sum(1 for w in wakes if w.get("review_sent")), "per_wake": per}
 
 
 def _losses(view) -> dict:
     lost = [u for u in view["units"] if not u["won"]] if view else []
     fam, lab, cls = Counter(), Counter(), Counter()
-    zh, cls_fam = {}, {}
+    names, cls_fam = {}, {}
     delay = 0
     for u in lost:
         f, l2 = _norm_label(u["how"])
@@ -731,13 +731,13 @@ def _losses(view) -> dict:
         fam[f] += 1
         lab[l2] += 1
         cls[k] += 1
-        zh[k] = z
+        names[k] = z
         cls_fam.setdefault(k, Counter())[f] += 1
         if k == "own_serve_fault" and DELAY_FAULT.search(u["how"]):
             delay += 1
     won = [u for u in view["units"] if u["won"]] if view else []
     wfam = Counter(_norm_label(u["how"])[0] for u in won)
-    return {"lost": len(lost), "by_class": [{"class": k, "zh": zh[k], "n": n,
+    return {"lost": len(lost), "by_class": [{"class": k, "label": names[k], "n": n,
                                              "families": [{"family": f, "n": m} for f, m in cls_fam[k].most_common(3)],
                                              **({"technique": n - delay, "delay": delay}
                                                 if k == "own_serve_fault" else {})}
@@ -840,17 +840,15 @@ def _iso(s: str) -> float:
 
 
 def _score_name(d: RunData) -> dict | None:
-    """The sport's name for the final score and what goes beside it per seat (Chi 11-05: a time trial's
-    "赛道进度" with its finished flights beside it; sports/<sport>/series_stats.py score_label), None without one."""
+    """The sport's name for the final score and what goes beside it per seat (e.g. a time trial's "course progress"
+    with its finished flights beside it; sports/<sport>/series_stats.py score_label), None without one."""
     from framework.run import series_feed  # noqa: PLC0415
     sides = series_feed.side_map(d.header.get("cfg") or {})
     by = {s: series_feed.score_label(d.header.get("sport"), d.final, sides.get(s, s)) for s in d.seats}
     first = next((v for v in by.values() if v), None)
     if not first:
         return None
-    return {"label": first.get("label"), "label_zh": first.get("label_zh") or first.get("label"),
-            "beside_zh": {s: v.get("beside_zh") or v.get("beside") for s, v in by.items()
-                          if v and (v.get("beside_zh") or v.get("beside"))}}
+    return {"label": first.get("label"), "beside": {s: v["beside"] for s, v in by.items() if v and v.get("beside")}}
 
 
 def analyze(d: RunData) -> dict:

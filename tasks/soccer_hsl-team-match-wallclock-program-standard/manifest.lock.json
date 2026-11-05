@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:fb3c94017907c28b043ba929a83c6e67b889bbe2732b39b2914647d18dc71a9d",
+   "digest": "sha256:7ff2eee5eb803096d33bfbaa2db882c8b008fedf1fc2b31fb7b9f5f72faf248a",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:5a6573b5697d6610d7861cf39aa79f0c5ce6bba8934b06f23d27553a87b9c0d4",
+   "digest": "sha256:6dcdf04587ca969b1075ae15852ec2bd42c19ad1602562712326c814bfaaf7aa",
    "ref": "soccer_hsl-judge@soccer-rc-29+core-0.2"
   },
   "official_runtime": {
@@ -34,7 +34,7 @@
    "ref": "soccer-hsl-team-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d2b5cc3fe27da5219ad65f8a9ee29efb5bbf2518b9184745e4cec2adfb8c6a06",
+   "digest": "sha256:f6e627a30f166425c5684f4b2256e752ce9bb8aae6327c0968da712167da08f5",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -43,7 +43,7 @@
    "ref": "soccer_hsl-world-decl@soccer-rc-29+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:52420e3d6bb268534b90aad1210c64ccac987e68731a426f02da593771b59ed0",
+   "digest": "sha256:0636313624954020fb68f57ecd01163e18b95a8a54075fbe97fe272f29bdfd19",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-29+core-0.2"
   }
@@ -97,7 +97,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/soccer_hsl/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/soccer_hsl/fullload.json)"
    },
    {
     "path": "practice",

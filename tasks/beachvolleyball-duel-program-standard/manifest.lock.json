@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b829292179e48344aa51278a14985073d17645bf04daca3e096edb938f927ea6",
+   "digest": "sha256:25924c67d7d9d20b1ae43f0a96b51095ca5b81e81c53ab9f94463befc22b42b4",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:54f83ca933b01b4120424fb6bc318df43e2e561879145fefc0e547d3d81fb95b",
+   "digest": "sha256:0132f4dede458fce9896aafda8f6e2daaa8690e1329ab971d41f97b6f84c8dee",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c5c65a7fcb93eade136cb7ddadcd6a77d5629020a562237ef322f126be5498c2",
+   "digest": "sha256:d0258c3ec68d027f4efa93bd78f4a2dafcae53625113c729fb49afb2cbf8d6c9",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -43,7 +43,7 @@
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:6ac6b7c4fbea36a5b946b9e7f281eca49cbc63a2a06a1085f9669672c3ad2322",
+   "digest": "sha256:a18ba128edf159a974eef74f9cfb8237f57e141e37d6920d1fe151ad1b6d0a26",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -109,7 +109,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/beachvolleyball/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/beachvolleyball/fullload.json)"
    },
    {
     "path": "practice",

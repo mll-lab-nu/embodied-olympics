@@ -7,7 +7,7 @@ rows; never another seat's commands, a seed or the full state), the library of e
 each seat of a fixture gets (a seat that changed sides), the sport hooks, and the Runner on the fake backend: match 2
 of a line gets match 1's feed at /app/series, the feed is sealed with the Run and never carried, the world is asked for
 the complete video, the seats' post-match window and reclaim wait for it however long it takes, and a video that
-cannot be drawn fails loudly and stops the line's next match (Chi 11-04).
+cannot be drawn fails loudly and stops the line's next match.
 
     python3 framework/run/tests/test_series_feed.py        (standard library only)
 """
@@ -194,7 +194,7 @@ class Stats(unittest.TestCase):
         self.assertAlmostEqual(sf._Pass(rd, self.tmp / "out2").dt, 1.0 / 2500)
 
     def test_match_files_hold_nothing_of_the_other_seat(self):
-        """SERIESFEED (Chi 11-04): the referee's log, the seat's own rows and the video; never the other seat's
+        """SERIESFEED: the referee's log, the seat's own rows and the video; never the other seat's
         commands or acts, a seed (dev or hidden), or a recording a world could be rebuilt from."""
         for hidden in (False, True):
             rd = synthetic_run(self.tmp / f"h{int(hidden)}", hidden=hidden)
@@ -229,7 +229,7 @@ class Stats(unittest.TestCase):
             self.assertEqual(list(Path(self.tmp / f"o{int(hidden)}").glob(".own-*")), [])
 
     def test_never_a_feed_without_the_complete_video(self):
-        """Chi 11-04: the video is the platform's output, always the whole match: a match without a complete, checked
+        """The video is the platform's output, always the whole match: a match without a complete, checked
         video (none drawn, a failed render, an old partial one, a file that is not the checked one) gives no feed;
         SeriesVideoMissing, never a feed without it."""
         cases = {"none": None,
@@ -255,7 +255,7 @@ class Stats(unittest.TestCase):
         self.assertTrue(sf.video_check(synthetic_run(self.tmp / "ok"))["ok"])
 
     def test_library_grows_by_one_match(self):
-        """Chi 11-04: /app/series/library/NN_ALIAS holds every earlier match of the line: match N's library = match
+        """/app/series/library/NN_ALIAS holds every earlier match of the line: match N's library = match
         N-1's (linked, never copied) + match N-1; entries of the older feed format are left out."""
         rd = synthetic_run(self.tmp)
         p = sf._Pass(rd, self.tmp / "w")
@@ -327,7 +327,7 @@ class Stats(unittest.TestCase):
         self.assertIn("## Events per side\n\n- you: gate 19", sf.stats_md(st))
 
     def test_score_label_with_the_score(self):
-        """Chi 11-05 (PR #704 Q3): a sport's score_label hook names the score (the drone's course progress) and what
+        """A sport's score_label hook names the score (the drone's course progress) and what
         stands next to it (its finished flights); stats.md and the library index print them with the score."""
         st = {"match": 1, "result": {"you": "finished", "score_you_opp": [1.335, None], "how": "match_over",
                                      "end_t": 358.89, "solo": True,
@@ -545,7 +545,7 @@ class RunnerFeed(Base):
                                  for s in tv.seats})
 
     def test_a_slow_video_holds_the_next_match_never_the_review_window(self):
-        """Chi 11-04 (design correction): only the next match needs the video. A render slower than the review window
+        """Only the next match needs the video. A render slower than the review window
         (here the render 0.6 s, the seats' grace 0.2 s, slept) never delays the window: it opens at the match end while
         the video is still being drawn, the seats are reclaimed at match end + grace; the world alone goes on, the Run
         is collected only once the video is ready, so the line's next match (its feed and preparation) waits for it
@@ -589,7 +589,7 @@ class RunnerFeed(Base):
         self.assertEqual(seen["video"], (rdir / "world" / "replay.mp4").read_bytes())
 
     def test_a_video_that_cannot_be_drawn_fails_loudly(self):
-        """Chi 11-04: every attempt failed: the match result stands, platform/series_video.json says the series step
+        """Every attempt failed: the match result stands, platform/series_video.json says the series step
         is invalid and why, the Runner logs an ERROR, and the line's next match is refused (RunnerError) instead of
         starting without the video."""
         from framework.run import runner  # noqa: PLC0415
@@ -653,7 +653,7 @@ class RunnerFeed(Base):
         self.assertIn('"series_feed": "off"', inspect.getsource(replay.one_match))
 
     def test_carried_line_keeps_its_code(self):
-        """Chi 11-04: `eo run --persistent --carry-from RUN` keeps each line's opponent code (the seats see the same
+        """`eo run --persistent --carry-from RUN` keeps each line's opponent code (the seats see the same
         opponent under the same alias match after match); a new line draws a fresh one."""
         import os  # noqa: PLC0415
         from framework import cli  # noqa: PLC0415

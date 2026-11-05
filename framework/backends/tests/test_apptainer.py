@@ -23,6 +23,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
@@ -66,6 +67,14 @@ class SiteFile(unittest.TestCase):
             self.assertEqual(s.allow("chatgpt"), ["chatgpt.com:443"])
             self.assertEqual(s.allow("azure"), ["my.endpoint.example:443"])
             self.assertEqual(s.allow("nowhere"), [])
+            self.assertEqual(s.allow("selfhost_glm"), [])                 # no endpoint configured: no route
+            fake = "selfhost_glm=http://203.0.113.10:8080, selfhost_deepseek=https://203.0.113.11"
+            with mock.patch.dict(os.environ, {"EO_SELFHOST_ROUTES": fake}):
+                self.assertEqual(s.allow("selfhost_glm"), ["203.0.113.10:8080"])
+                self.assertEqual(s.allow("selfhost_deepseek"), ["203.0.113.11:443"])
+            self.assertEqual(site_mod.selfhost_routes(""), {})
+            with self.assertRaises(ValueError):
+                site_mod.selfhost_routes("selfhost_glm")
             self.assertNotIn("acct", json.dumps(s.describe()))          # the Run records no account name
             self.assertFalse(s.slurm_memory())
             self.assertEqual(site_mod.Site.load(str(f), scheduler="local").scheduler, "local")

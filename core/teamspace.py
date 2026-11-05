@@ -1,4 +1,4 @@
-"""The team workspace (core 0.5.30, TEAMHSL, Chi 11-04; review windows core 0.5.33, Chi 11-05): in a format with
+"""The team workspace (core 0.5.30; review windows core 0.5.33): in a format with
 more than one seat per side, the seats of a side share one workspace while the world stands still (the preparation and
 every review window), and each seat keeps its own read-only copy while the world runs.
 
@@ -237,7 +237,7 @@ class TeamSpace:
         self.wake.set()
 
     def open_window(self, label: str) -> bool:
-        """When the world freezes for a review (core 0.5.33, Chi 11-05): the copies are made writable again and the
+        """When the world freezes for a review (core 0.5.33): the copies are made writable again and the
         sync runs by the preparation's rules until the next freeze. Nothing before the kick-off (the preparation's
         sync still runs) nor after the end. The caller may hold the world lock: this only sets flags. True when a
         window opened."""

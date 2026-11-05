@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:80db27ca7e2a078b94754f21ca056399bf180999308dbf3076535c0f043c7b09",
+   "digest": "sha256:97f57e56da259a83d633e306c5f1df00cd7b5012a7a368f5b71abbe880fcfaa0",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:cba2404b75bec1d60e4907e975ca9093a1cf54af092b542b0fb8e8bcb66f78be",
+   "digest": "sha256:b0340d640b3d6f8a43c68a7fbccc2250b1542e2ffa1231a8eba4fd23c6c85b3c",
    "ref": "billiards_g1-judge@billiards_g1-8"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:d4256f0b60b3f8bf0b63ce39c8fe843bf23ee6b99d82b406e52102dcc75a9710",
+   "digest": "sha256:035e1c385cb4d6ff4fce9090921048ec1b833bbf8c356f5f89c36703eedb19ff",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
@@ -39,7 +39,7 @@
    "ref": "billiards-g1-eightball-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9ed89d21786cb256760c240115405e882fa13154c1b439e240e488dd7d085c02",
+   "digest": "sha256:d932973f9bdbef14b51e862a0e3755982517fceba8fd0b1064040ea9f690a1b8",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,7 +53,7 @@
    "ref": "billiards_g1-world-decl@billiards_g1-8"
   },
   "world_plugin": {
-   "digest": "sha256:ad2943b651f8d7a4bc2eda6e92af5e33f5f372eec7608e1e1630c8b23b4180ee",
+   "digest": "sha256:f3038803c2a77f90914f61288b02f7e98dd8c94e996b94f7b48ae6d091312312",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-8"
   }
@@ -87,9 +87,9 @@
   "core": "0.5.34",
   "declared": [
    {
-    "declared": "turn-based (Chi 11-05): only model access lost, the default rule max(300 s, 5 % of the session; the preparation give-back aside); world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it",
+    "declared": "turn-based: only model access lost, the default rule max(300 s, 5 % of the session; the preparation give-back aside); world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it",
     "path": "integrity.tolerance",
-    "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] turn_based_timing (Chi 11-05)"
+    "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] turn_based_timing"
    },
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

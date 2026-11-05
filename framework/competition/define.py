@@ -23,7 +23,7 @@ open_arena, persistent = olympics_championship, also accepted as --board values,
                 trial, a trick show; PERSIST4 11-03): open_board_serial@1, each line plays --matches N runs on the
                 first N seeds of --seeds, the same for every entrant, every line at once (concurrency = entrants),
                 ranked by mean_round@1 (the mean of the N rounds, a round without a valid result counted 0, ties by
-                the best round; Chi 11-04 PM), or by the series rule the Task declares (TaskSpec scoring.series_rule:
+                the best round), or by the series rule the Task declares (TaskSpec scoring.series_rule:
                 mean_round@1, or the older last_round@1 / best_round@1).
 
 Seeds (--seeds): "indices:18,19" (hidden references hidden-pool/<cell>/<i> of the Task's cell), "cell:<cell>/l1;
@@ -149,7 +149,7 @@ def define(*, board: str, task: model.TaskInfo, entrants: list, comp_id: str, se
             order = rounds(names, matches)
             params.update(cycles=1, cycle_order=order, materialize="on_predecessors_resolved", seeds=sd, draws=draws)
             n_fixtures = len(order)
-        elif sides == 1:                            # PERSIST4 (Chi 11-03): the solo series, the same seeds for all
+        elif sides == 1:                            # PERSIST4: the solo series, the same seeds for all
             strategy = "open_board_serial@1"
             pool = model_seeds(sd, task)
             if len(pool) < matches:
@@ -171,7 +171,7 @@ def define(*, board: str, task: model.TaskInfo, entrants: list, comp_id: str, se
         raise DefineError("--board: arena or persistent")
     if draws == "decided":
         params.pop("draws", None)
-    if board == "persistent" and sides == 1 and not rule:   # Chi 11-04 PM: a solo series ranks by the mean of its
+    if board == "persistent" and sides == 1 and not rule:   # a solo series ranks by the mean of its
         rule = task.series_rule or "mean_round@1"          # rounds (was last_round@1, EVALOPS 11-03), or by the rule
                                                            # its Task declares (scoring.series_rule)
     rule = rule or ("league_table@1" if draws == "allowed" else agg.default_rule(task))

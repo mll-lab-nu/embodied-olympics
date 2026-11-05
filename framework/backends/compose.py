@@ -1,4 +1,4 @@
-"""ComposeBackend: the task's compose stack run by the framework itself (fw_pattern_1020.md §2: the second backend,
+"""ComposeBackend: the task's compose stack run by the framework itself (the second backend,
 taking in the execution code tools/live.py, tools/offline_eval.py and tools/conformance.py had each grown).
 
 One compose project per Run (eo-<run slug>), the task's docker-compose.yaml plus an override: Harbor's idle `main`
@@ -690,7 +690,7 @@ class ComposeBackend(Backend):
         self._reclaim(h)
         # a persistent Run: the world goes on drawing the match's whole broadcast video (its own CPUs; the seats are
         # reclaimed already); the Run is collected, and the line's next match prepared, only once it is ready
-        # (base.await_series_video, Chi 11-04)
+        # (base.await_series_video)
         from .base import await_series_video  # noqa: PLC0415
         await_series_video(h.plan, h.events, lambda: self._final(h), lambda: h.p.running("sim")["running"],
                            lambda: None, pause=stop.pause)

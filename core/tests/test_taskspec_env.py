@@ -254,7 +254,7 @@ def test_eo_taskspec_reads_onto_the_same_taskspec():
 
 
 def test_the_track_is_declared_never_inferred():
-    """fwspec_decisions_1020 #5: the track is the task's explicit declaration; the action level (the sport's layer) is
+    """fwspec decision 5: the track is the task's explicit declaration; the action level (the sport's layer) is
     separate: a single-layer sport whose one layer is the joint one may be an Athlete task."""
     single = dict(RO, track="athlete")
     with env(RO_TASKSPEC=str(write_spec(single)), RCB_ACTION_LEVEL="low"):

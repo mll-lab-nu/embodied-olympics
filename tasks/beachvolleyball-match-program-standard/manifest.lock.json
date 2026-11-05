@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:421a3a45a4d60b471f25d732e8cdcafa90bdd7878500524c98516745bc5b869d",
+   "digest": "sha256:df709e34bd670bf38a6a42be50e03c134ffaceecca385063a6c63d10080f52ab",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:0439ede4f0dff8b76f563c984d6341e549cba1a56a4296d57fec6db09328ef5e",
+   "digest": "sha256:c89670b94154f63785a7eb2635486d4c73d0980fe264a1dc30735cedf38b76f3",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:961b882fdd6e0408ff94f264b6dac02909c1cf9f0bf522f935725ec93c1612ac",
+   "digest": "sha256:1a2ec817418c8c9f8b54e79663eccdc5430e2e85178f656b0a8716b5a61a1cae",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -43,7 +43,7 @@
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:6ac6b7c4fbea36a5b946b9e7f281eca49cbc63a2a06a1085f9669672c3ad2322",
+   "digest": "sha256:a18ba128edf159a974eef74f9cfb8237f57e141e37d6920d1fe151ad1b6d0a26",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -117,7 +117,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/beachvolleyball/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/beachvolleyball/fullload.json)"
    },
    {
     "path": "practice",

@@ -1,4 +1,4 @@
-"""Review diagnostics (fw_pattern_1020.md §7 item 3, decided 10-20): a missing review never loses a match; WHY / PLAN
+"""Review diagnostics: a missing review never loses a match; WHY / PLAN
 are still requested and recorded, and what was missing, empty or a template is reported here, never judged.
 
 Rule eo-review-diag/1 (reproducible from the episode alone):
@@ -16,7 +16,7 @@ Rule eo-review-diag/1 (reproducible from the episode alone):
              normalized = Unicode NFKC, lower case, every run of digits replaced by '#', every run of whitespace by
              one space, stripped; text = normalized WHY + newline + normalized PLAN
   undetermined  template detection needs two non-empty submissions of the seat: with fewer, each one cannot be
-             judged ("无法判断")
+             judged
   distinct   a non-empty submission that is not a template
 
 A seat's template verdict: "yes" (some submission is a template), "no" (two or more non-empty submissions and none is),

@@ -1,14 +1,14 @@
-# 配置 A：一个新 agent（luna-minish@v1：GPT-6 Luna + 极简 shell harness）单挑乒乓固定对手 L1（Athlete 赛道）。
-# 生命周期：源 manifest → TaskSpec → 锁定文件 → 发布记录 → 开放榜赛事 →
-#   临时场次 ADHOC-7F3A1C（公开开发种子 2，未认证的 harbor-4090，成绩非正式）：场次 → 开赛前检查 → Run → 证据 → 世界报告 → 判定
-#   正式场次 TTL1-F0103（隐藏种子 fixed-l1/3，认证的 compose-4090）：场次 → 开赛前检查 → Run → 证据 → 世界报告 → 判定
-#   → 台账（5 个正式场次 + 另两位参赛者的场次、排名）→ 一段 eo-seat/1 对话。
-# 计算出来的摘要由 check_examples.py --fill 填写；同一个值在各处引用时写同一个占位符。
+# Configuration A: a new agent (luna-minish@v1: GPT-6 Luna + a minimal shell harness) alone against the fixed opponent L1 (Athlete track).
+# Lifecycle: source manifest -> TaskSpec -> lock file -> release record -> open-board competition ->
+#   ad-hoc fixture ADHOC-7F3A1C (public development seed 2, uncertified harbor-4090, result unofficial): fixture -> pre-match check -> Run -> evidence -> world report -> verdict
+#   formal fixture TTL1-F0103 (hidden seed fixed-l1/3, certified compose-4090): fixture -> pre-match check -> Run -> evidence -> world report -> verdict
+#   -> ledger (5 formal fixtures + the fixtures of two other entrants, standings) -> an eo-seat/1 exchange.
+# Computed digests are filled by check_examples.py --fill; the same value referenced in several places uses the same placeholder.
 ---
 schema: eo-task-manifest/1
 task_key: tabletennis-fixed-athlete-cpu-l1
 task: {spec: taskspec.json, instruction: instruction.md}
-# instruction.md 按 instruction_design_1020.md 的 9 节模板由生成器从 TaskSpec 填数生成。
+# The generator fills instruction.md from the TaskSpec using a fixed 9-section template.
 sources:
   sport: {name: tabletennis, decl: sports/tabletennis/sport.toml}
   bodies:
@@ -22,10 +22,10 @@ artifacts:
   robot_assets: {from: bodies}
   judge: {from: sport, entry: grade.py}
   practice: {from: sport, entry: practice/}
-  rules: {from: sport, entry: RULES.md}        # 生成器从 sport.toml 生成：完整规则 + 全部规则偏离；game rules 打印它
+  rules: {from: sport, entry: RULES.md}        # generated from sport.toml: the full rules + every rule deviation; game rules prints it
 private:
   seed_pool: {ref: "private://tabletennis/seeds-v2", kind: seed_pool, cell: fixed-l1}
-  opponent_l1: {ref: "private://tabletennis/opponent-l1", kind: opponent}   # 平台对手，只进官方世界和练习边车的黑盒
+  opponent_l1: {ref: "private://tabletennis/opponent-l1", kind: opponent}   # platform opponent, a black box only in the official world and the practice sidecar
 public_closure:
   allow: [sports/tabletennis/sim/, sports/tabletennis/plugin.py, bodies/franka_panda/, framework/world/sandbox/, framework/seat/]
   deny: [sports/tabletennis/sim/opponent.py, sports/tabletennis/builtin_players.py, sports/tabletennis/golden/]
@@ -37,7 +37,7 @@ sport: tabletennis
 world: {params: {}}
 track: athlete
 action_layer: skill
-format: match                # 由 slots 和运动格式推出：一个参赛座位对平台对手
+format: match                # derived from slots and the sport's format: one competing seat against a platform opponent
 protocol: realtime
 seat_protocol: eo-seat/1
 continuity: fresh
@@ -53,7 +53,7 @@ slots:
         - {id: A, robots: [r1]}
       team_channel: false
     - id: B
-      kind: platform             # 平台对手：等级是评测条件，L3 是另一个 Task
+      kind: platform             # platform opponent: its level is an evaluation condition; L3 is another Task
       robots: [r2]
       controller: {ref: opponent_l1, kind: scripted, level: L1, category: "a scripted player built into the world (level L1)"}
   first: {choices: [A], meaning: "the side that serves the first point (you serve first against the built-in player)"}
@@ -63,7 +63,7 @@ timing:
   period_s: 0.1
   start_barrier: {t0_wait_s: 600, lead_s: 0.2}
   prepare_s: 1800
-  wall_cap_s: 25200              # 平台安全截止，必须不低于下面的 wall_bound_s
+  wall_cap_s: 25200              # platform safety cutoff, must not be below wall_bound_s below
   grace_s: 300
   clock_s: null
 termination:
@@ -74,11 +74,11 @@ termination:
   max_units: 40
   max_unit_sim_s: 25
   max_sim_s: 1000
-  # GAP：最坏墙钟 = 1800 + 0.2 + 40 × 300 + 1000 × 10 = 23800.2 s；现在代码的 match_s 5400 远低于这个界，
-  # 按定稿规则撞上限算平台故障，所以合法打满就会被判作废。要么缩短复盘窗口、收紧终止规则，要么提高安全上限。
+  # GAP: worst-case wall clock = 1800 + 0.2 + 40 x 300 + 1000 x 10 = 23800.2 s; the current code's match_s 5400 is far below this bound,
+  # and under the final rules hitting the cap is a platform fault, so a legitimately full match would be voided. Either shorten the review window and tighten the termination rule, or raise the safety cap.
   wall_bound_s: 23800.2
 action:
-  layer_delay_steps: 5           # skill 规划预算：第 r 步接收的击球在 r + 5 步生效，规划必须在这 5 步内备好
+  layer_delay_steps: 5           # skill planning budget: a stroke received at step r takes effect at r + 5; planning must be ready within those 5 steps
   in_flight_per_robot: 6         # = layer_delay_steps + 1
   limits: derived
   batch: true
@@ -106,7 +106,7 @@ practice:
   access: throughout
   package: open
   sandbox: {in_seat: true, resettable_host: true, truth: true}
-  sidecar: {opponents: [none, L1], max_worlds: 4, realtime_rehearsal: true}   # L1 在边车里作黑盒，代码不进座位
+  sidecar: {opponents: [none, L1], max_worlds: 4, realtime_rehearsal: true}   # L1 runs as a black box in the sidecar; its code never enters the seat
 tools: {tier: baseline}
 review:
   after: unit
@@ -145,7 +145,7 @@ artifacts:
   host_runtime: {ref: eo-host@0.4.0, digest: "sha256:5e11a0f3", in: official_runtime}
   world_plugin: {ref: tabletennis-world@16, digest: "sha256:5e11a0f4", in: official_runtime}
   world_decl: {ref: tabletennis-world-decl@16, digest: "sha256:5e11a0fd", in: official_runtime}
-  robot_assets: {ref: franka-panda-rail@3, digest: "sha256:5e11a0f5"}        # 两个镜像都装（座位里给 /opt/robot 模型）
+  robot_assets: {ref: franka-panda-rail@3, digest: "sha256:5e11a0f5"}        # installed in both images (the seat gets the model in /opt/robot)
   judge: {ref: tabletennis-judge@2, digest: "sha256:5e11a0f6", in: official_runtime}
   practice: {ref: tabletennis-practice@4, digest: "sha256:5e11a0f7", in: seat_runtime}
   renderer: {ref: mujoco-players@2, digest: "sha256:5e11a0f8", in: official_runtime}
@@ -179,7 +179,7 @@ equivalence:
   golden: {cases: 6, identical: 6}
   conformance: {suite: eo-conformance@1, result: pass}
 ---
-# 固定对手的开放榜：参赛者陆续加入，每人打同一组 5 个隐藏种子；按胜率排名，平均分差作辅助。
+# Open board against the fixed opponent: entrants join over time, each plays the same set of 5 hidden seeds; ranked by win rate, mean score margin secondary.
 schema: eo-competition/1
 competition_id: tt-fixed-l1-open
 code: TTL1
@@ -189,12 +189,12 @@ official: true
 tasks:
   - ref: {key: tabletennis-fixed-athlete-cpu-l1, release: "sha256:560a233f"}
     equivalence_class: tabletennis-fixed-athlete-cpu-l1/eq1
-# 开放榜：manifest 只写开榜时的参赛者和准入规则；之后加入的参赛者记进台账的 entrants（只追加）。
+# Open board: the manifest names only the entrants at opening and the admission rules; entrants who join later are recorded in the ledger's entrants (append-only).
 admission:
   open: true
-  seeds: same_set_for_every_entrant          # 每个参赛者打同一组 5 个隐藏种子
-  new_version: new_seed_set_after_period     # 同一参赛者的新版本：下一期换种子组后才能再上榜
-  publish_episodes: never_while_seeds_in_use # 种子组使用期间不公开逐步记录，防止针对这组种子调参
+  seeds: same_set_for_every_entrant          # every entrant plays the same set of 5 hidden seeds
+  new_version: new_seed_set_after_period     # a new version of the same entrant: back on the board only after the next period's seed set
+  publish_episodes: never_while_seeds_in_use # no step records published while a seed set is in use, so nobody tunes to those seeds
 entrants:
   - {entrant: opus-cc, entry: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}, joined: "2026-10-27T00:00:00Z"}
   - {entrant: astra-codex, entry: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}, joined: "2026-10-27T00:00:00Z"}
@@ -213,7 +213,7 @@ aggregate: {rule: win_rate@1, primary: win_rate, secondary: mean_point_share, mi
 entry_policy: {budget_cap_usd: 60}
 backends: {certified_only: true, allowed: [compose-4090]}
 publish: {verdicts: on_resolve, episodes: never_while_seeds_in_use, reviews: after_competition}
-# ---------------------------------------------------------------- 临时场次（命令行 eo run 生成，成绩非正式）
+# ---------------------------------------------------------------- ad-hoc fixture (generated by the command line eo run, result unofficial)
 ---
 schema: eo-fixture/1
 fixture_id: ADHOC-7F3A1C
@@ -222,8 +222,8 @@ competition: null
 task: {key: tabletennis-fixed-athlete-cpu-l1, release: "sha256:560a233f"}
 seats:
   A: {entry: luna-minish@v1, entry_digest: "sha256:51a3986e"}
-codes: {A: Opponent-1}           # 命令行现场抽；这道题没有别的参赛座位，谁也看不到它
-seed: {kind: dev, value: 2}      # 临时场次只能用公开开发种子
+codes: {A: Opponent-1}           # drawn on the spot by the command line; this task has no other competing seat, nobody sees it
+seed: {kind: dev, value: 2}      # ad-hoc fixtures may use only public development seeds
 first: A
 continuity: fresh
 carry_in: {A: none}
@@ -232,8 +232,8 @@ labels: {purpose: dev-smoke}
 created: {by: "cli: eo run --task tabletennis-fixed-athlete-cpu-l1 --entry luna-minish@v1 --seed 2", at: "2026-11-01T14:02:11Z"}
 fixture_digest: "sha256:d529b875"
 ---
-# harbor-4090 的内存按容器切分，满足不了 TaskSpec 的 pool: shared_per_seat。dev 模式：这一项写成豁免（waived），
-# 照常开赛；判定的 blockers 记 waived_requirements，成绩非正式。official 模式下同样的检查会 refuse。
+# harbor-4090 splits memory per container and cannot meet the TaskSpec's pool: shared_per_seat. dev mode: this item is waived,
+# the match starts as usual; the verdict's blockers record waived_requirements, the result is unofficial. In official mode the same check would refuse.
 schema: eo-preflight/1
 run_id: ADHOC-7F3A1C/run-1
 mode: dev
@@ -255,7 +255,7 @@ checks:
   - {name: isolation, category: isolation, need: "isolated seat, egress cut after install", offer: "isolated, cut", ok: true}
   - {name: service_guarantee, category: certification, need: "tabletennis x10, 1 seat", offer: "tabletennis x10, 2 seats: pass", ok: true}
 result: accept
-reservation: {host: host-2, cpusets: {world: "0-1", A: "2-7"}, until: "2026-11-01T22:00:00Z"}
+reservation: {host: host-b, cpusets: {world: "0-1", A: "2-7"}, until: "2026-11-01T22:00:00Z"}
 ---
 schema: eo-run/1
 run_id: ADHOC-7F3A1C/run-1
@@ -265,7 +265,7 @@ rerun_of: null
 rerun_reason: null
 task_release: "sha256:560a233f"
 runner: {name: eo-runner, version: 0.1.0}
-backend: {id: harbor-4090, kind: harbor, version: "harbor-backend 0.1.0 (CHIGUI0/harbor@3fc74678)", certification: null}
+backend: {id: harbor-4090, kind: harbor, version: "harbor-backend 0.1.0 (harbor-fork@3fc74678)", certification: null}
 state: judged
 timeline:
   created: "2026-11-01T14:02:12Z"
@@ -276,11 +276,11 @@ timeline:
   sealed: "2026-11-01T15:44:10Z"
   judged: "2026-11-01T15:44:31Z"
   released: "2026-11-01T15:47:51Z"
-admission: {host: host-2, load_1m: 7.4, gpu_busy: false, decision: admit}
+admission: {host: host-b, load_1m: 7.4, gpu_busy: false, decision: admit}
 preflight: {ref: preflight.json, result: accept}
 execution_fingerprint:
-  backend: "harbor-backend 0.1.0 (CHIGUI0/harbor@3fc74678)"
-  host: {name: host-2, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  backend: "harbor-backend 0.1.0 (harbor-fork@3fc74678)"
+  host: {name: host-b, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
   images: {official_runtime: "sha256:5e11a0f1", seat_runtime: "sha256:5e11a0f2"}
   host_runtime: "eo-host@0.4.0 sha256:5e11a0f3"
   numeric: {mujoco: 3.3.6, blas: openblas-0.3.27, omp_num_threads: 1, mujoco_threads: 1}
@@ -289,7 +289,7 @@ execution_fingerprint:
 delivered:
   world: {cpuset: "0-1", whole_cores: 2, memory: 8GiB}
   seats:
-    # 实际是座位容器 12GiB + 练习边车 4GiB 两个独立上限，Size 字段写不出“按容器切分”
+    # actually two separate caps, seat container 12GiB + practice sidecar 4GiB; a Size field cannot express "split per container"
     A: {cpuset: "2-7", whole_cores: 6, memory: 16GiB, gpu: null, pids: 4096, network: "isolated: world + gateway A", egress_cut: "2026-11-01T14:05:38Z"}
   timing: {t0_source: barrier, slowdown_measured: 10.0004, world_lag_max_s: 0.09, late_step_p99_s: 0.012, render_miss_fraction: 0.002, plan_miss_fraction: 0.004}
 sessions:
@@ -322,7 +322,7 @@ run_id: ADHOC-7F3A1C/run-1
 task_release: "sha256:560a233f"
 t0: {source: barrier, arrivals: {A: "2026-11-01T14:06:02Z"}}
 end: {reason: completed, step: 41382}
-result:                           # 插件 result() 的原样输出：平台方 B 也有分数、名次、状态
+result:                           # the plugin's result() verbatim: the platform side B also has a score, rank and status
   final: true
   decided_by: points
   sides:
@@ -352,9 +352,9 @@ checks:
   fixture_matches: pass
   release_matches: pass
   images_match_lock: pass
-  fingerprint_meets_requirements: fail    # 未认证后端；见上面开赛前检查（dev 模式的豁免）
+  fingerprint_meets_requirements: fail    # uncertified backend; see the pre-match check above (waived in dev mode)
   evidence_complete: pass
-  delivered_resources: fail               # 内存按容器切分，座位没有统一的池；正式场次这会是平台故障、作废
+  delivered_resources: fail               # memory split per container, the seat has no single pool; in a formal fixture this would be a platform fault and void
   integrity: pass
   replay: pass
   routes_match_entries: pass
@@ -368,7 +368,7 @@ rerun: {recommended: false, reason: null}
 evidence_digest: "sha256:d797086a"
 judge: {name: eo-judge, version: 0.1.0, rules: "sha256:5e11a0f6", digest: "sha256:f0000110", offline: true}
 meta: {judged_at: "2026-11-01T15:44:31Z", wall_s: 21.4}
-# ---------------------------------------------------------------- 正式场次（开放榜生成；luna-minish 的第 3 个种子）
+# ---------------------------------------------------------------- formal fixture (generated by the open board; luna-minish's 3rd seed)
 ---
 schema: eo-fixture/1
 fixture_id: TTL1-F0103
@@ -377,7 +377,7 @@ competition: tt-fixed-l1-open
 task: {key: tabletennis-fixed-athlete-cpu-l1, release: "sha256:560a233f"}
 seats:
   A: {entry: luna-minish@v1, entry_digest: "sha256:51a3986e"}
-codes: {A: Opponent-302}         # 赛事内固定；对手是平台方，没有别的座位读它
+codes: {A: Opponent-302}         # fixed within the competition; the opponent is a platform side, no other seat reads it
 seed: {kind: hidden, ref: hidden-pool/fixed-l1/3}
 first: A
 continuity: fresh
@@ -407,11 +407,11 @@ checks:
   - {name: memory, category: resource_shape, need: "16GiB + 8GiB", offer: "96GiB free", ok: true}
   - {name: networks, category: network_capacity, need: 3, offer: 28, ok: true}
   - {name: isolation, category: isolation, need: "isolated seat, egress cut after install", offer: "isolated, cut", ok: true}
-  # 服务保证按“运动 × 慢放 × 座位数”登记；固定对手和 skill 规划都在世界一侧跑，2 座对打的保证未必覆盖它
+  # service guarantees are registered per "sport x slowdown x seat count"; the fixed opponent and skill planning both run on the world side, so a guarantee for a 2-seat duel may not cover it
   - {name: service_guarantee, category: certification, need: "tabletennis x10, 1 seat + platform opponent + skill planning", offer: "tabletennis x10, 2 seats: pass", ok: true}
   - {name: wall_cap, category: timing, need: 25200, offer: "no backend limit", ok: true}
 result: accept
-reservation: {host: host-1, cpusets: {world: "0-1", A: "2-7"}, networks: [10.213.41.0/24, 10.213.42.0/24, 10.213.43.0/24], until: "2026-11-02T16:00:00Z"}
+reservation: {host: host-a, cpusets: {world: "0-1", A: "2-7"}, networks: [10.213.41.0/24, 10.213.42.0/24, 10.213.43.0/24], until: "2026-11-02T16:00:00Z"}
 ---
 schema: eo-run/1
 run_id: TTL1-F0103/run-1
@@ -432,11 +432,11 @@ timeline:
   sealed: "2026-11-02T10:25:51Z"
   judged: "2026-11-02T10:26:14Z"
   released: "2026-11-02T10:29:31Z"
-admission: {host: host-1, load_1m: 5.1, gpu_busy: false, decision: admit}
+admission: {host: host-a, load_1m: 5.1, gpu_busy: false, decision: admit}
 preflight: {ref: preflight.json, result: accept}
 execution_fingerprint:
   backend: compose-backend 0.1.0
-  host: {name: host-1, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  host: {name: host-a, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
   images: {official_runtime: "sha256:5e11a0f1", seat_runtime: "sha256:5e11a0f2"}
   host_runtime: "eo-host@0.4.0 sha256:5e11a0f3"
   numeric: {mujoco: 3.3.6, blas: openblas-0.3.27, omp_num_threads: 1, mujoco_threads: 1}
@@ -448,7 +448,7 @@ delivered:
     A: {cpuset: "2-7", whole_cores: 6, memory: 16GiB, gpu: null, pids: 4096, network: "isolated: world + gateway A", egress_cut: "2026-11-02T08:33:10Z"}
   timing: {t0_source: barrier, slowdown_measured: 10.0002, world_lag_max_s: 0.06, late_step_p99_s: 0.009, render_miss_fraction: 0.001, plan_miss_fraction: 0.003}
 sessions:
-  # minish 的会话在比赛中途退出（09:47:12）：只记事件，不算退赛；它启动的控制程序照常比完
+  # minish's session exited midway through the match (09:47:12): only recorded as an event, not retiring; the control program it started played the match out
   A: {arrived: "2026-11-02T08:33:40Z", harness_exits: [{at: "2026-11-02T09:47:12Z", code: 0}], reclaimed: "2026-11-02T10:29:31Z"}
 carry:
   A: {in: none, out_candidate: null}
@@ -487,7 +487,7 @@ result:
   detail: {points_played: 8, serve_faults: {A: 0, B: 1}, longest_rally: 9}
 exits: []
 seats:
-  # 7 次复盘到期：会话退出前交了 5 次；之后 2 次缺失，窗口到点自动恢复，不判负
+  # 7 reviews due: 5 submitted before the session exited; the other 2 missing, the window resumed automatically at its end, no forfeit
   A: {arrived: true, started: true, acts: 91, observations: 5204, refused: {invalid: 1, conflict: 4, in_flight: 0, rate: 0, open: 0}, reviews_due: 7, reviews_submitted: 5, sources: {agent: 14, program: 77, program_raw: 0}}
 integrity: {world_lag_max_s: 0.06, late_step_p99_s: 0.009, render_miss_fraction: 0.001, plan_miss_fraction: 0.003}
 replay: {state_digest: "sha256:f0000209", commands_digest: "sha256:f000020a", steps: 41030, fresh_process_equal: true}
@@ -533,7 +533,7 @@ aliases:
   - {entrant: opus-cc, code: Opponent-512, assigned_at: "2026-10-27T00:00:00Z"}
   - {entrant: astra-codex, code: Opponent-87, assigned_at: "2026-10-27T00:00:00Z"}
   - {entrant: luna-minish, code: Opponent-302, assigned_at: "2026-11-02T00:00:00Z"}
-entrants:                                     # 开榜之后加入的参赛者（只追加）
+entrants:                                     # entrants who joined after the board opened (append-only)
   - {entrant: luna-minish, entry: {entry: luna-minish@v1, entry_digest: "sha256:51a3986e"}, joined: "2026-11-02T00:00:00Z"}
 fixtures:
   - {fixture_id: TTL1-F0001, status: resolved, runs: [TTL1-F0001/run-1], final_run: TTL1-F0001/run-1, summary: "A 5:2", labels: {entrant: opus-cc, seed_index: 1}}
@@ -560,8 +560,8 @@ standings:
     - {entrant: astra-codex, rank: 2, played: 5, won: 3, points: 0.6, note: "mean point_share 0.48"}
     - {entrant: luna-minish, rank: 3, played: 5, won: 3, points: 0.6, note: "mean point_share 0.45; tied with astra-codex on win rate, ordered by the secondary"}
 ---
-# 一段 eo-seat/1 对话：spec 里对手是平台方，只给类别、没有代号；一次击球在接收步 + 5 生效；
-# 同一步的第二次击球 409；结果画面不随 act 回复返回，经 observe 的帧流送到（source reply）。
+# An eo-seat/1 exchange: in spec the opponent is a platform side, given only a category, no code; a stroke takes effect at the received step + 5;
+# a second stroke in the same step gets 409; result images do not come with the act reply but through observe's frame stream (source reply).
 schema: eo-seat-exchange/1
 title: "Athlete skill act with a 5-step layer delay; its result frames arrive through observe"
 seat: A
@@ -596,7 +596,7 @@ messages:
       continuity: {mode: fresh}
       safe_action: {on_silence: finish_then_ready, on_exit: park, text: "If your program sends nothing, your robot finishes its current stroke and returns to its ready pose; after your side resigns or fails to start, the robot parks behind the table."}
       actions: {hit: {t: {type: number, unit: s, doc: "contact time"}, pos: {type: vector, len: 3}, normal: {type: vector, len: 3}, vel: {type: vector, len: 3}}}
-  - note: "接收步 r = 4210，生效步 e = r + 0 + 5 = 4215；回执在第 4215 步的边界之后返回"
+  - note: "received step r = 4210, effect step e = r + 0 + 5 = 4215; the receipt returns after the boundary of step 4215"
     at_step: 4210
     endpoint: act
     method: POST
@@ -609,14 +609,14 @@ messages:
       effect_step: 4215
       took_effect: {step: 4215, t_sim: 42.15, wall_s_after_request: 0.53}
       now: {step: 4215, t_sim: 42.15, phase: running, world: running, unit: 3}
-  - note: "同一台机器人、同一个接收步的第二次击球：生效步同为 4215，冲突，先到的那条有效"
+  - note: "a second stroke for the same robot at the same received step: the effect step is also 4215, a conflict, the first to arrive stands"
     at_step: 4210
     endpoint: act
     method: POST
     request: {type: hit, robot: r1, t: 42.74, pos: [0.40, -1.20, 0.95], normal: [-0.10, 0.98, 0.18], vel: [0.5, 3.0, 1.1], request_id: hit-0043}
     status: 409
     reply: {error: "robot r1 already has an act taking effect at step 4215", code: effect_step_conflict, now: {step: 4210, t_sim: 42.10, phase: running, world: running, unit: 3}}
-  - note: "第 4218 步观测：状态取自 4218 的快照；每台相机给 c + 2 ≤ 4218 的最近 4 帧；击球结果画面（第 4215 步取快照）在 4217 可交付"
+  - note: "observation at step 4218: state from the snapshot of 4218; each camera gives the latest 4 frames with c + 2 <= 4218; the stroke's result image (snapshot at step 4215) is deliverable at 4217"
     at_step: 4218
     endpoint: observe
     method: POST

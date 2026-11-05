@@ -1,8 +1,8 @@
 """The source manifest (eo-task-manifest/1, manifest.json) and the lock file (eo-task-lock/1, manifest.lock.json) of a
-Task (fw_pattern_1020.md 3.8: "源 manifest 和解析后的 manifest 分开"; fwspec task-manifest / task-lock schemas).
+Task (the source manifest and the resolved one are kept apart; fwspec task-manifest / task-lock schemas).
 
 The source manifest names the sources (the sport, its bodies, the core, the renderers; an Engineer Task's preset platform
-policies, sources.policies: bodies/policies.toml, Chi 10-31) and what is built from them;
+policies, sources.policies: bodies/policies.toml) and what is built from them;
 the resolver locks every artifact that can change the evaluation to a content digest, computed from the files of the
 generated package (so the same sources always give the same lock), the official image by its pinned digest
 (framework/task/images.py) and the private resources by their commitments (the hidden seed set of tools/frozen.py).
@@ -39,8 +39,8 @@ SCHEMA_LOCK = "eo-task-lock/1"
 SCHEMA_MANIFEST = "eo-task-manifest/1"
 COMPAT = {"world_interface": "eo-world/1", "seat_protocol": "eo-seat/1", "snapshot_format": "eo-snapshot/1"}
 COMMITMENT_SCHEME = "sha256(ro-hidden-seeds/1|sport|seed|salt)"
-# Tools that ride along in the core's copy but take no part in a match's evaluation (fw_pattern_1020.md 3.8: "日志、网站、
-# 查看器这类工具放在镜像外面，改工具不改变 release"): the core's own tests, the test kit, the post-match diagnosis and the
+# Tools that ride along in the core's copy but take no part in a match's evaluation (logs, sites
+# and viewers stay outside the image; changing such a tool gives no new release): the core's own tests, the test kit, the post-match diagnosis and the
 # spectator video. They are not in the Host's digest, so changing them gives no new release.
 CORE_TOOLS = ("tests", "testkit.py", "diagnose.py", "spectator.py")
 REPO = Path(__file__).resolve().parents[2]

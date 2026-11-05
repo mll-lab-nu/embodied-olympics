@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Validate generated Task records against the framework spec's schemas (review-notes/handoff/fwspec/*.schema.yaml,
-the draft's own checker check_examples.py for loading them): every task's taskspec.json (eo-taskspec/1),
+"""Validate generated Task records against the framework spec's schemas (framework/competition/fwspec/*.schema.yaml,
+the spec's own checker check_examples.py for loading them): every task's taskspec.json (eo-taskspec/1),
 manifest.json (eo-task-manifest/1), manifest.lock.json (eo-task-lock/1) and release.json (eo-task-release/1), plus
 the digest chain (lock -> taskspec / instruction, release -> preimage). Needs PyYAML and jsonschema (not in CI's
 python: run it with an interpreter that has them, e.g. the Harbor venv).

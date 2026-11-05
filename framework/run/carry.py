@@ -1,4 +1,4 @@
-"""Persistent snapshots: the mechanism of the persistent format (fw_pattern_1020.md §3.7; snapshot format eo-snapshot/1).
+"""Persistent snapshots: the mechanism of the persistent format (snapshot format eo-snapshot/1).
 
 A snapshot is a seat's whole persistent state: the workspace (/app/output: code, weights, HANDOFF.md, other output) and
 the agent user's home ($HOME) and the harness's own state directories (its memory and session history, wherever the

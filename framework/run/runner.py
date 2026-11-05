@@ -1,4 +1,4 @@
-"""The Runner: Run(Fixture), the basic execution capability (fw_pattern_1020.md §3.3).
+"""The Runner: Run(Fixture), the basic execution capability.
 
 Given a Fixture, the Runner creates a Run (its ID is ours: <fixture>/run-<n>), resolves the frozen Task release and the
 Entries the Fixture names (their digests must match), admits the host (load, GPUs), asks the Backend to check and
@@ -112,7 +112,7 @@ class Runner:
             if bad:
                 raise RunnerError("carry_in: " + "; ".join(bad))
             if self.series_video_on(fixture):
-                # Chi 11-04: the series waits for the platform's video; a line whose previous match has no complete
+                # the series waits for the platform's video; a line whose previous match has no complete
                 # broadcast video does not go on (loud: the operator re-draws it, series_feed.video_check)
                 from . import series_feed  # noqa: PLC0415
                 missing = series_feed.video_problems(fixture, self.runs_dir)
@@ -286,7 +286,7 @@ class Runner:
         video_wait = 0.0
         grace_s = float(self.options.get("grace_s") if self.options.get("grace_s") is not None else task.grace_s)
         if persistent and self.series_video_on(fixture):
-            # PERSISTFEED (Chi 11-02) / SERIESFEED (Chi 11-04): each seat's earlier matches as a spectator and a
+            # PERSISTFEED / SERIESFEED: each seat's earlier matches as a spectator and a
             # referee saw them plus its own record (framework/run/series_feed.py); written under the Run's series/
             # and sealed with its evidence. This match's broadcast video for the next one: drawn whole by the world
             # after the match while the seats' post-match window runs; the Run (and so the line's next match) waits
@@ -433,7 +433,7 @@ class Runner:
             raise RunnerInterrupted(f"{rec.run_id}: stopped by the operator (the Run is sealed and judged void)")
 
     def _series_video(self, rec: RunRecord) -> None:
-        """A persistent Run's broadcast video (Chi 11-04: always complete): platform/series_video.json (sealed with the
+        """A persistent Run's broadcast video (always complete): platform/series_video.json (sealed with the
         Run) says whether the world drew the whole match, checked, and how long the series waited for it. Without
         it the series step is invalid, loudly: the line's next match is refused until the video is there."""
         from . import series_feed  # noqa: PLC0415
@@ -713,7 +713,7 @@ def _declared(paths, patterns, home) -> list:
 def outer_bound_s(task, wall_cap_s: float) -> float:
     """Seconds from the start after which the Runner stops waiting whatever happens: the preparation, the start
     barrier's wait and the wall cap (the Host's own cap counts from t0, the backend's fallback a margin after it; the
-    preparation give-back may move both by up to its cap: Chi 11-05, option C), plus the world's finalisation and the
+    preparation give-back may move both by up to its cap), plus the world's finalisation and the
     grace period."""
     timing = (task.taskspec or {}).get("timing") or {} if isinstance(getattr(task, "taskspec", None), dict) else {}
     from framework.judge import gateway  # noqa: PLC0415

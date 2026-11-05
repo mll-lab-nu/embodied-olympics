@@ -1,4 +1,4 @@
-"""How the Runner calls the Judge (fw_pattern_1020.md §3.0 ⑦, §3.1 Judge; fwspec verdict.schema.yaml, eo-verdict/1).
+"""How the Runner calls the Judge (fwspec verdict.schema.yaml, eo-verdict/1).
 
 The Judge is a pure function of the sealed evidence, the frozen rules and its own configuration: it runs offline and
 reads nothing of the current machine. The Runner calls it once per Run, after sealing:
