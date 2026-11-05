@@ -522,9 +522,10 @@ continuity = "persistent"
 agent_timeout_s = 14400
 timing = { start_timeout_s = 3600 }    # PREP1H (Chi 11-03, D3): the Engineer track prepares 1 h (the Athlete tasks: [timing] 30 min)
 [broadcast]                           # spectators: the broadcast log every 5 control steps, the replay video's camera
-                                      # (Chi 11-05: the video's scene shows each robot's number, side digits and a tag
-                                      # facing this camera: plugin.SSLSport.spectator_scene, spectator_view.py;
-                                      # spectators only, no revision: play, observation and goldens unchanged)
+                                      # (Chi 11-05: the video's scene shows each robot's number: a team-coloured top
+                                      # cover with the number in place of the vision pattern, and side digits:
+                                      # plugin.SSLSport.spectator_scene, spectator_view.py; spectators only, no
+                                      # revision: play, observation, SSL-Vision and goldens unchanged)
 every = 5
 camera = { name = "broadcast", pos = [0.0, -7.0, 6.5], lookat = [0.0, 0.0, 0.0], fovy_deg = 50, width = 640, height = 360 }
 

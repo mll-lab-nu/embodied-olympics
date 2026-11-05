@@ -26,7 +26,8 @@ The four groups of contract ②:
                packets (sim/vision.py), the tracker's frame, the GC's Referee message, the own robots' state, the
                referee in the team frame and the unit's events; no images, no truth (cameras() is empty); the
                renderer draws only the replay video: spectator_scene() (Chi 11-05, spectator_view.py) = scene() (sim/
-               camera.py's visual settings) plus the robots' numbers, drawn with spectator_state()
+               camera.py's visual settings) with the robots' numbers on their tops and sides, drawn with
+               spectator_state()
 """
 
 from __future__ import annotations
@@ -770,13 +771,13 @@ class SSLMatch(MatchBase):
 
     def spectator_state(self):
         """The replay video's state (core 0.2.28, spectators only; spectator_view.py): render_state's qpos plus the
-        number tags above the robots (SSLSport.spectator_scene's mocap bodies, sorted robots), hidden off the field."""
+        top numbers on the robots (SSLSport.spectator_scene's mocap bodies, sorted robots)."""
         q = self.w.vision_frame()[1]
-        if getattr(self, "_tag_adr", None) is None:
+        if getattr(self, "_top_adr", None) is None:
             m = self.w.model
-            self._tag_adr = [tuple(int(m.joint(f"{t}{n}_{a}").qposadr[0]) for a in ("x", "y")) for t, n in self.w.ids]
-        return {"qpos": [float(x) for x in q],
-                "mocap_pos": SV.tag_positions(q, self._tag_adr, [bool(self.w.on_field[r]) for r in self.w.ids])}
+            self._top_adr = [tuple(int(m.joint(f"{t}{n}_{a}").qposadr[0]) for a in ("x", "y")) for t, n in self.w.ids]
+            self._top_h = float(_robot_geometry(self.w.body)["height"])
+        return {"qpos": [float(x) for x in q], "mocap_pos": SV.top_positions(q, self._top_adr, self._top_h)}
 
     def broadcast_frame(self):
         ref = self.w.referee
@@ -970,10 +971,16 @@ def teams_of(cfg) -> tuple:
     return TEAMS
 
 
+def _robot_geometry(body) -> dict:
+    """The robot's radius, height and front chord (bodies/ssl_robot body.toml [geometry]; the stand-in's defaults)."""
+    g = body.load_decl()["geometry"] if hasattr(body, "load_decl") else {}
+    return {"radius": g.get("radius", 0.089), "height": g.get("height", 0.148), "front": g.get("front", 0.0715)}
+
+
 def spectator_scene_xml(teams=TEAMS) -> str:
-    """The replay video's scene (spectators only, Chi 11-05; spectator_view.py): scene_xml's match scene plus each
-    robot's number on its sides and a number tag above it facing the broadcast camera; the same bodies and joints
-    (the same qpos), the tags mocap bodies in sorted robot order (SSLMatch.spectator_state)."""
+    """The replay video's scene (spectators only, Chi 11-05; spectator_view.py): scene_xml's match scene with each
+    robot's top pattern replaced by a team-coloured cover with its number, and its number on its sides; the same
+    bodies and joints (the same qpos), the top numbers mocap bodies in sorted robot order (SSLMatch.spectator_state)."""
     teams = tuple(t for t in TEAMS if t in teams)
     key = ("spectator", DIV.current(), teams)
     if key not in _SCENE:
@@ -982,9 +989,7 @@ def spectator_scene_xml(teams=TEAMS) -> str:
         poses = {r: p for r, p in kickoff_formation(N, 0, half=1, kicking="blue").items() if r[0] in teams}
         spec, handles = F.build_scene(N, 0, poses=poses)
         CAM.add_cameras(spec, handles["field"])
-        body = handles["body"]
-        radius = float(body.load_decl()["geometry"]["radius"]) if hasattr(body, "load_decl") else 0.089
-        SV.add_numbers(spec, handles, dict(DECL.get("broadcast", {}).get("camera") or {}), radius)
+        SV.add_numbers(spec, handles, _robot_geometry(handles["body"]))
         _SCENE[key] = spec.to_xml()
     return _SCENE[key]
 
