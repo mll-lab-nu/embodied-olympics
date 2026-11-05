@@ -25,6 +25,15 @@ directory (no task, image or source_sha changes when it is edited). Its tables:
                    score:  tier (an opponent tier), op, value (the mean score share / ratio)
   [[drill]]      id, zh, en, env (the world's drill selection, e.g. {RCB_DRILL = "trial"}), cases (RCB_DRILL_CASE
                  values), seeds, success (a metric over final.json `drill.rows`), available / why
+  [retest.team]  (duel only) the post-match re-test of a TEAM format (several seats per side, one program each; Chi
+                 11-05): the duel re-test above as its template, with each side's seats' frozen programs (what each seat
+                 ran at full time) forming one team against the other side's: task (the team re-test task: the same
+                 seat ids as the team match), zh / en, checkpoints (default: the duel's full-time checkpoints, the
+                 kick-off ones left out: "after the match"). Everything else is the duel's: seeds, score, the seat
+                 {cpus, gpus, memory_gb} of EVERY replayed seat, world_cpus, wall_min, render_miss_ok, the metrics
+                 (features() for each side) and the aggregation (score share, seed bootstrap, paired differences, the
+                 capability tree). The opponent is the other side (opponent id = its line, tier `peer`): nodes limited
+                 to a platform tier are not examined there (untested). team_view() gives that derived configuration.
 """
 from __future__ import annotations
 
@@ -42,6 +51,8 @@ SPORTS = REPO / "sports"
 TEMPLATES = SPORTS / "_retest_templates"   # sports not on main under their card id yet: the owners' templates
 TIERS = ("middle", "strong", "strongest")
 TIER_NAMES = {"middle": ("中等", "middle"), "strong": ("强", "strong"), "strongest": ("最强", "strongest")}
+PEER = "peer"                       # the team re-test's opponent: the other side's frozen programs (no platform tier)
+TEAM_INHERITED = ("seeds", "score", "seat", "world_cpus", "wall_min", "render_miss_ok")
 LAYERS = {1: ("身体", "body"), 2: ("任务基础", "task basics"), 3: ("比赛", "match play"), 4: ("赢对手", "beating opponents")}
 SOURCES = ("record", "drill", "score")
 OPS = {">=": lambda a, b: a >= b, "<=": lambda a, b: a <= b, ">": lambda a, b: a > b, "<": lambda a, b: a < b,
@@ -77,6 +88,22 @@ def all_configs() -> dict:
     return out
 
 
+def team_view(cfg: dict) -> dict | None:
+    """The team format's re-test configuration derived from a duel config's [retest.team] (None: the sport has none):
+    a duel configuration whose retest is the duel's with the team task and checkpoints, `format` = "team", no
+    platform seat (platform_cpus None) and no fixed seat to play (plays_as None: both sides are frozen programs)."""
+    r = cfg.get("retest") or {}
+    t = r.get("team")
+    if cfg.get("kind") != "duel" or not isinstance(t, dict):
+        return None
+    cps = t.get("checkpoints") or [c for c in r.get("checkpoints") or DEFAULT_CHECKPOINTS["duel"]
+                                   if str(c).startswith("final:")]
+    rt = {k: r[k] for k in TEAM_INHERITED if k in r}
+    rt.update(task=t.get("task"), checkpoints=list(cps), plays_as=None, platform_cpus=None,
+              opponent=list(r.get("opponent") or []), zh=t.get("zh"), en=t.get("en"))
+    return dict(cfg, retest=rt, format="team")
+
+
 def opponents(cfg: dict, available_only: bool = True) -> list:
     ops = list((cfg.get("retest") or {}).get("opponent") or [])
     return [o for o in ops if o.get("available", True)] if available_only else ops
@@ -109,6 +136,21 @@ def check(cfg: dict) -> list[str]:
                 errs.append(f"opponent {o.get('id')}: available = false needs `why`")
     elif filled and not r.get("reference"):
         errs.append("solo: retest.reference (the reference program's entry) missing")
+    t = r.get("team")
+    if t is not None:
+        if kind != "duel" or not isinstance(t, dict):
+            errs.append("retest.team: only a duel re-test is a team re-test's template")
+        else:
+            if filled and not t.get("task"):
+                errs.append("retest.team.task missing")
+            if not team_view(cfg)["retest"]["checkpoints"]:
+                errs.append("retest.team: no checkpoint (the duel's full-time ones, or retest.team.checkpoints)")
+            for c in t.get("checkpoints") or []:
+                if str(c).partition(":")[0] not in ("final", "kickoff"):
+                    errs.append(f"retest.team checkpoint {c!r}")
+            for k in ("zh", "en"):
+                if not t.get(k):
+                    errs.append(f"retest.team: no {k} (the card shows it)")
     nodes = cfg.get("node") or []
     if len(nodes) != 8:
         errs.append(f"{len(nodes)} nodes (8: layers 1-4 x 2)")
@@ -157,19 +199,31 @@ def check(cfg: dict) -> list[str]:
 def card_view(cfg: dict) -> dict:
     """What a release card shows (JSON; tools/../cards render it): opponents x seeds, the score, the 8 nodes."""
     r = cfg.get("retest") or {}
-    return {"schema": "eo-retest-card/1", "sport": cfg.get("sport"), "card": cfg.get("card") or cfg.get("sport"),
-            "zh": cfg.get("zh"), "en": cfg.get("en"),
-            "kind": cfg.get("kind"), "status": cfg.get("status", "filled"), "task": r.get("task"),
-            "seeds": r.get("seeds"), "checkpoints": r.get("checkpoints"), "seat": r.get("seat"),
-            "score": r.get("score"), "direction": r.get("direction"), "reference": r.get("reference"),
-            "units": [u.get("id") for u in r.get("units") or []],
-            "opponents": [{k: o.get(k) for k in ("tier", "id", "level", "zh", "en", "retest_only", "available", "why")}
-                          for o in opponents(cfg, False)],
-            "capabilities": cfg.get("capabilities") or {},
-            "nodes": [{k: n.get(k) for k in ("id", "layer", "zh", "en", "card", "source", "metric", "drill", "tier",
-                                             "op", "value", "games", "pool", "min_n", "crit_zh", "crit_en")}
-                      for n in cfg.get("node") or []],
-            "drills": [{k: d.get(k) for k in ("id", "zh", "en", "available", "why")} for d in cfg.get("drill") or []]}
+    out = {"schema": "eo-retest-card/1", "sport": cfg.get("sport"), "card": cfg.get("card") or cfg.get("sport"),
+           "zh": cfg.get("zh"), "en": cfg.get("en"),
+           "kind": cfg.get("kind"), "status": cfg.get("status", "filled"), "task": r.get("task"),
+           "seeds": r.get("seeds"), "checkpoints": r.get("checkpoints"), "seat": r.get("seat"),
+           "score": r.get("score"), "direction": r.get("direction"), "reference": r.get("reference"),
+           "units": [u.get("id") for u in r.get("units") or []],
+           "opponents": [{k: o.get(k) for k in ("tier", "id", "level", "zh", "en", "retest_only", "available", "why")}
+                         for o in opponents(cfg, False)],
+           "capabilities": cfg.get("capabilities") or {},
+           "nodes": [{k: n.get(k) for k in ("id", "layer", "zh", "en", "card", "source", "metric", "drill", "tier",
+                                            "op", "value", "games", "pool", "min_n", "crit_zh", "crit_en")}
+                     for n in cfg.get("node") or []],
+           "drills": [{k: d.get(k) for k in ("id", "zh", "en", "available", "why")} for d in cfg.get("drill") or []]}
+    if team_view(cfg) is not None:              # the team format's post-match re-test (only a sport that has one)
+        out["team"] = _team_card(cfg)
+    return out
+
+
+def _team_card(cfg: dict) -> dict | None:
+    tv = team_view(cfg)
+    if tv is None:
+        return None
+    r = tv["retest"]
+    return {"task": r.get("task"), "zh": r.get("zh"), "en": r.get("en"), "checkpoints": r.get("checkpoints"),
+            "seeds": r.get("seeds"), "score": r.get("score"), "seat": r.get("seat"), "opponent": PEER}
 
 
 def dump_cards(out: Path) -> list[str]:

@@ -391,7 +391,7 @@ text = "If your program sends nothing, the last drive command stays in force (th
 max_units = 2
 typical_sim_s = 230                   # B2.3: the instructions' "about N" (framework/task/instruction.py match_duration) for
 typical_units = 1                     # both tasks until the per-format tables below are read (match_duration looks them up
-                                      # by the TaskSpec's competition format, "single", not the sport's format): a time
+                                      # by the TaskSpec's competition format, "solo", not the sport's format): a time
                                       # trial's 230 s, which is also a passing match at levels 3-4 (two full attempts)
 [termination.time_trial]              # a run: two timed laps from rest, DNF, stopped 10 s, or 3.6 x the plan lap + 30 s (<= 250 s)
 max_unit_sim_s = 250

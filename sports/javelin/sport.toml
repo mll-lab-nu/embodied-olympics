@@ -85,7 +85,7 @@ affects_result = true
 name = "unitree_g1"                   # welded to the palm by the sport, let go at the release), its joint arbiter and
 controllers = ["arbiter", "kinematics"]   # kinematics library
 
-[formats.single]
+[formats.solo]
 seats = ["A"]
 opponent = false                      # solo (Chi 11-05, the review of #382): the seat throws its 6 trials alone; no scripted
                                       # robots, no level, no place and no winner: the board ranks the models
@@ -188,7 +188,7 @@ typical_units = 6                     # 6 trials in the seven Opus finals of 11-
 [devworld]                            # the dev world (practice service, core/practice.py; practice_config: sports/_kit/throwing/sport.py)
 opponents = ["none", "practice_player"]   # none = your final alone; practice_player = the practice player ([devworld.practice_player]) in a final of two
 max_worlds = 4
-formats = ["single"]
+formats = ["solo"]
 levels = ["low"]                      # the Engineer task only: the Athlete task's high level plans with the throw library
                                       # (throws.json, techniques.json), the platform skill's data
                                       # (private_official), which a practice tree may not hold; so it has no practice world
@@ -378,7 +378,7 @@ check = ["random"]
 
 [official]
 seeds = [1, 2, 3]
-# no [official.hidden_seeds] yet: the set registered up to javelin-23 had the cells single/L1-L3, which no longer exist;
+# no [official.hidden_seeds] yet: the set registered up to javelin-23 had the cells L1-L3 (one per level), which no longer exist;
 # the coordinator registers the new one (Chi 11-05, the review of #382); then the tasks are generated again
 
 [check]
@@ -413,7 +413,7 @@ episodes = "golden"
 
 [[tasks]]
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
-format = "single"
+format = "solo"
 action_level = "low"
 agent_timeout_s = 11300               # 3 h 8 min: 2 h of preparation + the final at x1 (6 x 76 s at most) + 6 reviews of 300 s
                                       # + 30 min of margin, rounded up (7200 + 456 + 1800 + 1800 = 11256; Chi 11-05, must fix 3)
@@ -424,8 +424,8 @@ track = "engineer"                    # A4 PERSIST (STANDARDS 11-04): the persis
                                       # (a solo series: one line per entrant, its work carried from final to final; ranked by the
                                       # mean of its rounds, the solo default); the same format, track, action layer, preparation
                                       # and seat as the fresh task
-id = "javelin-single-program-lowlevel-persistent-standard"
-format = "single"
+id = "javelin-solo-program-lowlevel-persistent-standard"
+format = "solo"
 action_level = "low"
 continuity = "persistent"
 agent_timeout_s = 11300

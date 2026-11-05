@@ -22,7 +22,7 @@ Platform side only: screen/ is never in the sim, a seat or the practice player's
             --prune: only the techniques it would throw somewhere (first screened on a coarse grid)
   fine      a search in one wind around a technique's exact key poses, `--insert` key poses more around the release
             (Fine: the kit's search space and CMA-ES): its way, as the kit's optimize --way writes it
-  strength  the practice player as the player of the official single format (core/local.py play with its images drawn:
+  strength  the practice player as the player of the official solo format (core/local.py play with its images drawn:
             it reads the wind), seeds 1..N: its best marks and its valid trials
 
     python3 sports/javelin/screen/practice_player.py make [--workers 32] [--out DIR]       (regenerates practice_player/technique.json)
@@ -71,7 +71,7 @@ STRONG_WY = tuple(x / 2 for x in range(-10, 11))  # ... and across it (the sport
 STRONG = os.path.join(SPORT, "practice_player", "strong.json")
 SEARCHES = {"far": {"seed": 37, "sigma": 0.35, "tail": 0.0, "gens": 1500, "until": FAR_M},   # (10-21: seeds 11, 44,
             "safe": {"seed": 23, "sigma": 0.35, "tail": 2.5, "gens": 601}}   # 51, 58 were slower to get there; 10-22: 11, 44, 51)
-STRENGTH_SEED0 = 1                # strength: official single finals of seeds 1.. (never practice seeds)
+STRENGTH_SEED0 = 1                # strength: official solo finals of seeds 1.. (never practice seeds)
 
 
 # --------------------------------------------------------------------------------------------------------- search
@@ -373,7 +373,7 @@ def _seat_robot() -> tuple[dict, int]:
     from core.local import seat_spec
     from core.sport import MatchConfig
     sport = load_plugin(PLUGIN)
-    robot = seat_spec(sport, MatchConfig(sport=sport.name, format="single", seats=("A",), seed=1, first="A",
+    robot = seat_spec(sport, MatchConfig(sport=sport.name, format="solo", seats=("A",), seed=1, first="A",
                                          action_level="low"), "A", plugin=PLUGIN)["robot"]
     return robot, int(sport.decl["devworld"]["practice_player"]["every"])
 
@@ -541,14 +541,14 @@ def pick(out: str, workers: int) -> dict:
 
 # ------------------------------------------------------------------------------------------------------- strength
 def one_final(seed: int) -> dict:
-    """One official single final (seed) with the practice player on seat A, its images drawn."""
+    """One official solo final (seed) with the practice player on seat A, its images drawn."""
     sys.path.insert(0, os.path.join(SPORT, "practice_player"))
     import partner
     from core.episode import load_plugin
     from core.local import play, seat_spec
     from core.sport import MatchConfig
     sport = load_plugin(PLUGIN)
-    cfg = MatchConfig(sport=sport.name, format="single", seats=("A",), seed=seed, first="A", action_level="low")
+    cfg = MatchConfig(sport=sport.name, format="solo", seats=("A",), seed=seed, first="A", action_level="low")
     p = partner.Partner(seat_spec(sport, cfg, "A", plugin=PLUGIN), "A", seed)
     r = play(sport, cfg, {"A": p}, render=True, plugin=PLUGIN)
     f = r["final_fields"]

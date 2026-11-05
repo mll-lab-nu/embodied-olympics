@@ -1,4 +1,4 @@
-"""Step 4 (docs/construction_zh.md "第四步：无模型验证"): format single matches of one player against the scripted
+"""Step 4 (docs/construction_zh.md "第四步：无模型验证"): format match matches of one player against the scripted
 team at one level, true-state perception, no images, commands at once (tools/screen/play.py's delay 0; a swing is
 timed by its own t); you bat first, as the format has it. One JSON per match in OUT (a seed already there is
 skipped); screen/to_results.py turns them into tools/screen's results for tools/screen/gates.py. (tools/screen/play.py
@@ -168,7 +168,7 @@ def winner(m):
 
 def run(name: str, level: int, seed: int) -> dict:
     t0 = time.time()
-    m = M.Baseball(MatchConfig(sport="baseball", format="single", seats=("A",), seed=seed, level=level))
+    m = M.Baseball(MatchConfig(sport="baseball", format="match", seats=("A",), seed=seed, level=level))
     team = None if name == "nop" else Player(m, name, seed)
     pitches, told = 0, 0
     while m.stage != "over":

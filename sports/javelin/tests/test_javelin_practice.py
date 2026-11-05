@@ -41,7 +41,7 @@ PLUGIN = str(HERE / "plugin.py")
 SPORT = load_plugin(PLUGIN)
 DECL = load(PLUGIN)
 PP_DIR = HERE / "practice_player"
-SINGLE = MatchConfig(sport="javelin", format="single", seats=("A",), seed=1, first="A", action_level="low")
+SINGLE = MatchConfig(sport="javelin", format="solo", seats=("A",), seed=1, first="A", action_level="low")
 with_pp = (pytest.mark.skipif(not PP_DIR.is_dir(), reason="the practice player's directory is not in the sim (NOT_IN_SIM)")
             if pytest else (lambda f: f))
 

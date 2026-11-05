@@ -44,7 +44,7 @@ def build(ev) -> list[dict]:
 
 def match_validity(ev, tech, n: int = MATCH_ROUNDS, world=None) -> float:
     """The share of valid trials of a technique from its own stance in n rounds' conditions drawn as a match draws them
-    (seeds 100.. of the single format: round 1's wind, bib 1's gripper timing error)."""
+    (seeds 100.. of the solo format: round 1's wind, bib 1's gripper timing error)."""
     from core.rng import stream
     from core.sport import MatchConfig
     from kit import wind as windmod
@@ -54,7 +54,7 @@ def match_validity(ev, tech, n: int = MATCH_ROUNDS, world=None) -> float:
     stance, plan = tech.commands(ev.robot)
     valid = 0
     for k in range(n):
-        c = MatchConfig(sport=ev.name, format="single", seats=("A",), seed=100 + k, first="A", action_level="low")
+        c = MatchConfig(sport=ev.name, format="solo", seats=("A",), seed=100 + k, first="A", action_level="low")
         j = ev.jitter_s
         jitter = float(np.clip(stream(c, "jitter/1/round1").normal(0.0, j), -3 * j, 3 * j))
         r = w.throw(plan["rows"], plan["release_s"], start(stance), windmod.draw(c, "round1", ev.wind_max), jitter,

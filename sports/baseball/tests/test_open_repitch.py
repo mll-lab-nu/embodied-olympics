@@ -41,7 +41,7 @@ def test_a_refused_pitch_is_pitched_again():
 
 def refused_pitch_is_pitched_again():
     taskspec.reset()
-    cfg = MatchConfig(sport=SPORT.name, format="single", seats=("A",), seed=1, level=1, action_level="low")
+    cfg = MatchConfig(sport=SPORT.name, format="match", seats=("A",), seed=1, level=1, action_level="low")
     w = practice.PracticeWorld(PLUGIN, cfg, "A", "practice_player", 1, {"first": "opponent"})
     try:
         p = BP.OpenReference(local.seat_spec(SPORT, w.cfg, "A", plugin=PLUGIN), "A", 1)

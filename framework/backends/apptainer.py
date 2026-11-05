@@ -53,7 +53,7 @@ from . import docker as dk
 from . import model_seats as ms
 from .apptainer_images import SifStore
 from .apptainer_site import Scheduler, Site, SiteError, Transport, fmt_time, parse_time, size_mb
-from .base import Backend, BackendError, EventLog, Plan, TransportFault
+from .base import Backend, BackendError, EventLog, Plan, TransportFault, giveback_extension_s
 
 NODE_FILES = Path(__file__).resolve().parent / "apptainer_node"
 POLL_S = 3.0
@@ -464,7 +464,7 @@ class ApptainerBackend(Backend):
         cfg, b = h.plan.controllers, h.bundle
         if not cfg:
             return None
-        from framework.ckpt import rules_for  # noqa: PLC0415
+        from framework.ckpt import rules_for, team_path, team_volume  # noqa: PLC0415
         seats = {}
         for s in h.plan.entries:
             svc = h.plan.task.services[s]
@@ -479,6 +479,10 @@ class ApptainerBackend(Backend):
             seats[s] = {"svc": svc, "home": home, "roots": roots, "mounts": mounts, "exclude": rules.exclude,
                         "skip": rules.skip,
                         "image": {k: img[k] for k in ("id", "ref", "sif_sha256") if img.get(k)} or None}
+            tp = team_path(h.plan.task, s)
+            vol = team_volume(getattr(c, "volumes", None), tp) if c is not None else None
+            if vol:                                   # the seat's team workspace copy (its named volume's directory)
+                seats[s]["team"] = [tp, f"$R/vol/{vol}"]
         from framework.ckpt import postmatch  # noqa: PLC0415
         pm = postmatch.settings(h.plan.task)          # the post-match step: keep snapshotting through its window, so
         after = float((pm or {}).get("window_s") or 0)   # the files a submission names are in the last snapshot
@@ -1046,9 +1050,11 @@ class ApptainerBackend(Backend):
                 h.ended = {"ended": "world_exited", "reason": None}
                 h.events.add("match_end", reason="world_exited")
                 break
-            cap = float(t0) + h.plan.wall_cap_s + WALL_CAP_MARGIN_S if t0 else deadline
+            ext = giveback_extension_s(fin)          # core 0.5.34: the preparation give-back moved the Host's cap
+            cap = float(t0) + h.plan.wall_cap_s + ext + WALL_CAP_MARGIN_S if t0 else deadline
             if time.time() > min(cap, deadline):
-                h.events.add("wall_cap", wall_cap_s=h.plan.wall_cap_s, t0=t0, fallback=True)
+                h.events.add("wall_cap", wall_cap_s=h.plan.wall_cap_s, t0=t0, fallback=True,
+                             **({"giveback_s": ext} if ext else {}))
                 self.abort(h, reason="wall_cap_exceeded", where="runner")
                 t = time.time()
                 while time.time() - t < 900:

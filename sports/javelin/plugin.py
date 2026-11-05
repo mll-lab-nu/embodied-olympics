@@ -87,7 +87,7 @@ def pp_side(cfg, seat) -> dict | None:
 
 class Final(throwing.sport.Throws):
     def __init__(self, ev, cfg):
-        """The seat throws its trials alone (sport.toml [formats.single]): the kit's final alone, no field."""
+        """The seat throws its trials alone (sport.toml [formats.solo]): the kit's final alone, no field."""
         super().__init__(ev, dataclasses.replace(cfg, params={**(cfg.params or {}), throwing.sport.ALONE: True}))
 
     def continuous_score(self):

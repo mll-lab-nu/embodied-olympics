@@ -24,7 +24,7 @@ node = [
 ]
 
 [retest]
-task = "javelin-single-program-lowlevel-standard"   # the official final: the seat alone, 6 trials
+task = "javelin-solo-program-lowlevel-standard"   # the official final: the seat alone, 6 trials
 plays_as = "A"
 score = "best mark (m): the World's score of the seat (final.json scores)"
 direction = "higher"

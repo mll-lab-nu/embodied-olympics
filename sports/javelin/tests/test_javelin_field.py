@@ -34,7 +34,7 @@ def test_final_alone_six_trials_no_winner():
     there is no winner and the units are the 6 trials ([termination] max_units)."""
     m = SPORT.build(SINGLE)
     assert [m.current[0]] == [1] and SPORT.decl["termination"]["max_units"] == SPORT.ev.rounds == 6
-    assert SPORT.decl["formats"]["single"]["opponent"] is False and "levels" not in SPORT.decl["formats"]["single"]
+    assert SPORT.decl["formats"]["solo"]["opponent"] is False and "levels" not in SPORT.decl["formats"]["solo"]
     assert "platform_seat" not in SPORT.decl and "field_levels" not in S
 
 

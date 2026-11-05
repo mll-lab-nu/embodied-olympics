@@ -1,4 +1,4 @@
-"""The official opponent fielding a ground ball (format single, your batter idle at the plate): at its first pitch the
+"""The official opponent fielding a ground ball (format match, your batter idle at the plate): at its first pitch the
 rules engine is told a fair ball in play (as tests/test_baseball.py in_play does) and the ball is put rolling from
 the plate into the infield at a random speed and direction; the level's team fields it (its sight, chase, scoop) and
 throws to first (its throw: level 1 the table throw, 2-4 the quick throw) or runs it there; your batter-runner walks
@@ -30,7 +30,7 @@ from world import DT  # noqa: E402
 
 def trial(level: int, seed: int) -> dict:
     g = np.random.default_rng([seed, 7])
-    m = SP.build(MatchConfig(sport="baseball", format="single", seats=("A",), seed=seed, level=level,
+    m = SP.build(MatchConfig(sport="baseball", format="match", seats=("A",), seed=seed, level=level,
                              action_level="low"))
     for _ in range(20):
         m.step()

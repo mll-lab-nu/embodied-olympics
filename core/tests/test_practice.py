@@ -86,7 +86,7 @@ def test_realtime_step():
 def test_realtime_world_speed_and_cameras_are_the_programs_choice():
     """core 0.5.4: /new {"realtime": true, "slowdown": S, "cameras": false} (practice.rt_speed): S in [1, 50] (default
     the match's), cameras true / false; anything else is the player's 400."""
-    cfg = rt_cfg(("A",), fmt="single")
+    cfg = rt_cfg(("A",), fmt="solo")
     assert practice.rt_speed({}, cfg) == {"slowdown": float(cfg.slowdown), "cameras": True}
     assert practice.rt_speed({"slowdown": 1, "cameras": False}, cfg) == {"slowdown": 1.0, "cameras": False}
     for bad in ({"slowdown": 0.5}, {"slowdown": 51}, {"slowdown": True}, {"slowdown": "1"}, {"cameras": 1}):
@@ -104,7 +104,7 @@ def test_realtime_world_speed_and_cameras_are_the_programs_choice():
 
 def test_realtime_planning_budget():
     """core 0.5.0: an act takes effect at r + L, as in the match (no reaction delay D)."""
-    cfg = rt_cfg(("A",), fmt="single")
+    cfg = rt_cfg(("A",), fmt="solo")
     w = practice.PracticeWorld(FIXTURE, cfg, "A", "none", 0)
     assert not hasattr(w, "react")
     w.plan = 3                                         # as a sport's [timing] layer_delay_steps
@@ -118,7 +118,7 @@ def test_realtime_planning_budget():
 def test_realtime_delayed_effect_and_unit_drop():
     """The synchronous world's boundary step is the match's (core/acts.py Scheduler): a layer's delayed effect is
     lowered at the boundary and applied delay steps later; an act still held when the unit ends is dropped."""
-    cfg = rt_cfg(("A",), fmt="single")
+    cfg = rt_cfg(("A",), fmt="solo")
     w = practice.PracticeWorld(FIXTURE, cfg, "A", "none", 0)
     w.sched.delay = 2                                  # as a layer's delay_steps
     w.now()
@@ -138,7 +138,7 @@ def test_realtime_practice_world_writes_its_last_final_json_with_the_whole_timin
     """X1RT 11-03: a realtime practice world's finalize writes one last final.json (not graded): phase over, its timing
     (integrity, sim_lag) over the whole match, never the reporter's percentiles of step 0."""
     from core.episode import load_plugin
-    cfg = rt_cfg(("A",), fmt="single")
+    cfg = rt_cfg(("A",), fmt="solo")
     os.environ["PLAYER_MODE_A"] = "oracle"
     data = Path(tempfile.mkdtemp(prefix="practice-final-"))
     svc = practice._RTService.make(load_plugin(FIXTURE), FIXTURE, cfg, data, images=False)
@@ -164,7 +164,7 @@ def test_a_slow_gate_write_at_the_start_is_no_lag():
     """X1RT 11-03: the run's first step is due a period after the development-world gate's write (a slow write of
     that file, 70 ms once on a g4, was counted as the world's lag and caught up step after step)."""
     from core.episode import load_plugin
-    cfg = rt_cfg(("A",), fmt="single")
+    cfg = rt_cfg(("A",), fmt="solo")
     os.environ["PLAYER_MODE_A"] = "oracle"
     data = Path(tempfile.mkdtemp(prefix="practice-gate-"))
     svc = practice._RTService.make(load_plugin(FIXTURE), FIXTURE, cfg, data, images=False)
@@ -184,7 +184,7 @@ def test_the_first_phase_over_final_json_has_the_last_steps_timing():
     """X1RT 11-03: the reporter's first final.json after the end (phase over; a reader may take that one) has the
     percentiles of the last step, not the mid-match ones of up to HEAVY_EVERY_S before (step 0's in a short match)."""
     from core.episode import load_plugin
-    cfg = rt_cfg(("A",), fmt="single")
+    cfg = rt_cfg(("A",), fmt="solo")
     os.environ["PLAYER_MODE_A"] = "oracle"
     data = Path(tempfile.mkdtemp(prefix="practice-over-"))
     svc = practice._RTService.make(load_plugin(FIXTURE), FIXTURE, cfg, data, images=False)
@@ -658,7 +658,7 @@ def test_http_service():
 
 
 def test_first_to_the_hook():
-    cfg = rt_cfg(("A",), fmt="single")
+    cfg = rt_cfg(("A",), fmt="solo")
     try:
         practice.PracticeWorld(FIXTURE, cfg, "A", "none", 0, first="opponent")
         raise AssertionError("without a hook taking first=, only a side is accepted")
@@ -685,7 +685,7 @@ def test_first_to_the_hook():
 
 
 def test_idle_worlds_close():
-    cfg = rt_cfg(("A",), fmt="single")
+    cfg = rt_cfg(("A",), fmt="solo")
     worlds = practice.Worlds(FIXTURE, cfg, "A", {})
     assert worlds.opponents == ["none"] and worlds.max == 4
     code, w = worlds.new({"seed": 0})

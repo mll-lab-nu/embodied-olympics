@@ -6,11 +6,16 @@ log) and compares the maximum and cumulative ones with the Task's tolerance:
 
   world_lag_max_s     the world's single lag spike over integrity.tolerance.world_lag_max_s (2.0 s): where "world"
   model access lost   a seat's lost time over max(min_s, match_fraction x the Task's WORST-CASE session duration,
-                      preparation + match; Chi 10-21): a certain breach, since the verdict's threshold uses the
-                      actual duration (t0 to the match end), which is never longer (termination.wall_bound_s; without
-                      declared bounds the safety cap wall_cap_s, both counted from t0, which no legal session
-                      outlasts). where "gateway.<seat>" (the gateway: platform),
+                      preparation + match; Chi 10-21) + the preparation give-back cap (Chi 11-05, option C): a
+                      certain breach, since the verdict's threshold uses the actual duration (t0 to the match end),
+                      which is never longer (termination.wall_bound_s; without declared bounds the safety cap
+                      wall_cap_s, both counted from t0, which no legal session outlasts; + the give-back cap, by
+                      which the preparation may grow), and the verdict leaves out at most the cap (the given-back
+                      preparation outage). where "gateway.<seat>" (the gateway: platform),
                       "provider.<seat>" (external), "model.<seat>" (undetermined or mixed)
+
+A turn-based Task (Chi 11-05: protocol not realtime, its timing tolerances recorded as n/a) is judged on model access
+lost only: no world-lag spike stops its match (framework/judge/checks.py timing_not_applicable).
 
 Ratios (the lag p99, late-step p99, render and plan miss fractions) can still come back under their tolerance and are
 judged after the match. At a breach the monitor records the platform event integrity_breach {metric, value, limit,
@@ -73,14 +78,20 @@ def model_access_limit(taskspec: dict) -> dict:
 def breach(readings: dict, taskspec: dict) -> dict | None:
     """The first maximum / cumulative breach in the live readings, or None: {metric, value, limit, where, seat?}."""
     from framework.judge import gateway  # noqa: PLC0415
+    from framework.judge.checks import timing_not_applicable  # noqa: PLC0415
     tol = (taskspec.get("integrity") or {}).get("tolerance") or {}
     lim = tol.get("world_lag_max_s")
     lag = readings.get("world_lag_max_s")
-    if isinstance(lim, (int, float)) and isinstance(lag, (int, float)) and lag > lim:
+    # a turn-based Task (Chi 11-05) has no timing threshold: only model access lost below can stop its match
+    if not timing_not_applicable(taskspec) and isinstance(lim, (int, float)) and isinstance(lag, (int, float)) and \
+            lag > lim:
         return {"metric": "world_lag_max_s", "value": lag, "limit": lim, "where": "world"}
     access = readings.get("model_access") or {}
     if access:
-        limit = gateway.access_threshold(model_access_limit(taskspec), worst_session_s(taskspec))
+        tol = model_access_limit(taskspec)
+        cap = gateway.giveback_cap(tol)
+        worst = worst_session_s(taskspec)
+        limit = round(gateway.access_threshold(tol, None if worst is None else worst + cap) + cap, 1)
         for seat, acc in sorted(access.items()):
             classes = gateway.access_faults(acc, limit)
             if not classes:

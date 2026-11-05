@@ -5,7 +5,7 @@ agent would run in the `main` service on the default network, with internet.
     commit passes; a PyPI install (no direct_url.json), another commit, an editable checkout at another commit or with
     changed tracked files, or a non-editable install from a directory is refused; so is a harbor whose `run --help`
     lists no --seat, or a missing one;
-  * run_single.sh (every player, oracle and nop too), run_duel.sh, run_team.sh and run_race.sh stop with exit 2 before
+  * run_solo.sh (every player, oracle and nop too), run_duel.sh, run_team.sh and run_race.sh stop with exit 2 before
     Harbor runs a trial when the guard refuses.
 Fake Harbors in throwaway venvs (python -m venv, no pip): nothing is installed, no docker, no model call.
 Standard library only (python >= 3.11):
@@ -159,7 +159,7 @@ def test_run_scripts_stop_before_upstream_harbor_starts_a_trial():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         repo = tm.scratch_repo(tmp)                                    # its fake_harbor is the pinned fork
-        cases = [("run_single.sh", ["--agent", a, "--level", "1", "--seed", "1"]) for a in ("opus", "astra-sub", "oracle", "nop")]
+        cases = [("run_solo.sh", ["--agent", a, "--level", "1", "--seed", "1"]) for a in ("opus", "astra-sub", "oracle", "nop")]
         cases += [("run_duel.sh", ["--a", "oracle", "--b", "oracle"]), ("run_team.sh", ["--a", "oracle", "--b", "opus"]),
                   ("run_race.sh", ["--players", "oracle,oracle,oracle,oracle"])]
         for script, args in cases:                                     # the pinned fork: the trial starts

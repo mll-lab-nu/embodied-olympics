@@ -1,10 +1,10 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:06d0a3cc1e3a2a4eeab7698150f17fc6a85bf8511da831b735fc69c1649d8954",
+ "source": "sha256:56a8162745b839b8b201cb673cc89b0536d7a457d28fcaa5cd7f108b07d2f3bc",
  "sport": "javelin",
  "tasks": {
-  "javelin-single-program-lowlevel-persistent-standard": {
+  "javelin-solo-program-lowlevel-persistent-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
@@ -83,7 +83,7 @@
     }
    }
   },
-  "javelin-single-program-lowlevel-standard": {
+  "javelin-solo-program-lowlevel-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,

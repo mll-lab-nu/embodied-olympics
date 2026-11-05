@@ -79,11 +79,25 @@ class Pool(unittest.TestCase):
         self.assertEqual(self.run_with({"memory": "8g", "pids": {"player": 1024}}, False, g.pool,
                                        ATHLETE_TID)["pids"]["player"], 1024)
         import json
+        import tomllib
+
+        def declared(sport, tid):
+            """(the memory a task's own [[tasks]] pool, else its sport's [pool], declares in GiB or None; the seat
+            vCPUs its format's [machine.format_size] declares or None)."""
+            d = tomllib.loads((TOOLS.parent / "sports" / sport / "sport.toml").read_text())
+            row = next((t for t in d.get("tasks") or [] if t.get("id") == tid), {})
+            mem = (row.get("pool") or {}).get("memory") or (d.get("pool") or {}).get("memory")
+            fs = ((d.get("machine") or {}).get("format_size") or {}).get(row.get("format")) or {}
+            return (int(str(mem).lower().rstrip("gib")) if mem else None), fs.get("seat_vcpu")
         for f in sorted((TOOLS.parent / "tasks").glob("*/taskspec.json")):      # every written Engineer task
             ts = json.loads(f.read_text())
             if ts.get("track") == "engineer":
                 r = ts["seat_resources"]
-                self.assertEqual((r["memory"], r["pids"], r["cpus"]), ("32GiB", 8192, 16), f.parent.name)
+                # the framework's 32 GiB, or more where the task's [pool] raises it (e.g. 36g, #644); the track's
+                # 16 vCPUs unless the format declares its own size (tools/generate.py format_size, Chi 11-05)
+                gib, vcpu = declared(ts["sport"], f.parent.name)
+                want = (f"{max(32, gib or 0)}GiB", 8192, vcpu or 16)
+                self.assertEqual((r["memory"], r["pids"], r["cpus"]), want, f.parent.name)
 
     def test_split_sums_to_pool(self):
         p = self.run_with({}, True, g.pool)                # an Engineer seat: 32g (Chi 11-01)
