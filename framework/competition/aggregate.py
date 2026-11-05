@@ -47,6 +47,10 @@ Rules (name@version; a version fixes the behaviour):
     best_round@1                      a persistent solo series (open_board_serial@1): the best round's score, ties by
                                       the second-best round, then lots (Chi 11-04, the stunt car: a solo series ranked
                                       by its last round magnified one round's luck).
+    mean_round@1                      a persistent solo series (open_board_serial@1): the mean of the N rounds, a
+                                      round without a valid result counted 0 (as heats_final@1's time trial), ties by
+                                      the best round, then lots (Chi 11-04 PM: every solo sport of the release ranks by
+                                      the mean of its 3 rounds; last_round@1 and best_round@1 stay for old definitions).
 """
 from __future__ import annotations
 
@@ -59,7 +63,8 @@ from .model import entrant_of
 Z95 = 1.959963984540054
 ELO = 400.0 / math.log(10.0)
 RULES = ("pairwise_matrix+bradley_terry@1", "win_rate@1", "points_total@1", "mean_score@1", "ladder@1",
-         "heats_final@1", league.RULE, "points_table@1", "last_round@1", "best_round@1")
+         "heats_final@1", league.RULE, "points_table@1", "last_round@1", "best_round@1",
+         "mean_round@1")
 KNOCKOUT = "round_robin_knockout_serial@1"
 # the rules that count a draw (a tie for first: half a win each way; core 0.5.2, fixtures that allow a draw; the
 # league table's draw is one point each, framework/competition/league.py)
@@ -102,7 +107,7 @@ def result_from_verdict(verdict: dict, row, task) -> dict:
                 raise ValueError(f"{verdict.get('run_id')}: seat {seat} holds {eid}, the fixture names "
                                  f"{row.seats[seat]}")
         # a side counts when it is valid with a rank, or (a solo score Task: the Judge ranks nobody, the score is the
-        # result) with a score (EVALPREP 11-03: a drone time trial's valid score was dropped for want of a rank)
+        # result) with a score (EVALPREP 11-03: a time trial's valid score was dropped for want of a rank)
         ok = bool(sv.get("valid", True)) and sv.get("status") != "void" and \
             (sv.get("rank") is not None or sv.get("score") is not None)
         out["sides"][side] = name
@@ -693,6 +698,73 @@ def _best_round(comp, state, tasks) -> dict:
                      + ([] if done else ["provisional: the series is still running"])}
 
 
+# ------------------------------------------------------------------ mean_round@1 (persistent solo series)
+MR_CRITERIA = ("best round", "lots")
+
+
+def _mean_round(comp, state, tasks) -> dict:
+    """mean_round@1 (Chi 11-04 PM, every solo sport of the release): a persistent solo series (open_board_serial@1)
+    ranked by the mean of each line's N rounds (params.seeds_per_entrant, default the most rounds planned for a line;
+    higher first, as best_round@1 and last_round@1: a release score is higher-is-better), ties by the line's best valid
+    round, then lots (sha256, as points_table@1).
+
+    A round that ended without a valid result for the line (a final no_result once the competition's reruns are used
+    up, or its side invalid) counts 0, as heats_final@1's time trial counts a missing match (#673): the mean is the sum
+    of the valid rounds / N, so a voided bad round never raises it. A round voided for a platform fault and replayed
+    under the rerun rule counts as its replay's result (the ledger keeps the fixture's final valid Verdict). While
+    rounds are still to play the mean is the sum so far / N (provisional). A line without any valid round has mean 0
+    and no best round: below every line level with it that has one."""
+    names = state.entrants() or comp.entrant_names
+    rows_of = defaultdict(dict)
+    for r in state.ordered_rows():
+        e = r.labels.get("entrant") or next(iter(r.seats.values()), None)
+        i = int(r.labels.get("seed_index", 0) or 0)
+        rows_of[e][i] = r
+    n = int(comp.params.get("seeds_per_entrant") or max((max(v) for v in rows_of.values() if v), default=0))
+    salt = f"{comp.id}|mean_round"
+    rows = []
+    for e in names:
+        if not rows_of[e]:
+            continue
+        per, no_result, pending = [], 0, 0
+        for i in range(1, n + 1):
+            r = rows_of[e].get(i)
+            if r is None or not r.terminal:
+                per.append(None)
+                pending += 1
+                continue
+            v = _side_value(r.result, e) if r.status == "resolved" else None
+            per.append(v)
+            no_result += v is None
+        vals = [v for v in per if v is not None]
+        mean = round(sum(vals) / n, 9) if n else None
+        best = max(vals) if vals else None
+        rows.append({"entrant": e, "played": len(vals), "rounds": per, "mean_score": mean, "best_score": best,
+                     "no_result": no_result, "pending": pending, "points": mean, "_lots": league.lots(salt, e),
+                     "_key": (mean is None, -(mean or 0.0)), "_sec": (best is None, -(best or 0.0))})
+    rows.sort(key=lambda r: (r["_key"], r["_sec"], r["_lots"]))
+    keys = [(r["_key"], r["_sec"], r["_lots"]) for r in rows]
+    for k, r in enumerate(rows):
+        nb = [x for x in (k - 1, k + 1) if 0 <= x < len(rows) and keys[x][0] == keys[k][0]]
+        if nb:
+            first = min(1 if keys[k][1] != keys[x][1] else 2 for x in nb)
+            r["decided_by"] = MR_CRITERIA[first - 1]
+        r["rank"] = k + 1
+        fmt = lambda v: "-" if v is None else f"{v:g}"  # noqa: E731
+        r["note"] = (f"mean of {n} {fmt(r['mean_score'])} ({r['played']} valid"
+                     + (f", {r['no_result']} without a valid result: 0" if r["no_result"] else "")
+                     + (f", {r['pending']} to play" if r["pending"] else "")
+                     + f"), best {fmt(r['best_score'])}"
+                     + (f", decided by {r['decided_by']}" if r.get("decided_by") else ""))
+        for k2 in ("_lots", "_key", "_sec"):
+            r.pop(k2)
+    done = bool(state.rows) and all(r.terminal for r in state.rows.values())
+    return {"group": "mean_round", "rule": "mean_round@1", "tasks": sorted({r.task for r in state.rows.values()}),
+            "rows": rows, "matrix": {}, "pairwise": [], "final": done,
+            "notes": [(f"order: mean of the {n} rounds (higher first; a round without a valid result counts 0) > "
+                       "best round > lots")] + ([] if done else ["provisional: the series is still running"])}
+
+
 RULE_FUNCS = {"pairwise_matrix+bradley_terry@1": rule_pairwise_bt, "win_rate@1": rule_win_rate,
               "points_total@1": rule_points_total, "mean_score@1": rule_mean_score,
               "points_table@1": rule_points_table}
@@ -879,6 +951,8 @@ def _aggregate(comp, state, tasks: dict, *, as_of: str | None = None, league_sta
         primary = _last_round(comp, state, tasks)
     elif rule == "best_round@1":
         primary = _best_round(comp, state, tasks)
+    elif rule == "mean_round@1":
+        primary = _mean_round(comp, state, tasks)
     elif tables:
         primary = tables[0] if len(tables) == 1 else max(tables, key=lambda t: t["fixtures"]["resolved"])
     report = {"competition_id": comp.id, "rule": rule, "as_of": as_of, "tables": tables,

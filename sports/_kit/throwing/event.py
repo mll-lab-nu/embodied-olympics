@@ -103,3 +103,28 @@ class ThrowEvent:
     reference_m: float = 0.0          # the reference's technique in still air (sport.toml [spec]): the score's unit
     rig: object = None                # model -> the robot library's rig of the robot (the sport's plugin): its servo,
                                       # limits and self-collision drive every torque (world.World)
+    scene: str = ""                   # the venue's look by default (kit.throwing.scene VARIANTS; "": the kit's DEFAULT),
+                                      # set from sport.toml [observation] scene (sport.ThrowSport); visual only
+    boss: object = None               # ev -> the BOSS of a boss level (field.Field; None: the sport has none): the
+                                      # sport's own, e.g. its plugin's lazy import of a private module
+    fall_rule: dict | None = None     # when the robot has fallen (world.FALL_RULE: load_n, load_window_s, tilt_deg,
+                                      # pelvis_z_m; world.FallWatch), opt-in (the plugin, from sport.toml); None: any
+                                      # part but its feet touching the ground
+    power_cap: dict | None = None     # {peak_10ms, sustained_1s} kW (world.POWER_CAP_KW), opt-in (the plugin, from
+                                      # sport.toml): the robot's whole-body power metered in each player's trials
+                                      # (world.PowerMeter) and recorded with the cap (final.json power), not enforced
+    power_foul: bool = False          # opt-in, with power_cap: every trial's power metered (every athlete's world),
+                                      # a trial over the cap (either window) a foul (sport.judge)
+    robot_cameras: tuple = ()         # the robot's own cameras its athlete sees beside the venue's (opt-in: sport.toml
+                                      # [observation] robot_cameras, each {camera = a camera of the robot library's
+                                      # model, name, width, height, optional mount = {pos_m, pitch_rad, fovy_deg}: the
+                                      # camera moved on its link, world.mount_cameras}; set by sport.ThrowSport); none
+                                      # by default
+    venue_cameras: bool = True        # the venue's two views (scene.cameras) beside them (opt-out: sport.toml
+                                      # [observation] venue_cameras = false)
+    free_after_release: bool = False  # from the release on, the robot and the implement do not touch: it flies by its
+                                      # state at the release alone (opt-in: the plugin; world.World.let_go); False: the
+                                      # robot may still push it
+    walking: bool = True              # the low level's walk command and the legs' handback to the walking policy
+                                      # (the rig's walker); False: neither (the legs always under a plan, the sport's
+                                      # stand until the athlete's own; the rig's walker is a stand-in, stand.py)

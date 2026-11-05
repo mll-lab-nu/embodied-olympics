@@ -6,6 +6,8 @@ when it can be played (fresh: at once; persistent: after both lines' previous fi
 
     round_robin@1         fresh duel / team: every pair, several seeds, each seed twice with the seats swapped
     round_robin_serial@1  persistent duel: lines per entrant, cycles, a new seed per line and fixture, serial lines
+                          (a team format, several seats per side: one line per seat position of the entrant's side,
+                          L-<entrant>-<k>; all of an entrant's lines move together; TEAMDUEL 11-04)
     round_robin_knockout_serial@1
                           persistent duel: a single round robin in rounds, then a knockout seeded by the round-robin
                           table (semi-finals 1 v 4, 2 v 3, final, bronze); serial lines
@@ -16,7 +18,7 @@ when it can be played (fresh: at once; persistent: after both lines' previous fi
                           platform side), the same seeds in the same order for everyone, serial lines
     ladder@1              one entrant against platform opponent levels (one Task per level), all levels or climbing
     heats_final@1         a time trial ranks the entrants, snake-seeded heats, the heats' first places fly a final
-                          (drone racing after FAI F9U / MultiGP: 6 entrants -> two heats of 3 -> a final of 4)
+                          (a multi-entrant race after FAI F9U / MultiGP: 6 entrants -> two heats of 3 -> a final of 4)
 
 Draws (core 0.5.2; Chi 10-28 / 10-30): params.draws = allowed | decided (default decided). Only the round robins
 (round_robin@1, round_robin_serial@1) may plan fixtures that allow a draw (a football Championship round robin: a
@@ -82,8 +84,30 @@ def width_for(total: int, minimum: int = 2) -> int:
     return max(minimum, len(str(max(total, 1))))
 
 
-def line_name(entrant: str) -> str:
-    return f"L-{entrant}"
+def line_name(entrant: str, k: int | None = None) -> str:
+    """An entrant's line: L-<entrant>; with several seats per side (lines per_entrant_seat, TEAMDUEL 11-04) the k-th
+    seat of the entrant's side (1-based, the Task's seat order on that side) is line L-<entrant>-<k>."""
+    return f"L-{entrant}" if k is None else f"L-{entrant}-{k}"
+
+
+def multi_seat(task) -> bool:
+    """The Task gives an entrant side more than one seat (one seat per robot: a team format)."""
+    return task is not None and any(len(s.seats) > 1 for s in task.entrant_sides)
+
+
+def seat_lines(task, seats: dict) -> dict:
+    """{seat: line} of a persistent fixture: one line per entrant (one seat per side), or one line per seat position
+    of the entrant's side (several seats per side: the k-th seat continues line L-<entrant>-<k> whichever side it
+    sits on, so robot k always continues robot k's work)."""
+    if not multi_seat(task):
+        return {seat: line_name(e) for seat, e in seats.items()}
+    index = {seat: k for s in task.entrant_sides for k, seat in enumerate(s.seats, 1)}
+    return {seat: line_name(e, index[seat]) for seat, e in seats.items()}
+
+
+def side_entrants(seats: dict) -> list:
+    """The distinct entrants of a fixture's seats, in seat order (a two-side fixture: [side A's, side B's])."""
+    return list(dict.fromkeys(seats.values()))
 
 
 def seats_for(task, by_side: dict) -> dict:
@@ -278,6 +302,25 @@ def balanced_cycle(entrants: list) -> list[tuple]:
     return first_half + [(b, a) for a, b in first_half]
 
 
+LINES = ("per_entrant", "per_entrant_seat")
+
+
+def lines_problems(ctx: Context, task, sid: str) -> list[str]:
+    """continuity.persistent `lines` against the Task's seating: per_entrant (one line per entrant) for one seat per
+    side; per_entrant_seat (one line per seat position of the entrant's side, one_seat_per_side false; TEAMDUEL 11-04,
+    Chi: the HSL team duel, three seats of one model per side) for several seats per side."""
+    p = ctx.comp.persistent or {}
+    lines = p.get("lines", "per_entrant")
+    if task is None:
+        return []
+    if multi_seat(task) and lines != "per_entrant_seat":
+        return [f"{sid}: task {task.key} has several seats on a side; continuity.persistent.lines must be "
+                "per_entrant_seat (one line per seat position of the entrant's side) with one_seat_per_side false"]
+    if not multi_seat(task) and lines != "per_entrant":
+        return [f"{sid}: task {task.key} has one seat per side; continuity.persistent.lines is per_entrant"]
+    return []
+
+
 class RoundRobinSerial(Strategy):
     """Persistent round robin: one line per entrant; `cycles` cycles of `cycle_order` (each pair in both seat
     orders); each fixture a seed its two lines have not played (decision 10: so no seat swap on one seed); a fixture is
@@ -344,8 +387,9 @@ class RoundRobinSerial(Strategy):
         key, task = self._task(ctx)
         if len(ctx.entrants) < 2:
             errs.append(f"{self.id} needs at least two entrants")
-        if task is not None and (len(task.entrant_sides) != 2 or any(len(s.seats) != 1 for s in task.entrant_sides)):
-            errs.append(f"{self.id} needs a task with two entrant sides of one seat each (one seat per line)")
+        if task is not None and len(task.entrant_sides) != 2:
+            errs.append(f"{self.id} needs a task with two entrant sides")
+        errs += lines_problems(ctx, task, self.id)
         mat = ctx.comp.params.get("materialize", "on_predecessors_resolved")
         if mat != "on_predecessors_resolved":
             errs.append("params.materialize: on_predecessors_resolved (a persistent fixture's carry_in is known only "
@@ -371,7 +415,7 @@ class RoundRobinSerial(Strategy):
         key, task = self._task(ctx)
         if task is None:
             raise StrategyError(f"task {key} is unknown: its slots are needed to plan")
-        a_seat, b_seat = task.entrant_sides[0].seats[0], task.entrant_sides[1].seats[0]
+        a_side, b_side = [s.id for s in task.entrant_sides]
         sched = self._schedule(ctx)
         pool = self._seeds(ctx, ctx.comp.params.get("seeds"), task)
         sd = self.assign_seeds(ctx, sched, pool)
@@ -385,9 +429,10 @@ class RoundRobinSerial(Strategy):
             pk = (c, frozenset((a, b)))
             seen_pair[pk] = seen_pair.get(pk, 0) + 1
             deps = [last[e] for e in (a, b) if e in last]
-            rows.append(Planned(fid, key, {a_seat: a, b_seat: b}, seed, first,
+            seats = seats_for(task, {a_side: a, b_side: b})
+            rows.append(Planned(fid, key, seats, seed, first,
                                 {"cycle": c, "round": r, "pair": f"{a} vs {b}", "seat_order": seen_pair[pk]},
-                                {a_seat: line_name(a), b_seat: line_name(b)}, list(dict.fromkeys(deps)),
+                                seat_lines(task, seats), list(dict.fromkeys(deps)),
                                 draws=draws_allowed(ctx)))
             last[a] = last[b] = fid
         return rows
@@ -484,8 +529,9 @@ class RoundRobinKnockoutSerial(RoundRobinSerial):
         if ctx.comp.mode != "persistent":
             errs.append(f"{self.id} plans persistent lines; the competition's continuity.mode is fresh")
         key, task = self._task(ctx)
-        if task is not None and (len(task.entrant_sides) != 2 or any(len(s.seats) != 1 for s in task.entrant_sides)):
-            errs.append(f"{self.id} needs a task with two entrant sides of one seat each (one seat per line)")
+        if task is not None and len(task.entrant_sides) != 2:
+            errs.append(f"{self.id} needs a task with two entrant sides")
+        errs += lines_problems(ctx, task, self.id)
         if ctx.comp.params.get("materialize", "on_predecessors_resolved") != "on_predecessors_resolved":
             errs.append("params.materialize: on_predecessors_resolved (a persistent fixture's carry_in is known only "
                         "after the previous fixture of each line has its result)")
@@ -526,7 +572,7 @@ class RoundRobinKnockoutSerial(RoundRobinSerial):
         key, task = self._task(ctx)
         if task is None:
             raise StrategyError(f"task {key} is unknown: its slots are needed to plan")
-        a_seat, b_seat = task.entrant_sides[0].seats[0], task.entrant_sides[1].seats[0]
+        a_side, b_side = [s.id for s in task.entrant_sides]
         sched = self._schedule(ctx)
         sd = self.assign_seeds(ctx, sched, self._seeds(ctx, ctx.comp.params.get("seeds"), task))
         first = ctx.comp.params.get("first") or task.first_default
@@ -536,9 +582,10 @@ class RoundRobinKnockoutSerial(RoundRobinSerial):
         for n, ((r, _, a, b), seed) in enumerate(zip(sched, sd), 1):
             fid = fixture_id(ctx.comp, n, w)
             deps = [last[e] for e in (a, b) if e in last]
-            rows.append(Planned(fid, key, {a_seat: a, b_seat: b}, seed, first,
+            seats = seats_for(task, {a_side: a, b_side: b})
+            rows.append(Planned(fid, key, seats, seed, first,
                                 {"stage": "round_robin", "round": r, "pair": f"{a} vs {b}"},
-                                {a_seat: line_name(a), b_seat: line_name(b)}, list(dict.fromkeys(deps)),
+                                seat_lines(task, seats), list(dict.fromkeys(deps)),
                                 draws=draws_allowed(ctx)))
             last[a] = last[b] = fid
         return rows
@@ -557,7 +604,7 @@ class RoundRobinKnockoutSerial(RoundRobinSerial):
     def ko_result(row, seed_of: dict) -> tuple:
         """(winner, loser, decided_by) of a terminal knockout row: the Verdict's ranks; one valid ranked side wins;
         no result or a level result: the higher seed."""
-        a, b = list(row.seats.values())[:2]
+        a, b = side_entrants(row.seats)[:2]
         hi, lo = sorted((a, b), key=lambda e: seed_of.get(e, 10 ** 6))
         if row.status != "resolved" or not row.result:
             return hi, lo, "higher seed (no result)"
@@ -599,7 +646,7 @@ class RoundRobinKnockoutSerial(RoundRobinSerial):
     def _ko_row(self, ctx: Context, n: int, stage: str, match: str, rnd: int, hi: str, lo: str, seeds_lbl: str,
                 taken: set) -> Planned:
         key, task = self._task(ctx)
-        a_seat, b_seat = task.entrant_sides[0].seats[0], task.entrant_sides[1].seats[0]
+        a_side, b_side = [s.id for s in task.entrant_sides]
         fid = fixture_id(ctx.comp, n, self.width(ctx))
         swap = self.ko(ctx)["seats"] == "lot" and lot_bit(ctx.comp.id, fid, "seats")
         a, b = (lo, hi) if swap else (hi, lo)
@@ -607,9 +654,10 @@ class RoundRobinKnockoutSerial(RoundRobinSerial):
         taken.add(seeds_mod.key(seed))
         deps = [d for d in (self._last_row(ctx.state, a), self._last_row(ctx.state, b)) if d]
         first = ctx.comp.params.get("first") or task.first_default
-        return Planned(fid, key, {a_seat: a, b_seat: b}, seed, first,
+        seats = seats_for(task, {a_side: a, b_side: b})
+        return Planned(fid, key, seats, seed, first,
                        {"stage": stage, "round": rnd, "match": match, "seeds": seeds_lbl, "pair": f"{a} vs {b}"},
-                       {a_seat: line_name(a), b_seat: line_name(b)}, list(dict.fromkeys(deps)), draws=False)
+                       seat_lines(task, seats), list(dict.fromkeys(deps)), draws=False)
 
     def advance(self, ctx: Context) -> list[Planned]:
         """Semi-finals (or the final of two) once the round robin is all terminal; the final and the bronze match
@@ -655,7 +703,7 @@ class RoundRobinKnockoutSerial(RoundRobinSerial):
         seed_of = {e: i + 1 for i, e in enumerate(seeding)}
         out = []
         for r in self.stage_rows(ctx.state, *KO_STAGES):
-            a, b = list(r.seats.values())[:2]
+            a, b = side_entrants(r.seats)[:2]
             m = {"fixture_id": r.fixture_id, "stage": r.labels["stage"], "match": r.labels.get("match"),
                  "round": r.labels.get("round"), "seeds": [seed_of.get(a), seed_of.get(b)], "a": a, "b": b,
                  "status": r.status, "winner": None, "loser": None, "decided_by": None, "summary": r.summary}
@@ -1076,7 +1124,7 @@ def snake(ranked: list, groups: int) -> list[list]:
 
 
 class HeatsFinal(Strategy):
-    """Multi-drone racing after FAI F9U / MultiGP (Chi 11-01, plan 1): a time trial ranks the entrants (stage `trial`:
+    """Multi-entrant races after FAI F9U / MultiGP (Chi 11-01, plan 1): a time trial ranks the entrants (stage `trial`:
     every entrant alone on the trial Task's seeds, ranked by its time-trial score: the mean continuous score, else the
     mean score, over all its trial matches, one without a valid result counted 0; higher first); snake seeding puts
     them into `heats` heats of the heat Task's seat count (6 entrants: [1, 4, 5] and [2, 3, 6]; the heat's seats in seeding order: seat A the best seed, which the sport's heat format uses to break a

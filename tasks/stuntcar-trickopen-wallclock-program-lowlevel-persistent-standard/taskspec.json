@@ -133,7 +133,7 @@
   "hook": "judge",
   "points": null,
   "result": "score",
-  "series_rule": "best_round@1"
+  "series_rule": "mean_round@1"
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {

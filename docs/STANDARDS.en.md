@@ -271,8 +271,10 @@ capability needs at least one supporting statement).
 - **Do**:
   1. Add a `[[tasks]]` for the Engineer task in `sport.toml`: `id` ending in `-persistent-standard`,
      `continuity = "persistent"`, format, track, action level and preparation time as in the fresh task.
-  2. A solo series ranks by its last round by default (`last_round@1`); to rank by the best round write
-     `series_rule = "best_round@1"` (ties by the second best).
+  2. A solo series ranks by the mean of its rounds by default (`mean_round@1`: the mean of the N rounds, a round
+     without a valid result counting 0, ties by the best round, then lots; Chi 11-04). The older rules
+     `last_round@1` (the last round) and `best_round@1` (the best round) can still be declared with
+     `series_rule = "..."`; the release uses neither.
   3. Add `sports/<sport>/series_stats.py`: `series_stats(ctx)` computes the sport's post-match statistics from the
      event summary in `final.json` (no replay), with a test `sports/<sport>/tests/test_series_stats.py`.
   4. Regenerate the tasks (`python3 tools/generate.py <sport>`).
@@ -286,8 +288,8 @@ capability needs at least one supporting statement).
   `python3 tools/prompt_matrix.py --out DIR` reports 0 problems.
 - **Example**:
   - Solo series: the drone time trial #626 (`drone-racing-wallclock-program-lowlevel-persistent-standard`,
-    `sports/drone/series_stats.py`, last round); stuntcar #627 (`sports/stuntcar/series_stats.py`), with
-    `series_rule = "best_round@1"` added by #646 (framework) and #648 (stuntcar).
+    `sports/drone/series_stats.py`); stuntcar #627 (`sports/stuntcar/series_stats.py`), with `series_rule` added
+    by #646 (framework) and #648 (stuntcar), now `mean_round@1`.
   - Duels: badminton_g1 #597 (`badminton_g1-duel-program-lowlevel-persistent-standard`,
     `sports/badminton_g1/series_stats.py`); flag football #625 (`sports/flagfootball/series_stats.py`, on branch
     `sport/football`, reaches main with #594, **pending**).

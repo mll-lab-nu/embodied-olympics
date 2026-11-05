@@ -993,6 +993,37 @@ def test_camera_worker_tile_pool_is_pixel_identical():
     assert many.pool is None
 
 
+def test_png_is_lossless_with_either_deflate():
+    """core/observe.png: the IDAT inflates to the image's rows (filter 0) at every level, with ISA-L's deflate when the
+    sim has it and with zlib's; both decode to the same bytes."""
+    import struct as st
+    import zlib
+    import numpy as np
+    from core import observe
+    rng = np.random.default_rng(3)
+    img = np.concatenate([rng.integers(0, 256, (40, 64, 3)), np.tile(np.arange(64), (20, 3, 1)).transpose(0, 2, 1)])
+    img = img.astype(np.uint8)
+    rows = b"".join(b"\x00" + img[y].tobytes() for y in range(img.shape[0]))
+
+    def idat(data: bytes) -> bytes:
+        i, out = 8, b""
+        while i < len(data):
+            (n,), tag = st.unpack(">I", data[i:i + 4]), data[i + 4:i + 8]
+            if tag == b"IDAT":
+                out += data[i + 8:i + 8 + n]
+            i += 12 + n
+        return zlib.decompress(out)
+
+    for level in (0, 1, 3, 6, 9):
+        assert idat(observe.png(img, level)) == rows
+    keep = observe._deflate, observe.DEFLATE_MAX
+    try:
+        observe._deflate, observe.DEFLATE_MAX = zlib, 9
+        assert idat(observe.png(img, 1)) == rows
+    finally:
+        observe._deflate, observe.DEFLATE_MAX = keep
+
+
 def test_players_scene_is_the_presentation_scene_only_when_declared():
     """core 0.2.9, renderer rule 6: a presentation.toml with `players` = the players' images use it (CameraWorker
     accepts it, the same kinematics checked); without, the match scene."""
@@ -1955,6 +1986,59 @@ def test_state_log_records_the_services_forced_end():
     assert ks[-1] == 383 and ks[-2] == 380, ks[-3:]
 
 
+def test_state_log_header_carries_the_scene():
+    """core 0.5.28 (LIVEPROD): the StateLog header carries the spectator scene, the broadcast camera at the video's
+    size and the renderer, so a render host draws the frames without the seed (scene_from_header gives back the same
+    scene; assets over the inline limit come back by content from a checkout, or nothing); RCB_RENDER_VIDEO=live
+    records the StateLog without a video; a scene that cannot be made only drops its key."""
+    from core import spectator
+    from renderers.base import Scene
+    sport = load_plugin(PLUGIN_IMG)
+    decl = __import__("core.spec", fromlist=["load"]).load(PLUGIN_IMG)
+    cfg = MatchConfig(sport="fixture_images", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+    m = sport.build(cfg)
+    want, what = spectator.spectator_scene(sport, PLUGIN_IMG, cfg)
+    data = Path(tempfile.mkdtemp(prefix="core-test-"))
+    env = {"RCB_RENDER_VIDEO": "live", "RCB_DATA": str(data), "RO_VIDEO_SIZE": "320x240"}
+    log = spectator.StateLog(sport, cfg, m, decl, environ=env, plugin=PLUGIN_IMG)
+    log.frame()
+    log.close()
+    head, rows = spectator.read_states(data / spectator.STATES)
+    assert rows and head["camera"]["name"] == "broadcast" and (head["camera"]["width"], head["camera"]["height"]) == \
+        (320, 240), head.get("camera")
+    assert head["renderer"] and head["scene"]["what"] == what, head
+    got, got_what = spectator.scene_from_header(head)
+    assert (got.xml, got.assets, got.engine, got_what) == (want.xml, dict(want.assets), want.engine, what)
+    assert spectator.scene_from_header({"schema": spectator.STATES_SCHEMA}) is None
+    # assets over the inline limit: digests, found by content in a checkout (else no scene)
+    sc = Scene(xml="<mujoco/>", assets={"meshes/a.stl": b"solid a", "b.png": b"png"},
+               match=Scene(xml="<mujoco model='m'/>", assets={"b.png": b"png"}))
+    rec = spectator.scene_record(sc, "presentation", inline_max=0)
+    assert "assets" not in rec and rec["asset_digests"]["meshes/a.stl"].startswith("sha256:"), rec
+    root = Path(tempfile.mkdtemp(prefix="core-test-root-"))
+    assert spectator.scene_from_header({"scene": rec}, root) is None          # not in the checkout: no scene
+    sport_dir = root / spectator.ASSET_DIRS[1] / "x" / "mesh"     # a sport's directory of the fake checkout (not
+    sport_dir.mkdir(parents=True)                                  # named as a literal: tools/ci/testmap.py)
+    (sport_dir / "a.stl").write_bytes(b"solid a")
+    (root / "bodies").mkdir()
+    (root / "bodies" / "b.png").write_bytes(b"png")
+    back, w = spectator.scene_from_header({"scene": rec}, root)
+    assert (back.assets, back.match.assets, back.match.xml, w) == (sc.assets, sc.match.assets, sc.match.xml,
+                                                                    "presentation")
+    assert spectator.scene_record(sc, "x")["assets"] == sc.assets                # small: inline
+    # off: no StateLog; a scene that cannot be made: the StateLog without the key
+
+    class Broken(type(sport)):
+        def scene(self, cfg):
+            raise RuntimeError("no scene")
+    data2 = Path(tempfile.mkdtemp(prefix="core-test-"))
+    assert spectator.StateLog(sport, cfg, m, decl, environ={"RCB_DATA": str(data2)}, plugin=PLUGIN_IMG).f is None
+    log = spectator.StateLog(Broken(), cfg, m, decl, environ={**env, "RCB_DATA": str(data2)}, plugin=PLUGIN_IMG)
+    log.close()
+    head2, _ = spectator.read_states(data2 / spectator.STATES)
+    assert "scene" not in head2 and head2["camera"]["name"] == "broadcast", head2
+
+
 def test_video_needs_a_broadcast_camera():
     """core 0.5.24 (LEAKAUDIT H2): a sport without a [broadcast] camera has no video; never a seat's own camera, which
     a persistent feed would show the other seat."""
@@ -2583,6 +2667,200 @@ def test_one_failed_meter_read_is_no_lost_meter():
     v = validity_fields(seats, lambda st: True)
     assert clock.last_good["requests"] == 3 and v["meter_error"] == {"A": False, "B": True}, v
     shutil.rmtree(d, ignore_errors=True)
+
+
+def _scan_channel_reads(ch, seat, k, dt, since):
+    """The team channel's reads by a scan of the whole log (the rule as written before core 0.5.20's indexes)."""
+    side = ch.cfg.side_of(seat)
+    log = [m for m in ch.log if m["side"] == side and m["k"] <= k]
+    top = log[-1]["seq"] if log else 0
+    mates = [m for m in log if m["seat"] != seat]
+    if since is None:
+        lo = k - (ch.recent_s / dt if dt else 0)
+        out = [m for m in mates if m["k"] >= lo][-ch.recent_max:]
+    else:
+        out = [m for m in mates if m["seq"] > since][:ch.page_max]
+    page = [m for m in mates if m["seq"] > (since or 0)]
+    return ([ch._row(m) for m in out], top), {"messages": [ch._row(m) for m in page[:ch.page_max]],
+                                              "team_seq": top, "more": len(page) > ch.page_max}
+
+
+def test_team_channel_indexed_reads_equal_the_scan():
+    """core 0.5.20 (TEAMFIX): the channel's reads come from per-side and per-reader indexes; on random 3v3 traffic
+    (sends refused and accepted, reads at the current and earlier steps, with and without a read mark, small pages)
+    every read equals the scan of the whole log, the limits of say are unchanged, and a read costs O(log n + the
+    messages returned): with 24 000 messages in the log (each of six seats sent 4000) a read takes well under 0.1 ms."""
+    import random
+    from core.channel import TeamChannel
+    seats = ("A1", "A2", "A3", "B1", "B2", "B3")
+    cfg = MatchConfig(sport="fixture", format="team", seats=seats, seed=1, sides={s: s[0] for s in seats})
+    rng = random.Random(7)
+    for trial in range(60):
+        ch = TeamChannel(cfg, {"max_bytes": 16, "min_interval_s": rng.choice([0.0, 0.02, 0.2]),
+                               "max_messages": rng.choice([1, 5, 400]), "recent_s": rng.choice([0.0, 0.5, 2.0]),
+                               "recent_max": rng.choice([0, 1, 20])}, switched_off=False)
+        ch.page_max = rng.choice([500, 2, 0])
+        dt, k, sent = rng.choice([0.02, 0.0]), 0, 0
+        for _ in range(rng.randint(20, 300)):
+            k += rng.choice([0, 1, 1, 3])
+            for _ in range(rng.randint(0, 6)):
+                s = rng.choice(seats)
+                if rng.random() < 0.4:
+                    code, out = ch.say(s, rng.choice(["go", "", "x" * 20]), k, dt)
+                    sent += code == 200
+                    continue
+                kk, since = k - rng.choice([0, 0, 2, 40]), rng.choice([None, 0, rng.randint(0, 50)])
+                want, want_page = _scan_channel_reads(ch, s, kk, dt, since)
+                assert ch.messages(s, kk, dt, since) == want, (trial, s, kk, since)
+                assert ch.page(s, kk, since) == (200, want_page), (trial, s, kk, since)
+        assert len(ch.log) == sent and sum(ch.seq.values()) == sent
+    ch = TeamChannel(cfg, {"max_bytes": 512, "min_interval_s": 0.2, "max_messages": 4000}, switched_off=False)
+    for i in range(4000):
+        for s in seats:
+            assert ch.say(s, f"{s} {i}", 10 * i, 0.02)[0] == 200
+    assert ch.say("A1", "one more", 50_000, 0.02)[0] == 429                     # 4000 per seat, as before
+    t = time.perf_counter()
+    for i in range(600):
+        s = seats[i % 6]
+        ch.messages(s, 40_000, 0.02)
+        ch.messages(s, 40_000, 0.02, since=7990)
+    per_read = (time.perf_counter() - t) / 1200
+    assert per_read < 1e-4, f"{per_read * 1e3:.3f} ms per read with 24 000 messages in the log"
+
+
+def _message_heavy_3v3_lag():
+    """core 0.5.20 (TEAMFIX): a 3v3 at x1 whose six seats each observe about twice a step (half with a read mark,
+    half without) and send a message every 0.2 game s, with a log that already holds 24 000 messages (each seat sent
+    4000, as late in a 20-minute HSL match): the world's lag p99 and max (final.json integrity)."""
+    plugin = fixture_with_timing()
+    d = Path(plugin).parent
+    (d / "plugin.py").write_text((d / "plugin.py").read_text().replace("UNIT, UNITS, ENTITIES = 30, 3,",
+                                                                       "UNIT, UNITS, ENTITIES = 400, 1,"))
+    (d / "sport.toml").write_text((d / "sport.toml").read_text().replace("max_messages = 50", "max_messages = 9000")
+                                  .replace("max_bytes = 40", "max_bytes = 512"))
+    seats = ("A1", "A2", "A3", "B1", "B2", "B3")
+    sides = {s: s[0] for s in seats}
+    for s in seats:
+        os.environ[f"PLAYER_MODE_{s}"] = "oracle"
+    cfg = MatchConfig(sport="fixture", format="team", seats=seats, seed=1, slowdown=1.0, sides=sides)
+    svc = RealtimeService(load_plugin(plugin), plugin, cfg, Path(tempfile.mkdtemp(prefix="core-test-")))
+    ch = svc.channel
+    ch.declared = ch.enabled = True
+    for i in range(4000):                               # the log of the match so far (steps before the start)
+        for s in seats:
+            assert ch.say(s, f"{s} pose 1.25 -0.50 ball 0.10 0.20 t {i}", -80_000 + 20 * i, svc.m.dt)[0] == 200
+    threading.Thread(target=svc.loop, daemon=True).start()
+    post = svc.routes(True)
+    mark = dict.fromkeys(seats, 0)
+
+    def talker(seat, p):
+        for i in range(2):
+            body = {"team_since": mark[seat]} if (i + seats.index(seat)) % 2 else {}
+            code, ob = p["observe"](seat, body)
+            if code == 200 and ob.get("team_seq"):
+                mark[seat] = ob["team_seq"]
+        p["say"](seat, {"text": f"{seat} pose 1.25 -0.50 ball 0.10 0.20"})
+    th = [threading.Thread(target=play, args=(svc, post, s), kwargs={"act": talker}, daemon=True) for s in seats]
+    for t in th:
+        t.start()
+    fin = finish(svc, timeout=120)
+    assert fin["valid_trial"], {k: fin.get(k) for k in ("reason", "errors")}
+    assert len(ch.log) > 24_000, len(ch.log)
+    return {k: fin["integrity"].get(k) for k in ("world_lag_p99_s", "world_lag_max_s")}
+
+
+def test_team_channel_message_heavy_3v3_keeps_x1():
+    """core 0.5.20 (TEAMFIX): a 3v3 at x1 whose six seats each observe about twice a step (half with a read mark,
+    half without) and send a message every 0.2 game s, with a log that already holds 24 000 messages (each seat sent
+    4000, as late in a 20-minute HSL match), keeps the world on its schedule: lag p99 < 10 ms (3-8 ms measured; 39 ms
+    before core 0.5.20, when every read scanned the whole log under the world lock: 0.9 ms at 24 000 messages, and a
+    3v3 at x1 fell 230 s behind). A loaded host may push one run over (17 ms seen on a busy 4090): a second run decides."""
+    runs = []
+    for _ in range(2):
+        runs.append(_message_heavy_3v3_lag())
+        if runs[-1]["world_lag_p99_s"] < 0.010:
+            return
+    raise AssertionError(runs)
+
+
+def test_team_channel_frozen_world_rule_and_side_budget():
+    """core 0.5.30 (TEAMHSL): with freeze_min_interval_s declared, a frozen world's messages (preparation, a review)
+    follow the wall-clock rule (one per interval, freeze_max_messages per seat and freeze), outside the match's
+    budget; without it one per seat per freeze (game time); side_max_messages caps a side's messages in play."""
+    from core.channel import TeamChannel
+    seats = ("A1", "A2", "A3")
+    cfg = MatchConfig(sport="fixture", format="team_match", seats=seats, seed=1, sides={s: "A" for s in seats})
+    ch = TeamChannel(cfg, {"max_bytes": 64, "min_interval_s": 0.2, "max_messages": 3, "side_max_messages": 4,
+                           "freeze_min_interval_s": 1.0, "freeze_max_messages": 3}, switched_off=False)
+    assert ch.say("A1", "hi", 0, 0.02, frozen="prepare", now=10.0)[0] == 200
+    assert ch.say("A1", "again", 0, 0.02, frozen="prepare", now=10.5)[0] == 429          # 1 s of wall time
+    assert ch.say("A1", "again", 0, 0.02, frozen="prepare", now=11.0)[0] == 200
+    assert ch.say("A1", "third", 0, 0.02, frozen="prepare", now=12.0)[0] == 200
+    assert ch.say("A1", "fourth", 0, 0.02, frozen="prepare", now=13.0)[0] == 429         # 3 per freeze
+    assert ch.say("A2", "me", 0, 0.02, frozen="prepare", now=13.0)[1]["sent"]["frozen"]
+    msgs, top = ch.messages("A3", 0, 0.02)
+    assert [m["text"] for m in msgs] == ["hi", "again", "third", "me"] and top == 4
+    assert ch.budget("A1") == {"seat_left": 3, "side_left": 4}                            # outside the budget
+    assert ch.say("A1", "play", 1, 0.02)[0] == 200                                        # play: game-time rule
+    assert ch.say("A1", "play", 5, 0.02)[0] == 429
+    assert ch.say("A1", "review", 5, 0.02, frozen="review@5", now=20.0)[0] == 200         # a new freeze
+    for k, s in ((20, "A2"), (40, "A3"), (60, "A2")):
+        assert ch.say(s, "x", k, 0.02)[0] == 200
+    assert ch.say("A3", "x", 80, 0.02)[0] == 429                                          # 4 per side in play
+    assert ch.budget("A3")["side_left"] == 0
+    old = TeamChannel(cfg, {"max_bytes": 64, "min_interval_s": 0.2, "max_messages": 3}, switched_off=False)
+    assert old.say("A1", "one", 0, 0.02, frozen="prepare", now=1.0)[0] == 200
+    assert old.say("A1", "two", 0, 0.02, frozen="prepare", now=100.0)[0] == 429           # undeclared: as before
+
+
+def test_team_space_syncs_until_the_kick_off_then_each_copy_is_its_own():
+    """core 0.5.30 (TEAMHSL): core/teamspace.py syncs the seats' copies of a side (create, change, delete, folders,
+    symlinks copied as links and never followed, the other side never), freezes at the kick-off (copies read-only,
+    manifests in team_space.json, identical), and shares nothing after it."""
+    from core import teamspace
+    root = Path(tempfile.mkdtemp(prefix="core-test-ts-"))
+    data = root / "data"
+    data.mkdir()
+    secret = root / "world_secret.txt"
+    secret.write_text("never copied")
+    sides = {"A": ["A1", "A2", "A3"], "B": ["B1", "B2", "B3"]}
+    ts = teamspace.TeamSpace(root / "ts", sides, data=data, period_s=0.05).prepare()
+    a1, a2, a3, b1 = (root / "ts" / s for s in ("A1", "A2", "A3", "B1"))
+    (a1 / "ctrl").mkdir()
+    (a1 / "ctrl" / "gait.py").write_text("v1")
+    (a2 / "notes.md").write_text("plan")
+    os.symlink(str(secret), a3 / "link")                  # a link into the world's files: copied as a link only
+    ts.sync_once()
+    assert (a2 / "ctrl" / "gait.py").read_text() == "v1" and (a3 / "notes.md").read_text() == "plan"
+    assert os.readlink(a1 / "link") == str(secret) and not (b1 / "notes.md").exists()
+    time.sleep(0.02)
+    (a3 / "ctrl" / "gait.py").write_text("v2-longer")
+    (a2 / "notes.md").unlink()
+    ts.sync_once()
+    assert (a1 / "ctrl" / "gait.py").read_text() == "v2-longer" and not (a1 / "notes.md").exists()
+    import shutil as _sh
+    _sh.rmtree(a1 / "ctrl")
+    ts.sync_once()
+    assert not (a2 / "ctrl").exists() and not (a3 / "ctrl").exists()
+    (a2 / "w.bin").write_bytes(os.urandom(3000))
+    ts.sync_once()
+    ts.thread = threading.Thread(target=ts._loop, daemon=True)
+    ts.thread.start()
+    ts.freeze()
+    res = ts.wait(10)
+    assert res["sides"]["A"]["identical"], res
+    assert json.loads((data / "team_space.json").read_text())["sides"]["A"]["seats"]["A1"]["files"] == 2
+    assert not os.access(a1, os.W_OK) or os.geteuid() == 0              # read-only (root ignores the bits)
+    assert not (os.stat(a1 / "w.bin").st_mode & 0o222)
+    os.chmod(a1, 0o755)                                                   # after the kick-off nothing is shared
+    (a1 / "late.txt").write_text("x")
+    ts.sync_once()
+    assert not (a2 / "late.txt").exists()
+    assert secret.read_text() == "never copied"
+    ts.release()                                                          # after the match: removable again
+    _sh.rmtree(root)
+    assert not root.exists()
+
 
 if __name__ == "__main__":
     sys.exit(main())

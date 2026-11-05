@@ -9,7 +9,9 @@ RO_TASKSPEC names another file. Two schemas are read:
   "ro-taskspec/1" (gen-1)   {"schema", "id", "variant_of", "arm", "sport", "revision", "core", "generator", "track",
                              "format", "seats", "sides", "level", "protocol", "resource", "seed_cell",
                              "timing": {"prepare_s", "review_s", "match_s", "clock_s"},
-                             "options": {OPTION: value, ...}, "practice": {...}}
+                             "options": {OPTION: value, ...}, "practice": {...},
+                             "review": {"windows_s": {REASON: seconds}} (core 0.5.29: the sport's own review
+                             windows by unit end reason, e.g. half_time; the TaskSpec's review.windows_s)}
   "eo-taskspec/1" (fwspec)  review-notes/handoff/fwspec/taskspec.schema.yaml: slots, timing (control_dt_s, slowdown,
                              start_barrier, prepare_s, wall_cap_s, grace_s, clock_s), termination, action
                              (layer_delay_steps L, in_flight_per_robot K, limits, batch, safe_action; core 0.5.0:
@@ -148,7 +150,8 @@ LEGACY_ENV = {**{n: f"options.{k}" for k, ns in OPTION_ENV.items() for n in ns},
               **{n: f"match.{k}" for k, n in MATCH_ENV.items()}, TEAM_CHANNEL_ENV: "team_channel",
               **{n: f"sensors.{k}" for k, n in SENSOR_ENV.items()}}
 # deployment settings carried on the TaskSpec (no task option)
-RUNTIME_ENV: dict = {"act_rule": ("RCB_ACT_RULE", "per_response"), "devgate": ("RO_DEVWORLD_GATE", None)}
+RUNTIME_ENV: dict = {"act_rule": ("RCB_ACT_RULE", "per_response"), "devgate": ("RO_DEVWORLD_GATE", None),
+                     "teamspace": ("RO_TEAM_SPACE", None), "teamspace_uid": ("RO_TEAM_SPACE_UID", None)}
 # what each protocol reads: an environment value outside it is not an override (e.g. CLOCK_S in a realtime task)
 RELEVANT: dict = {
     "realtime": {"timing.prepare_s", "timing.review_s", "timing.match_s", "timing.wall_cap_s",
@@ -190,6 +193,8 @@ ENV: dict = {
     "RO_TASKSPEC": Var("deploy", None, "the TaskSpec file (default: taskspec.json next to core/)"),
     "RCB_ACT_RULE": Var("deploy", "per_response", "per_response | program: the metering's decision rule"),
     "RO_DEVWORLD_GATE": Var("deploy", None, "the practice gate file the sim writes (devworld access)"),
+    "RO_TEAM_SPACE": Var("deploy", None, "the team workspace root the sim syncs until the kick-off (core 0.5.30)"),
+    "RO_TEAM_SPACE_UID": Var("deploy", None, "the seats' user id, owner of the team workspace copies (core 0.5.30)"),
     # the Run's binding of this match (the Fixture, resolved by the Runner)
     "RO_SEED": Var("fixture", "1", "the match seed (a hidden official seed: with RO_SEED_SALT)"),
     "RO_SEED_SALT": Var("fixture", "", "a hidden official seed's salt (core/seeds.py; the sim only)"),
@@ -210,7 +215,9 @@ ENV: dict = {
     "SEAT_HOSTS": Var("deploy", "", "SEAT=host,...: the containers each seat's requests must come from"),
     "RO_METER_PROXY": Var("deploy", "metering/think_proxy.py", "the metering proxy (relative to the sim directory)"),
     "RO_REPLAY_TIMEOUT_S": Var("deploy", "600", "the fresh-process replay's timeout"),
-    "RCB_RENDER_VIDEO": Var("deploy", "0", "1: the spectators' replay video after the match"),
+    "RCB_RENDER_VIDEO": Var("deploy", "0", "1: the spectators' replay video after the match; live (core 0.5.28): "
+                            "only its frames recorded during the match (StateLog, /data/spectator_states.pkl, the "
+                            "spectator scene and camera in its header), no video"),
     "RCB_VIDEO_TIMEOUT_S": Var("deploy", "300", "the replay video's timeout"),
     "RCB_BROADCAST": Var("deploy", "1", "1: the spectators' broadcast log"),
     "RO_VIDEO_SCENE": Var("deploy", "presentation", "presentation | match: the spectators' scene"),
@@ -240,6 +247,14 @@ ENV: dict = {
     "RO_WORLD_CPU": Var("deploy", "", "core 0.5.5: the world thread's own CPU: 'first' (the lowest CPU of the "
                         "process's affinity) or a CPU number; the worker processes (camera, render, plan) without "
                         "their own RO_<KIND>_<SEAT>_CPUS then leave it free (sport.toml [observation] world_cpu)"),
+    "RO_LEND_PRACTICE": Var("deploy", "", "X1RT 11-03 (core/lend.py): the practice services holding a share of the "
+                            "world's vCPUs in the preparation, SEAT=URL,...; the world asks them back before "
+                            "it first runs (the generator, sport.toml [devworld] lend_world_cpus)"),
+    "RO_WORLD_GC": Var("deploy", "young", "X1RT 11-03: young = the world process starts no full collection of Python's "
+                       "cyclic collector by itself while the match runs (one between units; core/workers.world_gc); "
+                       "auto = Python's own (a full collection stopped the world up to ~84 ms)"),
+    "RO_WORLD_CORE": Var("deploy", "1", "X1RT 11-02: with the world thread on its own CPU (RO_WORLD_CPU), 1 = its SMT "
+                         "siblings stay free too (the world's whole core, core/workers.world_core); 0 = its CPU only"),
     "RO_HOST_CPUS": Var("deploy", "1", "core 0.5.5: with the world thread on its own CPU (RO_WORLD_CPU), how many CPUs "
                         "the world process's other threads get next to it (core/workers.host_cpus)"),
     "RO_CPUS_ALL": Var("deploy", "", "core 0.5.5: the world container's CPUs (set by the world process for the "
@@ -289,6 +304,9 @@ ENV: dict = {
     "PRACTICE_START_METHOD": Var("practice", "spawn", "multiprocessing start method of a practice world"),
     "PRACTICE_START_S": Var("practice", "300", "a practice world must start within this long"),
     "PRACTICE_TRUTH": Var("practice", "", "1: ground truth (tasks without a TaskSpec)"),
+    "PRACTICE_OWN_CPUS": Var("practice", "", "X1RT 11-03 (core/lend.py): the seat's own vCPUs; the rest of the "
+                             "container's are the world's, lent in the preparation and given back on POST "
+                             "/lend/return"),
     "DEVWORLD_GATE": Var("practice", "", "the gate file the sim writes (devworld access)"),
     "DEVWORLD_PROTOCOL": Var("practice", "", "turn: the turn sports' practice rule"),
     "RO_PRACTICE_HOME": Var("practice", None, "the sandbox tree (default: the directory above core/)"),
@@ -631,8 +649,14 @@ def read_ro(data: dict) -> dict:
     if "sides" in data:
         match["sides"] = dict(data["sides"]) if data.get("sides") else None
     # the action level is not in a gen-1 file (RCB_ACTION_LEVEL gives it; its `track` is a separate declaration)
+    # core 0.5.29 (REVIEWWIN 11-04): the review windows by unit end reason (sport.toml [timing.review_windows], the
+    # TaskSpec's review.windows_s, e.g. a 600 s half time). Before, an ro-taskspec/1 file carried none, so the world
+    # held every review, half time included, to timing.review_s while the instruction stated the longer window.
+    windows = (data.get("review") or {}).get("windows_s") or {}
+    for reason, v in windows.items():
+        _seconds(f"review.windows_s.{reason}", v)
     return {"id": data.get("id"), "options": data.get("options") or {}, "timing": data.get("timing") or {},
-            "match": match, "action": {}, "review": {}, "slots": None,
+            "match": match, "action": {}, "review": {"windows_s": dict(windows)} if windows else {}, "slots": None,
             # core 0.5.5: a task whose own cameras differ from its sport's (a [[tasks]] entry's observation, e.g. one
             # track's every-step camera) carries the eo-taskspec/1 sensors group (delivery, cameras[].latency_steps)
             "sensors": data.get("sensors") if isinstance(data.get("sensors"), dict) else None, "termination": None,

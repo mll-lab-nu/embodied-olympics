@@ -1,0 +1,237 @@
+{
+ "about": "the legal full-load test per Task (tools/fullload.py): a match with every entrant seat at full load on one official machine slot of the class; a passing row closes integrity.tolerance",
+ "rows": [
+  {
+   "backend_id": "compose-pingyue-ro-bgfl",
+   "gpus_per_seat": 1,
+   "integrity": {},
+   "judged_at": "2026-11-04T21:20:44Z",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 14.9,
+     "cpu_s": 111548.0,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 1992972,
+      "wall_s": 7480.76
+     },
+     "mem_rss_mb": 14505.9,
+     "mem_rss_peak_mb": 14505.9,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14889.5,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 15326.2,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 7484.0
+    },
+    "B": {
+     "burners": 16,
+     "busy_cores": 14.91,
+     "cpu_s": 111563.0,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 1988266,
+      "wall_s": 7480.74
+     },
+     "mem_rss_mb": 14504.3,
+     "mem_rss_peak_mb": 14504.3,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14889.0,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 15313.7,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 7484.1
+    }
+   },
+   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:ffd5113759640f4a28b03bb2deb61989b2b6c9dc3ece1077c838dd0642b63f4b",
+   "report": "ADHOC-20261104T184521-f92416/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
+   "result": "fail",
+   "run_id": "ADHOC-20261104T184521-f92416/run-1",
+   "seats": 2,
+   "slowdown": null,
+   "sport": "billiards_g1",
+   "task_key": "billiards-g1-duel-engineer",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": [
+    "integrity check n/a"
+   ]
+  },
+  {
+   "backend_id": "compose-pingyue-ro-bgfl",
+   "gpus_per_seat": 1,
+   "integrity": {},
+   "judged_at": "2026-11-05T03:05:20Z",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 14.86,
+     "cpu_s": 116584.6,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 2101574,
+      "wall_s": 7840.77
+     },
+     "mem_rss_mb": 14505.1,
+     "mem_rss_peak_mb": 14505.1,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14903.7,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 15344.8,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 7844.3
+    },
+    "B": {
+     "burners": 16,
+     "busy_cores": 14.87,
+     "cpu_s": 116661.8,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 2098629,
+      "wall_s": 7840.79
+     },
+     "mem_rss_mb": 14504.9,
+     "mem_rss_peak_mb": 14504.9,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14888.6,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 15326.5,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 7844.3
+    }
+   },
+   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:94fd0cce0651105cf6f71df19e42acda68d17cdeb83b1bafd8d48c4b36434fd0",
+   "report": "ADHOC-20261105T002539-b15b60/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
+   "result": "fail",
+   "run_id": "ADHOC-20261105T002539-b15b60/run-1",
+   "seats": 2,
+   "slowdown": null,
+   "sport": "billiards_g1",
+   "task_key": "billiards-g1-duel-engineer-persistent",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": [
+    "integrity check n/a"
+   ]
+  }
+ ],
+ "schema": "eo-fullload/1",
+ "sport": "billiards_g1"
+}
