@@ -39,7 +39,7 @@ REPO = Path(__file__).resolve().parents[1]
 # old root path -> new path; the most specific first (the first match wins)
 MOVES: list[tuple[str, str]] = [
     ("harbor_agents/", "players/harnesses/"),     # the shims are gone; the adapters were already there
-    ("seasons/PREP_zh.md", "competitions/PREP_zh.md"),
+    ("seasons/PREP_zh.md", "competitions/PREP.md"),
     ("seasons/README.md", "competitions/README.md"),   # merged
     ("seasons/", "competitions/"),
     ("pm/", "tools/pm/"),                         # deleted from main (archive/pilots); only a branch's own pm/ files
@@ -66,7 +66,7 @@ KEEP = {"README.md", "NOTICE", "competitions/README.md", "core/tests/test_packag
 
 def _exists(new: str, seg: str) -> bool:
     """The rewritten mention points into this checkout: its first path segment exists under the new prefix (a
-    file prefix such as seasons/PREP_zh.md must exist itself). A bare `scripts/` names the legacy tree: kept."""
+    file prefix such as seasons/README.md must exist itself). A bare `scripts/` names the legacy tree: kept."""
     if not new.endswith("/"):
         return (REPO / new).exists()
     if not seg:

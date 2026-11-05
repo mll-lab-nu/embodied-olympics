@@ -20,7 +20,7 @@ if "/app/output/" not in d.get("artifacts", []): fail('top-level artifacts must 
 if not d.get("agent", {}).get("timeout_sec"): fail("[agent].timeout_sec required")
 else:   # 5 h since 2026-10-19 (soccer_hsl: a full 2 x 10 min match at x10 took 3.9 h of the former 4 h) with the usual
         # 30 min of preparation; a task with a longer one (taskspec.json timing.prepare_s, e.g. soccer_hsl's Engineer
-        # standard: 2 h, Chi 10-29 / 10-30) gets the difference on top
+        # standard: 2 h) gets the difference on top
     import json
     ts = t / "taskspec.json"
     prep = float(((json.loads(ts.read_text()) if ts.is_file() else {}).get("timing") or {}).get("prepare_s") or 0)

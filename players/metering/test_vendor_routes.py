@@ -437,6 +437,49 @@ def test_missing_key_is_500_not_another_provider():
         px.close()
 
 
+def test_selfhost_routes_parse():
+    """$EO_SELFHOST_ROUTES: comma-separated ROUTE=URL pairs (documentation addresses only, RFC 5737)."""
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); import think_proxy as t; "
+            "print(t.selfhost_routes('selfhost_glm=http://203.0.113.10:8080, selfhost_deepseek=http://203.0.113.10:8082'));"
+            "print(t.selfhost_routes(''))\n"
+            "try:\n    t.selfhost_routes('selfhost_glm')\nexcept ValueError as e:\n    print('bad', e)")
+    env = {"PATH": os.environ.get("PATH", ""), "THINK_USAGE_FILE": "/dev/null"}
+    out = subprocess.run([sys.executable, "-c", code, str(PROXY.parent)], env=env, capture_output=True, text=True,
+                         timeout=60)
+    assert out.returncode == 0, out.stderr
+    lines = out.stdout.splitlines()
+    assert lines[0] == str({"selfhost_glm": "http://203.0.113.10:8080",
+                            "selfhost_deepseek": "http://203.0.113.10:8082"}), lines
+    assert lines[1] == "{}" and lines[2].startswith("bad ") and "ROUTE=URL" in lines[2], lines
+
+
+def test_selfhost_upstream_from_eo_selfhost_routes():
+    """No THINK_<ROUTE>_UPSTREAM: a self-hosted route takes its upstream from $EO_SELFHOST_ROUTES."""
+    def run(px):
+        st, _ = px.call("POST", "/v1/messages", {"model": "glm-5.3-flash", "stream": True},
+                        headers={"anthropic-version": "2023-06-01"})
+        assert st == 200, st
+        assert SEEN and SEEN[-1]["path"] == "/v1/messages", SEEN
+    px = Proxy("selfhost_glm;effort=high", "glm-5.3-flash", "SELFHOST_API_KEY", "",
+               {"EO_SELFHOST_ROUTES": f"selfhost_deepseek=http://203.0.113.10:8082,selfhost_glm={UP}"})
+    try:
+        SEEN.clear()
+        run(px)
+    finally:
+        px.close()
+
+
+def test_selfhost_route_without_url_refuses_to_start():
+    """A self-hosted route with no configured upstream exits at start (code 2) and says which variable to set."""
+    env = {"PATH": os.environ.get("PATH", ""), "THINK_OPENAI_ROUTE": "selfhost_deepseek", "THINK_MODEL": "m",
+           "SELFHOST_API_KEY": KEY, "THINK_USAGE_FILE": f"{tempfile.mkdtemp(prefix='vendor-proxy-')}/u.json",
+           "EO_SELFHOST_ROUTES": "selfhost_glm=http://203.0.113.10:8080"}
+    p = subprocess.run([sys.executable, str(PROXY), str(free_port())], env=env, capture_output=True, text=True,
+                       timeout=60)
+    assert p.returncode == 2, (p.returncode, p.stderr[-300:])
+    assert "EO_SELFHOST_ROUTES" in p.stderr and "selfhost_deepseek" in p.stderr, p.stderr[-300:]
+
+
 def main() -> int:
     tests = [v for k, v in globals().items() if k.startswith("test_")]
     ok = 0

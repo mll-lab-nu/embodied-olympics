@@ -27,8 +27,8 @@ DIR/s<seed>[_r<i>]/run.json    command, seed, containers, driver log tail, timin
 DIR/metrics.json               per match: valid, reason, scores, won, score share, the core's act linkage and C1
                                description (core/diagnose.py), with --diagnose the sport's metrics; pooled: matches,
                                valid, wins, win rate, mean score share (own / (own + opponent))
---drill NAME runs the final program in a training-ground drill of the sport instead of the match (the user's decision
-of 2026-10-18: a capability diagnostic, reported apart from the match result): the sim gets RCB_DRILL=NAME (and
+--drill NAME runs the final program in a training-ground drill of the sport instead of the match (decided
+2026-10-18: a capability diagnostic, reported apart from the match result): the sim gets RCB_DRILL=NAME (and
 RCB_DRILL_N), the sport's plugin swaps the opponent for the drill's scenario (e.g. sports/tabletennis/sim/drill.py: a
 ball machine), the program and the driver are unchanged; final.json `drill` (per ball / attempt rows and a summary)
 goes into metrics.json (per match `drill`, pooled `drill` = the first valid match's summary per seed). A drill of

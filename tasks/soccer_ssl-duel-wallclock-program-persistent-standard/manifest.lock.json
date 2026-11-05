@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:7739cc4d3ef90c559af8dabb1c180471d31fb27cd3c08e20b69fd775377a9f02",
+   "digest": "sha256:94bbdd666a034e8e341ea39909190868fe068a42ad544c2580ba0e4f9976849b",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:19fac5f3188f451fe0c4573b76519f1902a7047577593e905ca2352d1006e3a9",
+   "digest": "sha256:fd5fe9ca157a58a30d5afd711c127dabda01da876d546f518435cd51b49eb833",
    "ref": "soccer_ssl-judge@soccer_ssl-13"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:72b60b99b79b6c752632b317f7ccaf451c57190d432b0800c2a12a8da9679916",
+   "digest": "sha256:aaf43d78d35fd13c70cea69b2142192d0a8d0132789ad677324bbf44893b3e24",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-13"
   },
@@ -28,7 +28,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
    "ref": "renderers@0.5.34"
   },
@@ -43,7 +43,7 @@
    "ref": "soccer-ssl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:80a6b5b7825e64c79add32ba06346a309913f0b89bdaf99ace67878a453190f0",
+   "digest": "sha256:2dd65e70da9a2ed442506f910a40cbb66421d3354678ab67eef86acbe12cc926",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -52,7 +52,7 @@
    "ref": "soccer_ssl-world-decl@soccer_ssl-13"
   },
   "world_plugin": {
-   "digest": "sha256:3ac6d7681c8ec0547b9ea45d84de8a327245ae0536c264b811081bfae0057ff7",
+   "digest": "sha256:00b6b1b48acfcdd1198d440de0d2e0b94d34eb2a74679e1bb00fa9f421e38627",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-13"
   }
@@ -99,7 +99,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/soccer_ssl/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/soccer_ssl/fullload.json)"
    },
    {
     "path": "seat_resources",

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:df709e34bd670bf38a6a42be50e03c134ffaceecca385063a6c63d10080f52ab",
+   "digest": "sha256:805ac8eab95e4ae30098355271706877cb536ea736a229720c63965c55bdfa53",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:c89670b94154f63785a7eb2635486d4c73d0980fe264a1dc30735cedf38b76f3",
+   "digest": "sha256:8324bae52c833735a2dba55ca82ed0c3890a8f1796ed25f028982af020b1b747",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -19,7 +19,7 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
    "ref": "renderers@0.5.34"
   },
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1a2ec817418c8c9f8b54e79663eccdc5430e2e85178f656b0a8716b5a61a1cae",
+   "digest": "sha256:9d19654c6bbba8373dc2d0e22776b4b35135e04025d161e7b66dfde542491eff",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -43,7 +43,7 @@
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:a18ba128edf159a974eef74f9cfb8237f57e141e37d6920d1fe151ad1b6d0a26",
+   "digest": "sha256:6ac6b7c4fbea36a5b946b9e7f281eca49cbc63a2a06a1085f9669672c3ad2322",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -117,7 +117,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/beachvolleyball/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/beachvolleyball/fullload.json)"
    },
    {
     "path": "practice",

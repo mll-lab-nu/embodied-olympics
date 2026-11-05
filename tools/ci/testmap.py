@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Which unit tests a change can affect (fw CI: tools/ci/scope.py picks them, tools/ci/runner/unit.sh and
-core_tests.sh run them; Chi 10-31).
+core_tests.sh run them).
 
     python3 tools/ci/testmap.py list unit|core [--select FILE]   one test command per line (FILE: JSON "all" or ids)
     python3 tools/ci/testmap.py deps TEST                         what a test reads, as this file maps it
@@ -41,7 +41,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-# a change here runs every unit test and every core test (Chi 10-31: shared code runs everything)
+# a change here runs every unit test and every core test (shared code runs everything)
 SHARED_PREFIXES = ("framework/", "core/", "bodies/", "renderers/", "sports/_kit/", "tools/ci/runner/")
 SHARED_FILES = frozenset({"tools/generate.py", "tools/gen_package.py", "tools/sportlib.py", "tools/ci/testmap.py",
                           "tools/ci/scope.py", ".github/workflows/fw-ci.yml"})
@@ -60,7 +60,7 @@ UNIT_FILES = (
     "tools/test_conformance.py", "tools/test_pool.py", "tools/olympiad/test_matchrun.py", "tools/test_collect.py",
     "players/harnesses/test_seat_session.py", "players/harnesses/test_stub_wake.py", "players/harnesses/test_minish.py",
     "players/harnesses/test_persistence.py", "players/harnesses/test_prep_wake.py",
-    "tools/test_rename_single_to_solo.py",
+    "tools/test_rename_single_to_solo.py", "tools/test_site_config.py",
     # the run scripts' model lock (fake Harbor; was check-model-lock.sh in run_all.sh, 5 min of the static step)
     "tools/olympiad/test_model_lock.py",
     "tools/olympiad/test_broadcast_airhockey.py", "tools/olympiad/test_broadcast_audience.py",
@@ -399,7 +399,7 @@ def shared(path: str) -> bool:
     return path in SHARED_FILES or path.startswith(SHARED_PREFIXES)
 
 
-# the core tests (sim image, 19 min) run whole only for these (Chi 10-31: the core, the bodies, the renderers, the
+# the core tests (sim image, 19 min) run whole only for these (the core, the bodies, the renderers, the
 # sim image, Dockerfiles and locks, the core tests themselves - core/tests/ is under core/ - and the CI itself)
 CORE_ALL_PREFIXES = ("core/", "bodies/", "renderers/", "tools/images/", "tools/ci/runner/")
 CORE_ALL_FILES = frozenset({"tools/ci/testmap.py", "tools/ci/scope.py", ".github/workflows/fw-ci.yml",

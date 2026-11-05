@@ -1,10 +1,9 @@
 # tools/screen — the model-free screening checks
 
-The checks of step ④ of the construction and screening process ([docs/construction_zh.md](../../docs/construction_zh.md)
-"第四步：无模型验证") that need many matches: reference solution, skill necessity, simple baselines and capability
+The checks of step 4 of the construction and screening process (model-free verification;
+[docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) §7) that need many matches: reference solution, skill necessity, simple baselines and capability
 sensitivity. They run only built-in programs (no model) in the sport's own image, on the same simulator directory a
-generated task gets. Table tennis is the first sport through them (`sports/tabletennis/screen/hooks.py`,
-`docs/screening/tabletennis.md`). B9 (the upper-bound feasibility test of step ②) stays the sport's own test
+generated task gets. Table tennis is the first sport through them (`sports/tabletennis/screen/hooks.py`). B9 (the upper-bound feasibility test of step 2) stays the sport's own test
 (`sport.toml [modes] b9_test`, `tools/check` stage 6); engineering and isolation checks are `tools/check` stages 1–6.
 
 ```
@@ -74,7 +73,7 @@ share); use more seeds for a closer call.
 
 ## The shared `[reference] match` hook: `reference_hook.py`
 
-`tools/check` stage 5's reference check (docs/screening/README.md, "The shared hook") plays its matches with
+`tools/check` stage 5's reference check (CONTRIBUTING.md, "The reference check") plays its matches with
 `play.py` through `reference_hook.hook(...)`, so the calibration uses this loop. A sport's `screen/reference.py` is two
 lines (`from reference_hook import hook`; `match = hook("hooks.py", camera=..., truth=...)`, or `hook()` for the
 sport's `[players] reference_class` alone); `summary()` may also return `scores` ([ours, theirs]) and `report`

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1e9d43bdb6df70f8b90b02e040db2d851bd324947d95a49a37c718e0b4671840",
+   "digest": "sha256:1d448a5afbfc2eb3ad8f8cc8f6a107bf44f6da3fea05a6c409b8e18c54694994",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:9c4c5fc3bd55e8f84ae58f8118886315097e5ae43f920ccf62d5309c9b9307ec",
+   "digest": "sha256:8ba774d301da549078c26dfe493dc3ee87187cf421ba7b71686ea13057c29829",
    "ref": "drone-judge@drone-race-22+core-0.2"
   },
   "official_runtime": {
@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:fe8342e7116d400e4b04c0da1a80f63ac16932db89d6ed6654a2f53d7f51ed8e",
+   "digest": "sha256:bf4a330571fc4eeafd762c6aa73f4546707c0c6426ff8771ee21891f0d6a7cd6",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-22+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:d28bcfe2999c8593646aa37466abb5d279957668f19d27ddea68ec3362ce4a13",
+   "digest": "sha256:db7db9394b45e96e1fcab1fe73415db8073cc993db5094b8b1ecace2e196d4a0",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-22+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
    "ref": "renderers@0.5.34"
   },
@@ -39,7 +39,7 @@
    "ref": "drone-racing-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7129a27e29d465c56ecc50a53d3aa09169609ce8fe02a99b92ea19327f22a353",
+   "digest": "sha256:fc50f3cd5e33ed02d42af81e041f28bcabcfc102b6cff9ce6255d9bf99956d47",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,7 +53,7 @@
    "ref": "drone-world-decl@drone-race-22+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:43733b0b2cb9a25ae4bbb6bcf2d0392a31d92489345bce90433f0dadd99129a6",
+   "digest": "sha256:40048b9f6f768bdac0fad7185aa59c6247bfe4870977434e66087b93b00f9c48",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-22+core-0.2"
   }

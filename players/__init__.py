@@ -1,1 +1,1 @@
-"""Players (docs/framework_zh.md §3): model + harness + play configuration. See players/README.md."""
+"""Players (docs/ARCHITECTURE.md §2): model + harness + play configuration. See players/README.md."""

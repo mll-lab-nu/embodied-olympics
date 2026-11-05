@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:812f867e47236090fbac5fc8f596d8e19914a9c1d0e3c16c157ee3dfb7e3f10c",
+   "digest": "sha256:0a204c15633ccf2f12943fe3b08052aceaf5486d3f1831368e05a2597d6f2ff6",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:82a86a87dc43d1ce1818aac0fe73d4cea7ac695ca35233709e960cb72e1fd203",
+   "digest": "sha256:def2d152935dadc473f3a6a2cd0f1cfda43f4dec5d72391d80192f1bd2897c5a",
    "ref": "javelin-judge@javelin-23"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:fc4221d4f51802083c12f6787f51cb3da865f46209c200f22679b5da12a59f19",
+   "digest": "sha256:8daa69482b7712d0fe943fa21543792917de5c42f118518adbf89fc80fdd1866",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-23"
   },
@@ -24,12 +24,12 @@
    "ref": "javelin-practice-player@javelin-23"
   },
   "practice_world": {
-   "digest": "sha256:73652cf17b201508c9fdf403507438a39481e5b8062f53288a43a3d61f24548d",
+   "digest": "sha256:109ec8712e28079689503a78da1ebd09d745ee61c83b97033d9c363641d85ab4",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-23"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
    "ref": "renderers@0.5.34"
   },
@@ -44,7 +44,7 @@
    "ref": "javelin-solo-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2dde92b0d795d53904bc2490b50092abf41d86969c33585d17b2928fe4c30d60",
+   "digest": "sha256:fc643ff7e77fb746972a9c30ec69105d454cbcee8bda52591f14d74891352d51",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "javelin-world-decl@javelin-23"
   },
   "world_plugin": {
-   "digest": "sha256:e2b0e19d50fc11cd1870c7e904ee2820263aa3c97d02cb0a42195fb5f0fb3edd",
+   "digest": "sha256:42374cc460be332f5c56d740ab9d032ad1c93e2cc1672365f406c794256bb08c",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-23"
   }

@@ -44,7 +44,7 @@ def with_web_tools_off(disallowed: str | None) -> str:
 
 
 class ClaudeThink(GuardedModelRequests, ClaudeCode):
-    # how a session ended (session_end.py; the preparation wake, Chi 11-05): Harbor tees the stream-json here, per run
+    # how a session ended (session_end.py; the preparation wake): Harbor tees the stream-json here, per run
     END_STREAM = ("/logs/agent/claude-code.txt", "claude-code", False)
 
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):

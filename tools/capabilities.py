@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The capabilities a sport tests (docs/capabilities_zh.md): sport.toml [capabilities], checked by tools/check stage 1,
+"""The capabilities a sport tests (docs/capabilities.md): sport.toml [capabilities], checked by tools/check stage 1,
 and the sport x capability matrix the site is generated from.
 
     python3 tools/capabilities.py [--out FILE]     the matrix of every sports/*/sport.toml as JSON
@@ -11,7 +11,7 @@ and the sport x capability matrix the site is generated from.
     a4 = 0      # time and latency: realtime sports only (a turn-based sport declares 0)
     ...
     b3 = 0
-    physics = ["spin_bounce"]     # the physics types tested, from PHYSICS (the doc's Chinese names: PHYSICS_ZH)
+    physics = ["spin_bounce"]     # the physics types tested, from PHYSICS (display names: PHYSICS_NAMES)
 A sport whose every format is a preview ([formats.<f>] preview = true, core 0.2.21: never official, not counted in the
 main board's capability statistics; fencing D12) may test no physical-world capability as primary: the rule "one of
 a1-a3 is 2" only warns for it (warnings()); every other rule still fails.
@@ -28,28 +28,29 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sportlib  # noqa: E402
 
-CAPABILITIES = {"a1": "3D 空间理解", "a2": "物理动力学理解", "a3": "具身与执行", "a4": "时间与延迟",
-                "b1": "规则", "b2": "策略与读对手", "b3": "团队协作"}
-# C: the coding-agent abilities every sport tests; never declared per sport (docs/capabilities_zh.md v3)
-GLOBAL = {"c1": "实时编程", "c2": "在比赛中学习"}
+CAPABILITIES = {"a1": "3D spatial understanding", "a2": "physical dynamics", "a3": "embodiment and execution",
+                "a4": "time and latency", "b1": "rules", "b2": "strategy and reading the opponent", "b3": "teamwork"}
+# C: the coding-agent abilities every sport tests; never declared per sport
+GLOBAL = {"c1": "real-time programming", "c2": "learning during the match"}
 LEVELS = {2: "primary", 1: "secondary", 0: "none"}
 PHYSICS = ("ballistics", "wind", "spin_bounce", "drag", "friction_rolling", "collision", "inertia_latency", "locomotion",
            "contact")
-# the vocabulary's Chinese names (docs/framework_zh.md §8 "考的物理")
-PHYSICS_NAMES_ZH = {"ballistics": "弹道", "wind": "风", "spin_bounce": "旋转与弹跳", "drag": "空气阻力",
-                    "friction_rolling": "摩擦与滚动", "collision": "碰撞", "inertia_latency": "惯性与延迟",
-                    "locomotion": "行走与移动", "contact": "接触"}
-# the "考的物理" names of docs/capabilities_zh.md §6 -> PHYSICS (names that are perception, not physics, map to none)
-PHYSICS_ZH = {"弹道": "ballistics", "风": "wind", "抛物线": "ballistics", "投篮": "ballistics",
-              "旋转": "spin_bounce", "弹跳": "spin_bounce", "弯曲球路": "spin_bounce",
-              "高阻力飞行": "drag", "气动": "drag",
-              "摩擦": "friction_rolling", "滚动摩擦": "friction_rolling", "坡面": "friction_rolling",
-              "弧线": "friction_rolling", "抓地": "friction_rolling",
-              "碰撞": "collision", "碰撞链": "collision", "边框反弹": "collision", "反弹": "collision",
-              "惯性": "inertia_latency", "旋翼延迟": "inertia_latency",
-              "行走": "locomotion", "运球": "locomotion",
-              "踢球": "contact", "剑尖接触": "contact",
-              "远距离深度": None, "遮挡": None, "距离": None}
+# the vocabulary's display names
+PHYSICS_NAMES = {"ballistics": "ballistics", "wind": "wind", "spin_bounce": "spin and bounce", "drag": "air drag",
+                 "friction_rolling": "friction and rolling", "collision": "collision",
+                 "inertia_latency": "inertia and latency", "locomotion": "walking and moving", "contact": "contact"}
+# the physics a sport description may name -> PHYSICS (names that are perception, not physics, map to none)
+PHYSICS_ALIASES = {"ballistics": "ballistics", "wind": "wind", "parabola": "ballistics", "shooting": "ballistics",
+                   "spin": "spin_bounce", "bounce": "spin_bounce", "curving ball path": "spin_bounce",
+                   "high-drag flight": "drag", "aerodynamics": "drag",
+                   "friction": "friction_rolling", "rolling friction": "friction_rolling", "slope": "friction_rolling",
+                   "curl": "friction_rolling", "grip": "friction_rolling",
+                   "collision": "collision", "collision chain": "collision", "cushion rebound": "collision",
+                   "rebound": "collision",
+                   "inertia": "inertia_latency", "rotor latency": "inertia_latency",
+                   "walking": "locomotion", "dribbling": "locomotion",
+                   "kicking": "contact", "blade-tip contact": "contact",
+                   "long-range depth": None, "occlusion": None, "distance": None}
 
 
 PRIMARY = "a sport tests physical-world understanding: at least one of a1-a3 must be 2"
@@ -109,8 +110,8 @@ def matrix() -> dict:
                      "capabilities": {k: c.get(k) for k in CAPABILITIES}, "vector": [c.get(k) for k in CAPABILITIES],
                      "physics": c.get("physics", []),
                      "preview": all_preview(d), "problems": problems(d), "warnings": warnings(d)})
-    return {"capabilities": CAPABILITIES, "global": GLOBAL, "levels": LEVELS, "physics": list(PHYSICS), "physics_names_zh": PHYSICS_NAMES_ZH,
-            "physics_zh": PHYSICS_ZH,
+    return {"capabilities": CAPABILITIES, "global": GLOBAL, "levels": LEVELS, "physics": list(PHYSICS), "physics_names": PHYSICS_NAMES,
+            "physics_aliases": PHYSICS_ALIASES,
             "sports": rows}
 
 

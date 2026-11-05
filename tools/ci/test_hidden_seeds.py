@@ -1,4 +1,4 @@
-"""check-hidden-seeds.sh catches a private seed set of any schema version (reported by Changhe: the check looked for
+"""check-hidden-seeds.sh catches a private seed set of any schema version (found in review: the check looked for
 "ro-hidden-seeds-private/1" while core/seeds.py writes "/2", so a committed private set passed). Every set here is made
 up (fake seed numbers, fake salts) in a temporary git work tree; no real seed is read or written.
     python3 tools/ci/test_hidden_seeds.py"""

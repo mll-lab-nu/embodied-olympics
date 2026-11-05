@@ -71,7 +71,7 @@ class Classify(unittest.TestCase):
                 self.assertEqual(self.cls(p)[0], "generator")
 
     def test_text(self):
-        for p in ("README.md", "docs/framework_zh.md", "docs/img/a.png", "LICENSE", "core/README.md",
+        for p in ("README.md", "docs/ARCHITECTURE.md", "docs/img/a.png", "LICENSE", "core/README.md",
                   "sports/tennis/README.md", "sports/tennis/RULES.md", "players/README.md"):
             with self.subTest(p):
                 self.assertEqual(self.cls(p)[0], "text")

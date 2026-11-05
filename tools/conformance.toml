@@ -1,4 +1,4 @@
-# The framework conformance cases (tools/conformance.py; fw-v1, review-notes/handoff/fw_code_design_zh.md "测试计划"):
+# The framework conformance cases (tools/conformance.py; fw-v1):
 # the six pilot tasks (five in tasks/, the soccer joint-level v5 task built into build/pilot_tasks/ by
 # tools/pilots/soccer_joint/make_v5_tasks.py). Practice package: open for table tennis, curling, beach volleyball and the
 # drone (sport.toml [options]); soccer v5 api until its code is split.
@@ -7,7 +7,7 @@
 #   task         a task id (generated into build/conformance/ with tools/generate.py) or a directory (relative to the
 #                repository; with several task directories in it, give --task)
 #   sport        the sport (sports/<sport>/)
-#   checks       the checks of this round (本轮) on this case; --checks overrides
+#   checks       the checks of this round on this case; --checks overrides
 #   drill, drill_task, drill_timeout, review_timeout, prog, prog_v2, set, opponent, acts: as tools/conformance.py
 #                --help says (the pilot_check settings, unchanged)
 #   rate         the rate check's synthetic program: act (a legal low-level act that changes nothing, e.g. noop or
@@ -50,7 +50,7 @@ drill_timeout = 7200
 opponent = "none"                                          # gen-2: the sidecar offers what its public files build
 set = { serve = { depth = [1.5, 2.8], apex = [4.0, 4.6], seed = 3 } }
 
-[case.P4]                     # drone racing, low level: the rate at x10, request idempotency, the pool (host-3)
+[case.P4]                     # drone racing, low level: the rate at x10, request idempotency, the pool
 task = "drone-racing-wallclock-program-lowlevel-standard"
 sport = "drone"
 checks = ["rate", "idempotency", "pool", "manifest", "numeric", "golden"]

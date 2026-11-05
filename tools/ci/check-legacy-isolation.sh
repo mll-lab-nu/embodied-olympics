@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# The legacy framework stays out of the new tasks (fw-v1, principle 6; review-notes/handoff/fw_code_design_zh.md
-# R3 step 2): every task under tasks/ (or the task directories given) that is neither listed in tasks/STALE (committed
+# The legacy framework stays out of the new tasks (fw-v1, principle 6): every task under tasks/ (or the task directories given) that is neither listed in tasks/STALE (committed
 # tasks not regenerated with the current generator) nor marked legacy = true in task.toml [metadata] (a skill-contract
 # low task, tools/legacy/skill_gen.py) has no skill container (a skill / skill_<seat> service, environment/skill/), no
 # RCB_SKILL_INLOOP_* in its compose file, no skill_in_loop in task.toml and no on-board controller section in its

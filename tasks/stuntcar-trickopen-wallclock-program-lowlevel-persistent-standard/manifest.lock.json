@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1f510ed566f749ed97edc9b18345faa4753539b4bf2c354622630dc5210ce992",
+   "digest": "sha256:d1b0613cd05b25671481c96b55c39aaa27cbbf56935e4b1067a473af565efdcc",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:bef85eb917ec2d607eeda959ec80b8cf700899a6ba66fc3ec1be6c664a1f9876",
+   "digest": "sha256:5249cc4aaf34c9beaf384280ca11ff4603ada4cf1fe3031d41c566fd791af041",
    "ref": "stuntcar-judge@stuntcar-22+core-0.4"
   },
   "official_runtime": {
@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e0204059d6f7efa8fdc4456c8e09ae367ed1b9228aa37f9d61f6e730aec956d2",
+   "digest": "sha256:0547aa4f0c183f63f81e68634b86fbc0459d1f9ae7cca57163990d553a43755f",
    "in": "seat_runtime",
    "ref": "stuntcar-practice@stuntcar-22+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:84179e0cf33e28e0d971fa03e266caf3f1542946be89b49b6ec5034c7e5354ad",
+   "digest": "sha256:04ac66907169489815510b23a6aacf798e40d4ef82460218c1a910fa17d3d893",
    "in": "official_runtime",
    "ref": "stuntcar-practice-world@stuntcar-22+core-0.4"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
    "ref": "renderers@0.5.34"
   },
@@ -39,7 +39,7 @@
    "ref": "stuntcar-trickopen-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:12519d7d57aa7d8d7211f74c8a49580cf35238366fc5ce96c084a1a60fd6093e",
+   "digest": "sha256:5a54ab16c2fed247671255c711823403c20ead2acef39ae20dd172bdc85642b7",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,7 +53,7 @@
    "ref": "stuntcar-world-decl@stuntcar-22+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:8518598347519bac15f2e6269add5163d8a8096d538c309df887ff3eb4bb9c78",
+   "digest": "sha256:bdded1654a99ad65f373595ddfe978168417fe4d5215ee59aded0b7db6c0a238",
    "in": "official_runtime",
    "ref": "stuntcar-world@stuntcar-22+core-0.4"
   }

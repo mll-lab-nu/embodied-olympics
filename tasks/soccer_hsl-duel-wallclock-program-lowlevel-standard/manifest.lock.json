@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ac5f7f75beb75c730a37892aa3f5b3a9432d7122d18ef0167d8196845f759310",
+   "digest": "sha256:9b0a7e5985d1ba63eb495d2faba9d443ababe25b36d180929364ff2ddd863d8a",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:105f55c81bd9494f132b0f0594e9733a4c1d3fec422b2a33ef2392e5a1a1bc15",
+   "digest": "sha256:9cd4d1480faad0f141a5b83ef98c271f85df99c46d44810af867f697bb138aa6",
    "ref": "soccer_hsl-judge@soccer-rc-29+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:e8a76de09311f2bbe29e717408f7ed4ea5a4f9dbd69f4574b616d68043fedc81",
+   "digest": "sha256:a6a0a0d528d1bd0351eee62d365322d89c207318288ba5d402b431cbddd9ee59",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-29+core-0.2"
   },
@@ -24,12 +24,12 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-29+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:409e457a6fe0fc1d0df9f7aa48bfaa8a63c4a2906c2b5cbbc29a17959c2d5695",
+   "digest": "sha256:cb1132c534f2c2cd5a401010bdbd82ab1b5d179e81ad1f3c9c130ffb208fa2e7",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-29+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
    "ref": "renderers@0.5.34"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c570c8f8ab704f77b8f94585a45ee8dd2fe362bdbff562bd977c85e926299604",
+   "digest": "sha256:16defa98eb27849e959950b5531975acf31fbf7c709c5f6b30f0674233d3b8de",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "soccer_hsl-world-decl@soccer-rc-29+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:0636313624954020fb68f57ecd01163e18b95a8a54075fbe97fe272f29bdfd19",
+   "digest": "sha256:52420e3d6bb268534b90aad1210c64ccac987e68731a426f02da593771b59ed0",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-29+core-0.2"
   }

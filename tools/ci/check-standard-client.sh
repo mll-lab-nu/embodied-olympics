@@ -1,21 +1,22 @@
 #!/usr/bin/env bash
 # PROTOCOL §2.4: the agent container and the verifier of every standard task share ONE client base image, pinned by
-# digest, and pinned pip versions. The image and the pins are tools/eai_standard/client.env (CLIENT_IMAGE) and
-# tools/eai_standard/client-requirements.txt. For each standard task (mode standard / limited, or a -standard / -limited
+# digest, and pinned pip versions. The image and the pins are tools/eai_standard/client.conf (CLIENT_IMAGE; non-secret
+# build settings, KEY=VALUE lines) and tools/eai_standard/client-requirements.txt. For each standard task (mode standard / limited, or a -standard / -limited
 # name), environment/Dockerfile and tests/Dockerfile:
 #   - every FROM is CLIENT_IMAGE;
 #   - every `pip install` installs the pins: `-r <file>` with a byte-identical copy of client-requirements.txt in the
 #     build context, or the full pin list inline (name==version for every pin, nothing else).
-# A failure for the eai-standard/2.2 tasks, whose generators copy client.env and the pins (BEHAVIOR-1K, RoboLab,
+# A failure for the eai-standard/2.2 tasks, whose generators copy client.conf and the pins (BEHAVIOR-1K, RoboLab,
 # RoboWits, RoboPaint). For every other task it only reports (a warning, never a failure) whether all standard tasks
-# share the one client image of client.env (their own pip pins are their benchmark's business; PROTOCOL §7, open).
+# share the one client image of client.conf (their own pip pins are their benchmark's business; PROTOCOL §7, open).
 # Usage: check-standard-client.sh [tasks dir]   (repo-level; run_all.sh calls it once)
 set -uo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 python3 - "${1:-$root/tasks}" "$root/tools/eai_standard" <<'PY'
 import os, re, shlex, sys, tomllib
 tasks, src = sys.argv[1], sys.argv[2]
-env = dict(l.split("=", 1) for l in open(os.path.join(src, "client.env")).read().splitlines() if "=" in l and not l.startswith("#"))
+env_file = os.path.join(src, "client.conf")
+env = dict(l.split("=", 1) for l in open(env_file).read().splitlines() if "=" in l and not l.startswith("#"))
 IMAGE = env["CLIENT_IMAGE"].strip()
 req_path = os.path.join(src, env.get("CLIENT_REQUIREMENTS", "client-requirements.txt").strip())
 REQ_BYTES = open(req_path, "rb").read()

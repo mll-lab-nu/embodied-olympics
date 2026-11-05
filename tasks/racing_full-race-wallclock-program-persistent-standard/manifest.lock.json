@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ecc137efefe207c0e2f3ced62b9351083d8e7a146e15cbc5f77e0c8dfb827a8e",
+   "digest": "sha256:95166154435e273e9b5dcf080dd068a373ffc577a836d14bf209fc2abe5a1952",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:ace1fc3beac202449da26695c638c16ddc27fbdb472228d2bfca8c671a09dc01",
+   "digest": "sha256:f6b86cb44f36a909fe7a08f97883313174e91a9565831173cf48a574a58ea7d0",
    "ref": "racing_full-judge@racing-full-5.1+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:54e1403b8050a4456dba24513e0124cd74909794e009e19bc3004054f5e9bbf5",
+   "digest": "sha256:b6950282a830cbda8a92c9f6124a377322725ca1497928686dd2f042abd26fbc",
    "in": "seat_runtime",
    "ref": "racing_full-practice@racing-full-5.1+core-0.5"
   },
@@ -24,12 +24,12 @@
    "ref": "racing_full-practice-player@racing-full-5.1+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:ece9e11d1477638441acf7c9e2a331d7b6bab54669679af28c13ae19f7ed3845",
+   "digest": "sha256:3c06ecd8a35493d9e320edf51bca4a9f1c5b5c06f151c4ba96a36e2a3ce5c15a",
    "in": "official_runtime",
    "ref": "racing_full-practice-world@racing-full-5.1+core-0.5"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
    "ref": "renderers@0.5.34"
   },
@@ -44,7 +44,7 @@
    "ref": "racing-full-race-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:167df39defe7538531740a58adc44b1c522f9c5beecb5085897b035e444e793f",
+   "digest": "sha256:76d811846fc9db31ca245578bc12c7378f34366f3d8a49935c769b6283929c7d",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -120,7 +120,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-race-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:5126da8e444af80ede905323b7fbe608fe681b76c21bb42c58c271e0721e5755",
+  "digest": "sha256:fd5171cafd0d42acbe2f7f33d80b071066865b875e919d5472639bc9e1c4de31",
   "path": "taskspec.json"
  }
 }

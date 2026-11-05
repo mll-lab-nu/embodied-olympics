@@ -1,4 +1,4 @@
-"""minish: the minimal shell agent as a Harbor installed agent (FWTEST2 test harness; fw_pattern_1020.md §4 acceptance 2,
+"""minish: the minimal shell agent as a Harbor installed agent (FWTEST2 test harness; generality acceptance 2,
 fwspec example A `luna-minish@v1`). Players luna-minish and astra-minish (players/players.toml), harness "minish"
 (players/adapters.toml). Test branch only.
 

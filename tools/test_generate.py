@@ -68,7 +68,7 @@ class Options(unittest.TestCase):
         o = g.task_options(d, t)
         self.assertEqual(set(o), set(g.core_taskspec().DEFAULTS))
         # the lead's decision 10-21 (rule 3): review.source = shell, the review written by the model itself (it was
-        # seat, any process of the seat, from fw_pattern_1020.md §7 decision 3 until then); 10-24: final_program =
+        # seat, any process of the seat, from the start-barrier decision until then); 10-24: final_program =
         # post_match, the controller.toml request after the final whistle (core 0.4.9)
         self.assertEqual((o["timing.t0"], o["review.source"], o["final_program"], o["act.limits"]),
                          ("barrier", "shell", "post_match", "derived"))
@@ -477,7 +477,7 @@ class KitBase(unittest.TestCase):
 
 
 class Policies(unittest.TestCase):
-    """[seat.low] policies (Chi 10-31): the Engineer seat's preset platform policies, one list checked against the
+    """[seat.low] policies: the Engineer seat's preset platform policies, one list checked against the
     robot library's catalog (bodies/policies.toml): listed files allowed, unlisted ones refused, the commands of an
     unlisted policy refused, one chapter-5 line per listed policy and none for an empty list, the list recorded."""
     G1 = "discus"
@@ -563,7 +563,7 @@ class Policies(unittest.TestCase):
 
 class RequestLimit(unittest.TestCase):
     def test_request_max_kib(self):
-        """core 0.5.20 (REQLIMIT, Chi 11-02): sport.toml [limits] request_max_kib. Undeclared: 64 KiB and no
+        """core 0.5.20 (REQLIMIT): sport.toml [limits] request_max_kib. Undeclared: 64 KiB and no
         instruction line (every task as before); declared with `measured` (64 to 1024): one instruction line with the
         value; above the cap, below 64 or without `measured`: the generator refuses the sport (no task written)."""
         d, t = tt()

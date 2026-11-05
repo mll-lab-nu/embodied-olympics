@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hidden official seeds (core 0.2.14, core/seeds.py, tools/seeds.py; docs/framework_zh.md §6.4): no private seed set in
+# Hidden official seeds (core 0.2.14, core/seeds.py, tools/seeds.py; docs/ARCHITECTURE.md §3): no private seed set in
 # the repository (any JSON file of the private schema fails, wherever it is), and every sport that registers a set
 # (sport.toml [official.hidden_seeds]) has public commitments (sports/<sport>/seed_commitments.json) that hash to the
 # registered sha256 and count; every calibration set's registration (sports/<sport>/calibration_commitments.json)

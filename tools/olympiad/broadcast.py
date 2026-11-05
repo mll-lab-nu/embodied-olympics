@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""实时比赛画面: live broadcast video of the running real-time RoboOlympics matches, plus an instant replay of every point.
+"""Live match video: live broadcast video of the running real-time Embodied Olympics matches, plus an instant replay
+of every point.
 
-    python3 tools/olympiad/broadcast.py [--port 8048] [--hosts host-2.example.org]
+    python3 tools/olympiad/broadcast.py [--port 8048] [--hosts HOST[,HOST...]]
+
+--hosts defaults to the site config's [remote] hosts (tools/site_config.py; empty: this host only).
 
 Endpoints: /program/<match> (MJPEG, the PROGRAM FEED: a TV-style broadcast with an automatic director, see "the
 program feed" below; /program/<match>.jpg one frame of it), /stream/<match> (MJPEG, the plain live camera, kept for the
@@ -9,7 +12,7 @@ live board), /replay/<match>/<point|last> (MP4 of one finished point at real spe
 /api/matches (JSON, CORS open: the live board on :8047 embeds the streams) and / (the viewer page: the program feed
 big, a small match switcher).
 
-Program feed: live while the world runs; when it freezes after a point (review pause / match end) a RoboOlympics
+Program feed: live while the world runs; when it freezes after a point (review pause / match end) an Embodied Olympics
 stinger wipe (0.8 s) and a highlight package of that point (main camera at real speed, then the camera behind the
 player who struck last and the overhead camera at 0.5x around the decisive moment, then a close-up at 0.25x of the
 last contact or the winning bounce), a stinger back to live as soon as play resumes, calm loops while a long pause
@@ -23,7 +26,7 @@ Turn-based BILLIARDS (8-ball, duel and single player) is on the same page and pr
 episode log and redrawn with the task's own code in a helper from the task's image (see "turn-based: billiards" below;
 test_broadcast_billiards.py, program_harness.py with a billiards trial).
 
-SOCCER (RoboOlympics 2 v 2 Booster T1: single, duel, four-agent team) is a real-time sport with its own match, director
+SOCCER (Embodied Olympics 2 v 2 Booster T1: single, duel, four-agent team) is a real-time sport with its own match, director
 packages per stoppage and captions (team channel, model output), rendered in a helper from the soccer task's image
 (see "real-time: soccer" below; test_broadcast_soccer.py).
 
@@ -95,7 +98,7 @@ SUPPORTED = {(sp, mode) for sp in ("tabletennis", "tennis", "badminton", "baseba
 TURN_BASED = {"billiards"}
 SUPPORTED |= {("billiards", "duel"), ("billiards", "single")}
 BILLIARDS_IMAGE = "ghcr.io/mll-lab-nu/eai-olympiad-billiards:0.1.0"
-# RoboOlympics soccer (2 v 2 Booster T1): single (vs the program team), duel (one seat per team), team (four seats)
+# Embodied Olympics soccer (2 v 2 Booster T1): single (vs the program team), duel (one seat per team), team (four seats)
 SOCCER = {"soccer"}
 SUPPORTED |= {("soccer", m) for m in ("single", "duel", "team")}
 SOCCER_IMAGE = "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0"
@@ -688,7 +691,7 @@ def get_stream(bm):
 
 # ---------------------------------------------------------------- the program feed (automatic director)
 # One TV-style program stream per match (/program/<match>): the live picture while the world runs; when the world
-# freezes after a point (review pause, match end, or no new frame for FREEZE_S), a "RoboOlympics" stinger wipe and a
+# freezes after a point (review pause, match end, or no new frame for FREEZE_S), an "Embodied Olympics" stinger wipe and a
 # highlight package of the point just finished (real speed, then other cameras in slow motion around the decisive
 # moment), a stinger back to live as soon as play resumes, and, while a long pause lasts, calm loops (live hold with
 # the agents' captions, the package again). The agents' latest public messages / actions / reviews run as lower thirds
@@ -728,33 +731,33 @@ def short_cmd(c):
 
 def caption_of(kind, text):
     """A harness step (live_board.harness_steps: kind, text) as a lower-third line (label, text), or None for what is
-    not shown: hidden reasoning ("思考"), tool results, turn bookkeeping, errors."""
-    if kind == "说":
+    not shown: hidden reasoning ("thinking"), tool results, turn bookkeeping, errors."""
+    if kind == "says":
         return "Says", text
-    if kind in ("运行命令", "调用 Bash", "调用 exec_command", "调用 shell", "调用 exec"):
+    if kind in ("run command", "call Bash", "call exec_command", "call shell", "call exec"):
         c = audience.command_activity(text)
         return ("Action", c) if c else None
-    if kind in ("修改文件", "调用 Edit", "调用 Write", "调用 MultiEdit", "调用 NotebookEdit", "调用 apply_patch"):
+    if kind in ("edit files", "call Edit", "call Write", "call MultiEdit", "call NotebookEdit", "call apply_patch"):
         return "Action", "Updating the control program"
-    if kind in ("调用 Read", "调用 view_image"):
+    if kind in ("call Read", "call view_image"):
         return "Action", "Inspecting a saved image" if "image" in kind else "Reading the control program"
-    if kind in ("调用 Grep", "调用 Glob"):
+    if kind in ("call Grep", "call Glob"):
         return "Action", "Looking up control-program details"
-    if kind.startswith("调用 ") and kind not in ("调用 TodoWrite",):
+    if kind.startswith("call ") and kind not in ("call TodoWrite",):
         return None
     return None
 
 
-REV = re.compile(r"^复盘 (\S+?)(?:（[^）]*）)*\s*WHY：(.*?)\s*PLAN：(.*)$")
+REV = re.compile(r"^review (\S+?)(?: \([^)]*\))*\s*WHY: (.*?)\s*PLAN: (.*)$")
 
 
 def bj_age(t, now):
-    """Age of a live-board clock string (Beijing HH:MM:SS of today)."""
+    """Age of a live-board clock string (HH:MM:SS of today on the board's clock, lb.UTC_OFFSET_S)."""
     try:
         h, m, s = map(int, t.split(":"))
     except (AttributeError, ValueError):
         return None
-    sec = (now + lb.BJT) % 86400
+    sec = (now + lb.UTC_OFFSET_S) % 86400
     return (sec - (h * 3600 + m * 60 + s)) % 86400
 
 
@@ -1194,7 +1197,7 @@ def get_program(bm):
 # network) replays it with the task's own code and draws each shot with the task's own renderer. The director:
 #   * a new shot: LIVE on the overhead camera — the cue lined up with the call marked, the stroke at real speed, the
 #     final layout with the result; several shots in a row are shown back to back (2x when far behind);
-#   * then (nothing pending) a RoboOlympics stinger, the instant replay — behind the cue ball along the cue line at
+#   * then (nothing pending) an Embodied Olympics stinger, the instant replay — behind the cue ball along the cue line at
 #     0.5x, then at the pocket of the (called) ball at 0.5x — and a stinger back to the live table;
 #   * between shots: the live table still with whose turn it is, groups and balls left, ball in hand, the last result,
 #     the reviews (WHY -> PLAN, from the episode log) and the agents' public actions (live board) as lower thirds; while
@@ -1760,7 +1763,7 @@ class BilliardsProgram(Program):
         return target_fps(BILL)
 
 
-# ---------------------------------------------------------------- real-time: soccer (RoboOlympics 2 v 2)
+# ---------------------------------------------------------------- real-time: soccer (Embodied Olympics 2 v 2)
 # The soccer sims (tools/olympiad/shared/soccer/sim/server.py) append the same kind of broadcast log: a frame every
 # 5 control steps (20 ms each) with the full qpos (ball + four Booster T1 robots), the half's clock, the period (1, 2,
 # "pso") and the score, plus the referee's events (ref_goal, ref_penalty, ref_fall, ref_pso_kick, ref_stoppage,
@@ -2984,11 +2987,11 @@ def public_activity(data):
             steps = []
             for step in seat.get("steps", []):
                 kind, content = step.get("k", ""), step.get("t", "")
-                if kind == "说":
+                if kind == "says":
                     steps.append(dict(kind="Says", text=lb.clean(content, 600)))
-                elif kind == "修改文件":
+                elif kind == "edit files":
                     steps.append(dict(kind="Program", text="Updating the control program"))
-                elif kind == "运行命令":
+                elif kind == "run command":
                     text = "Running a tool or the control program"
                     if re.search(r"game\s+ready", content):
                         text = "Reporting ready"
@@ -2999,11 +3002,11 @@ def public_activity(data):
                     elif re.search(r"(pytest|py_compile)", content):
                         text = "Checking the program"
                     steps.append(dict(kind="Action", text=text))
-                elif kind.startswith("命令结束"):
+                elif kind.startswith("command finished"):
                     steps.append(dict(kind="Tool", text="The last tool call returned"))
-                elif kind == "一轮结束":
+                elif kind == "turn ended":
                     steps.append(dict(kind="Model", text="Model turn finished"))
-                elif kind == "错误":
+                elif kind == "error":
                     steps.append(dict(kind="Model", text="Model call reported an error; waiting"))
             seats.append(dict(seat=seat.get("seat"), label=seat.get("label"),
                               age=seat.get("h_age"), steps=steps))
@@ -3215,7 +3218,8 @@ class Server(ThreadingHTTPServer):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8048)
-    ap.add_argument("--hosts", default="host-2.example.org")
+    ap.add_argument("--hosts", default=",".join(lb.site_config.setting("remote", "hosts", []) or []),
+                    help="the other docker hosts, comma-separated (default: the site config's [remote] hosts)")
     a = ap.parse_args()
     try:
         os.nice(10)
