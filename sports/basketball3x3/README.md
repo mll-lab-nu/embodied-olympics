@@ -33,13 +33,16 @@ low-12 table, walk-in data and B9 throws carry over).
   and its decision, about 4 ms, and both transports had to fit the 5-6 ms between a world step's end and the next
   one's start); it lost 0:2 to L1. low-17's x1 loop (`CoachReference._play_ahead`, only live at a world step shorter
   than `AHEAD_PERIOD_S`; in process and at x5 nothing changes):
-  * each world step's batch is decided one step ahead, while the previous act waits for its effect: on the state
-    carried one step ahead (the walking robots' step in the toolkit's practice simulator, `_SimAhead` from the x1 side
-    branch 769a91bc3, in a pool of three processes; the other robots' joints and attitude carried by their speeds,
-    `OwnLegs.ahead_state`; t + 0.02 s), and sent the moment that step's state comes in, on the loop's own kept-alive
-    connection (`_Conn`): the critical path is the two transports alone;
-  * the images are observed, decoded and searched in a process of their own (`_Eyes`): nothing of them holds the
-    loop's GIL;
+  * each world step's batch is decided one step ahead, in a thread of its own (`_AheadWorker`) while the previous act
+    waits in the core client's call for its effect: on the state carried one step ahead (the walking robots' step in
+    the toolkit's practice simulator, `_SimAhead` from the x1 side branch 769a91bc3, in a pool of three processes; the
+    other robots' joints and attitude carried by their speeds, `OwnLegs.ahead_state`; t + 0.02 s); it goes out the
+    moment that step's state comes in (the reply of the act before it): the critical path is the two transports alone
+    (the interpreter switches threads every 0.5 ms during the loop, so the call is never kept off for 5 ms);
+  * the images are observed, decoded and searched in a process of their own (`_Eyes`: a one-worker process pool, the
+    sightings back on a pipe): nothing of them holds the loop's GIL;
+  * only modules of the reference's allowed set (tools/check stage 1: camera-only + the toolkit; threading and
+    concurrent.futures among them);
   * its decision is faster too, with the same numbers: `Gravity.upper` (the held waist and arms' gravity torques) on
     one row (0.73 -> 0.20 ms a call, bit for bit: test_gravity_upper_is_the_former_upper), its own FALCON without the
     unused arm actor (bit for bit: test_reference_falcon_skips_the_unused_arm_actor);
