@@ -471,13 +471,13 @@ digest = "sha256:effe4809103563426c114344b5aa8e46b56bce6b733ce748bf15cc357ac41cd
 
 [[tasks]]
 name = "robot-coding-bench/tennis_g1-duel-wallclock-program-engineer-standard"
-digest = "sha256:24d82b942b59ddb17dab4e5d3281245bf16590c1685314b3a5662d2244c7e2bf"
+digest = "sha256:43ae1186ea11e31cc94039813f89a54cfe1770df08cbaa6f6ca516e075733a03"
 
 [[tasks]]
 name = "robot-coding-bench/tennis_g1-match-wallclock-program-engineer-standard"
-digest = "sha256:5e95d11b30a3aad5ce2e6f617983032e218fbf36ee65a4e9393bcd1881b75179"
+digest = "sha256:55ad864eb2f7a0769460fb69414a1a50cd3c2800b59a8b872881d134047901b6"
 
 [[tasks]]
 name = "robot-coding-bench/tennis_g1-duel-wallclock-program-engineer-persistent-standard"
-digest = "sha256:83d08de1f23c368c2ea5516e485aa7b8eaeb6a0ec36ebb752e264ea981547086"
+digest = "sha256:e3894448804f6afc3eed90f080498fa820b9b593d1709139b0c22f4efe736660"
 

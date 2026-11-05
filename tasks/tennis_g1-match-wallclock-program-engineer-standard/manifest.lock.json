@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:76150db927c11dd365d263f44f4abd9e73008ab925f04ff22c93ad6771c46d46",
+   "digest": "sha256:1a5c8028498c6f2b254dc686d60e5b339c5b02e7f4dceb57c609246bf11cac25",
    "in": "seat_runtime",
    "ref": "tennis_g1-practice@tennis_g1-10+core-0.5.31"
   },
@@ -24,7 +24,7 @@
    "ref": "tennis_g1-practice-player@tennis_g1-10+core-0.5.31"
   },
   "practice_world": {
-   "digest": "sha256:9d9352087f720ee79e7a5ccbd9f94bf238dd91c02a10d45d311c61af8c5f3906",
+   "digest": "sha256:259faf4a2892bb3170aae977fedd3f0ed9739b3b6f0b7b87a38ad6c277236fbf",
    "in": "official_runtime",
    "ref": "tennis_g1-practice-world@tennis_g1-10+core-0.5.31"
   },
@@ -44,11 +44,11 @@
    "ref": "tennis-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:60e4af96ebc5a260581a14cdbe7ac224f19567b8577f8fbb70b839c86a51c22b",
+   "digest": "sha256:9bc4c4cdbffb5f887d3aeb5757baa91ab7b77ebe11f38430a5279d57fdbfd9b7",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:1784568ac61fd47cf588ded4a9cefb3a94922f2d810b9c0e87ff15483a830b29",
+   "digest": "sha256:844a6829adaf10444683ab0851daccd533ef6fd18dad7efff2d8fcb0fe142714",
    "in": "seat_runtime",
    "ref": "tennis_g1-toolkit@tennis_g1-10+core-0.5.31"
   },
@@ -58,7 +58,7 @@
    "ref": "tennis_g1-world-decl@tennis_g1-10+core-0.5.31"
   },
   "world_plugin": {
-   "digest": "sha256:3d675057d920439c737a7796a1b048824869544a0b13fe10210a032a27745750",
+   "digest": "sha256:309267177030366a5f321c109420e7088aa95e3697a2ff0522c136a343fc0257",
    "in": "official_runtime",
    "ref": "tennis_g1-world@tennis_g1-10+core-0.5.31"
   }
@@ -118,7 +118,7 @@
   },
   "legacy_task_id": "tennis_g1-match-wallclock-program-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:a404fce9ddb4e356288a8da64629a42ef01c7353da0e15b481d7869673ddbf61",
+   "source": "sha256:5879e4091ba0320bd60dcbb8e362bbe5fe9989189d7c3f5423122a45c7ad8e2d",
    "stale": null
   },
   "resolver": "framework.task.lock",

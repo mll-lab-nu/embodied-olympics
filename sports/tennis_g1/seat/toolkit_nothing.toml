@@ -6,7 +6,7 @@
 
 [toolkit]
 id = "tennis_g1-g1-low-nothing"
-version = "2.2.1"   # 2.2.1 (11-04, BLACKBOX): the texts name the platform's players only as "the programs of the platform's opponents and our reference program" (not given); court.py's comments without the controller (its sha); 2.2.0 (11-03, STANDARDS C4): the twin's layers 2 and 3 (the twin with the match's ball, net, racket impact, body touch, toss device and rules: ball_gpu.py BallTwin, Rules, BallSampler, fly, advance, mirror, snapshot / restore; the simulator's own ball.py and court.py) and the kit's rl.py without the WalkTask example and its PPO script (#609; rsl_rl on the twin, no task); a plain release label (no "-test"); 2.1.0-test (11-01, tennis_g1-6 / core 0.5.7: no action latency, #417's default gains and stability bound, the joint sensors, the kit 0.2.0); 2.0.0-test (10-30, the GPU nothing-given test): the joint interface (all 29 joints, the toss device), no walking policy or walking / stand / hold / get-up service in the world or here; the GPU training kit (/opt/train, bodies/gpu) and the official twin of the G1 with its racket; 1.1.0 (seat/toolkit.toml): the robot-only simulator, kinematics, the bodies package and FALCON
+version = "2.3.0"   # 2.3.0 (11-05, tennis_g1-10): court.py places the receiver at the centre of the serve's service court (the referee's spots; its sha); 2.2.1 (11-04, BLACKBOX): the texts name the platform's players only as "the programs of the platform's opponents and our reference program" (not given); court.py's comments without the controller (its sha); 2.2.0 (11-03, STANDARDS C4): the twin's layers 2 and 3 (the twin with the match's ball, net, racket impact, body touch, toss device and rules: ball_gpu.py BallTwin, Rules, BallSampler, fly, advance, mirror, snapshot / restore; the simulator's own ball.py and court.py) and the kit's rl.py without the WalkTask example and its PPO script (#609; rsl_rl on the twin, no task); a plain release label (no "-test"); 2.1.0-test (11-01, tennis_g1-6 / core 0.5.7: no action latency, #417's default gains and stability bound, the joint sensors, the kit 0.2.0); 2.0.0-test (10-30, the GPU nothing-given test): the joint interface (all 29 joints, the toss device), no walking policy or walking / stand / hold / get-up service in the world or here; the GPU training kit (/opt/train, bodies/gpu) and the official twin of the G1 with its racket; 1.1.0 (seat/toolkit.toml): the robot-only simulator, kinematics, the bodies package and FALCON
 sport = "tennis_g1"
 level = "low"
 configuration = "the Unitree G1 (bodies/unitree_g1 g1-7, 29 joints) with ATHLETE's racket (seat/lib/rackets/tennis_racket_athlete.xml, 0.30 kg) rigidly on the right wrist connector; every joint (legs, waist, arms) through the match's OpenArbiter (any non-negative gains, kp clipped at the simulator's stability bound, no feed-forward; rows saturated at the ranges and speeds, the PD at 1 ms on the joint sensors' reading with its damping integrated implicitly, Unitree's torque-speed curves); no walking policy for your robot"
@@ -81,8 +81,8 @@ name = "venue"
 kind = "library"
 file = "/opt/robot/lib/court.py"
 source = "sim/court.py"
-sha256 = "c36c398d6d9cd8badceb42b333e2c2feaeba0cfc61d152376cbc17b5c122d045"
-version = "1.0.0"
+sha256 = "a76b8f96800792f24cfcb9ae1ce67461929f652fec1cd92f9f65037ec29b9adb"
+version = "1.1.0"
 api = ["the venue, the simulator's own file: the court's lines, the net's heights and posts, the ball (mass, radius, drag, restitutions, friction), the racket's strung area, the referee's spots of a point"]
 
 [[tools]]

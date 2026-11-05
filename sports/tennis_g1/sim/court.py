@@ -67,7 +67,7 @@ VENUES = {
                                       # the centre line towards the serve's service court (referee.spot mirrors it by
                                       # the half), i.e. at the centre of the service court the serve must land in;
                                       # tennis_g1-1..9: on the centre line (the ladder's placement), where the wide
-                                      # legal serves were out of any G1's reach (README.md, the receive)
+                                      # legal serves were out of any G1's reach (README.md, tennis_g1-10)
         bounces=1,                    # ITF Rule 24 b
         ball="yellow"),               # Appendix I type 2 (deviation G0)
     "red": dict(
