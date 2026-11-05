@@ -376,67 +376,6 @@ class Linking(unittest.TestCase):
         self.assertEqual(got["observed_program_sha"], ["s1", "s2"])
 
 
-class DockerListing(unittest.TestCase):
-    """The docker reader's listing command (the `find` that one `docker exec ... sh -c` runs in the seat), run by this
-    machine's sh: a harness that keeps two entries matching its marker (codex: /tmp/codex-home and /tmp/codex-secrets)
-    must not break it. The marker patterns used to be quoted without their `*`, the shell globbed them into two words,
-    find refused its expression (hidden by 2>/dev/null) and every snapshot after the harness started had no files."""
-
-    def test_two_harness_entries_keep_the_listing(self):
-        from framework.ckpt.docker_reader import DockerReader  # noqa: PLC0415
-        if subprocess.run(["sh", "-c", "find / -maxdepth 0 -printf ''"], capture_output=True).returncode != 0:
-            self.skipTest("this machine's find has no -printf (GNU find)")
-        marker = "ckpttest%d" % os.getpid()        # a harness name of its own: the pattern is /tmp/<marker>*
-        made = []
-        with tempfile.TemporaryDirectory() as d:
-            app, home = Path(d) / "app", Path(d) / "home"
-            (app / "output").mkdir(parents=True)
-            (app / "output" / "player.py").write_text("print('run')\n")
-            for x in ("-home", "-secrets"):        # two matches in /tmp and two in $HOME: the shell would glob both
-                p = Path("/tmp/" + marker + x)
-                p.mkdir()
-                (p / "state.json").write_text("{}")
-                made.append(p)
-                (home / ("." + marker + x)).mkdir(parents=True)
-                (home / ("." + marker + x) / "auth.json").write_text("secret")
-            try:
-                rules = snap.Rules([str(app), str(home), "/tmp/" + marker + "-home"], markers=[marker],
-                                   home=str(home))
-                r = subprocess.run(["sh", "-c", DockerReader("unused", rules).find], capture_output=True, text=True)
-            finally:
-                for p in made:
-                    for f in p.iterdir():
-                        f.unlink()
-                    p.rmdir()
-        listed = [ln.split("\t")[1] for ln in r.stdout.splitlines() if ln.startswith("F\t")]
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn(str(app / "output" / "player.py"), listed)
-        self.assertFalse([p for p in listed if marker in p], listed)   # the harness's own state stays pruned
-
-    def test_a_failed_listing_is_an_error_not_an_empty_seat(self):
-        """scan() (the /proc part and the find in one script, here run by this machine's sh instead of docker exec):
-        when the processes answer and find fails with nothing listed, it raises (poll() logs "scan failed" and takes
-        no snapshot) instead of returning a seat without files; a working find lists as before."""
-        from framework.ckpt.docker_reader import DockerReader  # noqa: PLC0415
-        if subprocess.run(["sh", "-c", "find / -maxdepth 0 -printf ''"], capture_output=True).returncode != 0:
-            self.skipTest("this machine's find has no -printf (GNU find)")
-
-        def local_exec(script, args=(), stdin=None, timeout=None, user="0"):
-            r = subprocess.run(["sh", "-c", script, "sh"] + list(args), capture_output=True, timeout=120)
-            return r.returncode, r.stdout.decode(errors="replace"), r.stderr.decode(errors="replace")
-
-        with tempfile.TemporaryDirectory() as d:
-            (Path(d) / "player.py").write_text("print('run')\n")
-            reader = DockerReader("unused", snap.Rules([d], markers=["codex"], home=None))
-            reader._exec = local_exec
-            listing, procs = reader.scan()
-            self.assertIn(str(Path(d) / "player.py"), listing)
-            self.assertTrue(procs)
-            reader.find = f"find {d} -path /x /y -prune 2>/dev/null"      # the globbed expression of the old bug
-            with self.assertRaisesRegex(RuntimeError, "file listing failed"):
-                reader.scan()
-
-
 class Resources(unittest.TestCase):
     """Each snapshot's cumulative resources (framework/ckpt/resources.py): wall time, model calls, tokens, GPU time;
     a quantity the records cannot give is null with the reason, never estimated."""

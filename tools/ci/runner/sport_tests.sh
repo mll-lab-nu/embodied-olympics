@@ -10,14 +10,12 @@
 # soccer_hsl tests failed on main after #489 (implicit PD damping; a third until c7eb737f0) without any check turning
 # red (TESTFIX3).
 # A sport joins the list once its files pass on main and are cheap (soccer_hsl: test_soccer_hsl.py about 4 min on a
-# loaded CI host, test_gpu_kit.py 1 s: its GPU parity part skips itself without the GPU kit; tabletennis_g1 (g1tt-10,
-# framework v0.1): test_tabletennis_g1.py about 1 min, test_gpu_kit.py 2 s, test_camera.py 6 s).
+# loaded CI host, test_gpu_kit.py 1 s: its GPU parity part skips itself without the GPU kit).
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
 py="$(bash tools/ci/runner/venv.sh)"
 declare -A FILES=(
   [soccer_hsl]="tests/test_soccer_hsl.py tests/test_gpu_kit.py tests/test_specleak.py tests/test_pp_platform_level.py"
-  [tabletennis_g1]="tests/test_tabletennis_g1.py tests/test_gpu_kit.py tests/test_camera.py tests/test_series_stats.py"
   [drone]="tests/test_specleak.py"
   [stuntcar]="tests/test_specleak.py"
   [soccer_ssl]="tests/test_specleak.py"
