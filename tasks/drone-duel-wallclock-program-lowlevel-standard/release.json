@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "drone-duel-engineer/39d4d83d2904",
+  "class": "drone-duel-engineer/21f5b7cf09c2",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
   "instruction": "sha256:ccd6b77666e10ca46c78180d4948a3c6ecbbbcdac1ed69184abe12327e9e2576",
-  "lock": "sha256:ef10df56ac73f06582f6f422f106a121d8e8fe37e5d8a88e6c0deaeccc82875f",
+  "lock": "sha256:f122b5a50f186bad5442c8cfc6b7cb6ac933161b360dcabdd00b29e14d3024c0",
   "taskspec": "sha256:3abbbbc328bb39ed81fbdec23e033b1be967b308d4bb1776fd856278f3453f92"
  },
- "release": "sha256:39d4d83d29044c488503533fc024e868bc57979d8cf5a2fa6fc4ae01c58f92ad",
+ "release": "sha256:21f5b7cf09c2da51ecb8c7b71401d1a2027ca36e7d4c0ecd7d10bc66543c4faa",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,
