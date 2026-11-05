@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:a90792aaefc38f01b886afbd2dc3ddf7209134309fac3fee6a4cfd4ad4845449",
+   "digest": "sha256:a884388edb971643e08b5130fd949aef0ab80e1f3f63a340f6cf70437ce421ca",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -24,7 +24,7 @@
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:729aa13532b068bda813394980ba6ad299dafb7416528ec506d039a76782d60c",
+   "digest": "sha256:a7b46f0bf767509aee03013c776eeac8a91428bea5f1cbfd1d79456898b2dd89",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-12+core-0.4"
   },
@@ -44,11 +44,11 @@
    "ref": "badminton-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f12fbc06df5166033cc7a94d5a8badcfbdf2d30f2039ebb6cb905cc9f2c5dc95",
+   "digest": "sha256:b98fa38f4c79cdef1322f5f5253a2499e139e478703e2f99e52507bc6ff16243",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:70b13037d51f2e8fda9d921683938ea06dc343fb464d9cf16282807ff4e082ef",
+   "digest": "sha256:9ab541f620ec95678f2e8add1e7769580bb98ae721b12ed0cac63c04326b9676",
    "in": "seat_runtime",
    "ref": "badminton_g1-toolkit@badminton-g1-12+core-0.4"
   },
@@ -58,7 +58,7 @@
    "ref": "badminton_g1-world-decl@badminton-g1-12+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:e2b4ebb0b8a1aa770107c674b7f7d245c56c9a66089837610abb557b7adf3043",
+   "digest": "sha256:02dfdc8b019d8e49424baeb7e2ec5b8d7f1dce6681b1f14c3ad8c7d0868fd244",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-12+core-0.4"
   }
@@ -124,7 +124,7 @@
   },
   "legacy_task_id": "badminton_g1-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:c40bf8ad202adedcb25b5519c735c6366959d2b4d5f8749f93579120e1d0bafa",
+   "source": "sha256:6e705a4802ada7ab2831bccd2806062e24e878628a6d66585386c33ce2b572da",
    "stale": null
   },
   "resolver": "framework.task.lock",

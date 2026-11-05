@@ -87,7 +87,10 @@ class Pool(unittest.TestCase):
             """(the memory a task's own [[tasks]] pool, else its sport's [pool], declares in GiB or None; the seat
             vCPUs its format's [machine.format_size] declares or None)."""
             d = tomllib.loads((TOOLS.parent / "sports" / sport / "sport.toml").read_text())
-            row = next((t for t in d.get("tasks") or [] if t.get("id") == tid), {})
+            from framework.task import spec
+            row = next((t for t in d.get("tasks") or []
+                        if spec.task_dir(sport, t.get("format"), t.get("track"), t.get("continuity") or "fresh") == tid),
+                       {})
             mem = (row.get("pool") or {}).get("memory") or (d.get("pool") or {}).get("memory")
             fs = ((d.get("machine") or {}).get("format_size") or {}).get(row.get("format")) or {}
             sm = fs.get("seat_memory")                  # a multi-seat format's own seat memory (racing_full 28g)

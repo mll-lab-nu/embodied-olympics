@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:4cdd86d39adf5c3f39463593abe3891248f00390fc342983a9d6b0d082f31427",
+   "digest": "sha256:dd10fb219b86c298be10e8c1e9066bd37b74a6bfc4e0186c636cbe9eb7d33d25",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -24,7 +24,7 @@
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:e5ce645086c675166d371f1e1f8542674c3075cfa998915b83447e263180c7c4",
+   "digest": "sha256:51812136fd220afaf9ec670b6598106aa66cfb059b8cafe331820c88840b651c",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-12+core-0.4"
   },
@@ -44,11 +44,11 @@
    "ref": "badminton-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6ab2b67b251b0ba244baa3d4ac5acb827cf4ea3470c8e748dcb44c380fd9f50f",
+   "digest": "sha256:209c441d017dfc8257a79dc338c763e608ae7f07827a99150463e36958e9f281",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:033b14dc28a14b09c36fe23e1c1b1d5647a1ad10872765a009e2d36fd766b636",
+   "digest": "sha256:2730e72bba68c3b76d6d0cc2b77abf4ee42393d73eb1cb7ef9ef74deb66756e6",
    "in": "seat_runtime",
    "ref": "badminton_g1-toolkit@badminton-g1-12+core-0.4"
   },
@@ -58,7 +58,7 @@
    "ref": "badminton_g1-world-decl@badminton-g1-12+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:e2b4ebb0b8a1aa770107c674b7f7d245c56c9a66089837610abb557b7adf3043",
+   "digest": "sha256:02dfdc8b019d8e49424baeb7e2ec5b8d7f1dce6681b1f14c3ad8c7d0868fd244",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-12+core-0.4"
   }
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "badminton_g1-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:c40bf8ad202adedcb25b5519c735c6366959d2b4d5f8749f93579120e1d0bafa",
+   "source": "sha256:6e705a4802ada7ab2831bccd2806062e24e878628a6d66585386c33ce2b572da",
    "stale": null
   },
   "resolver": "framework.task.lock",

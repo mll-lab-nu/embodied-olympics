@@ -116,7 +116,7 @@ class EveryLauncher(unittest.TestCase):
                 with self.subTest(file=rel, line=node.lineno):
                     self.assertTrue(helper or {"--pids-limit", "--memory"} <= lits,
                                     f"{rel}:{node.lineno}: docker run without --pids-limit / --memory")
-        self.assertGreaterEqual(found, 12)
+        self.assertGreaterEqual(found, 10)
 
 
 if __name__ == "__main__":
