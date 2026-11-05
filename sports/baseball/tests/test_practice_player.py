@@ -170,7 +170,8 @@ def test_practice_truth_practice_player_only():
 
 def test_runner_private():
     """The running policy (runner/) is private_official: in no public group of [package], never in the seat's files
-    ([seat.low] files), byte-identical to beach volleyball's copy."""
+    ([seat.low] files), at its pinned digests. Beach volleyball keeps its own weights (no height input, faster
+    backwards: its levels and goldens rest on them), so the two runner/ directories are not compared."""
     sys.path.insert(0, str(REPO / "tools"))
     import gen_package
     man = gen_package.load_manifest(HERE, DECL)
@@ -181,10 +182,6 @@ def test_runner_private():
     assert not any("runner" in k or "runner" in v for k, v in seat.items())
     for f, want in RUNNER_SHA.items():
         assert hashlib.sha256((HERE / "runner" / f).read_bytes()).hexdigest() == want, f
-    bv = REPO / "sports" / "beachvolleyball" / "runner"
-    for f in RUNNER_SHA:
-        if (bv / f).is_file():                       # beach volleyball's copy, where this checkout has it
-            assert (bv / f).read_bytes() == (HERE / "runner" / f).read_bytes(), f
     pp = HERE / "practice_player"
     digests = {hashlib.sha256(p.read_bytes()).hexdigest() for p in pp.rglob("*") if p.is_file()}
     assert not digests & set(RUNNER_SHA.values()), "the practice player holds a copy of the running policy"

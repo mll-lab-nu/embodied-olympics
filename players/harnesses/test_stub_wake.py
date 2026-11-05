@@ -235,10 +235,11 @@ def test_load_burners_report_their_cpu_time():
                 assert "mem_error" not in plan, plan                 # fraction 0: no memory asked for
                 assert json.load(open(Path(d) / "plan.json"))["cpus"] == plan["cpus"]
             finally:
-                for pid in plan["pids"]:                 # our own burners only, by PID
-                    try:
+                for pid in plan["pids"]:                 # our own burners only, by PID; gone before the directory is
+                    try:                                 # removed: a report written during the removal is OSError 39
                         os.kill(pid, signal.SIGKILL)
-                    except ProcessLookupError:
+                        os.waitpid(pid, 0)
+                    except (ProcessLookupError, ChildProcessError):
                         pass
         finally:
             os.environ.pop("STUB_LOAD_DIR", None)
