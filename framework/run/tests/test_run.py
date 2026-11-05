@@ -612,6 +612,19 @@ class IntegrityMonitor(Base):
                                                                  "provider_s": 0, "unknown_s": 0}}}, ts))
         self.assertIsNone(monitor.breach({"world_lag_p99_s": 9.0}, ts))           # a ratio: judged after the match
 
+    def test_turn_based_task_stops_only_for_model_access(self):
+        """Chi 11-05: a turn-based Task's timing tolerances are n/a: no world-lag spike stops its match (an older
+        lock's numbers neither), a seat's model access lost still does."""
+        tol = {"world_lag_max_s": 2.0, "model_access_lost": {"min_s": 120, "match_fraction": 0.05}}
+        rt = {"protocol": "realtime", "timing": {"wall_cap_s": 2000}, "integrity": {"tolerance": tol}}
+        self.assertEqual(monitor.breach({"world_lag_max_s": 50.0}, rt)["metric"], "world_lag_max_s")
+        for ts in (dict(rt, protocol="turn"),
+                   dict(rt, integrity={"tolerance": dict(tol, world_lag_max_s="n/a")})):
+            self.assertIsNone(monitor.breach({"world_lag_max_s": 50.0}, ts))
+            found = monitor.breach({"world_lag_max_s": 50.0, "model_access": {
+                "E": {"lost_s": 121, "gateway_s": 0, "provider_s": 121, "unknown_s": 0}}}, ts)
+            self.assertEqual((found["metric"], found["where"]), ("model_access_lost", "provider.E"))
+
     def test_default_on_off_only_for_a_non_official_fixture(self):
         tv, f = self.fixture()
         self.assertTrue(monitor.enabled(tv, f, {}))

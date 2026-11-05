@@ -28,6 +28,10 @@ plan_miss_floor = 2                # max(fraction x total, floor), i.e. at least
 model_access_min_s = 120           # model access lost (10-21): a seat may lose up to max(min_s, match_fraction x the
 model_access_match_fraction = 0.05 # session's duration: preparation + match, Chi 10-21) to model-service failures
                                    # (gateway and provider alike; the lost time counts the whole session too)
+turn_based_timing = "n/a"          # Chi 11-05: a turn-based Task (sport.toml [sport] protocol = "turn": the world
+                                   # waits for each act) keeps only the model access lost tolerance above; its world
+                                   # lag, late steps, render and plan misses (and their floors) are recorded as this
+                                   # value, never left blank, and the Judge applies no timing threshold to it
 
 [practice]                         # decision 2 and design review D5
 sidecar_mount = "public"           # what a practice sidecar mounts: only the public list (the practice tree), so it

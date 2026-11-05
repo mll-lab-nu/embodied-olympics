@@ -445,17 +445,17 @@ definitions:
     properties:
       tolerance:
         type: object
-        description: 各项指标的容忍度。
+        description: "各项指标的容忍度。回合制 Task（protocol turn，Chi 11-05）只保留 model_access_lost；世界落后、控制步迟到、画面失约和规划失约这几项都写 n/a（不适用：世界等每一次行动），Judge 和 Runner 对它们不设门槛。"
         additionalProperties: false
         required: [world_lag_p99_s, world_lag_max_s, late_step_p99_s, render_miss_fraction, plan_miss_fraction, model_access_lost]
         properties:
-          world_lag_p99_s: {type: number, minimum: 0, description: "世界落后墙钟的 p99（秒）；赛后算。"}
-          world_lag_max_s: {type: number, minimum: 0, description: "单次落后（尖峰）的上限（秒）；一越界就中止。"}
-          late_step_p99_s: {type: number, minimum: 0, description: "控制步迟到的 p99（秒）。"}
-          render_miss_fraction: {type: number, minimum: 0, maximum: 1, description: "没按声明延迟交付的相机帧占比上限。"}
-          render_miss_floor: {type: integer, minimum: 0, description: "画面失约的件数下限：失约帧数还要超过它才算越界（失约 > max(比例 × 总帧数, 下限)）；默认 2（Chi 10-21 定）。"}
-          plan_miss_fraction: {type: number, minimum: 0, maximum: 1, description: "skill 规划没在 layer_delay_steps 内备好的占比上限。"}
-          plan_miss_floor: {type: integer, minimum: 0, description: "规划失约的件数下限：迟到的动作数还要超过它才算越界（迟到 > max(比例 × 总数, 下限)）；默认 2（Chi 10-21 定）。"}
+          world_lag_p99_s: {oneOf: [{type: number, minimum: 0}, {const: n/a}], description: "世界落后墙钟的 p99（秒）；赛后算。"}
+          world_lag_max_s: {oneOf: [{type: number, minimum: 0}, {const: n/a}], description: "单次落后（尖峰）的上限（秒）；一越界就中止。"}
+          late_step_p99_s: {oneOf: [{type: number, minimum: 0}, {const: n/a}], description: "控制步迟到的 p99（秒）。"}
+          render_miss_fraction: {oneOf: [{type: number, minimum: 0, maximum: 1}, {const: n/a}], description: "没按声明延迟交付的相机帧占比上限。"}
+          render_miss_floor: {oneOf: [{type: integer, minimum: 0}, {const: n/a}], description: "画面失约的件数下限：失约帧数还要超过它才算越界（失约 > max(比例 × 总帧数, 下限)）；默认 2（Chi 10-21 定）。"}
+          plan_miss_fraction: {oneOf: [{type: number, minimum: 0, maximum: 1}, {const: n/a}], description: "skill 规划没在 layer_delay_steps 内备好的占比上限。"}
+          plan_miss_floor: {oneOf: [{type: integer, minimum: 0}, {const: n/a}], description: "规划失约的件数下限：迟到的动作数还要超过它才算越界（迟到 > max(比例 × 总数, 下限)）；默认 2（Chi 10-21 定）。"}
           model_access_lost:
             type: object
             additionalProperties: false

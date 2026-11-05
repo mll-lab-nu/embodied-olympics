@@ -1072,6 +1072,8 @@ def judge(ev, *, sport_fields: dict | None = None, audits: dict | None = None, l
         diagnostics["release_recomputed"] = res.notes["release"]
     if res.notes.get("integrity_unmeasured"):               # declared tolerances the world gave no reading for
         diagnostics["integrity_unmeasured"] = res.notes["integrity_unmeasured"]
+    if res.notes.get("integrity_not_applicable"):           # a turn-based Task's timing items (Chi 11-05): recorded
+        diagnostics["integrity_not_applicable"] = res.notes["integrity_not_applicable"]   # only, never judged
     verdict = {
         "schema": SCHEMA, "fixture_id": fid, "run_id": rid, "task_release": tr, "valid": valid,
         "official": {"eligible": not blockers, "blockers": blockers},

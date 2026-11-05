@@ -273,6 +273,27 @@ class TaskSpec(unittest.TestCase):
                          (None, 3600.0, False))
         self.assertEqual(spec.validate(ts, gaps)[0], [])
 
+    def test_turn_based_integrity_model_access_only(self):
+        """Chi 11-05: a turn-based Task keeps only model access lost (the default max(120 s, 5 %)); its timing items
+        are recorded as n/a (never blank) and integrity.tolerance is declared by that rule, with or without a
+        full-load row (a failed one included); a realtime Task keeps the numbers and the gap until its row passes."""
+        _, _, ctx, ts, gaps = built("curling-duel-program-standard", "curling")
+        tol = ts["integrity"]["tolerance"]
+        self.assertEqual({k: tol[k] for k in spec.TIMING_TOLERANCES}, {k: "n/a" for k in spec.TIMING_TOLERANCES})
+        self.assertEqual(tol["model_access_lost"], {"min_s": 120, "match_fraction": 0.05})
+        gap, declared = spec.gap_list(gaps)
+        self.assertNotIn("integrity.tolerance", [x["path"] for x in gap])
+        rule = [x for x in declared if x["path"] == "integrity.tolerance"]
+        self.assertEqual(len(rule), 1)
+        self.assertIn("Chi 11-05", rule[0]["declared"])
+        failed = dict(ctx, fullload={"schema": "eo-fullload/1", "rows": [
+            {"task_key": ts["task_key"], "result": "fail", "report": "test"}]})
+        self.assertNotIn("integrity.tolerance", [x["path"] for x in spec.gap_list(spec.build(failed)[1])[0]])
+        self.assertEqual(spec.validate(ts, gaps)[0], [])
+        _, _, _, rts, rgaps = built()                                       # realtime: the numbers, still a gap
+        self.assertEqual(rts["integrity"]["tolerance"]["world_lag_p99_s"], 0.5)
+        self.assertIn("integrity.tolerance", [x["path"] for x in spec.gap_list(rgaps)[0]])
+
 
 class Instruction(unittest.TestCase):
     def test_eight_chapters_and_numbers(self):
