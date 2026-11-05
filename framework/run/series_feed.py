@@ -69,9 +69,11 @@ MD_SPORT_MAX = 8000                    # stats.md: the sport statistics part (th
 
 
 # The broadcast video of a persistent match (SERIESFEED 11-04; complete, Chi 11-04: the video is the platform's own
-# output, so it is always the whole match at 848x480 and 10 frames per second, never missing, partial or at a lower
-# rate). The world records the video's frames live (core/spectator.StateLog, ~0.3 ms a frame) and, once the match is
-# graded, draws them in parallel processes on its own CPUs (core 0.5.25, RO_VIDEO_COMPLETE=1): every frame, the file
+# output, so it is always the whole match at 848x480 and 25 frames per second (Chi 11-05; 10 before), never missing,
+# partial or at a lower rate). The world records the video's frames live (core/spectator.StateLog, ~0.3 ms a frame)
+# and, once the match is graded, draws them in parallel processes on its own CPUs (core 0.5.25, RO_VIDEO_COMPLETE=1;
+# core 0.5.32: one process per world vCPU, 12; every container keeps its CPUs: the seats hold theirs until grace_s
+# after the match, the post-match window, while the video is drawn): every frame, the file
 # checked against the match (frame count, first and last step, no gap), up to VIDEO_ATTEMPTS attempts of at most
 # VIDEO_ATTEMPT_S each. Only the NEXT match needs it (Chi 11-04 design correction): the seats' post-match window
 # opens at the whistle and runs as before, the backend reclaims the seats grace_s after the match end, and the world
@@ -80,9 +82,10 @@ MD_SPORT_MAX = 8000                    # stats.md: the sport statistics part (th
 # (video_problems: the Runner refuses the fixture otherwise).
 # A video that cannot be drawn at all fails loudly: platform/series_video.json says why, the Runner logs it, and the
 # line's next match does not start without it.
-VIDEO = {"RO_VIDEO_FPS": "10", "RO_VIDEO_SIZE": "848x480", "RO_VIDEO_PROCS": "0", "RO_VIDEO_COMPLETE": "1"}
+VIDEO = {"RO_VIDEO_FPS": "25", "RO_VIDEO_SIZE": "848x480", "RO_VIDEO_PROCS": "0", "RO_VIDEO_COMPLETE": "1"}
 VIDEO_ATTEMPTS = 3
-VIDEO_ATTEMPT_S = 1800.0               # one attempt's bound (the longest measured full match: ~6 min on 8 processes)
+VIDEO_ATTEMPT_S = 1800.0               # one attempt's bound (11-05, 25 fps on the world's 12 vCPUs: a full HSL duel
+#                                        ~7.5 min, SSL ~2.5 min, from 11-05 measurements scaled to the release VMs)
 VIDEO_WAIT_MARGIN_S = 300.0
 
 

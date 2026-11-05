@@ -4,7 +4,16 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.31"  # 0.5.31 (a six-car race format's freeze, decided by the owner 11-04; 0.5.26 on PR #649 and
+VERSION = "0.5.32"  # 0.5.32 (VIDEO25, Chi 11-05: match videos at 25 frames per second): the spectators' video and
+# so the StateLog the world records for it and for the live channel default to 25 frames a second (spectator.VIDEO_FPS;
+# RO_VIDEO_FPS, else sport.toml [broadcast] fps, else 25; 10 before), e.g. every 2 control steps of a 20 ms sport, every
+# 4 of a 10 ms one; a turn sport's held frame (the same state again) is drawn once and written as often as it is held.
+# The draw after the match: RO_VIDEO_PROCS=0 is one render process per CPU of the world (all but one before), at most
+# PROCS_MAX 16 (8 before) and as many as the container's memory (PROC_MEM 0.45 GiB, measured; the inactive page cache
+# no longer counted as used) and pids (PROC_PIDS 12) hold. sport.toml [broadcast] render = {plane_grid, cull}: renderer
+# options for the video that leave its picture as it is and draw it faster (HSL: the floor grid, 130 -> 81 ms a frame).
+# No match, replay or score changes; only the video's frame count and its draw time.
+# 0.5.31 (a six-car race format's freeze, decided by the owner 11-04; 0.5.26 on PR #649 and
 # 0.5.27 on #694; renumbered after #693's 0.5.27-0.5.30): a format may declare its own tiebreaks, [formats.<f>]
 # tiebreaks_order (core/outcome.py tiebreak_order; testkit tiebreaks_declared, /spec result.tiebreaks and the format's
 # texts use it; the sport's one [tiebreaks] order stays every other format's: unchanged). Stage 4 of a grid format,

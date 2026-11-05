@@ -222,10 +222,11 @@ ENV: dict = {
     "RCB_BROADCAST": Var("deploy", "1", "1: the spectators' broadcast log"),
     "RO_VIDEO_SCENE": Var("deploy", "presentation", "presentation | match: the spectators' scene"),
     "RO_VIDEO_RENDERER": Var("deploy", None, "the spectators' renderer"),
-    "RO_VIDEO_FPS": Var("deploy", None, "core 0.5.24: the replay video's frame rate (else sport.toml [broadcast] fps)"),
+    "RO_VIDEO_FPS": Var("deploy", None, "core 0.5.24: the replay video's frame rate (else sport.toml [broadcast] fps, "
+                        "else 25; 10 before core 0.5.32)"),
     "RO_VIDEO_SIZE": Var("deploy", None, "core 0.5.24: the replay video's image size WxH (else the camera's)"),
     "RO_VIDEO_PROCS": Var("deploy", "1", "core 0.5.24: the replay video's render processes (0: this process's CPUs "
-                          "but one, at most 8, as many as the free memory holds)"),
+                          "(core 0.5.32; but one before), at most 16, as many as the free memory and pids hold)"),
     "RO_VIDEO_COMPLETE": Var("deploy", "0", "core 0.5.25: 1: the replay video must be complete (a persistent series' "
                              "feed): every frame at the set rate, checked against the match, retried, and the "
                              "post-match window opens only once it is ready (RCB_VIDEO_TIMEOUT_S: one attempt's)"),
