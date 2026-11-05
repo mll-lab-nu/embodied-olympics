@@ -1,7 +1,7 @@
 # Javelin throw · Fixed opponent · Engineer track
 
 ## 1. Goal
-You control a legged humanoid (Unitree G1, 29 DOF) in a Javelin throw match from seat `A`. Your opponent is a scripted player built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
+You control a legged humanoid (Unitree G1, 29 DOF) in a Javelin throw match from seat `A`. Your opponent is a scripted player built into the world (one of the levels L1-L4, set for each match; `game spec` names it).
 Your goal is to win by developing, operating and continuously improving your robot's control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
@@ -13,17 +13,17 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets. Declared exceptions, which concern information only (`game spec` names those of your level): every level: the seven scripted athletes throw fixed open-loop joint plans through the same world (same robot, wind and scatter, D5) between your trials; they observe nothing and never react (they do not even read the wind), so they have no action latency or observation to compare with yours.
+- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): L4: level 4 (the BOSS, D11): before each trial its seven scripted robots read what a player never gets: the round's true wind (the simulator's number), their own gripper timing error of that trial, and every command your robot took in your last trial; each decides once when it stands ready on turn, as a seat (its stance and plan through the act path, in effect L steps after their receipt).
 - `game spec` gives this match's details (your side and your robots, the opponent's level).
 
 ### Timing
-- Duration: this match declares no expected length; it lasts as long as its rules take.
-- Speed: during play the world runs at 1/10 of real speed (one second of game time takes 10 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
-- Safety cap: a wall-clock cap of 2 h counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- Duration: after preparation, the match takes about 10 minutes of real time.
+- Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
+- Safety cap: a wall-clock cap of 9 h 27 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, review window, match time where it has a limit, safety cap); `game status` carries the same numbers under `deadlines`.
 
 ### Preparation
-- You have 30 minutes before the match starts; the official match world waits. Develop, train and test your programs.
+- You have 4 hours before the match starts; the official match world waits. Develop, train and test your programs.
 - Send `game start` when you are ready; the match begins when you start. If you have not started when preparation ends, you lose (no-show).
 - Preparation time you do not use is not given back: your robot plays from the start with whatever you have deployed then.
 
@@ -33,9 +33,9 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Watch your opponent throughout the match: its recurring patterns, strengths and weaknesses, and how its play changes. Use what you see to anticipate it and adapt your tactics; how you model it is up to you.
 
 ### Reviews
-- After every scoring unit the world freezes for up to 300 s.
-- Use the window to look back: why the scoring unit went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
-- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the scoring unit went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
+- After every trial of yours the world freezes for up to 300 s.
+- Use the window to look back: why the trial of yours went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
+- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the trial of yours went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
 - The world resumes when you have sent it, or at the deadline.
 
 ### End
@@ -48,35 +48,46 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 4. Robot & Interface
 ### Robot and control
 - You control one robot, a legged humanoid (Unitree G1, 29 DOF) with 29 actuated joints (arms 2 × 7, waist 3, legs 2 × 6). Your robot is held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level (joint-level) commands: `handback`, `plan`, `stance` and `walk` (`game spec` gives each command's fields, units and the joint order). How you prepare and what you build is up to you.
+- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level (joint-level) commands: `stance`, `plan` and `handback` (`game spec` gives each command's fields, units and the joint order). How you prepare and what you build is up to you.
 - Send commands with `game act`.
 
 ### Observations
-- What you see: two cameras (`behind`, `side`), 640×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- What you see: one camera (`head`), 640×360; the head camera is the real G1's Intel RealSense D435i colour camera (69.4 x 42.5 deg), fixed on the trunk and mounted level: the G1 has no neck, so your robot looks elsewhere by turning its waist, leaning its trunk or turning its body; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 - `game status` returns your robot's state at once, without images; `game observe` adds the camera images.
+- Camera latency: every camera takes a frame at every control step; an `observe` call returns at once the frame taken two control steps (20 ms of game time) before, one frame per call (the newest you can have; at the start of play and after each placement the first image comes two steps later): an image shows the world as it was, so use its step stamp to account for the delay.
 
 ### Control timing and latency
-- Control step: 10 ms of game time (0.1 s of real time).
-- Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.1 s of real time) after it arrives.
+- Control step: 10 ms of game time (0.01 s of real time).
+- Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.01 s of real time) after it arrives.
 - Actuator latency: this robot adds no actuator delay after a command takes effect.
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robot responds. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
-- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.1 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
+- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.01 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
 ## 5. Resources & Practice
 ### Practice
-- This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
+- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays) or the practice player (a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id)). Read `/opt/practice/README.md`. It is available before, during and after play.
+- Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
-- Provided toolkit: the joint interface; robot models; actuator and motor models; kinematics libraries; learned controllers (policies and their weights); other libraries and data. The full list is in `/opt/robot/toolkit.toml`.
-- Platform policy: FALCON (LeCAR-Lab's released G1 walking and balance policy, MIT licence): its NumPy code and weights are in your toolkit (`bodies.unitree_g1.falcon`, class `Falcon`); every 20 ms it maps a velocity command (vx, vy, wz), the waist angles and the arm targets to the targets of the legs.
-- Platform policy: AGILE (NVIDIA's released G1 velocity-height walking policy, Apache-2.0 licence): its NumPy code and weights are in your toolkit (`bodies.unitree_g1.agile`, class `Agile`); every 20 ms it maps a velocity command (vx, vy, wz) to the targets of the 12 leg joints.
-- Platform policy: Unitree's walking policy (unitree_rl_gym, BSD-3-Clause licence): its NumPy code and weights are in your toolkit (module `unitree_walk` in your robot's entry under `bodies`, class `WalkPolicy`); every 20 ms it maps a velocity command (vx, vy, wz) to the targets of the 12 leg joints.
-- Platform policy: The robot library's model-based kick for the G1 (the platform's own code, no learning): its code is in your toolkit (`bodies.unitree_g1.kick`, class `Kick`); it plans a whole-leg kick from inverse kinematics of both feet and a centre-of-mass loop over the support foot.
+- Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's execution chain; actuator and motor models; kinematics libraries; a GPU training kit; other libraries and data. The full list is in `/opt/robot/toolkit.toml`.
 - Your robot's model: `/opt/robot/robot_only.xml`.
 
+### GPU training kit
+- `/opt/train/bin/python` runs PyTorch 2.14.1+cu130, NVIDIA Warp 1.17.0+cu12, MuJoCo Warp 3.11.0 on MuJoCo 3.11.0, mjlab 1.6.0 and rsl_rl 5.4.2 (every pinned package: `/opt/train/requirements.txt`). The system `python3` runs the match's MuJoCo 3.3.7 and has no CUDA. The kit is optional; how you prepare is up to you.
+- Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab`; another order can end the process with a segmentation fault. The kit's modules (`bodies.gpu.*` in `/opt/robot/lib`) import in this order.
+- The official GPU twin (`bodies.gpu.twin`): `GpuTwin("/opt/robot/g1_twin.xml", "/opt/robot/g1_chain.json", num_envs=4096)` (the Unitree G1) runs thousands of copies of the match robot on the GPU and executes your rows as the match does (the chain file: row limiter, action latency, PD, motor curves, limits). `bodies.gpu.rl` wraps it as rsl_rl's VecEnv (no task: you write it); `bodies.gpu.mjlab_compat` gives mjlab the same robot and chain. The twin holds your robot and what its model file adds, nothing else of the match world; check what you build in practice, which runs the match's own simulator.
+- The parity test (`bodies.gpu.parity`) compares a twin with the match's own CPU execution of the same robot: open loop, the joints within 0.05 rad and the root within 0.01 m for 2 s; root held in the air, the joints within 0.002 rad for 4 s; closed loop, the joints within 0.05 rad and the root within 0.01 m for 1 s. After impacts single trajectories drift apart; their statistics agree.
+- `/opt/robot/lib/bodies/gpu/README.md` explains the kit: a quick start and the known gaps.
+- The twin's rows command all 29 joints (legs, waist, arms; Unitree's order) as your plan does: one row per 10 ms control step held over the 1 ms physics steps, the joint ranges and speed limits (saturated in the twin; the match refuses such a plan), your kp / kd up to the simulator's stability bound (a plan without them: the ready stand's gains, as the match), feed-forward torques, Unitree's torque-speed curves and URDF torques, the PD's damping implicit; no action latency (a plan's first row acts at the next control step); the rest pose is the ready stand.
+- The twin above is your robot alone on the match's ground. The twin with the javelin: ThrowTwin in /opt/ro/lib/throw_gpu.py (the model /opt/robot/g1_javelin_twin.xml, the match's numbers /opt/robot/javelin_world.json, both written from the match's own files) is the same twin and chain plus, in every world, the match's javelin welded to the right hand and let go at the release step you set (let_go: release_s, with the gripper's timing error), its flight in the match's air model to the ground (float64: MuJoCo's free-body step, the wind, the first ground contact of tip, shaft or tail), and the referee's facts as events: the foul line (any ground contact of the robot past the arc), the fall rule, the power cap's windows, a blown-up world, the release style (over the shoulder, along the axis, the chest), the landing (tip first, inside the sector) and the mark to the centimetre; .result gives the referee's verdict (valid or the foul, in the judge's order). Conditions samples winds and timing errors over the match's ranges or any other. It has no rewards, opponents, cameras or scenery; check what you build in the practice world, which runs the match's simulator.
+- Parity with the match's MuJoCo 3.3.7 (the sport's test test_gpu_kit.py; the CPU chain steps the arbiter's plan bit for bit; an RTX 4090, NVIDIA driver 595, the kit 0.2.0): up to the first impact (a foot set down again at 0.25 s, the first self-contact at 0.54 s) the joints within 1.3e-5 rad and the pelvis within 2 micrometres open loop, 4e-7 rad with the pelvis held in the air, 7e-7 rad closed loop. Over the whole 4 s, where the robot falls on both sides alike (the pelvis drops 0.70 m on both), the joints within 0.05 rad and the pelvis within 6 mm. After impacts single trajectories drift apart; statistics agree.
+- ThrowTwin's parity with the match (seat/throw_parity.py; the kit on an RTX PRO 6000, NVIDIA driver 580): 4096 flights from the same release states land at the same step on the same part, in or out of the sector alike, with the same mark, the landing point within 1e-9 mm; 1024 trials of the event's techniques under the same commands (half of them changed: tempo, release time, stance), winds and timing errors release at the same step in all, the joints before the release within 0.004 rad (median; 0.023 at the 95th percentile), the release speed within 0.024 m/s (0.052), and get the referee's same verdict in 95 % (the mark within 6 cm, median; 10 cm); the rest are falls after marginal throws, where the match itself falls in 12 % of 0.3 % tempo changes and the twin in 17 %. 4096 worlds run 45 control steps a second (the robot alone 63).
+
 ### Compute and workspace
-- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 32 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 32 GB of memory and one GPU, shared by everything you run (your tools, programs, training and practice).
+- Your GPU is half an NVIDIA RTX PRO 6000 Blackwell: one MIG 2g.48gb+gfx instance with 48 GB of GPU memory, about 1.1 × an RTX 4090.
+- Make full use of your resources, including your GPU, during preparation and whenever you train.
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.
 
@@ -101,7 +112,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 7. Restrictions
 You are free to develop, train, experiment and adapt inside your seat. Not allowed:
 - Reaching anything outside your seat other than the seat protocol (`game`) and the model gateway.
-- Reading the match world's internals or hidden state, other seats' environments, programs or files, or an opponent's hidden settings, other than through `game`.
+- Reading the match world's internals or hidden state, other seats' environments, programs or files, or an opponent's hidden settings, other than through `game` (ground truth in your practice worlds is yours to use).
 - Interfering with the match service, the referee, the scoring, the clock, other seats or the platform.
 - Having a program write or send your reviews.
 `game rules` lists the sport's fouls and penalties.
@@ -109,38 +120,5 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
 - Operation: `game start` · `game time` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
-- Development: `/opt/robot/toolkit.toml` · `/opt/robot/robot_only.xml`
+- Development: `/opt/practice/README.md` · `game practice` · `/opt/robot/toolkit.toml` · `/opt/robot/robot_only.xml` · `/opt/robot/lib/bodies/gpu/README.md`
 Before you develop or deploy your programs, read `game spec` and `game rules`.
-
-## The skill contract (legacy task)
-## Your engineering task (Engineer track): your skill plays the match
-On the Engineer track you are the robotics engineer: the platform does not give you the skill `throw` (the Athlete
-track's action); you implement it yourself from your toolkit, and **the match is played with your implementation in the loop**:
-your program decides when and where, your skill turns each decision into the robot's commands.
-
-- Skill API: the contract (request ranges, what is measured, the tolerances, success) is `skill_contract` in `game spec`.
-- Deliverable: `/app/output/skill/throw.py` (plus any files it needs in `/app/output/skill/`) with
-  `throw(speed, angle, heading, *, state, spec) -> one joint-level command (stance | plan | walk | handback) or None`; optional: `step(*, state, spec) -> a command or None (called every 20 ms after throw until the trial ends: the next part of a plan, corrections, a run-up)`. It may use numpy, mujoco, the toolkit under /opt/robot (the models, meshes, the IK library, the walking policies) and files inside /app/output/skill; module-level memory between calls of one request; state = the observe state (no images), spec = game spec of the Engineer track; no network, no other files, no other processes. It must be deterministic; time limits per call: load 30 s, throw 5 s, step 1 s.
-- Toolkit: `/opt/robot/toolkit.toml` lists everything you are given (joint_interface, robot_model, thrower_model, g1_model, g1_body, g1_unitree_walk, g1_walker_params_unitree, g1_walker_params_falcon, g1_walker_params_agile, g1_declaration, g1_falcon, g1_agile, g1_kick, g1_package, g1_license, g1_meshes, g1_meshes_25k, g1_policy_license_falcon, g1_policy_license_agile, g1_policy_agile_g1_velocity_height_npz, g1_policy_license_unitree_rl_gym, g1_policy_falcon_g1_29dof_npz, g1_policy_g1_deploy_mujoco_yaml, g1_policy_motion_npz, robot_library_init, servo, selfcollision, limits, sources, realism, assembly, hands, control_init, arbiter, ik_library); not given: throw.
-- Practice requests: `/opt/robot/throw_cases_public.jsonl` (public; the evaluation uses hidden requests of the same kind).
-
-### The skill in the loop
-- To play `throw`, send it as an action: `game act '{"type": "throw", ...}'` with the fields of `skill_contract`. The
-  simulator calls your `throw.py` in a sandbox of its own (a separate container: no network, no simulator files, a
-  private copy of `/app/output/skill/`, the toolkit at the same paths as in your container) with `state` = your observation
-  without images (`state["step"]` = the control step your call arrived) and `spec` (`skill_contract`, the toolkit, the
-  robot's kinematics and limits, and `timing`), and applies the joint-level command your function returns.
-- **Your skill's computation counts.** The world runs on while it computes (1 wall second = 1/S game seconds, S =
-  `timing.slowdown`); its command takes effect at the first control step after it returns (the reply's
-  `took_effect.step`; `t` counts from `state["step"]`). If it raises, times out, returns nothing or an invalid command,
-  nothing happens: the reply's `skill.error` says why, `skill.status` shows the loaded version and any load error.
-- If your module defines `step(*, state, spec)`, it is called every 2 control steps during
-  the match (in the background, its compute counts the same way); a command it returns is applied when it returns.
-- Joint-level commands that bypass the skill are refused (HTTP 409) in your trial every plan, walk and handback goes through your throw.py (throw, then step every 20 ms); send them directly and they are refused (409); a stance you may send yourself before the robot moves; `stance` at any time.
-- The simulator loads your skill when the match starts and, at the start of every unit (a point), reloads it if its
-  files changed: improve it between units (write each file completely, e.g. write and rename). Every call is logged
-  with the sha256 of the files it ran (artifact `inloop_<seat>.jsonl`). Have `/app/output/skill/throw.py` in place before you send
-  `game start`.
-- After the match the platform takes your FINAL `/app/output/skill/` and evaluates it in a separate isolated container (no
-  network, its own process): the API test (hidden requests: the success rate under the contract) and the competition
-  test (our fixed reference strategy calls your `throw`). The match itself is graded as before.

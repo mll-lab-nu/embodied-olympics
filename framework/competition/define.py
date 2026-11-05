@@ -26,7 +26,7 @@ open_arena, persistent = olympics_championship, also accepted as --board values,
                 the best round; Chi 11-04 PM), or by the series rule the Task declares (TaskSpec scoring.series_rule:
                 mean_round@1, or the older last_round@1 / best_round@1).
 
-Seeds (--seeds): "indices:18,19" (hidden references hidden-pool/<cell>/<i> of the Task's cell), "cell:racing/l1;
+Seeds (--seeds): "indices:18,19" (hidden references hidden-pool/<cell>/<i> of the Task's cell), "cell:<cell>/l1;
 indices:18" (a sub-cell), "draw:REVEAL:N" (the committed sha256-rank draw of N distinct seeds, revealed value REVEAL)
 or "dev:1,2" (public dev seeds: an unofficial definition only). Entrants: Entry ids (opus@v1) or eo-entry/1 files.
 The definition is checked (framework/competition/validate.py) before it is written; nothing is planned.

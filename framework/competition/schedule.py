@@ -18,7 +18,7 @@ when it can be played (fresh: at once; persistent: after both lines' previous fi
                           platform side), the same seeds in the same order for everyone, serial lines
     ladder@1              one entrant against platform opponent levels (one Task per level), all levels or climbing
     heats_final@1         a time trial ranks the entrants, snake-seeded heats, the heats' first places fly a final
-                          (drone racing after FAI F9U / MultiGP: 6 entrants -> two heats of 3 -> a final of 4)
+                          (a multi-entrant race after FAI F9U / MultiGP: 6 entrants -> two heats of 3 -> a final of 4)
 
 Draws (core 0.5.2; Chi 10-28 / 10-30): params.draws = allowed | decided (default decided). Only the round robins
 (round_robin@1, round_robin_serial@1) may plan fixtures that allow a draw (a football Championship round robin: a
@@ -1124,7 +1124,7 @@ def snake(ranked: list, groups: int) -> list[list]:
 
 
 class HeatsFinal(Strategy):
-    """Multi-drone racing after FAI F9U / MultiGP (Chi 11-01, plan 1): a time trial ranks the entrants (stage `trial`:
+    """Multi-entrant races after FAI F9U / MultiGP (Chi 11-01, plan 1): a time trial ranks the entrants (stage `trial`:
     every entrant alone on the trial Task's seeds, ranked by its time-trial score: the mean continuous score, else the
     mean score, over all its trial matches, one without a valid result counted 0; higher first); snake seeding puts
     them into `heats` heats of the heat Task's seat count (6 entrants: [1, 4, 5] and [2, 3, 6]; the heat's seats in seeding order: seat A the best seed, which the sport's heat format uses to break a

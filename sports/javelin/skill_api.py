@@ -5,7 +5,7 @@
         heading)
   low   Agent as Robotics Engineer: the player implements throw(speed, angle, heading, *, state, spec) itself from the
         toolkit (seat/toolkit.toml), at /app/output/skill/throw.py: how the robot gets there is its own (a standing
-        throw, a turn, a run-up on the walking policy)
+        throw, a turn, a run-up of its own: there is no walking policy)
 
 This file is the contract's single source: the request ranges (the high level's act schema is built from them), what
 is measured, the tolerances and what counts as success (framework/skilleval/contract.py). Standard library only."""
@@ -23,8 +23,8 @@ THROW = SkillContract(
         "heading": {"type": "number", "min": -180.0, "max": 180.0, "digits": 4, "unit": "deg",
                     "doc": "the release velocity's direction: 0 = +x (the middle of the sector), + = left"},
     },
-    returns="one low-level command (game spec at the low level: a plan of the joint arbiter with release_s, a walk, a "
-    "handback) or None; the optional step(*, state, spec) is called every 20 ms after it until the trial ends and "
+    returns="one low-level command (game spec at the low level: a plan of the joint arbiter with release_s, a "
+    "handback of the waist or the arms) or None; the optional step(*, state, spec) is called every 20 ms after it until the trial ends and "
     "returns the next command or None",
     measured="the javelin's state as the hand lets it go (the robot's own measurement, observation body.last_release) "
     "in still air and with no gripper timing error, the trial run from the robot standing ready where the case says "
