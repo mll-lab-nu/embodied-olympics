@@ -91,7 +91,7 @@ class TaskInfo:
     @property
     def series_rule(self) -> str | None:
         """The ranking rule a persistent solo series of this Task uses (TaskSpec scoring.series_rule; None: the
-        default last_round@1)."""
+        default mean_round@1, Chi 11-04 PM)."""
         return ((self.taskspec or {}).get("scoring") or {}).get("series_rule")
 
     @property
