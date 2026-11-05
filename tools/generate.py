@@ -847,7 +847,45 @@ def seat_cpus(d, t) -> int:
     if core_n != n:
         raise ValueError(f"the {tr} seat budget: framework/task/defaults.toml [seat.cpus] {tr} = {n} but "
                          f"core/platform_seat.py TRACK_CPUS gives {core_n}: one budget per track")
-    return n
+    fs = format_size(d, t)
+    return fs["seat_vcpu"] if fs else n
+
+
+FORMAT_SIZE_KEYS = ("seat_vcpu", "world_vcpu", "decided")
+
+
+def format_size(d, t) -> dict | None:
+    """A format's own seat and world size (Chi 11-05: the six-car race, 8-vCPU seats and a 16-vCPU world on one
+    96-vCPU machine): sport.toml [machine.format_size.<format>] {seat_vcpu, world_vcpu, decided}; None when the format
+    declares none (every other task: the track's seat budget, [seat.cpus], and core/machine.py WORLD_VCPU,
+    unchanged). Only a format of more than [machine.multi] seats_over player seats (its own 96-vCPU machine) may
+    declare one; its seat is whole cores from the track's minimum stable seat ([seat.min_cpus]) up to the track's
+    budget, its world whole cores from WORLD_VCPU up to one L3 domain, and `decided` records who decided it."""
+    fs = ((d.get("machine") or {}).get("format_size") or {}).get(t["format"])
+    if fs is None:
+        return None
+    cm, tr = core_machine(), track(d, t)
+    lo, hi = int(task_defaults.get(f"seat.min_cpus.{tr}")), int(task_defaults.get(f"seat.cpus.{tr}"))
+    w_lo, w_hi = int(cm.WORLD_VCPU), int(cm.VCPU_PER_L3_DOMAIN)
+    s, w, why = fs.get("seat_vcpu"), fs.get("world_vcpu"), fs.get("decided")
+
+    def cores(v, a, b) -> bool:
+        return isinstance(v, int) and not isinstance(v, bool) and a <= v <= b and v % 2 == 0
+
+    multi = len(d["formats"][t["format"]]["seats"]) > int(task_defaults.get("machine.multi")["seats_over"])
+    if not multi or set(fs) - set(FORMAT_SIZE_KEYS) or not cores(s, lo, hi) or not cores(w, w_lo, w_hi) \
+            or not (isinstance(why, str) and why.strip()):
+        raise ValueError(f"{d['sport']['name']}: [machine.format_size.{t['format']}] {fs!r}: only a format of more "
+                         f"than {task_defaults.get('machine.multi')['seats_over']} player seats; keys "
+                         f"{', '.join(FORMAT_SIZE_KEYS)}; seat_vcpu even, {lo} to {hi}; world_vcpu even, {w_lo} to "
+                         f"{w_hi}; decided: who decided it")
+    return {"seat_vcpu": s, "world_vcpu": w, "decided": why.strip()}
+
+
+def world_vcpu(d, t=None) -> int:
+    """The world container's vCPUs: core/machine.py WORLD_VCPU, or the format's own (format_size, Chi 11-05)."""
+    fs = format_size(d, t) if t is not None else None
+    return fs["world_vcpu"] if fs else int(core_machine().WORLD_VCPU)
 
 
 def seed_cell(d, t) -> str:
@@ -1955,7 +1993,7 @@ def sim_cpus(d, t=None) -> int:
     its plan workers inside it) plus, for a task, its platform seat's (core 0.5.6: exclusive CPUs inside the world's
     container, core/workers.py). sport.toml declares no world size (world_size_problem)."""
     world_size_problem(d)
-    n = int(core_machine().WORLD_VCPU)
+    n = world_vcpu(d, t)
     if t is not None:
         n += int(platform_seat_cpus(d, t) or 0)
     return n
@@ -1998,8 +2036,8 @@ def min_world(d, t) -> dict:
     if not isinstance(m, dict) or "min_world_vcpu" not in m:
         raise ValueError(f"{name}: sport.toml [machine] min_world_vcpu is missing (Chi 10-31: every sport declares its "
                          f"minimum stable world vCPU; {MIN_WORLD_PLACEHOLDER!r} until it is measured)")
-    unknown = set(m) - {"min_world_vcpu", "min_render", "min_seat_vcpu"}
-    if unknown:
+    unknown = set(m) - {"min_world_vcpu", "min_render", "min_seat_vcpu", "format_size"}
+    if unknown:                                    # format_size: a multi-seat format's own size (Chi 11-05)
         raise ValueError(f"{name}: [machine]: unknown keys {sorted(unknown)} (the world's size is the platform's cap)")
     v = _by_task(m["min_world_vcpu"], d, t)
     if v is None or v == MIN_WORLD_PLACEHOLDER:
@@ -2056,7 +2094,9 @@ def machine(d, t) -> dict:
     m = {"unit": "vCPU", "unit_is": "one hardware thread (a logical CPU)",
          "seats": {"count": len(seats), "vcpu_each": seat_cpus(d, t),
                    "l3_domain": seat_cpus(d, t) == int(cm.VCPU_PER_L3_DOMAIN)},
-         "world": {"vcpu": int(cm.WORLD_VCPU), "physics_referee": split["physics_referee"], "render": split["render"],
+         **({"format_size": format_size(d, t)} if format_size(d, t) else {}),
+         "world": {"vcpu": world_vcpu(d, t), "physics_referee": split["physics_referee"],
+                   "render": split["render"] + world_vcpu(d, t) - int(cm.WORLD_VCPU),
                    "plan": split["plan"], "plan_workers_per_seat": pw, "plan_vcpu_per_seat": split["plan_per_seat"]},
          "platform_seat": {"vcpu": int(platform_seat_cpus(d, t) or 0),
                            **({"basis": platform_seat_basis(d, t)} if platform_seat_cpus(d, t) else {}),
