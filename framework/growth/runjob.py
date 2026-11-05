@@ -30,7 +30,9 @@ platform_cpus, reference (kind reference: the entry the seat plays), opponents_e
 the task's own opponent entry `oracle`)}. Kind team (a team format's re-test, Chi 11-05): `sides` {side: {line,
 seats: {seat: {run, seat, which} | {entry}}}}: every seat of the re-test task replays its own match seat's frozen
 program the same way (one controller entry per seat, each seat's gateway cut, the seat sizes for every one of them);
-the result adds per side `sides_acted` and `gateway_cut_ok` holds for every replayed seat.
+the result adds per side `sides_acted`, `gateway_cut_ok` holds for every replayed seat, and `team_copy` compares
+each seat's restored team workspace copy (the Run's controllers/<seat>/team_copy.json, framework/ckpt/replay.py) with
+the re-test world's own kick-off manifest of the copies.
 RESULT: the job, the replay Run's scores / winner / verdict state / faults, the World's final.json `scores`,
 `summary`-free metrics (the analysis reads the Run directory itself), per seat applied acts and the gateway log, and
 flags: gateway_cut_ok (model_calls == 0 for the replayed seat), gpu_needed (the program asked for CUDA in a seat
@@ -310,7 +312,44 @@ def _replayed(replay, spec: dict, entries_dir: str, state: str):
     return ev, {"from": f"{spec['run']}:{spec['seat']}", "which": w, "snapshot": c["snapshot"],
                 "deploy": c.get("deploy"), "files": c.get("files"), "argv": c.get("argv"), "launch": c.get("launch"),
                 "gateway": c.get("gateway"), "depends_on_online_model": c.get("depends_on_online_model"),
-                "entry": ev.entry_id}
+                "entry": ev.entry_id, **({"team_copy": c["team_copy"]} if c.get("team_copy") else {})}
+
+
+def team_copy_check(rd: Path, job: dict, rec: dict) -> dict:
+    """Each replayed seat's restored team workspace copy against the re-test's own kick-off manifest of the copies
+    (world/team_space.json: {sides: {side: {seats: {seat: {entries: {rel: sha256 | "dir"}}}}}}): {seat: {state:
+    match | differs | no_manifest | no_copy, kept, restored, missing, changed}}."""
+    try:
+        ts = json.loads((Path(rd) / "world" / "team_space.json").read_text())
+    except (OSError, ValueError):
+        ts = None
+    seen = {}
+    for sd in ((ts or {}).get("sides") or {}).values():
+        seen.update((sd or {}).get("seats") or {})
+    out = {}
+    for side, sp in (job.get("sides") or {}).items():
+        for s, spec in (sp.get("seats") or {}).items():
+            if not spec.get("run"):
+                continue
+            tc = (rec["seats"].get(s) or {}).get("team_copy")
+            try:
+                kept = json.loads((Path(spec["run"]) / "controllers" / spec["seat"] / "team_copy.json").read_text())
+            except (OSError, ValueError):
+                kept = None
+            if not tc or not kept:
+                out[s] = {"state": "no_copy"}
+                continue
+            root = kept["path"].rstrip("/") + "/"
+            want = {p[len(root):]: v[0] for p, v in (kept.get("files") or {}).items() if p.startswith(root)}
+            if s not in seen:
+                out[s] = {"state": "no_manifest", "kept": len(want)}
+                continue
+            got = {k: v for k, v in ((seen[s] or {}).get("entries") or {}).items() if v != "dir"}
+            missing = sorted(k for k in want if k not in got)
+            changed = sorted(k for k in want if k in got and got[k] != want[k])
+            out[s] = {"state": "match" if not missing and not changed else "differs", "kept": len(want),
+                      "restored": len(got), "missing": missing[:20], "changed": changed[:20]}
+    return out
 
 
 def seat_entries(job: dict, tv, entries_dir: str, rec: dict) -> dict:
@@ -465,6 +504,7 @@ def main(argv=None) -> int:
                                        gateway_requests=replay.replay_gateway(rd, s))
             if job["kind"] == "team":
                 team_flags(job, rec, cut)
+                rec["team_copy"] = team_copy_check(rd, job, rec)
                 rec["gpu_needed"] = any(gpu_needed(rd, s) for s, x in rec["seats"].items() if "from" in x)
             else:
                 g = (rec["seats"][me].get("gateway_requests") or {})

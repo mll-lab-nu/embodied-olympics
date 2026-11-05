@@ -464,7 +464,7 @@ class ApptainerBackend(Backend):
         cfg, b = h.plan.controllers, h.bundle
         if not cfg:
             return None
-        from framework.ckpt import rules_for  # noqa: PLC0415
+        from framework.ckpt import rules_for, team_path, team_volume  # noqa: PLC0415
         seats = {}
         for s in h.plan.entries:
             svc = h.plan.task.services[s]
@@ -479,6 +479,10 @@ class ApptainerBackend(Backend):
             seats[s] = {"svc": svc, "home": home, "roots": roots, "mounts": mounts, "exclude": rules.exclude,
                         "skip": rules.skip,
                         "image": {k: img[k] for k in ("id", "ref", "sif_sha256") if img.get(k)} or None}
+            tp = team_path(h.plan.task, s)
+            vol = team_volume(getattr(c, "volumes", None), tp) if c is not None else None
+            if vol:                                   # the seat's team workspace copy (its named volume's directory)
+                seats[s]["team"] = [tp, f"$R/vol/{vol}"]
         from framework.ckpt import postmatch  # noqa: PLC0415
         pm = postmatch.settings(h.plan.task)          # the post-match step: keep snapshotting through its window, so
         after = float((pm or {}).get("window_s") or 0)   # the files a submission names are in the last snapshot

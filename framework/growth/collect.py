@@ -91,6 +91,10 @@ def rows_of(jobs: list, work: Path, cfg: dict, events: bool = True) -> tuple[lis
             gs = [g for g in gs if g]
             row["gateway"] = {k: sum(int(g.get(k) or 0) for g in gs) for k in ("requests", "model_calls", "refused")} \
                 if gs else None
+            tcs = r.get("team_copy") or {}            # the side's restored team workspace copies (runjob)
+            row["team_copy"] = {s: (tcs.get(s) or {}).get("state")
+                                for s in ((j.get("sides") or {}).get(j["team_side"]) or {}).get("seats") or {}} \
+                if tcs else None
         if r.get("error") or not row["valid"]:
             excluded["invalid"].append(j["id"])
             rows.append(row)

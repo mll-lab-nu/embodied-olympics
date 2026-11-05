@@ -50,7 +50,7 @@ class FakeTeamRun:
     blob store, controllers/deploys.json with each seat's deploy rows, world/final.json, the Run's task/taskspec.json
     and fixture.json (side A one entrant, side B another)."""
 
-    def __init__(self, root: Path, name: str = "FX-M1", entries=("model-x@v1", "model-y@v1")):
+    def __init__(self, root: Path, name: str = "FX-M1", entries=("model-x@v1", "model-y@v1"), team_copy=False):
         self.rd = root / name / "run-1"
         self.store = root / "_controllers"
         (self.rd / "world").mkdir(parents=True)
@@ -65,6 +65,16 @@ class FakeTeamRun:
         for s in seats:
             self.seat(s)
         (self.rd / "controllers" / "deploys.json").write_text(json.dumps({"deploys": self.deploys}))
+        if team_copy:                              # each seat's /team copy kept at the end, as the backends keep it
+            from framework.ckpt import snap
+            for s in seats:
+                vol = root / "_vol" / name / f"team_{s.lower()}"
+                (vol / "lib").mkdir(parents=True)
+                (vol / "lib" / "walk.py").write_text(f"SIDE = {s[0]!r}\n")
+                (vol / f"note_{s[0].lower()}.json").write_text("{}")
+                (vol / ".teamspace").mkdir()
+                snap.team_copy(s, snap.LocalReader([("/team", str(vol))], snap.Rules(["/team"])),
+                               snap.Store(str(self.store)), str(self.rd / "controllers"), "/team")
         (self.rd / "world" / "final.json").write_text(json.dumps({"deploys": self.final_rows}))
 
     def blob(self, text: str) -> list:
@@ -102,6 +112,11 @@ class FakeTeamRun:
                                         "proc": {"pid": proc["nspid"], "start": proc["start"], "argv": proc["argv"],
                                                  "via": "client"}})
         (d / "index.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def _in_tar(sol: Path, name: str) -> bool:
+    with tarfile.open(sol / "files.tar") as tf:
+        return name in tf.getnames()
 
 
 # ------------------------------------------------------------------------------------------------- configuration
@@ -181,7 +196,7 @@ def test_team_fixture_from_final_deployments_plays_on_the_replay_path():
     tmp = Path(tempfile.mkdtemp(prefix="eo-teamretest-"))
     env0 = dict(os.environ)
     try:
-        run = FakeTeamRun(tmp / "match")
+        run = FakeTeamRun(tmp / "match", team_copy=True)
         os.environ.update(EO_RUNS_DIR=str(tmp / "runs"), RCB_POOL_LEDGER=str(tmp / "ledger.json"),
                           EO_MAX_LOAD="1000000", EO_OFFICIAL_HOSTS="")
         job = P.plan(P.runs_lines([run.rd], SPORT, str(REPO)), _cfg(), seeds=[9101])[0]
@@ -200,6 +215,11 @@ def test_team_fixture_from_final_deployments_plays_on_the_replay_path():
                 assert f"app/output/play_{s.lower()}.py" in tf.getnames()
             la = json.loads((sol / "launch.json").read_text())
             assert [p["argv"] for p in la["procs"]] == [c["argv"][0]]
+            # the seat's /team copy as of the match end is restored at /team (files.tar, extracted at /)
+            assert _in_tar(sol, "team/lib/walk.py"), s
+            assert _in_tar(sol, f"team/note_{s[0].lower()}.json") and not _in_tar(sol, "team/.teamspace"), s
+            assert la["team_copy"]["path"] == "/team" and la["team_copy"]["files"] == 2, la.get("team_copy")
+            assert rec["seats"][s]["team_copy"]["files"] == 2
         cut = replay.gateway_seat_env(ents)
         assert cut == {s: {f"THINK_MODEL_{s}": replay.GATEWAY_CUT} for s in ents}
         fixture = runjob.fixture_of(job, tv, ents, rec)
@@ -243,6 +263,18 @@ def test_team_fixture_from_final_deployments_plays_on_the_replay_path():
         rec["seats"]["B2"]["gateway_requests"]["model_calls"] = 1
         runjob.team_flags(job, rec, cut)
         assert rec["gateway_cut_ok"] is False
+        # the restored copies against the re-test world's kick-off manifest (world/team_space.json)
+        assert {v["state"] for v in runjob.team_copy_check(rd, job, rec).values()} == {"no_manifest"}
+        sha = {}
+        for s in ents:
+            kept = json.loads((run.rd / "controllers" / s / "team_copy.json").read_text())
+            sha[s] = {p[len("/team/"):]: v[0] for p, v in kept["files"].items()}
+        man = {"sides": {sd: {"seats": {s: {"entries": dict(sha[s], lib="dir")} for s in SIDES[sd]}} for sd in SIDES}}
+        man["sides"]["B"]["seats"]["B3"]["entries"]["lib/walk.py"] = "0" * 64
+        (rd / "world" / "team_space.json").write_text(json.dumps(man))
+        chk = runjob.team_copy_check(rd, job, rec)
+        assert {s: v["state"] for s, v in chk.items()} == {**{s: "match" for s in ents}, "B3": "differs"}
+        assert chk["B3"]["changed"] == ["lib/walk.py"]
     finally:
         os.environ.clear()
         os.environ.update(env0)
