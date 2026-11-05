@@ -3,7 +3,8 @@ tools/ci/check-core-purity.sh), so a test asks for "a two-seat duel" and gets th
 tasks/ and build/tasks/ (sorted by directory name, so the pick is stable for a given tree).
 
     duel()      two entrant seats A and B on two sides, no platform side, at least three public dev seeds including 1,
-                a hidden seed cell; realtime, the seats pinned by the task's own pool, a practice sidecar per seat;
+                a hidden seed cell; realtime, fresh matches allowed (not persistent only), the seats pinned by the
+                task's own pool, a practice sidecar per seat;
                 one whose only sidecars are the practice ones first, else one with practice players (their own
                 containers and networks: the tests read the picked task's services and networks)
     team()      four entrant seats A1 A2 B1 B2 on sides A and B
@@ -76,7 +77,7 @@ def _two(tv) -> bool:
 def duel() -> str:
     def ok(tv):
         if not (_two(tv) and tv.protocol == "realtime" and len(tv.dev_seeds) >= 3 and 1 in tv.dev_seeds
-                and (tv.hidden_cells or tv.seed_cell)):
+                and (tv.hidden_cells or tv.seed_cell) and "fresh" in tv.continuity):   # the tests' fixtures are fresh
             return False
         tv = _packaged(tv)
         return bool(tv.pool) and {"practice_a", "practice_b"} <= _services(tv)
