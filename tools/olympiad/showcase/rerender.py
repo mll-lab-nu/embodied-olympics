@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Re-render a finished RoboOlympics match with a renderer of your choice, in one command (host side; Docker does
+"""Re-render a finished Embodied Olympics match with a renderer of your choice, in one command (host side; Docker does
 the work). Matches themselves always run with the standard MuJoCo rendering; this tool only redraws a recorded match.
 
     python3 tools/olympiad/showcase/rerender.py <trial dir> --sport tabletennis|tennis|soccer --out <dir>

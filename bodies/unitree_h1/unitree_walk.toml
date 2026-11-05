@@ -1,5 +1,5 @@
 # A walker's parameters (bodies/unitree_h1/body.py: loaded into the body declaration's [walk] only where this file
-# is present; Chi 10-30: the body files carry no policy code or data, a seat given no walker holds none of it)
+# is present; 10-30: the body files carry no policy code or data, a seat given no walker holds none of it)
 [walk]                                 # the walking policy (policy/): Unitree unitree_rl_gym deploy/pre_train/h1_2/motion.pt
 policy = "policy/motion.pt"            # an LSTM actor (64 units) trained in Isaac Gym on h1_2_12dof (the upper body
                                        # fixed), validated sim-to-sim in MuJoCo by Unitree (deploy/deploy_mujoco,

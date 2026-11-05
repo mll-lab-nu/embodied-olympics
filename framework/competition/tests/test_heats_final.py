@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""heats_final@1 (drone racing after FAI F9U / MultiGP, Chi 11-01 plan 1): six entrants fly a time trial, snake
+"""Heats_final@1 (drone racing after FAI F9U / MultiGP): six entrants fly a time trial, snake
 seeding into two heats of three ([1, 4, 5] and [2, 3, 6]), the first two of each heat fly a final of four, the heat
 thirds are places 5 and 6. The strategy alone over a hand-made ledger state, then end to end with the dry run's
 simulated Runner.
@@ -172,7 +172,7 @@ THREE = ["hidden-pool/trial/1", "hidden-pool/trial/2", "hidden-pool/trial/3"]
 
 
 class TrialScore(unittest.TestCase):
-    """Chi 11-04: the time-trial score is the mean over the line's 3 trial matches, a match without a valid result
+    """The time-trial score is the mean over the line's 3 trial matches, a match without a valid result
     (a final no_result, or the side invalid) counted 0, so voiding a bad match never raises it."""
 
     def setUp(self):
@@ -258,7 +258,7 @@ class TrialScore(unittest.TestCase):
         self.assertEqual(rep["primary"]["trial_matches"], 3)
         self.assertNotIn("score_label", trial)
         self.assertTrue(trial["notes"][0].startswith("time-trial score = the mean over the 3 trial matches"))
-        tasks = {r["key"]: self.cat.task(r) for r in self.comp.task_refs}   # Chi 11-05: a named score ([score] label)
+        tasks = {r["key"]: self.cat.task(r) for r in self.comp.task_refs}   # a named score ([score] label)
         tk = next(k for k in tasks if "trial-demo-athlete" in k)
         ts = tasks[tk].taskspec
         ts["scoring"]["continuous"] = {**(ts["scoring"].get("continuous") or {}), "label": "course progress"}

@@ -1,4 +1,4 @@
-"""Model-free validation of a throwing event (docs/construction_zh.md step 4): the reference player, simple baselines
+"""Model-free validation of a throwing event (docs/ARCHITECTURE.md §7 step 4): the reference player, simple baselines
 and the reference with one capability weakened (two strengths each), in solo-format matches against each level,
 over 20 seeds per level (construction v2: baselines per level, capability
 sensitivity paired on the seed: the paired difference and its 95 % interval). Every match is the sport's own (core/local.py play, the low level, no images); a player is the
@@ -211,7 +211,7 @@ def one(args):
 
 def reference_match(plugin: str, format: str = "solo", level: int | None = None, seed: int = 1,
                     perception: str = "truth") -> dict:
-    """sport.toml [reference] match (tools/check stage 5, docs/screening/README.md "Reference check"): one final of the
+    """sport.toml [reference] match (tools/check stage 5, CONTRIBUTING.md "The reference check"): one final of the
     sport's [players] reference at the low level (the only one offered: its standing technique's plans) against the
     scripted athletes at `level`. The reference reads no image (it aims by its measured release heading and does not see the wind), so its truth and
     camera versions are the same player; "camera" only draws the images it is offered. Report: its valid trials and

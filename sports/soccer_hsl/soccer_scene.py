@@ -13,7 +13,7 @@ World frame (metres): x along the pitch, team A attacks +x (team B's goal at x =
 team A's left; z up. Each team's own frame is the world frame for A and the world turned 180 degrees about z for B, so
 every team attacks +x in its own frame.
 
-Robots (world soccer-rc-9, Chi 2026-10-27 "match real HSL completely"): the FULL official robots of the robot library,
+Robots (world soccer-rc-9, 2026-10-27 "match real HSL completely"): the FULL official robots of the robot library,
 one body for every robot of a match (SOCCER_BODY): bodies/booster_t1_23dof (the Booster T1, 23 DoF: head 2, arms
 2 x 4, waist 1, legs 2 x 6; the default) or bodies/booster_t2 (the Booster T2, 31 DoF), each the vendor's official
 MJCF with the vendor's joint ranges, armature and torque-speed curves (bodies/vendor_body.py mount(): one torque motor
@@ -159,7 +159,7 @@ TAC_FOVY_DEG = 45.0
 FLOOR_FRICTION = (0.481519156, 0.00245215325, 0.0001)   # sai-mujoco's football scene (seed 0); MuJoCo takes the larger
 # of two geoms' friction, so a T1 foot (1.0, sai-mujoco's default) meets the turf with mu = 1.0, inside the 0.8-1.3 of
 # studs on artificial turf (Kuhlman 2010); 0.48 never acts on a robot (the ball's own priority-1 contact ignores it).
-# Foot-turf contact (soccer-2v2-11, review/screening/gaitslide_zh.md, user decision D2 2026-10-16): near-rigid. Up to
+# Foot-turf contact (soccer-2v2-11, internal design notes, user decision D2 2026-10-16): near-rigid. Up to
 # soccer-2v2-10 the floor kept sai-mujoco's soft contact (solref 0.02 = a 20 ms time constant, solimp dmin 0, pyramidal
 # cone, impratio 1): a loaded foot sank 2.5-5 mm and crept along the turf with the friction force far below mu N (a
 # 31.6 kg block pushed at 40 / 80 % of mu N crept at 0.8 / 4.3 cm/s; rigid Coulomb friction: 0), and 93 % of the
@@ -178,13 +178,13 @@ FLOOR_SOLIMP = (0.95, 0.99, 0.001, 0.5, 2.0)
 # standing still and after 7 s walking at 1 m/s; with the training's contact it stood 20 s and walked 20 s without a
 # fall (seed sweep, 2026-10-27). Up to soccer-rc-8 the feet had the floor's near-rigid 4 ms contact (D2 above)
 FOOT_SOLREF, FOOT_SOLIMP = (0.02, 1.0), (0.9, 0.95, 0.001, 0.5, 2.0)
-# The foot-ball contact (soccer-rc-9, RLSKILL 10-27, Chi): its own contact pair with sliding friction 0.50, every other
+# The foot-ball contact (soccer-rc-9, RLSKILL 10-27): its own contact pair with sliding friction 0.50, every other
 # parameter the ball's (BALL_SOLREF, BALL_SOLIMP). Source: Tan, Weizman, Alam, Fuss, "The Coefficient of Friction of
 # Soccer Balls", Proceedings 49(1):92 (ISEA 2020): nine size-5 match balls sliding on leather (a boot upper's
 # material), 0.37-0.63; 0.50 is the middle of that range. Before, the ball's priority-1 friction 1.0 applied to the
 # feet too: a foot pushing the ball flat at its centre height (elliptic cone, impratio 10: near no-slip) pressed it into
 # the turf, and the turf's friction took most of the push (a free 2 kg foot at 6 m/s: ball 3.3-3.5 m/s; without that
-# friction 7.9-8.2 m/s, as restitution 0.62 predicts; review/screening/rlskill_1027_zh.md 4.4). The ball's other
+# friction 7.9-8.2 m/s, as restitution 0.62 predicts; internal design notes 4.4). The ball's other
 # contacts (turf, posts, nets, the robots' other links) are unchanged.
 FOOT_BALL_FRICTION = 0.50
 BALL_SOLIMP = (0.9, 0.95, 0.001, 0.5, 2)
@@ -352,7 +352,7 @@ def identity_spec():
                             "Numbers may be occluded or too small to read; no hidden player detections are provided.")
 
 
-# The jersey numbers (DECALS 11-04, Chi: the vendor's marks off the T1, only the digits, big, on the chest and the
+# The jersey numbers (DECALS 11-04: the vendor's marks off the T1, only the digits, big, on the chest and the
 # back, nothing on the neck or shoulders): white strokes alone (no plate), each a thin bar laid on the trunk. For a body
 # of NUMBER_FACES they follow the trunk's surface NUMBER_GAP off it (rays along -x / +x onto the trunk's visual mesh,
 # trunk_surface), centred at the heights there, and its `logo` geom is left out (robot_root); another body (the T2)

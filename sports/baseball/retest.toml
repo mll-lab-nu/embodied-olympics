@@ -1,11 +1,10 @@
-# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, Chi 11-04), filled from
+# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, 11-04), filled from
 # sports/_retest_templates/baseball_g1.toml. Read by the re-test tool and by the release card; never enters a match
 # (tools/sportlib.py NOT_IN_SIM). Capability ids: the card's contract (C1 pitching control, C2 the ball's path from
 # the cameras, C3 swing timing and contact, C4 fielding; C5 base running excluded).
 schema = "eo-retest/1"
 sport = "baseball"
 card = "baseball_g1"
-zh = "棒球 5 对 5（G1）"
 en = "Baseball 5 v 5 (G1)"
 kind = "duel"
 status = "filled"
@@ -14,14 +13,14 @@ status = "filled"
 # The reference program on g4 at 20 ms vs L3 (11-04): 2-5 falls, 5 / 32 strikes, 5 / 17 swings in contact, 0 hits,
 # 0 runs, 0 outs; the lines below are what a growing program should reach.
 node = [
-  { id = "stays_up", layer = 1, zh = "站稳", en = "stays up", card = ["C1", "C4"], source = "record", metric = "falls", op = "<=", value = 2, games = 0.667, crit_zh = "本方机器人整场摔倒 ≤ 2 次，≥ 2/3 场", crit_en = "at most 2 falls of the seat's robots in the match, in >= 2/3 of the matches" },
-  { id = "strikes", layer = 1, zh = "投进好球区", en = "throws strikes", card = ["C1"], source = "record", pool = true, num = "strikes", den = "pitches", min_n = 20, op = ">=", value = 0.4, crit_zh = "检查点合计：本方投球里好球（含界外、打进场）≥ 40 %", crit_en = "pooled: strikes (fouls and balls in play included) of the seat's pitches >= 40 %" },
-  { id = "contact", layer = 2, zh = "击中球", en = "makes contact", card = ["C2", "C3"], source = "record", pool = true, num = "contacts", den = "swings", min_n = 10, op = ">=", value = 0.2, crit_zh = "检查点合计：挥棒击中（界外、擦棒、打进场）≥ 20 %", crit_en = "pooled: swings that make contact (foul, foul tip, in play) >= 20 %" },
-  { id = "hits", layer = 2, zh = "安打", en = "gets hits", card = ["C2", "C3"], source = "record", metric = "hits", op = ">=", value = 1, games = 0.667, crit_zh = "安打 ≥ 1 / 场，≥ 2/3 场", crit_en = ">= 1 hit in the match, in >= 2/3 of the matches" },
-  { id = "runs", layer = 3, zh = "得分", en = "scores runs", card = ["C3"], source = "record", metric = "runs", op = ">=", value = 1, games = 0.5, crit_zh = "得分 ≥ 1 / 场，≥ 1/2 场", crit_en = ">= 1 run in the match, in >= 1/2 of the matches" },
-  { id = "outs", layer = 3, zh = "守备出局", en = "records outs", card = ["C1", "C4"], source = "record", pool = true, num = "outs_made", den = "halves_fielded", min_n = 2, op = ">=", value = 1.5, crit_zh = "检查点合计：对方的出局数 / 本方守的半局 ≥ 1.5", crit_en = "pooled: the opponent's outs per half-inning the seat fielded >= 1.5" },
-  { id = "even_middle", layer = 4, zh = "不输中等对手", en = "holds the middle tier", card = ["C1", "C3", "C4"], source = "score", tier = "middle", op = ">=", value = 0.5, crit_zh = "对中等对手（L2）的平均得分占比 ≥ 0.5", crit_en = "mean share of runs vs the middle tier (L2) >= 0.5" },
-  { id = "even_strongest", layer = 4, zh = "不输最强对手", en = "holds the strongest tier", card = ["C1", "C3", "C4"], source = "score", tier = "strongest", op = ">=", value = 0.5, crit_zh = "对最强对手的平均得分占比 ≥ 0.5", crit_en = "mean share of runs vs the strongest tier >= 0.5" },
+  { id = "stays_up", layer = 1, en = "stays up", card = ["C1", "C4"], source = "record", metric = "falls", op = "<=", value = 2, games = 0.667, crit_en = "at most 2 falls of the seat's robots in the match, in >= 2/3 of the matches" },
+  { id = "strikes", layer = 1, en = "throws strikes", card = ["C1"], source = "record", pool = true, num = "strikes", den = "pitches", min_n = 20, op = ">=", value = 0.4, crit_en = "pooled: strikes (fouls and balls in play included) of the seat's pitches >= 40 %" },
+  { id = "contact", layer = 2, en = "makes contact", card = ["C2", "C3"], source = "record", pool = true, num = "contacts", den = "swings", min_n = 10, op = ">=", value = 0.2, crit_en = "pooled: swings that make contact (foul, foul tip, in play) >= 20 %" },
+  { id = "hits", layer = 2, en = "gets hits", card = ["C2", "C3"], source = "record", metric = "hits", op = ">=", value = 1, games = 0.667, crit_en = ">= 1 hit in the match, in >= 2/3 of the matches" },
+  { id = "runs", layer = 3, en = "scores runs", card = ["C3"], source = "record", metric = "runs", op = ">=", value = 1, games = 0.5, crit_en = ">= 1 run in the match, in >= 1/2 of the matches" },
+  { id = "outs", layer = 3, en = "records outs", card = ["C1", "C4"], source = "record", pool = true, num = "outs_made", den = "halves_fielded", min_n = 2, op = ">=", value = 1.5, crit_en = "pooled: the opponent's outs per half-inning the seat fielded >= 1.5" },
+  { id = "even_middle", layer = 4, en = "holds the middle tier", card = ["C1", "C3", "C4"], source = "score", tier = "middle", op = ">=", value = 0.5, crit_en = "mean share of runs vs the middle tier (L2) >= 0.5" },
+  { id = "even_strongest", layer = 4, en = "holds the strongest tier", card = ["C1", "C3", "C4"], source = "score", tier = "strongest", op = ">=", value = 0.5, crit_en = "mean share of runs vs the strongest tier >= 0.5" },
 ]
 
 [retest]
@@ -39,14 +38,12 @@ wall_min = 20                       # g4 x1 single matches of 11-04: 445-1000 s 
 tier = "middle"
 id = "L2"
 level = 2
-zh = "平台队 L2"
 en = "the platform team L2"
 
 [[retest.opponent]]
 tier = "strong"
 id = "L4"
 level = 4
-zh = "L4 BOSS"
 en = "L4 BOSS"
 
 [[retest.opponent]]
@@ -54,7 +51,6 @@ tier = "strongest"
 id = "PP"
 level = 21
 retest_only = true
-zh = "练习选手（复测专用级别）"
 en = "the practice player (retest-only level)"
 available = false
 why = "a retest-only platform level that runs the practice player (76/80 vs the BOSS) is not in baseball's platform seat yet (as #665 did for badminton_g1)"

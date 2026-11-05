@@ -52,8 +52,9 @@ class Classify(unittest.TestCase):
                 self.assertEqual(self.cls(p)[0], "all")
 
     def test_sport_code(self):
-        for p in ("sports/tennis/plugin.py", "sports/soccer_hsl/sim/ball.py", "sports/tennis/golden/c1/expected.json",
-                  "sports/tennis/presentation/scene.glb", "sports/tennis/tests/test_x.py"):
+        for p in ("sports/badminton_g1/plugin.py", "sports/soccer_hsl/sim/ball.py",
+                  "sports/badminton_g1/golden/c1/expected.json", "sports/badminton_g1/presentation/scene.glb",
+                  "sports/badminton_g1/tests/test_x.py"):
             with self.subTest(p):
                 self.assertEqual(self.cls(p), ("sport", p.split("/")[1]))
 
@@ -71,16 +72,16 @@ class Classify(unittest.TestCase):
                 self.assertEqual(self.cls(p)[0], "generator")
 
     def test_text(self):
-        for p in ("README.md", "docs/framework_zh.md", "docs/img/a.png", "LICENSE", "core/README.md",
-                  "sports/tennis/README.md", "sports/tennis/RULES.md", "players/README.md"):
+        for p in ("README.md", "docs/ARCHITECTURE.md", "docs/img/a.png", "LICENSE", "core/README.md",
+                  "sports/badminton_g1/README.md", "sports/badminton_g1/RULES.md", "players/README.md"):
             with self.subTest(p):
                 self.assertEqual(self.cls(p)[0], "text")
 
     def test_generated(self):
         self.assertEqual(self.cls("tasks/soccer_hsl-match-standard/instruction.md"), ("generated", "soccer_hsl"))
         self.assertEqual(self.cls("tasks/dataset.toml"), ("generated", None))
-        self.assertEqual(self.cls("framework/task/plugin_facts/tennis_h1.json"), ("generated", "tennis_h1"))
-        self.assertEqual(scope.generated_sport("tasks/airhockey-duel-x/taskspec.json"), "airhockey")
+        self.assertEqual(self.cls("framework/task/plugin_facts/racing_full.json"), ("generated", "racing_full"))
+        self.assertEqual(scope.generated_sport("tasks/drone-duel-x/taskspec.json"), "drone")
         self.assertIsNone(scope.generated_sport("framework/task/instruction.py"))
 
 
@@ -113,7 +114,7 @@ class Toml(unittest.TestCase):
         self.assertEqual(scope.classify(self.P, old, new)[0], "sport")
 
     def test_seat_toolkit_toml(self):
-        p = "sports/tennis/seat/toolkit.toml"
+        p = "sports/badminton_g1/seat/toolkit.toml"
         self.assertEqual(scope.classify(p, 'a = 1\ndescription = "x"\n', 'a = 1\ndescription = "y"\n')[0], "text")
         self.assertEqual(scope.classify(p, "a = 1\n", "a = 2\n")[0], "sport")
 
@@ -122,19 +123,20 @@ class Scope(unittest.TestCase):
     def test_combinations(self):
         r = run([("docs/a.md", None, None), ("README.md", None, None)])
         self.assertEqual((r["text_only"], r["golden"]), (True, []))
-        r = run([("docs/a.md", None, None), ("tasks/tennis-x/instruction.md", None, None)])
+        r = run([("docs/a.md", None, None), ("tasks/badminton_g1-x/instruction.md", None, None)])
         self.assertEqual((r["text_only"], r["golden"]), (True, []))
-        r = run([("framework/task/instruction.py", None, None), ("tasks/tennis-x/instruction.md", None, None)])
+        r = run([("framework/task/instruction.py", None, None), ("tasks/badminton_g1-x/instruction.md", None, None)])
         self.assertEqual((r["text_only"], r["golden"], r["smoke"]), (False, [], "all"))
         r = run([("players/harnesses/minish.py", None, None)])
         self.assertEqual((r["text_only"], r["golden"], r["smoke"]), (False, [], []))
-        r = run([("sports/tennis/plugin.py", None, None), ("sports/archery/sim.py", None, None),
+        r = run([("sports/badminton_g1/plugin.py", None, None), ("sports/javelin/sim.py", None, None),
                  ("framework/x.py", None, None)])
-        self.assertEqual((r["text_only"], r["golden"], r["smoke"]), (False, ["archery", "tennis"], ["archery", "tennis"]))
-        r = run([("sports/tennis/plugin.py", None, None), ("core/game.py", None, None)])
+        self.assertEqual((r["text_only"], r["golden"], r["smoke"]),
+                         (False, ["badminton_g1", "javelin"], ["badminton_g1", "javelin"]))
+        r = run([("sports/badminton_g1/plugin.py", None, None), ("core/game.py", None, None)])
         self.assertEqual((r["text_only"], r["golden"], r["smoke"]), (False, "all", "all"))
-        r = run([("sports/soccer/plugin.py", None, None)])            # soccer: golden nightly, smoke in the PR
-        self.assertEqual((r["golden"], r["smoke"]), (["soccer"], ["soccer"]))
+        r = run([("sports/soccer_hsl/plugin.py", None, None)])
+        self.assertEqual((r["golden"], r["smoke"]), (["soccer_hsl"], ["soccer_hsl"]))
         r = run([])
         self.assertEqual((r["text_only"], r["golden"]), (True, []))
         self.assertEqual(len(r["reasons"]), 0)
@@ -171,8 +173,8 @@ class Git(unittest.TestCase):
         self.g = lambda *a: subprocess.run(["git", "-C", str(self.d), *a], check=True, capture_output=True, text=True,
                                            env=env).stdout.strip()
         self.g("init", "-q")
-        (self.d / "sports" / "tennis").mkdir(parents=True)
-        (self.d / "sports" / "tennis" / "sport.toml").write_text(TOML)
+        (self.d / "sports" / "badminton_g1").mkdir(parents=True)
+        (self.d / "sports" / "badminton_g1" / "sport.toml").write_text(TOML)
         self.g("add", "-A")
         self.g("commit", "-qm", "a")
         self.base = self.g("rev-parse", "HEAD")
@@ -182,7 +184,7 @@ class Git(unittest.TestCase):
         self.addCleanup(lambda: __import__("shutil").rmtree(self.d, ignore_errors=True))
 
     def commit(self, text):
-        (self.d / "sports" / "tennis" / "sport.toml").write_text(text)
+        (self.d / "sports" / "badminton_g1" / "sport.toml").write_text(text)
         self.g("commit", "-qam", "b")
         return self.g("rev-parse", "HEAD")
 
@@ -192,17 +194,17 @@ class Git(unittest.TestCase):
         self.assertEqual((r["text_only"], r["golden"]), (True, []))
         head2 = self.commit(TOML.replace("1.60", "1.7"))
         r = scope.scope(scope.git_changes(self.base, head2))
-        self.assertEqual((r["text_only"], r["golden"]), (False, ["tennis"]))
+        self.assertEqual((r["text_only"], r["golden"]), (False, ["badminton_g1"]))
         out = self.d / "gh_out"
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             scope.main([self.base, head2, "--github-output", str(out)])
         lines = out.read_text().splitlines()
-        self.assertEqual(lines[:6], ["text_only=false", "golden=tennis", "golden_any=true", "smoke=tennis",
-                                     "smoke_any=true", "static=tennis"])
+        self.assertEqual(lines[:6], ["text_only=false", "golden=badminton_g1", "golden_any=true",
+                                     "smoke=badminton_g1", "smoke_any=true", "static=badminton_g1"])
         got = dict(x.split("=", 1) for x in lines)
-        unit = json.loads(got["unit_tests"])                 # tools/ci/testmap.py: tennis's tasks, not tabletennis's
-        self.assertIn("tools/olympiad/test_program_play.py tasks/tennis-duel-wallclock-program-standard/", unit)
-        self.assertFalse([t for t in unit if "tasks/tabletennis-" in t])
+        unit = json.loads(got["unit_tests"])                 # tools/ci/testmap.py: badminton_g1's tasks only
+        self.assertIn("tools/olympiad/test_program_play.py tasks/badminton_g1-duel-program-standard/", unit)
+        self.assertFalse([t for t in unit if " tasks/" in t and " tasks/badminton_g1-" not in t])
         self.assertEqual((got["unit_any"], got["core_tests"], got["core_any"], got["tested"]),
                          ("true", '["core/tests/test_package.py"]', "true", "false"))
 

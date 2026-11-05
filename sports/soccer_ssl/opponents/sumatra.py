@@ -1,5 +1,5 @@
 """TIGERs Mannheim's Sumatra (the AI of the RoboCup SSL Division A champions) as a held-out evaluation opponent of
-soccer_ssl (Chi 11-01: an evaluation opponent only, never a practice player; players never meet it while they
+soccer_ssl (11-01: an evaluation opponent only, never a practice player; players never meet it while they
 prepare). The one source of the bridge between our world and an unmodified Sumatra, used two ways:
 
     platform seat (level 4, the match format)   SumatraProgram: SSLSport.platform_program builds it in the platform

@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:736f77b03f5839d0565b8753a19bf20d37cbf6d761193dabe49854646611599f",
+ "source": "sha256:e27d8cc9d3e208d056d723eac83c041402e18c1187557a51d8d0dba77f5077d2",
  "sport": "basketball3x3",
  "tasks": {
   "basketball3x3-team-program-standard": {

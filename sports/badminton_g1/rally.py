@@ -8,7 +8,7 @@ this one; every shuttle step, the side allowed to hit (its turn, the shuttle on 
 centre crossing its string plane between the last shuttle step and this one inside the strings' oval (contact.HEAD_W
 across the face, contact.HEAD_H along the shaft: contact.rim <= 1); a crossing is an impact (contact.impact with the
 robot's effective mass at the contact point from its own model), the robot gets the opposite impulse, and that side may not hit again until
-the referee gives it the next turn. Then the shuttle flies one step; touching a robot's body (G1FIX, Chi 11-02, BWF
+the referee gives it the next turn. Then the shuttle flies one step; touching a robot's body (G1FIX, 11-02, BWF
 Law 13: the step's segment meets one of the robot's collision geoms, any link but the racket: mujoco.mj_ray over the
 collision group; the shuttle stops where it touched, event body), crossing the net plane below the net top (between
 the posts) or outside the posts, or reaching the floor ends its flight (events net / land).

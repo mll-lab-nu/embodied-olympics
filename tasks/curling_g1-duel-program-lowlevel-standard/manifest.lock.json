@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:97ea702f683a3164082d4eae842762974ba3ccbab5cbe6496acf08fb6a252c17",
+   "digest": "sha256:5357ac537831ca1238185f06e66ad1191d5e5bf71d242180efdd58c4d996bc79",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.34"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
-   "digest": "sha256:d59fb469ad30b19b5aca1fd24d9b2010bdf6ad17141dc6cc9e177214fa1757cd",
+   "digest": "sha256:ee82175eb199036bfd20c86279b66f882f8fec23f829ba71eb467517e0260de8",
    "ref": "curling_g1-judge@curling_g1-13"
   },
   "official_runtime": {
@@ -14,27 +14,27 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:8aa944576ffdbb7ebf40cdc412d0578f45fa1f36801196b4f1809a8a6f44fda7",
+   "digest": "sha256:1baf6b3bc533504ee46f2ec33d788b7c1e007451bd1901a94520dde5631474f7",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-13"
   },
   "practice_player": {
-   "digest": "sha256:45ac71d96562da7716255ce73979fae7299ca117f8155e8ba91558cd93fb6763",
+   "digest": "sha256:abf96a2ba1a4452901eb7f7e664deb814e42528e1520a880d722e138bd0e2b50",
    "in": "official_runtime",
    "ref": "curling_g1-practice-player@curling_g1-13"
   },
   "practice_world": {
-   "digest": "sha256:64ddc720bc9bbad306d52e4f61e6491f3419235521eec26bb59f0224138f0bc2",
+   "digest": "sha256:bc3b3afe560af7a25011e3b1ad294d55b64b71d3d4cacc1a31d139f1009a4d5e",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-13"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.34"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
-   "digest": "sha256:be7e12b045f665279e7151f9a531b3d8bfc6fd42e7f8cb83daebd9b4c716815d",
+   "digest": "sha256:da3166171235b61a79d49147ad1536a56db729210c792d4adfb1a6a813ce684c",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -44,21 +44,21 @@
    "ref": "curling-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7e80a90e0f3471a2b4063f2359f28edc122379f2e1947e016facb7cb7dbfad32",
+   "digest": "sha256:efccea2d2d89cd8cd5bb476964c6ca3363e2757e12cf6c108ddd6bb5d6ba734d",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:a56c7f99341d64709e54984a1a5505d5f06dd7d5fd47b979990742ce1fc96250",
+   "digest": "sha256:7bc0c4a90c2634f8a878467d492b135fc7a267ccf4df2046afb612ba4a2a234d",
    "in": "seat_runtime",
    "ref": "curling_g1-toolkit@curling_g1-13"
   },
   "world_decl": {
-   "digest": "sha256:b2aa33b0aef3e2286997b69f0a77e1198dd6d29df46fa4b763062a920cd91f3c",
+   "digest": "sha256:1c70bc2446f2c224827533da5ed3c8ee251844fb454622fc225abcde720df4cd",
    "in": "official_runtime",
    "ref": "curling_g1-world-decl@curling_g1-13"
   },
   "world_plugin": {
-   "digest": "sha256:84005323ae0e37e06a93ae1a72e0fc960f6696bb2a5c63ca939f046fd3d2c9bb",
+   "digest": "sha256:9b61012874e177e79606c4b3f039f30ae819f2a98e4f4eb9d7dbf056dda0fcfb",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-13"
   }
@@ -85,12 +85,12 @@
   }
  },
  "provenance": {
-  "core": "0.5.34",
+  "core": "0.5.36",
   "declared": [
    {
-    "declared": "turn-based (Chi 11-05): only model access lost, the default rule max(300 s, 5 % of the session; the preparation give-back aside); world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it",
+    "declared": "turn-based: only model access lost, the default rule max(300 s, 5 % of the session; the preparation give-back aside); world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it",
     "path": "integrity.tolerance",
-    "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] turn_based_timing (Chi 11-05)"
+    "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] turn_based_timing"
    },
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -125,7 +125,7 @@
   },
   "legacy_task_id": "curling_g1-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:721426985ad662c54bc0946320604b3c35e1dd5bcc76ad80ba932c68be962952",
+   "source": "sha256:2d12e3e9d313d6334f113591754f009f0e907375639f28740339005ab910f9ca",
    "stale": null
   },
   "resolver": "framework.task.lock",

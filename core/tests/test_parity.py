@@ -63,7 +63,7 @@ class _Layer:
 
 
 def test_queue_holds_platform_commands_until_their_effect_step():
-    """core 0.5.0 (Chi 10-29): a platform command received at r takes effect at r + L, whatever its decision step;
+    """core 0.5.0: a platform command received at r takes effect at r + L, whatever its decision step;
     its program latency is effect - decision."""
     applied = []
     m = _M({0: [("P", {"type": "a", "decided_step": 0, "info_steps": {"camera": -2}})],
@@ -86,7 +86,7 @@ def test_queue_holds_platform_commands_until_their_effect_step():
 
 
 def test_platform_program_latency_at_l0():
-    """core 0.5.0 (Chi 10-29): at L = 0 a platform command takes effect at the boundary where it is handed over,
+    """core 0.5.0: at L = 0 a platform command takes effect at the boundary where it is handed over,
     however long its planner took (its program latency, effect - decision, p50 / p90 measured), never stamped late;
     the core's timing fields never reach Match.apply."""
     applied, plat = [], []
@@ -177,7 +177,7 @@ def test_gate_mode():
     assert parity.gate_mode(datetime.date(2026, 11, 1), "warn_until 2026-11-01") == "fail"
     assert parity.gate_mode(gate="fail") == "fail" and parity.gate_mode(gate="warn") == "warn"
     assert parity.gate_mode() in ("warn", "fail")                       # the repository's GATE is well formed
-    assert parity.GATE == "warn" and parity.gate_mode(datetime.date(2027, 1, 1)) == "warn"   # Chi 11-01: no date
+    assert parity.GATE == "warn" and parity.gate_mode(datetime.date(2027, 1, 1)) == "warn"   # since 11-01: no date
     try:
         parity.gate_mode(gate="sometimes")
         raise AssertionError("a bad GATE must raise")

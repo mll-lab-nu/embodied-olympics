@@ -28,6 +28,7 @@ Standard library only, Python >= 3.6 (a cluster node's system Python).
 """
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -307,6 +308,63 @@ def carry_out():
             event("carry_out_failed", seat=s, error=repr(e)[:400])
 
 
+SAVED = []                                        # the fullsave step started (once)
+
+
+def _fullsave_work(spec):
+    """11-05 "save everything" (framework/run/fullsave.py): each seat's filesystem capture (fscapture.py, from
+    its bind directories on this node: /tmp in the node's scratch, which the job removes at its end) into
+    RUN_DIR/fullsave/fs/<seat>/, each seat's practice journal (its practice service's /tmp) into
+    RUN_DIR/fullsave/practice/practice_<seat>.jsonl; status/fullsave.json when done."""
+    import fscapture                               # noqa: E402  (ctl/fscapture.py)
+    expand = lambda p: p.replace("$R", R).replace("$NT", NT)  # noqa: E731
+    out = {}
+    for s, row in sorted((spec.get("seats") or {}).items()):
+        r = {}
+        jp = row.get("practice")
+        if jp and os.path.isfile(expand(jp)):
+            d = os.path.join(R, "fullsave", "practice")
+            try:
+                if not os.path.isdir(d):
+                    os.makedirs(d)
+                shutil.copyfile(expand(jp), os.path.join(d, "practice_%s.jsonl" % s))
+                r["practice"] = os.path.getsize(os.path.join(d, "practice_%s.jsonl" % s))
+            except (OSError, IOError) as e:
+                r["practice_error"] = repr(e)[:200]
+        if row.get("spec"):
+            try:
+                man = fscapture.capture([(root, "dir", expand(host)) for root, host in row.get("roots") or []],
+                                        os.path.join(R, "fullsave", "fs", s), row["spec"], seat=s)
+                r["fs_capture"] = dict((k, man.get(k)) for k in ("tarball", "bytes", "files", "over_cap", "truncated"))
+                event("fs_capture", seat=s, **r["fs_capture"])
+            except Exception as e:  # noqa: BLE001
+                r["fs_capture_error"] = repr(e)[:300]
+                event("fs_capture_failed", seat=s, error=repr(e)[:300])
+        out[s] = r
+    write_json(os.path.join(STATUS, "fullsave.json"), {"t": now(), "seats": out})
+
+
+def fullsave(wait=False):
+    """Once the seats are stopped (reclaim, or the job's end): the fullsave step in a thread (the controller loop goes
+    on); finish() waits for it before it removes the node's scratch."""
+    spec = PLAN.get("fullsave") or {}
+    if not spec.get("seats"):
+        return
+    if not SAVED:
+        def work():
+            try:
+                _fullsave_work(spec)
+            except Exception as e:  # noqa: BLE001  (the submit side waits for status/fullsave.json)
+                event("fullsave_failed", error=repr(e)[:400])
+                write_json(os.path.join(STATUS, "fullsave.json"), {"t": now(), "error": repr(e)[:400]})
+        t = threading.Thread(target=work)
+        t.daemon = True
+        SAVED.append(t)
+        t.start()
+    if wait:
+        SAVED[0].join(float(spec.get("wait_s") or 3600))
+
+
 class Beat(object):
     """The Host's heartbeat judged next to the world, on this node's clock (the submit side may lose its link to the
     node for minutes while the world runs on): the Host rewrites final.json every second (elapsed_s grows) and,
@@ -440,6 +498,7 @@ def handle(cmd):
         for seat in sorted({s.spec.get("seat") for s in STEPS if s.spec.get("seat")}):
             event("seat_reclaimed", seat=seat)
         carry_out()
+        fullsave()
     elif cmd == "stop":
         STOPPING.set()
 
@@ -603,6 +662,7 @@ def finish():
     for s in STEPS:
         s.stop(wait_s=20)
     carry_out()
+    fullsave(wait=True)
     summary()
     event("job_end")
     if not PLAN.get("keep_node_tmp"):

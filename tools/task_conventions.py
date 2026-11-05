@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Protocol v1.0 conventions for a task directory (docs/PROTOCOL.md), applied in place and idempotently.
+"""Protocol v1.0 conventions for a task directory (the task protocol v1.0), applied in place and idempotently.
 
 Every generator ends with `normalize(task_dir)`, so a re-generated task equals the committed one. It also migrates a
 pre-v1.0 task (old field names, protocol spelling, README layout); renaming directories is the caller's job.
@@ -15,7 +15,7 @@ What it does:
 - `tests/test.sh` clears `/logs/verifier` first; graders write `success` (1/0) to `reward.txt` and only numbers to
   `reward.json`.
 - no `results/` directory (results are published on the results site, not in the repository).
-- `README.md` in the standard layout (docs/PROTOCOL.md §2.1): title, key table, Task, Difficulty, Reference solution,
+- `README.md` in the standard layout (the task protocol v1.0): title, key table, Task, Difficulty, Reference solution,
   Verification, and Details for everything else.
 """
 from __future__ import annotations
@@ -83,7 +83,7 @@ def mode_of(task: Path) -> str:
         return "standard"
     if task.name.endswith("-privileged"):
         return "privileged"
-    raise ValueError(f"{task.name}: task directories end in -privileged or -standard (docs/PROTOCOL.md §2.2)")
+    raise ValueError(f"{task.name}: task directories end in -privileged or -standard (the task protocol v1.0)")
 
 
 def base_of(task: Path) -> str:

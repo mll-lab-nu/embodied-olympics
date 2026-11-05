@@ -1,5 +1,5 @@
 """Overhead cameras of the wheeled robot soccer (RoboCup SSL; Division A the main field, B the previews), C line of the SSL build
-(interfaces: review-notes/screening/soccer_ssl_interfaces_zh.md §5, outside the repository).
+(interfaces: internal design notes, outside the repository).
 
 Real setup: the SSL shared vision looks at the field from a camera bar 4 m above the playing surface, four cameras
 for the 9 x 6 m field (RoboCup 2022 SSL page: "four cameras that are attached to a camera bar located 4 m above the
@@ -112,7 +112,7 @@ def add_cameras(spec, field_handles=None, layout: str = DEFAULT_LAYOUT, size=Non
     off: the venue lights are many and diffuse, and a shadow pass costs about 3 x the render time). msaa=False turns
     MuJoCo's 4 x multisampling of the off-screen buffer off (visual.quality.offsamples = 0): about 3 x faster on
     OSMesa, and the robots' ids, positions and headings are read as well without it
-    (docs/screening/soccer_ssl/render/README.md). venue_lighting=True makes the scene's own lights directional and
+    (the internal screening notes). venue_lighting=True makes the scene's own lights directional and
     shadowless and the carpet matte (specular 0; field_handles["field"]["carpet"], default geom "carpet"): an SSL hall
     is lit evenly, and a spot light's falloff and the carpet's highlights darken the id dots in the corners (the
     detector of docs/.../detect.py then reads 56 % of the ids instead of 100 %) and blow the PNG up from 30 to 512 KB.

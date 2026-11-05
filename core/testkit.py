@@ -1,4 +1,4 @@
-"""The generic test suite every sport passes (tools/check stages 2 and 4; docs/framework_zh.md §9 sport rules). It
+"""The generic test suite every sport passes (tools/check stages 2 and 4; the sport rules). It
 loads the sport like the core does and plays in-process matches of the sport's built-in players (core/local.py).
 
     python3 -m core.testkit tests    PLUGIN [--json OUT]     stage 2: the generic tests + the sport's exploit tests
@@ -47,7 +47,7 @@ Tests (each one result row {name, ok, detail}):
                      is decided by a tiebreak up to the draw point or is a draw (never by a later one: the world does
                      not play it), and its episode replays in a fresh process to the same decision. A sport without
                      a draw point: skipped (its matches are always decided)
-  parity             core 0.4.7 (core/parity.py; Chi 10-24): every format with a platform opponent x level x action
+  parity             core 0.4.7 (core/parity.py): every format with a platform opponent x level x action
                      level: a short in-process match of the reference players ([check] parity_steps control steps,
                      default 2000; turn: 40 actions); the platform side's measured action delay (decision -> effect)
                      and observation age by channel against the seat's L and latencies; FAIL on an advantage

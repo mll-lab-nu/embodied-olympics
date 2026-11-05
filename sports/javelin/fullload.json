@@ -2,7 +2,7 @@
  "about": "the legal full-load test per Task (tools/fullload.py): a match with every entrant seat at full load on one official machine slot of the class; a passing row closes integrity.tolerance",
  "rows": [
   {
-   "backend_id": "compose-pingyue-ro-jvn2",
+   "backend_id": "compose-ro-jvn2",
    "code_note": "8997226b4 + core-1104's players/harnesses/stub_agent.py and core/tests/test_lend.py: the javelin, throwing kit and core code are the same as addedb448",
    "code_sha": "8997226b4",
    "gpus_per_seat": 1,
@@ -86,7 +86,7 @@
    "why": []
   },
   {
-   "backend_id": "compose-pingyue-ro-jvn2",
+   "backend_id": "compose-ro-jvn2",
    "code_note": "addedb448; eo run --persistent (the plain run refuses a persistent-only task)",
    "code_sha": "addedb448",
    "gpus_per_seat": 1,

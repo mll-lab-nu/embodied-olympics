@@ -19,8 +19,8 @@ tiers. On a CPU-only seat the same code runs on the CPU.
 ## The official seat GPU
 
 A seat that gets a GPU (`sport.toml [pool] gpus = 1`; today the Engineer humanoid tasks) gets **half an NVIDIA RTX
-PRO 6000 Blackwell: one MIG 2g.48gb+gfx instance with 48 GB of GPU memory** (Chi 10-31). Equivalence: about 1.1 × an
-RTX 4090 (the class before 10-31 was one whole RTX 4090 with 24 GB per seat). One place holds it:
+PRO 6000 Blackwell: one MIG 2g.48gb+gfx instance with 48 GB of GPU memory**. Equivalence: about 1.1 × an
+RTX 4090 (the earlier class was one whole RTX 4090 with 24 GB per seat). One place holds it:
 `framework/task/defaults.toml [seat.gpu]`; the TaskSpec writes `seat_resources.gpu_class =
 "rtxpro6000/mig-2g.48gb+gfx"` and `seat_resources.gpu_slice` (model, MIG profile, memory, equivalence), and chapter 5
 of the instruction states it. The pre-start check (`framework/backends/base.py gpu_class_matches`) accepts only an
@@ -144,7 +144,7 @@ and actions become rows. It holds no task: a subclass defines `observations()`, 
 `reset_envs(ids)`. `runner(env, log_dir, iters)` is rsl_rl's `OnPolicyRunner` (mjlab's subclass) with mjlab's default
 PPO configuration; `export(run, env, path)` writes the actor as numpy arrays for a match program without torch.
 
-Seat kits ship environments and general libraries only (Chi 11-03): no task, reward function, curriculum, drill
+Seat kits ship environments and general libraries only: no task, reward function, curriculum, drill
 preset, training example or trained example policy (docs/STANDARDS.en.md C4).
 
 **mjlab** (`bodies/gpu/mjlab_compat.py`). Use it to build your own `ManagerBasedRlEnv` (terrain, commands,
@@ -189,10 +189,10 @@ rest and at 2 rad/s) have the chain's standard deviations within 10 %.
 /opt/train/bin/python -m bodies.gpu.parity --model M.xml --chain C.json [--cpu module:factory] --out report.json
 ```
 
-`--cpu` defaults to `chain` (CpuChain). A sport may pass its own CPU robot simulator, e.g. soccer's
-`robot_sim:parity_reference`.
+`--cpu` defaults to `chain` (CpuChain). A sport may pass its own CPU robot simulator (`module:factory`, a
+`parity_reference(model_path, chain)` in the sport's seat library).
 
-Results on cluster B (an A40 and an A100-SXM4-40GB, driver 595, the kit image plus the match's MuJoCo under
+Results on a Slurm cluster (an A40 and an A100-SXM4-40GB, driver 595, the kit image plus the match's MuJoCo under
 apptainer; largest deviation within the strict window, the window in brackets; the A40's numbers, the A100's where
 they differ):
 
@@ -305,6 +305,6 @@ Cross-cutting:
 - Sensing noise is drawn from torch's generator: the match's distribution, not its numbers.
 - Warp compiles its kernels into `WARP_CACHE_PATH` (the seat sets `/tmp/warp-cache`). Under apptainer with
   `--containall`, `/tmp` is a 64 MB tmpfs and the kernel cache does not fit: the process dies with a bus error (seen
-  on cluster B). Bind a disk directory to `/tmp`, or point `WARP_CACHE_PATH` at one.
+  on a Slurm cluster). Bind a disk directory to `/tmp`, or point `WARP_CACHE_PATH` at one.
 - MuJoCo Warp gives at most one contact for some CCD pairs (cylinder–cylinder, cylinder–box, capsule–mesh). It warns
   about this.

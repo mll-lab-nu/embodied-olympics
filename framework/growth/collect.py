@@ -200,7 +200,7 @@ def collect(job_files, work, cfg, events: bool = True) -> dict:
     gw = [x for x in rows if x["kind"] != "reference" and x.get("gateway") is not None]
     return {"schema": "eo-growth/1", "sport": cfg["sport"], "kind": cfg["kind"], "config": cfg.get("_path"),
             **({"format": "team", "task": cfg["retest"].get("task")} if team else {}),
-            "names": {"zh": cfg.get("zh") or cfg["sport"], "en": cfg.get("en") or cfg["sport"]},
+            "names": {"en": cfg.get("en") or cfg["sport"], **C.lang_fields(cfg)},
             "made": time.strftime("%Y-%m-%dT%H:%M:%S"), "labels": labels, "rows": rows, "excluded": excluded,
             **sm, "tree": tree,
             "gateway": {"replayed_jobs_with_log": len(gw),

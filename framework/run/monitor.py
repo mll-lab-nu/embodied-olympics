@@ -6,7 +6,7 @@ log) and compares the maximum and cumulative ones with the Task's tolerance:
 
   world_lag_max_s     the world's single lag spike over integrity.tolerance.world_lag_max_s (2.0 s): where "world"
   model access lost   a seat's lost time over max(min_s, match_fraction x the Task's WORST-CASE session duration,
-                      preparation + match; Chi 10-21) + the preparation give-back cap (Chi 11-05, option C): a
+                      preparation + match) + the preparation give-back cap: a
                       certain breach, since the verdict's threshold uses the actual duration (t0 to the match end),
                       which is never longer (termination.wall_bound_s; without declared bounds the safety cap
                       wall_cap_s, both counted from t0, which no legal session outlasts; + the give-back cap, by
@@ -14,7 +14,7 @@ log) and compares the maximum and cumulative ones with the Task's tolerance:
                       preparation outage). where "gateway.<seat>" (the gateway: platform),
                       "provider.<seat>" (external), "model.<seat>" (undetermined or mixed)
 
-A turn-based Task (Chi 11-05: protocol not realtime, its timing tolerances recorded as n/a) is judged on model access
+A turn-based Task (protocol not realtime, its timing tolerances recorded as n/a) is judged on model access
 lost only: no world-lag spike stops its match (framework/judge/checks.py timing_not_applicable).
 
 Ratios (the lag p99, late-step p99, render and plan miss fractions) can still come back under their tolerance and are
@@ -38,7 +38,7 @@ keeps the match running however long the outage lasts, and judges the heartbeat 
 controller next to the world judges the beat on its own clock (heartbeat.node), its verdict counts, including a stall
 that happened while the link was down. If the match ended normally while the link was down and the node saw a stall
 over max_stall_s in that time, the result stays valid: the monitor only records the platform event
-heartbeat_stall_seen, which the Judge does not turn into a fault (Chi 10-24).
+heartbeat_stall_seen, which the Judge does not turn into a fault.
 """
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ def enabled(task, fixture: dict, options: dict) -> bool:
 
 
 def worst_session_s(taskspec: dict) -> float | None:
-    """The Task's worst-case session duration, preparation and match (Chi 10-21: the model access rule counts the
+    """The Task's worst-case session duration, preparation and match (the model access rule counts the
     whole session; wall seconds from t0 to the match end): termination.wall_bound_s when the sport declares its
     bounds, else the safety cap wall_cap_s (both counted from t0)."""
     timing = taskspec.get("timing") or {}
@@ -82,7 +82,7 @@ def breach(readings: dict, taskspec: dict) -> dict | None:
     tol = (taskspec.get("integrity") or {}).get("tolerance") or {}
     lim = tol.get("world_lag_max_s")
     lag = readings.get("world_lag_max_s")
-    # a turn-based Task (Chi 11-05) has no timing threshold: only model access lost below can stop its match
+    # a turn-based Task has no timing threshold: only model access lost below can stop its match
     if not timing_not_applicable(taskspec) and isinstance(lim, (int, float)) and isinstance(lag, (int, float)) and \
             lag > lim:
         return {"metric": "world_lag_max_s", "value": lag, "limit": lim, "where": "world"}
@@ -332,7 +332,7 @@ class Monitor:
 
     def _stall_after_the_end(self, hb) -> None:
         """The match ended while the monitor could not see it: a stall the node's controller saw in that time is
-        recorded (heartbeat_stall_seen), not acted on: the match's result stays valid (Chi 10-24)."""
+        recorded (heartbeat_stall_seen), not acted on: the match's result stays valid."""
         node = (hb or {}).get("node") or {}
         worst = node.get("worst_s")
         if not self.guard or self.heartbeat is None or not isinstance(worst, (int, float)) or \

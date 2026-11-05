@@ -10,9 +10,9 @@
     RCB_SKILL_INLOOP_<seat>;
   - the oracle's reference skill (solution/skill, installed by solve.sh).
 
-Moved unchanged from tools/generate.py (fw-v1, "纯搬移"); tools/generate.py calls these functions only for a legacy
+Moved unchanged from tools/generate.py (fw-v1, a pure move); tools/generate.py calls these functions only for a legacy
 task (legacy(d, t)). Open robot control ([modes.low] official = "open") and the high level never reach them: every
-action goes through /act, there is no on-board controller (the user's decision of 2026-10-19). Discus and javelin low
+action goes through /act, there is no on-board controller (decided 2026-10-19). Discus and javelin low
 (skill contract + the skill in the loop) and basketball 3x3 (skill contract) are such tasks until their sports move to
 open control (the framework's roll-out, deferred). Standard library only.
 """
@@ -33,7 +33,7 @@ def legacy(d, t) -> bool:
 
 def inloop(d, t) -> dict | None:
     """[modes.low.inloop] of a low task of a two-mode sport (the skill in the loop), else None. Open robot control
-    (the new framework) has no on-board controller (the user's decision of 2026-10-19: every action goes through /act;
+    (the new framework) has no on-board controller (decided 2026-10-19: every action goes through /act;
     no skill container, no step() called by the sim): None there. The skill-contract tasks (official = "skill") keep
     it; tasks already exported or frozen keep their own copies."""
     lo = (d.get("modes") or {}).get("low")

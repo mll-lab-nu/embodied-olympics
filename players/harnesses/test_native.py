@@ -189,7 +189,7 @@ def test_players_rows_bind_no_account():
 
 
 def test_every_player_asks_for_high_effort():
-    """Chi 11-03: reasoning effort high for every model player, never max; Claude Code takes it as --effort."""
+    """reasoning effort high for every model player, never max; Claude Code takes it as --effort."""
     from players import players as pl
     for p in pl.load():
         if p.get("harness") in ("builtin", "testseat"):

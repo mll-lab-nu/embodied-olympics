@@ -1,4 +1,4 @@
-"""Assembled configurations (bodies/README.md "三个概念"): a robot of the library + its attachment(s) (bodies/hands)
+"""Assembled configurations (bodies/README.md "Three concepts"): a robot of the library + its attachment(s) (bodies/hands)
 + the control libraries a sport declares = one configuration with its own version hash.
 
 The robot's revision (body.toml) says when the robot changed; the configuration's hash says when anything that

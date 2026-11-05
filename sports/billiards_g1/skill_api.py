@@ -1,4 +1,4 @@
-"""billiards_g1's skill API (docs/framework_zh.md §6.3; framework/skilleval/README.md): one skill, `shoot`.
+"""billiards_g1's skill API (docs/ARCHITECTURE.md §4; framework/skilleval/README.md): one skill, `shoot`.
 
   high  the act {type: shoot, aim_deg, speed, spin_x, spin_y, bridge[, cue_x, cue_y][, call]} IS the skill; the platform
         plays it with its stroke skill (skill.plan and its closed loop; plugin.ShootLayer). No task uses it: it serves

@@ -97,7 +97,7 @@ def test_ready_returns_at_once_in_prepare_and_review_with_two_seats():
 
 
 def test_review_timeout_resumes_and_nobody_loses():
-    """Core 0.4.0 (fw_pattern §7 decision 3 b): the review window runs out -> the world runs again, nobody loses, and
+    """Core 0.4.0: the review window runs out -> the world runs again, nobody loses, and
     nobody is made ready either: B's missing review is recorded (review_missing) for the diagnostics."""
     svc, post = tc.service(["A", "B"], fmt="duel")
     post["start"]("A", {})
@@ -143,7 +143,7 @@ def test_prepare_deadline_without_prepare_timeout_from_the_service_start():
 
 
 def check_wall_cap(svc, fin):
-    """Core 0.4.0 (fw_pattern §7 decision 5): the wall-clock cap is a platform safety cut-off: the match ends
+    """Core 0.4.0: the wall-clock cap is a platform safety cut-off: the match ends
     wall_cap, a platform fault (void), never settled by the score, nobody forfeits."""
     assert fin["reason"] == "wall_cap" and fin["termination"] == "wall_cap" and fin["winner"] is None, fin
     assert not fin["valid_trial"] and fin["forfeiting"] is None, fin

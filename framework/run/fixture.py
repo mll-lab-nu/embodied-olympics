@@ -1,4 +1,4 @@
-"""The Fixture contract (fw_pattern_1020.md §3.2; fwspec fixture.schema.yaml, eo-fixture/1).
+"""The Fixture contract (fwspec fixture.schema.yaml, eo-fixture/1).
 
 A Fixture binds one match's inputs: the Task release, an Entry per entrant seat (the Task declares the slots, the
 Fixture only fills them), the anonymous code of every seat's entrant, the seed reference, the first-moving side, the
@@ -11,11 +11,11 @@ Two kinds:
   adhoc     made by `eo run` / the SDK; the seed is a PUBLIC dev seed of the Task (TaskSpec seeds.dev; a gen-1 task:
             its tests/contract.json official.seeds), results are unofficial, and the hidden pool is never touched.
 
-Draws (core 0.5.2; Chi 10-28 / 10-30): `draws: true` lets a level match end as a draw (a football round-robin
+Draws (core 0.5.2): `draws: true` lets a level match end as a draw (a football round-robin
 fixture); only for a Task with a draw point (TaskSpec scoring.draws.after). Absent (the default): the match is decided
 (a playoff, the open board: the shoot-out). The Runner passes it to the world as RO_DRAWS=1.
 
-Extension beyond the draft schema (noted in the IMPL-RUN handoff): `overrides`, run-time variables of a gen-1 task that
+Extension beyond the draft schema: `overrides`, run-time variables of a gen-1 task that
 the Task does not fix yet (RCB_LEVEL of a format with levels, RCB_SLOWDOWN). They are part of the Fixture, so every Run of
 it uses the same ones, and they make the result unofficial (verdict blocker runtime_override). An eo-taskspec/1 Task
 fixes its level and slowdown, so its fixtures have none.

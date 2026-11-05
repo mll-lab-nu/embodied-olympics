@@ -1,18 +1,17 @@
-"""Model-call errors of one seat, attributed by cause, and the time they cost it (fw_pattern_1020.md principle 6, D2;
-the brief of IMPL-JUDGE 10-20; the lead's decision 10-21, FWSPEC-4 ③).
+"""Model-call errors of one seat, attributed by cause, and the time they cost it (validity and blame follow the
+delivered evidence).
 
-Model access rule (integrity/model_access_lost@2: decided 10-21, the preparation give-back and the 300 s floor Chi
-11-05, option C): a model-service failure is judged only by the time a seat lost to it, never by how many errors there
-were. A seat's lost time is the union of the spans of its failed model calls (each from its start to the start of the
+Model access rule (integrity/model_access_lost@2; @2 adds the preparation give-back and the 300 s floor): a
+model-service failure is judged only by the time a seat lost to it, never by how many errors there were. A seat's lost time is the union of the spans of its failed model calls (each from its start to the start of the
 seat's next call; the gateway's own 429 waits too: model_access) over the service-side causes, split by cause: the
 gateway's (platform: gateway_s), the provider's (external: provider_s), undetermined (unknown_s). The threshold counts
-the whole session, preparation and match (Chi 10-21): the match is void when a seat's COUNTED lost time is more than
+the whole session, preparation and match: the match is void when a seat's COUNTED lost time is more than
 max(min_s, match_fraction x the session's duration) (the TaskSpec's integrity.tolerance.model_access_lost; default
 max(300 s, 5 %); the duration: the actual one from the start of the preparation (t0) to the match end for the verdict,
 the Task's worst case (preparation + match: termination.wall_bound_s, else the safety cap wall_cap_s, + the give-back
-cap) for the Runner's abort at a certain breach). E.g. FWTEST2 r6: preparation 6808 s, match ~2400 s, lost 279 s:
+cap) for the Runner's abort at a certain breach). E.g. a test run: preparation 6808 s, match ~2400 s, lost 279 s:
 threshold ~461 s, valid.
-Preparation give-back (Chi 11-05, option C; tolerance prep_giveback_max_s, absent or 0: none): the lost time in the
+Preparation give-back (tolerance prep_giveback_max_s, absent or 0: none): the lost time in the
 preparation (from t0 to the kick-off: the first match_start / run row) is given back to the seat, at most the cap: the
 world moved that seat's own preparation deadline later by it (core/phases.py, the same arithmetic on the live log:
 core/metering/model_access.py), and the given-back seconds do not count. The given-back part is the first seconds of
@@ -25,7 +24,7 @@ stall of 340 s in play (301.5 s by moved_on), session ~6540 s: 5 % = 327 s > 300
 "The seat's next call" is the first call the seat started after the failed one started, also while the failed one
 was still open (VOIDHSL 11-04): a client that gave up on a stalled stream and sent the request again has moved on, the
 gateway's upstream leg of the abandoned call may stay open for minutes more (until the provider closes it or the
-gateway's own 600 s read timeout) and is not time the seat waited. E.g. THS-F01 11-04: stream stalled at 20:28:33,
+gateway's own 600 s read timeout) and is not time the seat waited. E.g. a recorded match: the stream stalled at 20:28:33,
 the client sent it again at 20:33:33 (its 300 s idle timeout), the abandoned leg ended at 20:33:55 and the next call
 after that started at 20:34:11: lost 301.5 s, not 339.9 s. The harness clients send one model request at a time (in the
 11-01..11-04 logs a call overlaps a later one only when the client abandoned it; the other harness's never overlap).
@@ -80,7 +79,7 @@ MAX_API_WAIT_FRACTION = 0.20
 MIN_API_WAIT_S = 60.0
 INTERIM_RULE = "api_errors/unrecovered_or_cap@2026-10-17"
 
-MODEL_ACCESS_RULE = "integrity/model_access_lost@2"           # decided 10-21 (FWSPEC-4 ③); @2: Chi 11-05, option C
+MODEL_ACCESS_RULE = "integrity/model_access_lost@2"           # @2: the preparation give-back and the 300 s floor
 MODEL_ACCESS_DEFAULT = {"min_s": 300.0, "match_fraction": 0.05}   # a TaskSpec without the tolerance gets these (no
 #                                                                   give-back: the world gave none without the field)
 CAUSE_KEYS = {"platform": "gateway_s", "external": "provider_s", "undetermined": "unknown_s"}
@@ -314,7 +313,7 @@ def prep_giveback(records: list, end: float | None, prep_lo: float | None, prep_
 def access_threshold(tolerance: dict | None, session_s: float | None) -> float:
     """max(min_s, match_fraction x session_s): the most model-access time a seat may lose (TaskSpec
     integrity.tolerance.model_access_lost, else MODEL_ACCESS_DEFAULT). session_s: the session's duration, preparation
-    and match (Chi 10-21; the actual one for the verdict, the Task's worst case for an abort at a certain breach);
+    and match (the actual one for the verdict, the Task's worst case for an abort at a certain breach);
     None or 0: min_s alone. The key keeps its name match_fraction (TaskSpec schema)."""
     t = tolerance if isinstance(tolerance, dict) else MODEL_ACCESS_DEFAULT
     min_s = float(t.get("min_s", MODEL_ACCESS_DEFAULT["min_s"]))

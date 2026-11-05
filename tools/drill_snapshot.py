@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A minimal program snapshot in tools/snapshot_watch.py's format, for the validity checks of a training-ground drill
-(review-notes handoff/drills_spec.md §二: the reference program high, an empty / trivial program near 0, repeat
+(the reference program high, an empty / trivial program near 0, repeat
 stability), so that tools/offline_eval.py --drill runs a known program exactly as it runs an agent's final snapshot.
 
     python3 tools/drill_snapshot.py TASK_DIR OUT_DIR --program reference|idle|FILE.py [--seat A]

@@ -6,7 +6,7 @@ levels L1-L4 (coach.py) and imports none of the sport's files.
 
     Practice(spec, seat, seed).act(view) -> {"type": ..., "entity": "N", ...} | None
 
-Seven modes (PRACTICEMAX, Chi 11-02: the practice player as strong as we can make it, the others kept selectable;
+Seven modes (PRACTICEMAX, 11-02: the practice player as strong as we can make it, the others kept selectable;
 PPTRAIN 11-02, soccer-rc-15: mode tactic, learned in the official world; PPTRAIN-HSL2 11-02, soccer-rc-16: tactic2,
 from the continual league search, is the default):
 

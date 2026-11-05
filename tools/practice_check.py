@@ -8,7 +8,7 @@ seat; the practice `now` and `/observe` must have the match's shape (core/practi
 exit 0 = the same shape. OPPONENT = the sport's practice player (sport.toml [devworld.practice_player] name): the task's
 environment/practice_player tree is mounted apart (/practice_player) and the practice player runs in the checking container (core/practice_player.py Local). Prints the report (JSON) of `python3 -m core.practice --check`.
 
-The numeric consistency tests of the fully open practice (framework_arch_zh.md "练习环境"; fw-v1):
+The numeric consistency tests of the fully open practice (fw-v1):
 
     python3.12 tools/practice_check.py TASK_DIR --numeric [--seat S] [--seat-image IMAGE | --build-seat | --no-seat]
 
@@ -25,7 +25,7 @@ numeric_run in containers of its own (no network, limited):
     the golden replays' hash) after every call identical. A transitional cut ([package] transitional_cut) may make them
     differ: the report names the first call that differs; such a gap is recorded for the file's split, never fixed in
     the physics. An Engineer seat's sandbox also lacks the learned weights its toolkit does not declare (weights
-    isolation, Chi 10-30); opponent none takes the other side off the field, so its robots need none of them and the
+    isolation); opponent none takes the other side off the field, so its robots need none of them and the
     hashes still agree.
 exit 0 = (a) and (b) hold. Prints one JSON report.
 

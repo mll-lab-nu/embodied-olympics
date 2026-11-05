@@ -1,5 +1,5 @@
 {
- "source": "G1FIX round-3 x1 reference-vs-reference duels (24, cluster B delta_x1_r5): serves won outright per serve (court right?, scale, row, waist yaw); rate = (aces + 1) / (n + 2)",
+ "source": "G1FIX round-3 x1 reference-vs-reference duels (24, run x1_r5): serves won outright per serve (court right?, scale, row, waist yaw); rate = (aces + 1) / (n + 2)",
  "serves": {
   "True|None|78|0.0": {
    "n": 18,

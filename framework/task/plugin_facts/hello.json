@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:7f1803feb5f33c4073e6aa6270dc9ad731553ed230280b7d97aa89b38ea00166",
+ "source": "sha256:0963fabeeaa99596d63a6b56ffc2e3548f2c0dd0b1b34b99c8524f4992e712e4",
  "sport": "hello",
  "tasks": {
   "hello-duel-program-lowlevel-standard": {
@@ -35,6 +35,7 @@
      ],
      "entities": [],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",
@@ -83,6 +84,7 @@
      ],
      "entities": [],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",
@@ -142,6 +144,7 @@
      ],
      "entities": [],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",
@@ -189,6 +192,7 @@
      ],
      "entities": [],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",
@@ -247,6 +251,7 @@
      ],
      "entities": [],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",
@@ -306,6 +311,7 @@
      ],
      "entities": [],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",

@@ -396,7 +396,7 @@ def build_scene(n_per_team: int = 5, seed: int = 0, body=None, poses=None, lod: 
         condim=3,
         friction=[1.0, 0.005, 0.0001],
     )
-    # even venue lighting (line C, docs/screening/soccer_ssl/render/README.md: a spot light's falloff and the carpet's
+    # even venue lighting (line C, the internal screening notes: a spot light's falloff and the carpet's
     # highlight darken the id dots in the corners: 56 % of the ids read instead of 100 %): one shadowless directional
     # light, a matte carpet, planes drawn as one grid cell (render only). Visual only: no contact or physics changes.
     wb.add_light(

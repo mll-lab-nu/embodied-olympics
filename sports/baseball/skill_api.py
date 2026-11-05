@@ -1,4 +1,4 @@
-"""baseball's skill API (docs/framework_zh.md §6.3; framework/skilleval/README.md): the high level's acts, one contract each.
+"""baseball's skill API (docs/ARCHITECTURE.md §4; framework/skilleval/README.md): the high level's acts, one contract each.
 The high level's acts ARE these skills (the platform implements them: skills.py; plugin.HighLayer); their act schema
 is built from this file (skills.schema). The low level is open robot control (sport.toml [modes.low] official =
 "open"): its players drive their robots' joints themselves from the toolkit (seat/toolkit.toml), no skill given (no
