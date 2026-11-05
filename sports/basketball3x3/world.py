@@ -346,9 +346,20 @@ class BatchPD:
             self._key, self._c = key, c
         return self._c
 
+    def begin(self, arbs):
+        """After the control step's begin_step: the arbiters' targets, gains and feed-forward of this control step,
+        concatenated once (nothing changes them between its physics steps: the grip and the ball never touch them)."""
+        cat = np.concatenate
+        q_a = cat([a.q_a for a in arbs])
+        self._step = {"q_a": q_a, "dq": cat([a.q_b for a in arbs]) - q_a, "kp": cat([a.kp for a in arbs]),
+                      "kd": cat([a.kd for a in arbs]), "qd_des": cat([a.qd_des for a in arbs]),
+                      "ff": cat([a.ff for a in arbs]), "wrist_ff": cat([a.wrist_ff for a in arbs]),
+                      "bias_mask": cat([a.bias_mask for a in arbs])}
+
     def apply(self, arbs, d, j):
         c = self._consts(arbs)
         cat = np.concatenate
+        P = self._step
         q, qd = d.qpos[c["qadr"]], d.qvel[c["vadr"]]
         if arbs[0].sense is not None:  # JointSensing.measure, each robot's 2n draws from its own generator
             zs = [a.sense.rng.standard_normal(2 * a.sense.n) for a in arbs]
@@ -363,12 +374,10 @@ class BatchPD:
                 a.sense.samples += 1
             q, qd = qm, qdm
         s = j / arbs[0].substeps
-        q_a = cat([a.q_a for a in arbs])
-        q_des = q_a + (cat([a.q_b for a in arbs]) - q_a) * s
-        kd = cat([a.kd for a in arbs])
-        tau = (cat([a.kp for a in arbs]) * (q_des - q) + kd * (cat([a.qd_des for a in arbs]) - qd)
-               + cat([a.ff for a in arbs]) + cat([a.wrist_ff for a in arbs]))
-        tau = tau + np.where(cat([a.bias_mask for a in arbs]), d.qfrc_bias[c["vadr"]], 0.0)
+        q_des = P["q_a"] + P["dq"] * s
+        kd = P["kd"]
+        tau = P["kp"] * (q_des - q) + kd * (P["qd_des"] - qd) + P["ff"] + P["wrist_ff"]
+        tau = tau + np.where(P["bias_mask"], d.qfrc_bias[c["vadr"]], 0.0)
         # Actuators.write (implicit stage: the envelope, the torque limit, the implicit damping)
         t = t_in = tau
         aqd = d.qvel[c["avadr"]]
@@ -1270,6 +1279,8 @@ class World:
                 if a.saturated:
                     self.sat_step[i].update(j for j, _ in a.saturated)
             batch = X1_BATCH and BatchPD.eligible(self.arbs)
+            if batch:
+                self._batch_pd.begin(self.arbs)
             mons = [rig.selfcol for rig in self.rigs]
             fast_mon = X1_BATCH and all(type(mo) is _Monitor for mo in mons)
             for j in range(1, sub + 1):
