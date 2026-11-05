@@ -4,7 +4,7 @@ loads the sport like the core does and plays in-process matches of the sport's b
     python3 -m core.testkit tests    PLUGIN [--json OUT]     stage 2: the generic tests + the sport's exploit tests
     python3 -m core.testkit fairness PLUGIN [--json OUT]     stage 4: first-order and seat advantage of built-ins
                                                              (a grid format, [fairness.grid]: each seat over series
-                                                             of races with race 1's grid by lot; core 0.5.27)
+                                                             of races with race 1's grid by lot; core 0.5.31)
     python3 -m core.testkit parity PLUGIN [--json OUT]       the parity rows of stage 2 only (core 0.4.7)
 
 Tests (each one result row {name, ok, detail}):
@@ -12,7 +12,7 @@ Tests (each one result row {name, ok, detail}):
                      (python -m core.episode) to the same digest, scores and winner, within replay_timeout(decl)
                      (core 0.2.17: sport.toml [timing] replay_timeout_s when it is above 1800 s, else 1800 s)
   no_draw            every finished match of every format with two or more sides has a winner; the tiebreak names
-                     are the format's (core 0.5.27: [formats.<f>] tiebreaks_order, else sport.toml [tiebreaks] order). One match per (format, action level, first side, check player)
+                     are the format's (core 0.5.31: [formats.<f>] tiebreaks_order, else sport.toml [tiebreaks] order). One match per (format, action level, first side, check player)
                      and seed: core 0.5.8, test_seeds() seeds of SEED_POOL per combination (realtime 1, turn 4,
                      sport.toml [check] test_seeds), the combinations' seeds going round the pool
   mirror_symmetry    sport.toml [fairness] mirror = "exact": swapping seats and the first order swaps the result and
@@ -184,7 +184,7 @@ def no_draw_configs(decl, sport):
 
 
 def t_no_draw_and_whitelist(sport, plugin, decl):
-    orders = {}                      # format -> its tiebreak names (core 0.5.27: a format may declare its own)
+    orders = {}                      # format -> its tiebreak names (core 0.5.31: a format may declare its own)
     bad, leaks, played, names_ok, cont = [], set(), 0, True, []
     checks = (decl.get("players") or {}).get("check", ["random"])
     for cfg in no_draw_configs(decl, sport):
@@ -957,7 +957,7 @@ def advantage(wins: int, games: int, fair: float, lim: float) -> dict:
 
 
 def grid_decl(decl: dict, fmt: str) -> dict | None:
-    """sport.toml [fairness.grid] (core 0.5.27; decided by the owner 11-04 for a race format): a grid format is fair by
+    """sport.toml [fairness.grid] (core 0.5.31; decided by the owner 11-04 for a race format): a grid format is fair by
     lot, as in F1 and A2RL: the start order is an advantage by design, so stage 4 does not judge the grid slot but the
     seats: `formats` (the grid formats), `param` (the match parameter that orders the grid: a list of the seats, pole
     first), `series` (races per series: race 1's grid by a seeded lot, every later race's by the previous race's
@@ -1053,7 +1053,7 @@ def fairness(plugin, matches=None):
         seats = f["seats"]
         if len(seats) < 2:
             continue
-        if grid_decl(decl, fmt) is not None:          # core 0.5.27: a grid format, fair by lot (grid_verdict)
+        if grid_decl(decl, fmt) is not None:          # core 0.5.31: a grid format, fair by lot (grid_verdict)
             series = [grid_series(plugin, fmt, i, pol) for i in range(1, n + 1)]
             out.append(grid_verdict(fmt, series, lim, strict=sport.protocol == "turn" and matches is None))
             continue

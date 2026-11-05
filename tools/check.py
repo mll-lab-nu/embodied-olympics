@@ -151,7 +151,7 @@ class Report:
 
 # ------------------------------------------------------------------------------------------------ stage 1
 def grid_decl_ok(g, formats: dict) -> bool:
-    """sport.toml [fairness.grid] (core 0.5.27: a grid format is fair by lot; stage 4 judges each seat over series of
+    """sport.toml [fairness.grid] (core 0.5.31: a grid format is fair by lot; stage 4 judges each seat over series of
     races, core.testkit.grid_series): `formats` names formats of two or more seats, `param` (the match parameter that
     sets the grid) is a name, `series` (races in a series) at least 1."""
     if not isinstance(g, dict) or not g.get("formats"):
@@ -295,7 +295,7 @@ def contract(sport: str, R: Report):
     fa = d.get("fairness", {})
     if multi or fa:
         g = fa.get("grid")
-        if g is not None:                             # core 0.5.27: grid formats are fair by lot (testkit.grid_decl)
+        if g is not None:                             # core 0.5.31: grid formats are fair by lot (testkit.grid_decl)
             R.add(S, "[fairness.grid] formats with two or more sides, param, series >= 1",
                   grid_decl_ok(g, d.get("formats") or {}), g)
         R.add(S, "[fairness] policy, matches, max <= 5 pp, mirror",

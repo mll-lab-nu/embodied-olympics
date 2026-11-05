@@ -430,7 +430,7 @@ def _render_lod(opts, cam):
 
 
 def test_camera_lod_cull_is_pixel_identical_and_far_lod_switches():
-    """camera_lod `cull` (core 0.5.27, racing_full race 11-04): a geom wholly outside the camera's view is not drawn,
+    """camera_lod `cull` (core 0.5.31, racing_full race 11-04): a geom wholly outside the camera's view is not drawn,
     the same pixels as without it; `far_lod` {distance_m, group}: a body's far look (its geoms of that group, hidden by
     default) only beyond the distance, its own geoms only within it."""
     for look in ([1, 0, 0], [-1, 0, 0], [0, 1, 0], [0.7, 0.7, -0.1]):

@@ -35,7 +35,7 @@ class DrawError(ValueError):
 
 
 def tiebreak_order(decl: dict, fmt: str | None = None) -> list | None:
-    """The tiebreak names of format `fmt` (core 0.5.27, a race format's freeze 11-04): sport.toml [formats.<fmt>]
+    """The tiebreak names of format `fmt` (core 0.5.31, a race format's freeze 11-04): sport.toml [formats.<fmt>]
     tiebreaks_order when the format declares its own (a format decided otherwise than the sport's others, e.g. a
     six-car race ranked by points among two-side formats), else the sport's one [tiebreaks] order (every sport that
     declares no per-format order: unchanged). None: no order declared."""

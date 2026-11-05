@@ -704,7 +704,7 @@ from test_wallcap import WallCap  # noqa: E402,F401
 
 
 class GridDecl(unittest.TestCase):
-    """Stage 1's [fairness.grid] row (core 0.5.27: grid formats are fair by lot, stage 4 judges each seat)."""
+    """Stage 1's [fairness.grid] row (core 0.5.31: grid formats are fair by lot, stage 4 judges each seat)."""
 
     def test_grid_decl_ok(self):
         fm = {"race": {"seats": list("ABCDEF")}, "solo": {"seats": ["A"]}}

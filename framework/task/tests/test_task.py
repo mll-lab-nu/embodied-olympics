@@ -565,7 +565,7 @@ class Followups1030(unittest.TestCase):
 
 class Rules(unittest.TestCase):
     def test_format_decl_gives_the_format_its_order(self):
-        """rules.format_decl (racing_full race, core 0.5.27): a format's own tiebreaks_order / tiebreaks_text reach
+        """rules.format_decl (racing_full race, core 0.5.31): a format's own tiebreaks_order / tiebreaks_text reach
         that format's texts; every other format keeps the sport's [tiebreaks]."""
         decl = {"sport": {"name": "fixture"}, "tiebreaks": {"order": ["pass"], "text": "the attacker wins with a pass"},
                 "formats": {"duel": {"seats": ["A", "B"]},

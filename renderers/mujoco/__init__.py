@@ -92,7 +92,7 @@ class MujocoRenderer(Renderer):
     # ---------------------------------------------------------------- model
     def make_spec(self):
         """The MjSpec to draw (subclasses change only visual properties). Options (core 0.5.4, the camera-only
-        simplification, core/observe.camera_opts; cull and far_lod: _vis_init, core 0.5.27): plane_grid {plane geom
+        simplification, core/observe.camera_opts; cull and far_lod: _vis_init, core 0.5.31): plane_grid {plane geom
         name: render grid spacing (m)}, the third
         size of those planes (MuJoCo draws a plane as squares of that size; contact ignores it); msaa: the offscreen
         multisampling (visual/quality offsamples; 0 = off)."""
@@ -114,11 +114,11 @@ class MujocoRenderer(Renderer):
         self._r = {}
         self._vis_init()
 
-    # ---------------------------------------------------------------- per-camera visibility (core 0.5.27)
+    # ---------------------------------------------------------------- per-camera visibility (core 0.5.31)
     HIDDEN = 5                             # a geom group no default MjvOption draws (groups 0-2 are drawn)
 
     def _vis_init(self):
-        """camera_lod `cull` and `far_lod` (core 0.5.27, racing_full race 11-04): per camera, before its scene is
+        """camera_lod `cull` and `far_lod` (core 0.5.31, racing_full race 11-04): per camera, before its scene is
         built, the geoms it cannot see are moved to group HIDDEN (our own model copy; restored after the job).
         cull: a geom whose bounding sphere (geom_rbound around geom_xpos) lies wholly outside the camera's view
         frustum is not sent to OpenGL: the picture is pixel-identical (it would be clipped anyway), the vertex work

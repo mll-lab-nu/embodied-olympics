@@ -127,7 +127,7 @@ def camera_lod(decl: dict) -> dict:
     of the physics: `meshes` (a directory under the sport's: mesh files that replace the scene's assets of the same
     names, e.g. decimated robot meshes), `plane_grid` ({plane geom name: the render grid spacing in m}: MuJoCo draws a
     plane as squares of its third size; contact ignores it) and `msaa` (the offscreen multisampling, the scene's
-    visual/quality offsamples; 0 = off); core 0.5.27: `cull` (true: geoms wholly outside a camera's view are not
+    visual/quality offsamples; 0 = off); core 0.5.31: `cull` (true: geoms wholly outside a camera's view are not
     drawn; the picture is the same) and `far_lod` ({distance_m, group}: a body with geoms of that group, a simplified
     look the scene hides by default, is drawn with them beyond that distance from the camera). {} = the players'
     scene as it is."""
