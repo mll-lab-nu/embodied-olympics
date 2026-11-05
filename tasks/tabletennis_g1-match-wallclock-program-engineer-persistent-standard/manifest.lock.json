@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:62c399e258b2a9b86bef2be1c926e68ade97f846b200c182e57e155d8b1938d4",
+   "digest": "sha256:cacdd1038ac1f1ce18713dc25b5864bcd9cda5994df887ca02514cd1f67b16d3",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.25"
+   "ref": "eo-host@0.5.26"
   },
   "judge": {
-   "digest": "sha256:2034ad3c5b726a565ba1fefcf52ff3a345633dd2b8539ac701f395e3a8a68749",
+   "digest": "sha256:c80e45c7ec898fc139139f21f413ce0293e2470f26c61a8d6e0d1457640eead6",
    "ref": "tabletennis_g1-judge@g1tt-12+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:db819a4824368b2c967abf72179e05dd2fe6cb9f6fbfadd58bfcea94745a21df",
+   "digest": "sha256:06fb6953cbaabdff85279031db93bc1d1339ceab9bb1ea3330dcced3f848105d",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-12+core-0.5"
   },
@@ -24,14 +24,14 @@
    "ref": "tabletennis_g1-practice-player@g1tt-12+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:b5c4ae0a5e75c84a0630af129c71d3ace6b63eb84423374494034bae15ee3a6e",
+   "digest": "sha256:ca2e28605f3794e7320979e28be59994fea8cde77d94bb676dbb401827370bf5",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-world@g1tt-12+core-0.5"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.25"
+   "ref": "renderers@0.5.26"
   },
   "robot_assets": {
    "digest": "sha256:bc8dcedd904ec9c28b4bd2c20b20f3738b44575a4a072afe389ffdf28cef398c",
@@ -44,7 +44,7 @@
    "ref": "tabletennis-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2ac21f58ca920dfdda9a022c6ed0874edf4a238e1efbcb0932ad9234c30c1d73",
+   "digest": "sha256:343edeb1b7723213798f22352ab3da237b2133197e55257da7650dbfc525be93",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:52666ccbf32d840493fe52fb0e7126707fb13adf3a0ec141b4229c5afd8556f2",
+  "digest": "sha256:feb954224bb3787ee3a0cea9d449034408ae93c4c89b89ba011114cf20d4405f",
   "path": "instruction.md"
  },
  "private": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.25",
+  "core": "0.5.26",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",

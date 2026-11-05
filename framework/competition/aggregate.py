@@ -25,7 +25,9 @@ Rules (name@version; a version fixes the behaviour):
                                       bradley_terry rates the pairs the rankings imply.
     mean_score@1                      score tasks: mean score with a 95% normal interval.
     heats_final@1                     the time trial -> heats -> final classification (schedule heats_final@1);
-                                      the time trial's own table stays the main score
+                                      the time trial's own table stays the main score: each line's mean over its
+                                      N trial matches (params.trial.matches), a match without a valid result
+                                      (a final no_result, or its side invalid) counted 0 (Chi 11-04)
     ladder@1                          platform levels in climbing order: levels cleared (win rate >= pass.win_rate
                                       with >= pass.min_valid valid results), then the win rate at the next level.
     league_table@1                    the football round robin (league.py): win 3, draw 1 (level after regular
@@ -779,6 +781,7 @@ def _heats_final(comp, state, tasks) -> dict:
     hf = STRATEGIES["heats_final@1"]
     ctx = Context(comp=comp, tasks=tasks, entrants=state.entrants() or comp.entrant_names, state=state)
     trial = dict(hf.trial_ranking(ctx))
+    scores = hf.trial_scores(ctx)
     rows = []
     for r in hf.classification(ctx):
         v = trial.get(r["entrant"])
@@ -788,8 +791,35 @@ def _heats_final(comp, state, tasks) -> dict:
     return {"group": "heats_final", "rule": "heats_final@1",
             "tasks": [comp.params.get(s, {}).get("task") for s in hf.STAGES], "rows": rows, "matrix": {},
             "pairwise": [], "notes": notes,
-            "trial_ranking": [{"entrant": e, "trial": None if v is None else round(v, 6)}
+            "trial_matches": hf.trial_matches(ctx),
+            "trial_ranking": [{"entrant": e, "trial": None if v is None else round(v, 6),
+                               **{k: scores[e][k] for k in ("valid", "no_result", "pending")}}
                               for e, v in hf.trial_ranking(ctx)]}
+
+
+def _trial_table(comp, state, tasks, table: dict) -> None:
+    """heats_final@1: the time trial's own table (the main score) by the time-trial score (schedule HeatsFinal
+    .trial_scores: the mean over the line's N trial matches, a match without a valid result counted 0), in place of
+    the solo task's mean over its valid results only."""
+    from .schedule import STRATEGIES, Context  # noqa: PLC0415
+    hf = STRATEGIES["heats_final@1"]
+    ctx = Context(comp=comp, tasks=tasks, entrants=state.entrants() or comp.entrant_names, state=state)
+    scores = hf.trial_scores(ctx)
+    n = hf.trial_matches(ctx)
+    rows = []
+    for e, v in hf.trial_ranking(ctx):
+        if v is None:
+            continue
+        s = scores[e]
+        rows.append({"entrant": e, "played": s["valid"], "points": round(v, 4), "points_ci95": None,
+                     "no_result": s["no_result"], "pending": s["pending"],
+                     "note": f"time trial: {s['valid']} valid of {n}, the sum / {n}"
+                             + (f" ({s['no_result']} without a valid result: 0)" if s["no_result"] else "")
+                             + (f", {s['pending']} to fly" if s["pending"] else "")})
+    _ranks(rows, lambda r: (-r["points"],))
+    table.update(rows=rows, matrix={}, pairwise=[], rule="heats_final@1", stage="trial", trial_matches=n,
+                 notes=[f"time-trial score = the mean over the {n} trial matches of each line; a match without a "
+                        "valid result counts 0"])
 
 
 def gait_tiebreak(task) -> bool:
@@ -802,8 +832,16 @@ def gait_tiebreak(task) -> bool:
 
 def aggregate(comp, state, tasks: dict, *, as_of: str | None = None, league_stats: dict | None = None) -> dict:
     """The competition's standings: one table per (equivalence class, seed group), the ladder summary for ladder@1,
-    and the primary table in the ledger's standings shape. league_stats: the league-stats file's content
-    (league_table@1: fouls, cards and gait records by run)."""
+    the primary table in the ledger's standings shape, and the competition's layered taxonomy (`taxonomy`: context,
+    continuity, format, structure, ranking; taxonomy.py) for boards and docs. league_stats: the league-stats file's
+    content (league_table@1: fouls, cards and gait records by run)."""
+    report = _aggregate(comp, state, tasks, as_of=as_of, league_stats=league_stats)
+    if hasattr(comp, "taxonomy"):
+        report["taxonomy"] = comp.taxonomy(tasks)
+    return report
+
+
+def _aggregate(comp, state, tasks: dict, *, as_of: str | None = None, league_stats: dict | None = None) -> dict:
     rule = (comp.aggregate.get("rule") or "")
     secondary = comp.aggregate.get("secondary")
     as_of = as_of or canon.utc_now()
@@ -827,6 +865,11 @@ def aggregate(comp, state, tasks: dict, *, as_of: str | None = None, league_stat
         t.update({"group": eq, "seed_group": sg, "tasks": g["tasks"], "rule": r_id, "fixtures": g["counts"],
                   "format": getattr(task, "format", None)})
         tables.append(t)
+    if rule == "heats_final@1":                      # the time trial's own table: its N matches, a missing one 0
+        trial_task = (comp.params.get("trial") or {}).get("task")
+        for t in tables:
+            if trial_task in t["tasks"]:
+                _trial_table(comp, state, tasks, t)
     primary = None
     if rule == "ladder@1":
         primary = _ladder(comp, state, tasks, tables)

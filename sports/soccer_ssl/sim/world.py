@@ -60,6 +60,10 @@ OWN_EVENT_FIELDS = {
     "base_resync": ("t", "err_m"),
     "base_timeout": ("t",),  # a velocity command lapsed (not renewed within its hold): the robot brakes to rest
 }
+# own_state = "vision" (SSLS14): the own robots' fields a real team does not get from its robots' radio feedback (the
+# SSL simulation protocol's RobotFeedback: id, dribbler_ball_contact, a simulator-specific `custom`): the pose and the
+# velocity (SSL-Vision gives them), and what the skill controller derives from the exact pose (eta, avoiding)
+OWN_STATE_VISION_DROP = frozenset(("pose", "vel", "vel_body", "eta", "avoiding"))
 PARK_Y = -(F.WALL_Y + F.WALL_T + 0.17)  # removed robots wait outside the walls (the walking area, §2.1.2)
 SUB_Y = -(F.HALF_W + F.MARGIN / 2)  # a robot put in enters in the field margin (§9.1.2)
 N_DEFAULT = 11  # robots per team of the configured division (configure())
@@ -884,19 +888,27 @@ class World:
         """+1 if `team` attacks +x (world) now (the shoot-out keeps the second half's ends)."""
         return attack_sign(team, min(self.referee.half, 2))
 
-    def own_state(self, rid) -> dict:
+    def own_state(self, rid, mode: str = "exact") -> dict:
         """What robot rid's own sensors and controller know (team frame): pose and velocity (exact here, declared,
         S14), the bar, the capacitor, the armed kick, the break beam, its target and eta. No ball,
-        no other robot (the grip's internal state `dribbler_engaged` is not a sensor and is left out)."""
+        no other robot (the grip's internal state `dribbler_engaged` is not a sensor and is left out).
+        mode "vision" (the match option own_state = "vision", SSLS14): what a real SSL team's radio feedback carries,
+        no pose and no velocity (OWN_STATE_VISION_DROP: pose, vel, vel_body and what the skill controller computes
+        from the exact pose, eta and avoiding); the team finds its robots in SSL-Vision's detections as everything
+        else."""
         s = self.sign(rid[0])
         out = dict(number=rid[1], on_field=bool(self.on_field[rid]))
         if not self.on_field[rid]:
             return out
         st = self.rigs[rid].state() if hasattr(self.rigs[rid], "state") else {}
-        p, v = self.robot_pose(rid)
-        x, y, yaw = to_team(s, p[0], p[1], p[2])
-        vx, vy = vec_to_team(s, v[0], v[1])
-        out.update(pose=[round(x, 5), round(y, 5), round(yaw, 5)], vel=[round(vx, 5), round(vy, 5), round(v[2], 5)])
+        if mode == "vision":
+            st = {k: v for k, v in st.items() if k not in OWN_STATE_VISION_DROP}
+        else:
+            p, v = self.robot_pose(rid)
+            x, y, yaw = to_team(s, p[0], p[1], p[2])
+            vx, vy = vec_to_team(s, v[0], v[1])
+            out.update(pose=[round(x, 5), round(y, 5), round(yaw, 5)],
+                       vel=[round(vx, 5), round(vy, 5), round(v[2], 5)])
         if "vel_body" in st:
             out["vel_body"] = [round(float(a), 5) for a in st["vel_body"]]
         for k in ("dribbler_rpm", "dribbler_target_rpm", "kicker_charge", "kicker_wait_max_s", "ball_in_beam"):
@@ -907,7 +919,8 @@ class World:
         tg = st.get("target")
         A = self.avoid.get(rid)
         if A is not None:  # a move with obstacles: its own target (the detour point is the controller's)
-            out["avoiding"] = A["detour"] is not None
+            if mode != "vision":
+                out["avoiding"] = A["detour"] is not None
             if tg:
                 g = A["goal"]
                 tg = dict(tg, x=g[0], y=g[1], yaw=g[2], t=A["t"], v_end=A["v_end"])
