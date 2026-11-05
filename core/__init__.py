@@ -4,7 +4,7 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.37"  # 0.5.37 (X1 11-05, amfootball; numbered after #736's 0.5.35 and #723's 0.5.36 at the merge): the
+VERSION = "0.5.37"  # 0.5.37 (X1 11-05; numbered after #736's 0.5.35 and #723's 0.5.36 at the merge): the
 # every-step camera may take a frame every N control steps, N = TaskSpec
 # sensors.cameras[].period_steps (gen-1: sport.toml [observation] frame_every_steps; default 1 = unchanged): frames
 # only at the unit's first step + a multiple of N (core/realtime.py take_frames, cam_base), an observation at step k

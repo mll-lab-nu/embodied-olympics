@@ -185,7 +185,7 @@ def camera_latency(ts, decl) -> int | None:
 
 
 def camera_period(ts, decl) -> int:
-    """core 0.5.37 (X1 11-05, amfootball): the every-step camera's frame period N in control steps:
+    """core 0.5.37 (X1 11-05): the every-step camera's frame period N in control steps:
     every camera takes a frame every N steps (a camera of 50 / N frames per second at a 20 ms control step) and an
     observation returns the newest frame taken at least L steps before. The TaskSpec's sensors.cameras[].period_steps
     (the largest), else sport.toml [observation] frame_every_steps, else 1 (a frame at every control step, as

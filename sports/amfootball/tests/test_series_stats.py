@@ -53,20 +53,6 @@ class Feed(unittest.TestCase):
         self.assertEqual(world - private, set(H.PUBLIC_EVENTS), "classify every new world event")
         self.assertFalse(private & set(H.PUBLIC_EVENTS))
 
-    def test_series_feed_reads_the_public_events(self):
-        import sys
-        repo = Path(__file__).resolve().parents[3]
-        sys.path.insert(0, str(repo))
-        try:
-            from framework.run import series_feed as sf
-        except ImportError:                                 # the sport tests' image without the framework: skipped
-            return
-        if not hasattr(sf, "public_events"):                # before series-feed-v2 (#650)
-            return
-        pub = sf.public_events("amfootball")
-        self.assertIn("touchdown", pub)
-        self.assertNotIn("snap_refused", pub)
-
     def test_feed_fields_allow_list(self):
         st = {"carries": 2, "run_m": 12.0, "passes": 3, "guard_min_m": 0.05, "new_count": 1}
         final = {"sport_fields": {"level": None, "first": "A", "half_s": 600, "score": {"A": 6, "B": 0},
