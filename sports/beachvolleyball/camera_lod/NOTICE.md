@@ -11,7 +11,7 @@ fast-simplification 0.2.0 (those of renderers/presentation/lod.py). The 27 meshe
 in the 15 mm set; a G1 in this scene 63 k -> 7.0 k faces); the largest deviation is 39.9 mm (right_shoulder_pitch_link),
 the rubber hands' 13.5 mm, the head's 31 mm. A head camera's pixel (424 x 240, 42.5 degree vertical field of view) is
 about 3 mm at 1 m and 6-26 mm at the usual 2-8 m to the other robots: up to about 6 pixels at a partner within about
-2 m (its limbs look faceted), about 3 pixels at 4 m. Why 40 mm: on cluster A's Xeon 8592+ a head tile (2 llvmpipe threads)
+2 m (its limbs look faceted), about 3 pixels at 4 m. Why 40 mm: on a Xeon 8592+ a head tile (2 llvmpipe threads)
 takes 9.7 ms instead of 10.5 with the 15 mm set; over 60 frames of a match at 640 x 360 1.7 % of the pixels differ (at
 the robots' edges).
 
@@ -28,14 +28,14 @@ needs its file (otherwise it is drawn as it is):
 
 `sand.png` is the players' cameras' sand: one pixel of scene/sand.png's mean colour (223, 206, 162), so the sand and the
 court show their colour without the grain (world.scene_assets gives the scene's pictures to the renderers as files of
-their names too). On cluster A's Xeon 8592+ a head tile of one llvmpipe thread takes 23.4 ms instead of 27.0 (the grain's
+their names too). On a Xeon 8592+ a head tile of one llvmpipe thread takes 23.4 ms instead of 27.0 (the grain's
 texture sampling); the court's tapes, the net and the posts stay as the cues of where things are.
 
 `sky.png` is the players' cameras' sky (2026-11-02; `sea.png` too until the g4 measurement below put the sea back): the sky one pixel per face of scene/sky.png's
 3 x 4 layout (each face's mean colour: the sides (147, 176, 214), (133, 167, 211), (139, 171, 212), (163, 187, 217), the
 top (95, 142, 217), the bottom (158, 183, 204)), the sea one pixel of scene/sea.png's mean colour (233, 233, 233; its
 materials sea_near and sea_far tint it as before): flat colours, without the sky's gradient and the waves. Why: a flat
-image compresses faster: on cluster A's Xeon 8592+ a frame's PNG (level 1, two tiles) takes 4.6 ms instead of 6.5 (80 KB
+image compresses faster: on a Xeon 8592+ a frame's PNG (level 1, two tiles) takes 4.6 ms instead of 6.5 (80 KB
 instead of 141) and a tile 0.2 ms less; 24 % of the pixels differ (the sky and the sea).
 
 The players' image with the 40 mm meshes, the flat sky and the flat sea against the 15 mm meshes and the full sky and

@@ -264,7 +264,7 @@ def main():
                 sbs = Image.new("RGB", (size[0], size[1]), (0, 0, 0))
                 sbs.paste(left, (0, size[1] // 4)); sbs.paste(right, (size[0] // 2, size[1] // 4))
                 d = ImageDraw.Draw(sbs)
-                d.text((20, 40), f"RoboOlympics {sport}: same replay, same camera, same scene geometry",
+                d.text((20, 40), f"Embodied Olympics {sport}: same replay, same camera, same scene geometry",
                        font=font(size[1] // 28), fill=(235, 235, 235))
                 d.text((20, size[1] - size[1] // 6), "left: competition render   right: showcase re-render "
                        "(lighting, materials, resolution, anti-aliasing, grade)", font=font(size[1] // 40),

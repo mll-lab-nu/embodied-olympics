@@ -74,14 +74,14 @@ class SelectUnit(unittest.TestCase):
     def test_a_sport_runs_its_tasks_and_what_reads_sports(self):
         got = sel("unit", "sports/drone/plugin.py")
         self.assertIn(task_of("drone"), got)
-        self.assertNotIn(task_of("tabletennis"), got)
+        self.assertNotIn(task_of("badminton_g1"), got)
         self.assertNotIn(task_of("soccer_ssl"), got)
         self.assertIn("framework/task/tests/test_task.py", got)        # it reads every sport (sportlib)
         self.assertIn("tools/test_generate.py", got)
-        # soccer and soccer_hsl are different sports: tasks/soccer-* only for soccer
-        got = sel("unit", "sports/soccer/plugin.py")
-        self.assertIn(task_of("soccer"), got)
-        self.assertNotIn(task_of("soccer_hsl"), got)
+        # soccer_hsl and soccer_ssl are different sports: tasks/soccer_hsl-* only for soccer_hsl
+        got = sel("unit", "sports/soccer_hsl/plugin.py")
+        self.assertIn(task_of("soccer_hsl"), got)
+        self.assertNotIn(task_of("soccer_ssl"), got)
 
     def test_a_generated_task_runs_its_check(self):
         tid = task_of("drone").split()[1]
@@ -107,7 +107,7 @@ class SelectUnit(unittest.TestCase):
 class SelectCore(unittest.TestCase):
     def test_core_triggers(self):
         for p in ("core/game.py", "core/tests/test_core.py", "bodies/servo.py", "renderers/x.py",
-                  "tools/images/olympiad/Dockerfile", "sports/tennis/Dockerfile", "uv.lock", "requirements.txt",
+                  "tools/images/olympiad/Dockerfile", "sports/badminton_g1/Dockerfile", "uv.lock", "requirements.txt",
                   "tools/ci/runner/core_tests.sh", ".github/workflows/fw-ci.yml", "tools/ci/scope.py",
                   "tools/ci/testmap.py", "weird/new/thing.py", "sports/foo.py"):
             with self.subTest(p):

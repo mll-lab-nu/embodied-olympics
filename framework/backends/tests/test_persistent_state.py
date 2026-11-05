@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests of the persistent state (the persistent-mode spec of the IMPL-COMPOSE-MODEL handoff, section 8): what the
+"""Unit tests of the persistent state (the persistent-mode spec): what the
 Entries declare (each harness's state dirs carried, credentials excluded, its program and package caches skipped),
 the resume policy in the Entry (an adapter default a players.toml row may override), the snapshot's accounting of
 what it leaves out, what the Host is told is carried, and the kwargs both backends give the adapters. No docker.
@@ -143,7 +143,7 @@ class Snapshot(unittest.TestCase):
 
 class CarryIn(unittest.TestCase):
     """A declared root the seat did not have at the snapshot (Codex's /tmp/codex-home/sessions after a session that
-    ended on its own) is neither made nor read back at the carry-in (host-3, 10-21: the second match of a Codex line
+    ended on its own) is neither made nor read back at the carry-in (seen once: the second match of a Codex line
     was refused because the empty dir made at the carry-in changed the read-back digest)."""
 
     def test_roots_present(self):

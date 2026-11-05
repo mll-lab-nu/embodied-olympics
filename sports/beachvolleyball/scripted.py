@@ -24,7 +24,7 @@ the pass, aimed into the other
 half, and once it stands picks of the strokes whose contact the ball's path meets in time the one the model sends
 nearest the aim; a stroke is made only once its preview with the ball (the world's copy) sends it in. Every level aims
 its next service by half its last one's landing error. The partner keeps GIVE out of the hitter's way. The levels are set so that simple
-players lose to each and L2, L3 beat L1 (docs/screening/beachvolleyball.md).
+players lose to each and L2, L3 beat L1 (the internal screening notes).
 
 Planning off the world thread (core 0.4.1, Match.platform_commands): in a match the pair's plays that plan (a block,
 an attack, a stroke, a service: searches over previews) never run inside Match.step. A control step's play runs there
@@ -92,7 +92,7 @@ SERVE_LEGS = "falcon_legs"     # the server's legs in the rallies it serves (pre
 PLAN_LEAD = 20                 # control steps from a play's snapshot to its effect (planned off the world thread: 2 s
                                # of wall time at x10 for its plans, measured: Team.timing)
 SERVE_LEAD = 100               # a service's (its search previews up to SERVE_PREVIEWS tosses: about 3 s of CPU, 8 s on a
-                               # cluster A node; the server stands still meanwhile): its aim and stroke planned in one play
+                               # cluster node; the server stands still meanwhile): its aim and stroke planned in one play
                                # as soon as the robots settle, the world stepped on to its rows' step: SERVE_AT -
                                # SETTLE, its rows SERVE_AT after the whistle (when servefit rehearsed the recipes:
                                # SETTLES); a recipe served before is previewed once (Team.serve_memo)
@@ -119,7 +119,7 @@ LIVE_S = {"receive": 0.25, "rx1": 1.15, "rx": 0.8}    # s: live (a platform seat
 LIVE_Q, LIVE_N, LIVE_MAX = 0.5, 8, 60                  # planned at least as far ahead as this quantile of the pair's
                                                        # last LIVE_N plays of its kind took (a touch's first; its
                                                        # second, the walk previewed; the others) at the match's pace,
-                                                       # these before it has 3 (about a cluster A Xeon 8592+'s medians):
+                                                       # these before it has 3 (about a Xeon 8592+'s medians):
                                                        # about on time, its walk and arm take effect near the step its
                                                        # previews start from (late, the walk starts later than
                                                        # planned, the arm's rows skip the steps past or are refused;
@@ -1651,7 +1651,7 @@ def give_legs(W, robots, server, tech):
 
 
 class Seat:
-    """The scripted pair as a platform seat (core 0.5.6, core/platform_seat.py; v0.1 1.4, Chi 10-31): its program, in a
+    """The scripted pair as a platform seat (core 0.5.6, core/platform_seat.py; v0.1 1.4, 10-31): its program, in a
     process of its own on the seat's CPUs (Sport.platform_program). It plays as it played inside the world (Team: the
     same plays, the same planner process for the plays that plan, planproc), on its own copy of the match: the match
     built from the same configuration and played on with exactly what the world applied (Volley.platform_observe:

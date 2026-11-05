@@ -1,4 +1,4 @@
-"""The no-draw decision chain (docs/framework_zh.md §5): a forfeit (a core decision: review or clock time, abandonment,
+"""The no-draw decision chain: a forfeit (a core decision: review or clock time, abandonment,
 or a side that never started, "no_show"; sides that retired before it rank last, the last to retire first), then the
 sport's tiebreaks in order (rulebook result -> rulebook tiebreak -> capped extra play -> last resort; the last one must
 decide). A match with more than two sides is decided by the sport's classification (Match.ranking, best first). A solo

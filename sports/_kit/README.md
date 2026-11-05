@@ -1,6 +1,6 @@
 # kit: the shared physics toolbox
 
-Physics that several sports use (docs/framework_zh.md §9, sport rule 10: a sport never imports another sport). A sport
+Physics that several sports use (docs/ARCHITECTURE.md §6, sport rule 10: a sport never imports another sport). A sport
 imports from `kit` (`from kit import aero`); `tools/sportlib.py` copies `sports/_kit/` into the simulator of every sport
 that does, as `<sim>/kit/`, so the import name stays `kit` (the leading underscore keeps the directory out of the sport
 list: it has no sport.toml). Like `core/`, a change to `sports/_kit/` is its own pull request, bumps `kit.VERSION`, and

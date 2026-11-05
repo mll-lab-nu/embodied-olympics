@@ -1,4 +1,4 @@
-"""Contract ③ (docs/framework_zh.md §4.3): the episode log (episode.jsonl) and the fresh-process replay.
+"""Contract ③: the episode log (episode.jsonl) and the fresh-process replay.
 
 episode.jsonl is append-only, one JSON object per line. Rows the replay reads (everything else is information):
   {"ev": "header", "cfg": MatchConfig, "sport", "revision", "protocol", "source_sha", "versions"}
@@ -94,7 +94,7 @@ def load_plugin(path: str):
 
 
 class Episode:
-    """The episode writer. Core 0.4.0 (the world thread's cost, fw_pattern 原则 4): the file stays open and
+    """The episode writer. Core 0.4.0 (the world thread's cost): the file stays open and
     commands_sha is kept as rows arrive, the same digest as sha_json(commands) (sport.sha_json: a JSON list with these
     separators is "[" + ",".join(items) + "]"), so the mid-match final.json no longer hashes the whole list again under
     the lock.

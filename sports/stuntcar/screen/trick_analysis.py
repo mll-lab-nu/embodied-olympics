@@ -2,7 +2,7 @@
 
     python3 sports/stuntcar/screen/trick_analysis.py RUN_DIR [--json OUT.json]
 
-Every jump is reported from the measured content of the trajectory scoring (stunt.flight_content, Chi 10-23 evening):
+Every jump is reported from the measured content of the trajectory scoring (stunt.flight_content, 10-23 evening):
 the counted rotation segments (degrees, nearest body axis and direction, or "mixed" for an off-axis rotation), turns,
 reversals, axis changes, combo turns, holds (tilt and seconds), its D terms, and its novelty factor in the event total
 (recomputed here with the published rule; tests check it equals stunt.diverse_total). `label` describes the content,
@@ -93,7 +93,7 @@ def _dist_one(a, b):
         rot = 1.0
     else:
         rot = sum(_norm([x - y for x, y in zip(u, v)]) / 2.0 for u, v in zip(pa, pb)) / len(pa)
-    # stuntcar-17 (STUNTHOLD, Chi 11-03): a substantial hold's held attitude with its share of the content
+    # stuntcar-17 (STUNTHOLD, 11-03): a substantial hold's held attitude with its share of the content
     ha, hb = a.get("sig_hold"), b.get("sig_hold")
     hm = max(ha["v"] if ha else 0.0, hb["v"] if hb else 0.0)
     if hm <= 0.0:
@@ -152,7 +152,7 @@ def analyse(run: Path) -> dict:
               if not x["practice"] and (x["points"] or 0) > 0 and (r.get("jumps") or [{}])[0].get("content")]
     recount = None
     if scored and sf.get("format") in ("trick", "trickopen"):
-        tot, pick = counted([dict(points=x["points"], content=c) for x, c in scored], 2)    # trick and trickopen (Chi 11-01): two counted
+        tot, pick = counted([dict(points=x["points"], content=c) for x, c in scored], 2)    # trick and trickopen (11-01): two counted
         for i, _p, nv in pick:
             scored[i][0].update(novelty=nv, counted=True)
         recount = tot

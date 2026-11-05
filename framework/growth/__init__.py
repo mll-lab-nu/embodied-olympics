@@ -1,10 +1,10 @@
-"""Growth re-test of the Persistent Championship (GROWTH, Chi 11-04): how a model's program grows over its line.
+"""Growth re-test of the Persistent Championship: how a model's program grows over its line.
 
 Every checkpoint of a line (plan B: match 1 at kick-off, full time of matches 1, 3, 5 and the last; solo: kick-off
 and every round) is taken from the platform's snapshots, frozen, its model gateway cut (0 model calls), and re-tested
 in the fixed re-test task against the sport's three opponent tiers (middle / strong / strongest = the practice player
 in a platform seat as a retest-only level) on fixed seeds, paired across checkpoints; solo sports against the
-reference program on fixed units. A team format (several seats per side, one program each; Chi 11-05) is
+reference program on fixed units. A team format (several seats per side, one program each) is
 re-tested after its matches with the duel re-test as template (retest.toml [retest.team]): each side's seats' frozen
 full-time programs form one team against the other side's, on the duel's seeds, score, seat size and metrics.
 Outputs: the score share (duel) or the ratio to the reference (solo) per checkpoint with a seed-bootstrap 95 %

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ca4d6b3024b7cd7b196211f852281725824600d38d4fb6bb83255a619fdf7df1",
+   "digest": "sha256:7a33f6f149a6faa23a02196a32ebf467b64b13b5c5205421de0a2876f8ce2903",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.34"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
-   "digest": "sha256:42a954b69ed0765fb4bf11fca6ebb1eb6bc6bd59b1d0f7dd48b303e120bc728c",
+   "digest": "sha256:7f0511481a55a2b5f3fb8d440d39270b1e2cdf936b203bca0d92ef4d8750471f",
    "ref": "soccer_hsl-judge@soccer-rc-29+core-0.2"
   },
   "official_runtime": {
@@ -19,31 +19,31 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.34"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
-   "digest": "sha256:32c604302341a41022c38a3a55902a06f7be356946926467533bdf4a4af887c4",
+   "digest": "sha256:9499c84d6cb34ddc8c1e7c06a054d741eb501c433128e81e55cca38c12e7916c",
    "in": "official_runtime",
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:89a030dc709eb3b9432ace97b73d6e80a5cfd5c36db763c9e02adb45ab9de4aa",
+   "digest": "sha256:961a057a21a969d8f6719e8ee796296be86f9a1de58f274b96cb9593fa1ba6ae",
    "in": "seat_runtime",
    "ref": "soccer-hsl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:40f625abd33d61071d13370fe6971b84023dd937c5f16a1c396164314cbb923d",
+   "digest": "sha256:18ba38d81213345ff6d530e32e98fd9b061da25ea5cc6fb783bfddac157d8055",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:c1daf944af453ea3855ff75a5448deda4ee3810b9f8403d20545032a6cf711e3",
+   "digest": "sha256:b61f8d84124efb9039e612ba47232edf8b87e94cfab3589f0389922423d9d26c",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-29+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:ec062ae80274d5a5894b066fdc3285fdf2636dbdab25a70afde1ad71d94520a9",
+   "digest": "sha256:635fd9c48cc6cbab0fb1db1deec1c4ab05439f7938063b7098f3844ed74e9a02",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-29+core-0.2"
   }
@@ -59,7 +59,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:43f2290fbe94c1a6d95a2f990901839636688e180fd46c7a461475e34277b094",
+   "digest": "sha256:1c71c4df1fe015c3251b449bc3df64370a63749c3e9f03cc9db28e11ee7591e1",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {
@@ -74,7 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.34",
+  "core": "0.5.36",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -97,7 +97,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/soccer_hsl/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/soccer_hsl/fullload.json)"
    },
    {
     "path": "practice",
@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "soccer_hsl-match-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:a5d22932f32470c91c62606195d4f0eb82fcf8c5a53479bfdd506eb274cba135",
+   "source": "sha256:baecb59a5c0704e1b9dff843f43aba437ef64d43e8409b9ceba2c72f4386276d",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
@@ -124,7 +124,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-match-athlete",
  "taskspec": {
-  "digest": "sha256:56ca27bffb80ef2ebc691bda40629719e9f78aa0f256db579dffff6a862f3a6d",
+  "digest": "sha256:6ec4235815aed4c23e93a35a24ab0bc4aeb30c644904a2dbc6779fe61f148058",
   "path": "taskspec.json"
  }
 }

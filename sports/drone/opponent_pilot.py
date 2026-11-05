@@ -128,7 +128,7 @@ def _skill_spec():
 # through the player's interface (the task's action level: at the low level acro commands lowered in its own process
 # by our reference velocity skill, at the high level fly commands flown by the platform's fly controller in the world,
 # as a high-level player's are) with the player's timing (a decision at most every PEER_EVERY = 3 control steps while
-# none is in flight; core 0.5.0, Chi 10-29: a command takes effect when its plan is done + the player's act lead L,
+# none is in flight; core 0.5.0, 10-29: a command takes effect when its plan is done + the player's act lead L,
 # its planning time being its own program latency, as a player's is), and plans in a process of its own, on reserved
 # cores, drawing its FPV image with EGL when there is a GPU (core 0.4.1 Match.platform_commands: its commands are recorded rows, the replay applies them and never plans). The level sets
 # only its pace and start: PEER[level].
@@ -288,7 +288,7 @@ def peer_cpus() -> list[int]:
     """The cores its process is pinned to, so that its strength does not follow the host's load (as table tennis'
     planner's reserved cores; the world's thread keeps off them): RO_PEER_opponent_CPUS (core/taskspec.py
     RO_<KIND>_<SEAT>_CPUS, the deployment's choice, e.g. "6-7"), else the platform seat's CPUs (sport.toml
-    [platform_seat] cpus, RO_PLATFORM_CPUS: the world's other threads and processes leave them; PLATSEAT, Chi 11-02),
+    [platform_seat] cpus, RO_PLATFORM_CPUS: the world's other threads and processes leave them; PLATSEAT, 11-02),
     else the last two of this process's cores when it has four or more (the last one with two or three; none with one:
     unpinned)."""
     v = os.environ.get(f"RO_PEER_{R.OPP}_CPUS", "")
@@ -527,7 +527,7 @@ class PeerPilot:
     def due(self, match, k, wait):
         """Its commands at the boundary before step k ([(side, cmd)]), and a new decision when none is in flight: the
         snapshot of step k (its observation now and its camera's render job), planned in its own process. Core 0.5.0
-        (Chi 10-29): a command is handed to the core when its plan is done and takes effect at that boundary + L, as a
+        (10-29): a command is handed to the core when its plan is done and takes effect at that boundary + L, as a
         seat's act does at its receipt + L; its planning time is its own program latency (effect step - decision
         step, final.json reaction.platform). wait=False (real time) hands over only finished plans; wait=True (no wall
         clock: core/local.py, the practice worlds) waits for every plan decided before k, so a plan takes effect at
@@ -554,7 +554,7 @@ class PeerPilot:
             lat = int(k - job["decided"])                # its program latency so far (the core adds L)
             self.timing["latency_steps_max"] = max(self.timing["latency_steps_max"], lat)
             out.append((R.OPP, {**body, "decided_step": job["decided"], "info_steps": job["info"]}))   # core 0.4.7
-        # core 0.4.7 (Chi 10-24, core/parity.py): its camera image is the one a player's observe delivers, taken
+        # core 0.4.7 (10-24, core/parity.py): its camera image is the one a player's observe delivers, taken
         # camera_latency_steps before the decision (the seat's frame of step c arrives at c + L_cam); before, it drew
         # the image of the decision step itself, 20 ms fresher than a player's
         lat = int(getattr(match, "cam_latency", 0) or 0)

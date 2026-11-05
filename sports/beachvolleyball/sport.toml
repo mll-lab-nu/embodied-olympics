@@ -1,4 +1,4 @@
-# beachvolleyball: 2 v 2 beach volleyball by Unitree G1 humanoids, real time (docs/framework_zh.md).
+# beachvolleyball: 2 v 2 beach volleyball by Unitree G1 humanoids, real time (docs/ARCHITECTURE.md).
 
 [sport]
 name = "beachvolleyball"
@@ -132,7 +132,7 @@ formats = ["match"]
 levels = [4]
 text = "the BOSS knows the true ball and wind with no noise or latency, your robots' true state (where they stand, how they move) and your commands in force (joint rows, walking commands), so it can foresee where a hit under way sends the ball; its walker steps around every robot by its true position"
 
-[platform_seat]                       # core 0.5.6 (v0.1 1.4, Chi 10-31: core/platform_seat.py): the scripted pair (L1-L3,
+[platform_seat]                       # core 0.5.6 (v0.1 1.4, 10-31: core/platform_seat.py): the scripted pair (L1-L3,
 formats = ["match"]                  # the BOSS) plays as a player seat: its program (scripted.Seat) in a process of its
                                       # own on the seat budget of the task's track (cpus: the default), on its own copy of
                                       # the match fed what the world applied, L steps late (plugin platform_observe); its
@@ -152,7 +152,7 @@ max_messages = 300
 athlete = "high"
 engineer = "low"
 
-[modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
+[modes]                               # the two modes (docs/ARCHITECTURE.md §4; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # high: move / hit / toss (the platform's: plan.py); low: the arbiter's commands
                                       # (no toss: the server's arm tosses the ball off its palm)
 plays = ["program"]
@@ -229,7 +229,7 @@ variant = "outdoor"                   # the centre court by the sea; "arena" (an
                                       # tests (RO_SCENE_VARIANT=arena); the generated tasks use this one
 
 [timing]
-slowdown = 1                          # real time (UPDATE_v0.1 1.2, Chi 10-31: x1 for every sport). Up to 2026-11-01: 10 (the
+slowdown = 1                          # real time (UPDATE_v0.1 1.2, 10-31: x1 for every sport). Up to 2026-11-01: 10 (the
                                       # user's decision of 10-23; a look of four tiles every 50 ms of game time had 500 ms)
 physics_dt_s = 0.002                  # the robots' MuJoCo step (revision 22; the robot library's default, 1 ms, stays as it is;
                                       # robot.py steps this sport's copy at 2 ms: 5 substeps per 10 ms control step, elliptic
@@ -237,9 +237,9 @@ physics_dt_s = 0.002                  # the robots' MuJoCo step (revision 22; th
 layer_delay_steps = { joint = 0 }     # the planning budget L (core 0.4.1): the joint layer (the Engineer tasks) plans
                                       # nothing, its commands go to the arbiter at the next step; the skill layer's is
                                       # measured when an Athlete task comes back
-start_timeout_s = 7200               # 2 h of preparation: Chi's rule of 11-05 for every humanoid Engineer sport (revision 34;
+start_timeout_s = 7200               # 2 h of preparation: the platform's rule of 11-05 for every humanoid Engineer sport (revision 34;
                                       # revision 33: 1 h, from the GPU agent matches of 11-04 with 1 h, 2 h and 4 h that scored
-                                      # 5, 5 and 4; revisions 19-32: 2 h, Chi 10-30; up to revision 18: 1800)
+                                      # 5, 5 and 4; revisions 19-32: 2 h, 10-30; up to revision 18: 1800)
 ready_timeout_s = 25                  # each debrief (after every rally): its length; a missing review is recorded, nobody loses (D13, core 0.4.0;
                                       # the user's decision of 10-23, was 300 s)
 replay_timeout_s = 3600               # the fresh-process replay after the match: a low-level duel of 22:21 (19,753 steps)
@@ -277,7 +277,7 @@ text = "If your program sends nothing, each robot keeps its last command: the la
 
 [pool]                                # D4 (pilots 10-18, Q5): one pool per seat for the seat, its practice service and its on-board controller
 gpus = 1                              # the humanoid Engineer seat: half an RTX PRO 6000 (main defaults.toml [seat.gpu]; v0.1 1.1)
-# memory: Athlete seats 16g (the pool default); Engineer seats 32g, pids 8192 (Chi 11-01: framework/task/defaults.toml [seat.memory] / [seat.pids], every sport)
+# memory: Athlete seats 16g (the pool default); Engineer seats 32g, pids 8192 (11-01: framework/task/defaults.toml [seat.memory] / [seat.pids], every sport)
 
 [check]                               # tools/check limits: an in-process match takes minutes (four G1s, two seats' tiles)
 stage_timeout_s = 36000               # stage 2 (~25 in-process matches), stage 4 (20 per order, serial) and each stage 6
@@ -293,7 +293,7 @@ fields = ["score", "half", "time_s", "situation", "serving", "server", "service_
 renderer = "mujoco"
 frame_budget_ms = 1000                # one or two 424 x 240 head tiles (640 x 360 before 11-02) of four G1s on the CPU (osmesa, 2 threads); before 10-29 three
                                       # or four tiles (heads, sideline, end; 7 % to 73 % more pixels): median 0.27 s on the 7950X at
-                                      # load 18 of 32, 0.76 s on a cluster A node at load 49 (2026-10-22)
+                                      # load 18 of 32, 0.76 s on a cluster node at load 49 (2026-10-22)
 columns = 2                           # the head cameras
 see = "each head camera is the real G1's Intel RealSense D435i colour camera (69.4 x 42.5 deg), fixed on the trunk and tilted 30 deg up (a deviation: the real G1's looks 47.6 deg down): the G1 has no neck, so a robot looks elsewhere by turning its waist, leaning its trunk or turning its body"
 camera_model = "stream"               # core 0.5.4 (UPDATE_v0.1 1.2): every head camera takes a frame at every 10 ms control
@@ -306,17 +306,17 @@ png_level = 1                         # zlib level of the images (lossless). 1, 
                                       # pipe into the world's process in 64 KiB reads, each waiting for the GIL while the world
                                       # thread runs Python: 1.38 MB took p50 / p99 18 / 31 ms with a world busy 8 ms a step,
                                       # 175 KB 0.3 / 9 ms (1.2 / 1.7 ms with a 1 ms GIL switch interval: a core change, not made
-                                      # here). On cluster A the encoding costs ~18 ms (measured without a world: level 0 was faster)
+                                      # here). On a CPU cluster the encoding costs ~18 ms (measured without a world: level 0 was faster)
 render_workers = 4                    # frames of a seat drawn at once (RO_CAMERA_WORKERS); single and duel the same. 4: one frame
                                       # every 10 ms, a frame ~15 ms at png level 1 on the 7950X (tiles ~8, PNG ~6); 3 kept up only
-                                      # just on a slower CPU (cluster A 6230R, a frame ~30 ms: queues and drops at 3, none at 4)
+                                      # just on a slower CPU (Xeon 6230R, a frame ~30 ms: queues and drops at 3, none at 4)
 render_procs = 2                      # each frame's two head tiles drawn side by side (RO_CAMERA_PROCS)
 render_threads = 2                    # llvmpipe threads per render process (LP_NUM_THREADS). Measured 2026-11-01 on an
-                                      # exclusive cluster A node (Xeon 8592+, one core per CPU), 10 render CPUs apart from
+                                      # exclusive cluster node (Xeon 8592+, one core per CPU), 10 render CPUs apart from
                                       # the world's 2, a frame every step for 6000 steps: frames later than L = 2 0.00 %
                                       # (single and duel), later than 1 step 0.03 % single, 2.8 % duel; a frame of 2 tiles
                                       # p50 / p99 14.7 / 15.5 ms single, 15.2 / 20.9 ms duel (core's FrameStream and
-                                      # camera workers alone, frames of a recorded match; cluster A job 6309006). 2026-11-02
+                                      # camera workers alone, frames of a recorded match; cluster job 6309006). 2026-11-02
                                       # (revision 22, x1 as for camera_lod below): 4 threads draws a tile in 8.9 ms, not 10.5,
                                       # but with 14 CPUs a match more observations come late (single 2.6-3.8 %, duel
                                       # 11.4-13.0 %, against 2.4-2.8 and 9.6-11.2 % at 2); 3 or 2 workers not clearly better
@@ -329,7 +329,7 @@ world_cpu = true                      # core 0.5.10 (RO_WORLD_CPU = first, as ba
 meshes = "camera_lod"                 # the G1's visual meshes of 500 faces or more at the fewest faces within 40 mm (63 k ->
                                       # 7.0 k a robot), the sky in flat colours, the sand without its grain and the venue's
                                       # dressing drawn as nothing; the sea as it is (g4 2026-11-02: a flat sea saved no
-                                      # time, every other item does: camera_lod/NOTICE.md). 2026-11-02 (revision 22, 2 ms; cluster A Xeon 8592+,
+                                      # time, every other item does: camera_lod/NOTICE.md). 2026-11-02 (revision 22, 2 ms; Xeon 8592+,
                                       # x1, the reference program against L2, seeds 1-3, 14 CPUs a match: the world
                                       # container's 12 and the program's), against the 15 mm meshes and the full sky and sea:
                                       # observations late (render_miss_fraction) single 5.7-6.5 -> 2.4-2.8 %, duel 34.5-35.0 ->
@@ -469,7 +469,7 @@ test = "test_exploit_blocking_the_service_with_the_body"
 opponents = ["none", "practice_player", "camera_partner", "self"]   # none: your side alone with a ball launcher (the other side's robots off the field: not built); practice_player: the practice partner (the black-box practice player, [devworld.practice_player]: the strongest, on its side's truth); camera_partner: its weaker camera-only variant (C3.6); self: format duel only, both sides yours. The official scripted pairs (any level) are never offered (decided 10-21)
 opponents_by_format = { single = ["none", "practice_player", "camera_partner"], duel = ["none", "practice_player", "camera_partner", "self"] }
 set = "opponent none: the ball launcher: launch {p, v} (a ball in flight from the opponents' side at v, |v| <= 25 m/s, within the boards; no serve: a legal service is yours to work out from /spec flight); the reply carries no world quantities"
-set_scene = "a ball launched from the opponents' side"   # the instruction's short-scene hint (framework/task/instruction.py scene_line; Chi 11-02)
+set_scene = "a ball launched from the opponents' side"   # the instruction's short-scene hint (framework/task/instruction.py scene_line; 11-02)
 set_opponents = ["none"]               # the practice opponents /set works with (the ball launcher of opponent none)
 max_worlds = 4
 formats = ["match", "duel"]
@@ -538,14 +538,14 @@ seeds = [1, 2, 3]                     # public development seeds (official only 
 first_any = true
 levels = [1, 2, 3]                    # L1 official again (task 30, 11-04): at revision 32 every simple baseline loses to it,
                                       # fixed, random, reflect and middle each 0/20 on seeds 1-20, with the true state and with
-                                      # cameras (point share <= 0.016; cluster A 7178427, baselines.py); up to revision 31 L1 was a
+                                      # cameras (point share <= 0.016; cluster job 7178427, baselines.py); up to revision 31 L1 was a
                                       # warm-up (the camera reflect baseline won 10/20 at revision 20)
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
 sha256 = "9b215f12af3ed58949b5461d280c0e5417066b9abdceb838257f367f046267db"
 counts = { "duel" = 20, "match/L2" = 20, "match/L3" = 20, "team" = 20 }
 
-[reference]                           # tools/check stage 5, the reference check (docs/screening/README.md)
+[reference]                           # tools/check stage 5, the reference check (CONTRIBUTING.md "The reference check")
 match = "reference_check:reference_match"   # the low-level references (the Engineer track; the high level is kept,
                                       # not checked: no Athlete task in this release): truth = the oracle
                                       # (builtin_players.OpenReference) on the true ball, camera = OpenReference unchanged
@@ -575,7 +575,7 @@ episodes = "golden"
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "match"
 action_level = "low"
-agent_timeout_s = 10400               # Chi's rule of 11-05: preparation + worst match + 1800 s = 7200 + 1321 + 1800 = 10321, rounded up
+agent_timeout_s = 10400               # the platform's rule of 11-05: preparation + worst match + 1800 s = 7200 + 1321 + 1800 = 10321, rounded up
 [[tasks]]
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "duel"
@@ -594,7 +594,7 @@ agent_timeout_s = 10400
 # top (4-5 m) in the frame
 camera = { name = "broadcast", pos = [0.0, -7.6, 4.2], lookat = [0.0, 0.4, 1.1], fovy_deg = 46, width = 640, height = 360 }
 
-[capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
+[capabilities]                        # docs/capabilities.md: 2 primary, 1 secondary, 0 none
 a1 = 2                                # the ball from head cameras that move with the robots
 a2 = 2                                # drag and wind on a light ball; the impulse of a palm
 a3 = 2                                # the low level: every joint, reaching, swinging a palm to an exact pose and speed (the skill tests); at the high level the platform's
@@ -604,7 +604,7 @@ b2 = 0                                # not claimed: aiming the returns at the o
 b3 = 1                                # the team format only, as process measures (who takes the ball, the team channel); not claimed by capability sensitivity
 physics = ["ballistics", "wind", "drag", "collision", "locomotion"]
 
-[machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
+[machine]                             # for outside users (10-31): the fewest world vCPU (one vCPU = one hardware
                                       # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
                                       # L = 2, CPU rendering) and the render config at that minimum (workers =
                                       # RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
@@ -617,6 +617,6 @@ min_world_vcpu = { single = 6, duel = 10, default = "VCPUMIN" }   # VCPUMIN on g
                                       # 0/2799, late camera frames 0, world lag p99 0.9-1.0 ms, late acts 0, replays
                                       # identical; duel at 10 vCPU, seeds 1-2: 0/4537, 0/2559, late camera frames 0,
                                       # lag p99 1.4-1.5 ms, late acts 0, replays identical (12, the cap, passes too).
-                                      # Fewer not measured on g4 (cluster A 8592+, SMT off, 2026-11-02: single at 4 CPU
+                                      # Fewer not measured on g4 (Xeon 8592+, SMT off, 2026-11-02: single at 4 CPU
                                       # 0.6-77 % late camera frames, duel at 8 CPU 0.10-0.48 %). team not measured
 min_render = { single = { workers = 2, procs = 2, threads = 1 }, duel = { workers = 3, procs = 2, threads = 1 } }

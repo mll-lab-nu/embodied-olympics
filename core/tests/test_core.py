@@ -594,8 +594,8 @@ def collect_rows(svc):
 
 
 def test_prestart_single_collect_is_an_event_then_no_show():
-    """The single side's session ends inside the start window without a start: core 0.4.0 (fw_pattern §7 decision
-    3) records it only; the side is a no_show when the window closes (a valid loss), not at the collect (cores
+    """The single side's session ends inside the start window without a start: core 0.4.0 records it
+    only; the side is a no_show when the window closes (a valid loss), not at the collect (cores
     0.2.7-0.3.0 decided it at once)."""
     for make in (lambda: service(["A"], fmt="solo"), lambda: turn_service(["A"], fmt="solo")):
         with start_window(1.5):
@@ -1402,7 +1402,7 @@ def test_team_channel_switch_off():
 
 # ------------------------------------------------------------ a session that ends mid-match (core 0.2.6, core rule 6)
 def test_solo_quit_realtime_single_mid_match_plays_on():
-    """Core 0.4.0 (fw_pattern §7 decision 3): a single side's session ending mid-match is only an event: the seat
+    """Core 0.4.0: a single side's session ending mid-match is only an event: the seat
     stays in the match, the world runs on (its reviews time out and play resumes) to the end by the rules; a valid
     match, never "abandoned"."""
     for when in ("running", "review"):
@@ -1828,7 +1828,7 @@ def test_replay_video_appears_only_when_complete():
 def test_video_live_frames_parallel_and_budget():
     """core 0.5.24 (SERIESFEED): with the video on, StateLog records the video's frames during the match and
     render_video draws them without a replay (source live, the same frames as the replay path, the record removed once
-    drawn); RO_VIDEO_PROCS spawned processes draw contiguous parts joined in order. Core 0.5.25 (Chi 11-04: always the
+    drawn); RO_VIDEO_PROCS spawned processes draw contiguous parts joined in order. Core 0.5.25 (always the
     whole match): every frame or no video; a bounded render out of budget, before or while drawing, leaves no
     replay.mp4 (never the start of a match, never every n-th frame); the kept file is checked (frame count, first and
     last step) and its sha256 recorded; RO_VIDEO_COMPLETE=1 has no budget of its own; a check that fails keeps
@@ -1916,6 +1916,35 @@ def test_video_live_frames_parallel_and_budget():
         assert "ends at step 4" in chk(data / "x.mp4", 3, [2, 3, 4], 5, 1, False)["why"]
     finally:
         spectator.count_frames = count
+
+
+def test_video_default_fps_25_and_held_frames_drawn_once():
+    """core 0.5.35 (11-05): the video's (and the StateLog's) default frame rate is 25 (RO_VIDEO_FPS, else
+    sport.toml [broadcast] fps, else VIDEO_FPS); [broadcast] render passes only plane_grid and cull to the video's
+    renderer; a held frame (a turn's same state again) is drawn once and written as many times as it is held."""
+    import numpy as np
+    from core import spectator
+    assert spectator.VIDEO_FPS == 25 and spectator.video_fps({}, {}) == 25.0
+    assert spectator.video_fps({"broadcast": {"fps": 12}}, {}) == 12.0
+    assert spectator.video_fps({"broadcast": {"fps": 12}}, {"RO_VIDEO_FPS": "10"}) == 10.0
+    assert spectator.video_render_opts({"broadcast": {"render": {"plane_grid": {"floor": 0.5}, "cull": True, "msaa": 0}}}) \
+        == {"plane_grid": {"floor": 0.5}, "cull": True} and spectator.video_render_opts({}) == {}
+
+    class R:
+        n = 0
+
+        def render(self, st, cams):
+            R.n += 1
+            return [np.full((16, 16, 3), 40 * st["q"], np.uint8)]
+    a, b = {"q": 1}, {"q": 2}
+    out = Path(tempfile.mkdtemp(prefix="core-test-held-")) / "seg.mp4"
+    spectator._W.clear()
+    spectator._W.update(R=R(), cd=None, tag=None, fps=25)
+    try:
+        spectator._draw_segment((0, [a] * 25 + [b] * 25 + [dict(a)], out))
+    finally:
+        spectator._W.clear()
+    assert R.n == 3 and spectator.count_frames(out) == 51, R.n
 
 
 def test_video_render_processes_fit_the_pids_limit():
@@ -2435,7 +2464,7 @@ def test_sport_spectator_scene_and_state_draw_the_video_only():
         info = spectator.render_video(str(plugin), data)
         assert info["video"] and info["scene"] == "spectator" and info["label"] is None, info
         n = len(log.read_text().splitlines())         # one spectator state per drawn frame (held 1 s: turn protocol)
-        assert n > 0 and info["frames"] == n * 10, (info, n)
+        assert n > 0 and info["frames"] == n * spectator.VIDEO_FPS, (info, n)     # core 0.5.35: 25 a second
         rep = replay(sport, read_rows(data / "episode.jsonl"))
         assert rep["state_sha"] == r["digest"], (rep, r)
     finally:
@@ -2774,7 +2803,7 @@ def test_team_channel_message_heavy_3v3_keeps_x1():
     half without) and send a message every 0.2 game s, with a log that already holds 24 000 messages (each seat sent
     4000, as late in a 20-minute HSL match), keeps the world on its schedule: lag p99 < 10 ms (3-8 ms measured; 39 ms
     before core 0.5.20, when every read scanned the whole log under the world lock: 0.9 ms at 24 000 messages, and a
-    3v3 at x1 fell 230 s behind). A loaded host may push one run over (17 ms seen on a busy 4090): a second run decides."""
+    3v3 at x1 fell 230 s behind). A loaded host may push one run over (17 ms seen on a busy host): a second run decides."""
     runs = []
     for _ in range(2):
         runs.append(_message_heavy_3v3_lag())
@@ -2873,7 +2902,7 @@ def _ts_until(pred, timeout=10.0):
 
 
 def test_team_space_shared_again_in_review_windows_only():
-    """core 0.5.33 (Chi 11-05): the team workspace syncs in the preparation, stops at the kick-off (read-only; a change
+    """core 0.5.33: the team workspace syncs in the preparation, stops at the kick-off (read-only; a change
     made in a copy anyway stays its own while the world runs), syncs again in a review window (the copies writable,
     the newer change wins), stops at the resume (read-only again, a manifest row); a window that closes in the middle
     of a copy leaves the old file and no temporary, and the next window brings the new one; team_space.json records

@@ -1,5 +1,5 @@
 """Unitree's walking policy for the H1 (body.toml's walker: unitree_walk.toml): its observation, its LSTM memory and its
-leg targets. A module of its own (Chi 10-30): body.py (the body: model, limits, actuation, rig) imports it by name only
+leg targets. A module of its own (10-30): body.py (the body: model, limits, actuation, rig) imports it by name only
 when a rig walks, so a seat given no walking policy holds none of its code (sport.toml [package] skill_code)."""
 from __future__ import annotations
 

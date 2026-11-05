@@ -87,10 +87,10 @@ class NetworkPool(unittest.TestCase):
             f = Path(d) / "daemon.json"
             self.assertEqual(dk.network_pool_size(f), 31)                     # no file: docker's built-in pools
             f.write_text(json.dumps({"data-root": "/data/docker"}))
-            self.assertEqual(dk.network_pool_size(f), 31)                     # no default-address-pools (host-2/3)
+            self.assertEqual(dk.network_pool_size(f), 31)                     # no default-address-pools
             f.write_text(json.dumps({"default-address-pools": [{"base": "172.16.0.0/12", "size": 24},
                                                                {"base": "192.168.0.0/16", "size": 24}]}))
-            self.assertEqual(dk.network_pool_size(f), 4096 + 256)             # host-1
+            self.assertEqual(dk.network_pool_size(f), 4096 + 256)             # /24 pools
             with mock.patch.dict(os.environ, {"EO_DOCKER_NETWORK_POOL": "40"}):
                 self.assertEqual(dk.network_pool_size(f), 40)
 
@@ -193,8 +193,8 @@ class PreStartCheck(unittest.TestCase):
     def test_persistent_needs_carry_capable_adapters(self):
         tv = tt_view()
         hb = harbor.HarborBackend(log=lambda *a: None)
-        # the carry rows only: the "networks" row must not depend on the host daemon's free docker networks (CI runner
-        # eo-host-2 has docker's 31 default pools and other users' networks; run 40394109222 failed on it)
+        # the carry rows only: the "networks" row must not depend on the host daemon's free docker networks (a CI runner
+        # with docker's 31 default pools and other users' networks failed on it)
         hb.free_networks = lambda: 1000
         ents = {s: entries.resolve("nop") for s in tv.seats}             # Harbor's own nop agent loads nothing
         with mock.patch.object(harbor, "guard", lambda h=None: (True, "")):
@@ -223,7 +223,7 @@ class DevWaivers(unittest.TestCase):
     """Decided 10-21 (fwspec decision 7): dev mode may waive the resource shape, the backend's certification and the
     GPU model; never isolation, no internet, the observation whitelist, evidence sealing or network capacity; the
     categories the decision does not list (topology, harness, snapshot, timing) are not waived either. The service
-    guarantee is part of the backend's certification (Chi 10-21): dev waives it, official requires it. Every
+    guarantee is part of the backend's certification: dev waives it, official requires it. Every
     pre-start row carries its category (fwspec preflight.schema.yaml)."""
 
     SCHEMA_CATEGORIES = {"resource_shape", "certification", "gpu_model", "isolation", "no_internet",
@@ -296,7 +296,7 @@ class DevWaivers(unittest.TestCase):
         self.assertIsNone(rows[0].get("waived"))
         self.assertTrue(base.gpu_class_matches("rtx4090", "NVIDIA GeForce RTX 4090"))
         self.assertFalse(base.gpu_class_matches("rtx4090", "NVIDIA A40"))
-        # Chi 10-31: the official class is one MIG 2g.48gb+gfx instance of an RTX PRO 6000; a whole card or another
+        # the official class is one MIG 2g.48gb+gfx instance of an RTX PRO 6000; a whole card or another
         # slice is not of it. nvidia-smi -L names the instance by its base profile ("MIG 2g.48gb", the test VM 10-31)
         half = "rtxpro6000/mig-2g.48gb+gfx"
         card = "NVIDIA RTX PRO 6000 Blackwell Server Edition"
@@ -316,7 +316,7 @@ class DevWaivers(unittest.TestCase):
 
     def test_mig_instances_are_the_gpu_units(self):
         """A GPU in MIG mode: each instance is an allocatable unit, given to a seat by its MIG UUID, and a device name
-        "<GPU name> MIG <profile>" (Chi 10-31). The listing is the real `nvidia-smi -L` of the RTX PRO 6000 test VM
+        "<GPU name> MIG <profile>". The listing is the real `nvidia-smi -L` of the RTX PRO 6000 test VM
         in halves (10-31)."""
         from framework.run import admission, alloc
         listing = ("GPU 0: NVIDIA RTX PRO 6000 Blackwell Server Edition (UUID: GPU-343b8ac5-5d89-37da-5e34-42273a4e758f)\n"
@@ -354,7 +354,7 @@ class DevWaivers(unittest.TestCase):
         self.assertEqual((net["category"], net.get("waived")), ("network_capacity", None))
 
     def test_service_guarantee_is_certification(self):
-        """Chi 10-21: the service guarantee counts as part of the backend's certification: a dev Run on a host with no
+        """The service guarantee counts as part of the backend's certification: a dev Run on a host with no
         full-load result goes ahead with the row waived (unofficial); an official Run is refused on it."""
         os.environ["EO_SERVICE_GUARANTEES"] = str(Path(self.tmp.name) / "none.json")   # no full-load result
         dev = self.check(self.be(), "dev")
@@ -366,7 +366,7 @@ class DevWaivers(unittest.TestCase):
         sg = [r for r in off["checks"] if r["name"] == "service_guarantee"][0]
         self.assertEqual((off["result"], sg["category"], sg["ok"], sg.get("waived")),
                          ("refuse", "certification", False, None))
-        rows = [{"name": "service_guarantee", "need": "tabletennis x10, 2 seats", "offer": "none", "ok": False}]
+        rows = [{"name": "service_guarantee", "need": "badminton_g1 x1, 2 seats", "offer": "none", "ok": False}]
         self.assertEqual(base.verdict_of(rows, "official"), "refuse")     # the service guarantee alone
         self.assertIsNone(rows[0].get("waived"))
         self.assertEqual(base.verdict_of(rows, "dev"), "accept")

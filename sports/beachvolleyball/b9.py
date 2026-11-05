@@ -15,7 +15,7 @@ stood from its stance (arrive_m), how fast it still moved (sway_m_s), how far it
 the ball met (part, the geom, its effective mass m_eff, the contact point on the palm's face from its heel: heel_m).
 2026-10-22 (100 services, seed 9): the runner 95 received (97 palm touches: effective mass p10/50/90 7.1/9.1/11.6
 kg, 1 cm from the heel p50); FALCON's legs 36 (36 not reached: 32 of 100 within 10 cm of their stance). Under the
-official rule (no apex minimum, no service line; 250 fresh services, seeds 21-22, cluster A): 221 received (88 %; landing
+official rule (no apex minimum, no service line; 250 fresh services, seeds 21-22, a cluster): 221 received (88 %; landing
 within 1.5 m of the net 30 of 42); the rest mostly too far to reach in time (17) or a palm's edge (9). A receiver
 falling within AFTER steps of the receive spoils it; LEAD > 0 plans as the levels do (off the world thread); receive's
 level: the pair of a level (scripted.LEVELS, BOSS) on the same services, as it plays in a match (its sight, reaction

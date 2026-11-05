@@ -40,7 +40,7 @@ placement, the centre of mass over them, every pair clear; the table and the bal
 shot) and scored by the stroke's speed bound (path_quality); feasible() tests the templates' point clouds against the
 table and the balls (template_ok, ~2 ms); plan() refits the first template that passes and builds the motion
 (plan_reach, motion; the plan carries "grip_m" for stage.run). Step 0 round 2 stopped on coverage (54 % of shots on the
-empty table, docs/screening/billiards_g1/step0/round2); the rest's stroke does not yet land (the body's pose after the
+empty table, the internal screening notes); the rest's stroke does not yet land (the body's pose after the
 open-loop transition is off by 0.5-2 deg and creeps ~0.5 deg/s on the feet's soft friction).
 
 Round 3 (either bridge): the hand's V on the rail top for the cue ball near a cushion and the cue extender (stage.
@@ -116,7 +116,7 @@ class Infeasible(Exception):
 # facing `yaw` rad from the shot direction (+ = left; the closed stance turns the body towards the cue line); the cue
 # elevation theta (deg); the dome at address (xi_a), the groove (xi_g), the backswing (xi_b) and the follow-through's
 # end (xi_f), m behind the contact point; the IK's seed (waist and arms). Found by a screen of grips x stances
-# (docs/screening/billiards_g1/step0/summary.md): the right arm's joint rates along the stroke, collision-free.
+# (the internal screening notes): the right arm's joint rates along the stroke, collision-free.
 TEMPLATES = {
     "hand": {"back": 0.62, "left": 0.28, "yaw": -0.8, "theta": 6.0, "xi_a": 0.04, "xi_g": 0.30, "xi_b": 0.17,
              "xi_f": -0.15, "seed": {"waist_pitch_joint": 0.25, "waist_yaw_joint": 0.4,

@@ -1,4 +1,4 @@
-"""Turning a planned ledger row into a sealed Fixture (eo-fixture/1; fw_pattern_1020.md §3.2 场次合同).
+"""Turning a planned ledger row into a sealed Fixture (eo-fixture/1: the fixture contract).
 
 The Fixture binds the Task release, the Entry of every entrant seat (exactly the Task's entrant seats; platform
 sides are the Task's and never filled), each seat's anonymous code (the entrant's code in this competition), the seed

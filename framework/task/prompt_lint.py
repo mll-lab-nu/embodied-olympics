@@ -22,7 +22,7 @@ Checks (each problem names what is wrong):
   fixture       the winner line is the fixture's: a Task with a draw point says "ends as a draw" (and names no
                 shoot-out, penalty, sudden death or coin toss, nor "no draws") exactly in a fixture that allows a draw;
                 every other fixture keeps the tiebreaks
-  policies      Chi 10-31: chapter 5 has one "Platform policy" line per id of the TaskSpec's tools.policies (the
+  policies      chapter 5 has one "Platform policy" line per id of the TaskSpec's tools.policies (the
                 catalog sentence of bodies/policies.toml, in the list's order) and none for an empty list
   10-30 lines   each only where it applies, from config and `game spec`: the movable camera (Engineer, the sport's
                 robot camera on a link actuated joints move; those joints named), the Engineer's command names (the
@@ -49,7 +49,7 @@ REPO = Path(__file__).resolve().parents[2]
 def banned_words() -> set:
     """Names a seat instruction never contains: the registry's harnesses and the words of its model ids
     (players/players.toml) and players/prompt_banned_words.txt. ("natural" is allowed since 10-30 evening: the gait
-    score's sentence says how natural (human-like) the walking is, Chi.)"""
+    score's sentence says how natural (human-like) the walking is.)"""
     words = set()
     try:
         reg = (REPO / "players" / "players.toml").read_text()
@@ -138,7 +138,7 @@ def _expected(ts, f) -> dict:
         out["chars"] = f"up to {f['review_chars']} characters each"
     if f["gpus"]:
         out["gpus"] = f"{ins.plural(f['gpus'], 'GPU')}"
-        if res.get("gpu_slice"):                   # Chi 10-31: the official seat GPU and its equivalence
+        if res.get("gpu_slice"):                   # the official seat GPU and its equivalence
             out["gpu_slice"] = ins.gpu_text(res["gpu_slice"])
     if f["track"] == "engineer" and f["joints"]:
         out["joints"] = f"with {f['joint_text']}"
@@ -304,7 +304,7 @@ TIEBREAK_WORDS = re.compile(r"shoot-?out|penalt|sudden|coin toss|no draws", re.I
 
 
 def lint_1030(text: str, ts: dict, d: dict, t: dict, ctx: dict, f: dict, competition: dict | None) -> list[str]:
-    """The follow-ups of 10-30 (ChatGPT review, approved by Chi): each sentence only where it applies."""
+    """The follow-ups of 10-30 (design review): each sentence only where it applies."""
     from framework.competition import brief as brief_mod  # noqa: PLC0415
     bad: list[str] = []
     lines = text.splitlines()
@@ -391,7 +391,7 @@ def lint_1030(text: str, ts: dict, d: dict, t: dict, ctx: dict, f: dict, competi
         ids = [x for x in ctx.get("toolkit") or [] if "_" in x and x != "joint_interface" and kit and x in kit[0]]
         if ids:
             bad.append(f"tool ids in the toolkit line: {ids}")
-    # the preset platform policies (Chi 10-31): exactly one line per listed policy, the catalog's sentence, in the
+    # the preset platform policies: exactly one line per listed policy, the catalog's sentence, in the
     # list's order; none for an empty list or an Athlete task (state only what is there)
     pol = [x for x in lines if x.startswith(ins.POLICY_LEAD)]
     want_pol = ins.policy_lines(ctx) if f["track"] == "engineer" else []
@@ -401,9 +401,9 @@ def lint_1030(text: str, ts: dict, d: dict, t: dict, ctx: dict, f: dict, competi
                    f"([seat.low] policies {listed})")
     if f["track"] == "engineer" and len(want_pol) != len(listed):
         bad.append(f"the TaskSpec lists {len(listed)} platform policies but the instruction has {len(want_pol)} lines")
-    # the learned-skills ban stays off (Chi 10-30: no skill weights or code in Engineer seats)
+    # the learned-skills ban stays off (no skill weights or code in Engineer seats)
     if "Running the platform's learned skills" in text:
-        bad.append("the learned-skills ban is rendered (Chi 10-30: off)")
+        bad.append("the learned-skills ban is rendered (off)")
     return bad
 
 

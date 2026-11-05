@@ -1,4 +1,4 @@
-"""Seeds by reference (fw_pattern_1020.md §3.3; fwspec common.schema.yaml Seed).
+"""Seeds by reference (fwspec common.schema.yaml Seed).
 
 An official competition binds hidden seeds by protected reference only, `hidden-pool/<cell>/<index>`; the value and
 its salt stay with the trusted Runner. A competition with official: false makes ad-hoc fixtures and uses the Task's

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:772d229eebfcd4eea4d83136568d164c43214738de3b76793170e088d05ba0f3",
+   "digest": "sha256:47c93f4635f9d79fbe463148791b684cdf8b9df8bd813c41e85502f4498a850c",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.34"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
-   "digest": "sha256:f3929cb144643ec339948bb2cffc530578fef2155a8fc8c1102d72751da46a0d",
+   "digest": "sha256:b0003d1dbb8a61f79678563e6e6377f846dd053b440fb4fda733f5600a6088d8",
    "ref": "soccer_hsl-judge@soccer-rc-29+core-0.2"
   },
   "official_runtime": {
@@ -14,51 +14,51 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:a135082622b30b9f7cbf241c3e6ddf38e859b8db7712be7820a53c02f2729d8f",
+   "digest": "sha256:109418c9e0c6b70b225c7409012958ac8bfc8c494e59bc769a8a2df7be672504",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-29+core-0.2"
   },
   "practice_player": {
-   "digest": "sha256:c1d44fefc02971235c39fd47ec2997d34684f8cf6df0ad56baad7b864dd7949e",
+   "digest": "sha256:eb0462756ffa72e4b9925776faa502a68f4e2b12e6436b02a567c7b1d6819873",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-player@soccer-rc-29+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:576ec3b827cc5334a5dbcf5b0ac22ebeae6da8893004227b85a32584bd95c80b",
+   "digest": "sha256:a6d0008efb2b7936fafae5a936c791b5fc9345a53398a601fc21e88724545240",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-29+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.34"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
-   "digest": "sha256:32c604302341a41022c38a3a55902a06f7be356946926467533bdf4a4af887c4",
+   "digest": "sha256:9499c84d6cb34ddc8c1e7c06a054d741eb501c433128e81e55cca38c12e7916c",
    "in": "official_runtime",
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:299ad5358cb4e5ce961f163b41c9864b5757e403f0ace92809cbd93434a8d3b1",
+   "digest": "sha256:c29646f69c4e5b3eb62c0cc578457b1b500617c4c79da2dfb84f5c15a115594b",
    "in": "seat_runtime",
    "ref": "soccer-hsl-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c5d1d944b8d20b8d255f054a450fc0988c9a05a3fae5691fa4871017ac78d931",
+   "digest": "sha256:084a6e35b7c95275a96725b4a3a8996c4afde67a63e0036cfe4dd9d6cddac5d0",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:2203b832dc28d9fed1d771dd1cd4f1f5f615de930f32f681f9fffe6a8b23c133",
+   "digest": "sha256:1b54a41b9a86686d340277612b2c456dbe9fd0c47b3cdec1451f11a627abbdc5",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-29+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:3d1e632a4f46581fd54e687b50239f90c0561940509a8ef0b670d5cd5242a64a",
+   "digest": "sha256:2ace7b8979e1dbd146ed8c6782e7d9b8be4c7fd7efb1c739416092f2bf2bd41b",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-29+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:ec062ae80274d5a5894b066fdc3285fdf2636dbdab25a70afde1ad71d94520a9",
+   "digest": "sha256:635fd9c48cc6cbab0fb1db1deec1c4ab05439f7938063b7098f3844ed74e9a02",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-29+core-0.2"
   }
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.34",
+  "core": "0.5.36",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -101,7 +101,7 @@
   "gaps": [
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/soccer_hsl/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/soccer_hsl/fullload.json)"
    }
   ],
   "generator": "gen-2",
@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "soccer_hsl-team-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:a5d22932f32470c91c62606195d4f0eb82fcf8c5a53479bfdd506eb274cba135",
+   "source": "sha256:baecb59a5c0704e1b9dff843f43aba437ef64d43e8409b9ceba2c72f4386276d",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
@@ -124,7 +124,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-engineer",
  "taskspec": {
-  "digest": "sha256:b44ae6c254388a7fec3281e95106904d9f1461cd8d4ae270cbe5b0648c8cfce4",
+  "digest": "sha256:59b0ed32f0c3b72160bcf4fc016426c2ea5bf8af8c374b238ae6590c3bc8c82d",
   "path": "taskspec.json"
  }
 }

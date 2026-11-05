@@ -1,17 +1,17 @@
-# eo-evidence/1：一次 Run 封存的证据清单（Run 写，封存后不可变）。
-# 先封存输入证据，再追加判定；判定不进证据摘要。evidence_digest = sha256(JCS(items + missing))。
-# 证据缺失要如实列在 missing 里，Judge 据此可以判“原因未定”。
+# eo-evidence/1: the evidence list a Run seals (written by the Run, immutable once sealed).
+# The input evidence is sealed first, the verdict appended after; the verdict is not in the evidence digest. evidence_digest = sha256(JCS(items + missing)).
+# Missing evidence is listed truthfully under missing; from it the Judge may rule "cause undetermined".
 $schema: "http://json-schema.org/draft-07/schema#"
 $id: "https://eo.example/fwspec/evidence.schema.yaml"
 title: "eo-evidence/1"
-description: "证据清单：逐步记录、世界报告、重放核对、网关日志、平台事件、执行指纹、完整性、快照哈希。"
+description: "Evidence list: step record, world report, replay check, gateway logs, platform events, execution fingerprint, integrity, snapshot hashes."
 type: object
 additionalProperties: false
 required: [schema, run_id, fixture_id, task_release, items, missing, sealed_at, evidence_digest]
 properties:
   schema:
     const: "eo-evidence/1"
-    description: "记录类型和版本。"
+    description: "Record type and version."
   run_id:
     $ref: "common.schema.yaml#/definitions/RunId"
   fixture_id:
@@ -21,7 +21,7 @@ properties:
   items:
     type: array
     minItems: 1
-    description: "证据条目。"
+    description: "Evidence items."
     items:
       type: object
       additionalProperties: false
@@ -29,28 +29,28 @@ properties:
       properties:
         name:
           type: string
-          description: "条目名：episode、world_report、replay_check、gateway.<座位>、platform_events、fingerprint、integrity、carry.<座位>.in / out、snapshots.<座位>、reviews。"
-        path: {type: string, description: "相对 Run 目录的路径。"}
+          description: "Item name: episode, world_report, replay_check, gateway.<seat>, platform_events, fingerprint, integrity, carry.<seat>.in / out, snapshots.<seat>, reviews."
+        path: {type: string, description: "Path relative to the Run directory."}
         digest: {$ref: "common.schema.yaml#/definitions/Digest"}
-        bytes: {type: integer, minimum: 0, description: 文件大小（字节）。}
+        bytes: {type: integer, minimum: 0, description: File size (bytes).}
         producer:
           enum: [host, replay, gateway, backend, runner]
-          description: "谁写的：Host、新进程重放、网关、后端、Runner。"
+          description: "Who wrote it: Host, a fresh-process replay, gateway, backend, Runner."
         trust:
           enum: [observed, sampled, claim, declared]
-          description: "可信度：平台观测、平台采样、agent 的陈述、座位自报的元数据。"
+          description: "Trust level: observed by the platform, sampled by the platform, the agent's claim, metadata the seat reports itself."
   missing:
     type: array
-    description: "应有而缺失的证据和原因。"
+    description: "Evidence that should exist but is missing, and why."
     items:
       type: object
       additionalProperties: false
       required: [name, reason]
       properties:
-        name: {type: string, description: 名字。}
-        reason: {type: string, description: 原因。}
+        name: {type: string, description: Name.}
+        reason: {type: string, description: Reason.}
   sealed_at:
     $ref: "common.schema.yaml#/definitions/Timestamp"
   evidence_digest:
     $ref: "common.schema.yaml#/definitions/Digest"
-    description: "items 和 missing 的摘要；判定记录引用它。"
+    description: "Digest of items and missing; the verdict record references it."

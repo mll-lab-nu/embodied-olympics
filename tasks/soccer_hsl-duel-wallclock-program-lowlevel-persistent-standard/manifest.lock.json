@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2d90016ed17ce044720cff81e8b15b6054fe37e5929bacd91a1d680c1a8b831a",
+   "digest": "sha256:928406ec26eb11caafd7e348b67de6a20dfca2557dd1baff86e0942b597e5182",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.34"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
-   "digest": "sha256:8b9c5336c02db0d8200d97f92771c84cb1c87ea9221939f2fac56033a81dbf8e",
+   "digest": "sha256:f6019244cb9f9d4a264838834de60a571aed66e8fcabe1597d29d5f6843abe34",
    "ref": "soccer_hsl-judge@soccer-rc-29+core-0.2"
   },
   "official_runtime": {
@@ -14,51 +14,51 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:0c4d313ce73e078643b3d33e4a5a50d195a9b411ea313dcbf066dde2f681fc7c",
+   "digest": "sha256:414f8c6c5579a10903dc39e69f37872d34562db00eb7647c07b3fbbba44e58bc",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-29+core-0.2"
   },
   "practice_player": {
-   "digest": "sha256:c1d44fefc02971235c39fd47ec2997d34684f8cf6df0ad56baad7b864dd7949e",
+   "digest": "sha256:eb0462756ffa72e4b9925776faa502a68f4e2b12e6436b02a567c7b1d6819873",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-player@soccer-rc-29+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:a519635d4b60805ae8c26da57ef2491784ee13f096718e29ced4c06f7cc30f8a",
+   "digest": "sha256:900e128cf92130eefcda1d3019603d40defb96980a91581ecb3e1a5bc091eacc",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-29+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.34"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
-   "digest": "sha256:32c604302341a41022c38a3a55902a06f7be356946926467533bdf4a4af887c4",
+   "digest": "sha256:9499c84d6cb34ddc8c1e7c06a054d741eb501c433128e81e55cca38c12e7916c",
    "in": "official_runtime",
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:44f901a38207647736913f1ab2c66488e214e1b72088ebe70871bbbac7135d15",
+   "digest": "sha256:ef53fb787896c73423a6d9b02fe1f20a0a338bc49d2740c6606eae2590cea802",
    "in": "seat_runtime",
    "ref": "soccer-hsl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4afddba7056bcf6009b1bc65c612891d9d5c0a91e18e6a4df88a0d5b5660ca9a",
+   "digest": "sha256:63935d17582255eeef8563d82617daef68bc9cf024f3217a99cbf3c00918481b",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:2203b832dc28d9fed1d771dd1cd4f1f5f615de930f32f681f9fffe6a8b23c133",
+   "digest": "sha256:1b54a41b9a86686d340277612b2c456dbe9fd0c47b3cdec1451f11a627abbdc5",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-29+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:3c3b7d06a4125a42de6a3d097188df669e046ceaa4a2abe47da34ec343584934",
+   "digest": "sha256:5ca114bddac3115680d593f0e7dcaf186b2556729a84341a31a39ac5b0f57409",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-29+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:ec062ae80274d5a5894b066fdc3285fdf2636dbdab25a70afde1ad71d94520a9",
+   "digest": "sha256:635fd9c48cc6cbab0fb1db1deec1c4ab05439f7938063b7098f3844ed74e9a02",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-29+core-0.2"
   }
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.34",
+  "core": "0.5.36",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:a5d22932f32470c91c62606195d4f0eb82fcf8c5a53479bfdd506eb274cba135",
+   "source": "sha256:baecb59a5c0704e1b9dff843f43aba437ef64d43e8409b9ceba2c72f4386276d",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",

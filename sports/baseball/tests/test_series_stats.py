@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""baseball's series_stats hook (the previous-match feed of a persistent series, A4-persist / D1-feed, Chi 11-04): the
+"""baseball's series_stats hook (the previous-match feed of a persistent series, A4-persist / D1-feed, 11-04): the
 seat's batting and pitching, the half-innings, and the part of sport_fields it may see. Standard library only:
 python3 sports/baseball/tests/test_series_stats.py"""
 from __future__ import annotations

@@ -441,7 +441,7 @@ class Eye:
                 return {"x": (float(q[0]), ex), "y": (float(q[1]), ey), "z": (float(q[2]), ez), "drag": True}, "toss"
         return self.serve_prior(right), "spot"
 
-    ANTICIPATE = os.environ.get("ENGREF_ANTICIPATE", "1") == "1"   # D-g1fix-e B (Chi 11-02)
+    ANTICIPATE = os.environ.get("ENGREF_ANTICIPATE", "1") == "1"   # D-g1fix-e B (11-02)
     cur_serve = None
     serve_memory = None
 
@@ -822,7 +822,7 @@ RECV_PATH = os.environ.get("ENGREF_RECV_LIB") or os.path.join(os.path.dirname(WK
 
 
 class RecvLib:
-    """rl/g1_recv.npz (G1RECV 11-02, Chi's D-g1reach-a): short receive swings of the waist and right arm from the still
+    """rl/g1_recv.npz (G1RECV 11-02, decision D-g1reach-a): short receive swings of the waist and right arm from the still
     stance, 0.14-0.44 s from the ready posture to the contact. Built offline from G1REACH's demonstrated returns of
     legal serves (screening/g1reach_1102: the swing searched on the robot's own model, joint-space iterative learning
     and a task-space correction of the contact pose, then checked with the shuttle live); per swing: the rows (targets
@@ -1013,7 +1013,7 @@ def stroke_plan(scale, k_now, k_contact, row, u0=0.0, max_warp=1.4, base="fh"):
 # ---------------------------------------------------------------------------------------------- the player
 class EngReference:
     every_s = 0.02
-    SERVE_AIM = os.environ.get("ENGREF_SERVE", "random")   # random (G1FIX / D-exg1-a, Chi 11-02: each point a legal
+    SERVE_AIM = os.environ.get("ENGREF_SERVE", "random")   # random (G1FIX / D-exg1-a, 11-02: each point a legal
                                                  # serve drawn from its set - the canned serve and the measured legal
                                                  # ones of the court, normal and hardest - seeded by the match seed,
                                                  # so a seat cannot memorise one serve) | canned (the joint reference's
@@ -1072,7 +1072,7 @@ class EngReference:
                                                  # the time scale 1.7 (in proportion to the scale)
     STROKE_SHIFT0 = float(os.environ.get("ENGREF_SHIFT0", "0"))      # and this many more at every scale (-2.5: worse)
     HOLD_SERVE = os.environ.get("ENGREF_HOLD_SERVE", "1") == "1"   # G1FIX: no walk home before a serve's first plan
-    # G1RECV (Chi 11-02, D-g1reach-a/b): the other's serve is received with a short swing from a still, stiff stance
+    # G1RECV (11-02, D-g1reach-a/b): the other's serve is received with a short swing from a still, stiff stance
     # (RecvLib) chosen per service court (the stance command, Law 9.1.3); the walker and the canned strokes when no
     # swing of the library fits the flight
     RECV = os.environ.get("ENGREF_RECV", "1") == "1"
@@ -1737,7 +1737,7 @@ class EngReference:
     def serve_option(self, me, right):
         """The serve (rl/g1_serves.json: the stroke from the serve's stiff stance) for the aim: "corner" the legal
         serve the receiver needs the most time to reach (from its spot, at the walker's measured speeds) - the
-        degeneracy probe (Chi 10-31, P4); "middle" the one landing nearest the service court's middle. None: none."""
+        degeneracy probe (10-31, P4); "middle" the one landing nearest the service court's middle. None: none."""
         if self.SERVE_AIM == "random" and self.serves is not None:
             return self.serve_random(right)
         if self.serves_measured is not None:            # round 2: pick from measured serves (diag/servecal.py)

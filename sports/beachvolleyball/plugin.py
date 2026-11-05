@@ -193,7 +193,7 @@ class Volley(MatchBase):
         # between steps (a step, a command, a resume, a practice launch or placement): the cache's key with the step
         self._mut = 0
         self._obs = {} if cfg.slowdown is not None else None
-        # core 0.5.6 (v0.1 1.4, Chi 10-31: core/platform_seat.py): with MatchConfig.platform_seat (the Host's, every
+        # core 0.5.6 (v0.1 1.4, 10-31: core/platform_seat.py): with MatchConfig.platform_seat (the Host's, every
         # match of the match format) the scripted pair plays as a player seat: its program (scripted.Seat) in a process
         # of its own plays on its own copy of the match, fed what the world applied (platform_observe: every command
         # row and resume at its step, L steps late); its commands come back as a seat's acts (apply("scripted", row):

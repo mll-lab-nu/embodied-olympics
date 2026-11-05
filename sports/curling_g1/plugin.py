@@ -1,4 +1,4 @@
-"""curling_g1: the RoboOlympics v0.2 sport (docs/framework_zh.md §4.2): curling with the stones delivered by a
+"""curling_g1: the Embodied Olympics v0.2 sport (docs/ARCHITECTURE.md §2): curling with the stones delivered by a
 Unitree G1 (the robot library's, bodies/unitree_g1) in MuJoCo.
 
 Two formats on one plugin. `match`: one seat (A, yellow) against the scripted red team of curling.py (levels 1-3);

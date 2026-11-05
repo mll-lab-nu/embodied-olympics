@@ -9,7 +9,7 @@
     python3 /tools/play.py --hooks /code/hooks/practice_player_hooks.py --variant practice_player --format match --level 1 --seed S --out DIR
     python3 sports/baseball/screen/practice_player_hooks.py stage DIR       the simulator and the code for the matches, once
     python3 sports/baseball/screen/practice_player_hooks.py batch N DIR     match N (1-30) of the grid below in the sport's image
-                                                               (cluster A: qsub.sh ... --array 1-30)
+                                                               (HPC cluster: qsub.sh ... --array 1-30)
     python3 sports/baseball/screen/practice_player_hooks.py video OUT.mp4 [SEED]   a practice world's match against the partner
 """
 from __future__ import annotations

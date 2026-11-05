@@ -1,4 +1,4 @@
-"""Task releases (fw_pattern_1020.md 3.8; fwspec task-release.schema.yaml): the Task's formal identity is its release
+"""Task releases (fwspec task-release.schema.yaml): the Task's formal identity is its release
 digest over the TaskSpec, the instruction and the lock file, each canonicalized first:
 
     d_spec  = sha256(JCS(taskspec.json))

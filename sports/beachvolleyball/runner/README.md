@@ -14,7 +14,7 @@ directory); v2-fixed goes to the practice player with the practice player's own 
 
 Phase 6 trains from iteration 8699 with the back mode's commands up to 2.5 m/s (the rest as phase 5). Six checkpoints
 (9200-10698) all run backwards at 2.2-2.3 m/s; iteration 10000 is the only one within the power limits (the others
-2.72-4.08 kW peak). Both columns: `validate.py` on cluster A, the same code (8699 at its training range, back 1.5; 10000
+2.72-4.08 kW peak). Both columns: `validate.py` on a cluster, the same code (8699 at its training range, back 1.5; 10000
 with `--back 2.5`); dashes: the mean of arms at rest and disturbed.
 
 | Metric (steps from standing at a=50; t90: time to 90 % of the steady speed) | 8699 (before) | 10000 (this file) |
@@ -146,7 +146,7 @@ URDF effort; waist and arms on the servo and arm plans). "Disturbed" runs move t
 
 | Item | Value |
 |---|---|
-| Stack | mjlab 1.6.0 (MuJoCo Warp 3.11, rsl_rl 5.4.2 PPO), torch 2.14 (2.11 on host-2); 1 x A100 40 GB (cluster A), phases 3-5 on 1 x RTX 4090 |
+| Stack | mjlab 1.6.0 (MuJoCo Warp 3.11, rsl_rl 5.4.2 PPO), torch 2.14 (2.11 on one workstation); 1 x A100 40 GB (a cluster), phases 3-5 on 1 x RTX 4090 |
 | Model | `train/g1_runner_train.xml` = the match's robot without meshes (`prep_model.py`; 33.34 kg, armature 0.01, frictionloss 0.3, foot spheres friction 0.6); phases 3-4: a capsule around each thigh, shin and ankle hull (fitted to the match's collision meshes), left leg vs right leg (capsules and foot spheres) in contact, as the match's self-collision pairs |
 | Physics | 2 ms, implicitfast, Newton 10 / 20 iterations, pyramidal cones; flat plane; 4096 envs; 20 s episodes |
 | Motors | explicit PD every physics step, clipped by Unitree's torque-speed curves (body.toml `[motors]`) and the URDF effort (`UnitreeMotor`) |
@@ -158,7 +158,7 @@ URDF effort; waist and arms on the servo and arm plans). "Disturbed" runs move t
 | Rewards | speed tracking exp (std 0.4 + 0.1 v, w 3) and coarse (std 1.0 + 0.2 v, w 1); yaw rate exp (std 0.5, w 3; coarse 1.5, w 1); pelvis upright 0.5; leg pose 0.5; stand still -0.5; pelvis roll/pitch rate -0.05; leg joint limits -1; action rate -0.05; leg torque^2 -2e-5; leg crossing (feet, knees < 0.12 m apart) -20; foot clearance -1; swing height -0.25; foot slip -0.2; landing force -1e-5; termination -50; phases 3-5: leg contact (peak force / 100 N, capped at 20, + 0.5 per 1 ms step in contact) -1; phase 5: the legs' joints within 0.05 rad of a hard stop, sum of (1 - d / 0.05)^2, -10; each foot's ground force above 3 body weights (in BW) -1 |
 | Randomisation | foot friction 0.4-1.0; torso CoM +-3 cm; encoder bias +-0.01 rad; leg kp x0.9-1.1, kd x0.85-1.15; leg command delay 0-6 ms; pushes (velocity +-0.5 m/s, every 1.5-4 s); palm impulses (+-200 N per axis for 10-30 ms, every 0.5-3 s); observation noise |
 | Curriculum | phase 1: forward 1.5 -> 2.2 -> 2.8 -> 3.5 m/s at iterations 0/1000/2000/3000 (back, side, turn grow with it); upper-body amplitude 0.3 -> 0.6 -> 1.0 at 0/800/1600 |
-| Schedule | phase 1 from scratch, iterations 0-3800 (`--phase 1`); phase 2a 3800-4400 (as phase 2 but commands 12/33/12/15/10/6/12 %, yaw w 2.0, coarse yaw 0.5, no turns on the spot, hip yaw std 0.15 / 0.2); phase 2 4400-5600 (`--phase 2 --final-stage`); phase 3 5600-7100 (`--phase 3`: the legs' self-collision and its penalty); phase 4 7100-8000 (`--phase 4`: turns 25 % of commands, 60 % of them on the spot, yaw w 4); phase 5 from iteration 7500, 7500-8700 (`--phase 5 --final-stage`: no leaning on the range stops; host-3 to 7600, then host-2); phase 6 8699-10699 (`--phase 6 --final-stage`: faster backwards; 43 min on a rented RTX 4090, 1.3 s per iteration). `runner_g1.npz` = iteration 10000. About 8 GPU hours in all |
+| Schedule | phase 1 from scratch, iterations 0-3800 (`--phase 1`); phase 2a 3800-4400 (as phase 2 but commands 12/33/12/15/10/6/12 %, yaw w 2.0, coarse yaw 0.5, no turns on the spot, hip yaw std 0.15 / 0.2); phase 2 4400-5600 (`--phase 2 --final-stage`); phase 3 5600-7100 (`--phase 3`: the legs' self-collision and its penalty); phase 4 7100-8000 (`--phase 4`: turns 25 % of commands, 60 % of them on the spot, yaw w 4); phase 5 from iteration 7500, 7500-8700 (`--phase 5 --final-stage`: no leaning on the range stops; one workstation to 7600, then another); phase 6 8699-10699 (`--phase 6 --final-stage`: faster backwards; 43 min on a rented RTX 4090, 1.3 s per iteration). `runner_g1.npz` = iteration 10000. About 8 GPU hours in all |
 
 Commands (the training machine needs mjlab; the first two lines once):
 

@@ -1,4 +1,4 @@
-"""The action path is one (IMPL-CORE item 2, fw_pattern 原则 2): core/local.py, which records the golden episodes,
+"""The action path is one: core/local.py, which records the golden episodes,
 applies the realtime acts through acts.ActionQueue, the live match's code. Equivalence with the hand-written boundary
 it had before core 0.4.0 (core/tests/legacy_local.py, a frozen copy): the same episode rows (commands, resumes, the
 diagnostic rows), in the same order, and the same world, on the synthetic realtime fixture with every boundary

@@ -1,4 +1,4 @@
-"""The robot library's body-realism rule (bodies/README.md §3.1 "真实度"): what a library body models, and from where.
+"""The robot library's body-realism rule (bodies/README.md §3.1 "realism"): what a library body models, and from where.
 
 The rule has three layers and a list of what is left out: A the body (what the robot is and how far it can move), B
 execution (how a command becomes motion), C objects and contact (whether the ball, the equipment and their contacts

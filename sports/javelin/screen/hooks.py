@@ -2,7 +2,7 @@
 sports/_kit/throwing/validate.py (its configs are the variants) and written as tools/screen result files with its --screen
 option, not by tools/screen/play.py (play.py plays one seat only in a format named "match"; the throws' is "solo").
 Only the low level is judged: the high level is kept but not evaluated (its only decision is which throw of the
-library, and a fixed program equals the reference; docs/screening/throws.md). The gates pair every variant with one
+library, and a fixed program equals the reference; the internal screening notes). The gates pair every variant with one
 reference, so there are two batches, each judged on its own: low (the built-in Reference: reference, baselines,
 necessity, a3, a4) and skill (the reference strategy through the reference skill: a2, the release angle it asks for).
 A player's own marks do not depend on the opponents' level (the scripted robots throw while the world is frozen), so

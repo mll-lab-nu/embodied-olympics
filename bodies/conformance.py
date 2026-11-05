@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Conformance of the robot library's robots (bodies/README.md "准入"): the checks every robot passes before it is
+"""Conformance of the robot library's robots (bodies/README.md "admission"): the checks every robot passes before it is
 admitted, the same for every robot (generalised from the Marvin Pro's and the R1 Pro's tools/conformance.py).
 
     python -m bodies.conformance                       every robot of the library

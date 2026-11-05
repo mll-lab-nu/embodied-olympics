@@ -1,4 +1,4 @@
-"""Contract ① (docs/framework_zh.md §4.1), the envelope: the seat-facing HTTP layer shared by both protocols:
+"""Contract ①, the envelope: the seat-facing HTTP layer shared by both protocols:
 /<SEAT>/<endpoint>, the caller's address must be that seat's container (SEAT_HOSTS=A=seat_a,B=seat_b; without it only
 localhost), per seat at most `open_requests` open requests and `rate_per_s` requests per second, JSON bodies up to
 the sport's request limit (core 0.5.20: the service's `request_max`, sport.toml [limits] request_max_kib,

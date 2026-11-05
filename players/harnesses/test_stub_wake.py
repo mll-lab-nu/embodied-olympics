@@ -9,7 +9,7 @@ no model. Standard library only:
   * stay: the stub answers every review window itself in session;
   * the wake loop (seat_session.run_seat + wake.after_exit) on a local "seat": one wake per review window, the review
     inside the window, the hung wake stopped by its wall budget, the cap on wakes, every wake recorded;
-  * the preparation wake (Chi 11-05): STUB_PREP_END=crash|blocked ends the first session abnormally in the
+  * the preparation wake: STUB_PREP_END=crash|blocked ends the first session abnormally in the
     preparation; run_seat wakes it once and the woken stub deploys.
 """
 import asyncio
@@ -217,7 +217,7 @@ def test_the_wake_loop_drives_the_stub_end_to_end():
 
 
 def test_the_preparation_wake_drives_the_stub_end_to_end():
-    """Chi 11-05: the stub's first session ends abnormally in the preparation (crash: exit code 3; blocked: exit code
+    """the stub's first session ends abnormally in the preparation (crash: exit code 3; blocked: exit code
     0 and a provider-block `result` in its stream), run_seat wakes it once on its session with the preparation prompt,
     the woken stub deploys and the match kicks off; recorded as a "prepare" wake."""
     import threading  # noqa: PLC0415

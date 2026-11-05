@@ -1105,7 +1105,7 @@ SERVE_AT_S = 1.5                                 # s: low level, a two-hand serv
 SERVE_WAIT_S = 3.0                               # s: low level, a two-hand service with no view of a windsock yet
                                                  # waits for one, its rows at most this long after the whistle (its
                                                  # contact ~0.75 s later, inside 12.4.4's 5 s): live, the first
-                                                 # service of a match had none (wind 0 in a 5 m/s wind; cluster A, single
+                                                 # service of a match had none (wind 0 in a 5 m/s wind; a cluster, single
                                                  # L3 seed 2). Only then: waiting for 8 views (6030f52d5) served late
                                                  # and froze other readings (duel 67 of 73 legal, 90 of 90 without)
 
@@ -1726,11 +1726,11 @@ DECIDE_EVERY = 5                    # control steps between two of the reference
 LOCAL_DELAY = 1                     # local play: steps from the state a command was made on to the step it takes
                                     # effect, as on the live service at x1 (there it is measured)
 RX_POLICY = True                    # their service received by our copy of the receiving policy (lowlevel/reference/
-                                    # receiver.py, task 42's: the coordinator's decision of 11-02, Chi item 82), both
+                                    # receiver.py, task 42's: the coordinator's decision of 11-02, item 82), both
                                     # robots from their service's situation to our first touch, on our camera estimate
 RX_RALLY = False                    # their rally balls too (none of our touches since theirs, coming down on our half,
                                     # seen while still on their side): the receiving policy until our first touch.
-                                    # Off: those are the decisions' (cluster A, 11-03: vs the BOSS 19/112 off, 14/112 on)
+                                    # Off: those are the decisions' (cluster, 11-03: vs the BOSS 19/112 off, 14/112 on)
 READY = True                        # their service: once the receiving policy has picked the receiver, its partner
                                     # leaves the policy and waits beside where the receiver meets the service, for the
                                     # second touch (the policy's pass comes down near its receiver: across 0.1 +- 0.9 m,
@@ -1746,7 +1746,7 @@ SECOND_POLICY = True                # our pass after a receive played by our own
                                     # touch it is the policy's, on our true ball, until SECOND_AFTER s after the next
                                     # touch (at most SECOND_MAX s); the decisions wait meanwhile
 SECOND_SPOT = (1.3, 0.0)            # m (off the net, y): where the partner waits for the pass (the policy's start;
-                                    # cluster A 11-03: 1.0 m 104/256 games won over the four levels, 1.3 m with RCV_BACK 108)
+                                    # cluster 11-03: 1.0 m 104/256 games won over the four levels, 1.3 m with RCV_BACK 108)
 RCV_BACK = 1.4                      # m off the net: the receiver, handed over to the decisions while the second touch's
                                     # policy plays, walks back to it, its arms back where they were when the receiving
                                     # policy took over (else it ran on into the net with its arms out: 144 of our 155

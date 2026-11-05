@@ -27,7 +27,7 @@ KV = (4.0, 4.0, 4.0)               # 1/s, velocity loop
 KI = (1.0, 1.0, 2.0)               # 1/s^2, integral
 I_MAX = (3.0, 3.0, 4.0)            # m/s^2, integral clamp
 A_MAX_XY = 30.0                    # m/s^2, horizontal acceleration: about 3 g, a racing quad's hard turn (tracked with
-                                   # < 0.3 m altitude loss up to 20 m/s; docs/screening/drone.md)
+                                   # < 0.3 m altitude loss up to 20 m/s; the internal screening notes)
 A_MAX_UP, A_MAX_DOWN = 12.0, 8.0   # m/s^2
 K_ATT = 12.0                       # 1/s, attitude error -> body rate
 THRUST_USE = 0.92                  # at most this share of the present full-duty thrust

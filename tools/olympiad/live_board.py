@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-"""直播看板: a read-only live view of the Olympiad matches running right now (Chinese page, Beijing time).
+"""Live board: a read-only live view of the Olympiad matches running right now.
 
-    python3 tools/olympiad/live_board.py [--port 8047] [--hosts host-2.example.org]
+    python3 tools/olympiad/live_board.py [--port 8047] [--hosts HOST[,HOST...]]
+
+Site settings (tools/site_config.py, example tools/site.example.toml): [remote] hosts (the default of --hosts) and
+ssh_user, [olympiad] trees (the checkouts whose Harbor job directories are scanned, per host; default: this checkout),
+monitor_url / site_url (header links, left out when unset) and utc_offset_hours (the page's clock, default UTC).
 
 One card per running match: score and state, the latest events (points, shots, fouls, reviews with WHY/PLAN), the
 newest image the player saved in /app/output, the model's latest step from its harness log and the tail of its own
@@ -14,12 +18,13 @@ compose project name). The episode log and the harness log are read incrementall
 is read at most once every POLL_S seconds, images at most once every IMG_S seconds, and nothing at all is read while
 nobody has loaded the page in the last IDLE_S seconds.
 
-实时比赛画面: each real-time match card embeds the live broadcast video and the replay of the last point from the
+Live match video: each real-time match card embeds the live broadcast video and the replay of the last point from the
 broadcast server (broadcast.py, --broadcast URL). The page's browser fetches those; this server never contacts it.
 """
 import argparse
 import calendar
 import collections
+import html
 import io
 import json
 import re
@@ -34,6 +39,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
+import site_config  # noqa: E402  (tools/site_config.py: hosts, paths and URLs of this installation)
 # labels shared with the progress monitor on :8046; the sports and their protocols: sports/<sport>/sport.toml (plan.py)
 from monitor import MODEL, NAMES, plan  # noqa: E402
 
@@ -42,18 +49,27 @@ try:
 except ImportError:  # thumbnails need Pillow; without it the original image is served
     Image = None
 
-TREES = {"local": ["/data/user/rcb-oly-run", "/data/user/rcb-oly-run2", "/data/user/rcb-oly-run3", "/data/user/rcb-oly-run4",
-                   "/data/user/rcb-olympiad", "/data/user/rcb-oly-broadcast", "/data/user/rcb-oly-soccer",
-                   "/data/user/rcb-oly-racing-fix", "/data/user/rcb-oly-airhockey-fix"],
-         "host-2.example.org": ["/data/user/rcb-olympiad", "/data/user/rcb-oly-run3", "/data/user/rcb-oly-run4"]}
+REPO = HERE.parents[1]
+
+
+def site_trees():
+    """{host: [checkout, ...]}: the site config's [olympiad] trees ("local" = this host), ~ expanded; default: this
+    checkout on this host."""
+    trees = {h: [site_config.expand(p) for p in ps] for h, ps in (site_config.setting("olympiad", "trees") or {}).items()}
+    trees.setdefault("local", [str(REPO)])
+    return trees
+
+
+TREES = site_trees()
 REALTIME = {s for s in NAMES if plan.realtime(s)}         # [sport] protocol = "realtime"
 POLL_S, DISCOVER_S, IMG_S, IDLE_S = 3.0, 15.0, 8.0, 60.0
-BJT = 8 * 3600
-MONITOR_URL = "http://host-1.example.org:8046/"
-SITE_URL = "http://host-1.example.org:8042/agent-sports-site/"
-# 实时比赛画面: the broadcast server (broadcast.py); the page embeds its streams and replays (the board itself never
+UTC_OFFSET_S = int(float(site_config.setting("olympiad", "utc_offset_hours", 0) or 0) * 3600)   # the page's clock
+TZ_LABEL = "UTC" if not UTC_OFFSET_S else f"UTC{UTC_OFFSET_S / 3600:+g}"
+MONITOR_URL = site_config.setting("olympiad", "monitor_url", "") or ""
+SITE_URL = site_config.setting("olympiad", "site_url", "") or ""
+# Live match video: the broadcast server (broadcast.py); the page embeds its streams and replays (the board itself never
 # talks to it, so the board's own reads stay as they are). --broadcast "" hides the video.
-BROADCAST_URL = "http://host-1.example.org:8048"
+BROADCAST_URL = site_config.setting("olympiad", "broadcast_url", "") or ""
 SSH_DIR = Path("/tmp") / f"live_board_ssh_{Path.home().name}"
 LOCK = threading.Lock()
 STATE = {"matches": {}, "hosts": {}, "errors": {}, "last_view": 0.0, "discovered": 0.0}
@@ -62,15 +78,16 @@ SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{12,}|eyJ[A-Za-z0-9_-]{20,}[A-Za-z0-9_.-]
 
 
 def short(h):
-    return "host-1" if h == "local" else h.split(".")[0].replace("mll-", "")
+    return site_config.short_host(h)
 
 
 def bj(ts, fmt="%H:%M:%S"):
-    return time.strftime(fmt, time.gmtime(ts + BJT))
+    """A time on the page's clock (UTC + [olympiad] utc_offset_hours)."""
+    return time.strftime(fmt, time.gmtime(ts + UTC_OFFSET_S))
 
 
 def clean(s, n=400):
-    s = SECRET.sub("[已隐去]", str(s))
+    s = SECRET.sub("[redacted]", str(s))
     s = re.sub(r"\s+", " ", s).strip()
     return s if len(s) <= n else s[:n - 1] + "…"
 
@@ -81,7 +98,7 @@ def run(host, argv, timeout=20):
     if host != "local":
         SSH_DIR.mkdir(mode=0o700, exist_ok=True)
         argv = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "ControlMaster=auto",
-                "-o", f"ControlPath={SSH_DIR}/%C", "-o", "ControlPersist=120", f"user@{host}", shlex.join(argv)]
+                "-o", f"ControlPath={SSH_DIR}/%C", "-o", "ControlPersist=120", site_config.ssh_target(host), shlex.join(argv)]
     try:
         p = subprocess.run(argv, capture_output=True, timeout=timeout)
     except (subprocess.TimeoutExpired, OSError):
@@ -156,18 +173,18 @@ def parse_job(job, project):
         m = RE_SINGLE.match(job or "")
         d = m.groupdict() if m else {"sport": project.split("-")[0], "tag": "", "seed": "?", "slow": None}
         d["duel"] = "duel" in project.split("__")[0]
-        d["players"] = ({"A": "A", "B": "B"} if d["duel"] else {"A": MODEL.get(d.get("agent"), d.get("agent") or "选手")})
+        d["players"] = ({"A": "A", "B": "B"} if d["duel"] else {"A": MODEL.get(d.get("agent"), d.get("agent") or "player")})
     if d.get("ts"):
         d["start"] = calendar.timegm(time.strptime(d["ts"], "%Y%m%dT%H%M%S"))
     d["sport_cn"] = NAMES.get(d["sport"], d["sport"])
-    cfg = [] if d["duel"] else [f"对程序对手 L{d['level']}" if d.get("level") else "单人"]
+    cfg = [] if d["duel"] else [f"vs program L{d['level']}" if d.get("level") else "solo"]
     if d.get("slow"):
-        cfg.append(f"慢放 ×{d['slow']}")
-    cfg.append(f"种子 {d.get('seed')}")
+        cfg.append(f"slowdown ×{d['slow']}")
+    cfg.append(f"seed {d.get('seed')}")
     if d.get("tag") and d["tag"] not in ("r1", "r2", "r3"):
         cfg.append(d["tag"])
     elif d.get("tag"):
-        cfg.append(f"第 {d['tag'][1:]} 轮")
+        cfg.append(f"round {d['tag'][1:]}")
     d["cfg"] = " · ".join(cfg)
     return d
 
@@ -186,7 +203,7 @@ def discover(hosts):
     for h in ["local"] + hosts:
         out = run(h, ["sh", "-c", DISC, "sh", *TREES.get(h, TREES["local"])], timeout=30)
         if out is None:
-            errs[short(h)] = "无法连接"
+            errs[short(h)] = "unreachable"
             continue
         names, _, jobs = out.decode("utf-8", "replace").partition("@@JOBS")
         names = set(names.split())
@@ -276,11 +293,11 @@ def ingest(m, ln):
 def poll_sim(m):
     out = dexec(m.host, m.sim, SIM_SCRIPT, m.ep_off, m.fin_mtime, 3_000_000, timeout=30)
     if out is None:
-        m.err = "读取模拟器日志失败"
+        m.err = "reading the sim log failed"
         return
     head, pos, _ = take_section(out, b"@@EP ")
     if head is None:
-        m.err = "模拟器还没有日志"
+        m.err = "the sim has no log yet"
         return
     st, s = int(head[0]), int(head[1])
     data = out[pos:pos + (s - st)]
@@ -382,48 +399,48 @@ def harness_steps(ln, kind):
         if e.get("type") == "assistant":
             for c in (e.get("message") or {}).get("content") or []:
                 if c.get("type") == "text" and c.get("text", "").strip():
-                    out.append(("说", clean(c["text"], 600), now))
+                    out.append(("says", clean(c["text"], 600), now))
                 elif c.get("type") == "tool_use":
                     inp = c.get("input") or {}
                     arg = inp.get("command") or inp.get("file_path") or inp.get("description") or inp.get("pattern") \
                         or inp.get("url") or json.dumps(inp, ensure_ascii=False)
-                    out.append((f"调用 {c.get('name')}", clean(arg, 500), now))
+                    out.append((f"call {c.get('name')}", clean(arg, 500), now))
                 elif c.get("type") == "thinking" and c.get("thinking", "").strip():
-                    out.append(("思考", clean(c["thinking"], 400), now))
+                    out.append(("thinking", clean(c["thinking"], 400), now))
         elif e.get("type") == "result":
-            out.append(("会话结束", clean(e.get("result") or e.get("subtype") or "", 300), now))
+            out.append(("session ended", clean(e.get("result") or e.get("subtype") or "", 300), now))
     else:
         it = e.get("item") or {}
         t = it.get("type")
         if e.get("type") == "item.completed" and t == "agent_message":
-            out.append(("说", clean(it.get("text", ""), 600), now))
+            out.append(("says", clean(it.get("text", ""), 600), now))
         elif e.get("type") == "item.completed" and t == "reasoning" and it.get("text"):
-            out.append(("思考", clean(it.get("text", ""), 400), now))
+            out.append(("thinking", clean(it.get("text", ""), 400), now))
         elif e.get("type") == "item.started" and t == "command_execution":
             cmd = re.sub(r"^/bin/(ba)?sh -lc ", "", it.get("command", ""))
-            out.append(("运行命令", clean(cmd, 500), now))
+            out.append(("run command", clean(cmd, 500), now))
         elif e.get("type") == "item.completed" and t == "command_execution":
             res = clean(it.get("aggregated_output", ""), 300)
-            out.append((f"命令结束（退出码 {it.get('exit_code')}）", res or "（无输出）", now))
+            out.append((f"command finished (exit code {it.get('exit_code')})", res or "(no output)", now))
         elif e.get("type") == "item.completed" and t == "file_change":
             ch = it.get("changes") or []
-            out.append(("修改文件", clean(", ".join(c.get("path", "") for c in ch), 300), now))
+            out.append(("edit files", clean(", ".join(c.get("path", "") for c in ch), 300), now))
         elif e.get("type") == "item.completed" and t in ("web_search", "mcp_tool_call"):
             out.append((t, clean(json.dumps(it, ensure_ascii=False), 300), now))
         elif e.get("type") == "turn.completed":
-            out.append(("一轮结束", "", now))
+            out.append(("turn ended", "", now))
         elif e.get("type") in ("error", "turn.failed"):
-            out.append(("错误", clean(json.dumps(e, ensure_ascii=False), 300), now))
+            out.append(("error", clean(json.dumps(e, ensure_ascii=False), 300), now))
     return out
 
 
-# ---------------------------------------------------------------- events -> Chinese lines
+# ---------------------------------------------------------------- events -> feed lines
 def who(seat, info):
     if seat in (None, ""):
         return ""
     if info["duel"]:
-        return f"{seat}（{info['players'].get(seat, seat)}）" if seat in ("A", "B") else str(seat)
-    return {"you": "选手", "A": "选手", "opponent": "对手", 0: "选手", 1: "对手", "0": "选手", "1": "对手"}.get(seat, str(seat))
+        return f"{seat} ({info['players'].get(seat, seat)})" if seat in ("A", "B") else str(seat)
+    return {"you": "player", "A": "player", "opponent": "opponent", 0: "player", 1: "opponent", "0": "player", "1": "opponent"}.get(seat, str(seat))
 
 
 def sc(v, info):
@@ -443,79 +460,79 @@ def fmt_event(e, info):
         lines = []
         for p in pts:
             n = p.get("point")
-            lines.append(f"得分 → {who(p.get('winner'), info)}：{clean(p.get('how', ''), 200)}（比分 {sc(p.get('score'), info)}）"
-                         + (f" 第 {n} 分" if isinstance(n, int) and info["duel"] else ""))
-        return (ts, "pt", "；".join(lines)) if lines else None
+            lines.append(f"point → {who(p.get('winner'), info)}: {clean(p.get('how', ''), 200)} (score {sc(p.get('score'), info)})"
+                         + (f" point {n}" if isinstance(n, int) and info["duel"] else ""))
+        return (ts, "pt", "; ".join(lines)) if lines else None
     if ev == "shot" and isinstance(e.get("shots"), list):           # real-time singles: our shot results
         ss = [clean(x.get("summary", ""), 160) for x in e["shots"] if x.get("summary")]
-        return (ts, "shot", "击球：" + "；".join(ss)) if ss else None
+        return (ts, "shot", "shots: " + "; ".join(ss)) if ss else None
     if ev in ("review", "ready"):
         why, plan = clean(e.get("why", ""), 260), clean(e.get("plan", ""), 260)
         if not (why or plan):
-            return (ts, "sys", f"{who(seat, info)} 准备就绪") if ev == "ready" else None
+            return (ts, "sys", f"{who(seat, info)} ready") if ev == "ready" else None
         tag = ""
         for k in ("call", "result", "arrow_score", "score"):
             if k in e and not isinstance(e[k], (dict, list)):
-                tag = f"（{e[k]}）"
+                tag = f" ({e[k]})"
                 break
-        return (ts, "rev", f"复盘 {who(seat or 'A', info)}{tag} WHY：{why} PLAN：{plan}")
+        return (ts, "rev", f"review {who(seat or 'A', info)}{tag} WHY: {why} PLAN: {plan}")
     if ev == "pause_for_review":
-        return (ts, "sys", "暂停：世界冻结，等待复盘")
+        return (ts, "sys", "pause: world frozen, waiting for the review")
     if ev == "run":
-        return (ts, "sys", "继续比赛" + (f"（击球手 {who(e['batter'], info)}）" if e.get("batter") else ""))
+        return (ts, "sys", "play resumes" + (f" (batter {who(e['batter'], info)})" if e.get("batter") else ""))
     if ev == "pitch_over":
         r = e.get("result") or {}
         bat = f"{who(r.get('batter'), info)} " if r.get("batter") else ""
         cnt = r.get("count_after")
-        return (ts, "shot", f"{bat}第 {r.get('pitch')} 球 {r.get('pitch_type', '')} {r.get('radar_mps', '')} m/s → "
-                            f"{r.get('outcome', '')}" + (f"（球数 {cnt[0]}-{cnt[1]}）" if isinstance(cnt, list) and len(cnt) == 2 else "")
-                + (f" · 垒数 {sc(e['score'], info)}" if "score" in e else (f" · 垒数 {e['bases']}" if "bases" in e else "")))
+        return (ts, "shot", f"{bat}pitch {r.get('pitch')} {r.get('pitch_type', '')} {r.get('radar_mps', '')} m/s → "
+                            f"{r.get('outcome', '')}" + (f" (count {cnt[0]}-{cnt[1]})" if isinstance(cnt, list) and len(cnt) == 2 else "")
+                + (f" · bases {sc(e['score'], info)}" if "score" in e else (f" · bases {e['bases']}" if "bases" in e else "")))
     if ev == "dart":
         ev_ = f" · {e['event']}" if e.get("event") else ""
-        return (ts, "shot", f"{who(seat or 'A', info)}{' 第 %s 局' % e['leg'] if e.get('leg') else ''} 第 {e.get('visit')} 轮 第 {e.get('dart')} 镖："
-                            f"{e.get('call')}（{e.get('value')} 分，剩 {e.get('after')}）{ev_}")
+        return (ts, "shot", f"{who(seat or 'A', info)}{' leg %s' % e['leg'] if e.get('leg') else ''} visit {e.get('visit')} dart {e.get('dart')}: "
+                            f"{e.get('call')} ({e.get('value')} points, {e.get('after')} left){ev_}")
     if ev in ("arrow",) or (ev == "shot" and "distance_m" in e):
-        return (ts, "shot", f"{who(seat or 'A', info)} 第 {e.get('end')} 组 第 {e.get('arrow')} 箭（{e.get('distance_m'):.0f} 米）："
-                            f"{e.get('call')}（{e.get('score')} 环）" + (f" 脱靶 {e['miss']}" if e.get("miss") else ""))
+        return (ts, "shot", f"{who(seat or 'A', info)} end {e.get('end')} arrow {e.get('arrow')} ({e.get('distance_m'):.0f} m): "
+                            f"{e.get('call')} (score {e.get('score')})" + (f" miss {e['miss']}" if e.get("miss") else ""))
     if ev == "shot" and "made_total" in e or (ev == "shot" and "touched" in e):
-        return (ts, "shot", f"{who(seat or 'A', info)} 第 {e.get('shot')} 投（点位 {e.get('spot')}）：{e.get('result')}"
-                            f"（碰到 {'、'.join(e.get('touched') or [])}）")
+        return (ts, "shot", f"{who(seat or 'A', info)} shot {e.get('shot')} (spot {e.get('spot')}): {e.get('result')}"
+                            f" (touched {', '.join(e.get('touched') or [])})")
     if ev == "shot" and isinstance(e.get("result"), dict) and "pins_down" in e["result"]:
         r = e["result"]
-        x = "全中！" if r.get("strike") else ("补中" if r.get("spare") else ("洗沟" if r.get("gutter") else ""))
-        return (ts, "shot", f"{who(seat, info)} 第 {r.get('frame')} 格 第 {r.get('ball')} 球：击倒 {r.get('pins_down')} 瓶 {x}"
-                            f"（累计 {r.get('total_so_far')}）")
+        x = "strike!" if r.get("strike") else ("spare" if r.get("spare") else ("gutter" if r.get("gutter") else ""))
+        return (ts, "shot", f"{who(seat, info)} frame {r.get('frame')} ball {r.get('ball')}: {r.get('pins_down')} pins down {x}"
+                            f" (total {r.get('total_so_far')})")
     if ev == "shot" and isinstance(e.get("result"), dict) and "hole" in e["result"]:
         r = e["result"]
-        return (ts, "shot", f"{who(seat, info)} 第 {r.get('hole')} 洞 第 {r.get('stroke')} 杆：{'进洞！' if r.get('holed') else r.get('result')}"
-                            f"（碰墙/障碍 {r.get('wall_or_block_hits', 0)} 次，此前各洞共 {r.get('total_so_far')} 杆）")
+        return (ts, "shot", f"{who(seat, info)} hole {r.get('hole')} stroke {r.get('stroke')}: {'holed!' if r.get('holed') else r.get('result')}"
+                            f" ({r.get('wall_or_block_hits', 0)} wall/obstacle hits, {r.get('total_so_far')} strokes on earlier holes)")
     if ev == "shot" and "potted" in e:
         pl = who(e.get("player"), info)
-        pot = "、".join(map(str, e.get("potted") or [])) or "无"
-        foul = f" 犯规：{e['foul']}" if e.get("foul") else ""
-        call = f" 叫袋 {e['call']}{'（成功）' if e.get('call_made') else ''}" if e.get("call") else ""
-        return (ts, "shot", f"{pl} 第 {e.get('k', 0) + 1} 杆{'（开球）' if e.get('break') else ''}：进球 {pot}{call}{foul}"
-                            + ("，继续击球" if e.get("keeps_turn") else "") + (f" · {e['result']}" if e.get("result") else ""))
+        pot = ", ".join(map(str, e.get("potted") or [])) or "none"
+        foul = f" foul: {e['foul']}" if e.get("foul") else ""
+        call = f" called {e['call']}{' (made)' if e.get('call_made') else ''}" if e.get("call") else ""
+        return (ts, "shot", f"{pl} shot {e.get('k', 0) + 1}{' (break)' if e.get('break') else ''}: potted {pot}{call}{foul}"
+                            + (", keeps the turn" if e.get("keeps_turn") else "") + (f" · {e['result']}" if e.get("result") else ""))
     if ev in ("shot", "throw") and ("v_actual" in e or "collisions_heard" in e or "removed" in e):
         by = who(seat or e.get("by"), info)
         rm = e.get("removed") or e.get("removed_why") or []
-        line = f"{by} 第 {e.get('end', 0) + (0 if ev == 'throw' else 1)} 局 第 {e.get('throw', (e.get('k', 0) + 1))} 壶" \
-               f"（{e.get('spin', '')}）" + (f"：碰撞 {e.get('collisions', e.get('collisions_heard'))} 次" if e.get('collisions', e.get('collisions_heard')) else "：无碰撞") \
-               + (f"，移出 {len(rm)} 壶" if rm else "")
+        line = f"{by} end {e.get('end', 0) + (0 if ev == 'throw' else 1)} stone {e.get('throw', (e.get('k', 0) + 1))}" \
+               f" ({e.get('spin', '')})" + (f": {e.get('collisions', e.get('collisions_heard'))} collisions" if e.get('collisions', e.get('collisions_heard')) else ": no collision") \
+               + (f", {len(rm)} stones removed" if rm else "")
         ef = e.get("end_finished")
         if isinstance(ef, dict):
-            line += f" · 本局结束：{who(['A', 'B'][ef.get('team', 0)] if info['duel'] else ef.get('team'), info)} 得 {ef.get('points')} 分（总分 {sc(ef.get('score'), info)}）"
+            line += f" · end over: {who(['A', 'B'][ef.get('team', 0)] if info['duel'] else ef.get('team'), info)} scores {ef.get('points')} (total {sc(ef.get('score'), info)})"
         return (ts, "shot", line)
     if ev == "turn":
         cl = e.get("clock_left_s")
-        return (ts, "sys", f"轮到 {who(seat, info)}" + (f"（剩余时钟 {mmss(cl)}）" if cl is not None else ""))
+        return (ts, "sys", f"turn: {who(seat, info)}" + (f" (clock left {mmss(cl)})" if cl is not None else ""))
     if ev in ("match_start", "match_begins", "game_start", "shootout_start", "round_start"):
-        return (ts, "sys", "比赛开始")
+        return (ts, "sys", "match started")
     if ev == "start" and seat:
-        return (ts, "sys", f"{who(seat, info)} 已就位")
+        return (ts, "sys", f"{who(seat, info)} in place")
     if ev == "end":
         w = e.get("winner")
-        return (ts, "end", f"比赛结束（{e.get('reason')}）" + (f"，胜者 {who(w, info)}" if w not in (None, "") else ""))
+        return (ts, "end", f"match over ({e.get('reason')})" + (f", winner {who(w, info)}" if w not in (None, "") else ""))
     if ev in ("clock_forfeit", "clock_expired", "clock_out", "lost", "start_timeout", "tiebreak", "error",
               "refused_not_model", "act_dropped", "video_error", "meter_error"):
         rest = {k: v for k, v in e.items() if k not in ("ts", "ev", "wall", "step")}
@@ -537,115 +554,115 @@ def summarize(m):
     if isinstance(F.get("sport_fields"), dict):     # a v0.2 match (core/service.py COMPAT): the sport's own fields win
         F = {**F, **F["sport_fields"]}
     sp, duel = info["sport"], info["duel"]
-    L, R = ("A " + info["players"]["A"], "B " + info["players"]["B"]) if duel else (info["players"]["A"], f"程序对手 L{info.get('level', '?')}")
+    L, R = ("A " + info["players"]["A"], "B " + info["players"]["B"]) if duel else (info["players"]["A"], f"program opponent L{info.get('level', '?')}")
     main, unit, det = None, "", []
 
     def AB(d):
         return (d.get("A"), d.get("B")) if isinstance(d, dict) else (None, None)
 
     if sp in ("tabletennis", "tennis", "badminton"):
-        unit = "分"
+        unit = "pts"
         if duel:
             main = AB(F.get("score") or {})
             if F.get("hits") is not None:
-                det.append(f"击球 {F['hits']} 次")
+                det.append(f"{F['hits']} hits")
         else:
             main = (F.get("points_for"), F.get("points_against"))
             if F.get("win_points"):
-                det.append(f"先得 {F['win_points']} 分者胜")
+                det.append(f"first to {F['win_points']} points wins")
             if F.get("returns") is not None:
-                det.append(f"回球成功 {F['returns']} 次")
+                det.append(f"{F['returns']} returns")
     elif sp == "baseball":
-        unit = "垒"
+        unit = "bases"
         if duel:
             main = AB(F.get("score") or {})
-            det += [f"已投 {F.get('pitches', '—')} 球", f"打席 {F.get('plate_appearances', '—')}"]
+            det += [f"pitches {F.get('pitches', '—')}", f"plate appearances {F.get('plate_appearances', '—')}"]
             if (last.get("run") or {}).get("batter"):
-                det.append(f"击球手 {who(last['run']['batter'], info)}")
+                det.append(f"batter {who(last['run']['batter'], info)}")
         else:
-            L, R = info["players"]["A"], f"目标 ≥{F.get('threshold', '?')} 垒（L{info.get('level', '?')}）"
+            L, R = info["players"]["A"], f"target ≥{F.get('threshold', '?')} bases (L{info.get('level', '?')})"
             main = (F.get("bases"), None)
-            det += [f"打席 {F.get('pa_done', '—')}/{F.get('n_pa', '—')}", f"安打 {F.get('hits', 0)}",
-                    f"本垒打 {F.get('home_runs', 0)}", f"保送 {F.get('walks', 0)}", f"三振 {F.get('strikeouts', 0)}"]
+            det += [f"plate appearances {F.get('pa_done', '—')}/{F.get('n_pa', '—')}", f"hits {F.get('hits', 0)}",
+                    f"home runs {F.get('home_runs', 0)}", f"walks {F.get('walks', 0)}", f"strikeouts {F.get('strikeouts', 0)}"]
         r = (last.get("pitch_over") or {}).get("result") or {}
         if isinstance(r.get("count_after"), list):
-            det.append(f"当前球数 {r['count_after'][0]}-{r['count_after'][1]}")
+            det.append(f"count {r['count_after'][0]}-{r['count_after'][1]}")
     elif sp == "darts":
-        unit = "局"
+        unit = "legs"
         if duel:
             main = AB(F.get("legs") or {})
             a, b = AB(F.get("remaining") or {})
-            det.append(f"本局剩余 A {a} · B {b}")
+            det.append(f"left this leg A {a} · B {b}")
         else:
             lg = F.get("legs") or [None, None]
             main = (lg[0], lg[1])
-            det.append(f"本局剩余 选手 {F.get('you_remaining')} · 对手 {F.get('opponent_remaining')}")
+            det.append(f"left this leg player {F.get('you_remaining')} · opponent {F.get('opponent_remaining')}")
     elif sp == "archery":
-        unit = "环"
+        unit = "pts"
         if duel:
             main = AB(F.get("totals") or {})
             a, b = AB(F.get("n_x") or {})
-            det.append(f"X 环 A {a} · B {b}")
+            det.append(f"X A {a} · B {b}")
         else:
-            L, R = info["players"]["A"], f"达标 ≥{F.get('success_min_total', '?')} 环"
+            L, R = info["players"]["A"], f"pass ≥{F.get('success_min_total', '?')} points"
             main = (F.get("total"), None)
-            det += [f"已射 {F.get('arrows_shot', 0)}/{(F.get('ends') or 4) * (F.get('arrows_per_end') or 3)} 箭",
-                    "各组 " + " / ".join(map(str, F.get("end_scores") or [])) if F.get("end_scores") else ""]
+            det += [f"arrows {F.get('arrows_shot', 0)}/{(F.get('ends') or 4) * (F.get('arrows_per_end') or 3)}",
+                    "ends " + " / ".join(map(str, F.get("end_scores") or [])) if F.get("end_scores") else ""]
     elif sp == "basketball":
-        unit = "中"
+        unit = "made"
         if duel:
             main = AB(F.get("made") or {})
-            det.append(f"已投 {F.get('shots_taken', 0)} 球")
+            det.append(f"{F.get('shots_taken', 0)} shots")
         else:
-            L, R = info["players"]["A"], f"需命中 ≥{F.get('makes_needed', '?')}"
+            L, R = info["players"]["A"], f"needs ≥{F.get('makes_needed', '?')} made"
             main = (F.get("made"), None)
-            det.append(f"已投 {F.get('shots_taken', 0)}/{F.get('shots_total', '?')}")
+            det.append(f"shots {F.get('shots_taken', 0)}/{F.get('shots_total', '?')}")
     elif sp in ("bowling", "golf"):
-        unit = "分" if sp == "bowling" else "杆"
+        unit = "pts" if sp == "bowling" else "strokes"
         S = F.get("scores") or {}
         if duel:
             main = ((S.get("A") or {}).get("total"), (S.get("B") or {}).get("total"))
         else:
-            L, R = info["players"]["A"], ("（越高越好）" if sp == "bowling" else "（杆数越少越好）")
+            L, R = info["players"]["A"], ("(higher is better)" if sp == "bowling" else "(fewer strokes is better)")
             main = ((S.get("A") or {}).get("total"), None)
         for s in (["A", "B"] if duel else ["A"]):
             x = S.get(s) or {}
             if sp == "bowling" and x.get("frames"):
-                det.append(f"{s if duel else ''} 各格 " + " ".join("-".join(map(str, f)) for f in x["frames"]))
+                det.append(f"{s if duel else ''} frames " + " ".join("-".join(map(str, f)) for f in x["frames"]))
             if sp == "golf" and x.get("holes"):
-                det.append(f"{s if duel else ''} 各洞 " + " ".join(map(str, x["holes"])) + (f"（标准杆 {x.get('par')}）" if x.get("par") else ""))
+                det.append(f"{s if duel else ''} holes " + " ".join(map(str, x["holes"])) + (f" (par {x.get('par')})" if x.get("par") else ""))
         if not any(main):
             sh = last.get("shot") or {}
             if isinstance(sh.get("result"), dict):
                 r = sh["result"]
-                det.append(f"最近：{who(sh.get('seat'), info)} 累计 {r.get('total_so_far')}")
+                det.append(f"latest: {who(sh.get('seat'), info)} total {r.get('total_so_far')}")
     elif sp == "billiards":
-        unit = "剩余球"
+        unit = "balls left"
         if duel:
             main = AB(F.get("score") or (last.get("review") or {}).get("score") or {})
         else:
             main = (F.get("your_balls_left"), F.get("opponent_balls_left"))
             if F.get("your_group"):
-                det.append(f"选手打{'全色球' if F['your_group'] == 'solids' else '花色球'}")
-            det.append(f"出杆 选手 {F.get('our_shots', 0)} · 对手 {F.get('opponent_shots', 0)}")
+                det.append(f"player on {'solids' if F['your_group'] == 'solids' else 'stripes'}")
+            det.append(f"shots player {F.get('our_shots', 0)} · opponent {F.get('opponent_shots', 0)}")
     elif sp == "curling":
-        unit = "分"
+        unit = "pts"
         if duel:
             main = AB(F.get("score") or {})
-            det.append(f"已投 {F.get('n_shots', 0)} 壶")
+            det.append(f"{F.get('n_shots', 0)} stones thrown")
         else:
             main = (F.get("points_for"), F.get("points_against"))
-            det.append(f"已完成 {F.get('n_ends_played', 0)} 局 · 已投 {F.get('throws', 0)} 壶")
+            det.append(f"{F.get('n_ends_played', 0)} ends played · {F.get('throws', 0)} stones thrown")
     elif sp == "drone" and not duel:
         ev = F.get("event") if isinstance(F.get("event"), dict) else {}
-        if ev.get("kind") in (None, "solo"):             # the time trial (Chi 11-05): the score is course progress
-            unit = "赛道进度"
+        if ev.get("kind") in (None, "solo"):             # the time trial: the score is course progress
+            unit = "course progress"
             st = (ev.get("standings") or {}).get("A") or {}
             sc = F.get("score") if isinstance(F.get("score"), dict) else {}
-            L, R = info["players"]["A"], "（越高越好；完成一轮 ≥ 1）"
+            L, R = info["players"]["A"], "(higher is better; a finished flight ≥ 1)"
             main = (st.get("course_progress", sc.get("A")), None)
             if isinstance(st.get("flights"), int):
-                det.append(f"完成 {st.get('finished', 0)}/{st['flights']} 轮")
+                det.append(f"finished {st.get('finished', 0)}/{st['flights']} flights")
     if not main or all(x is None for x in main):     # fallback: the latest event carrying a score
         for e in reversed(list(last.values())):
             if isinstance(e, dict) and "score" in e and isinstance(e["score"], (dict, list)):
@@ -657,23 +674,23 @@ def summarize(m):
     status = ""
     ph = F.get("phase")
     if F.get("finalized") or ph == "over" or F.get("done") or "end" in last:
-        status = "比赛已结束，正在收尾（回放校验 / 评分）"
+        status = "match over, finishing (replay check / grading)"
     elif sp in REALTIME:
         p = (last.get("_phase") or {}).get("ev")
         if ph == "review" or p == "pause_for_review":
-            status = "世界冻结：等待复盘（ready）"
+            status = "world frozen: waiting for the review (ready)"
         elif p in ("run", "match_start", "game_start") or ph == "running":
-            status = "比赛进行中（实时）"
+            status = "match in play (real time)"
         else:
-            status = "等待选手就位"
+            status = "waiting for the players"
     else:
         t = last.get("turn")
         if t and duel:
-            status = f"轮到 {who(t.get('seat'), info)}"
+            status = f"turn: {who(t.get('seat'), info)}"
         elif F.get("started") is False or (isinstance(F.get("started"), dict) and not all(F["started"].values())):
-            status = "等待选手就位"
+            status = "waiting for the players"
         else:
-            status = "比赛进行中（回合制）"
+            status = "match in play (turn-based)"
     clocks = clock_text(F, last, info, m.clock_left)
     return dict(L=L, R=R, main=[None if x is None else x for x in (main or (None, None))], unit=unit, det=det,
                 status=status, clocks=clocks)
@@ -686,18 +703,18 @@ def clock_text(F, last, info, clock_left=None):
         if not isinstance(used, dict) and isinstance(F.get("seat_stats"), dict):
             used = {s: v.get("clock_used_s") for s, v in F["seat_stats"].items()}
         if isinstance(used, dict) and total:
-            return " · ".join(f"{s} 剩余 {mmss(total - (used.get(s) or 0))}" for s in ("A", "B") if s in used)
+            return " · ".join(f"{s} left {mmss(total - (used.get(s) or 0))}" for s in ("A", "B") if s in used)
         left = clock_left or {}
         if left:
-            return " · ".join(f"{s} 剩余 {mmss(v)}（最近一次）" for s, v in sorted(left.items()))
+            return " · ".join(f"{s} left {mmss(v)} (last seen)" for s, v in sorted(left.items()))
         return ""
     if F.get("clock_left_s") is not None:
-        return f"思考时钟剩余 {mmss(F['clock_left_s'])}"
+        return f"thinking clock left {mmss(F['clock_left_s'])}"
     used = F.get("clock_used_s")
     if isinstance(F.get("seat_stats"), dict):
         used = (F["seat_stats"].get("A") or {}).get("clock_used_s")
     if total and isinstance(used, (int, float)):
-        return f"思考时钟剩余 {mmss(total - used)}"
+        return f"thinking clock left {mmss(total - used)}"
     return ""
 
 
@@ -725,7 +742,7 @@ def snapshot():
         try:
             summ = summarize(m)
         except Exception as ex:  # noqa: BLE001
-            summ = dict(L="", R="", main=[None, None], unit="", det=[f"解析出错：{ex}"], status="", clocks="")
+            summ = dict(L="", R="", main=[None, None], unit="", det=[f"parse error: {ex}"], status="", clocks="")
         cards.append(dict(
             id=m.id, sport=info["sport"], sport_cn=info["sport_cn"], duel=info["duel"], realtime=info["sport"] in REALTIME,
             players=info["players"], cfg=info["cfg"], host=short(m.host), job=m.job,
@@ -747,7 +764,7 @@ def poller(hosts):
             for s, st in m.seat.items():
                 poll_seat(m, s, st)
         except Exception as ex:  # noqa: BLE001
-            m.err = f"读取出错：{ex}"
+            m.err = f"read error: {ex}"
         finally:
             m.busy = False
 
@@ -761,7 +778,7 @@ def poller(hosts):
             try:
                 found, counts, errs = discover(hosts)
             except Exception as ex:  # noqa: BLE001
-                found, counts, errs = None, {}, {"本机": str(ex)}
+                found, counts, errs = None, {}, {"local": str(ex)}
             if found is not None:
                 with LOCK:
                     cur = STATE["matches"]
@@ -778,8 +795,8 @@ def poller(hosts):
 
 
 # ---------------------------------------------------------------- page
-PAGE = r"""<!doctype html><html lang=zh><head><meta charset=utf-8>
-<meta name=viewport content="width=device-width,initial-scale=1"><title>RoboOlympics 直播看板</title>
+PAGE = r"""<!doctype html><html lang=en><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1"><title>Embodied Olympics live board</title>
 <style>
 :root{--bg:#f6f5f1;--fg:#1d1d1b;--mut:#6b6b66;--line:#e2dfd7;--card:#fff;--soft:#f0eee8;--acc:#2d5fa8;--ok:#2f7d4f;
 --bad:#b3412f;--warn:#a26a00;--rev:#6b4fa8;color-scheme:light}
@@ -788,7 +805,7 @@ PAGE = r"""<!doctype html><html lang=zh><head><meta charset=utf-8>
 :root[data-theme=dark]{--bg:#141413;--fg:#ecebe6;--mut:#a3a19a;--line:#33322e;--card:#1d1d1b;--soft:#262623;--acc:#7ea7e8;
 --ok:#5fbf86;--bad:#e2765f;--warn:#e0b050;--rev:#b9a2ef;color-scheme:dark}
 *{box-sizing:border-box}
-body{background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;margin:0;padding:12px 16px 40px}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;margin:0;padding:12px 16px 40px}
 a{color:var(--acc)} .mut{color:var(--mut)} main{max-width:1500px;margin:0 auto}
 header.top{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;margin-bottom:12px}
 h1{font-size:21px;margin:0} .pill{display:inline-block;padding:1px 8px;border-radius:10px;background:var(--soft);margin-right:6px;font-size:13px}
@@ -824,17 +841,17 @@ details summary{cursor:pointer;font-size:12.5px;color:var(--mut);margin-top:6px}
 .bcv .mut{font-size:11.5px;margin-top:3px;overflow-wrap:anywhere}
 .tbtn{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:6px;padding:1px 8px;font-size:12px;cursor:pointer}
 </style></head><body><main>
-<header class=top><h1><span class=live></span>RoboOlympics · 直播看板</h1>
+<header class=top><h1><span class=live></span>Embodied Olympics · live board</h1>
 <span id=hosts class=mut></span>
-<span class=mut><a href="__MON__">实验进度监控</a> · <a href="__SITE__">奥赛网站</a> · <button class=tbtn id=theme>深色/浅色</button></span></header>
-<p class="mut" style="margin:0 0 12px;font-size:12.5px">只读观战：只读取容器里的文件（比赛日志、选手保存的图片、模型日志），从不调用比赛服务，不影响比赛。
-每 3 秒刷新；时间为北京时间。<span id=upd></span></p>
+<span class=mut>__LINKS__<button class=tbtn id=theme>dark/light</button></span></header>
+<p class="mut" style="margin:0 0 12px;font-size:12.5px">Read-only: reads only files in the containers (match logs, images the players saved, model logs), never calls a match
+service, never affects a match. Refreshes every 3 s; times in __TZ__.<span id=upd></span></p>
 <div id=cards></div></main>
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const ago=s=>s==null?'':(s<60?Math.round(s)+' 秒前':s<3600?Math.round(s/60)+' 分钟前':(s/3600).toFixed(1)+' 小时前');
-const dur=s=>{if(s==null)return '—';s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+' 小时 ':'')+m+' 分钟'};
+const ago=s=>s==null?'':(s<60?Math.round(s)+' s ago':s<3600?Math.round(s/60)+' min ago':(s/3600).toFixed(1)+' h ago');
+const dur=s=>{if(s==null)return '—';s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+' h ':'')+m+' min'};
 try{const t=localStorage.getItem('lb-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}
 $('#theme').onclick=()=>{const d=document.documentElement;const dark=d.dataset.theme?d.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
  d.dataset.theme=dark?'light':'dark';try{localStorage.setItem('lb-theme',d.dataset.theme)}catch(e){}};
@@ -843,26 +860,26 @@ document.addEventListener('toggle',e=>{if(e.target.id){e.target.open?open.add(e.
 function num(v){return v==null?'–':esc(v)}
 function card(c){
  const s=c.summary||{};const m=s.main||[];
- const st=(s.status||'');const cls=st.includes('冻结')?'frz':(st.includes('结束')?'end':'');
+ const st=(s.status||'');const cls=st.includes('frozen')?'frz':(st.includes('over')?'end':'');
  const two=m[1]!=null;
- let h=`<div class=card id="c-${c.id}"><div class=hd><span><b>${esc(c.sport_cn)}</b> · <span class=who>${c.duel?esc(c.players.A)+' 对 '+esc(c.players.B):esc(c.players.A)}</span></span>
- <span class=mut style="font-size:12.5px">${esc(c.cfg)} · ${esc(c.host)} · 已进行 ${dur(c.elapsed)}</span></div>
+ let h=`<div class=card id="c-${c.id}"><div class=hd><span><b>${esc(c.sport_cn)}</b> · <span class=who>${c.duel?esc(c.players.A)+' vs '+esc(c.players.B):esc(c.players.A)}</span></span>
+ <span class=mut style="font-size:12.5px">${esc(c.cfg)} · ${esc(c.host)} · running ${dur(c.elapsed)}</span></div>
  <div class=score><div class=side>${esc(s.L)}</div><div class=num>${num(m[0])}${two?' : '+num(m[1]):''}<small>${esc(s.unit)}</small></div>
  <div class="side r">${esc(s.R)}</div></div>
  <div class=st><span class=${cls}>${esc(st)}</span>${s.clocks?' · <span class=mut>'+esc(s.clocks)+'</span>':''}</div>
  <div class=det>${(s.det||[]).map(esc).join(' · ')}</div>`;
  if(c.err)h+=`<div class=bad style="font-size:12px">${esc(c.err)}</div>`;
  if(BC&&c.realtime)h+=bcast(c);
- h+=`<h3>赛事动态</h3><ul class=ev>`+(c.events.length?c.events.map(e=>`<li class=${e.c}><span class=t>${e.t}</span>${esc(e.x)}</li>`).join(''):'<li class=sys>还没有事件</li>')+`</ul>`;
- h+=`<h3>选手视角与模型动态</h3><div class=seats>`;
+ h+=`<h3>Match events</h3><ul class=ev>`+(c.events.length?c.events.map(e=>`<li class=${e.c}><span class=t>${e.t}</span>${esc(e.x)}</li>`).join(''):'<li class=sys>no events yet</li>')+`</ul>`;
+ h+=`<h3>Player view and model activity</h3><div class=seats>`;
  for(const p of c.seats){
   const id=`pl-${c.id}-${p.seat}`;
   h+=`<div class=seat><div style="font-weight:600;font-size:13px;margin-bottom:4px">${esc(p.label)}</div>`;
-  h+=p.img?`<img src="${p.img}" alt="选手保存的最新图片"><div class=mut style="font-size:11.5px">${esc(p.img_name)} · ${ago(p.img_age)}</div>`
-          :`<div class=noimg>选手还没有保存图片</div>`;
-  h+=`<div class=mut style="font-size:11.5px;margin-top:6px">${esc(p.h_kind)} 日志${p.h_age!=null?' · 最近更新 '+ago(p.h_age):''}</div>`;
-  h+=p.steps.length?p.steps.map((x,i)=>`<div class="step${i?' old':''}"><b>${esc(x.k)}</b> ${esc(i&&x.t.length>160?x.t.slice(0,159)+'…':x.t)}</div>`).join(''):'<div class="step mut">（还没有读到模型的动作）</div>';
-  if(p.plog.length)h+=`<details id="${id}"${open.has(id)?' open':''}><summary>程序日志 ${esc(p.plog_name)} · ${ago(p.plog_age)}</summary><pre>${p.plog.map(esc).join('\n')}</pre></details>`;
+  h+=p.img?`<img src="${p.img}" alt="the newest image the player saved"><div class=mut style="font-size:11.5px">${esc(p.img_name)} · ${ago(p.img_age)}</div>`
+          :`<div class=noimg>the player has saved no image yet</div>`;
+  h+=`<div class=mut style="font-size:11.5px;margin-top:6px">${esc(p.h_kind)} log${p.h_age!=null?' · updated '+ago(p.h_age):''}</div>`;
+  h+=p.steps.length?p.steps.map((x,i)=>`<div class="step${i?' old':''}"><b>${esc(x.k)}</b> ${esc(i&&x.t.length>160?x.t.slice(0,159)+'…':x.t)}</div>`).join(''):'<div class="step mut">(no model action read yet)</div>';
+  if(p.plog.length)h+=`<details id="${id}"${open.has(id)?' open':''}><summary>program log ${esc(p.plog_name)} · ${ago(p.plog_age)}</summary><pre>${p.plog.map(esc).join('\n')}</pre></details>`;
   h+=`</div>`;
  }
  return h+`</div></div>`;
@@ -871,26 +888,26 @@ const BC='__BC__';let bcm={};
 async function bctick(){if(!BC)return;try{const d=await (await fetch(BC+'/api/matches',{cache:'no-store'})).json();
  const o={};for(const m of d.matches.concat(d.other||[]))o[m.id]=m;bcm=o}catch(e){bcm=null}}
 function bcast(c){
- const b=bcm&&bcm[c.id];let h='<h3>实时比赛画面</h3>';
- if(bcm===null)return h+`<div class=noimg>连不上广播服务器 ${esc(BC)}</div>`;
- if(!b)return h+'<div class=noimg>正在接入直播画面…</div>';
- if(!b.supported)return h+'<div class=noimg>这个项目的直播画面还没有接入</div>';
- if(!b.has_log)return h+`<div class=noimg>${esc(b.err||'这场比赛的模拟器没有广播日志（第 2 轮起的版本才有）')}</div>`;
+ const b=bcm&&bcm[c.id];let h='<h3>Live match video</h3>';
+ if(bcm===null)return h+`<div class=noimg>cannot reach the broadcast server ${esc(BC)}</div>`;
+ if(!b)return h+'<div class=noimg>connecting to the live video…</div>';
+ if(!b.supported)return h+'<div class=noimg>no live video for this sport yet</div>';
+ if(!b.has_log)return h+`<div class=noimg>${esc(b.err||'this match\'s sim writes no broadcast log (versions from round 2 on do)')}</div>`;
  const n=b.points.length,p=n?b.points[n-1]:null;
- h+=`<div class=bcv><div><img data-keep="s-${c.id}" src="${BC}/stream/${c.id}" alt="直播画面">
-  <div class=mut>直播 · 世界慢放 ×${esc(b.slowdown)}，画面是慢动作；在比赛容器外渲染，只读模拟器追加的状态日志</div></div>`;
+ h+=`<div class=bcv><div><img data-keep="s-${c.id}" src="${BC}/stream/${c.id}" alt="live video">
+  <div class=mut>live · world slowed ×${esc(b.slowdown)}, so the picture is slow motion; rendered outside the match containers from the sim's appended state log (read-only)</div></div>`;
  h+=n?`<div><video data-keep="r-${c.id}-${n}" src="${BC}/replay/${c.id}/${n}" controls autoplay muted playsinline preload=auto></video>
-  <div class=mut>上一分回放（第 ${n} 分，实速）：${esc(p.winner)} 得分 · ${esc(p.how)}</div></div>`
-  :'<div class=noimg>第一分结束后这里播放上一分的回放</div>';
+  <div class=mut>replay of the last point (point ${n}, real speed): ${esc(p.winner)} scores · ${esc(p.how)}</div></div>`
+  :'<div class=noimg>the replay of the last point plays here after the first point</div>';
  return h+'</div>';
 }
 let imgs={};
 function render(d){
-  const hs=Object.entries(d.hosts).map(([h,n])=>`<span class=pill>${esc(h)}：${n} 场</span>`).join('')
-   +Object.entries(d.errors).map(([h,e])=>`<span class="pill bad">${esc(h)}：${esc(e)}</span>`).join('');
-  $('#hosts').innerHTML=hs||'正在查找比赛…';
-  $('#upd').textContent=' 页面更新于 '+d.now+'。';
-  if(!d.cards.length){$('#cards').innerHTML=`<div class=empty style="grid-column:1/-1">${d.discovered_age==null?'正在查找正在进行的比赛…':'当前没有比赛在进行。'}</div>`;return}
+  const hs=Object.entries(d.hosts).map(([h,n])=>`<span class=pill>${esc(h)}: ${n} matches</span>`).join('')
+   +Object.entries(d.errors).map(([h,e])=>`<span class="pill bad">${esc(h)}: ${esc(e)}</span>`).join('');
+  $('#hosts').innerHTML=hs||'looking for matches…';
+  $('#upd').textContent=' Updated '+d.now+'.';
+  if(!d.cards.length){$('#cards').innerHTML=`<div class=empty style="grid-column:1/-1">${d.discovered_age==null?'looking for running matches…':'no match is running.'}</div>`;return}
   const keep={},kept={};document.querySelectorAll('#cards img:not([data-keep])').forEach(i=>keep[i.getAttribute('src')]=i);
   document.querySelectorAll('#cards [data-keep]').forEach(i=>kept[i.dataset.keep]=i);   // live streams / replays keep playing
   $('#cards').innerHTML=d.cards.map(card).join('');
@@ -900,7 +917,7 @@ function render(d){
 async function tick(){
  await bctick();
  try{const r=await fetch('/api/state',{cache:'no-store'});render(await r.json())}
- catch(e){$('#upd').textContent=' 连接中断，重试中…'}
+ catch(e){$('#upd').textContent=' connection lost, retrying…'}
 }
 const INIT=__INIT__;render(INIT);bctick().then(()=>render(INIT));setInterval(tick,3000);
 </script></body></html>"""
@@ -920,7 +937,7 @@ class H(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path in ("/", "/index.html"):
             init = json.dumps(snapshot(), ensure_ascii=False).replace("</", "<\\/")
-            return self.send(200, PAGE.replace("__MON__", MONITOR_URL).replace("__SITE__", SITE_URL)
+            return self.send(200, PAGE.replace("__LINKS__", page_links()).replace("__TZ__", TZ_LABEL)
                              .replace("__BC__", BROADCAST_URL.rstrip("/"))
                              .replace("__INIT__", init).encode(),
                              "text/html; charset=utf-8")
@@ -969,10 +986,18 @@ class H(BaseHTTPRequestHandler):
 BROADCAST_UPSTREAM = "http://127.0.0.1:8048"
 
 
+def page_links():
+    """The header links (progress monitor, site), each only when the site config sets its URL."""
+    links = [(MONITOR_URL, "progress monitor"), (SITE_URL, "site")]
+    return "".join(f'<a href="{html.escape(u, quote=True)}">{t}</a> · ' for u, t in links if u)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8047)
-    ap.add_argument("--hosts", default="host-2.example.org")
+    ap.add_argument("--hosts", default=",".join(site_config.setting("remote", "hosts", []) or []),
+                    help="the other docker hosts, comma-separated (default: the site config's [remote] hosts; "
+                         "empty: this host only)")
     ap.add_argument("--broadcast", default="/bc", help="broadcast URL the page uses ('/bc' = relayed by this server; "
                     "'' = no video)")
     ap.add_argument("--broadcast-upstream", default="http://127.0.0.1:8048", help="the broadcast server, for /bc/ relaying")

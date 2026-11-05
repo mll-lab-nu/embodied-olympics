@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end check of the persistent carry (fw_pattern_1020.md §3.7) on a real backend: two fixtures of one line.
+"""End-to-end check of the persistent carry on a real backend: two fixtures of one line.
 
   match 1  carry_in empty. While it runs, each seat gets a workspace file, a memory file in the agent's home, a session
            file in a harness state dir outside the home (/logs/agent/sessions, as Claude Code keeps it), credential

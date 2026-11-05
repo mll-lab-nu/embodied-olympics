@@ -1,6 +1,6 @@
 # Toolkit manifest: baseball x the robot library's Unitree G1 (bodies/unitree_g1, no hand attachment: the batter's
 # bat in both hands, the fielders' glove on the left hand and the Dex3-1-sized throwing hand on the right), LOW level
-# ("Agent as Robotics Engineer", docs/framework_zh.md §6.3, §9 robot and mode rules 3-5, 10; schema:
+# ("Agent as Robotics Engineer", docs/ARCHITECTURE.md §4, §6 robot and mode rules 3-5, 10; schema:
 # framework/skilleval/toolkit.py). Everything the low-level seat gets is listed here, the same for every player: the
 # robot models of the two roles (the batter with its bat, a fielder with its glove and hand), the robot library's own
 # code as the simulator runs it under /opt/robot (the model's meshes beside it; the IK library and the open-control
@@ -15,7 +15,7 @@
 
 [toolkit]
 id = "baseball-g1-low"
-version = "5.3.1"                            # 5.3.1 (2026-11-04): the robot library's arbiter.py, opencontrol.py, body.py and servo.py are main's again (the 20 ms walking cadence is baseball's own, g1team.Walk50; #514 not needed); 5.3.0 (2026-11-03, baseball-g1-13): Little League's field size (sim/field.py: bases 18.29 m, the fence 61 m, the backstop 7.62 m; robot_sim's places from it); 5.2.0 (2026-11-03, C4 layer 2): the field twin (field_gpu.py, umpire_gpu.py, g1_field_twin.xml: nine G1s, the ball, the bat and the field per world; the umpire's calls as events; ball_gpu.py, ball_numbers.json: the ball's air, the bat's hands and impact, the holds, a pitch sampler); 5.1.1 (2026-11-03, standard C4, Chi 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only); 5.1.0: the match's 2 ms physics step with the elliptic
+version = "5.3.1"                            # 5.3.1 (2026-11-04): the robot library's arbiter.py, opencontrol.py, body.py and servo.py are main's again (the 20 ms walking cadence is baseball's own, g1team.Walk50; #514 not needed); 5.3.0 (2026-11-03, baseball-g1-13): Little League's field size (sim/field.py: bases 18.29 m, the fence 61 m, the backstop 7.62 m; robot_sim's places from it); 5.2.0 (2026-11-03, C4 layer 2): the field twin (field_gpu.py, umpire_gpu.py, g1_field_twin.xml: nine G1s, the ball, the bat and the field per world; the umpire's calls as events; ball_gpu.py, ball_numbers.json: the ball's air, the bat's hands and impact, the holds, a pitch sampler); 5.1.1 (2026-11-03, standard C4, 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only); 5.1.0: the match's 2 ms physics step with the elliptic
                                              # cone (g1-11, the user's decision of 2026-11-01): the role
                                              # models, robot_sim (five physics steps per control step),
                                              # the twins and chains (kp_max a quarter of 1 ms's: 4 I / h^2);
@@ -41,7 +41,7 @@ version = "5.3.1"                            # 5.3.1 (2026-11-04): the robot lib
 sport = "baseball"
 level = "low"
 configuration = "unitree_g1@g1-4 (no attachment: the bat, the glove and the throwing hand are the sport's, robot_model.py) + arbiter + opencontrol: OpenArbiter with the player's gains (any non-negative, clipped at the simulator's stability bound) and feed-forward torques (gains='capped', feedforward=True); no walking policy (rig walker='none': the legs always yours) + kinematics"
-definition = "RoboOlympics two-mode definition, 2026-10-09 (docs/framework_zh.md §6.3); open robot control, 2026-10-18"
+definition = "Embodied Olympics two-mode definition, 2026-10-09 (docs/ARCHITECTURE.md §4); open robot control, 2026-10-18"
 optional = true                              # every tool but the joint interface is optional
 
 [[tools]]
@@ -118,7 +118,7 @@ name = "bodies_package"
 kind = "library"
 file = "/opt/robot/bodies/__init__.py"
 source = "../../bodies/__init__.py"
-sha256 = "1d14ddf35f383b3cea6493cd15bb3567c45bfbfb8f92a412b84d432fc18b2906"
+sha256 = "b8cc350730b7a8c56fd73c8a7173035480c627ee989260ee5da2e46b919855db"
 version = "g1-4"
 api = ["load_body('unitree_g1'), assemble(...): the robot library"]
 
@@ -127,7 +127,7 @@ name = "bodies_limits"
 kind = "library"
 file = "/opt/robot/bodies/limits.py"
 source = "../../bodies/limits.py"
-sha256 = "3c1c255c17edcd97e2a9f817632073c72b5e2255b5c9cea92af51c2418ff4fe2"
+sha256 = "b4153166c303829ee814ae0eb3bc898db19fb4d9753502857aefa58b0d1f9deb"
 version = "g1-4"
 api = ["the library's limit checks"]
 
@@ -136,7 +136,7 @@ name = "bodies_servo"
 kind = "library"
 file = "/opt/robot/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "f67ad6553a608f0936d0a2ae88daf0bef9c2de488199a3fc6cab8cdc94c31418"
+sha256 = "4cf60343e295469bf2d32ea7e5e17cada88846e2007c35ddb4fb9422140d3e0e"
 version = "g1-4"
 api = ["the one trusted servo path: setpoint limits, Unitree's motor torque-speed curves, the URDF effort (Actuators)"]
 
@@ -154,7 +154,7 @@ name = "bodies_selfcollision"
 kind = "library"
 file = "/opt/robot/bodies/selfcollision.py"
 source = "../../bodies/selfcollision.py"
-sha256 = "53a82c17936ff56912055702969cb7b12fbcfb506a9e292ca7f08a177b0e4b4a"
+sha256 = "241ece61b400ea9b5ad15a3b84b53557134e1ebe2b5183c554e74d76bcfa688b"
 version = "g1-4"
 api = ["self-collision: the robot's MuJoCo contact pairs from body.toml [self_collision] (the bat's and the glove's with the body too: robot_model.py), plan / add_pairs, the Monitor that records them (the match records each robot's contacts); the arms cannot pass through the body"]
 
@@ -163,7 +163,7 @@ name = "bodies_sources"
 kind = "library"
 file = "/opt/robot/bodies/sources.py"
 source = "../../bodies/sources.py"
-sha256 = "842931c9c5da7aa578bd6459baa8d3e16699226d8bdfb2e0f6f334f49670fa52"
+sha256 = "dcc5de439682c8c7454c27ebda7607e0946090635c1d2b8b4c79ea2ccabd7465"
 version = "g1-4"
 api = ["the sources of the library's numbers"]
 
@@ -172,7 +172,7 @@ name = "bodies_realism"
 kind = "library"
 file = "/opt/robot/bodies/realism.py"
 source = "../../bodies/realism.py"
-sha256 = "da4abac98489e7a25891237e2efbfde0584b039b9a6680bb98af2d3bce3fe3df"
+sha256 = "2bbceec8ff50155b877555718a0999c85344ca8498078f7a491fb99d33622010"
 version = "g1-4"
 api = ["the vendor model's realism checks and fixes that the body's loader (bodies/unitree_g1/body.py) applies (standard library only)"]
 
@@ -181,7 +181,7 @@ name = "bodies_assembly"
 kind = "library"
 file = "/opt/robot/bodies/assembly.py"
 source = "../../bodies/assembly.py"
-sha256 = "e078cb49c05d9787532306292e8cee5e0ff28fd3d3c1b5361874dc95f5fd1fe2"
+sha256 = "f9a780fc1f09988a28f56d7d6b49a6ef103fb16008ca754f3f77fcbed6ff77ee"
 version = "g1-4"
 api = ["the assembled configuration (robot + attachments + controllers) and its hash"]
 
@@ -190,7 +190,7 @@ name = "bodies_hands"
 kind = "data"
 file = "/opt/robot/bodies/hands"
 source = "../../bodies/hands"
-sha256 = "1d8cec685ed33ac1d159e34c9466b3e691ddaec28e57b15887aa20734feccfe9"
+sha256 = "ede3b7a652c3df8f6b93467edc81fb40b5830f5ed1b54523426b55c4c35b098a"
 api = ["the library's wrist attachments (none mounted here: the bat, the glove and the throwing hand are the sport's, robot_model.py)"]
 
 [[tools]]
@@ -234,7 +234,7 @@ name = "g1_body"
 kind = "library"
 file = "/opt/robot/bodies/unitree_g1/body.py"
 source = "../../bodies/unitree_g1/body.py"
-sha256 = "50e48e1a78c2e715d44c4a93dff797a6697973a6d8ab62c9ba9d827408a96c4f"
+sha256 = "9de5d133846a417c8446fe2ee64a93029adddcb0e0b42da26b58c6d5cbd8599a"
 version = "g1-4"
 api = ["G1Body: mount, rig, robot_only_xml; G1Rig: place (the seat holds no walker's module: robot_sim.rig_without_walker builds a rig without one)"]
 
@@ -243,7 +243,7 @@ name = "g1_declaration"
 kind = "data"
 file = "/opt/robot/bodies/unitree_g1/body.toml"
 source = "../../bodies/unitree_g1/body.toml"
-sha256 = "6ee2e51a0517bfaf14e378e71941aa130e2bce803bea3ee5bbd3a9067ea59743"
+sha256 = "430a9d75b419b49aecc1b719277d2f7aad26d39235c9bc9c41231424c62e0852"
 api = ["the G1's limits, motors, controllers, the legs' stance and deployment PD ([legs]), the plan rules ([lowlevel]) and their sources"]
 
 [[tools]]
@@ -251,7 +251,7 @@ name = "g1_model"
 kind = "model"
 file = "/opt/robot/bodies/unitree_g1/model.xml"
 source = "../../bodies/unitree_g1/model.xml"
-sha256 = "00aa6a6949c5e694c153985a9e7298064058864021f7ce9cd490caad0894e33c"
+sha256 = "bb3c5cc2a8beee02d1d27d1274632b9c6997577bac7c91fe7ea062529570224e"
 api = ["the library's G1 MJCF (MuJoCo Menagerie unitree_g1)"]
 
 [[tools]]

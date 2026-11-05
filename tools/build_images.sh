@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
-# Build the RoboOlympics simulator images from tools/images/<name>/ (build context: the image directory):
-#   tools/images/olympiad/            -> eai-olympiad            (every sport's `sim` service except billiards)
-#   tools/images/olympiad-billiards/  -> eai-olympiad-billiards  (billiards)
-#   tools/images/olympiad-soccer/     -> eai-olympiad-soccer     (soccer)
-#   tools/images/olympiad-tennis-h1/  -> eai-olympiad-tennis-h1  (tennis_h1)
-#   tools/images/olympiad-sim3d/      -> eai-olympiad-sim3d      (sim3d: rcssservermj + Apollo3D)
+# Build the Embodied Olympics simulator images from tools/images/<name>/ (build context: the image directory):
+#   tools/images/olympiad/            -> eai-olympiad            (every sport's `sim` service except the ones below)
+#   tools/images/olympiad-soccer/     -> eai-olympiad-soccer     (soccer_hsl)
 #   tools/images/olympiad-ssl-sumatra/ -> eai-olympiad-ssl-sumatra (soccer_ssl's practice player: TIGERs Mannheim's
 #                                       Sumatra, unmodified; their non-commercial licence; NOTICE + sources inside)
 #   tools/images/train-kit/           -> eai-train-kit           (the GPU training kit's /opt/train)

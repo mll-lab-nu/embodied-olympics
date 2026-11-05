@@ -1,4 +1,4 @@
-"""tools/check stage 5's reference check (docs/screening/README.md "Reference check", sport.toml [reference]): one
+"""tools/check stage 5's reference check (CONTRIBUTING.md "The reference check", sport.toml [reference]): one
 match of the built-in reference (builtin_players.Reference) on every seat, against the scripted team at `level` in
 format match. perception "camera": the player unchanged (the fixed cameras' images); "truth": the same player with
 its eye replaced by the ball's true position (screening only, no images drawn)."""

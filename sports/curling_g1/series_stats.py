@@ -1,5 +1,5 @@
 """curling_g1's hooks for the previous-match feed of a persistent series (framework/run/series_feed.py; STANDARDS
-A4-persist and D1-feed, Chi 11-04): series_stats(ctx), each end as the scoreboard and the sheet showed it from the
+A4-persist and D1-feed, 11-04): series_stats(ctx), each end as the scoreboard and the sheet showed it from the
 seat's side (who scored, the points, the running score, the stones of each team in the house when the end was over),
 the totals and both teams' delivery faults; feed_fields(ctx), the allow-list of final.json sport_fields the seat sees.
 Cheap: no replay. The world writes no referee events in turn play (PUBLIC_EVENTS is empty)."""
@@ -60,7 +60,7 @@ def series_stats(ctx: dict) -> dict:
 
 
 def feed_fields(ctx: dict) -> dict:
-    """The part of final.json sport_fields the seat sees (SERIESFEED / LEAKAUDIT, Chi 11-04), an allow-list
+    """The part of final.json sport_fields the seat sees (SERIESFEED / LEAKAUDIT, 11-04), an allow-list
     (FEED_FIELDS): public facts only; a new world field reaches no seat until it is listed here."""
     sf = (ctx.get("final") or {}).get("sport_fields")
     return {k: sf[k] for k in FEED_FIELDS if k in sf} if isinstance(sf, dict) else {}

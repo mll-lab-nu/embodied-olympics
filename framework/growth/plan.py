@@ -18,7 +18,7 @@ Jobs (JSONL, one per re-test match), each with the fields runjob.py reads:
     drill  checkpoint x drill x case x drill seed                    kind drill, env = the drill's env + case
     team   match x checkpoint x seed (retest.toml [retest.team], config.team_view(): the duel's seeds)   kind team
 
-A TEAM format (several entrant seats per side, one program each; Chi 11-05) has one line per SIDE: {"id", "label",
+A TEAM format (several entrant seats per side, one program each) has one line per SIDE: {"id", "label",
 "side", "seats": [the side's seats], "matches"}. Its re-test (the duel re-test as template) plays, after each
 checkpoint's match, each side's seats' frozen programs as one team against the other side's frozen programs from
 the same match, on the team re-test task (the same seat ids). One job per (match, checkpoint, seed) covers both

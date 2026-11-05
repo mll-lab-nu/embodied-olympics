@@ -32,7 +32,7 @@ from framework.run.tests import shapes  # noqa: E402
 sys.path.insert(0, str(REPO / "players" / "harnesses"))
 import seat_session  # noqa: E402
 
-SECRET = "sk-test-0000-not-a-real-credential-9f3c"     # a fake value: the tests check it never reaches this process
+SECRET = "sk-test-0000-not-a-real-credential-9f3c"     # a fake value (public-clean: allow): never reaches this process
 
 
 def view(name):
@@ -639,7 +639,7 @@ class CompetitionRules(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp) / "task"
             (t / "environment" / "seat").mkdir(parents=True)
-            src = repo / "tasks" / "tabletennis-duel-wallclock-program-lowlevel-standard"
+            src = repo / "tasks" / "badminton_g1-duel-program-lowlevel-standard"
             (t / "taskspec.json").write_text((src / "taskspec.json").read_text())
             (t / "instruction.md").write_text((src / "instruction.md").read_text())
             (t / "environment" / "seat" / "RULES.md").write_text("# Part A: the match rules\n\nx\n")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Persistent v1 (PERSISTIMPL 11-02, Chi): mechanism A, the tournament objective in a persistent competition's brief:
+"""Persistent v1: mechanism A, the tournament objective in a persistent competition's brief:
 the series' length, every match of it counting, a won match not ending the work, the opponents being agents that
 carry their state and improve too. Goals and tools only, never technique.
 
@@ -76,7 +76,7 @@ class Objective(unittest.TestCase):
 
 
 class SoloSeries(unittest.TestCase):
-    """PERSIST4 (Chi 11-03): a persistent solo series (open_board_serial@1; a time trial, a trick show): the series'
+    """PERSIST4: a persistent solo series (open_board_serial@1; a time trial, a trick show): the series'
     length is the seed list's, nothing is said of opponents, and the objective names no win."""
     SOLO = {"competition_id": "c-solo", "title": "the Persistent time trial", "official": True,
             "entrants": [{"entrant": "a"}, {"entrant": "b"}], "continuity": PERSISTENT,
@@ -153,14 +153,14 @@ class RuleAwareObjective(unittest.TestCase):
                     self.assertIn("the ranking is your result in the last of them, your best one breaking a tie", t)
                     for x in self.EQUAL + ("mean score",):
                         self.assertNotIn(x, t)
-                elif name == "best_round@1":           # Chi 11-04 (the stunt car's series)
+                elif name == "best_round@1":           # the stunt car's series
                     self.assertIn("ranked by their best match of the series", t)
                     self.assertIn("Your final ranking is your best match of the series, and your second-best match "
                                   "breaks a tie there", t)
                     self.assertIn("the ranking is your best result among them, your second best breaking a tie", t)
                     for x in self.EQUAL + self.LAST + ("mean score",):
                         self.assertNotIn(x, t)
-                elif name == "mean_round@1":           # Chi 11-04 PM (every solo sport of the release)
+                elif name == "mean_round@1":           # every solo sport of the release
                     self.assertIn("ranked by the mean of their results over all the matches of the series, a match "
                                   "without a valid result counting 0", t)
                     self.assertIn("Your final ranking is the mean of your results over all the matches of the series, "

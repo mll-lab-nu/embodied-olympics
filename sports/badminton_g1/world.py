@@ -100,7 +100,7 @@ MODES = ("falcon", "joint", "frozen")             # a robot's control: FALCON on
 
 
 class JointArbiter(OpenArbiter):
-    """The Engineer track's control chain (Chi 10-30, "nothing given"): every one of the 29 joints is the program's
+    """The Engineer track's control chain (10-30, "nothing given"): every one of the 29 joints is the program's
     from the placement on; no walking policy, no hold service, no gravity compensation, no skill. A plan's rows (any of
     the groups legs, waist, arms, in that order) are the robot's targets from the next control step, one per 10 ms
     (the last row stays the goal, as Unitree's LowCmd is held); each row is saturated, never refused, at the joint

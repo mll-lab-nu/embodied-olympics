@@ -1,4 +1,4 @@
-"""The toolkit manifest (docs/framework_zh.md §6.3.5, §9 robot and mode rule 3): what a mode gives the players of one
+"""The toolkit manifest (robot and mode rule 3): what a mode gives the players of one
 sport x assembled configuration, as a public, versioned file of the sport (sports/<sport>/seat/toolkit.toml; it
 belongs to the sport, not to the robot). Standard library only.
 
@@ -58,7 +58,7 @@ def load(manifest) -> dict:
 
 
 def declared_sha256(manifest, sport_dir: Path | None = None) -> set:
-    """Every content the toolkit declares (weights isolation, Chi 10-30): each [[tools]] sha256, and for a tool whose
+    """Every content the toolkit declares (weights isolation): each [[tools]] sha256, and for a tool whose
     source is a directory of the sport (sport_dir, default the manifest's) the sha256 of each of its files. An
     Engineer seat holds no learned weight outside this set (framework/task/practice.py violations, kind "weights";
     tools/gen_package.py build_sandbox keep_weights)."""

@@ -1,4 +1,4 @@
-"""The Runner's view of a Task release (fw_pattern_1020.md §3.8; fwspec task-release / task-lock).
+"""The Runner's view of a Task release (fwspec task-release / task-lock).
 
 The Runner needs from a Task: its release digest (the formal identity), whether that release is frozen, the slot
 structure (entrant seats, sides, platform opponents, first-mover choices), the public dev seeds, the seat resources and
@@ -10,8 +10,8 @@ by the rule of task-release.schema.yaml:
     release = sha256(JCS({"schema": "eo-task-release/1", "taskspec": d_spec, "instruction": d_inst, "lock": d_lock}))
 with the task's manifest.lock.json when it has one, else a STUB lock (`stub: true`): the images by tag and the
 package tree digest (the per-task core copy is what freezes a task today). A stub release is never `frozen`, so its
-results are unofficial. Hook: when framework.task exposes resolve_release(ref) the Runner uses it instead
-(see the handoff, "跨包接口").
+results are unofficial. Hook: when framework.task exposes resolve_release(ref) the Runner uses it instead (the cross-package
+interface).
 """
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""The skill in the loop (docs/construction_zh.md step 3 "技能在环", low level): during the match the player's
+"""The skill in the loop (low level): during the match the player's
 competition program sends skill calls (e.g. `hit {t, pos, normal, vel}`) and the platform lowers each call with the
 player's OWN implementation of the skill (the deliverable, /app/output/skill/<module>.py) running sandboxed
 (framework/skilleval/skillhost.py: in a generated task the seat's own skill container, reached over a Unix socket; in tests and
@@ -19,8 +19,8 @@ The rules (InLoopLayer; sport.toml [modes.low.inloop], framework/skilleval/decla
   other acts    types in `free` always pass; the others only when raw_allowed(seat, match, cmd) (the sport decides,
                 e.g. no ball in play; the 2-argument form raw_allowed(seat, match) is accepted too); otherwise
                 refused (409): the core skill cannot be bypassed with joint commands.
-  open control  sport.toml [modes.low] official = "open" (the user's decision of 2026-10-18: the engineer task is open
-                robot control): every low-level command passes at any time (raw_allowed is ignored); the skill file
+  open control  sport.toml [modes.low] official = "open" (the engineer task is open robot
+                control): every low-level command passes at any time (raw_allowed is ignored); the skill file
                 is OPTIONAL, an on-board controller next to the simulator: its step() runs as below when it is there,
                 its contract functions stay callable as actions; without a file the match plays normally (the load
                 fails quietly, a contract call lowers to `noop`)

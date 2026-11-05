@@ -1394,7 +1394,7 @@ SERVE_AT_S = 1.5                                 # s: low level, a two-hand serv
 SERVE_WAIT_S = 3.0                               # s: low level, a two-hand service with no view of a windsock yet
                                                  # waits for one, its rows at most this long after the whistle (its
                                                  # contact ~0.75 s later, inside 12.4.4's 5 s): live, the first
-                                                 # service of a match had none (wind 0 in a 5 m/s wind; cluster A, single
+                                                 # service of a match had none (wind 0 in a 5 m/s wind; a cluster, single
                                                  # L3 seed 2). Only then: waiting for 8 views (6030f52d5) served late
                                                  # and froze other readings (duel 67 of 73 legal, 90 of 90 without)
 
@@ -2088,10 +2088,10 @@ DECIDE_EVERY = 5                    # control steps between two of the reference
 LOCAL_DELAY = 1                     # local play: steps from the state a command was made on to the step it takes
                                     # effect, as on the live service at x1 (there it is measured)
 RX_POLICY = True                    # their service received by our copy of the receiving policy (lowlevel/reference/
-                                    # receiver.py, task 42's: the coordinator's decision of 11-02, Chi item 82), both
+                                    # receiver.py, task 42's: the coordinator's decision of 11-02, item 82), both
                                     # robots from their service's situation to our first touch, on our camera estimate
 SECOND_POLICY = True                # our receive's pass played by our copy of the second touch's policy (lowlevel/
-                                    # reference/second.npz, task 42's: the coordinator's decision of 11-03, with Chi
+                                    # reference/second.npz, task 42's: the coordinator's decision of 11-03, with
                                     # item 82): once the receiver is chosen the partner walks to SECOND_SPOT; from our
                                     # first touch it is the policy's, on our camera estimate, until SECOND_AFTER s after
                                     # the next touch (at most SECOND_MAX s); the decisions wait meanwhile

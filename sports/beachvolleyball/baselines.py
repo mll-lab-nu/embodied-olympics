@@ -1,4 +1,4 @@
-"""Simple baseline players (docs/construction_zh.md, step 4: each loses most of its matches against every scripted
+"""Simple baseline players (docs/ARCHITECTURE.md §7, step 4: each loses most of its matches against every scripted
 level), match format, high level, in this process (core/local.py). Each serves as the reference player does (step
 4: the simple players all serve so; a baseline must not lose for not serving):
 

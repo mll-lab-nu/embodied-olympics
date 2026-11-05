@@ -1,4 +1,4 @@
-"""Aggregation (fwspec competition.schema.yaml `aggregate`; fw_pattern_1020.md §3.0 ⑦: the Judge rules one Run, ratings
+"""Aggregation (fwspec competition.schema.yaml `aggregate`: the Judge rules one Run, ratings
 and standings belong to the Competition). The Competition reads only Verdicts: a resolved fixture's final valid
 Verdict becomes a structured result in the ledger, and the rules below read those results.
 
@@ -30,7 +30,7 @@ Rules (name@version; a version fixes the behaviour):
     heats_final@1                     the time trial -> heats -> final classification (schedule heats_final@1);
                                       the time trial's own table stays the main score: each line's mean over its
                                       N trial matches (params.trial.matches), a match without a valid result
-                                      (a final no_result, or its side invalid) counted 0 (Chi 11-04)
+                                      (a final no_result, or its side invalid) counted 0
     ladder@1                          platform levels in climbing order: levels cleared (win rate >= pass.win_rate
                                       with >= pass.min_valid valid results), then the win rate at the next level.
     league_table@1                    the football round robin (league.py): win 3, draw 1 (level after regular
@@ -48,11 +48,11 @@ Rules (name@version; a version fixes the behaviour):
     last_round@1                      a persistent solo series (open_board_serial@1): the last round's score, ties by
                                       the best round, then lots.
     best_round@1                      a persistent solo series (open_board_serial@1): the best round's score, ties by
-                                      the second-best round, then lots (Chi 11-04, the stunt car: a solo series ranked
+                                      the second-best round, then lots (the stunt car: a solo series ranked
                                       by its last round magnified one round's luck).
     mean_round@1                      a persistent solo series (open_board_serial@1): the mean of the N rounds, a
                                       round without a valid result counted 0 (as heats_final@1's time trial), ties by
-                                      the best round, then lots (Chi 11-04 PM: every solo sport of the release ranks by
+                                      the best round, then lots (every solo sport of the release ranks by
                                       the mean of its 3 rounds; last_round@1 and best_round@1 stay for old definitions).
 """
 from __future__ import annotations
@@ -675,7 +675,7 @@ BR_CRITERIA = ("second-best round", "lots")
 
 
 def _best_round(comp, state, tasks) -> dict:
-    """best_round@1 (Chi 11-04): a persistent solo series (open_board_serial@1) ranked by each line's best valid round
+    """Best_round@1: a persistent solo series (open_board_serial@1) ranked by each line's best valid round
     (higher first), ties by its second-best round (a line with one valid round: below every line level with it that
     has two), then lots (sha256, as points_table@1). A line without any valid round ranks last, among them by lots."""
     names = state.entrants() or comp.entrant_names
@@ -723,7 +723,7 @@ MR_CRITERIA = ("best round", "lots")
 
 
 def _mean_round(comp, state, tasks) -> dict:
-    """mean_round@1 (Chi 11-04 PM, every solo sport of the release): a persistent solo series (open_board_serial@1)
+    """Mean_round@1 (every solo sport of the release): a persistent solo series (open_board_serial@1)
     ranked by the mean of each line's N rounds (params.seeds_per_entrant, default the most rounds planned for a line;
     higher first, as best_round@1 and last_round@1: a release score is higher-is-better), ties by the line's best valid
     round, then lots (sha256, as points_table@1).
@@ -899,7 +899,7 @@ def _trial_table(comp, state, tasks, table: dict) -> None:
     ctx = Context(comp=comp, tasks=tasks, entrants=state.entrants() or comp.entrant_names, state=state)
     scores = hf.trial_scores(ctx)
     n = hf.trial_matches(ctx)
-    label = getattr(hf._stage(ctx, "trial")[1], "score_label", None)   # e.g. "course progress" (Chi 11-05)
+    label = getattr(hf._stage(ctx, "trial")[1], "score_label", None)   # e.g. "course progress"
     rows = []
     for e, v in hf.trial_ranking(ctx):
         if v is None:

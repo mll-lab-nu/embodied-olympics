@@ -1,4 +1,4 @@
-"""The reference check's match (sport.toml [reference] match; docs/screening/README.md "Reference check", tools/check
+"""The reference check's match (sport.toml [reference] match; CONTRIBUTING.md "The reference check", tools/check
 stage 5): the reference player against the scripted pair at a level, in this process. action_level "low" (the
 default, what stage 5 checks: only the Engineer track is released): the low level's reference, the Engineer tasks'
 oracle (builtin_players.OpenReference: the reference's decisions as raw commands, its hits by its own skill); "high":

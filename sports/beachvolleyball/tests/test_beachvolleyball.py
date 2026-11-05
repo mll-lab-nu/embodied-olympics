@@ -790,7 +790,7 @@ def test_practice_partner_is_a_program_of_its_own():
 
 
 def test_practice_none_takes_the_other_side_off_the_field():
-    """Chi 10-30 (core/practice.py): opponent "none" builds the world without the other side's robots (not in the model,
+    """10-30 (core/practice.py): opponent "none" builds the world without the other side's robots (not in the model,
     the state, the observation or the players' scene; no standing dummies); the practice player keeps all four; the
     launcher still plays a rally to its point."""
     from core import local, spec as spec_mod

@@ -1,5 +1,4 @@
-"""Beach volleyball's physics audit (docs/construction_zh.md, the physics audit; docs/screening/beachvolleyball.md,
-step 2). Over the goldens' replays (golden/*/episode.jsonl.gz, in this process):
+"""Beach volleyball's physics audit (docs/ARCHITECTURE.md §7, the physics audit; the internal screening notes). Over the goldens' replays (golden/*/episode.jsonl.gz, in this process):
 
     python3 audit.py penetration [N]   every pair of one robot's collision geoms (the hulls and the palm boxes; a link
                                        and its parent left out, and pairs that already overlap standing), the deepest

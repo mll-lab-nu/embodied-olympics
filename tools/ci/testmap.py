@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Which unit tests a change can affect (fw CI: tools/ci/scope.py picks them, tools/ci/runner/unit.sh and
-core_tests.sh run them; Chi 10-31).
+core_tests.sh run them).
 
     python3 tools/ci/testmap.py list unit|core [--select FILE]   one test command per line (FILE: JSON "all" or ids)
     python3 tools/ci/testmap.py deps TEST                         what a test reads, as this file maps it
@@ -41,7 +41,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-# a change here runs every unit test and every core test (Chi 10-31: shared code runs everything)
+# a change here runs every unit test and every core test (shared code runs everything)
 SHARED_PREFIXES = ("framework/", "core/", "bodies/", "renderers/", "sports/_kit/", "tools/ci/runner/")
 SHARED_FILES = frozenset({"tools/generate.py", "tools/gen_package.py", "tools/sportlib.py", "tools/ci/testmap.py",
                           "tools/ci/scope.py", ".github/workflows/fw-ci.yml"})
@@ -52,21 +52,22 @@ UNIT_FILES = (
     "@tasks",                                   # tools/olympiad/test_program_play.py tasks/<id>/, one per task
     "tools/olympiad/test_sol_route.py", "tools/olympiad/test_codex_sub.py", "tools/olympiad/test_harbor_guard.py",
     "tools/olympiad/test_run_plan.py", "tools/ci/test_robot_limits.py", "tools/ci/test_hidden_seeds.py",
-    "tools/ci/test_scope.py", "tools/ci/test_testmap.py", "tools/test_golden.py", "tools/test_check.py",
+    "tools/ci/test_scope.py", "tools/ci/test_testmap.py", "tools/ci/test_public_clean.py", "tools/test_golden.py",
+    "tools/test_play_local.py",
+    "tools/test_check.py",
     "tools/test_seed_count.py", "tools/test_docker_limits.py", "tools/olympiad/test_live_queue_resume.py",
-    "players/metering/test_think_proxy.py", "players/harnesses/test_model_guard.py", "bodies/tests/test_limits.py",
+    "players/metering/test_think_proxy.py", "players/metering/test_think_raw.py", "players/harnesses/test_model_guard.py",
+    "bodies/tests/test_limits.py",
     "bodies/tests/test_opencontrol.py", "bodies/tests/test_booster_models.py", "bodies/tests/test_sensing.py",
     "bodies/tests/test_gain_bounds.py", "framework/skilleval/tests/test_skilleval.py", "tools/test_generate.py",
     "tools/test_conformance.py", "tools/test_pool.py", "tools/olympiad/test_matchrun.py", "tools/test_collect.py",
     "players/harnesses/test_seat_session.py", "players/harnesses/test_stub_wake.py", "players/harnesses/test_minish.py",
     "players/harnesses/test_persistence.py", "players/harnesses/test_prep_wake.py",
-    "tools/test_rename_single_to_solo.py",
+    "tools/test_rename_single_to_solo.py", "tools/test_site_config.py",
     # the run scripts' model lock (fake Harbor; was check-model-lock.sh in run_all.sh, 5 min of the static step)
     "tools/olympiad/test_model_lock.py",
-    "tools/olympiad/test_broadcast_airhockey.py", "tools/olympiad/test_broadcast_audience.py",
-    "tools/olympiad/test_broadcast_billiards.py", "tools/olympiad/test_broadcast_delivery.py",
+    "tools/olympiad/test_broadcast_audience.py", "tools/olympiad/test_broadcast_delivery.py",
     "tools/olympiad/test_broadcast_program.py", "tools/olympiad/test_broadcast_quality.py",
-    "tools/olympiad/test_broadcast_racing.py", "tools/olympiad/test_broadcast_soccer.py",
 )
 PER_TASK = "tools/olympiad/test_program_play.py"
 SKIP_DIRS = ("tasks/", "build/")               # generated: never a module a test imports
@@ -265,7 +266,7 @@ def file_facts(path: str) -> tuple[frozenset, frozenset]:
     def _visible(p: str) -> bool:
         """A module found only by its name: a sport's file only for a file of the same sport (sports never import
         each other: check-sport-isolation.sh) or sports/_kit/; a test reaching a sport otherwise names its directory
-        (ROOT / "sports" / "tabletennis", SPORTS / name), which counts above."""
+        (ROOT / "sports" / "badminton_g1", SPORTS / name), which counts above."""
         m = re.match(r"sports/([a-z0-9_]+)/", p)
         return m is None or m.group(1) == "_kit" or (own is not None and own.group(1) == m.group(1))
     stdlib = getattr(sys, "stdlib_module_names", frozenset())
@@ -399,7 +400,7 @@ def shared(path: str) -> bool:
     return path in SHARED_FILES or path.startswith(SHARED_PREFIXES)
 
 
-# the core tests (sim image, 19 min) run whole only for these (Chi 10-31: the core, the bodies, the renderers, the
+# the core tests (sim image, 19 min) run whole only for these (the core, the bodies, the renderers, the
 # sim image, Dockerfiles and locks, the core tests themselves - core/tests/ is under core/ - and the CI itself)
 CORE_ALL_PREFIXES = ("core/", "bodies/", "renderers/", "tools/images/", "tools/ci/runner/")
 CORE_ALL_FILES = frozenset({"tools/ci/testmap.py", "tools/ci/scope.py", ".github/workflows/fw-ci.yml",

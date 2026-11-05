@@ -1,115 +1,115 @@
-# eo-competition-ledger/1：赛事台账（Competition 写，只追加）。
-# 记已生成的场次和每场的最终结果（Competition 只看到每个场次的最终结果：一个有效结果，或者重赛用完、无成绩），
-# persistent 的作品线快照提交，当前排名。
+# eo-competition-ledger/1: the competition ledger (written by the Competition, append-only).
+# Records the generated fixtures and each fixture's final result (the Competition sees only each fixture's final result: one valid result, or reruns used up and no result),
+# the snapshot commits of persistent work lines, and the current standings.
 $schema: "http://json-schema.org/draft-07/schema#"
 $id: "https://eo.example/fwspec/competition-ledger.schema.yaml"
 title: "eo-competition-ledger/1"
-description: "赛事台账：场次状态、作品线提交、排名。"
+description: "Competition ledger: fixture states, work-line commits, standings."
 type: object
 additionalProperties: false
 required: [schema, competition_id, aliases, fixtures, lines, standings]
 properties:
   schema:
     const: "eo-competition-ledger/1"
-    description: "记录类型和版本。"
+    description: "Record type and version."
   competition_id:
     $ref: "common.schema.yaml#/definitions/CompetitionId"
   aliases:
     type: array
-    description: "参赛者 → 匿名代号（赛事内固定）；座位永远看不到这张表。"
+    description: "Entrant -> anonymous code (fixed within the competition); seats never see this table."
     items:
       type: object
       additionalProperties: false
       required: [entrant, code]
       properties:
-        entrant: {type: string, description: 参赛者稳定名。}
+        entrant: {type: string, description: The entrant's stable name.}
         code: {$ref: "common.schema.yaml#/definitions/OpponentCode"}
         assigned_at: {$ref: "common.schema.yaml#/definitions/Timestamp"}
   entrants:
     type: array
-    description: "开放榜的加入记录（只追加）；开赛前就定的参赛者写在赛事 manifest 里。"
+    description: "Join records of an open board (append-only); entrants fixed before the start are written in the competition manifest."
     items:
       type: object
       additionalProperties: false
       required: [entrant, entry, joined]
       properties:
-        entrant: {type: string, description: 参赛者稳定名。}
+        entrant: {type: string, description: The entrant's stable name.}
         entry: {$ref: "common.schema.yaml#/definitions/EntryRef"}
         joined: {$ref: "common.schema.yaml#/definitions/Timestamp"}
   fixtures:
     type: array
-    description: "每个场次一行：状态和最终结果。"
+    description: "One row per fixture: state and final result."
     items:
       type: object
       additionalProperties: false
       required: [fixture_id, status, runs, final_run, summary]
       properties:
         fixture_id: {$ref: "common.schema.yaml#/definitions/FixtureId"}
-        status: {enum: [planned, ready, running, resolved, no_result], description: "planned：排了但还不能开（persistent 等上一场）；resolved：有有效结果；no_result：重赛用完。"}
-        runs: {type: array, items: {$ref: "common.schema.yaml#/definitions/RunId"}, description: "这一场的全部执行，按顺序。"}
-        final_run: {oneOf: [$ref: "common.schema.yaml#/definitions/RunId", type: "null"], description: "计入成绩的那一次。"}
-        summary: {type: [string, "null"], description: "一行结果，例如 B 5:2。"}
+        status: {enum: [planned, ready, running, resolved, no_result], description: "planned: scheduled but cannot start yet (persistent waits for the previous match); resolved: has a valid result; no_result: reruns used up."}
+        runs: {type: array, items: {$ref: "common.schema.yaml#/definitions/RunId"}, description: "All executions of this fixture, in order."}
+        final_run: {oneOf: [$ref: "common.schema.yaml#/definitions/RunId", type: "null"], description: "The execution that counts."}
+        summary: {type: [string, "null"], description: "A one-line result, e.g. B 5:2."}
         result:
           type: [object, "null"]
-          description: "结构化的最终结果（聚合直接读它）：按名次的参赛者、每个参赛者的分数。"
+          description: "The structured final result (aggregation reads it directly): entrants by rank, each entrant's score."
           properties:
-            ranking: {type: array, items: {type: string}, description: 按名次排列的参赛者。}
-            scores: {type: object, additionalProperties: {type: [number, "null"]}, description: 每个参赛者的分数。}
+            ranking: {type: array, items: {type: string}, description: Entrants in rank order.}
+            scores: {type: object, additionalProperties: {type: [number, "null"]}, description: Each entrant's score.}
         planned:
           type: object
-          description: "planned 状态的场次在排程时就定下的座位和种子（persistent 要靠它保证种子在作品线里不重复）。"
+          description: "Seats and seed fixed at scheduling time for a fixture in the planned state (persistent relies on it to keep seeds unique along a work line)."
           properties:
-            seats: {type: object, additionalProperties: {type: string}, description: 座位 → 参赛者。}
-            seed_ref: {type: string, description: 隐藏种子引用。}
+            seats: {type: object, additionalProperties: {type: string}, description: Seat -> entrant.}
+            seed_ref: {type: string, description: Hidden seed reference.}
         labels: {$ref: "common.schema.yaml#/definitions/Labels"}
   lines:
     type: array
-    description: "persistent 的作品线：每条线上按顺序的快照提交；fresh 赛事为空。"
+    description: "Persistent work lines: each line's snapshot commits in order; empty for a fresh competition."
     items:
       type: object
       additionalProperties: false
       required: [line, entrant, commits]
       properties:
-        line: {type: string, description: 作品线名。}
-        entrant: {type: string, description: 这条线属于哪个参赛者。}
+        line: {type: string, description: Work-line name.}
+        entrant: {type: string, description: The entrant this line belongs to.}
         commits:
           type: array
-          description: 这条线上按顺序的快照提交（作废那次也记，committed 为 false）。
+          description: The line's snapshot commits in order (a voided execution is recorded too, with committed false).
           items:
             type: object
             additionalProperties: false
             required: [position, fixture_id, run_id, carry_in, carry_out, committed]
             properties:
-              position: {type: integer, minimum: 1, description: 这条线上的第几场。}
+              position: {type: integer, minimum: 1, description: Position on this line.}
               fixture_id: {$ref: "common.schema.yaml#/definitions/FixtureId"}
               run_id: {$ref: "common.schema.yaml#/definitions/RunId"}
-              carry_in: {oneOf: [$ref: "common.schema.yaml#/definitions/Digest", const: empty], description: 带入快照的摘要（作品线第一场写 empty）。}
-              carry_out: {oneOf: [$ref: "common.schema.yaml#/definitions/Digest", type: "null"], description: 这次执行的带出快照（候选）。}
-              committed: {type: boolean, description: "true：有效 Run 的快照，成为这条线下一场的带入；false：作废 Run 的候选快照，丢弃。"}
-              seed_ref: {type: string, description: "这一场用的隐藏种子引用（核对不重复）。"}
+              carry_in: {oneOf: [$ref: "common.schema.yaml#/definitions/Digest", const: empty], description: Digest of the carried-in snapshot (empty for the work line's first fixture).}
+              carry_out: {oneOf: [$ref: "common.schema.yaml#/definitions/Digest", type: "null"], description: The snapshot carried out by this execution (a candidate).}
+              committed: {type: boolean, description: "true: the snapshot of a valid Run, carried into the line's next fixture; false: the candidate snapshot of a voided Run, discarded."}
+              seed_ref: {type: string, description: "The hidden seed reference this fixture used (checked for uniqueness)."}
   standings:
     type: object
     additionalProperties: false
     required: [rule, as_of, rows]
-    description: "当前排名（聚合规则的输出）。"
+    description: "Current standings (the output of the aggregation rule)."
     properties:
-      rule: {type: string, description: 聚合规则和版本。}
+      rule: {type: string, description: Aggregation rule and version.}
       as_of: {$ref: "common.schema.yaml#/definitions/Timestamp"}
       rows:
         type: array
-        description: 排名表的行。
+        description: Rows of the standings table.
         items:
           type: object
           additionalProperties: false
           required: [entrant, rank]
           properties:
-            entrant: {type: string, description: 参赛者稳定名。}
-            rank: {type: integer, minimum: 1, description: 名次。}
-            played: {type: integer, description: 有效结果的场数。}
-            won: {type: integer, description: 赢的场数。}
-            points: {type: number, description: 积分或胜率。}
-            rating: {type: number, description: 标量评分（例如 Bradley-Terry）。}
-            note: {type: string, description: 备注。}
+            entrant: {type: string, description: The entrant's stable name.}
+            rank: {type: integer, minimum: 1, description: Rank.}
+            played: {type: integer, description: Number of matches with a valid result.}
+            won: {type: integer, description: Number of matches won.}
+            points: {type: number, description: Points or win rate.}
+            rating: {type: number, description: Scalar rating (e.g. Bradley-Terry).}
+            note: {type: string, description: Note.}
       matrix:
         type: object
-        description: "对阵矩阵：参赛者 → 对手 → 胜-负。"
+        description: "Head-to-head matrix: entrant -> opponent -> wins-losses."

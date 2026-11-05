@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:819b33b768a6ef902f1e9a3e328805eda2eb950e4e5958da86df016b6e851af0",
+   "digest": "sha256:5365d85a73239f45ea7dc2f10fbc74d0e9d223e07beb5c72ef0225c0bfbef9b8",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.34"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
-   "digest": "sha256:f54e7e1cfb027e462fad51483cc6d25057a27b7d4048c3dfc0f53646516855b2",
+   "digest": "sha256:511bdcb198579ae49a5daca599ccf59abe9b2920d2148a2024ed6dab2da35cf3",
    "ref": "baseball-judge@baseball-g1-13+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:43e9bc433f0946dcb8fbba4c80eed6cdbf9cd495c3d818c85c75338415ce0228",
+   "digest": "sha256:43a205ec2ee801ff9b0df5f9216b3e04f57c4ae098c185ac7d3973bec0fbb3a5",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-13+core-0.5"
   },
@@ -24,17 +24,17 @@
    "ref": "baseball-practice-player@baseball-g1-13+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:5682febe10a637fcab2b171db38b8ccb843bccbbf0429817c617fee8b1639688",
+   "digest": "sha256:c2228d2c7f9fcd9111d7e09e2bfffde303f53e00db3fb5f5c49440f5b5da1e10",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-13+core-0.5"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.34"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
-   "digest": "sha256:04f3a7d4f572e7ddeb293b03237e8f2929f26cb1e070274a0bbb6bfba8ab6774",
+   "digest": "sha256:36ca12eb9c9afca10e64748cc2f544978fb95b5fa7ff91af9a3bfe82014e9446",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -44,21 +44,21 @@
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:783d387de7b41eaf1c71e135b3e5191b582c33e3adddd37406f97da4a92dc384",
+   "digest": "sha256:94a4692644d2494a6863155a33b3f35daad5e96d265d186b872c67db290128fe",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:d647a53e9e15132aebe87be2e36baa10520aa3825961600e94bb1978dcc4dc5c",
+   "digest": "sha256:dbb2e91a9d926310fa4010bb2bfda807eee6123cd972c9c2be582cd5664abf39",
    "in": "seat_runtime",
    "ref": "baseball-toolkit@baseball-g1-13+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:1ca20347e091ef85441e51f248dfa2f56cbe2244b334efe3a511f631b7d6a5d4",
+   "digest": "sha256:a1b921635af98b9ae969c2fa96f7d6ede8566bc87dd90b21fdab4fb82df454cb",
    "in": "official_runtime",
    "ref": "baseball-world-decl@baseball-g1-13+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:9fb50fe0fb5da4930319a819e728600b0ec29310cc59cbdc771614a8496cc664",
+   "digest": "sha256:d3784cab5d3d5eed4249ce01521243470f9438c68b8ef86a84e0af2f5dba9b25",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-13+core-0.5"
   }
@@ -74,7 +74,7 @@
  },
  "private": {},
  "provenance": {
-  "core": "0.5.34",
+  "core": "0.5.36",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
@@ -110,7 +110,7 @@
   },
   "legacy_task_id": "baseball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:9a43627edab5982babbf7168b8d12092ca9ee8a1075e7108e16eed2da2b729b4",
+   "source": "sha256:7e2e4333d85b093790081e25d8752b4af43c87477ac6a6421f2f7f4f7706006d",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",

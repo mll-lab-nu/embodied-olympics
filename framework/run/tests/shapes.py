@@ -1,5 +1,5 @@
-"""Tasks for the framework's tests, picked by their shape: the framework names no sport (fw_pattern_1020.md principle 8;
-tools/ci/check-core-purity.sh), so a test asks for "a two-seat duel" and gets the first task of that shape under
+"""Tasks for the framework's tests, picked by their shape: the framework names no sport
+(tools/ci/check-core-purity.sh), so a test asks for "a two-seat duel" and gets the first task of that shape under
 tasks/ and build/tasks/ (sorted by directory name, so the pick is stable for a given tree).
 
     duel()      two entrant seats A and B on two sides, no platform side, at least three public dev seeds including 1,
@@ -7,8 +7,8 @@ tasks/ and build/tasks/ (sorted by directory name, so the pick is stable for a g
                 task's own pool, a practice sidecar per seat;
                 one whose only sidecars are the practice ones first, else one with practice players (their own
                 containers and networks: the tests read the picked task's services and networks)
-    team()      four entrant seats A1 A2 B1 B2 on sides A and B
-    solo()      one entrant seat against a scripted platform side
+    team()      entrant seats only, at least two on each of sides A and B (A1 A2 ... B1 B2 ...); 2 v 2 first
+    solo()      one entrant seat against a scripted platform side, a Task that plays fresh
     turn_duel() a two-seat turn-based duel (the backend contract tests: short matches), generated example tasks first
 
 $EO_TEST_DUEL, $EO_TEST_TEAM, $EO_TEST_SOLO, $EO_TEST_TURN_DUEL name a task instead.
@@ -89,13 +89,18 @@ def duel() -> str:
 
 @lru_cache(maxsize=None)
 def team() -> str:
-    return _pick("EO_TEST_TEAM", lambda tv: tv.seats == ["A1", "A2", "B1", "B2"]
-                 and tv.sides == {"A1": "A", "A2": "A", "B1": "B", "B2": "B"} and tv.dev_seeds)
+    def ok(tv):
+        per = [sum(1 for s in tv.seats if tv.sides.get(s) == x) for x in ("A", "B")]
+        return (bool(tv.seats) and all(tv.sides.get(s) == s[0] for s in tv.seats) and min(per) >= 2
+                and sum(per) == len(tv.seats) and not tv.platform_sides and bool(tv.dev_seeds))
+    return _pick("EO_TEST_TEAM", ok, prefer=lambda tv: tv.seats == ["A1", "A2", "B1", "B2"])
 
 
 @lru_cache(maxsize=None)
 def solo() -> str:
-    return _pick("EO_TEST_SOLO", lambda tv: tv.seats == ["A"] and tv.platform_sides and tv.dev_seeds)
+    """A one-seat task that also plays fresh (an ad-hoc `eo run` fixture: not a persistent-only Task)."""
+    return _pick("EO_TEST_SOLO", lambda tv: tv.seats == ["A"] and tv.platform_sides and tv.dev_seeds
+                 and "fresh" in tuple(getattr(tv, "continuity", ("fresh",)) or ("fresh",)))
 
 
 @lru_cache(maxsize=None)

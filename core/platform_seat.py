@@ -1,4 +1,4 @@
-"""Platform seats (core 0.5.6; Chi 10-31, a framework rule): a platform opponent (the official scripted levels L1-L3 and
+"""Platform seats (core 0.5.6; a framework rule): a platform opponent (the official scripted levels L1-L3 and
 any other opponent the platform runs) plays as a player seat does.
 
     budget       its program runs in a process of its own (core/workers.py, kind "platform"), pinned to CPUs of its
@@ -48,7 +48,7 @@ import time
 from dataclasses import replace
 
 KIND = "platform"
-TRACK_CPUS = {"athlete": 16, "engineer": 16}   # the official seat size by track (Chi 10-31, SEATCPU B: one L3 domain)
+TRACK_CPUS = {"athlete": 16, "engineer": 16}   # the official seat size by track (seat size option B: one L3 domain)
 PROGRAM_TIMEOUT_S = 60.0                       # one reply of the program (a stuck program: a technical failure)
 MODES = ("process", "inline")
 
@@ -370,8 +370,7 @@ def worker_main_init(sport, side: str, cfg):
 
 
 # ------------------------------------------------------------------------------------------------------- turn sports
-# Our branch (pingyue 11-03, not on main; Chi's question 53, "give core/turn.py the platform seat", assumed answered
-# yes): a turn sport's platform side (its scripted levels) plays as a player seat does for its budget: its program
+# Turn sports ("give core/turn.py the platform seat"): a turn sport's platform side (its scripted levels) plays as a player seat does for its budget: its program
 # runs in a process of its own, pinned to the platform seat's CPUs (RO_PLATFORM_CPUS, as above; the generator sizes
 # them from sport.toml [platform_seat] as for a real-time sport). There is no wall clock to keep: when the side
 # decides, the world asks its program and waits for the reply (the no-clock rule above), so a match stays a function

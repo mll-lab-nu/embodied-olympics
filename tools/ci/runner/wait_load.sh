@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Wait until the host's 1-minute load average is below LIMIT (the rule for host-1: no heavy work above 40), at most
+# Wait until the host's 1-minute load average is below LIMIT (a shared host's rule, e.g. no heavy work above 40), at most
 # MAX_WAIT seconds; then go on anyway with a warning (a CI step never hangs forever on a busy host).
 #     tools/ci/runner/wait_load.sh LIMIT MAX_WAIT
 limit="${1:-40}"; max="${2:-1800}"; waited=0
