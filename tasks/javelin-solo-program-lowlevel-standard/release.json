@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "javelin-solo-engineer/b24fd94cb549",
+  "class": "javelin-solo-engineer/6813b3cb52b0",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
   "instruction": "sha256:7102d42debc81f4ffb3650170634cd2f38a37221d316af5db7b20635c7621e68",
-  "lock": "sha256:b7f3e1a7032b9a6e6362c5e487f0606a984245ea00af52b6ee03e6760bb65e9f",
+  "lock": "sha256:2481f3ba4f9f4b6da1eddf071d394b8d97075b74717d54721f3ba320677480c7",
   "taskspec": "sha256:31faa0dc6dfad636713b60c6e52161906fa618ab9ff7acb8c2a1e266093f9b7e"
  },
- "release": "sha256:b24fd94cb549194d1bda43771b39e37ce1b07fe439f423466b1722bd2481fbae",
+ "release": "sha256:6813b3cb52b0aeae4108e5836fb05a146c8d59c69a25e8630c4c8e28463389e8",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,

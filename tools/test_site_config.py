@@ -40,8 +40,8 @@ class SiteConfig(unittest.TestCase):
         self.assertEqual(site_config.setting("remote", "hosts"), ["h2.example.org"])
         self.assertEqual(site_config.setting("conformance", "remote_root"), "r")
         self.assertEqual(site_config.setting("nosuch", "key", 3), 3)
-        self.assertEqual(site_config.ssh_target("h2.example.org"), "ops@h2.example.org")
-        self.assertEqual(site_config.ssh_target("x@h2.example.org"), "x@h2.example.org")
+        self.assertEqual(site_config.ssh_target("example.org"), "ops@example.org")
+        self.assertEqual(site_config.ssh_target("x@example.org"), "x@example.org")
         self.assertEqual(site_config.short_host("h2.example.org"), "h2")
         self.assertEqual(site_config.short_host("local"), "local")
 

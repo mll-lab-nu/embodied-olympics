@@ -134,8 +134,10 @@ VENDOR_ROUTES = {
                   "paths": {("POST", "/coding/v1/chat/completions"), ("GET", "/coding/v1/models")},
                   "tunnel_hosts": ("auth.kimi.com:443",)},
     # Self-hosted open-weight models (SELFHOST 11-05): GLM-5.3 Flash (SGLang) and DeepSeek V4.1 Flash (vLLM), each
-    # behind an Anthropic-Messages front that takes the shared key as Bearer only. The upstream of each route is its
-    # one host:port (the seat's egress allow-list); plain HTTP (the provider offers no TLS). Their Messages dialects
+    # behind an Anthropic-Messages front that takes the shared key as Bearer only. The upstream of each route is the
+    # operator's: $EO_SELFHOST_ROUTES (comma-separated ROUTE=URL, the variable the framework's egress allow-list reads,
+    # framework/backends/apptainer_site.py) or THINK_<ROUTE>_UPSTREAM; a route without one refuses to start. Plain HTTP
+    # is fine (the provider offers no TLS). Their Messages dialects
     # differ from Anthropic's in one place each, repaired here before forwarding (`thinking`, rec["thinking_repair"]):
     #   always_on  GLM's reasoning parser cannot be switched off: thinking {"type":"disabled"} is answered 400, so it
     #              is dropped (the model reasons as it always does)
@@ -145,11 +147,11 @@ VENDOR_ROUTES = {
     # "updates", which GLM's front answers 400; Claude Code then retries without it: two failed calls per session).
     # `effort_always`: the effort cap is also sent when the request names no thinking (GLM reasons at its own default,
     # above `high`, when no effort is named; measured 11-05).
-    "selfhost_glm": {"upstream": "http://203.0.113.10:8080", "key": "SELFHOST_API_KEY", "auth": "bearer",
+    "selfhost_glm": {"upstream": "", "selfhost": True, "key": "SELFHOST_API_KEY", "auth": "bearer",
                      "wire": "anthropic", "thinking": "always_on", "effort_always": True,
                      "thinking_display": ("summarized", "omitted"),
                      "paths": {("POST", "/v1/messages"), ("POST", "/v1/messages/count_tokens")}},
-    "selfhost_deepseek": {"upstream": "http://203.0.113.10:8082", "key": "SELFHOST_API_KEY", "auth": "bearer",
+    "selfhost_deepseek": {"upstream": "", "selfhost": True, "key": "SELFHOST_API_KEY", "auth": "bearer",
                           "wire": "anthropic", "thinking": "budget", "effort_always": True,
                           "paths": {("POST", "/v1/messages"), ("POST", "/v1/messages/count_tokens")},
                           "strip_fields": ("dsh_session_log", "dsh_plugin_packages")},
@@ -158,7 +160,33 @@ CLOUDCODE_PATH = re.compile(r"^/v1internal:([A-Za-z]+)$")
 CLOUDCODE_METHODS = {"loadCodeAssist", "onboardUser", "listExperiments", "fetchAvailableModels", "retrieveUserQuota",
                      "streamGenerateContent", "generateContent", "countTokens", "recordCodeAssistMetrics"}
 VENDOR = VENDOR_ROUTES.get(ROUTE)
-VENDOR_UPSTREAM = (os.environ.get(f"THINK_{ROUTE.upper()}_UPSTREAM") or (VENDOR or {}).get("upstream", "")).rstrip("/")
+SELFHOST_ENV = "EO_SELFHOST_ROUTES"
+
+
+def selfhost_routes(raw: str | None = None) -> dict:
+    """The self-hosted model routes the operator configured: $EO_SELFHOST_ROUTES, comma-separated ROUTE=URL pairs,
+    e.g. "selfhost_glm=http://203.0.113.10:8080,selfhost_deepseek=http://203.0.113.10:8082" ({} when unset)."""
+    raw = os.environ.get(SELFHOST_ENV, "") if raw is None else raw
+    out = {}
+    for part in raw.split(","):
+        if part.strip():
+            route, sep, url = part.partition("=")
+            if not sep or not route.strip() or not url.strip():
+                raise ValueError(f"${SELFHOST_ENV}: {part.strip()!r} is not ROUTE=URL")
+            out[route.strip()] = url.strip()
+    return out
+
+
+def vendor_upstream(route: str, vendor: dict | None) -> str:
+    """A vendor route's upstream: THINK_<ROUTE>_UPSTREAM, else (a self-hosted route) $EO_SELFHOST_ROUTES, else the
+    route's built-in one ("" = not configured)."""
+    url = os.environ.get(f"THINK_{route.upper()}_UPSTREAM") or ""
+    if not url and (vendor or {}).get("selfhost"):
+        url = selfhost_routes().get(route, "")
+    return (url or (vendor or {}).get("upstream", "")).rstrip("/")
+
+
+VENDOR_UPSTREAM = vendor_upstream(ROUTE, VENDOR)
 EFFORT_PIN = ROUTE_OPTS.get("effort", "").strip().lower()
 # auth=seat on any vendor route: the seat's own credential (a subscription login) is forwarded unchanged
 SEAT_AUTH = VENDOR is not None and (VENDOR["auth"] == "seat" or ROUTE_OPTS.get("auth", "").strip().lower() == "seat")
@@ -1294,6 +1322,10 @@ class ResponseAudit:
 
 def main() -> int:
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 18090
+    if VENDOR is not None and not VENDOR_UPSTREAM:           # a self-hosted route nobody configured: never start
+        sys.stderr.write(f"think_proxy: route {ROUTE} has no upstream: set ${SELFHOST_ENV} (ROUTE=URL,...) or "
+                         f"THINK_{ROUTE.upper()}_UPSTREAM\n")
+        return 2
     publish()
     srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     srv.daemon_threads = True

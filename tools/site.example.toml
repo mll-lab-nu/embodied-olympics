@@ -33,3 +33,10 @@ local = ["~/embodied-olympics", "~/embodied-olympics-run2"]
 # where tools/conformance.py --remote HOST copies the repo and runs (relative paths are under the remote home;
 # default eo-conformance-remote)
 remote_root = "eo-conformance-remote"
+
+# Not in this file: environment variables of the run host that some parts read directly.
+#   EO_SELFHOST_ROUTES   the self-hosted model routes' upstreams, ROUTE=URL pairs, e.g.
+#                        selfhost_glm=http://203.0.113.10:8080,selfhost_deepseek=http://203.0.113.10:8082
+#                        (players/metering/think_proxy.py and the egress allow-list of framework/backends/apptainer_site.py)
+#   EO_CONFORMANCE_REMOTE_ROOT   overrides [conformance] remote_root
+#   EO_RUNNER_ENV        the CI runner's site file (tools/ci/runner/README.md)
