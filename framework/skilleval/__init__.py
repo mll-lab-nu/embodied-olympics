@@ -1,4 +1,4 @@
-"""framework/skilleval/: the shared library of the two modes (docs/framework_zh.md §6.3, §9 robot and mode rules; framework/skilleval/README.md).
+"""framework/skilleval/: the shared library of the two modes (framework/skilleval/README.md).
 
 High = Agent as Athlete (the platform provides the sport's skill API); Low = Agent as Robotics Engineer (the agent
 implements the SAME skill API from the robot model, the joint interface with the real limits and a disclosed toolkit).

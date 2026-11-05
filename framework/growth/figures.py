@@ -1,4 +1,5 @@
-"""The growth re-test's figures (framework/growth), zh and en, from RES files (collect):
+"""The growth re-test's figures (framework/growth) from RES files (collect). The figure text is English; `lang`
+picks the language of the names that come from the sport's retest.toml (its `en` / other language fields):
 
   growth(res, out, lang)   the growth curve of one sport: x = the checkpoints (line start, after match 1 / 3 / 5,
                            the last), one line per model with its 95 % band; duel: the mean score share over the
@@ -18,21 +19,13 @@ from . import config as C
 COL = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#7a5cc2", "#5c5c5c"]
 INK, SEC, GRID = "#1f1f1f", "#6b6b6b", "#e4e4e4"
 ST_COL = {"pass": "#1baf7a", "fail": "#f2c4b0", "untested": "#ffffff", "unavailable": "#e4e4e4"}
-TXT = {
-    "zh": {"duel": "得分占比（对固定对手，0.5 = 打平）", "solo": "相对参考程序（1.0 = 参考）", "even": "打平",
-           "ref": "参考程序", "kickoff": "开赛", "final": "终场", "m": "第 {k} 场", "title": "{sport}：成长曲线",
-           "sub": "固定对手、固定种子，冻结程序、0 次模型调用；阴影 = 95 % CI（种子自助法）",
-           "climb": "{sport}：能力树攀爬", "depth": "深度（从底往上连续通过的最高节点）",
-           "pass": "通过", "fail": "未通过", "untested": "未考到", "unavailable": "暂不可测",
-           "tiers": {"middle": "中等", "strong": "强", "strongest": "最强"}, "mean": "三档平均"},
-    "en": {"duel": "score share vs fixed opponents (0.5 = even)", "solo": "ratio to the reference (1.0 = reference)",
-           "even": "even", "ref": "reference", "kickoff": "kick-off", "final": "full time", "m": "M{k}",
-           "title": "{sport}: growth curve",
-           "sub": "fixed opponents and seeds, frozen programs, 0 model calls; band = 95 % CI (seed bootstrap)",
-           "climb": "{sport}: capability-tree climb", "depth": "depth (highest node reached from the bottom)",
-           "pass": "pass", "fail": "fail", "untested": "not examined", "unavailable": "not measurable yet",
-           "tiers": {"middle": "middle", "strong": "strong", "strongest": "strongest"}, "mean": "mean of tiers"},
-}
+TXT = {"duel": "score share vs fixed opponents (0.5 = even)", "solo": "ratio to the reference (1.0 = reference)",
+       "even": "even", "ref": "reference", "kickoff": "kick-off", "final": "full time", "m": "M{k}",
+       "title": "{sport}: growth curve",
+       "sub": "fixed opponents and seeds, frozen programs, 0 model calls; band = 95 % CI (seed bootstrap)",
+       "climb": "{sport}: capability-tree climb", "depth": "depth (highest node reached from the bottom)",
+       "pass": "pass", "fail": "fail", "untested": "not examined", "unavailable": "not measurable yet",
+       "tiers": {"middle": "middle", "strong": "strong", "strongest": "strongest"}, "mean": "mean of tiers"}
 
 
 def _plt():
@@ -50,11 +43,10 @@ def _plt():
     return plt
 
 
-def cp_label(cp: str, lang: str) -> str:
-    t = TXT[lang]
+def cp_label(cp: str, lang: str = "en") -> str:
     kind, _, k = cp.partition(":")
-    m = t["m"].format(k=k)
-    return f"{m} {t['kickoff']}" if kind == "kickoff" else (f"{m} {t['final']}" if lang == "zh" else f"{m} final")
+    m = TXT["m"].format(k=k)
+    return f"{m} {TXT['kickoff']}" if kind == "kickoff" else f"{m} final"
 
 
 def _xs(res) -> list:
@@ -66,9 +58,9 @@ def _xs(res) -> list:
     return sorted(cps, key=lambda c: (int(c.split(":")[1]), c.split(":")[0] != "kickoff"))
 
 
-def growth(res: dict, out: Path, lang: str = "zh", title: str | None = None) -> Path:
+def growth(res: dict, out: Path, lang: str = "en", title: str | None = None) -> Path:
     plt = _plt()
-    t = TXT[lang]
+    t = TXT
     xs = _xs(res)
     fig, ax = plt.subplots(figsize=(8.6, 4.6), dpi=150)
     duel = res["kind"] == "duel"
@@ -116,10 +108,10 @@ def growth(res: dict, out: Path, lang: str = "zh", title: str | None = None) -> 
     return out
 
 
-def climb(res: dict, cfg: dict, out: Path, lang: str = "zh", title: str | None = None) -> Path:
+def climb(res: dict, cfg: dict, out: Path, lang: str = "en", title: str | None = None) -> Path:
     plt = _plt()
     from matplotlib.patches import Patch, Rectangle  # noqa: PLC0415
-    t = TXT[lang]
+    t = TXT
     nodes = [n for n in sorted(cfg.get("node") or [], key=lambda n: n.get("layer", 9))]
     lines = sorted((res.get("tree") or {}).keys())
     xs = _xs(res)

@@ -4,15 +4,15 @@ release cards (the card renders the opponents, seeds, score and the capability t
 The file sits with the sport but never enters a match: tools/sportlib.py NOT_IN_SIM leaves it out of the simulator
 directory (no task, image or source_sha changes when it is edited). Its tables:
 
-  schema, sport, zh / en (the sport's display name), card (the card id on the release site), kind = duel | solo,
-                 status = filled | template
+  schema, sport, en (the sport's display name; zh optional), card (the card id on the release site),
+                 kind = duel | solo, status = filled | template
   [retest]       task (the fixed re-test task), plays_as (the seat the frozen program takes), seeds, checkpoints,
                  seat {cpus, gpus, memory_gb}, wall_min (one re-test match, for the cost table), score (what the
                  World's scores count: goals / points / rally points / event points / time), direction (solo:
                  higher | lower), dnf (solo: the ratio of a unit the program did not finish), render_miss_ok (the late
                  camera frames a re-test may have and still count, default 0.05), reference (solo: the
                  reference program's entry), units (solo: [{id, env}] fixed cases each seed runs, e.g. tracks)
-  [[retest.opponent]]  duel: tier = middle | strong | strongest (中等 / 强 / 最强), id, level (the platform seat's
+  [[retest.opponent]]  duel: tier = middle | strong | strongest, id, level (the platform seat's
                  RCB_LEVEL), retest_only (a level id off the official ladder: the practice player in the platform
                  seat), available (false: the level is not in the platform seat yet; `why`), env, zh, en
   [capabilities] primary / secondary / excluded (the card's capability contract ids), uncovered = {id: why}
@@ -25,15 +25,15 @@ directory (no task, image or source_sha changes when it is edited). Its tables:
                    score:  tier (an opponent tier), op, value (the mean score share / ratio)
   [[drill]]      id, zh, en, env (the world's drill selection, e.g. {RCB_DRILL = "trial"}), cases (RCB_DRILL_CASE
                  values), seeds, success (a metric over final.json `drill.rows`), available / why
-  [retest.team]  (duel only) the post-match re-test of a TEAM format (several seats per side, one program each; Chi
-                 11-05): the duel re-test above as its template, with each side's seats' frozen programs (what each seat
-                 ran at full time) forming one team against the other side's: task (the team re-test task: the same
-                 seat ids as the team match), zh / en, checkpoints (default: the duel's full-time checkpoints, the
-                 kick-off ones left out: "after the match"). Everything else is the duel's: seeds, score, the seat
-                 {cpus, gpus, memory_gb} of EVERY replayed seat, world_cpus, wall_min, render_miss_ok, the metrics
-                 (features() for each side) and the aggregation (score share, seed bootstrap, paired differences, the
-                 capability tree). The opponent is the other side (opponent id = its line, tier `peer`): nodes limited
-                 to a platform tier are not examined there (untested). team_view() gives that derived configuration.
+  [retest.team]  (duel only) the post-match re-test of a TEAM format (several seats per side, one program each): the
+                 duel re-test above as its template, with each side's seats' frozen programs (what each seat ran at full
+                 time) forming one team against the other side's: task (the team re-test task: the same seat ids as the
+                 team match), en (zh optional), checkpoints (default: the duel's full-time checkpoints, the kick-off
+                 ones left out: "after the match"). Everything else is the duel's: seeds, score, the seat {cpus, gpus,
+                 memory_gb} of EVERY replayed seat, world_cpus, wall_min, render_miss_ok, the metrics (features() for
+                 each side) and the aggregation (score share, seed bootstrap, paired differences, the capability tree).
+                 The opponent is the other side (opponent id = its line, tier `peer`): nodes limited to a platform tier
+                 are not examined there (untested). team_view() gives that derived configuration.
 """
 from __future__ import annotations
 
@@ -50,10 +50,9 @@ REPO = Path(__file__).resolve().parents[2]
 SPORTS = REPO / "sports"
 TEMPLATES = SPORTS / "_retest_templates"   # sports not on main under their card id yet: the owners' templates
 TIERS = ("middle", "strong", "strongest")
-TIER_NAMES = {"middle": ("中等", "middle"), "strong": ("强", "strong"), "strongest": ("最强", "strongest")}
 PEER = "peer"                       # the team re-test's opponent: the other side's frozen programs (no platform tier)
 TEAM_INHERITED = ("seeds", "score", "seat", "world_cpus", "wall_min", "render_miss_ok")
-LAYERS = {1: ("身体", "body"), 2: ("任务基础", "task basics"), 3: ("比赛", "match play"), 4: ("赢对手", "beating opponents")}
+LAYERS = {1: "body", 2: "task basics", 3: "match play", 4: "beating opponents"}
 SOURCES = ("record", "drill", "score")
 OPS = {">=": lambda a, b: a >= b, "<=": lambda a, b: a <= b, ">": lambda a, b: a > b, "<": lambda a, b: a < b,
        "==": lambda a, b: a == b}
@@ -148,9 +147,8 @@ def check(cfg: dict) -> list[str]:
             for c in t.get("checkpoints") or []:
                 if str(c).partition(":")[0] not in ("final", "kickoff"):
                     errs.append(f"retest.team checkpoint {c!r}")
-            for k in ("zh", "en"):
-                if not t.get(k):
-                    errs.append(f"retest.team: no {k} (the card shows it)")
+            if not t.get("en"):
+                errs.append("retest.team: no en (the card shows it)")
     nodes = cfg.get("node") or []
     if len(nodes) != 8:
         errs.append(f"{len(nodes)} nodes (8: layers 1-4 x 2)")
@@ -179,7 +177,7 @@ def check(cfg: dict) -> list[str]:
             errs.append(f"node {nid}: op {n.get('op')!r}")
         if src == "record" and not (n.get("metric") or (n.get("pool") and n.get("num") and n.get("den"))):
             errs.append(f"node {nid}: record node without metric (or pool = true with num / den)")
-        for k in ("zh", "en", "crit_zh", "crit_en"):
+        for k in ("en", "crit_en"):
             if not n.get(k):
                 errs.append(f"node {nid}: no {k} (the card shows it)")
         if src == "drill" and n.get("drill") not in {d.get("id") for d in cfg.get("drill") or []}:
