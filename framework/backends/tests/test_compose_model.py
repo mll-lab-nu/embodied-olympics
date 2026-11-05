@@ -32,7 +32,7 @@ from framework.run.tests import shapes  # noqa: E402
 sys.path.insert(0, str(REPO / "players" / "harnesses"))
 import seat_session  # noqa: E402
 
-SECRET = "sk-test-0000-not-a-real-credential-9f3c"     # a fake value: the tests check it never reaches this process
+SECRET = "sk-test-0000-not-a-real-credential-9f3c"     # a fake value (public-clean: allow): never reaches this process
 
 
 def view(name):

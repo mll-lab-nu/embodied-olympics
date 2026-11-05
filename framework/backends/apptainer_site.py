@@ -32,8 +32,9 @@ except ImportError:  # python 3.10
 
 DEFAULT_ALLOW = {"anthropic": ["api.anthropic.com:443"], "chatgpt": ["chatgpt.com:443"],
                  "openrouter": ["openrouter.ai:443"], "azure": [], "azure_sol": [],
-                 # the self-hosted models' routes (players/metering/think_proxy.py VENDOR_ROUTES): plain HTTP, tunnelled
-                 "selfhost_glm": ["203.0.113.10:8080"], "selfhost_deepseek": ["203.0.113.10:8082"]}
+                 # the self-hosted models' routes (players/metering/think_proxy.py VENDOR_ROUTES): plain HTTP, tunnelled;
+                 # the endpoint is the operator's, so the site file lists it ([egress.allow])
+                 "selfhost_glm": [], "selfhost_deepseek": []}
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=30",
             "-o", "ServerAliveCountMax=3"]
 

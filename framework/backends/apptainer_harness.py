@@ -104,11 +104,11 @@ def installed_image(task, entry, seat: str, base_tag: str, run_dir: Path, log=pr
         dk.sh(["docker", "exec", "-u", "root", cid, "sh", "-c", f"chmod -R a+rX {home} /installed-agent 2>/dev/null; "
                "true"], timeout=600)
         agent = st.get("agent") or {}
-        from .harbor import pin  # noqa: PLC0415
+        from .harbor import FORK, pin  # noqa: PLC0415
         rec = {"base": base["id"], "base_ref": base_tag, "adapter": ms.import_path(entry),
                "adapter_digest": ((entry.record.get("harness") or {}).get("adapter") or {}).get("digest"),
                "harness": agent.get("name"), "harness_version_installed": agent.get("version"),
-               "harbor": f"CHIGUI0/harbor@{(pin() or 'unpinned')[:12]}", "installed_at": st.get("finished_at"),
+               "harbor": f"{FORK}@{(pin() or 'unpinned')[:12]}", "installed_at": st.get("finished_at"),
                "key": key}
         dk.sh(["docker", "commit", "--change", "LABEL eo.installed=" + json.dumps(json.dumps(rec, sort_keys=True)),
                cid, tag], timeout=1800, check=True)

@@ -1,5 +1,4 @@
-"""The Task's instruction for the agent (instruction.md): the unified seat instruction of 10-30 (coord-home inbox
-gpt_prompt_design_1030.md, the integrated version; review-notes ARCHIVE 10-30 "统一提示词" and "统一提示词（补）").
+"""The Task's instruction for the agent (instruction.md): the unified seat instruction.
 One template for every sport, format and track, in eight chapters:
 
     1 Goal   2 Rules & Scoring   3 Match Setup & Procedure (this match, timing, preparation, live match, reviews,
@@ -121,7 +120,7 @@ def opponent_kind(ts) -> str | None:
 
 
 def parity_sentence(ts, ctx) -> str:
-    """Core 0.4.7 (core/parity.py; Chi 10-24): a platform opponent plays under the seat's timing and information; the
+    """Core 0.4.7 (core/parity.py): a platform opponent plays under the seat's timing and information; the
     sport's declared exceptions for this format and track (sport.toml [[asymmetry]]), by level."""
     act, tm, sens = ts["action"], ts["timing"], ts["sensors"]
     if ts["protocol"] == "realtime":
@@ -299,11 +298,11 @@ def verify_where(ctx, realtime: bool) -> str:
         where.append("in short scenes you set up")
     if "self" in [*sb, *sc]:
         where.append("against your own programs")
-    return " " + (", or ".join(where) if len(where) > 2 else listing(where, "or"))   # Chi 11-03: "…, or …, or …"
+    return " " + (", or ".join(where) if len(where) > 2 else listing(where, "or"))   # "…, or …, or …"
 
 
 def improvement_line(ctx) -> str:
-    """What counts as an improvement (PERSISTBRIEF, Chi 11-03, option B as edited): the practice player clause only where this
+    """What counts as an improvement (PERSISTBRIEF, option B as edited): the practice player clause only where this
     Task's practice offers it (sandbox or sidecar opponents name practice_player)."""
     sb, sc = ctx.get("sandbox_opponents") or [], ctx.get("sidecar_opponents") or []
     pp = bool(ctx.get("pkg_open") or sc) and "practice_player" in [*sb, *sc]
@@ -313,7 +312,7 @@ def improvement_line(ctx) -> str:
 
 
 def scene_line(ctx, opponents: list, realtime: bool) -> str | None:
-    """The short-scene hint (Chi 11-02): only for a practice world that takes /set (sport.toml [devworld] set, the
+    """The short-scene hint: only for a practice world that takes /set (sport.toml [devworld] set, the
     plugin's practice_set; core/practice.py). [devworld] set_scene names what /set places (a short phrase);
     set_opponents lists the practice opponents /set works with (default: every one)."""
     dw = (ctx.get("decl") or {}).get("devworld") or {}
@@ -475,7 +474,7 @@ def interface_names(tools, kinds: dict | None = None) -> list[str]:
 
 
 def skill_ban_line(d: dict, t: dict) -> str | None:
-    """The Engineer seat's ban on the platform's learned skills (Chi 10-30: kept until the weights leak is closed,
+    """The Engineer seat's ban on the platform's learned skills (kept until the weights leak is closed,
     then dropped per task): one block, rendered only when the track's mode declares it (sport.toml
     [modes.<level>.learned_skills] = {what, where}) and the task does not switch it off ([[tasks]] learned_skills =
     false). Never claims a check the platform does not run."""
@@ -506,7 +505,7 @@ def not_allowed_lines(d: dict, t: dict, ts: dict | None = None) -> list[str]:
 
 
 def cpu_text(n: int, l3_domain: bool = False) -> str:
-    """Chapter 5's CPU budget (Chi 10-31: the unit is the vCPU, one hardware thread; a seat of one whole L3 cache
+    """Chapter 5's CPU budget (the unit is the vCPU, one hardware thread; a seat of one whole L3 cache
     domain says so: TaskSpec machine.seats.l3_domain)."""
     return f"{int(n)} vCPU{'' if int(n) == 1 else 's'} (hardware threads)" + (" in one L3 cache domain" if l3_domain
                                                                              else "")
@@ -518,7 +517,7 @@ def seat_l3(ts: dict) -> bool:
 
 
 def gpu_text(g: dict) -> str:
-    """Chapter 5's GPU line (TaskSpec seat_resources.gpu_slice; Chi 10-31: half an RTX PRO 6000 per seat)."""
+    """Chapter 5's GPU line (TaskSpec seat_resources.gpu_slice; half an RTX PRO 6000 per seat)."""
     return (f"Your GPU is half an {g['model']}: one MIG {g['mig_profile']} instance with {g['memory'].replace('GB', ' GB')} "
             f"of GPU memory, {g['equivalent']}.")
 
@@ -537,7 +536,7 @@ def kit_lines(kit: dict, gpus: int, practice: bool) -> list[str]:
     out.append("- Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab`; another order can end "
                f"the process with a segmentation fault. The kit's modules (`bodies.gpu.*` in `{lib}`) import in this "
                "order.")
-    out += [f"- {x}" for x in kit.get("world") or []]   # the sport's match-world twin first (Chi 11-03: the default)
+    out += [f"- {x}" for x in kit.get("world") or []]   # the sport's match-world twin first (the default)
     if kit["twins"]:
         calls = listing(f"`GpuTwin(\"{tw['model']}\", \"{tw['chain']}\", num_envs={kit['num_envs']})`"
                         + (f" ({tw['name']})" if tw.get("name") else "") for tw in kit["twins"])
@@ -746,7 +745,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
             "you have deployed then."]
     gb = (((ts.get("integrity") or {}).get("tolerance") or {}).get("model_access_lost") or {}).get(
         "prep_giveback_max_s")
-    if isinstance(gb, (int, float)) and gb > 0:   # Chi 11-05, option C: lost model access in preparation is given back
+    if isinstance(gb, (int, float)) and gb > 0:   # lost model access in preparation is given back
         prep.append(f"- If your model service cannot be reached during preparation, the time you lost is added to "
                     f"your own preparation deadline, up to {minutes(gb)} in all (the safety cap moves with it); "
                     "`game time` then shows it as `given_back`.")
@@ -839,7 +838,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                          f"skills your {robot_s} have).")
     else:
         acts = f["commands"]
-        build = " How you prepare and what you build is up to you."   # what the seat has, never what to build (Chi 10-30)
+        build = " How you prepare and what you build is up to you."   # what the seat has, never what to build
         what = listing(["fields", "units"] + (["the joint order"] if f["joints"] else []))
         cmds = (f": {listing([f'`{a}`' for a in acts])} (`game spec` gives each command's {what})"
                 if acts else f" (`game spec` lists them with their {what})")
@@ -1082,7 +1081,7 @@ POLICY_LEAD = "- Platform policy: "
 
 
 def policy_lines(ctx: dict) -> list[str]:
-    """Chapter 5's preset platform policies (Chi 10-31): one line per policy the sport lists ([seat.low] policies), the
+    """Chapter 5's preset platform policies: one line per policy the sport lists ([seat.low] policies), the
     catalog's sentence (bodies/policies.toml prompt: what is there and how to use it); nothing for an empty list."""
     return [POLICY_LEAD + str(x) for x in ctx.get("policy_prompts") or []]
 
@@ -1156,12 +1155,12 @@ def compose(text: str, brief: dict | None) -> str:
 
 
 def post_match_text(pm: dict) -> str:
-    """The post-match request (decided 10-24, review-notes/screening/packaging_ab_1024_zh.md): the TaskSpec's
+    """The post-match request (decided 10-24): the TaskSpec's
     deliverables.post_match.text, which the world shows in its replies only after the final whistle (core 0.4.9), so
     nothing about it reaches the agent during the match. pm: {file, window_s, token_budget (absent: time only)[,
     diagnosis_file]}.
 
-    diagnosis_file (a persistent Task; PERSISTIMPL 11-02, Chi: mechanism B): a second step in the same window, the
+    diagnosis_file (a persistent Task): a second step in the same window, the
     seat's review of the whole match written to a file in its workspace, which carries to its next match (the carry-out
     is taken when the seat is stopped, after this window). What to look at and what to write down, never how to fix
     it; the program fielded in the match stays as it played (the post-match check restarts that one)."""

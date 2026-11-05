@@ -1,4 +1,4 @@
-"""The post-match step (decided 10-24; review-notes/screening/packaging_ab_1024_zh.md): asking for a runnable final
+"""The post-match step (decided 10-24): asking for a runnable final
 program during the match changed how the agents played, so the instructions ask for nothing during the match (only
 the sentence that every deployed program is saved and may be rerun offline). After the final whistle the world's
 replies carry the TaskSpec's request (core 0.4.9, option final_program = post_match, deliverables.post_match): write

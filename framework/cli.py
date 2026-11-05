@@ -1,4 +1,4 @@
-"""The `eo` command line (fw_pattern_1020.md §3.3: `eo run --task … --entry …` makes an ad-hoc Fixture and hands it to
+"""The `eo` command line (`eo run --task … --entry …` makes an ad-hoc Fixture and hands it to
 the Runner). Subcommands of the other framework packages register themselves: a module framework/<pkg>/cli.py with
 register(subparsers) is picked up here, so no package edits this file to add its own.
 
@@ -205,7 +205,7 @@ def cmd_run(a) -> int:
                 carry_in[s] = {"line": pc.get("line") or f"adhoc-{s}", "position": pos,
                                "of": max(pos, int(pc.get("of") or 0), a.series_of or 0),
                                "snapshot": adv[s], "from_run": prev["run_id"]}
-            # a line keeps its code (Chi 11-04): the seats see the same opponent under the same alias match after
+            # a line keeps its code: the seats see the same opponent under the same alias match after
             # match (drawn once, at the line's first match; never derived from a name)
             codes = {s: c for s, c in (prev_fx.get("codes") or {}).items() if s in task.seats} or None
         else:

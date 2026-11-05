@@ -577,12 +577,11 @@ class IntegrityMonitor(Base):
         self.assertEqual(runs[1]["rerun_reason"], "platform/world_lag_max")
 
     def test_model_access_lost_aborts_only_at_a_certain_breach(self):
-        """The certain-breach threshold uses the Task's worst-case session duration, preparation + match (Chi 10-21;
-        no declared bounds: its safety cap wall_cap_s), so a match the Runner aborts is void by the verdict's
+        """The certain-breach threshold uses the Task's worst-case session duration, preparation + match (no declared bounds: its safety cap wall_cap_s), so a match the Runner aborts is void by the verdict's
         threshold too."""
         tv, f = self.fixture()
         cap = tv.taskspec["timing"]["wall_cap_s"]
-        tol = monitor.model_access_limit(tv.taskspec)            # Chi 11-05: + the preparation give-back cap
+        tol = monitor.model_access_limit(tv.taskspec)            # + the preparation give-back cap
         gb = float(tol.get("prep_giveback_max_s") or 0)
         limit = round(max(float(tol["min_s"]), float(tol["match_fraction"]) * (cap + gb)) + gb, 1)
         self.assertEqual(monitor.worst_session_s(tv.taskspec), cap)
@@ -603,7 +602,7 @@ class IntegrityMonitor(Base):
         self.assertTrue(runs[0]["outcome"]["valid"])
 
     def test_bounds_give_the_worst_case_session_duration(self):
-        """Chi 10-21: the worst case counts the preparation too (termination.wall_bound_s, from t0)."""
+        """The worst case counts the preparation too (termination.wall_bound_s, from t0)."""
         ts = {"timing": {"prepare_s": 1800, "start_barrier": {"lead_s": 0.2}, "wall_cap_s": 24991},
               "termination": {"wall_bound_s": 23800.2}}
         self.assertEqual(monitor.worst_session_s(ts), 23800.2)
@@ -615,7 +614,7 @@ class IntegrityMonitor(Base):
         self.assertIsNone(monitor.breach({"world_lag_p99_s": 9.0}, ts))           # a ratio: judged after the match
 
     def test_turn_based_task_stops_only_for_model_access(self):
-        """Chi 11-05: a turn-based Task's timing tolerances are n/a: no world-lag spike stops its match (an older
+        """A turn-based Task's timing tolerances are n/a: no world-lag spike stops its match (an older
         lock's numbers neither), a seat's model access lost still does."""
         tol = {"world_lag_max_s": 2.0, "model_access_lost": {"min_s": 120, "match_fraction": 0.05}}
         rt = {"protocol": "realtime", "timing": {"wall_cap_s": 2000}, "integrity": {"tolerance": tol}}
@@ -628,7 +627,7 @@ class IntegrityMonitor(Base):
             self.assertEqual((found["metric"], found["where"]), ("model_access_lost", "provider.E"))
 
     def test_the_certain_breach_leaves_room_for_the_preparation_give_back(self):
-        """Chi 11-05, option C: the verdict leaves out at most prep_giveback_max_s of the preparation outage and the
+        """The verdict leaves out at most prep_giveback_max_s of the preparation outage and the
         preparation may grow by as much, so the certain breach is over max(300 s, 5 % x (worst + cap)) + cap."""
         ts = {"timing": {"prepare_s": 1800, "wall_cap_s": 3623}, "termination": {"wall_bound_s": 3450.2},
               "integrity": {"tolerance": {"model_access_lost": {"min_s": 300, "match_fraction": 0.05,

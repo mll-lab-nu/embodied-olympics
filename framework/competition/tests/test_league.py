@@ -265,7 +265,7 @@ class DriverAndTasks(unittest.TestCase):
                 d.plan()
 
     def test_the_round_robin_must_allow_draws(self):
-        """Chi 10-28 / 10-30: a level round-robin match ends as a draw, so league_table@1 needs fixtures that allow
+        """A level round-robin match ends as a draw, so league_table@1 needs fixtures that allow
         one (schedule.params.draws = allowed) and Tasks that can end in one (TaskSpec scoring.draws)."""
         from framework.competition.model import CompetitionError
         for draws, point, want in ((None, "goals", "must allow a draw"), ("allowed", None, "cannot end in a draw")):

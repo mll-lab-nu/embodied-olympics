@@ -1074,7 +1074,7 @@ class ApptainerBackend(Backend):
         self._reclaim(h)
         # a persistent Run: the world goes on drawing the match's whole broadcast video (its own CPUs; the seats are
         # reclaimed already); the Run is collected, and the line's next match prepared, only once it is ready
-        # (base.await_series_video, Chi 11-04)
+        # (base.await_series_video)
         from .base import await_series_video  # noqa: PLC0415
 
         def world_alive():

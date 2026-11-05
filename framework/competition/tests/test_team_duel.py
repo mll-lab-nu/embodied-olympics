@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The team duel's Persistent boards (TEAMDUEL 11-04, Chi: HSL Team = three seats of one model against three seats of
+"""The team duel's Persistent boards (a team = three seats of one model against three seats of
 another, Open Arena + Olympics Championship): a persistent team Task (two sides of three seats, one robot each).
 
   - define: a persistent board of a team Task gets lines per_entrant_seat, one_seat_per_side false; validate refuses

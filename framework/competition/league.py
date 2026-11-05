@@ -1,5 +1,5 @@
-"""The round-robin standings of the league sports (football: framework/task/season.py league_task), rule `league_table@1` (decisions 10-28
-"赛事细则（补）" and 10-30 "自然度（改 10-29）"; the rules text a seat reads: framework/task/season.py).
+"""The round-robin standings of the league sports (football: framework/task/season.py league_task), rule `league_table@1` (the
+competition rules and the naturalness decision; the rules text a seat reads: framework/task/season.py).
 
     win 3, draw 1, loss 0: a round-robin match level after regular time is a draw. Its fixture allows the draw
     (schedule.params.draws = allowed; eo comp check requires it for this rule, and Tasks that can end in a draw,

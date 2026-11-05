@@ -79,7 +79,7 @@ class Define(unittest.TestCase):
                             seeds="indices:3,5,8,13", matches=3)
         sch = rec["schedule"]
         self.assertEqual((sch["strategy"], sch["concurrency"], rec["aggregate"]["rule"]),
-                         ("open_board_serial@1", 4, "mean_round@1"))       # Chi 11-04 PM: the mean of N rounds
+                         ("open_board_serial@1", 4, "mean_round@1"))       # the mean of N rounds
         self.assertEqual(sch["params"]["seeds"], ["hidden-pool/trial-demo/3", "hidden-pool/trial-demo/5",
                                                   "hidden-pool/trial-demo/8"])
         self.assertEqual(rec["continuity"]["mode"], "persistent")
@@ -88,7 +88,7 @@ class Define(unittest.TestCase):
         with self.assertRaises(define.DefineError):                          # more runs than seeds
             define.define(board="persistent", task=t, entrants=self.ents, comp_id="x", seeds="indices:1,2",
                           matches=3)
-        # Chi 11-04: a Task that declares its series rule (TaskSpec scoring.series_rule) gets it, e.g. the stunt car's
+        # a Task that declares its series rule (TaskSpec scoring.series_rule) gets it, e.g. the stunt car's
         # best_round@1 (the best of the rounds, ties by the second best)
         import copy  # noqa: PLC0415
         t2 = copy.copy(t)

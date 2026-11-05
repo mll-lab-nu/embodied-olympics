@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The team workspace copy kept next to the controller snapshots (framework/ckpt/snap.py team_copy, Chi 11-05): a
+"""The team workspace copy kept next to the controller snapshots (framework/ckpt/snap.py team_copy): a
 seat's own copy of its side's team workspace as of the match end, every file stored, the workspace's status folder and
 temporary files left out, symlinks kept as links, over the cap recorded unstored; the backends' helpers (team_path:
 the TaskSpec side's path, team_volume: the seat container's named volume there); a replay restores the copy at its

@@ -23,17 +23,17 @@ official opponents' (or the reference player's) files and import none of their m
                        modules, e.g. opponent, builtin_players), or its files in the seat image or the practice tree.
                        Behaviour similarity (its return placements against each official level's) is not checked here:
                        it needs matches (sport.toml [devworld.practice_player] strength, the screening hooks).
-      kind "weights"   weights isolation (Chi 10-30): an Engineer Task's seat image holds a learned weight (a file of
+      kind "weights"   weights isolation: an Engineer Task's seat image holds a learned weight (a file of
                        the sport's [package] learned paths, or any *.npz / .pt / .pth / .onnx / .safetensors / .ckpt
                        that [package] not_weights does not name) whose sha256 its toolkit does not declare (the
                        toolkit.toml files of the seat image: [[tools]] sha256, the files of a declared directory).
                        The platform's trained skills stay in the sidecar's practice world (environment/practice_world),
                        never in /opt/practice or /opt/robot of the seat unless the toolkit gives them.
-      kind "skills"    the same for the platform's skill code (Chi 10-30: nothing of the platform's skills beyond the
+      kind "skills"    the same for the platform's skill code (nothing of the platform's skills beyond the
                        toolkit, not even the code that runs, loads or lays out a policy): a file of the sport's
                        [package] skill_code (by content) in an Engineer Task's seat image that its toolkit does not
                        declare.
-      kind "policies"  the Engineer seat's preset platform policies (Chi 10-31; sport.toml [seat.low] policies, the
+      kind "policies"  the Engineer seat's preset platform policies (sport.toml [seat.low] policies, the
                        TaskSpec's tools.policies, the robot library's catalog bodies/policies.toml): a file of the seat
                        image whose content is a catalog policy's file (licences aside) that the list does not name is
                        refused, even when the toolkit declares it; a listed policy's files are allowed (the "weights" and
@@ -251,7 +251,7 @@ def weight_leaks(task: Path, ts: dict, d: dict, seat_files: dict | None = None) 
     listed, unlisted = policy_hashes(ts)
     out = []
     for rel, h in sorted(seat_files.items()):
-        if h in listed:                      # a listed preset policy's file: the seat is given it (Chi 10-31)
+        if h in listed:                      # a listed preset policy's file: the seat is given it
             continue
         if h in unlisted:
             out.append({"kind": "policies", "where": f"seat image {rel}",

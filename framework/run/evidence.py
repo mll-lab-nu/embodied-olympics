@@ -1,4 +1,4 @@
-"""The sealed evidence of a Run (fw_pattern_1020.md §3.1 "证据归属于 Run"; fwspec evidence.schema.yaml, eo-evidence/1).
+"""The sealed evidence of a Run (evidence belongs to the Run; fwspec evidence.schema.yaml, eo-evidence/1).
 
 After the backend has collected, the Runner seals the evidence: every file under the Run's evidence directories gets an
 item with its sha256 and size, who produced it (host, replay, gateway, backend, runner) and how far to trust it

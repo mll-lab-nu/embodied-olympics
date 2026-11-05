@@ -57,15 +57,15 @@ chatgpt = ["chatgpt.com:443"]
 openrouter = ["openrouter.ai:443"]
 azure = []                              # your Azure endpoint, e.g. ["myresource.openai.azure.com:443"]
 azure_sol = []
-selfhost_glm = ["203.0.113.10:8080"]     # the self-hosted models (plain HTTP: the gateway tunnels it with CONNECT)
-selfhost_deepseek = ["203.0.113.10:8082"]
+selfhost_glm = []                       # your self-hosted models, e.g. ["203.0.113.10:8080"] (plain HTTP: the gateway
+selfhost_deepseek = []                  # tunnels it with CONNECT)
 
 [gpu]                                   # GPU-tier tasks: a seat whose compose service reserves a GPU gets one in
                                         # its own step (the scheduler's gres), its containers see only that GPU
 per_node = 4                            # GPUs on one node of the partition (the pre-start check's capacity)
 model = "NVIDIA A100-SXM4-40GB"         # the name nvidia-smi gives (the pre-start check's gpu_model row against
                                         # the TaskSpec's gpu_class; the model a seat really got is recorded). A MIG
-                                        # site names the instance a seat gets: the official class (Chi 10-31) is
+                                        # site names the instance a seat gets: the official class is
                                         # "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb+gfx"
 gres = "gpu:{n}"                        # the scheduler's request for n GPUs, e.g. "gpu:a100:{n}"
 min_driver = 525                        # the lowest NVIDIA driver the seat images' CUDA stacks need (CUDA 12: 525);
