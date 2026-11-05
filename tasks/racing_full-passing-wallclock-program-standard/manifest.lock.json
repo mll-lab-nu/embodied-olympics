@@ -119,8 +119,8 @@
   },
   "legacy_task_id": "racing_full-passing-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:6f3f50578937170b0c58c357acc5b07f52ac6a2b3a30bf48ec53a4da6d4716ea",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:d7f0bfb2ef9967fe69fbcb19afa4bc72e6b2d520b3b1dab32e7f9595216cef10",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "racing-full-5.1+core-0.5"
