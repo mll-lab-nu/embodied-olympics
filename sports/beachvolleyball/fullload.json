@@ -316,7 +316,7 @@
    "seats": 1,
    "slowdown": 1.0,
    "sport": "beachvolleyball",
-   "task_key": "beachvolleyball-single-engineer",
+   "task_key": "beachvolleyball-match-engineer",
    "tolerance": {
     "late_step_p99_s": 0.05,
     "model_access_lost": {

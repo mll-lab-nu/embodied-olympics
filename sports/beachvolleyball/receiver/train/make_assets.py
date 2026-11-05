@@ -64,7 +64,7 @@ def boxes():
     from core.sport import MatchConfig
     import plugin
     sport = load_plugin(str(SPORT / "plugin.py"))
-    cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1, first="A", action_level="low",
+    cfg = MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=1, first="A", action_level="low",
                       level=3, params=plugin.PIN)
     W = sport.build(cfg).W
     M = W.model

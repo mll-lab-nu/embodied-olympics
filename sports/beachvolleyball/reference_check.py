@@ -30,7 +30,7 @@ from plugin import PIN  # noqa: E402
 PLUGIN = str(HERE / "plugin.py")
 
 
-def reference_match(format="single", level=1, seed=1, perception="truth", action_level="low") -> dict:
+def reference_match(format="match", level=1, seed=1, perception="truth", action_level="low") -> dict:
     t0 = time.monotonic()
     sport = load_plugin(PLUGIN)
     cfg = MatchConfig(sport="beachvolleyball", format=format, seats=("A",), seed=seed, first="A",
@@ -204,5 +204,5 @@ if __name__ == "__main__":
         sys.exit(0)
     for s in sys.argv[4:]:
         print(json.dumps({"level": int(sys.argv[1]), "perception": sys.argv[2], "action_level": sys.argv[3],
-                          "seed": int(s), **reference_match("single", int(sys.argv[1]), int(s), sys.argv[2],
+                          "seed": int(s), **reference_match("match", int(sys.argv[1]), int(s), sys.argv[2],
                                                             sys.argv[3])}), flush=True)

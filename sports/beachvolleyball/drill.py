@@ -1,6 +1,6 @@
 """Training-ground drills ("训练场测试", the user's decision of 2026-10-18; handoff/drills_spec.md 3.6): a capability
 diagnostic run with the agent's FINAL program (the one it played the match with), reported apart from the match
-result. Never part of a match. Format single only (your seat commands both robots of side A).
+result. Never part of a match. Format match only (your seat commands both robots of side A).
 
 The program runs unchanged (black box): the same API, observation, cameras, clock and the same review after every
 unit; only what happens on the other side of the net changes. The opponents' two robots stand parked beside their
@@ -121,7 +121,7 @@ def feasible(sport, p0, v0, seed: int) -> tuple[bool, str]:
     import referee as R
     from core.sport import MatchConfig
     from plugin import PIN, SERVER_ARMS
-    cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=seed, first="A",
+    cfg = MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=seed, first="A",
                       action_level="high", level=3, params=PIN)
     m = sport.build(cfg)
     m.W.wind = np.zeros(3)
@@ -261,7 +261,7 @@ def make(name: str, cfg, base):
     if name not in DRILLS:
         raise ValueError(f"RCB_DRILL={name!r}: the beach volleyball drills are {DRILLS}")
     if len(cfg.side_list()) != 1:
-        raise ValueError(f"RCB_DRILL={name}: the drills are for the single format (one seat, both robots of side A)")
+        raise ValueError(f"RCB_DRILL={name}: the drills are for the match format (one seat, both robots of side A)")
     P = SimpleNamespace(**base.setup.__globals__)                 # the plugin's constants (its module's globals)
     units = load() if name == "receive" else [{"ball": i, "tier": "serve"} for i in range(SERVES)]
     n = int(os.environ.get("RCB_DRILL_N") or len(units))

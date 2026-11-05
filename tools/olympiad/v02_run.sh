@@ -1,4 +1,4 @@
-# Sourced by run_single.sh, run_duel.sh, run_team.sh, run_race.sh: what a v0.2 task (tools/generate.py; the sim runs
+# Sourced by run_solo.sh, run_duel.sh, run_team.sh, run_race.sh: what a v0.2 task (tools/generate.py; the sim runs
 # core/launch.py) needs beyond a legacy one. Since IMPL-RUN (10-20) the four scripts are thin wrappers of the framework
 # Runner (framework/run/legacy.py, via eo_legacy below): the Runner makes the Fixture and the Run record, reserves the
 # whole cores (tools/pool_alloc.py), runs Harbor through HarborBackend and reruns void matches itself. The scripts keep

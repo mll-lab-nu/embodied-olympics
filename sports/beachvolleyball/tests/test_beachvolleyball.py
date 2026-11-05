@@ -303,7 +303,7 @@ def test_exploit_faults():
 def _high(seed=1):
     """A single match at the high level (FALCON stands and walks every robot; the referee, the ball and the net are the
     low level's), the robots settled; the scripted pair plays nothing (no platform commands are installed)."""
-    m = SPORT.build(MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=seed, first="A",
+    m = SPORT.build(MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=seed, first="A",
                                 action_level="high", level=1, params=PIN))
     for _ in range(40):
         m.step()
@@ -638,7 +638,7 @@ def test_open_robot_control():
     whole match (final_fields walker_usage: the walker never)."""
     from bodies.control.arbiter import Arbiter
     from bodies.control.opencontrol import OpenArbiter
-    single = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1, first="A", action_level="low",
+    single = MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=1, first="A", action_level="low",
                          level=2, params=PIN)
     m = SPORT.build(single)
     assert [type(a) for a in m.W.arbs] == [OpenArbiter] * 4 and m.W.arbs[0].gains_mode == "capped"
@@ -679,17 +679,17 @@ def test_open_robot_control():
 
 def test_practice_world_observes_as_the_match():
     """D1 (core/practice.py hooks): a practice world is the match's world at the task's level with seed 1 000 000 + S,
-    never an official level (decided 10-21): opponent none, the single format with the launcher; practice_player, the
+    never an official level (decided 10-21): opponent none, the match format with the launcher; practice_player, the
     duel's world with the practice partner on the other side (open robot control on both sides, as a low-level duel);
     self (format duel), the duel's world with both sides yours. Its observation has the match's fields and robots'
     fields and its images the match's tiles; /set (the launcher) answers without world quantities."""
     from core import local, spec as spec_mod
     decl = spec_mod.load(PLUGIN)
     cfgs = {}
-    for fmt, seat in (("single", "A"), ("duel", "B")):
-        seats = ("A",) if fmt == "single" else ("A", "B")
+    for fmt, seat in (("match", "A"), ("duel", "B")):
+        seats = ("A",) if fmt == "match" else ("A", "B")
         cfg = cfgs[fmt] = MatchConfig(sport="beachvolleyball", format=fmt, seats=seats, seed=2, first="A",
-                                      action_level="low", level=2 if fmt == "single" else None)
+                                      action_level="low", level=2 if fmt == "match" else None)
 
         def shape(c, m, s):
             v = local.Views(SPORT, c, m, decl, True, PLUGIN).view(s, {})
@@ -720,7 +720,7 @@ def test_practice_world_observes_as_the_match():
             SPORT.practice_set(pm, "A", bad)
     with pytest_raises(Refused):
         SPORT.practice_set(SPORT.build(SPORT.practice_config(cfg, "A", "practice_player", 1, None)), "A", ball)
-    for opp, c in (("L1", cfg), ("L2", cfg), ("self", cfgs["single"])):    # never an official level; self: duel only
+    for opp, c in (("L1", cfg), ("L2", cfg), ("self", cfgs["match"])):    # never an official level; self: duel only
         with pytest_raises(Refused):
             SPORT.practice_config(c, "A", opp, 1, None)
 
@@ -795,9 +795,9 @@ def test_practice_none_takes_the_other_side_off_the_field():
     launcher still plays a rally to its point."""
     from core import local, spec as spec_mod
     decl = spec_mod.load(PLUGIN)
-    for fmt, seats in (("single", ("A",)), ("duel", ("A", "B"))):
+    for fmt, seats in (("match", ("A",)), ("duel", ("A", "B"))):
         cfg = MatchConfig(sport="beachvolleyball", format=fmt, seats=seats, seed=2, first="A", action_level="low",
-                          level=2 if fmt == "single" else None)
+                          level=2 if fmt == "match" else None)
         pc = SPORT.practice_config(cfg, "A", "none", 3, None)
         pm = SPORT.build(pc)
         names = {pm.W.model.body(b).name for b in range(pm.W.model.nbody)}
@@ -1075,7 +1075,7 @@ def test_scripted_pair_plans_off_the_world_thread():
     (here its service) is made in its own thread from a snapshot and takes effect `lead` steps later as a command row
     (Volley.apply("scripted", row)); without a wall clock the match is a function of its inputs: two runs give one
     digest, and so do their rows applied to a fresh match that never plans (the replay)."""
-    cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=3, first="A", action_level="low",
+    cfg = MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=3, first="A", action_level="low",
                       level=3, params=PIN)
 
     def run(rows=None):
@@ -1218,7 +1218,7 @@ def test_solo_carries_the_joint_sensors():
     their last reading (what FALCON and the measured state read) and their noise stream, not the ones a previous
     preview left in the cached world (found by the platform seat: half the services' previews started off 0.35-0.79
     rad on the legs)."""
-    m = SPORT.build(MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1, first="A",
+    m = SPORT.build(MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=1, first="A",
                                 action_level="low", level=2, params=PIN))
     W = m.W
     for _ in range(15):
@@ -1245,7 +1245,7 @@ def test_scripted_pair_is_a_platform_seat():
     from core.episode import read_rows, replay
     first_toss = type(SPORT).build.__globals__["first_toss"]
     Volley = type(SPORT).build.__globals__["Volley"]
-    cfgs = [MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=s, first="A", action_level="low",
+    cfgs = [MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=s, first="A", action_level="low",
                         level=scripted.BOSS) for s in range(1, 30)]
     cfg = next(c for c in cfgs if first_toss(c) == 1)              # (the pair serves first)
     m = SPORT.build(cfg)

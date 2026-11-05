@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "beachvolleyball-match-engineer/c7a585088494",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:48d9b783afc486c9e34195144240e5548ab265ff0bf07d3598547ab5ec165f7c",
+  "lock": "sha256:7ddbb1ed50ee4b5be302ceb71810192bf5171ede03fda23d9fac2a7a7897d1e7",
+  "taskspec": "sha256:fc763a4531c55458de83ccd1db01148459d9d56d41ea00f028b5e76bd35224ba"
+ },
+ "release": "sha256:c7a585088494cc0dafb058003eb863a9e0832006ba43a992c6213786192158ce",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "beachvolleyball-match-engineer"
+}

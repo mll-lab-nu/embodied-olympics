@@ -1,5 +1,5 @@
-"""BOSS, the single format's strongest opponent (level BOSS = 4): a world plugin of the official world, declared
-non-peer (sport.toml [formats.single] boss_text). Its robots are the scripted pair's (scripted.py: the same G1 model
+"""BOSS, the match format's strongest opponent (level BOSS = 4): a world plugin of the official world, declared
+non-peer (sport.toml [formats.match] boss_text). Its robots are the scripted pair's (scripted.py: the same G1 model
 and limits, the platform's runner on the legs, the server on FALCON, the impulse law at every contact, its strokes and
 blocks through the same arbiter as rows of joint targets, its plays planned off the world thread); what it knows is
 what no player knows:

@@ -37,8 +37,8 @@ properties:
     enum: [skill, joint]
     description: "动作层（代码名）：athlete 赛道用 skill，engineer 赛道用 joint。"
   format:
-    enum: [single, duel, team, multi]
-    description: "格式预设，按 slots 推出（single：只有一个参赛座位；duel：两个参赛方各一座；team：某方不止一座且不超过两方；multi：超过两方），只作标签。"
+    enum: [solo, match, duel, team, multi]
+    description: "格式预设，按 slots 和运动自己的格式名推出（solo：只有一个参赛座位、场上没有对手，或运动把格式叫作 solo；match：一个参赛座位对对手（脚本或官方对手）；duel：两个参赛方各一座；team：某方不止一座且不超过两方；multi：超过两方），只作标签。"
   protocol:
     enum: [realtime, turn]
     description: "时间协议：实时（世界按固定时钟走，不等任何人）或回合制（棋钟）。"
@@ -445,25 +445,26 @@ definitions:
     properties:
       tolerance:
         type: object
-        description: 各项指标的容忍度。
+        description: "各项指标的容忍度。回合制 Task（protocol turn，Chi 11-05）只保留 model_access_lost；世界落后、控制步迟到、画面失约和规划失约这几项都写 n/a（不适用：世界等每一次行动），Judge 和 Runner 对它们不设门槛。"
         additionalProperties: false
         required: [world_lag_p99_s, world_lag_max_s, late_step_p99_s, render_miss_fraction, plan_miss_fraction, model_access_lost]
         properties:
-          world_lag_p99_s: {type: number, minimum: 0, description: "世界落后墙钟的 p99（秒）；赛后算。"}
-          world_lag_max_s: {type: number, minimum: 0, description: "单次落后（尖峰）的上限（秒）；一越界就中止。"}
-          late_step_p99_s: {type: number, minimum: 0, description: "控制步迟到的 p99（秒）。"}
-          render_miss_fraction: {type: number, minimum: 0, maximum: 1, description: "没按声明延迟交付的相机帧占比上限。"}
-          render_miss_floor: {type: integer, minimum: 0, description: "画面失约的件数下限：失约帧数还要超过它才算越界（失约 > max(比例 × 总帧数, 下限)）；默认 2（Chi 10-21 定）。"}
-          plan_miss_fraction: {type: number, minimum: 0, maximum: 1, description: "skill 规划没在 layer_delay_steps 内备好的占比上限。"}
-          plan_miss_floor: {type: integer, minimum: 0, description: "规划失约的件数下限：迟到的动作数还要超过它才算越界（迟到 > max(比例 × 总数, 下限)）；默认 2（Chi 10-21 定）。"}
+          world_lag_p99_s: {oneOf: [{type: number, minimum: 0}, {const: n/a}], description: "世界落后墙钟的 p99（秒）；赛后算。"}
+          world_lag_max_s: {oneOf: [{type: number, minimum: 0}, {const: n/a}], description: "单次落后（尖峰）的上限（秒）；一越界就中止。"}
+          late_step_p99_s: {oneOf: [{type: number, minimum: 0}, {const: n/a}], description: "控制步迟到的 p99（秒）。"}
+          render_miss_fraction: {oneOf: [{type: number, minimum: 0, maximum: 1}, {const: n/a}], description: "没按声明延迟交付的相机帧占比上限。"}
+          render_miss_floor: {oneOf: [{type: integer, minimum: 0}, {const: n/a}], description: "画面失约的件数下限：失约帧数还要超过它才算越界（失约 > max(比例 × 总帧数, 下限)）；默认 2（Chi 10-21 定）。"}
+          plan_miss_fraction: {oneOf: [{type: number, minimum: 0, maximum: 1}, {const: n/a}], description: "skill 规划没在 layer_delay_steps 内备好的占比上限。"}
+          plan_miss_floor: {oneOf: [{type: integer, minimum: 0}, {const: n/a}], description: "规划失约的件数下限：迟到的动作数还要超过它才算越界（迟到 > max(比例 × 总数, 下限)）；默认 2（Chi 10-21 定）。"}
           model_access_lost:
             type: object
             additionalProperties: false
             required: [min_s, match_fraction]
-            description: "模型服务出错只看损失的时间：一个座位整场会话（准备 + 比赛）累计拿不到模型回答的时间超过 max(min_s, match_fraction × 整场会话时长（准备 + 比赛）) 才作废（Chi 10-21）；快速恢复的错误不计。原因在网关算平台故障，在服务商算外部故障，分不清算原因未定。"
+            description: "模型服务出错只看损失的时间：一个座位整场会话（准备 + 比赛）累计拿不到模型回答、且没有补还的时间超过 max(min_s, match_fraction × 整场会话时长（准备 + 比赛）) 才作废（Chi 10-21；下限 300 秒与准备阶段补还 Chi 11-05 定，方案 C）；快速恢复的错误不计。准备阶段（t0 到开赛）丢掉的时间补还给该座位：它自己的准备截止时间往后推这么多，最多 prep_giveback_max_s，补还的部分不计入；比赛和复盘窗口里丢掉的时间照常计入。原因在网关算平台故障，在服务商算外部故障，分不清算原因未定。"
             properties:
               min_s: {type: number, minimum: 0, description: "下限（秒）。"}
               match_fraction: {type: number, minimum: 0, maximum: 1, description: "占整场会话时长（准备 + 比赛）的比例（名字沿用）。"}
+              prep_giveback_max_s: {type: number, minimum: 0, description: "准备阶段补还的上限（秒）：一个座位在准备阶段丢掉的模型服务时间，最多补还这么多（它的准备截止时间往后推，安全上限也跟着推）；没有这一项或为 0 时不补还（Chi 11-05，方案 C）。"}
       on_exceed: {const: platform_fault, description: "超出容忍度算平台故障（服务商一项算外部故障），作废重赛，绝不当成给 agent 的额外时间。"}
       abort: {enum: [at_breach, at_end], description: "at_breach：最大值和累计类指标（单次落后、心跳停滞、模型服务损失时间）一越界，Runner 就经 Host 的管理通道结束比赛（termination integrity_abort）；比例类指标（p99、失约比例）赛后算；累计类按 Task 最坏时长算出的门槛判定“已经必然越界”（模型服务损失时间用最坏的准备 + 比赛时长）。at_end：全部赛后算。"}
   Validity:

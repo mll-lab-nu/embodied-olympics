@@ -326,6 +326,31 @@ class Stats(unittest.TestCase):
         st["events"] = {"per_side": {"you": {"gate": 19}}}
         self.assertIn("## Events per side\n\n- you: gate 19", sf.stats_md(st))
 
+    def test_score_label_with_the_score(self):
+        """Chi 11-05 (PR #704 Q3): a sport's score_label hook names the score (the drone's course progress) and what
+        stands next to it (its finished flights); stats.md and the library index print them with the score."""
+        st = {"match": 1, "result": {"you": "finished", "score_you_opp": [1.335, None], "how": "match_over",
+                                     "end_t": 358.89, "solo": True,
+                                     "score_label": {"label": "course progress", "beside": "finished flights 2 of 3"}},
+              "you": {"seat": "A", "side": "A", "side_index": 0}, "events": {}, "your_seat": {}}
+        self.assertIn("- Result: your score (course progress; finished flights 2 of 3) 1.33 (no opponent in this "
+                      "event)", sf.stats_md(st))
+        self.assertEqual(sf.score_label_text({}), "")
+        rd = synthetic_run(self.tmp)
+        p = sf._Pass(rd, self.tmp / "out")
+        with mock.patch.object(sf, "REPO", self.tmp / "repo"):
+            (self.tmp / "repo" / "sports" / "toy").mkdir(parents=True, exist_ok=True)
+            (self.tmp / "repo" / "sports" / "toy" / "series_stats.py").write_text(
+                "def score_label(ctx):\n    return {'label': 'course progress', 'label_zh': 'x', 'beside': 'n 1'}\n")
+            self.assertEqual(sf.build_stats(p, "A")["result"]["score_label"],
+                             {"label": "course progress", "beside": "n 1"})
+            (self.tmp / "repo" / "sports" / "toy" / "series_stats.py").write_text("def score_label(ctx):\n  1/0\n")
+            self.assertNotIn("score_label", sf.build_stats(p, "A")["result"])
+        dr = SportHooks.hook("drone")                    # the drone's own hook, on its standing
+        ev = {"kind": "solo", "standings": {"A": {"flights": 3, "finished": 2}}}
+        self.assertEqual(dr.score_label({"you_side": "A", "final": {"sport_fields": {"event": ev}}})["beside"],
+                         "finished flights 2 of 3")
+
     def test_sport_hook(self):
         rd = synthetic_run(self.tmp)
         p = sf._Pass(rd, self.tmp / "out")
@@ -383,9 +408,11 @@ class SportHooks(unittest.TestCase):
         return mod
 
     def test_every_feed_sport_declares_public_events(self):
-        for sport in ("soccer_hsl", "soccer_ssl", "badminton_g1", "drone", "stuntcar"):
+        for sport in ("soccer_hsl", "soccer_ssl", "badminton_g1", "drone", "stuntcar", "flagfootball"):
             pub = sf.public_events(sport)
             self.assertTrue(pub, sport)
+        self.assertIn("touchdown", sf.public_events("flagfootball"))          # (was in the sport's own tests)
+        self.assertNotIn("snap_refused", sf.public_events("flagfootball"))
         self.assertNotIn("kick_cancelled", sf.public_events("soccer_hsl"))
         self.assertNotIn("hit", sf.public_events("badminton_g1"))
         self.assertEqual(sf.public_events("no_such_sport"), frozenset())

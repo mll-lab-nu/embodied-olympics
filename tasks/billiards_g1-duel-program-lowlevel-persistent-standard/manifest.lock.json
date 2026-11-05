@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:64f59b1eb0d504ac6110c1a95d77e43e9c64e5460267d08682501b36f5d4ceb7",
+   "digest": "sha256:e6af4b29328733cf25644c65b76b2b3e355c1e7cb1e495423a53efe984fc215f",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.31"
+   "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:9eeff67dd001bf1cc9ee342f7c721f05f05241273d02146990ffcfe1daa26c88",
+   "digest": "sha256:195693b471915929273977e1bf83d9c9c4eff5b2a6be742363fff412fb87eed7",
    "ref": "billiards_g1-judge@billiards_g1-8"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:e0ed9904f921796358b8f5a9ee530fe60a6077edccc5591bb573c8bf49072480",
+   "digest": "sha256:c1dec8e418433073972c249193df21a1d4f0b9c6a8a8ef2789afaf54dafd1642",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-   "ref": "renderers@0.5.31"
+   "ref": "renderers@0.5.34"
   },
   "robot_assets": {
    "digest": "sha256:7124cf592c0b61503c588e6b1cf78f95eb11315c8849bc2b95ba1db8a5375b36",
@@ -39,7 +39,7 @@
    "ref": "billiards-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:04530eb6af8c5b22e756b4d71ff8cb243a902eb0b552d3dfced24c99d2a284ae",
+   "digest": "sha256:efd5ffbc85d287247ae0c2e262fa427e5e42205ab78992e6671e2f0534d0314b",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,7 +53,7 @@
    "ref": "billiards_g1-world-decl@billiards_g1-8"
   },
   "world_plugin": {
-   "digest": "sha256:581ea8636421a912071574f0fa8c414c9b485ad636987a5fb5824964090f8a3e",
+   "digest": "sha256:f8f00414b76b0662169b6b4e9ed5d53a1ca95aedf84c273feb53920f7393a725",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-8"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:54ebce37a396d1d77d77ac3722278d1d1e1bb5aee7799b50b4e3b0f624fc87ab",
+  "digest": "sha256:0038d32074ff98da670cb8ca622c93ceee668408952c42012873373d13625dcf",
   "path": "instruction.md"
  },
  "private": {
@@ -80,8 +80,13 @@
   }
  },
  "provenance": {
-  "core": "0.5.31",
+  "core": "0.5.34",
   "declared": [
+   {
+    "declared": "turn-based (Chi 11-05): only model access lost, the default rule max(300 s, 5 % of the session; the preparation give-back aside); world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it",
+    "path": "integrity.tolerance",
+    "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] turn_based_timing (Chi 11-05)"
+   },
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
     "path": "seat_resources.disk",
@@ -97,10 +102,6 @@
    {
     "path": "sensors.cameras[head].rate_hz",
     "why": "turn-based: an image on request, no frame rate"
-   },
-   {
-    "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/billiards_g1/fullload.json)"
    },
    {
     "path": "practice.package",
@@ -127,7 +128,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "billiards-g1-duel-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:572016c8797a5924bb0fb5eb1f6a3d198eca8a64693e4c836abb9944496f012b",
+  "digest": "sha256:5afe0016c2e5cc699f095bc913c704f19f9d776a99618daeea7d11fba203c0ad",
   "path": "taskspec.json"
  }
 }

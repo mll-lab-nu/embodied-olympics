@@ -376,7 +376,7 @@ class Probe:
 
 
 def match_audit(level: int, seed: int, scripted_serves: bool = False) -> dict:
-    """One single-format low-level match, the oracle against LEVEL, audited (Probe). scripted_serves (the audit only,
+    """One match-format low-level match, the oracle against LEVEL, audited (Probe). scripted_serves (the audit only,
     not the rules): the scripted pair serves every rally (its robots in turn),
     so that its service strokes are measured (by the rules the side that won the last rally serves)."""
     import time
@@ -387,7 +387,7 @@ def match_audit(level: int, seed: int, scripted_serves: bool = False) -> dict:
     from plugin import PIN
     plugin = str(HERE / "plugin.py")
     sport = load_plugin(plugin)
-    cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=seed, first="A",
+    cfg = MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=seed, first="A",
                       action_level="low", level=level, params=PIN)
     built, build = [], sport.build
 

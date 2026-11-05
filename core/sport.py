@@ -18,7 +18,7 @@ Optional hooks have defaults in MatchBase; none of them is required by every spo
 sport. Stage-0 hooks (all optional): sides != seats (MatchConfig.sides, Match.entities: one act in flight per entity),
 N sides with a classification (Match.ranking) and in-match retirement (Match.retire), a delayed effect
 (ActionLayer.delay_steps), observation parameters (the `query` of observe/cameras), a team channel (core/channel.py,
-declared in sport.toml) and a scored single format without an opponent (tiebreaks() == []).
+declared in sport.toml) and a scored solo format without an opponent (tiebreaks() == []).
 
 Reply images (core 0.2.8, optional): Match.reply_views(seat, cmd, info) names the cameras (and optionally a short
 strip of frames) that show the result of an action; the core snapshots them under the lock right after the action
@@ -75,7 +75,7 @@ from typing import Any, Callable, Protocol
 @dataclass(frozen=True)
 class MatchConfig:
     sport: str
-    format: str                       # single | duel | team | multi (the sport declares which it supports)
+    format: str                       # solo | duel | team | multi (the sport declares which it supports)
     seats: tuple[str, ...]            # e.g. ("A", "B"); the HTTP addresses /<seat>/<endpoint>
     seed: int
     first: str | None = None          # the side that starts (serves / throws first; the rules say what that means)

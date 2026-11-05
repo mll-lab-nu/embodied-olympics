@@ -59,7 +59,7 @@ PRACTICE_PLAYERS = ("practice_player", *(PP_DECL.get("variants") or {}))   # the
 PRACTICE_OPPONENTS = ("none", *PRACTICE_PLAYERS, "self")    # sport.toml [devworld] opponents: never an official level
                                                              # (decided 10-21: practice shows public content only)
 PP_TRUTH = bool(PP_DECL.get("truth_state"))                  # C3.3 (declared): the practice player (not its variants)
-RETEST_LEVELS = tuple(int(x) for x in PP_DECL.get("platform_levels") or ())   # the single format's retest-only levels
+RETEST_LEVELS = tuple(int(x) for x in PP_DECL.get("platform_levels") or ())   # the match format's retest-only levels
                                                              # (tools/sportlib.retest_levels; GROWTH, as #664 / #665):
                                                              # never offered to a seat; the platform seat then plays the
                                                              # other side with the practice player (PPProgram)
@@ -135,7 +135,7 @@ def first_toss(cfg) -> int:
     """The coin toss (FIVB 7.1; its winner taken to serve), drawn from the seed (core.rng stream "coin_toss", as
     billiards' break and curling's hammer), in every format (the duel and the team since revision 20: FIRST_PLAYER's
     side served first, and with the service deciding most points the first order decided the match): 0 the first
-    side serves first (FIRST_PLAYER's; the seat's in the single format), 1 the other (the scripted pair). Swapping the
+    side serves first (FIRST_PLAYER's; the seat's in the match format), 1 the other (the scripted pair). Swapping the
     first order with the same seed swaps who serves first. A practice world or a config with params
     {"pin_first": true} (the studies and checks that stage a service of the seat) keeps the first side first."""
     p = cfg.params or {}
@@ -161,7 +161,7 @@ class Volley(MatchBase):
         self.no_opponent = self.single and self.practice.get("opponent") == "none"   # the launcher only
         retest = cfg.level is not None and int(cfg.level) in RETEST_LEVELS
         if retest and not self.single:
-            raise ValueError(f"opponent level {cfg.level}: a retest-only level of the single format")
+            raise ValueError(f"opponent level {cfg.level}: a retest-only level of the match format")
         self.pp = retest and not self.no_opponent and not self.practice   # the other side is the practice player
         if self.pp and not getattr(cfg, "platform_seat", None):           # (PPProgram, in the platform seat)
             raise ValueError(f"opponent level {cfg.level} (the practice player, retest only) plays only as a platform "
@@ -194,7 +194,7 @@ class Volley(MatchBase):
         self._mut = 0
         self._obs = {} if cfg.slowdown is not None else None
         # core 0.5.6 (v0.1 1.4, Chi 10-31: core/platform_seat.py): with MatchConfig.platform_seat (the Host's, every
-        # match of the single format) the scripted pair plays as a player seat: its program (scripted.Seat) in a process
+        # match of the match format) the scripted pair plays as a player seat: its program (scripted.Seat) in a process
         # of its own plays on its own copy of the match, fed what the world applied (platform_observe: every command
         # row and resume at its step, L steps late); its commands come back as a seat's acts (apply("scripted", row):
         # platform_apply); the world gives its robots their legs (setup) and decides nothing for it. Without one (the
@@ -436,7 +436,7 @@ class Volley(MatchBase):
         command row of both sides and each resume, in order: (step, "cmd", seat, command) or (step, "resume")) and that
         boundary ({"to": k - L, "rows": [...]}), or None (nothing new). Its program plays its copy of the match on
         with them (scripted.Seat): the levels read the ball off it through their eyes, the BOSS the truth and your
-        commands in force (sport.toml [formats.single] boss_text)."""
+        commands in force (sport.toml [formats.match] boss_text)."""
         if side == "scripted" and self.pp:
             return self.pp_view(k)
         if side != "scripted" or not self.seat_mode or self.feed is None:
@@ -1019,7 +1019,7 @@ class VolleySport:
     def practice_config(self, cfg, seat, opponent, seed, scene=None, first=None):
         """The practice world's config: world seed PRACTICE_SEED0 + seed, the task's action level (the same robots,
         arbiters and walker as your match's), never an official opponent (decided 10-21):
-          none             the single format: your side A alone with the ball launcher (the other side's robots off
+          none             the match format: your side A alone with the ball launcher (the other side's robots off
                            the field, not built: robots_on_field)
           practice_player  the duel's world: you on your side (a single seat: A), the practice player (sport.toml
                            [devworld.practice_player], core/practice_player.py: a player program of its own in its own
@@ -1031,7 +1031,7 @@ class VolleySport:
             raise Refused(f"opponent must be one of {list(PRACTICE_OPPONENTS)}")
         if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < PRACTICE_SEED0:
             raise Refused(f"seed must be an integer in [0, {PRACTICE_SEED0})")
-        if cfg.format not in ("single", "duel"):
+        if cfg.format not in ("match", "duel"):
             raise Refused("practice worlds are for the single and duel formats")
         params = {k: v for k, v in (cfg.params or {}).items() if k != "practice"}
         me = seat if cfg.format == "duel" and seat in ("A", "B") else "A"
@@ -1052,7 +1052,7 @@ class VolleySport:
             if side0 not in ("A", "B"):
                 raise Refused("first must be A or B (opponent self)")
             seats, prac = ("A", "B"), {"opponent": "self"}
-        return MatchConfig(sport=cfg.sport, format="single" if len(seats) == 1 else "duel", seats=seats,
+        return MatchConfig(sport=cfg.sport, format="match" if len(seats) == 1 else "duel", seats=seats,
                            seed=PRACTICE_SEED0 + seed, first=side0, slowdown=cfg.slowdown, level=None,
                            action_level=cfg.action_level, play=cfg.play, params={**params, "practice": prac},
                            renderer=cfg.renderer)

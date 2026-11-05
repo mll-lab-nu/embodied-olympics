@@ -19,7 +19,7 @@ S = load_plugin(str(SPORT_DIR / "plugin.py"))
 import drill  # noqa: E402
 from tactics import Flight  # noqa: E402
 
-CFG = dict(sport="beachvolleyball", format="single", seats=("A",), first="A", action_level="high", level=2, params=PIN)
+CFG = dict(sport="beachvolleyball", format="match", seats=("A",), first="A", action_level="high", level=2, params=PIN)
 
 
 def test_drill_feeds_fly_as_recorded():

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""beachvolleyball's retest-only level 21 (GROWTH, as flagfootball #664 and badminton_g1 #665): in the single format the
+"""beachvolleyball's retest-only level 21 (GROWTH, as flagfootball #664 and badminton_g1 #665): in the match format the
 platform seat plays the other side with the practice player (plugin.PPProgram: practice_player/strong.py Strong, its
 side's true ball and wind, joint-layer commands checked as a seat's); never a level a seat is offered; refused in the
 duel and without a platform seat. Also the falls record and the re-test metrics (retest_metrics.py), and that a drill
@@ -28,8 +28,8 @@ DECL = tomllib.loads((HERE / "sport.toml").read_text())
 STEPS = 1500                                     # 15 s of play
 
 
-def cfg(level=21, fmt="single", **kw):
-    seats = ("A",) if fmt == "single" else ("A", "B")
+def cfg(level=21, fmt="match", **kw):
+    seats = ("A",) if fmt == "match" else ("A", "B")
     return MatchConfig(sport="beachvolleyball", format=fmt, seats=seats, seed=9101, first="A", action_level="low",
                        level=level, **kw)
 
@@ -44,7 +44,7 @@ class Idle:
 
 def test_declared_and_never_offered():
     assert P["RETEST_LEVELS"] == (21,)
-    assert 21 not in DECL["formats"]["single"]["levels"] and DECL["formats"]["single"]["boss"] != 21
+    assert 21 not in DECL["formats"]["match"]["levels"] and DECL["formats"]["match"]["boss"] != 21
     assert 21 not in DECL["official"]["levels"]
     assert "practice_player" in DECL["package"]["private_official"]
 

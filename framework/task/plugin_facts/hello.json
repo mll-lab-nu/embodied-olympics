@@ -216,7 +216,7 @@
     }
    }
   },
-  "hello-single-program-lowlevel-standard": {
+  "hello-solo-program-lowlevel-standard": {
    "camera_job": false,
    "control_dt": null,
    "layer_delay_steps": 0,
@@ -275,7 +275,7 @@
     }
    }
   },
-  "hello-single-program-standard": {
+  "hello-solo-program-standard": {
    "camera_job": false,
    "control_dt": null,
    "layer_delay_steps": 0,

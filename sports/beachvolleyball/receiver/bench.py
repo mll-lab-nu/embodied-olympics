@@ -214,7 +214,7 @@ def main():
     level = {"L1": 1, "L2": 2, "L3": 3, "boss": scripted.BOSS}[who]
     sight, react, ready = setting(level, sight)
     sport = load_plugin(str(SPORT / "plugin.py"))
-    base = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1, first="A", action_level="low",
+    base = MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=1, first="A", action_level="low",
                        level=level, params=plugin.PIN)
     tm = parity.seat_timing(base, plugin.DECL)
     L, lead = max(1, tm.latency("camera") or 0), tm.lead()

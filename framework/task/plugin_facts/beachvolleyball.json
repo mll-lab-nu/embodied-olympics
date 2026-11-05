@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:b3eabb8f4a059e92cf15fbb89e250949b29e08e7d4fc7cf40cacdb38c86f3248",
+ "source": "sha256:bbc38ee9af922d79b7c1640b0444772ed179f5f7a2eb93e1ae7ab3920d962357",
  "sport": "beachvolleyball",
  "tasks": {
   "beachvolleyball-duel-program-lowlevel-persistent-standard": {
@@ -338,7 +338,7 @@
     }
    }
   },
-  "beachvolleyball-single-program-lowlevel-standard": {
+  "beachvolleyball-match-program-lowlevel-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,

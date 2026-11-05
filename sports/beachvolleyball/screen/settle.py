@@ -78,7 +78,7 @@ def main(argv):
         for j, (p0, v0, wind, _, _) in enumerate(svs):
             if j % shards != shard:
                 continue
-            cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=500 + j, first="A",
+            cfg = MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=500 + j, first="A",
                               action_level="low", level=1, params=PIN)
             m = sport.build(cfg)
             p0, v0, wind = p0 * mirror, v0 * mirror, wind * mirror        # from x > 0 into A's half (x < 0)

@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "javelin-solo-engineer-persistent/18625693d90f",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:04e5b88957b57019dc8b336dfa22e69f7243128ce4f78a9e2bfe7d78613e66e4",
+  "lock": "sha256:26bb18ba17b2f8048a4dedf754827c0d9d075f2cfda20ac5c5f1723733759a4b",
+  "taskspec": "sha256:559739e0197719f656e83d86432b187d4a0c8bdacbd724cb1c9d89738f6a9724"
+ },
+ "release": "sha256:18625693d90f0c94a14d4f015bc57a090036e4106e1c6bc487c0b8e0f6aa98a4",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "javelin-solo-engineer-persistent"
+}

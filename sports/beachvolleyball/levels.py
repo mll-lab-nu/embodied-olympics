@@ -34,7 +34,7 @@ class Idle:
 
 def match(mine: int, theirs: int, seed: int) -> dict:
     sport = load_plugin(PLUGIN)
-    cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=seed, first="A",
+    cfg = MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=seed, first="A",
                       action_level="high", level=theirs, params=PIN)
     build, built = sport.build, []
 

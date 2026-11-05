@@ -54,7 +54,7 @@ bash tools/ci/run_all.sh                      # every static check (locks, proto
   session, so a Run with it is judged void (`platform/no_session`).
 - Every Run reserves whole cores in the pool ledger (`python3 tools/pool_alloc.py show`) and releases them; float mode
   `portable` by default (`--float-mode`).
-- The older scripts still work and wrap the Runner (HarborBackend): `tools/olympiad/run_single.sh`, `run_duel.sh`,
+- The older scripts still work and wrap the Runner (HarborBackend): `tools/olympiad/run_solo.sh`, `run_duel.sh`,
   `run_race.sh`, `run_team.sh`.
 
 ### On apptainer, under Slurm or on one machine (no docker on the nodes)

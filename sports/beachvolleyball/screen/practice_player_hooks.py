@@ -10,7 +10,7 @@ these hooks, at the low level (open robot control), observing every 10 steps (pl
   --opt seat_every=10 with --every 1: the camera variants observe every 10 steps, the default practice player every step
   (other variants: screen/hooks.py's)
 
-    format single, --level 1 / 2:   practice_player on side A against the scripted pair (vs L1 / L2)
+    format match, --level 1 / 2:   practice_player on side A against the scripted pair (vs L1 / L2)
     format duel:                    --variant open_reference --opp-variant practice_player (the reference on A, the
                                     partner on B), --first A / B alternating
 """
@@ -28,7 +28,7 @@ import hooks as ref_hooks  # noqa: E402  (screen/hooks.py: the other variants)
 import partner  # noqa: E402
 import strong  # noqa: E402
 
-FORMAT = "single"
+FORMAT = "match"
 ACTION_LEVEL = "low"
 
 

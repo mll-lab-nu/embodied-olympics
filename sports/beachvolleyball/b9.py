@@ -223,14 +223,14 @@ def run(n: int = 100, seed: int = 9, log=None, wait=WAIT, depth=DEPTH, apex=APEX
     from core.sport import MatchConfig
     plugin = str(Path(__file__).resolve().parent / "plugin.py")
     sport = load_plugin(plugin)
-    S = sport.build(MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1, first="A",
+    S = sport.build(MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=1, first="A",
                                 action_level="high", level=3, params=PIN)).W.spec
     good = 0
     for j, sv in enumerate(services(n, seed, S["ball"] | {"air_density_kg_m3": S["air_density_kg_m3"]},
                                     S["wind_max_m_s"], depth, apex)):
         if only is not None and j not in only:
             continue
-        cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1000 + j, first="A",
+        cfg = MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=1000 + j, first="A",
                           action_level="high", level=level or 3, params=PIN)
         res = receive(sport, cfg, sv, wait, legs, level)
         good += res["good"]

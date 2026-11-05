@@ -1,5 +1,5 @@
 """The official opponent's base running by level (its batter-runner's start and its time to first base, through the
-gated hand-off to the runner: g1team.Players.legs_to_walker): a format single match where the opponent bats first;
+gated hand-off to the runner: g1team.Players.legs_to_walker): a format match where the opponent bats first;
 at its first pitch the rules engine is told a fair ball in play (as tests/test_baseball.py in_play does), so its
 batter becomes the batter-runner in its batting stance (the legs held), and the team's own base running (Team.run)
 takes it to first base.
@@ -26,7 +26,7 @@ from world import DT  # noqa: E402
 
 
 def trial(level: int, seed: int) -> dict:
-    m = SP.build(MatchConfig(sport="baseball", format="single", seats=("A",), seed=seed, level=level,
+    m = SP.build(MatchConfig(sport="baseball", format="match", seats=("A",), seed=seed, level=level,
                              action_level="low", first="opponent"))
     for _ in range(20):
         m.step()

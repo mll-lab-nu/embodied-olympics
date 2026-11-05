@@ -97,7 +97,7 @@ rule = "12.2"
 text = "the service goes in turns of two points a side, whoever wins the rallies (the official rule: the side that wins a rally serves the next). The user's decision of 10-31: the match tests serving against strong receivers, and with the official rule a side that receives well would serve most of the points; in turns both sides serve the same number of points (as table tennis's service order). The robots of a side take its turns in turn"
 affects_result = true
 
-[formats.single]                      # you command both robots of side A against a scripted pair
+[formats.match]                      # you command both robots of side A against a scripted pair
 seats = ["A"]
 first_meaning = "your side, named first: it serves first when the seed's coin toss falls 0, else the scripted pair serves first (FIVB 7.1: the toss's winner takes the service)"
 opponent = true
@@ -120,7 +120,7 @@ first = ["A", "B"]
 id = "BP1"
 what = "observation"
 channel = "truth"
-formats = ["single"]
+formats = ["match"]
 levels = [1, 2, 3]
 text = "the levels see the true ball with the camera reference's fitted noise and misses (fitted when the players also had the sideline and end cameras, before revision 16: it sees the ball better than your head cameras alone), 2 control steps late like your cameras, the wind as the windsocks read it with an error, and their own robots' exact state; the platform's walker that moves their robots steps around every robot by its true position, yours included (a player at this level has no walker); they read nothing else of your side"
 
@@ -128,12 +128,12 @@ text = "the levels see the true ball with the camera reference's fitted noise an
 id = "BP2"
 what = "observation"
 channel = "truth"
-formats = ["single"]
+formats = ["match"]
 levels = [4]
 text = "the BOSS knows the true ball and wind with no noise or latency, your robots' true state (where they stand, how they move) and your commands in force (joint rows, walking commands), so it can foresee where a hit under way sends the ball; its walker steps around every robot by its true position"
 
 [platform_seat]                       # core 0.5.6 (v0.1 1.4, Chi 10-31: core/platform_seat.py): the scripted pair (L1-L3,
-formats = ["single"]                  # the BOSS) plays as a player seat: its program (scripted.Seat) in a process of its
+formats = ["match"]                  # the BOSS) plays as a player seat: its program (scripted.Seat) in a process of its
                                       # own on the seat budget of the task's track (cpus: the default), on its own copy of
                                       # the match fed what the world applied, L steps late (plugin platform_observe); its
                                       # commands received like the player's acts (r = the step the world is at when they
@@ -369,7 +369,7 @@ images = "your robots' head cameras only, as on the real G1: the Intel RealSense
 situation = "observation situation: service (the server holds the ball; the 5 s clock runs), rally (the ball is in play), between_rallies"
 body = "observation robots: per robot of yours: x, y, yaw (the pelvis: where the robot stands and faces), z, roll, pitch (the trunk, torso_link: its height and lean; the trunk's heading is yaw plus the waist's yaw joint), vx, vy, wz (the pelvis's velocity in the world), these nine exact (a real robot localizes itself by vision; given here to leave out the localization, which is not part of the match), the arm targets now and their rates, joints and joint_speeds (all 29, /spec robot joints order; the joint sensors' reading: encoder quantisation and noise, /spec open_control sensing, the same for both sides), pelvis_quat (w, x, y, z) and pelvis_gyro (rad/s in the pelvis's frame: its IMU), the walking command under way (high level), fallen (D11: the pelvis below 0.45 m, the trunk tilted more than 60 deg, or more than 82 N on the parts other than the feet over 0.1 s), holding_ball (the ball rests on its left palm), tossed_s (the game time the ball left its palm, this rally; else null); at the low level also targets (the 29 targets in force), owners (legs / waist / arms: plan = yours, hold = held by the body) and saturated (the joints saturated this step)"
 falls = "a robot has fallen when its pelvis is below 0.45 m, its trunk (torso_link's z axis) tilts more than 60 deg from vertical, or its parts other than the feet carry more than 82 N of the sand's and the net's load (the normal force of their contacts) on average over 0.1 s; a fall is no fault (D11); a robot not standing again (the pelvis above 0.6 m, the trunk within 30 deg of upright) within 3 s of its fall is stood up where its pelvis lies: on its own half at least 0.5 m off the net and 0.7 m from the other robots, facing the net, its plan and gains dropped (its arms at rest at the body's gains, its legs held at the platform's gains until you command them); every service starts with all robots placed standing (D4)"
-field = "single format: you command both robots of side A against a scripted pair of the configured level (1-3); who serves first is the coin toss drawn from the seed (FIVB 7.1: your side or the pair), and the side that serves first starts on the half x < 0 with robots 0 and 1; you succeed by winning the set"
+field = "match format: you command both robots of side A against a scripted pair of the configured level (1-3); who serves first is the coin toss drawn from the seed (FIVB 7.1: your side or the pair), and the side that serves first starts on the half x < 0 with robots 0 and 1; you succeed by winning the set"
 duel_format = "seat A commands side A's two robots (entities 1 and 2), seat B side B's; who serves first is the coin toss drawn from the seed (FIVB 7.1: FIRST_PLAYER's side or the other), and the side that serves first starts on the half x < 0 with robots 0 and 1; you succeed by winning the set"
 team_format = "four seats, one robot each (A1, A2 against B1, B2; your robot is entity 1); you see only your robot's head camera and state; your partner is reachable only through the team channel (POST /say: at most 120 bytes, one message a second, delivered with the game step it was sent; the opponents never see it)"
 
@@ -472,9 +472,9 @@ set = "opponent none: the ball launcher: launch {p, v} (a ball in flight from th
 set_scene = "a ball launched from the opponents' side"   # the instruction's short-scene hint (framework/task/instruction.py scene_line; Chi 11-02)
 set_opponents = ["none"]               # the practice opponents /set works with (the ball launcher of opponent none)
 max_worlds = 4
-formats = ["single", "duel"]
+formats = ["match", "duel"]
 levels = ["low"]
-note = "seed S runs world seed 1 000 000 + S at your task's level; scene {robots: {E: [x, y, yaw]}} places your robots on your half before play. Opponent none: the single format, your side A alone with the ball launcher (a duel seat practises as side A); the other side's robots are off the field (not built: your two robots, the ball and the launcher only); there is no service clock, no set end and no side switch: serve yourself, or launch balls. Opponent practice_player: the duel's world with you on your side (a single-format seat: A) and the practice partner on the other, a player program of its own in its own container (not the official scripted pair, at none of its levels, nor the reference player): the strongest program we have at its interface (C3.2): it reads its side's true ball and wind (declared: [devworld.practice_player] truth_state; your observation never carries truth), and commands its robots at the joint layer like a duel's other seat and plays the duel's set under the duel's rules (both sides serve; /new first: you | opponent); synchronous and real-time worlds. Opponent camera_partner: the weaker practice partner of before (camera images only, it stands where placed), the same rules. Opponent self (format duel): the duel's world with both sides yours (acts {A: [...], B: [...]}, /new first: A | B)"
+note = "seed S runs world seed 1 000 000 + S at your task's level; scene {robots: {E: [x, y, yaw]}} places your robots on your half before play. Opponent none: the match format, your side A alone with the ball launcher (a duel seat practises as side A); the other side's robots are off the field (not built: your two robots, the ball and the launcher only); there is no service clock, no set end and no side switch: serve yourself, or launch balls. Opponent practice_player: the duel's world with you on your side (a match-format seat: A) and the practice partner on the other, a player program of its own in its own container (not the official scripted pair, at none of its levels, nor the reference player): the strongest program we have at its interface (C3.2): it reads its side's true ball and wind (declared: [devworld.practice_player] truth_state; your observation never carries truth), and commands its robots at the joint layer like a duel's other seat and plays the duel's set under the duel's rules (both sides serve; /new first: you | opponent); synchronous and real-time worlds. Opponent camera_partner: the weaker practice partner of before (camera images only, it stands where placed), the same rules. Opponent self (format duel): the duel's world with both sides yours (acts {A: [...], B: [...]}, /new first: A | B)"
 
 [devworld.practice_player]            # the black-box practice player (C3): a player program of its own in its own container
 official = false                      # none of the scripted pair's levels (scripted.py) and not the reference player; framework/task/practice.py refuses a practice player that is official or holds an official file
@@ -484,9 +484,9 @@ level = "low"                         # it acts at the joint layer, as a duel's 
 every = 1                             # it observes every control step (it has no act in flight at L = 0) and commands one robot per call, the two in turn
 files = ["seat/g1_robot_only.xml", "seat/g1_twin.xml"]   # the public robot models its own kinematics and self-collision checks read (/srv/seat/)
 resources = { cpus = 1, memory = "2g", pids = 64 }   # its container (compose practice_player[_<seat>]): its planning (NumPy, MuJoCo kinematics) at every control step, one thread (the duel machine budget: 48 vCPU with two of them)
-platform_levels = [21]                # a retest-only level of the single format (tools/sportlib.retest_levels; GROWTH, as
+platform_levels = [21]                # a retest-only level of the match format (tools/sportlib.retest_levels; GROWTH, as
                                       # flagfootball #664, badminton_g1 #665): never offered to a seat (not in
-                                      # [formats.single] or [official] levels); the platform's growth re-test sets it
+                                      # [formats.match] or [official] levels); the platform's growth re-test sets it
                                       # (RCB_LEVEL); the platform seat then plays the other side with this practice player
                                       # (plugin.py PPProgram; README.md)
 strength = "measured in process (screen/pp_strength.py: side A against the scripted pair, the first server by the match's coin toss; 11-04, tasks 42 and 45, revision 32: level 1's second touch 0.05 m): it wins 48/48 games against level 1, 37/48 against level 2, 17/48 against level 3 and 147/560 (26 %) against the BOSS; the reference program with cameras only wins 0/40 against it"
@@ -542,8 +542,8 @@ levels = [1, 2, 3]                    # L1 official again (task 30, 11-04): at r
                                       # warm-up (the camera reflect baseline won 10/20 at revision 20)
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "91e8bf07bdf8b2b2ba95ee3c091fb28b535fa17983b20ccc84a7f37e221c0af0"
-counts = { "duel" = 20, "single/L2" = 20, "single/L3" = 20, "team" = 20 }
+sha256 = "9b215f12af3ed58949b5461d280c0e5417066b9abdceb838257f367f046267db"
+counts = { "duel" = 20, "match/L2" = 20, "match/L3" = 20, "team" = 20 }
 
 [reference]                           # tools/check stage 5, the reference check (docs/screening/README.md)
 match = "reference_check:reference_match"   # the low-level references (the Engineer track; the high level is kept,
@@ -553,7 +553,7 @@ seeds = 20                            # per level (opponent calibration, truth p
 camera_seeds = 5                      # the camera reference at the lowest level
 
 [[reference.camera_wins]]             # a model match won with cameras only: stage 5's camera-only row (the camera reference
-format = "single"                     # won 0/5 against L1 at revision 33; the user's decision of 11-04, task 30: 1 model match
+format = "match"                     # won 0/5 against L1 at revision 33; the user's decision of 11-04, task 30: 1 model match
 level = 1                             # against L1, registered if it wins)
 who = "Claude Opus 5.5 (opus@v5, a Claude Code subscription seat), seed 1, 1 h preparation, x1 on g4, revision 33 (6ffd7e4c7)"
 score = "16:14"
@@ -561,7 +561,7 @@ evidence = "sports/beachvolleyball/README.md#camera-only-win-stage-5"
 
 [score]                               # the continuous score (core 0.2.14, core/score.py): larger is better
 name = "point_share"
-text = "the side's share of the set's points (0-1), the scripted pair's points counted in the single format"
+text = "the side's share of the set's points (0-1), the scripted pair's points counted in the match format"
 from = "hook"                         # scores() leaves the scripted pair out: Match.continuous_score()
 forfeit = 0.0                         # a side that forfeits gets the worst value
 range = [0, 1]
@@ -573,7 +573,7 @@ episodes = "golden"
 # with a [[tasks]] track = "athlete", action_level = "high")
 [[tasks]]
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
-format = "single"
+format = "match"
 action_level = "low"
 agent_timeout_s = 10400               # Chi's rule of 11-05: preparation + worst match + 1800 s = 7200 + 1321 + 1800 = 10321, rounded up
 [[tasks]]
@@ -582,7 +582,7 @@ format = "duel"
 action_level = "low"
 agent_timeout_s = 10400
 [[tasks]]                             # STANDARDS A4-persist (11-04): the persistent Engineer duel, as the fresh one (the same
-track = "engineer"                    # format, track, action layer and preparation); the single format has none (one task
+track = "engineer"                    # format, track, action layer and preparation); the match format has none (one task
 id = "beachvolleyball-duel-program-lowlevel-persistent-standard"   # holds levels 1-3, a design gap of its own)
 format = "duel"
 action_level = "low"

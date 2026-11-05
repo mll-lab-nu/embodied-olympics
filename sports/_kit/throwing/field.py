@@ -1,4 +1,4 @@
-"""The scripted athletes of the single format: seven robots of one level throwing through the same world (same robot,
+"""The scripted athletes of the solo format: seven robots of one level throwing through the same world (same robot,
 wind and release scatter as the player). A level is a technique (sports/<event>/techniques.json, found on the way to the
 best one by sports/_kit_offline/throwing/optimize.py), data in sport.toml [spec] field_levels: the technique and how far apart the seven
 aim (their facings spread evenly over `spread` degrees). A level's bold technique (techniques.json <technique>_bold,

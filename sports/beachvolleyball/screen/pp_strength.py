@@ -37,7 +37,7 @@ PLUGIN = str(HERE / "plugin.py")
 def pp_match(level=4, seed=1, cls=None) -> dict:
     t0 = time.monotonic()
     sport = load_plugin(PLUGIN)
-    cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=seed, first="A",
+    cfg = MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=seed, first="A",
                       action_level="low", level=level, params=PIN if PINNED else None)
     built, build, count = [], sport.build, {"hits": 0, "returns": 0, "open": False}
 

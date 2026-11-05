@@ -7,7 +7,7 @@ are. A touch of the ball starts a new flight (its reading: none until the new fl
 tracker sees the path break); a level plays a flight only once its reading is steady (scripted.STEADY, the camera
 reference's). Precedent: sports/tabletennis/sim/opponent.py (truth plus Gaussian noise per axis, no camera).
 
-The noise model (sport.toml [formats.single] peer_text; fitted by fit_eyes.py on screen/settle.py log=1: the camera
+The noise model (sport.toml [formats.match] peer_text; fitted by fit_eyes.py on screen/settle.py log=1: the camera
 reference's estimate at every look of 240 legal services into its half, 50 Hz, any wind up to 5 m/s): each look a
 point p + N(0, sigma) per axis, sigma = scale * C[axis] * (d / 10 m) ** Q[axis], d the ball's distance to the end
 camera behind the level's half; a look is missed with the probability 1 - SEEN(t), t the time since the ball was last

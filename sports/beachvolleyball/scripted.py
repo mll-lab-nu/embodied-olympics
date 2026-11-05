@@ -1,4 +1,4 @@
-"""The scripted pair of the single format (levels 1-3, peers: information-equivalent to a player): two robots that
+"""The scripted pair of the match format (levels 1-3, peers: information-equivalent to a player): two robots that
 see the ball as a player's cameras do (peer.py Eyes: its true position plus noise fitted to the camera reference's
 perception, 50 Hz, the camera latency, filtered by their own least-squares fit of its flight; the wind read off the
 windsocks and measured by the ball's flights; never the other side's robots: the receivers where the rules put them),

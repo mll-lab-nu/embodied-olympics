@@ -3,10 +3,10 @@
   practice_player   the practice partner (practice_player/partner.py), the black-box practice player; it observes every 2 control steps
         with the camera images, as in a practice world (no ground truth; play.py --every 2: [devworld.practice_player] every)
 
-    format single, --level 1 / 3:    the partner (seat A) against the scripted team at that level
+    format match, --level 1 / 3:    the partner (seat A) against the scripted team at that level
     format duel, --variant practice_player:      the partner against itself (both seats)
 
-    python3 /tools/play.py --hooks /code/hooks/practice_player_hooks.py --variant practice_player --format single --level 1 --seed S --out DIR
+    python3 /tools/play.py --hooks /code/hooks/practice_player_hooks.py --variant practice_player --format match --level 1 --seed S --out DIR
     python3 sports/baseball/screen/practice_player_hooks.py stage DIR       the simulator and the code for the matches, once
     python3 sports/baseball/screen/practice_player_hooks.py batch N DIR     match N (1-30) of the grid below in the sport's image
                                                                (cluster A: qsub.sh ... --array 1-30)
@@ -22,7 +22,7 @@ sys.path.insert(0, str(HERE.parent / "practice_player"))
 
 import partner  # noqa: E402
 
-FORMAT = "single"
+FORMAT = "match"
 ACTION_LEVEL = "low"
 
 
@@ -41,7 +41,7 @@ def summary(res, players):
 
 
 # ---------------------------------------------------------------------------------------------- the strength batch
-GRID = [("single", 1), ("single", 3), ("duel", None)]   # x seeds 1-10: match n (1-30) is GRID[(n-1) // 10], seed (n-1) % 10 + 1
+GRID = [("match", 1), ("match", 3), ("duel", None)]   # x seeds 1-10: match n (1-30) is GRID[(n-1) // 10], seed (n-1) % 10 + 1
 
 
 def stage(data: str) -> None:

@@ -34,7 +34,7 @@ import sys
 import time
 try:
     import tomllib
-except ModuleNotFoundError:     # python 3.10 (the run scripts' hosts: run_single.sh starts this with python3)
+except ModuleNotFoundError:     # python 3.10 (the run scripts' hosts: run_solo.sh starts this with python3)
     tomllib = None
 from pathlib import Path
 
