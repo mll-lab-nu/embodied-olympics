@@ -2,7 +2,7 @@
 through refpartner: its cameras, flight fit, walking policy, canned strokes, receive) whose random legal serve is
 drawn by how hard it is. Each of its legal serves (the canned serve and the measured legal ones, rl/g1_serves_measured.json,
 landing >= 10 cm inside the lines; the same set as engref.serve_random) is drawn with weight w ** SERVE_HARD, w = the
-share of reference-vs-reference points that serve won outright in the 24 x1 duels of G1FIX round 3
+share of reference-vs-reference points that serve won outright in 24 x1 reference duels
 (rl/g1_serve_aces.json, (aces + 1) / (n + 2)); every serve stays possible and the toss point / timing scatter is
 engref's. Official x1 duels against today's practice player (internal design notes): point share
 0.665 vs 0.485 for the control, 19 of 24 games.

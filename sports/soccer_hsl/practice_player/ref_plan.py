@@ -1,7 +1,7 @@
 """soccer_hsl's practice player: the plan module (sport.toml [devworld.practice_player]; practice_player/team.py runs it).
 
-PRACTICEMAX (11-02: "the practice player is the agent's model to learn from; if it is weak the match will not play
-out"): the strongest program we have at the practice player's interface (the high level: walk / stand / kick per
+The practice player is the agent's model to learn from (if it is weak the match will not play out), so it is the
+strongest program we have at the practice player's interface (the high level: walk / stand / kick per
 robot, one act per call). Its plan is the camera reference's (the truth reference's plan: every field robot goes for
 the ball with the in-walk kick, the goalkeeper on its line between the ball and the goal, kick-off / penalty / shoot-out
 roles from the referee's information), a copy made for the practice player (it imports none of the sport's modules),
@@ -81,7 +81,7 @@ TRUNK_TOP_Z = 0.85                            # overhead formats: the height at 
 # at HEAD_SCAN_V rad/s, each robot starting at its own waypoint. A head request is sent when it moves by more than
 # HEAD_SEND_RAD. REF_HEAD=hold (screening: the head held as up to soccer-rc-10, no look commands)
 HEAD_TRACK_S, HEAD_RECALL_S, HEAD_SEND_RAD, HEAD_SCAN_V = 0.5, 1.5, 0.04, 2.5
-# the robust fusion of the robots' ball detections (Reference.fuse, HEADLOOK 10-31; REF_FUSE=mean: the plain mean of
+# the robust fusion of the robots' ball detections (Reference.fuse; REF_FUSE=mean: the plain mean of
 # every detection, as up to then): track gate radius (m) + growth per second of track age (the strong kick's 6 m/s),
 # the track age beyond which any detection is taken, the group radius, the range weight's d0 (m^2); a first version
 # (0.7 m + 2 m/s, 1.0 s) rejected the re-sighted ball after kicks (Athlete vs L1 7 / 18 wins against 16 / 20)
@@ -996,7 +996,7 @@ class Reference:
         return bool(est)
 
     def fuse(self, est, t_frame):
-        """The ball from the robots' detections [(ground point, robot position)] of one frame (HEADLOOK 10-31, robust
+        """The ball from the robots' detections [(ground point, robot position)] of one frame (robust
         fusion; up to then the plain mean, which a false blob pulled off in 20 % of frames): (1) two or more detections
         within FUSE_GROUP_M of one of them: that group; (2) else single detections gated against the track (the last
         estimate carried to the frame by its velocity; radius FUSE_GATE_M + FUSE_GATE_V x its age, the strong kick's

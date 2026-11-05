@@ -216,7 +216,7 @@ def test_deepseek_harness():
 
 
 def test_selfhost_deepseek_harness():
-    """SELFHOST 11-05: DeepSeek Harness on the self-hosted vLLM front: Bearer key, thinking without budget -> adaptive."""
+    """DeepSeek Harness on the self-hosted vLLM front: Bearer key, thinking without budget -> adaptive."""
     def run(px):
         h = {"anthropic-version": "2023-06-01", "x-api-key": "placeholder"}
         st, _ = px.call("POST", "/v1/messages", {"model": "deepseek-v4.1-flash", "stream": True, "max_tokens": 10,
@@ -246,7 +246,7 @@ def test_selfhost_deepseek_harness():
 
 
 def test_selfhost_glm_claude_code():
-    """SELFHOST 11-05: Claude Code on the self-hosted GLM front: thinking cannot be switched off (dropped), effort
+    """Claude Code on the self-hosted GLM front: thinking cannot be switched off (dropped), effort
     sent even when the request names no thinking, Bearer key in place of the seat's placeholder."""
     def run(px):
         h = {"anthropic-version": "2023-06-01", "authorization": "Bearer placeholder"}

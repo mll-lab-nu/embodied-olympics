@@ -7,7 +7,7 @@ a practice world (opponent "practice_player") through the player's interface onl
 whitelisted state and the head cameras' PNG) and /spec, acts at the skill layer (act / move / toss). No ground truth,
 no simulator import (numpy and pillow).
 
-v2 (G1FIX 11-02): it receives serves and returns, and its serves are legal (README.md, the practice player):
+v2: it receives serves and returns, and its serves are legal (README.md, the practice player):
 
   sight   the orange cork in each head camera's tile (red over blue, green between), its pixel centroid -> a ray
           (/spec cameras: the pinhole's focal length; view_cameras: each frame's pose)
@@ -44,7 +44,7 @@ import numpy as np
 TILE = (480, 360)
 DT = 0.01
 # Legal serves: the act relative to the pelvis at its spot and the toss `drop` m above the contact (released from
-# rest), each delivered legally by this player in its practice world (G1FIX 11-02: 34 candidate serves of the
+# rest), each delivered legally by this player in its practice world (34 candidate serves of the
 # feasibility gate's, 10-20 serves each, then the chosen ones again; README.md, the practice player). Per court scale
 # and service court: the normal serve (high and deep: gate 231 right, 268 left) first, then the hard one (the legal
 # one a receiver at its spot needs the most time to reach, short and flat: gate 212 right, 246 left).

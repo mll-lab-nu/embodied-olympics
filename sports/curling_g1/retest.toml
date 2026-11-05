@@ -1,4 +1,4 @@
-# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, 11-04).
+# The growth re-test of the Persistent Championship (framework/growth, eo growth ...).
 # Read by the re-test tool and by the release card; never enters a match (tools/sportlib.py NOT_IN_SIM).
 schema = "eo-retest/1"
 sport = "curling_g1"

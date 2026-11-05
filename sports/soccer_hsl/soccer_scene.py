@@ -63,7 +63,7 @@ if BODY_NAME not in BODIES:
 #   athlete_head  (yaw, pitch) the Athlete track's skill layer holds the head at (rad): the camera 25 degrees below the
 #                 horizon (8 + 17), as the head cameras of the earlier worlds; since soccer-rc-11 the hold of `look`
 #   skill_head_obs (yaw, pitch) what the learned skills read of the head joints (soccer.HEAD_OBS "hold", speeds 0):
-#                 the head angles they were trained with, MEASURED (HEADLOOK 10-31): the skills were trained with the
+#                 the head angles they were trained with, MEASURED: the skills were trained with the
 #                 head target at athlete_head on the platform PD, where the T1's soft head (kp 1.14) sagged to a pitch
 #                 of 0.64 (walking, sd 0.05) and the T2's stiffer one to 0.325; read at 0.30 the T1's walking skill
 #                 falls within seconds (18 falls in 12 s of ready), read at 0.55-0.72 it walks
@@ -142,7 +142,7 @@ NET_SOLREF = (0.05, 2.0)
 NET_SOLIMP = (0.3, 0.9, 0.03, 0.5, 2.0)
 NET_FRICTION = (0.8, 0.005, 0.0001)
 NET_T = 0.04                        # half the collision thickness
-IDENTITY_VERSION = "team-colour-number/2"         # /2 (DECALS 11-04): big digits front and back only, no vendor marks
+IDENTITY_VERSION = "team-colour-number/2"         # /2: big digits front and back only, no vendor marks
 TEAM_RGB = {"A": (40, 90, 245), "B": (230, 40, 40)}
 ROBOT_NUMBERS = {r: int(r[1:]) for r in ROBOTS}
 TEAM_RGBA = {r: tuple(v / 255 for v in TEAM_RGB[TEAM_OF[r]]) + (1.0,) for r in ROBOTS}
@@ -173,12 +173,12 @@ FLOOR_SOLREF = (0.010, 1.0)     # soccer-rc-9: the physics step is the body entr
 FLOOR_SOLIMP = (0.95, 0.99, 0.001, 0.5, 2.0)
 # soccer-rc-9: the robots' feet (the bodies "*ankle_roll_link") keep MuJoCo's default contact parameters, as every other
 # robot geom: a foot-turf contact mixes them with the floor's (equal solmix: solref (0.015, 1.0), solimp (0.925, 0.97,
-# 0.001, 0.5, 2)), exactly as the skills were trained (RLSKILL skill_env.py sets only the floor). With the feet at the
+# 0.001, 0.5, 2)), exactly as the skills were trained (its skill_env.py sets only the floor). With the feet at the
 # floor's (0.010, 1.0), (0.95, 0.99, ...) (a stiffer contact than training) the frozen walking skill v1 fell after 2-4 s
 # standing still and after 7 s walking at 1 m/s; with the training's contact it stood 20 s and walked 20 s without a
 # fall (seed sweep, 2026-10-27). Up to soccer-rc-8 the feet had the floor's near-rigid 4 ms contact (D2 above)
 FOOT_SOLREF, FOOT_SOLIMP = (0.02, 1.0), (0.9, 0.95, 0.001, 0.5, 2.0)
-# The foot-ball contact (soccer-rc-9, RLSKILL 10-27): its own contact pair with sliding friction 0.50, every other
+# The foot-ball contact (soccer-rc-9): its own contact pair with sliding friction 0.50, every other
 # parameter the ball's (BALL_SOLREF, BALL_SOLIMP). Source: Tan, Weizman, Alam, Fuss, "The Coefficient of Friction of
 # Soccer Balls", Proceedings 49(1):92 (ISEA 2020): nine size-5 match balls sliding on leather (a boot upper's
 # material), 0.37-0.63; 0.50 is the middle of that range. Before, the ball's priority-1 friction 1.0 applied to the
@@ -352,7 +352,7 @@ def identity_spec():
                             "Numbers may be occluded or too small to read; no hidden player detections are provided.")
 
 
-# The jersey numbers (DECALS 11-04: the vendor's marks off the T1, only the digits, big, on the chest and the
+# The jersey numbers (the vendor's marks off the T1, only the digits, big, on the chest and the
 # back, nothing on the neck or shoulders): white strokes alone (no plate), each a thin bar laid on the trunk. For a body
 # of NUMBER_FACES they follow the trunk's surface NUMBER_GAP off it (rays along -x / +x onto the trunk's visual mesh,
 # trunk_surface), centred at the heights there, and its `logo` geom is left out (robot_root); another body (the T2)
@@ -533,7 +533,7 @@ def robot_root(prefix: str = "", team_rgba=None, body=None, bw=None) -> ET.Eleme
         vis.set("rgba", " ".join(repr(float(x)) for x in team_rgba))
         logo = (NUMBER_FACES.get(B.name) or {}).get("logo")
         for g in [g for g in trunk.findall("geom") if logo and (g.get("mesh") or "").endswith(logo)]:
-            trunk.remove(g)                         # DECALS 11-04: the vendor's marks off the trunk (the numbers only)
+            trunk.remove(g)                         # the vendor's marks off the trunk (the numbers only)
     head = links[prefix + W["head_link"]]
     ET.SubElement(head, "camera", name=prefix + "egocentric", pos=" ".join(repr(float(x)) for x in W["cam_pos"]),
                   quat=" ".join(repr(float(x)) for x in cam_quat(W["cam_pitch_deg"])), fovy=repr(CAM_FOVY_DEG))

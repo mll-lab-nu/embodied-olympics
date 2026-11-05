@@ -41,8 +41,8 @@ official opponents' (or the reference player's) files and import none of their m
       kind "declared"  the sport's practice world declares an official opponent for this Task (sport.toml [devworld]
                        opponents / opponents_by_format, as core/practice.py resolves them) while the Task ships a
                        practice service: the release filters it out today (defaults.toml [practice] sidecar_mount =
-                       public), but the sport offers no public practice opponent in its place; FWTEST2's black_box
-                       sidecar served exactly these.
+                       public), but the sport offers no public practice opponent in its place; a black_box
+                       sidecar of an earlier test served exactly these.
     marked(task_dir)  a Task the generator marked: its lock carries the gap practice.sidecar.opponents (a gap blocks
                       freezing; the generator writes it for the declared case from the same rule, declared_official).
 

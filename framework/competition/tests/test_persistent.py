@@ -195,7 +195,7 @@ class Advance(unittest.TestCase):
 
 
 class SoloSeries(unittest.TestCase):
-    """PERSIST4: the persistent solo series (open_board_serial@1): one line per entrant, one seat, no
+    """The persistent solo series (open_board_serial@1): one line per entrant, one seat, no
     opponent; each run waits for its line's previous result and carries its snapshot; lines run side by side."""
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

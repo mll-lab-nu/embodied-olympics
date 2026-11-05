@@ -1,4 +1,4 @@
-"""SPECLEAK (11-02, core 0.5.15): nothing a seat reads during play gives the true position of the ball or of the other
+"""No state leak (core 0.5.15): nothing a seat reads during play gives the true position of the ball or of the other
 team's robots beyond what SSL grants (`vision`: SSL-Vision's noisy detections, `tracked`: the tracker's output; the own
 robots' `robots` state is their radio feedback, S14). soccer_ssl has no cameras, so /spec had no camera pose to leak; this test
 keeps it so. A few hundred steps of the reference in the duel; every number of seat A's /spec and of its whitelisted

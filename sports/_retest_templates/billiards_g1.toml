@@ -1,4 +1,4 @@
-# Growth re-test TEMPLATE for billiards_g1 (framework/growth, GROWTH 11-04). Fill it in, then move it
+# Growth re-test TEMPLATE for billiards_g1 (framework/growth). Fill it in, then move it
 # to the sport's directory as sports/<sport>/retest.toml (status = "filled") with a retest_metrics.py next to it.
 # It lives here because the sport is not on main under this name: sports/billiards_g1 on a development branch (main: sports/billiards).
 # Capability ids: sport.toml [capabilities] a1-a4 / b1-b3 (2 = primary) until the sport's card has its C-contract;

@@ -191,7 +191,7 @@ class Ledger:
 
 def take(cores: list[dict], free: set[int], n: int, smt_share: bool) -> list[int] | None:
     """n logical CPUs from whole free physical cores (one L3 domain if possible: the official machine's 16-vCPU seats
-    each get a whole domain, the world core 0's, SEATCPU B); None: no room."""
+    each get a whole domain, the world core 0's); None: no room."""
     whole = [c for c in cores if all(t in free for t in c["threads"])]
     need = n
     by_l3: dict[str, list[dict]] = {}

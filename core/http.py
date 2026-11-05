@@ -16,7 +16,7 @@ every seat it may be (4 open connections and 20 per second per such seat); an ad
 Cores <= 0.2.15 charged a connection to the first seat its address may be: without SEAT_HOSTS every local seat shared
 the first seat's budget (a team format's local seats got 429s). Every refusal for the budget is a bare 429 (no body),
 which never reached the match: core/client.py retries it. Every such refusal is counted in the seat's stats
-(final.json seats.<seat>: http_429_rate, http_429_open, http_429_conn; FWTEST 10-19)."""
+(final.json seats.<seat>: http_429_rate, http_429_open, http_429_conn)."""
 from __future__ import annotations
 
 import json
@@ -111,7 +111,7 @@ _resolve_lock = threading.Lock()
 
 
 def host_addresses(host, fresh_s: float | None = None) -> set:
-    """The addresses of a seat's container, looked up at most once per RESOLVE_TTL_S (FWTEAM 10-20: the accept thread
+    """The addresses of a seat's container, looked up at most once per RESOLVE_TTL_S (the accept thread
     looked up every seat's host for every connection, about 0.35 ms each through Docker's DNS; one seat flooding the
     server with connections then slowed every other seat's requests in the accept queue). A failed lookup is retried
     after 1 s; `fresh_s`: the age a cached answer may have (seat_allowed looks up again after a miss, at most once a
@@ -189,7 +189,7 @@ def make_server(service, seats, hosts, port=8000):
                     traceback.print_exc()
             why = self.server.admit(seat)       # the authenticated seat's own budget, never another seat's
             if why:
-                self.server.note(seat, "http_429_" + why)   # FWTEST 10-19: every budget refusal is counted
+                self.server.note(seat, "http_429_" + why)   # every budget refusal is counted
                 return self.too_many()
             try:
                 self.handle_seat(seat, ep, post)
@@ -230,7 +230,7 @@ def make_server(service, seats, hosts, port=8000):
                 return self.send(exc.code, {"error": str(exc)})
             except Exception:  # noqa: BLE001
                 return self.send(400, {"error": f"malformed request: a JSON object of at most {kib} KiB required"})
-            deploys.bind(deploys.from_headers(self.headers) if ep in ("act", "ready", "start", "resign") else None)   # D3; ready: the review comes from the agent's shell (core 0.2.39); start: its row's source (FWTEST 10-19: was always program_raw)
+            deploys.bind(deploys.from_headers(self.headers) if ep in ("act", "ready", "start", "resign") else None)   # D3; ready: the review comes from the agent's shell (core 0.2.39); start: its row's source (was always program_raw)
             try:
                 fn = service.routes(post).get(ep)
                 code, out = (404, {"error": "unknown endpoint"}) if fn is None else fn(seat, body)
@@ -281,7 +281,7 @@ def make_server(service, seats, hosts, port=8000):
                 return None
 
         def note(self, seat, key):
-            """Count a refusal in the seat's stats (final.json seats.<seat>; FWTEST 10-19: before, a 429 of the HTTP
+            """Count a refusal in the seat's stats (final.json seats.<seat>; before, a 429 of the HTTP
             budget left no record anywhere). Never fails a request."""
             st = (getattr(service, "seats", None) or {}).get(seat)
             if st is None or not hasattr(st, "count"):
@@ -308,7 +308,7 @@ def make_server(service, seats, hosts, port=8000):
                 else:
                     self.recent.pop(addr[0], None)
             if not ok:
-                if len(mine) == 1:                 # FWTEST 10-19: the address's connection budget, counted per seat
+                if len(mine) == 1:                 # the address's connection budget, counted per seat
                     self.note(mine[0], "http_429_conn")
                 try:
                     request.settimeout(.1)

@@ -72,7 +72,7 @@ PRACTICE_PLAYERS = (PRACTICE_PLAYER, *(((DECL.get("devworld") or {}).get(PRACTIC
 VISION_DELAY_STEPS = int(round(float(SPEC["vision"]["latency_s"]) / W.CONTROL_DT))
 DEFAULT_LEVEL = int(DECL["formats"]["match"].get("default_level", 2))
 LEVELS = tuple(DECL["formats"]["match"]["levels"])
-# the own robots' state in the observation (SSLS14, 11-04; sport.toml [own_state]): "vision" (the release since
+# the own robots' state in the observation (sport.toml [own_state]): "vision" (the release since
 # soccer_ssl-12, S14: only what a real SSL team gets, its robots in SSL-Vision's detections and the radio feedback, no
 # pose, no velocity) or "exact" (soccer_ssl-11d and before: pose and velocity from the robots' own sensors, exact and
 # without delay; an option for experiments). A match option: MatchConfig.params own_state (RO_PARAMS), else
@@ -331,7 +331,7 @@ class SSLMatch(MatchBase):
         self.perception = "vision"  # SSL-Vision's detections (the archived previews had camera images / onboard)
         self.own_state = own_state_mode(cfg)   # S14: "vision" (the own robots from SSL-Vision) or "exact" (experiments)
         self.gc = GCState()
-        # SSLX1 (10-31): in a real-time world SSL-Vision's frames are drawn in a process of their own (sim/vision.py
+        # in a real-time world SSL-Vision's frames are drawn in a process of their own (sim/vision.py
         # VisionProc: the same packets, off the world thread); RCB_SSL_VISION_PROC=0 draws them here
         self.vproc = (VIS.VisionProc() if self.perception == "vision" and cfg.slowdown is not None
                       and os.environ.get("RCB_SSL_VISION_PROC", "1") != "0" else None)
@@ -347,7 +347,7 @@ class SSLMatch(MatchBase):
         # a fixture that allows a draw (core 0.5.2, MatchConfig.draws = "goals": the Championship round robin): a
         # level full time ends the match as a draw, no shoot-out (S5's shoot-out stays for every other fixture)
         self.w.referee.draws = bool(getattr(cfg, "draws", None))
-        # the referee options under study (SSLREAL 11-01, sim/referee.py parse_rules: crash=autoref, pushing=autoref|off,
+        # the referee options under study (sim/referee.py parse_rules: crash=autoref, pushing=autoref|off,
         # ball_holding=off; the defaults judge as soccer_ssl-10 declares): an experiment switch, recorded as an event
         rules = os.environ.get("RCB_SSL_REFEREE_RULES", "")
         if rules:
@@ -378,7 +378,7 @@ class SSLMatch(MatchBase):
         if self.opp is not None:
             self.link = parity.PlatformLink(parity.seat_timing(cfg, DECL), OPP)
             self.link.model("state", "SSL-Vision packets (its own noise stream) + its own robots' sensors + the referee")
-        # core 0.5.6 (SCRIPTSEAT, 10-31: core/platform_seat.py): with MatchConfig.platform_seat the scripted team
+        # core 0.5.6 (core/platform_seat.py): with MatchConfig.platform_seat the scripted team
         # plays as a player seat: its program (SSLSport.platform_program: the same ScriptedTeam, the same rng stream)
         # runs in a process of its own; the world only takes its view after every step (platform_observe: the
         # PlatformLink's channel at the seat's latency, its own SSL-Vision stream captured here as before) and applies
@@ -497,7 +497,7 @@ class SSLMatch(MatchBase):
             else:
                 st = rig.state() if (r.get("on_field") and hasattr(rig, "state")) else {}
                 beam = bool(st.get("ball_in_beam", False))
-            # own_state "vision" (SSLS14): no pose and no velocity, its robots only in the detections (its tracker:
+            # own_state "vision": no pose and no velocity, its robots only in the detections (its tracker:
             # opponents ScriptedTeam.vision_view, builtin_players.OwnTracker)
             us[n] = (dict(on_field=bool(r.get("on_field")), ball_in_beam=beam) if vis else dict(r, ball_in_beam=beam))
         out = {"t": tv["t"], "step": w.k, "team": "yellow", "sign": w.sign("yellow"), "us": us,
@@ -640,7 +640,7 @@ class SSLMatch(MatchBase):
         """A referee event as `team` sees it (team frame, us / them), or its own robot's event; None otherwise."""
         if e.get("type") in ("skill", "robot_event"):
             x = self.w.own_event(e, team)
-            if x is not None and self.own_state == "vision":   # SSLS14: nothing computed from the exact pose
+            if x is not None and self.own_state == "vision":   # nothing computed from the exact pose
                 x = {k: v for k, v in x.items() if k not in W.OWN_STATE_VISION_DROP and k != "err_m"}
             return x
         s = self.w.sign(team)
@@ -679,7 +679,7 @@ class SSLMatch(MatchBase):
         return out
 
     def observe(self, seat, query=None):
-        """observe_vision, built once per seat and world state (SSLX1 10-31: a 100 Hz program's observe and its act's
+        """observe_vision, built once per seat and world state (a 100 Hz program's observe and its act's
         reply `now` see the same step; each build reads the world under the service's lock): the cache holds while
         nothing changed the match (the step, a command, a resume, a forfeit, a practice /set: _obs_key); in a
         real-time world only (cfg.slowdown), where nothing else changes it"""
@@ -1121,7 +1121,7 @@ class SSLSport:
         # the low level (the Engineer track) replaces the skill texts with its own (sport.toml [spec_low])
         level = dict(DECL.get("spec_low") or {}) if low else {}
         contract = {"control_contract": LL.describe()} if low else {"skill_contract": K.describe()}
-        # SSLS14 / soccer_ssl-12: the own robots' mode (sport.toml [own_state]); [spec], [spec_low] and
+        # soccer_ssl-12: the own robots' mode (sport.toml [own_state]); [spec], [spec_low] and
         # lowlevel_api.describe() carry the default's ("vision") texts, another mode ("exact", experiments) its own
         mode = getattr(m, "own_state", OWN_STATE.get("default", "vision"))
         T = dict(OWN_STATE.get(mode) or {})
@@ -1207,9 +1207,9 @@ class SSLSport:
         import dataclasses
 
         def first_side(me):
-            # REVSOC 11-05: "first" (you / opponent / A / B) is honoured with every opponent; with none and self it was
+            # "first" (you / opponent / A / B) is honoured with every opponent; with none and self it was
             # dropped and the match's first (A, blue) kicked off: seat B's "first": "you" gave the kick-off to blue
-            # (found by a TSS-F02 seat in its practice)
+            # (found by a seat in its practice)
             f = {"you": me, "opponent": "B" if me == "A" else "A"}.get(str(first), str(first))
             if f not in ("A", "B"):
                 raise Refused("first must be you, opponent, A or B")

@@ -125,7 +125,7 @@ BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of h
   program beat the old level 2), level 1 is a warm-up level (not official), the reference never takes out through a
   protected guard.
 
-The growth re-test (11-04, GROWTH; no revision change, the official levels and tasks play as before):
+The growth re-test (no revision change, the official levels and tasks play as before):
 `retest.toml` (the capability tree, the opponents L3, the BOSS and the practice player) and `retest_metrics.py`;
 `[devworld.practice_player] platform_levels = [21]`, a retest-only level of format match at which the red team is the
 practice player in mode strong (`plugin.RetestMatch`), so `practice_player/` is also in the official world's

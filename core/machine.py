@@ -3,7 +3,7 @@ their fixed inner split. One vCPU is one hardware thread. Standard library only 
 
     machine        one match per machine of MACHINE_VCPU (a g4-standard-48: L3_DOMAINS L3 cache domains of
                    VCPU_PER_L3_DOMAIN vCPUs, 8 cores / 16 threads each): every player seat is one whole domain (its
-                   size is framework/task/defaults.toml [seat.cpus], 16 for both tracks, SEATCPU option B), the
+                   size is framework/task/defaults.toml [seat.cpus], 16 for both tracks), the
                    platform seat (a scripted opponent's program, core/platform_seat.py) a player seat's size, and the
                    world container (WORLD_VCPU) + the system's SYSTEM_VCPU share the remaining domain (the one with
                    core 0): a duel = 16 + 16 + 12 + 2 = 46 <= 48 (fits)
@@ -12,8 +12,8 @@ their fixed inner split. One vCPU is one hardware thread. Standard library only 
                    seat, core/workers.plan_cpus); a task without plan workers (the Engineer track, or a sport without
                    a planner) gives the plan part to rendering
     minimum        each sport declares, for outside users, the fewest world vCPU at which it runs stably and its
-                   render config there (sport.toml [machine] min_world_vcpu / min_render, from the VCPUMIN
-                   measurement): informational, never the official setting
+                   render config there (sport.toml [machine] min_world_vcpu / min_render, from the minimum
+                   stable world measurement): informational, never the official setting
 
 A sport declares no world size of its own: the generator refuses sim_cpus and plan_cpus in sport.toml.
 """

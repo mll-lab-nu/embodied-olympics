@@ -1,4 +1,4 @@
-"""Tests of core 0.4.0's configuration path (IMPL-CORE item 1): core/taskspec.py is the one reader of a task's
+"""Tests of core 0.4.0's configuration path: core/taskspec.py is the one reader of a task's
 configuration and of the process environment; the allowed environment overrides are recorded; the match configuration
 (and with it the slowdown) has one path; eo-taskspec/1 files read onto the same TaskSpec; the fixture's binding; the
 lint (tools/ci/check-core-env.py). Standard library only (no simulator):

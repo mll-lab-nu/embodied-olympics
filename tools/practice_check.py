@@ -29,7 +29,7 @@ numeric_run in containers of its own (no network, limited):
     hashes still agree.
 exit 0 = (a) and (b) hold. Prints one JSON report.
 
-The realtime rehearsal check (core 0.5.23, RTCORE 11-04):
+The realtime rehearsal check (core 0.5.23):
 
     python3.12 tools/practice_check.py TASK_DIR --realtime [OPPONENT [SEED]] [--seat S] [--seconds N]
                                        [--slowdown S] [--no-cameras] [--cpus N] [--cpuset CPUS] [--observe]
@@ -353,7 +353,7 @@ def main(argv):
                    "PRACTICE_PLAYER_LOCAL": json.dumps({"practice_player": pp["player"], **variants})}
             cmd += ["-v", f"{practice_player_dir}:/practice_player:ro"]
         if pp.get("image") and (argv[1] == pp.get("name", "practice_player") or argv[1] in variants):
-            # a practice player with a container image of its own (SSLCHAMP 11-03: soccer_ssl's Sumatra; the official
+            # a practice player with a container image of its own (e.g. soccer_ssl's Sumatra: the official
             # image plus the player's runtime): the check runs in that image, as the practice player's container does
             image = service_image((task / "environment" / "docker-compose.yaml").read_text(), "practice_player") or image
     for k, v in env.items():

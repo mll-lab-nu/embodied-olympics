@@ -1,4 +1,4 @@
-"""The operator's stop, shared by every Runner in the process (FWINT2 10-20).
+"""The operator's stop, shared by every Runner in the process.
 
 `eo run` runs one Runner in the main thread: SIGTERM / SIGINT raise KeyboardInterrupt there (runner.stop_on_signals).
 `eo comp run` runs a Runner per fixture in worker threads, where no signal arrives: the handler sets STOP instead,

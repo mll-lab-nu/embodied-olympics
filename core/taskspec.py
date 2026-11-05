@@ -689,7 +689,7 @@ def read_ro(data: dict) -> dict:
     if "sides" in data:
         match["sides"] = dict(data["sides"]) if data.get("sides") else None
     # the action level is not in a gen-1 file (RCB_ACTION_LEVEL gives it; its `track` is a separate declaration)
-    # core 0.5.29 (REVIEWWIN 11-04): the review windows by unit end reason (sport.toml [timing.review_windows], the
+    # core 0.5.29: the review windows by unit end reason (sport.toml [timing.review_windows], the
     # TaskSpec's review.windows_s, e.g. a 600 s half time). Before, an ro-taskspec/1 file carried none, so the world
     # held every review, half time included, to timing.review_s while the instruction stated the longer window.
     windows = (data.get("review") or {}).get("windows_s") or {}
@@ -878,7 +878,7 @@ def fixture(seats=(), environ=None) -> dict:
            "codes": pairs(setting("RO_SEAT_CODES", environ=e)), "fixture_id": None,
            "run_id": setting("RO_RUN_ID", environ=e), "continuity": None,
            "draws": (setting("RO_DRAWS", environ=e) or "").strip().lower() in ("1", "true", "yes", "on")}
-    cont = setting("RO_CONTINUITY", environ=e)     # the Runner passes its continuity as JSON (FWINT2 10-20)
+    cont = setting("RO_CONTINUITY", environ=e)     # the Runner passes its continuity as JSON
     try:
         cdoc = json.loads(cont) if cont else None
     except ValueError:

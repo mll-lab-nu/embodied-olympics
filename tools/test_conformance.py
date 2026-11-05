@@ -87,7 +87,7 @@ class Verdicts(unittest.TestCase):
         self.assertFalse(run.rate_check()["pass"])
 
     def test_rate_lag_without_a_declared_delay(self):
-        """FWTEST 10-19: with D = 0 the core's act reply has no seen_step; the seat helper measures the lag from the
+        """With D = 0 the core's act reply has no seen_step; the seat helper measures the lag from the
         reply's wall_s_after_request in control periods (before: nothing measured, within None, the check failed)."""
         ns = {}
         exec(compile(C.SEAT_PY.split("\ndef main", 1)[0], "seat", "exec"), ns)

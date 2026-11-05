@@ -21,7 +21,7 @@ for t in "${tests[@]}"; do
   if run "$t"; then
     echo "::endgroup::"
   else
-    # some tests time wall-clock deadlines and fail on a loaded host (FWRACE 10-20, problem 6): once more when it
+    # some tests time wall-clock deadlines and fail on a loaded host: once more when it
     # is quiet; a pass then is reported as flaky, a second failure fails the job
     echo "::endgroup::"; echo "::group::$t (again, on a quiet host)"
     bash tools/ci/runner/wait_load.sh 32 900

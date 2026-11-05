@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""stuntcar's series_stats hook (the previous-match feed of a persistent series, PERSIST4 11-03): the runs and jumps
+"""stuntcar's series_stats hook (the previous-match feed of a persistent series): the runs and jumps
 of the trick show from the world's final.json. Standard library only: python3 sports/stuntcar/tests/test_series_stats.py"""
 from __future__ import annotations
 

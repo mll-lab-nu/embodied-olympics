@@ -125,14 +125,14 @@ class Runner:
         """Does a persistent Run here draw (and its next match need) the complete broadcast video? Only a real series
         match: the series feed on (Runner option series_feed, default on), a backend that delivers the feed (not
         Harbor's), and a fixture that is not one of the platform's own checks (NOT_SERIES: the post-match playable
-        check and the controller re-tests play a one-match line of their own; TEST1104: such a check was held to the
+        check and the controller re-tests play a one-match line of their own; such a check was once held to the
         video rule and sealed void)."""
         if self.options.get("series_feed", "on") == "off" or not getattr(self.backend, "delivers_series_feed", True):
             return False
         return ((fixture or {}).get("created") or {}).get("by") not in NOT_SERIES
 
     def statelog_on(self) -> bool:
-        """Does a match without the series video record its StateLog (RCB_RENDER_VIDEO=live, LIVEPROD 11-04)? Yes
+        """Does a match without the series video record its StateLog (RCB_RENDER_VIDEO=live)? Yes
         unless the Runner option statelog is off or the backend draws every match's video anyway (its `video`
         option: RCB_RENDER_VIDEO=1, which records the StateLog as well)."""
         if self.options.get("statelog", "on") == "off":
@@ -287,7 +287,7 @@ class Runner:
         video_wait = 0.0
         grace_s = float(self.options.get("grace_s") if self.options.get("grace_s") is not None else task.grace_s)
         if persistent and self.series_video_on(fixture):
-            # PERSISTFEED / SERIESFEED: each seat's earlier matches as a spectator and a
+            # the series feed: each seat's earlier matches as a spectator and a
             # referee saw them plus its own record (framework/run/series_feed.py); written under the Run's series/
             # and sealed with its evidence. This match's broadcast video for the next one: drawn whole by the world
             # after the match while the seats' post-match window runs; the Run (and so the line's next match) waits
@@ -299,7 +299,7 @@ class Runner:
             world_env.update(series_feed.video_env((task.taskspec or {}).get("sport")))   # a sport's own size
             video_wait = series_feed.video_wait_s()
         elif self.statelog_on():
-            # LIVEPROD (11-04): every other match records its spectator states live too (core 0.5.28 StateLog,
+            # every other match records its spectator states live too (core 0.5.28 StateLog,
             # /data/spectator_states.pkl, ~0.05 ms a frame), with no post-match video, so the live channel can draw
             # it; a core before 0.5.28 reads "live" as no video and no StateLog
             world_env["RCB_RENDER_VIDEO"] = "live"
@@ -525,7 +525,7 @@ class Runner:
                                list(ents), extra_numeric=collected.get("numeric"), overrides=overrides)
         if built:
             fp["images_built"] = built                       # the seat image built from the locked context
-        if getattr(task, "verified", None):                  # the Task package's check at the start, whole (IMPL-TASK)
+        if getattr(task, "verified", None):                  # the Task package's check at the start, whole
             fp["task_package"] = task.verified
         if collected.get("seat_runtime"):                    # what ran each seat: adapter, harness version, install
             fp["seat_runtime"] = collected["seat_runtime"]   # egress cut, credential names (ComposeBackend)

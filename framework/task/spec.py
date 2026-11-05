@@ -238,12 +238,12 @@ def build(ctx: dict) -> tuple[dict, list]:
     if track not in TRACK_LAYER:
         raise ValueError(f"track {track!r}: every Task declares athlete or engineer (decided 10-21)")
     slots = slots_of(d, fmt, facts, gaps)
-    if ctx.get("team_space"):                    # core 0.5.30 (TEAMHSL): the sides with one seat per robot; core
+    if ctx.get("team_space"):                    # core 0.5.30: the sides with one seat per robot; core
         for side in slots["sides"]:              # 0.5.33: shared again in every review window
             if side["kind"] == "entrant" and len(side["seats"]) > 1:
                 side["team_space"] = {"path": ctx["team_space"], "shared": "preparation_and_review_windows",
                                       "match": "own_copy_read_only_while_the_world_runs"}
-    if ctx.get("continuity") == "persistent":    # TEAMDUEL 11-04: a persistent team format carries one line per
+    if ctx.get("continuity") == "persistent":    # a persistent team format carries one line per
         for side in slots["sides"]:              # seat position of the entrant's side (the k-th seat continues line k)
             if side["kind"] == "entrant" and len(side["seats"]) > 1:
                 side["persistent_lines"] = "per_entrant_seat"
@@ -401,11 +401,13 @@ def build(ctx: dict) -> tuple[dict, list]:
                      "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] "
                                "turn_based_timing"})
     elif fl:                     # the sport's legal full-load test passed on the official machine class for this Task
-        gaps.append({"path": "integrity.tolerance", "declared": "the decided defaults (FWSPEC-4, 10-21), held under "
+        gaps.append({"path": "integrity.tolerance",
+                     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under "
                      "the legal full load of this Task on the official machine class",
                      "source": f"sports/{ts['sport']}/{FULLLOAD_FILE}: {fl.get('report')}"})
     else:
-        gaps.append({"path": "integrity.tolerance", "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s "
+        gaps.append({"path": "integrity.tolerance",
+                     "why": "the default tolerances (framework/task/defaults.toml [integrity]: world lag p99 0.5 s "
                      "and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost "
                      "max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by "
                      "the sport's legal full-load test yet "
@@ -534,7 +536,7 @@ def deliverables(final_program: str, persistent: bool = False) -> dict:
     """TaskSpec `deliverables`: the option final_program, and for post_match (the default, decided 10-24) the
     post-match request the world shows after the final whistle (core 0.4.9): file, window_s, token_budget
     (defaults.toml [post_match]) and its text (instruction.post_match_text). A persistent Task's request also asks for
-    the seat's diagnosis of the match (diagnosis_file; PERSISTIMPL 11-02, mechanism B) in a window of its own
+    the seat's diagnosis of the match (diagnosis_file; mechanism B) in a window of its own
     (persistent_window_s, time only), and its seats live longer after the match (persistent_grace_s)."""
     out = {"final_program": final_program}
     if final_program == "post_match":
@@ -636,7 +638,7 @@ def review_windows(d: dict) -> dict:
 
 def wall_bound(bounds: dict, tm: dict, lead_s, slowdown, realtime: bool, entrant_seats: int,
                platform_side: bool, windows: dict | None = None) -> float | None:
-    """The worst-case legal wall duration from t0 (FWSPEC-1 option A): preparation + the barrier's
+    """The worst-case legal wall duration from t0: preparation + the barrier's
     lead + every scoring unit's review window used in full + the simulated time at the slowdown (realtime); a
     turn-based match: preparation + lead + every entrant seat's chess clock (reviews are on it) + the platform's own
     turns (max_platform_s, needed when the Task has a platform side). None while a bound it needs is undeclared.

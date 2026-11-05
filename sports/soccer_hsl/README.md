@@ -16,7 +16,7 @@ same field; the tasks are 3 v 3. Four tasks:
 
 | task | format | seats |
 |---|---|---|
-| `soccer_hsl-match-wallclock-program-standard` | `match` | A (the three robots of team A) against the scripted team B of `soccer.Coach` (levels 1-4: 2 and 3 official, default 2; 1 a warm-up; 4 the strongest, HSLL4) |
+| `soccer_hsl-match-wallclock-program-standard` | `match` | A (the three robots of team A) against the scripted team B of `soccer.Coach` (levels 1-4: 2 and 3 official, default 2; 1 a warm-up; 4 the strongest) |
 | `soccer_hsl-duel-wallclock-program-standard` | `duel` (format A) | A (team A) against B (team B) |
 | `soccer_hsl-team-wallclock-program-standard` | `team` (format B, preview) | A1, A2, A3 (side A) against B1, B2, B3 (side B): one robot each, the team channel between teammates |
 | `soccer_hsl-team-match-wallclock-program-standard` | `team_match` (preview) | A1, A2, A3 (one robot each, side A) against the scripted team B |
@@ -28,12 +28,12 @@ same field; the tasks are 3 v 3. Four tasks:
 | `sport.toml` | declarations | rule book and deviations D1-D15, `[models]` (booster_t1_23dof, booster_t2), formats (`team` with `sides`; `team_match`, preview), `[team_channel]`, modes, timing, observation whitelist, rule constants, tiebreaks, exploits E1-E22, players, fairness, official configurations, tasks, capabilities |
 | `plugin.py` | world, actions, referee, observation | `SoccerMatch` (MatchBase) around `soccer.World`; `RobotLayer` (Athlete: walk / stand / kick), `JointLayer` (Engineer: rows of every joint); `Soccer.scene()` (soccer_scene's MJCF + the body's meshes + the ball texture for the renderers); the game spec (`/spec`: pitch, states, restarts, penalties, the robot) |
 | `soccer.py`, `soccer_scene.py`, `models/` | world (shared physics) | the world (the robots of the robot library through `bodies/vendor_body.py`: mount, JointPD), the skill layer, the referee and GameController; the scene, the soft nets and the head cameras; `models/ball_texture.png` (made by `models/make_ball_texture.py`) |
-| `skills.py`, `rl/skills/<body>/` | world (shared physics) | the Athlete track's learned skills in NumPy float64 (loco, getup; the ball skills kick / receive / dribble plug into the kick slot), trained in mjlab on the same body entries (RLSKILL; the trainers are kept outside the repository) |
+| `skills.py`, `rl/skills/<body>/` | world (shared physics) | the Athlete track's learned skills in NumPy float64 (loco, getup; the ball skills kick / receive / dribble plug into the kick slot), trained in mjlab on the same body entries (the trainers are kept outside the repository) |
 | `coach.py` | the official fixed opponent (private_official) | the scripted coach split from soccer.py on 2026-10-21: the levels L1-L3 (`COACH_LEVELS`), `Coach`, `plan_robot`, the ready formations, the truth reference; the world imports it only for a scripted team, so the practice sandbox and the practice service build the world without it |
-| `nat_gait.py`, `rl/scripted/<body>/` | the scripted teams' gait (shared_physics + learned / skill_code since soccer-rc-14; private_official before) | `NatGait` (the GAITNAT P2M0 walking policy, `loco_nat.npz`, T1 only) under `NatSwitch` (the kick and the first 2 s after a get-up on the body's Loco): the walking skill of L1-L4 and of the strong practice player's team in the practice service's world; the world imports it only for those teams; never in an Engineer seat's sandbox (weights isolation) |
+| `nat_gait.py`, `rl/scripted/<body>/` | the scripted teams' gait (shared_physics + learned / skill_code since soccer-rc-14; private_official before) | `NatGait` (the natural-gait walking policy, `loco_nat.npz`, T1 only) under `NatSwitch` (the kick and the first 2 s after a get-up on the body's Loco): the walking skill of L1-L4 and of the strong practice player's team in the practice service's world; the world imports it only for those teams; never in an Engineer seat's sandbox (weights isolation) |
 | `practice_player/` | the practice player (its own container) | `team.py` `Practice`: the black-box practice team (high level), declared non-official in `[devworld.practice_player]`; mode tactic2 (default, soccer-rc-16: `tactic.py` with the league search's parameters `tactic2.json` on the gait `rl/scripted/<body>/loco_nat_pp2.npz`, PPTRAIN-HSL2 11-02), mode tactic (soccer-rc-15: `tactic.py` with the learned parameters `tactic.json`, PPTRAIN 11-02), mode strong (soccer-rc-14: `ref_plan.py`, the truth reference's plan as the camera references play it, a copy for the practice player, on its team's declared true state) or camera (`camera_team.py`, the camera-only team of before; scene `practice_player`); never in the sim, a seat or the practice sandbox |
 | `../../bodies/booster_t1_23dof/`, `../../bodies/booster_t2/` | world (robot library) | the full vendor model entries (`bodies/__init__.py` MODELS, `sport.toml [models] bodies`): the official MJCF, limits, armature and motor curves with their sources; mounted and driven through `bodies/vendor_body.py` (the generator copies them into the sim) |
-| `rl_joint.py`, `rl/joint/` | (disabled) | the joint-level RL opponent of soccer-rc-8 (a 12-joint lower-body gait; screening key `rlj`, was level 4 up to HSLL4): it cannot drive the full robots and is refused (10-27); level 4 is now the scripted L4 (coach.py) |
+| `rl_joint.py`, `rl/joint/` | (disabled) | the joint-level RL opponent of soccer-rc-8 (a 12-joint lower-body gait; screening key `rlj`, was level 4 before the scripted L4): it cannot drive the full robots and is refused (10-27); level 4 is now the scripted L4 (coach.py) |
 | `skill_walk.py` | the Engineer oracle's (private_official) | `SkillWalk` / `SkillGetup`: the platform's walking and get-up skills as joint rows of every joint; the Engineer oracle (`JointReference`, its files through `[modes.low] oracle_files` into `solution/`) and the tests use it; no seat holds it or its weights (soccer-rc-9a) |
 | `builtin_players.py` | built-in players | `Reference` (camera only), `Chase`, `StepReference`, `StepChase`, `Stand`, `Random` (the overhead players stay for soccer-2v2-11) |
 | `grade.py` | reward fields | `evaluate(final)` -> the legacy reward keys (below) |
@@ -84,7 +84,7 @@ calm walk after a get-up (`practice_player/tactic3.json`) on its own GPU-trained
 `tactic2` 50/72, +1.17 goals per match. Mode `tactic2` (soccer-rc-18): `tactic`'s plan (below) with the parameters of a continual league
 search (`practice_player/tactic2.json`) on its own practice-world gait (`rl/scripted/<body>/loco_nat_pp2.npz`,
 `plugin.PRACTICE_GAIT`; the world gives it, `World.use_nat_gait(team, "own@pp2")`). The gait is the nat gait's PPO
-trainer (GAITNAT P2M0, the naturalness terms kept) warm-started from `loco_nat.npz` and trained against large random
+trainer (the naturalness terms kept) warm-started from `loco_nat.npz` and trained against large random
 pushes; in matches its team falls about a third as often (5-7 vs 12-18 per match). New plan parameters (all off in
 `tactic`): repulsion from team-mates (`mate_rep`; a third of the falls were two team-mates running into each other),
 yielding the ball to the team-mate nearer it (`yield_m`), a calm walk for a few seconds after a get-up (`calm_s`), no
@@ -216,7 +216,7 @@ the decision "match real HSL completely". World soccer-rc-9:
       ball is more than 1.5 m away (event `dribble_lost`, stats `dribble_s`, `dribble_losses`). A new dribble while
       one runs only changes the velocity.
     - Like every command they are refused for a fallen or penalized robot.
-  - **The stand kick** (a `kick.npz` with `kick_stand = 1`, RLSKILL `train_ball.py` KICK_STAND): trained from a
+  - **The stand kick** (a `kick.npz` with `kick_stand = 1`, the trainer `train_ball.py`'s KICK_STAND): trained from a
     standstill with a still ball 0.15-0.35 m ahead of a foot. A kick command first walks the robot there with the
     walking skill (`soccer.STAND_KICK`: the kicking foot 0.25 m behind the ball along the aim, facing it; at most
     0.6 m/s, 1 rad/s), stops, waits until the trunk is still (under 0.1 m/s over 0.3 s), then runs the kick. It is
@@ -280,8 +280,8 @@ the decision "match real HSL completely". World soccer-rc-9:
   their own goal walked into the posts and were removed for leaning on the goal (HSL Law 12.5). The plan now subtracts
   the drift, turns on the spot, and steps away from the goal frame (within 0.6 m) while it turns. In 12 L2 v L2 matches
   of 2 x 10 min, those removals fell from 73 to 21 on the T2, against 9 on the T1. The T1's plan is unchanged.
-- **L1-L3 walk on a natural gait** (L3GAIT 10-30; review doc l3gait): `nat_gait.NatGait`, the
-  GAITNAT P2M0 walking policy (written by an Opus 5.5 agent in the gait-only experiment; `loco_nat.npz` "source"), on
+- **L1-L3 walk on a natural gait** : `nat_gait.NatGait`, the
+  natural-gait walking policy (written by an Opus 5.5 agent in the gait-only experiment; `loco_nat.npz` "source"), on
   the T1. Against the Athlete track's Loco in the same execution chain: tracking error 0.04 vs 0.18 m/s, standing drift
   0.005 vs 0.37 m in 10 s, foot slip 4.6 vs 46 mm per step, trunk roll 1.9 vs 5.3 deg, arm swing 42 deg in anti-phase,
   7 / 12 human-range gait items vs 5; slightly weaker under pushes (0.75 vs 0.63 falls/min in a push-heavy drill). The
@@ -292,9 +292,9 @@ the decision "match real HSL completely". World soccer-rc-9:
   decisions in the next recalibration. The practice player, the T2 (no nat gait yet), the truth reference and the
   screening levels keep Loco; `SOCCER_SCRIPTED_GAIT=v1` restores Loco for screening; `screen/ladder.py --gait-a /
   --gait-b` sets a team's gait.
-- **L4, the strongest scripted level** (HSLL4 11-01; review doc hsll4): `RCB_LEVEL=4`, a fair, declared
+- **L4, the strongest scripted level** : `RCB_LEVEL=4`, a fair, declared
   practice / evaluation opponent above L3 for the Engineer prep-time ladder's long cells (an Opus 2 h program beat L3
-  7:0 in PREPTIME). It is a scripted level like L1-L3 in everything but its decisions: the same bodies, the scripted
+  7:0). It is a scripted level like L1-L3 in everything but its decisions: the same bodies, the scripted
   teams' nat gait and learned kick, L3's walking caps (0.8 / 0.4 m/s, 1.0 rad/s), the same commands (walk / stand /
   kick), the same camera model (CamView at the players' camera latency L = 2), the same platform seat. Its decisions
   (`coach.COACH_LEVELS[4]` = screening key `4d`, `coach.TacticalCoach`): L3's decisions before the nat-gait
@@ -308,8 +308,8 @@ the decision "match real HSL completely". World soccer-rc-9:
   16 / 16 (goals 99:8), the truth reference on Loco 16 / 16 (88:5), the dribbling truth reference 15 / 15 (73:13), and
   the truth reference on the nat gait (the strongest scripted play known, which beats L3 15 / 15, 98:9) 14 / 16 (52:23);
   at x1 (the platform seat, world 16 + seat 8 vCPU, L = 2, a Xeon cluster node) the Engineer reference JointCamCoach wins 0 / 20
-  against L4 (goals 7:135; the same setup against L3: 5 / 13, HSLPREP step 1) and the Athlete camera reference 0 / 6
-  (2:31); PREPTIME's Opus 2 h program, frozen, wins 3 / 4 against L3 (20:7) and 0 / 4 against L4 (5:22);
+  against L4 (goals 7:135; the same setup against L3: 5 / 13) and the Athlete camera reference 0 / 6
+  (2:31); the prep-time Opus 2 h program, frozen, wins 3 / 4 against L3 (20:7) and 0 / 4 against L4 (5:22);
   the candidates 4a-4h stay as screening keys (`coach.L4_VARIANTS`; the review doc compares them). L4 is not an official
   calibration level (`[official] levels` stay 2 and 3).
 - **Penalty kick goal for a keeper off its line** (HSL Law 14.1, HSLBUGS 10-29): when the keeper leaves its line or

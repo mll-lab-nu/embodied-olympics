@@ -3,7 +3,7 @@ run_seat / harness_only): a seat whose harness session ends ABNORMALLY while the
 woken once more on its session; a normal end is not, nor anything after the kick-off.
   * per harness, a fake end of each kind (session_end.py): Claude Code, Codex, Antigravity (agy), DeepSeek Harness;
     the terminal events are the pinned versions' real forms (claude-code.txt, codex.txt, antigravity.jsonl of
-    GEMRERUN 11-05 GRA-F0001: exit code 0 after "This request was blocked by Gemini's filters", dsh.jsonl of HARNESS4);
+    a real run: exit code 0 after "This request was blocked by Gemini's filters", dsh.jsonl);
   * run_seat on a fake seat: abnormal (exit, or stream only) in the preparation -> one wake with the same prompt for
     every harness, its record and the exit notes; normal end -> none; abnormal after the kick-off -> none (the review
     wakes as before); at most prep_wakes per match; off with the wake settings; the backend that holds the seat too;
@@ -244,7 +244,7 @@ def test_an_abnormal_exit_in_the_preparation_is_woken_once():
 
 
 def test_an_exit_0_with_a_provider_block_in_the_stream_is_woken():
-    """GEMRERUN 11-05 (agy, exit code 0): only the stream tells; an appended stream is read from this run's start."""
+    """agy, exit code 0: only the stream tells; an appended stream is read from this run's start."""
     s = PrepSeat(kick_at=0.6, over_at=0.9, stream=AGY_OK)                # an earlier run's normal end in the file
     s.END_STREAM = ("/logs/agent/antigravity.jsonl", "antigravity", True)
     prompts, err = _run(s, ends(0.05, None, s, AGY_BLOCKED), rerun_append=AGY_OK)

@@ -1,4 +1,4 @@
-"""The seat's `game` command, fast (core 0.5.3, CLIFAST 10-30): one call was ~0.3 s on the official CPU tier (the
+"""The seat's `game` command, fast (core 0.5.3): one call was ~0.3 s on the official CPU tier (the
 interpreter, then ro_client's imports and the TaskSpec reader, compiled again on every call), against a match request
 of 1-2 ms. core/game.py now imports os and sys only, sends the match calls over a plain socket with the C parts of json,
 and hands every request it does not finish itself to ro_client.Seat; tools/generate.py ships it as ro_game, compiled in

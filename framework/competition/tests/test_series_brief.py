@@ -76,7 +76,7 @@ class Objective(unittest.TestCase):
 
 
 class SoloSeries(unittest.TestCase):
-    """PERSIST4: a persistent solo series (open_board_serial@1; a time trial, a trick show): the series'
+    """A persistent solo series (open_board_serial@1; a time trial, a trick show): the series'
     length is the seed list's, nothing is said of opponents, and the objective names no win."""
     SOLO = {"competition_id": "c-solo", "title": "the Persistent time trial", "official": True,
             "entrants": [{"entrant": "a"}, {"entrant": "b"}], "continuity": PERSISTENT,

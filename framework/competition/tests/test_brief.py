@@ -92,7 +92,7 @@ class Brief(unittest.TestCase):
         self.assertTrue(prompt_lint.lint(bad, ts, d, t, ctx, competition=league))
 
     def test_winner_text_of_a_sport_with_the_fixture_clause(self):
-        """The sports' winner text with the fixture clause (MATCHRULES #451-#453): the decided fixture keeps the
+        """The sports' winner text with the fixture clause (#451-#453): the decided fixture keeps the
         tiebreaks, the round robin that allows draws states the draw and no tiebreak."""
         ts = {"scoring": {"draws": {"after": "goals", "allowed_by": "fixture"}}, "termination": {"rule": {"text": (
             "The winner: more goals after two halves wins (or a 10-goal lead at any time, the mercy rule); if level, "

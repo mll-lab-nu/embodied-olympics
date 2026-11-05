@@ -212,7 +212,7 @@ def world_core() -> set:
 
 
 def host_cpus() -> set:
-    """core 0.5.5 (BMX1 10-31): with the world thread on its own CPU, the CPUs of the world process's other threads
+    """core 0.5.5: with the world thread on its own CPU, the CPUs of the world process's other threads
     (the HTTP handlers, the frame threads, the reporter, the episode writer, a sport's helper threads): the
     container's next RO_HOST_CPUS CPUs after the world's (not a platform planner's), when at least 3 others remain
     for the workers; else none (those threads then share the workers' CPUs). X1RT 11-02: first the world's SMT
@@ -241,7 +241,7 @@ def host_cpus() -> set:
 
 
 def pin_host_threads() -> list | None:
-    """core 0.5.5 (BMX1 10-31): called by the world process's main thread before it starts any thread or process:
+    """core 0.5.5: called by the world process's main thread before it starts any thread or process:
     records the container's CPUs (RO_CPUS_ALL, inherited by every process started afterwards) and, with the world
     thread on its own CPU, pins the calling thread to host_cpus(): every thread created afterwards inherits them (the
     world's loop then moves to its own CPU, pin_world_thread; the worker processes to theirs, affinity). -> the host

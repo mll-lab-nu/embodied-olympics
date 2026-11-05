@@ -93,7 +93,7 @@ def _dist_one(a, b):
         rot = 1.0
     else:
         rot = sum(_norm([x - y for x, y in zip(u, v)]) / 2.0 for u, v in zip(pa, pb)) / len(pa)
-    # stuntcar-17 (STUNTHOLD, 11-03): a substantial hold's held attitude with its share of the content
+    # stuntcar-17 (11-03): a substantial hold's held attitude with its share of the content
     ha, hb = a.get("sig_hold"), b.get("sig_hold")
     hm = max(ha["v"] if ha else 0.0, hb["v"] if hb else 0.0)
     if hm <= 0.0:

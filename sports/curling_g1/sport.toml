@@ -465,7 +465,7 @@ files = ["curling.py"]                # the sport's public ice and rules (shared
 looks = 1                             # it asks for no extra view (the house camera is in every observation)
 timeout_s = 40                        # its act on an HPC cluster core: strong mean 4.4 s, at most 18.2 s; l1 mean 1.8 s, at most 9.8 s
 resources = { cpus = 1, memory = "1g", pids = 64 }
-platform_levels = [21]                # retest-only level of format match (tools/sportlib.retest_levels; GROWTH, as
+platform_levels = [21]                # retest-only level of format match (tools/sportlib.retest_levels; as
                                       # badminton_g1 #665): never offered to a seat (not in [formats.match] or
                                       # [official] levels); the platform's growth re-test sets it (RCB_LEVEL); the red
                                       # team is then this practice player in mode strong (plugin.RetestMatch)

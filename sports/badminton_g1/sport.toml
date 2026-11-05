@@ -103,7 +103,7 @@ levels = [1]                           # level 1 = the reference; no ladder in t
 seats = ["A", "B"]
 first = ["A", "B"]                     # the first server (Law 6, D7); the runner plays both orders
 first_meaning = "the side named first: it wins the toss for service when the seed's coin toss falls 0, else the other side wins it; the winner chooses to serve or receive first (Law 6, D7)"
-[platform_seat]                        # 11-02 (PLATSEAT option A): the reference G1's planning (format match:
+[platform_seat]                        # the reference G1's planning (format match:
 cpus = 2                               # opponent = true) gets 2 vCPU of its own in the world's container (RO_PLATFORM_CPUS; the world's other
                                        # threads and processes leave them, core/workers.leave_platform_cpus; before, they
                                        # shared the world's CPUs at nice 10); the opponent itself stays in the world (no
@@ -128,7 +128,7 @@ implementation = "plugin.py:SkillLayer"   # the platform's stroke (act.py: stanc
 official = "open"                      # open robot control (2026-10-18): no skill contract in the match
 toolkit = "seat/toolkit.toml"
 toolkit_path = "/opt/robot/toolkit.toml"
-oracle_class = "engref:EngReference"   # the x1 Engineer reference (G1ENG 10-31; practice_player/ since G1FIX); its files
+oracle_class = "engref:EngReference"   # the x1 Engineer reference (in practice_player/); its files
                                        # go into the
 oracle_files = ["practice_player/g1kit.py", "practice_player/walker_g1.py", "contact.py", "practice_player/rl/g1_walk.npz",
                 "practice_player/rl/g1_strokes.json", "practice_player/rl/g1_strokes_base.json",
@@ -197,8 +197,8 @@ latency_steps = 5                      # the camera latency the Host keeps (core
                                        # in time at x20 with osmesa (8 tiles ~240 ms wall = 12 ms of game time) and with
                                        # EGL (60-80 ms) at x2 and up (renderbench, 10-29)
 
-[observation.camera_lod]               # the camera-only simplification (core 0.5.4; drawn by the sport's own Views, BMX1
-                                       # 10-30): the players' head-camera images only (both camera paths), never the physics,
+[observation.camera_lod]               # the camera-only simplification (core 0.5.4; drawn by the sport's own Views):
+                                       # the players' head-camera images only (both camera paths), never the physics,
                                        # the twin or the spectators' video (review doc bmx1)
 meshes = "camera_lod"                  # the G1's larger 25k visual meshes at 30 % of their faces (camera_lod/NOTICE.md)
 plane_grid = { hall_floor = 2.0 }      # the hall floor's render grid (0.1 m: ~115 k triangles; one colour, no change)
@@ -294,7 +294,7 @@ mirror = "statistical"
 [official]
 seeds = [1, 2, 3, 101, 111, 121, 202, 212, 222, 303, 313, 323]
 levels = [1]
-slowdowns = { program = [1, 20] }   # 1: the Engineer tasks at x1 (BMX1 2026-10-30)
+slowdowns = { program = [1, 20] }   # 1: the Engineer tasks at x1
 first_any = true
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
@@ -412,8 +412,8 @@ action_level = "low"                  # preparation (the Athlete tasks: [timing]
 agent_timeout_s = 23400               # 6.5 h: 2 h of preparation + the match (at x1 a few minutes of play) + up to 40 reviews of 300 s
 timing = { start_timeout_s = 7200 }
 pool = { gpus = 1 }             # (the seat's vCPUs: the Engineer track's budget)
-slowdown = 1                          # real time (2026-10-30, BMX1): the Engineer track at x1 (the Athlete tasks stay at
-                                      # [timing] slowdown: the platform's stroke planner cannot plan within L at x1, X1SPORTS)
+slowdown = 1                          # real time: the Engineer track at x1 (the Athlete tasks stay at
+                                      # [timing] slowdown: the platform's stroke planner cannot plan within L at x1)
 observation = { camera_model = "stream", latency_steps = 2, render_workers = 4, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true }
                                       # the camera (review doc bmx1, EPYC 7V13, the camera-only simplification): a frame of the
                                       # 2 head cameras p99 22 ms in 2 processes; one seat streamed at 100 Hz on 8 CPUs: L 4
@@ -424,8 +424,8 @@ action_level = "low"
 agent_timeout_s = 23400               # as the match: 2 h of preparation, one GPU per seat (two per duel)
 timing = { start_timeout_s = 7200 }
 pool = { gpus = 1 }
-slowdown = 1                          # real time (2026-10-30, BMX1): the Engineer track at x1 (the Athlete tasks stay at
-                                      # [timing] slowdown: the platform's stroke planner cannot plan within L at x1, X1SPORTS)
+slowdown = 1                          # real time: the Engineer track at x1 (the Athlete tasks stay at
+                                      # [timing] slowdown: the platform's stroke planner cannot plan within L at x1)
 observation = { camera_model = "stream", latency_steps = 2, render_workers = 6, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true }
                                       # two seats streamed at 100 Hz on 16 CPUs: p99 26 ms (review doc bmx1)
 [[tasks]]
@@ -443,8 +443,8 @@ continuity = "persistent"
 agent_timeout_s = 23400
 timing = { start_timeout_s = 7200 }
 pool = { gpus = 1 }
-slowdown = 1                          # real time (2026-10-30, BMX1): the Engineer track at x1 (the Athlete tasks stay at
-                                      # [timing] slowdown: the platform's stroke planner cannot plan within L at x1, X1SPORTS)
+slowdown = 1                          # real time: the Engineer track at x1 (the Athlete tasks stay at
+                                      # [timing] slowdown: the platform's stroke planner cannot plan within L at x1)
 observation = { camera_model = "stream", latency_steps = 2, render_workers = 4, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true }
                                       # the camera (review doc bmx1, EPYC 7V13, the camera-only simplification): a frame of the
                                       # 2 head cameras p99 22 ms in 2 processes; one seat streamed at 100 Hz on 8 CPUs: L 4
@@ -457,7 +457,7 @@ continuity = "persistent"
 agent_timeout_s = 23400               # as the duel: 2 h of preparation, one GPU per seat (two per duel)
 timing = { start_timeout_s = 7200 }
 pool = { gpus = 1 }
-slowdown = 1                          # real time (2026-10-30, BMX1): the Engineer track at x1
+slowdown = 1                          # real time: the Engineer track at x1
 observation = { camera_model = "stream", latency_steps = 2, render_workers = 6, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true }
                                       # two seats streamed at 100 Hz on 16 CPUs: p99 26 ms (review doc bmx1)
 
@@ -467,7 +467,7 @@ observation = { camera_model = "stream", latency_steps = 2, render_workers = 6, 
                                       # Informational, never the official setting: the official world container is the
                                       # platform's one cap for every sport (core/machine.py, 12 vCPU)
 min_world_vcpu = { "duel.engineer" = 10, default = "VCPUMIN" }
-                                      # VCPUMIN 10-31 (internal design notes), measured on the x1
+                                      # measured on the x1
                                       # Engineer duel (#485 07bfb3707: main's G1 before the implicit PD and the pelvis-frame
                                       # gyro; L = 2, the Engineer reference on both sides): 10 passed with render K3 P2 LP1 (1 match, close to the
                                       # line; 8 unstable), 12 recommended (2 of 2 passed); the Engineer match and the

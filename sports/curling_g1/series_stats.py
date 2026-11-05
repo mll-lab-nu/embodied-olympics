@@ -60,7 +60,7 @@ def series_stats(ctx: dict) -> dict:
 
 
 def feed_fields(ctx: dict) -> dict:
-    """The part of final.json sport_fields the seat sees (SERIESFEED / LEAKAUDIT, 11-04), an allow-list
+    """The part of final.json sport_fields the seat sees, an allow-list
     (FEED_FIELDS): public facts only; a new world field reaches no seat until it is listed here."""
     sf = (ctx.get("final") or {}).get("sport_fields")
     return {k: sf[k] for k in FEED_FIELDS if k in sf} if isinstance(sf, dict) else {}

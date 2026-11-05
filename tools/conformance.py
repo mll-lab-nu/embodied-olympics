@@ -384,7 +384,7 @@ def cmd_rate(conf):
         wall = time.time() - t_start
         # the lag in control steps from the server's receipt: on time = effect step - received_step <= L (core 0.5.0:
         # e = r + L); a reply without received_step (a core before 0.4.0) falls back to took_effect.step - seen_step,
-        # else to the wall time from the request to the effect, in control periods (FWTEST 10-19)
+        # else to the wall time from the request to the effect, in control periods
         ok = [r for r in rows if r["http"] == 200 and r["step"] is not None
               and (r.get("recv") is not None or r["seen"] is not None or r.get("w") is not None)]
         new = all(r.get("recv") is not None for r in ok) and bool(ok)
@@ -1214,7 +1214,7 @@ class Run:
                 edit += f" && printf '\\n# pilot-check v2 {stamp}\\n' >> /app/output/{shlex.quote(rel)}"
         st.exec(svc, edit, timeout=60, user="root")      # gen-2 seats run as the player user and the program's files
         if old:                                           # came in by docker cp (root's): the edit as the image user
-                                                          # failed silently and v2 kept v1's hash (FWINT2 10-20)
+                                                          # failed silently and v2 kept v1's hash
             st.exec(svc, f"kill {old}; for i in $(seq 1 50); do kill -0 {old} 2>/dev/null || break; sleep 0.1; done",
                     timeout=60)
         self.launch(seat, v2=True)

@@ -1,4 +1,4 @@
-"""minish: the minimal shell agent as a Harbor installed agent (FWTEST2 test harness; generality acceptance 2,
+"""minish: the minimal shell agent as a Harbor installed agent (a test harness; generality acceptance 2,
 fwspec example A `luna-minish@v1`). Players luna-minish and astra-minish (players/players.toml), harness "minish"
 (players/adapters.toml). Test branch only.
 
@@ -87,7 +87,7 @@ class Minish(GuardedModelRequests, BaseInstalledAgent):
 
     def version(self) -> str | None:
         v = self._version or VERSION              # Harbor parses --seat-kwarg version=1 as the int 1; AgentInfo
-        return None if v is None else str(v)      # takes a string only (FWTEST2 row 8 failed at setup, 10-20)
+        return None if v is None else str(v)      # takes a string only (else it fails at setup)
 
     def get_version_command(self) -> str | None:
         return f"{INSTALL_DIR}/bin/minish {INSTALL_DIR}/minish_agent.py --version"

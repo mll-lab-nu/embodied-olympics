@@ -455,7 +455,7 @@ skill_code = ["../../bodies/unitree_g1/unitree_walk.py", "../../bodies/unitree_g
                                       # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
                                       # Informational, never the official setting: the official world container is the
                                       # platform's one cap for every sport (core/machine.py, 12 vCPU)
-min_world_vcpu = 6                    # VCPUMIN 11-01, x1 single finals at level 2, the reference player,
+min_world_vcpu = 6                    # measured 11-01: x1 single finals at level 2, the reference player,
                                       # PNG 0, each on its own NUMA-local CPUs of a cluster node; NOT on EPYC Turin (not
                                       # measured there). Xeon Platinum 8592+: late observations 0.51 % at 12, 8 and 6
                                       # vCPU (2 of ~390), 0.80 % at 4; world lag p99 <= 0.2 ms, late_acts 0 at every size.

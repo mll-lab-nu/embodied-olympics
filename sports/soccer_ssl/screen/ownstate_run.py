@@ -1,4 +1,4 @@
-"""SSLS14 (11-04): one match through the plugin (SSLMatch, the match format, SSL-Vision perception) with the own
+"""One match through the plugin (SSLMatch, the match format, SSL-Vision perception) with the own
 robots' state "exact" (S14, the release) or "vision" (the option: no own pose or velocity, the teams track their robots
 from SSL-Vision's detections, builtin_players.OwnTracker). In-process, as fast as the CPU goes (no real-time service).
 

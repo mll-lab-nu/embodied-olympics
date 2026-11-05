@@ -1,4 +1,4 @@
-"""The Runner's integrity monitor (the lead's decision 10-21, FWSPEC-4 ①: integrity.abort = at_breach, on by default).
+"""The Runner's integrity monitor (decided 10-21: integrity.abort = at_breach, on by default).
 
 While the match runs, every POLL_S seconds the monitor reads the backend's live readings (Backend.live_metrics: the
 Host's integrity block of final.json, each model seat's time lost to model-service failures from the live gateway
@@ -24,7 +24,7 @@ Host ends it as a platform fault, the Judge gives termination integrity_abort an
 Runner reruns the fixture. The monitor is off only when the Task does not declare at_breach, or for a non-official
 fixture whose Runner option integrity_abort (EO_INTEGRITY_ABORT) is "off" (diagnostic runs that want the whole match).
 
-Always on, like the no-arrival safeguard (2026-10-29, GPUPROMPT): a seat whose gateway cannot authenticate (more than
+Always on, like the no-arrival safeguard (2026-10-29): a seat whose gateway cannot authenticate (more than
 CREDENTIAL_ABORT max_consecutive model calls in a row failed as "credentials not set in the sidecar" or 401 / 403,
 within its first window_s) cannot play; waiting for the model-access tolerance cost a host 34 min once. The monitor
 records integrity_breach {metric credential_failures, where credentials.<seat>} and ends the match the same way: the

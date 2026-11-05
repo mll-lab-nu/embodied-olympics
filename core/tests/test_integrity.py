@@ -1,4 +1,4 @@
-"""The world thread and the observation pipeline (IMPL-CORE item 6, fwspec world-report integrity; core 0.4.0): the
+"""The world thread and the observation pipeline (fwspec world-report integrity; core 0.4.0): the
 world thread does only the boundary and the step (final.json is written by a reporter thread from a snapshot taken
 under the lock, the newest snapshot wins; the episode file stays open and its commands digest is kept as rows arrive);
 every step's lag and costs are measured (final.json `integrity`, slow_step rows); an observation's newest frame is
@@ -44,7 +44,7 @@ def test_episode_digest_is_kept_as_rows_arrive():
     rows = [{k: v for k, v in r.items() if k not in ("ts", "wall")} for r in read_rows(d / "episode.jsonl")
             if r["ev"] in REPLAYED and r["ev"] != "header"]
     assert sha_json(rows) == ep.commands_sha()       # the file's rows, the replay's digest
-    assert ep.n_commands == len(rows)                # core 0.5.16: the count, not the rows (REPLAYOOM)
+    assert ep.n_commands == len(rows)                # core 0.5.16: the count, not the rows
 
 
 def test_background_episode_writer_writes_the_same_file_and_never_blocks_the_caller():

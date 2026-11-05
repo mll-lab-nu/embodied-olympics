@@ -1,5 +1,5 @@
-"""G1ENG: an in-process badminton_g1 match (the Engineer track, joint layer) of the x1 Engineer reference (engref.py)
-at x1 timing, emulated without a wall clock (BMX1's x1drill.py for the Franka sport, here for the G1):
+"""An in-process badminton_g1 match (the Engineer track, joint layer) of the x1 Engineer reference (engref.py)
+at x1 timing, emulated without a wall clock (as the Franka sport's x1drill.py, here for the G1):
 
   * the every-step camera: the frame of step k (both head cameras, one row of 2 tiles, the match's own Views and
     camera_lod) is delivered at k + L (--latency); the reference sees one frame per 2 control steps (its HTTP loop
@@ -27,7 +27,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPORT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(SPORT, "practice_player"))   # the Engineer reference (G1FIX 11-02)
+sys.path.insert(0, os.path.join(SPORT, "practice_player"))   # the Engineer reference
 ROOT = os.path.abspath(os.path.join(SPORT, "..", ".."))
 for p in (SPORT, ROOT, os.path.join(ROOT, "framework")):
     if p not in sys.path:

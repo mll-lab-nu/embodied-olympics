@@ -1,4 +1,4 @@
-"""G1ENG: the platform's walking policy (walker_g1.py) in the CPU match world (world.World, joint layer: the match's
+"""The platform's walking policy (walker_g1.py) in the CPU match world (world.World, joint layer: the match's
 JointArbiter and physics, MuJoCo 3.3.7 float64): velocity commands, position targets, canned strokes while walking.
 The policy reads the seat's state (robot_state + joint_view, as plugin.observe builds it) and its rows take effect
 DELAY control steps after the state it answers (1 = the x1 HTTP loop's usual case).
@@ -18,7 +18,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPORT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(SPORT, "practice_player"))   # the Engineer reference (G1FIX 11-02)
+sys.path.insert(0, os.path.join(SPORT, "practice_player"))   # the Engineer reference
 ROOT = os.path.abspath(os.path.join(SPORT, "..", ".."))
 for p in (SPORT, ROOT, os.path.join(ROOT, "framework")):
     if p not in sys.path:

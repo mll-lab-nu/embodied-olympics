@@ -423,7 +423,7 @@ on_silence = "hold_last"              # holds the last drive command until a new
 on_exit = "stop"                      # one seat: a side that leaves ends the match (forfeit)
 text = "If your program sends nothing, the last drive command stays in force (throttle, brake, steering angle and gear as you last sent them; before your first command the car stands on full brake). There is no timeout and no automatic braking: a silent program keeps driving its last command until the referee ends the run or attempt. If you leave the match, it ends."
 
-[termination]                         # racing-full-3: finite termination bounds (decided 10-21, FWSPEC-1 option A; framework/task/spec.py):
+[termination]                         # racing-full-3: finite termination bounds (decided 10-21; framework/task/spec.py):
                                       # two units (runs or attempts), each ended by its rules or at the latest by world.MAX_RUN_S /
                                       # MAX_ATTEMPT_S (hard caps above the rule time limits for any plan lap up to 60 s; 200 circuits: 45.6-54.4 s)
 max_units = 2

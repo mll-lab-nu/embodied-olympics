@@ -1,5 +1,5 @@
-"""javelin's extra statistics for the previous-match feed of a persistent series (framework/run/series_feed.py; A4
-PERSIST, D1 SERIESFEED): every trial of the seat's final as the officials measured it (mark, foul, the release, the
+"""javelin's extra statistics for the previous-match feed of a persistent series (framework/run/series_feed.py;
+STANDARDS A4): every trial of the seat's final as the officials measured it (mark, foul, the release, the
 landing), its best mark, the rounds' winds, and its robot's gripper timing errors, power and self-collision, from the
 world's final.json. Cheap: no replay. The seat throws alone: no other athlete, no place."""
 from __future__ import annotations
@@ -31,7 +31,7 @@ PUBLIC_EVENTS = {"trial"}
 
 
 def feed_fields(ctx: dict) -> dict:
-    """The part of final.json sport_fields the seat sees (D1 SERIESFEED), an allow-list: every trial as measured (mark,
+    """The part of final.json sport_fields the seat sees, an allow-list: every trial as measured (mark,
     foul, release, landing), the rounds' winds and the reference mark; of its robot its gripper timing errors, its
     power and its self-collision. A new world field reaches no seat until it is listed here."""
     sf = ((ctx.get("final") or {}).get("sport_fields")) or {}

@@ -985,7 +985,7 @@ class FlatPilot:
         elif k == "tilt":                              # (11-01, measurement) hold a bank of deg for dur from the climb's top
             self.tilt = dict(deg=float(cmd.get("deg", 30.0)), dur=float(cmd.get("duration", 1.0)),
                              at_vz=float(cmd.get("at_vz", 3.0)), t0=None, vz_top=-1e9)
-        elif k == "moves":                             # stuntcar-17 (STUNTHOLD): from the climb's top (vz below at_vz,
+        elif k == "moves":                             # stuntcar-17: from the climb's top (vz below at_vz,
             # past its top speed) a sequence of moves on a reference attitude: ("rot", body axis (3), deg, seconds): a
             # minimum-jerk rotation about the axis (the body axis at the move's start); ("hold", seconds): the attitude
             # held. Tracked on all three axes (the corners: roll and pitch; the front yaw nozzles: yaw), the wheels free
@@ -1564,7 +1564,7 @@ TRICKS = {     # the scripted tricks: hop height H (CG rise, m), climb speed, ro
     "flip": dict(H=7.0, v_up=13.0, roll=None, yaw=None, flip=("front", 1.0, 1.6, 7.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
     "flip_back": dict(H=7.0, v_up=13.0, roll=None, yaw=None, flip=("back", 1.0, 1.6, 7.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
     "tilt30": dict(H=5.0, v_up=13.0, roll=None, yaw=None, tilt=(30.0, 1.0, 3.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
-    # hold80 (stuntcar-17, STUNTHOLD 11-03): a held attitude, nose up 80 deg ("rocket"): from vz 5 m/s in the climb the
+    # hold80 (stuntcar-17, 11-03): a held attitude, nose up 80 deg ("rocket"): from vz 5 m/s in the climb the
     # nose comes up over 1.2 s, the rear bells hold the height for 1.6 s (they point down at that attitude and also push
     # the car on along the course; a nose-down or banked hold has no lift and falls, see screening/stunthold_1103), then
     # the nose comes down over 1.2 s and the car lands from ~8 m as after a straight hop. Moves (FlatPilot "moves"):
@@ -1620,7 +1620,7 @@ class FlatReference:
         k = run - practice_runs
         flown = {self.flown.get(r.get("run")) for r in results if not r.get("practice") and not r.get("fail") and r.get("points", 0) > 0}
         if self.fmt == "trickopen" and self.HOLD_PLAN:
-            # stuntcar-17 (STUNTHOLD, 11-03: a long hold is worth ~1-1.5 turns and a substantial hold is part of the
+            # stuntcar-17 (11-03: a long hold is worth ~1-1.5 turns and a substantial hold is part of the
             # trick in novelty): a left roll, the nose-up hold (hold80; full novelty against the roll), then the one that
             # did not land, else the yaw 360 (a third different trick; it counts if it scores more than one of the two)
             if k == 1:

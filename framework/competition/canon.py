@@ -3,8 +3,8 @@ Digest): a JSON record's digest is sha256 over its canonical form, written "sha2
 
 JCS here: object keys sorted (code point order, which equals JCS's UTF-16 order outside the astral planes), no
 insignificant whitespace, strings as JSON with non-ASCII kept as UTF-8, integral numbers without a fraction, other
-finite numbers in their shortest round-trip form: framework/canon.py, the platform's one implementation (FWINT2 10-20
-kept the Judge's). Standard library only.
+finite numbers in their shortest round-trip form: framework/canon.py, the platform's one implementation (the
+Judge's). Standard library only.
 """
 from __future__ import annotations
 

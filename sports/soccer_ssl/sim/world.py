@@ -60,7 +60,7 @@ OWN_EVENT_FIELDS = {
     "base_resync": ("t", "err_m"),
     "base_timeout": ("t",),  # a velocity command lapsed (not renewed within its hold): the robot brakes to rest
 }
-# own_state = "vision" (SSLS14): the own robots' fields a real team does not get from its robots' radio feedback (the
+# own_state = "vision": the own robots' fields a real team does not get from its robots' radio feedback (the
 # SSL simulation protocol's RobotFeedback: id, dribbler_ball_contact, a simulator-specific `custom`): the pose and the
 # velocity (SSL-Vision gives them), and what the skill controller derives from the exact pose (eta, avoiding)
 OWN_STATE_VISION_DROP = frozenset(("pose", "vel", "vel_body", "eta", "avoiding"))
@@ -892,7 +892,7 @@ class World:
         """What robot rid's own sensors and controller know (team frame): pose and velocity (exact here, declared,
         S14), the bar, the capacitor, the armed kick, the break beam, its target and eta. No ball,
         no other robot (the grip's internal state `dribbler_engaged` is not a sensor and is left out).
-        mode "vision" (the match option own_state = "vision", SSLS14): what a real SSL team's radio feedback carries,
+        mode "vision" (the match option own_state = "vision"): what a real SSL team's radio feedback carries,
         no pose and no velocity (OWN_STATE_VISION_DROP: pose, vel, vel_body and what the skill controller computes
         from the exact pose, eta and avoiding); the team finds its robots in SSL-Vision's detections as everything
         else."""

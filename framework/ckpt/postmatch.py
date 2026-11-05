@@ -158,7 +158,7 @@ def submission(run_dir: Path, seat: str, file: str = DEFAULT_FILE) -> dict:
 
 
 def diagnosis(run_dir: Path, seat: str, file: str, end: float | None) -> dict:
-    """A persistent seat's match diagnosis (PERSISTIMPL 11-02, mechanism B: deliverables.post_match.diagnosis_file),
+    """A persistent seat's match diagnosis (mechanism B: deliverables.post_match.diagnosis_file),
     as collected after the post-match window: {path, status: written | missing, bytes, sha256, written: post_match |
     during_match | carried (the line's earlier file, unchanged)}. A record only: it never touches the match, the
     fielded program or the playable check; the file reaches the next match with the carried workspace."""

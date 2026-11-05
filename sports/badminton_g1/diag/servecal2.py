@@ -1,4 +1,4 @@
-"""G1FIX D-g1fix-d (11-02: a real player has many serve types): the Engineer reference's serve repertoire,
+"""A real player has many serve types: the Engineer reference's serve repertoire,
 widened and measured. In the match world (in process, the duel, joint layer) seat A serves each candidate (a stroke
 option of rl/g1_serves.json: time scale x contact row, and the waist turned by `yaw` for the direction) REPS times
 from one service court, with the serve's own per-serve scatter (engref SERVE_JITTER: the toss point, the contact

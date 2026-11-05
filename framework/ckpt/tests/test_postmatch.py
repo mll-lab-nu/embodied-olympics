@@ -283,7 +283,7 @@ class TaskSide(unittest.TestCase):
             self.assertIn("you need not package anything", md, d)
             self.assertIn("`game status` gives two post-match steps" if ts["continuity"] == "persistent" else
                           "`game status` gives one short post-match step", md, d)
-            # mechanism B (PERSISTIMPL 11-02): a persistent Task's request also asks for the match diagnosis
+            # mechanism B: a persistent Task's request also asks for the match diagnosis
             self.assertEqual("diagnosis_file" in ts["deliverables"]["post_match"], ts["continuity"] == "persistent", d)
         self.assertGreater(n, 0)
 

@@ -1,4 +1,4 @@
-"""Core 0.5.16 (REPLAYOOM): the fresh-process replay streams the episode file. EpisodeRows reads the replayed rows one
+"""Core 0.5.16: the fresh-process replay streams the episode file. EpisodeRows reads the replayed rows one
 line at a time and skips the diagnostic rows unparsed; replay() walks its rows twice and never holds them, folding
 commands_sha and the reaction report in as it goes. These tests hold the new replay to the old in-memory one (copied
 below as it was in core 0.5.15) on the realtime and turn fixtures, on files whose steps go back, on rows after the end,

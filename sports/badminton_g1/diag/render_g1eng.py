@@ -1,4 +1,4 @@
-"""G1ENG: a short clip of chosen points of a recorded in-process duel (diag/engdrill.py --record): the broadcast
+"""A short clip of chosen points of a recorded in-process duel (diag/engdrill.py --record): the broadcast
 camera, the receiving robot's left head camera beside it, and an overlay (the point, a label, the receiver's stroke
 choices so far, how the point ended). Frames are PNGs; ffmpeg makes the mp4.
 
