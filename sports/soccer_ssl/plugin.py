@@ -25,7 +25,9 @@ The four groups of contract ②:
   observation  Division A's main formats (perception vision, soccer_ssl-3): observe_vision(): SSL-Vision's detection
                packets (sim/vision.py), the tracker's frame, the GC's Referee message, the own robots' state, the
                referee in the team frame and the unit's events; no images, no truth (cameras() is empty); the
-               renderer draws only the replay video (scene(): sim/camera.py's visual settings)
+               renderer draws only the replay video: spectator_scene() (Chi 11-05, spectator_view.py) = scene() (sim/
+               camera.py's visual settings) with the robots' numbers on their tops and sides, drawn with
+               render_state() (the same bodies and joints)
 """
 
 from __future__ import annotations
@@ -51,6 +53,7 @@ import numpy as np  # noqa: E402
 
 import lowlevel_api as LL  # noqa: E402
 import skill_api as K  # noqa: E402
+import spectator_view as SV  # noqa: E402  (the replay video's numbers, spectators only)
 from core import parity  # noqa: E402  (core 0.4.7: the platform side under the seat's timing)
 from core.rng import stream  # noqa: E402
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, check_command  # noqa: E402
@@ -958,6 +961,29 @@ def teams_of(cfg) -> tuple:
     return TEAMS
 
 
+def _robot_geometry(body) -> dict:
+    """The robot's radius, height and front chord (bodies/ssl_robot body.toml [geometry]; the stand-in's defaults)."""
+    g = body.load_decl()["geometry"] if hasattr(body, "load_decl") else {}
+    return {"radius": g.get("radius", 0.089), "height": g.get("height", 0.148), "front": g.get("front", 0.0715)}
+
+
+def spectator_scene_xml(teams=TEAMS) -> str:
+    """The replay video's scene (spectators only, Chi 11-05; spectator_view.py): scene_xml's match scene with each
+    robot's top pattern replaced by a team-coloured cover with its number, and its number on its sides; the same
+    bodies and joints (the same qpos: the video draws render_state())."""
+    teams = tuple(t for t in TEAMS if t in teams)
+    key = ("spectator", DIV.current(), teams)
+    if key not in _SCENE:
+        from sim.world import kickoff_formation
+
+        poses = {r: p for r, p in kickoff_formation(N, 0, half=1, kicking="blue").items() if r[0] in teams}
+        spec, handles = F.build_scene(N, 0, poses=poses)
+        CAM.add_cameras(spec, handles["field"])
+        SV.add_numbers(spec, handles, _robot_geometry(handles["body"]))
+        _SCENE[key] = spec.to_xml()
+    return _SCENE[key]
+
+
 def scene_xml(teams=TEAMS) -> str:
     """The match scene for the renderers: the field, the ball and the robots of `teams` (sim/field.py build_scene, the
     same model the world compiles) with the overhead cameras' visual settings (sim/camera.py add_cameras: no MSAA, even
@@ -1079,6 +1105,15 @@ class SSLSport:
 
         use_division(cfg.format)
         return Scene(xml=scene_xml(teams_of(cfg)))
+
+    def spectator_scene(self, cfg):
+        """The replay video's scene (core 0.2.28; spectators only, Chi 11-05): the match scene with the robots'
+        numbers (spectator_scene_xml). The players get no images; their observation, the world and the twin never
+        use it."""
+        from renderers.base import Scene
+
+        use_division(cfg.format)
+        return Scene(xml=spectator_scene_xml(teams_of(cfg)))
 
     def spec(self, cfg, seat, m):
         team = m.team_of_seat(seat)

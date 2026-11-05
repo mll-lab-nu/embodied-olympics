@@ -92,11 +92,27 @@ class SeriesVideoMissing(RuntimeError):
     """The previous match of a line has no complete broadcast video: its next match does not start."""
 
 
-def video_env() -> dict:
+def video_env(sport: str | None = None) -> dict:
     """The world's variables for a persistent match's broadcast video (core/spectator.py render_video, core/service.py
-    series_video)."""
+    series_video). A sport may declare its own image size, sport.toml [broadcast] video_size = "WxH" (soccer_ssl:
+    1280x720, Chi 11-05: its robots' numbers need it); every other setting is the platform's (VIDEO)."""
     return {"RCB_RENDER_VIDEO": "1", "RCB_VIDEO_TIMEOUT_S": f"{VIDEO_ATTEMPT_S:g}",
-            "RO_VIDEO_ATTEMPTS": str(VIDEO_ATTEMPTS), **VIDEO}
+            "RO_VIDEO_ATTEMPTS": str(VIDEO_ATTEMPTS), **VIDEO, **sport_video_size(sport)}
+
+
+def sport_video_size(sport) -> dict:
+    """{"RO_VIDEO_SIZE": "WxH"} from sports/<sport>/sport.toml [broadcast] video_size, or {} (none declared, no such
+    sport, an unreadable or malformed declaration: the platform's size)."""
+    f = REPO / "sports" / str(sport) / "sport.toml"
+    if not sport or not f.is_file():
+        return {}
+    try:
+        import tomllib  # noqa: PLC0415
+        size = str((tomllib.loads(f.read_text()).get("broadcast") or {}).get("video_size") or "")
+        w, h = (int(x) for x in size.lower().split("x", 1))
+    except (ValueError, OSError, ImportError):
+        return {}
+    return {"RO_VIDEO_SIZE": f"{w}x{h}"} if 16 <= w <= 3840 and 16 <= h <= 2160 else {}
 
 
 def video_wait_s() -> float:

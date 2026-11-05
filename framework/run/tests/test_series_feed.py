@@ -285,6 +285,14 @@ class Stats(unittest.TestCase):
         self.assertEqual(int(env["RO_VIDEO_ATTEMPTS"]), sf.VIDEO_ATTEMPTS)
         self.assertEqual(float(env["RCB_VIDEO_TIMEOUT_S"]), sf.VIDEO_ATTEMPT_S)
         self.assertGreater(sf.video_wait_s(), sf.VIDEO_ATTEMPTS * sf.VIDEO_ATTEMPT_S)
+        # a sport's own size (sport.toml [broadcast] video_size; soccer_ssl 1280x720, Chi 11-05); the rest unchanged
+        with mock.patch.object(sf, "REPO", REPO):                    # the checkout's sports (setUp: a toy repo)
+            ssl = sf.video_env("soccer_ssl")
+            self.assertEqual(ssl["RO_VIDEO_SIZE"], "1280x720")
+            self.assertEqual({k: v for k, v in ssl.items() if k != "RO_VIDEO_SIZE"},
+                             {k: v for k, v in env.items() if k != "RO_VIDEO_SIZE"})
+            for sport in (None, "", "no_such_sport", "soccer_hsl"):
+                self.assertEqual(sf.video_env(sport), env, sport)
 
     def test_refusal_classes(self):
         for text, cls in (("q[7] must be in [-3.3, 3.3]", "value out of range"),
