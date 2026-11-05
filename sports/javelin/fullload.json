@@ -2,34 +2,33 @@
  "about": "the legal full-load test per Task (tools/fullload.py): a match with every entrant seat at full load on one official machine slot of the class; a passing row closes integrity.tolerance",
  "rows": [
   {
-   "backend_id": "compose-pingyue-ro-jvn2",
-   "code_note": "8997226b4 + core-1104's players/harnesses/stub_agent.py and core/tests/test_lend.py: the javelin, throwing kit and core code are the same as addedb448",
-   "code_sha": "8997226b4",
+   "backend_id": "compose-pingyue-ro-jv1105",
+   "code_note": "c2e76fbf77 + a lazy import in sports/javelin/tests/test_series_stats.py: the code a match runs is the same (javelin-24)",
+   "code_sha": "c2e76fbf77",
    "gpus_per_seat": 1,
    "integrity": {
     "acts": 24,
     "late_acts": 0,
-    "late_step_max_s": 0.01040488099988579,
-    "late_step_p99_s": 0.0023226710500580325,
+    "late_step_max_s": 0.006854672000145001,
+    "late_step_p99_s": 0.0028729991799627814,
     "plan_miss_fraction": 0.0,
     "render_miss_fraction": 0.0,
-    "world_lag_max_s": 0.0033,
+    "world_lag_max_s": 0.0032,
     "world_lag_p99_s": 0.0001
    },
-   "judged_at": "2026-11-04T20:10:40Z",
-   "limits": "eo --backend compose (Harbor gives the solution directory only to the oracle seat, so the stub-load seat cannot start there); the post-match playable-check run is not part of the row",
+   "judged_at": "2026-11-05T17:48:11Z",
    "load": {
     "A": {
      "burners": 16,
-     "busy_cores": 14.97,
-     "cpu_s": 8090.6,
+     "busy_cores": 15.0,
+     "cpu_s": 5103.5,
      "gpu": {
       "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
-      "matmuls": 160130,
-      "wall_s": 540.11
+      "matmuls": 100785,
+      "wall_s": 340.09
      },
-     "mem_rss_mb": 14504.5,
-     "mem_rss_peak_mb": 14504.5,
+     "mem_rss_mb": 14503.9,
+     "mem_rss_peak_mb": 14503.9,
      "plan": {
       "cpus": 16,
       "gpu": true,
@@ -45,7 +44,7 @@
       "memory_limit_mb": 28672
      },
      "seat_cgroup": {
-      "memory.current": 14895.8,
+      "memory.current": 14895.2,
       "memory.events": {
        "high": 0,
        "low": 0,
@@ -55,17 +54,17 @@
        "oom_kill": 0
       },
       "memory.max": 28672.0,
-      "memory.peak": 14932.4,
+      "memory.peak": 14932.0,
       "memory.swap.current": 0.0
      },
-     "wall_s": 540.4
+     "wall_s": 340.2
     }
    },
    "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
-   "release": "sha256:4afa68be3b1e3fddb938b7af3e8455854f92a44c49fa7d1354f8c3efdc7afbd9",
-   "report": "ADHOC-20261104T185520-50bac7/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45) at 8997226b4 (stub-load seat, dev seed 1, eo --backend compose)",
+   "release": "sha256:06832cec718f9004986c855e51772ee3ec1b22822db80bfe8bf268973455c94a",
+   "report": "ADHOC-20261105T173945-0b28ea/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
    "result": "pass",
-   "run_id": "ADHOC-20261104T185520-50bac7/run-1",
+   "run_id": "ADHOC-20261105T173945-0b28ea/run-1",
    "seats": 1,
    "slowdown": 1.0,
    "sport": "javelin",
@@ -86,34 +85,33 @@
    "why": []
   },
   {
-   "backend_id": "compose-pingyue-ro-jvn2",
-   "code_note": "addedb448; eo run --persistent (the plain run refuses a persistent-only task)",
-   "code_sha": "addedb448",
+   "backend_id": "compose-pingyue-ro-jv1105",
+   "code_note": "c2e76fbf77 + a lazy import in sports/javelin/tests/test_series_stats.py: the code a match runs is the same (javelin-24)",
+   "code_sha": "c2e76fbf77",
    "gpus_per_seat": 1,
    "integrity": {
     "acts": 24,
     "late_acts": 0,
-    "late_step_max_s": 0.010263312999995833,
-    "late_step_p99_s": 0.0023012590498183265,
+    "late_step_max_s": 0.006775764999474632,
+    "late_step_p99_s": 0.002646030339692499,
     "plan_miss_fraction": 0.0,
     "render_miss_fraction": 0.0,
-    "world_lag_max_s": 0.0029,
-    "world_lag_p99_s": 0.0001
+    "world_lag_max_s": 0.0024,
+    "world_lag_p99_s": 0.0002
    },
-   "judged_at": "2026-11-04T20:10:40Z",
-   "limits": "eo --backend compose (Harbor gives the solution directory only to the oracle seat, so the stub-load seat cannot start there); the post-match playable-check run is not part of the row",
+   "judged_at": "2026-11-05T18:02:07Z",
    "load": {
     "A": {
      "burners": 16,
-     "busy_cores": 14.96,
-     "cpu_s": 13477.6,
+     "busy_cores": 14.99,
+     "cpu_s": 10499.0,
      "gpu": {
       "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
-      "matmuls": 266900,
-      "wall_s": 900.14
+      "matmuls": 207529,
+      "wall_s": 700.12
      },
-     "mem_rss_mb": 14504.2,
-     "mem_rss_peak_mb": 14504.2,
+     "mem_rss_mb": 14504.8,
+     "mem_rss_peak_mb": 14504.8,
      "plan": {
       "cpus": 16,
       "gpu": true,
@@ -129,7 +127,7 @@
       "memory_limit_mb": 28672
      },
      "seat_cgroup": {
-      "memory.current": 14881.4,
+      "memory.current": 14882.0,
       "memory.events": {
        "high": 0,
        "low": 0,
@@ -139,17 +137,17 @@
        "oom_kill": 0
       },
       "memory.max": 28672.0,
-      "memory.peak": 14926.9,
+      "memory.peak": 14926.8,
       "memory.swap.current": 0.0
      },
-     "wall_s": 900.7
+     "wall_s": 700.4
     }
    },
    "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
-   "release": "sha256:277e85441d004c211d3b306da148852b715cc47de95ac14579a34c3fa096c212",
-   "report": "ADHOC-20261104T194949-9f2605/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45) at addedb448 (stub-load seat, dev seed 1, eo --backend compose)",
+   "release": "sha256:48d69e69d765329f64598e8eed544b98319d6996e3dd362fd2dd4c3aae0be36c",
+   "report": "ADHOC-20261105T174818-4deeca/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
    "result": "pass",
-   "run_id": "ADHOC-20261104T194949-9f2605/run-1",
+   "run_id": "ADHOC-20261105T174818-4deeca/run-1",
    "seats": 1,
    "slowdown": 1.0,
    "sport": "javelin",

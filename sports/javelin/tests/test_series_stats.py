@@ -8,10 +8,6 @@ import importlib.util
 import json
 from pathlib import Path
 
-spec = importlib.util.spec_from_file_location("jv_series_stats", Path(__file__).resolve().parents[1] / "series_stats.py")
-H = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(H)
-
 REL = {"t": 1.47, "pos": [-1.5, -0.4, 1.4], "speed": 9.5, "angle": 33.9, "heading": -1.0, "attitude": 30.0}
 SF = {"bibs": {"A": 1},
       "standings": [{"rank": 1, "bib": 1, "marks": [None, 10.09], "best": 10.09}],
@@ -25,8 +21,17 @@ SF = {"bibs": {"A": 1},
 CTX = {"you": "A", "you_side": "A", "final": {"sport_fields": SF, "state_sha": "abc"}}
 
 
+def hooks():
+    """series_stats.py, loaded when a test runs and not at import: stage 2 imports every tests/test_*.py inside the
+    simulator container, and series_stats.py is not in it."""
+    spec = importlib.util.spec_from_file_location("jv_series_stats", Path(__file__).resolve().parents[1] / "series_stats.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def test_series_stats_is_the_seats_own_final():
-    out = H.series_stats(CTX)
+    out = hooks().series_stats(CTX)
     assert (out["best"], out["marks"], out["reference_m"]) == (10.09, [None, 10.09], 14.3)
     assert [t["round"] for t in out["trials"]] == [1, 2]
     assert "self_collision" not in json.dumps(out["trials"])
@@ -36,11 +41,11 @@ def test_series_stats_is_the_seats_own_final():
 
 def test_series_stats_without_a_valid_mark():
     sf = {"trials": [{"round": 1, "mark": None, "foul": "fell"}]}
-    assert H.series_stats({"you": "A", "final": {"sport_fields": sf}})["best"] == 0.0
+    assert hooks().series_stats({"you": "A", "final": {"sport_fields": sf}})["best"] == 0.0
 
 
 def test_feed_fields_allow_list():
-    out = H.feed_fields(CTX)
+    out = hooks().feed_fields(CTX)
     assert set(out) == {"winds", "reference_m", "trials", "release_jitter_s", "power", "self_collision"}
     assert out["release_jitter_s"] == [0.0008, -0.002]
     assert len(out["trials"]) == 2
@@ -48,9 +53,10 @@ def test_feed_fields_allow_list():
 
 
 def test_empty():
-    assert H.series_stats({"you": "A", "final": {}}) == {"trials": []}
-    assert H.feed_fields({"you": "A", "final": {}}) == {}
-    assert H.PUBLIC_EVENTS == {"trial"}
+    h = hooks()
+    assert h.series_stats({"you": "A", "final": {}}) == {"trials": []}
+    assert h.feed_fields({"you": "A", "final": {}}) == {}
+    assert h.PUBLIC_EVENTS == {"trial"}
 
 
 if __name__ == "__main__":
