@@ -37,7 +37,7 @@ import robots as R
 import simplify
 import throwing
 from world import FENCE, GROUND, NET
-from world import DT, SUB, World
+from world import DT, SUB, World, copy_memo
 
 PITCH_MIN, SWING_MIN = 0.5, 0.75               # the pitches': the joint sensing scatters a release's crossing by up
                                                # to 0.2-0.4 m across the plate at the zone's corners and edges
@@ -562,7 +562,7 @@ def catcher_pitch(base, speed: float, target, draw: int) -> dict:
     import copy
     import catching
     import skills
-    m = copy.deepcopy(base, {id(mod): mod for mod in list(sys.modules.values()) if mod is not None})
+    m = copy.deepcopy(base, copy_memo(base.W))
     W, side = m.W, m.scripted.side
     m.scatter[side] = np.random.default_rng(draw)
     m.step()                                       # the scripted team's unit begun: its own pitch left out

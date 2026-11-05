@@ -29,7 +29,7 @@ import scripted  # noqa: E402
 import skills  # noqa: E402
 import tactics  # noqa: E402
 import throwing  # noqa: E402
-from world import DT, GROUND, SUB, World, bat_radius, swept_touch  # noqa: E402
+from world import DT, GROUND, SUB, World, bat_radius, copy_memo, swept_touch  # noqa: E402
 import ball as BL  # noqa: E402
 
 _BASE: dict = {}
@@ -40,7 +40,7 @@ def match(cfg=HIGH):
     key = repr(cfg)
     if key not in _BASE:
         _BASE[key] = SPORT.build(cfg)
-    return copy.deepcopy(_BASE[key], {id(mod): mod for mod in list(sys.modules.values()) if mod is not None})
+    return copy.deepcopy(_BASE[key], copy_memo(_BASE[key].W))
 
 
 def refused(layer, m, seat, body) -> bool:

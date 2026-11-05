@@ -23,7 +23,7 @@ for p in (REPO / "framework", REPO, SPORT):
 
 import numpy as np  # noqa: E402
 
-from world import DT  # noqa: E402  (the control step: s)
+from world import DT, copy_memo  # noqa: E402  (the control step: s; copy_memo: a match's copy)
 from partner import motions_file  # noqa: E402
 PLAN_GAP = max(1, int(round(0.02 / DT)))         # control steps between a robot's plans (20 ms)
 _BASE: dict = {}
@@ -38,8 +38,7 @@ def base(first="A"):
         cfg = MatchConfig(sport="baseball", format="duel", seats=("A", "B"), seed=1, first=first, action_level="low")
         _BASE[first] = (sport, sport.build(cfg))
     sport, m = _BASE[first]
-    memo = {id(mod): mod for mod in list(sys.modules.values()) if mod is not None}
-    m2 = copy.deepcopy(m, memo)
+    m2 = copy.deepcopy(m, copy_memo(m.W))
 
     class Still:                                     # no release scatter (D9): the motion itself
         def normal(self, size=None):

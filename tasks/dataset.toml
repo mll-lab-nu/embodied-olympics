@@ -30,6 +30,10 @@ name = "robot-coding-bench/baseball-duel-program-lowlevel-standard"
 digest = "sha256:fee3c8829df28838e5ed5484f504a34e7e76e286ac9105985a82e4dbf7a0ce45"
 
 [[tasks]]
+name = "robot-coding-bench/baseball-single-program-lowlevel-persistent-standard"
+digest = "sha256:2ec4709378bce018ed6fe4709ce0c1fbc586e15499ecae8fcca42a4a77d95816"
+
+[[tasks]]
 name = "robot-coding-bench/basketball-shootout-program-standard"
 digest = "sha256:cd32702e84d3cc22e80c4f7062c31f42ef006962e4a20666d59e3b8f440b0720"
 

@@ -691,8 +691,25 @@ class World:
     def copy(self) -> "World":
         """A copy of this world (the model copied too: the holds change its weld data): it moves on the same, bit
         for bit."""
-        memo = {id(mod): mod for mod in list(sys.modules.values()) if mod is not None}
-        return copy.deepcopy(self, memo)
+        return copy.deepcopy(self, copy_memo(self))
+
+
+def copy_memo(world: World) -> dict:
+    """The deepcopy memo for a copy of `world` or of what holds it (World.copy, a match's copy): the modules shared,
+    and the world's model copied first, so that each robot's implicit-damping view (bodies/servo.py Actuators._bias:
+    a view of model.actuator_biasprm) becomes the same view of the copy's model. deepcopy alone makes the view an
+    array of its own: the damping it writes never reaches the copied model, and the robots' power runs over the cap
+    at the first step. #514 fixes it in the library (Actuators.__setstate__); once that is on main this is a plain
+    module memo."""
+    memo = {id(mod): mod for mod in list(sys.modules.values()) if mod is not None}
+    flat = copy.deepcopy(world.model, memo).actuator_biasprm.reshape(-1)
+    team = world.team
+    acts = [a for rig in team.rigs for a in (rig.servo.act, rig.legs_act)] + [arb.act for arb in team.arbs]
+    for act in acts:                                   # each robot's: its rig's upper body and legs, its arbiter's
+        bias = getattr(act, "_bias", None)
+        if bias is not None:
+            memo[id(bias[0])] = flat
+    return memo
 
 
 GROUND, FENCE, NET = 100, 101, 102              # geom_kind's field parts (robots are 0..n-1)

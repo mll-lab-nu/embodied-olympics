@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:0bcb1f36239753415d368ea46245c6334281873524fefcbc9f95f5815c686bf4",
+   "digest": "sha256:c39936c4ed525307fc61e42c6d22b7d5f656a15a37ac75339f4e1c54f366e39e",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-13+core-0.5"
   },
   "practice_player": {
-   "digest": "sha256:a2501a842268b7b5da6b3670c55d23d57fc0a2d309f738126f3c0a996e291cc3",
+   "digest": "sha256:c3dc9a4ab0d37f09eaae56e46e739b32ba9847b081765ae1e0dffb04c02518bd",
    "in": "official_runtime",
    "ref": "baseball-practice-player@baseball-g1-13+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:89e8587359ea75a9f5c46bdd10d40d8898eeafacb317e454994ed53213ef97a4",
+   "digest": "sha256:548ef3590bd41a63afbc2a2389e41ba04b117c49d1ab294f5bdcbb165b0d63e6",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-13+core-0.5"
   },
@@ -44,7 +44,7 @@
    "ref": "baseball-single-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:05968d2457598e6d5000c412b1cfffd4fa8c01fdfa7f808b574577f92a168848",
+   "digest": "sha256:b3504af5ebc323f8a5ab245731ee9ec7de35fe0968cd1bb05306388ba1dd2625",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "baseball-world-decl@baseball-g1-13+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:68bcb8547968528e3f74cbb0b17f13d9f079cd92010b466cfdc7c4507092559c",
+   "digest": "sha256:3d5888079634b3996b6c7a1edebbc0d7e9bf60d6bbe24f4d8e9583f47fe46d66",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-13+core-0.5"
   }
@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:fdceee302dc50e089a1a51ab19849db7bb1c840101e10e803e213c912b06f166",
+   "digest": "sha256:16d2eedd3b16332e0a8995081a75c4be3ff171515f58937a12848ea77b524475",
    "ref": "private://baseball/opponent"
   }
  },
@@ -120,7 +120,7 @@
   "legacy_task_id": "baseball-single-program-lowlevel-persistent-standard",
   "plugin_facts": {
    "source": "sha256:9a43627edab5982babbf7168b8d12092ca9ee8a1075e7108e16eed2da2b729b4",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "baseball-g1-13+core-0.5"

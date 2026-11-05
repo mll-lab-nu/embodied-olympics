@@ -3,7 +3,6 @@ the held legs exactly as before; one that does lowers to the held stance plus it
 their speeds fed forward), and the arbiter takes it. The bail, and the platform's batters' choice to bail. Run alone:
 pytest with framework on the path."""
 import copy
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -15,6 +14,7 @@ SPORT = load_plugin(str(HERE / "plugin.py"))
 import batting  # noqa: E402  (the sport's directory is on the path once the plugin is loaded)
 import calibrate  # noqa: E402
 import robots as R  # noqa: E402
+from world import copy_memo  # noqa: E402
 
 
 def _batter():
@@ -121,7 +121,7 @@ def test_batters_bail_from_a_pitch_into_them():
     base = SPORT.build(MatchConfig(sport="baseball", format="single", seats=("A",), seed=1, level=2, first="opponent",
                                    action_level="low"))
     for y, z, want in cases:
-        m = copy.deepcopy(base, {id(mod): mod for mod in list(sys.modules.values()) if mod is not None})
+        m = copy.deepcopy(base, copy_memo(base.W))
         t = m.scripted
         assert m.batting() == t.side and m.game.batter is not None
         p, v = _pitch_at(x0, y, z)
@@ -158,7 +158,7 @@ def test_platform_batters_call_at_the_plate_and_aim_the_barrel():
                                                     # the middle: strikes all, at 9 m/s
         v = devworld.aim(p, 9.0, y, z)                                      # (with drag: the pitching machine's aim)
         assert F.in_zone(*BL.fly_to_x(p, v, x_stop=F.ZONE_X)[1][1:], BL.RADIUS)
-        m = copy.deepcopy(base, {id(mod): mod for mod in list(sys.modules.values()) if mod is not None})
+        m = copy.deepcopy(base, copy_memo(base.W))
         t = m.scripted
         m.stage, t.done, t.sent = "pitch", set(), {}
         t.pitch_seen = lambda: (p, v, np.zeros(3))
