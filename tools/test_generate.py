@@ -237,6 +237,50 @@ class TaskEntryDecl(unittest.TestCase):
             self.assertEqual((out / "solution" / rel).read_bytes(), (sportlib.SPORTS / TT / rel).read_bytes())
 
 
+class ReviewWindows(unittest.TestCase):
+    """REVIEWWIN 11-04 (core 0.5.29): the review windows the world enforces (core/realtime.py review_window over the
+    runtime file environment/sim/taskspec.json, ro-taskspec/1) equal the Task's TaskSpec (review.window_s and
+    review.windows_s, which the instruction states) for every generated task. Before, the runtime file carried no
+    review.windows_s and a 600 s half time ran at review_s (HSL 120 s, SSL 300 s)."""
+
+    def test_world_windows_equal_the_taskspec_for_every_task(self):
+        sys.path.insert(0, str(g.REPO))
+        from core.realtime import RealtimeService
+        from types import SimpleNamespace
+        T = g.core_taskspec()
+        n = with_windows = 0
+        with tempfile.TemporaryDirectory() as tmp:
+            for sport in g.generated_sports([]):
+                for tid, t in g.tasks_of(sport):
+                    d = g.task_decl(sportlib.decl(sport), t)
+                    rv = g.task_v1(d, t, tid)["ts"]["review"]
+                    if rv.get("after") != "unit":
+                        continue                                   # turn-based: no unit reviews
+                    path = Path(tmp) / f"{tid}.json"
+                    path.write_text(json.dumps(g.taskspec(d, t, tid)))
+                    T.reset()
+                    ts = T.load({"RO_TASKSPEC": str(path)})
+                    world = SimpleNamespace(ts=ts)
+                    want = {r: float(v) for r, v in (rv.get("windows_s") or {}).items()}
+                    for reason in (None, "goal", "unit", "regulation", *want):
+                        with self.subTest(task=tid, reason=reason):
+                            self.assertEqual(RealtimeService.review_window(world, reason),
+                                             want.get(reason, float(rv["window_s"])))
+                    n += 1
+                    with_windows += bool(want)
+        T.reset()
+        self.assertGreater(n, 50)
+        self.assertGreater(with_windows, 0)                        # soccer_hsl, soccer_ssl, flagfootball, sim3d
+
+    def test_runtime_file_reads_its_windows(self):
+        T = g.core_taskspec()
+        self.assertEqual(T.read_ro({"review": {"windows_s": {"half_time": 600}}})["review"],
+                         {"windows_s": {"half_time": 600}})
+        self.assertEqual(T.read_ro({})["review"], {})
+        with self.assertRaises(ValueError):
+            T.read_ro({"review": {"windows_s": {"half_time": -1}}})
+
+
 class PersistentSeating(unittest.TestCase):
     def test_persistent_only_one_seat_per_side(self):
         """Decided 10-21 (fwspec decision 13): persistent v1 only for formats with one seat per side; a coach match

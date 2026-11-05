@@ -4,7 +4,12 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.28"  # 0.5.28 (LIVEPROD 11-04, numbered after #686's 0.5.27): the StateLog for a live channel.
+VERSION = "0.5.29"  # 0.5.29 (REVIEWWIN 11-04, numbered after #686's 0.5.27 and #688's 0.5.28): an ro-taskspec/1 file (the world's runtime TaskSpec, tools/generate.py taskspec) carries review.windows_s,
+# the review windows by unit end reason (sport.toml [timing.review_windows]); read_ro reads them, so a unit that ends
+# for half_time gets its own window (soccer_hsl, soccer_ssl, flagfootball, sim3d: 600 s) as the instruction and the
+# Task's TaskSpec state. Before, the world held the half-time review to timing.review_s (120 s / 300 s) and the seats'
+# spec showed no review_timeout_by_reason_s. No other match, replay or score change.
+# 0.5.28 (LIVEPROD 11-04, numbered after #686's 0.5.27): the StateLog for a live channel.
 # Its header carries the spectator scene the video draws (`scene`: MJCF + assets inline up to 8 MiB, else digests),
 # the [broadcast] camera at the video's size (`camera`) and the renderer, so a render host draws the live frames
 # without the match's seed (a sport whose spectator scene is built from it) and without a replay
