@@ -20,7 +20,7 @@ seconds of the practice player's process tree (the JVM included; /proc of our ow
 
     python3 sports/soccer_ssl/screen/champion_practice.py --seeds 1 2 --pp-cpus 0-7 --seat-cpus 8-15 --out R.json
 
-Runs in the eao-ssl-tigers image (Sumatra, the SSL protobuf modules) with the repository at the working directory.
+Runs in the eai-olympiad-ssl-sumatra image (Sumatra, the SSL protobuf modules) with the repository at the working directory.
 """
 from __future__ import annotations
 

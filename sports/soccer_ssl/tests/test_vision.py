@@ -278,13 +278,14 @@ def test_gc_message_follows_the_referee():
 
 
 def test_scripted_levels_see_ssl_vision_as_peers():
-    """S20: in the main formats the scripted level gets what a player of its team gets: its own robots (sensors), the
+    """S20: in the main formats the scripted level gets what a player of its team gets: its own robots (radio feedback; S14: no pose), the
     referee and SSL-Vision's packets from its own noise stream (one per level) - no ball, no opponent truth."""
     m = build("match", level=2)
     for _ in range(60):
         m.step()
     ov = m.opponent_view()
-    assert set(ov) == {"t", "step", "team", "sign", "us", "referee", "vision"}, set(ov)
+    assert set(ov) == {"t", "step", "team", "sign", "us", "referee", "vision", "own_state"}, set(ov)   # S14: "vision"
+    assert ov["own_state"] == "vision" and not any("pose" in u for u in ov["us"].values())
     assert ov["team"] == "yellow" and ov["vision"] and "ball" not in ov and "them" not in ov
     for p in ov["vision"]:
         assert set(p["detection"]) == DETECTION_KEYS

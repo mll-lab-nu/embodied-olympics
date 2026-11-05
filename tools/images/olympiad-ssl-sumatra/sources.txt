@@ -1,0 +1,12 @@
+# Corresponding source of the copyleft (GPL / LGPL) components Sumatra's build bundles, put into /opt/ssl/src at image
+# build time (Dockerfile stage `sources`; SHA256SUMS records what was fetched). One URL per line.
+https://repo1.maven.org/maven2/com/github/haifengl/smile-core/4.3.0/smile-core-4.3.0-sources.jar
+https://repo1.maven.org/maven2/com/github/haifengl/smile-base/4.3.0/smile-base-4.3.0-sources.jar
+https://repo1.maven.org/maven2/me/xdrop/fuzzywuzzy/1.4.0/fuzzywuzzy-1.4.0-sources.jar
+https://jitpack.io/com/github/TIGERs-Mannheim/infonode/1.7.0/infonode-1.7.0-sources.jar
+https://repo1.maven.org/maven2/com/jidesoft/jide-oss/3.6.18/jide-oss-3.6.18-sources.jar
+https://repo1.maven.org/maven2/net/sf/jchart2d/jchart2d/3.3.2/jchart2d-3.3.2-sources.jar
+https://repo1.maven.org/maven2/org/jfree/jfreechart/1.5.6/jfreechart-1.5.6-sources.jar
+https://repo1.maven.org/maven2/org/swinglabs/swingx/swingx-all/1.6.5-1/swingx-all-1.6.5-1-sources.jar
+https://repo1.maven.org/maven2/org/jgrapht/jgrapht-core/1.5.3/jgrapht-core-1.5.3-sources.jar
+https://github.com/RoboCup-SSL/ssl-game-controller/archive/refs/tags/v3.20.2.tar.gz ssl-game-controller-v3.20.2.tar.gz

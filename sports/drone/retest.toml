@@ -3,6 +3,8 @@
 schema = "eo-retest/1"
 sport = "drone"
 card = "drone"
+zh = "无人机竞速"
+en = "Drone racing"
 kind = "solo"
 status = "filled"
 
@@ -31,6 +33,7 @@ checkpoints = ["kickoff:1", "final:*"]
 seat = { cpus = 8, gpus = 0, memory_gb = 16 }
 world_cpus = 12
 wall_min = 8                        # 2 flights of 60-140 s + start
+render_miss_ok = 0.0                # no late camera frame waived: the smoke reference flew 0.3 instead of 1.6 with them
 units = [
   { id = "c0", env = { RCB_DRILL = "trial", RCB_DRILL_CASE = "0" } },
   { id = "c1", env = { RCB_DRILL = "trial", RCB_DRILL_CASE = "1" } },

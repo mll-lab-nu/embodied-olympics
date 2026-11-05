@@ -2,11 +2,11 @@
 [devworld.practice_player], practice_player/champion.py: Sumatra behind its own bridge; 11-02 to 11-03 the variant
 "champion" of the scripted coach): the opponent "practice_player" builds the duel's world with
 Sumatra on the other team at the Engineer level; the champion imports no official module and shares no file with the
-held-out level 4 (opponents/sumatra.py); in the eao-ssl-tigers image a practice world against it plays (its
+held-out level 4 (opponents/sumatra.py); in the eai-olympiad-ssl-sumatra image a practice world against it plays (its
 RobotControl acts pass the action layer, none refused, no fault), it runs no faster than real time, and closing the
 world stops its JVM. Without Sumatra in the image the world is refused with the reason (409).
 
-Run: python3 sports/soccer_ssl/tests/test_champion.py [name ...]   (the sport's image; the full check in eao-ssl-tigers)"""
+Run: python3 sports/soccer_ssl/tests/test_champion.py [name ...]   (the sport's image; the full check in eai-olympiad-ssl-sumatra)"""
 
 from __future__ import annotations
 
@@ -96,7 +96,7 @@ def test_refused_without_sumatra_else_plays():
                 _world()
                 raise AssertionError("a champion world without Sumatra in the image was accepted")
             except Refused as exc:
-                assert exc.code == 409 and "eao-ssl-tigers" in str(exc), exc
+                assert exc.code == 409 and "eai-olympiad-ssl-sumatra" in str(exc), exc
             print("skip (no Sumatra in this image): refused with the reason, as it should be")
             return
         w = _world()
