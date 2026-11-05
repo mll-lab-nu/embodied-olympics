@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f9fae997581bc89248c126097be8b21c0ac59db666199fe78d5801e9df9e7aee",
+   "digest": "sha256:fd22526721f254621213eacf1ef7982aa93f3d87e95c9ec8cdce905f6f42a428",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-33"
   },
@@ -24,7 +24,7 @@
    "ref": "beachvolleyball-practice-player@beachvolleyball-33"
   },
   "practice_world": {
-   "digest": "sha256:073e0a977511bb98dbdccfe7cb98205beb473bf6b45083ac421e9500fec3c5ce",
+   "digest": "sha256:4fb4a4ac598eb57d0d02adbda71bdae582456fd948341eb0b948804528ccb6c8",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-33"
   },
@@ -44,7 +44,7 @@
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2cf2541ab12e6b93c70c1a51e5f9ad797da4ee3d2b3a172c85dc149a2c65ce36",
+   "digest": "sha256:74f2010380a3bd49260c95d86fd2357f0d385374682ad1603c6f27c078d5af6b",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "beachvolleyball-toolkit@beachvolleyball-33"
   },
   "world_decl": {
-   "digest": "sha256:72e4302a13ffc781ba0dd09f47511b008005c35cb53f6d10148055c6229feffd",
+   "digest": "sha256:65ab85aaeafec77a331ec32bf26c1cb375027c0d851d180909e201d49fe89c9b",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-33"
   },
   "world_plugin": {
-   "digest": "sha256:796870832684e96859be1492b0b347a5b7cb3ec82bdf7e6dd6d958150019c853",
+   "digest": "sha256:ab9d9f118d80afe6dc1feaf661d9df9ce678579a926719a3d9a8259506cdb586",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-33"
   }
@@ -117,7 +117,7 @@
   "legacy_task_id": "beachvolleyball-duel-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:96e9b187f4c3bc8d567c0170f82c8f5ae8a363b3357f790d2659216e76dab7a8",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "beachvolleyball-33"

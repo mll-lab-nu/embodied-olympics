@@ -484,13 +484,13 @@ level = "low"                         # it acts at the joint layer, as a duel's 
 every = 1                             # it observes every control step (it has no act in flight at L = 0) and commands one robot per call, the two in turn
 files = ["seat/g1_robot_only.xml", "seat/g1_twin.xml"]   # the public robot models its own kinematics and self-collision checks read (/srv/seat/)
 resources = { cpus = 1, memory = "2g", pids = 64 }   # its container (compose practice_player[_<seat>]): its planning (NumPy, MuJoCo kinematics) at every control step, one thread (the duel machine budget: 48 vCPU with two of them)
-strength = "measured in process (screen/pp_strength.py: side A against the scripted pair, the first server by the match's coin toss; 11-04, tasks 42 and 45): it wins 48/48 games against level 1, 37/48 against level 2, 17/48 against level 3 and 147/560 (26 %) against the BOSS; the reference program with cameras only wins 0/40 against it"
+strength = "measured in process (screen/pp_strength.py: side A against the scripted pair, the first server by the match's coin toss; 11-04, tasks 42 and 45, revision 32: level 1's second touch 0.05 m): it wins 48/48 games against level 1, 37/48 against level 2, 17/48 against level 3 and 147/560 (26 %) against the BOSS; the reference program with cameras only wins 0/40 against it"
 
 [devworld.practice_player.variants.camera_partner]# C3.6: the weaker practice player of before
 player = "partner:Partner"
 every = 10                            # it observes every 10 control steps (100 ms) when it has no act in flight (three tiles of four G1s per view)
 describe = "the camera practice partner: a weak player program (about level 1 at best) that sees its side's camera images only, stands where placed and returns what it reaches; the default practice player is much stronger"
-strength = "screen/practice_player_hooks.py"
+strength = "measured in process (tools/screen/batch.py --hooks practice_player_hooks.py --variants camera_partner --levels 1 --seeds 1-10 --opt seat_every=10; revision 33, 11-04): it wins 0/10 games against level 1, 16 points to the level's 150: weaker than level 1, as meant"
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
 seed = 3
