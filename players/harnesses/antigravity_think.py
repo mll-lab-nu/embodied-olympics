@@ -2,8 +2,11 @@
 
   install       the pinned release tarball (RELEASES: the official updater manifest's URL and sha512), checked before it
                 is unpacked to $HOME/.local/bin/agy; no auto-update
-  run           `agy -p <task> --output-format stream-json --model <m> --effort <e> --dangerously-skip-permissions
-                --add-dir $PWD` (`--continue` on a resume); stream-json carries per-step token usage
+  run           `agy --prompt=<task> --output-format=stream-json --model <m> --effort <e> --dangerously-skip-permissions
+                --add-dir $PWD` (`--continue` on a resume); stream-json carries per-step token usage. The `=` form of
+                --output-format (agy parses Go-style flags: the same option) is the seat's harness mark
+                (wake.HARNESS_MARKS, wake_watch.HARNESS_MARKS): the re-wake's budget stop finds agy, and the wake
+                prompt's "your programs running" leaves it out (its command line holds the task text, /app/output)
   api_key       settings modelProvider = "gemini", GEMINI_API_KEY=<placeholder>, GOOGLE_GEMINI_BASE_URL=<proxy>: the
                 native Gemini API (POST /v1beta/models/<m>:streamGenerateContent); the proxy's route `gemini` adds the
                 user's GEMINI_API_KEY. agy's side model (gemini-3.1-flash-lite-preview: titles, checkpoints) is sent
@@ -101,7 +104,7 @@ class AntigravityThink(SeatThink, AntigravityCli):
 
     def _command(self, instruction: str) -> str:
         model = bare(self.model_name)
-        parts = [AGY, "--dangerously-skip-permissions", "--output-format stream-json", '--add-dir "$PWD"',
+        parts = [AGY, "--dangerously-skip-permissions", "--output-format=stream-json", '--add-dir "$PWD"',
                  f"--model {shlex.quote(model)}" if model else "",
                  f"--effort {shlex.quote(self._effort)}" if self._effort else "",
                  "--continue" if self._resume else "",
