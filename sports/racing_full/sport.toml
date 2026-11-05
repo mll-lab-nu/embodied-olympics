@@ -507,7 +507,7 @@ min_world_vcpu = { default = 4, race = 12 }   # race (racing-full-5.1, the cheap
                                       # workers 3 a seat, LP 2, the oracle on six seats, the world the TaskSpec's 12 vCPU:
                                       # stable over a whole race (world lag p99 4.3 ms, late step p99 13 ms, render misses
                                       # 0.33 %) and under full load (stub-load in six seats: lag p99 30 ms, late step p99
-                                      # 40 ms, render misses 0.59 %; sports/racing_full/fullload.json); fewer than 12 not
+                                      # 40 ms, render misses 0.59 %; docs/screening/racing_full.md 13.7); fewer than 12 not
                                       # measured (12 is the cap). Before D19 it needed 16 (docs/screening/racing_full.md
                                       # 13.6, 13.7); the others: racing-full-4, measured: x1, L = 2, the camera reference, passing L1 and time trial
                                       # seed 1, the world pinned to SMT hardware threads on a desktop (Ryzen 7950X, host

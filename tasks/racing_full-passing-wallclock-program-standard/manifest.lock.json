@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:21bfc6f008db3308e0b74d18005825e525f793521cbfc46c96ee487d9e3e908e",
+   "digest": "sha256:e4e40dfa47c2eb3c2958c3e4808d3909ee4e45ff808f3a9aaf12352fbdc44e9e",
    "in": "seat_runtime",
    "ref": "racing_full-practice@racing-full-5.1+core-0.5"
   },
@@ -48,7 +48,7 @@
    "ref": "racing_full-world-decl@racing-full-5.1+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:6825a6f50e43cc247cc49d6d380cbf0fdabb6f6ae950518c32224b0e318b3bc2",
+   "digest": "sha256:a019c58774efc4bbe0e505b2c74eb42d7f1df4581d42b0241076bb00b7872bd1",
    "in": "official_runtime",
    "ref": "racing_full-world@racing-full-5.1+core-0.5"
   }
@@ -119,7 +119,7 @@
   },
   "legacy_task_id": "racing_full-passing-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:610b9e077500c9655366cad7738cce3d563c0c871e2bdb082a0f42acb70242a7",
+   "source": "sha256:b6caf15eaa5706178089d0ab22fd63780bc8ccc3aff9c29aef2e4d7b12e5d0b9",
    "stale": null
   },
   "resolver": "framework.task.lock",
