@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:b51afef827c72238ffe166f1d109ad654f50f9013a4f8249b9c9ee0c3017ee46",
+ "source": "sha256:b3eabb8f4a059e92cf15fbb89e250949b29e08e7d4fc7cf40cacdb38c86f3248",
  "sport": "beachvolleyball",
  "tasks": {
   "beachvolleyball-duel-program-lowlevel-persistent-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-33",
+   "revision": "beachvolleyball-34",
    "seats": {
     "A": {
      "actions": [
@@ -83,6 +83,7 @@
       "toolkit",
       "walker",
       "walking",
+      "walking_note",
       "wind",
       "wind_max_m_s",
       "windsock_full_speed_m_s",
@@ -160,6 +161,7 @@
       "toolkit",
       "walker",
       "walking",
+      "walking_note",
       "wind",
       "wind_max_m_s",
       "windsock_full_speed_m_s",
@@ -176,7 +178,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-33",
+   "revision": "beachvolleyball-34",
    "seats": {
     "A": {
      "actions": [
@@ -248,6 +250,7 @@
       "toolkit",
       "walker",
       "walking",
+      "walking_note",
       "wind",
       "wind_max_m_s",
       "windsock_full_speed_m_s",
@@ -325,6 +328,7 @@
       "toolkit",
       "walker",
       "walking",
+      "walking_note",
       "wind",
       "wind_max_m_s",
       "windsock_full_speed_m_s",
@@ -341,7 +345,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-33",
+   "revision": "beachvolleyball-34",
    "seats": {
     "A": {
      "actions": [
@@ -413,6 +417,7 @@
       "toolkit",
       "walker",
       "walking",
+      "walking_note",
       "wind",
       "wind_max_m_s",
       "windsock_full_speed_m_s",

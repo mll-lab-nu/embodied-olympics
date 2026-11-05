@@ -136,7 +136,7 @@ name = "bodies_servo"
 kind = "library"
 file = "/opt/robot/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "598f5c3cfe7e372eaf8dfde16ccaceb4da706b777f094112a1bb10b5470bf986"
+sha256 = "f67ad6553a608f0936d0a2ae88daf0bef9c2de488199a3fc6cab8cdc94c31418"
 version = "g1-4"
 api = ["the one trusted servo path: setpoint limits, Unitree's motor torque-speed curves, the URDF effort (Actuators)"]
 

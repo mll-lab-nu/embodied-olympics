@@ -1006,6 +1006,9 @@ class VolleySport:
                                          "trunk's frame (torso_link: x forward, z up), so it turns with the waist and "
                                          "rolls and pitches with the trunk"},
                 "windsocks": WIND_POLES, "robot": match.robot_spec, "walker": S["walker"], "walking": S["walking"],
+                "walking_note": "walker, walking and robot.walking are the high level's FALCON; at the low level no "
+                                "walking policy is given and only the joint ranges, joint speeds and motor curves "
+                                "limit your robots",
                 "server": SERVER_DOC}
 
     def players(self):

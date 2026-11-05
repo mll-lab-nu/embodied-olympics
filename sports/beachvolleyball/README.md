@@ -1,8 +1,8 @@
 # beachvolleyball: 2 v 2 beach volleyball by Unitree G1 humanoids
 
 A real-time sport on the v0.2 framework. Two Unitree G1s a side of the robot library (`bodies/unitree_g1`: Unitree's
-motor curves and limits), each driven only through the library's joint-group arbiter with FALCON's released policy
-walking its legs, on an 8.4 x 4.2 m court with a 1.56 m net and the official ball (0.27 kg). The official court is
+motor curves and limits), each driven only through the library's joint-group arbiter (no walking policy is given to the
+players: their legs are theirs; the platform's robots run on the platform's own running policy), on an 8.4 x 4.2 m court with a 1.56 m net and the official ball (0.27 kg). The official court is
 16 x 8 m (net 2.43 m for men, 2.24 m for women, ball 260-280 g); receiving sets our court's size (D7): a G1 serves
 legally on courts up to 16 x 8 m and attacks over 2.43 m, but under the official service rule (no apex minimum)
 the upper-bound receivers receive 56 of 100 legal services on 0.7 x 12 x 6 m and 44 on 0.8 (task 27's bench): the
@@ -13,37 +13,33 @@ court is 0.7 x 12 x 6 = 8.4 x 4.2 m since revision 18. The net is scaled by stan
 palm in a stroke, 5-12 kg with a wrist on its stop; the robot gets the opposite impulse) and the net by an impulse law
 outside MuJoCo (`impact.py`), and rests on the server's palm until it leaves it (`world.py` carry: the toss). The
 scene is an outdoor centre court by the sea (`scenery.py`; an indoor arena for robustness tests). A seat sees its
-robots' head cameras, the sideline camera (10 m off the court, 7.5 m up) and the end camera behind its half's end line
-(5.5 m back, 7 m up, looking down the court: the ball's sideways position and the wind's drift), all fixed cameras'
-poses and intrinsics in `/spec` (`cameras`, `end_cameras`); nothing of the venue hides the court from it (a sampled
-line-of-sight test: only the net, seen through, in front of the far half). The images reach the seat 6 control steps
-after they are taken (`[observation] latency_steps`, measured in live duels).
+robots' head cameras only (424 x 240, as on the real G1; `[observation]`, `/spec`). The images reach the seat 2 control
+steps (20 ms) after they are taken (`[observation] latency_steps`).
 
-**Rules** (FIVB Official Beach Volleyball Rules 2025-2028, with the deviations D1-D13 of `sport.toml`). Three hits a
+**Rules** (FIVB Official Beach Volleyball Rules 2025-2028, with the deviations D1-D14 of `sport.toml`). Three hits a
 side, no double contact, no blocking the service, no reaching over before the opponent's attack hit, net touch, the
 crossing space, in and out, the 5 s service from the service zone (one service a point: a fault loses it), the service
 order; a service is legal as in the official rule (over the net inside the antennae, in the court: no apex minimum, no
 service line; D12 a note). One set to 15 (2
 ahead), sides switched every 5 points, at 16-all the next point wins (at most 17:16); a rally lasts at most 15 s
-from the whistle (D6); after each rally a 25 s debrief (D13). Real time at slowdown 10. Falls (D11, the G1 fall rule:
+from the whistle (D6); after each rally a 25 s debrief (D13). Real time (slowdown 1). Falls (D11, the G1 fall rule:
 the pelvis below 0.45 m, the trunk tilted over 60°, or over 82 N on the parts other than the feet over 0.1 s): no
 fault; a robot not up within 3 s is stood up where it lies. Single: you command both robots against a scripted pair (levels
 1-3, peers: sport.toml `peer_text`; level 4 the BOSS, non-peer: `boss_text`). Duel: two coaches. Team: one seat per robot with a team channel.
 
-**Two modes** (skill API `hit`, `skill_api.py`). High (Agent as Athlete): `move`, `hit`, `toss`; the platform walks
+**Two modes** (skill API `hit`, `skill_api.py`). The release has only the low-level (Engineer) tasks; the high level
+stays in the code (the goldens replay it) and no task of it is generated. High (Agent as Athlete): `move`, `hit`, `toss`; the platform walks
 the robot (`navigate.py`) and swings the arms (`plan.py`: previewed on a copy of its robot, then sent as one arm plan,
 open loop, starting 0.2 s after the order: its walk_plan's k0; above 5 m/s a stroke of its library, `strokes.py`: the
 fit study's strokes, optimised and mapped in the match's physics by `strokefit.py`; a still palm a block, the arm
 straight and the wrist's yaw on its stop; the toss an arm plan that lifts the ball off the palm, previewed and aimed). Low (Agent as Robotics Engineer, open
 robot control since 2026-10-18: `[modes.low] official = "open"`): the players' robots run on the robot library's
 `OpenArbiter` (the platform's gains by default; a command's own `kp` / `kd` within the `[lowlevel]` caps and feed-forward
-`tau`: option B, 10-22; the scripted pair's robots on the same interface) with FALCON on the legs only (`falcon_legs`), an
-optional walking service;
-the player's program sends `joints` (all 29 targets, or the 17 of waist and arms; `walk`), the arbiter's `walk`,
-`plan` and `walk_plan` (walking rows `v`; a goal is refused); no `release` (revision 32); no skill is given (no `hit`, no kick, no
-walking to a goal, no toss: the server's arm tosses the ball off its palm). FALCON is an optional service: its command clipped to the G1's joystick range, its use recorded
-(`final.json` `walker_usage`), not scored. Toolkit (`seat/toolkit.toml`): the robot model, the robot library's
-code, FALCON (of the walking policies only its files), the IK library, robot-only physics (`seat/lib/robot_sim.py`)
+`tau`: option B, 10-22; the scripted pair's robots on the same interface). No walking policy is given (v0.1 1.6,
+`[seat.low] policies = []`): the legs are the player's from every placement. The player's program sends `joints` (all 29
+targets, or the 17 of waist and arms) and the arbiter's `plan`; `walk`, `walk_plan` and `release` are refused; no skill
+is given (no `hit`, no kick, no walking to a goal, no toss: the server's arm tosses the ball off its palm). Toolkit
+(`seat/toolkit.toml`): the robot model, the robot library's code, the IK library, robot-only physics (`seat/lib/robot_sim.py`)
 and the practice service's client (`seat/lib/practice.py`; the practice worlds, D1, run next to the simulator, not in
 the seat: a ball launcher (opponent `none`: the other side's robots off the field, not built), the practice partner (`practice_player`, below) or, in format duel, both sides
 (`self`); never the scripted pairs). The practice sandbox and the practice service hold the public files only:
@@ -59,7 +55,7 @@ official rule).
 |---|---|---|
 | `sport.toml` | declarations | rule book and deviations, formats, the two modes, the low level's seat, observation whitelist, constants, tiebreaks, exploits, players, tasks |
 | `robot.py` | world | the G1 for this sport: the library's G1 plus the palms (boxes and sites), contact bits, the head camera's tilt; `/spec robot`; writes `seat/g1_robot_only.xml` |
-| `world.py` | world | four G1s and their arbiters in MuJoCo (1 ms; the low level's players on OpenArbiter), the high level's rows to the arbiter, the ball's events; without looks: the skill diagnostic's one-robot world (`lowlevel/practice_world.py`) |
+| `world.py` | world | four G1s and their arbiters in MuJoCo (2 ms; the low level's players on OpenArbiter), the high level's rows to the arbiter, the ball's events; without looks: the skill diagnostic's one-robot world (`lowlevel/practice_world.py`) |
 | `navigate.py` | world (high) | walking to a goal: the high level's move and the scripted pair's (the same module in every G1 sport; private) |
 | `waiting.py` | world | commands waiting for their control step (k0; the same module in every G1 sport) |
 | `court.py`, `impact.py`, `aero.py`, `wind.py` | world | the court and the ball's flight and contacts; the impulse law, drag, wind (copies of kit's) |
@@ -213,7 +209,14 @@ sport.toml is in every seat's practice tree; this file is not.
     reaction, a safer aim, its services at a receiver or lower left it at 7-8 of 20;
     0.1 m won 17, a second touch 0.2 s later 11); the preparation 2 h -> 1 h
     (start_timeout_s, prepare_timeout_s 3600, the tasks' agent_timeout_s 5400: the GPU
-    agent matches of 11-04 with 1, 2 and 4 h scored 5, 5 and 4)
+    agent matches of 11-04 with 1, 2 and 4 h scored 5, 5 and 4);
+    34 (2026-11-05, Chi's review): the preparation 1 h -> 2 h, Chi's rule for every
+    humanoid Engineer sport (start_timeout_s, prepare_timeout_s 7200); the tasks'
+    agent_timeout_s 10400 = preparation + worst match + 1800 s, rounded up; the texts a
+    seat reads made true to the code: a missing review is recorded and never loses (D13),
+    the scripted pair runs on the platform's running policy, the low level's limits are
+    the joints and motors (/spec walking_note), either palm may strike the service, the
+    whole net is judged, gains drop at a stand-up, the opponents' sight 2 steps late)
 
 ## Camera-only win (stage 5)
 

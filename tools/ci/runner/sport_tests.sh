@@ -16,7 +16,7 @@ set -uo pipefail
 cd "$(dirname "$0")/../../.."
 py="$(bash tools/ci/runner/venv.sh)"
 declare -A FILES=(
-  [beachvolleyball]="tests/test_beachvolleyball.py tests/test_drill.py tests/test_gpu_kit.py tests/test_planner_speed.py tests/test_specleak.py tests/test_retest_level.py"
+  [beachvolleyball]="tests/test_beachvolleyball.py tests/test_drill.py tests/test_gpu_kit.py tests/test_planner_speed.py tests/test_specleak.py tests/test_retest_level.py tests/test_series_stats.py"
   [curling_g1]="tests/test_curling_g1.py tests/test_delivery.py tests/test_feasibility.py tests/test_lowlevel.py tests/test_practice.py tests/test_gpu_kit.py tests/test_specleak.py tests/test_series_stats.py tests/test_retest_level.py"
   [billiards_g1]="tests/test_billiards_g1.py tests/test_b9.py tests/test_headcam.py tests/test_lowlevel.py tests/test_practice.py tests/test_gpu_kit.py tests/test_specleak.py tests/test_series_stats.py tests/test_retest_level.py"
   [javelin]="tests/test_javelin.py tests/test_javelin_field.py tests/test_javelin_b9.py tests/test_javelin_practice.py tests/test_gpu_kit.py tests/test_specleak.py tests/test_series_stats.py"

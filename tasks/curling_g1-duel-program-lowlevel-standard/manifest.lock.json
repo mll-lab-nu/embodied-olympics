@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6d82b90275ab996422161123015cbc156bd003d42038fc20651d4e5baeb1ee08",
+   "digest": "sha256:2ae10b986fbd709c8df9b50d588547d51ff8f86a0fc57d466ab98f22a8495387",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-13"
   },
   "practice_player": {
-   "digest": "sha256:2dd2a63aef3c10f1bf62753035c014d02a4ba478c37dd6cb4eb47ec5fac20dc1",
+   "digest": "sha256:b499149dac8e611f7dff9f55adfca44788bfe676261c95b3bdd0ac10d79ad852",
    "in": "official_runtime",
    "ref": "curling_g1-practice-player@curling_g1-13"
   },
   "practice_world": {
-   "digest": "sha256:489a3c753b87cd385e27c60728f8d1e2d06787578bc357d03e6d181a8b23b8c4",
+   "digest": "sha256:fd1003b8480e172c2645e48a26b7843b7a242a1baaf3f8b892c177449b53e4ad",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-13"
   },
@@ -44,11 +44,11 @@
    "ref": "curling-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:35fe4e67abf625986e8b24f248bf0239420d47ddf42c9c762b0aaa2e4c6a9453",
+   "digest": "sha256:1b1b05c4bf794ce6f042d34a2cade738bb328df14612ce652dcfd9fc22a1ef58",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:d5fe050536831006aab6e7279a20dfd7c9c84fc15a6971bfd55a7fa9cc49733c",
+   "digest": "sha256:4fa3363016e1508ab2dba58f55b741cd822075de9cd8fbdc72ee52a7cf8dcfee",
    "in": "seat_runtime",
    "ref": "curling_g1-toolkit@curling_g1-13"
   },
@@ -58,7 +58,7 @@
    "ref": "curling_g1-world-decl@curling_g1-13"
   },
   "world_plugin": {
-   "digest": "sha256:29475628a35458698955aa8727cfcb80bc1a8d245c6181311683ec69e0d0cf22",
+   "digest": "sha256:8500fef1965ff41e559fc23ab53269c86d45a6fcdfac14143992ea05ec16bdc5",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-13"
   }
@@ -125,7 +125,7 @@
   "legacy_task_id": "curling_g1-duel-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:721426985ad662c54bc0946320604b3c35e1dd5bcc76ad80ba932c68be962952",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "curling_g1-13"

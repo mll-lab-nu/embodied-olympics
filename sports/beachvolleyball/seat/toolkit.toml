@@ -3,8 +3,8 @@
 # mode rules 3-5, 10; schema: framework/skilleval/toolkit.py). Everything the low-level seat gets is listed here, the same for
 # every player: the robot's model, the robot library's own code as the simulator runs it (file by file as
 # tools/sportlib.py copy_body ships it, plus the IK library and the open-control arbiter), no walking policy ([seat.low] policies = [],
-# v0.1 1.6: the legs are the player's), robot-only physics (lib/robot_sim.py) and the practice service's client (lib/practice.py: the match's world with the
-# ball runs in the practice service, not here: the user's decision of 2026-10-18, D1). No task skill: the platform's
+# v0.1 1.6: the legs are the player's), robot-only physics (lib/robot_sim.py) and the practice service's client (lib/practice.py: practice worlds in the
+# practice service, replies as a match gives them; the full world with ground truth is also in your seat: /opt/practice). No task skill: the platform's
 # hit (plan.py) is not given, nor the library's kick (2.0.0: removed, OpenArbiter refuses it), nor the world's
 # navigation to a goal (3.0.0: navigate.py removed, the low level refuses a goal). The seat has this file as
 # /opt/ro/toolkit.toml. Changing it changes the task: bump [toolkit] version and the sport's revision, refresh the
@@ -13,7 +13,7 @@
 
 [toolkit]
 id = "beachvolleyball-g1-low"
-version = "4.1.1"                            # 2.0.0 (2026-10-18): open robot control (opencontrol.py, robot_sim.py),
+version = "4.1.2"                            # 2.0.0 (2026-10-18): open robot control (opencontrol.py, robot_sim.py),
                                              # the practice service's client in place of the in-seat match world
                                              # (world.py, court.py, impact.py, aero.py out), g1_kick out; 3.0.0
                                              # (2026-10-21, the Engineer release): sim_navigate out (no goal at the low
@@ -35,9 +35,10 @@ version = "4.1.1"                            # 2.0.0 (2026-10-18): open robot co
                                              # 4.0.1 (2026-11-03, standard C4, Chi 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only)
                                              # 4.1.0 (2026-11-03, standard C4 layer 2): the court twin (twin_court, twin_court_model, twin_court_numbers: the four robots, the net, the sand, the referee, mirror and transfer) and the ball twin (twin_ball, twin_ball_shots, twin_ball_numbers)
                                              # 4.1.1 (2026-11-03, revision 32, the user's decision of 18:4x): no act release (the match refuses it)
+                                             # 4.1.2 (2026-11-05, revision 34, Chi 11-05): texts only: the PD every 2 ms, the gains' real rule, no walker, the two practice routes
 sport = "beachvolleyball"
 level = "low"
-configuration = "unitree_g1@g1-4 (no attachment: the rubber hands with the sport's palm boxes) + arbiter + opencontrol: OpenArbiter (the agent's PD gains within the [lowlevel] caps, feed-forward torques); no walking policy (the legs the player's from every placement, held where they stand at the platform's gains until commanded)"
+configuration = "unitree_g1@g1-4 (no attachment: the rubber hands with the sport's palm boxes) + arbiter + opencontrol: OpenArbiter (any kp / kd >= 0, clipped at the simulator's stability bound; feed-forward torques); no walking policy (the legs the player's from every placement, held where they stand at the platform's gains until commanded)"
 definition = "RoboOlympics two-mode definition, 2026-10-09 (docs/framework_zh.md §6.3)"
 optional = true                              # every tool but the joint interface is optional
 
@@ -47,9 +48,9 @@ kind = "interface"
 api = ["act joints {entity, q: 29 or 17 (waist and arms) joint targets, one row or rows (one per 10 ms control step, <= 300), qd, kp, kd (>= 0, clipped at the stability bound kp_max / kd_max), tau}: open robot control (bodies/control/opencontrol.py OpenArbiter.command): targets saturated at the ranges and speed limits, the platform's PD gains unless kp / kd are sent, feed-forward tau",
        "act plan {entity, groups, q: rows of joint targets (one per 10 ms control step, <= 300), qd, tau, kp, kd}: the library's arbiter's plan (its refusal checks; the platform's gains unless kp / kd (>= 0) are sent)",
        "observe: your robots (pose, velocity, joints, IMU, arm targets and their rates, the 29 targets in force, the groups' owners, saturations, fallen, holding_ball), the referee's information (+ the cameras)"]
-rate = "commands take effect at the next 10 ms control step; rows every 10 ms; the PD at 1 kHz; one plan per 20 ms (joints: any step)"
+rate = "commands take effect at the next 10 ms control step; rows every 10 ms; the PD at every 2 ms physics step; one plan per 20 ms (joints: any step)"
 checks = ["joints: targets saturated at the joint ranges and at the speed limits x 10 ms from the previous step's target; qd at the speed limits; malformed commands refused",
-          "plan: joint ranges (the model's), consecutive rows within the joint speed limits x 10 ms (bodies/unitree_g1 body.toml), the first row within that of the group's current target (or of where its joints are, for a group the body held); refused otherwise",
+          "plan: joint ranges (the model's), consecutive rows within the joint speed limits x 10 ms (bodies/unitree_g1 body.toml), the first row within that of the group's current target (or of where its joints are, for a group no plan or hold owns); refused otherwise",
           "gains: the platform's unless kp / kd are sent, any values >= 0; above the simulator's numerical-stability bound kp_max / kd_max (bodies/gainbound.py, body.toml [lowlevel.stability]) clipped to it and reported (gain_clipped); negative or non-finite: refused; tau feed-forward, saturated at the effort"]
 servo = "tau = kp (q_target - q) + kd (qd_target - qd) at the platform's gains (the legs: Unitree's walking PD, body.toml [walk]; the waist and arms: Unitree's real walking-deployment gains, body.toml [lowlevel.default]), no gravity compensation on the joints you command; the hold gains with gravity compensation (groups held by the body); then Unitree's motor torque-speed curve and the URDF effort (bodies/servo.py Actuators)"
 
@@ -73,7 +74,7 @@ name = "practice_client"
 kind = "library"
 file = "/opt/ro/lib/practice.py"
 source = "seat/lib/practice.py"
-sha256 = "1e7a9ea72bbc196dfe34a8b6b5f8e47c41b9f66be388fb2fc303acb793fb514e"
+sha256 = "fbc4ac374b96f6943c00ece6e48cf40f2c255d376a56b76a0294ee680462fb0d"
 version = "3.1.0"
 api = ["Practice(seed, opponent='none' | 'practice_player' | 'self', scene, first): a practice world in the practice service (http://practice:8100/: the match's own world and physics, world seed 1 000 000 + seed)", "launch(p, v): the ball launcher (opponent 'none')", "act(cmd, seat=None): your match's low-level actions, sent with the next step (seat: opponent self)", "step(n) -> now, results, stoppages, done", "state(entity), observe(): what a match observes (no ball or palm coordinates)", "close()"]
 [[tools]]
@@ -196,7 +197,7 @@ file = "/opt/ro/bodies/control/opencontrol.py"
 source = "../../bodies/control/opencontrol.py"
 sha256 = "17dc0d151b35ab79c4a2f26ffc154be3b11a1e0800aca69219afd4932ae4f411"
 version = "g1-4"
-api = ["OpenArbiter(rig, gains='fixed', feedforward=False): the match's joint interface itself (open robot control; the match's: gains='capped', feedforward=True, world.py OPEN_ARB): command(d, q, walk, qd, tau, kp, kd) every control step, targets saturated, the walker in the shadow, observe(), spec()", "walker_usage(arb): the record of the walker's use"]
+api = ["OpenArbiter(rig, gains='fixed', feedforward=False): the match's joint interface itself (open robot control; the match's: gains='capped', feedforward=True, world.py OPEN_ARB): command(d, q, walk, qd, tau, kp, kd) every control step, targets saturated, observe(), spec()", "walker_usage(arb): the record of the walker's use"]
 [[tools]]
 name = "g1_package"
 kind = "library"
@@ -414,7 +415,7 @@ enforced_by = "bodies/control/arbiter.py (the plan checks) and bodies/servo.py (
 [forbidden]
 skills = ["hit: our implementation (plan.py hit, the high level's: the swing previewed)", "kick: the robot library's kick skill (bodies/unitree_g1/kick.py; OpenArbiter refuses it)"]
 modules = ["plan.py", "navigate.py", "tactics.py", "plugin.py", "builtin_players.py", "scripted.py", "b9.py", "lowlevel/evaluator.py", "lowlevel/reference/hit.py"]
-develop = "open robot control: whatever the player needs for the match (standing and walking, or using the walker; reaching and striking the ball with the palms; the service; the play) from the joint interface and these tools, decomposed as the player likes; optionally hit(in_s, arm, p, n, speed) of the contract (skill_api.py) as a diagnostic (reported separately, not scored)"
+develop = "open robot control: whatever the player needs for the match (standing and walking; reaching and striking the ball with the palms; the service; the play) from the joint interface and these tools, decomposed as the player likes; optionally hit(in_s, arm, p, n, speed) of the contract (skill_api.py) as a diagnostic (reported separately, not scored)"
 
 [boundary]                            # our check of these tools (rule 5), not a limit on your hit
 baseline = "lowlevel/boundary"        # the tools used without developing hit: the IK puts the palm at p, the arms stop

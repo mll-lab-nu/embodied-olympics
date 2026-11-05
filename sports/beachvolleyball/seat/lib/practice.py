@@ -1,6 +1,6 @@
-"""The practice service's client (toolkit: /opt/ro/lib/practice.py). Since 2026-10-18 (the development world, D1)
-the match's world with the ball is not in your container: practice worlds run in the practice service next to it
-(http://practice:8100/, the same simulator and physics as your match: the same robots, arbiters, walker, ball, wind
+"""The practice service's client (toolkit: /opt/ro/lib/practice.py). Two practice routes: /opt/practice (the full world in your
+container, with ground truth) and this client: practice worlds in the practice service next to your container
+(http://practice:8100/, the same simulator and physics as your match: the same robots, arbiters, ball, wind
 and referee, other seeds). What you get back is what a match gives you: the observation (`now`, as game status) and
 the images (as game observe); no ball or palm coordinates, no wind.
 
