@@ -24,6 +24,10 @@ subscription). The proxy
     sequence number, start/end time, the client's address, User-Agent and harness session headers, the route, the
     model, the HTTP status, its usage, and an excerpt of what the model emitted (tool calls, text). Never the
     credentials or the request body;
+  * with THINK_RAW_FILE set (the Run's "save everything" switch, on for evaluation: core/launch.py), also logs every
+    call raw: the request body and the whole response (a stream reassembled too, thinking / reasoning blocks included,
+    encrypted ones as given), the headers with every credential redacted, one compressed JSON line per call linked to
+    think_calls by seq and epoch (see "raw traffic log" below);
   * with THINK_CLIENT_HOST set (multi-seat duels), serves only that compose service;
   * forwards only the model endpoints the harnesses use (ALLOWED_PATHS: Messages, Responses, the ChatGPT backend's
     Codex endpoints); any other path is refused (403) and logged as blocked. It locks the seat's model: THINK_MODEL
@@ -655,6 +659,267 @@ def log_call(rec: dict) -> None:
             f.write(line + "\n")
 
 
+# ---------------------------------------------------------------------------------------------- raw traffic log
+# THINK_RAW_FILE (Chi 11-05, "save everything"; core/launch.py sets it per seat when the Run asks: RO_THINK_RAW=1, on
+# for evaluation matches): every request this proxy answers, one JSON line per call, compressed as it is written:
+#   {"format": RAW_FORMAT, "seq", "epoch" (the think_calls record of the same call: same seq and epoch; a request
+#    refused before forwarding has seq null and its t0), "t0", "t1", "method", "path", "query" (secret-named
+#    parameters redacted), "route", "model", "status", "blocked"?, "error"?,
+#    "request": {"headers" (credentials redacted, below), "body" (as the harness sent it: the JSON itself, else
+#                {"text"} or {"base64"}), "body_upstream"? (what went upstream when the proxy changed it: model pins,
+#                server-side tools stripped, ...)},
+#    "response": {"headers" (redacted), "content_type", "streamed", "raw" (the whole response as relayed: the SSE
+#                 text of a stream, else the body; text or {"base64"}), "assembled" (the stream reassembled into one
+#                 message: Anthropic content blocks with text, thinking + signature, redacted_thinking, tool_use input;
+#                 the Responses API's final response with its reasoning items (encrypted_content as given) and output;
+#                 Chat Completions' merged message, reasoning and tool calls; Gemini's parts, thought parts and
+#                 signatures; a non-streamed body: that body)}}
+# Never stored: Authorization, x-api-key, api-key, x-goog-api-key, cookies, the ChatGPT account id, or any header
+# whose name says auth / token / secret / key / cookie / password / credential / account (value "[redacted]"). The
+# file is a stream of zstd frames when a zstd module is importable (compression.zstd, zstandard), else (the sim
+# images' Python) of gzip members, one per call (THINK_RAW_FILE's .zst suffix becomes .gz); the Runner recompresses a
+# .gz log to .jsonl.zst after the match (framework/run/fullsave.py). Each call is written whole after its response:
+# a crash loses at most the calls in flight.
+RAW_FORMAT = "eo-think-raw/1"
+RAW_REDACT = {"authorization", "proxy-authorization", "x-api-key", "api-key", "x-goog-api-key", "cookie", "set-cookie",
+              "chatgpt-account-id"}
+RAW_SECRET_NAME = re.compile(r"(?i)(auth|token|secret|cookie|api[-_]?key|passw|credential|account)")
+RAW_SECRET_QUERY = re.compile(r"(?i)(key|token|secret|auth|sig|passw)")
+
+
+def raw_headers(items) -> dict:
+    """Headers as stored in the raw log: every credential-like value replaced by "[redacted]"."""
+    out = {}
+    for k, v in items:
+        out[k] = "[redacted]" if (k.lower() in RAW_REDACT or RAW_SECRET_NAME.search(k)) else v
+    return out
+
+
+def raw_query(path: str) -> str | None:
+    if "?" not in path:
+        return None
+    from urllib.parse import parse_qsl, urlencode
+    q = parse_qsl(path.split("?", 1)[1], keep_blank_values=True)
+    return urlencode([(k, "[redacted]" if RAW_SECRET_QUERY.search(k) else v) for k, v in q])
+
+
+def _raw_json(b) -> bytes:
+    """A request body as a JSON value: the body itself when it is one line of JSON, else {"text"} or {"base64"}."""
+    if b is None:
+        return b"null"
+    b = bytes(b)
+    if b and b"\n" not in b and b"\r" not in b:
+        try:
+            json.loads(b)
+            return b
+        except ValueError:
+            pass
+    try:
+        return json.dumps({"text": b.decode("utf-8")}).encode()
+    except UnicodeDecodeError:
+        import base64
+        return json.dumps({"base64": base64.b64encode(b).decode()}).encode()
+
+
+def _raw_text(b) -> bytes:
+    b = bytes(b or b"")
+    try:
+        return json.dumps(b.decode("utf-8")).encode()
+    except UnicodeDecodeError:
+        import base64
+        return json.dumps({"base64": base64.b64encode(b).decode()}).encode()
+
+
+def _sse_objects(raw: bytes) -> list:
+    out, data = [], []
+    for line in raw.replace(b"\r\n", b"\n").split(b"\n") + [b""]:
+        if not line:
+            if data:
+                d = b"\n".join(data)
+                data = []
+                if d != b"[DONE]":
+                    try:
+                        out.append(json.loads(d))
+                    except ValueError:
+                        pass
+        elif line.startswith(b"data:"):
+            data.append(line[5:].lstrip(b" "))
+    return out
+
+
+def assemble(raw: bytes, streamed: bool):
+    """The response reassembled into one message (see THINK_RAW_FILE above); None when nothing parses."""
+    if not streamed:
+        try:
+            return json.loads(raw) if raw else None
+        except ValueError:
+            return None
+    objs = [o for o in _sse_objects(raw) if isinstance(o, dict)]
+    if not objs:
+        return None
+    types = {o.get("type") for o in objs}
+    if "message_start" in types:                                   # Anthropic Messages
+        msg, blocks = {}, {}
+        for o in objs:
+            t = o.get("type")
+            if t == "message_start":
+                msg = dict(o.get("message") or {})
+            elif t == "content_block_start":
+                blocks[o.get("index", 0)] = dict(o.get("content_block") or {})
+            elif t == "content_block_delta":
+                b, d = blocks.setdefault(o.get("index", 0), {}), o.get("delta") or {}
+                dt = d.get("type")
+                if dt == "text_delta":
+                    b["text"] = b.get("text", "") + d.get("text", "")
+                elif dt == "thinking_delta":
+                    b["thinking"] = b.get("thinking", "") + d.get("thinking", "")
+                elif dt == "signature_delta":
+                    b["signature"] = b.get("signature", "") + d.get("signature", "")
+                elif dt == "input_json_delta":
+                    b["_json"] = b.get("_json", "") + d.get("partial_json", "")
+                elif dt == "citations_delta":
+                    b.setdefault("citations", []).append(d.get("citation"))
+                else:
+                    b.setdefault("deltas", []).append(d)
+            elif t == "message_delta":
+                msg.update(dict(o.get("delta") or {}))
+                if o.get("usage"):
+                    msg["usage"] = {**(msg.get("usage") or {}), **o["usage"]}
+            elif t == "error":
+                msg["error"] = o.get("error")
+        for b in blocks.values():
+            if "_json" in b:
+                j = b.pop("_json")
+                try:
+                    b["input"] = json.loads(j) if j else {}
+                except ValueError:
+                    b["input_text"] = j
+        msg["content"] = [blocks[i] for i in sorted(blocks)]
+        return {"wire": "anthropic", "message": msg}
+    final = next((o.get("response") for o in reversed(objs)
+                  if o.get("type") in ("response.completed", "response.done", "response.incomplete", "response.failed")
+                  and isinstance(o.get("response"), dict)), None)
+    if final is not None or any(str(t or "").startswith("response.") for t in types):   # Responses API
+        items = [o.get("item") for o in objs if o.get("type") == "response.output_item.done" and o.get("item")]
+        if final is not None:
+            if not final.get("output") and items:
+                final = {**final, "output": items}
+            return {"wire": "responses", "response": final}
+        return {"wire": "responses", "response": None, "output_items": items,
+                "errors": [o for o in objs if o.get("type") == "error" or o.get("error")]}
+    if any(str(o.get("object", "")).startswith("chat.completion") for o in objs):   # Chat Completions
+        choices, usage, rid, model = {}, None, None, None
+        for o in objs:
+            rid, model = o.get("id", rid), o.get("model", model)
+            usage = o.get("usage") or usage
+            for ch in o.get("choices") or []:
+                c = choices.setdefault(ch.get("index", 0), {"role": "assistant", "content": "", "tool_calls": {}})
+                d = ch.get("delta") or ch.get("message") or {}
+                for f in ("content", "reasoning_content", "reasoning", "refusal"):
+                    if isinstance(d.get(f), str):
+                        c[f] = c.get(f, "") + d[f]
+                if d.get("reasoning_details"):
+                    c.setdefault("reasoning_details", []).extend(d["reasoning_details"])
+                for tc in d.get("tool_calls") or []:
+                    t = c["tool_calls"].setdefault(tc.get("index", 0), {"id": None, "type": "function",
+                                                                       "function": {"name": "", "arguments": ""}})
+                    t["id"] = tc.get("id") or t["id"]
+                    for f in ("name", "arguments"):
+                        t["function"][f] += (tc.get("function") or {}).get(f) or ""
+                if ch.get("finish_reason"):
+                    c["finish_reason"] = ch["finish_reason"]
+        for c in choices.values():
+            c["tool_calls"] = [c["tool_calls"][i] for i in sorted(c["tool_calls"])]
+        return {"wire": "chat", "id": rid, "model": model, "usage": usage,
+                "choices": [choices[i] for i in sorted(choices)]}
+    if any("candidates" in o or isinstance(o.get("response"), dict) for o in objs):   # Gemini / Code Assist
+        parts, usage, finish, rid = [], None, None, None
+        for o in objs:
+            g = o["response"] if isinstance(o.get("response"), dict) and "candidates" not in o else o
+            rid = g.get("responseId", rid)
+            usage = g.get("usageMetadata") or usage
+            for cand in g.get("candidates") or []:
+                finish = cand.get("finishReason") or finish
+                for p in (cand.get("content") or {}).get("parts") or []:
+                    last = parts[-1] if parts else None
+                    if (last is not None and "text" in p and "text" in last and set(p) <= {"text", "thought"}
+                            and set(last) <= {"text", "thought"} and bool(p.get("thought")) == bool(last.get("thought"))):
+                        last["text"] += p["text"]
+                    else:
+                        parts.append(dict(p))
+        return {"wire": "gemini", "responseId": rid, "parts": parts, "finishReason": finish, "usageMetadata": usage}
+    return {"wire": "unknown", "events": len(objs)}
+
+
+class RawLog:
+    """THINK_RAW_FILE's writer: one JSON line per call, a zstd frame (zstd module) or a gzip member each."""
+
+    def __init__(self, path: str):
+        self.lock = threading.Lock()
+        self.zstd = None
+        try:                                                    # Python 3.14
+            from compression import zstd as _z                  # type: ignore
+            self.zstd = lambda b: _z.compress(b, level=3)
+        except ImportError:
+            try:
+                import zstandard as _zs                         # type: ignore
+                self.zstd = _zs.ZstdCompressor(level=3).compress
+            except ImportError:
+                self.zstd = None
+        if self.zstd is None and path.endswith(".zst"):
+            path = path[:-4] + ".gz"
+        elif self.zstd is not None and path.endswith(".gz"):
+            path = path[:-3] + ".zst"
+        self.path = path
+        self.calls = 0
+
+    def write(self, line: bytes) -> None:
+        if self.zstd is not None:
+            data = self.zstd(line + b"\n")
+        else:
+            import gzip
+            data = gzip.compress(line + b"\n", compresslevel=1)
+        with self.lock:
+            os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+            with open(self.path, "ab") as f:
+                f.write(data)
+            self.calls += 1
+
+
+RAW = RawLog(os.environ["THINK_RAW_FILE"].strip()) if os.environ.get("THINK_RAW_FILE", "").strip() else None
+
+
+def log_raw(rec: dict, req_headers, body, sent, resp: dict | None) -> None:
+    """One call's raw record (THINK_RAW_FILE); never raises: a raw-log failure never affects the call."""
+    if RAW is None:
+        return
+    try:
+        head = {"format": RAW_FORMAT, "seq": rec.get("seq"), "epoch": rec.get("epoch"), "t0": rec.get("t0"),
+                "t1": rec.get("t1"), "method": rec.get("method"), "path": rec.get("path"),
+                "query": rec.get("_query"), "route": rec.get("route"), "model": rec.get("model"),
+                "status": rec.get("status")}
+        for k in ("blocked", "error", "model_alias", "completed"):
+            if rec.get(k) is not None:
+                head[k] = rec[k]
+        parts = [json.dumps(head, default=str)[:-1].encode(), b', "request": {"headers": ',
+                 json.dumps(raw_headers(req_headers)).encode(), b', "body": ', _raw_json(body)]
+        if sent is not None and sent != body:
+            parts += [b', "body_upstream": ', _raw_json(sent)]
+        parts.append(b"}")
+        if resp is not None:
+            raw = bytes(resp.get("raw") or b"")
+            parts += [b', "response": {"headers": ', json.dumps(raw_headers(resp.get("headers") or [])).encode(),
+                      b', "content_type": ', json.dumps(resp.get("content_type") or "").encode(),
+                      b', "streamed": ', b"true" if resp.get("streamed") else b"false",
+                      b', "raw": ', _raw_text(raw),
+                      b', "assembled": ', json.dumps(assemble(raw, bool(resp.get("streamed"))), default=str).encode(),
+                      b"}"]
+        parts.append(b"}")
+        RAW.write(b"".join(parts))
+    except Exception as exc:  # noqa: BLE001
+        sys.stderr.write(f"think_proxy: raw log failed: {exc!r}\n")
+
+
 def _allowed_client(addr: str) -> bool:
     """Multi-seat duels: THINK_CLIENT_HOST names the only compose service allowed to use this proxy, so one seat
     cannot think on (or hide its thinking behind) the other seat's meter. Unset: anyone (single-player tasks)."""
@@ -867,6 +1132,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _forward(self, body: bytes | None) -> None:
         pre = {}
+        received = body                                        # the raw log keeps what the harness sent
+        self.raw_resp = None
         code, why, body = screen(self.command, self.path, body, pre)
         if not code and VENDOR is not None and not VENDOR_UPSTREAM:
             code, why = 500, f"route {ROUTE}: no upstream"
@@ -881,7 +1148,11 @@ class Handler(BaseHTTPRequestHandler):
                 rec["epoch"] = USAGE["epoch"]
                 publish()
             log_call(rec)
-            return self._json(code, {"error": {"type": "think_proxy_refused", "message": f"think_proxy: {why}"}})
+            reply = {"error": {"type": "think_proxy_refused", "message": f"think_proxy: {why}"}}
+            if RAW is not None:
+                log_raw({**rec, "_query": raw_query(self.path)}, self.headers.items(), received, None,
+                        {"headers": [], "content_type": "application/json", "raw": json.dumps(reply).encode()})
+            return self._json(code, reply)
         self.upath = self.path
         if VENDOR is not None and pre.get("model_alias") and VENDOR["wire"] == "gemini":   # the pinned model's URL
             self.upath = self.path.replace(f"/models/{pre['model_alias']}:", f"/models/{side_pin(pre['model_alias'])}:", 1)
@@ -948,6 +1219,9 @@ class Handler(BaseHTTPRequestHandler):
             rec["t1"] = round(time.time(), 6)
             rec["epoch"] = USAGE["epoch"]
             log_call(rec)
+            if RAW is not None:
+                log_raw({**rec, "_query": raw_query(self.path)}, self.headers.items(), received, body,
+                        getattr(self, "raw_resp", None))
 
     def _forward_upstream(self, body, chatgpt: bool, anthropic: bool, key: str, rec: dict, azure: bool = False) -> None:
         headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP_BY_HOP}
@@ -1017,6 +1291,11 @@ class Handler(BaseHTTPRequestHandler):
         audit = ResponseAudit(self.path, anthropic, gemini=VENDOR is not None and VENDOR["wire"] in ("gemini", "cloudcode"))
         streamed = "event-stream" in ctype
         whole = bytearray()
+        raw = None
+        if RAW is not None:                                    # the raw log: the whole response as relayed
+            raw = bytearray()
+            self.raw_resp = {"headers": list(resp.headers.items()), "content_type": ctype, "raw": raw,
+                             "streamed": streamed}
         read = getattr(resp, "read1", resp.read)
         rec["completed"] = False
         try:
@@ -1025,6 +1304,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not chunk:
                     break
                 rec.setdefault("upstream_first_byte_at", time.time())
+                if raw is not None:
+                    raw.extend(chunk)
                 self.wfile.write(chunk); self.wfile.flush()
                 rec.setdefault("downstream_first_byte_at", time.time())
                 if streamed:
@@ -1040,6 +1321,8 @@ class Handler(BaseHTTPRequestHandler):
                     break
             if streamed:
                 audit.finish()
+                if raw is not None:
+                    self.raw_resp["streamed"] = True
             else:
                 try:
                     audit.body(json.loads(whole))

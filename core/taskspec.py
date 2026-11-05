@@ -195,6 +195,8 @@ ENV: dict = {
     "RO_DEVWORLD_GATE": Var("deploy", None, "the practice gate file the sim writes (devworld access)"),
     "RO_TEAM_SPACE": Var("deploy", None, "the team workspace root the sim syncs until the kick-off (core 0.5.30)"),
     "RO_TEAM_SPACE_UID": Var("deploy", None, "the seats' user id, owner of the team workspace copies (core 0.5.30)"),
+    "RO_THINK_RAW": Var("deploy", "", "1: each seat's metering proxy logs its raw model traffic, credentials redacted "
+                        "(core 0.5.35, core/launch.py)"),
     # the Run's binding of this match (the Fixture, resolved by the Runner)
     "RO_SEED": Var("fixture", "1", "the match seed (a hidden official seed: with RO_SEED_SALT)"),
     "RO_SEED_SALT": Var("fixture", "", "a hidden official seed's salt (core/seeds.py; the sim only)"),
@@ -316,6 +318,8 @@ ENV: dict = {
     "DEVWORLD_PROTOCOL": Var("practice", "", "turn: the turn sports' practice rule"),
     "RO_PRACTICE_HOME": Var("practice", None, "the sandbox tree (default: the directory above core/)"),
     "RO_PRACTICE_LOG": Var("practice", "/var/log/ro_practice/usage.jsonl", "the sandbox's usage log"),
+    "PRACTICE_JOURNAL": Var("practice", "/tmp/eo_practice/journal.jsonl", "the practice service's operation journal, "
+                            "in its own container (core 0.5.35, core/practicelog.py)"),
     "RO_PLUGIN_REL": Var("practice", "sport/plugin.py", "the sport's plugin.py under the sandbox tree"),
     "RO_SANDBOX_OPPONENTS": Var("practice", "none", "the opponents the seat's sandbox builds"),
     "RO_SERVICE_OPPONENTS": Var("practice", "", "the practice service's opponents (information)"),

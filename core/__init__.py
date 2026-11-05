@@ -4,16 +4,24 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.35"  # 0.5.35 (VIDEO25: match videos at 25 frames per second; numbered after #713's 0.5.32, #718's
-# 0.5.33 and #720's 0.5.34 at the merge): the spectators' video and
-# so the StateLog the world records for it and for the live channel default to 25 frames a second (spectator.VIDEO_FPS;
-# RO_VIDEO_FPS, else sport.toml [broadcast] fps, else 25; 10 before), e.g. every 2 control steps of a 20 ms sport, every
-# 4 of a 10 ms one; a turn sport's held frame (the same state again) is drawn once and written as often as it is held.
-# The draw after the match: RO_VIDEO_PROCS=0 is one render process per CPU of the world (all but one before), at most
-# PROCS_MAX 16 (8 before) and as many as the container's memory (PROC_MEM 0.45 GiB, measured; the inactive page cache
-# no longer counted as used) and pids (PROC_PIDS 12) hold. sport.toml [broadcast] render = {plane_grid, cull}: renderer
-# options for the video that leave its picture as it is and draw it faster (HSL: the floor grid, 130 -> 81 ms a frame).
-# No match, replay or score changes; only the video's frame count and its draw time.
+VERSION = "0.5.36"  # 0.5.36 (FULLSAVE, "save everything"; numbered after #713's 0.5.32, #718's 0.5.33, #720's 0.5.34
+# and #736's 0.5.35 at the merge): records only, no match, replay or score changes. (1) RO_THINK_RAW=1 (the Runner sets
+# it for evaluation matches): each seat's metering proxy also logs its raw traffic, request bodies and whole responses
+# (streams reassembled, thinking / reasoning blocks as given), credentials redacted, to think_raw_<seat>.jsonl.zst
+# (core/launch.py; players/metering/think_proxy.py THINK_RAW_FILE); (2) the practice service's operation journal
+# (core/practicelog.py, PRACTICE_JOURNAL in the service's own container, hash-chained; the backends copy it to
+# world/practice_<seat>.jsonl); the in-seat sandbox's usage log also records a world's scene, resets and each step's
+# short result summary.
+# 0.5.35 (VIDEO25: match videos at 25 frames per second; numbered after #713's 0.5.32, #718's 0.5.33 and #720's 0.5.34
+# at the merge): the spectators' video and so the StateLog the world records for it and for the live channel default to
+# 25 frames a second (spectator.VIDEO_FPS; RO_VIDEO_FPS, else sport.toml [broadcast] fps, else 25; 10 before), e.g.
+# every 2 control steps of a 20 ms sport, every 4 of a 10 ms one; a turn sport's held frame (the same state again) is
+# drawn once and written as often as it is held. The draw after the match: RO_VIDEO_PROCS=0 is one render process per
+# CPU of the world (all but one before), at most PROCS_MAX 16 (8 before) and as many as the container's memory (PROC_MEM
+# 0.45 GiB, measured; the inactive page cache no longer counted as used) and pids (PROC_PIDS 12) hold. sport.toml
+# [broadcast] render = {plane_grid, cull}: renderer options for the video that leave its picture as it is and draw it
+# faster (HSL: the floor grid, 130 -> 81 ms a frame). No match, replay or score changes; only the video's frame count
+# and its draw time.
 # 0.5.34 (the rule for model-access outages; numbered after #714's
 # 0.5.31, #713's 0.5.32 and #718's 0.5.33): the preparation give-back. The model access a seat lost
 # in the preparation (its gateway log, core/metering/model_access.py: the judge's arithmetic, service-side causes,

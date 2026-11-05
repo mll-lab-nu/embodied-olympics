@@ -27,6 +27,7 @@ from pathlib import Path
 
 from framework import ckpt
 from . import admission, canon, carry, entries as entmod, evidence, fingerprint, fixture as fxmod, ids, judging, stop, tasks
+from . import fullsave
 from . import monitor as monmod
 from .record import RunRecord
 
@@ -304,6 +305,9 @@ class Runner:
             world_env["RCB_RENDER_VIDEO"] = "live"
         world_env["RO_CONTINUITY"] = json.dumps(continuity_for_host(fixture, paths, cap), sort_keys=True,
                                                 separators=(",", ":"))
+        save = fullsave.settings(fixture, self.options)     # Chi 11-05 "save everything" (framework/run/fullsave.py)
+        if save["think_raw"]:
+            world_env["RO_THINK_RAW"] = "1"
         # a competition's fixture (option `competition`, its eo-competition/1 definition): the brief composed into
         # each seat's instruction and Part B added to `game rules`, once, here; every backend delivers this text
         # (model_seats.seat_brief) and the Run keeps it with its digests (task/brief/, sealed with the evidence)
@@ -316,7 +320,7 @@ class Runner:
                     wall_cap_s=float(self.options.get("wall_cap_s") or task.wall_cap_s),
                     grace_s=grace_s, video_wait_s=video_wait,
                     inject=inject, hooks=hooks, options=self.options,
-                    controllers=ckpt.config(task, self.runs_dir, self.options), series_feed=feed)
+                    controllers=ckpt.config(task, self.runs_dir, self.options), series_feed=feed, save=save)
 
     @staticmethod
     def _snapshot_cap(fixture: dict, task) -> int:
@@ -408,6 +412,11 @@ class Runner:
                     self.log(f"{rec.run_id}: release failed: {e}")
             elif pre is not None:
                 self.backend.release_reservation(pre)
+        if h is not None and plan is not None:
+            try:                                # the raw logs and node captures recompressed, platform/fullsave.json
+                fullsave.finalize(run_dir, None, plan.save)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"{rec.run_id}: fullsave finalize failed: {e}")
         if rec.state == "refused":
             return
         self._record(rec, fixture, task, ents, plan, collected, delivered)
