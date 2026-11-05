@@ -1,4 +1,5 @@
-"""The round-robin standings of a league Task (decisions 10-28 "赛事细则（补）" and 10-30 "自然度（改 10-29）"): the
+"""The round-robin standings of a league Task (the competition rules and the
+naturalness decision): the
 standings section of Part B of `game rules` and the standings sentence of the competition's brief (both written by
 framework/competition/brief.py at fixture time since the unified instruction of 10-30; the Task's own RULES.md and
 instruction.md no longer carry them). The standings themselves are computed by framework/competition/league.py (rule
@@ -12,7 +13,7 @@ league_table@1) with the same order.
     order(ts) -> list[str]          the tiebreak order of the standings
     rules_lines(ts) -> list[str]    the standings section ([] for other tasks)
 
-The gait score is named only where it applies (Chi 10-30): in the brief's standings sentence of an Engineer legged
+The gait score is named only where it applies: in the brief's standings sentence of an Engineer legged
 league Task, which says it never changes a match result, and its definition in Part B; never "naturalness".
 """
 from __future__ import annotations

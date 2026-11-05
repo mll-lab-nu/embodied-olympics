@@ -83,7 +83,7 @@ def excerpt(text, limit=150):
     text = re.sub(r'\s+', ' ', str(text or '')).strip()
     if len(text) <= limit:
         return text
-    clauses = re.split(r'(?<=[.!?。！？;；])\s*', text)
+    clauses = re.split('(?<=[.!?;\u3002\uff01\uff1f\uff1b])\\s*', text)   # also full-width (CJK) clause ends
     out = ''
     for clause in clauses:
         if len(out) + len(clause) + 1 > limit:

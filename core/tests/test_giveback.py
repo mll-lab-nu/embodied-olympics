@@ -1,4 +1,4 @@
-"""Unit tests of the preparation give-back (core 0.5.34, Chi 11-05 option C; core/phases.py, core/metering/
+"""Unit tests of the preparation give-back (core 0.5.34; core/phases.py, core/metering/
 model_access.py): the model access a seat lost in the preparation moves that seat's own preparation deadline later,
 up to the cap; the other seat's deadline does not move; the wall cap moves with the largest give-back; a seat whose own
 deadline passed while another is inside its give-back is out of time. Both protocols. Run in the sim image:

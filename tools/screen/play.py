@@ -1,4 +1,4 @@
-"""One in-process match for the model-free screening checks (docs/construction_zh.md step 4): a player VARIANT that
+"""One in-process match for the model-free screening checks (docs/ARCHITECTURE.md §7): a player VARIANT that
 the sport's screening hooks build (sports/<sport>/screen/hooks.py), against the sport's scripted opponent (format
 match) or another variant (format duel), optionally with a simulated program latency.
 
@@ -167,7 +167,7 @@ def public(pl: dict) -> dict:
 
 
 def platform_latency(fixed, dist, mode: str, seed: int):
-    """A simulated program latency for the in-world platform side (an experiment, off by default; Chi 10-29 open item:
+    """A simulated program latency for the in-world platform side (an experiment, off by default; open item:
     a side inside the world, core/parity.PlatformLink, decides and acts in the same step, a seat's program does
     not). Installs it on core.parity.PlatformLink.submit in this process and returns its record (None when off):
     busy (default): the side's program is busy for P steps after a decision, decisions meanwhile are dropped (as a seat

@@ -2,7 +2,7 @@
  "about": "the legal full-load test per Task (tools/fullload.py): a match with every entrant seat at full load on one official machine slot of the class; a passing row closes integrity.tolerance",
  "rows": [
   {
-   "backend_id": "compose-pingyue-ro-jv1105",
+   "backend_id": "compose-ro-jv1105",
    "code_note": "c2e76fbf77 + a lazy import in sports/javelin/tests/test_series_stats.py: the code a match runs is the same (javelin-24)",
    "code_sha": "c2e76fbf77",
    "gpus_per_seat": 1,
@@ -85,7 +85,7 @@
    "why": []
   },
   {
-   "backend_id": "compose-pingyue-ro-jv1105",
+   "backend_id": "compose-ro-jv1105",
    "code_note": "c2e76fbf77 + a lazy import in sports/javelin/tests/test_series_stats.py: the code a match runs is the same (javelin-24)",
    "code_sha": "c2e76fbf77",
    "gpus_per_seat": 1,

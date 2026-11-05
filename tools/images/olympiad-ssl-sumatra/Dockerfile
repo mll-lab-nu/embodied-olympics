@@ -2,7 +2,7 @@
 # simulator image, MuJoCo on CPU) plus TIGERs Mannheim's Sumatra, the AI of the RoboCup SSL Division A champions: the
 # practice player (sports/soccer_ssl/practice_player/champion.py), the held-out level 4 (opponents/sumatra.py) and
 # the exhibition seat (tools/ssl_tigers/). Public from the 11-09 release on: TIGERs Mannheim allowed us to use and
-# redistribute Sumatra under their licence (email 2026-11-03; Chi 11-04).
+# redistribute Sumatra under their licence (email 2026-11-03).
 #
 # Third-party parts are fetched and built at image build time; none of them is stored in our repository:
 #   * Sumatra (github.com/TIGERs-Mannheim/Sumatra, pinned commit, unmodified): TIGERs Mannheim's own licence,

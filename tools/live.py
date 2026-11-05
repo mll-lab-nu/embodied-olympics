@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Live run of a generated task with built-in players (docs/framework_zh.md §8 step ④, "实跑"): the task's own sim
+"""Live run of a generated task with built-in players (docs/ARCHITECTURE.md §7, the live-run check): the task's own sim
 directory (the core's launcher: metering proxies + match service), its solution/ (the reference player over HTTP)
 on every `oracle` seat, nothing on a `nop` seat (it never starts), an `idle` seat's client that starts and then
 holds still (no act, no review: every race or unit runs to its limit and every review window in full, the slowest

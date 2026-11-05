@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run one configuration of a single-player Olympiad task (default tasks/tabletennis-match-wallclock-program-standard).
+# Run one configuration of a single-player Olympiad task (default tasks/badminton_g1-match-program-standard).
 #   run_solo.sh [--task NAME] --agent ENTRANT [--level L] [--slowdown S] [--seed N|hidden:I] [--tag TAG]
 # (--level for a format with levels, else omitted; --slowdown for real-time sports, default the task's own)
 # A thin wrapper of the framework Runner (framework/run/legacy.py; IMPL-RUN 10-20): one Fixture (a public dev seed:
@@ -14,7 +14,7 @@
 # Without --seed: the first official seed of the task at that level and slowdown (plan.py).
 # Prints `<job>: <reward.json>` last (the Harbor job of the last Run, linked as jobs/<job>).
 set -euo pipefail
-task=tabletennis-match-wallclock-program-standard agent= level= slowdown= seed= tag=tt
+task=badminton_g1-match-program-standard agent= level= slowdown= seed= tag=bm
 while [ $# -gt 0 ]; do
   case $1 in
     --task) task=$2; shift 2;; --agent) agent=$2; shift 2;; --level) level=$2; shift 2;; --slowdown) slowdown=$2; shift 2;;

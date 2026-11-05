@@ -1,4 +1,4 @@
-"""The scripted opponent as a turn platform seat (our branch; core/platform_seat.py TurnSeat, Chi's question 53 assumed
+"""The scripted opponent as a turn platform seat (our branch; core/platform_seat.py TurnSeat, question 53 assumed
 answered yes): in its own process it decides what it decides in the world's process.
 
   - a rack whose opponent breaks (and runs while it pots, at build): the same state in process mode, inline mode and

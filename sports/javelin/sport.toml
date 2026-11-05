@@ -1,4 +1,4 @@
-# javelin: the javelin throw final by robots (docs/devlog/pingyue, "田径投掷"). The event is configuration of the
+# javelin: the javelin throw final by robots (the throwing-events dev log, "track-and-field throws"). The event is configuration of the
 # shared throwing kit (sports/_kit/throwing); this file holds the rules, the constants and the declarations.
 
 [sport]
@@ -8,7 +8,7 @@ summary = "a Unitree G1 humanoid throws a 500 g javelin six times, alone (World 
 protocol = "realtime"
 revision = "javelin-24"               # bump on any change that alters play; what each revision changed: README.md
                                       # "Revision history" (the platform's players' details stay out of this file, which the
-                                      # seats' practice trees carry: BLACKBOX, Chi 11-04)
+                                      # seats' practice trees carry: BLACKBOX, 11-04)
 physics = "MuJoCo 3.3.7 (1 ms steps): the robot library's 29-joint Unitree G1 (bodies/unitree_g1: Unitree's motor curves and limits, every torque through the library's servo) stands on the ground and follows the player's plans through the library's joint arbiter; the held javelin (weld grip) is let go at a set time and flies as a rigid body with a crossflow model (kit.aero.Slender) in the round's wind until it first lands; the robot collides with itself (the library's self-collision: arms with the body and the legs, arm with arm, leg with leg; bodies/selfcollision.py) and the held javelin with the robot (but the hand holding it and the link above): contacts block, hard hits are recorded in the match record (self_collision), not penalized; once let go, the javelin no longer touches the robot (it flies by its state at the release alone)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -38,7 +38,7 @@ affects_result = true
 [[deviations]]
 id = "D5"
 rule = "TR 25.5, 25.22"
-text = "the athlete throws its 6 trials alone: a rulebook final has at least 8 athletes, an order of throwing and a ranking by the best marks; here there is no other athlete, no order, no place and no winner: the result is the best valid mark, and the board compares the models by it (Chi 11-05, the review of #382)"
+text = "the athlete throws its 6 trials alone: a rulebook final has at least 8 athletes, an order of throwing and a ranking by the best marks; here there is no other athlete, no order, no place and no winner: the result is the best valid mark, and the board compares the models by it (11-05, the review of #382)"
 affects_result = true
 [[deviations]]
 id = "D6"
@@ -87,7 +87,7 @@ controllers = ["arbiter", "kinematics"]   # kinematics library
 
 [formats.solo]
 seats = ["A"]
-opponent = false                      # solo (Chi 11-05, the review of #382): the seat throws its 6 trials alone; no scripted
+opponent = false                      # solo (11-05, the review of #382): the seat throws its 6 trials alone; no scripted
                                       # robots, no level, no place and no winner: the board ranks the models
 objective = "maximize"                # the instruction states the open objective, never the success line (the Judge's record)
 result_text = "your result is the best valid mark of your 6 trials; your score is that mark / reference_m (14.30 m), 0 without a valid mark"
@@ -98,7 +98,7 @@ success = { score_at_least = 0.01 }   # the Judge's record: at least one valid m
 athlete = "high"
 engineer = "low"
 
-[modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
+[modes]                               # the two modes (docs/ARCHITECTURE.md §4; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # low: stance, the joint arbiter's plans and the handback of the waist or the arms (PlanLayer); high: throw (HighLayer)
 plays = ["program"]
 b9_test = "test_b9_valid_marks_and_every_request_feasible"   # robot and mode rule 2 (tests/test_javelin_b9.py)
@@ -108,7 +108,7 @@ skills = ["throw"]                    # the high level's act {type: throw, speed
 contract = "skill_api.py"             # CONTRACTS: request ranges, measurement, tolerances, success (framework/skilleval/contract.py)
 implementation = "plugin.py:HighLayer"   # our implementation (kit.throwing.sport): the reference row of the API test
 
-[modes.low]                           # Agent as Robotics Engineer: open robot control (CONTRIBUTING.md 2026-10-18, docs/construction_zh.md P1-P4):
+[modes.low]                           # Agent as Robotics Engineer: open robot control (CONTRIBUTING.md 2026-10-18, docs/ARCHITECTURE.md §7 P1-P4):
                                       # the joint interface, the robot's models, proprioception, the cameras and the toolkit; no throwing skill
                                       # and no walking policy (v0.1: [seat.low] policies = []); the throw contract below (deliverable,
                                       # cases, evaluator, thresholds) is an optional diagnostic (tools/skill_eval.py)
@@ -141,7 +141,7 @@ public = "lowlevel/cases/public.jsonl"     # the practice subset (the requests)
 practice_path = "/opt/robot/throw_cases_public.jsonl"
 
 [seat.low]                            # the low level's toolkit (seat/toolkit.toml): the robot's models and meshes, MuJoCo, the IK library
-policies = []                         # the Engineer seat's preset platform policies (bodies/policies.toml; Chi 10-31): none (v0.1 1.6: nothing given)
+policies = []                         # the Engineer seat's preset platform policies (bodies/policies.toml; 10-31): none (v0.1 1.6: nothing given)
 files = { "/opt/robot/robot_only.xml" = "seat/robot_only.xml", "/opt/robot/thrower.xml" = "seat/thrower.xml", "/opt/robot/bodies/unitree_g1/model.xml" = "../../bodies/unitree_g1/model.xml", "/opt/robot/bodies/unitree_g1/body.py" = "../../bodies/unitree_g1/body.py", "/opt/robot/bodies/unitree_g1/body.toml" = "../../bodies/unitree_g1/body.toml", "/opt/robot/bodies/unitree_g1/__init__.py" = "../../bodies/unitree_g1/__init__.py", "/opt/robot/bodies/unitree_g1/LICENSE" = "../../bodies/unitree_g1/LICENSE", "/opt/robot/bodies/unitree_g1/meshes" = "../../bodies/unitree_g1/meshes", "/opt/robot/bodies/unitree_g1/meshes_25k" = "../../bodies/unitree_g1/meshes_25k", "/opt/robot/bodies/__init__.py" = "../../bodies/__init__.py", "/opt/robot/bodies/servo.py" = "../../bodies/servo.py", "/opt/robot/bodies/selfcollision.py" = "../../bodies/selfcollision.py", "/opt/robot/bodies/limits.py" = "../../bodies/limits.py", "/opt/robot/bodies/sources.py" = "../../bodies/sources.py", "/opt/robot/bodies/realism.py" = "../../bodies/realism.py", "/opt/robot/bodies/assembly.py" = "../../bodies/assembly.py", "/opt/robot/bodies/hands" = "../../bodies/hands", "/opt/robot/bodies/control/__init__.py" = "../../bodies/control/__init__.py", "/opt/robot/bodies/control/arbiter.py" = "../../bodies/control/arbiter.py", "/opt/robot/bodies/control/kinematics.py" = "../../bodies/control/kinematics.py", "/opt/robot/stand.py" = "../_kit/throwing/stand.py", "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/g1_twin.xml" = "seat/g1_twin.xml", "/opt/robot/g1_chain.json" = "seat/g1_chain.json", "/opt/robot/g1_javelin_twin.xml" = "seat/g1_javelin_twin.xml", "/opt/robot/javelin_world.json" = "seat/javelin_world.json", "/opt/ro/lib/throw_gpu.py" = "seat/throw_gpu.py", "/opt/robot/throw_cases_public.jsonl" = "lowlevel/cases/public.jsonl" }
 pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "PyOpenGL==3.1.10",
        "typing_extensions==4.16.0", "zipp==4.1.0"]   # = the sim image's MuJoCo and its closure
@@ -162,7 +162,7 @@ notes = ["The twin's rows command all 29 joints (legs, waist, arms; Unitree's or
 
 [timing]
 slowdown = 1                         # real time x1 (UPDATE_v0.1 1.2; x10 up to 2026-10-31)
-start_timeout_s = 7200                # the preparation: 2 hours (Chi 11-05, the review of #382, decision 2); the GPU matches of
+start_timeout_s = 7200                # the preparation: 2 hours (11-05, the review of #382, decision 2); the GPU matches of
                                       # 11-04 at 1, 2 and 4 h threw 35 % farther at 4 h; the release keeps one preparation
 video_timeout_s = 1800                # the spectator video: set for a final of 48 trials, on a loaded host; a final of 6 needs less
                                       # (not measured again)
@@ -216,7 +216,7 @@ realtime_images = false               # C3-rt (#644): mode strong reads its stat
                                       # practice world its seat is not drawn for (core/practice.py pp_realtime_images)
 realtime_images_scene = { practice_player = ["l1"] }   # mode l1 reads the windsocks in its head camera: drawn for
 resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player)
-strength = "the pairwise strength (mode strong 2026-11-03, the rest 2026-11-02; seeds 2000-2099, 100 finals each, cluster A): the share of finals in which the reference player's best mark beats the practice player's, on the same seeds. Mode strong (the default): 0.000 in practice finals of two (its best mark 25.34 m on average, valid trials 600/600). Mode l1: 1.000 in practice finals of two (12.81 m, valid 579/600); the reference player's best 14.52 m. Mode strong sees its own side's truth (truth_state: the round's true wind and its own gripper timing error of the trial); mode l1 reads the wind off the windsocks in its head camera. How each decides, its techniques and how they were found: README.md (the practice player; not shipped to seats). A whole practice final (main C3 rule 7; 2026-11-02 on the GCP g4-standard-48, AMD EPYC 9B45, as the task's compose: the practice service in its container, 16 CPUs, the practice player's server in its own, 1 CPU, the reference program as the seat program over HTTP every 0.05 s; seeds 2000, 2001): mode strong 52.8 s of match (12 trials) in 43.7 s of wall clock, the seat's side 48.6 s of CPU (the practice service 46.1, the seat program 2.5), the practice player 0.6 s, 24 commands, 0 faults; mode l1 51.4 s in 43.5 s, the practice player 0.6 s, 30 commands, 0 faults: about 80 practice finals in an hour of preparation, the seat's own thinking aside"
+strength = "the pairwise strength (mode strong 2026-11-03, the rest 2026-11-02; seeds 2000-2099, 100 finals each, an HPC cluster): the share of finals in which the reference player's best mark beats the practice player's, on the same seeds. Mode strong (the default): 0.000 in practice finals of two (its best mark 25.34 m on average, valid trials 600/600). Mode l1: 1.000 in practice finals of two (12.81 m, valid 579/600); the reference player's best 14.52 m. Mode strong sees its own side's truth (truth_state: the round's true wind and its own gripper timing error of the trial); mode l1 reads the wind off the windsocks in its head camera. How each decides, its techniques and how they were found: README.md (the practice player; not shipped to seats). A whole practice final (main C3 rule 7; 2026-11-02 on the GCP g4-standard-48, AMD EPYC 9B45, as the task's compose: the practice service in its container, 16 CPUs, the practice player's server in its own, 1 CPU, the reference program as the seat program over HTTP every 0.05 s; seeds 2000, 2001): mode strong 52.8 s of match (12 trials) in 43.7 s of wall clock, the seat's side 48.6 s of CPU (the practice service 46.1, the seat program 2.5), the practice player 0.6 s, 24 commands, 0 faults; mode l1 51.4 s in 43.5 s, the practice player 0.6 s, 30 commands, 0 faults: about 80 practice finals in an hour of preparation, the seat's own thinking aside"
 
 [actions.cli]                         # game stance 0 0 -90 (the plans go through game act)
 high = { throw = ["speed", "angle", "heading"] }
@@ -227,10 +227,10 @@ fields = ["round", "rounds", "you", "to_throw", "order", "attempts_left", "stand
 renderer = "mujoco"
 scene = "stadium"                     # the venue the images show (sports/_kit/throwing/scene.py VARIANTS; $RO_THROWS_SCENE
                                       # overrides): the open-air stadium, as real javelin is thrown outdoors, in the wind;
-                                      # the throws' indoor hall (Chi, 10-16) changed for the javelin by the user 10-22
+                                      # the throws' indoor hall (10-16) changed for the javelin by the user 10-22
 frame_budget_ms = 1000                # one 640 x 360 tile of the players' light build (scene.py) on the CPU (osmesa), drawn and
-                                      # encoded (PNG 0) in an x1 final: p50 14 ms, p99 18-24 ms on cluster A Xeon Platinum 8592+;
-                                      # p50 21 ms, p99 26-49 ms on cluster A Xeon Gold 6230R (11-01)
+                                      # encoded (PNG 0) in an x1 final: p50 14 ms, p99 18-24 ms on a cluster node's Xeon Platinum 8592+;
+                                      # p50 21 ms, p99 26-49 ms on a cluster node's Xeon Gold 6230R (11-01)
 columns = 1                           # the head camera
 see = "the head camera is the real G1's Intel RealSense D435i colour camera (69.4 x 42.5 deg), fixed on the trunk and mounted level: the G1 has no neck, so your robot looks elsewhere by turning its waist, leaning its trunk or turning its body"
 robot_cameras = [{ camera = "head_left", name = "head", width = 640, height = 360, mount = { pos_m = [0.0576235, 0.01753, 0.41987], pitch_rad = 0.0, fovy_deg = 42.5 } }]
@@ -251,9 +251,9 @@ render_workers = 3                    # frames drawn at once (RO_CAMERA_WORKERS)
                                       # frame is late: PNG 1 on the 6230R)
 render_procs = 1                      # one tile a frame (RO_CAMERA_PROCS)
 render_threads = 2                    # llvmpipe threads per render process (LP_NUM_THREADS): 2 halves LP 1's 21 ms, 3 gives no
-                                      # more at p50 (cluster A 6230R); 3 x 2 of the world's 10 drawing vCPU
+                                      # more at p50 (Xeon Gold 6230R); 3 x 2 of the world's 10 drawing vCPU
 png_level = 0                         # zlib level of the images (lossless; UPDATE_v0.1 3): 0, measured (11-01, x1 finals on
-                                      # cluster A): level 1 adds 8-10 ms a frame (23 against 14 ms p50 on the 8592+), which puts
+                                      # a cluster node): level 1 adds 8-10 ms a frame (23 against 14 ms p50 on the 8592+), which puts
                                       # the frame past L = 2 (20 ms): late observations 1.5 % at 8 vCPU with level 1, 0.5 %
                                       # with level 0 (both lossless; level 0 stores the pixels uncompressed)
 
@@ -379,7 +379,7 @@ check = ["random"]
 [official]
 seeds = [1, 2, 3]
 # no [official.hidden_seeds] yet: the set registered up to javelin-23 had the cells L1-L3 (one per level), which no longer exist;
-# the coordinator registers the new one (Chi 11-05, the review of #382); then the tasks are generated again
+# the coordinator registers the new one (11-05, the review of #382); then the tasks are generated again
 
 [check]
 stage_timeout_s = 21600               # set when stage 4 played 800 fairness matches (none now: one side); kept for the slow stages
@@ -416,9 +416,9 @@ track = "engineer"                # the joint layer (decided 10-21, fwspec decis
 format = "solo"
 action_level = "low"
 agent_timeout_s = 11300               # 3 h 8 min: 2 h of preparation + the final at x1 (6 x 76 s at most) + 6 reviews of 300 s
-                                      # + 30 min of margin, rounded up (7200 + 456 + 1800 + 1800 = 11256; Chi 11-05, must fix 3)
+                                      # + 30 min of margin, rounded up (7200 + 456 + 1800 + 1800 = 11256; 11-05, the review of #382, must fix 3)
 pool = { gpus = 1 }                    # v0.1 1.6: a humanoid Engineer seat in GPU mode, half a card (the seat trains its own
-                                      # controller); its memory the framework's [seat.memory] engineer (32g, Chi 11-01)
+                                      # controller); its memory the framework's [seat.memory] engineer (32g, 11-01)
 [[tasks]]
 track = "engineer"                    # A4 PERSIST (STANDARDS 11-04): the persistent release for the Persistent Championship
                                       # (a solo series: one line per entrant, its work carried from final to final; ranked by the
@@ -436,7 +436,7 @@ pool = { gpus = 1 }
 [broadcast]
 camera = { name = "broadcast", pos = [-30.0, -14.0, 9.0], lookat = [30.0, 0.0, 0.0], fovy_deg = 45, width = 640, height = 360 }
 
-[capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 4 none (2026-10-12: by the sensitivity check)
+[capabilities]                        # docs/capabilities.md: 2 primary, 1 secondary, 4 none (2026-10-12: by the sensitivity check)
 a1 = 0                                # 3D: the windsocks from the head camera (their poles' places in /spec); the last mark in the reply
 a2 = 2                                # a pitching body: the nose turns down, the tip must land first; the wind
 a3 = 2                                # every joint of a robot on two legs: balance and the whole-body throw
@@ -447,19 +447,19 @@ b3 = 0
 physics = ["ballistics", "wind", "drag"]
 
 [isolation]                            # weights / skill isolation without a public package (tools/gen_package.py learned_paths)
-skill_code = ["../../bodies/unitree_g1/unitree_walk.py", "../../bodies/unitree_g1/unitree_walk.toml", "../../bodies/unitree_g1/falcon.py", "../../bodies/unitree_g1/falcon.toml", "../../bodies/unitree_g1/agile.py", "../../bodies/unitree_g1/agile.toml", "../../bodies/unitree_g1/kick.py"]   # the robot library's walkers and kick (code and parameters): an Engineer seat holds them only where its toolkit declares them (Chi 10-30; framework/task/practice.py kind "skills")
+skill_code = ["../../bodies/unitree_g1/unitree_walk.py", "../../bodies/unitree_g1/unitree_walk.toml", "../../bodies/unitree_g1/falcon.py", "../../bodies/unitree_g1/falcon.toml", "../../bodies/unitree_g1/agile.py", "../../bodies/unitree_g1/agile.toml", "../../bodies/unitree_g1/kick.py"]   # the robot library's walkers and kick (code and parameters): an Engineer seat holds them only where its toolkit declares them (10-30; framework/task/practice.py kind "skills")
 
-[machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
+[machine]                             # for outside users (10-31): the fewest world vCPU (one vCPU = one hardware
                                       # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
                                       # L = 2, CPU rendering on EPYC Turin) and the render config at that minimum
                                       # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
                                       # Informational, never the official setting: the official world container is the
                                       # platform's one cap for every sport (core/machine.py, 12 vCPU)
-min_world_vcpu = 6                    # VCPUMIN 11-01 (dev/pingyue-jv-rt), x1 single finals at level 2 (with the scripted robots of that date: 48 trials; a final of 6 is lighter, not measured again), the reference player,
-                                      # PNG 0, each on its own NUMA-local CPUs of a cluster A node; NOT on EPYC Turin (not
-                                      # measured there). cluster A Xeon Platinum 8592+: late observations 0.51 % at 12, 8 and 6
+min_world_vcpu = 6                    # VCPUMIN 11-01, x1 single finals at level 2, the reference player,
+                                      # PNG 0, each on its own NUMA-local CPUs of a cluster node; NOT on EPYC Turin (not
+                                      # measured there). Xeon Platinum 8592+: late observations 0.51 % at 12, 8 and 6
                                       # vCPU (2 of ~390), 0.80 % at 4; world lag p99 <= 0.2 ms, late_acts 0 at every size.
-                                      # cluster A Xeon Gold 6230R (two runs): 4.3-11 % at 6, 2.1-15 % at 8, 65 % at 4 (frames of
+                                      # Xeon Gold 6230R (two runs): 4.3-11 % at 6, 2.1-15 % at 8, 65 % at 4 (frames of
                                       # 21 ms p50: past L = 2); world lag p99 4-8 ms. Neither machine meets the 0.05 % of UPDATE_v0.1 3; the
                                       # rest is the frames drawn past 20 ms (p99) and each final's first frames (the camera
                                       # workers warm up at the player's first trial: core init_streams)

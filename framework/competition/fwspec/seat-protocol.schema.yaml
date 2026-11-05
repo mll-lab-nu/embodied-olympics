@@ -1,33 +1,33 @@
-# eo-seat/1 的消息格式（请求和回复的 JSON）。语义见主文档第 9 节。
-# 只定义 Host 负责的部分；运动自己的动作字段、观测字段、规则常量由插件声明，在 spec 里原样转发。
-# 顶层记录 eo-seat-exchange/1 用来写示例对话（主文档和 examples/ 里的时序例子），校验器逐条核对。
+# Message formats of eo-seat/1 (the JSON of requests and replies).
+# Only the parts the Host owns are defined; the sport's own action fields, observation fields and rule constants are declared by the plugin and forwarded verbatim in spec.
+# The top-level record eo-seat-exchange/1 is used to write example exchanges (the timing examples in examples/); the checker verifies them message by message.
 $schema: "http://json-schema.org/draft-07/schema#"
 $id: "https://eo.example/fwspec/seat-protocol.schema.yaml"
 title: "eo-seat-exchange/1"
-description: "一段座位和 Host 之间的示例对话；definitions 里是 eo-seat/1 各端点的消息格式。"
+description: "An example exchange between a seat and the Host; definitions holds the message format of each eo-seat/1 endpoint."
 type: object
 additionalProperties: false
 required: [schema, title, seat, messages]
 properties:
-  schema: {const: "eo-seat-exchange/1", description: "示例对话记录的类型。"}
-  title: {type: string, description: "这段对话演示什么。"}
+  schema: {const: "eo-seat-exchange/1", description: "Type of an example exchange record."}
+  title: {type: string, description: "What this exchange demonstrates."}
   seat: {$ref: "common.schema.yaml#/definitions/SeatId"}
   messages:
     type: array
-    description: 按时间顺序的请求和回复。
+    description: Requests and replies in time order.
     minItems: 1
     items:
       type: object
       additionalProperties: false
       required: [endpoint, method, status, reply]
       properties:
-        note: {type: string, description: "旁注。"}
-        at_step: {type: integer, description: "请求到达时世界所在的步。"}
-        endpoint: {enum: [session, spec, status, observe, act, wait, ready, start, resign, say, team], description: 端点。}
-        method: {enum: [GET, POST], description: HTTP 方法。}
-        request: {type: object, description: 请求体。}
-        status: {type: integer, description: "HTTP 状态码。"}
-        reply: {type: object, description: 回复体。}
+        note: {type: string, description: "Side note."}
+        at_step: {type: integer, description: "The world's step when the request arrived."}
+        endpoint: {enum: [session, spec, status, observe, act, wait, ready, start, resign, say, team], description: Endpoint.}
+        method: {enum: [GET, POST], description: HTTP method.}
+        request: {type: object, description: Request body.}
+        status: {type: integer, description: "HTTP status code."}
+        reply: {type: object, description: Reply body.}
       allOf:
         - if: {properties: {endpoint: {const: act}, status: {const: 200}, request: {required: [acts]}}, required: [request]}
           then: {properties: {reply: {$ref: "#/definitions/ActBatchReply"}}}
@@ -49,219 +49,219 @@ definitions:
   Now:
     type: object
     required: [step, t_sim, phase, world, unit]
-    description: "每个回复都带的世界时刻：一份一致快照所在的物理步。"
+    description: "The world moment every reply carries: the physics step of one consistent snapshot."
     properties:
-      step: {type: integer, minimum: 0, description: "快照所在的控制步 k（已模拟 k 步）。"}
-      t_sim: {type: number, description: "= k × control_dt_s。"}
-      phase: {enum: [init, prepare, running, review, over], description: "阶段：t0 前、准备、比赛、复盘冻结、结束。"}
-      world: {enum: [running, frozen], description: 世界在跑还是冻结。}
-      unit: {type: integer, minimum: 0, description: "当前计分单元序号。"}
-      deadlines: {type: object, description: "剩余时间：prepare_left_s、review_left_s、wall_cap_left_s。"}
+      step: {type: integer, minimum: 0, description: "The snapshot's control step k (k steps simulated)."}
+      t_sim: {type: number, description: "= k x control_dt_s."}
+      phase: {enum: [init, prepare, running, review, over], description: "Phase: before t0, preparation, match, review freeze, over."}
+      world: {enum: [running, frozen], description: Whether the world is running or frozen.}
+      unit: {type: integer, minimum: 0, description: "Index of the current scoring unit."}
+      deadlines: {type: object, description: "Time left: prepare_left_s, review_left_s, wall_cap_left_s."}
   SpecReply:
     type: object
     required: [protocol, seat, side, track, action_layer, task, slots, timing, action, sensors, review, termination, request_limits, continuity, safe_action]
-    description: "GET spec：本座位开赛需要知道的一切；对手只给匿名代号和类别。"
+    description: "GET spec: everything this seat needs to know to start; opponents are given only by anonymous code and category."
     properties:
       protocol:
         type: object
-        description: 协议名、版本、绑定、可选功能。
+        description: Protocol name, version, bindings, optional features.
         required: [name, version, bindings, features]
         properties:
-          name: {const: "eo-seat", description: 协议名。}
-          version: {type: string, pattern: "^1\\.[0-9]+$", description: "主版本 1，次版本只做加法。"}
-          bindings: {type: array, items: {enum: ["http/1.1", "websocket"]}, description: 支持的传输绑定。}
-          features: {type: array, items: {type: string}, description: "可选功能：batch、request_id、resign、team、until_step。"}
-          deprecated: {type: array, items: {type: string}, description: "仍接受但不推荐的写法（start 端点、entity 字段）。"}
+          name: {const: "eo-seat", description: Protocol name.}
+          version: {type: string, pattern: "^1\\.[0-9]+$", description: "Major version 1; minor versions only add."}
+          bindings: {type: array, items: {enum: ["http/1.1", "websocket"]}, description: Supported transport bindings.}
+          features: {type: array, items: {type: string}, description: "Optional features: batch, request_id, resign, team, until_step."}
+          deprecated: {type: array, items: {type: string}, description: "Forms still accepted but not recommended (the start endpoint, the entity field)."}
       seat: {$ref: "common.schema.yaml#/definitions/SeatId"}
       side: {$ref: "common.schema.yaml#/definitions/SideId"}
-      track: {enum: [athlete, engineer], description: 本座位的赛道。}
-      action_layer: {enum: [skill, joint], description: 本座位的动作层。}
+      track: {enum: [athlete, engineer], description: This seat's track.}
+      action_layer: {enum: [skill, joint], description: This seat's action layer.}
       task: {$ref: "common.schema.yaml#/definitions/TaskRef"}
       slots:
         type: object
         required: [you, teammates, opponents]
-        description: "槽位：自己控的机器人、队友（代号）、对手（参赛方给代号，平台方给类别）。"
+        description: "Slots: the robots you control, teammates (by code), opponents (entrant sides by code, platform sides by category)."
         properties:
           you:
             type: object
-            description: 自己：座位、方、控的机器人。
+            description: "Yourself: seat, side, controlled robots."
             required: [seat, side, robots]
             properties:
               seat: {$ref: "common.schema.yaml#/definitions/SeatId"}
               side: {$ref: "common.schema.yaml#/definitions/SideId"}
-              robots: {type: array, items: {$ref: "common.schema.yaml#/definitions/RobotId"}, description: 控的机器人。}
+              robots: {type: array, items: {$ref: "common.schema.yaml#/definitions/RobotId"}, description: Robots you control.}
           teammates:
             type: array
-            description: 队友（团队赛）：座位、代号、机器人。
+            description: "Teammates (team formats): seat, code, robots."
             items:
               type: object
               required: [seat, code, robots]
               properties:
                 seat: {$ref: "common.schema.yaml#/definitions/SeatId"}
                 code: {$ref: "common.schema.yaml#/definitions/OpponentCode"}
-                robots: {type: array, items: {$ref: "common.schema.yaml#/definitions/RobotId"}, description: 队友控的机器人。}
+                robots: {type: array, items: {$ref: "common.schema.yaml#/definitions/RobotId"}, description: Robots the teammate controls.}
           opponents:
             type: array
-            description: 对手：参赛方给座位和代号，平台方给类别。
+            description: "Opponents: entrant sides give seats and codes, platform sides give a category."
             items:
               type: object
               required: [side, kind, robots]
               properties:
                 side: {$ref: "common.schema.yaml#/definitions/SideId"}
-                kind: {enum: [entrant, platform], description: 参赛方还是平台方。}
-                category: {type: string, description: "平台方的类别（例如固定对手 L1），来自 Task 的槽位结构。"}
+                kind: {enum: [entrant, platform], description: Entrant side or platform side.}
+                category: {type: string, description: "The platform side's category (e.g. fixed opponent L1), from the Task's slot structure."}
                 seats:
                   type: array
-                  description: 对方的座位和代号（参赛方才有）。
+                  description: "The other side's seats and codes (entrant sides only)."
                   items:
                     type: object
                     required: [seat, code]
                     properties:
                       seat: {$ref: "common.schema.yaml#/definitions/SeatId"}
                       code: {$ref: "common.schema.yaml#/definitions/OpponentCode"}
-                robots: {type: array, items: {$ref: "common.schema.yaml#/definitions/RobotId"}, description: 对方的机器人。}
-      first: {$ref: "common.schema.yaml#/definitions/SideId", description: "本场先手的方。"}
-      timing: {type: object, description: "control_dt_s、slowdown、period_s、prepare_s、wall_cap_s（来自 TaskSpec）。"}
-      action: {type: object, description: "layer_delay_steps、in_flight_per_robot、batch、生效规则的文字（e = r + layer_delay_steps；reaction_delay_steps 在 core 0.5.0 删除）。"}
-      sensors: {type: object, description: "相机的帧率、分辨率、延迟，状态观测的延迟。"}
-      review: {type: object, description: 复盘规则（时机、窗口、到点自动恢复）。}
-      termination: {type: object, description: 终止规则的文字。}
+                robots: {type: array, items: {$ref: "common.schema.yaml#/definitions/RobotId"}, description: The other side's robots.}
+      first: {$ref: "common.schema.yaml#/definitions/SideId", description: "The side that goes first in this match."}
+      timing: {type: object, description: "control_dt_s, slowdown, period_s, prepare_s, wall_cap_s (from the TaskSpec)."}
+      action: {type: object, description: "layer_delay_steps, in_flight_per_robot, batch, the text of the effect rule (e = r + layer_delay_steps; reaction_delay_steps was removed in core 0.5.0)."}
+      sensors: {type: object, description: "Camera frame rate, resolution and delay; state observation delay."}
+      review: {type: object, description: "Review rules (when, window, automatic resume at the deadline)."}
+      termination: {type: object, description: Text of the termination rule.}
       request_limits:
         type: object
         required: [data, control]
-        description: "限速：数据面（act、observe、wait、status）和控制面（spec、session、ready、resign、say、team）分开计额。"
+        description: "Rate limits: the data plane (act, observe, wait, status) and the control plane (spec, session, ready, resign, say, team) have separate budgets."
         properties:
-          data: {type: object, required: [rate_per_s, open_requests], properties: {rate_per_s: {type: integer, description: 每秒请求数上限。}, open_requests: {type: integer, description: 同时未完成的请求数上限。}}, description: 数据面预算（act、observe、wait、status）。}
-          control: {type: object, required: [rate_per_s, open_requests], properties: {rate_per_s: {type: integer, description: 每秒请求数上限。}, open_requests: {type: integer, description: 同时未完成的请求数上限。}}, description: 控制面预算（spec、session、ready、start、resign、say、team）。}
-          in_flight_per_robot: {type: integer, description: 每台机器人在途动作的上限。}
+          data: {type: object, required: [rate_per_s, open_requests], properties: {rate_per_s: {type: integer, description: Requests per second limit.}, open_requests: {type: integer, description: Limit on requests outstanding at once.}}, description: "Data-plane budget (act, observe, wait, status)."}
+          control: {type: object, required: [rate_per_s, open_requests], properties: {rate_per_s: {type: integer, description: Requests per second limit.}, open_requests: {type: integer, description: Limit on requests outstanding at once.}}, description: "Control-plane budget (spec, session, ready, start, resign, say, team)."}
+          in_flight_per_robot: {type: integer, description: Limit on in-flight actions per robot.}
       continuity:
         type: object
         required: [mode]
-        description: "本场的赛制：fresh，或 persistent 和作品线上的位置。"
+        description: "This match's format: fresh, or persistent and the position on the work line."
         properties:
-          mode: {enum: [fresh, persistent], description: 本场的赛制。}
-          position: {type: integer, minimum: 1, description: "这一场是系列赛的第几场（来自场次的 carry_in）。"}
-          of: {type: integer, minimum: 1, description: "系列赛一共几场（来自赛事）。"}
-          carried: {type: array, items: {enum: [workspace, home, harness_state]}, description: "带入的内容（工作区、home、harness 自己的状态目录：会话历史和记忆；harness_state 是 10-21 加的）。"}
-          disk_cap: {$ref: "common.schema.yaml#/definitions/Size", description: "持久盘上限（软上限：比赛中照常写，赛后超了这一场不带出）；game status 显示已用量。"}
-          warn_at: {type: number, minimum: 0, maximum: 1, description: "用到上限的这个比例时提醒。"}
-      safe_action: {type: object, description: 安全动作（来自 TaskSpec）。}
-      actions: {type: object, description: "插件声明的动作字段（本赛道的动作层）。"}
-      cameras: {type: array, description: "插件声明的相机几何。"}
-      rules: {type: object, description: "插件声明的规则常量和规则文本。"}
+          mode: {enum: [fresh, persistent], description: This match's format.}
+          position: {type: integer, minimum: 1, description: "This match's position in the series (from the fixture's carry_in)."}
+          of: {type: integer, minimum: 1, description: "How many matches the series has (from the competition)."}
+          carried: {type: array, items: {enum: [workspace, home, harness_state]}, description: "What is carried in (workspace, home, the harness's own state directories: session history and memory; harness_state is a local addition)."}
+          disk_cap: {$ref: "common.schema.yaml#/definitions/Size", description: "Persistent disk cap (soft: writes proceed during the match, and if over the cap afterwards nothing is carried out); game status shows the usage."}
+          warn_at: {type: number, minimum: 0, maximum: 1, description: "Fraction of the cap at which a warning is shown."}
+      safe_action: {type: object, description: Safe actions (from the TaskSpec).}
+      actions: {type: object, description: "Action fields the plugin declares (this track's action layer)."}
+      cameras: {type: array, description: "Camera geometry the plugin declares."}
+      rules: {type: object, description: "Rule constants and rule text the plugin declares."}
   StatusReply:
     type: object
     required: [now]
-    description: "GET status：当前时刻、剩余时间、白名单状态；persistent 场次另给持久盘用量。"
+    description: "GET status: the current moment, time left, whitelisted state; persistent fixtures also get the persistent disk usage."
     properties:
       now: {$ref: "#/definitions/Now"}
-      state: {type: object, description: "白名单里的状态字段。"}
+      state: {type: object, description: "Whitelisted state fields."}
       disk:
         type: object
         required: [used_bytes, cap_bytes, warn]
-        description: "persistent 持久盘（工作区加 harness 状态）的用量；用到上限的 80% 时 warn 为 true，赛后超过上限这一场不带出。"
+        description: "Usage of the persistent disk (workspace plus harness state); warn is true at 80 % of the cap; over the cap after the match, nothing is carried out from this fixture."
         properties:
-          used_bytes: {type: integer, minimum: 0, description: "已用。"}
-          cap_bytes: {type: integer, minimum: 0, description: "上限。"}
-          warn: {type: boolean, description: "是否到了提醒线。"}
+          used_bytes: {type: integer, minimum: 0, description: "Used."}
+          cap_bytes: {type: integer, minimum: 0, description: "Cap."}
+          warn: {type: boolean, description: "Whether the warning line is reached."}
   ObserveReply:
     type: object
     required: [call, now, observation]
     properties:
-      call: {const: observe, description: 回复对应的端点。}
+      call: {const: observe, description: The endpoint this reply answers.}
       now: {$ref: "#/definitions/Now"}
       observation:
         type: object
         required: [obs_id, step, state, frames, delivered_step, delivered_wall_s]
-        description: "一份观测：状态取自第 step 步的一致快照；画面各自标明拍摄步和交付步。"
+        description: "One observation: the state comes from the consistent snapshot of step step; each image states its capture step and delivery step."
         properties:
-          obs_id: {type: integer, minimum: 1, description: 观测编号，本座位内递增。}
-          step: {type: integer, description: "状态快照的物理步。"}
-          state: {type: object, description: "白名单里的状态字段（本体和裁判信息）。"}
+          obs_id: {type: integer, minimum: 1, description: "Observation number, increasing within this seat."}
+          step: {type: integer, description: "Physics step of the state snapshot."}
+          state: {type: object, description: "Whitelisted state fields (proprioception and referee information)."}
           frames:
             type: array
-            description: 画面帧。
+            description: Image frames.
             items:
               type: object
               required: [source, camera, step, available_step]
               properties:
-                source: {enum: [camera, reply], description: "相机帧，或某个动作的结果画面。"}
-                camera: {type: string, description: 相机名。}
-                step: {type: integer, description: "这一帧取快照的物理步。"}
-                available_step: {type: integer, description: "按声明延迟这一帧应交付的步（= step + latency_steps）。"}
-                request_id: {type: string, description: "结果画面对应的 act 的 request_id（有的话）。"}
-                act_id: {type: integer, description: "结果画面对应的 act 的编号。"}
-                late: {type: boolean, description: "渲染没赶上声明延迟（计入实时完整性）。"}
-                tile: {type: integer, description: "在拼图里的位置。"}
-          image_png_b64: {type: string, description: 拼成一张 PNG 的画面（base64）。}
-          delivered_step: {type: integer, description: "回复发出时世界所在的步。"}
-          delivered_wall_s: {type: number, description: "回复发出的墙钟时间（epoch 秒）。"}
+                source: {enum: [camera, reply], description: "A camera frame, or an action's result image."}
+                camera: {type: string, description: Camera name.}
+                step: {type: integer, description: "Physics step at which this frame's snapshot was taken."}
+                available_step: {type: integer, description: "The step at which this frame is due under the declared delay (= step + latency_steps)."}
+                request_id: {type: string, description: "request_id of the act a result image belongs to (if any)."}
+                act_id: {type: integer, description: "Number of the act a result image belongs to."}
+                late: {type: boolean, description: "Rendering missed the declared delay (counts toward real-time integrity)."}
+                tile: {type: integer, description: "Position in the mosaic."}
+          image_png_b64: {type: string, description: The images tiled into one PNG (base64).}
+          delivered_step: {type: integer, description: "The world's step when the reply was sent."}
+          delivered_wall_s: {type: number, description: "Wall-clock time the reply was sent (epoch seconds)."}
   ActReply:
     type: object
     required: [call, received_step, effect_step, took_effect, now]
-    description: "单条 act 的回执：在生效之后返回。"
+    description: "Receipt of a single act: returned after it takes effect."
     properties:
-      call: {const: act, description: 回复对应的端点。}
-      request_id: {type: string, description: 请求的幂等标识（有的话）。}
-      act_id: {type: integer, description: "Host 给每条被接收的动作分配的编号；结果画面带同一个编号。"}
-      received_step: {type: integer, description: "服务器接收（通过准入）时世界所在的步 r。"}
-      effect_step: {type: integer, description: "生效步 e = r + layer_delay_steps（core 0.5.0）。"}
+      call: {const: act, description: The endpoint this reply answers.}
+      request_id: {type: string, description: The request's idempotency id (if any).}
+      act_id: {type: integer, description: "Number the Host assigns to each accepted action; its result images carry the same number."}
+      received_step: {type: integer, description: "The world's step r when the server received (admitted) it."}
+      effect_step: {type: integer, description: "Effect step e = r + layer_delay_steps (core 0.5.0)."}
       took_effect:
         type: object
-        description: 生效的时刻和动作层的回执。
+        description: When it took effect, and the action layer's receipt.
         required: [step, t_sim, wall_s_after_request]
         properties:
-          step: {type: integer, description: 生效的步（= effect_step）。}
-          t_sim: {type: number, description: 生效时的模拟时间（秒）。}
-          wall_s_after_request: {type: number, description: 从收到请求到生效的墙钟秒数。}
-          late_steps: {type: integer, minimum: 0, description: "平台晚于 e 才施加的步数（只在规划或世界落后时出现，计入完整性）。"}
+          step: {type: integer, description: The step it took effect (= effect_step).}
+          t_sim: {type: number, description: Simulated time when it took effect (seconds).}
+          wall_s_after_request: {type: number, description: Wall-clock seconds from receiving the request to its effect.}
+          late_steps: {type: integer, minimum: 0, description: "Steps by which the platform applied it later than e (only when planning or the world lags; counts toward integrity)."}
       now: {$ref: "#/definitions/Now"}
-      duplicate: {type: boolean, description: "同一 request_id 的重发，返回第一次的回执。"}
-      views: {type: object, description: "回合制：动作结果画面随回复返回；实时项目没有这个字段，画面走观测流。"}
+      duplicate: {type: boolean, description: "A resend with the same request_id; the first receipt is returned."}
+      views: {type: object, description: "Turn-based: action result images come with the reply; real-time sports have no such field, images go through the observation stream."}
   ActBatchReply:
     type: object
     required: [call, received_step, results, now]
     properties:
-      call: {const: act, description: 回复对应的端点。}
-      request_id: {type: string, description: 请求的幂等标识（有的话）。}
-      received_step: {type: integer, description: 整批接收时世界所在的步。}
+      call: {const: act, description: The endpoint this reply answers.}
+      request_id: {type: string, description: The request's idempotency id (if any).}
+      received_step: {type: integer, description: The world's step when the batch was received.}
       results:
         type: array
-        description: 每台机器人一条结果。
+        description: One result per robot.
         items:
           type: object
           required: [robot]
           properties:
             robot: {$ref: "common.schema.yaml#/definitions/RobotId"}
-            act_id: {type: integer, description: 动作编号。}
-            effect_step: {type: integer, description: 生效步。}
-            took_effect: {type: object, description: 这台机器人的生效回执。}
-            error: {type: string, description: 错误说明。}
-            code: {type: string, description: 错误码。}
+            act_id: {type: integer, description: Action number.}
+            effect_step: {type: integer, description: Effect step.}
+            took_effect: {type: object, description: This robot's effect receipt.}
+            error: {type: string, description: Error description.}
+            code: {type: string, description: Error code.}
       now: {$ref: "#/definitions/Now"}
-      duplicate: {type: boolean, description: 是否是同一 request_id 的重发。}
+      duplicate: {type: boolean, description: Whether it is a resend with the same request_id.}
   ReadyReply:
     type: object
     required: [accepted, now, waiting_for]
     properties:
-      accepted: {enum: [start, review], description: 接收的是开赛准备（start）还是复盘（review）。}
+      accepted: {enum: [start, review], description: "Whether what was accepted is start readiness (start) or a review (review)."}
       now: {$ref: "#/definitions/Now"}
-      waiting_for: {type: array, items: {$ref: "common.schema.yaml#/definitions/SeatId"}, description: 还在等哪些座位 ready。}
-      resume: {type: string, description: 什么时候恢复。}
-      deadlines: {type: object, description: 剩余时间。}
+      waiting_for: {type: array, items: {$ref: "common.schema.yaml#/definitions/SeatId"}, description: Which seats are still awaited for ready.}
+      resume: {type: string, description: When play resumes.}
+      deadlines: {type: object, description: Time left.}
   ResignReply:
     type: object
     required: [accepted, side, effect, now]
     properties:
-      accepted: {const: resign, description: 认输已接收。}
+      accepted: {const: resign, description: Resignation accepted.}
       side: {$ref: "common.schema.yaml#/definitions/SideId"}
-      effect: {enum: [side_loses, side_retires], description: "两方：这一方判负、比赛结束；多方：这一方退赛（DNF），别的方继续。"}
+      effect: {enum: [side_loses, side_retires], description: "Two sides: this side loses and the match ends; several sides: this side retires (DNF), the others go on."}
       now: {$ref: "#/definitions/Now"}
   Error:
     type: object
     required: [error, code]
-    description: "错误回复（429 预算拒绝是空正文，不在这里）。"
+    description: "Error reply (a 429 budget refusal has an empty body and is not covered here)."
     properties:
-      error: {type: string, description: "给人看的说明。"}
-      code: {type: string, description: "机器读的错误码（主文档 9.8）。"}
+      error: {type: string, description: "Explanation for people."}
+      code: {type: string, description: "Machine-readable error code."}
       now: {$ref: "#/definitions/Now"}

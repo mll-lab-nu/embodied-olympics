@@ -6,7 +6,7 @@ drawn from sha256(fixture_digest | attempt).
 
 The stand-ins are declared kind `agent` with model null and harness `reference-player`: the draft allows built-in
 players only in ad-hoc fixtures and has no fixture kind for an unofficial competition, so an official dry run needs
-entrants of kind agent (see the IMPL-COMP handoff, differences from the draft).
+entrants of kind agent.
 
     python3 -m framework.competition.dryrun OUT_DIR [--check]     # the whole scenario, exported (and checked)
 """

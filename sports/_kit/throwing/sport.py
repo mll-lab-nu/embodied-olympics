@@ -1,4 +1,4 @@
-"""A throwing event as a RoboOlympics sport (contract ②, core/sport.py), in real time: the series of trials goes in
+"""A throwing event as a Embodied Olympics sport (contract ②, core/sport.py), in real time: the series of trials goes in
 turns (series.py), and each trial of a player is a unit of play in which its robot is controlled step by step.
 
   world        Throws: the series and one World (world.py), stepped every control step during a player's trial; the

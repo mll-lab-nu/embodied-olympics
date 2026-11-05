@@ -1,17 +1,17 @@
-# 配置 B（fresh）：三个参赛系统（opus-cc、astra-codex、sol-codex）在乒乓 Engineer 对打上打循环赛。
-# 3 对 × 3 个隐藏种子 × 2 种座位顺序 = 18 个场次；TTRR-F11 的 run-1 因平台故障作废、同一场次重赛 1 次，一共 19 个 Run。
-# 和配置 A、C 共用同一套 Task / Entry / Backend / Host / Judge 机制；不同的只有 Task 的配置值和 Competition 生成的场次。
-# 记录按生命周期排：源 manifest → TaskSpec → 锁定文件 → 发布记录 → 赛事 → 18 个场次 → 开赛前检查 →
-# 每个 Run 的（Run、证据、世界报告、判定）→ 台账 → 一段座位对话。摘要是真实计算的 sha256 前 8 位。
+# Configuration B (fresh): three entrant systems (opus-cc, astra-codex, sol-codex) play a round robin in badminton (G1) Engineer duels.
+# 3 pairs x 3 hidden seeds x 2 seat orders = 18 fixtures; run-1 of BGRR-F11 is voided by a platform fault and the same fixture is rerun once, 19 Runs in total.
+# Shares the same Task / Entry / Backend / Host / Judge machinery with configurations A and C; only the Task's configuration values and the fixtures the Competition generates differ.
+# Records in lifecycle order: source manifest -> TaskSpec -> lock file -> release record -> competition -> 18 fixtures -> pre-match check ->
+# each Run's (Run, evidence, world report, verdict) -> ledger -> a seat exchange. Digests are the first 8 hex characters of the really computed sha256.
 ---
-# 源 manifest（Task 三个文件之一，作者写）：按名字引用来源，由解析器锁定成下面的锁定文件。
+# Source manifest (one of the Task's three files, written by the author): references sources by name; the resolver locks it into the lock file below.
 schema: eo-task-manifest/1
-task_key: tabletennis-duel-engineer-cpu
+task_key: badminton-g1-duel-engineer-gpu
 task: {spec: taskspec.json, instruction: instruction.md}
 sources:
-  sport: {name: tabletennis, decl: sports/tabletennis/sport.toml}
+  sport: {name: badminton_g1, decl: sports/badminton_g1/sport.toml}
   bodies:
-    - {name: franka_panda_rail, decl: bodies/franka_panda/body.toml}
+    - {name: unitree_g1, decl: bodies/unitree_g1/body.toml}
   host_runtime: {name: eo-host, decl: framework/world/VERSION}
   renderer: {name: mujoco-players, decl: renderers/mujoco/VERSION}
 artifacts:
@@ -20,55 +20,56 @@ artifacts:
   world_plugin: {from: sport, entry: plugin.py}
   robot_assets: {from: bodies}
   judge: {from: sport, entry: grade.py}
-  practice: {from: sport, entry: practice/}
-  rules: {from: sport, entry: RULES.md}          # 生成器从 sport.toml 生成：完整规则 + 全部规则偏离；game rules 打印它
+  practice: {from: sport, entry: plugin.py}
+  rules: {from: sport, entry: RULES.md}          # generated from sport.toml: the full rules + every rule deviation; game rules prints it
 private:
-  seed_pool: {ref: "private://tabletennis/seeds-v2", kind: seed_pool, cell: duel}
+  seed_pool: {ref: "private://badminton_g1/seeds-v2", kind: seed_pool, cell: duel}
 public_closure:
-  allow: [sports/tabletennis/sim/, sports/tabletennis/plugin.py, bodies/franka_panda/, sports/_kit/, framework/world/sandbox/]
-  deny: [sports/tabletennis/builtin_players.py, sports/tabletennis/opponent/, sports/tabletennis/golden/, "**/seeds*"]
+  allow: [sports/badminton_g1/plugin.py, sports/badminton_g1/world.py, sports/badminton_g1/rally.py, sports/badminton_g1/court.py,
+          sports/badminton_g1/contact.py, sports/badminton_g1/racket.xml, sports/badminton_g1/seat/, bodies/unitree_g1/, framework/world/sandbox/]
+  deny: [sports/badminton_g1/opponent.py, sports/badminton_g1/opp_serves.json, sports/badminton_g1/builtin_players.py, sports/badminton_g1/grade.py,
+         sports/badminton_g1/practice_player/, sports/badminton_g1/golden/, "**/seeds*"]
 ---
-# TaskSpec（taskspec.json）：评测配置。和 instruction.md、锁定文件一起算出 Task 发布摘要。
-# 两方各一座、各控一台 Franka（导轨底座），format 由 slots 推出为 duel；Fixture 只往 A、B 两个座位里填 Entry。
+# TaskSpec (taskspec.json): the evaluation configuration. Together with instruction.md and the lock file it gives the Task release digest.
+# One seat per side, each controlling one Unitree G1 with a racket; format is derived from slots as duel; the Fixture only fills Entries into seats A and B.
 schema: eo-taskspec/1
-task_key: tabletennis-duel-engineer-cpu
-title: "Table tennis · Duel · Engineer · CPU"
-sport: tabletennis
+task_key: badminton-g1-duel-engineer-gpu
+title: "Badminton (G1) · Duel · Engineer · GPU"
+sport: badminton_g1
 world: {params: {}}
 track: engineer
 action_layer: joint
 format: duel
 protocol: realtime
 seat_protocol: eo-seat/1
-continuity: fresh                     # 说明书是单场版（没有 Series 一节）；persistent 赛事用另一个 release（见 B_persistent.yaml）
+continuity: fresh                     # the instruction is the single-match version (no Series section); persistent competitions use another release (see B_persistent.yaml)
 slots:
   robots:
-    - {id: r1, body: franka_panda_rail, label: "robot at the A end"}
-    - {id: r2, body: franka_panda_rail, label: "robot at the B end"}
+    - {id: r1, body: unitree_g1, label: "the G1 on side A"}
+    - {id: r2, body: unitree_g1, label: "the G1 on side B"}
   sides:
     - {id: A, kind: entrant, robots: [r1], seats: [{id: A, robots: [r1]}], team_channel: false}
     - {id: B, kind: entrant, robots: [r2], seats: [{id: B, robots: [r2]}], team_channel: false}
-  first: {choices: [A, B], meaning: "the side that serves the first point"}
+  first: {choices: [A, B], meaning: "the side named first: it wins the toss for service when the seed's coin toss falls 0, else the other side wins it; the winner chooses to serve or receive first (Law 6, D7)"}
 timing:
   control_dt_s: 0.01
-  slowdown: 10
-  period_s: 0.1
+  slowdown: 1                         # the Engineer track plays in real time
+  period_s: 0.01
   start_barrier: {t0_wait_s: 600, lead_s: 0.2}
   prepare_s: 1800
-  wall_cap_s: 25200                   # 平台安全截止，从 t0 算；要高于下面的最坏墙钟时长
+  wall_cap_s: 17431                   # platform safety cutoff = ceil(1.05 x wall_bound_s below)
   grace_s: 300
   clock_s: null
 termination:
   rule:
-    ref: "tabletennis/game-to-5@16"
-    params: {points_to_win: 5, lead_from: 4, sudden_death_at: 6, max_points_played: 40, rally_return_limit: 13, serve_window_s: 5}
-    text: "One game to 5 points (from 4:4 a lead of 2 is needed, at 6:6 the next point wins); the receiver's 13th good return wins the rally; after 40 points played the player ahead wins."
-  max_units: 40                       # 每一分（含重发球）是一个计分单元，最多 40 个
-  max_unit_sim_s: 25                  # 发球窗口 5 s + 13 回合以内的来回
-  max_sim_s: 1000
-  # GAP：最坏墙钟 = 1800 + 0.2 + 40 × 300 + 1000 × 10 = 23800.2 s。现在代码里的 match_s 是 5400 s（只管比赛阶段），
-  # 两边每分都用满 300 s 复盘、打满 13 分就超过它；按定稿撞上限算平台故障、作废，等于拖时间能让比赛作废。
-  wall_bound_s: 23800.2
+    ref: "badminton_g1/duel@badminton-g1-12+core-0.4"
+    params: {points_to_win: 11, lead_from: 10, sudden_death_at: 14, max_points_played: 40, max_hits: 400, serve_window_s: 3, hit_window_s: 6}
+    text: "Rally scoring, one game to 11 points (from 10:10 a lead of 2 is needed, at 14:14 the next point wins); the match also ends at its 400th hit or after 40 points played: then the side with more points wins, at equal points the side that won the last point."
+  max_units: 40                       # every point (lets included) is one scoring unit, at most 40
+  max_unit_sim_s: 2410                # one point holding every hit of the match: 1 + 3 + 6 + 400 x 6 s
+  max_sim_s: 2800                     # 40 points x (1 + 3 + 6 s) + 400 hits x 6 s
+  # worst-case wall clock = 1800 + 0.2 + 40 x 300 + 2800 x 1 = 16600.2 s; the safety cap above is 5 % over it, so legal play never reaches it.
+  wall_bound_s: 16600.2
 action:
   layer_delay_steps: 0
   in_flight_per_robot: 1              # = layer_delay_steps + 1
@@ -76,30 +77,30 @@ action:
   batch: true
   safe_action:
     on_silence: hold_last
-    on_exit: park
-    text: "If no new command arrives, your robot holds its last joint targets (a trajectory holds its last row); after your side leaves the match the robot is parked behind the end line."
+    on_exit: stop
+    text: "If your program sends nothing, every joint holds the last row of your last plan (the last row stays the goal, as Unitree's LowCmd is held); there is no walking policy, hold service or get-up, so a robot left on fixed targets may fall, and a fallen robot lies there until the rally ends (at the start of the next rally every robot is stood up at its spot). A server that does not toss within 3 s after the receiver is ready loses the point (undue delay, Law 9.1.1), and a side that does not play the shuttle within 6 s of the last hit loses the rally. When your side resigns or leaves, the match ends."
 sensors:
   renderer: mujoco-players
   cameras:
-    - {id: behind, rate_hz: 25, width: 480, height: 360, latency_steps: 2, history: 4, mount: "behind your robot, above the end line"}
-    - {id: side, rate_hz: 25, width: 480, height: 360, latency_steps: 2, history: 4, mount: "at the side of the table, level with the net"}
+    - {id: head_left, rate_hz: 16.666667, width: 480, height: 360, latency_steps: 5, history: 4, mount: "your G1's left head camera"}
+    - {id: head_right, rate_hz: 16.666667, width: 480, height: 360, latency_steps: 5, history: 4, mount: "your G1's right head camera"}
   state: {fields_ref: default, latency_steps: 0}
-  reply_views: {enabled: false}       # 关节指令每 10 ms 一条，没有“动作结果画面”
+  reply_views: {enabled: false}       # one joint command every 10 ms, no "action result images"
 seat_resources:
-  cpus: 6
-  memory: 16GiB
-  gpus: 0
-  gpu_class: null
+  cpus: 16
+  memory: 32GiB
+  gpus: 1                         # half an RTX PRO 6000 Blackwell (one MIG 2g.48gb+gfx instance) with the GPU training kit
+  gpu_class: rtxpro6000/mig-2g.48gb+gfx
   disk: 40GiB
-  pids: 4096
+  pids: 8192
   pool: shared_per_seat
   network: {install: egress, play: world_and_gateway_only}
 practice:
   access: throughout
   package: open
   sandbox: {in_seat: true, resettable_host: true, truth: true}
-  sidecar: {opponents: [none, L1, self], max_worlds: 4, realtime_rehearsal: true}
-tools: {tier: baseline}               # 只给关节接口、机器人模型和练习沙盒，不给击球算法
+  sidecar: {opponents: [none, practice_player, self], max_worlds: 2, realtime_rehearsal: true}
+tools: {tier: toolkit}                # the joint interface, the robot models, the execution chain and the GPU twin; no walking policy, no stroke planner
 review:
   after: unit
   window_s: 300
@@ -110,12 +111,13 @@ review:
   plan_max_chars: 2000
   diagnostics: [missing, empty, template]
 integrity:
-  tolerance: {world_lag_max_s: 0.5, late_step_p99_s: 0.05, render_miss_fraction: 0.01, plan_miss_fraction: 0.01,
-              gateway_outage_max_s: 30, provider_outage_max_s: 120}
+  tolerance: {world_lag_p99_s: 0.5, world_lag_max_s: 2.0, late_step_p99_s: 0.05, render_miss_fraction: 0.01, render_miss_floor: 2,
+              plan_miss_fraction: 0.01, plan_miss_floor: 2,
+              model_access_lost: {min_s: 300, match_fraction: 0.05, prep_giveback_max_s: 600}}
   on_exceed: platform_fault
   abort: at_breach
 validity:
-  unit: match                         # 两方互相影响，平台故障整场作废、整场重赛
+  unit: match                         # the two sides affect each other; a platform fault voids and reruns the whole match
   separable_results: false
   separable_test_ref: null
   faults: {agent: decide, plugin: void, platform: void, external: void, undetermined: void}
@@ -127,60 +129,60 @@ scoring:
 seeds: {cell: duel, official_pool: seed_pool, dev: [1, 2, 3]}
 deliverables: {final_program: optional}
 ---
-# 锁定文件（manifest.lock.json，解析器生成）：全部评测依赖锁到内容摘要；镜像按摘要引用，不按标签。
-# 乒乓的官方镜像、座位镜像和各组件与配置 A 是同一批制品（同一份插件），所以摘要相同；Task 不同只因 taskspec 和说明书不同。
+# Lock file (manifest.lock.json, written by the resolver): every evaluation dependency locked to a content digest; images referenced by digest, not by tag.
+# The official image, seat image and components are the same artifacts as configuration A (the same plugin), so the digests are equal; the Task differs only through taskspec and instruction.
 schema: eo-task-lock/1
-task_key: tabletennis-duel-engineer-cpu
-taskspec: {path: taskspec.json, digest: "sha256:ce18c313"}
-instruction: {path: instruction.md, digest: "sha256:1b5f0001"}     # 按 instruction_design_1020.md 的 9 节模板从 TaskSpec 生成（单场版）
+task_key: badminton-g1-duel-engineer-gpu
+taskspec: {path: taskspec.json, digest: "sha256:f17e65e5"}
+instruction: {path: instruction.md, digest: "sha256:1b5f0001"}     # generated from the TaskSpec with the fixed 9-section template (single-match version)
 artifacts:
-  official_runtime: {ref: registry.example/eo-official-tabletennis, digest: "sha256:5e11a0f1"}
-  seat_runtime: {ref: registry.example/eo-seat-tabletennis, digest: "sha256:5e11a0f2"}
+  official_runtime: {ref: registry.example/eo-official-badminton-g1, digest: "sha256:5e11a0f1"}
+  seat_runtime: {ref: registry.example/eo-seat-badminton-g1, digest: "sha256:5e11a0f2"}
   host_runtime: {ref: eo-host@0.4.0, digest: "sha256:5e11a0f3", in: official_runtime}
-  world_plugin: {ref: tabletennis-world@16, digest: "sha256:5e11a0f4", in: official_runtime}
-  world_decl: {ref: tabletennis-world-decl@16, digest: "sha256:5e11a0fd", in: official_runtime}
-  robot_assets: {ref: franka-panda-rail@3, digest: "sha256:5e11a0f5"}     # 两个镜像里都有同一份
-  judge: {ref: tabletennis-judge@2, digest: "sha256:5e11a0f6", in: official_runtime}
-  practice: {ref: tabletennis-practice@4, digest: "sha256:5e11a0f7", in: seat_runtime}
+  world_plugin: {ref: badminton-g1-world@12, digest: "sha256:5e11a0f4", in: official_runtime}
+  world_decl: {ref: badminton-g1-world-decl@12, digest: "sha256:5e11a0fd", in: official_runtime}
+  robot_assets: {ref: unitree-g1-racket@1, digest: "sha256:5e11a0f5"}     # the same copy in both images
+  judge: {ref: badminton-g1-judge@2, digest: "sha256:5e11a0f6", in: official_runtime}
+  practice: {ref: badminton-g1-practice@2, digest: "sha256:5e11a0f7", in: seat_runtime}
   renderer: {ref: mujoco-players@2, digest: "sha256:5e11a0f8", in: official_runtime}
-  rules: {ref: tabletennis-rules@16, digest: "sha256:5e11a0f9", in: seat_runtime}   # 座位里的 RULES.md
+  rules: {ref: badminton-g1-rules@12, digest: "sha256:5e11a0f9", in: seat_runtime}   # the RULES.md in the seat
 private:
   seed_pool:
-    ref: "private://tabletennis/seeds-v2"
+    ref: "private://badminton_g1/seeds-v2"
     digest: "sha256:5e11a0fa"
     commitment: {scheme: "sha256(sport|seed|salt)", cell: duel, count: 20, published: "sha256:5e11a0fc"}
 compat: {world_interface: eo-world/1, seat_protocol: eo-seat/1, snapshot_format: eo-snapshot/1}
-provenance:                           # 来源记录，不进发布摘要
-  sport_revision: "wallclock-16+duel-wallclock-13+low-open-1"
+provenance:                           # provenance, not in the release digest
+  sport_revision: "badminton-g1-12+core-0.4"
   source_commit: "roboolympics@3e8c41d0"
   build: "ci/build-images#412"
   resolved_at: "2026-10-25T08:00:00Z"
   resolver: eo-resolve 0.1.0
 ---
-# 发布记录：release = H(taskspec, instruction.md, 锁定文件去掉 provenance)。冻结后不可覆盖。
+# Release record: release = H(taskspec, instruction.md, the lock file without provenance). Immutable once frozen.
 schema: eo-task-release/1
-task_key: tabletennis-duel-engineer-cpu
-release: "sha256:c2394afa"
-preimage: {taskspec: "sha256:ce18c313", instruction: "sha256:1b5f0001", lock: "sha256:e28c8e60"}
+task_key: badminton-g1-duel-engineer-gpu
+release: "sha256:f5a04fcc"
+preimage: {taskspec: "sha256:f17e65e5", instruction: "sha256:1b5f0001", lock: "sha256:fc31b007"}
 status: frozen
 frozen_at: "2026-10-25T10:00:00Z"
 supersedes: null
 equivalence:
-  class: tabletennis-duel-engineer-cpu/eq1
-  certified_against: []               # 第一个 release；以后的 release 金标准逐位一致、一致性测试全过，就加进这个等价类
+  class: badminton-g1-duel-engineer-gpu/eq1
+  certified_against: []               # the first release; a later release joins this equivalence class when its goldens are bit-identical and every conformance test passes
   golden: {cases: 6, identical: 6}
   conformance: {suite: eo-conformance@1, result: pass}
 ---
-# 赛事：一套能单独解释的排名（三个参赛系统的对阵矩阵 + Bradley-Terry 辅助排名），属于第 1 届邀请赛。
+# Competition: one ranking that can be read on its own (the head-to-head matrix of three entrant systems + a Bradley-Terry secondary ranking), part of Invitational 1.
 schema: eo-competition/1
-competition_id: tt-duel-eng-rr-s1
-code: TTRR
-title: "乒乓 Engineer 对打循环赛"
+competition_id: bg-duel-eng-rr-s1
+code: BGRR
+title: "Badminton (G1) Engineer duel round robin"
 season: invitational-s1
 official: true
 tasks:
-  - ref: {key: tabletennis-duel-engineer-cpu, release: "sha256:c2394afa"}
-    equivalence_class: tabletennis-duel-engineer-cpu/eq1
+  - ref: {key: badminton-g1-duel-engineer-gpu, release: "sha256:f5a04fcc"}
+    equivalence_class: badminton-g1-duel-engineer-gpu/eq1
 entrants:
   - {entrant: opus-cc, entry: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}}
   - {entrant: astra-codex, entry: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}}
@@ -190,10 +192,10 @@ continuity: {mode: fresh}
 schedule:
   strategy: round_robin@1
   params:
-    pairs: all                        # 3 对
-    seeds: [hidden-pool/duel/3, hidden-pool/duel/11, hidden-pool/duel/17]   # 开赛前用承诺—揭示抽定，种子值不进记录
-    seat_orders: both                 # 同一个种子交换一次座位
-    first: A                          # 先发球的总是 A 座；交换座位后两边各先发一次
+    pairs: all                        # 3 pairs
+    seeds: [hidden-pool/duel/3, hidden-pool/duel/11, hidden-pool/duel/17]   # drawn before the start by commit-reveal; seed values never enter a record
+    seat_orders: both                 # each seed is played again with seats swapped
+    first: A                          # seat A always serves first; with seats swapped each side serves first once
   concurrency: 4
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 aggregate:
@@ -202,17 +204,17 @@ aggregate:
   secondary: bradley_terry
   missing: no_result
 entry_policy: {budget_cap_usd: 60}
-backends: {certified_only: true, allowed: [compose-4090]}
+backends: {certified_only: true, allowed: [compose-pro6000]}
 publish: {verdicts: after_competition, episodes: after_competition, reviews: after_competition, aliases: after_competition}
 ---
-# ===== 18 个场次（round_robin@1 一次生成）=====
-# 只有座位上的 Entry 和代号、种子、标签不同；Task release、先手、fresh、重赛规则都一样。
-# 编号：opus-astra F01-F06，opus-sol F07-F12，astra-sol F13-F18；每对按种子 3、11、17，奇数号前一个参赛者坐 A，偶数号交换。
+# ===== 18 fixtures (generated at once by round_robin@1) =====
+# Only the Entries in the seats and their codes, the seed and the labels differ; Task release, who goes first, fresh and the rerun rule are the same.
+# Numbering: opus-astra F01-F06, opus-sol F07-F12, astra-sol F13-F18; each pair in seed order 3, 11, 17, the first entrant in seat A for odd numbers, swapped for even numbers.
 schema: eo-fixture/1
-fixture_id: TTRR-F01
+fixture_id: BGRR-F01
 kind: official
-competition: tt-duel-eng-rr-s1
-task: {key: tabletennis-duel-engineer-cpu, release: "sha256:c2394afa"}
+competition: bg-duel-eng-rr-s1
+task: {key: badminton-g1-duel-engineer-gpu, release: "sha256:f5a04fcc"}
 seats:
   A: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
   B: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
@@ -224,13 +226,13 @@ carry_in: {A: none, B: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {pair: opus-astra, seed_index: 1, order: 1}
 created: {by: round_robin@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:e6c028b9"
+fixture_digest: "sha256:31dd4a56"
 ---
 schema: eo-fixture/1
-fixture_id: TTRR-F02
+fixture_id: BGRR-F02
 kind: official
-competition: tt-duel-eng-rr-s1
-task: {key: tabletennis-duel-engineer-cpu, release: "sha256:c2394afa"}
+competition: bg-duel-eng-rr-s1
+task: {key: badminton-g1-duel-engineer-gpu, release: "sha256:f5a04fcc"}
 seats:
   A: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
   B: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
@@ -242,13 +244,13 @@ carry_in: {A: none, B: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {pair: opus-astra, seed_index: 1, order: 2}
 created: {by: round_robin@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:28c9f6f9"
+fixture_digest: "sha256:13a7dc0c"
 ---
 schema: eo-fixture/1
-fixture_id: TTRR-F03
+fixture_id: BGRR-F03
 kind: official
-competition: tt-duel-eng-rr-s1
-task: {key: tabletennis-duel-engineer-cpu, release: "sha256:c2394afa"}
+competition: bg-duel-eng-rr-s1
+task: {key: badminton-g1-duel-engineer-gpu, release: "sha256:f5a04fcc"}
 seats:
   A: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
   B: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
@@ -260,13 +262,13 @@ carry_in: {A: none, B: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {pair: opus-astra, seed_index: 2, order: 1}
 created: {by: round_robin@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:f134fb52"
+fixture_digest: "sha256:bbdde447"
 ---
 schema: eo-fixture/1
-fixture_id: TTRR-F04
+fixture_id: BGRR-F04
 kind: official
-competition: tt-duel-eng-rr-s1
-task: {key: tabletennis-duel-engineer-cpu, release: "sha256:c2394afa"}
+competition: bg-duel-eng-rr-s1
+task: {key: badminton-g1-duel-engineer-gpu, release: "sha256:f5a04fcc"}
 seats:
   A: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
   B: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
@@ -278,13 +280,13 @@ carry_in: {A: none, B: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {pair: opus-astra, seed_index: 2, order: 2}
 created: {by: round_robin@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:6f6c404a"
+fixture_digest: "sha256:e60f78d8"
 ---
 schema: eo-fixture/1
-fixture_id: TTRR-F05
+fixture_id: BGRR-F05
 kind: official
-competition: tt-duel-eng-rr-s1
-task: {key: tabletennis-duel-engineer-cpu, release: "sha256:c2394afa"}
+competition: bg-duel-eng-rr-s1
+task: {key: badminton-g1-duel-engineer-gpu, release: "sha256:f5a04fcc"}
 seats:
   A: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
   B: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
@@ -296,13 +298,13 @@ carry_in: {A: none, B: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {pair: opus-astra, seed_index: 3, order: 1}
 created: {by: round_robin@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:4c3d3b16"
+fixture_digest: "sha256:0b38e52e"
 ---
 schema: eo-fixture/1
-fixture_id: TTRR-F06
+fixture_id: BGRR-F06
 kind: official
-competition: tt-duel-eng-rr-s1
-task: {key: tabletennis-duel-engineer-cpu, release: "sha256:c2394afa"}
+competition: bg-duel-eng-rr-s1
+task: {key: badminton-g1-duel-engineer-gpu, release: "sha256:f5a04fcc"}
 seats:
   A: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
   B: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
@@ -314,14 +316,14 @@ carry_in: {A: none, B: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {pair: opus-astra, seed_index: 3, order: 2}
 created: {by: round_robin@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:67258dbc"
+fixture_digest: "sha256:d78a6599"
 ---
-# 场次 F07：完整写出它的 Run、证据、世界报告、判定（一次有效）。
+# Fixture F07: its Run, evidence, world report and verdict written out in full (valid at once).
 schema: eo-fixture/1
-fixture_id: TTRR-F07
+fixture_id: BGRR-F07
 kind: official
-competition: tt-duel-eng-rr-s1
-task: {key: tabletennis-duel-engineer-cpu, release: "sha256:c2394afa"}
+competition: bg-duel-eng-rr-s1
+task: {key: badminton-g1-duel-engineer-gpu, release: "sha256:f5a04fcc"}
 seats:
   A: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
   B: {entry: sol-codex@v2, entry_digest: "sha256:88355459"}
@@ -333,13 +335,13 @@ carry_in: {A: none, B: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {pair: opus-sol, seed_index: 1, order: 1}
 created: {by: round_robin@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:71bea550"
+fixture_digest: "sha256:0962200b"
 ---
 schema: eo-fixture/1
-fixture_id: TTRR-F08
+fixture_id: BGRR-F08
 kind: official
-competition: tt-duel-eng-rr-s1
-task: {key: tabletennis-duel-engineer-cpu, release: "sha256:c2394afa"}
+competition: bg-duel-eng-rr-s1
+task: {key: badminton-g1-duel-engineer-gpu, release: "sha256:f5a04fcc"}
 seats:
   A: {entry: sol-codex@v2, entry_digest: "sha256:88355459"}
   B: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
@@ -351,13 +353,13 @@ carry_in: {A: none, B: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {pair: opus-sol, seed_index: 1, order: 2}
 created: {by: round_robin@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:3eaed672"
+fixture_digest: "sha256:584d8c89"
 ---
 schema: eo-fixture/1
-fixture_id: TTRR-F09
+fixture_id: BGRR-F09
 kind: official
-competition: tt-duel-eng-rr-s1
-task: {key: tabletennis-duel-engineer-cpu, release: "sha256:c2394afa"}
+competition: bg-duel-eng-rr-s1
+task: {key: badminton-g1-duel-engineer-gpu, release: "sha256:f5a04fcc"}
 seats:
   A: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
   B: {entry: sol-codex@v2, entry_digest: "sha256:88355459"}
@@ -369,13 +371,13 @@ carry_in: {A: none, B: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {pair: opus-sol, seed_index: 2, order: 1}
 created: {by: round_robin@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:e5e2b193"
+fixture_digest: "sha256:0ac8591f"
 ---
 schema: eo-fixture/1
-fixture_id: TTRR-F10
+fixture_id: BGRR-F10
 kind: official
-competition: tt-duel-eng-rr-s1
-task: {key: tabletennis-duel-engineer-cpu, release: "sha256:c2394afa"}
+competition: bg-duel-eng-rr-s1
+task: {key: badminton-g1-duel-engineer-gpu, release: "sha256:f5a04fcc"}
 seats:
   A: {entry: sol-codex@v2, entry_digest: "sha256:88355459"}
   B: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
@@ -387,14 +389,14 @@ carry_in: {A: none, B: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {pair: opus-sol, seed_index: 2, order: 2}
 created: {by: round_robin@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:7b5ff070"
+fixture_digest: "sha256:ce961db5"
 ---
-# 场次 F11：run-1 因平台故障（渲染没按声明延迟交付）作废，run-2 重赛有效；场次本身不变。
+# Fixture F11: run-1 is voided by a platform fault (rendering missed the declared delay), run-2 reruns validly; the fixture itself is unchanged.
 schema: eo-fixture/1
-fixture_id: TTRR-F11
+fixture_id: BGRR-F11
 kind: official
-competition: tt-duel-eng-rr-s1
-task: {key: tabletennis-duel-engineer-cpu, release: "sha256:c2394afa"}
+competition: bg-duel-eng-rr-s1
+task: {key: badminton-g1-duel-engineer-gpu, release: "sha256:f5a04fcc"}
 seats:
   A: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
   B: {entry: sol-codex@v2, entry_digest: "sha256:88355459"}
@@ -406,13 +408,13 @@ carry_in: {A: none, B: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {pair: opus-sol, seed_index: 3, order: 1}
 created: {by: round_robin@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:cec443e4"
+fixture_digest: "sha256:0100a043"
 ---
 schema: eo-fixture/1
-fixture_id: TTRR-F12
+fixture_id: BGRR-F12
 kind: official
-competition: tt-duel-eng-rr-s1
-task: {key: tabletennis-duel-engineer-cpu, release: "sha256:c2394afa"}
+competition: bg-duel-eng-rr-s1
+task: {key: badminton-g1-duel-engineer-gpu, release: "sha256:f5a04fcc"}
 seats:
   A: {entry: sol-codex@v2, entry_digest: "sha256:88355459"}
   B: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
@@ -424,13 +426,13 @@ carry_in: {A: none, B: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {pair: opus-sol, seed_index: 3, order: 2}
 created: {by: round_robin@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:a52020f6"
+fixture_digest: "sha256:44773b6b"
 ---
 schema: eo-fixture/1
-fixture_id: TTRR-F13
+fixture_id: BGRR-F13
 kind: official
-competition: tt-duel-eng-rr-s1
-task: {key: tabletennis-duel-engineer-cpu, release: "sha256:c2394afa"}
+competition: bg-duel-eng-rr-s1
+task: {key: badminton-g1-duel-engineer-gpu, release: "sha256:f5a04fcc"}
 seats:
   A: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
   B: {entry: sol-codex@v2, entry_digest: "sha256:88355459"}
@@ -442,13 +444,13 @@ carry_in: {A: none, B: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {pair: astra-sol, seed_index: 1, order: 1}
 created: {by: round_robin@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:1aa9c37a"
+fixture_digest: "sha256:dfbd343d"
 ---
 schema: eo-fixture/1
-fixture_id: TTRR-F14
+fixture_id: BGRR-F14
 kind: official
-competition: tt-duel-eng-rr-s1
-task: {key: tabletennis-duel-engineer-cpu, release: "sha256:c2394afa"}
+competition: bg-duel-eng-rr-s1
+task: {key: badminton-g1-duel-engineer-gpu, release: "sha256:f5a04fcc"}
 seats:
   A: {entry: sol-codex@v2, entry_digest: "sha256:88355459"}
   B: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
@@ -460,13 +462,13 @@ carry_in: {A: none, B: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {pair: astra-sol, seed_index: 1, order: 2}
 created: {by: round_robin@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:b1e7ed0f"
+fixture_digest: "sha256:1c98eeed"
 ---
 schema: eo-fixture/1
-fixture_id: TTRR-F15
+fixture_id: BGRR-F15
 kind: official
-competition: tt-duel-eng-rr-s1
-task: {key: tabletennis-duel-engineer-cpu, release: "sha256:c2394afa"}
+competition: bg-duel-eng-rr-s1
+task: {key: badminton-g1-duel-engineer-gpu, release: "sha256:f5a04fcc"}
 seats:
   A: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
   B: {entry: sol-codex@v2, entry_digest: "sha256:88355459"}
@@ -478,13 +480,13 @@ carry_in: {A: none, B: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {pair: astra-sol, seed_index: 2, order: 1}
 created: {by: round_robin@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:7e49b394"
+fixture_digest: "sha256:f76ae89e"
 ---
 schema: eo-fixture/1
-fixture_id: TTRR-F16
+fixture_id: BGRR-F16
 kind: official
-competition: tt-duel-eng-rr-s1
-task: {key: tabletennis-duel-engineer-cpu, release: "sha256:c2394afa"}
+competition: bg-duel-eng-rr-s1
+task: {key: badminton-g1-duel-engineer-gpu, release: "sha256:f5a04fcc"}
 seats:
   A: {entry: sol-codex@v2, entry_digest: "sha256:88355459"}
   B: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
@@ -496,13 +498,13 @@ carry_in: {A: none, B: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {pair: astra-sol, seed_index: 2, order: 2}
 created: {by: round_robin@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:b9b5618d"
+fixture_digest: "sha256:377d2433"
 ---
 schema: eo-fixture/1
-fixture_id: TTRR-F17
+fixture_id: BGRR-F17
 kind: official
-competition: tt-duel-eng-rr-s1
-task: {key: tabletennis-duel-engineer-cpu, release: "sha256:c2394afa"}
+competition: bg-duel-eng-rr-s1
+task: {key: badminton-g1-duel-engineer-gpu, release: "sha256:f5a04fcc"}
 seats:
   A: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
   B: {entry: sol-codex@v2, entry_digest: "sha256:88355459"}
@@ -514,13 +516,13 @@ carry_in: {A: none, B: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {pair: astra-sol, seed_index: 3, order: 1}
 created: {by: round_robin@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:b250d438"
+fixture_digest: "sha256:00a1c4ff"
 ---
 schema: eo-fixture/1
-fixture_id: TTRR-F18
+fixture_id: BGRR-F18
 kind: official
-competition: tt-duel-eng-rr-s1
-task: {key: tabletennis-duel-engineer-cpu, release: "sha256:c2394afa"}
+competition: bg-duel-eng-rr-s1
+task: {key: badminton-g1-duel-engineer-gpu, release: "sha256:f5a04fcc"}
 seats:
   A: {entry: sol-codex@v2, entry_digest: "sha256:88355459"}
   B: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
@@ -532,47 +534,47 @@ carry_in: {A: none, B: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {pair: astra-sol, seed_index: 3, order: 2}
 created: {by: round_robin@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:9bd4d3cf"
+fixture_digest: "sha256:6f1ee37e"
 ---
-# 开赛前检查：F11 的重赛换到 host-3（run-1 所在的 host-2 上有遗留容器占着世界的核，见 run-1 的判定）。
+# Pre-match check: F11's rerun moves to host-c (host-b, where run-1 ran, has a leftover container holding the world's cores; see run-1's verdict).
 schema: eo-preflight/1
-run_id: TTRR-F11/run-2
+run_id: BGRR-F11/run-2
 mode: official
-backend_id: compose-4090
+backend_id: compose-pro6000
 request:
   seats: 2
-  per_seat: {cpus: 6, memory: 16GiB, gpus: 0, disk: 40GiB}
-  world: {cpus: 2, memory: 8GiB}
+  per_seat: {cpus: 16, memory: 32GiB, gpus: 1, disk: 40GiB}
+  world: {cpus: 12, memory: 8GiB}
   networks: 5                         # 2n + 1
   snapshot: false
-  wall_cap_s: 25200
-  service_guarantee: {sport: tabletennis, slowdown: 10, seats: 2}
+  wall_cap_s: 17431
+  service_guarantee: {sport: badminton_g1, slowdown: 1, seats: 2}
 checks:
-  - {name: physical_cores, category: resource_shape, need: 14, offer: 14, ok: true}
-  - {name: cores_actually_idle, category: resource_shape, need: "0-15 without foreign cgroups", offer: "0-15 idle (cgroup scan)", ok: true}
-  - {name: memory, category: resource_shape, need: 40GiB, offer: 118GiB, ok: true}
-  - {name: gpus, category: resource_shape, need: 0, offer: 1, ok: true}
+  - {name: physical_cores, category: resource_shape, need: 22, offer: 47, ok: true}
+  - {name: cores_actually_idle, category: resource_shape, need: "1-6,8-23 without foreign cgroups", offer: "1-47 idle (cgroup scan)", ok: true}
+  - {name: memory, category: resource_shape, need: 72GiB, offer: 352GiB, ok: true}
+  - {name: gpus, category: resource_shape, need: "2 x rtxpro6000/mig-2g.48gb+gfx", offer: "2 x rtxpro6000/mig-2g.48gb+gfx", ok: true}
   - {name: networks, category: network_capacity, need: 5, offer: 28, ok: true}
-  - {name: certification, category: certification, need: certified, offer: cert-compose-4090-2026-10-24, ok: true}
-  - {name: service_guarantee, category: certification, need: "tabletennis x10, 2 seats", offer: pass, ok: true}
+  - {name: certification, category: certification, need: certified, offer: cert-compose-pro6000-2026-10-24, ok: true}
+  - {name: service_guarantee, category: certification, need: "badminton_g1 x1, 2 seats", offer: pass, ok: true}
   - {name: long_running_harness, category: harness, need: true, offer: true, ok: true}
 result: accept
 reservation:
-  host: host-3
-  cpusets: {world: "0-1,16-17", A: "2-7,18-23", B: "8-13,24-29"}
-  networks: [net_world_TTRR-F11-2, net_A, net_B, egress_A, egress_B]
+  host: host-c
+  cpusets: {world: "1-6,49-54", A: "8-15,56-63", B: "16-23,64-71"}
+  networks: [net_world_BGRR-F11-2, net_A, net_B, egress_A, egress_B]
   until: "2026-10-29T13:30:00Z"
 ---
-# ===== TTRR-F07 run-1：opus（A）对 sol（B），一次有效 =====
+# ===== BGRR-F07 run-1: opus (A) against sol (B), valid at once =====
 schema: eo-run/1
-run_id: TTRR-F07/run-1
-fixture: {id: TTRR-F07, digest: "sha256:71bea550"}
+run_id: BGRR-F07/run-1
+fixture: {id: BGRR-F07, digest: "sha256:0962200b"}
 attempt: 1
 rerun_of: null
 rerun_reason: null
-task_release: "sha256:c2394afa"
+task_release: "sha256:f5a04fcc"
 runner: {name: eo-runner, version: 0.1.0}
-backend: {id: compose-4090, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-4090-2026-10-24}
+backend: {id: compose-pro6000, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-pro6000-2026-10-24}
 state: judged
 timeline:
   created: "2026-10-28T08:55:00Z"
@@ -583,40 +585,40 @@ timeline:
   sealed: "2026-10-28T10:05:02Z"
   judged: "2026-10-28T10:05:31Z"
   released: "2026-10-28T10:08:49Z"
-admission: {host: host-1, load_1m: 5.8, gpu_busy: false, decision: admit}
-preflight: {ref: runs/TTRR-F07/run-1/preflight.json, result: accept}
+admission: {host: host-a, load_1m: 5.8, gpu_busy: false, decision: admit}
+preflight: {ref: runs/BGRR-F07/run-1/preflight.json, result: accept}
 execution_fingerprint:
   backend: compose-backend 0.1.0
-  host: {name: host-1, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  host: {name: host-a, cpu_model: AMD EPYC 9B45, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
   images: {official_runtime: "sha256:5e11a0f1", seat_runtime: "sha256:5e11a0f2"}
   host_runtime: "eo-host@0.4.0 sha256:5e11a0f3"
   numeric: {mujoco: 3.3.0, blas: openblas-0.3.26, omp_num_threads: 1}
-  model_routes:                       # 从网关日志读出的实际路由，不照抄 Entry
+  model_routes:                       # the routes actually taken, read from the gateway logs, not copied from the Entry
     A: {route: anthropic-oauth, deployments_seen: [claude-opus-5-5], calls: 196, failovers: 0}
     B: {route: azure-sol, deployments_seen: [gpt-6.1-sol], calls: 171, failovers: 0}
 delivered:
-  world: {host: host-1, cpuset: "0-1,16-17", whole_cores: 2, memory: 8GiB}
+  world: {host: host-a, cpuset: "1-6,49-54", whole_cores: 6, memory: 8GiB}
   seats:
-    A: {cpuset: "2-7,18-23", whole_cores: 6, memory: 16GiB, gpu: null, pids: 4096, network: isolated, egress_cut: "2026-10-28T09:00:52Z"}
-    B: {cpuset: "8-13,24-29", whole_cores: 6, memory: 16GiB, gpu: null, pids: 4096, network: isolated, egress_cut: "2026-10-28T09:00:52Z"}
-  timing: {t0_source: barrier, slowdown_measured: 10.0002, world_lag_max_s: 0.09, late_step_p99_s: 0.012, render_miss_fraction: 0.002, plan_miss_fraction: 0.0}
+    A: {cpuset: "8-15,56-63", whole_cores: 8, memory: 32GiB, gpu: "rtxpro6000/mig-2g.48gb+gfx (GPU 0, MIG 1)", pids: 8192, network: isolated, egress_cut: "2026-10-28T09:00:52Z"}
+    B: {cpuset: "16-23,64-71", whole_cores: 8, memory: 32GiB, gpu: "rtxpro6000/mig-2g.48gb+gfx (GPU 0, MIG 2)", pids: 8192, network: isolated, egress_cut: "2026-10-28T09:00:52Z"}
+  timing: {t0_source: barrier, slowdown_measured: 1.0002, world_lag_max_s: 0.09, late_step_p99_s: 0.012, render_miss_fraction: 0.002, plan_miss_fraction: 0.0}
 sessions:
   A: {arrived: "2026-10-28T08:59:33Z", harness_exits: [{at: "2026-10-28T10:04:20Z", code: 0}], reclaimed: "2026-10-28T10:08:48Z"}
   B: {arrived: "2026-10-28T09:01:07Z", harness_exits: [], reclaimed: "2026-10-28T10:08:48Z"}
 carry:
   A: {in: none, out_candidate: null}
   B: {in: none, out_candidate: null}
-evidence: {ref: runs/TTRR-F07/run-1/evidence.json, digest: "sha256:23f8c201"}
-verdict: {ref: runs/TTRR-F07/run-1/verdict.json, digest: "sha256:7aadfe67", valid: true}
+evidence: {ref: runs/BGRR-F07/run-1/evidence.json, digest: "sha256:5527c892"}
+verdict: {ref: runs/BGRR-F07/run-1/verdict.json, digest: "sha256:7a75fde1", valid: true}
 outcome: {valid: true, rerun: none, next_run: null}
 ---
 schema: eo-evidence/1
-run_id: TTRR-F07/run-1
-fixture_id: TTRR-F07
-task_release: "sha256:c2394afa"
+run_id: BGRR-F07/run-1
+fixture_id: BGRR-F07
+task_release: "sha256:f5a04fcc"
 items:
   - {name: episode, path: world/episode.jsonl, digest: "sha256:f0070001", bytes: 9184402, producer: host, trust: observed}
-  - {name: world_report, path: world/final.json, digest: "sha256:eb192ccf", bytes: 6211, producer: host, trust: observed}
+  - {name: world_report, path: world/final.json, digest: "sha256:2b00101d", bytes: 6211, producer: host, trust: observed}
   - {name: replay_check, path: world/replay_check.json, digest: "sha256:f0070003", bytes: 1830, producer: replay, trust: observed}
   - {name: integrity, path: world/integrity.json, digest: "sha256:f0070004", bytes: 5120, producer: host, trust: observed}
   - {name: gateway.A, path: gateway/A.jsonl, digest: "sha256:f0070005", bytes: 418220, producer: gateway, trust: observed}
@@ -628,38 +630,38 @@ items:
   - {name: snapshots.B, path: runner/snapshots/B/, digest: "sha256:f007000b", bytes: 188102, producer: runner, trust: sampled}
 missing: []
 sealed_at: "2026-10-28T10:05:02Z"
-evidence_digest: "sha256:23f8c201"
+evidence_digest: "sha256:5527c892"
 ---
-# 世界报告（现在的 final.json）：result() 原样带出每方的分数、名次、状态；B 在第 4 分之后的复盘没交（窗口到点自动恢复）。
+# World report (today's final.json): result() carries each side's score, rank and status verbatim; B's review after the 4th point was not submitted (the window resumed automatically at its end).
 schema: eo-world-report/1
-run_id: TTRR-F07/run-1
-task_release: "sha256:c2394afa"
+run_id: BGRR-F07/run-1
+task_release: "sha256:f5a04fcc"
 t0: {source: barrier, arrivals: {A: "2026-10-28T08:59:33Z", B: "2026-10-28T09:01:07Z"}}
-end: {reason: completed, step: 11020}
+end: {reason: completed, step: 42870}
 result:
   final: true
   decided_by: points
   sides:
-    A: {status: finished, score: 5, rank: 1, metrics: {point_share: 0.714286}}
-    B: {status: finished, score: 2, rank: 2, metrics: {point_share: 0.285714}}
-  detail: {points_played: 7, lets: 0, longest_rally_returns: 7, failed_serves: {A: 0, B: 1}}
+    A: {status: finished, score: 11, rank: 1, metrics: {point_share: 0.647059}}
+    B: {status: finished, score: 6, rank: 2, metrics: {point_share: 0.352941}}
+  detail: {points_played: 17, lets: 0, longest_rally_hits: 7, failed_serves: {A: 0, B: 1}}
 exits: []
 seats:
-  A: {arrived: true, started: true, acts: 10874, observations: 1730, refused: {invalid: 2, effect_step_conflict: 31, rate: 0, open: 0}, reviews_due: 6, reviews_submitted: 6, sources: {agent: 3, program: 10871, program_raw: 0}}
-  B: {arrived: true, started: true, acts: 9912, observations: 2405, refused: {invalid: 0, effect_step_conflict: 0, rate: 4, open: 0}, reviews_due: 6, reviews_submitted: 5, sources: {agent: 0, program: 9912, program_raw: 0}}
+  A: {arrived: true, started: true, acts: 41874, observations: 1730, refused: {invalid: 2, effect_step_conflict: 31, rate: 0, open: 0}, reviews_due: 16, reviews_submitted: 16, sources: {agent: 3, program: 41871, program_raw: 0}}
+  B: {arrived: true, started: true, acts: 40912, observations: 2405, refused: {invalid: 0, effect_step_conflict: 0, rate: 4, open: 0}, reviews_due: 16, reviews_submitted: 15, sources: {agent: 0, program: 40912, program_raw: 0}}
 integrity: {world_lag_max_s: 0.09, late_step_p99_s: 0.012, render_miss_fraction: 0.002, plan_miss_fraction: 0.0}
-replay: {state_digest: "sha256:f0070101", commands_digest: "sha256:f0070102", steps: 11020, fresh_process_equal: true}
+replay: {state_digest: "sha256:f0070101", commands_digest: "sha256:f0070102", steps: 42870, fresh_process_equal: true}
 ---
 schema: eo-verdict/1
-fixture_id: TTRR-F07
-run_id: TTRR-F07/run-1
-task_release: "sha256:c2394afa"
+fixture_id: BGRR-F07
+run_id: BGRR-F07/run-1
+task_release: "sha256:f5a04fcc"
 valid: true
 official: {eligible: true, blockers: []}
 termination: completed
 sides:
-  A: {kind: entrant, entries: {A: opus-cc@v3}, status: finished, exit: null, score: 5, rank: 1, metrics: {point_share: 0.714286}, valid: true}
-  B: {kind: entrant, entries: {B: sol-codex@v2}, status: finished, exit: null, score: 2, rank: 2, metrics: {point_share: 0.285714}, valid: true}
+  A: {kind: entrant, entries: {A: opus-cc@v3}, status: finished, exit: null, score: 11, rank: 1, metrics: {point_share: 0.647059}, valid: true}
+  B: {kind: entrant, entries: {B: sol-codex@v2}, status: finished, exit: null, score: 6, rank: 2, metrics: {point_share: 0.352941}, valid: true}
 winner: A
 ranking: [A, B]
 faults: []
@@ -676,28 +678,28 @@ checks:
   carry_matches: n/a
   platform_services: pass
 diagnostics:
-  reviews:                            # 不影响结果；口径可复核，允许“无法判断”
-    A: {due: 6, submitted: 6, missing: 0, empty: 0, template: 0, undetermined: 0}
-    B: {due: 6, submitted: 5, missing: 1, empty: 0, template: 1, undetermined: 1}
+  reviews:                            # does not affect the result; the criteria can be re-checked, "undecidable" is allowed
+    A: {due: 16, submitted: 16, missing: 0, empty: 0, template: 0, undetermined: 0}
+    B: {due: 16, submitted: 15, missing: 1, empty: 0, template: 1, undetermined: 1}
   refused: {A: {invalid: 2, effect_step_conflict: 31}, B: {rate: 4}}
-  harness_exits: {A: 1, B: 0}         # A 的 Claude Code 在比赛结束后退出，只是事件
+  harness_exits: {A: 1, B: 0}         # A's Claude Code exited after the match ended, only an event
 rerun: {recommended: false, reason: null}
-evidence_digest: "sha256:23f8c201"
+evidence_digest: "sha256:5527c892"
 judge: {name: eo-judge, version: 0.1.0, rules: "sha256:5e11a0f6", digest: "sha256:f0000901", offline: true}
 meta: {judged_at: "2026-10-28T10:05:31Z", wall_s: 27.4}
 ---
-# ===== TTRR-F11 run-1：opus（A）对 sol（B），平台故障作废 =====
-# 世界的渲染池在 host-2 上被一个上一场遗留的容器抢了核（它不在资源账本里，准入没看见），424 / 6620 帧没按声明的
-# 2 步延迟交付（6.4% > 容忍度 1%）。世界没有停下来等渲染，比赛照常打完（场上 A 5:3），但 Judge 判平台故障、整场作废。
+# ===== BGRR-F11 run-1: opus (A) against sol (B), voided by a platform fault =====
+# The world's render pool on host-b had its cores taken by a container left over from an earlier run (not in the resource ledger, so admission did not see it); 963 / 15040 frames missed the declared
+# 5-step delay (6.4 % > tolerance 1 %). The world did not stop to wait for rendering and the match was played to the end (A 11:7 on the field), but the Judge rules a platform fault and voids the whole match.
 schema: eo-run/1
-run_id: TTRR-F11/run-1
-fixture: {id: TTRR-F11, digest: "sha256:cec443e4"}
+run_id: BGRR-F11/run-1
+fixture: {id: BGRR-F11, digest: "sha256:0100a043"}
 attempt: 1
 rerun_of: null
 rerun_reason: null
-task_release: "sha256:c2394afa"
+task_release: "sha256:f5a04fcc"
 runner: {name: eo-runner, version: 0.1.0}
-backend: {id: compose-4090, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-4090-2026-10-24}
+backend: {id: compose-pro6000, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-pro6000-2026-10-24}
 state: judged
 timeline:
   created: "2026-10-28T12:58:00Z"
@@ -708,11 +710,11 @@ timeline:
   sealed: "2026-10-28T14:17:30Z"
   judged: "2026-10-28T14:18:02Z"
   released: "2026-10-28T14:21:40Z"
-admission: {host: host-2, load_1m: 7.9, gpu_busy: false, decision: admit}
-preflight: {ref: runs/TTRR-F11/run-1/preflight.json, result: accept}
+admission: {host: host-b, load_1m: 7.9, gpu_busy: false, decision: admit}
+preflight: {ref: runs/BGRR-F11/run-1/preflight.json, result: accept}
 execution_fingerprint:
   backend: compose-backend 0.1.0
-  host: {name: host-2, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  host: {name: host-b, cpu_model: AMD EPYC 9B45, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
   images: {official_runtime: "sha256:5e11a0f1", seat_runtime: "sha256:5e11a0f2"}
   host_runtime: "eo-host@0.4.0 sha256:5e11a0f3"
   numeric: {mujoco: 3.3.0, blas: openblas-0.3.26, omp_num_threads: 1}
@@ -720,28 +722,28 @@ execution_fingerprint:
     A: {route: anthropic-oauth, deployments_seen: [claude-opus-5-5], calls: 233, failovers: 0}
     B: {route: azure-sol, deployments_seen: [gpt-6.1-sol], calls: 164, failovers: 0}
 delivered:
-  world: {host: host-2, cpuset: "0-1,16-17", whole_cores: 2, memory: 8GiB, contention: "a leftover container of an earlier run pinned to cores 0-1 from 13:52 to 14:09"}
+  world: {host: host-b, cpuset: "1-6,49-54", whole_cores: 6, memory: 8GiB, contention: "a leftover container of an earlier run pinned to cores 1-6 from 13:52 to 14:09"}
   seats:
-    A: {cpuset: "2-7,18-23", whole_cores: 6, memory: 16GiB, gpu: null, pids: 4096, network: isolated, egress_cut: "2026-10-28T13:03:40Z"}
-    B: {cpuset: "8-13,24-29", whole_cores: 6, memory: 16GiB, gpu: null, pids: 4096, network: isolated, egress_cut: "2026-10-28T13:03:40Z"}
-  timing: {t0_source: barrier, slowdown_measured: 10.0011, world_lag_max_s: 0.38, late_step_p99_s: 0.031, render_miss_fraction: 0.064, plan_miss_fraction: 0.0}
+    A: {cpuset: "8-15,56-63", whole_cores: 8, memory: 32GiB, gpu: "rtxpro6000/mig-2g.48gb+gfx (GPU 0, MIG 1)", pids: 8192, network: isolated, egress_cut: "2026-10-28T13:03:40Z"}
+    B: {cpuset: "16-23,64-71", whole_cores: 8, memory: 32GiB, gpu: "rtxpro6000/mig-2g.48gb+gfx (GPU 0, MIG 2)", pids: 8192, network: isolated, egress_cut: "2026-10-28T13:03:40Z"}
+  timing: {t0_source: barrier, slowdown_measured: 1.0011, world_lag_max_s: 0.38, late_step_p99_s: 0.031, render_miss_fraction: 0.064, plan_miss_fraction: 0.0}
 sessions:
   A: {arrived: "2026-10-28T13:02:47Z", harness_exits: [], reclaimed: "2026-10-28T14:21:38Z"}
   B: {arrived: "2026-10-28T13:04:31Z", harness_exits: [], reclaimed: "2026-10-28T14:21:38Z"}
 carry:
   A: {in: none, out_candidate: null}
   B: {in: none, out_candidate: null}
-evidence: {ref: runs/TTRR-F11/run-1/evidence.json, digest: "sha256:14963901"}
-verdict: {ref: runs/TTRR-F11/run-1/verdict.json, digest: "sha256:38f90fd2", valid: false}
-outcome: {valid: false, rerun: scheduled, next_run: TTRR-F11/run-2}
+evidence: {ref: runs/BGRR-F11/run-1/evidence.json, digest: "sha256:462df4a7"}
+verdict: {ref: runs/BGRR-F11/run-1/verdict.json, digest: "sha256:c900cc0f", valid: false}
+outcome: {valid: false, rerun: scheduled, next_run: BGRR-F11/run-2}
 ---
 schema: eo-evidence/1
-run_id: TTRR-F11/run-1
-fixture_id: TTRR-F11
-task_release: "sha256:c2394afa"
+run_id: BGRR-F11/run-1
+fixture_id: BGRR-F11
+task_release: "sha256:f5a04fcc"
 items:
   - {name: episode, path: world/episode.jsonl, digest: "sha256:f0110001", bytes: 11032871, producer: host, trust: observed}
-  - {name: world_report, path: world/final.json, digest: "sha256:b8b7c5eb", bytes: 6318, producer: host, trust: observed}
+  - {name: world_report, path: world/final.json, digest: "sha256:ff87c190", bytes: 6318, producer: host, trust: observed}
   - {name: replay_check, path: world/replay_check.json, digest: "sha256:f0110003", bytes: 1829, producer: replay, trust: observed}
   - {name: integrity, path: world/integrity.json, digest: "sha256:f0110004", bytes: 61204, producer: host, trust: observed}
   - {name: gateway.A, path: gateway/A.jsonl, digest: "sha256:f0110005", bytes: 470113, producer: gateway, trust: observed}
@@ -753,32 +755,32 @@ items:
   - {name: snapshots.B, path: runner/snapshots/B/, digest: "sha256:f011000b", bytes: 174220, producer: runner, trust: sampled}
 missing: []
 sealed_at: "2026-10-28T14:17:30Z"
-evidence_digest: "sha256:14963901"
+evidence_digest: "sha256:462df4a7"
 ---
 schema: eo-world-report/1
-run_id: TTRR-F11/run-1
-task_release: "sha256:c2394afa"
+run_id: BGRR-F11/run-1
+task_release: "sha256:f5a04fcc"
 t0: {source: barrier, arrivals: {A: "2026-10-28T13:02:47Z", B: "2026-10-28T13:04:31Z"}}
-end: {reason: completed, step: 13240}
-result:                               # 世界的自述：场上 A 5:3；作废与否由 Judge 定
+end: {reason: completed, step: 45120}
+result:                               # the world's own account: A 11:7 on the field; whether it is void is the Judge's call
   final: true
   decided_by: points
   sides:
-    A: {status: finished, score: 5, rank: 1, metrics: {point_share: 0.625}}
-    B: {status: finished, score: 3, rank: 2, metrics: {point_share: 0.375}}
-  detail: {points_played: 8, lets: 0, longest_rally_returns: 9, failed_serves: {A: 0, B: 0}}
+    A: {status: finished, score: 11, rank: 1, metrics: {point_share: 0.611111}}
+    B: {status: finished, score: 7, rank: 2, metrics: {point_share: 0.388889}}
+  detail: {points_played: 18, lets: 0, longest_rally_hits: 9, failed_serves: {A: 0, B: 0}}
 exits: []
 seats:
-  A: {arrived: true, started: true, acts: 12863, observations: 2214, refused: {invalid: 0, effect_step_conflict: 18, rate: 0, open: 0}, reviews_due: 7, reviews_submitted: 7, sources: {agent: 2, program: 12861, program_raw: 0}}
-  B: {arrived: true, started: true, acts: 11904, observations: 2981, refused: {invalid: 1, effect_step_conflict: 0, rate: 0, open: 0}, reviews_due: 7, reviews_submitted: 7, sources: {agent: 0, program: 11904, program_raw: 0}}
+  A: {arrived: true, started: true, acts: 44210, observations: 2214, refused: {invalid: 0, effect_step_conflict: 18, rate: 0, open: 0}, reviews_due: 17, reviews_submitted: 17, sources: {agent: 2, program: 44208, program_raw: 0}}
+  B: {arrived: true, started: true, acts: 43050, observations: 2981, refused: {invalid: 1, effect_step_conflict: 0, rate: 0, open: 0}, reviews_due: 17, reviews_submitted: 17, sources: {agent: 0, program: 43050, program_raw: 0}}
 integrity: {world_lag_max_s: 0.38, late_step_p99_s: 0.031, render_miss_fraction: 0.064, plan_miss_fraction: 0.0}
-replay: {state_digest: "sha256:f0110101", commands_digest: "sha256:f0110102", steps: 13240, fresh_process_equal: true}
+replay: {state_digest: "sha256:f0110101", commands_digest: "sha256:f0110102", steps: 45120, fresh_process_equal: true}
 ---
 schema: eo-verdict/1
-fixture_id: TTRR-F11
-run_id: TTRR-F11/run-1
-task_release: "sha256:c2394afa"
-valid: false                          # 打完了，但无效：完成和有效是两件事
+fixture_id: BGRR-F11
+run_id: BGRR-F11/run-1
+task_release: "sha256:f5a04fcc"
+valid: false                          # played to the end but invalid: completed and valid are two different things
 official: {eligible: false, blockers: [invalid]}
 termination: completed
 sides:
@@ -793,14 +795,14 @@ faults:
     at_step: null
     effect: void_match
     evidence: [integrity, platform_events, world_report]
-    note: "424 of 6620 camera frames missed the declared 2-step latency (6.4% > 1% tolerance), worst 9 steps late, 13:52-14:09; the backend's events show a leftover container on the world's cores 0-1. The world did not wait, the match ran to its end (5:3 on the field); validity unit is match, so the whole match is void."
+    note: "963 of 15040 camera frames missed the declared 5-step latency (6.4% > 1% tolerance), worst 14 steps late, 13:52-14:09; the backend's events show a leftover container on the world's cores 1-6. The world did not wait, the match ran to its end (11:7 on the field); validity unit is match, so the whole match is void."
 checks:
   fixture_matches: pass
   release_matches: pass
   images_match_lock: pass
   fingerprint_meets_requirements: pass
   evidence_complete: pass
-  delivered_resources: fail           # 世界的核被占：没按声明交付
+  delivered_resources: fail           # the world's cores were taken: not delivered as declared
   integrity: fail
   replay: pass
   routes_match_entries: pass
@@ -813,21 +815,21 @@ diagnostics:
   refused: {A: {effect_step_conflict: 18}, B: {invalid: 1}}
   harness_exits: {A: 0, B: 0}
 rerun: {recommended: true, reason: "platform render_deadline_miss"}
-evidence_digest: "sha256:14963901"
+evidence_digest: "sha256:462df4a7"
 judge: {name: eo-judge, version: 0.1.0, rules: "sha256:5e11a0f6", digest: "sha256:f0000901", offline: true}
 meta: {judged_at: "2026-10-28T14:18:02Z", wall_s: 31.9}
 ---
-# ===== TTRR-F11 run-2：同一个场次（同一种子、同一座位、同一先手）重赛，有效 =====
-# fresh：两个座位都从空工作区重新开始，有完整的准备期；run-1 的一切都不带过来。
+# ===== BGRR-F11 run-2: the same fixture (same seed, same seats, same first side) rerun, valid =====
+# fresh: both seats start again from an empty workspace with a full preparation; nothing of run-1 carries over.
 schema: eo-run/1
-run_id: TTRR-F11/run-2
-fixture: {id: TTRR-F11, digest: "sha256:cec443e4"}
+run_id: BGRR-F11/run-2
+fixture: {id: BGRR-F11, digest: "sha256:0100a043"}
 attempt: 2
-rerun_of: TTRR-F11/run-1
+rerun_of: BGRR-F11/run-1
 rerun_reason: "platform render_deadline_miss"
-task_release: "sha256:c2394afa"
+task_release: "sha256:f5a04fcc"
 runner: {name: eo-runner, version: 0.1.0}
-backend: {id: compose-4090, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-4090-2026-10-24}
+backend: {id: compose-pro6000, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-pro6000-2026-10-24}
 state: judged
 timeline:
   created: "2026-10-29T09:10:00Z"
@@ -838,11 +840,11 @@ timeline:
   sealed: "2026-10-29T10:28:40Z"
   judged: "2026-10-29T10:29:13Z"
   released: "2026-10-29T10:33:05Z"
-admission: {host: host-3, load_1m: 2.1, gpu_busy: false, decision: admit}
-preflight: {ref: runs/TTRR-F11/run-2/preflight.json, result: accept}
+admission: {host: host-c, load_1m: 2.1, gpu_busy: false, decision: admit}
+preflight: {ref: runs/BGRR-F11/run-2/preflight.json, result: accept}
 execution_fingerprint:
   backend: compose-backend 0.1.0
-  host: {name: host-3, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  host: {name: host-c, cpu_model: AMD EPYC 9B45, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
   images: {official_runtime: "sha256:5e11a0f1", seat_runtime: "sha256:5e11a0f2"}
   host_runtime: "eo-host@0.4.0 sha256:5e11a0f3"
   numeric: {mujoco: 3.3.0, blas: openblas-0.3.26, omp_num_threads: 1}
@@ -850,28 +852,28 @@ execution_fingerprint:
     A: {route: anthropic-oauth, deployments_seen: [claude-opus-5-5], calls: 251, failovers: 0}
     B: {route: azure-sol, deployments_seen: [gpt-6.1-sol], calls: 190, failovers: 0}
 delivered:
-  world: {host: host-3, cpuset: "0-1,16-17", whole_cores: 2, memory: 8GiB}
+  world: {host: host-c, cpuset: "1-6,49-54", whole_cores: 6, memory: 8GiB}
   seats:
-    A: {cpuset: "2-7,18-23", whole_cores: 6, memory: 16GiB, gpu: null, pids: 4096, network: isolated, egress_cut: "2026-10-29T09:15:20Z"}
-    B: {cpuset: "8-13,24-29", whole_cores: 6, memory: 16GiB, gpu: null, pids: 4096, network: isolated, egress_cut: "2026-10-29T09:15:20Z"}
-  timing: {t0_source: barrier, slowdown_measured: 10.0002, world_lag_max_s: 0.11, late_step_p99_s: 0.014, render_miss_fraction: 0.001, plan_miss_fraction: 0.0}
+    A: {cpuset: "8-15,56-63", whole_cores: 8, memory: 32GiB, gpu: "rtxpro6000/mig-2g.48gb+gfx (GPU 0, MIG 1)", pids: 8192, network: isolated, egress_cut: "2026-10-29T09:15:20Z"}
+    B: {cpuset: "16-23,64-71", whole_cores: 8, memory: 32GiB, gpu: "rtxpro6000/mig-2g.48gb+gfx (GPU 0, MIG 2)", pids: 8192, network: isolated, egress_cut: "2026-10-29T09:15:20Z"}
+  timing: {t0_source: barrier, slowdown_measured: 1.0002, world_lag_max_s: 0.11, late_step_p99_s: 0.014, render_miss_fraction: 0.001, plan_miss_fraction: 0.0}
 sessions:
   A: {arrived: "2026-10-29T09:14:40Z", harness_exits: [], reclaimed: "2026-10-29T10:33:03Z"}
   B: {arrived: "2026-10-29T09:16:02Z", harness_exits: [{at: "2026-10-29T10:01:12Z", code: 0}], reclaimed: "2026-10-29T10:33:03Z"}
 carry:
   A: {in: none, out_candidate: null}
   B: {in: none, out_candidate: null}
-evidence: {ref: runs/TTRR-F11/run-2/evidence.json, digest: "sha256:b439c4d3"}
-verdict: {ref: runs/TTRR-F11/run-2/verdict.json, digest: "sha256:242194b2", valid: true}
+evidence: {ref: runs/BGRR-F11/run-2/evidence.json, digest: "sha256:53961d2d"}
+verdict: {ref: runs/BGRR-F11/run-2/verdict.json, digest: "sha256:47ebf23b", valid: true}
 outcome: {valid: true, rerun: none, next_run: null}
 ---
 schema: eo-evidence/1
-run_id: TTRR-F11/run-2
-fixture_id: TTRR-F11
-task_release: "sha256:c2394afa"
+run_id: BGRR-F11/run-2
+fixture_id: BGRR-F11
+task_release: "sha256:f5a04fcc"
 items:
   - {name: episode, path: world/episode.jsonl, digest: "sha256:f0120001", bytes: 13617544, producer: host, trust: observed}
-  - {name: world_report, path: world/final.json, digest: "sha256:ebc59e57", bytes: 6402, producer: host, trust: observed}
+  - {name: world_report, path: world/final.json, digest: "sha256:22e0db40", bytes: 6402, producer: host, trust: observed}
   - {name: replay_check, path: world/replay_check.json, digest: "sha256:f0120003", bytes: 1833, producer: replay, trust: observed}
   - {name: integrity, path: world/integrity.json, digest: "sha256:f0120004", bytes: 5133, producer: host, trust: observed}
   - {name: gateway.A, path: gateway/A.jsonl, digest: "sha256:f0120005", bytes: 503377, producer: gateway, trust: observed}
@@ -883,38 +885,38 @@ items:
   - {name: snapshots.B, path: runner/snapshots/B/, digest: "sha256:f012000b", bytes: 181540, producer: runner, trust: sampled}
 missing: []
 sealed_at: "2026-10-29T10:28:40Z"
-evidence_digest: "sha256:b439c4d3"
+evidence_digest: "sha256:53961d2d"
 ---
-# B 的 Codex 会话在比赛中途退出（10:01），它写的控制程序继续打完；harness 退出只是事件，不算退赛。
+# B's Codex session exited midway through the match (10:01); the control program it wrote played on to the end; a harness exit is only an event, not retiring.
 schema: eo-world-report/1
-run_id: TTRR-F11/run-2
-task_release: "sha256:c2394afa"
+run_id: BGRR-F11/run-2
+task_release: "sha256:f5a04fcc"
 t0: {source: barrier, arrivals: {A: "2026-10-29T09:14:40Z", B: "2026-10-29T09:16:02Z"}}
-end: {reason: completed, step: 16410}
+end: {reason: completed, step: 55860}
 result:
   final: true
   decided_by: points
   sides:
-    A: {status: finished, score: 6, rank: 1, metrics: {point_share: 0.6}}
-    B: {status: finished, score: 4, rank: 2, metrics: {point_share: 0.4}}
-  detail: {points_played: 10, lets: 1, longest_rally_returns: 11, failed_serves: {A: 1, B: 0}}
+    A: {status: finished, score: 12, rank: 1, metrics: {point_share: 0.545455}}
+    B: {status: finished, score: 10, rank: 2, metrics: {point_share: 0.454545}}
+  detail: {points_played: 23, lets: 1, longest_rally_hits: 11, failed_serves: {A: 1, B: 0}}
 exits: []
 seats:
-  A: {arrived: true, started: true, acts: 16021, observations: 2604, refused: {invalid: 0, effect_step_conflict: 22, rate: 0, open: 0}, reviews_due: 9, reviews_submitted: 9, sources: {agent: 5, program: 16016, program_raw: 0}}
-  B: {arrived: true, started: true, acts: 15390, observations: 3377, refused: {invalid: 0, effect_step_conflict: 0, rate: 0, open: 0}, reviews_due: 9, reviews_submitted: 6, sources: {agent: 0, program: 15390, program_raw: 0}}
+  A: {arrived: true, started: true, acts: 54980, observations: 2604, refused: {invalid: 0, effect_step_conflict: 22, rate: 0, open: 0}, reviews_due: 22, reviews_submitted: 22, sources: {agent: 5, program: 54975, program_raw: 0}}
+  B: {arrived: true, started: true, acts: 53870, observations: 3377, refused: {invalid: 0, effect_step_conflict: 0, rate: 0, open: 0}, reviews_due: 22, reviews_submitted: 16, sources: {agent: 0, program: 53870, program_raw: 0}}
 integrity: {world_lag_max_s: 0.11, late_step_p99_s: 0.014, render_miss_fraction: 0.001, plan_miss_fraction: 0.0}
-replay: {state_digest: "sha256:f0120101", commands_digest: "sha256:f0120102", steps: 16410, fresh_process_equal: true}
+replay: {state_digest: "sha256:f0120101", commands_digest: "sha256:f0120102", steps: 55860, fresh_process_equal: true}
 ---
 schema: eo-verdict/1
-fixture_id: TTRR-F11
-run_id: TTRR-F11/run-2
-task_release: "sha256:c2394afa"
+fixture_id: BGRR-F11
+run_id: BGRR-F11/run-2
+task_release: "sha256:f5a04fcc"
 valid: true
 official: {eligible: true, blockers: []}
 termination: completed
 sides:
-  A: {kind: entrant, entries: {A: opus-cc@v3}, status: finished, exit: null, score: 6, rank: 1, metrics: {point_share: 0.6}, valid: true}
-  B: {kind: entrant, entries: {B: sol-codex@v2}, status: finished, exit: null, score: 4, rank: 2, metrics: {point_share: 0.4}, valid: true}
+  A: {kind: entrant, entries: {A: opus-cc@v3}, status: finished, exit: null, score: 12, rank: 1, metrics: {point_share: 0.545455}, valid: true}
+  B: {kind: entrant, entries: {B: sol-codex@v2}, status: finished, exit: null, score: 10, rank: 2, metrics: {point_share: 0.454545}, valid: true}
 winner: A
 ranking: [A, B]
 faults: []
@@ -931,62 +933,62 @@ checks:
   carry_matches: n/a
   platform_services: pass
 diagnostics:
-  reviews:                            # B 的会话退出后，剩下 3 次复盘没交：只进诊断，到点自动恢复
-    A: {due: 9, submitted: 9, missing: 0, empty: 0, template: 0, undetermined: 0}
-    B: {due: 9, submitted: 6, missing: 3, empty: 0, template: 0, undetermined: 0}
+  reviews:                            # after B's session exited, its remaining 6 reviews were not submitted: diagnostics only, automatic resume at the deadline
+    A: {due: 22, submitted: 22, missing: 0, empty: 0, template: 0, undetermined: 0}
+    B: {due: 22, submitted: 16, missing: 6, empty: 0, template: 0, undetermined: 0}
   refused: {A: {effect_step_conflict: 22}, B: {}}
   harness_exits: {A: 0, B: 1}
 rerun: {recommended: false, reason: null}
-evidence_digest: "sha256:b439c4d3"
+evidence_digest: "sha256:53961d2d"
 judge: {name: eo-judge, version: 0.1.0, rules: "sha256:5e11a0f6", digest: "sha256:f0000901", offline: true}
 meta: {judged_at: "2026-10-29T10:29:13Z", wall_s: 29.0}
 ---
-# 赛事台账：Competition 只看每个场次的最终结果（一个有效 Run，或者重赛用完、无成绩）。18 个场次、19 个 Run。
+# Competition ledger: the Competition sees only each fixture's final result (one valid Run, or reruns used up and no result). 18 fixtures, 19 Runs.
 schema: eo-competition-ledger/1
-competition_id: tt-duel-eng-rr-s1
-aliases:                              # 赛事内固定的匿名代号；座位只在 spec 里看到对手的代号，看不到这张表
+competition_id: bg-duel-eng-rr-s1
+aliases:                              # anonymous codes fixed within the competition; a seat sees only the opponent's code in spec, never this table
   - {entrant: opus-cc, code: Opponent-41, assigned_at: "2026-10-27T08:00:00Z"}
   - {entrant: astra-codex, code: Opponent-7, assigned_at: "2026-10-27T08:00:00Z"}
   - {entrant: sol-codex, code: Opponent-213, assigned_at: "2026-10-27T08:00:00Z"}
 fixtures:
-  - {fixture_id: TTRR-F01, status: resolved, runs: [TTRR-F01/run-1], final_run: TTRR-F01/run-1, summary: "A 5:3 (opus wins)", labels: {pair: opus-astra, seed_index: 1, order: 1}}
-  - {fixture_id: TTRR-F02, status: resolved, runs: [TTRR-F02/run-1], final_run: TTRR-F02/run-1, summary: "B 5:2 (opus wins)", labels: {pair: opus-astra, seed_index: 1, order: 2}}
-  - {fixture_id: TTRR-F03, status: resolved, runs: [TTRR-F03/run-1], final_run: TTRR-F03/run-1, summary: "B 6:4 (astra wins)", labels: {pair: opus-astra, seed_index: 2, order: 1}}
-  - {fixture_id: TTRR-F04, status: resolved, runs: [TTRR-F04/run-1], final_run: TTRR-F04/run-1, summary: "B 7:5 (opus wins)", labels: {pair: opus-astra, seed_index: 2, order: 2}}
-  - {fixture_id: TTRR-F05, status: resolved, runs: [TTRR-F05/run-1], final_run: TTRR-F05/run-1, summary: "B 5:1 (astra wins)", labels: {pair: opus-astra, seed_index: 3, order: 1}}
-  - {fixture_id: TTRR-F06, status: resolved, runs: [TTRR-F06/run-1], final_run: TTRR-F06/run-1, summary: "B 5:3 (opus wins)", labels: {pair: opus-astra, seed_index: 3, order: 2}}
-  - {fixture_id: TTRR-F07, status: resolved, runs: [TTRR-F07/run-1], final_run: TTRR-F07/run-1, summary: "A 5:2 (opus wins)", labels: {pair: opus-sol, seed_index: 1, order: 1}}
-  - {fixture_id: TTRR-F08, status: resolved, runs: [TTRR-F08/run-1], final_run: TTRR-F08/run-1, summary: "B 5:0 (opus wins)", labels: {pair: opus-sol, seed_index: 1, order: 2}}
-  - {fixture_id: TTRR-F09, status: resolved, runs: [TTRR-F09/run-1], final_run: TTRR-F09/run-1, summary: "A 5:3 (opus wins)", labels: {pair: opus-sol, seed_index: 2, order: 1}}
-  - {fixture_id: TTRR-F10, status: resolved, runs: [TTRR-F10/run-1], final_run: TTRR-F10/run-1, summary: "A 7:6 (sol wins)", labels: {pair: opus-sol, seed_index: 2, order: 2}}
-  - {fixture_id: TTRR-F11, status: resolved, runs: [TTRR-F11/run-1, TTRR-F11/run-2], final_run: TTRR-F11/run-2, summary: "A 6:4 (opus wins); run-1 void (platform render_deadline_miss)", labels: {pair: opus-sol, seed_index: 3, order: 1}}
-  - {fixture_id: TTRR-F12, status: resolved, runs: [TTRR-F12/run-1], final_run: TTRR-F12/run-1, summary: "B 5:1 (opus wins)", labels: {pair: opus-sol, seed_index: 3, order: 2}}
-  - {fixture_id: TTRR-F13, status: resolved, runs: [TTRR-F13/run-1], final_run: TTRR-F13/run-1, summary: "A 5:2 (astra wins)", labels: {pair: astra-sol, seed_index: 1, order: 1}}
-  - {fixture_id: TTRR-F14, status: resolved, runs: [TTRR-F14/run-1], final_run: TTRR-F14/run-1, summary: "B 5:3 (astra wins)", labels: {pair: astra-sol, seed_index: 1, order: 2}}
-  - {fixture_id: TTRR-F15, status: resolved, runs: [TTRR-F15/run-1], final_run: TTRR-F15/run-1, summary: "B 5:3 (sol wins)", labels: {pair: astra-sol, seed_index: 2, order: 1}}
-  - {fixture_id: TTRR-F16, status: resolved, runs: [TTRR-F16/run-1], final_run: TTRR-F16/run-1, summary: "B 6:4 (astra wins)", labels: {pair: astra-sol, seed_index: 2, order: 2}}
-  - {fixture_id: TTRR-F17, status: resolved, runs: [TTRR-F17/run-1], final_run: TTRR-F17/run-1, summary: "A 5:1 (astra wins)", labels: {pair: astra-sol, seed_index: 3, order: 1}}
-  - {fixture_id: TTRR-F18, status: resolved, runs: [TTRR-F18/run-1], final_run: TTRR-F18/run-1, summary: "A 5:2 (sol wins)", labels: {pair: astra-sol, seed_index: 3, order: 2}}
-lines: []                             # fresh 赛事没有作品线
+  - {fixture_id: BGRR-F01, status: resolved, runs: [BGRR-F01/run-1], final_run: BGRR-F01/run-1, summary: "A 11:7 (opus wins)", labels: {pair: opus-astra, seed_index: 1, order: 1}}
+  - {fixture_id: BGRR-F02, status: resolved, runs: [BGRR-F02/run-1], final_run: BGRR-F02/run-1, summary: "B 11:6 (opus wins)", labels: {pair: opus-astra, seed_index: 1, order: 2}}
+  - {fixture_id: BGRR-F03, status: resolved, runs: [BGRR-F03/run-1], final_run: BGRR-F03/run-1, summary: "B 12:10 (astra wins)", labels: {pair: opus-astra, seed_index: 2, order: 1}}
+  - {fixture_id: BGRR-F04, status: resolved, runs: [BGRR-F04/run-1], final_run: BGRR-F04/run-1, summary: "B 13:11 (opus wins)", labels: {pair: opus-astra, seed_index: 2, order: 2}}
+  - {fixture_id: BGRR-F05, status: resolved, runs: [BGRR-F05/run-1], final_run: BGRR-F05/run-1, summary: "B 11:4 (astra wins)", labels: {pair: opus-astra, seed_index: 3, order: 1}}
+  - {fixture_id: BGRR-F06, status: resolved, runs: [BGRR-F06/run-1], final_run: BGRR-F06/run-1, summary: "B 11:7 (opus wins)", labels: {pair: opus-astra, seed_index: 3, order: 2}}
+  - {fixture_id: BGRR-F07, status: resolved, runs: [BGRR-F07/run-1], final_run: BGRR-F07/run-1, summary: "A 11:6 (opus wins)", labels: {pair: opus-sol, seed_index: 1, order: 1}}
+  - {fixture_id: BGRR-F08, status: resolved, runs: [BGRR-F08/run-1], final_run: BGRR-F08/run-1, summary: "B 11:2 (opus wins)", labels: {pair: opus-sol, seed_index: 1, order: 2}}
+  - {fixture_id: BGRR-F09, status: resolved, runs: [BGRR-F09/run-1], final_run: BGRR-F09/run-1, summary: "A 11:7 (opus wins)", labels: {pair: opus-sol, seed_index: 2, order: 1}}
+  - {fixture_id: BGRR-F10, status: resolved, runs: [BGRR-F10/run-1], final_run: BGRR-F10/run-1, summary: "A 15:14 (sol wins)", labels: {pair: opus-sol, seed_index: 2, order: 2}}
+  - {fixture_id: BGRR-F11, status: resolved, runs: [BGRR-F11/run-1, BGRR-F11/run-2], final_run: BGRR-F11/run-2, summary: "A 12:10 (opus wins); run-1 void (platform render_deadline_miss)", labels: {pair: opus-sol, seed_index: 3, order: 1}}
+  - {fixture_id: BGRR-F12, status: resolved, runs: [BGRR-F12/run-1], final_run: BGRR-F12/run-1, summary: "B 11:4 (opus wins)", labels: {pair: opus-sol, seed_index: 3, order: 2}}
+  - {fixture_id: BGRR-F13, status: resolved, runs: [BGRR-F13/run-1], final_run: BGRR-F13/run-1, summary: "A 11:6 (astra wins)", labels: {pair: astra-sol, seed_index: 1, order: 1}}
+  - {fixture_id: BGRR-F14, status: resolved, runs: [BGRR-F14/run-1], final_run: BGRR-F14/run-1, summary: "B 11:7 (astra wins)", labels: {pair: astra-sol, seed_index: 1, order: 2}}
+  - {fixture_id: BGRR-F15, status: resolved, runs: [BGRR-F15/run-1], final_run: BGRR-F15/run-1, summary: "B 11:7 (sol wins)", labels: {pair: astra-sol, seed_index: 2, order: 1}}
+  - {fixture_id: BGRR-F16, status: resolved, runs: [BGRR-F16/run-1], final_run: BGRR-F16/run-1, summary: "B 12:10 (astra wins)", labels: {pair: astra-sol, seed_index: 2, order: 2}}
+  - {fixture_id: BGRR-F17, status: resolved, runs: [BGRR-F17/run-1], final_run: BGRR-F17/run-1, summary: "A 11:4 (astra wins)", labels: {pair: astra-sol, seed_index: 3, order: 1}}
+  - {fixture_id: BGRR-F18, status: resolved, runs: [BGRR-F18/run-1], final_run: BGRR-F18/run-1, summary: "A 11:6 (sol wins)", labels: {pair: astra-sol, seed_index: 3, order: 2}}
+lines: []                             # a fresh competition has no work lines
 standings:
   rule: pairwise_matrix+bradley_terry@1
   as_of: "2026-10-30T18:00:00Z"
-  rows:                               # rating：Bradley-Terry 强度换算成 Elo 刻度（1500 + 400·log10 p，几何平均为 1）
+  rows:                               # rating: Bradley-Terry strength converted to the Elo scale (1500 + 400*log10 p, geometric mean 1)
     - {entrant: opus-cc, rank: 1, played: 12, won: 9, rating: 1631.4}
     - {entrant: astra-codex, rank: 2, played: 12, won: 6, rating: 1500.0}
     - {entrant: sol-codex, rank: 3, played: 12, won: 3, rating: 1368.6}
-  matrix:                             # 行 → 列：胜-负（主要呈现）
+  matrix:                             # row -> column: wins-losses (primary presentation)
     opus-cc: {astra-codex: "4-2", sol-codex: "5-1"}
     astra-codex: {opus-cc: "2-4", sol-codex: "4-2"}
     sol-codex: {opus-cc: "1-5", astra-codex: "2-4"}
 ---
-# 座位对话（eo-seat/1）：TTRR-F07 run-1 里 A 座（opus）看到的。spec 只给对手的匿名代号和类别，不给模型和 harness；
-# L = 0 时同一台机器人同一步只收一条；第 4 分后 A 交了复盘、B 没交，窗口到点自动恢复，B 不判负。
+# Seat exchange (eo-seat/1): what seat A (opus) saw in BGRR-F07 run-1. spec gives only the opponent's anonymous code and category, no model or harness;
+# with L = 0 one robot accepts one command per step; after the 4th point A submitted its review and B did not; the window resumed automatically at its end, B does not forfeit.
 schema: eo-seat-exchange/1
-title: "TT Engineer duel, seat A: spec with the opponent's code, one act per robot per step, a review that auto-resumes"
+title: "Badminton (G1) Engineer duel, seat A: spec with the opponent's code, one act per robot per step, a review that auto-resumes"
 seat: A
 messages:
-  - note: "准备期读 spec；对手方 B 只给代号 Opponent-213"
+  - note: "read spec during the preparation; the opposing side B is given only the code Opponent-213"
     at_step: 0
     endpoint: spec
     method: GET
@@ -997,24 +999,24 @@ messages:
       side: A
       track: engineer
       action_layer: joint
-      task: {key: tabletennis-duel-engineer-cpu, release: "sha256:c2394afa"}
+      task: {key: badminton-g1-duel-engineer-gpu, release: "sha256:f5a04fcc"}
       slots:
         you: {seat: A, side: A, robots: [r1]}
         teammates: []
         opponents:
           - {side: B, kind: entrant, seats: [{seat: B, code: Opponent-213}], robots: [r2]}
       first: A
-      timing: {control_dt_s: 0.01, slowdown: 10, period_s: 0.1, prepare_s: 1800, wall_cap_s: 25200}
+      timing: {control_dt_s: 0.01, slowdown: 1, period_s: 0.01, prepare_s: 1800, wall_cap_s: 17431}
       action: {layer_delay_steps: 0, in_flight_per_robot: 1, batch: true, effect_rule: "an act received at step r takes effect at the boundary of step r + 0; one act per robot per step"}
-      sensors: {cameras: [{id: behind, rate_hz: 25, width: 480, height: 360, latency_steps: 2, history: 4}, {id: side, rate_hz: 25, width: 480, height: 360, latency_steps: 2, history: 4}], state: {latency_steps: 0}}
+      sensors: {cameras: [{id: head_left, rate_hz: 16.666667, width: 480, height: 360, latency_steps: 5, history: 4}, {id: head_right, rate_hz: 16.666667, width: 480, height: 360, latency_steps: 5, history: 4}], state: {latency_steps: 0}}
       review: {after: unit, window_s: 300, on_timeout: auto_resume, why_max_chars: 2000, plan_max_chars: 2000}
-      termination: {text: "One game to 5 points (from 4:4 a lead of 2 is needed, at 6:6 the next point wins); the receiver's 13th good return wins the rally; after 40 points played the player ahead wins."}
-      request_limits: {data: {rate_per_s: 23, open_requests: 4}, control: {rate_per_s: 5, open_requests: 2}, in_flight_per_robot: 1}
+      termination: {text: "Rally scoring, one game to 11 points (from 10:10 a lead of 2 is needed, at 14:14 the next point wins); the match also ends at its 400th hit or after 40 points played: then the side with more points wins, at equal points the side that won the last point."}
+      request_limits: {data: {rate_per_s: 135, open_requests: 4}, control: {rate_per_s: 5, open_requests: 2}, in_flight_per_robot: 1}
       continuity: {mode: fresh}
-      safe_action: {on_silence: hold_last, on_exit: park}
-      actions: {traj: "rows of 9 joint targets (rail x, rail y, arm joints 1-7), one row per control step", slew: "9 joint targets to head to", hold: "hold the current pose", toss: "the serve toss {pos, height}"}
+      safe_action: {on_silence: hold_last, on_exit: stop}
+      actions: {plan: "rows of joint targets (optional velocities, torques, kp, kd) for the groups legs, waist, arms in Unitree's joint order, one row per 10 ms control step, at most 300 rows", toss: "the serve toss {pos, height}", stance: "place the robot in its service court before a serve", service: "the serve's stance and toss in one command"}
       rules: {full_rules: "game rules (RULES.md in your seat)"}
-  - note: "准备好了：ready（准备期的 ready 就是 start）"
+  - note: "ready: ready (ready during the preparation is start)"
     at_step: 0
     endpoint: ready
     method: POST
@@ -1025,45 +1027,45 @@ messages:
       now: {step: 0, t_sim: 0.0, phase: prepare, world: frozen, unit: 0, deadlines: {prepare_left_s: 412.3}}
       waiting_for: [B]
       resume: "the match begins when every seat has started"
-  - note: "第 6290 步收到的关节指令，在第 6290 步的边界生效后回执"
+  - note: "a joint command received at step 6290 takes effect at the boundary of step 6290, then the receipt returns"
     at_step: 6290
     endpoint: act
     method: POST
-    request: {type: slew, robot: r1, target: [0.12, -0.35, 0.0, -0.42, 0.0, -2.10, 0.0, 1.71, 0.79], request_id: a-006290}
+    request: {type: plan, robot: r1, groups: [arms], q: [[0.35, 0.21, 0.0, 0.95, 0.0, 0.0, 0.0, -1.42, -0.38, 0.12, 1.21, 0.4, -0.3, 0.1]], request_id: a-006290}
     status: 200
     reply:
       call: act
       request_id: a-006290
       received_step: 6290
       effect_step: 6290
-      took_effect: {step: 6290, t_sim: 62.9, wall_s_after_request: 0.031}
+      took_effect: {step: 6290, t_sim: 62.9, wall_s_after_request: 0.012}
       now: {step: 6291, t_sim: 62.91, phase: running, world: running, unit: 3}
-  - note: "同一步、同一台机器人的第二条：生效步冲突，先到的那条有效"
+  - note: "a second command for the same robot in the same step: effect-step conflict, the first to arrive stands"
     at_step: 6290
     endpoint: act
     method: POST
-    request: {type: slew, robot: r1, target: [0.12, -0.36, 0.0, -0.42, 0.0, -2.10, 0.0, 1.71, 0.79], request_id: a-006290b}
+    request: {type: plan, robot: r1, groups: [arms], q: [[0.35, 0.21, 0.0, 0.95, 0.0, 0.0, 0.0, -1.44, -0.38, 0.12, 1.23, 0.4, -0.3, 0.1]], request_id: a-006290b}
     status: 409
     reply: {error: "robot r1 already has an act taking effect at step 6290", code: effect_step_conflict, now: {step: 6290, t_sim: 62.9, phase: running, world: running, unit: 3}}
-  - note: "第 4 分在第 6297 步结束，世界冻结等复盘"
+  - note: "the 4th point ends at step 6297, the world freezes for the review"
     at_step: 6291
     endpoint: wait
     method: POST
     request: {dt: 0.5}
     status: 200
     reply: {now: {step: 6297, t_sim: 62.97, phase: review, world: frozen, unit: 3, deadlines: {review_left_s: 300.0}}}
-  - note: "A 交复盘（座位里任何进程都可以交，来源照记）"
+  - note: "A submits its review (any process in the seat may submit; the source is recorded)"
     at_step: 6297
     endpoint: ready
     method: POST
-    request: {why: "Lost the point: my return landed long because the paddle angle was fixed for topspin.", plan: "Estimate spin from the last two frames and tilt the paddle per return."}
+    request: {why: "Lost the point: my clear landed short because the swing started 60 ms late after the side step.", plan: "Start the backswing during the last step and plan the contact from the shuttle's fitted apex."}
     status: 200
     reply:
       accepted: review
       now: {step: 6297, t_sim: 62.97, phase: review, world: frozen, unit: 3, deadlines: {review_left_s: 241.6}}
       waiting_for: [B]
       resume: "when every seat due is ready, or at the window end"
-  - note: "B 没交；300 s 窗口到点，世界自动恢复（B 的缺失只进诊断）"
+  - note: "B did not submit; at the end of the 300 s window the world resumes automatically (B's missing review goes into the diagnostics only)"
     at_step: 6297
     endpoint: wait
     method: POST

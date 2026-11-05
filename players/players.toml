@@ -1,4 +1,4 @@
-# The players list (docs/framework_zh.md §3 "选手", §9 选手规则 3): a player = a model + the harness it runs in + its
+# The players list (docs/ARCHITECTURE.md §2, §6 player rule 3): a player = a model + the harness it runs in + its
 # play configuration, defined ONCE here with a version. Run scripts, the dispatcher and the season tools read it.
 # Credentials are never here: account_env names environment variables of the repository's .env (never values).
 # Check:  python3 players/players.py check      (python >= 3.11)
@@ -28,7 +28,7 @@
 #                    other model call, and core/launch.py gives that proxy no task-wide credential (no OpenRouter key)
 #   persistent_start the resume policy of a persistent line, when it differs from its adapter's (players/adapters.toml):
 #                    resume_session (continue the previous session) or new_session_with_memory (a new session)
-#   reasoning effort: HIGH for every model player, never max (Chi 11-03): agent_kwargs reasoning_effort (Claude
+#   reasoning effort: HIGH for every model player, never max: agent_kwargs reasoning_effort (Claude
 #                    Code: --effort, Codex: model_reasoning_effort, native harnesses: their own setting) and, for
 #                    the native harnesses, `effort` = the proxy's cap. Claude Code 2.1.284 sent effort medium for
 #                    Opus 5.5 when none was set (measured 11-03 against a stub), so the earlier Opus runs played
@@ -98,7 +98,7 @@ config_version = "4"
 # replaces the placeholders with the subscription's CODEX_ACCESS_TOKEN / CODEX_ACCOUNT_ID (seat-scoped: run_solo.sh /
 # run_duel.sh read them from .env and pass them to that seat's proxy only) and forwards to https://chatgpt.com; the seat
 # reaches the ChatGPT backend only (route "chatgpt"). Same harness version and play configuration as astra, reasoning
-# effort high like every player (Chi 11-03; config_version 3 was medium, 2 high).
+# effort high like every player (config_version 3 was medium, 2 high).
 [[player]]
 id = "astra-sub"
 model = "openai/gpt-6-astra"
@@ -147,7 +147,7 @@ account_scope = "seat"
 route = "chatgpt"
 config_version = "5"
 
-# terra-sub: GPT-6.1 Terra on the same ChatGPT subscription, configured as astra-sub (Chi 11-04). Codex 0.166.0's
+# terra-sub: GPT-6.1 Terra on the same ChatGPT subscription, configured as astra-sub. Codex 0.166.0's
 # bundled model catalog has the slug "gpt-6.1-terra" (display name "GPT-6.1 Terra") with its own metadata, so the seat
 # sends that slug as is and no backend pin (`deployment`) is needed; the model lock is "gpt-6.1-terra".
 [[player]]
@@ -178,7 +178,7 @@ route = "openrouter"
 config_version = "3"
 
 # luna-minish / astra-minish: GPT-6 Luna and GPT-6 Astra in the minimal shell agent (players/harnesses/minish.py; FWTEST2
-# test branch, fw_pattern_1020.md §4 acceptance 2): the model and one `bash` tool in a loop, through the seat's metering
+# test branch, generality acceptance 2): the model and one `bash` tool in a loop, through the seat's metering
 # proxy (OpenAI Responses API) like every other harness. Same models, routes and credentials as luna / astra; Luna on
 # Azure: LUNA_ROUTE=azure with run_solo.sh, as for luna.
 [[player]]
@@ -239,7 +239,7 @@ account_env = []
 route = "none"
 config_version = "1"
 
-# stub-prepcrash / stub-prepblock: the platform test seats of the preparation wake (Chi 11-05; wake.py, session_end.py):
+# stub-prepcrash / stub-prepblock: the platform test seats of the preparation wake (wake.py, session_end.py):
 # stub-wake whose first session ends abnormally in the preparation before it deploys, by a non-zero exit code
 # (prepcrash) or with exit code 0 and an Antigravity-form provider-block `result` in its stream (prepblock); it must be
 # woken once (harness_wakes.jsonl why "prepare"), deploy in the woken session and play.
@@ -342,7 +342,7 @@ config_version = "1"
 # a subscription (the vendor's own login) or an API key, both reaching the vendor only through the seat's metering
 # proxy (route, model lock, effort cap and tool screen: players/metering/think_proxy.py VENDOR_ROUTES).
 #   effort        the reasoning effort the adapter asks for and the proxy caps every request at: high for every
-#                 player, never max (Chi 11-03)
+#                 player, never max
 #   side_models   the harness's own auxiliary models, sent by the proxy as the seat's model (one model per seat)
 #   account_env   the default API-key variable NAME of the vendor (the user's file may name another)
 # Versions: the vendor's latest stable release on 2026-11-03; install pins: npm exact versions (registry sha512

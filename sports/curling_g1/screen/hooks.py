@@ -1,4 +1,4 @@
-"""curling's model-free screening hooks (tools/screen, turn protocol; docs/screening/curling.md section 6).
+"""curling's model-free screening hooks (tools/screen, turn protocol; the internal screening notes).
 
 Variants (the first seat, A, against the scripted team of the level; `match` format). A variant name ending in
 `_truth` reads the true stone positions instead of the house camera (perception "truth": the screening rule reads
@@ -27,7 +27,7 @@ ended now); b2_s no search (no ctx: basic() only); c1_w / c1_s a calibration bia
 sent; speed clipped to the action range); c2_w / c2_s its stones lose their spin (a robot that cannot turn the
 handle: the delivery's spin set to none, so the stone curls a random way, D10) one throw in two / every throw
 (patch_match: the world's delivery of seat A). The capability evidence of the report comes from the research
-yardstick R* (Chi Gui, 2026-10-12): these impairments of the built-in reference measure its own strategy as much as
+yardstick R* (2026-10-12): these impairments of the built-in reference measure its own strategy as much as
 the match.
 
 Every program aims from the release point (curling_g1: builtin_players.Path.aim, release_point).

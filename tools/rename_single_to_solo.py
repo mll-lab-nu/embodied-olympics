@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rename the competition format `single` (Chi 11-05): in sport "singles" is 1 v 1 (our duel). A sport's one-seat
+"""Rename the competition format `single`: in sport "singles" is 1 v 1 (our duel). A sport's one-seat
 format with NO opponent on the field, competing for a result (javelin, discus, archery, golf, bowling, a time trial),
 becomes `solo`; one where the seat plays AGAINST an opponent (a scripted pair, an official team) becomes `match`, as
 badminton / soccer against a scripted opponent already are (MATCH_SPORTS below). Shared, structural names (the TaskSpec
@@ -16,8 +16,8 @@ on a tree with the format `single`: rebase, run it, regenerate the tasks, review
 look for a format that is already called `solo` next to a `single` one (`git grep -n '"solo": {'`): both would
 become one key (tools/test_golden.py had both; its one-seat-against-a-scripted-opponent fixture is now `scripted`).
 
-What it renames (the format id and every name derived from it; the classification is in the PR / handoff
-review-notes/handoff/solorename.md):
+What it renames (the format id and every name derived from it; the classification is in
+the PR):
   (below, solo = the sport's new name: match for MATCH_SPORTS, solo for the others and for shared files)
   paths     tasks/<sport>-single-<...>/ -> tasks/<sport>-solo-<...>/ (git mv; then tools/generate.py rewrites them),
             sports/<sport>/golden/single-<case>/ -> solo-<case>/, tools/olympiad/run_single.sh -> run_solo.sh
@@ -38,7 +38,7 @@ What it leaves (ordinary English or another meaning): "a single spike", single-s
 a baseball single (hit), a darts single ring, a disc-golf single tree, the soccer_ssl camera layout "single",
 badminton / tennis "singles", the plugins' boolean attributes `self.single` (one seat) and `job["single"]`,
 framework/analyze/single.py (the analysis of one run), the legacy broadcaster (tools/olympiad/broadcast*, its
-recorded logs carry mode "single"), historical reports (docs/benchmarks/archive, docs/audits; docs/benchmarks: the run script's name only), table
+recorded logs carry mode "single"), historical reports (kept outside the repository now), table
 tennis texts (its one-seat format is `match`) and docs/TAXONOMY.md.
 """
 from __future__ import annotations
@@ -59,8 +59,6 @@ from pathlib import Path
 SKIP = [
     "tools/rename_single_to_solo.py", "tools/test_rename_single_to_solo.py",
     "docs/TAXONOMY.md",                                   # RoboPaint structure `single`
-    "docs/benchmarks/archive/*", "docs/audits/*",         # historical records
-    "docs/screening/soccer_ssl/render/*",                 # camera layout "single"
     "sports/soccer_ssl/sim/camera.py",                    # camera layout "single"
     "tools/olympiad/broadcast.py", "tools/olympiad/broadcast/*", "tools/olympiad/test_broadcast_*",
     "tools/olympiad/testdata/*",                          # the legacy broadcaster and its recorded logs
@@ -70,7 +68,7 @@ SKIP = [
 # the prose rules (format names in sentences) also leave these: legacy Season-1 texts whose "single" is a legacy task
 PROSE_SKIP = ["sports/soccer/README.md", "sports/soccer_hsl/README.md", "sports/tabletennis/*"]
 # legacy Season-1 docs: only the renamed run script's name (their "single" is the legacy single-player task)
-ID_ONLY = {"docs/benchmarks/*": ("run-script",)}
+ID_ONLY: dict = {}
 # a line matching one of these keeps its "single" (another meaning on the same line as a quoted "single")
 KEEP_LINE = [re.compile(p) for p in (
     r'"single",\s*"double"', r'"walk",\s*"single"', r'kind="single",\s*bases',   # baseball hits
@@ -78,7 +76,7 @@ KEEP_LINE = [re.compile(p) for p in (
     r'kind="single"\)',                                                            # disc golf single trees
     r'\bjobs?(?:\[0\])?\["single"\]', r'"single":\s*(?:self\.|match\.)?single\b',                   # badminton / tennis job flag
 )]
-# sports whose `single` format plays against an opponent on the field: their format becomes `match` (Chi 11-05);
+# sports whose `single` format plays against an opponent on the field: their format becomes `match`;
 # racing: its /spec label "single" names its format `match` (one car against the scripted car)
 MATCH_SPORTS = ("beachvolleyball", "baseball", "racing")
 # the README format labels of the sports whose format was `single`
@@ -98,7 +96,7 @@ RULES = [  # (name, pattern, replacement ({t} = the file's new name, {T} capital
     ("run-script", re.compile(r"(?<=run_[{(])single(?=[,|])"), "solo", None, False),
     ("script-arg", re.compile(r"--script single\b"), "--script solo", None, False),
     ("yaml", re.compile(r"\bformat: single\b"), "format: solo", None, False),
-    ("zh-colon", re.compile(W + r"single(?=：)"), "solo", None, False),
+    ("fullwidth-colon", re.compile(W + r"single(?=\uff1a)"), "solo", None, False),
     ("test-shape", re.compile(r"\bEO_TEST_SINGLE\b"), "EO_TEST_SOLO", None, False),
     ("test-shape", re.compile(r"\bshapes\.single\(\)"), "shapes.solo()", None, False),
     ("test-shape", re.compile(r"\bdef single\(\) -> str:"), "def solo() -> str:", ["framework/run/tests/shapes.py"], False),
@@ -124,7 +122,7 @@ def match(path: str, globs) -> bool:
 
 
 SPORT_OF = [re.compile(p) for p in (r"^sports/([a-z0-9_]+)/", r"^tasks/([a-z0-9_]+)-", r"^framework/task/plugin_facts/([a-z0-9_]+)\.json$",
-                                    r"^sports/_retest_templates/([a-z0-9]+)_", r"^docs/screening/([a-z0-9_]+?)(?:[._/-]|$)")]
+                                    r"^sports/_retest_templates/([a-z0-9]+)_")]
 
 
 def sport_of(path: str) -> str | None:

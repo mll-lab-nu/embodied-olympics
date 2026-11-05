@@ -1,4 +1,4 @@
-"""Draws by fixture and review windows by unit end reason (core 0.5.2; Chi 10-28 / 10-30: a level football
+"""Draws by fixture and review windows by unit end reason (core 0.5.2: a level football
 round-robin match ends as a draw, playoffs and the open board go to the shoot-out; the half-time review is 600 s).
 
   - outcome.decide: with a draw point a level match is a draw (winner None, decided_by "draw"), a match decided before

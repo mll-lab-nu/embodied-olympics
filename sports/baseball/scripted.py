@@ -401,7 +401,7 @@ class Team:
         return self.submit(low, lambda c: self.m.do(self.side, c))
 
     def submit(self, cmd, run) -> dict:
-        """cmd decided now, run(cmd) once it takes effect (core 0.4.7, core/parity.py; Chi 10-24: the seat's timing):
+        """cmd decided now, run(cmd) once it takes effect (core 0.4.7, core/parity.py; 10-24: the seat's timing):
         its link's submit and due, D + L control steps after the state it answers, as a seat's act (D + L = 0: at once,
         run's answer returned; later: {} now, run by due)."""
         self.link.submit(self.m.k, [(cmd, run)], self.info_steps())
@@ -2418,7 +2418,7 @@ def make(match, side: str, level: int):
 
 
 # ============================================================================================ the platform seat
-# Core 0.5.6 (core/platform_seat.py; UPDATE v0.1 1.4, Chi 10-31): the official opponent plays as a player seat. Its
+# Core 0.5.6 (core/platform_seat.py; UPDATE v0.1 1.4, 10-31): the official opponent plays as a player seat. Its
 # program (Program: the same team, PeerTeam or Boss, deciding as in the world) runs in a process of its own on the
 # seat's CPUs and reads only its observation (Feed, built by the world after each step: plain, picklable data), which
 # it loads into its own copy of the match (Mirror: the same model and rules, never stepped); its commands go back in

@@ -27,7 +27,7 @@ an older tree. It adapts the tree's machinery for a CPU-only cluster re-test wit
 JOB (framework/growth/plan.py writes it): {id, kind = replay | reference | drill | team, task, seed, plays_as, run,
 seat, which = final | deploy:N | snapshot:N, level, env {NAME: value}, seat_cpus, seat_mem_gb, world_cpus,
 platform_cpus, reference (kind reference: the entry the seat plays), opponents_entry (other entrant seats; default
-the task's own opponent entry `oracle`)}. Kind team (a team format's re-test, Chi 11-05): `sides` {side: {line,
+the task's own opponent entry `oracle`)}. Kind team (a team format's re-test): `sides` {side: {line,
 seats: {seat: {run, seat, which} | {entry}}}}: every seat of the re-test task replays its own match seat's frozen
 program the same way (one controller entry per seat, each seat's gateway cut, the seat sizes for every one of them);
 the result adds per side `sides_acted`, `gateway_cut_ok` holds for every replayed seat, and `team_copy` compares

@@ -1,4 +1,4 @@
-"""The seat's lifecycle around a harness (core 0.3.0 start barrier; fw_pattern_1020.md §7 decision 3).
+"""The seat's lifecycle around a harness (core 0.3.0 start barrier).
 
 open_seat_session(): every harness adapter calls it right before it starts its harness: `python3 -m ro_client
 --session` in the seat container returns once every seat of the match has arrived (or the barrier's wait ran out), so
@@ -18,12 +18,12 @@ RO_SEAT_LOST_S (default 300) counts as over, and so does a match past RO_SEAT_HO
 Re-wake (wake.py, decided 10-24): an adapter that passes `rerun` (its harness again, on its own session, with a
 prompt) has an exited harness woken at each review window due from its seat and once at full time, event-driven (the
 seat's watch blocks on the world), within the wake settings (the adapter's `_wake`; off: the plain lifecycle).
-Preparation wake (Chi 11-05): a harness that ends ABNORMALLY while the world is still in its preparation
+Preparation wake: a harness that ends ABNORMALLY while the world is still in its preparation
 (session_end.py: the exit, else the adapter's END_STREAM) is run once more on its session with wake.prep_prompt, as the
 seat's session (held, reclaimed, its exit noted like the first one's); a normal end, or any end after the kick-off, is
 not.
 
-carry_in(): the persistent format on HarborBackend (fw_pattern_1020.md §3.7; framework/backends/harbor.py): before the
+carry_in(): the persistent format on HarborBackend (framework/backends/harbor.py): before the
 harness is installed, the seat's include paths are emptied and the carry-in snapshot is unpacked into them (as root),
 then the state is read back (a tar of the include paths without the declared credential paths) to the run's carry
 directory, where the Runner checks its digest against the snapshot's. The carry-out snapshot is taken by the backend
@@ -282,7 +282,7 @@ async def run_seat(agent, environment, harness, rerun=None) -> None:
         return await harness_only(agent, environment, harness, rerun)
     grace = _f("RO_SEAT_GRACE_S", 60)
     start = time.monotonic()
-    ps = wake_mod.prep_settings(agent) if rerun is not None else None     # the preparation wake (Chi 11-05)
+    ps = wake_mod.prep_settings(agent) if rerun is not None else None     # the preparation wake
     offset = await _stream_offset(agent, environment)
     first = task = asyncio.ensure_future(harness)
     watch = asyncio.ensure_future(wait_match_over(agent, environment))
@@ -420,7 +420,7 @@ async def harness_only(agent, environment, harness, rerun=None) -> None:
     the adapter returns. The backend keeps the seat container until match end + grace and reclaims a harness still
     running then, so the adapter neither polls the world nor stops anything (decided rule 3, both ways, kept in one
     place: the backend, which reads the match end from the world's own report)."""
-    ps = wake_mod.prep_settings(agent) if rerun is not None else None     # the preparation wake (Chi 11-05)
+    ps = wake_mod.prep_settings(agent) if rerun is not None else None     # the preparation wake
     offset = await _stream_offset(agent, environment)
     failed = None
     try:

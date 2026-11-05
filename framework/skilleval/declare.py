@@ -123,7 +123,7 @@ def check(sport: str, d: dict, sport_dir: Path) -> list[tuple[str, bool, str]]:
             (
                 "[modes.high] / [modes.low] two-mode declaration",
                 True,
-                "not declared (action levels only; docs/framework_zh.md §6.3)",
+                "not declared (action levels only)",
             )
         ]
     rows = []

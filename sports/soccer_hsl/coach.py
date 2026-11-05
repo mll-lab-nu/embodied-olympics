@@ -22,7 +22,7 @@ from soccer_scene import GOAL_D, POST_R  # noqa: E402
 
 # soccer-rc-3 (world soccer-rc-3: the autoreferee's local game stuck, a robot within 0.5 m of the ball from its edge =
 # its trunk within STUCK_R of the ball's centre): the scripted players wait outside that radius and do not stay in it
-# without a kick under way (docs/screening/soccer_hsl.md "soccer-rc-3"):
+# without a kick under way (the internal screening notes "soccer-rc-3"):
 STUCK_R = ROBOT_R + LOCAL_STUCK_NEAR_M
 UNSTICK = dict(stage_m=STUCK_R + 0.1,     # the in-walk kick's set-up point behind the ball (STEP stage_m 0.7 before:
                                          # 0.72 m from the ball with the lateral offset, on the radius' edge); the
@@ -51,7 +51,7 @@ UNSTICK = dict(stage_m=STUCK_R + 0.1,     # the in-walk kick's set-up point behi
 WALK_FIX = {"booster_t1_23dof": dict(vx_drift=0.0, turn_trans=0.3, frame_m=0.0),
             "booster_t2": dict(vx_drift=0.13, turn_trans=0.0, frame_m=0.6)}
 WALK = WALK_FIX[__import__("soccer").BODY_NAME]
-# The keeper at a penalty kick (HSL Law 14.1, Chi 10-29): "both its feet on the goal line" in the ready state, and on
+# The keeper at a penalty kick (HSL Law 14.1, 10-29): "both its feet on the goal line" in the ready state, and on
 # its line and on its feet until the striker's touch (else a goal for the kickers; the world: trunk within
 # soccer.KEEPER_LINE_M = 0.30 m of the line). Up to HSLBUGS the plan walked it to 0.15 m in front of the line through
 # go(), which stands within 2.5 cm of a target and otherwise asks for 1.6 m/s per m of error: a robot that drifts while
@@ -78,32 +78,32 @@ COACH_LEVELS = {                            # pos_tol / yaw_tol: how close to th
                 feet="both"),
 }
 # level 3 (soccer-2v2-6): the strongest scripted team found in the screening: every robot goes for the ball (the
-# "chase" plan) at the reference's speed and precision, no delay (docs/screening/soccer.md)
+# "chase" plan) at the reference's speed and precision, no delay (the internal screening notes)
 COACH_LEVELS[3] = dict(COACH_LEVELS["ref"], style="chase")
 # soccer-rc-4 (world soccer-rc-3, the autoreferee's game stuck): level 3 reacts 0.15 s late (0 before). With fewer
 # removals it gained about a goal a match against the truth reference (reference vs L3, 24 seeds: 10 wins, goals
-# 62:60; soccer-rc-3, 12 seeds: 7 wins, 51:37); 0.15 s brings it back (14 wins, 77:55; docs/screening/soccer_hsl.md)
+# 62:60; soccer-rc-3, 12 seeds: 7 wins, 51:37); 0.15 s brings it back (14 wins, 77:55; the internal screening notes)
 COACH_LEVELS[3]["delay_s"] = 0.15
 # soccer-2v2-9 (screening on the soccer-2v2-8 physics, 2026-10-12): the 2 v 2 levels kick with the in-walk kick (style
 # step), the platform's fastest kick; with the swing kick only, every level lost to the in-walk kick's teams by 6-9 goals
 # a match. "reference": the strongest play found, every robot goes for the ball at the reference's speed with the
 # in-walk kick (the tools/check stage-5 truth reference); a coordinated plan (one strikes, one covers or presses behind)
-# lost to it head to head 4-7 / 40 (docs/screening/soccer.md)
+# lost to it head to head 4-7 / 40 (the internal screening notes)
 for _k in (1, 2, 3):                        # soccer-rc-1: every team size (soccer-2v2-9: 2 v 2)
     COACH_LEVELS[_k] = dict(COACH_LEVELS[_k], step=True)
 COACH_LEVELS["reference"] = dict(COACH_LEVELS["ref"], style="chase", step=True)
-# soccer-rc-2 (Chi 2026-10-22): the official levels L1-L3 are peers on camera observation: the same plans on what
+# soccer-rc-2 (2026-10-22): the official levels L1-L3 are peers on camera observation: the same plans on what
 # the team's own head cameras give (CamView: the players' field of view, range, detector hit rates, range error, camera
 # latency, memory; own poses exact as the coach format's D14). The true-state levels of soccer-rc-1 stay as "1t",
 # "2t", "3t" for screening only (retired from the official ladder; a higher level L4 that may read the truth or be trained long comes later, its asymmetry in its description)
 for _k in (1, 2, 3):
     COACH_LEVELS[f"{_k}t"] = dict(COACH_LEVELS[_k])
     COACH_LEVELS[_k] = dict(COACH_LEVELS[_k], obs="camera")
-# soccer-rc-10 (Chi 2026-10-30, review doc realtime1): on the natural gait (soccer.SCRIPTED_GAIT "nat", a body with
+# soccer-rc-10 (2026-10-30, review doc realtime1): on the natural gait (soccer.SCRIPTED_GAIT "nat", a body with
 # loco_nat.npz) L1-L3 walk and kick much better than on Loco (truth reference vs L3: 0 / 10 wins, goals 7:47); their
 # strength is brought back by weakening their DECISIONS only, never their speed: the reaction delay (delay_s), the
 # decision cadence (every, control steps), how loosely they line up a kick (pos_tol / yaw_tol, x their Loco values) and
-# the distance they shoot from (shoot_m). Calibrated at x1 on the camera latency L = 2 (world-level matches, cluster A, the
+# the distance they shoot from (shoot_m). Calibrated at x1 on the camera latency L = 2 (world-level matches, a Xeon cluster node, the
 # truth reference on Loco vs the level; seeds 11-50): reference vs L1 19 / 20 wins (goals 71:9), vs L2 17 / 20
 # (55:19), vs L3 10 / 20 (40:34); ladder L2 vs L1 8 / 10, L3 vs L2 9 / 10 (review doc realtime1, natcal/r4-r5).
 NAT_DECISIONS = {1: dict(delay_s=3.0, every=50, pos_tol=0.35, yaw_tol=0.525, shoot_m=2.5),
@@ -127,7 +127,7 @@ _nat_levels()
 # (our own walking policy trained with PPO on the joint level's GPU world, under a team plan; its team under joint
 # control like the agent's) keeps the screening key "rlj" (RL_LEVELS) and stays refused on the full-body world
 #
-# screening only (the ability-demand test, review-notes/opponent_capability_design_zh.md §10; never an official
+# screening only (the ability-demand test, internal design notes; never an official
 # level): the truth reference with one ability switched off. Physical: kicks at 0.6 power with a random aim error (sd
 # 0.2 rad), a 0.3 s reaction delay, walking at 0.7 of its speed. Competitive: no shooting decisions (every kick in open
 # play becomes walking the ball in: "dribble"), the models' template of the tactics audit (dribble, the second field
@@ -189,7 +189,7 @@ COACH_LEVELS["ref_mix"] = dict(COACH_LEVELS["reference"], mix=True)
 COACH_LEVELS["ref_pass"] = dict(COACH_LEVELS["reference"], style="positional", **{"pass": "onetouch"})
 COACH_LEVELS["3d"] = dict(COACH_LEVELS[3], dribble=True)
 # ------------------------------------------------------------------------------------------------ level 4 (HSLL4)
-# L4 (Chi 11-01, HSLL4; review doc hsll4): the strongest scripted team, above L3, for the Engineer prep-time ladder's
+# L4 (11-01, HSLL4; review doc hsll4): the strongest scripted team, above L3, for the Engineer prep-time ladder's
 # long cells (an Opus 2 h program beat L3 7:0 in PREPTIME). A fair, declared practice / evaluation opponent like L1-L3:
 # the same bodies, the same gait and kick (the scripted teams' nat gait under NatSwitch, the learned kick), the same
 # walking caps as L3 (vmax 0.8, vlat 0.4, wmax 1.0), the same camera model (CamView at the players' camera latency), the
@@ -214,7 +214,7 @@ L4_VARIANTS = {
 COACH_LEVELS.update(L4_VARIANTS)
 L4_CHOICE = "4d"                                 # the official L4 (HSLL4 screen); SOCCER_L4 (screening only) overrides it
 COACH_LEVELS[4] = dict(COACH_LEVELS[__import__("os").environ.get("SOCCER_L4") or L4_CHOICE])
-# the joint-level RL opponent (rl_joint.py; refused on the full-body world since soccer-rc-9, Chi 10-27) keeps a
+# the joint-level RL opponent (rl_joint.py; refused on the full-body world since soccer-rc-9, 10-27) keeps a
 # screening key; it was level 4 up to soccer-rc-11's L4
 RL_LEVELS = {"rlj": ("joint", "v3")}         # RLJ_VERSION overrides the weights
 if __import__("os").environ.get("RLJ_VERSION"):
@@ -229,7 +229,7 @@ def make_coach(team, level):
         kind, ver = RL_LEVELS[level]
         if kind == "joint":
             # world soccer-rc-9: L4's gait (rl/joint: 12 leg joints of the sai-mujoco T1 lower body, Booster's
-            # deployment PD at 2 ms) cannot drive the full-body robots; Chi 10-27: no L4 on soccer-rc-9 (one qualified
+            # deployment PD at 2 ms) cannot drive the full-body robots; 10-27: no L4 on soccer-rc-9 (one qualified
             # reference opponent per event instead of per-sport levels)
             raise ValueError("the joint-level RL opponent (rl_joint.py, the 12-joint lower-body gait) does not exist "
                              "on the full-body world soccer-rc-9 (bodies/" + __import__("soccer").BODY_NAME + ")")
@@ -709,11 +709,11 @@ def one_touch_deflection(v_left):
 
 
 # ------------------------------------------------------------------------------------------------ camera observation
-# The levels as peers (Chi 2026-10-21: L1-L3 see what a player sees, with the same latency): CamView turns the world's
+# The levels as peers (2026-10-21: L1-L3 see what a player sees, with the same latency): CamView turns the world's
 # true state into what the team's own head cameras give, with the geometry of the players' cameras (game spec camera:
 # 80 degree vertical field of view on 480 x 360 tiles, the floor from about 0.55 m ahead of the trunk), the camera
 # latency the players get (core 0.4.7: the seat's declared camera latency, 10 steps; CAM's 5 was the screening's) and the white-ball
-# detector's measured reach (docs/screening/soccer_hsl.md: 83 % of the balls within 10 m found, 62 % at 6-10 m): a
+# detector's measured reach (the internal screening notes: 83 % of the balls within 10 m found, 62 % at 6-10 m): a
 # ball or an opponent counts as seen by a robot when it is ahead of the robot's head camera within its field of view
 # and range, then found with that probability; its position carries a range-proportional error; the team keeps the
 # last sighting (the ball up to CAM["memory_s"]) and knows its own robots' poses (the players' exact
@@ -1579,7 +1579,7 @@ class TacticalCoach(Coach):
 
 
 # ---------------------------------------------------------------------------------------------- the platform seat
-# core 0.5.6 (SCRIPTSEAT, Chi 10-31: the official levels play as player seats): the coach decides in a process of its
+# core 0.5.6 (SCRIPTSEAT, 10-31: the official levels play as player seats): the coach decides in a process of its
 # own (core/platform_seat.py; plugin.py Soccer.platform_program) from a snapshot of what Coach.decide reads of the
 # world, taken by the world after every step (plugin.py SoccerMatch.platform_observe); WorldView gives the coach that
 # snapshot through the World's own names. Every step's snapshot carries the step, the seed, the true state of the

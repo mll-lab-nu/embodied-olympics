@@ -88,7 +88,7 @@ def _scatter(rng, n=16) -> dict:
 
 def test_detector_accuracy():
     """The platform's detector (the peers', the built-in players') on four looks of a few random layouts: every ball
-    found with its number, its centre within a few mm (docs/screening/billiards_g1/headcam/results.json: 50 layouts);
+    found with its number, its centre within a few mm (the internal screening notes: 50 layouts);
     the peers' table (plugin.perceived) is the same fusion."""
     P = BP.detector()
     P.set_table(G["table_spec"]())

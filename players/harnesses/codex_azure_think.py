@@ -24,7 +24,7 @@ except ImportError:                        # loaded outside the package
 
 
 class CodexAzureThink(GuardedModelRequests, Codex):
-    # how a session ended (session_end.py; the preparation wake, Chi 11-05): `codex exec --json`, tee'd per run
+    # how a session ended (session_end.py; the preparation wake): `codex exec --json`, tee'd per run
     END_STREAM = ("/logs/agent/codex.txt", "codex", False)
 
     MODEL_CONNECTION = ModelConnectionSpec(default_provider="azure")

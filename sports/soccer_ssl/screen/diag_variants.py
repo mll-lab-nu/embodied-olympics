@@ -1,5 +1,5 @@
 """DIAG (capability diagnostics, 2026-10-14): the impaired camera-reference variants of the validity matrix
-(review-notes/capability_measurement_zh.md §2; review screening/diag_ssl_zh.md). Screening only: nothing in the
+(internal design notes; internal review). Screening only: nothing in the
 match path imports this file; the variants are the camera reference (builtin_players.TeamPlayer, perception from
 the overhead images) with exactly ONE ability impaired, through options builtin_players.Reference already has.
 

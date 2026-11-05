@@ -1,6 +1,6 @@
 """The match's L3 opponent (revision 10): a racing policy trained with reinforcement learning (Swift's method: PPO on progress
 toward the next gate, thrust and body-rate actions) in a vectorised copy of this world (race.py's physics, open-loop
-equal within 3e-11 m over 60 s in float64; docs/screening/drone.md section 13). Private (sport.toml [package]
+equal within 3e-11 m over 60 s in float64; the internal screening notes). Private (sport.toml [package]
 private_official): the weights `rl/rl_pilot_v1.npz` are an official opponent resource the task lock commits to.
 
 It flies through the player's interface and timing: the low level's acro command (throttle 0-1, body rates within the

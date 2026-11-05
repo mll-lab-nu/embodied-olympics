@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""framework/growth: the team format's post-match re-test (Chi 11-05; retest.toml [retest.team]): the duel re-test as
+"""framework/growth: the team format's post-match re-test (retest.toml [retest.team]): the duel re-test as
 template, each side's seats' frozen programs forming one team against the other side's.
 
   - the configuration: config.team_view() (the duel's seeds, score, seat size, metrics; the team task; full-time

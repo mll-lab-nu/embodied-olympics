@@ -1,4 +1,4 @@
-"""javelin's own tests: the final without a field (Chi 11-05, the review of #382): the seat throws its 6 trials alone,
+"""javelin's own tests: the final without a field (11-05, the review of #382): the seat throws its 6 trials alone,
 no scripted robot, no level, no place and no winner. The file keeps its name: tools/ci/runner/sport_tests.sh lists it."""
 import sys
 from pathlib import Path
@@ -30,7 +30,7 @@ def test_kit_solo_and_practice_hooks():
 
 
 def test_final_alone_six_trials_no_winner():
-    """Chi 11-05 (the review of #382): the seat throws 6 trials alone, one a round; its score is its best valid mark;
+    """11-05 (the review of #382): the seat throws 6 trials alone, one a round; its score is its best valid mark;
     there is no winner and the units are the 6 trials ([termination] max_units)."""
     m = SPORT.build(SINGLE)
     assert [m.current[0]] == [1] and SPORT.decl["termination"]["max_units"] == SPORT.ev.rounds == 6

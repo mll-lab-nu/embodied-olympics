@@ -15,7 +15,7 @@ group (sport.toml [package], tools/gen_package.py), checked against the task's o
   - none of the withheld Python modules is importable from the sandbox's paths (importlib.util.find_spec, which runs
     no module code).
 
-Also (Chi 10-30): weights isolation - in an Engineer seat no learned weight (a file of the sport's [package] learned
+Also: weights isolation - in an Engineer seat no learned weight (a file of the sport's [package] learned
 paths, or a *.npz / .pt / .pth / .onnx / .safetensors / .ckpt not named data by not_weights) under /opt or /app
 that the seat's toolkit does not declare by sha256; and the practice player is a black box - its container does not
 answer from the seat (practice-player:8200, by name or alias) and none of its files' contents is in the seat.

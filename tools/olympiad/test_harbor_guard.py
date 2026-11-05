@@ -1,5 +1,5 @@
 """Offline tests of harbor_guard (tools/olympiad/v02_run.sh): the run scripts start only the pinned multi-seat Harbor
-fork CHIGUI0/harbor@RO_HARBOR_PIN. Upstream PyPI harbor 0.23.0 has no --seat, [[seats]] or setup_networks: with it the
+fork $RO_HARBOR_REPO@RO_HARBOR_PIN. Upstream PyPI harbor 0.23.0 has no --seat, [[seats]] or setup_networks: with it the
 agent would run in the `main` service on the default network, with internet.
   * the guard reads the `harbor` distribution of $HARBOR's interpreter (its #! line): a git install at the pinned
     commit passes; a PyPI install (no direct_url.json), another commit, an editable checkout at another commit or with
@@ -24,8 +24,10 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 V02 = REPO / "tools" / "olympiad" / "v02_run.sh"
 PIN = re.search(r"^RO_HARBOR_PIN=([0-9a-f]{40})\b", V02.read_text(), re.M).group(1)
+HARBOR_REPO = os.environ.get("RO_HARBOR_REPO") or re.search(r"^RO_HARBOR_REPO=\$\{RO_HARBOR_REPO:-([\w.-]+/[\w.-]+)\}",
+                                                           V02.read_text(), re.M).group(1)
 UPSTREAM = None                                   # a PyPI install records no direct_url.json
-FORK = {"url": "https://github.com/CHIGUI0/harbor", "vcs_info": {"vcs": "git", "commit_id": PIN, "requested_revision": PIN}}
+FORK = {"url": f"https://github.com/{HARBOR_REPO}", "vcs_info": {"vcs": "git", "commit_id": PIN, "requested_revision": PIN}}
 
 HELP = "Usage: harbor run [OPTIONS]\\n --seat SEAT=AGENT[@MODEL]\\n --seat-kwarg SEAT:KEY=VALUE\\n"
 FAKE_HARBOR = """#!{python}
@@ -94,12 +96,12 @@ def test_upstream_pypi_harbor_is_refused():
         r = guard(str(fake_harbor(Path(tmp) / "pypi", UPSTREAM)))      # its help may even list --seat: still refused
         assert r.returncode == 2 and "PASSED" not in r.stdout, (r.stdout, r.stderr)
         assert "not the pinned multi-seat fork" in r.stderr and "PyPI" in r.stderr and "internet" in r.stderr, r.stderr
-        assert f"uv tool install git+https://github.com/CHIGUI0/harbor@{PIN}" in r.stderr, r.stderr
+        assert f"uv tool install git+https://github.com/{HARBOR_REPO}@{PIN}" in r.stderr, r.stderr
 
 
 def test_another_commit_of_the_fork_is_refused():
     with tempfile.TemporaryDirectory() as tmp:
-        other = {"url": "https://github.com/CHIGUI0/harbor", "vcs_info": {"vcs": "git", "commit_id": "0" * 40}}
+        other = {"url": f"https://github.com/{HARBOR_REPO}", "vcs_info": {"vcs": "git", "commit_id": "0" * 40}}
         r = guard(str(fake_harbor(Path(tmp) / "old", other)))
         assert r.returncode == 2 and "0" * 40 in r.stderr, r.stderr
 

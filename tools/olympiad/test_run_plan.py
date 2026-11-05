@@ -352,9 +352,9 @@ def main():
     preview_formats(errors)
     team_only(errors)
     # built-in players need no account lane
-    oracle = run_round.matches(1, "darts", None, ["oracle"])
+    oracle = run_round.matches(1, "curling_g1", None, ["oracle"])
     assert oracle and all(m["lane"] == "builtin" for m in oracle), oracle
-    assert run_round.matches(1, "darts", None, ["oracle", "oracle"])[-1]["kind"] == "duel"
+    assert run_round.matches(1, "curling_g1", None, ["oracle", "oracle"])[-1]["kind"] == "duel"
     for e in errors:
         print("FAIL", e)
     if errors:

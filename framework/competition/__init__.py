@@ -1,4 +1,4 @@
-"""The Competition layer (fw_pattern_1020.md §3.0 ③, §3.3, §3.7; fwspec competition / competition-ledger / season /
+"""The Competition layer (fwspec competition / competition-ledger / season /
 fixture schemas): the optional layer above Run(Fixture). One Competition produces one independently interpretable
 ranking; a Season only groups Competitions (no total across sports). A Competition fills the slots a Task declares
 with Entries, makes Fixtures (stable anonymous codes per competition, hidden seeds by reference), hands them to the

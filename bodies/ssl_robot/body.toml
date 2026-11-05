@@ -1,4 +1,4 @@
-# The RoboOlympics SSL robot (bodies/ssl_robot/README.md): a RoboCup Small Size League robot after TIGERs Mannheim's
+# The Embodied Olympics SSL robot (bodies/ssl_robot/README.md): a RoboCup Small Size League robot after TIGERs Mannheim's
 # v2020 generation (the league's best documented robot, S1-S4), for the wheeled 5v5 soccer sport (sports/soccer_ssl).
 # The model is OUR OWN APPROXIMATION FROM PUBLISHED DIMENSIONS (body.py builds it; tools/make_model.py writes model.xml):
 # no team publishes a URDF / MJCF, TIGERs' CAD carries a non-commercial licence and ER-Force's CAD no licence, so
@@ -27,9 +27,9 @@ S6 = "ZJUNlict, Team Description Paper RoboCup 2024, Table 1 (benchmark of the v
 S7 = "RoboCup Small Size League rules, 2026-09-19 (github.com/RoboCup-SSL/ssl-rules 2ff4be0c): 3.2.2 shape, 3.2.4 dribbling device (at most 20 % of the ball inside the robot's convex hull seen from above), 3.2.5 vision pattern (figure 5 dimensions, figure 6 colours), 8.4.2 ball speed 6.5 m/s"
 S8 = "KIKS, Extended Team Description for RoboCup 2023: dribbler shaft about 36 mm above the carpet; a non-rotating dribbler hit head-on by a 2.3 m/s ball: rebound 379 mm with damper, 600 mm without (Table 2); ball lost when turning at 200 deg/s or more"
 S9 = "ZJUNlict, Extended Team Description for RoboCup 2019, 2.3: ball reception up to 8.5 m/s with the three-point dribbler; TIGERs' two-DoF damped dribbler about 5 m/s; an ordinary dribbler about 3 m/s"
-S10 = "ER-Force framework simulator (github.com/robotics-erlangen/framework, simball.cpp / simulator.cpp source comments, as read for the proposal soccer_ssl_proposal_zh.md appendix A): ball-robot restitution about 0.60, floor restitution 0.56"
+S10 = "ER-Force framework simulator (github.com/robotics-erlangen/framework, simball.cpp / simulator.cpp source comments, as read for the internal proposal appendix A): ball-robot restitution about 0.60, floor restitution 0.56"
 S12 = "RoboCup SSL rules 2026-09-19 (ssl-rules 2ff4be0c) 3.2.3 Color of Robots: 'distinctive coloring covering at least 20% of the robot's surrounding area (bottom and top surfaces do not count)', 'partially visible from all sides', 'interchangeable colors: one bright and one dark', 'Robot sides must avoid colors similar to those used in the vision pattern and ball', not reflective"
-S19 = "RoboCup SSL simulation setup (github.com/RoboCup-SSL/ssl-simulation-setup, robot-specs.yaml, the TIGERs entry used by the league's simulators): velMax 3.7 m/s, accMax 4.7 m/s^2, brkMax 5.9 m/s^2 [spec]; corroborated by the RoboCup 2025 Division A official logs (TIGERs autoref tracker, 17 matches): keepers accelerate at a median 3.1-4.7 m/s^2 per team in the second after a shot (review-notes/screening/ssl_teamtactics_1026_zh.md 7.3)"
+S19 = "RoboCup SSL simulation setup (github.com/RoboCup-SSL/ssl-simulation-setup, robot-specs.yaml, the TIGERs entry used by the league's simulators): velMax 3.7 m/s, accMax 4.7 m/s^2, brkMax 5.9 m/s^2 [spec]; corroborated by the RoboCup 2025 Division A official logs (TIGERs autoref tracker, 17 matches): keepers accelerate at a median 3.1-4.7 m/s^2 per team in the second after a shot (internal design notes 7.3)"
 S11 = "Moons' Industries ECU22048H18-S101 dribbling motor (S1 Table 1, 2.3): 55 W, rated speed 17000 rpm, direct 1:1 gear to the bar"
 
 [limits.base]                          # the chassis in the robot's own frame (bodies/servo.py PlanarBase, on the norm)
@@ -49,7 +49,7 @@ drive_torque_nm = 1.26                 # the yaw drive's torque cap
 [limits.base.source]
 speed_m_s = "S4 (3.2: velocity limit 3 m/s seen in the RoboCup 2025 vision records); S5 velMax 3.0 [config]"
 accel_m_s2 = "S19 (the league simulators' TIGERs spec: accMax 4.7 m/s^2; the 2025 logs: keepers at a median 3.1-4.7 m/s^2). Up to ssl-2 the value was S4's 3 m/s^2 (TIGERs' own vision records), with which our keepers reached far fewer shots than the 2025 keepers. "
-brake_m_s2 = "S19 (brkMax 5.9); S4: 'occasional breaking with 6 m/s^2'. With braking at 4.7 the built-in teams crashed about 31 times a match, with 5.9 about 20 (RoboCup 2025 Division A logs: 15.5 crash fouls a match; screening ssl_teamtactics_1026_zh.md 9)"
+brake_m_s2 = "S19 (brkMax 5.9); S4: 'occasional breaking with 6 m/s^2'. With braking at 4.7 the built-in teams crashed about 31 times a match, with 5.9 about 20 (RoboCup 2025 Division A logs: 15.5 crash fouls a match; internal screening notes 9)"
 jerk_m_s3 = "ESTIMATE: 50 x the acceleration (TIGERs plan bang-bang trajectories without a jerk limit, S1; the library's rule for unpublished jerk)"
 yaw_rate_rad_s = "S5 velMaxW 20 [config; no measurement published]"
 yaw_accel_rad_s2 = "S5 accMaxW 50 [config; no measurement published]"
@@ -111,8 +111,8 @@ side_band_front_gap_deg = 15.0         # ESTIMATE: +-15 deg kept clear in front 
                                        # sports/soccer_ssl/sim/onboard.py)
 side_band_min_share = 0.20             # S12: at least 20 % of the side area (checked by the tests)
 # S12: one team bright, one dark, interchangeable, and NOT the vision pattern's / ball's colours: a dark navy for
-# blue, a pale cream for yellow (hue of the team, far from the pattern's saturated blue / yellow, matte). 代你决定
-# (the coordinator, 2026-10-11): "blue / yellow by team"; these shades are the rule-compatible reading of it.
+# blue, a pale cream for yellow (hue of the team, far from the pattern's saturated blue / yellow, matte). Decided on the
+# user's behalf (2026-10-11): "blue / yellow by team"; these shades are the rule-compatible reading of it.
 side_band_rgba = { blue = [0.04, 0.08, 0.30, 1.0], yellow = [1.0, 0.95, 0.60, 1.0] }
 
 [dribbler_model]                       # body.py mount(): the dribbler's contact model (README "Dribbler")

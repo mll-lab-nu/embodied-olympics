@@ -1,4 +1,4 @@
-"""soccer_ssl's practice player (Chi 11-02; since Chi 11-03 the default and only one, practice opponent "practice_player";
+"""soccer_ssl's practice player (11-02; since 11-03 the default and only one, practice opponent "practice_player";
 sport.toml [devworld.practice_player]): TIGERs Mannheim's Sumatra, the AI of the RoboCup SSL Division A champions.
 A black box: it runs in the practice player's own container next to a seat's
 practice service (core/practice_player.py), on a network the seat cannot reach; its code, Sumatra's configuration and

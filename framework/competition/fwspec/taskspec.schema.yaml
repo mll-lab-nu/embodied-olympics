@@ -1,53 +1,53 @@
-# eo-taskspec/1：Task 的评测配置（taskspec.json）。
-# Task 的正式身份是发布摘要 = H(taskspec, instruction.md, 解析后的锁定文件)，见 task-release.schema.yaml。
-# 校验器另查本文件写不出的约束：机器人恰好分配一次、format 和 slots 一致、period_s、in_flight_per_robot、最坏墙钟时长不超过 wall_cap_s。
+# eo-taskspec/1: a Task's evaluation configuration (taskspec.json).
+# A Task's formal identity is its release digest = H(taskspec, instruction.md, the resolved lock file); see task-release.schema.yaml.
+# The validator also checks constraints this file cannot express: each robot assigned exactly once, format consistent with slots, period_s, in_flight_per_robot, worst-case wall-clock duration not above wall_cap_s.
 $schema: "http://json-schema.org/draft-07/schema#"
 $id: "https://eo.example/fwspec/taskspec.schema.yaml"
 title: "eo-taskspec/1"
-description: "一道 Task 的冻结评测配置：槽位结构、赛道、时间、传感器、动作时序、座位资源、练习场、复盘、完整性、有效性、计分、种子。"
+description: "A Task's frozen evaluation configuration: slot structure, track, timing, sensors, action timing, seat resources, practice ground, review, integrity, validity, scoring, seeds."
 type: object
 additionalProperties: false
 required: [schema, task_key, sport, track, action_layer, format, protocol, seat_protocol, continuity, slots, timing, termination, action, sensors, seat_resources, practice, tools, review, integrity, validity, scoring, seeds]
 properties:
   schema:
     const: "eo-taskspec/1"
-    description: "记录类型和版本。"
+    description: "Record type and version."
   task_key:
     $ref: "common.schema.yaml#/definitions/TaskKey"
-    description: "人读名字；依赖的实现改了只出新 release，名字不变。"
+    description: "Human-readable name; when a dependency's implementation changes only a new release is issued, the name stays."
   title:
     type: string
-    description: "给人看的标题。"
+    description: "Title for people."
   sport:
     type: string
     pattern: "^[a-z][a-z0-9_]{1,31}$"
-    description: "Sport 名；插件内容由锁定文件的 world_plugin 条目锁定。"
+    description: "Sport name; the plugin's content is locked by the lock file's world_plugin item."
   world:
     type: object
     additionalProperties: false
-    description: "交给 World 插件的运动参数，由插件声明的参数 schema 校验，Host 不解读。"
+    description: "Sport parameters handed to the World plugin, validated by the parameter schema the plugin declares; the Host does not interpret them."
     properties:
       params:
         type: object
-        description: "运动参数，例如赛道系列；改了它就是另一个 Task。"
+        description: "Sport parameters, e.g. the track series; changing them makes another Task."
   track:
     enum: [athlete, engineer]
-    description: "赛道：athlete 给技能接口，engineer 只给关节接口。"
+    description: "Track: athlete gets a skill interface, engineer only a joint interface."
   action_layer:
     enum: [skill, joint]
-    description: "动作层（代码名）：athlete 赛道用 skill，engineer 赛道用 joint。"
+    description: "Action layer (code name): the athlete track uses skill, the engineer track joint."
   format:
     enum: [solo, match, duel, team, multi]
-    description: "格式预设，按 slots 和运动自己的格式名推出（solo：只有一个参赛座位、场上没有对手，或运动把格式叫作 solo；match：一个参赛座位对对手（脚本或官方对手）；duel：两个参赛方各一座；team：某方不止一座且不超过两方；multi：超过两方），只作标签。"
+    description: "Format preset, derived from slots and the sport's own format name (solo: a single competing seat and no opponent on the field, or the sport calls the format solo; match: one competing seat against an opponent (scripted or official); duel: two entrant sides with one seat each; team: some side has more than one seat and there are at most two sides; multi: more than two sides); a label only."
   protocol:
     enum: [realtime, turn]
-    description: "时间协议：实时（世界按固定时钟走，不等任何人）或回合制（棋钟）。"
+    description: "Time protocol: real-time (the world runs on a fixed clock and waits for nobody) or turn-based (chess clock)."
   seat_protocol:
     const: "eo-seat/1"
-    description: "座位协议版本。"
+    description: "Seat protocol version."
   continuity:
     enum: [fresh, persistent]
-    description: "说明书变体和允许的场次赛制：persistent 版说明书多出 Series 一节（instruction_design_1020.md）；Fixture 的 continuity 必须和它相同。"
+    description: "Instruction variant and the fixture format allowed: the persistent instruction has an extra Series section; the Fixture's continuity must equal it."
   slots:
     $ref: "#/definitions/Slots"
   timing:
@@ -66,10 +66,10 @@ properties:
     type: object
     additionalProperties: false
     required: [tier]
-    description: "工具档：基线档不给控制算法，但练习沙盒完整。"
+    description: "Tool tier: the baseline tier gives no control algorithms, but the practice sandbox is complete."
     properties:
-      tier: {enum: [baseline, toolkit], description: "baseline 只给沙盒和协议客户端；toolkit 另给运动的工具清单。"}
-      list_ref: {type: string, description: "toolkit 档的工具清单在锁定文件里的条目名。"}
+      tier: {enum: [baseline, toolkit], description: "baseline gives only the sandbox and the protocol client; toolkit also gives the sport's tool list."}
+      list_ref: {type: string, description: "Item name of the toolkit tier's tool list in the lock file."}
   review:
     $ref: "#/definitions/Review"
   integrity:
@@ -82,84 +82,84 @@ properties:
     type: object
     additionalProperties: false
     required: [cell, official_pool, dev]
-    description: "种子：正式场次从隐藏池取，临时场次只用公开开发种子。"
+    description: "Seeds: formal fixtures draw from the hidden pool, ad-hoc fixtures use only public development seeds."
     properties:
-      cell: {type: string, description: "隐藏池里的格子名，例如 fixed-l1、duel、race6。"}
-      official_pool: {type: string, description: "锁定文件 private 部分里种子池条目的名字。"}
-      dev: {type: array, items: {type: integer}, minItems: 1, description: "公开开发种子，临时场次只能用这些。"}
+      cell: {type: string, description: "Cell name in the hidden pool, e.g. fixed-l1, duel, race6."}
+      official_pool: {type: string, description: "Name of the seed-pool item in the private part of the lock file."}
+      dev: {type: array, items: {type: integer}, minItems: 1, description: "Public development seeds; ad-hoc fixtures may use only these."}
   machine:
     $ref: "#/definitions/Machine"
   deliverables:
     type: object
     additionalProperties: false
-    description: "比赛之外要交的东西。"
+    description: "What must be delivered besides the match."
     properties:
-      final_program: {enum: [optional, required], description: "required 时赛后用 /app/output/final 的程序离线重打一场作诊断。"}
+      final_program: {enum: [optional, required], description: "When required, the program in /app/output/final plays one more match offline after the match, as a diagnostic."}
 
 definitions:
   Slots:
     type: object
     additionalProperties: false
     required: [robots, sides, first]
-    description: "槽位结构：几方、每方几座、每座控哪几台机器人、哪一方由平台对手占；Fixture 只往参赛座位里填 Entry。"
+    description: "Slot structure: how many sides, how many seats per side, which robots each seat controls, which side the platform opponent takes; a Fixture only fills Entries into the competing seats."
     properties:
       robots:
         type: array
         minItems: 1
-        description: "场上全部机器人。"
+        description: "Every robot on the field."
         items:
           type: object
           additionalProperties: false
           required: [id, body]
           properties:
             id: {$ref: "common.schema.yaml#/definitions/RobotId"}
-            body: {type: string, description: "身体名；版本由锁定文件的 robot_assets 锁定。"}
-            label: {type: string, description: "给人看的称呼，例如蓝车。"}
+            body: {type: string, description: "Body name; its version is locked by the lock file's robot_assets."}
+            label: {type: string, description: "Name for people, e.g. blue car."}
       sides:
         type: array
         minItems: 1
-        description: "各方；方的顺序只用于展示。"
+        description: "The sides; their order is for display only."
         items: {$ref: "#/definitions/Side"}
       first:
         type: object
         additionalProperties: false
         required: [choices, meaning]
-        description: "先手：Fixture 的 first 能取哪些方，以及在这项运动里是什么意思。"
+        description: "Who goes first: which sides the Fixture's first may name, and what it means in this sport."
         properties:
-          choices: {type: array, minItems: 1, items: {$ref: "common.schema.yaml#/definitions/SideId"}, description: "可选的方。"}
-          meaning: {type: string, description: "先手的含义，例如第一分的发球方、第一站的杆位。"}
+          choices: {type: array, minItems: 1, items: {$ref: "common.schema.yaml#/definitions/SideId"}, description: "The sides to choose from."}
+          meaning: {type: string, description: "What going first means, e.g. serving the first point, pole position at the first stage."}
   Side:
     type: object
     additionalProperties: false
     required: [id, kind, robots]
-    description: "一方。entrant 方由 Fixture 填 Entry；platform 方由平台对手占，属于评测条件。"
+    description: "A side. The Fixture fills Entries into an entrant side; a platform side is taken by the platform opponent and is part of the evaluation conditions."
     properties:
       id: {$ref: "common.schema.yaml#/definitions/SideId"}
-      kind: {enum: [entrant, platform], description: "entrant：参赛方；platform：平台对手。"}
-      robots: {type: array, minItems: 1, items: {$ref: "common.schema.yaml#/definitions/RobotId"}, description: "这一方的全部机器人。"}
+      kind: {enum: [entrant, platform], description: "entrant: a competing side; platform: the platform opponent."}
+      robots: {type: array, minItems: 1, items: {$ref: "common.schema.yaml#/definitions/RobotId"}, description: "All robots of this side."}
       seats:
         type: array
         minItems: 1
-        description: "参赛方的座位；各座位的 robots 合起来正好是这一方的 robots。"
+        description: "The entrant side's seats; the robots of its seats together are exactly the side's robots."
         items:
           type: object
           additionalProperties: false
           required: [id, robots]
           properties:
             id: {$ref: "common.schema.yaml#/definitions/SeatId"}
-            robots: {type: array, minItems: 1, items: {$ref: "common.schema.yaml#/definitions/RobotId"}, description: "这个座位能控的机器人。"}
-      team_channel: {type: boolean, description: "同一方座位之间是否开队内频道（say / team）。"}
+            robots: {type: array, minItems: 1, items: {$ref: "common.schema.yaml#/definitions/RobotId"}, description: "The robots this seat can control."}
+      team_channel: {type: boolean, description: "Whether seats of the same side get a team channel (say / team)."}
       controller:
         type: object
         additionalProperties: false
         required: [ref, kind]
-        description: "平台对手：锁定文件 private 部分的条目和参数；换等级就是另一个 Task。"
+        description: "Platform opponent: an item in the private part of the lock file and its parameters; another level is another Task."
         properties:
-          ref: {type: string, description: "锁定文件 private 部分的条目名。"}
-          kind: {enum: [scripted, policy, reference], description: "脚本对手、学习得到的策略、参考选手。"}
-          level: {type: string, description: "等级，例如 L1。"}
-          params: {type: object, description: "交给插件的对手参数。"}
-          category: {type: string, description: "给 agent 看的对手类别（英文一句），spec 和说明书都从这里取。"}
+          ref: {type: string, description: "Item name in the private part of the lock file."}
+          kind: {enum: [scripted, policy, reference], description: "Scripted opponent, learned policy, reference player."}
+          level: {type: string, description: "Level, e.g. L1."}
+          params: {type: object, description: "Opponent parameters handed to the plugin."}
+          category: {type: string, description: "The opponent category shown to the agent (one English sentence); spec and the instruction both take it from here."}
     if: {properties: {kind: {const: entrant}}}
     then: {required: [seats], not: {required: [controller]}}
     else: {required: [controller], not: {required: [seats]}}
@@ -167,174 +167,174 @@ definitions:
     type: object
     additionalProperties: false
     required: [control_dt_s, slowdown, period_s, start_barrier, prepare_s, wall_cap_s, grace_s, clock_s]
-    description: "时间契约：控制步、慢放、开局屏障、准备窗口、平台安全截止、回收宽限期、棋钟。"
+    description: "Timing contract: control step, slowdown, start barrier, preparation window, platform safety cutoff, reclaim grace period, chess clock."
     properties:
-      control_dt_s: {type: [number, "null"], exclusiveMinimum: 0, description: "控制步长（模拟秒）；回合制写 null。"}
-      slowdown: {type: [number, "null"], minimum: 1, description: "慢放倍数 k：模拟 1 秒在墙钟上走 k 秒，整场不变；回合制写 null。"}
-      period_s: {type: [number, "null"], description: "每一步的墙钟预算 = control_dt_s × slowdown；物理、渲染、规划都要在预算内完成。"}
+      control_dt_s: {type: [number, "null"], exclusiveMinimum: 0, description: "Control step length (simulated seconds); null for turn-based."}
+      slowdown: {type: [number, "null"], minimum: 1, description: "Slowdown factor k: 1 simulated second takes k wall-clock seconds, constant over the match; null for turn-based."}
+      period_s: {type: [number, "null"], description: "Wall-clock budget per step = control_dt_s x slowdown; physics, rendering and planning must all finish within it."}
       start_barrier:
         type: object
         additionalProperties: false
         required: [t0_wait_s, lead_s]
-        description: "开局屏障：所有参赛座位都到达（第一次请求）的时刻是 t0。"
+        description: "Start barrier: t0 is the moment every competing seat has arrived (made its first request)."
         properties:
-          t0_wait_s: {type: number, minimum: 0, description: "第一个座位到达后最多等这么久就开 t0（墙钟秒）。"}
-          lead_s: {type: number, minimum: 0, description: "全员 ready 之后到世界开跑的间隔（墙钟秒）。"}
-      prepare_s: {type: number, minimum: 0, description: "准备窗口（墙钟秒，从 t0 算）；截止前座位没发 ready，它所在的方按缺席处理。"}
-      wall_cap_s: {type: number, exclusiveMinimum: 0, description: "平台安全截止（墙钟秒，从 t0 算）= ⌈1.05 × termination.wall_bound_s⌉（最坏时长加 5%）；撞上算平台故障、作废重赛，不按当时比分结算。运动没声明上界时取 agent 时限（缺口，不许冻结）。"}
+          t0_wait_s: {type: number, minimum: 0, description: "After the first seat arrives, wait at most this long before opening t0 (wall-clock seconds)."}
+          lead_s: {type: number, minimum: 0, description: "Interval from everyone being ready to the world starting (wall-clock seconds)."}
+      prepare_s: {type: number, minimum: 0, description: "Preparation window (wall-clock seconds from t0); if a seat has not sent ready by the deadline, its side is treated as a no-show."}
+      wall_cap_s: {type: number, exclusiveMinimum: 0, description: "Platform safety cutoff (wall-clock seconds from t0) = ceil(1.05 x termination.wall_bound_s) (worst-case duration plus 5 %); hitting it is a platform fault, the match is voided and rerun, never settled at the score of the moment. When the sport declares no bound, the agent time limit is used (a gap; such a Task may not be frozen)."}
       heartbeat:
         type: object
         additionalProperties: false
         required: [max_stall_s]
-        description: "世界推进心跳：比赛进行中世界超过 max_stall_s 墙钟秒没有推进一步就是平台卡死，Runner 按平台故障结束比赛；复盘冻结期间世界按规则不推进，改看 Host 的心跳。"
+        description: "World progress heartbeat: if during the match the world does not advance a step for more than max_stall_s wall-clock seconds, the platform is stuck and the Runner ends the match as a platform fault; during a review freeze the world does not advance by rule, and the Host's heartbeat is watched instead."
         properties:
-          max_stall_s: {type: number, exclusiveMinimum: 0, description: "允许的最长停滞（墙钟秒）。"}
-      grace_s: {type: number, minimum: 0, description: "比赛结束后座位容器的回收宽限期（墙钟秒）；harness 退出不算退赛。"}
-      clock_s: {type: [number, "null"], description: "回合制每个座位的棋钟（墙钟秒），只在自己的回合走；实时写 null。"}
+          max_stall_s: {type: number, exclusiveMinimum: 0, description: "Longest stall allowed (wall-clock seconds)."}
+      grace_s: {type: number, minimum: 0, description: "Grace period for reclaiming the seat containers after the match (wall-clock seconds); a harness exit is not retiring."}
+      clock_s: {type: [number, "null"], description: "Turn-based: each seat's chess clock (wall-clock seconds), running only on its own turn; null for real-time."}
   Termination:
     type: object
     additionalProperties: false
     required: [rule, max_units, max_unit_sim_s, max_sim_s, wall_bound_s]
-    description: "运动的有限终止规则和由它推出的时长上界；到点按运动规则结算。"
+    description: "The sport's finite termination rule and the duration bounds derived from it; at the end the match is settled under the sport's rules."
     properties:
       rule:
         type: object
-        description: 运动的有限终止规则：标识、参数、写进说明书的一句话。
+        description: "The sport's finite termination rule: id, parameters, the one sentence written into the instruction."
         additionalProperties: false
         required: [ref, text]
         properties:
-          ref: {type: string, description: "插件声明的终止规则标识，随 world_plugin 锁定。"}
-          params: {type: object, description: "规则参数。"}
-          text: {type: string, description: "写进说明书的一句话。"}
-      max_units: {type: [integer, "null"], minimum: 1, description: "计分单元（每分、每站）个数的上界，也是复盘次数的上界；null = 运动还没声明。"}
-      max_unit_sim_s: {type: [number, "null"], exclusiveMinimum: 0, description: "单个计分单元的模拟时长上界（秒）。"}
-      max_sim_s: {type: [number, "null"], exclusiveMinimum: 0, description: "整场模拟时长上界，不超过 max_units × max_unit_sim_s。"}
-      max_platform_s: {type: number, minimum: 0, description: "回合制：平台方自己回合最多占用的墙钟秒数（有平台方时要声明）。"}
-      wall_bound_s: {type: [number, "null"], exclusiveMinimum: 0, description: "最坏墙钟时长 = prepare_s + lead_s + max_units × review.window_s + max_sim_s × slowdown（回合制：prepare_s + lead_s + 各参赛座位的棋钟 + max_platform_s）；wall_cap_s 由它加 5% 得出；null 的 Task 不许冻结。"}
+          ref: {type: string, description: "Id of the termination rule the plugin declares, locked with world_plugin."}
+          params: {type: object, description: "Rule parameters."}
+          text: {type: string, description: "The one sentence written into the instruction."}
+      max_units: {type: [integer, "null"], minimum: 1, description: "Upper bound on the number of scoring units (points, stages), also the upper bound on reviews; null = not declared by the sport yet."}
+      max_unit_sim_s: {type: [number, "null"], exclusiveMinimum: 0, description: "Upper bound on one scoring unit's simulated duration (seconds)."}
+      max_sim_s: {type: [number, "null"], exclusiveMinimum: 0, description: "Upper bound on the whole match's simulated duration, not above max_units x max_unit_sim_s."}
+      max_platform_s: {type: number, minimum: 0, description: "Turn-based: at most how many wall-clock seconds the platform side's own turns take (declared when there is a platform side)."}
+      wall_bound_s: {type: [number, "null"], exclusiveMinimum: 0, description: "Worst-case wall-clock duration = prepare_s + lead_s + max_units x review.window_s + max_sim_s x slowdown (turn-based: prepare_s + lead_s + every competing seat's chess clock + max_platform_s); wall_cap_s adds 5 % to it; a Task with null may not be frozen."}
   Action:
     type: object
     additionalProperties: false
     required: [layer_delay_steps, in_flight_per_robot, limits, batch, safe_action]
-    description: "动作时序（由 Host 的动作队列执行，插件不管）和安全动作（插件声明）。服务器在第 r 步接收的动作固定在第 r + layer_delay_steps 步生效。reaction_delay_steps（反应延迟 D）在 core 0.5.0 删除：程序自己的计算和传输时间算程序的，世界不等；写了会被拒绝。"
+    description: "Action timing (enforced by the Host's action queue, not the plugin) and safe actions (declared by the plugin). An action the server receives at step r takes effect at exactly step r + layer_delay_steps. reaction_delay_steps (reaction delay D) was removed in core 0.5.0: the program's own compute and transfer time belongs to the program, the world does not wait; writing it is rejected."
     properties:
-      layer_delay_steps: {type: integer, minimum: 0, description: "动作层的固定延迟：skill 动作层的规划预算，平台必须在这段时间里备好；joint 动作层一般为 0。"}
-      in_flight_per_robot: {type: integer, minimum: 1, description: "每台机器人已接收、未生效的动作上限，默认 layer_delay_steps + 1。"}
+      layer_delay_steps: {type: integer, minimum: 0, description: "Fixed delay of the action layer: the skill layer's planning budget, which the platform must meet; usually 0 for the joint layer."}
+      in_flight_per_robot: {type: integer, minimum: 1, description: "Limit on actions per robot received but not yet in effect; default layer_delay_steps + 1."}
       limits:
-        description: "座位限速：derived 按 eo-seat/1 的公式推出，或者给固定值。"
+        description: "Seat rate limits: derived by the eo-seat/1 formula, or fixed values."
         oneOf:
           - {const: derived}
           - type: object
             additionalProperties: false
             required: [rate_per_s, open_requests]
             properties:
-              rate_per_s: {type: integer, minimum: 1, description: 每秒请求数上限。}
-              open_requests: {type: integer, minimum: 1, description: 同时未完成的请求数上限。}
-      batch: {type: boolean, description: "是否接受批量 act：实时 true，回合制 false。"}
+              rate_per_s: {type: integer, minimum: 1, description: Requests per second limit.}
+              open_requests: {type: integer, minimum: 1, description: Limit on requests outstanding at once.}
+      batch: {type: boolean, description: "Whether batched act is accepted: true for real-time, false for turn-based."}
       safe_action:
         type: object
         additionalProperties: false
         required: [on_silence, on_exit, text]
-        description: "安全动作（插件声明，随 Task 冻结）：座位不发指令时、这一方退出后，机器人执行什么。"
+        description: "Safe actions (declared by the plugin, frozen with the Task): what the robot does when its seat sends no command, and after its side exits."
         properties:
-          on_silence: {enum: [hold_last, finish_then_ready, brake_hold, stop], description: "没有新指令时：保持上一条、做完当前动作回准备姿态、刹停保持、停住。"}
-          on_exit: {enum: [park, hold, stop], description: "这一方认输、缺席或 DNF 之后：移出场地停放、原地保持、停住。"}
-          text: {type: string, description: "写进说明书的一句话。"}
+          on_silence: {enum: [hold_last, finish_then_ready, brake_hold, stop], description: "Without a new command: keep the last one, finish the current action and return to the ready pose, brake and hold, stop."}
+          on_exit: {enum: [park, hold, stop], description: "After the side resigns, does not show or DNFs: park off the field, hold in place, stop."}
+          text: {type: string, description: "The one sentence written into the instruction."}
   Sensors:
     type: object
     additionalProperties: false
     required: [renderer, cameras, state, reply_views]
-    description: "传感器规格：相机帧率、分辨率、延迟写死在 Task 里，在模拟时间里精确执行，所有座位一样。"
+    description: "Sensor specification: camera frame rate, resolution and delay are fixed in the Task, executed exactly in simulated time, the same for every seat."
     properties:
-      renderer: {type: string, description: "Host 渲染池给选手画图用的渲染器（特殊画法做成渲染器插件，随锁定文件锁定）。"}
+      renderer: {type: string, description: "The renderer the Host's render pool uses to draw images for the competitors (special drawing is done as a renderer plugin, locked with the lock file)."}
       cameras:
         type: array
-        description: "相机；几何（安装位置、视场）由插件声明，帧率、分辨率、延迟在这里冻结。"
+        description: "Cameras; geometry (mount, field of view) is declared by the plugin, frame rate, resolution and delay are frozen here."
         items:
           type: object
           additionalProperties: false
           required: [id, rate_hz, width, height, latency_steps]
           properties:
-            id: {type: string, description: "相机名。"}
-            rate_hz: {type: number, exclusiveMinimum: 0, description: "帧率（模拟时间）。"}
-            width: {type: integer, minimum: 1, description: "宽（像素）。"}
-            height: {type: integer, minimum: 1, description: "高（像素）。"}
-            latency_steps: {type: integer, minimum: 0, description: "第 c 步拍的帧在第 c + latency_steps 步交付；渲染在这段时间里并行完成，世界不等它。"}
-            history: {type: integer, minimum: 1, description: "每次观测带最近几帧。"}
-            mount: {type: string, description: "安装位置的说明。"}
+            id: {type: string, description: "Camera name."}
+            rate_hz: {type: number, exclusiveMinimum: 0, description: "Frame rate (simulated time)."}
+            width: {type: integer, minimum: 1, description: "Width (pixels)."}
+            height: {type: integer, minimum: 1, description: "Height (pixels)."}
+            latency_steps: {type: integer, minimum: 0, description: "A frame taken at step c is delivered at step c + latency_steps; rendering runs in parallel during that time, the world does not wait for it."}
+            history: {type: integer, minimum: 1, description: "How many recent frames each observation carries."}
+            mount: {type: string, description: "Description of the mount."}
       delivery:
         enum: [on_request, every_step]
-        description: "相机交付模型（core 0.5.4）：on_request（缺省）= observe 时画当前世界、按 latency_steps 扣住再交付；every_step = 每个控制步都拍一帧、后台画，observe 立刻返回 latency_steps 步之前拍的那一帧，一次一帧。"
+        description: "Camera delivery model (core 0.5.4): on_request (default) = observe renders the current world and holds it back latency_steps before delivery; every_step = a frame is taken every control step and rendered in the background, and observe returns at once the frame taken latency_steps steps earlier, one frame at a time."
       state:
         type: object
         additionalProperties: false
         required: [fields_ref, latency_steps]
-        description: "状态观测：本体和裁判信息。"
+        description: "State observation: proprioception and referee information."
         properties:
-          fields_ref: {type: string, description: "插件声明的观测白名单条目名；Host 只发白名单里的字段。"}
-          latency_steps: {type: integer, minimum: 0, description: "状态观测的延迟步数。"}
+          fields_ref: {type: string, description: "Name of the observation-whitelist entry the plugin declares; the Host sends only whitelisted fields."}
+          latency_steps: {type: integer, minimum: 0, description: "Delay of the state observation in steps."}
       reply_views:
         type: object
         additionalProperties: false
         required: [enabled]
-        description: "动作结果画面：走同一条观测管线；实时项目按 latency_steps 经观测流送到，回合制随 act 回复返回。"
+        description: "Action result images: through the same observation pipeline; real-time sports deliver them in the observation stream after latency_steps, turn-based sports return them with the act reply."
         properties:
-          enabled: {type: boolean, description: "插件是否提供动作结果画面。"}
-          latency_steps: {type: integer, minimum: 0, description: "实时项目里结果画面的交付延迟步数。"}
+          enabled: {type: boolean, description: "Whether the plugin provides action result images."}
+          latency_steps: {type: integer, minimum: 0, description: "Delivery delay of result images in real-time sports, in steps."}
   SeatResources:
     type: object
     additionalProperties: false
     required: [cpus, memory, gpus, disk, pids, pool, network]
-    description: "座位资源形状：一个座位一个资源池，座位容器、练习沙盒、agent 写的控制器共用。"
+    description: "Seat resource shape: one resource pool per seat, shared by the seat container, the practice sandbox and the controllers the agent writes."
     properties:
-      cpus: {type: integer, minimum: 1, description: "vCPU 数（1 vCPU = 1 个硬件线程，即逻辑 CPU），座位独占；按赛道统一（Chi 10-31：运动员 4、工程师 8，framework/task/defaults.toml [seat.cpus]），各项运动相同。"}
-      memory: {$ref: "common.schema.yaml#/definitions/Size", description: "整个座位的内存上限（父 cgroup）。"}
-      gpus: {type: integer, minimum: 0, description: "独占 GPU 数。"}
-      gpu_class: {type: [string, "null"], description: "GPU 型号档：<型号> 或 <型号>/mig-<切片规格>。正式档（Chi 10-31）为 rtxpro6000/mig-2g.48gb+gfx：半张 RTX PRO 6000 Blackwell（一个 MIG 2g.48gb+gfx 实例，48 GB），约等于 1.1 张 RTX 4090；整卡或别的切片不算这一档。没有 GPU 写 null。"}
+      cpus: {type: integer, minimum: 1, description: "Number of vCPUs (1 vCPU = 1 hardware thread, i.e. a logical CPU), exclusive to the seat; uniform per track (athlete 4, engineer 8, framework/task/defaults.toml [seat.cpus]), the same for every sport."}
+      memory: {$ref: "common.schema.yaml#/definitions/Size", description: "Memory cap of the whole seat (parent cgroup)."}
+      gpus: {type: integer, minimum: 0, description: "Number of exclusive GPUs."}
+      gpu_class: {type: [string, "null"], description: "GPU class: <model> or <model>/mig-<slice profile>. The official class is rtxpro6000/mig-2g.48gb+gfx: half an RTX PRO 6000 Blackwell (one MIG 2g.48gb+gfx instance, 48 GB), about 1.1 RTX 4090; a whole card or another slice is not this class. null without a GPU."}
       gpu_slice:
         type: [object, "null"]
         additionalProperties: false
         required: [model, mig_profile, memory, equivalent]
-        description: "给 GPU 的座位拿到的那一份 GPU（framework/task/defaults.toml [seat.gpu]）；没有 GPU 写 null。"
+        description: "The share of a GPU a GPU seat gets (framework/task/defaults.toml [seat.gpu]); null without a GPU."
         properties:
-          model: {type: string, description: "整卡型号，例如 NVIDIA RTX PRO 6000 Blackwell。"}
-          mig_profile: {type: string, description: "MIG 实例规格，例如 2g.48gb+gfx（半张卡，带图形能力）。"}
-          memory: {type: string, description: "这一份的显存，例如 48GB。"}
-          equivalent: {type: string, description: "写明的等价关系，例如 about 1.1 × an RTX 4090。"}
-      disk: {$ref: "common.schema.yaml#/definitions/Size", description: "工作区和 home 的容量。"}
-      pids: {type: integer, minimum: 64, description: "进程数上限。"}
-      pool: {const: shared_per_seat, description: "座位内的所有容器共用这一个池。"}
+          model: {type: string, description: "Whole-card model, e.g. NVIDIA RTX PRO 6000 Blackwell."}
+          mig_profile: {type: string, description: "MIG instance profile, e.g. 2g.48gb+gfx (half a card, with graphics)."}
+          memory: {type: string, description: "This share's GPU memory, e.g. 48GB."}
+          equivalent: {type: string, description: "The stated equivalence, e.g. about 1.1 x an RTX 4090."}
+      disk: {$ref: "common.schema.yaml#/definitions/Size", description: "Capacity of the workspace and home."}
+      pids: {type: integer, minimum: 64, description: "Process-count limit."}
+      pool: {const: shared_per_seat, description: "All containers of the seat share this one pool."}
       network:
         type: object
         additionalProperties: false
         required: [install, play]
-        description: "网络：装 harness 时可以出网，装完断开；比赛中只能到官方世界和本座位的网关。"
+        description: "Network: outbound access while installing the harness, cut afterwards; during the match only the official world and the seat's gateway are reachable."
         properties:
-          install: {const: egress, description: "安装阶段允许出网。"}
-          play: {const: world_and_gateway_only, description: "比赛阶段只能到官方世界和本座位网关。"}
+          install: {const: egress, description: "Outbound network allowed during installation."}
+          play: {const: world_and_gateway_only, description: "During the match only the official world and the seat's gateway are reachable."}
   Machine:
     type: object
     additionalProperties: false
     required: [status]
-    description: "status not_set：每个机器人一个座位的工程师团队格式，从没调过，机器和 GPU 都先空着（Chi 10-31），只写 note。status set：一场比赛的机器（Chi 10-31，所有运动一套上限，core/machine.py）：参赛座位 + 世界容器 + 平台座位 + 系统 + 练习选手，各部分分开写，total_vcpu 是它们的和；min_world 是任务声明的最少稳定世界，只给外部用户参考（tools/generate.py machine）。"
+    description: "status not_set: an engineer team format with one seat per robot, never tuned; machine and GPU are left open for now, only note is written. status set: the machine of one match (one set of caps for every sport, core/machine.py): competing seats + world container + platform seat + system + practice players, each written apart; total_vcpu is their sum; min_world is the minimum stable world the task declares, for external users' reference only (tools/generate.py machine)."
     properties:
       status: {enum: [set, not_set]}
-      note: {type: string, description: "not_set 的说明。"}
-      unit: {const: vCPU, description: "单位：vCPU。"}
-      unit_is: {type: string, description: "单位的含义：1 vCPU = 1 个硬件线程（逻辑 CPU）。"}
+      note: {type: string, description: "Explanation for not_set."}
+      unit: {const: vCPU, description: "Unit: vCPU."}
+      unit_is: {type: string, description: "Meaning of the unit: 1 vCPU = 1 hardware thread (logical CPU)."}
       seats:
         type: object
         additionalProperties: false
         required: [count, vcpu_each, l3_domain]
-        description: "参赛座位：个数和每座 vCPU（= seat_resources.cpus，两条赛道都是 16 = 一整个 L3 域，SEATCPU 方案 B）。"
+        description: "Competing seats: count and vCPUs per seat (= seat_resources.cpus; 16 = one whole L3 domain on both tracks)."
         properties:
           count: {type: integer, minimum: 1}
           vcpu_each: {type: integer, minimum: 1}
-          l3_domain: {type: boolean, description: "座位正好是一整个 L3 缓存域。"}
+          l3_domain: {type: boolean, description: "A seat is exactly one whole L3 cache domain."}
       world:
         type: object
         additionalProperties: false
         required: [vcpu, physics_referee, render, plan, plan_workers_per_seat, plan_vcpu_per_seat]
-        description: "世界容器：官方上限（所有运动 12 vCPU），内部固定分成 物理+裁判 / 画图 / 规划 worker（运动员赛道每座位独占 plan_vcpu_per_seat；没有规划 worker 的任务把规划这份给画图）。"
+        description: "World container: the official cap (12 vCPU for every sport), split internally into physics+referee / rendering / planning workers (on the athlete track each seat has plan_vcpu_per_seat of its own; tasks without planning workers give the planning share to rendering)."
         properties:
           vcpu: {type: integer, minimum: 1}
           physics_referee: {type: integer, minimum: 1}
@@ -346,45 +346,45 @@ definitions:
         type: object
         additionalProperties: false
         required: [vcpu]
-        description: "平台座位（核心 0.5.6：脚本对手的程序当座位跑）。大小按运动实测声明（sport.toml [platform_seat] cpus + measured，最多一个选手座位）；没测过的运动用赛道座位大小。0 = 没有。"
+        description: "Platform seat (core 0.5.6: the scripted opponent's program runs as a seat). Its size is declared from the sport's measurements (sport.toml [platform_seat] cpus + measured, at most one competitor seat); unmeasured sports use the track's seat size. 0 = none."
         properties:
           vcpu: {type: integer, minimum: 0}
-          basis: {type: string, description: "大小的来源：measured: <实测出处>，或赛道座位大小（未测）。"}
+          basis: {type: string, description: "Where the size comes from: measured: <source of the measurement>, or the track's seat size (unmeasured)."}
           by_level:
             type: object
-            description: "核心 0.5.13：大小和任务不同的级别（sport.toml [platform_seat] level_cpus，例如留出的评测对手）：{级别: vCPU}。任务按它格式列出的级别里最大的定大小；跑别的级别时，那一场按这里分配（框架后端；tools/pool_alloc.py alloc --platform N）。"
+            description: "core 0.5.13: levels whose size differs from the task's (sport.toml [platform_seat] level_cpus, e.g. a held-out evaluation opponent): {level: vCPU}. The task is sized by the largest of the levels its format lists; a match at another level is allocated by this table (framework backends; tools/pool_alloc.py alloc --platform N)."
             additionalProperties: {type: integer, minimum: 1}
       system:
         type: object
         additionalProperties: false
         required: [vcpu]
-        description: "留给系统（操作系统、运行时、Host 的线程）。"
+        description: "Left to the system (operating system, runtime, the Host's threads)."
         properties:
           vcpu: {type: integer, minimum: 0}
       practice_players:
         type: object
         additionalProperties: false
         required: [count, vcpu_each]
-        description: "练习选手容器（每个提供练习选手的座位一个）。"
+        description: "Practice-player containers (one per seat that provides a practice player)."
         properties:
           count: {type: integer, minimum: 0}
           vcpu_each: {type: integer, minimum: 0}
-      machine_vcpu: {type: integer, minimum: 1, description: "一场比赛一台机器的 vCPU（g4-standard-48：48）。"}
-      total_vcpu: {type: integer, minimum: 1, description: "各部分之和：seats.count × seats.vcpu_each + world + platform_seat + system + practice_players。"}
-      fits: {type: boolean, description: "total_vcpu ≤ machine_vcpu。"}
+      machine_vcpu: {type: integer, minimum: 1, description: "vCPUs of the one machine a match gets (g4-standard-48: 48)."}
+      total_vcpu: {type: integer, minimum: 1, description: "Sum of the parts: seats.count x seats.vcpu_each + world + platform_seat + system + practice_players."}
+      fits: {type: boolean, description: "total_vcpu <= machine_vcpu."}
       min_seat:
         type: object
         additionalProperties: false
         required: [vcpu, source]
-        description: "任务声明的最少稳定座位 vCPU（SEATCPU：运动员 4、工程师 8），只给外部用户参考，不是正式座位。"
+        description: "The minimum stable seat vCPU the task declares (athlete 4, engineer 8), for external users' reference only, not the official seat."
         properties:
           vcpu: {type: integer, minimum: 1}
-          source: {enum: [platform, sport], description: "platform：defaults.toml [seat.min_cpus]；sport：sport.toml [machine] min_seat_vcpu。"}
+          source: {enum: [platform, sport], description: "platform: defaults.toml [seat.min_cpus]; sport: sport.toml [machine] min_seat_vcpu."}
       min_world:
         type: object
         additionalProperties: false
         required: [vcpu, render, status]
-        description: "任务声明的最少稳定世界 vCPU（VCPUMIN 实测）和那时的画图配置，只给外部用户参考，不是正式配置；没测时 vcpu、render 为 null。"
+        description: "The minimum stable world vCPU the task declares (measured) and the rendering configuration at that size, for external users' reference only, not the official configuration; vcpu and render are null when unmeasured."
         properties:
           vcpu: {type: [integer, "null"], minimum: 1}
           render:
@@ -400,115 +400,115 @@ definitions:
     type: object
     additionalProperties: false
     required: [access, package, sandbox, sidecar]
-    description: "练习场：正式任务全程开放、完全开放。"
+    description: "Practice ground: for official tasks open throughout and fully open."
     properties:
-      access: {enum: [throughout, preparation, preparation_review], description: "开放时段；正式任务只能是 throughout，其余两个值只给研究对照。"}
-      package: {enum: [open, api], description: "open：座位里有完整练习沙盒（同一份插件 + 可重置的简化 Host）；api 只给研究对照。"}
+      access: {enum: [throughout, preparation, preparation_review], description: "When it is open; official tasks can only be throughout, the other two values are for research controls only."}
+      package: {enum: [open, api], description: "open: the seat has the full practice sandbox (the same plugin + a resettable simplified Host); api is for research controls only."}
       sandbox:
         type: object
-        description: 座位里的练习沙盒。
+        description: The practice sandbox in the seat.
         additionalProperties: false
         required: [in_seat, resettable_host, truth]
         properties:
-          in_seat: {type: boolean, description: "沙盒是否在座位里。"}
-          resettable_host: {type: boolean, description: "是否带可以重置的简化 Host。"}
-          truth: {type: boolean, description: "沙盒是否给真值状态。"}
+          in_seat: {type: boolean, description: "Whether the sandbox is in the seat."}
+          resettable_host: {type: boolean, description: "Whether it has a resettable simplified Host."}
+          truth: {type: boolean, description: "Whether the sandbox gives ground-truth state."}
       sidecar:
         type: object
         additionalProperties: false
         required: [opponents, max_worlds, realtime_rehearsal]
-        description: "练习边车：黑盒对手和彩排世界。"
+        description: "Practice sidecar: black-box opponents and rehearsal worlds."
         properties:
-          opponents: {type: array, items: {type: string}, description: "可以练的黑盒对手，例如 none、L1、self。"}
-          max_worlds: {type: integer, minimum: 0, description: "同时开的练习世界上限。"}
-          realtime_rehearsal: {type: boolean, description: "是否有按正式时钟走的彩排世界。"}
+          opponents: {type: array, items: {type: string}, description: "Black-box opponents to practise against, e.g. none, L1, self."}
+          max_worlds: {type: integer, minimum: 0, description: "Limit on practice worlds open at once."}
+          realtime_rehearsal: {type: boolean, description: "Whether there is a rehearsal world running on the official clock."}
   Review:
     type: object
     additionalProperties: false
     required: [after, window_s, on_timeout, early_resume, submitter, why_max_chars, plan_max_chars, diagnostics]
-    description: "复盘：到点自动恢复，不判负；WHY/PLAN 照样要求和记录，缺失、空、模板进诊断。"
+    description: "Review: resumes automatically at the deadline, no forfeit; WHY/PLAN are still required and recorded, and missing, empty or template submissions go into the diagnostics."
     properties:
-      after: {enum: [unit, action, none], description: "实时项目每个计分单元之后、回合制每手之后、不复盘。"}
-      window_s: {type: number, minimum: 0, description: "复盘窗口（墙钟秒，从冻结时刻算）。"}
-      windows_s: {type: object, additionalProperties: {type: number, minimum: 0}, description: "core 0.5.2：按单元结束原因（Phase.reason，如 half_time）的复盘窗口，覆盖 window_s；没列的原因用 window_s。"}
-      on_timeout: {const: auto_resume, description: "窗口到点自动恢复比赛，不判负。"}
-      early_resume: {const: all_due_ready, description: "该复盘的座位都 ready 就提前恢复。"}
-      submitter: {const: any_seat_process, description: "参赛系统的任何进程都可以提交；平台记录调用路径和文本。"}
-      why_max_chars: {type: integer, minimum: 1, description: "WHY 字数上限。"}
-      plan_max_chars: {type: integer, minimum: 1, description: "PLAN 字数上限。"}
-      diagnostics: {type: array, items: {enum: [missing, empty, template]}, description: "公开报告的复盘诊断项；口径可复核，允许“无法判断”。"}
+      after: {enum: [unit, action, none], description: "After each scoring unit (real-time), after each move (turn-based), or no review."}
+      window_s: {type: number, minimum: 0, description: "Review window (wall-clock seconds from the freeze)."}
+      windows_s: {type: object, additionalProperties: {type: number, minimum: 0}, description: "core 0.5.2: review windows by the unit's end reason (Phase.reason, e.g. half_time), overriding window_s; reasons not listed use window_s."}
+      on_timeout: {const: auto_resume, description: "At the window's end the match resumes automatically, no forfeit."}
+      early_resume: {const: all_due_ready, description: "Resume early once every seat due to review is ready."}
+      submitter: {const: any_seat_process, description: "Any process of the entrant system may submit; the platform records the call path and the text."}
+      why_max_chars: {type: integer, minimum: 1, description: "Character limit of WHY."}
+      plan_max_chars: {type: integer, minimum: 1, description: "Character limit of PLAN."}
+      diagnostics: {type: array, items: {enum: [missing, empty, template]}, description: "Review diagnostics in the public report; the criteria can be re-checked, and \"undecidable\" is allowed."}
   Integrity:
     type: object
     additionalProperties: false
     required: [tolerance, on_exceed, abort]
-    description: "实时完整性：如实记录世界比墙钟落后多少、多少帧和规划没按时交付、网关和服务商不可用多久；容忍度以内照常，超出算平台故障（服务商一项算外部故障）。"
+    description: "Real-time integrity: records truthfully how far the world lagged the wall clock, how many frames and plans were not delivered in time, and how long the gateway and the provider were unavailable; within tolerance play goes on, beyond it is a platform fault (an external fault for the provider item)."
     properties:
       tolerance:
         type: object
-        description: "各项指标的容忍度。回合制 Task（protocol turn，Chi 11-05）只保留 model_access_lost；世界落后、控制步迟到、画面失约和规划失约这几项都写 n/a（不适用：世界等每一次行动），Judge 和 Runner 对它们不设门槛。"
+        description: "Tolerance of each metric. A turn-based Task (protocol turn) keeps only model_access_lost; world lag, control-step lateness, image misses and plan misses are all n/a (not applicable: the world waits for every move), and the Judge and the Runner set no threshold for them."
         additionalProperties: false
         required: [world_lag_p99_s, world_lag_max_s, late_step_p99_s, render_miss_fraction, plan_miss_fraction, model_access_lost]
         properties:
-          world_lag_p99_s: {oneOf: [{type: number, minimum: 0}, {const: n/a}], description: "世界落后墙钟的 p99（秒）；赛后算。"}
-          world_lag_max_s: {oneOf: [{type: number, minimum: 0}, {const: n/a}], description: "单次落后（尖峰）的上限（秒）；一越界就中止。"}
-          late_step_p99_s: {oneOf: [{type: number, minimum: 0}, {const: n/a}], description: "控制步迟到的 p99（秒）。"}
-          render_miss_fraction: {oneOf: [{type: number, minimum: 0, maximum: 1}, {const: n/a}], description: "没按声明延迟交付的相机帧占比上限。"}
-          render_miss_floor: {oneOf: [{type: integer, minimum: 0}, {const: n/a}], description: "画面失约的件数下限：失约帧数还要超过它才算越界（失约 > max(比例 × 总帧数, 下限)）；默认 2（Chi 10-21 定）。"}
-          plan_miss_fraction: {oneOf: [{type: number, minimum: 0, maximum: 1}, {const: n/a}], description: "skill 规划没在 layer_delay_steps 内备好的占比上限。"}
-          plan_miss_floor: {oneOf: [{type: integer, minimum: 0}, {const: n/a}], description: "规划失约的件数下限：迟到的动作数还要超过它才算越界（迟到 > max(比例 × 总数, 下限)）；默认 2（Chi 10-21 定）。"}
+          world_lag_p99_s: {oneOf: [{type: number, minimum: 0}, {const: n/a}], description: "p99 of the world's lag behind the wall clock (seconds); computed after the match."}
+          world_lag_max_s: {oneOf: [{type: number, minimum: 0}, {const: n/a}], description: "Cap on a single lag (spike) (seconds); the match is aborted as soon as it is crossed."}
+          late_step_p99_s: {oneOf: [{type: number, minimum: 0}, {const: n/a}], description: "p99 of control-step lateness (seconds)."}
+          render_miss_fraction: {oneOf: [{type: number, minimum: 0, maximum: 1}, {const: n/a}], description: "Cap on the fraction of camera frames not delivered within the declared delay."}
+          render_miss_floor: {oneOf: [{type: integer, minimum: 0}, {const: n/a}], description: "Count floor for image misses: the missed frames must also exceed it to count as a breach (misses > max(fraction x total frames, floor)); default 2."}
+          plan_miss_fraction: {oneOf: [{type: number, minimum: 0, maximum: 1}, {const: n/a}], description: "Cap on the fraction of skill plans not ready within layer_delay_steps."}
+          plan_miss_floor: {oneOf: [{type: integer, minimum: 0}, {const: n/a}], description: "Count floor for plan misses: the late actions must also exceed it to count as a breach (late > max(fraction x total, floor)); default 2."}
           model_access_lost:
             type: object
             additionalProperties: false
             required: [min_s, match_fraction]
-            description: "模型服务出错只看损失的时间：一个座位整场会话（准备 + 比赛）累计拿不到模型回答、且没有补还的时间超过 max(min_s, match_fraction × 整场会话时长（准备 + 比赛）) 才作废（Chi 10-21；下限 300 秒与准备阶段补还 Chi 11-05 定，方案 C）；快速恢复的错误不计。准备阶段（t0 到开赛）丢掉的时间补还给该座位：它自己的准备截止时间往后推这么多，最多 prep_giveback_max_s，补还的部分不计入；比赛和复盘窗口里丢掉的时间照常计入。原因在网关算平台故障，在服务商算外部故障，分不清算原因未定。"
+            description: "Model-service errors count only by the time lost: a match is voided only when one seat's cumulative time without a model answer over the whole session (preparation + match), not given back, exceeds max(min_s, match_fraction x whole session duration (preparation + match)) (floor 300 s, with the preparation give-back); errors that recover quickly do not count. Time lost in the preparation (t0 to the match start) is given back to the seat: its own preparation deadline moves later by that much, at most prep_giveback_max_s, and the given-back part does not count; time lost in the match and the review windows counts as usual. A cause in the gateway is a platform fault, in the provider an external fault, and if it cannot be told the cause is undetermined."
             properties:
-              min_s: {type: number, minimum: 0, description: "下限（秒）。"}
-              match_fraction: {type: number, minimum: 0, maximum: 1, description: "占整场会话时长（准备 + 比赛）的比例（名字沿用）。"}
-              prep_giveback_max_s: {type: number, minimum: 0, description: "准备阶段补还的上限（秒）：一个座位在准备阶段丢掉的模型服务时间，最多补还这么多（它的准备截止时间往后推，安全上限也跟着推）；没有这一项或为 0 时不补还（Chi 11-05，方案 C）。"}
-      on_exceed: {const: platform_fault, description: "超出容忍度算平台故障（服务商一项算外部故障），作废重赛，绝不当成给 agent 的额外时间。"}
-      abort: {enum: [at_breach, at_end], description: "at_breach：最大值和累计类指标（单次落后、心跳停滞、模型服务损失时间）一越界，Runner 就经 Host 的管理通道结束比赛（termination integrity_abort）；比例类指标（p99、失约比例）赛后算；累计类按 Task 最坏时长算出的门槛判定“已经必然越界”（模型服务损失时间用最坏的准备 + 比赛时长）。at_end：全部赛后算。"}
+              min_s: {type: number, minimum: 0, description: "Floor (seconds)."}
+              match_fraction: {type: number, minimum: 0, maximum: 1, description: "Fraction of the whole session duration (preparation + match) (the name is kept)."}
+              prep_giveback_max_s: {type: number, minimum: 0, description: "Cap on the preparation give-back (seconds): model-service time a seat lost in the preparation is given back up to this much (its preparation deadline moves later, and the safety cap moves with it); absent or 0 means no give-back."}
+      on_exceed: {const: platform_fault, description: "Exceeding a tolerance is a platform fault (an external fault for the provider item); the match is voided and rerun, never treated as extra time for the agent."}
+      abort: {enum: [at_breach, at_end], description: "at_breach: as soon as a maximum or cumulative metric (single lag, heartbeat stall, model-service time lost) is crossed, the Runner ends the match through the Host's management channel (termination integrity_abort); fraction metrics (p99, miss fractions) are computed after the match; cumulative metrics are judged \"bound to breach\" against a threshold computed from the Task's worst-case duration (model-service time lost uses the worst-case preparation + match duration). at_end: everything computed after the match."}
   Validity:
     type: object
     additionalProperties: false
     required: [unit, separable_results, separable_test_ref, faults]
-    description: "有效性规则：平台故障默认整场作废、整场重赛；只有声明并验证过结果可分离的格式才逐方作废。"
+    description: "Validity rules: by default a platform fault voids and reruns the whole match; only formats that declare and have verified separable results void per side."
     properties:
-      unit: {enum: [match, side], description: "作废的单位。"}
-      separable_results: {type: boolean, description: "各方结果是否互不影响（计时赛、一人一次的试投）。"}
-      separable_test_ref: {type: [string, "null"], description: "unit = side 时必须引用验证过结果可分离的测试，否则写 null。"}
+      unit: {enum: [match, side], description: "The unit that is voided."}
+      separable_results: {type: boolean, description: "Whether the sides' results are independent of each other (time trials, one attempt per competitor)."}
+      separable_test_ref: {type: [string, "null"], description: "When unit = side, must reference the test that verified the results are separable; otherwise null."}
       faults:
         type: object
         additionalProperties: false
         required: [agent, plugin, platform, external, undetermined]
-        description: "每类故障的处理：void 按 unit 作废并由 Runner 重赛；decide 按运动规则结算。"
+        description: "How each fault class is handled: void voids by unit and the Runner reruns; decide settles under the sport's rules."
         properties:
-          agent: {const: decide, description: "参赛系统自己的问题照常结算（输、DNF）。"}
-          plugin: {const: void, description: "运动插件缺陷。"}
-          platform: {const: void, description: "平台故障。"}
-          external: {const: void, description: "外部服务故障。"}
-          undetermined: {const: void, description: "原因未定：证据不足时如实记录，按作废处理。"}
+          agent: {const: decide, description: "The entrant system's own problems are settled as usual (loss, DNF)."}
+          plugin: {const: void, description: "A sport-plugin defect."}
+          platform: {const: void, description: "A platform fault."}
+          external: {const: void, description: "An external service fault."}
+          undetermined: {const: void, description: "Cause undetermined: recorded truthfully when the evidence is insufficient, treated as void."}
   Scoring:
     type: object
     additionalProperties: false
     required: [result, hook, points, continuous]
-    description: "计分：运动插件的 result() 给每方的分数、名次、状态，这里声明怎么读。"
+    description: "Scoring: the sport plugin's result() gives each side's score, rank and status; this declares how to read it."
     properties:
-      result: {enum: [winner, ranking, score], description: "winner：有唯一的第一名；ranking：完整名次；score：对一条线计分（单人）。"}
-      hook: {type: string, description: "运动计分和有效性规则在锁定文件里的条目名（judge）。"}
-      points: {type: [array, "null"], items: {type: number}, minItems: 2, description: "名次积分表（ranking 用）：运动 sport.toml [formats.<format>] points，第 i 项是第 i 名在运动排名所计单位（例如一轮 heat）里得的分，项数等于方数；随名次单调且不全相同，递增表示分少者排前（F9U 1-2-3），递减表示分多者排前。没有声明写 null（ranking 时是锁定缺口）。"}
+      result: {enum: [winner, ranking, score], description: "winner: a single first place; ranking: a full ranking; score: a score along one line (solo)."}
+      hook: {type: string, description: "Item name of the sport's scoring and validity rules in the lock file (judge)."}
+      points: {type: [array, "null"], items: {type: number}, minItems: 2, description: "Points per rank (for ranking): the sport's sport.toml [formats.<format>] points; item i is the points rank i earns in the unit the sport ranks by (e.g. one heat), one item per side; monotonic in rank and not all equal; increasing means fewer points rank first (e.g. 1-2-3), decreasing means more points rank first. null when not declared (a lock gap for ranking)."}
       draws:
         type: [object, "null"]
         additionalProperties: false
         required: [after, allowed_by]
-        description: "core 0.5.2：可以打平的位置（运动 sport.toml [tiebreaks] draw_after）；场次允许平局时（fixture draws），这一步之后仍平就以平局结束、后面的决胜（点球）不进行。null：每场分胜负。"
+        description: "core 0.5.2: where a match may end level (the sport's sport.toml [tiebreaks] draw_after); when the fixture allows draws (fixture draws), a match still level after this step ends as a draw and the later tiebreak (shoot-out) is not played. null: every match has a winner."
         properties:
-          after: {type: string, description: "最后一个仍然进行的决胜项，例如 goals。"}
-          allowed_by: {const: fixture, description: "由场次（赛事排程）决定这一场是否允许平局。"}
+          after: {type: string, description: "The last tiebreak item still played, e.g. goals."}
+          allowed_by: {const: fixture, description: "The fixture (competition schedule) decides whether this match may end in a draw."}
       continuous:
         type: [object, "null"]
         additionalProperties: false
         required: [name, range]
-        description: "连续分（越大越好），写在 result() 每方的 metrics 里。"
+        description: "Continuous score (higher is better), written in each side's metrics of result()."
         properties:
-          name: {type: string, description: "连续分的名字。"}
-          range: {type: array, items: {type: number}, minItems: 2, maxItems: 2, description: "取值范围。"}
+          name: {type: string, description: "Name of the continuous score."}
+          range: {type: array, items: {type: number}, minItems: 2, maxItems: 2, description: "Value range."}

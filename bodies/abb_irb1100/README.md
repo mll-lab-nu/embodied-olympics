@@ -28,4 +28,4 @@ planner (the accelerations above are ABB's worst case, the arm stretched with it
 the real arm is faster in most poses with a 0.14 kg paddle); ABB's collision detection (a model-based torque supervision with a sensitivity
 in per cent, no force threshold published: the self-collision warning uses the library's 20 N).
 
-Table tennis on this body (B9, the serve-receivability test): `docs/benchmarks/abb-irb1100-tt-b9-20261010.md`.
+Table tennis on this body (B9, the serve-receivability test): internal design notes.

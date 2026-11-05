@@ -384,35 +384,6 @@ def test_leakcheck_config_from_the_manifest():
     assert len(lk.problems(bad)) == 4, lk.problems(bad)
 
 
-def test_v5_pilot_taskspec():
-    """The joint-level pilot's make_v5_tasks.py: a tier task's TaskSpec = the generated base's, with the task's id, the
-    tier's GPU and the timing of the compose it wrote; tests/ holds the same file; task.toml records its sha256."""
-    import hashlib
-    sys.path.insert(0, str(next(ROOT.glob("tools/pilots/*/make_v5_tasks.py")).parent))
-    import make_v5_tasks as v5
-    with tempfile.TemporaryDirectory() as tmp:
-        out = Path(tmp) / "x-joint-v5-match-cpu"
-        write(out, {
-            "environment/docker-compose.yaml": ('services:\n  sim:\n    image: x\n    environment:\n'
-                                                '      PREPARE_TIMEOUT_S: "7200"\n      MATCH_TIMEOUT_S: "25200"\n'
-                                                '      READY_TIMEOUT_S: "1800"\n  player:\n    image: y\n'
-                                                '    environment:\n      READY_TIMEOUT_S: "1"\n'),
-            "environment/sim/taskspec.json": json.dumps({
-                "schema": "ro-taskspec/1", "id": "x-match-wallclock-program-lowlevel-standard", "generator": "gen-1",
-                "resource": {"cpus": 6, "memory": "16g", "gpus": 1}, "options": {"practice.package": "api"},
-                "timing": {"prepare_s": 1800, "review_s": 600, "match_s": 5400, "clock_s": None}}),
-            "task.toml": ('[metadata.taskspec]\nid = "x-match-wallclock-program-lowlevel-standard"\nsha256 = "x"\n'
-                          '[agent]\ntimeout_sec = 1.0\n')})
-        ts = v5.write_taskspec(out, "cpu")
-        assert ts["id"] == out.name and ts["resource"]["gpus"] == 0 and ts["generator"] == "gen-1+make_v5_tasks"
-        assert ts["timing"] == {"prepare_s": 7200, "review_s": 1800, "match_s": 25200, "clock_s": None}, ts["timing"]
-        raw = (out / "environment" / "sim" / "taskspec.json").read_bytes()
-        assert (out / "tests" / "taskspec.json").read_bytes() == raw
-        meta = tomllib.loads((out / "task.toml").read_text())
-        assert meta["metadata"]["taskspec"] == {"id": out.name, "sha256": hashlib.sha256(raw).hexdigest()}
-        assert meta["agent"]["timeout_sec"] == 1.0
-
-
 def main():
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)]
     bad = 0

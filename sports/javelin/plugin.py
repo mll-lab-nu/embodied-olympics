@@ -5,7 +5,7 @@ the event from sport.toml [spec]: a 500 g javelin with the crossflow model of ki
 pressure behind the centre of mass turns the nose down), the runway with its 8 m arc and 28.96 deg sector, the
 Unitree G1 (bodies/unitree_g1) holding the javelin at its grip in its right fist, the rules that it is thrown over the
 shoulder and along its axis (kit.throwing.style), and the reference's and the high level's techniques (techniques.json). The seat throws its
-trials alone (Final: the kit's final alone; Chi 11-05, the review of #382). The Engineer
+trials alone (Final: the kit's final alone; 11-05, the review of #382). The Engineer
 track is open robot control with nothing given (sport.toml [modes.low], [seat.low] policies = []): the low level's /spec
 has no library of throws and no walking policy (ThrowEvent.walking False: the legs are always under a plan; the rig's
 walker is the kit's stand-in, kit/throwing/stand.py). A fall is the fall rule of our sports (D1, [spec] fall_rule); a

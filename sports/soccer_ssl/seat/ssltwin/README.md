@@ -98,7 +98,7 @@ restarts and SSL-Vision. Robots: blue first, world frame (blue attacks +x); both
 
 `python3 -m ssltwin.parity official REF.json` then `/opt/train/bin/python -m ssltwin.parity twin OUT.json REF.json`
 prints the table (38 scenarios: runs, braking, turns, timeout, rolling, walls, drops, kicks, chips, dribbling,
-receiving, oblique hull contacts, a moving or turning robot batting the ball, kicks off the opening's centre line, sliding across the plunger or turning, collisions, passes, pushes). The screening report `ssltwin_1101_zh.md` has the measured table.
+receiving, oblique hull contacts, a moving or turning robot batting the ball, kicks off the opening's centre line, sliding across the plunger or turning, collisions, passes, pushes). The screening internal report has the measured table.
 
 | the official world | the twin |
 |---|---|
@@ -126,7 +126,7 @@ World steps per second, summed over the batch (one step of 5 control steps, CUDA
 threads (no GPU): 1v1 about 0.9x10^5, 11v11 about 4x10^4 at batch 4 096. Memory: a 1v1 batch of 65 536 holds about
 0.16 GB of GPU memory, 11v11 at 65 536 about 2.4 GB.
 
-The SSL Engineer seat has **no GPU by default** (Chi 11-01; 32 GiB and 8192 pids as every Engineer seat, #533): the
+The SSL Engineer seat has **no GPU by default** (11-01; 32 GiB and 8192 pids as every Engineer seat, #533): the
 twin then runs on the seat's CPU threads. The GPU-probe test cells give the seat half an RTX PRO 6000 (MIG 2g.48gb) per
 run: set `pool = { gpus = 1 }` on the cell's task (a `[[tasks]]` entry of a test branch's sport.toml, as soccer_hsl's
 Engineer tasks do, then `tools/generate.py soccer_ssl`), never on the default tasks.

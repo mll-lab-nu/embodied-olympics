@@ -1,0 +1,42 @@
+# Example site config: the settings of one installation that stay out of the repository (tools/site_config.py).
+# Copy it to ~/.config/embodied-olympics/site.toml (or anywhere, and set EO_SITE_CONFIG=/path/to/site.toml), then edit
+# the copy. Every key is optional; the comments give the default used without it. Host names and paths below are
+# placeholders.
+
+[remote]
+# ssh user for the hosts named below; empty: your ~/.ssh/config decides
+ssh_user = ""
+# the other docker hosts the live tools watch (tools/olympiad/live_board.py, monitor.py, broadcast.py --hosts);
+# default: none (this host only)
+hosts = ["gpu-host-2.example.org"]
+
+[olympiad]
+# where tools/olympiad/run_round.py writes its per-round results on every host (default: olympiad_results next
+# to the checkout, run_round.py --results)
+results = "~/olympiad_results"
+# where monitor.py mirrors the other hosts' results (default: olympiad_results_mirror next to the checkout)
+results_mirror = "~/olympiad_results_mirror"
+# links shown on the live pages (default: none, the link is left out)
+monitor_url = "http://localhost:8046/"
+site_url = ""
+broadcast_url = "http://localhost:8048"
+# hours added to UTC for the times shown on the live pages (default 0)
+utc_offset_hours = 0
+
+# the checkouts whose Harbor job directories live_board.py / broadcast.py scan, per host ("local" = this host);
+# default: the current checkout only
+[olympiad.trees]
+local = ["~/embodied-olympics", "~/embodied-olympics-run2"]
+"gpu-host-2.example.org" = ["~/embodied-olympics"]
+
+[conformance]
+# where tools/conformance.py --remote HOST copies the repo and runs (relative paths are under the remote home;
+# default eo-conformance-remote)
+remote_root = "eo-conformance-remote"
+
+# Not in this file: environment variables of the run host that some parts read directly.
+#   EO_SELFHOST_ROUTES   the self-hosted model routes' upstreams, ROUTE=URL pairs, e.g.
+#                        selfhost_glm=http://203.0.113.10:8080,selfhost_deepseek=http://203.0.113.10:8082
+#                        (players/metering/think_proxy.py and the egress allow-list of framework/backends/apptainer_site.py)
+#   EO_CONFORMANCE_REMOTE_ROOT   overrides [conformance] remote_root
+#   EO_RUNNER_ENV        the CI runner's site file (tools/ci/runner/README.md)

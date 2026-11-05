@@ -2,7 +2,7 @@
  "about": "the legal full-load test per Task (tools/fullload.py): a match with every entrant seat at full load on one official machine slot of the class; a passing row closes integrity.tolerance",
  "rows": [
   {
-   "backend_id": "compose-kangrui-fl-racing",
+   "backend_id": "compose-fl-racing",
    "gpus_per_seat": 0,
    "integrity": {
     "acts": 3730,
@@ -79,7 +79,7 @@
    "why": []
   },
   {
-   "backend_id": "compose-kangrui-rf8",
+   "backend_id": "compose-rf8",
    "gpus_per_seat": 0,
    "integrity": {
     "acts": 24788,
@@ -341,7 +341,7 @@
    "why": []
   },
   {
-   "backend_id": "compose-kangrui-rf8",
+   "backend_id": "compose-rf8",
    "gpus_per_seat": 0,
    "integrity": {
     "acts": 37420,
@@ -603,7 +603,7 @@
    "why": []
   },
   {
-   "backend_id": "compose-kangrui-fl-racing",
+   "backend_id": "compose-fl-racing",
    "gpus_per_seat": 0,
    "integrity": {
     "acts": 3842,

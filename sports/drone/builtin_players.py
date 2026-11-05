@@ -3238,10 +3238,10 @@ class Reference:
         return v
 
     START_GAP_S = 1.0
-    MULTI_GAP_S = 3.0                             # DRONEMULTI3 (Chi 11-02, D2): heat and final (three, four drones):
+    MULTI_GAP_S = 3.0                             # DRONEMULTI3 (11-02, D2): heat and final (three, four drones):
                                                   # 3 s between starts (1 s before). The copies then reach the first
                                                   # shutter gate apart instead of queueing there together, where the
-                                                  # 11-02 runs had most of their mid-air contacts (cluster A, 20 events,
+                                                  # 11-02 runs had most of their mid-air contacts (an HPC cluster, 20 events,
                                                   # L2: heats 10.0 -> 2.2 %, finals 11.9 -> about 5 % of flights)
 
     def start_gap(self, slot, slots, f) -> float:
