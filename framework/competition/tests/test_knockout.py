@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The release boards' new formats (EVALOPS 11-03, plan evalops_1103_zh.md section 4, E1):
+"""The release boards' new formats :
 
   - round_robin_knockout_serial@1 (`eo comp define --board persistent --format rr+ko`): six stand-in entrants plan 15
     round-robin fixtures in 5 rounds of 3; forged Verdicts (a draw, a tie on points, one no_result) seed the
@@ -9,9 +9,9 @@
   - points_table@1: a hand-computed table of six (a draw; a tie on points and score difference that head-to-head
     decides; a tie that only the lots decide), the same in any input order and under another hash seed;
   - last_round@1: the last round ranks, a tie there goes to the best round, a line without a last-round result last;
-  - best_round@1: the best round ranks, a tie there goes to the second-best round (Chi 11-04);
+  - best_round@1: the best round ranks, a tie there goes to the second-best round;
   - mean_round@1: the mean of the rounds ranks, a round without a valid result counting 0, a tie there goes to the
-    best round, then the lots (Chi 11-04 PM).
+    best round, then the lots.
 
     python3 framework/competition/tests/test_knockout.py      (python >= 3.10; standard library only)
 """
@@ -387,7 +387,7 @@ class LastRound(unittest.TestCase):
 
 
 class BestRound(unittest.TestCase):
-    """best_round@1 (Chi 11-04) on the persistent solo series: the best round ranks; alpha and beta level there (9),
+    """Best_round@1 on the persistent solo series: the best round ranks; alpha and beta level there (9),
     alpha's second best (6) beats beta's (5); gamma's best (10) ranks first though its last round has no result."""
     SCORES = {"alpha": [9, 6, 2], "beta": [5, 9, 1], "gamma": [10, 8, None]}
 
@@ -424,7 +424,7 @@ class BestRound(unittest.TestCase):
 
 
 class MeanRound(unittest.TestCase):
-    """mean_round@1 (Chi 11-04 PM, every solo sport of the release) on the persistent solo series: the mean of the 3
+    """Mean_round@1 (every solo sport of the release) on the persistent solo series: the mean of the 3
     rounds ranks, a round without a valid result counting 0 (as heats_final@1's time trial, #673)."""
 
     def play(self, scores, peek=None):

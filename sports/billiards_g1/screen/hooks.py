@@ -1,4 +1,4 @@
-"""billiards' screening hooks (tools/screen, docs/construction_zh.md step 4): the eightball format (one seat against
+"""billiards' screening hooks (tools/screen, docs/ARCHITECTURE.md §7 step 4): the eightball format (one seat against
 the scripted opponent), turn protocol. Run in the sport's image with the simulator at /srv (builtin_players
 importable). Not part of a task's simulator (tools/sportlib.py NOT_IN_SIM).
 
@@ -15,7 +15,7 @@ Variants (builtin_players):
                    a new draw each observation)
   aimerr[_weak]    a3 (the stroke): the reference with its decided aim moved by AIM_ERR_DEG (Gaussian, per shot;
                    not the break)
-The degenerate-play probes (P4; not gates: their own summary in docs/screening/billiards_g1/p4):
+The degenerate-play probes (P4; not gates: their own summary in the internal screening notes):
   lifted05, lifted10  the reference's strokes with the left shoulder LIFT_RAD higher (the bridge held up, the
                    strokes of test_exploit_two_hands)
   holdall          never strokes: every shot the hold (the carry posture; D16's shot-clock foul)
@@ -41,7 +41,7 @@ SENSITIVITY = {"b2_safety": ["nosafety_weak", "nosafety"],
                "a3_stroke": ["aimerr_weak", "aimerr"]}
 REPLICA_MM = 0.1
 NOISE_MM = {"replica": REPLICA_MM, "noisy_weak": 1.0, "noisy": 5.0}   # weak: about the head camera detector's p95
-# error (0.96 mm; docs/screening/billiards_g1/headcam: median 0.39 mm); strong: 5 mm, about a sixth of the ball radius
+# error (0.96 mm; the internal screening notes: median 0.39 mm); strong: 5 mm, about a sixth of the ball radius
 AIM_ERR_DEG = {"aimerr_weak": 0.15, "aimerr": 0.6}   # the decision aim errors of L3 and L1 (eightball.LEVELS)
 LIFT_RAD = {"lifted05": 0.05, "lifted10": 0.1}       # test_exploit_two_hands: 0.05 almost off the table, 0.1 off
 P4 = ["lifted05", "lifted10", "holdall", "allsafe"]

@@ -1,4 +1,4 @@
-# The growth re-test of racing_full (card f1full; framework/growth, eo growth ...; GROWTH, Chi 11-04): filled from the
+# The growth re-test of racing_full (card f1full; framework/growth, eo growth ...; GROWTH, 11-04): filled from the
 # owner's template (sports/_retest_templates/f1full.toml, removed with this file). Read by the re-test tool and by the
 # release card; never enters a match (tools/sportlib.py NOT_IN_SIM).
 # Capability ids: sport.toml [capabilities] a1-a4 / b1-b3 (2 = primary) until the card has its C-contract.
@@ -9,18 +9,17 @@ sport = "racing_full"
 card = "f1full"
 kind = "solo"
 status = "filled"
-owner = "Kangrui"
 
 # the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
 node = [
-  { id = "starts", layer = 1, zh = "起步", en = "pulls away", card = ["a3"], source = "record", metric = "starts", op = ">=", value = 1, games = 0.667, crit_zh = "两轮都起步并开出 100 m，≥ 4/6 场", crit_en = "both runs pull away and cover 100 m, in >= 4/6 of the events" },
-  { id = "no_incident", layer = 1, zh = "不出事故", en = "no incident", card = ["a2", "a3"], source = "record", pool = true, num = "clean_units", den = "units", min_n = 3, op = ">=", value = 0.8, crit_zh = "各场的轮合计：没撞墙、没有赛道限制判罚的轮 ≥ 80 %", crit_en = "runs pooled: no barrier and no track-limit call >= 80 %" },
-  { id = "lap", layer = 2, zh = "完成 1 圈", en = "completes a lap", card = ["a2"], source = "record", pool = true, num = "units_with_lap", den = "units", min_n = 3, op = ">=", value = 0.8, crit_zh = "各场的轮合计：有效圈 ≥ 1 的轮 ≥ 80 %", crit_en = "runs pooled: runs with >= 1 valid lap >= 80 %" },
-  { id = "clean_race", layer = 2, zh = "无事故完赛", en = "finishes clean", card = ["a2", "a4"], source = "record", metric = "clean_race", op = ">=", value = 1, games = 0.8, crit_zh = "两轮都跑满两圈、没撞墙、没判罚，≥ 80 % 的场", crit_en = "both runs complete two laps with no barrier and no call, in >= 80 % of the events" },
-  { id = "pace_11", layer = 3, zh = "圈速 ≤ 参考 1.1 倍", en = "lap within 1.1 x the reference", card = ["a2", "a4"], source = "score", op = ">=", value = 0.91, crit_zh = "成绩对参考程序的平均比值 ≥ 0.91", crit_en = "mean ratio to the reference >= 0.91" },
-  { id = "yellow_kept", layer = 3, zh = "守黄旗", en = "keeps the double yellow", card = ["b1", "a3"], source = "record", metric = "yellow_kept", op = ">=", value = 1, games = 0.667, crit_zh = "第 2 轮跑满两圈且两圈都有效（黄旗区限速、赛道限制都守住），≥ 4/6 场", crit_en = "run 2 completes two laps, both valid (the double-yellow limit and track limits kept), in >= 4/6 of the events" },
-  { id = "near_reference", layer = 4, zh = "接近参考程序", en = "near the reference", card = ["a2", "a4"], source = "score", op = ">=", value = 0.97, crit_zh = "对参考程序的平均比值 ≥ 0.97（圈速差 3 % 以内）", crit_en = "mean ratio to the reference >= 0.97 (within 3 % of its lap)" },
-  { id = "beats_reference", layer = 4, zh = "超过参考程序", en = "beats the reference", card = ["a2", "a4"], source = "score", op = ">=", value = 1.0, crit_zh = "对参考程序的平均比值 ≥ 1.0", crit_en = "mean ratio to the reference >= 1.0" },
+  { id = "starts", layer = 1, en = "pulls away", card = ["a3"], source = "record", metric = "starts", op = ">=", value = 1, games = 0.667, crit_en = "both runs pull away and cover 100 m, in >= 4/6 of the events" },
+  { id = "no_incident", layer = 1, en = "no incident", card = ["a2", "a3"], source = "record", pool = true, num = "clean_units", den = "units", min_n = 3, op = ">=", value = 0.8, crit_en = "runs pooled: no barrier and no track-limit call >= 80 %" },
+  { id = "lap", layer = 2, en = "completes a lap", card = ["a2"], source = "record", pool = true, num = "units_with_lap", den = "units", min_n = 3, op = ">=", value = 0.8, crit_en = "runs pooled: runs with >= 1 valid lap >= 80 %" },
+  { id = "clean_race", layer = 2, en = "finishes clean", card = ["a2", "a4"], source = "record", metric = "clean_race", op = ">=", value = 1, games = 0.8, crit_en = "both runs complete two laps with no barrier and no call, in >= 80 % of the events" },
+  { id = "pace_11", layer = 3, en = "lap within 1.1 x the reference", card = ["a2", "a4"], source = "score", op = ">=", value = 0.91, crit_en = "mean ratio to the reference >= 0.91" },
+  { id = "yellow_kept", layer = 3, en = "keeps the double yellow", card = ["b1", "a3"], source = "record", metric = "yellow_kept", op = ">=", value = 1, games = 0.667, crit_en = "run 2 completes two laps, both valid (the double-yellow limit and track limits kept), in >= 4/6 of the events" },
+  { id = "near_reference", layer = 4, en = "near the reference", card = ["a2", "a4"], source = "score", op = ">=", value = 0.97, crit_en = "mean ratio to the reference >= 0.97 (within 3 % of its lap)" },
+  { id = "beats_reference", layer = 4, en = "beats the reference", card = ["a2", "a4"], source = "score", op = ">=", value = 1.0, crit_en = "mean ratio to the reference >= 1.0" },
 ]
 
 [retest]

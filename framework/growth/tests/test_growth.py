@@ -46,7 +46,7 @@ def _cfg(kind="duel"):
     nodes[7] = {"id": "n7", "layer": 4, "card": ["C1"], "source": "score", "tier": "strongest", "op": ">=",
                 "value": 0.5}
     for n in nodes:
-        n.update(zh=n["id"], en=n["id"], crit_zh="-", crit_en="-")
+        n.update(en=n["id"], crit_en="-")                 # English only: other languages are optional
     return {"schema": C.SCHEMA, "sport": "toy", "kind": kind, "status": "filled",
             "retest": {"task": "toy-match", "seeds": [9101, 9102, 9103, 9104], "plays_as": "A",
                        "checkpoints": ["kickoff:1", "final:1", "final:3", "final:5", "final:last"],
@@ -66,6 +66,17 @@ def test_config_check():
     assert any("8" in e for e in errs) and any("C2" in e for e in errs)
     bad["capabilities"]["uncovered"] = {"C2": "no record field yet"}
     assert not any("primary capability C2" in e for e in C.check(bad))
+
+
+def test_other_language_texts_optional():
+    cfg = _cfg()
+    cfg["node"][0].update(fr="noeud", crit_fr="critere")          # a translated text where a sport adds one
+    assert C.check(cfg) == []
+    assert C.text(cfg["node"][0], "fr") == "noeud" and C.text(cfg["node"][1], "fr") == "n1"   # falls back to English
+    assert C.text(cfg["node"][0], "fr", "crit_") == "critere" and C.text(cfg["node"][1], "fr", "crit_") == "-"
+    card = C.card_view(cfg)
+    assert card["nodes"][0]["fr"] == "noeud" and "fr" not in card["nodes"][1]
+    assert "id" in card["nodes"][0] and C.lang_fields({"id": "x", "op": ">=", "en": "e", "fr": "f"}) == {"fr": "f"}
 
 
 def test_repo_configs():

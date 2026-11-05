@@ -1,4 +1,4 @@
-"""The entrant's lifecycle (IMPL-CORE item 4; fw_pattern §7 decision 3; eo-seat/1 9.7): a review window runs out ->
+"""The entrant's lifecycle (eo-seat/1 9.7): a review window runs out ->
 play resumes, nobody loses (WHY / PLAN still recorded, a missing / empty one goes to the diagnostics), every seat due
 ready resumes early; POST /<seat>/resign: the side loses (two sides) or retires (more), any seat of a side may do it;
 a harness session's end is only an event (per seat, from the Backend's events file, or every seat); the preparation

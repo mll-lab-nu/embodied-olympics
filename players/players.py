@@ -34,7 +34,7 @@ HARNESSES = ("claude-code", "codex", "kimi-code", "grok-build", "deepseek-harnes
              "minish", "testseat", "builtin")   # minish: the minimal shell agent (FWTEST2 test
 # branch); testseat: the re-wake's platform test seat (players/harnesses/stub_wake.py, no model)
 ADAPTERS = HERE / "adapters.toml"      # per harness: shell_markers, adapters (core 0.3.0; the core names no harness)
-# The tools a seat must never have (framework_arch_zh.md "资源与计量": no web search, no web fetch, and nothing that wakes
+# The tools a seat must never have (resources and metering: no web search, no web fetch, and nothing that wakes
 # a headless session later or from outside: a session that ends is a seat that ends), per harness, and how its adapter
 # takes the list (agent_kwargs). validate() checks every player against it, so every run script's seats carry the ban.
 REQUIRED_DISABLED = {"claude-code": ("WebSearch", "WebFetch", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList",

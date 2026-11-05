@@ -27,10 +27,10 @@ DIR/s<seed>[_r<i>]/run.json    command, seed, containers, driver log tail, timin
 DIR/metrics.json               per match: valid, reason, scores, won, score share, the core's act linkage and C1
                                description (core/diagnose.py), with --diagnose the sport's metrics; pooled: matches,
                                valid, wins, win rate, mean score share (own / (own + opponent))
---drill NAME runs the final program in a training-ground drill of the sport instead of the match (the user's decision
-of 2026-10-18: a capability diagnostic, reported apart from the match result): the sim gets RCB_DRILL=NAME (and
-RCB_DRILL_N), the sport's plugin swaps the opponent for the drill's scenario (e.g. sports/tabletennis/sim/drill.py: a
-ball machine), the program and the driver are unchanged; final.json `drill` (per ball / attempt rows and a summary)
+--drill NAME runs the final program in a training-ground drill of the sport instead of the match (decided
+2026-10-18: a capability diagnostic, reported apart from the match result): the sim gets RCB_DRILL=NAME (and
+RCB_DRILL_N), the sport's plugin swaps the opponent for the drill's scenario (e.g. sports/beachvolleyball/drill.py: a
+ball feeder), the program and the driver are unchanged; final.json `drill` (per ball / attempt rows and a summary)
 goes into metrics.json (per match `drill`, pooled `drill` = the first valid match's summary per seed). A drill of
 several scenario matches (its scenario file drill_<name>.json in the task's simulator lists `matches`, e.g. drone
 `trial`: one event per fixed circuit; or --drill-cases) runs one match per (seed, case) with RCB_DRILL_CASE=<case>
@@ -410,7 +410,7 @@ def match_metrics(task, sport, d, out: Path, seat: str, image_sim: str, diag: bo
 def drill_cases(task: Path, name: str, given: str | None) -> list:
     """The scenario matches of a drill: --drill-cases, else the `matches` list of the sport's scenario file
     drill_<name>.json in the task's simulator (e.g. drone trial: one match per fixed circuit), else [None] (one match
-    per seed holds the whole drill, e.g. tabletennis machine)."""
+    per seed holds the whole drill)."""
     if given:
         return [x for x in given.split(",") if x]
     for p in sorted((task / "environment" / "sim" / "sport").rglob(f"drill_{name}.json")):
@@ -464,7 +464,7 @@ def main(argv=None):
     ap.add_argument("--player-image")
     ap.add_argument("--timeout-s", type=float, default=7200)
     ap.add_argument("--diagnose", action="store_true", help="also the sport's diagnose.py metrics per match")
-    ap.add_argument("--drill", default=None, help="a training-ground drill of the sport (e.g. tabletennis: machine)")
+    ap.add_argument("--drill", default=None, help="a training-ground drill of the sport (e.g. drone: trial)")
     ap.add_argument("--drill-n", type=int, default=None, help="with --drill: the number of balls / attempts")
     ap.add_argument("--drill-cases", default=None, help="with --drill: the scenario matches to run (default: the "
                     "drill's drill_<name>.json `matches`, else one match per seed)")

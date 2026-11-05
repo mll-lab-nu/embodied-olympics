@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:98e7a132356759792343a21041c329fa92d210131d5d8c19e7514696bc60645d",
+   "digest": "sha256:7da29f710e3684592c4a803a7f78c089b8eeb5bfedb6f848e75a488071c3060e",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.34"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
-   "digest": "sha256:5e81e47eed9a27281d2b4871f3c80059d8f5e34f6cbc459fc62cc880326a4098",
+   "digest": "sha256:25915ae7ec80cc07f8040a317dd4437874d63b2d37bf8dee409901b96042404e",
    "ref": "billiards_g1-judge@billiards_g1-9"
   },
   "official_runtime": {
@@ -14,46 +14,46 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:3f860763c8dd3eef8d499caaa0004fce6cd6c64430433f11edbf8d986e6ba521",
+   "digest": "sha256:d0e73c2cb6d6a7df4f3ec510724540da8e95d560ad9617b26d8f673756ec3c5e",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-9"
   },
   "practice_player": {
-   "digest": "sha256:eb97e826750d15425ec2be40f57a6498bb0a8b9512c83f1371cb8a6d61e07218",
+   "digest": "sha256:39c28fbd5c0e8402217b494c9019d4525793a3587a8b2a9a71abf933706713c4",
    "in": "official_runtime",
    "ref": "billiards_g1-practice-player@billiards_g1-9"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.34"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
-   "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
+   "digest": "sha256:7607d6564b319dc7705d9d72c918ccdeeedc1300ff9f52002f7b35b4f95e67fd",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:9abd0396f4db50930a6f988616a2bade2892620879d13d6a1dbe680c80464ee0",
+   "digest": "sha256:ce1251099f8ec9d2b855172cc3d5e24ffe9bb862180c3a546e4a5065be064f82",
    "in": "seat_runtime",
    "ref": "billiards-g1-eightball-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a3e2161a54d46e6dc6f3e7e9699216bd39d9442d5b2738867a6eccb34e229552",
+   "digest": "sha256:2eaccdbbef8bafddeb1c9af2470bb7d3f364b248e4eafe13063ca5eac5307c82",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:feaedba39d5edcbb0f4f5a34f9e4db0336e5c9dd4a9f62cd98c778406aad3d94",
+   "digest": "sha256:414ada3a9ae35be230568cf0531021b3f4112dd4f9174c0f77ab80d65551239d",
    "in": "seat_runtime",
    "ref": "billiards_g1-toolkit@billiards_g1-9"
   },
   "world_decl": {
-   "digest": "sha256:9739b60791d7960e793880ec08b90be907756d59f4e964329f458ab88c60798c",
+   "digest": "sha256:5a65a258ade17d255c83518ddcf17ee5cb0cc0cc6a6b6d6c70d48e5d57784a50",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-9"
   },
   "world_plugin": {
-   "digest": "sha256:ba5e77173ab40f8f8e1d39d1d3cbcf8a653d3bc62a3e488755fb41868dd73a11",
+   "digest": "sha256:4dec2cf3afef677d969e6e22dcea450785c0316bed753c1049f90ee8c3eae13f",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-9"
   }
@@ -69,7 +69,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:c38a88cb1a230892f492b1b82224b73b8f4e797024ac633f948726d8fee9c9a6",
+   "digest": "sha256:b27a8677135dbb246f7013760eb8222c0f1eb3a71d3e53eefa7b0c2ef60b54f7",
    "ref": "private://billiards_g1/opponent"
   },
   "seed_pool": {
@@ -84,12 +84,12 @@
   }
  },
  "provenance": {
-  "core": "0.5.34",
+  "core": "0.5.36",
   "declared": [
    {
-    "declared": "turn-based (Chi 11-05): only model access lost, the default rule max(300 s, 5 % of the session; the preparation give-back aside); world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it",
+    "declared": "turn-based: only model access lost, the default rule max(300 s, 5 % of the session; the preparation give-back aside); world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it",
     "path": "integrity.tolerance",
-    "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] turn_based_timing (Chi 11-05)"
+    "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] turn_based_timing"
    },
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -128,7 +128,7 @@
   "legacy_task_id": "billiards_g1-eightball-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:732bd26f7a9a88984bd463f5a33ac1b690604a574e6bc0c583efaf10f55d6793",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "billiards_g1-9"

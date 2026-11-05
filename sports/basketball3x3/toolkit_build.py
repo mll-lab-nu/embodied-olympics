@@ -50,7 +50,7 @@ def robot_only_xml() -> tuple[str, list[Path]]:
             self_collision=False,  # the pairs below, once the hands' boxes are on (as in the match)
             meshdir="meshes",
             header=(
-                " The Unitree G1 of RoboOlympics basketball3x3 (low level) alone: the robot library's model "
+                " The Unitree G1 of Embodied Olympics basketball3x3 (low level) alone: the robot library's model "
                 "(bodies/unitree_g1/model.xml, from MuJoCo Menagerie unitree_g1, BSD-3-Clause) with this sport's hands "
                 "(a massless collision box and a palm site per hand: the Dex3-1 stand-in, sport.toml D18) and the "
                 "match's self-collision pairs, without the visual meshes (the collision meshes: meshes/). Floating "

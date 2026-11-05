@@ -10,7 +10,7 @@ class when
 
   * the Run is judged valid and its integrity check passes: the world kept its timing within the Task's tolerance
     (integrity.tolerance: world lag p99 / max, late steps, render and plan misses) while every seat was at full load;
-    a turn-based Task (Chi 11-05) records those items as n/a, so its check n/a is no failure (its integrity.tolerance
+    a turn-based Task records those items as n/a, so its check n/a is no failure (its integrity.tolerance
     is closed by that rule, framework/task/spec.py, with or without a row here);
   * every seat really was under load: its burners' CPU time over their wall time is at least --min-busy (0.8) of the
     seat's CPUs, a seat with a GPU kept its GPU burner running, and the burners held at least --min-mem (0.9) of the
@@ -87,7 +87,7 @@ def judge(run_dir: Path, machine_class: str, min_busy: float = 0.8, min_mem: flo
         why.append(f"the Run is not valid ({verdict.get('termination')}; faults "
                    f"{[f.get('class', '') + ':' + f.get('code', '') for f in verdict.get('faults') or []]})")
     integ = (verdict.get("checks") or {}).get("integrity")
-    turn = timing_not_applicable(ts)       # Chi 11-05: a turn-based Task has no timing tolerance, its check stays n/a
+    turn = timing_not_applicable(ts)       # a turn-based Task has no timing tolerance, its check stays n/a
     if integ != "pass" and not (turn and integ == "n/a"):
         why.append(f"integrity check {integ}")
     seats = sorted(fx.get("seats") or {})

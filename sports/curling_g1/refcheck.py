@@ -1,4 +1,4 @@
-"""tools/check stage 5, the reference check (docs/screening/README.md "Reference check"): one match of the built-in
+"""tools/check stage 5, the reference check (CONTRIBUTING.md "The reference check"): one match of the built-in
 reference player (builtin_players.Reference) against the scripted team, in process, as the live turn service plays it
 (the high level: its throws delivered by the platform's skill and the G1):
 the observation's camera images for its act(), and after every throw that does not end the match its review() gets

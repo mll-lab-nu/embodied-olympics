@@ -1,4 +1,4 @@
-"""The rules of a Task for the seat (instruction_design_1020.md §7 item 4): RULES.md, the complete rules and every
+"""The rules of a Task for the seat: RULES.md, the complete rules and every
 deviation from the rulebook, generated from sport.toml and placed in the seat (`game rules` prints it; it is the
 lock's `rules` artifact and so counts in the release digest; Part A of `game rules`), and rule bullets (no longer in the instruction since 10-30; kept for the sport checks) of the Rules
 section, extracted automatically from the same text (rule_bullets; the sports whose extraction is poor are listed by
@@ -226,7 +226,7 @@ def rules_md(d: dict, t: dict, ts: dict) -> str:
         lines.append("None declared.")
     if (d.get("parity") or {}).get("checked") and (f.get("opponent") or any(
             sd.get("kind") == "platform" for sd in (ts.get("slots") or {}).get("sides") or [])):
-        # core 0.4.7 (core/parity.py; Chi 10-24): the platform opponent plays under the player's timing and
+        # core 0.4.7 (core/parity.py): the platform opponent plays under the player's timing and
         # information; the sport's declared exceptions (sport.toml [[asymmetry]]) for this format and track
         lines += ["", "## The platform opponent's timing and information", "",
                   "The opponent the platform runs plays under your timing and your information. Its action timing "

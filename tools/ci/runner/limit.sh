@@ -6,7 +6,7 @@
 set -euo pipefail
 quota="$1"; mem="$2"; tasks="$3"; shift 3
 [ "${1:-}" = "--" ] && shift
-# the user's systemd manager (a runner started with a clean environment does not know where it is)
+# this user's systemd manager (a runner started with a clean environment does not know where it is)
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 [ -S "$XDG_RUNTIME_DIR/bus" ] && export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
 if command -v systemd-run >/dev/null 2>&1 && systemd-run --user --scope -q -p MemoryMax=64M true 2>/dev/null; then

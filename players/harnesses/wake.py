@@ -1,4 +1,4 @@
-"""Re-waking a seat whose harness has exited (decided 10-24, review-notes/screening/sol_early_exit_1024_zh.md): the
+"""Re-waking a seat whose harness has exited (decided 10-24): the
 same rule for every harness. A seat whose session is still running is never woken (it gets the world's own review
 prompt, as before). A seat whose harness has exited while the match runs is woken, on its own session (Codex `exec
 resume --last`, Claude Code `--continue`: the prompt cache keeps the history cheap), at each review window due from it
@@ -21,7 +21,7 @@ Record: /logs/agent/harness_wakes.jsonl, one line per wake {"n", "why", "step", 
 to <name>.before-wake-<n> first. framework/analyze joins the lines with the world's reviews (woken / in-session /
 missed) and the harness transcripts (tokens per wake).
 
-The preparation wake (Chi 11-05): a seat whose harness session ends ABNORMALLY while the match is still in its
+The preparation wake: a seat whose harness session ends ABNORMALLY while the match is still in its
 preparation (the harness failed, the provider refused or blocked a reply: session_end.py tells, per harness) is woken
 once more on its own session with prep_prompt (the same text for every harness), so it can go on preparing. A normal end
 (the model ended its turn) is never woken there, and nothing is woken this way after the kick-off (play has the wakes
@@ -41,7 +41,7 @@ from pathlib import Path
 
 DEFAULTS = {"on": ["review", "full_time"], "max_wakes": 16, "max_calls": 24, "after_window_s": 120.0,
             "max_wall_s": 600.0, "watch_s": 3000.0,
-            "prep_wakes": 1,            # Chi 11-05: abnormal session ends in the preparation woken at most this often
+            "prep_wakes": 1,            # abnormal session ends in the preparation woken at most this often
             "prep_min_left_s": 10.0}    # ... while at least this much preparation is left (None left: no limit)
 WATCH_REMOTE = "/tmp/eo_wake/wake_watch.py"
 STATE = "/tmp/eo_wake/state.json"

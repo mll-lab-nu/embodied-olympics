@@ -53,7 +53,7 @@ copy is needed. Soccer's page legends describe the scene's actual A blue/cyan an
 than the orange seat color used for racket duels. Balls and billiards groups retain their sport-specific colors;
 baseball's shared field/bat retains its original visuals and uses batting/turn graphics for identity.
 
-Cross-sport checks: `/data/user/broadcast-quality-evidence/all-sports-player/`. The real HTTP/player code was
+Cross-sport checks (evidence kept outside the repository): the real HTTP/player code was
 exercised against rendered snapshot fixtures for six sports: four delivered sizes, default 720p, quality switching,
 fullscreen idle hide and pointer restore. This is a UI/transport regression, not six new live model matches.
 Soccer director regressions and a fresh native 1080p billiards break replay render also pass.
@@ -87,12 +87,12 @@ add bounded JPEG conversion CPU work, so this is not a reduction in source GPU r
 
 Checks: `test_broadcast_delivery.py` (cache sharing, no upscale, rate cadence and original passthrough), existing
 broadcast quality/smooth regressions; actual HTTP four-tier captures and Chromium switching/persistence/mobile/
-visibility checks under `/data/user/broadcast-quality-evidence/quality-tiers/` and `quality-tiers-final/`.
+visibility checks (evidence kept outside the repository).
 In a simultaneous four-tier HTTP sample of the recorded duel (including source holds), original/720p/540p/360p
 measured 28.34/22.84/19.05/11.42 FPS and 43.15/10.50/5.47/1.44 Mbps respectively. These are sample-dependent,
 not guaranteed bitrates; captions and scene complexity affect JPEG payloads.
 
-## Validation on host-1, 2026-10-05
+## Validation on a lab host, 2026-10-05
 
 A recorded Opus/Astra table-tennis duel was fed through the real director and HTTP handler using `program_harness.py`.
 The host was shared; these are local measurements, not a WAN guarantee.
@@ -116,7 +116,7 @@ raising rendering FPS alone cannot remove network bottlenecks.
 Checks: broadcast smooth/program/billiards/soccer/quality regression scripts; real EGL draws across five MuJoCo sports;
 1080p/30 H.264 point replay; Chromium desktop, presentation, mobile, hidden-tab disconnect/reconnect without JS errors;
 old/new cached caption output pixel-identical at 540p and 1080p for mixed CJK/Latin text.
-Evidence: `/data/user/broadcast-quality-evidence/` (recordings, screenshots, HTTP measurements and harness timelines).
+Evidence (recordings, screenshots, HTTP measurements and harness timelines) is kept outside the repository.
 
 To undo only the rendering profile, restart with `BROADCAST_RENDERER=osmesa BROADCAST_QUALITY=540p BROADCAST_FPS=24`.
 Original production source was commit `3f669d61d`; retain the existing broadcast cache across restarts.
@@ -139,7 +139,7 @@ python3 tools/olympiad/broadcast_review.py --directory /path/to/public/review --
 This small static review server supports byte-range requests, including open-ended/suffix ranges and HEAD, so a
 viewer can seek to a late replay without downloading the entire file. It does not discover or run any matches.
 
-Full-match review evidence (2026-10-05): `/data/user/broadcast-quality-evidence/full-match/`, six points,
+Full-match review (2026-10-05; evidence kept outside the repository): six points,
 final score 1–5, 291.63 s program recording and 291.67 s HTTP recording, both native 1920×1080 / 30 FPS.
 All files decode without errors; review-page chapter seeking and switching sources passed in Chromium.
 Actual replay frames: median interval 33.4 ms, p95 35.7 ms; transitions: median 36.5 ms, p95 45.0 ms.
@@ -167,7 +167,7 @@ are removed. Original robot materials, grips, shafts and string translucency are
 Exact equipment geometry names plus robot ancestry determine ownership, including reversed cameras. Only
 `geom_rgba` RGB and the selected equipment's material binding change. All other geometry materials and alpha,
 body mass/inertia, contacts, joint limits, damping, controls and original qpos are checked against the unmodified
-models. Evidence: `/data/user/broadcast-quality-evidence/live-equipment/check_equipment.py`.
+models (the check script is kept with the evidence outside the repository).
 
 Other sports still use their existing visuals. For subsequent adaptation, prefer team bibs/armbands for soccer,
 mallets for air hockey, and small vehicle livery panels for racing/drone events. Shared objects (balls, pucks) must
@@ -191,5 +191,4 @@ unavailable key, failed call or pending job falls back to the attributed source 
 time out after 20 seconds, and do not retry repeatedly in the same server session. Model/wording-version/sport/source
 are part of the cache key. The API credential is not passed into render containers.
 
-Evidence: `/data/user/broadcast-quality-evidence/audience-summary/` and the review page
-`http://host-1.example.org:8058/audience-preview.html` show the first point, transitions and both reviews.
+The evidence (kept outside the repository) and a review page show the first point, transitions and both reviews.

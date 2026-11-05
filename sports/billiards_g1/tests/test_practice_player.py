@@ -93,7 +93,7 @@ def test_truth_modes_fixes():
     pp = DECL["devworld"]["practice_player"]
     assert pp["player"] == "pp_player:Player" and pp["truth_state"] is True
     assert PP.MODES["strong"]["truth"] and PP.MODES["strong"]["side"] and not PP.MODES["l1"]["truth"]
-    assert PP.MODES["strong"]["wall"] == 60.0                 # Chi 11-05: its default; 600 s as an option (think_s)
+    assert PP.MODES["strong"]["wall"] == 60.0                 # 11-05: its default; 600 s as an option (think_s)
     from core.episode import load_plugin
     from core.sport import Refused
     sp = load_plugin(PLUGIN)

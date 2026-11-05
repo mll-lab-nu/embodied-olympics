@@ -1,4 +1,4 @@
-"""Step 4's fast mode (docs/construction_zh.md, step 4: the large samples on true perception, without rendering): a
+"""Step 4's fast mode (docs/ARCHITECTURE.md §7, step 4: the large samples on true perception, without rendering): a
 player built on the reference player sees the ball where it truly is and the true wind instead of reading them from
 the camera images. In this process only: it reads the match's world (`world`, a callable set by the caller)."""
 from __future__ import annotations

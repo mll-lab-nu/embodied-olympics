@@ -1,4 +1,4 @@
-"""A seat's model access lost during the preparation, read live from its gateway log (core 0.5.34, Chi 11-05 option C).
+"""A seat's model access lost during the preparation, read live from its gateway log (core 0.5.34).
 
 The world gives the time a seat could not reach its model service in the preparation back to that seat: its own
 preparation deadline moves later by it, up to the Task's cap (TaskSpec integrity.tolerance.model_access_lost

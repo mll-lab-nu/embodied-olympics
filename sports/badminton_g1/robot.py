@@ -73,7 +73,7 @@ def stance29(decl) -> list:
 
 
 class NoWalker:
-    """The Engineer track's G1 has no walking policy (Chi 10-30, "nothing given"): this stand-in takes the policy's
+    """The Engineer track's G1 has no walking policy (10-30, "nothing given"): this stand-in takes the policy's
     place in the library's rig and arbiter (bodies/unitree_g1/body.py G1Rig, bodies/control/arbiter.py) without a
     network or weights: the stance the robot is placed in (stance29: the body's leg stance, body.toml [legs] stance,
     the waist and the arms at 0) and the legs' default gains (Unitree's deployment PD, body.toml [legs] kp / kd, as
@@ -121,7 +121,7 @@ def rig(m, pre: str, rest, walker: str):
         try:
             FM, stub = importlib.import_module(name), None
         except ImportError:                          # an Engineer seat's practice sandbox holds no policy code
-            FM = stub = types.ModuleType(name)       # (Chi 10-30): a stand-in module for the rig's import
+            FM = stub = types.ModuleType(name)       # (10-30): a stand-in module for the rig's import
             sys.modules[name] = stub
         real, FM.Falcon = getattr(FM, "Falcon", None), NoWalker
         try:

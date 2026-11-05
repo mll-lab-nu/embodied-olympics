@@ -39,7 +39,7 @@ def main():
         d = ImageDraw.Draw(frame)
         f, fs_ = font(34), font(22)
         x0, y0 = W // 2 + 40, H // 2 + 60
-        d.text((x0, y0), f"RoboOlympics {a.sport}", font=f, fill=(240, 240, 240))
+        d.text((x0, y0), f"Embodied Olympics {a.sport}", font=f, fill=(240, 240, 240))
         lines = ["One recorded match, re-rendered after the fact.",
                  "Same replayed states, scene geometry, colours",
                  "and broadcast camera in all three panels;",

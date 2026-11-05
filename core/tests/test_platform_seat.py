@@ -1,4 +1,4 @@
-"""Platform seats and plan workers (core 0.5.6, Chi 10-31; core/platform_seat.py, core/workers.py):
+"""Platform seats and plan workers (core 0.5.6; core/platform_seat.py, core/workers.py):
 
   - a platform side declared by sport.toml [platform_seat] plays as a player seat: its program runs in a process of its
     own (not the world's), its commands are recorded as command rows of the side and replayed without the program;
@@ -172,7 +172,7 @@ def test_cpu_layout_is_exclusive():
 
 
 def test_level_cpus_size_the_task_and_the_run():
-    """core 0.5.13 (PLATCPU, Chi 11-02): [platform_seat] level_cpus gives a level its own measured size. The task is
+    """core 0.5.13: [platform_seat] level_cpus gives a level its own measured size. The task is
     sized for the largest of its format's levels; a match at another level (a held-out opponent) gets its own size in
     MatchConfig.platform_seat; a real-time seat pinned to fewer CPUs than that refuses to start unless
     RO_PLATFORM_UNDERSIZE=allow (recorded); an unpinned seat (a test, a tool) is never refused."""

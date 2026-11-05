@@ -26,7 +26,7 @@ except ImportError:                        # loaded outside the package
     from seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
     from wake import pop_kwargs as pop_wake
 
-PLACEHOLDER_TOKEN = "sk-ant-oat01-rcb-think-proxy-placeholder-000000000000000000000000000000000000000000000000000"
+PLACEHOLDER_TOKEN = "sk-ant-oat01-rcb-think-proxy-placeholder-000000000000000000000000000000000000000000000000000"  # public-clean: allow (fake test value)
 PLACEHOLDER_API_KEY = "rcb-think-proxy-placeholder-not-a-key"     # gateway_auth = "api_key" (not a credential)
 
 
@@ -44,7 +44,7 @@ def with_web_tools_off(disallowed: str | None) -> str:
 
 
 class ClaudeThink(GuardedModelRequests, ClaudeCode):
-    # how a session ended (session_end.py; the preparation wake, Chi 11-05): Harbor tees the stream-json here, per run
+    # how a session ended (session_end.py; the preparation wake): Harbor tees the stream-json here, per run
     END_STREAM = ("/logs/agent/claude-code.txt", "claude-code", False)
 
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):

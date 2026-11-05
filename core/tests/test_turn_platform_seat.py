@@ -1,4 +1,4 @@
-"""Turn platform seats (our branch, pingyue 11-03; Chi's question 53 assumed answered yes; core/platform_seat.py
+"""Turn platform seats (core/platform_seat.py
 TurnSeat): a turn sport's platform side decides in a process of its own, pinned to the platform seat's CPUs, and the
 world waits for its reply, so
 

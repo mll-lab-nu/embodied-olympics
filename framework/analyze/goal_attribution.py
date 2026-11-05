@@ -1,4 +1,4 @@
-"""Who scored a goal, as football statistics count it (OWNGOAL, Chi 11-03): the post-match reading of a goal's touches
+"""Who scored a goal, as football statistics count it: the post-match reading of a goal's touches
 and the ball's path. The score and the referee are untouched; only what we derive from a match (analysis.json /
 analysis.md goal lines and own-goal counts, the persistent series feed's stats, highlight captions) uses it.
 

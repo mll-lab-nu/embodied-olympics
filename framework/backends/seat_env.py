@@ -1,5 +1,4 @@
-"""A Harbor environment over one seat container of a ComposeBackend match (model entries on ComposeBackend; the IMPL-RUN
-handoff impl_run_1020.md §7.5 lists what lifting "built-in entries only" takes).
+"""A Harbor environment over one seat container of a ComposeBackend match (model entries on ComposeBackend).
 
 The seat adapters in players/harnesses are Harbor installed agents: they install and run their harness only through
 the `environment` they are given (exec / upload / download, as a user, with environment variables). SeatEnvironment

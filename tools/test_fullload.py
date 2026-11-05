@@ -74,7 +74,7 @@ class FullLoad(unittest.TestCase):
                 self.assertTrue(any(word in w for w in r["why"]), r["why"])
 
     def test_turn_based_integrity_na(self):
-        """Chi 11-05: a turn-based Task's timing tolerances are n/a, so its integrity check n/a is no failure (the
+        """a turn-based Task's timing tolerances are n/a, so its integrity check n/a is no failure (the
         load criteria still are); a realtime Task's integrity check n/a still fails the row."""
         with tempfile.TemporaryDirectory() as t:
             r = fullload.judge(run_dir(Path(t), integrity="n/a", protocol="turn"), "m")

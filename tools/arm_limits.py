@@ -35,14 +35,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import docker_limits  # noqa: E402
 import sportlib  # noqa: E402
 
-# sports measured before they declare [arm] (phase 1 of the arm-limits work): body + the arm-joint pattern (basketball
-# left the table with basketball-5: its shooter is a declared shooting machine, the kinematic Panda arm is gone)
-ARMS = {
-    "tabletennis": ("franka_panda", r"^joint(?P<j>[1-7])(?P<arm>_b)?$"),
-    "tennis": ("franka_panda", r"^joint(?P<j>[1-7])(?P<arm>_b)?$"),
-    "badminton": ("franka_panda", r"^joint(?P<j>[1-7])(?P<arm>_b)?$"),
-    "airhockey": ("kuka_iiwa14", r"^iiwa_(?P<arm>[12])/joint_(?P<j>[1-7])$"),
-}
+# sports measured before they declare [arm] (phase 1 of the arm-limits work): sport -> (body, the arm-joint pattern,
+# e.g. ("franka_panda", r"^joint(?P<j>[1-7])(?P<arm>_b)?$")); empty: every sport in this repository declares [arm] or
+# has no arm
+ARMS = {}
 
 RECORDER = r"""
 import json, re, sys

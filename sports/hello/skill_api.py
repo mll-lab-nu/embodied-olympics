@@ -1,4 +1,4 @@
-"""hello's skill API (docs/framework_zh.md §6.3; framework/skilleval/README.md): one skill, `aim`, the same in both modes.
+"""hello's skill API (docs/ARCHITECTURE.md §4; framework/skilleval/README.md): one skill, `aim`, the same in both modes.
 
   high  Agent as Athlete: the act {type: aim, x, y} IS the skill; the platform implements it (plugin.AimLayer)
   low   Agent as Robotics Engineer: the player implements aim(x, y, *, state, spec) itself, from the toolkit only

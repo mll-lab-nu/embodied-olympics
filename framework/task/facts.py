@@ -1,5 +1,5 @@
 """Plugin facts: what a TaskSpec needs that sport.toml does not declare yet, read once from the sport's own World plugin
-(compat for the sports not migrated yet; fw_pattern_1020.md 3.9: control step, cameras, robots per seat, the skill
+(compat for the sports not migrated yet: control step, cameras, robots per seat, the skill
 planning budget live in plugin code today). A probe builds each task's match in the sport's simulator image (no
 network, bounded) exactly as the match service does (core.serve.config_from_env with the task's compose environment,
 Sport.build, core.local.seat_spec = what `game spec` tells the seat) and records:

@@ -45,7 +45,7 @@ def test_player_row_matches_the_runners():
     assert 'model = "openai/gpt-6-astra"' in sub and 'account_scope = "seat"' in sub
     assert 'agent_import_path = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink"' in sub
     assert 'account_env = ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"]' in sub
-    for key in ("harness_version", "agent_kwargs", "disabled_tools"):   # same as astra, effort high included (Chi 11-03)
+    for key in ("harness_version", "agent_kwargs", "disabled_tools"):   # same as astra, effort high included
         row = lambda b: re.search(key + r" = .*", b).group(0)
         assert row(sub) == row(astra), key
     assert 'reasoning_effort = "high"' in sub and 'route = "chatgpt"' in sub
@@ -81,7 +81,7 @@ def test_player_row_matches_the_runners():
 
 def test_generated_compose_passes_codex_per_seat_only():
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run([sys.executable, str(REPO / "tools" / "generate.py"), "--out", tmp, "curling"], check=True,
+        subprocess.run([sys.executable, str(REPO / "tools" / "generate.py"), "--out", tmp, "curling_g1"], check=True,
                        capture_output=True)
         composes = {p.parent.parent.name: p.read_text() for p in Path(tmp).glob("*/environment/docker-compose.yaml")}
     assert composes and any("duel" in t for t in composes), list(composes)

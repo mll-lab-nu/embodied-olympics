@@ -88,7 +88,7 @@ def scratch_repo(tmp: Path) -> Path:
     sol_env = tmp / "sol.env"                     # placeholder values: nothing is called
     sol_env.write_text("AZURE_SOL_ENDPOINT=http://127.0.0.1:9\nAZURE_SOL_API_KEY=placeholder\n")
     (tmp / "codex.env").write_text("CODEX_ACCESS_TOKEN=placeholder-token\nCODEX_ACCOUNT_ID=placeholder-account\n")
-    # a service guarantee is part of the backend's certification (Chi 10-21: an official Run requires it, a dev Run
+    # a service guarantee is part of the backend's certification (an official Run requires it, a dev Run
     # waives it; the Run is then unofficial): this scratch host declares a passing full-load
     # result for every sport, slowdown and seat count of the tasks (framework/backends/base.py
     # declared_service_guarantees), so the Runner reaches the fake Harbor without a waiver
@@ -118,7 +118,7 @@ def run(tmp: Path, repo: Path, script: str, *args: str, extra_env: dict | None =
     env.update(EO_MAX_RUNS="1", EO_POOL="off", EO_MAX_LOAD="1000000", EO_JUDGE_LOCAL="1", EO_REFUSED_WAIT_S="0",
                EO_MAX_REFUSALS="0", EO_RUNS_DIR=str(tmp / "runs"), RO_SNAPSHOTS="0")
     # the fake Harbor creates no docker network: the pre-start "networks" row must not depend on how many networks the
-    # host's daemon has free (host-2 has docker's 31 default pools and other users' networks; a team match was refused)
+    # host's daemon has free (a shared host may have only docker's 31 default pools, most of them held by other users' networks)
     env.update(EO_DOCKER_NETWORK_POOL="1000000")
     env.update(extra_env or {})
     # an inherited lock must not leak into a seat: the runner sets every seat itself
@@ -233,7 +233,7 @@ def main() -> int:
 
     def run_single_sets_the_lock():
         n = 0
-        cases = [("tabletennis-match-wallclock-program-standard", {}), ("archery-program-standard", {})]
+        cases = [("badminton_g1-match-program-standard", {}), ("javelin-solo-program-lowlevel-standard", {})]
         for (task, extra), agent in itertools.product(cases, SINGLE_PLAYERS):
             rc, calls = run(tmp, repo, "run_solo.sh", "--task", task, "--agent", agent, "--level", "1",
                             "--seed", "1", extra_env=extra)
@@ -244,7 +244,7 @@ def main() -> int:
 
     def run_duel_sets_the_lock():
         n = 0
-        for task in ("tabletennis-duel-wallclock-program-standard", "darts-duel-program-standard"):
+        for task in ("badminton_g1-duel-program-standard", "curling_g1-duel-program-lowlevel-standard"):
             for a, b in itertools.product(DUEL_PLAYERS, DUEL_PLAYERS):
                 rc, calls = run(tmp, repo, "run_duel.sh", "--task", task, "--a", a, "--b", b)
                 assert rc == 0 and len(calls) == 1, (task, a, b, rc, calls)

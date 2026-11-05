@@ -1,5 +1,5 @@
-"""API-test requests: hidden on the simulator side, a public practice subset for the seat (docs/framework_zh.md
-§6.3.7: "隐藏请求只在赛后使用"). Standard library only.
+"""API-test requests: hidden on the simulator side, a public practice subset for the seat (the hidden requests are used
+only after the match). Standard library only.
 
 A case is one JSON line {"id", "request": {field: value}, ...}: whatever else the sport's evaluator hook needs to run
 it (a start state, the reference's result) stays in the case. The sport builds its cases (e.g. from its reference

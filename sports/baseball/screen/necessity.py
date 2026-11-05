@@ -1,4 +1,4 @@
-"""Skill necessity for a value-type sport (docs/construction_zh.md step 4, "技能必要性"): each of hooks.py's SKILLS
+"""Skill necessity for a value-type sport (docs/ARCHITECTURE.md §7 step 4, "skill necessity"): each of hooks.py's SKILLS
 (the reference without one skill) against the REFERENCE on the same seeds, per level: the mean paired difference of
 the point share with its 95 % bootstrap interval (tools/screen/gates.py's load and paired). A level passes when the
 interval lies below 0, a skill when every level passes.    necessity.py DIR [--boot N]"""

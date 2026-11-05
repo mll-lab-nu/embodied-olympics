@@ -15,7 +15,7 @@ POST /<seat>/session {} blocks at most SESSION_WAIT_S (30 s): before t0 {"phase"
 seat's first arrival), `t0` (epoch, source, arrivals); final.json `t0` = {"epoch", "source": "barrier" |
 "barrier_timeout" | "service_start", "arrivals": {seat: epoch}}.
 
-Preparation give-back (core 0.5.34, Chi 11-05 option C; TaskSpec integrity.tolerance.model_access_lost
+Preparation give-back (core 0.5.34; TaskSpec integrity.tolerance.model_access_lost
 prep_giveback_max_s, 0 / absent: off): the model access a seat lost in the preparation (its gateway log,
 core/metering/model_access.py: from t0 until the kick-off) is given back to that seat, at most the cap: its own
 preparation deadline moves later by it (the world waits in the preparation anyway; another seat's deadline does not
@@ -41,7 +41,7 @@ Side outcome (final.json side_outcome, derived from core/outcome.py's decision o
 failure_hint (final.json): the core's own reading {"class": "none" | "agent" | "infrastructure" |
 "external_provider", "reason"}; the verifier (core/grading.py, verdict.json) decides.
 
-Lifecycle (core 0.4.0, fw_pattern §7 decision 3; eo-seat/1 9.7). A seat's harness session ending is only an event
+Lifecycle (core 0.4.0; eo-seat/1 9.7). A seat's harness session ending is only an event
 (`harness_exit` rows, final.json harness_exits): the seat stays in the match, its programs play on. The real exits:
     resigned   POST /<seat>/resign: the seat's side leaves (taskspec.UNDECIDED resign: any seat of a side)
     no_show    a side with a seat that has not started when the preparation window closes (agent); a seat that never
@@ -170,8 +170,8 @@ class PhaseRules:
         return out
 
     def time_up(self, which: str = "match_s"):
-        """With the lock held: the wall-clock cap ran out (core 0.4.0: a platform safety cut-off, fw_pattern §7
-        decision 5): the match ends "wall_cap", a platform fault (void, rerun), never settled by the score. `which`:
+        """With the lock held: the wall-clock cap ran out (core 0.4.0: a platform safety cut-off): the
+        match ends "wall_cap", a platform fault (void, rerun), never settled by the score. `which`:
         timing.wall_cap_s (from t0) or the legacy timing.match_s (from the match start)."""
         self.diag("match_timeout", k=self.m.k, phase=self.phase, cap=which)
         self.fault("platform", "wall_cap", where="host", note=f"the wall-clock cap ({which}) ran out")
@@ -256,7 +256,7 @@ class PhaseRules:
         self.devgate("running")
 
     def team_space_window(self):
-        """With the lock held, when the world freezes for a review (core 0.5.33, Chi 11-05): the team workspace is
+        """With the lock held, when the world freezes for a review (core 0.5.33): the team workspace is
         shared between teammates again, as in the preparation, until the world resumes (core/teamspace.py
         open_window; a flag only, the file work is the sync thread's)."""
         if getattr(self, "teamspace", None) is not None:
@@ -324,7 +324,7 @@ class PhaseRules:
         return absent
 
     def close_start_window(self, at="start_timeout") -> bool:
-        """With the lock held, when the start window ran out in prepare (core rule 5, docs/framework_zh.md §9; core
+        """With the lock held, when the start window ran out in prepare (core rule 5; core
         0.2.2), or at the collect before the start (Service.no_show_at_collect, core 0.2.7; `at` names the logged
         row). A side is absent if any of its seats has not started. With two or more sides and at least one side
         present, every absent side loses ("no_show", a valid forfeit): with two sides the present side wins; with more,
@@ -352,7 +352,7 @@ class PhaseRules:
     def no_show_at_collect(self) -> bool:
         """With the lock held, at the collect (every player session has ended) before the match has started: the
         session end is a no-show, decided at once instead of when the start window closes (core rule 5,
-        docs/framework_zh.md §9; core 0.2.7). Every side that has not started loses ("no_show", a valid forfeit;
+        core 0.2.7). Every side that has not started loses ("no_show", a valid forfeit;
         Service.close_start_window): a single side (alone or against a scripted opponent) has a valid loss (success 0);
         with two sides the present side wins; with more, the absent sides retire or the match ends as at the window.
         If no side has started (with two or more sides) nothing is decided here: the match does not count, as before
@@ -374,7 +374,7 @@ class PhaseRules:
     def abandon_single(self) -> bool:
         """With the lock held, at the collect (the verifier collects once every player session has ended): a single
         side (alone or against a scripted opponent) whose match has started and is not over loses, "abandoned", a
-        valid loss (success 0), in both protocols (core rule 6, docs/framework_zh.md §9; core 0.2.6). Ending the
+        valid loss (success 0), in both protocols (core rule 6; core 0.2.6). Ending the
         session early (the player thinks it is done, gives up, hits the agent time limit or runs out of context) is the
         player's own problem; API and infrastructure failures are Harbor agent errors, rerun, not handled here. Before
         the start the session end is a no-show (Service.no_show_at_collect, core rule 5, core 0.2.7). True = the side
@@ -400,7 +400,7 @@ class PhaseRules:
         self.harness_exits: dict = {}            # core 0.4.0: seat -> [steps of its harness exits] (events only)
         self.review_missing: list = []           # core 0.4.0: reviews due and not sent in their window
         self.final_facts: dict = {}              # write_final's validity facts (failure_hint, side_outcome)
-        # core 0.5.34 (Chi 11-05, option C): the preparation give-back (see the module text)
+        # core 0.5.34: the preparation give-back (see the module text)
         self.giveback_cap_s = float(self.ts.prep_giveback_max_s())
         self.giveback: dict = {s: 0.0 for s in self.cfg.seats}     # seat -> seconds given back so far
         self.prep_lost: dict = {s: 0.0 for s in self.cfg.seats}    # seat -> model access lost in the preparation

@@ -1,4 +1,4 @@
-"""Host admission (fw_pattern_1020.md §3.0 ④ step 1, principle 5): before a Run is provisioned, the host must be quiet
+"""Host admission: before a Run is provisioned, the host must be quiet
 enough that it carries the match's legal load: the 1-minute load average under a ceiling, and no process outside this
 Run on the GPUs it will use. An official fixture also runs only on a host of the official roster.
 

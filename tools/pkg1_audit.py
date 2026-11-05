@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The package-1 audit (record only; the user's decision of 2026-10-19): while a Harbor trial of a fully-open-practice
+"""The package-1 audit (record only; decided 2026-10-19): while a Harbor trial of a fully-open-practice
 task runs, sample the seat from outside and record, per phase of the match, what the seat computes besides its
 deployed controller. Nothing in the match changes: the watcher only reads (`docker exec` cat / a /proc probe / a GET of
 the practice service's /worlds) and writes under its output directory, never shown to the agent.

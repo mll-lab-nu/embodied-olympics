@@ -27,7 +27,7 @@ per call, class LowLevel).
   AllChase, Fixed, ShootOnly, Random, Idle   simple baselines (class docstrings).
 
 Physical numbers are the published ones the world uses (rulebook §2.1; bodies/ssl_robot/body.toml) as any team would
-know them; the ball's two-phase model was measured in the world (review-notes/screening/soccer_ssl_players_zh.md).
+know them; the ball's two-phase model was measured in the world (internal design notes).
 """
 from __future__ import annotations
 
@@ -95,7 +95,7 @@ configure_field("A")
 V_MAX, A_MAX = 3.0, 4.7
 # the crash guard's and the Engineer base controller's planned braking (m/s^2), below the robot's 4.7 / 5.9: with the
 # faster robots of ssl-3 the built-in teams crashed several times as often as the 2025 teams; a guard planning at 2.0
-# from 2.5 m out (Division A) brings it near (review-notes/screening/ssl_teamtactics_1026_zh.md 9)
+# from 2.5 m out (Division A) brings it near (internal design notes 9)
 A_GUARD = 2.0
 YAW_RATE_MAX, YAW_ACCEL_MAX = 20.0, 50.0   # [limits.base] yaw_rate_rad_s, yaw_accel_rad_s2 (the low level's BaseDriver)
 STOP_SPEED = 1.5            # §5.1.1 (agent's own duty, interfaces §0)
@@ -1672,9 +1672,9 @@ class Reference(TeamBase):
         # an extra shooting rule: shoot from within shoot_range m whenever the best goal point's margin exceeds
         # shoot_margin (s; negative = the keeper could just reach it). 0 = off. Default 6.5 m / -0.4 s: shooting
         # often pays here (rebounds, a keeper that moved); 200 seeds on L3: +2.12 goals/match vs +0.55 without it
-        # (review-notes/screening/soccer_ssl_players_zh.md 2.4)
+        # (internal design notes 2.4)
         self.shoot_range, self.shoot_margin = float(shoot_range), float(shoot_margin)
-        # soccer_ssl-11 (review-notes/screening/sslref_1101_zh.md): within 10 m of the goal the carrier shoots,
+        # soccer_ssl-11 (internal design notes): within 10 m of the goal the carrier shoots,
         # whatever the margin (shoot_always), and passes only to get there. Once the Engineer base controller drove
         # at the robot's real braking, shoot-on-sight beat this team's margin rule by 5.5 / 3.9 goals a match on L2 /
         # L3 (dev seeds 9033-9048), and the same rule within 10 m drew level with it (+0.07 / +0.75). The scripted
@@ -2092,7 +2092,7 @@ class Reference(TeamBase):
         """a release: the ball into the most open space ahead (or the goal when near). Near the opponent's goal line
         (and in its corners) no point ahead lies in the field: the ball goes back in, softly, into the most open space
         behind it, never straight over the line (kicked out, the other team's free kick; against a team that cannot
-        place the ball that free kick came back to this team, about 350 a match: step1_soccer_ssl_1101_zh.md 4)."""
+        place the ball that free kick came back to this team, about 350 a match: internal design notes 4)."""
         if dist(b, OPP_GOAL) < 3.5:
             return (HALF_L, 0.0), self.kick_speed
         best = self._open_space(b, np.linspace(-1.0, 1.0, 11))
@@ -2693,7 +2693,7 @@ class BaseDriver:
     likewise (yaw rate min(20, KW e, sqrt(2 W_BRAKE e))). Until soccer_ssl-11 it planned 1.5 m/s^2 and KP 4 (a share of
     the crash guard's A_GUARD since soccer_ssl-8), against 2.8 m/s^2 and KP 60 of the skill `move`: every Engineer move
     took 0.3-0.6 s longer than the same move on the Athlete track (1 m: 1.39 s against 0.98 s), which the team's reach
-    and interception models do not expect (review-notes/screening/sslref_1101_zh.md). The robot's position and
+    and interception models do not expect (internal design notes). The robot's position and
     velocity are its own sensors' (observation robots); the command is computed for where the robot will be in the
     middle of the time it is in force (LEAD: the act's delay, (command_delay + 1) control steps, plus half the decision
     period, HALF_DECISION_S; set_team_latency sets it from the task's spec latency, 0.025 s at command_delay 0) and
@@ -2798,7 +2798,7 @@ class LowLevel:
 
 
 # ==============================================================================================================
-# the overhead camera: a colour detector (after docs/screening/soccer_ssl/render/detect.py, line C)
+# the overhead camera: a colour detector (after the internal screening notes, line C)
 # ==============================================================================================================
 # The tiles are straight-down pictures in the WORLD frame (image right = world +x, up = world +y; skill_api.py). Each
 # robot top carries the SSL pattern (rules §3.2.5): a blue / yellow centre dot and four pink / green dots whose
@@ -2997,7 +2997,7 @@ def vision_frames(packets, after_t):
 
 
 class VisionTrack:
-    """The scripted levels' perception since soccer_ssl-3 (Chi 10-22: L1-L3 are peers that see SSL-Vision as the
+    """The scripted levels' perception since soccer_ssl-3 (10-22: L1-L3 are peers that see SSL-Vision as the
     player does): the ball and the other team from SSL-Vision's packets, team frame. The ball: every new capture, the
     detection nearest to the track's prediction within a gate; a detection outside the gate (a kick, a deflection, or
     a false ball at a dribbler) counts only when the next capture confirms it; a detection at one of its own robots'

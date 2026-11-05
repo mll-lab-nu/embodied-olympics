@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Protocol v1.0 conformance report (docs/PROTOCOL.md). Prints one summary line per rule with a count and
+"""Protocol v1.0 conformance report (the task protocol v1.0). Prints one summary line per rule with a count and
 a few examples. Rules tagged `legacy:` (the base-image registry move, §7) are warnings; every other rule fails the check.
 Set RCB_PROTOCOL_STRICT=1 to fail on `legacy:` too.
 
@@ -131,7 +131,7 @@ def main() -> int:
     strict = os.environ.get("RCB_PROTOCOL_STRICT") == "1"
     hard = {r: w for r, w in hits.items() if not r.startswith("legacy")}
     print(f"protocol v1.0: {'violations' if hard or strict else 'warnings'} "
-          "(`legacy:` rules are accepted until the image move, docs/PROTOCOL.md §7; all others fail):")
+          "(`legacy:` rules are accepted until the image move, the task protocol v1.0; all others fail):")
     for rule, where in sorted(hits.items(), key=lambda kv: (not kv[0].startswith("legacy"), -len(kv[1]))):
         examples = ", ".join(where[:3]) + (", ..." if len(where) > 3 else "")
         print(f"  {'WARN' if rule.startswith('legacy') else 'FAIL'} {len(where):4d}  {rule}: {examples}")

@@ -129,7 +129,7 @@ def platform_cpus(aff=None) -> set:
 
 
 def plan_cpus(aff=None) -> dict:
-    """core 0.5.6 (Chi 10-31: the Athlete track's platform planning in dedicated per-seat plan workers): {seat: its
+    """core 0.5.6 (the Athlete track's platform planning in dedicated per-seat plan workers): {seat: its
     plan workers' CPUs}: RO_PLAN_CPUS (N, the same for every seat) CPUs per seat of RO_SEATS, in seat order, the
     container's CPUs just below a platform seat's (RO_PLATFORM_CPUS, the container's last ones); exclusive: no render
     worker, camera worker, world thread, host thread or other seat runs there. {} when not set, or when they would

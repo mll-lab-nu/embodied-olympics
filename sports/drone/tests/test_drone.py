@@ -329,7 +329,7 @@ def test_exploit_ramming_is_at_fault():
 
 
 def test_heat_and_race_contact_is_not_penalised():
-    """Formats heat and race (revision 14, Chi 11-01): a mid-air contact ends both flights, but nobody is at fault or
+    """Formats heat and race (revision 14, 11-01): a mid-air contact ends both flights, but nobody is at fault or
     warned (incidental contact is not penalised); each drone keeps its progress, so the rammer (the faster closer)
     gains no place on the drone it hit. The duel keeps the fault call (test_exploit_ramming_is_at_fault)."""
     h = Heat(1, 2, 1, ("A", "B", "C"), kind="race")
@@ -451,7 +451,7 @@ def test_exploit_flying_into_a_hoverer_is_its_fault():
 
 
 def test_exploit_merging_into_a_drone_beside_is_at_fault():
-    """Revision 20 (Chi 11-02, D3; the exploit hunt's duels: two drones through gate 1 side by side, one moving across
+    """Revision 20 (11-02, D3; the exploit hunt's duels: two drones through gate 1 side by side, one moving across
     into the other): the drone that changes line sideways into the path of a drone that kept its line (beside or
     behind it) and makes contact is at fault (merging), in every shared format (heat and race too)."""
     for kind, seats in (("duel", ("A", "B")), ("heat", ("A", "B", "C")), ("race", ("A", "B", "C", "D"))):
@@ -471,7 +471,7 @@ def test_exploit_merging_into_a_drone_beside_is_at_fault():
 
 
 def test_cut_in_needs_the_other_to_keep_its_line():
-    """Chi 11-02 (D3), no false calls: both drones moving across into each other is no cut-in (the other rules decide);
+    """11-02 (D3), no false calls: both drones moving across into each other is no cut-in (the other rules decide);
     a drone behind that drifts into the line of the drone ahead is not cutting in either (it ran into it)."""
     h = Heat(1, 2, 1, ("A", "B"), kind="duel")
     w = h.world
@@ -508,7 +508,7 @@ def test_shutter_wait_and_start_pad_are_not_loitering():
     b.passed = 1
     _hover(h, ("A", "B"), steps=int((sh.period + 1.0) / DT))
     assert w.loitering_s(a) == 0.0 and w.loitering_s(b) > 1.0
-    assert race.SHUTTER_WAITS == 5 and w._allow_s(a) == 5 * sh.period    # Chi 11-02 (D1): up to 5 periods
+    assert race.SHUTTER_WAITS == 5 and w._allow_s(a) == 5 * sh.period    # 11-02 (D1): up to 5 periods
 
 
 def test_heat_seeding_tiebreak():
@@ -702,7 +702,7 @@ def test_score_ranks_like_the_placing():
 
 
 def test_collision_names_number_the_gates_from_1():
-    """Revision 22 (Chi 11-05): every name a flight's result can report (hit) carries the gate's own number, as
+    """Revision 22 (11-05): every name a flight's result can report (hit) carries the gate's own number, as
     gates_passed, next_gate and the number plate count (gate_2_1 used to be gate 3's left post; shutter_3 already
     gate 3's shutter): gate_N_left / right / top / bottom, gate_N_stand_left / right, gate_N_tag, shutter_N, panel_K
     from 1. A crash into gate 3's frame reports gate_3_*."""
@@ -1219,7 +1219,7 @@ def test_rl_pilot_observation_has_no_unseen_parts():
 
 
 def test_telemetry_is_a_flight_controllers():
-    """E21 (revision 14, Chi 11-01): the observation holds what a real racer's flight controller gives: no position,
+    """E21 (revision 14, 11-01): the observation holds what a real racer's flight controller gives: no position,
     no velocity, no true attitude or body rates; the IMU (gyro, accelerometer) agrees with the true motion within its
     declared noise, the attitude estimate is exact on the start line, the noise is seeded (the same world twice gives
     the same telemetry); in flight the timing system's laps (gate 1's passes) and (revision 18) the referee's count of
@@ -1274,7 +1274,7 @@ def test_telemetry_is_a_flight_controllers():
 
 
 def test_in_flight_count_is_the_referees_with_a_missed_gate():
-    """Revision 18 (DRONEGATES, Chi 11-02): in flight the observation's gates_passed and next_gate are the referee's
+    """Revision 18 (DRONEGATES, 11-02): in flight the observation's gates_passed and next_gate are the referee's
     count of the gates passed in order, at every control step, also when the drone misses a gate: gate 1, then gate 3
     (gate 2 missed: not counted, the next gate stays 2), gate 2, gate 3, gate 4. The other gates' times stay hidden
     until the flight is over, and no position is added (E21)."""
@@ -1320,7 +1320,7 @@ def test_practice_player_seat_reads_the_true_state():
 
 
 def test_peer_process_runs_on_the_platform_seat_cpus():
-    """PLATSEAT (Chi 11-02): format match declares a platform seat of its measured size (sport.toml [platform_seat]
+    """PLATSEAT (11-02): format match declares a platform seat of its measured size (sport.toml [platform_seat]
     cpus = 2); the peer pilot's process is pinned to the platform seat's CPUs (RO_PLATFORM_CPUS), which the world's
     other threads leave; RO_PEER_opponent_CPUS, the deployment's own choice, still wins."""
     import opponent_pilot
@@ -1391,7 +1391,7 @@ def test_practice_racer_flies_heat_and_race_worlds():
 
 
 def test_practice_racer_is_the_practice_player():
-    """drone-race-21 (Chi 11-03 D1; PPTRAIN): the practice racer (sport.toml [devworld.practice_player],
+    """drone-race-21 (11-03 D1; PPTRAIN): the practice racer (sport.toml [devworld.practice_player],
     practice_player/racer.py: an RL racing policy, low level, every 3 steps) is the default practice player of formats
     duel, match, heat and race; its drone's observation has the true state and `truth_world` (the true course and the
     other drones), the practising seat's never; it imports neither the simulator nor an official module, and from a
