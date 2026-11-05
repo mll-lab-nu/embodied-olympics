@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "soccer-ssl-duel-engineer-persistent/c47f66c3f444",
+  "class": "soccer-ssl-duel-engineer-persistent/dca4fa462781",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
   "instruction": "sha256:1b87b219b33da3327ac7ae65838c32130edcf12a78c1db9087ea5320856178bb",
-  "lock": "sha256:11483e418110c98099802f6501bf7fef37d7ad349cacd7e943301088b3a7b0e7",
-  "taskspec": "sha256:06b4091d6c69a1f779b17346394aeaf6287edc305ca352beb83d8d12b3f52991"
+  "lock": "sha256:59caadf7550b2c55187f2aa281976ce0dfc337248df4ef11d6a5a74d40302a75",
+  "taskspec": "sha256:f3dde4a4f668eb7aadef4f1adc66cbf857a34d3a6789d983f0cf78341f468f00"
  },
- "release": "sha256:c47f66c3f4442b53b5866341b135565388c4d16ec3f589e049702f7f79387a36",
+ "release": "sha256:dca4fa4627814794bdd3c7904a8beceea7d9c158a94b777604522f32c7cc2ede",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,
