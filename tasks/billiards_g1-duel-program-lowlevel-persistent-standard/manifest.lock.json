@@ -1,0 +1,133 @@
+{
+ "artifacts": {
+  "host_runtime": {
+   "digest": "sha256:eebf282b057d417f0b125d5f0b0fb90cfcfa0e961fe15d1f2c43ddf8f277a5f7",
+   "in": "official_runtime",
+   "ref": "eo-host@0.5.27"
+  },
+  "judge": {
+   "digest": "sha256:eab5b8291427623c0288ecbd4b54138454d5397b2c2b428a007cd497e2239d40",
+   "ref": "billiards_g1-judge@billiards_g1-8"
+  },
+  "official_runtime": {
+   "digest": "sha256:74f89e29e0fb684127661acc64e7c599963b704eea9b7fa5c7ed1a53db769242",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
+  },
+  "practice": {
+   "digest": "sha256:f042caea651c462c4eeafad6722f1df21a2962b622ed1206b910f07c9ca5e08d",
+   "in": "seat_runtime",
+   "ref": "billiards_g1-practice@billiards_g1-8"
+  },
+  "practice_player": {
+   "digest": "sha256:718b6af48f2ca038b8169fd3c7e66e88f6cd496a19b16e75606dc58d2c33a63b",
+   "in": "official_runtime",
+   "ref": "billiards_g1-practice-player@billiards_g1-8"
+  },
+  "renderer": {
+   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
+   "in": "official_runtime",
+   "ref": "renderers@0.5.27"
+  },
+  "robot_assets": {
+   "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
+   "in": "official_runtime",
+   "ref": "unitree_g1"
+  },
+  "rules": {
+   "digest": "sha256:e932741cfb445bb6f74a7ea96dfb00fb8a30971b559ba5255eb8885258e10da8",
+   "in": "seat_runtime",
+   "ref": "billiards-g1-duel-engineer-persistent-rules"
+  },
+  "seat_runtime": {
+   "digest": "sha256:5193e00aa4d0ba0d51d068d894df3f250373d47adccdac9c0191b76dc8a22f89",
+   "ref": "build:environment/seat"
+  },
+  "toolkit": {
+   "digest": "sha256:c2710bae1e3c22e34674303df6cfd3905eeb4ad2abf9e5c60035e84824b992ec",
+   "in": "seat_runtime",
+   "ref": "billiards_g1-toolkit@billiards_g1-8"
+  },
+  "world_decl": {
+   "digest": "sha256:48a56ad6a079ddd7dd9b589406362f1711347f0f9c469dd2972b31c8ed2fea7b",
+   "in": "official_runtime",
+   "ref": "billiards_g1-world-decl@billiards_g1-8"
+  },
+  "world_plugin": {
+   "digest": "sha256:84f17acff4e39f7c46e900fb10843e0781f48141a776ba7e315e389691911c51",
+   "in": "official_runtime",
+   "ref": "billiards_g1-world@billiards_g1-8"
+  }
+ },
+ "compat": {
+  "seat_protocol": "eo-seat/1",
+  "snapshot_format": "eo-snapshot/1",
+  "world_interface": "eo-world/1"
+ },
+ "instruction": {
+  "digest": "sha256:54ebce37a396d1d77d77ac3722278d1d1e1bb5aee7799b50b4e3b0f624fc87ab",
+  "path": "instruction.md"
+ },
+ "private": {
+  "seed_pool": {
+   "commitment": {
+    "cell": "duel",
+    "count": 20,
+    "published": "sha256:6f757411e9f0b5b05b88ce60b044cce7e1882ac8aa3d231fbd91ed9297676ccd",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:ca4388f56dc91fe521e93837709a0b5a466a64b8fc530691d9280cb6773f435c",
+   "ref": "private://billiards_g1/hidden-seeds"
+  }
+ },
+ "provenance": {
+  "core": "0.5.27",
+  "declared": [
+   {
+    "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   },
+   {
+    "declared": "split per container (player + practice), each cap enforced, their sum the seat's memory: never more than the declared memory in total",
+    "path": "seat_resources.memory",
+    "source": "sport.toml [pool] memory_mib; release rule 11-03"
+   }
+  ],
+  "gaps": [
+   {
+    "path": "sensors.cameras[head].rate_hz",
+    "why": "turn-based: an image on request, no frame rate"
+   },
+   {
+    "path": "integrity.tolerance",
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/billiards_g1/fullload.json)"
+   },
+   {
+    "path": "practice.package",
+    "why": "api (no sandbox in the seat): the sport's code is not split into public and private files yet"
+   }
+  ],
+  "generator": "gen-2",
+  "images": {
+   "official_runtime": {
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1@sha256:bd7041762bfbd01b3e97d7721c2bbe8b1383869615fb822d0e6bb2326b940fbd"
+    ],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1:0.1.0"
+   }
+  },
+  "legacy_task_id": "billiards_g1-duel-program-lowlevel-persistent-standard",
+  "plugin_facts": {
+   "source": "sha256:14e9b51ac3ecaeac3940f49212b3552e70138f7897b1c735d3f3667eeed1935b",
+   "stale": null
+  },
+  "resolver": "framework.task.lock",
+  "sport_revision": "billiards_g1-8"
+ },
+ "schema": "eo-task-lock/1",
+ "task_key": "billiards-g1-duel-engineer-persistent",
+ "taskspec": {
+  "digest": "sha256:572016c8797a5924bb0fb5eb1f6a3d198eca8a64693e4c836abb9944496f012b",
+  "path": "taskspec.json"
+ }
+}
