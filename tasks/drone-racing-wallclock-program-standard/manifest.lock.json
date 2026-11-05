@@ -1,21 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-<<<<<<< HEAD
-   "digest": "sha256:90d855cfe5e43d87ad864f5306a45413f1d671a1f0be67d66673a7896fea6051",
+   "digest": "sha256:73846458ad69c62dc2a873a634857f645ae42cec9105bc48dd10ee1bf21f9e09",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.31"
   },
   "judge": {
-   "digest": "sha256:86ee89f276fa09564e88fc59681d48668c93c1b913e1d54f4a2803b960c0e3fb",
-=======
-   "digest": "sha256:7642971a63d5e44be72d8eb865e54f0819246dbe2b0b3c4df142fdd4fb382ad4",
-   "in": "official_runtime",
-   "ref": "eo-host@0.5.27"
-  },
-  "judge": {
-   "digest": "sha256:abc32da59e079f7bc17f313b5e59ecdd96b102b355b86dff6458301ba2a25ef8",
->>>>>>> pr/697
+   "digest": "sha256:59ebd0200fa7ac0ff4b238530f2c7bcb3d9ba619c75bbba9476cadd1cde6470b",
    "ref": "drone-judge@drone-race-21b+core-0.2"
   },
   "official_runtime": {
@@ -23,22 +14,14 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-<<<<<<< HEAD
-   "digest": "sha256:54dd7e734f3030f480510fd6d8282e447d8235d15cea9028f38d79c7e688895b",
-=======
-   "digest": "sha256:d2025f0b81ab9a172eeaaca7e4312a958cc8160395a73fce55cfb1a1760ad017",
->>>>>>> pr/697
+   "digest": "sha256:cdeede1ac90ea57a89a7ac28f63f852388dcb6e04984b726fa377ce202424ded",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21b+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:c8dc2f748f30412c1be6d9ae4e3c4313fe51f9792fa010d3bd308b5f00ca1eab",
+   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-<<<<<<< HEAD
-   "ref": "renderers@0.5.30"
-=======
-   "ref": "renderers@0.5.27"
->>>>>>> pr/697
+   "ref": "renderers@0.5.31"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -51,11 +34,7 @@
    "ref": "drone-racing-athlete-rules"
   },
   "seat_runtime": {
-<<<<<<< HEAD
-   "digest": "sha256:5b022742c1df38c2b2716c03ee9df7255b44ad136e5b6301213a937668854a3e",
-=======
-   "digest": "sha256:28c9e2b8cfb9d9faa45e86c7f252c9d75df3780278f4fe663cdab46a13c94b3b",
->>>>>>> pr/697
+   "digest": "sha256:01affe46a638015a982b3a38291ea7ccb7a31980d7502e8275234a1063fd7fd0",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -91,11 +70,7 @@
   }
  },
  "provenance": {
-<<<<<<< HEAD
-  "core": "0.5.30",
-=======
-  "core": "0.5.27",
->>>>>>> pr/697
+  "core": "0.5.31",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

@@ -1,21 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-<<<<<<< HEAD
-   "digest": "sha256:a61073468ed09eeb28e6c4f58870dcb745178554a5997c9ce2e8dca39ee488ba",
+   "digest": "sha256:dcdc6569d26be640895e6c7b03b8a96869ad106de263f4e3222eacc43e5bff62",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.31"
   },
   "judge": {
-   "digest": "sha256:a3a39ea97108efe27953eee550673adc04c198d92b00d5ba76ba32c077341f77",
-=======
-   "digest": "sha256:c3c19ef6547e2fa1fada525b7553f03bc57f5dd336ed3467602cfc2b7d0cf145",
-   "in": "official_runtime",
-   "ref": "eo-host@0.5.27"
-  },
-  "judge": {
-   "digest": "sha256:008230c7a5a79b38e49c1ee83bb0efdf9ecf40416d1776f4d80fa93082be7c2f",
->>>>>>> pr/697
+   "digest": "sha256:94cb896b5f8154fc3fe6c86578b6af4e6bfaf1e67b745bc8cacd5768545f4132",
    "ref": "soccer_ssl-judge@soccer_ssl-12"
   },
   "official_runtime": {
@@ -23,11 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-<<<<<<< HEAD
-   "digest": "sha256:6c6c41cf7aa41eed3726c82bab9471024a95a1cf57be5cf9bed6765d9346afb8",
-=======
-   "digest": "sha256:8d1305c004c578cd73cd8c45d06bfb8c096e38b12b3f530c594446af871bdfd0",
->>>>>>> pr/697
+   "digest": "sha256:0eaef8a98f73b02d7c6e270a8b25c6f70dd19fc8718bd33d8a2d4b701448b31f",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-12"
   },
@@ -41,13 +28,9 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra"
   },
   "renderer": {
-   "digest": "sha256:c8dc2f748f30412c1be6d9ae4e3c4313fe51f9792fa010d3bd308b5f00ca1eab",
+   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-<<<<<<< HEAD
-   "ref": "renderers@0.5.30"
-=======
-   "ref": "renderers@0.5.27"
->>>>>>> pr/697
+   "ref": "renderers@0.5.31"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -60,11 +43,7 @@
    "ref": "soccer-ssl-duel-athlete-rules"
   },
   "seat_runtime": {
-<<<<<<< HEAD
-   "digest": "sha256:c8de2837912ef1ea97ecb7fe207998b8d02261866848d52664ba3f69544200a2",
-=======
-   "digest": "sha256:27e16a6aa8895d042a847b3d3115fc4726d3a31ce77a43db69f681d8dbcc9171",
->>>>>>> pr/697
+   "digest": "sha256:1f32f37eedb0835630653a5fcff4d938b535fe18526e5bf16129d0067892fc8c",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -100,11 +79,7 @@
   }
  },
  "provenance": {
-<<<<<<< HEAD
-  "core": "0.5.30",
-=======
-  "core": "0.5.27",
->>>>>>> pr/697
+  "core": "0.5.31",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",

@@ -1,21 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-<<<<<<< HEAD
-   "digest": "sha256:9fe1428b982042719665c06d8e3a02376c89ccfe823e363e2c31317a746c1585",
+   "digest": "sha256:0d6c318a516d3d9663f8be939700e514671484dbca66d2b4557326a58a4ce698",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.31"
   },
   "judge": {
-   "digest": "sha256:36cd1a54ab0c7ff7b0a8a6b14a6147a18695e124e1f7276e85c147dea90085c7",
-=======
-   "digest": "sha256:d0a0b86e332994941b43f31a380736ad54ed3562c8db3e7837cb4fedc66e6def",
-   "in": "official_runtime",
-   "ref": "eo-host@0.5.27"
-  },
-  "judge": {
-   "digest": "sha256:ff308535eb278152227a4fec5cdd2ac9ed7dd49cfa61712e2ab22c6d087f8f41",
->>>>>>> pr/697
+   "digest": "sha256:a6ec224f613ae611909bc7402407d02f6e9563958ea9c62b110b9b66af0cab30",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -23,31 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-<<<<<<< HEAD
-   "digest": "sha256:fe1866534bebc8a67a3eaca7639344e6456d33a5c0e2383eff3cf0ce3c68d04e",
-=======
-   "digest": "sha256:afe69484293ec6febdf7fa106af8b9ddc13a3f6179c6e0874d92bd0510c6eb65",
->>>>>>> pr/697
+   "digest": "sha256:3af34c7e262c0a99275e21ba5656e238f492bb4d9aa476127400f9efa5839e3e",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "practice_world": {
-<<<<<<< HEAD
-   "digest": "sha256:e81b8e988d41726304976461a369227fe38e5676e8d33de217ed68fbf1e83007",
-=======
-   "digest": "sha256:51edd5ac95e91a5b713c5c2226764ac3afa746427c6518002ca4ac508a0e6bc5",
->>>>>>> pr/697
+   "digest": "sha256:c820aa3a10fa8d02bd62842f2ee4efad96696de961b689b324c6dc1fb863f77a",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-6"
   },
   "renderer": {
-   "digest": "sha256:c8dc2f748f30412c1be6d9ae4e3c4313fe51f9792fa010d3bd308b5f00ca1eab",
+   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-<<<<<<< HEAD
-   "ref": "renderers@0.5.30"
-=======
-   "ref": "renderers@0.5.27"
->>>>>>> pr/697
+   "ref": "renderers@0.5.31"
   },
   "robot_assets": {
    "digest": "sha256:5a527ec6b76b1f1936754e58498e6ea4d35cdbbc921b04e7e24ae7e4ff2e12df",
@@ -60,11 +39,7 @@
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-<<<<<<< HEAD
-   "digest": "sha256:515870859b12845c31afd49f15b30eab74a89be4248b4702703cd30d89eaca31",
-=======
-   "digest": "sha256:84e8b6c116e70ee7996d5350397c7ef49359d355083206344485ce39d7348b45",
->>>>>>> pr/697
+   "digest": "sha256:0f40c30fe20a5d85cfd06b4c0cb44cae861f943483786aa66715863f26f715c0",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -105,11 +80,7 @@
   }
  },
  "provenance": {
-<<<<<<< HEAD
-  "core": "0.5.30",
-=======
-  "core": "0.5.27",
->>>>>>> pr/697
+  "core": "0.5.31",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

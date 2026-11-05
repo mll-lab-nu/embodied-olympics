@@ -1,23 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-<<<<<<< HEAD
-   "digest": "sha256:ede5a36b173ce124626c2fa4a28ac82eea9df5a56060d6b42154b27e336823e7",
+   "digest": "sha256:a1ddbcb0e2961430bf0e9fd245fa2d558f82bc1efab0383370398eb5f91d99f6",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.31"
   },
   "judge": {
-   "digest": "sha256:1d1400bbb7bc031b89016b1547f12ec95a2ba5db2fddc00783c0a903ef29c4b6",
+   "digest": "sha256:53b64918cacbc04d2105af15db3d5477894034eac2bc418806c9c7616b5f0388",
    "ref": "soccer_hsl-judge@soccer-rc-27+core-0.2"
-=======
-   "digest": "sha256:b6623a96eb4d9cc8578466119d4c1afb2b201702bcd118ec9b9355b8197805dc",
-   "in": "official_runtime",
-   "ref": "eo-host@0.5.27"
-  },
-  "judge": {
-   "digest": "sha256:de3626b36aa32f1a2f8df23bdceefef1190ace242bda54de4ffc741fe136d968",
-   "ref": "soccer_hsl-judge@soccer-rc-26+core-0.2"
->>>>>>> pr/697
   },
   "official_runtime": {
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
@@ -29,13 +19,9 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:c8dc2f748f30412c1be6d9ae4e3c4313fe51f9792fa010d3bd308b5f00ca1eab",
+   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-<<<<<<< HEAD
-   "ref": "renderers@0.5.30"
-=======
-   "ref": "renderers@0.5.27"
->>>>>>> pr/697
+   "ref": "renderers@0.5.31"
   },
   "robot_assets": {
    "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
@@ -84,11 +70,7 @@
   }
  },
  "provenance": {
-<<<<<<< HEAD
-  "core": "0.5.30",
-=======
-  "core": "0.5.27",
->>>>>>> pr/697
+  "core": "0.5.31",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",

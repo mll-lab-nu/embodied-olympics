@@ -1,30 +1,20 @@
 {
  "artifacts": {
   "host_runtime": {
-<<<<<<< HEAD
-   "digest": "sha256:5d965dc368a82b3aa80bde36b8ca6da325bf7de0cf8942a900b17bb7d4f4649b",
+   "digest": "sha256:c0614f2028e7248a25a7544181c36408a5a187f42ccbea38c649db07dfd97ee7",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.31"
   },
   "judge": {
-   "digest": "sha256:9309c9204e5f73c5f2ccc0ebf5514c559ddca98dc65f2ab675d2798d6d4ee80f",
+   "digest": "sha256:1ca16d73da5de05a7e987a103fe90fd94f01af9ada6ee1af399919573de2d0c1",
    "ref": "soccer_hsl-judge@soccer-rc-27+core-0.2"
-=======
-   "digest": "sha256:6bbdd340257c5e1cbf1228fabdf5db3aa455c516a756e869c6261c804dd185e8",
-   "in": "official_runtime",
-   "ref": "eo-host@0.5.27"
-  },
-  "judge": {
-   "digest": "sha256:14cb9a2a963a0b3df99e1f15f3bd0dd7c478a20a3da21b3f0b6fe5ba23b3208f",
-   "ref": "soccer_hsl-judge@soccer-rc-26+core-0.2"
->>>>>>> pr/697
   },
   "official_runtime": {
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:e705c8d21420b92e2954979a2c8e092033f7c5b9ff7ac3f10ac1dce75287040d",
+   "digest": "sha256:ee7e2d85ccd800f33b79f38965f90d866e16868b54006a924bac0c8a7978f185",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-27+core-0.2"
   },
@@ -34,18 +24,14 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-27+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:10a88873ffcd4c69496c42de82d038f58162e1b6be629a4041e96930283fa030",
+   "digest": "sha256:fe7ac7e5b424899129631bcfb511f207db25c6cc6669f68e057c27b949895685",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-27+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:c8dc2f748f30412c1be6d9ae4e3c4313fe51f9792fa010d3bd308b5f00ca1eab",
+   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-<<<<<<< HEAD
-   "ref": "renderers@0.5.30"
-=======
-   "ref": "renderers@0.5.27"
->>>>>>> pr/697
+   "ref": "renderers@0.5.31"
   },
   "robot_assets": {
    "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
@@ -58,7 +44,7 @@
    "ref": "soccer-hsl-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1d3e07a572c8a1517f1bdc7cfe585f632616b14fc4bc4a4b2a9ecee51c9d3be2",
+   "digest": "sha256:abe63bab35ef3f332e9a5524309d5c4e681435754b1592d3a2b773314d71f2ad",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -99,11 +85,7 @@
   }
  },
  "provenance": {
-<<<<<<< HEAD
-  "core": "0.5.30",
-=======
-  "core": "0.5.27",
->>>>>>> pr/697
+  "core": "0.5.31",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

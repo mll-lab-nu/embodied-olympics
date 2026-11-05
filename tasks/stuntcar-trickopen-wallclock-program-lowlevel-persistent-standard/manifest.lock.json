@@ -1,21 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-<<<<<<< HEAD
-   "digest": "sha256:1db30179dfe66d4d7d3c432a7c185cd2637d3800b052aebe31742c3c068bff7a",
+   "digest": "sha256:27d17599206066d436017c149231288e9d5ffe5b6effb554414c269981ea117b",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.31"
   },
   "judge": {
-   "digest": "sha256:aeb73fec8156b84040a20e541037661e126e83fa313ac3e841cbfb3b72d8f0c1",
-=======
-   "digest": "sha256:026cedea22003ee4e811e85c901c46f5de9dabc517ba0aeb89ba7f9104a77747",
-   "in": "official_runtime",
-   "ref": "eo-host@0.5.27"
-  },
-  "judge": {
-   "digest": "sha256:6d17634f005ec2a58139d6f0f2b7e132002978decc5e0cf64710f71b01c93a7f",
->>>>>>> pr/697
+   "digest": "sha256:cd7b6d8e92c952bc1110bd57991c145b3db737f8eb6e39019bc91042ecb4bab8",
    "ref": "stuntcar-judge@stuntcar-21+core-0.4"
   },
   "official_runtime": {
@@ -23,31 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-<<<<<<< HEAD
-   "digest": "sha256:452db9fafdaad827dc4bbb34c9b8c5ae54cd0a0457a5a5889b923611eecffb5f",
-=======
-   "digest": "sha256:6b146b5f990920bc2ce8fe193524927d85a8db642672db579ab5748fd5106e00",
->>>>>>> pr/697
+   "digest": "sha256:99b67a5602de289cefe18a2a5e91af3710db97708e96a525c8fc509cc5558a01",
    "in": "seat_runtime",
    "ref": "stuntcar-practice@stuntcar-21+core-0.4"
   },
   "practice_world": {
-<<<<<<< HEAD
-   "digest": "sha256:54e76497475ba508c9d6f58011ee590f8078bdba517786be7122c0b34555999a",
-=======
-   "digest": "sha256:02dcf0c7fe96c43b576bc4ee3c1bc6ec9ab0c9d4e0332f267ba3a366f4778bcd",
->>>>>>> pr/697
+   "digest": "sha256:b8b01116884ed069a92f78729dbe61857514826a92faf709308a0d17dffd1c17",
    "in": "official_runtime",
    "ref": "stuntcar-practice-world@stuntcar-21+core-0.4"
   },
   "renderer": {
-   "digest": "sha256:c8dc2f748f30412c1be6d9ae4e3c4313fe51f9792fa010d3bd308b5f00ca1eab",
+   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-<<<<<<< HEAD
-   "ref": "renderers@0.5.30"
-=======
-   "ref": "renderers@0.5.27"
->>>>>>> pr/697
+   "ref": "renderers@0.5.31"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -60,11 +39,7 @@
    "ref": "stuntcar-trickopen-engineer-persistent-rules"
   },
   "seat_runtime": {
-<<<<<<< HEAD
-   "digest": "sha256:0532c5f710ad255507c803e7badd4562a5b61faefc66b63802fdd8245d50cef6",
-=======
-   "digest": "sha256:268c7dc5ca4c5bd5ac817ce00dd49cebfb6c87baed51f38420b33300006dd1ed",
->>>>>>> pr/697
+   "digest": "sha256:342db96805aae6ef47d5466b12673a5dd7fc52ad50509c4ad55f1f5730d1e66b",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -105,11 +80,7 @@
   }
  },
  "provenance": {
-<<<<<<< HEAD
-  "core": "0.5.30",
-=======
-  "core": "0.5.27",
->>>>>>> pr/697
+  "core": "0.5.31",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
