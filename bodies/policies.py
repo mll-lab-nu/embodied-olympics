@@ -1,4 +1,4 @@
-"""The robot library's preset policy catalog (bodies/policies.toml; Chi 10-31): which platform policies exist, the bodies
+"""The robot library's preset policy catalog (bodies/policies.toml; 10-31): which platform policies exist, the bodies
 each fits, the sentence the seat instruction states for it, the commands it provides, its source and the files that go
 into a seat, each by sha256. A sport's Engineer seat gets the ones its sport.toml lists ([seat.low] policies, default
 []); tools/generate.py and framework/task/practice.py enforce the list. Standard library only.

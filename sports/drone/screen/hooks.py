@@ -1,4 +1,4 @@
-"""Drone: the screening hooks (tools/screen/README.md; docs/construction_zh.md step 4). Not part of the simulator
+"""Drone: the screening hooks (tools/screen/README.md; docs/ARCHITECTURE.md §7 step 4). Not part of the simulator
 (tools/sportlib.py leaves sports/<sport>/screen/ out of a task). Format racing (one seat, levels 1-3), high level.
 
   reference        the camera-only reference (builtin_players.Reference): it maps the circuit from the FPV images

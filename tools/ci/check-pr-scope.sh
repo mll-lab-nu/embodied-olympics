@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One kind of change touches one part (docs/framework_zh.md §8, five contribution paths): a pull request changes ONE
+# One kind of change touches one part (docs/ARCHITECTURE.md §7, the contribution paths): a pull request changes ONE
 # of core/, players/, renderers/, tools/, competitions/, sports/<one sport>/ (with its generated tasks/<sport>-*, its
 # probed framework/task/plugin_facts/<sport>.json and tasks/dataset.toml), or the legacy tree (tools/olympiad/, tools/eai_standard/, tools/images/, tools/ci/, tasks/, ...). Documentation
 # (docs/, README.md, CONTRIBUTING.md) may come with any part. The base is $RO_PR_BASE (the PR's target, e.g.

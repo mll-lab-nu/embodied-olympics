@@ -1,6 +1,6 @@
 """Step 0 of billiards_g1: how fast and how accurately does the G1 stroke the cue (stage.py + skill.py), per bridge.
 
-    PYTHONPATH=<repo> python3 sports/billiards_g1/screen/measure_stroke.py [--quick]
+    PYTHONPATH=<repo> python3 sports/billiards_g1/screen/measure_stroke.py [--quick] [--out DIR]
 
 (a) V_max: a reference shot at rising commanded speeds; V_max is the largest speed at the contact of a straight
     stroke (contact, |dphi| <= 0.3 deg, lateral tip speed <= 25 % of V0, no fall, the plan accepted). The pairs
@@ -10,7 +10,8 @@
     the lateral tip speed, touches, falls.
 (c) wall time per model build, per plan and per stroke; determinism (the same shot twice here and once in a fresh
     process, compared bit for bit).
-Writes docs/screening/billiards_g1/step0/{results.json, summary.md, step0.png}. Not in the simulator (screen/).
+Writes DIR/step0/{results.json, summary.md, step0.png} (and DIR/phase1, DIR/roundY, DIR/caps for the other steps); DIR is
+--out, default ./out/billiards_g1 in the working directory. Not in the simulator (screen/).
 """
 from __future__ import annotations
 
@@ -33,7 +34,9 @@ import eightball as E8  # noqa: E402  (D21's threshold)
 import skill as SK  # noqa: E402
 import stage as ST  # noqa: E402
 
-OUT = ROOT / "docs" / "screening" / "billiards_g1" / "step0"
+OUT_BASE = (Path(sys.argv[sys.argv.index("--out") + 1]).resolve() if "--out" in sys.argv
+            else Path.cwd() / "out" / "billiards_g1")      # --out DIR: where the measurements are written
+OUT = OUT_BASE / "step0"
 REF = {"cue": (-2.0, -2.0), "3": (-1.2, -1.7), "11": (-1.5, -2.6)}    # the reference shot, on the open floor
 OPEN = (-2.6, -2.6)                  # open-floor shots (the robot's dynamics do not depend on where the table is)
 REF_PHI = 0.0
@@ -662,7 +665,7 @@ def summary3(res):
 
 
 # ---------------------------------------------------------------- phase 1: landing on match-like shots
-OUT_P1 = ROOT / "docs" / "screening" / "billiards_g1" / "phase1"
+OUT_P1 = OUT_BASE / "phase1"
 STRICT = {"dphi_deg": 0.5, "dV_rel": 0.05, "ab": 0.15}   # a stroke lands: contact, no touch, no fall, within these
 
 
@@ -749,7 +752,7 @@ def phase1_main():
 
 
 # ---------------------------------------------------------------- round Y: the closed-loop stroke under STRICT
-OUT_Y = ROOT / "docs" / "screening" / "billiards_g1" / "roundY"
+OUT_Y = OUT_BASE / "roundY"
 CAPS_Y = {"rest": 1.3, "hand": 1.65, "cloth": 2.0}   # m/s: the speed caps measured under STRICT (round 3's: 2.33, 2.75;
                                                   # the hand's: what the break's backswing allows, skill.run_cap)
 
@@ -973,7 +976,7 @@ def summary_y(res):
 
 
 # ---------------------------------------------------------------- the speed caps under STRICT (the typical rest)
-OUT_C = ROOT / "docs" / "screening" / "billiards_g1" / "caps"
+OUT_C = OUT_BASE / "caps"
 CAP_SPEEDS = (1.3, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75)    # m/s searched
 CAP_N = 24                                            # shots per speed and bridge
 

@@ -20,7 +20,7 @@ nearest and not occluded (else the one that shows most of it), groups no view sh
 by colour (the standard set: 1 / 9 yellow, 2 / 10 blue, 3 / 11 red, 4 / 12 purple, 5 / 13 orange, 6 / 14 green, 7 / 15
 maroon) among the numbers the service lists as on the table only (a group no number on the table is left for is
 not a ball). A ball no view shows is not in the result.
-Measured (docs/screening/billiards_g1/headcam/results.json): random tables 0.4 mm median error; a tight rack hides
+Measured (the internal screening notes): random tables 0.4 mm median error; a tight rack hides
 about half its balls.
 """
 import base64

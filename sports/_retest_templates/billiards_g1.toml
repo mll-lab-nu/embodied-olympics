@@ -1,6 +1,6 @@
-# Growth re-test TEMPLATE for billiards_g1 (owner Pingyue; framework/growth, GROWTH 11-04). Fill it in, then move it
+# Growth re-test TEMPLATE for billiards_g1 (framework/growth, GROWTH 11-04). Fill it in, then move it
 # to the sport's directory as sports/<sport>/retest.toml (status = "filled") with a retest_metrics.py next to it.
-# It lives here because the sport is not on main under this name: sports/billiards_g1 on origin/dev/pingyue-billiards-g1 (main: sports/billiards).
+# It lives here because the sport is not on main under this name: sports/billiards_g1 on a development branch (main: sports/billiards).
 # Capability ids: sport.toml [capabilities] a1-a4 / b1-b3 (2 = primary) until the sport's card has its C-contract;
 # then replace them with the card's ids. Pass lines (value) are the owner's: a node without one shows as
 # 'not measurable yet'; record nodes name a metric of the owner's retest_metrics.py (same id as the node).
@@ -9,19 +9,18 @@ sport = "billiards_g1"
 card = "billiards_g1"
 kind = "duel"
 status = "template"
-owner = "Pingyue"
-where = "sports/billiards_g1 on origin/dev/pingyue-billiards-g1 (main: sports/billiards)"
+where = "sports/billiards_g1 on a development branch (main: sports/billiards)"
 
 # the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
 node = [
-  { id = "legal_shot", layer = 1, zh = "合法击球", en = "legal shots", card = ["a3", "b1"], source = "record", metric = "legal_shot", crit_zh = "合法击球 ≥ 90 %", crit_en = "legal shots >= 90 %" },
-  { id = "stays_up", layer = 1, zh = "站稳", en = "stays up", card = ["a3"], source = "record", metric = "stays_up", crit_zh = "整场不摔，≥ 2/3 场", crit_en = "no fall, in >= 2/3 of the matches" },
-  { id = "pots", layer = 2, zh = "进球", en = "pots balls", card = ["a1", "a2"], source = "record", metric = "pots", crit_zh = "本方进球率 ≥ 30 %", crit_en = "own potting rate >= 30 %" },
-  { id = "runs", layer = 2, zh = "连续进球", en = "runs of pots", card = ["a2", "a1"], source = "record", metric = "runs", crit_zh = "连续进 ≥ 2 球 ≥ 1 次 / 场", crit_en = ">= 1 run of 2 pots per match" },
-  { id = "safety", layer = 3, zh = "防守球", en = "plays safeties", card = ["b2"], source = "record", metric = "safety", crit_zh = "防守后对方犯规或无球可进 ≥ 30 %", crit_en = "safeties leaving a foul or no pot >= 30 %" },
-  { id = "share_mid", layer = 3, zh = "球数占比（对中等）", en = "ball share (vs middle)", card = ["b2", "a2"], source = "score", tier = "middle", crit_zh = "对中等对手的平均球数占比 ≥ 0.3", crit_en = "mean ball share vs the middle tier >= 0.3" },
-  { id = "even_middle", layer = 4, zh = "不输中等对手", en = "holds the middle tier", card = ["a2", "b2"], source = "score", tier = "middle", crit_zh = "对中等对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the middle tier >= 0.5" },
-  { id = "even_strongest", layer = 4, zh = "不输最强对手", en = "holds the strongest tier", card = ["a2", "b2"], source = "score", tier = "strongest", crit_zh = "对最强对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the strongest tier >= 0.5" },
+  { id = "legal_shot", layer = 1, en = "legal shots", card = ["a3", "b1"], source = "record", metric = "legal_shot", crit_en = "legal shots >= 90 %" },
+  { id = "stays_up", layer = 1, en = "stays up", card = ["a3"], source = "record", metric = "stays_up", crit_en = "no fall, in >= 2/3 of the matches" },
+  { id = "pots", layer = 2, en = "pots balls", card = ["a1", "a2"], source = "record", metric = "pots", crit_en = "own potting rate >= 30 %" },
+  { id = "runs", layer = 2, en = "runs of pots", card = ["a2", "a1"], source = "record", metric = "runs", crit_en = ">= 1 run of 2 pots per match" },
+  { id = "safety", layer = 3, en = "plays safeties", card = ["b2"], source = "record", metric = "safety", crit_en = "safeties leaving a foul or no pot >= 30 %" },
+  { id = "share_mid", layer = 3, en = "ball share (vs middle)", card = ["b2", "a2"], source = "score", tier = "middle", crit_en = "mean ball share vs the middle tier >= 0.3" },
+  { id = "even_middle", layer = 4, en = "holds the middle tier", card = ["a2", "b2"], source = "score", tier = "middle", crit_en = "mean score share vs the middle tier >= 0.5" },
+  { id = "even_strongest", layer = 4, en = "holds the strongest tier", card = ["a2", "b2"], source = "score", tier = "strongest", crit_en = "mean score share vs the strongest tier >= 0.5" },
 ]
 
 [retest]
@@ -37,14 +36,12 @@ world_cpus = 12
 tier = "middle"
 id = "L2"
 level = 2
-zh = "脚本 L2"
 en = "scripted L2"
 
 [[retest.opponent]]
 tier = "strong"
 id = "L4"
 level = 4
-zh = "L4 BOSS"
 en = "L4 BOSS"
 
 [[retest.opponent]]
@@ -52,7 +49,6 @@ tier = "strongest"
 id = "PP"
 level = 21
 retest_only = true
-zh = "练习选手（还没有）"
 en = "the practice player (none yet)"
 available = false
 why = "a turn sport: no practice player yet"

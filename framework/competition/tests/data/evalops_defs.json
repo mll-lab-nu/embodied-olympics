@@ -1,5 +1,5 @@
 {
- "_doc": "The competition definitions of the release tooling (coord-home tools/evalops) as of 11-04, copied for framework/competition/tests/test_taxonomy.py: the pre-release rehearsal t1104 (evalops-t1104/defs, identical to the frozen state/<id>/competition.json; its Task releases, TaskSpecs, locks and Entries from state/<id>/catalog.json and the release registry) and R1 (evalops-r1/defs; only its release and Entry records survive, so R1 is compared at the check level).",
+ "_doc": "The competition definitions of the release tooling as of 11-04, copied for framework/competition/tests/test_taxonomy.py: the pre-release rehearsal t1104 (evalops-t1104/defs, identical to the frozen state/<id>/competition.json; its Task releases, TaskSpecs, locks and Entries from state/<id>/catalog.json and the release registry) and R1 (evalops-r1/defs; only its release and Entry records survive, so R1 is compared at the check level).",
  "definitions": {
   "r1-drone-p": {
    "aggregate": {

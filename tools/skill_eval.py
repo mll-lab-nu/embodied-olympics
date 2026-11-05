@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Post-match evaluation of a low-level skill in an isolated container (docs/framework_zh.md §6.3.7, §9 robot and mode
+"""Post-match evaluation of a low-level skill in an isolated container (docs/ARCHITECTURE.md §6, robot and mode
 rule 10; framework/skilleval/README.md). Host side, standard library only (python >= 3.11) + docker; the evaluation itself is
 framework/skilleval/evaluate.py inside the sport's image. The legacy framework's tool (fw-v1): the skill evaluation of the
 skill-contract low tasks (task.toml legacy = true; tools/legacy/stage6_skill.py runs it in tools/check stage 6); under

@@ -72,7 +72,7 @@ simplified shape).
   pass before the green flag.
 - **Penalties.** One unit, a 5 s time penalty (S5 art. 54.3 a), with no pit lane. A race of autonomous cars has no
   pit lane to serve a drive-through. A time penalty keeps the car on the circuit and keeps the measurement of
-  racecraft. Review 11-05 (Chi): the penalty scales with the consequence. An at-fault contact that stops the other
+  racecraft. Review 11-05: the penalty scales with the consequence. An at-fault contact that stops the other
   car (racing at 10 m/s or more, below 5 m/s within 5 s) costs the drive-through's time equivalent, 20 s in all
   (S5 art. 54.4: a drive-through that cannot be served is 20 s added to the race time); before, it cost 5 s, because
   a stopped car is retired only after 5-10 s, after the 5 s window. Two exceptions disqualify: the third at-fault
@@ -80,7 +80,7 @@ simplified shape).
   retired stopped within 15 s. A time penalty would leave an incentive in the series: knocking the
   points leader out of race 3 costs 10 s but takes its 25 points away. A car that parks or leaves after a contact
   costs the other car nothing, so no car can sacrifice itself to have a rival disqualified.
-- **Squeeze and the cars' view (review 11-05, Chi).** A car has one front camera (D8) and no side or rear view in a
+- **Squeeze and the cars' view (review 11-05).** A car has one front camera (D8) and no side or rear view in a
   race, so it cannot see a car alongside and behind it. Of the two fixes (give a side or rear view, or call a squeeze
   only on a car the driver could see) we took the smaller one: the squeeze call applies only when some corner of the
   other car's body was within the squeezing car's horizontal field of view (60 degrees vertical at 480 x 270, so 45.7

@@ -77,7 +77,7 @@ def variants(sport: str, tid: str) -> list[tuple[str, dict | None, dict]]:
             serial = {"strategy": "open_board_serial@1", "concurrency": 4,
                       "params": {"seeds": ["hidden-pool/x/1", "hidden-pool/x/2", "hidden-pool/x/3"]}}
             # ranked as `eo comp define` ranks it: the Task's series rule (TaskSpec scoring.series_rule), else the
-            # default mean_round@1 (Chi 11-04 PM: every solo series ranks by the mean of its rounds)
+            # default mean_round@1 (every solo series ranks by the mean of its rounds)
             srule = (pers["ts"].get("scoring") or {}).get("series_rule") or "mean_round@1"
             out.append(("board-persistent", dict(board, continuity=CHAMPIONSHIP["continuity"], schedule=serial,
                                                     title=CHAMPIONSHIP["title"],

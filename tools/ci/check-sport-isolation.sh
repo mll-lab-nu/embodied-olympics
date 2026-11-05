@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sport rule 10 (docs/framework_zh.md §9): a sport imports only the core's public modules, the renderers' interface,
+# Sport rule 10 (docs/ARCHITECTURE.md §6): a sport imports only the core's public modules, the renderers' interface,
 # its own files and third-party libraries; never another sport, the players, the tools or a legacy sport's sources.
 set -uo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"

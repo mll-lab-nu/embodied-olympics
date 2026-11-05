@@ -64,7 +64,7 @@ def onnx_actions(onnx_path: Path, obs: np.ndarray) -> np.ndarray:
 
 
 def main(src: str, check: bool = False):
-    decl = tomllib.loads((HERE / "falcon.toml").read_text())   # the walker's parameters (Chi 10-30: out of body.toml)
+    decl = tomllib.loads((HERE / "falcon.toml").read_text())   # the walker's parameters (10-30: out of body.toml)
     F = decl["walk"]["falcon"]
     src = Path(src)
     sha = hashlib.sha256(src.read_bytes()).hexdigest()

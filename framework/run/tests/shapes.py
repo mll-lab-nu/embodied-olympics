@@ -1,11 +1,11 @@
-"""Tasks for the framework's tests, picked by their shape: the framework names no sport (fw_pattern_1020.md principle 8;
-tools/ci/check-core-purity.sh), so a test asks for "a two-seat duel" and gets the first task of that shape under
+"""Tasks for the framework's tests, picked by their shape: the framework names no sport
+(tools/ci/check-core-purity.sh), so a test asks for "a two-seat duel" and gets the first task of that shape under
 tasks/ and build/tasks/ (sorted by directory name, so the pick is stable for a given tree).
 
     duel()      two entrant seats A and B on two sides, no platform side, at least three public dev seeds including 1,
                 a hidden seed cell; realtime, the seats pinned by the task's own pool, a practice sidecar per seat
     team()      four entrant seats A1 A2 B1 B2 on sides A and B
-    solo()      one entrant seat against a scripted platform side
+    solo()      one entrant seat against a scripted platform side, a Task that plays fresh
     turn_duel() a two-seat turn-based duel (the backend contract tests: short matches), generated example tasks first
 
 $EO_TEST_DUEL, $EO_TEST_TEAM, $EO_TEST_SOLO, $EO_TEST_TURN_DUEL name a task instead.
@@ -85,7 +85,9 @@ def team() -> str:
 
 @lru_cache(maxsize=None)
 def solo() -> str:
-    return _pick("EO_TEST_SOLO", lambda tv: tv.seats == ["A"] and tv.platform_sides and tv.dev_seeds)
+    """A one-seat task that also plays fresh (an ad-hoc `eo run` fixture: not a persistent-only Task)."""
+    return _pick("EO_TEST_SOLO", lambda tv: tv.seats == ["A"] and tv.platform_sides and tv.dev_seeds
+                 and "fresh" in tuple(getattr(tv, "continuity", ("fresh",)) or ("fresh",)))
 
 
 @lru_cache(maxsize=None)

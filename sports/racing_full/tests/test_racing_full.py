@@ -184,7 +184,7 @@ def _at(w, s_m, prev, lat=0.0):
 
 
 def test_exploit_rocking_over_the_line_gains_no_lap_in_time_trial():
-    """E18 (Chi's review 11-05, item 1): time trial: crossing the timing line, turning back over it and crossing it again gained a
+    """E18 (the review of 11-05, item 1): time trial: crossing the timing line, turning back over it and crossing it again gained a
     lap (a 16.78 s 'lap', score 1.5); a lap counts only when the car passes its furthest progress over the line, as in
     format race. Driving back less than WRONG_WAY_M is allowed; the run goes on."""
     w = WD.World(1, "time_trial")
@@ -201,7 +201,7 @@ def test_exploit_rocking_over_the_line_gains_no_lap_in_time_trial():
 
 
 def test_exploit_wrong_way_ends_the_run():
-    """E19 (Chi's review 11-05, item 1): WRONG_WAY_M behind its own furthest progress the car drives the wrong way: the time-trial run ends (DNF,
+    """E19 (the review of 11-05, item 1): WRONG_WAY_M behind its own furthest progress the car drives the wrong way: the time-trial run ends (DNF,
     a run without a valid lap); in passing the attempt is lost by the attacker's fault (it scores 0)."""
     w = WD.World(1, "time_trial")
     _at(w, 40.0, w.st["A"]["prog"])
@@ -222,7 +222,7 @@ def test_exploit_wrong_way_ends_the_run():
 
 
 def test_exploit_staying_outside_the_lines_deletes_every_lap():
-    """E20 (Chi's review 11-05, item 2): a car that drives on past the white line (all four wheels) and crosses the
+    """E20 (the review of 11-05, item 2): a car that drives on past the white line (all four wheels) and crosses the
     timing line still outside has its next lap deleted too, with a new call; before, the call came only once and the
     next lap stayed valid. A lap driven inside the lines after it counts."""
     w = WD.World(1, "time_trial")

@@ -1,5 +1,5 @@
-"""stuntcar: a rocket (cold-gas) stunt car, on the v0.2 core (docs/framework_zh.md §4.2). Design: reader doc
-`stuntcar` (review-notes read/docs/stuntcar_design_zh.md). The four groups of contract ② (core/sport.py):
+"""stuntcar: a rocket (cold-gas) stunt car, on the v0.2 core (docs/ARCHITECTURE.md §2). Design: reader doc
+`stuntcar` (internal design notes). The four groups of contract ② (core/sport.py):
 
   world        Stunt: one stunt.Event per match (format bigair / precision / slopestyle / standard, a seeded course
                of course.py, level 1-4); the event is a sequence of runs (practice, then scored), each a stunt.Run in
@@ -65,7 +65,7 @@ def _revision():
         return tomllib.load(f)["sport"]["revision"]
 
 
-# stuntcar-16 (STUNTCAM 11-03, Chi: the camera is what the driver sees): the seat's camera is bolted to the car body at
+# stuntcar-16 (STUNTCAM 11-03: the camera is what the driver sees): the seat's camera is bolted to the car body at
 # the driver's eye (left seat), looking forward along the body's x axis through the windshield; it turns with the body
 # about every axis (no stabilisation) and its pose is the true body pose of the step it shows. 90 deg horizontal field
 # (an onboard / FPV camera's; 73.7 deg vertical at 4:3), 320 x 240. Eye 1.15 m above the floor at rest (CG 0.48 m).

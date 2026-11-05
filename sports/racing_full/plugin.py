@@ -94,7 +94,7 @@ def series_race() -> int:
 
 
 def race_grid(cfg) -> tuple:
-    """The race's grid, pole first (racing-full-5.2, Chi's review 11-05 item 5; before, the grid was the seat order
+    """The race's grid, pole first (racing-full-5.2, the review of 11-05 item 5; before, the grid was the seat order
     and the lot of race 1 was drawn only in the tests): params.grid when given (a practice world, stage 4's series);
     else, in race 2 or later of a persistent series, the seat order (grand_prix@1 seats the previous race's finishing
     order, the winner in seat A); else (a fresh race, race 1 of a series) a lot drawn from the match seed
@@ -164,7 +164,7 @@ class RacingFullMatch(MatchBase):
                           seat_mode=self.seat_mode or bool(self.practice), view_lag=int(timing.camera or 0))
         self.seats = self.w.seats if self.practice else ("A",)
         self.dt = WD.DT
-        # core 0.4.7 (Chi 10-24, core/parity.py): without a platform seat the defender decides inside the world and its
+        # core 0.4.7 (10-24, core/parity.py): without a platform seat the defender decides inside the world and its
         # commands take effect L steps after the state it answers, as the attacker's (core 0.5.0: L = 0)
         if self.w.passing and not self.seat_mode and not self.practice:
             self.w.platform_link = parity.PlatformLink(timing, "B")

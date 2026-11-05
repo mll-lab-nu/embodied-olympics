@@ -37,7 +37,7 @@ t = time.time()
 while not conn(host, port) and time.time() - t < 90:
     time.sleep(1)
 out["world"] = conn(host, port)
-out["internet"] = conn("1.1.1.1", 53) or conn("8.8.8.8", 53) or conn("1.1.1.1", 443)
+out["internet"] = conn("1.1.1.1", 53) or conn("8.8.8.8", 53) or conn("1.1.1.1", 443)  # public resolvers; public-clean: allow
 try:
     socket.getaddrinfo("example.com", 443)
     out["dns"] = True

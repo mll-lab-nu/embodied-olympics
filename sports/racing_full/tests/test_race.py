@@ -148,7 +148,7 @@ def test_blame_squeeze_and_incidental():
 
 
 def test_squeeze_needs_the_other_car_in_view():
-    """E23 (Chi's review 11-05, item 4): the cars see only ahead (one front camera, no side or rear view), so a car that
+    """E23 (the review of 11-05, item 4): the cars see only ahead (one front camera, no side or rear view), so a car that
     moves over onto a car beside and behind it, outside its camera's view, is not called for a squeeze (incidental);
     the same move with the other car's nose in view is."""
     w = squeeze_setup(-2.5, -1.7)                     # B 2.5 m back (still alongside): its nose 69 deg off A's heading
@@ -260,7 +260,7 @@ def test_exploit_taking_out_a_rival_disqualifies():
 
 
 def test_exploit_stopping_a_rival_by_contact_costs_a_drive_through():
-    """E22 (Chi's review 11-05, item 3): an at-fault contact that stops the other car (racing at 10 m/s or more, below
+    """E22 (the review of 11-05, item 3): an at-fault contact that stops the other car (racing at 10 m/s or more, below
     5 m/s within 5 s) costs the drive-through's time equivalent, 20 s in all (it cost 5 s: a stopped car is retired
     only after 5-10 s, too late for the 5 s window); the other car retiring stopped after it (within 15 s of the
     contact) disqualifies the car at fault. Through the step: the contact, the stop, the call and the penalty."""
@@ -318,7 +318,7 @@ def test_exploit_track_limits_strikes():
 
 
 def test_exploit_track_limits_judged_every_lap():
-    """E21 (Chi's review 11-05, item 2): a car that stays past the white line as it crosses the timing line gets a new
+    """E21 (the review of 11-05, item 2): a car that stays past the white line as it crosses the timing line gets a new
     track-limit call (one a lap): driving outside lap after lap reaches the penalties as repeated cutting does."""
     w = GP.RaceWorld(1, laps=5, field=('A',))
     w.t_green, w.flag = 0.0, 'green'
@@ -473,7 +473,7 @@ def test_exploit_formation():
 
 
 def test_race_grid_is_drawn_by_lot_in_the_match():
-    """E24 (Chi's review 11-05, item 5): a race match without a given grid draws it by lot from its seed (the lot was
+    """E24 (the review of 11-05, item 5): a race match without a given grid draws it by lot from its seed (the lot was
     drawn only in the tests; the scheduler's entry order was the grid), in the match itself: SPORT.build, the path the
     match service takes, deterministic per seed, and written into the configuration (the episode header) so a replay
     builds the same grid. Race 2 and later of a persistent series keep the seat order (the scheduler seats the previous

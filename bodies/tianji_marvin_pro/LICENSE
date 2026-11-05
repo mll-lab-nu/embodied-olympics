@@ -1,6 +1,6 @@
-NOTE (RoboOlympics, 2026-10-08): TEST USE ONLY. The Marvin Pro model and meshes below are redistributed under the MIT
+NOTE (Embodied Olympics, 2026-10-08): TEST USE ONLY. The Marvin Pro model and meshes below are redistributed under the MIT
 licence of the repository they were published in (a RoboTwin fork affiliated with the vendor). Before any public
-release of RoboOlympics with this robot, written confirmation from Guangdong TianJi Intelligent Systems (天机智能)
+release of Embodied Olympics with this robot, written confirmation from Guangdong TianJi Intelligent Systems
 that these assets may be redistributed under this licence is required.
 
 The Tianji Marvin Pro model (model.xml, meshes/) is derived from the URDF and STL meshes of

@@ -126,7 +126,7 @@ class Brief(unittest.TestCase):
         self.assertNotIn("gait", r)
 
     def test_backends_hand_it_to_the_seat(self):
-        ts, text, _ = task("tabletennis-duel-wallclock-program-lowlevel-standard")
+        ts, text, _ = task("badminton_g1-duel-program-lowlevel-standard")
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
             (t / "environment" / "seat").mkdir(parents=True)

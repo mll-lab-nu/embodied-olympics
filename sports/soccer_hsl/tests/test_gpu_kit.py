@@ -25,7 +25,7 @@ BODIES = ("booster_t1_23dof", "booster_t2")
 
 
 def test_soccer_twin_defaults_are_the_match():
-    """TWINDEFAULT (Chi 11-03, STANDARDS C4): SoccerTwin and compose default to the match's 3 v 3 (the rules' team
+    """TWINDEFAULT (11-03, STANDARDS C4): SoccerTwin and compose default to the match's 3 v 3 (the rules' team
     size); fewer robots stay a parameter. Read from the source: SoccerTwin needs the kit's GPU stack to import."""
     import ast
     import soccer_twin_model as STM

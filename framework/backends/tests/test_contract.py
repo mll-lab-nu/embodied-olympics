@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The backend contract tests (fw_pattern_1020.md §4: "新后端 … 同一套多座位隔离、资源池、网络、屏障、合法满载、事件、
-收集、故障清理测试"): the same checks on every backend, on real containers, with a short two-seat turn-based duel
+"""The backend contract tests (a new backend passes the same multi-seat isolation, resource pool, network,
+barrier, legal full load, event, collection and failure cleanup tests): the same checks on every backend, on real containers, with a short two-seat turn-based duel
 ($EO_CONTRACT_TASK, else the first one among the generated example tasks: about a minute) played by the reference
 player in both seats. Needs docker; HarborBackend also needs the pinned fork ($HARBOR). They start real containers,
 so they run only when EO_CONTRACT_BACKENDS names the backends (CI's unit job skips them).

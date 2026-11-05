@@ -121,7 +121,7 @@ class ModelCalls(unittest.TestCase):
         self.assertEqual(v["diagnostics"]["model_api"]["A"]["errors_by_cause"], {"agent/bad_request": 1})
 
     def test_error_counts_never_void_only_time_lost_does(self):
-        """Model access (10-21; floor 300 s Chi 11-05): one unrecovered stream error costs its own call (2 s): valid.
+        """Model access (floor 300 s): one unrecovered stream error costs its own call (2 s): valid.
         A provider outage of 350 s in a 1900 s match after 100 s of preparation (threshold max(300 s, 5 % of the
         2000 s session = 100 s) = 300 s) voids it, external."""
         calls = {"A": [fx.ok_call(1, fx.T0 + 1), fx.bad_call(2, fx.T0 + 1900)], "B": [fx.ok_call(1, fx.T0)]}
@@ -171,7 +171,7 @@ class ModelCalls(unittest.TestCase):
                          ("platform", "credentials"))
 
     def test_errors_after_the_match_end_do_not_count(self):
-        """FWTEST 10-20 (a 0:10 loss voided): its only 'unrecovered' error started after the match was over."""
+        """A 0:10 loss once voided: its only 'unrecovered' error started after the match was over."""
         calls = {"A": [fx.ok_call(1, fx.T0 + 1), fx.bad_call(2, fx.END + 60, error="BrokenPipeError"),
                        fx.bad_call(3, fx.END + 70)], "B": [fx.ok_call(1, fx.T0)]}
         v = judge_trial(fx.duel_final(), calls=calls)
@@ -235,7 +235,7 @@ def _outage(seq, at, seconds, status=503):
 
 
 class PrepGiveback(unittest.TestCase):
-    """Chi 11-05, option C: the 300 s floor and the preparation give-back (gateway.prep_giveback)."""
+    """The 300 s floor and the preparation give-back (gateway.prep_giveback)."""
     T0 = fx.END - 4000.0                  # preparation 2000 s, match 2000 s: threshold max(300, 200) = 300 s
     START = fx.END - 2000.0
 
@@ -380,7 +380,7 @@ class PrepGiveback(unittest.TestCase):
 
 class Ends(unittest.TestCase):
     def test_review_timeout_end_is_a_platform_fault(self):
-        """§7 item 3: a missing review never loses; a Host that ended the match on it applied a retired rule."""
+        """A missing review never loses; a Host that ended the match on it applied a retired rule."""
         final = fx.duel_final(reason="ready_timeout", forfeiting="B", scores={"A": 1, "B": 0})
         rows = fx.duel_rows("ready_timeout", reviews=False)
         rows = rows[:rows.index(next(r for r in rows if r["ev"] == "run" and r["k"] == 100))] + \
@@ -593,7 +593,7 @@ class Scope(unittest.TestCase):
         return final, rows
 
     def test_a_retired_car_voids_the_whole_race(self):
-        """§7 item 5: unit = match by default (cars interact): the Host's retirement on a late review voids it all."""
+        """Validity unit = match by default (cars interact): the Host's retirement on a late review voids it all."""
         final, rows = self.race()
         v = judge_trial(final, rows=rows, calls={})
         self.assertFalse(v["valid"])
@@ -730,7 +730,7 @@ class RunDirectory(unittest.TestCase):
                          "R-INTEGRITY")
 
     def test_ro_final_integrity_block_is_checked(self):
-        """core 0.4.0 writes an ro-final/1 world report with the eo integrity block (FWTEST2 10-20): every reading in
+        """core 0.4.0 writes an ro-final/1 world report with the eo integrity block: every reading in
         it is held to the TaskSpec tolerance, not only sim_lag's late-step p99 (render miss 4 % passed unseen)."""
         world = fx.duel_final(sim_lag={"late_max_s": 0.02, "late_p99_s": 0.01, "run_wall_s": 20.0, "run_sim_s": 2.0,
                                        "period_s": 0.1},
@@ -767,7 +767,7 @@ class RunDirectory(unittest.TestCase):
         self.assertFalse(v["valid"])
 
     def test_turn_based_task_has_no_timing_threshold_only_model_access(self):
-        """Chi 11-05: a turn-based Task records world lag, late steps, render and plan misses as n/a and keeps only
+        """A turn-based Task records world lag, late steps, render and plan misses as n/a and keeps only
         model access lost: readings far over any realtime bound void nothing (recorded in
         diagnostics.integrity_not_applicable, the check n/a), also where an older lock still carries the numbers; a
         model-service outage over max(120 s, 5 %) still voids the match."""
@@ -890,7 +890,7 @@ class RunDirectory(unittest.TestCase):
         self.assertEqual(codes(v), [("plugin", "plugin_fault", "void_match")])
 
     def test_model_access_lost_by_time_in_a_20_minute_match(self):
-        """The decided rule (10-21): void when a seat lost more than max(120 s, 5 % of the match's actual duration)
+        """The rule: void when a seat lost more than max(120 s, 5 % of the match's actual duration)
         to model-service failures. A 20-minute match (threshold max(120, 60) = 120 s): a 3-minute provider outage
         voids it (external), a 30 s one does not; a 3-minute gateway outage (the platform account's 429s) is the
         platform's. The old separate gateway / provider thresholds (delivered.gateway) are gone."""
@@ -922,8 +922,8 @@ class RunDirectory(unittest.TestCase):
         self.assertEqual(gateway.access_threshold(None, 7200), 360.0)
 
     def test_model_access_counts_the_whole_session(self):
-        """Chi 10-21: the lost time and the threshold both count the whole session, preparation and match: void when
-        lost > max(120 s, 5 % x (preparation + match)). FWTEST2 row 6: preparation 6808 s, match ~2400 s, 279 s lost
+        """The lost time and the threshold both count the whole session, preparation and match: void when
+        lost > max(120 s, 5 % x (preparation + match)). A recorded test run: preparation 6808 s, match ~2400 s, 279 s lost
         (mostly while preparing): threshold ~461 s, valid (by the match alone, max(120, 120) = 120 s, it was void)."""
         t0 = fx.END - 6808 - 2400
         start = t0 + 6808
@@ -997,7 +997,7 @@ class RunDirectory(unittest.TestCase):
         self.assertEqual(v["checks"]["platform_services"], "fail")
 
     def test_container_events_after_the_world_end_are_teardown(self):
-        """IMPL-RUN's real Runs (10-20): the backend stops every container after the world's end (docker kill, exit
+        """Real Runs: the backend stops every container after the world's end (docker kill, exit
         137). Before the end, the world's container dying or a seat's container stopped is the platform's; another
         service's container (Harbor's main, a practice sidecar) is an event whose effect shows in the world's end."""
         after = [{"ev": ev, "service": s, "t": fx.END + 30, "code": "137" if ev == "container_exit" else None,
@@ -1020,7 +1020,7 @@ class RunDirectory(unittest.TestCase):
     def test_a_lost_link_and_a_stall_seen_after_the_end_keep_the_match_valid(self):
         """A remote backend's link outage (platform_link_lost / _long / _restored) is no fault; a match that ended
         normally while the link was down, where the node's controller saw a stall over max_stall_s, stays valid: the
-        monitor only records heartbeat_stall_seen (Chi 10-24), and the Judge does not turn it into R-INTEGRITY."""
+        monitor only records heartbeat_stall_seen, and the Judge does not turn it into R-INTEGRITY."""
         events = [{"ev": "platform_link_lost", "t": fx.END - 200, "error": "ssh: Connection reset by peer"},
                   {"ev": "platform_link_long", "t": fx.END - 100, "down_s": 300},
                   {"ev": "platform_link_restored", "t": fx.END + 20, "down_s": 420},
@@ -1095,7 +1095,7 @@ class RunDirectory(unittest.TestCase):
         self.assertEqual(codes(v)[0], ("platform", "aborted_provision_failed", "void_match"))
 
     def test_a_run_that_never_started_reports_its_platform_failure_only(self):
-        """B6 (FWTEST2 10-21): Harbor could not create the networks (address pool), the Runner aborted the Run before
+        """Harbor could not create the networks (address pool), the Runner aborted the Run before
         anything ran. The Run records no official image (null) and seats with nothing delivered, and none of the
         match's files. Its verdict names the one failure: no image_mismatch, no under_resourced, no evidence or
         gateway log missing; images and resources are n/a. Once play began the same gaps are faults again."""

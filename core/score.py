@@ -1,4 +1,4 @@
-"""The continuous score (core 0.2.14, docs/framework_zh.md §4.3): one number per side, LARGER IS BETTER, that the
+"""The continuous score (core 0.2.14): one number per side, LARGER IS BETTER, that the
 leaderboards and statistics read next to the win (final.json `continuous`, reward.json `<seat>_continuous_score` and,
 for a single-side format, `continuous_score`). The sport defines it in sport.toml [score]:
 

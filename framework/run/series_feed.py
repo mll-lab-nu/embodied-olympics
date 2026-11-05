@@ -1,11 +1,11 @@
-"""The previous-match feed of a persistent series (PERSISTFEED, Chi 11-02; SERIESFEED, Chi 11-04): from its second
+"""The previous-match feed of a persistent series (PERSISTFEED; SERIESFEED): from its second
 match on, every seat of a persistent line gets its own earlier matches, as information (never advice), as a spectator
 and a referee would have seen them plus everything of its own seat, and nothing of another seat's internals:
 
     /app/series/prev/              its previous match:
         video.mp4                  the broadcast video of the whole match (the world's spectator camera, drawn by the
                                    platform after the match: core/spectator.py, world/replay.mp4): always the whole
-                                   match at the set frame rate, checked (Chi 11-04); without it the match does not start
+                                   match at the set frame rate, checked; without it the match does not start
         events.jsonl               the referee's event log: every event the world announced (scores, fouls, penalties,
                                    how each unit ended, restarts, the end), with its control step k and match time t
         you.jsonl.gz               this seat's own side of the record (eo-series-own/1): a header (sport, format, the
@@ -18,7 +18,7 @@ and a referee would have seen them plus everything of its own seat, and nothing 
                                    acts by reason, model usage; the video's facts
     /app/series/library/NN_ALIAS/  every earlier match of the line (the same files; NN its match number, ALIAS the
                                    opponent's code or `solo`), and library/index.md listing them: the library grows by
-                                   one match per match (Chi 11-04)
+                                   one match per match
 
 Never in the feed: another seat's commands or acts, a world seed or hidden seed, the full recorded state or any
 object's exact trajectory, a sport field that is not public (final.json `sport_fields` reaches the seat only through
@@ -40,7 +40,7 @@ and facts of the seat `you` only (never another seat's reviews, deploys, usage, 
 final.json also holds). It may define feed_fields(ctx) -> dict: the part of final.json `sport_fields` the seat may see
 (public, or its own); without it no sport field reaches the seat. It may define score_label(ctx) -> {"label",
 "label_zh", "beside", "beside_zh"} | None: what the match's score is (e.g. "course progress") and what to
-show next to it (its finished flights); stats.md and index.md print it with the score (Chi 11-05). A failing hook is
+show next to it (its finished flights); stats.md and index.md print it with the score. A failing hook is
 recorded as its error and never stops the feed.
 """
 from __future__ import annotations
@@ -70,21 +70,25 @@ SPORT_FIELDS_MAX = 256 << 10
 MD_SPORT_MAX = 8000                    # stats.md: the sport statistics part (the rest: stats.json)
 
 
-# The broadcast video of a persistent match (SERIESFEED 11-04; complete, Chi 11-04: the video is the platform's own
-# output, so it is always the whole match at 848x480 and 10 frames per second, never missing, partial or at a lower
-# rate). The world records the video's frames live (core/spectator.StateLog, ~0.3 ms a frame) and, once the match is
-# graded, draws them in parallel processes on its own CPUs (core 0.5.25, RO_VIDEO_COMPLETE=1): every frame, the file
+# The broadcast video of a persistent match (SERIESFEED 11-04; complete, the video is the platform's own
+# output, so it is always the whole match at the platform's size, 848x480 unless the sport declares its own
+# ([broadcast] video_size, sport_video_size), and 25 frames per second (10 before core 0.5.35), never missing,
+# partial or at a lower rate). The world records the video's frames live (core/spectator.StateLog, ~0.3 ms a frame)
+# and, once the match is graded, draws them in parallel processes on its own CPUs (core 0.5.25, RO_VIDEO_COMPLETE=1;
+# core 0.5.35: one process per world vCPU, 12; every container keeps its CPUs: the seats hold theirs until grace_s
+# after the match, the post-match window, while the video is drawn): every frame, the file
 # checked against the match (frame count, first and last step, no gap), up to VIDEO_ATTEMPTS attempts of at most
-# VIDEO_ATTEMPT_S each. Only the NEXT match needs it (Chi 11-04 design correction): the seats' post-match window
+# VIDEO_ATTEMPT_S each. Only the NEXT match needs it: the seats' post-match window
 # opens at the whistle and runs as before, the backend reclaims the seats grace_s after the match end, and the world
 # alone goes on until the video is ready; only then is the Run collected, so the line's next match (its feed, its
 # preparation, its seats' clocks) starts only once the previous match's video is complete and checked in its Run
 # (video_problems: the Runner refuses the fixture otherwise).
 # A video that cannot be drawn at all fails loudly: platform/series_video.json says why, the Runner logs it, and the
 # line's next match does not start without it.
-VIDEO = {"RO_VIDEO_FPS": "10", "RO_VIDEO_SIZE": "848x480", "RO_VIDEO_PROCS": "0", "RO_VIDEO_COMPLETE": "1"}
+VIDEO = {"RO_VIDEO_FPS": "25", "RO_VIDEO_SIZE": "848x480", "RO_VIDEO_PROCS": "0", "RO_VIDEO_COMPLETE": "1"}
 VIDEO_ATTEMPTS = 3
-VIDEO_ATTEMPT_S = 1800.0               # one attempt's bound (the longest measured full match: ~6 min on 8 processes)
+VIDEO_ATTEMPT_S = 1800.0               # one attempt's bound (11-05, 25 fps on the world's 12 vCPUs: a full HSL duel
+#                                        ~7.5 min, SSL ~2.5 min, from 11-05 measurements scaled to the release VMs)
 VIDEO_WAIT_MARGIN_S = 300.0
 
 
@@ -92,11 +96,27 @@ class SeriesVideoMissing(RuntimeError):
     """The previous match of a line has no complete broadcast video: its next match does not start."""
 
 
-def video_env() -> dict:
+def video_env(sport: str | None = None) -> dict:
     """The world's variables for a persistent match's broadcast video (core/spectator.py render_video, core/service.py
-    series_video)."""
+    series_video). A sport may declare its own image size, sport.toml [broadcast] video_size = "WxH" (e.g. 1280x720
+    where small markings must stay readable); every other setting is the platform's (VIDEO)."""
     return {"RCB_RENDER_VIDEO": "1", "RCB_VIDEO_TIMEOUT_S": f"{VIDEO_ATTEMPT_S:g}",
-            "RO_VIDEO_ATTEMPTS": str(VIDEO_ATTEMPTS), **VIDEO}
+            "RO_VIDEO_ATTEMPTS": str(VIDEO_ATTEMPTS), **VIDEO, **sport_video_size(sport)}
+
+
+def sport_video_size(sport) -> dict:
+    """{"RO_VIDEO_SIZE": "WxH"} from sports/<sport>/sport.toml [broadcast] video_size, or {} (none declared, no such
+    sport, an unreadable or malformed declaration: the platform's size)."""
+    f = REPO / "sports" / str(sport) / "sport.toml"
+    if not sport or not f.is_file():
+        return {}
+    try:
+        import tomllib  # noqa: PLC0415
+        size = str((tomllib.loads(f.read_text()).get("broadcast") or {}).get("video_size") or "")
+        w, h = (int(x) for x in size.lower().split("x", 1))
+    except (ValueError, OSError, ImportError):
+        return {}
+    return {"RO_VIDEO_SIZE": f"{w}x{h}"} if 16 <= w <= 3840 and 16 <= h <= 2160 else {}
 
 
 def video_wait_s() -> float:
@@ -126,7 +146,7 @@ def video_check(run_dir: Path) -> dict:
 
 def video_problems(fixture: dict, runs_dir: Path) -> list[str]:
     """For a persistent fixture: why a seat's previous match (previous()) has no complete video ([] when every one
-    has). The Runner refuses the fixture on any (Chi 11-04: the series waits for the platform's video)."""
+    has). The Runner refuses the fixture on any (the series waits for the platform's video)."""
     out = []
     for s, pv in sorted(previous(fixture, None, runs_dir).items()):
         c = video_check(pv["run_dir"])
@@ -294,7 +314,7 @@ def public_events(sport) -> frozenset:
 
 def score_label(sport, final: dict | None, you_side: str) -> dict | None:
     """The sport's name for its score and what goes beside it (sports/<sport>/series_stats.py score_label(ctx), e.g.
-    {"label": "course progress", "label_zh": "赛道进度", "beside": "finished flights 2 of 3", ...}), for
+    {"label": "course progress", "beside": "finished flights 2 of 3", ...}), for
     the pages that show a match's score (framework/analyze); None without the hook or when it fails."""
     f = REPO / "sports" / str(sport) / "series_stats.py"
     if not sport or not f.is_file():
@@ -543,7 +563,7 @@ def build_stats(p: _Pass, seat: str, *, position=None, run_id=None) -> dict:
     extra = sport_extra(p, seat, smap, final)
     if extra is not None:
         out["sport_stats"] = extra
-    lab = sport_extra(p, seat, smap, final, hook="score_label")     # Chi 11-05: what the score is, and beside it
+    lab = sport_extra(p, seat, smap, final, hook="score_label")     # what the score is, and beside it
     if isinstance(lab, dict) and lab.get("label") and "error" not in lab:
         out["result"]["score_label"] = {k: str(lab[k]) for k in ("label", "beside") if lab.get(k)}
     sf = sport_extra(p, seat, smap, final, hook="feed_fields")    # the public / own part of final.json sport_fields
@@ -554,7 +574,7 @@ def build_stats(p: _Pass, seat: str, *, position=None, run_id=None) -> dict:
     return out
 
 
-# The refused acts' reasons (PERSISTBRIEF, Chi 11-03): the world's own refusal text (core.sport.Refused, written per
+# The refused acts' reasons (PERSISTBRIEF): the world's own refusal text (core.sport.Refused, written per
 # refused act as episode `refused_invalid`), grouped. A reason is the text with its indices generalized (`q[7]` ->
 # `q[i]`, `robot 3` -> `robot N`); its exact texts are kept per reason. The class is a coarse reading of that text
 # (the core's own messages and the common refusals of every sport); a text no class matches is "other".
@@ -937,7 +957,7 @@ def prepare(fixture: dict, store, runs_dir: Path, out_root: Path, log=None) -> d
     """Each seat's feed directory of a persistent fixture ({seat: Path}, its /app/series: prev/ and library/), written
     under out_root/<seat>/ (the Run's series/ directory), plus out_root/feed.json (what each seat got: files, sizes,
     digests). A failure of the statistics leaves that seat without a feed and is recorded; a previous match without a
-    complete video raises SeriesVideoMissing (Chi 11-04: the match does not start without it; the Runner checks it
+    complete video raises SeriesVideoMissing (the match does not start without it; the Runner checks it
     before the Run, video_problems)."""
     log = log or (lambda *a: None)
     prev = previous(fixture, store, runs_dir)

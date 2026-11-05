@@ -21,7 +21,7 @@ goes back to the ready pose (bring_in); before the catcher stands up (the platfo
 platform's crouch (to_crouch). Deterministic: no clock, no randomness at play.
 
 catcher.npz (the platform's swings' bat sweep, the glove envelope, the IK table) is written by `python3 calibrate.py
-catcher [WORKERS] [sweep|envelope|table]` (calibrate(); the table on cluster A: calibrate.py catcher-table, an array's
+catcher [WORKERS] [sweep|envelope|table]` (calibrate(); the table on an HPC cluster: calibrate.py catcher-table, an array's
 parts, and catcher-merge) and loaded once; rerun the sweep after swings.json changes, the envelope and the table after
 the catcher's stance changes (robots.STANDS["catcher"], robots.CATCHER_READY).
 """

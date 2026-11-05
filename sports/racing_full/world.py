@@ -40,10 +40,10 @@ RUNS, ATTEMPTS = 2, 2
 START_BACK, DEF_AHEAD = 15.0, 25.0
 DEF_LAPS = 2                                   # an attempt lasts until the defender has driven two laps (IAC 2022: two laps)
 PACE = {1: 0.80, 2: 0.88, 3: 0.94, 4: 0.96}   # racing-full-3: level 4 0.98 -> 0.97 (no privileged program won 0.98;
-                                               # narrow_truth wins some seeds at 0.97, docs/screening/racing_full.md 6.7).
+                                               # narrow_truth wins some seeds at 0.97, the internal screening notes 6.7).
                                                # racing-full-4: 0.97 -> 0.96 by the same rule: at x1 (program latency 2,
                                                # the defender a seat 2 steps late) narrow_truth wins 0/20 at 0.97, 2/10 at
-                                               # 0.96, 6/10 at 0.95 (level 3, 0.94: 7/10); docs/release/racing_full_zh.md
+                                               # 0.96, 6/10 at 0.95 (level 3, 0.94: 7/10); internal release notes
 REF_F = 0.95                                   # the reference plan's grip fraction (lap time of the score)
 PASS_LEAD, PASS_CLEAN_S, MAX_LIMITS = 30.0, 3.0, 3
 ALONGSIDE_M = 4.0
@@ -51,7 +51,7 @@ HALF_W = 0.955                                 # car half width (1.91 m)
 LIMIT_LAT = T.WIDTH / 2 + HALF_W               # all four wheels past the white line
 BARRIER_LAT = T.BARRIER - HALF_W               # the car's side touches the barrier
 LIMIT_REARM_S = 1.0
-CAP_LAPS = 5.0                                 # racing-full-3.2 (Kangrui 10-31: a failed attempt counts at the event's time cap):
+CAP_LAPS = 5.0                                 # racing-full-3.2 (10-31: a failed attempt counts at the event's time cap):
                                                # the time trial's lap time cap is CAP_LAPS x the reference lap; a match without a
                                                # valid lap counts as a lap at the cap, score 1 / CAP_LAPS = 0.2 (before: 0.25 x
                                                # the share of two laps covered). Every lap a run allows is faster than the cap
@@ -64,7 +64,7 @@ MAX_RUN_S, MAX_ATTEMPT_S = 250.0, 380.0         # racing-full-3: hard caps of a 
                                                # above the rule limits 3.6 t_plan + 30 s and 5 t_plan / PACE[1] for any
                                                # plan lap up to 60 s (200 circuits: t_plan 45.6-54.4 s), so they never bind
 YELLOW_LEN, YELLOW_KMH = 250.0, 100.0
-WRONG_WAY_M = 30.0                             # racing-full-5.2 (Chi's review 11-05, item 1): a car this far behind its own
+WRONG_WAY_M = 30.0                             # racing-full-5.2 (the review of 11-05, item 1): a car this far behind its own
                                                # furthest progress drives the wrong way: DNF (FIA ISC App. L IV 4: driving
                                                # against the race direction is forbidden); format race uses the same constant
 DRAFT_MAX, DRAFT_MIN, DRAFT_LAT, DRAFT_DRAG, DRAFT_DOWN = 60.0, 5.0, 2.5, 0.30, 0.15
@@ -386,7 +386,7 @@ class World:
         lat = st['lat']
         L = self.tr.length
         v = float(np.linalg.norm(self.data.qvel[self.cars[s].vadr:self.cars[s].vadr + 2]))
-        # the timing line (s = 0, k L): laps. racing-full-5.2 (Chi's review 11-05, item 1): a lap counts only when the car
+        # the timing line (s = 0, k L): laps. racing-full-5.2 (the review of 11-05, item 1): a lap counts only when the car
         # passes its furthest progress over the line, as format race (grandprix.py): crossing the line, turning back
         # over it and crossing it again gains no lap (it counted before: a 16.78 s 'lap', score 1.5)
         best = st['best']
@@ -405,8 +405,8 @@ class World:
             if s == 'A': self.calls.append(ev[-1])
             return ev
         # track limits: a call when all four wheels go past a white line (after LIMIT_REARM_S back inside), and again
-        # when the car is still past it as it crosses the timing line (the new lap's call). racing-full-5.2 (Chi's review
-        # 11-05, item 2): a lap with the car past the line at any step is deleted; before, only the call deleted it, so a
+        # when the car is still past it as it crosses the timing line (the new lap's call). racing-full-5.2 (the review
+        # of 11-05, item 2): a lap with the car past the line at any step is deleted; before, only the call deleted it, so a
         # car that stayed outside over the timing line kept its next lap valid
         out = abs(lat) > LIMIT_LAT
         if out and ((not st['limit_out'] and self.unit_k - st['limit_in_k'] >= LIMIT_REARM_S / DT)

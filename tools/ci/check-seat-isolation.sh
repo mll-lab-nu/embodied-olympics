@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Anti-cheat audit 2026-10-08 (G2, G6): in a RoboOlympics task (the v0.2 core: environment/docker-compose.yaml runs
+# Anti-cheat audit 2026-10-08 (G2, G6): in an Embodied Olympics task (the v0.2 core: environment/docker-compose.yaml runs
 # /srv/core/launch.py) every internal (seat) network runs with an isolated gateway
 # (com.docker.network.bridge.gateway_mode_ipv4: isolated, Docker >= 28): a seat reaches the sim but no service on the
 # host; the seats (player / seat_*) and the sim drop NET_RAW (no raw sockets, no SO_MARK); the sim does not forward

@@ -61,7 +61,7 @@ PEN_S = 5.0                          # FIA F1 art. 54.3 a: the 5 s time penalty
 CONTACT_DSQ = 3                      # the third at-fault contact: black flag (as the drone race's WARNINGS_OUT)
 VICTIM_S = 5.0                       # an at-fault contact after which the other car, within this, hits the barrier or is
 CONSEQUENCE_WHY = ('barrier', 'stopped')   # stopped disqualifies the car at fault (not when the other parks or leaves)
-# racing-full-5.2 (Chi's review 11-05, item 3: stopping a car by contact cost only 5 s, because a stopped car is retired
+# racing-full-5.2 (the review of 11-05, item 3: stopping a car by contact cost only 5 s, because a stopped car is retired
 # only after SLOW_S / STOP_S, later than VICTIM_S): the penalty scales with the consequence. FIA F1 Sporting
 # Regulations art. 54.3: a 5 s or 10 s time penalty, a drive-through, a stop-and-go, up to disqualification, by the
 # stewards' judgement of the incident; a drive-through that cannot be served (here: no pit lane) is 20 s added to the
@@ -82,7 +82,7 @@ OVERLAP_M = C.PARAMS['wheelbase']    # 3.115 m: the car behind overlaps (FIA: it
 WINDOW_S = 0.75                      # the cut-in look-back (the drone race's MERGE_WINDOW_S)
 CUT_M, KEEP_M, CLEAR_M = 0.75, 0.30, 1.5
 SQUEEZE_M = 0.5
-# racing-full-5.2 (Chi's review 11-05, item 4): the cars see only ahead (one front camera, D8; no side or rear view in a
+# racing-full-5.2 (the review of 11-05, item 4): the cars see only ahead (one front camera, D8; no side or rear view in a
 # race), so the squeeze call applies only when the other car was within the squeezing car's view: some corner of its
 # body within the front camera's horizontal field of view (60 deg vertical at 480 x 270: +-45.7 deg) at some step of
 # the WINDOW_S look-back; a car moving over onto a car it could not see is no squeeze (incidental)
@@ -118,7 +118,7 @@ def grid_poses(tr, order):
 
 
 def grid_lot(seed, seats=SEATS):
-    """The grid by lot (racing-full-5.2, Chi's review 11-05 item 5: the lot was drawn only in the tests, the scheduler
+    """The grid by lot (racing-full-5.2, the review of 11-05 item 5: the lot was drawn only in the tests, the scheduler
     used the entry order): the seats in an order drawn from the match seed, pole first; the same seed gives the same
     grid (F1 / A2RL: the grid is the competition's; here a seeded lot)."""
     rng = np.random.Generator(np.random.PCG64([int(seed), 0x6121D]))
@@ -378,7 +378,7 @@ class RaceWorld:
         if out:
             st['last_out_k'] = self.unit_k
         # a call when all four wheels go past a white line (after LIMIT_REARM_S back inside) and again when the car is
-        # still past it as it crosses the timing line (racing-full-5.2, Chi's review 11-05 item 2: one call a lap, so a
+        # still past it as it crosses the timing line (racing-full-5.2, the review of 11-05 item 2: one call a lap, so a
         # car that stays outside lap after lap is called every lap, as the time trial deletes each such lap)
         if out and ((not st['limit_out'] and self.unit_k - st['limit_in_k'] >= WD.LIMIT_REARM_S / DT)
                     or (st['limit_out'] and crossed)):

@@ -1,12 +1,12 @@
 # bodies/tianji_marvin_pro
 
-> **TEST USE ONLY（仅供测试）.** `body.toml` says `status = "test-use"`: no published sport may use this robot
+> **TEST USE ONLY.** `body.toml` says `status = "test-use"`: no published sport may use this robot
 > (`tools/check` stage 1 refuses `[body] name = "tianji_marvin_pro"` with `publish = true`). Licence: the model and
 > meshes come from the vendor-affiliated RoboTwin fork (KLMmotion/marvin_pro_robotwin) under that repository's MIT
-> licence (`LICENSE`); **written confirmation from Tianji (天机智能) that the Marvin Pro assets may be redistributed
+> licence (`LICENSE`); **written confirmation from Tianji that the Marvin Pro assets may be redistributed
 > under it is needed before any public release.**
 
-The **Tianji Marvin Pro** (天机智能 Marvin Pro, Guangdong TianJi Intelligent Systems): a stationary dual-arm robot, two
+The **Tianji Marvin Pro** (Marvin Pro, Guangdong TianJi Intelligent Systems): a stationary dual-arm robot, two
 7-DOF Marvin M6 arms mounted sideways on a fixed stand (X-shaped floor plate, column, chest, head camera block),
 1.42 m, mains powered, no mobile base, lift or waist. Same API as `bodies/wheeled_humanoid` (`mount`, `rig`,
 `robot_only_xml`, the hands on `<arm>_mount`, head cameras `head_left` / `head_right`); `load_body("tianji_marvin_pro")`.

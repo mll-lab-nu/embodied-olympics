@@ -1,4 +1,4 @@
-"""The shared [reference] match hook of tools/check stage 5 (docs/screening/README.md "Reference check"): one match of
+"""The shared [reference] match hook of tools/check stage 5 (CONTRIBUTING.md "The reference check"): one match of
 the reference against the scripted opponent, played by tools/screen/play.py, the loop of the step-4 screening
 (core/local.py's loop, optionally with a simulated program latency P: an action takes effect P control steps after
 the observation it answers, lowered at that step; one action in flight).

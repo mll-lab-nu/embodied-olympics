@@ -1,4 +1,4 @@
-"""The scripted team as a player seat (core 0.5.6, core/platform_seat.py; SCRIPTSEAT, Chi 10-31): in format match the
+"""The scripted team as a player seat (core 0.5.6, core/platform_seat.py; SCRIPTSEAT, 10-31): in format match the
 scripted yellow team's program (plugin.ScriptedSeat) runs in a process of its own and its commands come back through
 the core's act path. Without a wall clock (core/local.py) every reply is received at its observation's step, so the
 match is the in-world decision's match: the same yellow commands at the same steps and the same state. The episode

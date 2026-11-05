@@ -1,141 +1,141 @@
-# eo-backend-capability/1：执行后端的能力声明（后端作者写，认证时核对，运营登记）。
-# Backend 负责一场比赛的算力、隔离环境和通信拓扑：1 个官方世界 + N 个座位 + 每座位一个网关身份。
-# 语义操作：check（开赛前检查，preflight.schema.yaml）/ provision / start / events / collect / release，含失败时的清理。
-# “通用 = 统一地表达差异，不支持时拒绝执行”：声明不了或检查不过的，拒绝正式运行。
+# eo-backend-capability/1: an execution backend's capability declaration (written by the backend author, checked at certification, registered by operations).
+# The Backend provides a match's compute, isolated environment and communication topology: 1 official world + N seats + one gateway identity per seat.
+# Semantic operations: check (the pre-match check, preflight.schema.yaml) / provision / start / events / collect / release, including cleanup on failure.
+# "Generic = express the differences uniformly and refuse to run what is not supported": anything that cannot be declared or fails its check is refused for official runs.
 $schema: "http://json-schema.org/draft-07/schema#"
 $id: "https://eo.example/fwspec/backend-capability.schema.yaml"
 title: "eo-backend-capability/1"
-description: "后端能力声明：容量、隔离、资源池、GPU、网络、快照、座位鉴权、事件、服务保证、认证。"
+description: "Backend capability declaration: capacity, isolation, resource pools, GPUs, network, snapshots, seat authentication, events, service guarantees, certification."
 type: object
 additionalProperties: false
 required: [schema, backend_id, kind, version, hosts, certification, capabilities]
 properties:
   schema:
     const: "eo-backend-capability/1"
-    description: "记录类型和版本。"
+    description: "Record type and version."
   backend_id:
     type: string
-    description: "后端实例名，例如 compose-host-1、harbor-host-2。"
+    description: "Backend instance name, e.g. compose-host-a, harbor-host-b."
   kind:
     enum: [harbor, compose, slurm, apptainer]
-    description: "后端类型；Harbor 的 job / trial 只在 HarborBackend 内部出现。"
+    description: "Backend type; Harbor's job / trial appear only inside HarborBackend."
   version:
     type: string
-    description: "后端适配器版本（Harbor 还要写钉住的 fork 提交）。"
+    description: "Backend adapter version (for Harbor also the pinned fork commit)."
   hosts:
     type: array
     minItems: 1
-    description: "后端管理的主机。"
+    description: "Hosts the backend manages."
     items:
       type: object
       additionalProperties: false
       required: [name, physical_cores, reserved_cores, memory, gpus]
       properties:
-        name: {type: string, description: 主机名。}
-        physical_cores: {type: integer, minimum: 1, description: 物理核数。}
-        reserved_cores: {type: integer, minimum: 0, description: "留给系统的物理核。"}
+        name: {type: string, description: Host name.}
+        physical_cores: {type: integer, minimum: 1, description: Number of physical cores.}
+        reserved_cores: {type: integer, minimum: 0, description: "Physical cores left to the system."}
         memory: {$ref: "common.schema.yaml#/definitions/Size"}
-        gpus: {type: array, items: {type: string}, description: "GPU 型号列表。"}
-        cpu_model: {type: string, description: CPU 型号。}
+        gpus: {type: array, items: {type: string}, description: "List of GPU models."}
+        cpu_model: {type: string, description: CPU model.}
   certification:
     type: object
     additionalProperties: false
     required: [id, suites, passed_at]
-    description: "认证：通过同一套多座位隔离、资源池、网络、屏障、合法满载、事件、收集、故障清理测试。"
+    description: "Certification: passing the same suite of tests for multi-seat isolation, resource pools, network, barrier, valid full load, events, collection and fault cleanup."
     properties:
-      id: {type: [string, "null"], description: "认证记录标识；未认证写 null，只能跑非正式场次。"}
-      suites: {type: array, items: {type: string}, description: "通过的测试套件和版本。"}
-      passed_at: {type: [string, "null"], description: 通过认证的时间（UTC）；未认证写 null。}
+      id: {type: [string, "null"], description: "Certification record id; null when uncertified, which allows unofficial fixtures only."}
+      suites: {type: array, items: {type: string}, description: "Test suites passed, with versions."}
+      passed_at: {type: [string, "null"], description: Certification time (UTC); null when uncertified.}
   capabilities:
     type: object
-    description: 后端能做到什么；开赛前检查拿它和需求逐项比。
+    description: What the backend can do; the pre-match check compares it with the demand item by item.
     additionalProperties: false
     required: [max_seats, topology, isolation, cpu, memory, gpu, network, snapshot, seat_auth, events, collect, long_running_harness, service_guarantees]
     properties:
-      max_seats: {type: integer, minimum: 1, description: "一场最多几个座位。"}
+      max_seats: {type: integer, minimum: 1, description: "At most how many seats per match."}
       topology:
         type: object
-        description: 一场比赛的通信拓扑。
+        description: A match's communication topology.
         additionalProperties: false
         required: [world, gateway, practice_sidecar]
         properties:
-          world: {const: 1, description: "一个官方世界容器。"}
-          gateway: {const: per_seat_identity, description: "网关每座位一个身份，持凭据、记账。"}
-          practice_sidecar: {enum: [per_seat, none], description: "练习边车。"}
+          world: {const: 1, description: "One official world container."}
+          gateway: {const: per_seat_identity, description: "The gateway has one identity per seat, holds the credentials, keeps the accounts."}
+          practice_sidecar: {enum: [per_seat, none], description: "Practice sidecar."}
       isolation:
         type: object
-        description: 隔离能力。
+        description: Isolation capability.
         additionalProperties: false
         required: [seat_network, cross_seat, egress_after_install]
         properties:
-          seat_network: {const: isolated, description: "每个座位只和官方世界、本座位网关同网。"}
-          cross_seat: {const: deny, description: "座位之间不可达。"}
-          egress_after_install: {const: cut, description: "装完 harness 断外网。"}
+          seat_network: {const: isolated, description: "Each seat shares a network only with the official world and its own gateway."}
+          cross_seat: {const: deny, description: "Seats cannot reach each other."}
+          egress_after_install: {const: cut, description: "Outbound network is cut once the harness is installed."}
       cpu:
         type: object
-        description: CPU 分配能力。
+        description: CPU allocation capability.
         additionalProperties: false
         required: [whole_cores, cpuset, smt_share]
         properties:
-          whole_cores: {type: boolean, description: "能按整核分配。"}
-          cpuset: {type: boolean, description: "能钉 cpuset。"}
-          smt_share: {type: boolean, description: "是否允许超线程兄弟核分给不同座位（正式运行应为 false）。"}
+          whole_cores: {type: boolean, description: "Can allocate whole cores."}
+          cpuset: {type: boolean, description: "Can pin a cpuset."}
+          smt_share: {type: boolean, description: "Whether hyperthread siblings may go to different seats (should be false for official runs)."}
       memory:
         type: object
-        description: 内存限额方式。
+        description: How memory is limited.
         additionalProperties: false
         required: [pool]
         properties:
-          pool: {enum: [parent_cgroup, per_container], description: "座位内存是父 cgroup 统一限额，还是逐容器固定切分。"}
+          pool: {enum: [parent_cgroup, per_container], description: "Seat memory limited as one parent cgroup, or split into fixed per-container limits."}
       gpu:
         type: object
-        description: GPU 分配能力。
+        description: GPU allocation capability.
         additionalProperties: false
         required: [exclusive_per_seat, max_per_match]
         properties:
-          exclusive_per_seat: {type: boolean, description: 每个座位独占 GPU。}
-          max_per_match: {type: integer, minimum: 0, description: "一场最多分得的 GPU 数。"}
+          exclusive_per_seat: {type: boolean, description: Each seat has exclusive GPUs.}
+          max_per_match: {type: integer, minimum: 0, description: "At most how many GPUs one match gets."}
       network:
         type: object
-        description: 网络能力。
+        description: Network capability.
         additionalProperties: false
         required: [networks_per_match, address_pool_free]
         properties:
-          networks_per_match: {type: string, description: "一场要建的网络数（例如 2n+1）。"}
-          address_pool_free: {type: integer, minimum: 0, description: "当前剩余的地址池（网段）数。"}
+          networks_per_match: {type: string, description: "Number of networks one match creates (e.g. 2n+1)."}
+          address_pool_free: {type: integer, minimum: 0, description: "Number of address pools (subnets) currently free."}
       snapshot:
         type: object
         additionalProperties: false
         required: [supported]
-        description: "persistent 快照：开赛前装进座位，赛后拍新快照、排除凭据路径。"
+        description: "Persistent snapshots: installed into the seat before the match; after it a new snapshot is taken, credential paths excluded."
         properties:
-          supported: {type: boolean, description: 是否支持。}
-          method: {type: string, description: 快照的实现方式。}
+          supported: {type: boolean, description: Whether supported.}
+          method: {type: string, description: How snapshots are implemented.}
           max_size: {$ref: "common.schema.yaml#/definitions/Size"}
-      seat_auth: {enum: [address, token], description: "座位身份怎么认证：独立网络里的地址，或注入座位的令牌。"}
-      events: {type: array, items: {type: string}, description: "能报告的平台事件（容器起停、OOM、harness 退出、断网、重启）。"}
-      collect: {type: boolean, description: "能收集座位和世界的文件。"}
-      long_running_harness: {type: boolean, description: "harness 会话能持续到比赛结束，比赛结束后按宽限期回收。"}
+      seat_auth: {enum: [address, token], description: "How a seat's identity is authenticated: its address in an isolated network, or a token injected into the seat."}
+      events: {type: array, items: {type: string}, description: "Platform events it can report (container start/stop, OOM, harness exit, network loss, restart)."}
+      collect: {type: boolean, description: "Can collect files from the seats and the world."}
+      long_running_harness: {type: boolean, description: "A harness session can last until the match ends and is reclaimed after the grace period."}
       safeguards:
         type: object
         additionalProperties: false
         required: [reclaim_seats_after_grace, end_run_if_no_arrival, remove_containers_at_end]
-        description: "三条兜底：截止只做安全网、不预留资源，资源开赛分配、赛完释放，这三条保证一定释放。"
+        description: "Three backstops: the cutoff is only a safety net and reserves nothing; resources are allocated at the start and released at the end, and these three guarantee the release."
         properties:
-          reclaim_seats_after_grace: {type: boolean, description: "比赛结束后，宽限期满回收全部座位（不等 harness 自己退出）。"}
-          end_run_if_no_arrival: {type: boolean, description: "准备期满没有座位到场，就结束 Run。"}
-          remove_containers_at_end: {type: boolean, description: "Run 结束时清掉它起的全部容器。"}
+          reclaim_seats_after_grace: {type: boolean, description: "After the match, reclaim every seat when the grace period ends (without waiting for the harness to exit)."}
+          end_run_if_no_arrival: {type: boolean, description: "End the Run if no seat arrived by the end of the preparation."}
+          remove_containers_at_end: {type: boolean, description: "Remove every container the Run started when it ends."}
       service_guarantees:
         type: array
-        description: "合法满载测试的结论：在这个后端上，某项运动、某个慢放、某个座位数下 Host 和座位都满足声明的服务保证。"
+        description: "Conclusions of valid full-load tests: on this backend, for a given sport, slowdown and seat count, the Host and the seats meet the declared service guarantee."
         items:
           type: object
           additionalProperties: false
           required: [sport, slowdown, seats, result, report]
           properties:
-            task: {type: string, description: "按 Task 或等价类登记的服务保证（平台对手、skill 规划都在世界一侧，负载因 Task 而异）。"}
-            sport: {type: string, description: 运动名。}
-            slowdown: {type: number, description: 慢放倍数。}
-            seats: {type: integer, description: 座位数。}
-            result: {enum: [pass, fail], description: 结论。}
-            report: {type: string, description: 测试报告的位置。}
+            task: {type: string, description: "A service guarantee registered per Task or equivalence class (the platform opponent and skill planning run on the world side, so the load varies by Task)."}
+            sport: {type: string, description: Sport name.}
+            slowdown: {type: number, description: Slowdown factor.}
+            seats: {type: integer, description: Number of seats.}
+            result: {enum: [pass, fail], description: Conclusion.}
+            report: {type: string, description: Location of the test report.}

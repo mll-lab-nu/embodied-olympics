@@ -1,4 +1,4 @@
-"""Offline tests of the preparation wake (Chi 11-05; wake.py prep_settings / prep_prompt, session_end.py, seat_session.py
+"""Offline tests of the preparation wake (wake.py prep_settings / prep_prompt, session_end.py, seat_session.py
 run_seat / harness_only): a seat whose harness session ends ABNORMALLY while the match is still in its preparation is
 woken once more on its session; a normal end is not, nor anything after the kick-off.
   * per harness, a fake end of each kind (session_end.py): Claude Code, Codex, Antigravity (agy), DeepSeek Harness;

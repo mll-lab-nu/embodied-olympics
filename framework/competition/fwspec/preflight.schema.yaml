@@ -1,85 +1,85 @@
-# eo-preflight/1：开赛前检查（Backend 写，Runner 存进 Run）。
-# 需求来自 TaskSpec（座位数、每座位资源、时长、服务保证）和 Entry（安装期出网、persistent 快照），供给来自后端能力声明和当前空闲。
-# official 模式：任何一项不满足就 refuse，拒绝开赛，不降级运行。dev 模式（开发、筛查）：只有资源大小、后端认证、GPU 型号三类可以写成豁免（waived）；
-# 隔离、断外网、观测白名单、证据封存、网络容量永远不能豁免，其余类别也不豁免。豁免后照常开赛，
-# 判定的 blockers 记 waived_requirements，成绩非正式。检查不只看资源账本，还看预留的核实际是否空闲。
+# eo-preflight/1: the pre-match check (written by the Backend, stored in the Run by the Runner).
+# Demand comes from the TaskSpec (seat count, resources per seat, durations, service guarantee) and the Entry (outbound network during installation, persistent snapshots); supply comes from the backend's capability declaration and what is currently free.
+# official mode: if any item is unmet, refuse and do not start; never run degraded. dev mode (development, screening): only resource size, backend certification and GPU model may be waived;
+# isolation, no internet, the observation whitelist, evidence sealing and network capacity can never be waived, nor can the other categories. After a waiver the match starts as usual,
+# the verdict's blockers record waived_requirements, and the result is unofficial. The check looks beyond the resource ledger: it also checks that the reserved cores are actually idle.
 $schema: "http://json-schema.org/draft-07/schema#"
 $id: "https://eo.example/fwspec/preflight.schema.yaml"
 title: "eo-preflight/1"
-description: "开赛前检查：逐项需求、供给、是否满足，结论和预留的资源。"
+description: "Pre-match check: each requirement, the supply, whether it is met, the conclusion and the reserved resources."
 type: object
 additionalProperties: false
 required: [schema, run_id, mode, backend_id, request, checks, result, reservation]
 properties:
   schema:
     const: "eo-preflight/1"
-    description: "记录类型和版本。"
+    description: "Record type and version."
   run_id:
     $ref: "common.schema.yaml#/definitions/RunId"
   mode:
     enum: [official, dev]
-    description: "official：任何一项不满足就 refuse；dev（开发、筛查）：不满足的项可以豁免（waived），成绩标非正式。"
+    description: "official: refuse if any item is unmet; dev (development, screening): unmet items may be waived, and the result is marked unofficial."
   backend_id:
     type: string
-    description: 做检查的后端。
+    description: The backend doing the check.
   request:
     type: object
     additionalProperties: false
     required: [seats, per_seat, world, networks, snapshot, wall_cap_s, service_guarantee]
-    description: "这一场的需求。"
+    description: "This fixture's demand."
     properties:
-      seats: {type: integer, minimum: 1, description: 参赛座位数。}
+      seats: {type: integer, minimum: 1, description: Number of competing seats.}
       per_seat:
         type: object
-        description: 每个座位要的资源。
+        description: Resources each seat needs.
         additionalProperties: false
         required: [cpus, memory, gpus, disk]
         properties:
-          cpus: {type: integer, description: 整核数。}
+          cpus: {type: integer, description: Whole cores.}
           memory: {$ref: "common.schema.yaml#/definitions/Size"}
-          gpus: {type: integer, description: GPU 数。}
+          gpus: {type: integer, description: Number of GPUs.}
           disk: {$ref: "common.schema.yaml#/definitions/Size"}
       world:
         type: object
-        description: 官方世界容器要的资源。
+        description: Resources the official world container needs.
         additionalProperties: false
         required: [cpus, memory]
         properties:
-          cpus: {type: integer, description: 整核数。}
+          cpus: {type: integer, description: Whole cores.}
           memory: {$ref: "common.schema.yaml#/definitions/Size"}
-      networks: {type: integer, minimum: 1, description: 要建的网络数（2n+1）。}
-      gateway: {type: object, description: "网关进程要的资源（每座位一个身份），例如 {cpus: 1, memory: 2GiB}。"}
-      snapshot: {type: boolean, description: "persistent 场次要快照能力。"}
-      wall_cap_s: {type: number, description: 平台安全截止（墙钟秒），也决定预留多久。}
+      networks: {type: integer, minimum: 1, description: Number of networks to create (2n+1).}
+      gateway: {type: object, description: "Resources of the gateway process (one identity per seat), e.g. {cpus: 1, memory: 2GiB}."}
+      snapshot: {type: boolean, description: "Persistent fixtures need snapshot capability."}
+      wall_cap_s: {type: number, description: Platform safety cutoff (wall-clock seconds); also sets how long the reservation lasts.}
       service_guarantee:
         type: object
-        description: 要求的服务保证（运动、慢放、座位数）。
+        description: The service guarantee required (sport, slowdown, seats).
         additionalProperties: false
         required: [sport, slowdown, seats]
         properties:
-          sport: {type: string, description: 运动名。}
-          slowdown: {type: [number, "null"], description: 慢放倍数。}
-          seats: {type: integer, description: 座位数。}
+          sport: {type: string, description: Sport name.}
+          slowdown: {type: [number, "null"], description: Slowdown factor.}
+          seats: {type: integer, description: Number of seats.}
   checks:
     type: array
-    description: 逐项检查。
+    description: The individual checks.
     minItems: 1
     items:
       type: object
       additionalProperties: false
       required: [name, category, need, offer, ok]
       properties:
-        name: {type: string, description: 检查项。}
+        name: {type: string, description: Check item.}
         category:
           enum: [resource_shape, certification, gpu_model, isolation, no_internet, observation_whitelist, evidence_sealing, network_capacity, topology, harness, snapshot, timing]
-          description: "检查项的类别；dev 模式只能豁免 resource_shape、certification、gpu_model。服务保证（这台主机上该项目的合法满载测试结果）归在 certification 里：dev 可以豁免，正式 Run 必须有（Chi 10-21）。"
-        need: {type: [string, number, boolean], description: 需求。}
-        offer: {type: [string, number, boolean], description: 供给。}
-        ok: {type: boolean, description: 是否满足。}
-        waived: {type: boolean, description: "dev 模式下明确豁免的不满足项。"}
+          description: "The check's category; dev mode can waive only resource_shape, certification and gpu_model. The service guarantee (a valid full-load test result of this item on this host) belongs to certification: dev may waive it, an official Run must have it."
+        need: {type: [string, number, boolean], description: Demand.}
+        offer: {type: [string, number, boolean], description: Supply.}
+        ok: {type: boolean, description: Whether it is met.}
+        waived: {type: boolean, description: "An unmet item explicitly waived in dev mode."}
   result:
     enum: [accept, refuse]
-    description: accept：开赛并预留资源；refuse：拒绝开赛。
+    description: "accept: start and reserve resources; refuse: do not start."
   reservation:
     type: [object, "null"]
-    description: "accept 时预留的资源（cpuset、GPU、网段）和预留期限；refuse 写 null。"
+    description: "On accept, the reserved resources (cpuset, GPUs, subnets) and the reservation's expiry; null on refuse."

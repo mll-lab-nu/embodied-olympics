@@ -3,7 +3,7 @@ wall time, running only on its own turn, service time excluded; out of time = th
 action that does not end the match its actor reviews (ready WHY PLAN) before play goes on.
 
 Phases: prepare (until every seat sent start; the start window from t0: a side that has not started by then loses,
-"no_show"; if none started, incomplete) -> play -> over. Core 0.4.0 (fw_pattern §7 decision 3): the review after an
+"no_show"; if none started, incomplete) -> play -> over. Core 0.4.0: the review after an
 action has a window (TaskSpec timing.review_s) on the actor's clock; when it runs out the turn passes on, the missing
 review recorded, never a loss; the review is written by the agent itself (the lead 10-21, core/reviews.py).
 POST /<seat>/resign: the side leaves. The
@@ -79,7 +79,7 @@ class TurnService(Service):
         self.pipeline = ActPipeline(self)         # core 0.3.0: one action pipeline (core/acts.py)
         self.limits = derive_limits(0.0, 0.0, {s: len(self.m.entities(s)) for s in self.cfg.seats}, self.ts,
                                     protocol="turn")
-        # our branch (core/platform_seat.py TurnSeat; Chi's question 53 assumed yes): the match's platform sides, each a
+        # turn sports (core/platform_seat.py TurnSeat): the match's platform sides, each a
         # program in its own process that the plugin asks on its side's turn; reported in final.json, closed at the end
         from .platform_seat import TurnSeats
         self.pseats = TurnSeats(self.m)
@@ -514,8 +514,8 @@ class TurnService(Service):
                     self.lose(self.on_turn, "clock")
 
     def review_timeout(self):
-        """With the lock held: the actor's review window ran out (core 0.4.0, fw_pattern §7 decision 3: a missing
-        review never loses): a review_missing row, and the turn passes on as after a review."""
+        """With the lock held: the actor's review window ran out (core 0.4.0: a missing review
+        never loses): a review_missing row, and the turn passes on as after a review."""
         seat = self.review_due
         self.seats[seat].count("reviews_missing")
         self.review_missing.append({"seat": seat, "after_action": int(self.m.k)})
@@ -547,7 +547,7 @@ class TurnService(Service):
         return self.state(seat)
 
     def collect(self, events: list | None = None):
-        """Harness sessions ended (SIGUSR1; core 0.4.0, fw_pattern §7 decision 3): only an event (core/phases.py
+        """Harness sessions ended (SIGUSR1; core 0.4.0): only an event (core/phases.py
         session_end). The seats stay in the match; a seat that stops playing on its turn loses on its chess clock."""
         def run():
             with self.cond:

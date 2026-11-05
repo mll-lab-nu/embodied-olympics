@@ -1,6 +1,6 @@
 #!/bin/bash
-# Run one configuration of a one-agent-per-robot team task: the four-seat soccer `team` task (A1, A2 vs B1, B2) or a
-# task whose B side is the scripted team (--task soccer-team-match-wallclock-program-standard --level L).
+# Run one configuration of a one-agent-per-robot team task: the four-seat beach volleyball `team` task (A1, A2 vs
+# B1, B2) or a task whose B side is the scripted team (--task soccer_hsl-team-match-wallclock-program-standard --level L).
 #   run_team.sh [--task NAME] --a ENTRANT [--b ENTRANT] [--level L] [--slowdown S] [--seed N|hidden:I] [--first A|B] [--tag TAG]
 #   run_team.sh [--task NAME] --players A1=P,A2=Q[,B1=R,B2=S] [...]      (any player per seat: a mixed team)
 # Side A's seats are played by entrant --a, side B's by --b (a side = one entrant); a task without B seats plays side A
@@ -8,7 +8,7 @@
 # player instead (FWTEST 494f2342, on the Runner wrapper: routes, model locks and markers come from players.toml).
 # A thin wrapper of the framework Runner (framework/run/legacy.py; IMPL-RUN 10-20), as run_duel.sh.
 set -euo pipefail
-task=soccer-team-wallclock-program-standard a= b= level= slowdown= seed=1 first=A tag=team players=
+task=beachvolleyball-team-program-standard a= b= level= slowdown= seed=1 first=A tag=team players=
 while [ $# -gt 0 ]; do
   case $1 in
     --task) task=$2; shift 2;; --a) a=$2; shift 2;; --b) b=$2; shift 2;; --level) level=$2; shift 2;; --slowdown) slowdown=$2; shift 2;; --seed) seed=$2; shift 2;;
@@ -27,7 +27,7 @@ tdir=$(task_dir "$task")
 seats=$(task_seats "$tdir")
 case " $seats " in *" B1 "*) [ -n "$b" ] || { echo "--b is required: the task has B seats" >&2; exit 2; }; [ -z "$level" ] || { echo "--level: only for a task against the scripted team" >&2; exit 2; };;
   *) [ -z "$b" ] || { echo "--b: the task has no B seats (team A plays the scripted team)" >&2; exit 2; }; level=${level:-2};; esac
-# FIRST_PLAYER: what the v0.2 tasks read (RO_FIRST); FIRST_KICKOFF: the legacy name sports/soccer/soccer.py still reads
+# FIRST_PLAYER: what the v0.2 tasks read (RO_FIRST); FIRST_KICKOFF: the legacy name
 export FIRST_PLAYER=$first FIRST_KICKOFF=$first THINK_OPENAI_ROUTE=azure
 export AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3} RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1}
 if [ -z "${OPUS_ACCOUNT:-}" ] && [ -f .env.acct2 ] && grep -q '^CLAUDE_CODE_OAUTH_TOKEN_2=.' .env 2>/dev/null; then OPUS_ACCOUNT=2; fi

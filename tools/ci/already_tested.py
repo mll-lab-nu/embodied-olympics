@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Was this push's tree already tested by fw-ci as a pull request head? (fw-ci job `scope`, push events; Chi 10-31)
+"""Was this push's tree already tested by fw-ci as a pull request head? (fw-ci job `scope`, push events)
 
     python3 tools/ci/already_tested.py BEFORE AFTER     prints {"tested": bool, "why": ..., "pr_head", "run"}
 

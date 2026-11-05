@@ -1,16 +1,16 @@
-# eo-competition/1：赛事 manifest（运营写，开赛前冻结）。
-# 一个 Competition 产出一套能单独解释的成绩或排名；往 Task 声明的槽位里填人，生成场次，汇总判定。
-# Competition 是 Run(Fixture) 之上的可选层：它依赖 Run，Run 不知道它的存在。
-# 运行中的状态（已生成的场次、每场的最终结果、persistent 的快照提交、当前排名）写在台账里（competition-ledger.schema.yaml）。
+# eo-competition/1: the competition manifest (written by operations, frozen before the start).
+# A Competition produces one set of results or rankings that can be read on its own: it fills the slots the Task declares, generates fixtures and aggregates verdicts.
+# The Competition is an optional layer above Run(Fixture): it depends on the Run; the Run does not know it exists.
+# Running state (generated fixtures, each fixture's final result, persistent snapshot commits, current standings) is written in the ledger (competition-ledger.schema.yaml).
 $schema: "http://json-schema.org/draft-07/schema#"
 $id: "https://eo.example/fwspec/competition.schema.yaml"
 title: "eo-competition/1"
-description: "赛事配置：Task 和参赛者、fresh / persistent、排程策略、重赛、聚合规则、所属 Season。"
+description: "Competition configuration: Tasks and entrants, fresh / persistent, scheduling strategy, reruns, aggregation rule, Season."
 type: object
 additionalProperties: false
 required: [schema, competition_id, title, season, official, tasks, entrants, aliasing, continuity, schedule, rerun, aggregate, entry_policy, backends]
-# 新写法（11-04 分层分类）：给 taxonomy 块时 schedule.strategy、aggregate.rule、continuity.mode 可以不写，由 taxonomy 推出
-# （framework/competition/taxonomy.py）；不给 taxonomy 时三者必填（旧写法）。
+# Layered form: with a taxonomy block, schedule.strategy, aggregate.rule and continuity.mode may be left out and are derived from the taxonomy
+# (framework/competition/taxonomy.py); without a taxonomy all three are required (the older form).
 if: {not: {required: [taxonomy]}}
 then:
   properties:
@@ -20,163 +20,163 @@ then:
 properties:
   schema:
     const: "eo-competition/1"
-    description: "记录类型和版本。"
+    description: "Record type and version."
   competition_id:
     $ref: "common.schema.yaml#/definitions/CompetitionId"
   code:
     type: string
     pattern: "^[A-Z0-9]{2,8}$"
-    description: "场次编号前缀，例如 TTRR。"
+    description: "Fixture-id prefix, e.g. BGRR."
   title:
     type: string
-    description: "赛事名。"
+    description: "Competition name."
   season:
     type: [string, "null"]
-    description: "所属 Season（一届 Embodied Olympics，只是分组，不算跨运动总分）；开放榜写 null。"
+    description: "The Season it belongs to (one Embodied Olympics; only a grouping, no cross-sport total); null for an open board."
   official:
     type: boolean
-    description: "是否出正式成绩；正式赛事只能用冻结的 release 和隐藏种子。"
+    description: "Whether it produces official results; an official competition may use only frozen releases and hidden seeds."
   tasks:
     type: array
     minItems: 1
-    description: "用到的 Task release；成绩只在同一 release 或同一等价类的 release 之间合并。"
+    description: "The Task releases used; results are merged only within one release or releases of one equivalence class."
     items:
       type: object
       additionalProperties: false
       required: [ref, equivalence_class]
       properties:
         ref: {$ref: "common.schema.yaml#/definitions/TaskRef"}
-        equivalence_class: {type: string, description: "release 的等价类；新 release 经等价认证后可以加进来。"}
+        equivalence_class: {type: string, description: "The release's equivalence class; a new release can join after equivalence certification."}
   admission:
     type: object
-    description: "开放榜的准入规则（谁能加入、每个新参赛者打哪组种子、同一参赛者的新版本怎么处理）；加入记录写进台账。"
+    description: "Admission rules of an open board (who may join, which seed set each new entrant plays, how a new version of the same entrant is handled); join records go into the ledger."
   entrants:
     type: array
     minItems: 0
-    description: "开赛时就确定的参赛者和它们冻结的 Entry；开放榜可以为空，之后的加入记进台账。"
+    description: "Entrants fixed at the start and their frozen Entries; may be empty for an open board, later joins are recorded in the ledger."
     items:
       type: object
       additionalProperties: false
       required: [entrant, entry]
       properties:
-        entrant: {type: string, description: "参赛者稳定名。"}
+        entrant: {type: string, description: "The entrant's stable name."}
         entry: {$ref: "common.schema.yaml#/definitions/EntryRef"}
-        joined: {$ref: "common.schema.yaml#/definitions/Timestamp", description: "开放榜：加入时间。"}
+        joined: {$ref: "common.schema.yaml#/definitions/Timestamp", description: "Open board: join time."}
   aliasing:
     type: object
     additionalProperties: false
     required: [prefix, draw, stable_within, reveal]
-    description: "对手匿名代号的规则：参赛者加入时抽一个代号，记进台账，写进它参加的每个场次。"
+    description: "Rules for opponents' anonymous codes: an entrant draws a code when it joins; the code is recorded in the ledger and written into every fixture it plays."
     properties:
-      prefix: {const: "Opponent", description: "代号前缀。"}
-      draw: {const: random_without_replacement, description: "从 1–999 里不放回随机抽，不由名字推出。"}
-      stable_within: {const: competition, description: "同一个 Competition 内固定、跨场一致；换一个 Competition 重新抽。"}
-      reveal: {enum: [after_competition, never], description: "代号和参赛者的对应什么时候公开。"}
+      prefix: {const: "Opponent", description: "Code prefix."}
+      draw: {const: random_without_replacement, description: "Drawn at random from 1-999 without replacement, not derived from the name."}
+      stable_within: {const: competition, description: "Fixed within one Competition and consistent across fixtures; drawn again for another Competition."}
+      reveal: {enum: [after_competition, never], description: "When the mapping between codes and entrants is made public."}
   taxonomy:
     type: object
     additionalProperties: false
-    description: "分层分类（11-04）：场景、连续性、对阵形式、赛程结构、排名方式；旧的版本化 id 是它的实现，两种写法排出同样的场次和名次。"
+    description: "Layered classification: context, continuity, format, schedule structure, ranking; the older versioned ids are its implementation, and both forms schedule the same fixtures and ranks."
     properties:
-      context: {enum: [open_arena, olympics_championship, arena, championship, persistent, persistent_championship], description: "哪个榜：Open Arena 或 Olympics Championship（原 Persistent Championship；arena / championship / persistent 是别名）。"}
-      continuity: {enum: [fresh, persistent], description: "座位状态是否跨场带入（同 continuity.mode）。"}
-      format: {enum: [solo, duel, team_duel, race], description: "一场里谁和谁比：单人、一对一、队对队、多方竞速。"}
-      control: {enum: [coach, distributed], description: "team_duel 的控制方式：coach 一个座位指挥全队机器人，distributed 每台机器人一个座位。"}
-      structure: {type: string, description: "赛程结构，多阶段用 + 连接：repeated_attempts、round_robin、round_robin+knockout、time_trial+heats_final、mass_start、ladder。"}
-      ranking: {type: string, description: "排名方式：mean_score、points_table、mean_round、best_round、last_round、pairwise_bradley_terry、win_rate、points_total、points_total+last_race、league_table、classification、levels_cleared（也可写 名字@1）。"}
+      context: {enum: [open_arena, olympics_championship, arena, championship, persistent, persistent_championship], description: "Which board: Open Arena or Olympics Championship (formerly Persistent Championship; arena / championship / persistent are aliases)."}
+      continuity: {enum: [fresh, persistent], description: "Whether seat state carries across fixtures (same as continuity.mode)."}
+      format: {enum: [solo, duel, team_duel, race], description: "Who plays whom in one match: solo, one against one, team against team, multi-side race."}
+      control: {enum: [coach, distributed], description: "How a team_duel is controlled: coach, one seat directs all of the team's robots; distributed, one seat per robot."}
+      structure: {type: string, description: "Schedule structure, stages joined with +: repeated_attempts, round_robin, round_robin+knockout, time_trial+heats_final, mass_start, ladder."}
+      ranking: {type: string, description: "Ranking: mean_score, points_table, mean_round, best_round, last_round, pairwise_bradley_terry, win_rate, points_total, points_total+last_race, league_table, classification, levels_cleared (name@1 also accepted)."}
       attempts:
         type: object
         additionalProperties: false
-        description: "每个参赛者的固定尝试次数和无成绩的计法（excluded 不计入，counts_zero 记 0）。"
+        description: "Each entrant's fixed number of attempts and how no-result counts (excluded: not counted, counts_zero: counts as 0)."
         properties:
           n: {type: integer, minimum: 1}
           no_result: {enum: [excluded, counts_zero]}
   continuity:
     type: object
     additionalProperties: false
-    description: "fresh 或 persistent；两种赛制只改带入状态和排程依赖，不改比赛内部的协议。"
+    description: "fresh or persistent; the two formats change only the carried-in state and the schedule dependencies, never the in-match protocol."
     properties:
-      mode: {enum: [fresh, persistent], description: fresh：每场从空工作区开始；persistent：带入本作品线上一场的有效快照。}
+      mode: {enum: [fresh, persistent], description: "fresh: each fixture starts from an empty workspace; persistent: carries in the valid snapshot of the previous fixture on the work line."}
       persistent:
         type: object
         additionalProperties: false
         required: [lines, carry, disk, snapshot_at, start_empty, advance_on, no_result, between_fixtures, seeds_unique_per_line, one_seat_per_side]
-        description: "persistent 的规则（3.7 的不变量）；每方一个座位的项目（含一个座位控多台机器人的教练赛）每个参赛者一条线，每方多个座位的项目每个座位位置一条线（TEAMDUEL 11-04）。"
+        description: "Persistent rules (the persistent invariants); for Tasks with one seat per side (including coach matches where one seat controls several robots) one line per entrant, for Tasks with several seats per side one line per seat position."
         properties:
-          lines: {enum: [per_entrant, per_entrant_seat], description: "per_entrant：每个参赛者一条作品线（每方一个座位）；per_entrant_seat：每方多个座位的 Task（每个机器人一个座位，TEAMDUEL 11-04），参赛者在本方第 k 个座位上的作品是一条线 L-<参赛者>-<k>，换边不换线。"}
-          carry: {type: array, items: {enum: [workspace, home]}, description: "带入的内容：工作区（作品延续）和 agent 的 home（会话延续）。"}
+          lines: {enum: [per_entrant, per_entrant_seat], description: "per_entrant: one work line per entrant (one seat per side); per_entrant_seat: Tasks with several seats per side (one seat per robot), the entrant's work in its side's k-th seat is one line L-<entrant>-<k>; switching ends does not switch lines."}
+          carry: {type: array, items: {enum: [workspace, home]}, description: "What is carried in: the workspace (the work continues) and the agent's home (the session continues)."}
           disk:
             type: object
             additionalProperties: false
             required: [cap, mode, warn_at, over_cap, usage_in_status]
-            description: "persistent 持久盘（工作区加 harness 状态）的容量上限，对所有参赛者相同。"
+            description: "Size cap of the persistent disk (workspace plus harness state), the same for every entrant."
             properties:
-              cap: {$ref: "common.schema.yaml#/definitions/Size", description: "上限（20 GiB）。"}
-              mode: {enum: [soft, hard], description: "soft：比赛中照常写，赛后超了就不带出；hard：持久盘本身就这么大（docker 数据盘支持配额之后）。"}
-              warn_at: {type: number, minimum: 0, maximum: 1, description: "用到上限的这个比例时在 game status 里提醒（0.8）。"}
-              over_cap: {const: not_carried, description: "赛后超过上限：这一场的快照不带出，下一场从上一次提交开始。"}
-              usage_in_status: {const: true, description: "比赛中 game status 显示已用量。"}
-          snapshot_at: {const: after_seat_stopped, description: "快照在座位全部进程停止之后拍，宽限期里的写入算数。"}
-          start_empty: {const: true, description: "作品线开始时为空，平台不预装任何记忆。"}
-          advance_on: {const: valid_verdict, description: "只有判定有效的 Run，快照才推进到下一场；作废的 Run 不推进。"}
-          no_result: {const: keep_last_commit_retire_seed, description: "重赛用完仍无成绩的场次：两条作品线都停在上一次提交，不占位置，这个种子对两条线都作废。"}
-          between_fixtures: {const: no_compute, description: "场与场之间不给算力，只保留快照；平台和人都不改快照。"}
-          seeds_unique_per_line: {const: true, description: "隐藏种子在一条作品线里不重复。"}
-          one_seat_per_side: {type: boolean, description: "true：只用于每方一个座位的 Task（一个座位可以控多台机器人），lines 为 per_entrant；false：每方多个座位，lines 必须为 per_entrant_seat（TEAMDUEL 11-04）。两种情况下每条作品线在一个场次里都只占一个座位。"}
+              cap: {$ref: "common.schema.yaml#/definitions/Size", description: "The cap (20 GiB)."}
+              mode: {enum: [soft, hard], description: "soft: writes proceed during the match, and if over the cap afterwards nothing is carried out; hard: the persistent disk itself has that size (once the docker data disk supports quotas)."}
+              warn_at: {type: number, minimum: 0, maximum: 1, description: "Fraction of the cap at which game status warns (0.8)."}
+              over_cap: {const: not_carried, description: "Over the cap after the match: this fixture's snapshot is not carried out; the next fixture starts from the previous commit."}
+              usage_in_status: {const: true, description: "game status shows the usage during the match."}
+          snapshot_at: {const: after_seat_stopped, description: "The snapshot is taken after every process of the seat has stopped; writes during the grace period count."}
+          start_empty: {const: true, description: "A work line starts empty; the platform preinstalls no memory."}
+          advance_on: {const: valid_verdict, description: "Only a Run with a valid verdict advances its snapshot to the next fixture; a voided Run does not."}
+          no_result: {const: keep_last_commit_retire_seed, description: "A fixture with no result after its reruns: both work lines stay at their previous commit, take no position, and the seed is retired for both lines."}
+          between_fixtures: {const: no_compute, description: "No compute between fixtures, only the snapshots are kept; neither the platform nor people change a snapshot."}
+          seeds_unique_per_line: {const: true, description: "Hidden seeds do not repeat within a work line."}
+          one_seat_per_side: {type: boolean, description: "true: only for Tasks with one seat per side (a seat may control several robots), lines is per_entrant; false: several seats per side, lines must be per_entrant_seat. In both cases each work line occupies a single seat in a fixture."}
       control:
         type: array
-        description: "对照组赛事和角色：same_prep（准备时间相同的 fresh 赛事）、cumulative_prep（准备时间等于 persistent 累计准备时间的 fresh 赛事，要用另一个 Task release）。"
+        description: "Control competitions and their roles: same_prep (a fresh competition with the same preparation time), cumulative_prep (a fresh competition whose preparation time equals the persistent cumulative preparation time; needs another Task release)."
         items:
           type: object
           additionalProperties: false
           required: [competition, role]
           properties:
             competition: {$ref: "common.schema.yaml#/definitions/CompetitionId"}
-            role: {enum: [same_prep, cumulative_prep, artifact_only], description: 对照的角色。}
+            role: {enum: [same_prep, cumulative_prep, artifact_only], description: The control's role.}
   schedule:
     type: object
     additionalProperties: false
     required: [params, concurrency]
-    description: "排程策略（plan / advance）：版本化的策略实现 + 冻结参数。"
+    description: "Scheduling strategy (plan / advance): a versioned strategy implementation + frozen parameters."
     properties:
       strategy:
         type: string
         pattern: "^[a-z_]+@[0-9]+$"
-        description: "策略名和版本：open_board、round_robin、grand_prix 等。"
-      params: {type: object, description: "策略参数（对阵方式、每对几个种子、座位顺序、先手、发车顺序；draws: allowed | decided，core 0.5.2：单循环的场次是否允许平局，默认 decided）。"}
-      concurrency: {type: integer, minimum: 1, description: "同时进行的场次上限；persistent 下还受作品线串行约束。"}
+        description: "Strategy name and version: open_board, round_robin, grand_prix, etc."
+      params: {type: object, description: "Strategy parameters (pairing, seeds per pair, seat order, who goes first, starting order; draws: allowed | decided, core 0.5.2: whether a single round robin's fixtures may end in a draw, default decided)."}
+      concurrency: {type: integer, minimum: 1, description: "At most how many fixtures run at once; under persistent also bound by the work lines running in series."}
   rerun:
     type: object
     additionalProperties: false
     required: [max_runs, on_faults]
-    description: "写进每个场次的重赛规则；重赛由 Runner 按场次执行。"
+    description: "The rerun rule written into every fixture; the Runner executes reruns per fixture."
     properties:
-      max_runs: {type: integer, minimum: 1, description: 一个场次最多执行几次。}
-      on_faults: {type: array, items: {$ref: "common.schema.yaml#/definitions/FaultClass"}, description: 哪些故障类别触发重赛。}
+      max_runs: {type: integer, minimum: 1, description: At most how many times one fixture is executed.}
+      on_faults: {type: array, items: {$ref: "common.schema.yaml#/definitions/FaultClass"}, description: Which fault classes trigger a rerun.}
   aggregate:
     type: object
     additionalProperties: false
     required: [primary, missing]
-    description: "聚合规则（版本化）：Competition 只读判定，Elo、积分、奖牌都在这里算。"
+    description: "Aggregation rule (versioned): the Competition only reads verdicts; Elo, points and medals are all computed here."
     properties:
-      rule: {type: string, pattern: "^[a-z_+]+@[0-9]+$", description: "规则名和版本。"}
-      primary: {type: string, description: "主要呈现（对阵矩阵、积分榜、胜率）。"}
-      secondary: {type: [string, "null"], description: "辅助的标量排名（Bradley-Terry 等）。"}
-      missing: {enum: [no_result], description: "重赛用完仍无有效结果的场次怎么计：记“无成绩”，不算任何一方胜负。"}
+      rule: {type: string, pattern: "^[a-z_+]+@[0-9]+$", description: "Rule name and version."}
+      primary: {type: string, description: "Primary presentation (head-to-head matrix, points table, win rate)."}
+      secondary: {type: [string, "null"], description: "Secondary scalar ranking (Bradley-Terry etc.)."}
+      missing: {enum: [no_result], description: "How a fixture with no valid result after its reruns counts: recorded as \"no result\", a win or loss for no one."}
   entry_policy:
     type: object
     additionalProperties: false
-    description: "对参赛者的统一要求。"
+    description: "Uniform requirements on entrants."
     properties:
-      budget_cap_usd: {type: [number, "null"], description: "每场模型预算上限，对所有参赛者相同。"}
-      harness_versions: {type: string, description: "harness 版本要求。"}
+      budget_cap_usd: {type: [number, "null"], description: "Model budget cap per match, the same for every entrant."}
+      harness_versions: {type: string, description: "Harness version requirement."}
   backends:
     type: object
     additionalProperties: false
     required: [certified_only]
-    description: "允许的执行后端。"
+    description: "Allowed execution backends."
     properties:
-      certified_only: {type: boolean, description: "正式赛事只用通过认证的后端。"}
-      allowed: {type: array, items: {type: string}, description: 允许的后端标识。}
+      certified_only: {type: boolean, description: "An official competition uses only certified backends."}
+      allowed: {type: array, items: {type: string}, description: Allowed backend ids.}
   publish:
     type: object
-    description: "公开什么、什么时候公开（判定、逐步记录、复盘文本）。"
+    description: "What is published and when (verdicts, step records, review texts)."

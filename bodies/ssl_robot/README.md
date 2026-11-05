@@ -1,8 +1,8 @@
 # bodies/ssl_robot
 
 A **RoboCup Small Size League robot** after TIGERs Mannheim's v2020 generation, for the wheeled 5v5 soccer sport
-(`sports/soccer_ssl`). Interface: `review-notes/screening/soccer_ssl_interfaces_zh.md` section 3 (plus
-`substep` and `step_world`, below). Report: `review-notes/screening/soccer_ssl_body_zh.md`.
+(`sports/soccer_ssl`). Interface: internal design notes (plus
+`substep` and `step_world`, below). Report: internal design notes.
 
 > **The model is our own approximation from published dimensions.** No SSL team publishes a URDF or MJCF; TIGERs'
 > CAD has a non-commercial licence and ER-Force's none, so none is used. `body.py` builds simple solids from

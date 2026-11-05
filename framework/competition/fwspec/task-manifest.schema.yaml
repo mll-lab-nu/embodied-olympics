@@ -1,90 +1,90 @@
-# eo-task-manifest/1：Task 的源 manifest（manifest.json，作者写，进版本库）。
-# 它说明要用哪些来源、构建哪些制品、引用哪些私有资源；解析器把它解析成锁定文件（task-lock.schema.yaml）。
-# 源 manifest 不进发布摘要：同一份源 manifest 在不同时间解析，可能锁到不同内容，算出不同的 release。
+# eo-task-manifest/1: a Task's source manifest (manifest.json, written by the author, committed).
+# It says which sources to use, which artifacts to build and which private resources to reference; the resolver turns it into the lock file (task-lock.schema.yaml).
+# The source manifest is not in the release digest: the same source manifest resolved at different times may lock different content and give a different release.
 $schema: "http://json-schema.org/draft-07/schema#"
 $id: "https://eo.example/fwspec/task-manifest.schema.yaml"
 title: "eo-task-manifest/1"
-description: "Task 的源 manifest：Task 三个文件之一，按名字和路径引用来源，由解析器锁定。"
+description: "A Task's source manifest: one of the Task's three files; references sources by name and path; locked by the resolver."
 type: object
 additionalProperties: false
 required: [schema, task_key, task, sources, artifacts, private, public_closure]
 properties:
   schema:
     const: "eo-task-manifest/1"
-    description: "记录类型和版本。"
+    description: "Record type and version."
   task_key:
     $ref: "common.schema.yaml#/definitions/TaskKey"
   task:
     type: object
     additionalProperties: false
     required: [spec, instruction]
-    description: "Task 自己的另外两个文件。"
+    description: "The Task's other two files."
     properties:
-      spec: {const: "taskspec.json", description: "评测配置。"}
-      instruction: {const: "instruction.md", description: "给 agent 的唯一官方说明。"}
+      spec: {const: "taskspec.json", description: "The evaluation configuration."}
+      instruction: {const: "instruction.md", description: "The only official instruction to the agent."}
   sources:
     type: object
     additionalProperties: false
     required: [sport, bodies, host_runtime, renderer]
-    description: "来源包和它们自己的版本声明；名字不保证内容不变，所以必须由解析器锁定。"
+    description: "Source packages and their own version declarations; a name does not guarantee unchanged content, so the resolver must lock them."
     properties:
-      sport: {$ref: "#/definitions/Source", description: "Sport（例如 sports/tabletennis 和它的 sport.toml）。"}
-      bodies: {type: array, items: {$ref: "#/definitions/Source"}, description: "用到的身体（bodies/<身体>/body.toml）。"}
-      kit: {type: array, items: {$ref: "#/definitions/Source"}, description: "共享物理（sports/_kit/）。"}
-      host_runtime: {$ref: "#/definitions/Source", description: "框架核心：Host、动作队列、座位协议、时序语义。"}
-      renderer: {$ref: "#/definitions/Source", description: "给选手画图的渲染器或渲染器插件。"}
+      sport: {$ref: "#/definitions/Source", description: "The Sport (e.g. sports/<sport> and its sport.toml)."}
+      bodies: {type: array, items: {$ref: "#/definitions/Source"}, description: "The bodies used (bodies/<body>/body.toml)."}
+      kit: {type: array, items: {$ref: "#/definitions/Source"}, description: "Shared physics (sports/_kit/)."}
+      host_runtime: {$ref: "#/definitions/Source", description: "The framework core: Host, action queue, seat protocol, timing semantics."}
+      renderer: {$ref: "#/definitions/Source", description: "The renderer or renderer plugin that draws images for the competitors."}
   artifacts:
     type: object
     additionalProperties: false
     required: [official_runtime, seat_runtime, world_plugin, robot_assets, judge, practice, rules]
-    description: "要构建或解析的制品；每一项在锁定文件里都锁到内容摘要。"
+    description: "Artifacts to build or resolve; the lock file locks each one to a content digest."
     properties:
-      official_runtime: {$ref: "#/definitions/ImageRecipe", description: "官方世界镜像：Host + 运动插件 + 判定，只装评测相关的代码。"}
-      seat_runtime: {$ref: "#/definitions/ImageRecipe", description: "座位镜像：agent 运行时 + 协议客户端 + 公开练习资源。"}
-      world_plugin: {$ref: "#/definitions/Component", description: "官方世界跑的运动代码；练习沙盒用同一份。"}
-      robot_assets: {$ref: "#/definitions/Component", description: "机器人模型、网格、限位。"}
-      judge: {$ref: "#/definitions/Component", description: "运动计分钩子和这道题的有效性规则。"}
-      practice: {$ref: "#/definitions/Component", description: "座位里的练习沙盒（公开依赖闭包）。"}
-      rules: {$ref: "#/definitions/Component", description: "RULES.md：生成器从 sport.toml 生成的完整规则加全部规则偏离，放进座位，game rules 打印它。"}
-      toolkit: {$ref: "#/definitions/Component", description: "toolkit 档的工具清单；baseline 档没有。"}
+      official_runtime: {$ref: "#/definitions/ImageRecipe", description: "The official world image: Host + sport plugin + judge, only evaluation code."}
+      seat_runtime: {$ref: "#/definitions/ImageRecipe", description: "The seat image: agent runtime + protocol client + public practice resources."}
+      world_plugin: {$ref: "#/definitions/Component", description: "The sport code the official world runs; the practice sandbox uses the same copy."}
+      robot_assets: {$ref: "#/definitions/Component", description: "Robot models, meshes, limits."}
+      judge: {$ref: "#/definitions/Component", description: "The sport's scoring hooks and this task's validity rules."}
+      practice: {$ref: "#/definitions/Component", description: "The practice sandbox in the seat (public dependency closure)."}
+      rules: {$ref: "#/definitions/Component", description: "RULES.md: the full rules plus every rule deviation, generated from sport.toml, placed in the seat; game rules prints it."}
+      toolkit: {$ref: "#/definitions/Component", description: "The tool list of the toolkit tier; the baseline tier has none."}
   private:
     type: object
-    description: "官方私有资源：只写私有引用，由受信任的 Runner 加载，绝不进座位。"
+    description: "Official private resources: only private references, loaded by the trusted Runner, never in the seat."
     additionalProperties:
       type: object
       additionalProperties: false
       required: [ref, kind]
       properties:
         ref: {$ref: "common.schema.yaml#/definitions/PrivateRef"}
-        kind: {enum: [seed_pool, opponent, reference_player], description: "隐藏种子池、平台对手、参考选手。"}
-        cell: {type: string, description: "种子池的格子。"}
+        kind: {enum: [seed_pool, opponent, reference_player], description: "Hidden seed pool, platform opponent, reference player."}
+        cell: {type: string, description: "The seed pool's cell."}
   public_closure:
     type: object
     additionalProperties: false
     required: [allow, deny]
-    description: "公开依赖闭包：允许进座位镜像的路径和明确禁止的路径；哈希扫描只作补充。"
+    description: "Public dependency closure: paths allowed into the seat image and paths explicitly denied; a hash scan is only a supplement."
     properties:
-      allow: {type: array, items: {type: string}, description: 允许进座位镜像的路径。}
-      deny: {type: array, items: {type: string}, description: 明确禁止进座位镜像的路径。}
+      allow: {type: array, items: {type: string}, description: Paths allowed into the seat image.}
+      deny: {type: array, items: {type: string}, description: Paths explicitly denied from the seat image.}
 definitions:
   Source:
     type: object
     additionalProperties: false
     required: [name, decl]
     properties:
-      name: {type: string, description: "来源名。"}
-      decl: {type: string, description: "版本声明文件的路径（sport.toml、body.toml、VERSION）。"}
+      name: {type: string, description: "Source name."}
+      decl: {type: string, description: "Path of the version declaration file (sport.toml, body.toml, VERSION)."}
   ImageRecipe:
     type: object
     additionalProperties: false
     required: [build, includes]
     properties:
-      build: {type: string, description: "构建配方（Dockerfile 路径）。"}
-      includes: {type: array, items: {type: string}, description: "装进镜像的组件名。"}
+      build: {type: string, description: "Build recipe (Dockerfile path)."}
+      includes: {type: array, items: {type: string}, description: "Component names installed in the image."}
   Component:
     type: object
     additionalProperties: false
     required: [from]
     properties:
-      from: {type: string, description: "来自哪个来源（sources 里的名字）。"}
-      entry: {type: string, description: "入口（模块或文件）。"}
+      from: {type: string, description: "Which source it comes from (a name in sources)."}
+      entry: {type: string, description: "Entry point (module or file)."}

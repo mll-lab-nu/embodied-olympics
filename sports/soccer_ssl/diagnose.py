@@ -1,5 +1,5 @@
-"""Capability diagnostics of wheeled robot soccer (Division A 11 v 11, B 5 v 5) (DIAG, 2026-10-14; framework review-notes/
-capability_measurement_zh.md §1-§2, §7; the shared interface of handoff/diag_common.md). Analysis only: nothing in
+"""Capability diagnostics of wheeled robot soccer (Division A 11 v 11, B 5 v 5) (DIAG, 2026-10-14; the capability-measurement framework and
+the shared diagnostics interface, internal design notes). Analysis only: nothing in
 the match path imports this file, nothing here changes a match, writes into an episode or enters a replay hash.
 
 Everything is read from the seat's COMMANDS (the episode's cmd rows: move targets, kicks) and compared with the TRUTH
@@ -13,7 +13,7 @@ anything. All positions are in the commanding team's frame (it attacks +x), as i
                           ball (the target pose's dribbler point) vs the true ball path; the implied pass (kick heading
                           vs the receiver's target) vs where the ball really went
     metrics(units, claims) per seat {metric_id: {"value", "capability", "status"}}; `status` from STATUS below (the
-                          validity matrix of review screening/diag_ssl_zh.md)
+                          validity matrix of internal review)
 
 `rep` is core.diagnose.load(run_dir) when core has it (DIAG core PR), else load() below (a shim of the same shape
 from today's episode files: rows, header, final, world()). trace(rep) replays once and caches the truth the claims
@@ -35,7 +35,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 
-VALIDITY_REPORT = "http://host-1.example.org:8042/read/?doc=diagssl"   # screening/diag_ssl_zh.md
+VALIDITY_REPORT = "internal report diag_ssl (the diagnosis validity matrix)"   # internal design notes
 D_STEPS = 0              # an act without a known observation step answered the state of its effect step (core 0.5.0:
                          # e = r + L, L = 0 here; in-process episodes take every act in effect at once)
 DT = 0.01                # control step (s)
@@ -50,7 +50,7 @@ def _field(half_l, goal_hw, nt):
     HALF_L, GOAL_HW, NT = float(half_l), float(goal_hw), int(nt)
     OWN_GOAL = (-HALF_L, 0.0)
 
-# The validity of every metric on the frozen sport (screening/diag_ssl_zh.md §0.1, the matrix of 10-14: camera
+# The validity of every metric on the frozen sport (internal design notes, the matrix of 10-14: camera
 # reference, L2 and L3, 40 seeds per main row): official = both strengths of the target impairment |g| >= 0.8 with the
 # CI excluding 0, selectivity (smallest own |g| / largest |g| of any row impairing another ability) >= 3 on both
 # levels, above the noise floor, AND impairing the ability lowers the outcome; conditional = |g| >= 0.5 with the CI
