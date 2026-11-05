@@ -68,8 +68,13 @@ def abort_request(data: Path) -> dict:
 
 def main():
     plugin = os.path.abspath(taskspec.setting("RO_PLUGIN"))
-    from .workers import leave_platform_cpus
+    from .workers import leave_platform_cpus, pin_host_threads
     world_cpus = leave_platform_cpus()              # core 0.5.6: before any thread or process (a platform seat's CPUs)
+    # X1RT 11-02: and, with the world thread on its own CPU (RO_WORLD_CPU), every other thread of this process on the
+    # host CPUs (core 0.5.5's pin_host_threads, never called here before: the HTTP handlers, the frame threads and the
+    # reporter ran on the world's CPU and on the drawing processes' CPUs, where a thread holding the GIL waited for a
+    # CPU while the world thread waited for the GIL)
+    pin_host_threads()
     sport = load_plugin(plugin)
     ts = taskspec.load()
     cfg = config_from_env(ts, sport.protocol)

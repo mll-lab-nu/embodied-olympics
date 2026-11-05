@@ -23,7 +23,9 @@ the drawing ended minus k; a frame later than L steps is a miss whether or not a
 final.json integrity.camera_stream."""
 from __future__ import annotations
 
+import bisect
 import collections
+import itertools
 import threading
 import time
 
@@ -37,6 +39,29 @@ def pct(xs, ps=(50, 90, 99)) -> dict | None:
     out = {f"p{p}": s[min(len(s) - 1, int(round(p / 100 * (len(s) - 1))))] for p in ps}
     out.update(max=s[-1], n=len(s))
     return out
+
+
+def pct_hist(h: dict, ps=(50, 90, 99)) -> dict | None:
+    """pct of the values a histogram {value: count} holds, without listing them (X1RT 11-03: a 90 000-item list, built
+    and sorted in the reporter thread, held the GIL off the world thread for ~20 ms)."""
+    n = sum(h.values())
+    if not n:
+        return None
+    keys = sorted(h)
+    cum = list(itertools.accumulate(h[k] for k in keys))
+    out = {f"p{p}": keys[bisect.bisect_right(cum, min(n - 1, int(round(p / 100 * (n - 1)))))] for p in ps}
+    out.update(max=keys[-1], n=n)
+    return out
+
+
+def rounded(d: dict | None, nd: int = 4) -> dict | None:
+    """pct's values rounded (the same as pct of the rounded values: rounding keeps the order)."""
+    return None if d is None else {k: (v if k == "n" else round(v, nd)) for k, v in d.items()}
+
+
+def tail(d, last: int | None) -> list:
+    """The last `last` items of a list or deque (all when last is None)."""
+    return list(d) if not last else list(itertools.islice(d, max(0, len(d) - last), None))
 
 
 class FrameStream:
@@ -175,6 +200,29 @@ class FrameStream:
         with self.cond:
             return self.unit_first.get(unit)
 
+    def _poll(self, target: int, unit, final: bool):
+        """With self.cond held: (k, out) as get() answers it, or None while the frame of `target` is being drawn
+        (unless `final`: then the newest drawn frame of the unit before it)."""
+        hit = self.ready.get(target)
+        if hit is not None and hit[1] == unit:
+            return target, hit[0]
+        first = self.unit_first.get(unit)
+        if first is None or target < first:
+            return None, None
+        if not final and target in self.queued and not self.closed:     # being drawn
+            return None
+        ks = [k for k, (_, u) in self.ready.items() if u == unit and first <= k <= target]
+        return (max(ks), self.ready[max(ks)][0]) if ks else (None, None)
+
+    def now(self, target: int, unit):
+        """(k, out, meta) as get() answers it without waiting, or None while the frame of `target` is being drawn
+        (X1RT 11-02: an observation then takes the frame in the same world-lock section as its step)."""
+        with self.cond:
+            r = self._poll(target, unit, final=False)
+            if r is None:
+                return None
+            return r[0], r[1], (dict(self.metas.get(r[0]) or {}) if r[0] is not None else {})
+
     def get(self, target: int, unit, timeout: float) -> tuple:
         """(k, out, waited_s): the frame of step `target` (of `unit`), waiting while it is being drawn (at most
         `timeout` s); a frame that will never be drawn (dropped, failed): the newest drawn frame of the unit before it.
@@ -183,23 +231,12 @@ class FrameStream:
         end = t0 + timeout
         with self.cond:
             while True:
-                hit = self.ready.get(target)
-                if hit is not None and hit[1] == unit:
+                r = self._poll(target, unit, final=time.monotonic() >= end)
+                if r is not None:
                     waited = time.monotonic() - t0
-                    if waited > 0.0005:
+                    if r[0] == target and waited > 0.0005:
                         self.wait_s.append(waited)
-                    return target, hit[0], waited
-                first = self.unit_first.get(unit)
-                if first is None or target < first:
-                    return None, None, 0.0
-                gone = target not in self.queued                 # dropped, failed, or never taken
-                if gone or self.closed or time.monotonic() >= end:
-                    ks = [k for k, (_, u) in self.ready.items() if u == unit and first <= k <= target]
-                    waited = time.monotonic() - t0
-                    if not ks:
-                        return None, None, waited
-                    k = max(ks)
-                    return k, self.ready[k][0], waited
+                    return r[0], r[1], waited
                 self.cond.wait(min(0.05, max(0.001, end - time.monotonic())))
 
     def meta_of(self, k) -> dict:
@@ -207,18 +244,18 @@ class FrameStream:
             return dict(self.metas.get(k) or {})
 
     # ------------------------------------------------------------------ report
-    def report(self) -> dict:
+    def report(self, last: int | None = None) -> dict:
+        """The stream's final.json report; `last` (the mid-match final.json): draw_s and observe_wait_s over the last
+        this many (ready_steps: the histogram, over all)."""
         with self.cond:
             st = dict(self.stats)
             rs = dict(self.ready_steps)
-            draw = list(self.draw_s)
-            wait = list(self.wait_s)
+            draw = tail(self.draw_s, last)
+            wait = tail(self.wait_s, last)
         n = sum(rs.values())
         hist = {str(k): rs[k] for k in sorted(rs)}
-        flat = [k for k, c in rs.items() for _ in range(c)] if n <= 200000 else []
         return {**st, "workers": self.k, "latency_steps": self.L, "ready_steps_hist": hist,
-                "ready_steps": pct(flat), "draw_s": pct([round(x, 4) for x in draw]),
-                "observe_wait_s": pct([round(x, 4) for x in wait]),
+                "ready_steps": pct_hist(rs), "draw_s": rounded(pct(draw)), "observe_wait_s": rounded(pct(wait)),
                 "miss_fraction": round(st["frames_ready_late"] / n, 6) if n else None}
 
     def close(self):

@@ -55,18 +55,24 @@ import dataclasses
 import gc
 import json
 import math
+import os
 import threading
 import time
 
 import numpy as np
 
 from . import deploys as deploys_mod
+from . import lend as lend_mod
 from . import sources
 from . import spec as spec_mod
+from . import taskspec as taskspec_mod
 from .acts import ActionQueue, ActPipeline, batch_of, current_request, derive_limits
 from .diaglog import jsonable, view_steps
 from .episode import reaction_report
-from .service import CAMERA_KIND, Later, Service, camera_ids, camera_latency, camera_model, frame_stamps, public_spec
+from .http import JsonRaw
+from .service import (CAMERA_KIND, MID_LAST, Later, Service, camera_ids, camera_latency, camera_model, frame_stamps,
+                      public_spec)
+from .stream import tail
 from .sport import FINISHED, UNIT_OVER, PluginFault, Refused, layer_for, parse_action, referee_events
 
 
@@ -142,9 +148,10 @@ class StepCosts:
             self.slow[k] += 1
         return slow
 
-    def copy(self) -> "StepCosts":
+    def copy(self, last: int | None = None) -> "StepCosts":
+        """A copy; `last`: of the last this many steps (the maxima and the slow counts: of all)."""
         out = StepCosts.__new__(StepCosts)
-        out.v = {k: a[:] for k, a in self.v.items()}
+        out.v = {k: (a[-last:] if last else a[:]) for k, a in self.v.items()}
         out.mx = dict(self.mx)
         out.slow = dict(self.slow)
         return out
@@ -246,6 +253,8 @@ class RealtimeService(Service):
     protocol = "realtime"
     protocol_id = "eai-standard-realtime/1.0"
     draw_images = True                           # core 0.5.4: False (a practice world without cameras): no images
+    stream_seats = None                          # X1RT 11-03: the seats with an every-step camera (None: every
+                                                 # seat; a realtime practice world: the practising seat only)
 
     def __init__(self, *a, seat_levels: dict | None = None, no_image_seats=(), **kw):
         """seat_levels (core 0.5.23, optional; only a realtime practice world gives it): {seat: action level} for
@@ -297,6 +306,10 @@ class RealtimeService(Service):
             st.stats.update(attempts=0, applied=0, refused=0, refused_invalid=0, dropped=0, observations=0, plan_s=[],
                             act_s=[], obs_age_s=[], obs_age_steps=[])
         self.t_built = time.monotonic()
+        # X1RT 11-03 (core/lend.py): the practice services that hold a share of the world's vCPUs in the preparation
+        self.lend_urls = lend_mod.practice_urls(taskspec_mod.setting("RO_LEND_PRACTICE"))
+        self.lend, self.lend_asked = None, False         # the replies (final.json integrity.lend); asked once
+        self.container_cpus = set(os.sched_getaffinity(0))        # the world's container (before any pinning)
         self.streams = self.init_streams()      # core 0.5.4: the every-step camera (core/stream.py), {} = on request
         # core 0.5.6 (core/platform_seat.py, Chi 10-31): a platform side that plays as a player seat: its program in its
         # own process on its own CPUs, its observation after every step, its replies received like a seat's acts
@@ -395,6 +408,8 @@ class RealtimeService(Service):
         k = max(1, int(self.setting("RO_CAMERA_WORKERS") or 1))
         out = {}
         for s in self.cfg.seats:
+            if self.stream_seats is not None and s not in self.stream_seats:
+                continue                                # nobody looks at its frames: drawn on request if asked
             if s in self.no_image_seats:               # core 0.5.23: a seat nobody draws for (state only)
                 continue
             if ("render", s) in self.workers:          # the sport's render workers: K camera worker processes, started
@@ -408,6 +423,31 @@ class RealtimeService(Service):
             else:                                      # drawn in this process (one at a time): one drawing thread
                 out[s] = FrameStream((lambda i, s=s: _Inline(self, s)), 1, self.obs_latency, lambda: self.m.k)
         return out
+
+    def lend_back(self) -> bool:
+        """X1RT 11-03 (task 44, core/lend.py), with the lock held: the world first runs only once every practice
+        service that held a share of its vCPUs in the preparation has given it back (asked once, in a thread, as soon
+        as the first start is set: the start barrier's lead covers it; at most lend.RETURN_S). A share not given back is a technical failure (Service.errors): the
+        match then runs, its trial invalid."""
+        if not self.lend_urls or self.match_t0 is not None:
+            return True
+        if self.lend is not None:
+            return True
+        if not self.lend_asked:
+            self.lend_asked = True
+            urls, world = dict(self.lend_urls), set(self.container_cpus)
+
+            def ask():
+                rep = lend_mod.ask_back(urls, world)
+                with self.cond:
+                    self.lend = rep
+                    if not rep["ok"]:
+                        self.errors.append({"where": "lend_return", "error": "the world's vCPUs lent to a practice "
+                                            "service were not given back: " + json.dumps(rep["seats"])[:300]})
+                    self.diag("lend_return", **rep)
+                    self.cond.notify_all()
+            threading.Thread(target=ask, daemon=True).start()
+        return False
 
     def streams_up(self) -> bool:
         """core 0.5.4: the world starts running only once every seat's camera workers are up and warmed (at most
@@ -430,6 +470,8 @@ class RealtimeService(Service):
             except Exception as exc:  # noqa: BLE001  (a sport's camera hook: never stop the world for a picture)
                 self.diag("frame_failed", seat=s, k=k, error=repr(exc)[:200])
                 continue
+            if job is not None and self.cameras:    # X1RT 11-02: the core's camera worker sends the image's base64
+                job["b64"] = True                   # text out of band (observe_stream splices it into the reply)
             fs.submit(k, unit, job, meta)
 
     def platform_observe(self):
@@ -845,7 +887,7 @@ class RealtimeService(Service):
                                  "observation": {"frames": [], "note": "this practice world draws no images "
                                                                        "(cameras: false)" if not self.draw_images
                                                  else "no images for this seat (state only)"}}
-            if self.streams and self.phase == "running":
+            if seat in self.streams and self.phase == "running":
                 return self.observe_stream(seat, body)
             return self.observe_request(seat, body)
         finally:
@@ -864,32 +906,31 @@ class RealtimeService(Service):
                 st.count("observe_busy")
             return 429, {"error": "one observation per seat may be in flight"}
         try:
+            L = int(self.obs_latency)
+            fs = self.streams[seat]
             with self.cond:
                 if self.phase == "over":
                     return 409, {"error": "the match is over", "now": self.state(seat, since=since)}
                 st.count("observations")
                 obs_id = st.stats["observations"]
                 k_obs, unit = self.m.k, self.m.unit()
-            L = int(self.obs_latency)
-            fs = self.streams[seat]
-            k_f, out, waited = fs.get(k_obs - L, unit, timeout=max(1.0, 8 * L * self.period))
-            with self.cond:
-                k_out, wall_out = self.m.k, time.time()
-                now = self.query_guard(seat, query, lambda: self.state(seat, query, since))
-                late = None if k_f is None else (k_f < k_obs - L or k_out > k_obs)
-                if k_f is not None:
-                    st.count("frames_delivered")
-                    st.sample("obs_age_steps", k_out - k_f)
-                    if late:
-                        st.count("frames_late")
-                else:
-                    st.count("frames_unavailable")
-                self.ep.write("observe", seat=seat, obs_id=obs_id, query=query, k=k_obs,
-                              view_steps=[] if k_f is None else [k_f], delivered_step=k_out,
-                              **({"late": True} if late else {}))
-                self.acts.observed(seat, obs_id)
-            meta = fs.meta_of(k_f) if k_f is not None else {}      # a sport's own frame metadata (core 0.5.5:
-            meta.pop("wall_mono", None)                             # e.g. its cameras' poses at that frame)
+                # X1RT 11-02: a frame already drawn is taken, and the reply's state composed, in this same lock
+                # section, so the world cannot step in between: it used to be taken after the lock was let go and
+                # the state composed under a second lock, and a world step in between (the world holds the lock ~80 %
+                # of each period at x1) made an on-time frame a late observation (beach volleyball duel 0.07-0.32 %,
+                # a 9-robot duel 26-35 %: every late one a right frame handed over a step late)
+                hit = fs.now(k_obs - L, unit)
+                if hit is not None:
+                    k_f, out, meta = hit
+                    waited = 0.0
+                    now, late, k_out, wall_out = self.stream_delivered(seat, st, obs_id, query, since, k_obs, k_f, L)
+            if hit is None:                                         # still being drawn: wait for it off the lock
+                k_f, out, waited = fs.get(k_obs - L, unit, timeout=max(1.0, 8 * L * self.period))
+                meta = fs.meta_of(k_f) if k_f is not None else {}
+                with self.cond:
+                    now, late, k_out, wall_out = self.stream_delivered(seat, st, obs_id, query, since, k_obs, k_f, L)
+            meta.pop("wall_mono", None)                             # a sport's own frame metadata (core 0.5.5:
+                                                                    # e.g. its cameras' poses at that frame)
             obs = {**meta, "obs_id": obs_id, "step": k_out, "latency_steps": L, "delivered_step": k_out,
                    "delivered_wall_s": round(wall_out, 3), "camera_model": "stream"}
             if k_f is None:
@@ -898,7 +939,9 @@ class RealtimeService(Service):
                 return 200, {"call": "observe", "now": now, "observation": obs}
             obs.update(frames=frame_stamps(self.camera_ids, [k_f], L, bool(late)), render_wall_s=out.get("worker_s", 0.0),
                        wait_wall_s=round(waited, 4))
-            if out.get("png"):
+            if out.get("png_b64") is not None:          # X1RT 11-02: written into the reply as it is (core/http.py)
+                obs["image_png_b64"] = JsonRaw(out["png_b64"])
+            elif out.get("png"):
                 obs["image_png_b64"] = base64.b64encode(out["png"]).decode()
             if out.get("tiles"):
                 obs["tiles"] = out["tiles"]
@@ -907,6 +950,25 @@ class RealtimeService(Service):
             return 200, {"call": "observe", "now": now, "observation": obs}
         finally:
             st.view_lock.release()
+
+    def stream_delivered(self, seat, st, obs_id, query, since, k_obs, k_f, L):
+        """With the lock held: a stream observation's delivery (its state `now`, the counts, the observe row) ->
+        (now, late, k_out, wall_out). Late: the frame is older than k_obs - L, or the world stepped after k_obs."""
+        k_out, wall_out = self.m.k, time.time()
+        now = self.query_guard(seat, query, lambda: self.state(seat, query, since))
+        late = None if k_f is None else (k_f < k_obs - L or k_out > k_obs)
+        if k_f is not None:
+            st.count("frames_delivered")
+            st.sample("obs_age_steps", k_out - k_f)
+            if late:
+                st.count("frames_late")
+        else:
+            st.count("frames_unavailable")
+        self.ep.write("observe", seat=seat, obs_id=obs_id, query=query, k=k_obs,
+                      view_steps=[] if k_f is None else [k_f], delivered_step=k_out,
+                      **({"late": True} if late else {}))
+        self.acts.observed(seat, obs_id)
+        return now, late, k_out, wall_out
 
     def observe_request(self, seat, body=None):
         st = self.seats[seat]
@@ -1043,8 +1105,9 @@ class RealtimeService(Service):
 
     def loop(self):
         threading.Thread(target=self.reporter, daemon=True).start()     # core 0.4.0: final.json off the world thread
-        from .workers import pin_world_thread
+        from .workers import pin_world_thread, world_gc
         self.world_cpu = pin_world_thread()                             # core 0.5.10: RO_WORLD_CPU (None: not pinned)
+        self.gc_watch = world_gc()                                      # X1RT 11-03: RO_WORLD_GC (default young)
         try:
             while True:
                 with self.cond:
@@ -1062,7 +1125,8 @@ class RealtimeService(Service):
                     if self.phase in ("prepare", "review"):
                         if self.phase == "prepare" and not self.t0_open():
                             self.check_t0_wait()                    # core 0.3.0: the start barrier's own deadline
-                        if self.resume_at is not None and now >= self.resume_at and self.streams_up():
+                        if self.resume_at is not None and self.lend_back() and now >= self.resume_at and \
+                                self.streams_up():         # (lend_back: asked when the start is set, in its lead)
                             if self.m.phase().state == UNIT_OVER:
                                 self.ep.write("resume", k=self.m.k)
                                 self.m.resume()
@@ -1077,6 +1141,9 @@ class RealtimeService(Service):
                                 self.mark_match_start()     # snapshot point (a); devworld gate (core 0.2.38)
                             else:
                                 self.devgate("running")     # a resume
+                            # X1RT 11-03: the run's steps count from after the gate's file write (it once took 70 ms
+                            # at a beach-volleyball resume: the world started that far behind and caught it up)
+                            now = time.monotonic()
                             self.phase, self.anchor, self.segment_start = "running", (now, self.m.k), now
                             if starting:                                # D2: the match starts
                                 self.match_t0 = now
@@ -1153,6 +1220,8 @@ class RealtimeService(Service):
                         self.report_now.set()           # core 0.4.0: final.json from the reporter thread
         except Exception as exc:  # noqa: BLE001
             self.failure("world", exc)
+        finally:
+            self.gc_watch.close()
 
     def reporter(self):
         """The mid-match final.json (core 0.4.0): written by this thread every REPORT_EVERY_S and at once when the
@@ -1217,22 +1286,28 @@ class RealtimeService(Service):
         HEAVY_EVERY_S and reused in between, with the counts and maxima current (light_final): their cost grows with
         the match and held the GIL off the world thread. The graded final.json computes everything."""
         now = time.monotonic()
-        if not (self.finalized or self.grading) and self.heavy["t"] is not None and \
+        # X1RT 11-03: once the match is over (finalizing) the percentiles are those of its last step: the reporter's
+        # first write after the end (phase over) kept those of up to HEAVY_EVERY_S before it (a 25 s practice match:
+        # step 0's, no frames), and a reader taking the first phase-over final.json read them. The world no longer
+        # steps then, so this is computed once and reused
+        stale = self.finalizing and (self.heavy["integrity"] or {}).get("as_of_step") != self.run_steps
+        if not (self.finalized or self.grading) and self.heavy["t"] is not None and not stale and \
                 now - self.heavy["t"] < HEAVY_EVERY_S and self.heavy["integrity"] is not None:
             return self.light_final()
         if not (self.finalized or self.grading):
             self.heavy["t"] = now
         return self.full_final()
 
-    def plan_workers_raw(self) -> dict | None:
-        """core 0.5.6, with the lock held: copies of what plan_workers_report needs (computed after, off the lock)."""
+    def plan_workers_raw(self, last: int | None = None) -> dict | None:
+        """core 0.5.6, with the lock held: copies of what plan_workers_report needs (computed after, off the lock);
+        `last`: the plans' times of the last this many."""
         pools = getattr(self, "plan_pools", None) or {}
         if not pools:
             return None
         seen = getattr(self, "plan_cpus_seen", {})
         return {s: {"workers": len(pool), "cpus": list(seen.get(s, [])), "budget_steps": self.plan,
                     "late_acts": self.seats[s].stats.get("late_acts", 0),
-                    "plan_s": list(self.seats[s].stats.get("plan_s") or [])} for s, pool in pools.items()}
+                    "plan_s": tail(self.seats[s].stats.get("plan_s") or [], last)} for s, pool in pools.items()}
 
     def counts_final(self) -> dict:
         """With the lock held: the integrity fields that are counts (cheap, current at every write)."""
@@ -1246,7 +1321,8 @@ class RealtimeService(Service):
                 "render_miss_fraction": (round(frames_late / frames, 6) if frames else 0.0)
                 if self.obs_latency is not None else None,
                 "acts": acts, "late_acts": late_acts, "observations": frames, "late_observations": frames_late,
-                "platform_commands": p_acts, "platform": platform}
+                "platform_commands": p_acts, "platform": platform,
+                **({"lend": self.lend} if self.lend_urls else {})}    # X1RT 11-03: the lent vCPUs given back
 
     def light_final(self) -> dict:
         """With the lock held, mid-match: the last full percentiles (at most HEAVY_EVERY_S old, marked `as_of_step`)
@@ -1260,29 +1336,39 @@ class RealtimeService(Service):
                 "timing_invalid": False, "sim_lag": sim, "integrity": integ}
 
     def full_final(self):
-        """With the lock held: every realtime field (percentiles over the whole match, computed after, as Later)."""
-        lates = np.asarray(self.lates, dtype=float)
-        costs = self.costs.copy()
+        """With the lock held: every realtime field (percentiles over the whole match, computed after, as Later).
+        X1RT 11-03: while the world steps (mid-match, not graded) the percentiles are over each list's last MID_LAST
+        samples (`percentiles_of_last`): over the whole match their copies, conversions and sorts grew with it (a
+        9-robot duel at step 90 000: ~100 ms every HEAVY_EVERY_S, held the lock or the GIL, the world fell behind)."""
+        heavy, as_of, mid = self.heavy, self.run_steps, not (self.finalized or self.grading)
+        last = MID_LAST if mid and not self.finalizing else None
+        lent = {"lend": self.lend} if self.lend_urls else {}       # X1RT 11-03: the lent vCPUs given back
+        lates = np.asarray(tail(self.lates, last), dtype=float)
+        costs = self.costs.copy(last)
         acts = sum(st.stats.get("applied", 0) for st in self.seats.values())
         late_acts = sum(st.stats.get("late_acts", 0) for st in self.seats.values())
         platform = {k: dict(v) for k, v in self.platform_stats.items()}       # core 0.4.1: platform sides' commands
         p_acts = sum(v["commands"] for v in platform.values())
         frames = sum(st.stats.get("frames_delivered", 0) for st in self.seats.values())
         frames_late = sum(st.stats.get("frames_late", 0) for st in self.seats.values())
-        ages = [x for st in self.seats.values() for x in st.stats.get("obs_age_steps", [])]
+        ages = [x for st in self.seats.values() for x in tail(st.stats.get("obs_age_steps", []), last)]
         parity = self.parity_final()             # core 0.4.7: the platform sides' timing against the seat's
         lag = {"run_steps": self.run_steps, "run_sim_s": self.run_steps * self.m.dt, "run_wall_s": self.run_wall,
                "period_s": self.period}
         declared = self.obs_latency
-        streams, obs_wall = dict(self.streams), list(self.obs_wall)
+        streams, obs_wall = dict(self.streams), tail(self.obs_wall, last)
         pseat = self.pseats.report() if self.pseats else None         # core 0.5.6 (histograms: cheap)
-        planw_raw = self.plan_workers_raw()
-
-        heavy, as_of, mid = self.heavy, self.run_steps, not (self.finalized or self.grading)
+        planw_raw = self.plan_workers_raw(last)
+        gcw = getattr(self, "gc_watch", None)
+        window = {"percentiles_of_last": last} if last else {}
+        whole = {"world_lag_max_s": round(float(self.costs.mx["lag"]), 4), "late_step_max_s": float(self.late_max)} \
+            if last else {}                      # the maxima of the whole match (as light_final's)
 
         def sim_lag():
             out = {"late_max_s": float(lates.max()) if lates.size else 0,
-                   "late_p99_s": float(np.percentile(lates, 99)) if lates.size else 0, **lag}
+                   "late_p99_s": float(np.percentile(lates, 99)) if lates.size else 0, **lag, **window}
+            if last:
+                out["late_max_s"] = whole["late_step_max_s"]
             if mid:
                 out = heavy["sim_lag"] = dict(out, as_of_step=as_of)
             return out
@@ -1313,7 +1399,9 @@ class RealtimeService(Service):
                     **({"platform_seat": pseat} if pseat else {}),       # core 0.5.6: the platform seats
                     **({"plan_workers": plan_workers_report(planw_raw)} if planw_raw else {}),   # core 0.5.6
                     "world_cpu": getattr(self, "world_cpu", None),       # core 0.5.10: the world thread's own CPU
-                    **({"camera_stream": {s: fs.report() for s, fs in streams.items()}} if streams else {})}
+                    "gc": gcw.report() if gcw is not None else None,     # X1RT 11-03: the collector's stops
+                    **({"camera_stream": {s: fs.report(last) for s, fs in streams.items()}} if streams else {}),
+                    **lent, **window, **whole}
             if mid:
                 out = heavy["integrity"] = dict(out, as_of_step=as_of)
             return out

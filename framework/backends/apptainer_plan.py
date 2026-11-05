@@ -250,6 +250,8 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
         else:
             image = "world" if role != "seat" else f"seat:{seat}"
         env = env_of(s, vars_)
+        if role == "world":           # X1RT 11-03 (core/lend.py): nothing is lent here (a practice service runs in its
+            env.pop("RO_LEND_PRACTICE", None)   # seat's pool step, RCB_PRACTICE_CPUS_<seat> below), none to ask back
         vols = []
         for v in s.get("volumes") or []:
             if isinstance(v, dict):
@@ -268,7 +270,8 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
         if role != "world":                               # the official world never gets a GPU
             c.gpus, c.gpu_key = gpus_of(s)
         cpuset = str(s.get("cpuset") or "")
-        c.pool = role == "sidecar" and seat is not None and f"RCB_POOL_CPUS_{seat}" in cpuset
+        c.pool = role == "sidecar" and seat is not None and (f"RCB_POOL_CPUS_{seat}" in cpuset or
+                                                             f"RCB_PRACTICE_CPUS_{seat}" in cpuset)
         if role == "world":
             port = int(env.get(WORLD_PORT[0]) or WORLD_PORT[1])
             c.ports = [port] + [GATEWAY_BASE + i for i in range(len(world_seats))]
