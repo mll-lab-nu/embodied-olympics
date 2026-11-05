@@ -42,16 +42,20 @@ name = "robot-coding-bench/curling-match-program-standard"
 digest = "sha256:cedc6da2180fa6feee693b159a57f5b7f31c3d64a5bff7bef5d85360c34c7b4e"
 
 [[tasks]]
+name = "robot-coding-bench/curling_g1-duel-program-lowlevel-persistent-standard"
+digest = "sha256:e3ace89f7798f7778a1992eb650bdce9f7f99efd7fd75dd2d449ec020c26ae93"
+
+[[tasks]]
 name = "robot-coding-bench/curling_g1-duel-program-lowlevel-standard"
-digest = "sha256:67136f62dfc68d59ba81ab733dc997b3e4ebfd8abf59349c4667420914d714e9"
+digest = "sha256:e2ff9f32c84b5cd9b32c6d6ec4e3d9a638e88ae67e370362af2c4220d2b0d06c"
 
 [[tasks]]
 name = "robot-coding-bench/curling_g1-match-program-lowlevel-persistent-standard"
-digest = "sha256:e802e70113100311512829e391681312e49f55060a13ef5360e9a2b8de60d41e"
+digest = "sha256:94dbc8b2896cd587939bbd2d3da4fe8bb918c0738f9c4c4f0cc02228abd0de94"
 
 [[tasks]]
 name = "robot-coding-bench/curling_g1-match-program-lowlevel-standard"
-digest = "sha256:fb1a1f7236d12c7eef39f1e616d4f052decc02202bddecc4e4d02a5532d1d356"
+digest = "sha256:e642786153c6cd8840d3e47ceaa33505581b8ba8c5e34f7ec11c6ad22640d647"
 
 [[tasks]]
 name = "robot-coding-bench/darts-501-program-standard"
