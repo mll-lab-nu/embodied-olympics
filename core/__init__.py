@@ -4,7 +4,14 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.31"  # 0.5.31 (a six-car race format's freeze, decided by the owner 11-04; 0.5.26 on PR #649 and
+VERSION = "0.5.35"  # 0.5.35 (X1 11-05, amfootball; RENUMBER AT MERGE: after the integration PR's 0.5.32-0.5.34 and
+# #736's renumber): the every-step camera may take a frame every N control steps, N = TaskSpec
+# sensors.cameras[].period_steps (gen-1: sport.toml [observation] frame_every_steps; default 1 = unchanged): frames
+# only at the unit's first step + a multiple of N (core/realtime.py take_frames, cam_base), an observation at step k
+# returns the newest frame taken at or before k - L (frame_target; late only if older than that), the practice world
+# keeps the same frames (core/practice.py keep_frames / kept), rate_hz = 1 / (N dt) and the instruction's camera line
+# say so (framework/task/spec.py cameras_of, instruction.py, prompt_lint.py). No sport, replay or hash changes.
+# 0.5.31 (a six-car race format's freeze, decided by the owner 11-04; 0.5.26 on PR #649 and
 # 0.5.27 on #694; renumbered after #693's 0.5.27-0.5.30): a format may declare its own tiebreaks, [formats.<f>]
 # tiebreaks_order (core/outcome.py tiebreak_order; testkit tiebreaks_declared, /spec result.tiebreaks and the format's
 # texts use it; the sport's one [tiebreaks] order stays every other format's: unchanged). Stage 4 of a grid format,

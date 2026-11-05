@@ -70,7 +70,7 @@ from .acts import ActionQueue, ActPipeline, batch_of, current_request, derive_li
 from .diaglog import jsonable, view_steps
 from .episode import reaction_report
 from .http import JsonRaw
-from .service import (CAMERA_KIND, MID_LAST, Later, Service, camera_ids, camera_latency, camera_model, frame_stamps,
+from .service import (CAMERA_KIND, MID_LAST, Later, Service, camera_ids, camera_latency, camera_model, camera_period, frame_stamps,
                       public_spec)
 from .stream import tail
 from .sport import FINISHED, UNIT_OVER, PluginFault, Refused, layer_for, parse_action, referee_events
@@ -301,6 +301,8 @@ class RealtimeService(Service):
         # delivered at c + L (the task's declaration; a gen-1 task: sport.toml [observation] latency_steps); None: not
         # declared (delivered when drawn, no render_miss)
         self.obs_latency = camera_latency(self.ts, self.decl)
+        self.cam_period = camera_period(self.ts, self.decl)   # core 0.5.35: a frame every N steps (stream)
+        self.cam_base = (None, 0)                     # (unit, step) of the unit's first frame (cam_period > 1)
         self.camera_ids = camera_ids(self.ts)
         for st in self.seats.values():
             st.stats.update(attempts=0, applied=0, refused=0, refused_invalid=0, dropped=0, observations=0, plan_s=[],
@@ -464,6 +466,11 @@ class RealtimeService(Service):
         if not self.streams:
             return
         k, unit = self.m.k, self.m.unit()
+        if self.cam_period > 1:                     # core 0.5.35: a frame every cam_period steps, from the unit's first
+            if self.cam_base[0] != unit:
+                self.cam_base = (unit, k)
+            if (k - self.cam_base[1]) % self.cam_period:
+                return
         for s, fs in self.streams.items():
             try:
                 job, meta = self.camera_job(s)
@@ -919,16 +926,19 @@ class RealtimeService(Service):
                 # the state composed under a second lock, and a world step in between (the world holds the lock ~80 %
                 # of each period at x1) made an on-time frame a late observation (beach volleyball duel 0.07-0.32 %,
                 # a 9-robot duel 26-35 %: every late one a right frame handed over a step late)
-                hit = fs.now(k_obs - L, unit)
+                want = self.frame_target(k_obs - L, unit)          # core 0.5.35: the newest frame taken by then
+                hit = fs.now(want, unit)
                 if hit is not None:
                     k_f, out, meta = hit
                     waited = 0.0
-                    now, late, k_out, wall_out = self.stream_delivered(seat, st, obs_id, query, since, k_obs, k_f, L)
+                    now, late, k_out, wall_out = self.stream_delivered(seat, st, obs_id, query, since, k_obs, k_f, L,
+                                                                       want)
             if hit is None:                                         # still being drawn: wait for it off the lock
-                k_f, out, waited = fs.get(k_obs - L, unit, timeout=max(1.0, 8 * L * self.period))
+                k_f, out, waited = fs.get(want, unit, timeout=max(1.0, 8 * L * self.period))
                 meta = fs.meta_of(k_f) if k_f is not None else {}
                 with self.cond:
-                    now, late, k_out, wall_out = self.stream_delivered(seat, st, obs_id, query, since, k_obs, k_f, L)
+                    now, late, k_out, wall_out = self.stream_delivered(seat, st, obs_id, query, since, k_obs, k_f, L,
+                                                                       want)
             meta.pop("wall_mono", None)                             # a sport's own frame metadata (core 0.5.5:
                                                                     # e.g. its cameras' poses at that frame)
             obs = {**meta, "obs_id": obs_id, "step": k_out, "latency_steps": L, "delivered_step": k_out,
@@ -951,12 +961,22 @@ class RealtimeService(Service):
         finally:
             st.view_lock.release()
 
-    def stream_delivered(self, seat, st, obs_id, query, since, k_obs, k_f, L):
+    def frame_target(self, target: int, unit) -> int:
+        """core 0.5.35: the newest step at or before `target` at which the cameras took a frame (every step when
+        cam_period is 1; else every cam_period steps from the unit's first frame)."""
+        u, base = self.cam_base
+        if self.cam_period <= 1 or u != unit or target < base:
+            return target
+        return target - (target - base) % self.cam_period
+
+    def stream_delivered(self, seat, st, obs_id, query, since, k_obs, k_f, L, want=None):
         """With the lock held: a stream observation's delivery (its state `now`, the counts, the observe row) ->
-        (now, late, k_out, wall_out). Late: the frame is older than k_obs - L, or the world stepped after k_obs."""
+        (now, late, k_out, wall_out). Late: the frame is older than the frame due (`want`: the newest frame taken at
+        or before k_obs - L), or the world stepped after k_obs."""
         k_out, wall_out = self.m.k, time.time()
         now = self.query_guard(seat, query, lambda: self.state(seat, query, since))
-        late = None if k_f is None else (k_f < k_obs - L or k_out > k_obs)
+        want = k_obs - L if want is None else want
+        late = None if k_f is None else (k_f < want or k_out > k_obs)
         if k_f is not None:
             st.count("frames_delivered")
             st.sample("obs_age_steps", k_out - k_f)

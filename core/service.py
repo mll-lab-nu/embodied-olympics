@@ -183,6 +183,20 @@ def camera_latency(ts, decl) -> int | None:
     return None if lat is None else int(lat)
 
 
+def camera_period(ts, decl) -> int:
+    """core 0.5.35 (renumber at merge; X1 11-05, amfootball): the every-step camera's frame period N in control steps:
+    every camera takes a frame every N steps (a camera of 50 / N frames per second at a 20 ms control step) and an
+    observation returns the newest frame taken at least L steps before. The TaskSpec's sensors.cameras[].period_steps
+    (the largest), else sport.toml [observation] frame_every_steps, else 1 (a frame at every control step, as
+    before). Only the camera model "stream" reads it."""
+    cams = [c for c in ((getattr(ts, "sensors", None) or {}).get("cameras") or []) if isinstance(c, dict)]
+    vals = [int(c["period_steps"]) for c in cams if c.get("period_steps") is not None]
+    n = max(vals) if vals else int((decl.get("observation") or {}).get("frame_every_steps") or 1)
+    if n < 1:
+        raise ValueError(f"the camera's frame period must be a whole number of control steps >= 1, not {n!r}")
+    return n
+
+
 CAMERA_MODELS = ("request", "stream")
 
 

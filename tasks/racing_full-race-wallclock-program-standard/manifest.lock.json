@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0e6c5253172fc9a6c85661039755e047cff89f7e23a7909b4fc58fb71edf1b52",
+   "digest": "sha256:d94e8ebc9d29b91d6d27cf2e119001a0b582a645b4944c0e1465cdb9505d69e0",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.31"
+   "ref": "eo-host@0.5.35"
   },
   "judge": {
-   "digest": "sha256:9adf2faf83feaafae161b3e9b6a93c7319bc8d0f22cf99c8c96f8b00d1c8eedb",
+   "digest": "sha256:530c56f7fafd16d3244e4eadff37d89dba79ae673970234971991156710c331f",
    "ref": "racing_full-judge@racing-full-5.1+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ccdaf9573b43742f88d9b3a36797e103b17f5881407d2c43d15b7570ed7e4072",
+   "digest": "sha256:664230ade8a926a0d42258c375220cd10abf72d73f676349fb54c870bc7938f2",
    "in": "seat_runtime",
    "ref": "racing_full-practice@racing-full-5.1+core-0.5"
   },
@@ -24,14 +24,14 @@
    "ref": "racing_full-practice-player@racing-full-5.1+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:e41281afa2b18705f3b001b46f8293b89fd1b669a052e236ce954bcabaf1d7dd",
+   "digest": "sha256:e7de2691304198c3da6ac61ae166f172d71c228a832b3f63d207cbfb87acf135",
    "in": "official_runtime",
    "ref": "racing_full-practice-world@racing-full-5.1+core-0.5"
   },
   "renderer": {
    "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-   "ref": "renderers@0.5.31"
+   "ref": "renderers@0.5.35"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "racing-full-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:873d879eb275c82fe6ac53576e744c8cc16cb2ec2b266deb9f3b76e3197943f8",
+   "digest": "sha256:24b9f484055597033c1ef2a0d5b6a6a0a9527cede36c2424dffac258e9fe176b",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.31",
+  "core": "0.5.35",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",

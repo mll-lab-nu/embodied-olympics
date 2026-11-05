@@ -278,7 +278,10 @@ class PracticeWorld(Views):
             except AttributeError:
                 pass
             from collections import deque
-            n = max(1, int(self.obs_latency or 0) + 1)
+            from .service import camera_period
+            self.cam_period = camera_period(ts, self.decl)     # core 0.5.35: a frame every N steps, as the match
+            n = max(1, int(self.obs_latency or 0) // self.cam_period + 2) if self.cam_period > 1 else \
+                max(1, int(self.obs_latency or 0) + 1)
             self.stream_jobs = {s: deque(maxlen=n) for s in self.mine + self.pp_seats}
             self.keep_frames()
         if self.pp is not None:
@@ -391,7 +394,10 @@ class PracticeWorld(Views):
         """core 0.5.21: the camera job of this step for every seat drawn here (the every-step camera, stream_jobs)."""
         if self.stream_jobs is None:
             return
+        N = int(getattr(self, "cam_period", 1) or 1)
         for s, q in self.stream_jobs.items():
+            if N > 1 and q and int(self.m.k) - q[-1][0] < N:     # core 0.5.35: a frame every N steps
+                continue
             q.append((int(self.m.k), Views.camera_job(self, s, None)))
 
     def kept(self, seat):
@@ -401,6 +407,9 @@ class PracticeWorld(Views):
         if not q:
             return None
         want = int(self.m.k) - int(self.obs_latency or 0)
+        if int(getattr(self, "cam_period", 1) or 1) > 1:          # core 0.5.35: the newest frame taken by then
+            due = [(k, jm) for k, jm in q if k <= want]
+            return due[-1] if due else q[0]
         return next(((k, jm) for k, jm in q if k == want), q[0])
 
     def camera_job(self, seat, query=None):

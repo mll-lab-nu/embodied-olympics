@@ -601,6 +601,7 @@ def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
         "one_unit": realtime and int((ts.get("termination") or {}).get("max_units") or 0) == 1,
         "layer_delay_steps": int(act.get("layer_delay_steps") or 0), "in_flight": act.get("in_flight_per_robot"),
         "cameras": [str(c["id"]) for c in cams], "camera_latency_steps": lat,
+        "camera_period_steps": max([int(c.get("period_steps") or 1) for c in cams] or [1]),
         "cpus": res["cpus"], "memory": str(res["memory"]).replace("GiB", " GB").replace("MiB", " MB"),
         "gpus": int(res.get("gpus") or 0), "snapshot_cap": str(res.get("disk")).replace("GiB", " GB"),
         "warn_at_pct": int(round(WARN_AT * 100)),
@@ -865,11 +866,21 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     lat = f["camera_latency_steps"]
     if realtime and lat and tm.get("control_dt_s") and (ts.get("sensors") or {}).get("delivery") == "every_step":
         # core 0.5.4: the every-step camera (core/stream.py)
-        obs.append(f"- Camera latency: every camera takes a frame at every control step; an `observe` call returns at "
-                   f"once the frame taken {plural(lat, 'control step')} ({ms(lat * tm['control_dt_s'])} of game time) "
-                   "before, one frame per call (the newest you can have; at the start of play and after each placement "
-                   f"the first image comes {plural(lat, 'step')} later): an image shows the world as it was, so use its "
-                   "step stamp to account for the delay.")
+        N = int(f.get("camera_period_steps") or 1)
+        if N > 1:                           # core 0.5.35: a frame every N control steps
+            obs.append(f"- Camera latency: every camera takes a frame every {plural(N, 'control step')} "
+                       f"({ms(N * tm['control_dt_s'])} of game time, {1 / (N * tm['control_dt_s']):g} frames per "
+                       f"second); an `observe` call returns at once the newest frame taken at least "
+                       f"{plural(lat, 'control step')} ({ms(lat * tm['control_dt_s'])} of game time) before, one frame per "
+                       "call (the newest you can have; at the start of play and after each placement the first image "
+                       f"comes {plural(lat, 'step')} later): an image shows the world as it was, so use its step stamp to "
+                       "account for the delay.")
+        else:
+            obs.append(f"- Camera latency: every camera takes a frame at every control step; an `observe` call returns "
+                       f"at once the frame taken {plural(lat, 'control step')} ({ms(lat * tm['control_dt_s'])} of game "
+                       "time) before, one frame per call (the newest you can have; at the start of play and after each "
+                       f"placement the first image comes {plural(lat, 'step')} later): an image shows the world as it "
+                       "was, so use its step stamp to account for the delay.")
     elif realtime and lat and tm.get("control_dt_s"):
         line = (f"- Camera latency: an `observe` call takes its image at the control step it arrives and returns it "
                 f"{plural(lat, 'control step')} ({ms(lat * tm['control_dt_s'])} of game time) later")

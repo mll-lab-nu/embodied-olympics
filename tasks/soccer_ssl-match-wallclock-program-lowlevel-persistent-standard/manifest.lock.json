@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:fdcae6da9e55151d5b8f6b2478cd7a3911c4bfe752270c82b8b9cfec974bf5b0",
+   "digest": "sha256:9bbb5d84436697551a48f0e240f952aac184f6ceb9d9b90285770fa1162cd988",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.31"
+   "ref": "eo-host@0.5.35"
   },
   "judge": {
-   "digest": "sha256:8e75cd3be1ab404f10ff2d3553c4e12367fad13b1a9aa22959974eef5f51a1f9",
+   "digest": "sha256:61da3adc53673c71f054fec9e73289f7f5299c2dcfc0898e263daab56920488c",
    "ref": "soccer_ssl-judge@soccer_ssl-12"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:1cbb194df9f5821523994182f369dad4dffd3f541d71e6a58bb86c4de2295a38",
+   "digest": "sha256:721595632a7c02dda9d382c008d88a8e3ba83c336a30e685eaa0f6b7ab7a68f6",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-12"
   },
@@ -28,14 +28,14 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra"
   },
   "practice_world": {
-   "digest": "sha256:79313bb2dd3cc46e892d163ff03d6697c3657134a1441d64b2fc16109d08d32e",
+   "digest": "sha256:89d9d728a6ceb20d7599934054f03c428941dee873872f6a4d7e933e32291e51",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-12"
   },
   "renderer": {
    "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-   "ref": "renderers@0.5.31"
+   "ref": "renderers@0.5.35"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -48,7 +48,7 @@
    "ref": "soccer-ssl-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:cabf03dbfa982e38c86bed8fe684abd818994c34f349d0444491695512ef5c9d",
+   "digest": "sha256:e28684510d76e8a4068c1d196afe640f4bdc8ed5c29bbaa710882e39a75859d2",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -93,7 +93,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.31",
+  "core": "0.5.35",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",

@@ -262,7 +262,7 @@ def test_the_world_thread_never_writes_final_json_and_reports_its_costs():
     del loop0
 
 
-def _img_service(latency, slow_draw=0.0, slowdown=1.0, model="request", own=False):
+def _img_service(latency, slow_draw=0.0, slowdown=1.0, model="request", own=False, period=1):
     """A realtime fixture with one camera (core/observe.py drawing in-process) and a declared camera latency.
     own: the sport draws its own images instead (Match.camera_job + Sport.worker_call "render")."""
     os.environ.setdefault("MUJOCO_GL", "osmesa")
@@ -303,12 +303,13 @@ def _img_service(latency, slow_draw=0.0, slowdown=1.0, model="request", own=Fals
     ts = taskspec.load(env)
     cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=slowdown)
     import core.realtime as rt
-    keep = rt.camera_model
+    keep, keep_p = rt.camera_model, rt.camera_period
     rt.camera_model = lambda *a: model             # the task's camera model (TaskSpec sensors.delivery)
+    rt.camera_period = lambda *a: period           # core 0.5.35: the frame period (sensors.cameras[].period_steps)
     try:
         svc = RealtimeService(ImgSport(), tc.PLUGIN, cfg, Path(tempfile.mkdtemp(prefix="integ-img-")), ts=ts)
     finally:
-        rt.camera_model = keep
+        rt.camera_model, rt.camera_period = keep, keep_p
     if slow_draw:
         draw0 = svc.draw
 
@@ -390,6 +391,37 @@ def test_every_step_camera_returns_the_frame_taken_L_steps_ago_at_once():
     assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
     rows = [r for r in read_rows(svc.data / "episode.jsonl") if r["ev"] == "observe" and r.get("view_steps")]
     assert rows and all(r["view_steps"] == [r["k"] - 3] for r in rows if not r.get("late")), rows[:4]
+
+
+def test_camera_with_a_frame_period_takes_every_nth_step():
+    """core 0.5.35 (X1 11-05, amfootball): a frame every N control steps (sensors.cameras[].period_steps): the stream
+    takes frames only at the unit's first step + a multiple of N; observe at step k returns the newest frame taken at
+    or before k - L (never a step without a frame), at once; about 1/N of the steps are drawn; the world is unchanged."""
+    svc, post = _img_service(2, slowdown=5.0, model="stream", period=2)
+    assert svc.cam_period == 2
+    th = [threading.Thread(target=tc.play, args=(svc, post, s), daemon=True) for s in ("A", "B")]
+    for t in th:
+        t.start()
+    got = []
+    while len(got) < 10 and svc.phase != "over":
+        code, out = post["observe"]("A", {})
+        ob = out.get("observation") or {}
+        if code == 200 and ob.get("camera_model") == "stream" and ob.get("frames"):
+            got.append(ob)
+        time.sleep(0.027)
+    fin = tc.finish(svc)
+    assert len(got) >= 5, len(got)
+    rows = [r for r in read_rows(svc.data / "episode.jsonl") if r["ev"] == "observe" and r.get("view_steps")]
+    base = svc.cam_base[1]
+    for r in rows:
+        k_f = r["view_steps"][0]
+        assert (k_f - base) % 2 == 0, (r, base)                              # only steps with a frame
+        if not r.get("late"):
+            assert k_f == svc.frame_target(r["k"] - 2, None) or r["k"] - 2 - k_f in (0, 1), r   # the newest due
+    assert {svc.frame_target(t, svc.cam_base[0]) for t in range(base, base + 6)} == {base, base + 2, base + 4}
+    cs = fin["integrity"]["camera_stream"]["A"]
+    assert cs["frames_taken"] <= fin["steps"] // 2 + 3, (cs, fin["steps"])
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
 
 
 def test_every_step_camera_of_a_sport_that_draws_its_own_images():
