@@ -126,15 +126,37 @@ def test_blame_brake_test():
     assert w.blame('A', 'B')[:2] == ('B', 'brake test')
 
 
-def test_blame_squeeze_and_incidental():
+def squeeze_setup(b_ahead_m, b_lat):
+    """A (lat 0.5) moved 0.7 m towards B over the look-back, B kept its line b_ahead_m ahead along the track (no cut-in:
+    A started 2.2 m or more off B's line); the cars stand at those places (the view check reads their poses)."""
     w = world()
-    n = int(round(GP.WINDOW_S / DT))
-    history(w, 'A', [(500.0, 1.2 - 0.7 * i / (n - 1), 30.0, 0.0) for i in range(n)]); put(w, 'A', 500.0, 0.5)
-    steady(w, 'B', 501.0, -1.0)                       # alongside, A started 2.2 m off B's line (no cut-in) and closed
+    i, ds, n = straight_index(w), w.tr.ds, int(round(GP.WINDOW_S / DT))
+    j = (i + int(round(b_ahead_m / ds))) % w.tr.n
+    place(w, 'A', i, 0.5); place(w, 'B', j, b_lat)
+    pa, pb = w.st['A']['prog'], w.st['B']['prog']
+    history(w, 'A', [(pa, 1.2 - 0.7 * k / (n - 1), 30.0, 0.0) for k in range(n)]); put(w, 'A', pa, 0.5, idx=i)
+    steady(w, 'B', pb, b_lat)
+    return w
+
+
+def test_blame_squeeze_and_incidental():
+    w = squeeze_setup(1.0, -1.7)                      # alongside, B's nose ahead: A squeezed a car it could see
     assert w.blame('A', 'B')[:2] == ('A', 'squeeze')
     w2 = world()
     steady(w2, 'A', 500.0, 1.0); steady(w2, 'B', 501.0, -1.0)
     assert w2.blame('A', 'B')[:2] == (None, 'incidental')
+
+
+def test_squeeze_needs_the_other_car_in_view():
+    """E23 (Chi's review 11-05, item 4): the cars see only ahead (one front camera, no side or rear view), so a car that
+    moves over onto a car beside and behind it, outside its camera's view, is not called for a squeeze (incidental);
+    the same move with the other car's nose in view is."""
+    w = squeeze_setup(-2.5, -1.7)                     # B 2.5 m back (still alongside): its nose 69 deg off A's heading
+    assert abs(w.gap('A', 'B')) < GP.OVERLAP_M and not w.in_view('A', 'B') and w.in_view('B', 'A')
+    fault, rule, nums = w.blame('A', 'B')
+    assert (fault, rule) == (None, 'incidental') and nums['other_in_view'] is False, (fault, rule, nums)
+    w = squeeze_setup(1.0, -1.7)
+    assert w.in_view('A', 'B') and w.blame('A', 'B')[:2] == ('A', 'squeeze')
 
 
 def place(w, s, idx, lat, v=0.0):

@@ -38,7 +38,7 @@ simplified shape).
 | Contact, cut-in | S2 (leave the room available when the attempt began), S6 IV 2 b-c; the drone multi-race's cut-in rule | `contact` rule `cut-in` | `WINDOW_S` 0.75, `CUT_M` 0.75, `KEEP_M` 0.30, `CLEAR_M` 1.5 |
 | Contact, brake test | S6 (erratic driving) | `contact` rule `brake test` | `BRAKE_WINDOW_S` 0.5, `BRAKE_DECEL` 6 m/s^2, `BRAKE_SLACK` 10 m/s below plan |
 | Contact, the car behind | S2 (the leading car has the right of way) | `contact` rule `car behind` | no overlap: more than `OVERLAP_M` (the wheelbase, 3.115 m) back |
-| Contact, squeeze alongside | S6 IV 2 c | `contact` rule `squeeze` | `SQUEEZE_M` 0.5 |
+| Contact, squeeze alongside | S6 IV 2 c | `contact` rule `squeeze`, only when the other car was within the squeezing car's front camera view during `WINDOW_S` (11-05: the cars have no side or rear view); otherwise incidental | `SQUEEZE_M` 0.5, `CAM_HALF_FOV` 45.7 deg |
 | Contact, incidental | stewards' practice | `contact` with `at_fault` null | none |
 | Contact consequence | S5 art. 54.3 (time penalties up to a drive-through, a stop-and-go and disqualification by the stewards' judgement), art. 54.4 (a drive-through not served is 20 s added to the race time); S3 (a car stopped mid-corner was hit and retired); the black flag for causing a collision that ends another car's race | the other car racing at `VICTIM_V` or more and below `SLOW_V` within `VICTIM_S`: `contact_consequence` + `penalty` up to `DRIVE_THROUGH_S` in all (11-05); `contact_consequence` + `disqualified` when the other car hits the barrier within `VICTIM_S`, or retires stopped within `VICTIM_S` + `STOP_S` after being stopped by the contact (not when it parks or leaves) | `VICTIM_S` 5, `VICTIM_V` 10 m/s, `SLOW_V` 5 m/s, `DRIVE_THROUGH_S` 20, `CONSEQUENCE_WHY` |
 | Disqualification | S5 (the black flag) | `disqualified` at the 3rd at-fault contact | `CONTACT_DSQ` 3 |
@@ -76,6 +76,12 @@ simplified shape).
   retired stopped within 15 s. A time penalty would leave an incentive in the series: knocking the
   points leader out of race 3 costs 10 s but takes its 25 points away. A car that parks or leaves after a contact
   costs the other car nothing, so no car can sacrifice itself to have a rival disqualified.
+- **Squeeze and the cars' view (review 11-05, Chi).** A car has one front camera (D8) and no side or rear view in a
+  race, so it cannot see a car alongside and behind it. Of the two fixes (give a side or rear view, or call a squeeze
+  only on a car the driver could see) we took the smaller one: the squeeze call applies only when some corner of the
+  other car's body was within the squeezing car's horizontal field of view (60 degrees vertical at 480 x 270, so 45.7
+  degrees either side) at some step of the 0.75 s before the contact. A move onto a car it could not see is
+  incidental. The sensors, the observation and the cameras are unchanged.
 - **Blue flags.** 60 m and 10 s, then 5 s every 10 s. A lapped car must give way, but it is never retired for not
   doing so.
 - **Track-limit strikes.** Three free calls, then 5 s each. This is the F1 race director's practice. A single

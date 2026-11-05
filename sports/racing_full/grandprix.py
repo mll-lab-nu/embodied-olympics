@@ -80,6 +80,12 @@ OVERLAP_M = C.PARAMS['wheelbase']    # 3.115 m: the car behind overlaps (FIA: it
 WINDOW_S = 0.75                      # the cut-in look-back (the drone race's MERGE_WINDOW_S)
 CUT_M, KEEP_M, CLEAR_M = 0.75, 0.30, 1.5
 SQUEEZE_M = 0.5
+# racing-full-5.2 (Chi's review 11-05, item 4): the cars see only ahead (one front camera, D8; no side or rear view in a
+# race), so the squeeze call applies only when the other car was within the squeezing car's view: some corner of its
+# body within the front camera's horizontal field of view (60 deg vertical at 480 x 270: +-45.7 deg) at some step of
+# the WINDOW_S look-back; a car moving over onto a car it could not see is no squeeze (incidental)
+CAM_HALF_FOV = math.atan(math.tan(math.radians(WD.CAM_FOVY / 2)) * WD.CAM_W / WD.CAM_H)
+CAM_X = C.FRONT_CAM['pos'][0]        # the camera's place along the car (body frame, from the CoG)
 REJOIN_S = 2.0
 CONTACT_REARM_S = 1.0             # a pair touching again within this is the same incident
 BRAKE_WINDOW_S, BRAKE_DECEL, BRAKE_SLACK = 0.5, 6.0, 10.0
@@ -184,6 +190,7 @@ class RaceWorld:
             self.st[s]['prog'] = self.st[s]['best'] = self._project(s)
         self.start_prog = {s: self.st[s]['prog'] for s in SEATS}
         self.hist = {s: deque(maxlen=HISTORY) for s in SEATS}
+        self.pose_hist = {s: deque(maxlen=HISTORY) for s in SEATS}   # (x, y, yaw): the view check of the squeeze call
         self.touching, self.last_touch = set(), {}
         self.calls, self.pending_victims = [], []
 
@@ -219,6 +226,27 @@ class RaceWorld:
 
     def t(self):
         return round(self.unit_k * DT, 2)
+
+    def pose(self, s):
+        c = self.cars[s]
+        R = self.data.xmat[c.bid].reshape(3, 3)
+        return float(self.data.xpos[c.bid, 0]), float(self.data.xpos[c.bid, 1]), math.atan2(R[1, 0], R[0, 0])
+
+    def in_view(self, s, o):
+        """Was car o within car s's front camera view at some step of the last WINDOW_S: a corner of o's body within the
+        camera's horizontal field of view (CAM_HALF_FOV either side of s's heading, from the camera's mount)?"""
+        n = int(round(WINDOW_S / DT))
+        hs, ho = list(self.pose_hist[s])[-n:] or [self.pose(s)], list(self.pose_hist[o])[-n:] or [self.pose(o)]
+        m = min(len(hs), len(ho))
+        hl, hw = CAR_LEN / 2, WD.HALF_W
+        for (xs, ys, ps), (xo, yo, po) in zip(hs[-m:], ho[-m:]):
+            cx, cy = xs + CAM_X * math.cos(ps), ys + CAM_X * math.sin(ps)
+            co, so = math.cos(po), math.sin(po)
+            for dx, dy in ((hl, hw), (hl, -hw), (-hl, hw), (-hl, -hw)):
+                b = math.atan2(yo + so * dx + co * dy - cy, xo + co * dx - so * dy - cx) - ps
+                if abs((b + math.pi) % (2 * math.pi) - math.pi) <= CAM_HALF_FOV:
+                    return True
+        return False
 
     # ------------------------------------------------------------------ calls
     def call(self, kind, seat, **kw):
@@ -325,6 +353,7 @@ class RaceWorld:
         v = self.speed(s)
         c = self.cars[s]
         self.hist[s].append((prog, lat, v, float(c.brake)))
+        self.pose_hist[s].append(self.pose(s))
         best = st['best']
         crossed = math.floor(prog / L) > math.floor(best / L) and prog > 0
         if crossed:                                                           # the timing line, past its furthest
@@ -513,8 +542,8 @@ class RaceWorld:
         (2) a cut-in: one moved sideways into the other, which kept its line (cut_in; FIA App. L IV 2 b, A2RL: the
         car ahead must leave room it had when the attempt began; the drone race's cut-in rule); (3) a brake test of
         the car ahead (brake_test); (4) the car behind, more than OVERLAP_M back (no overlap; A2RL: the leading car
-        has the right of way); (5) alongside: the car that moved SQUEEZE_M more towards the other (squeeze); (6) else
-        incidental."""
+        has the right of way); (5) alongside: the car that moved SQUEEZE_M more towards the other (squeeze), when the
+        other car was within its view (in_view; 11-05: the cars see only ahead); (6) else incidental."""
         n = int(round(REJOIN_S / DT))
         off = [s for s in (a, b) if self.unit_k - self.st[s]['last_out_k'] <= n]
         g = self.gap(a, b)                           # > 0: b ahead
@@ -541,10 +570,12 @@ class RaceWorld:
             u = 1.0 if hb[0][1] >= ha[0][1] else -1.0
             ma, mb = (ha[-1][1] - ha[0][1]) * u, (hb[0][1] - hb[-1][1]) * u
             nums.update(moved_towards_m={a: round(ma, 3), b: round(mb, 3)})
-            if ma - mb >= SQUEEZE_M:
-                return a, 'squeeze', nums
-            if mb - ma >= SQUEEZE_M:
-                return b, 'squeeze', nums
+            for sq, other, moved in ((a, b, ma - mb), (b, a, mb - ma)):
+                if moved >= SQUEEZE_M:
+                    seen = self.in_view(sq, other)
+                    nums['other_in_view'] = seen
+                    if seen:
+                        return sq, 'squeeze', nums
         return None, 'incidental', nums
 
     # ------------------------------------------------------------------ blue flags, weaving
