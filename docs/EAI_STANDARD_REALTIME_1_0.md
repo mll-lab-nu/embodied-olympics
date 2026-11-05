@@ -1,6 +1,7 @@
 # `eai-standard-realtime/1.0`: real-time extension of standard mode
 
-Status: **proposal** (2026-10-02), to be accepted through a protocol-change PR (`docs/PROTOCOL.md`, D1).
+Status: **proposal** (2026-10-02), to be accepted through a protocol-change PR (the repository task protocol v1.0, D1; its rules are checked by
+`tools/ci/check-protocol-v1.py`).
 Reference implementation: table tennis, `tasks/tabletennis-match-wallclock-program-standard` (single player) and
 `tasks/tabletennis-duel-wallclock-program-standard` (two players).
 
@@ -60,13 +61,13 @@ requires `proxy_error` to be false. Trials graded before this rule can be re-gra
 ## Requested changes to the protocol and CI
 
 1. Add `eai-standard-realtime/1.0` to the accepted standard-mode protocols (`PROTOCOLS` in
-   `tools/ci/check-protocol-v1.py`), and to `docs/PROTOCOL.md` D1 as a separate wire protocol for real-time tasks.
+   `tools/ci/check-protocol-v1.py`), and to the task protocol's D1 as a separate wire protocol for real-time tasks.
 2. Allow a standard task without a privileged twin when its protocol is `eai-standard-realtime/*` (§2.2).
 3. Images follow §2.4: the `sim` service runs the benchmark's base image `eai-olympiad` (`tools/images/olympiad/`), with the
    task's code mounted at `/srv`; agent containers and verifiers build from the standard client image and pins
    (`tools/eai_standard/`).
 4. Two-player tasks need Harbor's multi-seat support (`[[seats]]`, `--seat`, per-seat `setup_networks`), which the
-   single-player tasks also use for their offline seat. Pinned until upstream Harbor has it: `CHIGUI0/harbor` branch
+   single-player tasks also use for their offline seat. Pinned until upstream Harbor has it: our Harbor fork, branch
    `rcb-multiseat` (v0.23.0 + commit `3fc74678`); proposed to Harbor separately.
 5. Model access through the sidecar's metering proxy and the thin agent adapters (`players/harnesses/`: Harbor's own Claude
    Code and Codex, pointed at the proxy, with the credential kept in the sidecar) differ from D11 (native agents, a
