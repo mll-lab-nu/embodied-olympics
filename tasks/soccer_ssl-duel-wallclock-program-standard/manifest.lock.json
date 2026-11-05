@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:8c0e1e05e20113f1a031484ee75adf83820be0efaece7961958655762b20c90e",
+   "digest": "sha256:c60e7e20b2bd52197521b1d04ac8bc45eea266cadce80a8963627854b0702341",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.34"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
-   "digest": "sha256:f01499fc26bbf9492c8a5e3f57f3f1537ce9f1a82e1ef49c5d1490daaf871602",
+   "digest": "sha256:d06b12b228065c06225bf0bda697fd2a0f60999c31fb69bac02d53228add1ff2",
    "ref": "soccer_ssl-judge@soccer_ssl-13"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e602cad8f539f3d617ebaa55c82f709e9f65ca814c08df3cb41a190478c7e31b",
+   "digest": "sha256:a71d08944cd70a63c51b87c6b2d794909af0988e6d8af881e1119e33c7564131",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-13"
   },
@@ -28,31 +28,31 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.34"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
-   "digest": "sha256:cfe7f9e221b480c4a7eb0a16e343e627b8c697c7a7403550798b8a3308c342cb",
+   "digest": "sha256:eafdaad75c81c5d12f30aa0240055dcd71829cb6998b53e9de5045e02a87eb77",
    "in": "official_runtime",
    "ref": "ssl_robot"
   },
   "rules": {
-   "digest": "sha256:6fccc4d3612ffd2c9d5657445f80b4f59da11e1a0264393470cfef0fd4bbaaa8",
+   "digest": "sha256:b0a41a9f351b7b677f6051741e74be44344419d508d97c4b11ce0831e78f6707",
    "in": "seat_runtime",
    "ref": "soccer-ssl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f87d9fefe1aa801ff92d5c1677e75b20b6cbe77b0fab587c61e0736895b9440d",
+   "digest": "sha256:d6d56539ed1665e76e9a26083af599a151a2b78e608b8f5f682a6751a5f55374",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:117e58e76f3f7c68d0e2b7eb750e4fc5e1418b28ad1b631e89437372c11442fb",
+   "digest": "sha256:d3bdc8208c5c6a84efbac2ac107c30c5a6fb52ff1c1a276d9d4152ca36760b68",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-13"
   },
   "world_plugin": {
-   "digest": "sha256:afdfa32903eeb03ded2445fb36349034d836aba7e6087ca0d14281199ad517d3",
+   "digest": "sha256:64aa877111e8f85748faaea577b9e409be9f3d8827ae067438ae45d0fff65a9c",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-13"
   }
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.34",
+  "core": "0.5.36",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",
@@ -99,7 +99,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/soccer_ssl/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/soccer_ssl/fullload.json)"
    },
    {
     "path": "seat_resources",
@@ -122,7 +122,7 @@
   },
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:b5ec14f4c4974dd10d64f93951fa5dfaa9773cd4eec7d016463bce5185e616fc",
+   "source": "sha256:49f51ce445510c61420c3ebd8044a807a4b0d842cb79f565320018356f819908",
    "stale": null
   },
   "resolver": "framework.task.lock",

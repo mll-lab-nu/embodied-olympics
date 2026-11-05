@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0d588abd63c604a0e90af9ccca09f2f55c3e2ca55e1df271ff046ec4c5efcaba",
+   "digest": "sha256:db3950ead71fdb7a7876147e62b0eb7c0c01aa3b3fd40da2fc85123472249495",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.34"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
-   "digest": "sha256:307aa7d3bd762ab7724330b9a98b56a9feb1da6531e90d2a836042364f8a7b5d",
+   "digest": "sha256:0b46c4e53bee3846ca5d680ef067d1431fc749526d69131e9376b664d38a9f4e",
    "ref": "basketball3x3-judge@basketball3x3-low-8+core-0.2"
   },
   "official_runtime": {
@@ -19,36 +19,36 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.34"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
-   "digest": "sha256:a2bf00b179d7837fdc1cc11db5db39326d51bb7ed8b6dd1d525d5aeddb37a02d",
+   "digest": "sha256:fc9c18f92329cbb7b90ee6bde61111dfd5356b4eb1ec125db1ee666f8a320eae",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:a2c6353631f8a169778ff22c7e0f81a1176e4e6566779190d7518bb63baa8ec4",
+   "digest": "sha256:42dd05a83ee08dc77b77a1602d7b26a94a6feed50326a020f8065186216e0f20",
    "in": "seat_runtime",
    "ref": "basketball3x3-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c295989a5dc2240952a30fef8cad39cf31bb3901d8b84aef3587cedd07e42824",
+   "digest": "sha256:d9fe43b6d5b6b21cf32fd40358b90ef6c9f31ed79f8edf574a1fd5e1958ec5b0",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:8909989a8668e5508dfc8824013c003470e8d037d201a27adce8897f2872dbd2",
+   "digest": "sha256:946a0f66c09d938ef84ece749ad16ef0d3a59979d70adcf4d4533555ac244f3d",
    "in": "seat_runtime",
    "ref": "basketball3x3-toolkit@basketball3x3-low-8+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:c775fcdc466a5df9d690d5df365136398eeced820e109da27f8b0a2abf4dac34",
+   "digest": "sha256:7226edb715370dba06c2f5195669b6b616acbff7c6d1d34c66a0a83353adc4a4",
    "in": "official_runtime",
    "ref": "basketball3x3-world-decl@basketball3x3-low-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:698b1729e824ae229ce163ab925e6fed40ac5511d0504aa96a2505582bd826f2",
+   "digest": "sha256:65d426b18ac6013f43d5db548b8abd222d9f895ad60609eacb911af066cda360",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-8+core-0.2"
   }
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.34",
+  "core": "0.5.36",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -102,7 +102,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/basketball3x3/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/basketball3x3/fullload.json)"
    },
    {
     "path": "practice",
@@ -121,7 +121,7 @@
   },
   "legacy_task_id": "basketball3x3-team-program-standard",
   "plugin_facts": {
-   "source": "sha256:c23b6dd53dbb6d6de6c236a99d8ac5d858fc230def147e98a502ba3dbd18e75a",
+   "source": "sha256:e27d8cc9d3e208d056d723eac83c041402e18c1187557a51d8d0dba77f5077d2",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -130,7 +130,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "basketball3x3-team-engineer",
  "taskspec": {
-  "digest": "sha256:442a1314bc03c4d073d30145d27f5cb6221efa14808ef698966fa3d6ed71aedf",
+  "digest": "sha256:7d46f128d519300dc85093da5fb666eb63177e2033be8d506e6a461d1f155298",
   "path": "taskspec.json"
  }
 }

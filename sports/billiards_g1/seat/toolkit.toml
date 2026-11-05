@@ -32,7 +32,7 @@ name = "stroke_stage"
 kind = "library"
 file = "/opt/robot/stage.py"
 source = "stage.py"
-sha256 = "5f1b1d4692c641c195c7e3f78fbe38ba9d29f49cd7f58476aa7f764ede62d01c"
+sha256 = "edd73e66962ccf0960d46acc7a212d36c1fcba4e27d6756b345790878be52648"
 version = "billiards_g1-5"
 module = "stage"
 api = ["the match's stroke stage (MuJoCo, 1 ms steps): world_xml(bridge) the stroke scene's MJCF (the 7-ft table, the 16 balls as mocap bodies, the cue welded in the right hand with the pivot PIVOT (inactive), the bridge in the left, the G1); the cue's, the bridges' and the table's geometry and holds (cue_xml, bridge_xml, cue_hold(bridge, grip_m), bridge_hold, GRIP, CARRY_ARMS, carry(bridge))",
@@ -65,7 +65,7 @@ name = "kit_package"
 kind = "library"
 file = "/opt/robot/kit/__init__.py"
 source = "../_kit/__init__.py"
-sha256 = "c534cec79180184c5bdf09eb36fda5f0eb349a97a00738134a74fe25ca2e5790"
+sha256 = "d1920896a62454512b7e3478a356b959d4bc68c549cec793da21181a77ed891c"
 version = "kit-0.3.3"
 api = ["the package of grip.py"]
 
@@ -179,7 +179,7 @@ name = "hands"
 kind = "data"
 file = "/opt/robot/bodies/hands"
 source = "../../bodies/hands"
-sha256 = "1d8cec685ed33ac1d159e34c9466b3e691ddaec28e57b15887aa20734feccfe9"
+sha256 = "ede3b7a652c3df8f6b93467edc81fb40b5830f5ed1b54523426b55c4c35b098a"
 api = ["the robot library's hands and tools (none is mounted: load_body reads hands.toml)"]
 
 [[tools]]

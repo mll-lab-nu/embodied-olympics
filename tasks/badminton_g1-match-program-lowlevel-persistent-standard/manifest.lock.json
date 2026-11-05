@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:086b56b61b5823b60cb4f02b5776fca354c83efa04e18f3da80614d4a3929eae",
+   "digest": "sha256:a27948bdd6f3dda83066b51b035a06a010232a92a60d642de7adcc5e58dd46d8",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.34"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
-   "digest": "sha256:ca8e5c349e9179b0654b7c72bbcf505126aba08bce9a22b73497bcb4b8263454",
+   "digest": "sha256:291027d52c4a90569b4fd53cf1dd1e070a624dac96d64054888bd2dd4c319c52",
    "ref": "badminton_g1-judge@badminton-g1-12+core-0.4"
   },
   "official_runtime": {
@@ -14,27 +14,27 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:587ea79181f60a697ff05fa812e9b4e8849b3cf38f895f9e95a66ac4dd9f05aa",
+   "digest": "sha256:0aa0fd221bd74c1d4f2d9c2ac6480110e14328b9e7efe52920c49e43fdfd38d0",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
   "practice_player": {
-   "digest": "sha256:96c216f10e12130d83931696718431794defacb4c373c463db3d4fdf563e64b1",
+   "digest": "sha256:9327aaba20fe0f4e9a2415294085df5466db73aa4b32e40097faff89d36c3b7b",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:2f55446ed1fa4715c779dd5fa0b94d078f27df6828b6c1834d6f225c23bc9df3",
+   "digest": "sha256:8662dd7b96c7b052ccaac840c96659d1ad5d0343329a0a43eb0ac0fbe7884da8",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-12+core-0.4"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.34"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
-   "digest": "sha256:40af575f6c0e417bc61480327f65a0ad5f2dcd7162a5ec76a28e36879670ebb6",
+   "digest": "sha256:da3166171235b61a79d49147ad1536a56db729210c792d4adfb1a6a813ce684c",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:480becc13ac625b70add95179a0f9adb403d362eeaa2dabc87b0a0e404c1d4a7",
+   "digest": "sha256:0f389fe8b5490753fd24e188cb72fe82f9e680bb2f09b7bddd4ac4216665b228",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "badminton_g1-toolkit@badminton-g1-12+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:ea121b657719e9534cef123e18f1b7ebe78f894ff732e0c995a3155c8c759385",
+   "digest": "sha256:e0a6aba7912abfa0201341a34b28894b77e041d96bee6f22bb4b0c295cfa31a7",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-12+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:a649b2787d4fbecdf6ea027c3cdc766f1d47fc4841492798236bb7c4d0d96e7f",
+   "digest": "sha256:6d188b3318c36eb700176b06f8e007647dc52f3457e30fd99d0ae66987f4189f",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-12+core-0.4"
   }
@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:95c2a754d06389c9a433ce323cce87923f84270767a62654992c468ac3601276",
+   "digest": "sha256:5f0c8371942c4f760de7ff96a7104cc39a4e3dec504015c6bcbb98840f57c511",
    "ref": "private://badminton_g1/opponent"
   },
   "seed_pool": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.34",
+  "core": "0.5.36",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
@@ -109,7 +109,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/badminton_g1/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/badminton_g1/fullload.json)"
    }
   ],
   "generator": "gen-2",
@@ -124,7 +124,7 @@
   },
   "legacy_task_id": "badminton_g1-match-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:ab3e104ba6e9638f8c8450eb021322e79891ecbbf7795ea25dde4a812c4588ad",
+   "source": "sha256:d9af81594d565ad75924b4a65a55372da55698abb482de8129efbed4293ef71f",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -133,7 +133,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "badminton-g1-match-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:9cbdd45374ed39e72d7773dac8086d59c8addba337eb9009b7797c88cfe84629",
+  "digest": "sha256:1362c9d18fc63d9676638f9df3c74e4313dc4c7122d08dc4b814c27d835735a1",
   "path": "taskspec.json"
  }
 }

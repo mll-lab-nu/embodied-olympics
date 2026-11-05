@@ -155,7 +155,7 @@ name = "bodies_hands"
 kind = "data"
 file = "/opt/ro/bodies/hands"
 source = "../../bodies/hands"
-sha256 = "1d8cec685ed33ac1d159e34c9466b3e691ddaec28e57b15887aa20734feccfe9"
+sha256 = "ede3b7a652c3df8f6b93467edc81fb40b5830f5ed1b54523426b55c4c35b098a"
 api = ["the library's wrist attachments (none mounted here: the G1's rubber hands)"]
 [[tools]]
 name = "bodies_control"
@@ -242,7 +242,7 @@ name = "falcon_policy"
 kind = "policy"
 file = "/opt/ro/bodies/unitree_g1/falcon.py"
 source = "../../bodies/unitree_g1/falcon.py"
-sha256 = "ee34d8be4c7222cb88ea3996bb155f96b4e2f3eba2e36529dfcf3ee191e17fa6"
+sha256 = "afdb71635a32a116ab8156e7a7cab5ab3c4a47b48716a2b1edad18a8339b4efc"
 version = "g1-4"
 api = ["Falcon(decl): FALCON's released G1 walking and balance policy in numpy (step every 20 ms: the 15 leg + waist targets; wrist_torque); the same file the simulator runs"]
 [[tools]]

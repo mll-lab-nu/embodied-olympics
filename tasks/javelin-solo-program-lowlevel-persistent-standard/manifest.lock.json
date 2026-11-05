@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c054ac057286c1c4cde906ad36c5d737139150f3cf17697bd409cee27e8c4085",
+   "digest": "sha256:a07732aa4c6a463e80ffc45d3204126058893780f276aa4c86dd4f1596991638",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.34"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
-   "digest": "sha256:ad7294455f188aca0781b2797826f4744243e7cc067cc6d3bd1e72c69df7232c",
+   "digest": "sha256:7ac3e8127c7fb23ba0bc95feae49dada4eca2f284ae23eb668e10fcf1798dedb",
    "ref": "javelin-judge@javelin-23"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:bab6c2cf587250e4633871a96dd6944d150e3317a3166eabaf073dc075cad3fd",
+   "digest": "sha256:f4dcf08c0fae456743389a9aeea32ac0db7384f268cb89d4bca2399cd7630750",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-23"
   },
@@ -24,17 +24,17 @@
    "ref": "javelin-practice-player@javelin-23"
   },
   "practice_world": {
-   "digest": "sha256:9fa3d3786b4a8df3199f36be6b28d7c1216d43ce0ce70f81c120ce22d9f65c29",
+   "digest": "sha256:e2fdff86b95b5df5370ef74c5f30ec6338a50d47bdd4d40628853d68e0c213a3",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-23"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.34"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
-   "digest": "sha256:a0024cc049dd474d4f9ec1bf5fa964646f42251fd9df22700ed983af88f0877f",
+   "digest": "sha256:7607d6564b319dc7705d9d72c918ccdeeedc1300ff9f52002f7b35b4f95e67fd",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -44,11 +44,11 @@
    "ref": "javelin-solo-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e65c5a253cde0ae08cbd3c3312b229ff26ebeba4a15fb77dd8865a4a90983cdc",
+   "digest": "sha256:f57cb3eb1c58dcfcfcfc7497b5cea92366cc53b18126ba0bbf222ae7ba91380b",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:367b7cd0ddfc3f575d29d951fedce1e0b9fb2f05cc42834ac72cd2ef7edae49e",
+   "digest": "sha256:ffd7f1c2829366a925d54aa6b33554a424a3dfb07fbdb4b4bb7fef5442ddbcd9",
    "in": "seat_runtime",
    "ref": "javelin-toolkit@javelin-23"
   },
@@ -58,7 +58,7 @@
    "ref": "javelin-world-decl@javelin-23"
   },
   "world_plugin": {
-   "digest": "sha256:fefbaa33e3c4bdc06e975dd83a2b737934d96a08dcfabd4e409974249b66f0b9",
+   "digest": "sha256:a7d09b58b5ad33c9bca2a2a7e00f2b417d70c7b8b7cf90d457bafb815b55e10b",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-23"
   }
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.34",
+  "core": "0.5.36",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
@@ -125,7 +125,7 @@
   },
   "legacy_task_id": "javelin-solo-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:42dd1b38512fb82bb9f91af28ecf448dee7bb40c55509abf7b92c62855458741",
+   "source": "sha256:541b0454345bc1f6cb82e3536e3f1a0fd3768c0890c7f4f223e428ddb7e9294b",
    "stale": null
   },
   "resolver": "framework.task.lock",
