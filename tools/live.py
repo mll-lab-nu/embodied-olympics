@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Live run of a generated task with built-in players (docs/framework_zh.md §8 step ④, "实跑"): the task's own sim
 directory (the core's launcher: metering proxies + match service), its solution/ (the reference player over HTTP)
-on every `oracle` seat, nothing on a `nop` seat, then the session end (SIGUSR1, as Harbor's verifier.collect) and
+on every `oracle` seat, nothing on a `nop` seat (it never starts), an `idle` seat's client that starts and then
+holds still (no act, no review: every race or unit runs to its limit and every review window in full, the slowest
+legal match), then the session end (SIGUSR1, as Harbor's verifier.collect) and
 the task's own grader (tests/) -> reward.json. No Harbor, no model, no network: one container of the sport's image.
 
-    python3 tools/live.py TASK_DIR OUT_DIR oracle|nop [oracle|nop ...] [--env K=V ...] [--skill SEAT=DIR] [--harbor]
+    python3 tools/live.py TASK_DIR OUT_DIR oracle|nop|idle [...] [--env K=V ...] [--skill SEAT=DIR] [--harbor]
 
 A legacy low task with the skill in the loop (a skill-contract task, task.toml legacy = true; tools/legacy/skill_gen.py):
 each seat's skill host runs as its own process in the same container (skilleval's skillhost.py from environment/skill/,
@@ -60,8 +62,12 @@ for s in $SEATS_ORACLE; do
   (cd /solution && SEAT=$s SIM_URL=http://127.0.0.1:8000 timeout ${PLAYER_TIMEOUT_S:-3000} python3 oracle_play.py > /data/player_$s.log 2>&1) &
   pids="$pids $!"
 done
+for s in ${SEATS_IDLE:-}; do                     # idle: start, then observe (no images) until the match is over
+  (cd /solution && SEAT=$s SIM_URL=http://127.0.0.1:8000 PYTHONPATH=/solution timeout ${IDLE_TIMEOUT_S:-3000} python3 /idle_play.py > /data/player_$s.log 2>&1) &
+  pids="$pids $!"
+done
 for p in $pids; do wait $p; done
-[ -n "$SEATS_ORACLE" ] || sleep ${NOP_WAIT_S:-5}
+[ -n "$SEATS_ORACLE${SEATS_IDLE:-}" ] || sleep ${NOP_WAIT_S:-5}
 kill -USR1 $(cat /data/server.pid)
 for i in $(seq 1 $RO_REPLAY_TIMEOUT_S); do grep -q '"graded_ready": true' /data/final.json 2>/dev/null && break; sleep 1; done
 if ! grep -q '"graded_ready": true' /data/final.json 2>/dev/null; then   # core 0.4.0: USR1 is only an event; stop it
@@ -73,6 +79,34 @@ kill $LP 2>/dev/null; sleep 1
 mkdir -p /data/verifier
 cd /tests && RCB_DATA=/data RCB_LOG=/data/verifier python3 /tests/grade.py > /data/grade.log 2>&1
 """
+
+
+IDLE = r"""
+import sys, time
+import ro_client as rc
+cf = rc.settings()
+rc.wait_for(cf["sim_url"], cf["seat"])
+c = rc.Seat(cf["sim_url"], cf["seat"])
+rc.open_session(c)
+c.call("start", {})
+t = time.time()
+while True:
+    view = c.call("observe", {"images": False}) or {}
+    now = view.get("now") or {}
+    if now.get("done"):
+        break
+    c.call("wait", {"dt": 1.0})
+print({"idle_s": round(time.time() - t, 1), "reason": now.get("reason")}, flush=True)
+"""
+
+
+def idle_timeout(task: Path) -> float:
+    """An idle seat waits out the whole match: the Task's safety cap (timing.wall_cap_s), else 4 h."""
+    try:
+        ts = json.loads((task / "taskspec.json").read_text())
+        return float((ts.get("timing") or {}).get("wall_cap_s") or 14400)
+    except (OSError, ValueError):
+        return 14400.0
 
 
 def resolve(v: str, over: dict) -> str:
@@ -104,6 +138,8 @@ def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: 
     # the sim's start (120 s), the replay and the video (the sim's limits, sportlib.post_match_timeouts)
     player_timeout = float((d.get("check") or {}).get("live_player_timeout_s") or os.environ.get("PLAYER_TIMEOUT_S") or 3000)
     replay, video = sportlib.post_match_timeouts(d)
+    if "idle" in players:
+        player_timeout = max(player_timeout, idle_timeout(task))
     timeout = timeout or player_timeout + 120 + replay + video
     seats = d["formats"][t["format"]]["seats"]
     if len(players) != len(seats):
@@ -114,7 +150,9 @@ def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: 
     env["PLAYER_TIMEOUT_S"] = str(int(player_timeout))
     env.update({"RCB_RENDER_VIDEO": over.get("RCB_RENDER_VIDEO", "0"), "RCB_BROADCAST": over.get("RCB_BROADCAST", "0"),
                 "HOME": "/tmp", "SEAT_HOSTS": "",   # localhost seats
-                "SEATS_ORACLE": " ".join(s for s, p in zip(seats, players) if p == "oracle")})
+                "SEATS_ORACLE": " ".join(s for s, p in zip(seats, players) if p == "oracle"),
+                "SEATS_IDLE": " ".join(s for s, p in zip(seats, players) if p == "idle"),
+                "IDLE_TIMEOUT_S": str(int(player_timeout))})
     if all(p == "nop" for p in players):          # nobody starts: the preparation window ends the match early
         env.setdefault("START_TIMEOUT_S", "20")
         if "PREPARE_TIMEOUT_S" in env and "PREPARE_TIMEOUT_S" not in over:
@@ -125,12 +163,13 @@ def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: 
         if f.is_file():
             f.unlink()
     (out / "inner.sh").write_text(INNER)
+    (out / "idle_play.py").write_text(IDLE)
     name = f"ro-live-{task.name}-{os.getpid()}"
     cmd = ["docker", "run", "--rm", "--name", name, "--network", "none", "--cpus", os.environ.get("RO_LIVE_CPUS", "4"),
            *docker_limits.args(sport),
            "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{task / 'environment' / 'sim'}:/srv:ro",
            "-v", f"{task / 'solution'}:/solution:ro", "-v", f"{task / 'tests'}:/tests:ro", "-v", f"{data}:/data",
-           "-v", f"{out / 'inner.sh'}:/inner.sh:ro"]
+           "-v", f"{out / 'inner.sh'}:/inner.sh:ro", "-v", f"{out / 'idle_play.py'}:/idle_play.py:ro"]
     image = sim_image(sport, d)                     # the pinned digest (gen-2), never a tag a host rebuilt
     sf = next((x for x in (task / "environment" / "seat_files", task / "environment" / "seat" / "seat_files")
                if x.is_dir()), task / "environment" / "seat_files")   # one seat: environment/, several: seat/;
@@ -190,7 +229,7 @@ def main(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument("task")
     ap.add_argument("out")
-    ap.add_argument("players", nargs="+", choices=("oracle", "nop"))
+    ap.add_argument("players", nargs="+", choices=("oracle", "nop", "idle"))
     ap.add_argument("--env", action="append", default=[])
     ap.add_argument("--skill", action="append", default=[], help="SEAT=DIR: the seat's skill (skill in the loop)")
     ap.add_argument("--harbor", action="store_true")
@@ -199,6 +238,8 @@ def main(argv):
     out.mkdir(parents=True, exist_ok=True)
     over = dict(kv.split("=", 1) for kv in a.env)
     skills = dict(kv.split("=", 1) for kv in a.skill)
+    if a.harbor and "idle" in a.players:
+        raise SystemExit("idle is an offline player (Harbor has no built-in idle agent)")
     r = run_harbor(task, out, a.players, over) if a.harbor else run_offline(task, out, a.players, over, skills=skills)
     print(json.dumps(r))
     return 0 if "error" not in r else 1
