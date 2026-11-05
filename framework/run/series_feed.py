@@ -240,8 +240,8 @@ class _Pass:
         self.referee = ref
         # the match seconds of a world step k: the task's control step (the Run keeps its taskspec.json); only
         # without one the ratio of a sport event's own t to its k. Review 11-05: an event's t is the sport's, and
-        # in the solo series it runs on the unit's clock (drone: the round's flight time, stuntcar: the run's), so
-        # the ratio gave t = 119.67 s for a three-round drone match of 359 s and 2.51 s for a 38 s stunt match
+        # in the solo series it runs on the unit's clock (a round's flight time, a run's time), so the ratio
+        # gave t = 119.67 s for a three-round match of 359 s and 2.51 s for a 38 s single-run match
         ts = canon.read_json(self.run_dir / "task" / "taskspec.json") or {}
         dt = (ts.get("timing") or {}).get("control_dt_s")
         self.dt = float(dt) if isinstance(dt, (int, float)) and dt > 0 else None

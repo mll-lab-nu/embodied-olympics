@@ -167,7 +167,7 @@ def heats_counts(comp: dict) -> tuple[int | None, int]:
     comp = taxonomy.normalize(comp)[0]     # a new-style definition: its ids from its taxonomy block
     p = ((comp.get("schedule") or {}).get("params") or {})
     m = (p.get("trial") or {}).get("matches")
-    if isinstance(m, int) and not isinstance(m, bool) and m > 0:   # stated (Chi 11-04: the drone's 3)
+    if isinstance(m, int) and not isinstance(m, bool) and m > 0:   # stated (Chi 11-04: e.g. 3)
         return m, int(p.get("advance", 2))
     from . import seeds as seeds_mod  # noqa: PLC0415
     try:
