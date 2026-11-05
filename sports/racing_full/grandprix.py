@@ -74,8 +74,9 @@ ATTACK_M = 40.0                      # a car this close ahead: the car attacks (
 STRAIGHT_K = 0.002                   # 1 / 500 m: a straight for the weaving call
 YELLOW_BACK_M = 200.0                # race control's local yellow before a slow or stopped car (information)
 MAX_RACE_S = 1300.0                  # hard cap (sport.toml [termination.race]); the rule time limit binds earlier
-WRONG_WAY_M = 30.0                   # a car this far behind its own furthest progress drives the wrong way: retired
-                                     # (FIA ISC App. L IV 4: driving against the race direction is forbidden)
+WRONG_WAY_M = WD.WRONG_WAY_M         # 30 m: a car this far behind its own furthest progress drives the wrong way:
+                                     # retired (FIA ISC App. L IV 4: driving against the race direction is forbidden);
+                                     # the time trial and passing end the run / attempt at the same distance (world.py)
 REVERSE_M = 2.0                      # contact blame: a car that went this far backwards along the track over WINDOW_S
 HISTORY = int(round(1.0 / DT))
 PARK_Z = 1.0

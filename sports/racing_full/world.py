@@ -4,7 +4,10 @@ time_trial  seat A alone. RUNS runs; a run starts at rest START_BACK m before th
             (the first from the near-standing crossing, the second flying). A lap counts (is valid) unless the car
             exceeded track limits (all four wheels past a white line) or the yellow-flag speed limit during it. Run 2
             has a double-yellow sector (seeded, YELLOW_LEN m before a corner, YELLOW_KMH). Touching the barrier ends
-            the run (DNF). The run ends after its second lap, at a DNF or at its time limit.
+            the run (DNF). A lap counts only when the car passes its furthest progress over the timing line (driving
+            back over the line and across it again gains no lap), and a car WRONG_WAY_M behind its own furthest
+            progress drives the wrong way: the run ends (DNF), as format race retires it (grandprix.WRONG_WAY_M). The
+            run ends after its second lap, at a DNF or at its time limit.
 passing     seat A (attacker) against the scripted defender (side "opponent"), after the Indy Autonomous Challenge
             passing competition: the defender starts DEF_AHEAD m ahead and drives the published defender line (the
             minimum-curvature line) at a constant fraction PACE[level] of the reference speed plan, never blocks, and
@@ -61,8 +64,11 @@ MAX_RUN_S, MAX_ATTEMPT_S = 250.0, 380.0         # racing-full-3: hard caps of a 
                                                # above the rule limits 3.6 t_plan + 30 s and 5 t_plan / PACE[1] for any
                                                # plan lap up to 60 s (200 circuits: t_plan 45.6-54.4 s), so they never bind
 YELLOW_LEN, YELLOW_KMH = 250.0, 100.0
+WRONG_WAY_M = 30.0                             # racing-full-5.2 (Chi's review 11-05, item 1): a car this far behind its own
+                                               # furthest progress drives the wrong way: DNF (FIA ISC App. L IV 4: driving
+                                               # against the race direction is forbidden); format race uses the same constant
 DRAFT_MAX, DRAFT_MIN, DRAFT_LAT, DRAFT_DRAG, DRAFT_DOWN = 60.0, 5.0, 2.5, 0.30, 0.15
-FAULTS = ('barrier', 'contact: the attacker at fault', f'{MAX_LIMITS} track-limit calls')
+FAULTS = ('barrier', 'wrong way', 'contact: the attacker at fault', f'{MAX_LIMITS} track-limit calls')
 SEATS = ('A', 'B')                             # B = the scripted defender (side "opponent") in passing
 COLORS = {'A': '.85 .12 .10 1', 'B': '.10 .35 .85 1',
           # racing-full-5, format race (grandprix.py): the four more cars of the six-car field
@@ -261,11 +267,12 @@ class World:
         self.def_queue = []
         if getattr(self, 'platform_link', None) is not None:
             self.platform_link.clear('unit_over')
-        self.st = {s: dict(idx=0, prog=None, laps=0, lap_start=None, lap_valid=True, limits=0, limit_out=False,
-                           limit_in_k=0, last_limit_k=-10 ** 9, yellow_viol=False, dnf=False, lap_times=[], slow_k=0)
+        self.st = {s: dict(idx=0, prog=None, best=None, laps=0, lap_start=None, lap_valid=True, limits=0,
+                           limit_out=False, limit_in_k=0, last_limit_k=-10 ** 9, yellow_viol=False, dnf=False,
+                           dnf_why=None, lap_times=[], slow_k=0)
                    for s in self.seats}
         for s in self.seats:
-            self.st[s]['prog'] = self._project(s)
+            self.st[s]['prog'] = self.st[s]['best'] = self._project(s)
         self.contact_prev = False
         self.unit_events, self.calls = [], []
         self.min_gap = DEF_AHEAD
@@ -375,19 +382,27 @@ class World:
         st, ev = self.st[s], []
         if st['dnf']:
             return ev
-        prev = st['prog']
         st['prog'] = prog = self._project(s)
         lat = st['lat']
         L = self.tr.length
         v = float(np.linalg.norm(self.data.qvel[self.cars[s].vadr:self.cars[s].vadr + 2]))
-        # the timing line (s = 0, k L): laps
-        if math.floor(prog / L) > math.floor(prev / L) and prog > 0:
+        # the timing line (s = 0, k L): laps. racing-full-5.2 (Chi's review 11-05, item 1): a lap counts only when the car
+        # passes its furthest progress over the line, as format race (grandprix.py): crossing the line, turning back
+        # over it and crossing it again gains no lap (it counted before: a 16.78 s 'lap', score 1.5)
+        best = st['best']
+        if math.floor(prog / L) > math.floor(best / L) and prog > 0:
             if st['lap_start'] is not None:
                 lt = round(t - st['lap_start'], 3)
                 st['lap_times'].append(dict(time_s=lt, valid=st['lap_valid'] and not st['yellow_viol']))
                 st['laps'] += 1
                 ev.append(dict(type='lap', car=s, lap=st['laps'], time_s=lt, valid=st['lap_times'][-1]['valid']))
             st['lap_start'], st['lap_valid'], st['yellow_viol'] = t, True, False
+        st['best'] = max(best, prog)
+        if st['best'] - prog > WRONG_WAY_M:            # the wrong way: the run / attempt ends (DNF)
+            st['dnf'], st['dnf_why'] = True, 'wrong way'
+            ev.append(dict(type='wrong_way', car=s, t=t, behind_m=round(st['best'] - prog, 1)))
+            if s == 'A': self.calls.append(ev[-1])
+            return ev
         # track limits (a call when all four wheels go past a white line, after LIMIT_REARM_S back inside)
         out = abs(lat) > LIMIT_LAT
         if out and not st['limit_out'] and self.unit_k - st['limit_in_k'] >= LIMIT_REARM_S / DT:
@@ -405,7 +420,7 @@ class World:
         st['slow_k'] = st['slow_k'] + 1 if v < 1.0 else 0
         # the barrier
         if abs(lat) > BARRIER_LAT:
-            st['dnf'] = True
+            st['dnf'], st['dnf_why'] = True, 'barrier'
             ev.append(dict(type='barrier', car=s, t=t, speed_kmh=round(v * 3.6, 1)))
             if s == 'A': self.calls.append(ev[-1])
         return ev
@@ -442,7 +457,7 @@ class World:
             elif any(e.get('type') == 'contact' and e['at_fault'] == 'opponent' for e in self.calls):
                 why, won = 'contact: the defender at fault', True
             elif A['dnf']:
-                why, won = 'barrier', False
+                why, won = A['dnf_why'] or 'barrier', False
             elif A['slow_k'] * DT >= STOP_S:
                 why, won = 'stopped', False
             elif any(e.get('type') == 'contact' for e in self.calls):
@@ -461,7 +476,7 @@ class World:
                        min_gap_m=round(self.min_gap, 2), track_limits=A['limits'], calls=list(self.calls))
         else:
             if A['dnf']:
-                why = 'barrier (DNF)'
+                why = f"{A['dnf_why'] or 'barrier'} (DNF)"
             elif A['slow_k'] * DT >= STOP_S:
                 why = 'stopped'
             elif A['laps'] >= 2:

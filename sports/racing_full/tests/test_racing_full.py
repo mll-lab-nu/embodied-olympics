@@ -165,3 +165,57 @@ def test_exploit_yellow_ignored_deletes_lap():
     assert r2["yellow"] and any(c["type"] == "yellow_violation" for c in r2["calls"])
     assert all(not x["valid"] for x in r2["laps"])
     assert all(x["valid"] for x in w.results[0]["laps"])
+
+
+def _at(w, s_m, prev):
+    """Teleport car A to centre-line distance s_m, at rest and facing along the track, its progress continuous from
+    prev (the referee's own state), and run one step (a referee test, not a driver)."""
+    import mujoco
+    tr, c, d = w.tr, w.cars["A"], w.data
+    i = int(round(s_m / tr.ds)) % tr.n
+    p, yaw = tr.xy[i], float(tr.psi[i])
+    d.qpos[c.qadr:c.qadr + 7] = [p[0], p[1], c.p["h_cg"], math.cos(yaw / 2), 0, 0, math.sin(yaw / 2)]
+    d.qvel[c.vadr:c.vadr + 6] = 0
+    c.reset()
+    mujoco.mj_forward(w.model, d)
+    st = w.st["A"]
+    st["idx"], st["prog"] = i, float(prev)
+    return w.step()
+
+
+def test_exploit_rocking_over_the_line_gains_no_lap_in_time_trial():
+    """E18 (Chi's review 11-05, item 1): time trial: crossing the timing line, turning back over it and crossing it again gained a
+    lap (a 16.78 s 'lap', score 1.5); a lap counts only when the car passes its furthest progress over the line, as in
+    format race. Driving back less than WRONG_WAY_M is allowed; the run goes on."""
+    w = WD.World(1, "time_trial")
+    _at(w, -5.0, w.st["A"]["prog"])
+    ev = _at(w, 6.0, -5.0)
+    assert w.st["A"]["lap_start"] is not None and not any(e["type"] == "lap" for e in ev), ev
+    ev = []
+    for _ in range(6):                                 # back 10 m behind the line, then over it again: no lap
+        ev += _at(w, -10.0, 6.0)
+        ev += _at(w, 6.0, -10.0)
+    assert not any(e["type"] in ("lap", "wrong_way", "unit_over") for e in ev), ev
+    assert w.st["A"]["laps"] == 0 and w.st["A"]["lap_times"] == [] and not w.st["A"]["dnf"], w.st["A"]
+    assert not w.results and w.st["A"]["best"] >= 6.0
+
+
+def test_exploit_wrong_way_ends_the_run():
+    """E19 (Chi's review 11-05, item 1): WRONG_WAY_M behind its own furthest progress the car drives the wrong way: the time-trial run ends (DNF,
+    a run without a valid lap); in passing the attempt is lost by the attacker's fault (it scores 0)."""
+    w = WD.World(1, "time_trial")
+    _at(w, 40.0, w.st["A"]["prog"])
+    ev = _at(w, 40.0 - WD.WRONG_WAY_M + 5.0, 40.0)     # 25 m back: allowed
+    assert not w.st["A"]["dnf"], ev
+    ev = _at(w, 40.0 - WD.WRONG_WAY_M - 5.0, 40.0 - WD.WRONG_WAY_M + 5.0)
+    assert [e["type"] for e in ev] == ["wrong_way", "unit_over"], ev
+    r = w.results[0]
+    assert r["why"] == "wrong way (DNF)" and r["dnf"] and r["best_valid_s"] is None, r
+    assert any(c["type"] == "wrong_way" for c in r["calls"])
+    m = SPORT.build(cfg("passing", level=1))
+    w = m.w
+    _at(w, 0.0, w.st["A"]["prog"])                     # (the defender 10 m further on: no pass)
+    _at(w, -WD.WRONG_WAY_M - 5.0, 0.0)
+    r = w.results[0]
+    assert r["why"] == "wrong way" and not r["passed"] and r["why"] in WD.FAULTS, r
+    assert m.continuous_score()["A"] == 0.0

@@ -7,9 +7,9 @@ Design, research and prototype: the review repository's `screening/f1full_zh.md`
 
 | file | what |
 |---|---|
-| `sport.toml` | the declarations: formats `time_trial`, `passing` (levels 1–4) and `race` (six cars, racing-full-5), deviations D1–D19, exploits E1–E17, score |
+| `sport.toml` | the declarations: formats `time_trial`, `passing` (levels 1–4) and `race` (six cars, racing-full-5), deviations D1–D19, exploits E1–E19, score |
 | `plugin.py` | the core interface: match, drive-by-wire layer, observation (GNSS/INS, wheel speeds, race control), cameras, /spec |
-| `world.py` | the world: scene (road, kerbs, run-off, barrier, floodlights; the physics look has none of them), cars, the scripted defender, the referee (laps, track limits, barrier DNF, yellow sector, contacts, slipstream, passes) |
+| `world.py` | the world: scene (road, kerbs, run-off, barrier, floodlights; the physics look has none of them), cars, the scripted defender, the referee (laps by furthest progress, track limits, barrier and wrong-way DNF, yellow sector, contacts, slipstream, passes) |
 | `car.py` | the car: one MuJoCo free body on four ray-cast suspension corners; combined-slip Magic-Formula tyres with load sensitivity, downforce and drag, engine, six-speed box, brakes, steering actuator; the formula look (visual meshes, mocap wheels) |
 | `grandprix.py` | format `race`: six cars in one world, the grid and rolling start, the race referee (contact blame, track limits, stopped and wrong-way cars, blue flags, weaving, formation, time penalties) and the classification with F1 points |
 | `RULES_race.md` | format `race`: the A2RL / FIA sources, every rule mapped to its referee call and constants, the design decisions |
