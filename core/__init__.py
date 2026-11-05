@@ -4,7 +4,15 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.31"  # 0.5.31 (a six-car race format's freeze, decided by the owner 11-04; 0.5.26 on PR #649 and
+VERSION = "0.5.35"  # 0.5.35 (FULLSAVE, Chi 11-05 "save everything"; a placeholder after the open PRs' 0.5.32-0.5.34:
+# renumber at merge): records only, no match, replay or score changes. (1) RO_THINK_RAW=1 (the Runner sets it for
+# evaluation matches): each seat's metering proxy also logs its raw traffic, request bodies and whole responses (streams
+# reassembled, thinking / reasoning blocks as given), credentials redacted, to think_raw_<seat>.jsonl.zst
+# (core/launch.py; players/metering/think_proxy.py THINK_RAW_FILE); (2) the practice service's operation journal
+# (core/practicelog.py, PRACTICE_JOURNAL in the service's own container, hash-chained; the backends copy it to
+# world/practice_<seat>.jsonl); the in-seat sandbox's usage log also records a world's scene, resets and each step's
+# short result summary.
+# 0.5.31 (a six-car race format's freeze, decided by the owner 11-04; 0.5.26 on PR #649 and
 # 0.5.27 on #694; renumbered after #693's 0.5.27-0.5.30): a format may declare its own tiebreaks, [formats.<f>]
 # tiebreaks_order (core/outcome.py tiebreak_order; testkit tiebreaks_declared, /spec result.tiebreaks and the format's
 # texts use it; the sport's one [tiebreaks] order stays every other format's: unchanged). Stage 4 of a grid format,

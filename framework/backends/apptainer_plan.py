@@ -334,6 +334,8 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
 
     # the world's egress: one allow-listed proxy per model seat, reached on 127.0.0.1:3128+i
     world = cont["sim"]
+    if plan.world_env.get("RO_THINK_RAW"):                # Chi 11-05: the proxies' raw traffic log (core/launch.py)
+        world.env["RO_THINK_RAW"] = str(plan.world_env["RO_THINK_RAW"])
     egress_rows = []
     for i, s in enumerate(world_seats):
         if s not in egress:

@@ -389,6 +389,8 @@ class ComposeBackend(Backend):
         res = plan.reservation.get("env") or {}
         extra = {"sim": {"environment": {"RO_SEAT_CODES": plan.world_env.get("RO_SEAT_CODES", ""),
                                          "RO_CONTINUITY": plan.world_env.get("RO_CONTINUITY", "")}}}
+        if plan.world_env.get("RO_THINK_RAW"):         # Chi 11-05: the proxies' raw traffic log (core/launch.py)
+            extra["sim"]["environment"]["RO_THINK_RAW"] = plan.world_env["RO_THINK_RAW"]
         if not task.pool and res:
             if res.get("RCB_SIM_CPUS"):
                 extra["sim"]["cpuset"] = res["RCB_SIM_CPUS"]
@@ -767,6 +769,7 @@ class ComposeBackend(Backend):
             for d in (sd / "output", sd / "agent"):
                 crashes.note(d, crash_files.prune(d), s)
         crash_rows = crashes.write()
+        self._fullsave(h, run_dir)
         carry_out = {}
         if h.plan.carry_out:
             for s in h.plan.entries:
@@ -790,6 +793,23 @@ class ComposeBackend(Backend):
         return {"missing": missing, "carry_out": carry_out, "world_env": world_env, "events": list(h.events.rows),
                 "images": {"official_runtime": images["official_runtime"], "seat_runtime": images["seat_runtime"]},
                 "numeric": h.numeric, "seat_runtime": runtime, "crash_artifacts": crash_rows}
+
+    def _fullsave(self, h: ComposeHandle, run_dir: Path) -> None:
+        """Chi 11-05 "save everything" (framework/run/fullsave.py): each seat's practice journal from its practice
+        service and, when the Run asks, its filesystem capture (/tmp, home: never the credentials) from its seat
+        container, running or stopped (collect runs before release on a void or aborted Run too)."""
+        from framework.run import fullsave  # noqa: PLC0415
+        from .base import container_home  # noqa: PLC0415
+        save = h.plan.save or {}
+        for s in h.plan.entries:
+            if save.get("practice_log", True):
+                for svc in _seat_group(h.plan.task, s):
+                    if svc.split("_")[0] == "practice":
+                        fullsave.practice_from_container(h.p, svc, s, run_dir, h.events)
+            if save.get("fs_capture"):
+                c = h.inspected.get(h.seat_svc[s]) or {}
+                home = h.homes.get(s) or (container_home(c) if c else None)
+                fullsave.capture_container(h.plan, h.events, s, h.p.cid(h.seat_svc[s]), home, run_dir)
 
     def _carry_out(self, h: ComposeHandle, seat: str, run_dir: Path) -> dict:
         """Stop the seat (no compute between matches; already done when the seats were reclaimed at match end +

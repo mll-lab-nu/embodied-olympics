@@ -10,6 +10,8 @@ seat> for every per-seat VAR, PLAYER_MODE_<other seat>): a seat's proxy never ho
 on route "chatgpt" (THINK_OPENAI_ROUTE: a ChatGPT subscription) keeps only the credentials given to it alone (non-empty
 RO_SEAT_ENV_<VAR>_<seat>); every task-wide credential (e.g. the OpenRouter or Azure key) is dropped from its proxy.
 A credential is a per-seat VAR that is not a THINK_* setting.
+RO_THINK_RAW = 1 (core 0.5.35, the Runner's "save everything" switch, on for evaluation matches): each seat's proxy also
+logs its raw traffic to $RCB_DATA/think_raw_<seat>.jsonl.zst (think_proxy.py THINK_RAW_FILE; credentials redacted).
 """
 import os
 import subprocess
@@ -36,6 +38,10 @@ def seat_env(seat: str, env: dict, seats=None) -> dict:
     env["THINK_CLIENT_HOST"] = "seat_" + seat.lower() if len(seats) > 1 else env.get("THINK_CLIENT_HOST", "player")
     env["THINK_USAGE_FILE"] = f"{DATA}/think_usage_{seat}.json"
     env["THINK_CALLS_FILE"] = f"{DATA}/think_calls_{seat}.jsonl"
+    if taskspec.setting("RO_THINK_RAW", environ=env) == "1":   # core 0.5.35: the raw traffic log (save everything)
+        env["THINK_RAW_FILE"] = f"{DATA}/think_raw_{seat}.jsonl.zst"     # (.gz without a zstd module: the proxy says)
+    else:
+        env.pop("THINK_RAW_FILE", None)
     for pair in filter(None, env.get(f"RO_SEAT_SELECT_{seat}", "").split(",")):
         var, _, src = pair.partition("=")
         if var and src in env:
