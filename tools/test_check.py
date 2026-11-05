@@ -699,6 +699,8 @@ class FairnessEvery(unittest.TestCase):
 
 # tools/frozen.py (frozen = registered hidden seeds; tools/test_frozen.py) runs with these too
 from test_frozen import Frozen  # noqa: E402,F401
+# tools/wallcap.py (the idle seat's worst case against the time limits; tools/test_wallcap.py)
+from test_wallcap import WallCap  # noqa: E402,F401
 
 if __name__ == "__main__":
     unittest.main()
