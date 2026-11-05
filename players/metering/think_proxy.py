@@ -517,6 +517,11 @@ def screen(method: str, path: str, body: bytes | None, rec: dict) -> tuple[int, 
         if VENDOR["wire"] == "cloudcode":
             if isinstance(payload.get("request"), dict):
                 pin_effort(payload["request"], "gemini", EFFORT_PIN, rec)
+                if pinned:          # a side model's level the seat's model lacks (flash-lite MINIMAL; Argon: low and up)
+                    tc = (payload["request"].get("generationConfig") or {}).get("thinkingConfig")
+                    if isinstance(tc, dict) and str(tc.get("thinkingLevel", "")).lower() in ("none", "minimal"):
+                        rec.setdefault("effort_asked", tc["thinkingLevel"])
+                        tc["thinkingLevel"] = rec["effort"] = "LOW"
         else:
             pin_effort(payload, VENDOR["wire"], EFFORT_PIN, rec)
         if [g for g in gone if g.startswith("url:")]:      # content the provider would fetch from the web

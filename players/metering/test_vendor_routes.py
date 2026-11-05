@@ -312,6 +312,10 @@ def test_cloudcode_antigravity_1412_wire():
         px.call("POST", "/v1internal:streamGenerateContent", {"model": "gemini-3.5-flash-lite", "request": {
             "contents": [], "generationConfig": {"thinkingConfig": {"thinkingLevel": "LOW"}}}}, headers=auth)
         assert SEEN[-1]["body"]["model"] == "gemini-4-argon-high", SEEN[-1]["body"]
+        # its MINIMAL thinking (titles) is a level Argon lacks: sent as LOW (else the upstream answers 400)
+        px.call("POST", "/v1internal:streamGenerateContent", {"model": "gemini-3.5-flash-lite", "request": {
+            "contents": [], "generationConfig": {"thinkingConfig": {"thinkingLevel": "MINIMAL"}}}}, headers=auth)
+        assert SEEN[-1]["body"]["request"]["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "LOW", SEEN[-1]
         # another model, with or without an effort suffix: refused
         for m in ("gemini-3.8-flash-high", "claude-opus-5-5-high", "gemini-4-argon-x-high"):
             assert px.call("POST", "/v1internal:streamGenerateContent", {"model": m, "request": req})[0] == 403, m
