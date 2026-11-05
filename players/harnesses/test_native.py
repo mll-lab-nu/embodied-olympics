@@ -202,6 +202,35 @@ def test_every_player_asks_for_high_effort():
     assert a.options.reasoning_effort == "high", a.options
 
 
+def test_selfhost_context_and_compaction():
+    """SELFHOST 11-05: both self-hosted entrants know the real 1,048,576-token window and compact by 700k."""
+    from players import players as pl
+    from players.harnesses.claude_think import ClaudeThink
+    from players.harnesses.dsh_think import overlay_yaml
+    rows = {p["id"]: p for p in pl.load()}
+    glm, ds = rows["glm-flash-sh"], rows["deepseek-flash-sh"]
+    a = ClaudeThink(logs_dir=Path(tempfile.mkdtemp()), model_name=glm["model"], think_proxy_url=f"{PROXY}/v1",
+                    **glm["agent_kwargs"])
+    env = a._resolve_auth_env()
+    assert env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] == "1048576" and env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] == "700000", env
+    assert "CLAUDE_CODE_OAUTH_TOKEN" not in env and env["ANTHROPIC_AUTH_TOKEN"] == native_think.PLACEHOLDER, env
+    kw = ds["agent_kwargs"]
+    y = overlay_yaml("high", "deepseek-v4.1-flash", int(kw["context_window"]), int(kw["auto_compact_window"]))
+    assert "defaultContextWindow: 1048576" in y and "thresholdRatio: 0.667572021484375" in y, y
+    assert 0.667572021484375 * 1048576 == 700000
+    try:
+        overlay_yaml("high", "m", 1048576, 800000)            # above W - max_tokens - headroom: DSH would reject
+        raise AssertionError("compact_at above the pressure budget accepted")
+    except ValueError:
+        pass
+    opus = rows["opus"]                                       # the Anthropic entrant is unchanged
+    b = ClaudeThink(logs_dir=Path(tempfile.mkdtemp()), model_name=opus["model"], think_proxy_url=f"{PROXY}/v1",
+                    **opus["agent_kwargs"])
+    e2 = b._resolve_auth_env()
+    assert "CLAUDE_CODE_MAX_CONTEXT_TOKENS" not in e2 and "CLAUDE_CODE_AUTO_COMPACT_WINDOW" not in e2
+    assert "CLAUDE_CODE_OAUTH_TOKEN" in e2 and "ANTHROPIC_AUTH_TOKEN" not in e2
+
+
 def main() -> int:
     tests = [v for k, v in globals().items() if k.startswith("test_")]
     ok = 0

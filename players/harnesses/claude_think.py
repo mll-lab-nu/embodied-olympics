@@ -59,6 +59,14 @@ class ClaudeThink(GuardedModelRequests, ClaudeCode):
         self._gateway_auth = str(kwargs.pop("gateway_auth", "") or "oauth").strip().lower()
         if self._gateway_auth not in ("oauth", "api_key"):
             raise ValueError(f"gateway_auth must be oauth or api_key, got {self._gateway_auth!r}")
+        # context_window / auto_compact_window (SELFHOST 11-05): Claude Code 2.1.318 assumes a 200k window for a model
+        # its catalog does not know (effective window 180k, compaction at ~167k) and caps CLAUDE_CODE_AUTO_COMPACT_WINDOW
+        # by that window, so a non-Anthropic model needs both: CLAUDE_CODE_MAX_CONTEXT_TOKENS (its real window) and
+        # CLAUDE_CODE_AUTO_COMPACT_WINDOW (the effective window is that minus 20k output reserve; compaction starts
+        # 13k below it). Measured against a fake upstream: 1048576 + 700000 -> effectiveWindow 680000, compaction at
+        # 667000 reported tokens (660k: warn only; 600k: ok)
+        self._context_window = int(kwargs.pop("context_window", 0) or 0) or None
+        self._auto_compact_window = int(kwargs.pop("auto_compact_window", 0) or 0) or None
         kwargs["disallowed_tools"] = with_web_tools_off(kwargs.get("disallowed_tools"))   # no provider-run web tools (anti-cheat G4)
         super().__init__(*args, **kwargs)
 
@@ -67,6 +75,10 @@ class ClaudeThink(GuardedModelRequests, ClaudeCode):
         if self._policy is None:                        # a fresh match: no auto memory (10-19: a session directory
             env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"  # reused across trials would be a cross-trial channel); a
             #                                             persistent line carries its memory (fw 3.7), so it stays on
+        if self._context_window:
+            env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] = str(self._context_window)
+        if self._auto_compact_window:
+            env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = str(self._auto_compact_window)
         url = _think_url(self._think_proxy_url)
         if not url:
             return env

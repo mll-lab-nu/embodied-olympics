@@ -36,17 +36,31 @@ PATH_SETUP = 'if [ -s "$HOME/.nvm/nvm.sh" ]; then . "$HOME/.nvm/nvm.sh"; fi; exp
 WEB_ROWS = ("tool-web", "web", "web-search-deepseek", "web-deepseek-api", "web-fetch-http")
 
 
-def overlay_yaml(effort: str | None, model: str | None) -> str:
-    """The seat's cordis patch over the headless profile: web rows off, the model's default effort and model."""
+def overlay_yaml(effort: str | None, model: str | None, context_window: int | None = None,
+                 compact_at: int | None = None) -> str:
+    """The seat's cordis patch over the headless profile: web rows off, the model's default effort and model, and
+    (context_window / compact_at, the self-hosted entrant) the model's context window and where automatic compaction
+    starts. DSH 0.2.1-rc.5 (@deepseek-ai/dsh-compaction-basic) compacts at floor(min(W x thresholdRatio, W - O - B))
+    tokens (W the window, O the request's max_tokens 256000, B the headroom 65536); a model its catalog does not list
+    (anything but deepseek-flash / deepseek-v4-pro) gets W = llm-deepseek defaultContextWindow (default 1,000,000, so
+    the default trigger is 678,464). compact_at sets thresholdRatio = compact_at / W (it must stay below W - O - B)."""
     rows = [f"- id: {r}\n  disabled: true" for r in WEB_ROWS]
     cfg = []
     if effort:
         cfg.append(f"    reasoningEffort: {effort}")
+    if context_window:
+        cfg.append(f"    defaultContextWindow: {int(context_window)}")
     llm = "- id: llm-deepseek\n  config:\n" + "\n".join(cfg) if cfg else ""
     model_row = (f"- id: agent-default-model\n  config:\n    provider: deepseek-official\n    model: {model}"
                  if model else "")
+    compact = ""
+    if compact_at:
+        w = int(context_window or 1_000_000)
+        if not 0 < int(compact_at) <= w - 256_000 - 65_536:
+            raise ValueError(f"compact_at {compact_at} must be in (0, {w - 256_000 - 65_536}] for a {w}-token window")
+        compact = f"- id: compaction-basic\n  config:\n    thresholdRatio: {int(compact_at) / w!r}"
     return ("# players/harnesses/dsh_think.py: the seat overlay (no web tools; effort and model pinned)\n"
-            + "\n".join(x for x in rows + [llm, model_row] if x) + "\n")
+            + "\n".join(x for x in rows + [llm, model_row, compact] if x) + "\n")
 
 
 class DshThink(SeatThink, BaseInstalledAgent):
@@ -56,6 +70,9 @@ class DshThink(SeatThink, BaseInstalledAgent):
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):
         kwargs = self._seat_init(kwargs, think_proxy_url)
         self._default_model_row = bool(kwargs.pop("pin_default_model", False))
+        # the model's real context window and the automatic-compaction point (overlay_yaml; SELFHOST 11-05)
+        self._context_window = int(kwargs.pop("context_window", 0) or 0) or None
+        self._compact_at = int(kwargs.pop("auto_compact_window", 0) or 0) or None
         super().__init__(*args, **kwargs)
 
     @staticmethod
@@ -98,7 +115,8 @@ class DshThink(SeatThink, BaseInstalledAgent):
 
     @with_prompt_template
     async def _dsh(self, instruction, environment, context) -> None:
-        overlay = overlay_yaml(self._effort, bare(self.model_name) if self._default_model_row else None)
+        overlay = overlay_yaml(self._effort, bare(self.model_name) if self._default_model_row else None,
+                               self._context_window, self._compact_at)
         await self.exec_as_agent(environment, command=(
             f"mkdir -p {DSH_HOME} && printf %s {shlex.quote(overlay)} > {OVERLAY}"))
         var = f"RCB_DSH_TASK_{uuid.uuid4().hex[:8].upper()}"

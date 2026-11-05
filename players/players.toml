@@ -414,6 +414,11 @@ config_version = "2"
 #   effort       the proxy's cap, also sent when a request names none (GLM's own default reasons above high): high
 #   no quota     the servers report no rate-limit windows (no rate_limit_event, no limit headers); usage is metered
 #                from each response's `usage` like every route
+#   context      both serve max_model_len 1048576; needle retrieval (50 % depth) worked at ~370k / 556k / 704k real
+#                tokens and failed at ~963k (11-05). Each harness is told the real window (context_window) and compacts
+#                by 700k (auto_compact_window): Claude Code at ~667k reported tokens (its effective window 680k), DeepSeek
+#                Harness at 700,000 (thresholdRatio = 700000/1048576); defaults would be 167k / 678k
+#   concurrency  0 errors up to 48 parallel requests per server (11-05); the eval config seats at most 16 per server
 # GLM-5.3 Flash (SGLang, max_model_len 1048576) in Claude Code 2.1.318, API-key mode (gateway_auth = "api_key":
 # ANTHROPIC_AUTH_TOKEN placeholder; no Claude subscription flags). Its reasoning is always on.
 [[player]]
@@ -424,7 +429,7 @@ harness_version = "2.1.318"
 agent_import_path = "players.harnesses.claude_think:ClaudeThink"
 play = ["program"]
 effort = "high"
-agent_kwargs = { reasoning_effort = "high", version = "2.1.318", gateway_auth = "api_key", disallowed_tools = "WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger" }
+agent_kwargs = { reasoning_effort = "high", version = "2.1.318", gateway_auth = "api_key", context_window = "1048576", auto_compact_window = "700000", disallowed_tools = "WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger" }
 disabled_tools = ["WebSearch", "WebFetch", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList", "RemoteTrigger"]
 account_env = ["SELFHOST_API_KEY"]
 account_scope = "seat"
@@ -442,7 +447,7 @@ harness_version = "0.2.1-rc.5"
 agent_import_path = "players.harnesses.dsh_think:DshThink"
 play = ["program"]
 effort = "high"
-agent_kwargs = { version = "0.2.1-rc.5", reasoning_effort = "high", pin_default_model = "1" }
+agent_kwargs = { version = "0.2.1-rc.5", reasoning_effort = "high", pin_default_model = "1", context_window = "1048576", auto_compact_window = "700000" }
 disabled_tools = ["web_search", "web_fetch"]
 account_env = ["SELFHOST_API_KEY"]
 account_scope = "seat"
