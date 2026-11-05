@@ -37,14 +37,13 @@ difficulty measurements recorded.
 ## S2. Season sports and formats (source: decision of 2026-10-06, "season and task list not settled")
 
 Decide which sports and formats (solo or duel, control level high / low) enter the season (play is program only: the
-direct play moved to branch `archive/direct-play` on 2026-10-10). Settled on 2026-10-07: archery and basketball
-shooting keep their solo format only.
+direct play moved to branch `archive/direct-play` on 2026-10-10).
 
 Multi-agent, first version (review C5, 2026-10-07):
 - Main board: the head-to-head matches of every sport, heterogeneous (different models play each other); homogeneous
   matches are used for fairness checks only, never ranked.
-- Team matches only with homogeneous teams (one model per team): soccer 2v2 first; basketball 3x3, soccer 5v5 and
-  volleyball once they are on the new framework.
+- Team matches only with homogeneous teams (one model per team): soccer, basketball 3x3, American football and beach
+  volleyball.
 - Team play "with communication" goes on the official board; "without communication" (`RO_TEAM_CHANNEL=off`) is an
   analysis, reporting the difference.
 - Each setting has its own board: no averaging across settings or sports.

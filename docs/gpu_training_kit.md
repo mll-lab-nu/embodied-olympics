@@ -189,8 +189,8 @@ rest and at 2 rad/s) have the chain's standard deviations within 10 %.
 /opt/train/bin/python -m bodies.gpu.parity --model M.xml --chain C.json [--cpu module:factory] --out report.json
 ```
 
-`--cpu` defaults to `chain` (CpuChain). A sport may pass its own CPU robot simulator, e.g. soccer's
-`robot_sim:parity_reference`.
+`--cpu` defaults to `chain` (CpuChain). A sport may pass its own CPU robot simulator (`module:factory`, a
+`parity_reference(model_path, chain)` in the sport's seat library).
 
 Results on a Slurm cluster (an A40 and an A100-SXM4-40GB, driver 595, the kit image plus the match's MuJoCo under
 apptainer; largest deviation within the strict window, the window in brackets; the A40's numbers, the A100's where

@@ -20,45 +20,31 @@ the result and improves them between points. Only the match result counts.
 
 ## Sports
 
-Official sports have a frozen configuration with registered hidden seeds; the others are in screening.
-`python3 tools/frozen.py` prints the current list.
+The release carries 18 sports. More sports are in development.
 
-| Sport | Id | Timing | Status |
-|---|---|---|---|
-| Table tennis (Franka arm) | `tabletennis` | real time | official |
-| Robot badminton (Franka arm) | `badminton` | real time | official |
-| Robot badminton (Unitree G1) | `badminton_g1` | real time | official |
-| Air hockey (KUKA iiwa) | `airhockey` | real time | official |
-| Foosball | `foosball` | real time | official |
-| Robot soccer 2 v 2 | `soccer` | real time | official |
-| Robot soccer 3 v 3 (RoboCup HSL) | `soccer_hsl` | real time | official |
-| Wheeled robot soccer 11 v 11 (RoboCup SSL Division A) | `soccer_ssl` | real time | official |
-| Flag football 5 v 5 (IFAF rules, Booster T1) | `flagfootball` | real time | official |
-| Robot basketball 3x3 | `basketball3x3` | real time | official |
-| Beach volleyball 2 v 2 | `beachvolleyball` | real time | official |
-| Discus throw | `discus` | real time | official |
-| Javelin throw | `javelin` | real time | official |
-| Drone racing | `drone` | real time | official |
-| Robot racing | `racing` | real time | official |
-| Full-size autonomous racing | `racing_full` | real time | official |
-| Rocket stunt car | `stuntcar` | real time | official |
-| Billiards | `billiards` | turn-based | official |
-| Billiards (Unitree G1) | `billiards_g1` | turn-based | official |
-| Curling | `curling` | turn-based | official |
-| Curling (Unitree G1) | `curling_g1` | turn-based | official |
-| Darts (501) | `darts` | turn-based | official |
-| Robot tennis | `tennis` | real time | screening |
-| Robot baseball | `baseball` | real time | screening |
-| RoboCup Sim3D 7 v 7 | `sim3d` | real time | screening |
-| Target archery in the wind | `archery` | turn-based | screening |
-| Robot basketball shootout | `basketball` | turn-based | screening |
-| Ten-pin bowling | `bowling` | turn-based | screening |
-| Disc golf | `discgolf` | turn-based | screening |
-| Robot epee fencing | `fencing` | turn-based | screening |
-| Mini-golf putting | `golf` | turn-based | screening |
+| Sport | Id | Timing |
+|---|---|---|
+| Robot soccer 3 v 3 (RoboCup HSL, Booster T1): duel | `soccer_hsl` | real time |
+| Robot soccer 3 v 3 (RoboCup HSL, Booster T1): team | `soccer_hsl` | real time |
+| Wheeled robot soccer 11 v 11 (RoboCup SSL Division A) | `soccer_ssl` | real time |
+| Drone racing | `drone` | real time |
+| Rocket stunt car | `stuntcar` | real time |
+| Badminton (Unitree G1) | `badminton_g1` | real time |
+| Baseball (Unitree G1) | `baseball` | real time |
+| Javelin throw (Unitree G1) | `javelin` | real time |
+| Curling (Unitree G1) | `curling_g1` | turn-based |
+| Billiards (Unitree G1) | `billiards_g1` | turn-based |
+| Full-size autonomous racing | `racing_full` | real time |
+| Basketball 3x3 | `basketball3x3` | real time |
+| Tennis (Unitree G1) | `tennis_g1` | real time |
+| American football 8 v 8 | `amfootball` | real time |
+| Table tennis (Unitree G1) | `tabletennis_g1` | real time |
+| Sprint | `athletics` | real time |
+| Hurdles | `athletics` | real time |
+| Beach volleyball 2 v 2 (Unitree G1) | `beachvolleyball` | real time |
 
-Each sport offers some of these formats: solo, match (against the platform's scripted opponent at graded levels),
-duel, team and race. `sports/hello/` is a minimal example sport for contributors.
+Each sport offers some of these formats: solo, match (against the platform's practice player at graded levels), duel,
+team and race. `sports/hello/` is a minimal example sport for contributors.
 
 ## Quick start
 
@@ -67,8 +53,8 @@ Requirements: Linux, Python >= 3.11, Docker with compose v2. The simulator image
 
 ```bash
 python3 tools/generate.py                                                    # write every task package
-./eo run --task tabletennis-match-athlete --entry oracle                     # one match -> runs/<fixture>/run-1/
-./eo run --task tabletennis-duel-engineer --entry A=oracle --entry B=oracle  # a duel
+./eo run --task badminton-g1-match-athlete --entry oracle                    # one match -> runs/<fixture>/run-1/
+./eo run --task badminton-g1-duel-engineer --entry A=oracle --entry B=oracle # a duel
 ./eo show runs/<fixture>/run-1                                               # the record, verdict and evidence check
 ./eo judge runs/<fixture>/run-1                                              # judge again from the evidence
 ./eo comp plan competitions/<id>.yaml && ./eo comp run <id>                  # a competition

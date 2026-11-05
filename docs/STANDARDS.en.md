@@ -277,8 +277,7 @@ capability needs at least one supporting statement).
     `sports/drone/series_stats.py`); stuntcar #627 (`sports/stuntcar/series_stats.py`), with `series_rule` added
     by #646 (framework) and #648 (stuntcar), now `mean_round@1`.
   - Duels: badminton_g1 #597 (`badminton_g1-duel-program-lowlevel-persistent-standard`,
-    `sports/badminton_g1/series_stats.py`); flag football #625 (`sports/flagfootball/series_stats.py`, on branch
-    `sport/football`, reaches main with #594, **pending**).
+    `sports/badminton_g1/series_stats.py`).
 
 <a id="a5"></a>
 ### A5 Evaluation protocol and validity
@@ -513,9 +512,6 @@ set"). A body's generic twin (bodies/gpu) stays the robot alone.
     `sports/badminton_g1/tests/test_gpu_kit.py::test_twin_files_are_the_match`, `::test_shuttle_shot_between_worlds`.
   - soccer_ssl: `sports/soccer_ssl/seat/ssltwin/twin.py` `SSLTwin` (#620), 11 v 11 by default (#642); test
     `sports/soccer_ssl/tests/test_gpu_twin.py::test_defaults_are_the_match`.
-  - flag football: `sports/flagfootball/seat/lib/ff_twin_gpu.py` `FlagFootballTwin`, test
-    `sports/flagfootball/tests/test_gpu_twin.py::test_ff_twin_defaults_are_the_match` (on branch `sport/football`,
-    #594, **pending**).
   - The `[seat.low.train_kit] world` key: #642 (`framework/task/instruction.py`; see `sports/soccer_hsl/sport.toml`,
     `sports/badminton_g1/sport.toml`). The four layers: #619.
 

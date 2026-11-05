@@ -41,7 +41,7 @@ from the asset cache (renderers/presentation/assets.py: pinned commit, sha256 pe
 renderers.presentation.assets fetch`), never from the repository.
 
     from renderers.presentation import for_plugin
-    scene = for_plugin("sports/tabletennis/plugin.py", match_scene)    # None if the sport declares no presentation
+    scene = for_plugin("sports/<sport>/plugin.py", match_scene)        # None if the sport declares no presentation
 """
 from __future__ import annotations
 

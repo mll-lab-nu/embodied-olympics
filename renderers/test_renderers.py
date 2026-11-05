@@ -138,22 +138,29 @@ def test_showcase_draws_the_same_scene():
     assert not np.array_equal(stamped, sho)
 
 
-def tt_scene():
-    p = os.path.join(ROOT, "tasks", "tabletennis-duel-wallclock-program-standard", "environment", "sim", "scene",
-                     "tt_duel.xml")
-    return Scene.from_file(p) if os.path.exists(p) else None
+def sport_scene():
+    """A real sport's camera scene: badminton (Unitree G1), two robots on the court (sports/badminton_g1/scene.py);
+    None if the sport is not in this checkout."""
+    d = os.path.join(ROOT, "sports", "badminton_g1")
+    if not os.path.isfile(os.path.join(d, "scene.py")):
+        return None
+    sys.path.insert(0, d)
+    try:
+        import scene as SC                                              # noqa: PLC0415
+        return Scene(xml=SC.scene_xml(robots=2))
+    finally:
+        sys.path.remove(d)
 
 
-def test_showcase_preset_look_of_a_sport_scene():
-    s = tt_scene()
+def test_showcase_look_of_a_sport_scene():
+    s = sport_scene()
     if s is None:
-        print("     (skipped: no table-tennis task in this checkout)")
+        print("     (skipped: no badminton_g1 sport in this checkout)")
         return
-    s.look = {"preset": "tabletennis"}
     S = load("mujoco-showcase")(s, size=(480, 360))
     assert S.scene_diffs == []
     q = load("mujoco")(Scene(xml=s.xml, assets=s.assets)).m.qpos0.tolist()
-    img = S.render({"qpos": q}, [CameraDef("broadcast", (0, -3.6, 1.2), (0, 0, .2), fovy_deg=45, width=480,
+    img = S.render({"qpos": q}, [CameraDef("broadcast", (0, -9.0, 3.0), (0, 0, 1.0), fovy_deg=45, width=480,
                                            height=360)])[0]
     assert img.shape == (360, 480, 3) and img.std() > 5
 
@@ -166,12 +173,12 @@ def test_budget_measurement():
     bad, _ = check_budget(load("mujoco"), s, st, CAMS[:2], budget_ms=0.0)
     assert ms > 0 and ok and not bad
     print(f"     mujoco: {ms:.1f} ms per observation (2 cameras, 320x240 + 400x300)")
-    t = tt_scene()
+    t = sport_scene()
     if t is not None:
         R = load("mujoco")
         q = R(t).m.qpos0.tolist()
         cams = [CameraDef(f"c{i}", (0, -3.6 + i, 1.2), (0, 0, .2), width=480, height=360) for i in range(2)]
-        print(f"     mujoco, table-tennis scene: {frame_ms(R, t, {'qpos': q}, cams):.1f} ms per observation "
+        print(f"     mujoco, badminton scene: {frame_ms(R, t, {'qpos': q}, cams):.1f} ms per observation "
               f"(2 cameras 480x360); mujoco-showcase: "
               f"{frame_ms(load('mujoco-showcase'), Scene(xml=t.xml, assets=t.assets), {'qpos': q}, cams):.1f} ms")
 
