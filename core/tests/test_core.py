@@ -653,7 +653,7 @@ def test_prestart_no_show_check_accepts_a_forfeit_hook_that_ends_the_world():
         del game.forfeit
         game.phase = phase
     for rows, finished in ((plain, False), (ended, True)):
-        assert [r["name"] for r in rows] == ["prestart_no_show:single", "prestart_no_show:duel"], rows
+        assert [r["name"] for r in rows] == ["prestart_no_show:solo", "prestart_no_show:duel"], rows
         assert all(r["ok"] for r in rows), rows
         assert all(json.loads(r["detail"])["finished"] is finished for r in rows), rows
 
