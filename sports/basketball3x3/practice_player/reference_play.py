@@ -194,49 +194,76 @@ def _eyes_sight(obs, states, robots, t, unit):
     return seen
 
 
+def _eyes_main(cls, base, seat, spec, robots, out, stop):
+    """The eyes process (low-17): its own client of the seat (cls(base, seat): core/client.py's Seat) observes the
+    seat's image as often as it comes, decodes it and finds the ball in each robot's tile (_eyes_sight); each
+    observation's sightings [(robot, xyz, t, unit)] go to the loop through `out` (a pipe's sending end)."""
+    import os
+
+    os.dup2(2, 1)  # (a stray print goes to stderr)
+    _eyes_init(spec)
+    cli = cls(base, seat)
+    while not stop.is_set():
+        try:
+            v = cli.call("observe", {})
+        except Exception:  # noqa: BLE001 - the service went away: the loop ends too
+            return
+        now = v.get("now") or {}
+        if now.get("done"):
+            return
+        obs = v.get("observation") or {}
+        if now.get("world") != "running" or not obs.get("image_png_b64"):
+            stop.wait(0.05)
+            continue
+        t = float(now.get("t", now.get("t_sim", 0.0)))
+        try:
+            got = _eyes_sight(obs, now.get("robots") or {}, robots, t, now.get("stoppages"))
+            if got:
+                out.send(got)
+        except Exception:  # noqa: BLE001 - one image less (a pipe the loop closed: the loop is over)
+            if stop.is_set():
+                return
+
+
 class _Eyes:
-    """The live loop's eyes (low-15): a thread observes the seat's image as often as it comes and a process of its own
-    (concurrent.futures, one worker) decodes it and finds the ball in each robot's tile; the sightings [(robot, xyz, t,
-    unit)] wait in `seen` for the loop, which meanwhile reads the state every world step and sends every robot's command
-    (its legs plan among them) without waiting for an image."""
+    """The live loop's eyes (low-15): the seat's image observed as often as it comes, decoded, and the ball found in
+    each robot's tile, outside the loop; the sightings [(robot, xyz, t, unit)] wait in `seen` for the loop, which
+    meanwhile reads the state every world step and sends every robot's command (its legs plan among them) without
+    waiting for an image. low-17 (x1): the observe calls themselves (their replies' JSON, the images' base64) in the
+    eyes' own process (_eyes_main, forked before the loop's other workers), no longer a thread of the loop's process:
+    nothing of the images holds the loop's GIL while it answers a state (low-15's thread parsed every image reply in
+    the loop's process); `seen` reads the pipe."""
 
     def __init__(self, c, spec, robots):
-        import concurrent.futures as cf
-        import threading
+        import multiprocessing as mp
         from collections import deque
 
-        self.seen, self.stop, self.robots = deque(), threading.Event(), list(robots)
-        self.pool = cf.ProcessPoolExecutor(max_workers=1, initializer=_eyes_init, initargs=(spec,))
-        self.c = type(c)(c.base, c.seat)  # its own client (the seat's pacing is shared in this process)
-        self.th = threading.Thread(target=self.run, name="coach-eyes", daemon=True)
-        self.th.start()
+        ctx = mp.get_context("fork")
+        self.robots = list(robots)
+        self._seen = deque()
+        self.r, w = ctx.Pipe(duplex=False)
+        self.stop = ctx.Event()
+        self.proc = ctx.Process(target=_eyes_main, args=(type(c), c.base, c.seat, spec, self.robots, w, self.stop),
+                                name="coach-eyes", daemon=True)
+        self.proc.start()
+        w.close()
 
-    def run(self):
-        while not self.stop.is_set():
-            try:
-                v = self.c.call("observe", {})
-            except Exception:  # noqa: BLE001 - the service went away: the loop ends too
-                return
-            now = v.get("now") or {}
-            if now.get("done"):
-                return
-            obs = v.get("observation") or {}
-            if now.get("world") != "running" or not obs.get("image_png_b64"):
-                self.stop.wait(0.05)
-                continue
-            t = float(now.get("t", now.get("t_sim", 0.0)))
-            try:
-                got = self.pool.submit(_eyes_sight, obs, now.get("robots") or {}, self.robots, t,
-                                       now.get("stoppages")).result()
-            except Exception:  # noqa: BLE001 - its process is gone: no more sightings
-                return
-            if got:
-                self.seen.append(got)
+    @property
+    def seen(self):
+        try:
+            while self.r.poll():
+                self._seen.append(self.r.recv())
+        except (EOFError, OSError):  # the eyes process ended: no more sightings
+            pass
+        return self._seen
 
     def close(self):
         self.stop.set()
-        self.th.join(timeout=2.0)
-        self.pool.shutdown(wait=False, cancel_futures=True)
+        self.proc.join(timeout=2.0)
+        if self.proc.is_alive():
+            self.proc.terminate()
+            self.proc.join(timeout=1.0)
+        self.r.close()
 
 
 class Camera:
@@ -356,13 +383,14 @@ HANDOVER_S = 0.1  # the legs to FALCON this long after the recovery's end (step(
 # g1-5 (body.toml [lowlevel] kp_max / kd_max: legs 1000 / 20, waist 500 / 15, arms 400 / 10), with which every table
 # throw and the walk-in data were searched; #417 (g1-6) took the caps away (any gain >= 0; /spec plan kp_max is now
 # the simulator's stability bound and kd_max null), so the reference sends these numbers as its own
-THROW_DATA_WORLD = "basketball3x3-low-16"  # the world revision the throw table (THROW_TABLE_B64), the turn programs and
+THROW_DATA_WORLD = "basketball3x3-low-17"  # the world revision the throw table (THROW_TABLE_B64), the turn programs and
 # the walk-in data were searched and measured in (low-10's table on low-10's physics, R1's walk-in data on low-11's;
 # low-12: the table re-searched on this world, agent BM, and the walk-in data v4 with the stance models, agent BM2:
 # 190 / 224 validated, README; low-13 changed no physics, only D6's calls and the scripted L3, low-14 none either,
 # only the slowdown and the core; low-15 none either: the seat's robots lost the platform's FALCON, the reference walks
 # on its own copy of it, the same policy and stance: low-12's data carry over; low-16 none either: texts, comments and the
-# series feed hook only); the tests treat throw-dependent results as expected failures while it is not the sport's revision
+# series feed hook only; low-17 none either: x1 (#703's world step is bit-identical), 2 h of preparation); the tests treat
+# throw-dependent results as expected failures while it is not the sport's revision
 REF_KP = (1000.0,) * 12 + (500.0,) * 3 + (400.0,) * 14
 REF_KD = (20.0,) * 12 + (15.0,) * 3 + (10.0,) * 14
 
@@ -514,6 +542,22 @@ class Gravity:
         self.body = {n: i for i, n in enumerate(k["names"])}
         self.K = [None if j < 0 else np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
                   for j, a in zip(k["joint"], k["axis"])]
+        # low-17 (x1: the reference's decision time): upper()'s one-row path, the same arithmetic as fk's and the
+        # former upper's (bit for bit: tests/test_basketball3x3.py test_gravity_upper_is_the_former_upper): K @ K once,
+        # only the bodies the waist and the arms need, np.cross written out, each subtree's rows summed in body order
+        self.KK = [None if K is None else K @ K for K in self.K]
+        self.I3 = np.eye(3)
+        jb_up = [self.jb[j] for j in range(12, 29)]
+        desc = [np.flatnonzero(self.SUB[b]) for b in jb_up]
+        need = set()
+        for b, d in zip(jb_up, desc):
+            need |= set(int(x) for x in d) | self.anc[b]
+        self.up_need = sorted(need)
+        self.up_jb = np.array(jb_up)
+        self.up_idx = np.full((17, max(len(d) for d in desc)), self.n, dtype=int)  # padded with a row of zeros
+        for i, d in enumerate(desc):
+            self.up_idx[i, :len(d)] = d
+        self.up_axes = np.array([np.asarray(k["axis"][b], float) for b in jb_up])
 
     def fk(self, Q):
         """Bodies' positions X (N, n, 3) and rotations R (N, n, 3, 3) in the pelvis frame for joint rows Q (N, 29)."""
@@ -578,6 +622,41 @@ class Gravity:
         """The gravity torques of the waist and the arms (17: the body's hold fed them forward, the gravity part of
         MuJoCo's qfrc_bias) at the joints q (29) with the pelvis at quat (w, x, y, z): low-15, the reference's own hold
         of a group the platform no longer holds (OwnLegs.upper)."""
+        X, R = self._fk_upper(np.asarray(q, float))
+        gp = _quat2mat(quat).T @ np.array([0.0, 0.0, -g])  # gravity in the pelvis frame
+        com_b = X + np.einsum("bij,bj->bi", R, self.ipos)
+        f = self.mass[:, None] * gp[None]
+        ce = np.vstack([com_b, np.zeros((1, 3))])  # (the padding row: its torque is 0)
+        fe = np.vstack([f, np.zeros((1, 3))])
+        u = ce[self.up_idx] - X[self.up_jb][:, None]  # each joint's subtree: com_b - X[b], the weights f
+        v = fe[self.up_idx]
+        cr = np.empty_like(u)  # np.cross(u, v), written out
+        cr[..., 0] = u[..., 1] * v[..., 2] - u[..., 2] * v[..., 1]
+        cr[..., 1] = u[..., 2] * v[..., 0] - u[..., 0] * v[..., 2]
+        cr[..., 2] = u[..., 0] * v[..., 1] - u[..., 1] * v[..., 0]
+        tg = cr.sum(1)
+        Rj = R[self.up_jb]
+        return [float(-((Rj[i] @ self.up_axes[i]) @ tg[i])) for i in range(17)]
+
+    def _fk_upper(self, q):
+        """fk(q[None]) row 0 for the bodies upper() needs (the trunk, the waist and the arms; the legs' rows stay 0):
+        the same operations body by body (low-17)."""
+        X = np.zeros((self.n, 3))
+        R = np.zeros((self.n, 3, 3))
+        s, c = np.sin(q), 1 - np.cos(q)
+        par, jnt = self.k["parent"], self.k["joint"]
+        for b in self.up_need:
+            p, j = par[b], jnt[b]
+            Rb = self.R0[b] @ (self.I3 + s[j] * self.K[b] + c[j] * self.KK[b]) if j >= 0 else self.R0[b]
+            if p < 0:
+                R[b] = Rb
+            else:
+                X[b] = X[p] + np.einsum("ij,j->i", R[p], self.pos[b])
+                R[b] = R[p] @ Rb
+        return X, R
+
+    def upper_former(self, q, quat, g=9.81):
+        """upper() up to low-16 (tests/test_basketball3x3.py: the one-row path gives its numbers bit for bit)."""
         X, R = self.fk(np.asarray(q, float)[None])
         X, R = X[0], R[0]
         gp = _quat2mat(quat).T @ np.array([0.0, 0.0, -g])  # gravity in the pelvis frame
@@ -7765,6 +7844,87 @@ def own_legs(robot, upper_ff=None):
     return mod.OwnLegs(robot, upper_ff)
 
 
+class _SimAhead:
+    """low-17 (x1): one robot one world step ahead in the toolkit's practice simulator (g1_practice.Practice, seat
+    /opt/ro/lib or this sport's seat/lib: the match's robot, its open-control arbiter and motor model, exact
+    readings; no other robot, no court): the observed state synced, the command in force during that step (the one the
+    live loop sent last for this robot) applied, one world step run. Loaded by its path, as own_legs."""
+
+    def __init__(self):
+        import importlib.util
+
+        here = os.path.dirname(os.path.abspath(__file__))
+        lib = next((p for p in (os.path.join(here, "seat", "lib"), "/opt/ro/lib")
+                    if os.path.isfile(os.path.join(p, "g1_practice.py"))), None)
+        if lib is None:
+            raise FileNotFoundError("g1_practice.py")
+        name = "basketball3x3_ref_g1_practice"
+        mod = sys.modules.get(name)
+        if mod is None:
+            spec = importlib.util.spec_from_file_location(name, os.path.join(lib, "g1_practice.py"))
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules[name] = mod
+            spec.loader.exec_module(mod)
+        self.P = mod.Practice(sensing_seed=None)
+
+    def __call__(self, st, cmd):
+        P = self.P
+        P.sync(st)
+        if isinstance(cmd, dict) and P.act(cmd).get("refused"):
+            return None
+        P.step(1)
+        return None if P.fallen else P.state()
+
+
+_SIM_WORKER = None
+
+
+def _sim_init():
+    """A _SimPool worker: its own practice simulator (low-17)."""
+    global _SIM_WORKER
+    _SIM_WORKER = _SimAhead()
+
+
+def _sim_job(st, cmd):
+    return _SIM_WORKER(st, cmd)
+
+
+class _SimPool:
+    """low-17 (x1): the robots' one-step predictions (_SimAhead) side by side, one process per robot (the seat's own
+    CPUs), so that the three take about one robot's time (~2 ms) of the loop's world step."""
+
+    def __init__(self, n):
+        import concurrent.futures as cf
+
+        self.pool = cf.ProcessPoolExecutor(max_workers=int(n), initializer=_sim_init)
+
+    def predict(self, jobs):
+        """{robot: (state, command)} -> {robot: the state one step ahead or None}."""
+        futs = {n: self.pool.submit(_sim_job, st, cmd) for n, (st, cmd) in jobs.items()}
+        out = {}
+        for n, f in futs.items():
+            try:
+                out[n] = f.result(timeout=0.5)
+            except Exception:  # noqa: BLE001
+                out[n] = None
+        return out
+
+    def warm(self, n):
+        """Every worker started and its simulator built (n jobs at once)."""
+        for f in [self.pool.submit(_sim_ready) for _ in range(int(n))]:
+            f.result(timeout=120)
+
+    def close(self):
+        self.pool.shutdown(wait=False, cancel_futures=True)
+
+
+def _sim_ready():
+    import time
+
+    time.sleep(0.2)  # (n at once: one in each worker)
+    return _SIM_WORKER is not None
+
+
 class Reference:
     def __new__(cls, *args, **kwargs):
         """A coach seat (formats match, duel: /spec your_robots, no your_robot) gets the CoachReference: the reference
@@ -7860,12 +8020,44 @@ class Reference:
         extrapolated by their velocities to the act's effect step (as the scripted L3 does for its reaction delay)."""
         s = {**st, "t": t}
         j = s.get("joints") or {}
-        if self.ack_lead_s <= 0.0 or "q" not in j or "dq" not in j:
-            return s
+        if self.ack_lead_s <= 0.0 or "q" not in j or "dq" not in j or getattr(self, "predicted", False):
+            return s  # (low-17: a state carried ahead already, Reference.act)
         q = [float(v) for v in j["q"]]
         for i in range(min(12, len(q))):  # the legs (the arbiter's order: legs, waist, arms)
             q[i] += self.ack_lead_s * float(j["dq"][i])
         return {**s, "joints": {**j, "q": q}}
+
+    def sim_wanted(self):
+        """low-17: whether this step's state is predicted by the simulator (_sim_ahead): live with a latency of one step,
+        the robot on its own FALCON, its last command sent a 2-row legs plan."""
+        if not SIM_AHEAD or self.legs is None or not self.legs.active or not 0.0 < self.ack_lead_s <= 1.5 * self.world_dt:
+            return False
+        cmd = getattr(self, "last_sent", None)
+        return isinstance(cmd, dict) and cmd.get("type") == "plan" and len(cmd.get("q") or []) <= 2
+
+    def _sim_ahead(self, st):
+        """low-17 (x1): the state one world step ahead from the practice simulator (_SimAhead) while the robot walks
+        on its own FALCON (the last command sent: its 2-row legs plan); None otherwise (a program's rows, a placement,
+        no simulator) or with a lead of more than one step: then the extrapolation (OwnLegs.ahead_state)."""
+        pre = self.__dict__.pop("sim_pre", False)  # (this step's only: never a later one's)
+        if not self.sim_wanted():
+            return None
+        if pre is not False:  # the coach's pool predicted it already (CoachReference.act)
+            return pre
+        cmd = self.last_sent
+        sim = self.__dict__.get("_sim")
+        if sim is None:
+            try:
+                sim = self._sim = _SimAhead()
+            except Exception as exc:  # noqa: BLE001 - no simulator here: the extrapolation
+                print("coach reference: no practice simulator:", exc, file=sys.stderr, flush=True)
+                sim = self._sim = False
+        if sim is False:
+            return None
+        try:
+            return sim(st, cmd)
+        except Exception:  # noqa: BLE001
+            return None
 
     def _call_skill(self, name, *args, **kw):
         f = getattr(self.skill, "call", None)
@@ -7938,10 +8130,25 @@ class Reference:
         self.placement(now, float(now.get("t", now.get("t_sim", 0.0))))
         if self.legs is None:  # the platform's walker (the scripted team; a study seat that offers it)
             return self.decide(view)
+        # low-17 (x1): with the live loop's act latency the robot's state carried to the command's effect step for
+        # its decisions and its walker (OwnLegs.ahead_state: joints, attitude, pelvis); 0 in process and at x5
+        self.legs.lead_s = min(self.ack_lead_s, LEGS_AHEAD_MAX * self.world_dt) if LEGS_AHEAD else 0.0
+        self.predicted = self.legs.lead_s > 0.0
+        if self.predicted:
+            obs_st = st
+            st = self.legs.ahead_state(st, now.get("step"))
+            sim = self._sim_ahead(obs_st)
+            if sim is not None:  # the simulator's step for the walking robot: its pose, speeds and joints
+                st = {**st, "pose": sim["pose"], "velocity": sim["velocity"],
+                      "joints": {**st["joints"], "q": sim["joints"]["q"], "dq": sim["joints"]["dq"]}}
+                self.sim_used = getattr(self, "sim_used", 0) + 1
+            now = {**now, "robot": st}
+            view = {**view, "state": now}
+            self.legs.lead_s = 0.0  # (the walker ticks on the carried state as it is)
         body = self.decide(view)
         if isinstance(body, dict) and body.get("type") == "walk":  # its walking commands by the step they answer
             self.walk_log.append((now.get("step"), list(body.get("v") or ())))
-        return self.legs.step(st, body)
+        return self.legs.step(st, body, now.get("step"))
 
     def decide(self, view):
         now = view["state"]
@@ -8405,10 +8612,31 @@ class Reference:
 
 
 SEAT_BODY_MAX = 60000  # bytes: the live loop sends an act's JSON at most this long (core/http.py refuses a POST body
-# above 64 KiB; the act's request id and entity are added): a longer command goes as a stream (SeatStream)
+# above 64 KiB; the act's request id and entity are added): a longer command goes as a stream (SeatStream). low-17: the
+# default only; the live loop takes the seat's own limit from /spec request_limits.body_max_kib (body_max_of)
+SEAT_BODY_SPARE = 65536 - SEAT_BODY_MAX  # bytes kept below the service's limit (the request id, the entity, the batch)
+
+
+def body_max_of(spec) -> int:
+    """The longest act body the live loop sends (bytes): the seat's request limit (/spec request_limits.body_max_kib;
+    core 0.5.20, sport.toml [limits] request_max_kib; 64 KiB undeclared) less SEAT_BODY_SPARE; SEAT_BODY_MAX without
+    one. low-17 (x1): at 256 KiB a whole-body throw (about 160 kB) goes as one act, not as a stream whose parts
+    landed a step off their cut 45 % of the time at x1 (N9, the x1c analysis)."""
+    try:
+        kib = float(((spec or {}).get("request_limits") or {}).get("body_max_kib") or 0.0)
+    except (TypeError, ValueError, AttributeError):
+        kib = 0.0
+    return max(SEAT_BODY_MAX, int(kib * 1024) - SEAT_BODY_SPARE) if kib > 0 else SEAT_BODY_MAX
 STREAM_MARGIN = 40  # rows (10 ms control steps): a stream's continuation goes out once fewer of its rows are left
 BATCH = True  # low-15: CoachReference sends one batch a world step (each robot's own walker needs its legs plan)
 BATCH_MARGIN = 6000  # bytes of a batch left to the other robots' acts beside a stream's part
+LEGS_AHEAD_MAX = 2  # low-17: world steps at most (a longer measured latency: the walker is not carried further)
+SIM_POOL = True  # low-17: the robots' simulator predictions in a process pool (_SimPool), else one after the other
+SIM_AHEAD = True  # low-17 (x1): the walking robot one step ahead from the toolkit's practice simulator (_SimAhead)
+AHEAD_PERIOD_S = 0.05  # low-17 (x1): a live world step shorter than this (wall s, /spec timing period_s: x1 0.02, x2
+# 0.04) plays the loop that decides each world step's batch one step ahead (CoachReference._play_ahead); x5 (0.1 s) and
+# a service that does not say keep low-16's loop
+LEGS_AHEAD = True  # low-17 (x1): its walker on the state carried to the act's effect step under a measured latency
 LAT_WINDOW = 15  # the live loop's latency estimate: the median of the last acts' (effect step - the state's step)
 
 
@@ -8469,6 +8697,101 @@ def too_long(body, max_bytes=SEAT_BODY_MAX):
             and len(json.dumps(body)) > max_bytes - 200)
 
 
+class _Conn:
+    """low-17 (x1): the live loop's own HTTP/1.1 connection to the match service (kept alive, TCP_NODELAY): request()
+    sends a call and returns at once, response() reads its reply, so the loop decides the next world step's commands
+    while an act waits for its effect step (core/realtime.py replies to an act after it), and the next act goes out the
+    moment the reply brings its state. The same requests as core/client.Seat.call (the seat's path, JSON, an act's
+    request_id, the program's identity headers: the deploy record, D3); the headers are read off the critical path
+    (headers(), between the calls). Anything else than a reply (a dropped connection, a bare 429 of the HTTP layer) goes
+    to the client's own call(), which retries (an act's request_id: a resent act takes effect at most once). A seat
+    object without a base URL (a test's in-process service) is called through its own call()."""
+
+    def __init__(self, c):
+        self.c, self.base, self.http, self.out, self.hdr = c, getattr(c, "base", None), None, None, {}
+        if self.base is not None:
+            from urllib.parse import urlsplit
+
+            u = urlsplit(self.base)
+            self.host, self.port, self.prefix = u.hostname, u.port or 80, u.path.rstrip("/")
+
+    def headers(self):
+        """The program's identity headers for the next act (core/client.Ident: its sha at most once a second)."""
+        ident = getattr(self.c, "ident", None)
+        if ident is not None:
+            try:
+                self.hdr = ident.headers()
+            except Exception:  # noqa: BLE001 - a record only
+                self.hdr = {}
+
+    def _open(self):
+        import http.client
+        import socket
+
+        h = http.client.HTTPConnection(self.host, self.port, timeout=float(getattr(self.c, "timeout", 600)))
+        h.connect()
+        h.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.http = h
+
+    def close(self):
+        if self.http is not None:
+            try:
+                self.http.close()
+            except Exception:  # noqa: BLE001
+                pass
+        self.http = None
+
+    def request(self, ep, body=None):
+        import http.client
+
+        self.out = (ep, body, False)
+        if self.base is None:
+            return
+        if ep == "act" and isinstance(body, dict) and "request_id" not in body:
+            import uuid
+
+            body = {**body, "request_id": uuid.uuid4().hex}  # (core/client.new_request_id)
+            self.out = (ep, body, False)
+        hdr = {"Content-Type": "application/json", **(self.hdr if ep in ("act", "ready", "start", "resign") else {})}
+        data = None if body is None else json.dumps(body).encode()
+        for i in range(2):
+            try:
+                if self.http is None:
+                    self._open()
+                self.http.request("GET" if data is None else "POST", f"{self.prefix}/{self.c.seat}/{ep}", body=data,
+                                  headers=hdr)
+                self.out = (ep, body, True)
+                return
+            except (OSError, http.client.HTTPException):
+                self.close()
+
+    def response(self):
+        import http.client
+
+        ep, body, sent = self.out
+        self.out = None
+        if not sent:  # (a test's service, or the connection would not take it: the client's own call)
+            return self.c.call(ep, body)
+        try:
+            r = self.http.getresponse()
+            raw = r.read()
+            if r.status == 429 and not raw:  # the HTTP layer's own limit (never reached the match): the client retries
+                return self.c.call(ep, body)
+            out = json.loads(raw) if raw else {}
+            if r.status >= 400:
+                out = {**(out if isinstance(out, dict) else {"error": str(out)}), "http_status": r.status}
+            if r.getheader("Connection", "").lower() == "close":
+                self.close()
+            return out
+        except (OSError, http.client.HTTPException, ValueError):
+            self.close()
+            return self.c.call(ep, body)
+
+    def call(self, ep, body=None):
+        self.request(ep, body)
+        return self.response()
+
+
 class CoachReference:
     """The coach seats' reference (formats match and duel: one seat commands its team's three robots): a Reference
     per robot, each on its robot's part of the seat's observation (its own state; the team's referee information and
@@ -8492,7 +8815,10 @@ class CoachReference:
       * its act latency from the acks (effect step - the step of the state it read; the median of the last
         LAT_WINDOW): with a latency its players read the state's t that much later (their commands decided for their
         effect step, the placement counted from the referee's) and plan the throw's legs extrapolated to it (as L3 does
-        for its reaction delay); 0 at the official x5 and x10 (every act took effect at the step it read: the VM's x5 games, 2026-11-02)."""
+        for its reaction delay); 0 at x5 and x10 (every act took effect at the step it read: the VM's x5 games, 2026-11-02).
+    low-17 (the official x1): a world step shorter than AHEAD_PERIOD_S (/spec timing period_s) plays _play_ahead, which
+    decides each world step's batch one step ahead and sends it the moment that step's state comes in (its acts take
+    effect at the step they were decided for: latency 0), its images seen in a process of their own (_Eyes)."""
 
     every_s = 0.02  # the live client's cadence (game seconds): a call every world step
     perception = "process"  # low-15: the live loop's images in a process of their own (_eyes); "inline": in the loop
@@ -8518,6 +8844,7 @@ class CoachReference:
         self.live, self.lat = False, 0  # play() sets live; lat: the measured act latency (world steps)
         self.streams, self.sent_at = {}, {}  # robot -> SeatStream; robot -> the effect step of its last act
         self.deferred = {}  # robot -> its command that did not fit last step's request (the batch's size limit)
+        self.body_max = body_max_of(spec)  # low-17: the seat's request limit (play() reads /spec again)
         self.log = {"acts": 0, "refused": 0, "lat": {}, "streams": 0, "parts": 0, "status": 0, "observe": 0}
 
     def timed(self):
@@ -8540,6 +8867,24 @@ class CoachReference:
         self.calls += 1
         lead = self.lat * self.dt
         acts = []
+        if e is not None and lead > 0.0 and SIM_AHEAD and SIM_POOL:  # low-17: the robots' predictions side by side
+            jobs = {}
+            for n, p in self.players.items():
+                st = robots.get(str(n))
+                p.ack_lead_s = lead
+                if st is not None and not st.get("fallen") and p.sim_wanted():
+                    jobs[n] = (st, p.last_sent)
+            if len(jobs) > 1:
+                pool = self.__dict__.get("_simpool")
+                if pool is None:
+                    try:
+                        pool = self._simpool = _SimPool(len(self.players))
+                    except Exception as exc:  # noqa: BLE001 - one robot after the other then
+                        print("coach reference: no simulator pool:", exc, file=sys.stderr, flush=True)
+                        pool = self._simpool = False
+                if pool is not False:
+                    for n, r in pool.predict(jobs).items():
+                        self.players[n].sim_pre = r
         for n, p in self.players.items():
             st = robots.get(str(n))
             p.ack_lead_s = lead
@@ -8566,13 +8911,13 @@ class CoachReference:
                 body = self.deferred.pop(n)
             if not isinstance(body, dict):
                 continue
-            if e is not None and too_long(body, SEAT_BODY_MAX - BATCH_MARGIN):
-                self.streams[n] = SeatStream(body, e, self.cps, SEAT_BODY_MAX - BATCH_MARGIN)
+            if e is not None and too_long(body, self.body_max - BATCH_MARGIN):
+                self.streams[n] = SeatStream(body, e, self.cps, self.body_max - BATCH_MARGIN)
                 body = self.streams[n].first()
                 self.log["streams"] += 1
             acts.append({**body, "entity": str(n)})
         if e is not None:  # (live) the batch within the request limit: the largest act that is no stream part waits
-            while len(acts) > 1 and len(json.dumps({"acts": acts})) > SEAT_BODY_MAX - 100:
+            while len(acts) > 1 and len(json.dumps({"acts": acts})) > self.body_max - 100:
                 parts = {id(x) for x in acts if int(x["entity"]) in self.streams and x.get("type") == "joints"}
                 big = max((x for x in acts if id(x) not in parts), key=lambda x: len(json.dumps(x)), default=None)
                 if big is None:
@@ -8585,6 +8930,9 @@ class CoachReference:
         if e is not None:
             for a in acts:
                 self.sent_at[int(a["entity"])] = e
+                p_ = self.players.get(int(a["entity"]))
+                if p_ is not None:  # low-17: the command in force at the next step (Reference._sim_ahead)
+                    p_.last_sent = {k: v for k, v in a.items() if k != "entity"}
         self.log["batch_max_bytes"] = max(self.log.get("batch_max_bytes", 0), len(json.dumps(acts)))
         return acts[0] if len(acts) == 1 else {"acts": acts}
 
@@ -8628,8 +8976,8 @@ class CoachReference:
         _, body = self.pending.pop(n)
         if e is not None:
             self.sent_at[n] = e
-            if too_long(body):
-                self.streams[n] = SeatStream(body, e, self.cps)
+            if too_long(body, self.body_max):
+                self.streams[n] = SeatStream(body, e, self.cps, self.body_max)
                 body = self.streams[n].first()
                 self.log["streams"] += 1
             elif n in self.streams and body.get("type") in ("joints", "plan", "walk", "release"):
@@ -8641,26 +8989,44 @@ class CoachReference:
         their own walkers): with batches the loop reads the state every world step (`wait`) and sends one batch of
         every robot's command (each legs plan among them) at once; the images are observed and decoded in a process of
         its own (_eyes; perception "process"), whose ball sightings the players take as they come; "inline": the image
-        in this loop, as before low-15 (the tests' fake service)."""
+        in this loop, as before low-15 (the tests' fake service). low-17: a live world step shorter than AHEAD_PERIOD_S
+        (x1) plays _play_ahead (the batch decided one step ahead, sent on the state's arrival); `ahead` (True / False)
+        set on the coach overrides that (the tests)."""
         if not self.batch:
             return self._play_one(c)
         from collections import deque
 
         self.live = True
         lats = deque(maxlen=LAT_WINDOW)
+        period = None
         try:  # the seat's own request rate (/spec request_limits), as Seat.senders paces: one step's calls closer
-            rate = float(((c.call("spec") or {}).get("request_limits") or {}).get("rate_per_s") or 0.0)
+            sp = c.call("spec") or {}
+            rate = float((sp.get("request_limits") or {}).get("rate_per_s") or 0.0)
             if rate > 0.0 and hasattr(c, "MIN_GAP_S"):
                 c.MIN_GAP_S = min(float(c.MIN_GAP_S), 1.0 / rate)
+            self.body_max = body_max_of(sp) if (sp.get("request_limits") or {}).get("body_max_kib") else self.body_max
+            period = (sp.get("timing") or {}).get("period_s")
         except Exception:  # noqa: BLE001 - the client's own pacing then
             pass
+        ahead = self.__dict__.get("ahead")  # (a test sets it; else from the world step's wall period)
+        if ahead is None:
+            ahead = period is not None and 0.0 < float(period) < AHEAD_PERIOD_S
         eyes = None
         if self.perception == "process":
-            try:
+            try:  # (forked first, before the simulator pool's workers and any thread)
                 eyes = _Eyes(c, self.spec, self.robots)
             except Exception as exc:  # noqa: BLE001 - no process: the image in this loop
                 print("coach reference: no eyes process, inline perception:", exc, file=sys.stderr, flush=True)
                 eyes = None
+        if ahead and SIM_AHEAD and SIM_POOL and len(self.players) > 1 and self.__dict__.get("_simpool") is None:
+            try:  # low-17: the simulator pool before any thread of this loop (its processes are forked), warmed up
+                self._simpool = _SimPool(len(self.players))
+                self._simpool.warm(len(self.players))
+            except Exception as exc:  # noqa: BLE001 - one robot after the other then
+                print("coach reference: no simulator pool:", exc, file=sys.stderr, flush=True)
+                self._simpool = False
+        if ahead and (eyes is not None or self.perception != "process"):
+            return self._play_ahead(c, eyes, lats)
         now, obs = None, {}
         try:
             while True:
@@ -8724,6 +9090,137 @@ class CoachReference:
             if eyes is not None:
                 eyes.close()
 
+    def _sightings(self, eyes, now):
+        """The eyes' ball sightings of this unit, to the players (as they come)."""
+        if eyes is None:
+            return
+        while eyes.seen:
+            for n, b, t, unit in eyes.seen.popleft():
+                if n in self.players and unit == now.get("stoppages"):
+                    self.players[n].note_ball(np.asarray(b, float), t)
+                    self.log["sightings"] = self.log.get("sightings", 0) + 1
+
+    def _decide(self, now, lat):
+        """This world step's batch (act(): every robot's command, each legs plan among them) for the effect step
+        now.step + lat: lat 0 on the state itself; lat 1 the step after it, on the state carried there (the players'
+        ack_lead_s: Reference.act's OwnLegs.ahead_state, the walking robots' simulator step _SimAhead)."""
+        self.lat = int(lat)
+        try:
+            return self.act({"state": now, "observation": {}})
+        finally:
+            self.lat = 0
+
+    def _play_ahead(self, c, eyes, lats):
+        """low-17 (x1, the maintainer 11-05: the reference's acts must reach the world before the step they target).
+        At x1 the world holds its lock for most of each 20 ms world step and publishes the step's state at its end; an
+        act admitted before the next step starts takes effect at that step (latency 0, effect step = the state's step),
+        one admitted after it a step later. The low-16 loop decided after each state came in, so its decision and both
+        transports had to fit the few milliseconds between a step's end and the next one's start (about half its acts
+        made it: #703's release-machine runs). This loop decides one step ahead and sends on arrival:
+          * while the act of world step k waits for its effect (its reply comes after step k, with the state of k + 1),
+            every robot's command for step k + 1 is decided on the state of k carried one step ahead (lat 1: the
+            walking robots' simulator step from their state and the command just sent, _SimAhead in its pool; the
+            others' joints and attitude carried by their speeds; t + 0.02 s), in _decide(now, 1);
+          * when the reply brings the state of k + 1 that batch goes out at once on the loop's own kept-alive
+            connection (_Conn), so the critical path is the two transports alone;
+          * a batch decided for a step the world has passed goes out as it is (the players' own records already count
+            it as sent) and the next one is decided ahead again; one decided before a stoppage (another unit) is
+            dropped; at a placement, a resume and the first step the batch is decided on the state itself (lat 0, as
+            the low-16 loop).
+        In process (core/local.py: goldens, the screening, stage 5) and at x5 nothing of this runs (play() keeps the
+        low-16 loop there). Its timing goes to stderr at the end (coach_reference_live: the critical path from the
+        state's arrival to the act sent, the decision ahead, the act latency by how the batch was decided)."""
+        import gc
+        import time as _time
+
+        conn = _Conn(c)
+        conn.headers()
+        tm = self._t = {"crit": [], "ahead": [], "reply": [], "wait": []}
+        by = self.log.setdefault("lat_by", {})
+        pend = None  # (world step, unit, batch or None): decided ahead for that step
+        now = None
+        gc.freeze()  # (the decoded data and the players: out of the collector's full passes during the match)
+        try:
+            while True:
+                if now is None:
+                    now = conn.call("status")
+                    self.log["status"] += 1
+                self._sightings(eyes, now)
+                if now.get("done"):
+                    print(json.dumps({"coach_reference_live": {**self.log, "ahead": True, "timing": self._timing()}}),
+                          file=sys.stderr, flush=True)
+                    return now
+                if (now.get("world") == "frozen" and now.get("phase") == "review"
+                        and not (now.get("ready") or {}).get(c.seat)):
+                    why, plan = self.review(now)
+                    conn.call("ready", {"why": why, "plan": plan})
+                    conn.call("wait", {"dt": self.dt})
+                    now, pend = None, None
+                    continue
+                k, unit = now.get("step"), now.get("stoppages")
+                if now.get("world") != "running" or k is None:
+                    nxt = conn.call("wait", {"dt": self.dt})
+                    now, pend = (nxt.get("now") if isinstance(nxt.get("now"), dict) else None), None
+                    continue
+                t_in = _time.perf_counter()
+                if pend is not None and pend[1] == unit and pend[0] <= int(k):
+                    body, mode = pend[2], ("ahead" if pend[0] == int(k) else "ahead_late")
+                else:  # the first step, a placement, a resume: on the state itself
+                    body, mode = self._decide(now, 0), "now"
+                pend = None
+                if body is not None:
+                    conn.request("act", body)
+                    tm["crit"].append(_time.perf_counter() - t_in)
+                    self.log["acts"] += 1
+                t0 = _time.perf_counter()
+                conn.headers()
+                nb = self._decide(now, 1)  # the next step's batch, on this state carried one step ahead
+                pend = (int(k) + 1, unit, nb)
+                tm["ahead"].append(_time.perf_counter() - t0)
+                if body is None:  # nothing went out this step: the next state from `wait`
+                    nxt = conn.call("wait", {"dt": self.dt})
+                    now = nxt.get("now") if isinstance(nxt.get("now"), dict) else None
+                    tm["wait"].append(_time.perf_counter() - t0)
+                    continue
+                rep = conn.response()
+                tm["reply"].append(_time.perf_counter() - t0)
+                res = rep.get("results")
+                effs = ([r.get("effect_step") for r in res if r.get("effect_step") is not None]
+                        if isinstance(res, list) else [rep.get("effect_step")])
+                bad = (rep.get("http_status") or not effs or effs[0] is None
+                       or (isinstance(res, list) and any("error" in r for r in res)))
+                if bad:
+                    self.log["refused"] += 1
+                    if self.log["refused"] <= 5:
+                        print("coach reference: act refused", json.dumps(rep)[:300], file=sys.stderr, flush=True)
+                if effs and effs[0] is not None:
+                    lat = int(effs[0]) - int(k)
+                    lats.append(lat)
+                    key = str(min(lat, 4))
+                    self.log["lat"][key] = self.log["lat"].get(key, 0) + 1
+                    by.setdefault(mode, {})
+                    by[mode][key] = by[mode].get(key, 0) + 1
+                r_now = rep.get("now")
+                now = r_now if (isinstance(r_now, dict) and r_now.get("step") is not None
+                                and int(r_now["step"]) > int(k)) else None
+        finally:
+            conn.close()
+            if eyes is not None:
+                eyes.close()
+            if self.__dict__.get("_simpool"):
+                self._simpool.close()
+
+    def _timing(self):
+        """low-17: the ahead loop's own timing (wall ms: p50, p90, p99, max): crit, from the state's arrival to its
+        batch sent; ahead, the next step's decision; reply, from that decision's start to the act's reply."""
+        T = self.__dict__.get("_t") or {}
+        out = {}
+        for k in ("crit", "ahead", "reply", "wait"):
+            v = np.asarray(T.get(k) or [0.0]) * 1000.0
+            out[k + "_ms"] = [round(float(np.percentile(v, q)), 2) for q in (50, 90, 99)] + [round(float(v.max()), 1)]
+        out["n"] = {k: len(T.get(k) or []) for k in ("crit", "ahead", "reply", "wait")}
+        return out
+
     def _play_one(self, c):
         """The live loop of low-14 (one act a call; the scripted L3's queue never plays live)."""
         import sys
@@ -8732,9 +9229,11 @@ class CoachReference:
         self.live = True
         lats = deque(maxlen=LAT_WINDOW)
         try:  # the seat's own request rate (/spec request_limits), as Seat.senders paces: one step's calls closer
-            rate = float(((c.call("spec") or {}).get("request_limits") or {}).get("rate_per_s") or 0.0)
+            sp = c.call("spec") or {}
+            rate = float((sp.get("request_limits") or {}).get("rate_per_s") or 0.0)
             if rate > 0.0 and hasattr(c, "MIN_GAP_S"):
                 c.MIN_GAP_S = min(float(c.MIN_GAP_S), 1.0 / rate)
+            self.body_max = body_max_of(sp) if (sp.get("request_limits") or {}).get("body_max_kib") else self.body_max
         except Exception:  # noqa: BLE001 - the client's own pacing then
             pass
         now, obs = None, {}

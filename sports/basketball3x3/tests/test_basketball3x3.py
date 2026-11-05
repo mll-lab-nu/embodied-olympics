@@ -2354,7 +2354,7 @@ class _LiveSeat:
         return {"call": "act", "received_step": k, "effect_step": k + self.lat, "now": self.state()}
 
 
-def _live_walk_in(r, ang, yerr, lat=0, generic=False, robot_seat=False):
+def _live_walk_in(r, ang, yerr, lat=0, generic=False, robot_seat=False, ahead=None):
     """The coach reference's walk-in shot through _LiveSeat: its own live loop (CoachReference.play) or the client's
     generic loop (core/client.py play_realtime); lat > 0: the latency its earlier acts measured (in a game its mates
     act from the first steps); robot_seat: the team format's reference on seat A1 (RobotReference: the same loop).
@@ -2377,6 +2377,8 @@ def _live_walk_in(r, ang, yerr, lat=0, generic=False, robot_seat=False):
     else:
         coach.lat = lat
         coach.perception = "inline"
+        if ahead is not None:  # low-17: the x1 loop (CoachReference._play_ahead) or not, whatever /spec says
+            coach.ahead = ahead
     seat = _LiveSeat(w, SPORT.action_layer("low"), lat, robot_seat=robot_seat)
     if generic:
         client.play_realtime(seat, coach)
@@ -3593,3 +3595,82 @@ def test_c3_ball_meets_the_hands():
     _run(m, int(round(W.EXCLUDE_S / W.CONTROL_DT)) + 1)
     if w.holder is None:
         assert bits() == (W.C.BALL_BIT, W.C.ROBOT_MASK), bits()
+
+
+def test_reference_takes_the_seats_request_limit():
+    """low-17 (x1, N9; agent BN's commit be941acc8): the coach reference's live loop sends acts up to the seat's own
+    request limit (/spec request_limits.body_max_kib; sport.toml [limits] request_max_kib) less SEAT_BODY_SPARE, so at
+    256 KiB a whole-body throw (270 rows of q, qd and tau for 29 joints, about 160 kB) would go as one act instead of a
+    SeatStream; without a declared limit it keeps 64 KiB's SEAT_BODY_MAX."""
+    import builtin_players as bp
+    from core import local
+
+    assert bp.body_max_of({}) == bp.body_max_of(None) == bp.SEAT_BODY_MAX
+    assert bp.body_max_of({"request_limits": {"body_max_kib": 64}}) == bp.SEAT_BODY_MAX
+    assert bp.body_max_of({"request_limits": {"body_max_kib": 256}}) == 256 * 1024 - bp.SEAT_BODY_SPARE
+    rows = [[0.123456] * 29] * 270
+    throw = {"type": "joints", "q": rows, "qd": rows, "tau": rows, "grip": [[1.2, "right", "open"]]}
+    n = len(json.dumps(throw))
+    assert 150_000 < n < 256 * 1024 - bp.SEAT_BODY_SPARE - bp.BATCH_MARGIN, n
+    assert bp.too_long(throw) and not bp.too_long(throw, bp.body_max_of({"request_limits": {"body_max_kib": 256}}))
+    from core import spec as spec_mod
+
+    kib = spec_mod.request_max_kib(DECL)  # what the live service states in /spec request_limits (core/service.py)
+    assert kib == DECL.get("limits", {}).get("request_max_kib", 64), (kib, DECL.get("limits"))
+    spec = {**local.seat_spec(SPORT, MATCH, "A", plugin=PLUGIN), "request_limits": {"body_max_kib": kib}}
+    coach = bp.CoachReference(spec, "A")
+    assert coach.body_max == bp.body_max_of(spec)
+    if kib >= 256:
+        assert not bp.too_long(throw, coach.body_max - bp.BATCH_MARGIN)
+
+
+def test_gravity_upper_is_the_former_upper():
+    """low-17 (x1: the reference's decision time): Gravity.upper's one-row path (the bodies the waist and the arms need,
+    K @ K once, np.cross written out, each subtree summed in body order) gives the former upper's numbers bit for bit,
+    on random joint rows and attitudes and on a placed robot's state, at about a third of its time."""
+    import builtin_players as bp
+
+    G = bp.gravity()
+    rng = np.random.default_rng(17)
+    for _ in range(400):
+        q = rng.uniform(-2.8, 2.8, 29)
+        quat = rng.normal(size=4)
+        quat /= np.linalg.norm(quat)
+        assert G.upper(q, quat) == G.upper_former(q, quat)
+    w = W.World(mode="solo", plain=("A1",))
+    w.place("A1", 6.0, 1.0, 2.5)
+    st = w.self_state("A1")
+    assert G.upper(st["joints"]["q"], st["pose"]["quat"]) == G.upper_former(st["joints"]["q"], st["pose"]["quat"])
+
+
+def test_reference_falcon_skips_the_unused_arm_actor():
+    """low-17 (x1): the reference's own FALCON (refwalk/own_falcon.py) steps on forward_legs, which leaves out the arm
+    actor whose output step() zeroes and never applies nor feeds back (#703 did the same for the world's falcon_legs):
+    the same legs action and history bit for bit as forward() then zeroing the arms, on random observations."""
+    import builtin_players as bp
+
+    legs = bp.own_legs(None)
+    f = legs.f
+    rng = np.random.default_rng(3)
+    for _ in range(50):
+        obs = rng.normal(size=f.history.size)
+        a = f.forward(obs)
+        a[15:] = 0.0
+        assert np.array_equal(a, f.forward_legs(obs))
+
+
+@throw_dependent()
+def test_reference_live_ahead_loop_on_time():
+    """low-17 (x1, the maintainer 11-05: the reference's acts take effect at the step they target): the coach
+    reference's x1 loop (CoachReference._play_ahead: each world step's batch decided one step ahead, on the state carried
+    there by the practice simulator for its walking robot, and sent the moment that step's state comes in) through the
+    fake live service: every act takes effect at the step it was decided for (latency 0), all but the first decided
+    ahead, the walking robot predicted by its simulator, the walk-in throws go in (as with the low-16 loop, which
+    decides on each state as it comes)."""
+    lo, hi = W.CHECK["holder_r"]
+    for f, ang, yerr in ((0.5, 0.2, -0.1), (0.7, 0.4, -0.25)):
+        made, seat, coach = _live_walk_in(round(lo + f * (hi - lo), 4), ang, yerr, ahead=True)
+        log = coach.log
+        assert made and log["refused"] == 0 and set(log["lat"]) == {"0"}, (f, log)
+        assert log["lat_by"].get("ahead", {}).get("0", 0) >= log["acts"] - 2, log["lat_by"]
+        assert getattr(coach.players[1], "sim_used", 0) > 0.5 * log["acts"], getattr(coach.players[1], "sim_used", 0)

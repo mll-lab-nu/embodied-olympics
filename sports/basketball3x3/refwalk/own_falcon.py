@@ -136,10 +136,15 @@ class Falcon:
     def forward(self, obs):
         return np.clip(np.r_[mlp(self.lower, obs), mlp(self.upper, obs)], -self.clip, self.clip)
 
+    def forward_legs(self, obs):
+        """low-17 (x1 speed): forward() for step(): the arm actor's output is never applied nor fed back (step sets it
+        to 0), so it is not computed: the same leg targets and history, bit for bit, at half the policy's cost."""
+        return np.clip(np.r_[mlp(self.lower, obs), np.zeros(N_ARM)], -self.clip, self.clip)
+
     def step(self, quat, gyro, q, dq, cmd, arms, waist_yaw):
         f, self.heading = self.frame(quat, gyro, q, dq, cmd, arms, waist_yaw)
         self.history = np.r_[self.history[N_FRAME:], f]
-        self.action = self.forward(self.history)
+        self.action = self.forward_legs(self.history)
         self.action[N_LOWER:] = 0.0  # the legs only: the arm actor's output is never applied, so it is not fed back
         self.targets = self.default_all[:N_LOWER] + self.scale * self.action[:N_LOWER]
         return self.targets
@@ -188,6 +193,9 @@ class OwnLegs:
         # with gravity compensation), now the program's own (the seat's placement holds them by plain PD only)
         self.upper_ff = upper_ff
         self.prev = None  # the legs' target in force (the observed joints.target)
+        # low-17 (x1): the live loop's act latency (s): a command decided on the state of step k takes effect at
+        # k + 1 + lead / dt, so the policy ticks on the state carried that far ahead (_ahead); 0 in process and at x5
+        self.lead_s = 0.0
         self.place()
 
     def place(self):
@@ -201,14 +209,71 @@ class OwnLegs:
         self.held_q = None  # their targets at the placement (the carry pose for the check ball's holder)
         self.upper_tau = None
         self.refused = 0
+        self.last_obs = None  # low-17: (step, dq, gyro) of the last reading (_ahead's acceleration)
+        self.sent_row = None  # low-17: the legs row of the last command sent (in force when the next one takes effect)
 
     @property
     def stepping(self) -> bool:
         return bool(self.active and np.any(self.f.command(self.cmd) != 0.0))
 
-    def tick(self, st):
+    AHEAD_ACC = 1.0  # low-17: the share of the last two readings' acceleration _ahead carries (0: the speeds alone)
+
+    def _ahead(self, st, k):
+        """low-17 (x1): the observed state carried lead_s ahead, to the world step the command takes effect at, so
+        the policy ticks where it ticks in process (one policy tick after the state it acts from): the joints at their
+        speeds plus the acceleration between the last two readings (one world step apart), the attitude turned by
+        the pelvis's body angular velocity; the legs' target in force there is the legs row sent last."""
+        L = float(self.lead_s)
+        j, pose, vel = st["joints"], st["pose"], st["velocity"]
+        q, dq = np.asarray(j["q"], float), np.asarray(j["dq"], float)
+        w = np.asarray(vel["angular_body"], float)
+        acc, wacc = np.zeros_like(dq), np.zeros(3)
+        lo = self.last_obs
+        if lo is not None and k is not None and lo[0] is not None and 0 < int(k) - int(lo[0]) <= 2:
+            gap = (int(k) - int(lo[0])) * CPS * 0.01  # the readings' world steps apart (CPS 10 ms rows each)
+            acc = self.AHEAD_ACC * (dq - lo[1]) / gap
+            wacc = self.AHEAD_ACC * (w - lo[2]) / gap
+        self.last_obs = (k, dq.copy(), w.copy())
+        q2 = q + dq * L + 0.5 * acc * L * L
+        dq2 = dq + acc * L
+        th = w * L + 0.5 * wacc * L * L
+        a = float(np.linalg.norm(th))
+        qw, qx, qy, qz = (float(x) for x in pose["quat"])
+        if a > 1e-12:
+            c, sn = math.cos(a / 2), math.sin(a / 2) / a
+            rw, rx, ry, rz = c, th[0] * sn, th[1] * sn, th[2] * sn
+            quat = [qw * rw - qx * rx - qy * ry - qz * rz, qw * rx + qx * rw + qy * rz - qz * ry,
+                    qw * ry - qx * rz + qy * rw + qz * rx, qw * rz + qx * ry - qy * rx + qz * rw]
+        else:
+            quat = [qw, qx, qy, qz]
+        tgt = list(j["target"])
+        if self.sent_row is not None:
+            tgt[:12] = list(self.sent_row)
+        return {**st, "pose": {**pose, "quat": quat}, "velocity": {**vel, "angular_body": list(w + wacc * L)},
+                "joints": {**j, "q": list(q2), "dq": list(dq2), "target": tgt}}
+
+    def ahead_state(self, st, k=None):
+        """low-17 (x1): the robot's whole observed state carried lead_s ahead for the program's decisions (_ahead's
+        joints, attitude and the legs' target in force; the pelvis moved by its linear velocity, its yaw from the
+        carried attitude); the state itself without a lead."""
+        if self.lead_s <= 0.0:
+            return st
+        L = float(self.lead_s)
+        out = self._ahead(st, k)
+        pose, v = dict(out["pose"]), (st.get("velocity") or {}).get("linear")
+        if v is not None:
+            for i, key in enumerate(("x", "y", "z")):
+                if key in pose:
+                    pose[key] = round(float(pose[key]) + L * float(v[i]), 4)
+        pose["yaw"] = round(heading_of(out["pose"]["quat"]), 4)
+        return {**out, "pose": pose}
+
+    def tick(self, st, k=None):
         """One policy tick on the robot's observed state (the end of the world step just run): the leg targets for
-        the next world step (also in the shadow, while the program's rows have the legs)."""
+        the next world step (also in the shadow, while the program's rows have the legs). low-17: under a lead
+        (lead_s > 0, the live x1 loop) on the state carried that far ahead (_ahead; k: the state's world step)."""
+        if self.lead_s > 0.0:
+            st = self._ahead(st, k)
         quat = np.asarray(st["pose"]["quat"], float)
         gyro = np.asarray(st["velocity"]["angular_body"], float)
         q = np.asarray(st["joints"]["q"], float)
@@ -248,6 +313,7 @@ class OwnLegs:
         if self.tau_max is not None:
             tau = np.clip(tau, -self.tau_max, self.tau_max)
         self.tau = [round(float(x), 4) for x in tau]
+        self.sent_row = [float(x) for x in row]  # low-17 (_ahead: the target in force at the next command's step)
         return [float(x) for x in row]
 
     def _held(self, skip=()):
@@ -299,14 +365,17 @@ class OwnLegs:
             return mine + [float(v)] * cols
         return mine + (default[-cols:] if default else [])
 
-    def step(self, st, body):
+    def step(self, st, body, k=None):
         """One world step: the program's command `body` for it (None, or what it would have sent to the arbiter's
-        walker), its robot's observed state `st`; returns the command to send. The command first sets what FALCON
-        runs on (its walking command, whether it has the legs), then FALCON ticks on the state, as the arbiter's
-        walker ticked at the boundary where the command took effect."""
+        walker), its robot's observed state `st` (k: its world step, for _ahead); returns the command to send. The
+        command first sets what FALCON runs on (its walking command, whether it has the legs), then FALCON ticks on
+        the state, as the arbiter's walker ticked at the boundary where the command took effect."""
         self.intent(body)
-        self.tick(st)
-        return self.emit(body)
+        self.tick(st, k)
+        out = self.emit(body)
+        if self.handover or not self.active:  # the program's rows have the legs: no legs row of ours in force
+            self.sent_row = None
+        return out
 
     def intent(self, body):
         """What `body` does to the walker: a walk (or release legs, or joints with walk) gives FALCON the legs with
