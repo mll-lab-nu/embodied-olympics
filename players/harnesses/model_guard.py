@@ -3,7 +3,7 @@
 sent again.
 
 Why: a single model request sometimes hangs for 5-30 minutes before its first byte (Astra on Azure and OpenRouter,
-2026-10-16: 444 s, 1270 s, ~1950 s; review-notes handoff/revtime.md) and the seat loses a review on time
+2026-10-16: 444 s, 1270 s, ~1950 s) and the seat loses a review on time
 (ready_timeout). Neither CLI cuts such a request in time: Codex's stream_idle_timeout_ms did not fire on a 444 s wait
 for the first byte, and both CLIs only retry after their own timeouts of several minutes.
 

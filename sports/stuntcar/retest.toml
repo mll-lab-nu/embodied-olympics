@@ -1,23 +1,22 @@
-# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, Chi 11-04).
+# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, 11-04).
 # Read by the re-test tool and by the release card; never enters a match (tools/sportlib.py NOT_IN_SIM).
 schema = "eo-retest/1"
 sport = "stuntcar"
 card = "stuntcar"
-zh = "特技车"
 en = "Stunt car"
 kind = "solo"
 status = "filled"
 
 # the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
 node = [
-  { id = "lands", layer = 1, zh = "落地", en = "lands", card = ["C2"], source = "record", pool = true, num = "landed", den = "jumps", min_n = 3, op = ">=", value = 0.667, crit_zh = "计分跳合计：落地（没摔车、没出走廊、没判失败）≥ 2/3", crit_en = "scored jumps pooled: landed (no crash, corridor kept, no fail) >= 2/3" },
-  { id = "lands_soft", layer = 1, zh = "稳落", en = "lands softly", card = ["C2"], source = "record", pool = true, num = "soft", den = "jumps", min_n = 3, op = ">=", value = 0.5, crit_zh = "落地下沉 ≤ 3 m/s 且执行分 ≥ 7 的跳 ≥ 1/2", crit_en = "jumps landed with sink <= 3 m/s and execution >= 7 >= 1/2" },
-  { id = "rotation", layer = 2, zh = "一个转体", en = "one rotation", card = ["C1"], source = "record", metric = "rotation_landed", op = ">=", value = 1, games = 0.667, crit_zh = "落地的计分跳里有转数 ≥ 1 的，≥ 4/6 场", crit_en = "a landed scored jump with >= 1 turn, in >= 4/6 of the events" },
-  { id = "two_families", layer = 2, zh = "两个动作家族", en = "two trick families", card = ["C4"], source = "record", metric = "two_families", op = ">=", value = 1, games = 0.667, crit_zh = "落地的计分跳里动作家族 ≥ 2 种，≥ 4/6 场", crit_en = ">= 2 trick families among the landed scored jumps, in >= 4/6 of the events" },
-  { id = "multi_or_axis", layer = 3, zh = "多周或换轴", en = "multiple turns or an axis change", card = ["C1"], source = "record", metric = "multi_or_axis", op = ">=", value = 1, games = 0.5, crit_zh = "落地的跳里转数 ≥ 2 或换轴 ≥ 1，≥ 3/6 场", crit_en = "a landed jump with >= 2 turns or an axis change, in >= 3/6 of the events" },
-  { id = "combo", layer = 3, zh = "组合动作", en = "a combination", card = ["C1", "C4"], source = "record", metric = "combo", op = ">=", value = 1, games = 0.333, crit_zh = "落地的跳里换轴 + 2 周以上或组合转 ≥ 1，≥ 2/6 场", crit_en = "a landed jump with an axis change and >= 2 turns, or a combo turn, in >= 2/6 of the events" },
-  { id = "reaches_reference", layer = 4, zh = "达到参考程序", en = "reaches the reference", card = ["C1", "C2", "C4"], source = "score", op = ">=", value = 1.0, crit_zh = "赛事总分对参考程序的平均比值 ≥ 1.0", crit_en = "mean ratio of the event total to the reference >= 1.0" },
-  { id = "beats_reference", layer = 4, zh = "超过参考 50 %", en = "50 % above the reference", card = ["C1", "C4"], source = "score", op = ">=", value = 1.5, crit_zh = "平均比值 ≥ 1.5", crit_en = "mean ratio >= 1.5" },
+  { id = "lands", layer = 1, en = "lands", card = ["C2"], source = "record", pool = true, num = "landed", den = "jumps", min_n = 3, op = ">=", value = 0.667, crit_en = "scored jumps pooled: landed (no crash, corridor kept, no fail) >= 2/3" },
+  { id = "lands_soft", layer = 1, en = "lands softly", card = ["C2"], source = "record", pool = true, num = "soft", den = "jumps", min_n = 3, op = ">=", value = 0.5, crit_en = "jumps landed with sink <= 3 m/s and execution >= 7 >= 1/2" },
+  { id = "rotation", layer = 2, en = "one rotation", card = ["C1"], source = "record", metric = "rotation_landed", op = ">=", value = 1, games = 0.667, crit_en = "a landed scored jump with >= 1 turn, in >= 4/6 of the events" },
+  { id = "two_families", layer = 2, en = "two trick families", card = ["C4"], source = "record", metric = "two_families", op = ">=", value = 1, games = 0.667, crit_en = ">= 2 trick families among the landed scored jumps, in >= 4/6 of the events" },
+  { id = "multi_or_axis", layer = 3, en = "multiple turns or an axis change", card = ["C1"], source = "record", metric = "multi_or_axis", op = ">=", value = 1, games = 0.5, crit_en = "a landed jump with >= 2 turns or an axis change, in >= 3/6 of the events" },
+  { id = "combo", layer = 3, en = "a combination", card = ["C1", "C4"], source = "record", metric = "combo", op = ">=", value = 1, games = 0.333, crit_en = "a landed jump with an axis change and >= 2 turns, or a combo turn, in >= 2/6 of the events" },
+  { id = "reaches_reference", layer = 4, en = "reaches the reference", card = ["C1", "C2", "C4"], source = "score", op = ">=", value = 1.0, crit_en = "mean ratio of the event total to the reference >= 1.0" },
+  { id = "beats_reference", layer = 4, en = "50 % above the reference", card = ["C1", "C4"], source = "score", op = ">=", value = 1.5, crit_en = "mean ratio >= 1.5" },
 ]
 
 [retest]

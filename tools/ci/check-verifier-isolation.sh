@@ -13,7 +13,7 @@
 #   standard task's sim sidecar) are *_trusted and never mounted by the agent's container. Every task. A seat's
 #   skill container (skill_<seat>, the skill in the loop: it runs the player's own code) mounts the player's output
 #   volume read-only and nothing else that is not *_trusted.
-# - one exception (Chi 11-05, option A): a team task's sim sidecar mounts the team workspaces team_<side><n> (written
+# - one exception (option A): a team task's sim sidecar mounts the team workspaces team_<side><n> (written
 #   by the seats) for the in-team sync, which copies files between teammates and never runs them. Only the sidecar
 #   named sim may mount them; the verifier never does (the rule below).
 t="$1"; python3 - "$t" <<'PY'

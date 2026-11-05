@@ -35,7 +35,7 @@ Platform side only: screen/ is never in the sim, a seat or the practice player's
     python3 sports/javelin/screen/practice_player.py strength [--level 1] [--seeds 10] [--workers 4]
 PYTHONPATH: the repository, framework/, sports/javelin and a directory holding kit -> sports/_kit (as the sim has
 them) and kit_offline -> sports/_kit_offline (the search; sports/_kit_offline/__init__.py). `make` is about 40
-core-hours (an hour or two on 32 cluster A cores per search; run them apart with --only, then pick); `pick` and `table` 1-2
+core-hours (an hour or two on 32 cluster cores per search; run them apart with --only, then pick); `pick` and `table` 1-2
 core-hours (WINDS x JIT_MS + 100 throws a technique), `strong` 861 throws a technique and side (about 6 minutes on 64
 cores for 68 techniques with --prune, 2026-11-03), `strength` a few core-minutes.
 After a change of the event's physics or rules, run `make` again (other seeds: --only far|safe --seed S), then

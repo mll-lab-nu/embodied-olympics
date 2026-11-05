@@ -1,4 +1,4 @@
-"""The robot library's one trusted limit / servo path (bodies/README.md "限位与伺服").
+"""The robot library's one trusted limit / servo path (bodies/README.md "Limits and servo").
 
 Every robot of the library sends its commands through this module, and nothing else writes a library robot's
 actuators: a robot's `body.py` builds its servo here (`Servo`, `Actuators`, `PlanarBase`, `WalkCommand`) from its

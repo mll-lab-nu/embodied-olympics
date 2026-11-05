@@ -1,6 +1,6 @@
 # bodies/galaxea_r1pro
 
-The **Galaxea R1 Pro** as a RoboOlympics body: the wheeled humanoid of the BEHAVIOR Challenge (OmniGibson's `R1Pro`).
+The **Galaxea R1 Pro** as an Embodied Olympics body: the wheeled humanoid of the BEHAVIOR Challenge (OmniGibson's `R1Pro`).
 Two 7-DOF Galaxea A2 arms on a 4-DOF torso (three pitch joints: "knee", "hip", the chest's counter-pitch; a yaw waist)
 on a three-wheel vector-steering chassis; a fixed head with a stereo camera. Same API, controlled vector and servo law
 as `bodies/wheeled_humanoid` (the RB-Y1), so `bodies/control/wholebody.py` and the wheeled sports' code drive it unchanged.

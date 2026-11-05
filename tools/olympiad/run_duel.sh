@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run one configuration of a two-player Olympiad task (default tasks/tabletennis-duel-wallclock-program-standard).
+# Run one configuration of a two-player Olympiad task (default tasks/badminton_g1-duel-program-standard).
 #   run_duel.sh [--task NAME] --a ENTRANT --b ENTRANT [--slowdown S] [--seed N|hidden:I] [--first A|B] [--tag TAG]
 # A thin wrapper of the framework Runner (framework/run/legacy.py; IMPL-RUN 10-20), as run_solo.sh: one Fixture run on
 # HarborBackend, its Run record and evidence under runs/<fixture>/run-<n>/, reruns of the same fixture by the Runner.
@@ -8,7 +8,7 @@
 # to that seat's metering proxy only; *-sub: the ChatGPT subscription of $CODEX_ENV_FILE to its own seat's proxy only.
 # Prints `<job>: <reward.json>` last.
 set -euo pipefail
-task=tabletennis-duel-wallclock-program-standard a= b= slowdown= seed=1 first=A tag=tt
+task=badminton_g1-duel-program-standard a= b= slowdown= seed=1 first=A tag=bm
 while [ $# -gt 0 ]; do
   case $1 in
     --task) task=$2; shift 2;; --a) a=$2; shift 2;; --b) b=$2; shift 2;; --slowdown) slowdown=$2; shift 2;; --seed) seed=$2; shift 2;;

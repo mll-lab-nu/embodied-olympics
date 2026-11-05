@@ -956,7 +956,7 @@ def test_a_stone_without_spin_curls_a_random_way():
 
 
 def test_scripted_team_plays_as_a_platform_seat():
-    """STANDARDS v0.1 1.4 (our branch: core/platform_seat.py TurnSeat; Chi's question 53 assumed yes): with
+    """STANDARDS v0.1 1.4 (our branch: core/platform_seat.py TurnSeat; question 53 assumed yes): with
     cfg.platform_seat (sport.toml [platform_seat], format `match`) the scripted team plans in a process of its own and
     the match is the in-process one (same digest, levels 1 and 4); a copy of the match (a clone) plans in-process."""
     import copy

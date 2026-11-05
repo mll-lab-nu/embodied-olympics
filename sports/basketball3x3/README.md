@@ -2,7 +2,7 @@
 
 FIBA 3x3 basketball for six simulated Unitree G1 humanoids of the robot library (`bodies/unitree_g1`), one coding agent
 per robot (the `team` format: seats A1-A3 against B1-B3, teammates talk only through the core's team channel). Only the
-**low level** is published ("Agent as Robotics Engineer", docs/framework_zh.md §6.3): a player gets its robot's model,
+**low level** is published ("Agent as Robotics Engineer", docs/ARCHITECTURE.md §4): a player gets its robot's model,
 the joint interface with the real limits and a public toolkit, and develops the sport's skills itself. Its throw
 (`/app/output/skill/throw.py`) is also evaluated after the match.
 
@@ -128,7 +128,7 @@ forward and closed. No passes.
 
 * **Frozen** (2026-10-16, revision `basketball3x3-low-8+core-0.2`, 20 hidden seeds in the cell `team`): the court,
   the ring and the walking policy as they are (the owner's decisions of 2026-10-15); no high level (screening report:
-  docs/screening/basketball3x3.md).
+  the internal screening notes).
 * **The reference plays no team game yet, and the game is mostly check balls.** Reference vs reference (screening step
   4 on low-6): live-ball shots 11 of 2051 in 800 games (both teams press; a pressing robot a step away blocks the 1.4
   s throw); check-ball shots 57 %. After a made basket the referee hands the ball to the other team under the ring,

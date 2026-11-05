@@ -1,4 +1,4 @@
-"""The execution fingerprint of a Run (fw_pattern_1020.md §3.8 "执行指纹"; eo-run/1 execution_fingerprint).
+"""The execution fingerprint of a Run (eo-run/1 execution_fingerprint).
 
 What this execution actually used: the backend and its version, the host (name, CPU model, kernel, container runtime),
 the image digests actually started, the Host runtime version, the numeric-library and thread settings of the world,

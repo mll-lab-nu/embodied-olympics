@@ -90,7 +90,7 @@ ADAPTER = (("flange", (0.0405, -0.003, 0.0, 0.0505, -0.003, 0.0), 0.026),
 
 
 def racket_adapter(root: ET.Element, pre: str) -> None:
-    """The racket hand drawn as a real G1 would carry a racket (G1HAND, Chi 11-04): the right rubber hand taken off
+    """The racket hand drawn as a real G1 would carry a racket (G1HAND, 11-04): the right rubber hand taken off
     (the racket's grip ran through it) and the racket held on the wrist by an adapter (a flange on the wrist's end face
     and a clamp around the grip's butt). Drawing only: the rubber hand is a visual mesh (no collision, density 0; its
     mass stays in the wrist_yaw_link's inertial, now the adapter's) and the adapter geoms have no mass and no contacts,

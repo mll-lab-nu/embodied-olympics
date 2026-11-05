@@ -1,5 +1,5 @@
 """soccer_ssl's practice worlds against a black-box practice player (sport.toml [devworld.practice_player]): the practice
-opponent "practice_player" puts the practice player on the other team of the duel's world. Since Chi 11-03 that player
+opponent "practice_player" puts the practice player on the other team of the duel's world. Since 11-03 that player
 is TIGERs Sumatra (practice_player/champion.py; tests/test_champion.py); the scripted coach (practice_player/coach.py,
 a screening baseline, never offered) is loaded here in its place (PRACTICE_PLAYER_LOCAL) to check the practice world's
 player interface: it plays from a seat's observation through the skill level only; its directory is no official file

@@ -7,7 +7,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
 py="$(bash tools/ci/runner/venv.sh)"
-export PATH="$(dirname "$py"):$PATH" BILLIARDS_HELPER_TEST=0
+export PATH="$(dirname "$py"):$PATH"
 sel=()
 if [ "${1:-}" = --select ]; then sel=(--select "$2"); fi
 # gen-2 (impl/task-cutover): a task's Harbor package is a build product (.gitignore); write the packages first, so the

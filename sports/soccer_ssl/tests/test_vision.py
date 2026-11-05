@@ -1,4 +1,4 @@
-"""The main observation of Division A (soccer_ssl-3, Chi 10-22): SSL-Vision's detections, the tracker, the game
+"""The main observation of Division A (soccer_ssl-3, 10-22): SSL-Vision's detections, the tracker, the game
 controller's message - exactly the fields real SSL software receives, no ground truth beyond them, with the RC2021
 realism of sim/vision.py (deviation S2). Run: python3 sports/soccer_ssl/tests/test_vision.py [name-filter ...]."""
 

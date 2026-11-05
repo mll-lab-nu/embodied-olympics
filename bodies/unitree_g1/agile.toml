@@ -1,5 +1,5 @@
 # A walker's parameters (bodies/unitree_g1/body.py: loaded into the body declaration's [walk] only where this file
-# is present; Chi 10-30: the body files carry no policy code or data, a seat given no walker holds none of it)
+# is present; 10-30: the body files carry no policy code or data, a seat given no walker holds none of it)
 # AGILE (S9; Apache-2.0, policy/LICENSE.agile): another optional walking policy, a sport opts in with
 # rig(..., walker="agile") (agile.py). NVIDIA's velocity-height policy, trained in Isaac Lab on the 29-DOF G1 (legs
 # only; the arms and the waist yaw moved at random while it stood, held at 0 while it walked). The weights and

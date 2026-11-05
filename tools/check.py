@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tools/check SPORT: every check a sport must pass before its pull request (docs/framework_zh.md §8 step ④, §9).
+"""tools/check SPORT: every check a sport must pass before its pull request (docs/ARCHITECTURE.md §6, §7).
 
     tools/check SPORT [--stages 1,2,3,4,5,6] [--quick] [--all-tasks] [--harbor] [--external DIR]
 
@@ -29,7 +29,7 @@
                nop on every seat scores 0; the reference player on every seat scores success = 1 in a duel (the
                match is playable) and a solo format (the success line), and plays a valid match to its end against a
                scripted opponent or with graded levels (end to end, no win required; --harbor: Harbor). Such a format
-               also gets the reference check of 2026-10-11 (docs/screening/README.md): the sport's [reference] match
+               also gets the reference check of 2026-10-11 (CONTRIBUTING.md): the sport's [reference] match
                hook with truth perception, >= 20 seeds per opponent level: the majority won at the lowest level, wins
                not rising with the level (opponent calibration); camera-only can win: the camera reference (the same
                hook, perception "camera", [reference] camera_seeds) wins the lowest level's majority, or a model's
@@ -38,7 +38,7 @@
                FAIL once the sport is frozen ([official.hidden_seeds]). Seeds: the sport's calibration set
                (tools/seeds.py --pool calibration: hidden worlds, never the official ones) when it registered one and
                its private part is on this host; else the public seeds 1..N with a loud WARN. --jobs N: containers at once
-  6 modes      only with [modes.low] (docs/framework_zh.md §6.3.7, §9 robot and mode rules 4, 5, 10): the post-match
+  6 modes      only with [modes.low] (docs/ARCHITECTURE.md §6, robot and mode rules 4, 5, 10): the post-match
                evaluator (tools/skill_eval.py, isolated container) on our implementation (every hidden request
                feasible, the contract's request schema = the high level's act schema), on the reference skill (API
                test >= reference_min, deterministic) and on the boundary baseline (API test <= boundary_max), and
@@ -334,7 +334,7 @@ def contract(sport: str, R: Report):
             continue
         w = wallcap.check_task(tdir)
         # A WARNING, not a FAIL, for now (freeze 2026-11-04): ten sports on main have limits below an idle seat's worst
-        # case, and their owners should not get new red rows on the freeze night. Chi may promote it to FAIL after the
+        # case, and their owners should not get new red rows on the freeze night. a maintainer may promote it to FAIL after the
         # freeze: pass `w["status"] != "FAIL"` as the row's result again and keep `warn` for the WARN status only.
         R.add(S, f"wall cap {tid}: an idle seat's match ends inside wall_cap_s and the agent limit", True,
               f"worst {w['worst_s']} s, wall_cap_s {w['wall_cap_s']}, agent {w['agent_timeout_s']}"
@@ -618,8 +618,7 @@ def stage_golden(sport, R: Report, external=None):
 
 
 # ------------------------------------------------------------------------------------------------ stage 5 reference
-# The reference check (user rule BASEPERC, 2026-10-11; docs/construction_zh.md §2 problem 6 and step 4 "参考解";
-# docs/screening/README.md "Reference check"), in two parts:
+# The reference check (rule BASEPERC, 2026-10-11; CONTRIBUTING.md "The reference check"), in two parts:
 #   opponent calibration (one-side formats against a scripted opponent or with graded levels): the reference with
 #     TRUTH perception wins the majority of the lowest level and its wins do not rise with the level (>= 20 seeds per
 #     level); without the [reference] match hook: WARN, FAIL once frozen ([official.hidden_seeds]); truth matches
@@ -632,8 +631,8 @@ def stage_golden(sport, R: Report, external=None):
 # A one-side format with neither a scripted opponent nor levels keeps its success line (reference -> success 1).
 # Seeds: the calibration set's worlds (tools/seeds.py --pool calibration; calibration_plan) when the sport registered
 # one and its private part is on this host, else the public seeds of [reference] seeds with a loud WARN.
-MIN_SEEDS = 20                          # per level (the user's 20-seed rule of 2026-10-11)
-CAMERA_SEEDS = 5                        # camera matches only confirm (docs/construction_zh.md step 4: 5-10 per level)
+MIN_SEEDS = 20                          # per level (the 20-seed rule of 2026-10-11)
+CAMERA_SEEDS = 5                        # camera matches only confirm (5-10 per level)
 
 REF_RUNNER = r'''
 """tools/check stage 5: one sport.toml [reference] match hook, several seeds, in the sport's image (/srv). /out (this
@@ -734,9 +733,19 @@ def calibration_verdict(by_level: dict, levels: list, n_min: int = MIN_SEEDS) ->
     return not bad, detail + ("" if not bad else " -- " + "; ".join(bad))
 
 
+INTERNAL_EVIDENCE = "internal:"
+
+
+def is_internal_label(evidence) -> bool:
+    """An evidence value that names a record kept outside the repository: "internal: <label>" with a non-empty label."""
+    v = str(evidence).strip()
+    return v.startswith(INTERNAL_EVIDENCE) and bool(v[len(INTERNAL_EVIDENCE):].strip())
+
+
 def registered_wins(d: dict, fmt: str, levels: list, repo: Path = sportlib.REPO) -> tuple[list[str], list[str]]:
     """sport.toml [[reference.camera_wins]] for `fmt`: (valid entries as text, problems). An entry: format, level (one
-    of the format's levels), who (the model / agent), score, evidence (a file in the repository, `#anchor` allowed)."""
+    of the format's levels), who (the model / agent), score, evidence: a file in the repository (`#anchor` allowed), or
+    a label "internal: <what the record is>" for a record kept outside the repository (no path or URL; not checked)."""
     good, bad = [], []
     for e in (d.get("reference") or {}).get("camera_wins", []):
         if e.get("format") != fmt:
@@ -746,7 +755,7 @@ def registered_wins(d: dict, fmt: str, levels: list, repo: Path = sportlib.REPO)
             bad.append(f"camera_wins entry without {', '.join(miss)}")
         elif e.get("level") not in levels and levels != [None]:
             bad.append(f"camera_wins level {e.get('level')!r} is not one of {levels}")
-        elif not (repo / str(e["evidence"]).split("#")[0]).is_file():
+        elif not is_internal_label(e["evidence"]) and not (repo / str(e["evidence"]).split("#")[0]).is_file():
             bad.append(f"camera_wins evidence {e['evidence']!r}: no such file")
         else:
             good.append(f"{e['who']} won L{e.get('level')} {e['score']} with cameras only ({e['evidence']})")
@@ -761,7 +770,7 @@ def camera_verdict(cam: dict, good: list[str], bad: list[str], level) -> tuple[b
 
 
 SHARED_HOOK = (Path(__file__).resolve().parent / "screen" / "play.py",          # the step-4 loop and the shared hook
-               Path(__file__).resolve().parent / "screen" / "reference_hook.py")  # (docs/screening/README.md)
+               Path(__file__).resolve().parent / "screen" / "reference_hook.py")  # (CONTRIBUTING.md)
 
 
 def run_hook(sport: str, hook: str, fmt: str, level, seeds: list, perception: str) -> list[dict]:
@@ -849,8 +858,8 @@ def stage_reference(sport, R: Report, fmt: str, jobs: int = 1):
                      "perception) with perception \"truth\" (true state) or \"camera\" (the camera-only reference) "
                      "-> {won, scores: [ours, theirs], report: {name: [count, of]}}; the shared one is two lines "
                      "(tools/screen/reference_hook.py: sports/<sport>/screen/reference.py `from reference_hook import "
-                     "hook; match = hook()`, match = \"screen.reference:match\"; docs/screening/README.md, "
-                     "\"Reference check\")" + (f"; got {hook!r}" if hook else ""), warn=not frozen)
+                     "hook; match = hook()`, match = \"screen.reference:match\"; CONTRIBUTING.md, "
+                     "\"The reference check\")" + (f"; got {hook!r}" if hook else ""), warn=not frozen)
     seeds = seed_list(rd.get("seeds"), list(range(1, MIN_SEEDS + 1)))
     cseeds = seed_list(rd.get("camera_seeds"), seeds[:CAMERA_SEEDS])
     cal, cal_cam, why = calibration_plan(sport, fmt, levels, len(seeds), len(cseeds))
@@ -975,8 +984,8 @@ ONBOARD_TEXT = ("on-board controller next to the simulator", "The skill in the l
 
 
 def stage_open_control(sport, R: Report, d: dict, lo: dict, harbor=False):
-    """Stage 6 under open robot control, the five checks of the new framework (framework_arch_zh.md "旧技能合同的迁移";
-    fw-v1): (1) the physical interface: the low level's /spec actions for every seat of every low format (in the
+    """Stage 6 under open robot control, the five checks of the new framework (the migration of
+    the old skill contract; fw-v1): (1) the physical interface: the low level's /spec actions for every seat of every low format (in the
     sport's image) and the toolkit manifest's sha256 (framework/skilleval/toolkit.py); (2) legal control: every generated low
     task has no skill container, no RCB_SKILL_INLOOP_* and no on-board controller section, and is not legacy; (3) the
     real limits: stage 1's limit rows and the toolkit's [limits]; (4) solvable: the low task's oracle ([modes.low]

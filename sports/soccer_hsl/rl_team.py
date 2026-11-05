@@ -2,7 +2,7 @@
 policy picks one skill for each of the two field robots (in role order: lead = the field robot that plays the ball,
 other), on top of the platform's own skills (soccer-rc-9: the skill layer's walk and kick; the plan was trained on soccer-rc-8's walking policy and rl_kick.py v2) and
 the truth reference's rule handling (coach.Coach "reference": ready / set positions, the goalkeeper, kick-offs, free
-kicks, penalties, the shoot-out, the game-stuck back-off). The question it answers (Chi 10-26): does learned play find
+kicks, penalties, the shoot-out, the game-stuck back-off). The question it answers (10-26): does learned play find
 spacing and quick passing that beats every robot chasing the ball?
 
   skills  chase       the reference's striker: behind the ball on the line to the goal, the in-walk kick at it

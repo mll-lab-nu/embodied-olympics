@@ -1,5 +1,5 @@
 <!-- One part per pull request (CONTRIBUTING.md). For a NEW SPORT, fill in all of this; otherwise delete it. -->
-## New sport: entry gates (docs/framework_zh.md §8)
+## New sport: entry gates (docs/ARCHITECTURE.md section 7)
 1. Physics is credible in the engine:
 2. The model has real decisions (not only a controller):
 3. Playable from the cameras only:

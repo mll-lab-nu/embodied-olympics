@@ -1,5 +1,5 @@
-"""The competition's brief (the unified instruction of 10-30: Competition / Task / Fixture are three layers; coord-home inbox
-gpt_prompt_design_1030.md, review-notes ARCHIVE 10-30 "统一提示词"). The Task's instruction and its RULES.md are
+"""The competition's brief (the unified instruction: Competition / Task / Fixture are three
+layers). The Task's instruction and its RULES.md are
 frozen with the Task release and say nothing about any competition; when a Competition seats a fixture, the seat gets
 
     the instruction  framework.task.instruction.compose(text, brief(comp, ts)): the brief's "rules" lines (chapter 2:
@@ -81,7 +81,7 @@ def _agent_opponents(ts: dict) -> bool:
 
 def standings_sentence(ts: dict) -> str:
     """The league standings' order in one sentence (season.order); the gait score named where it applies, with what it
-    never does (Chi 10-30)."""
+    never does."""
     order = [x for x in season.order(ts) if x != "points"]
     words = []
     for x in order:
@@ -167,7 +167,7 @@ def heats_counts(comp: dict) -> tuple[int | None, int]:
     comp = taxonomy.normalize(comp)[0]     # a new-style definition: its ids from its taxonomy block
     p = ((comp.get("schedule") or {}).get("params") or {})
     m = (p.get("trial") or {}).get("matches")
-    if isinstance(m, int) and not isinstance(m, bool) and m > 0:   # stated (Chi 11-04: e.g. 3)
+    if isinstance(m, int) and not isinstance(m, bool) and m > 0:   # stated (e.g. 3)
         return m, int(p.get("advance", 2))
     from . import seeds as seeds_mod  # noqa: PLC0415
     try:

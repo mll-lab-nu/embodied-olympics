@@ -1,4 +1,4 @@
-"""The sport's declarations (sport.toml next to its plugin.py, docs/framework_zh.md §4.2): data, read by the core
+"""The sport's declarations (sport.toml next to its plugin.py): data, read by the core
 (observation whitelist, team channel, success line, timing), the generator, the checks and the documentation."""
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ def layer_delay(decl: dict, action_level: str | None) -> int | None:
     return v
 
 
-# core 0.5.20 (REQLIMIT, Chi 11-02): the largest request body a seat may send, per sport. sport.toml
+# core 0.5.20: the largest request body a seat may send, per sport. sport.toml
 # [limits] request_max_kib = N with `measured` (where the measurement is), N a whole number of KiB from 64 to 1024;
 # undeclared: 64 KiB, every sport's limit before 0.5.20. Read by the match service (core/http.py) and the practice
 # service (core/practice.py), stated in /spec request_limits, the practice usage and every refusal.

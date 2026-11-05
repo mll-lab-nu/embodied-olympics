@@ -2,7 +2,7 @@
 per side ("you" / "opponent"), batting (plate appearances, hits, walks, strikeouts, runs; the pitches faced, swung at
 and put in play) and pitching (pitches, strike rate); per half-inning, who batted, its runs and how it ended. From the
 world's final.json (`pitches`, `decisions`, `game`), no replay. feed_fields: the public and own part of final.json
-sport_fields (A4-persist, D1-feed; Chi 11-04)."""
+sport_fields (A4-persist, D1-feed; 11-04)."""
 from __future__ import annotations
 
 STRIKES = ("called_strike", "swinging_strike", "foul", "foul_tip", "in_play")   # the umpire's strikes (a ball in play too)
@@ -69,7 +69,7 @@ PITCH_PUBLIC = ("k", "inning", "batting", "result", "swung")   # a pitch the oth
 
 
 def feed_fields(ctx: dict) -> dict:
-    """The part of final.json sport_fields the seat sees (SERIESFEED, Chi 11-04): the referee's public facts (PUBLIC),
+    """The part of final.json sport_fields the seat sees (SERIESFEED, 11-04): the referee's public facts (PUBLIC),
     this seat's own entries (its robots' power and leg usage), every pitch its own side threw in full and the other
     side's pitches only as the umpire called them (no speed, crossing point or zone value, which are the world's
     truth); never the platform opponent's record (`opponent`: its refusals and throws) nor the robots' self-collision

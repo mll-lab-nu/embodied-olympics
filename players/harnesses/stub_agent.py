@@ -8,7 +8,7 @@ agent shell marker, so its `game ready` counts as the agent's own); MODE:
             review window -> a short `game ready`; the post-match request -> /app/output/controller.toml; then exit.
             STUB_SLOW_WAKE=N: the N-th wake hangs (the wake's budget must stop it)
 
-STUB_PREP_END=crash|blocked (the preparation wake, Chi 11-05): the first `start` ends abnormally before it deploys,
+STUB_PREP_END=crash|blocked (the preparation wake): the first `start` ends abnormally before it deploys,
 while the match is in its preparation: crash = exit code 3; blocked = exit code 0 after an Antigravity-form `result`
 event holding Gemini's block notice in STUB_STREAM (the exit-0 end only the stream tells, session_end.py). A `wake` in
 the preparation then does what `start` does (deploy, wait for the kick-off, exit).

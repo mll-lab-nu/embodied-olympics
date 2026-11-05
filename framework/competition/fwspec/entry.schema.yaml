@@ -1,118 +1,118 @@
-# eo-entry/1：一个冻结的参赛系统（Entry）。
-# Entry = 模型 + harness + 预算 + 启动合同；agent 自己写的控制器和训练程序在比赛中产生，不在这里声明。
-# entry_digest = sha256(JCS(去掉 entry_digest 字段的记录))。凭据只写名字，值由网关按座位注入。
-# 同一个 Entry 用于 fresh 和 persistent；persistent 下每场怎么开局、快照要排除哪些凭据路径，在这里事先声明。
+# eo-entry/1: a frozen entrant system (Entry).
+# Entry = model + harness + budget + launch contract; the controllers and training programs the agent writes are produced during the match and not declared here.
+# entry_digest = sha256(JCS(the record without the entry_digest field)). Credentials are named only; the gateway injects their values per seat.
+# The same Entry serves fresh and persistent; how each persistent match starts and which credential paths snapshots exclude are declared here in advance.
 $schema: "http://json-schema.org/draft-07/schema#"
 $id: "https://eo.example/fwspec/entry.schema.yaml"
 title: "eo-entry/1"
-description: "一个可启动的完整参赛系统的冻结版本。"
+description: "A frozen version of a complete, launchable entrant system."
 type: object
 additionalProperties: false
 required: [schema, entry_id, entrant, version, kind, model, harness, credentials, budget, launch, persistence, entry_digest]
 properties:
   schema:
     const: "eo-entry/1"
-    description: "记录类型和版本。"
+    description: "Record type and version."
   entry_id:
     $ref: "common.schema.yaml#/definitions/EntryId"
-    description: "参赛者稳定名 @ 版本。"
+    description: "The entrant's stable name @ version."
   entrant:
     type: string
     pattern: "^[a-z0-9][a-z0-9-]{1,47}$"
-    description: "参赛者的稳定名字；榜单按它显示，persistent 的作品线也按它串。"
+    description: "The entrant's stable name; boards display it, and persistent work lines are chained by it."
   version:
     type: integer
     minimum: 1
-    description: "版本号；任何可能改变结果的修改都升版本。"
+    description: "Version number; any change that might change results bumps the version."
   kind:
     enum: [agent, builtin]
-    description: "agent：模型驱动的参赛系统；builtin：平台的参考选手或空选手，只能出现在临时场次。"
+    description: "agent: a model-driven entrant system; builtin: the platform's reference player or empty player, ad-hoc fixtures only."
   display_name:
     type: string
-    description: "给人看的名字。"
+    description: "Name for people to read."
   model:
     type: [object, "null"]
     additionalProperties: false
     required: [id, provider, route, params, provider_memory]
-    description: "模型和连接方式；builtin 写 null。"
+    description: "Model and how it is reached; null for builtin."
     properties:
-      id: {type: string, description: "模型标识，例如 claude-opus-5-5。"}
-      provider: {type: string, description: "服务商。"}
+      id: {type: string, description: "Model id, e.g. claude-opus-5-5."}
+      provider: {type: string, description: "Provider."}
       route:
         type: object
         additionalProperties: false
         required: [gateway_route]
-        description: "网关路由：座位的模型调用经本座位网关走哪条路由。"
+        description: "Gateway route: which route the seat's model calls take through the seat's gateway."
         properties:
-          gateway_route: {type: string, description: "网关路由名（例如 anthropic-oauth、azure、chatgpt-sub）。"}
-          deployment: {type: [string, "null"], description: "固定的部署名；故障转移不许换到别的部署。"}
-          failover: {enum: [none, same_deployment_pool], description: "故障转移范围；实际路由记进 Run 的执行指纹。"}
-      params: {type: object, description: "模型参数，例如 reasoning_effort。"}
-      provider_memory: {const: "off", description: "服务商侧的账号级记忆必须关掉，或者按参赛者隔离（persistent 不变量 5）。"}
+          gateway_route: {type: string, description: "Gateway route name (e.g. anthropic-oauth, azure, chatgpt-sub)."}
+          deployment: {type: [string, "null"], description: "The fixed deployment name; failover may not switch to another deployment."}
+          failover: {enum: [none, same_deployment_pool], description: "Failover scope; the actual route is recorded in the Run's execution fingerprint."}
+      params: {type: object, description: "Model parameters, e.g. reasoning_effort."}
+      provider_memory: {const: "off", description: "Provider-side account-level memory must be off, or isolated per entrant (persistent invariant 5)."}
   harness:
     type: object
     additionalProperties: false
     required: [name, version, adapter, args, disabled_tools, shell_markers]
-    description: "harness 和它的适配器；比赛服务不认识任何产品名，产品相关的东西都在这里。"
+    description: "The harness and its adapter; the match service knows no product names, everything product-specific lives here."
     properties:
-      name: {type: string, description: "harness 名。"}
-      version: {type: string, description: "固定版本。"}
+      name: {type: string, description: "Harness name."}
+      version: {type: string, description: "Pinned version."}
       adapter:
         type: object
         additionalProperties: false
         required: [ref, digest]
-        description: "适配器：install / start / status / stop / export 五个接口的实现。"
+        description: "The adapter: implements the five interfaces install / start / status / stop / export."
         properties:
-          ref: {type: string, description: "适配器标识。"}
+          ref: {type: string, description: "Adapter id."}
           digest: {$ref: "common.schema.yaml#/definitions/Digest"}
-      args: {type: object, description: "固定的启动参数。"}
-      disabled_tools: {type: array, items: {type: string}, description: "harness 永远拿不到的工具（联网搜索、定时唤醒等）。"}
-      shell_markers: {type: array, items: {type: string}, description: "harness 自身进程名前缀，用来给请求打来源标签（agent / program）。"}
+      args: {type: object, description: "Fixed launch arguments."}
+      disabled_tools: {type: array, items: {type: string}, description: "Tools the harness never gets (web search, timed wake-ups, etc.)."}
+      shell_markers: {type: array, items: {type: string}, description: "Process-name prefixes of the harness itself, used to label requests by source (agent / program)."}
   credentials:
     type: object
     additionalProperties: false
     required: [refs, scope]
-    description: "凭据：只写名字，值只在平台的密钥库，由本座位网关持有。"
+    description: "Credentials: names only; the values live only in the platform's secret store, held by this seat's gateway."
     properties:
-      refs: {type: array, items: {type: string}, description: "凭据名。"}
-      scope: {const: seat, description: "凭据只到达本座位的网关。"}
+      refs: {type: array, items: {type: string}, description: "Credential names."}
+      scope: {const: seat, description: "Credentials reach only this seat's gateway."}
   budget:
     type: object
     additionalProperties: false
     required: [enforcement]
-    description: "模型预算；赛事可以要求所有参赛者用同一个上限。"
+    description: "Model budget; a competition may require the same cap for every entrant."
     properties:
-      enforcement: {enum: [record_only, enforce], description: "只记录，或网关强制执行。"}
-      max_usd: {type: [number, "null"], description: "每场的费用上限（美元）。"}
-      max_output_tokens: {type: [integer, "null"], description: "每场的输出 token 上限。"}
+      enforcement: {enum: [record_only, enforce], description: "Record only, or enforced by the gateway."}
+      max_usd: {type: [number, "null"], description: "Cost cap per match (USD)."}
+      max_output_tokens: {type: [integer, "null"], description: "Output-token cap per match."}
   launch:
     type: object
     additionalProperties: false
     required: [long_running, session_open, persistent_start]
-    description: "启动合同。"
+    description: "Launch contract."
     properties:
-      long_running: {type: boolean, description: "harness 会话能否持续到比赛结束；harness 退出只记事件，不算退赛。"}
-      session_open: {const: before_harness, description: "适配器先开座位会话（POST session），再启动 harness。"}
+      long_running: {type: boolean, description: "Whether the harness session can last until the match ends; a harness exit is only recorded as an event, not counted as retiring."}
+      session_open: {const: before_harness, description: "The adapter opens the seat session (POST session) first, then starts the harness."}
       persistent_start:
         enum: [resume_session, new_session_with_memory]
-        description: "persistent 下每场怎么开局：续上一次的会话，或开新会话、只读记忆文件。"
-      resume_args: {type: array, items: {type: string}, description: "续会话用的参数（例如 --continue、exec resume）。"}
+        description: "How each persistent match starts: resume the previous session, or open a new session that reads only the memory files."
+      resume_args: {type: array, items: {type: string}, description: "Arguments for resuming a session (e.g. --continue, exec resume)."}
   persistence:
     type: object
     additionalProperties: false
     required: [snapshot_include, snapshot_exclude]
-    description: "persistent 快照：座位的全部持久状态，凭据和登录文件除外。"
+    description: "Persistent snapshot: all persistent state of the seat, credential and login files excepted."
     properties:
-      snapshot_include: {type: array, items: {type: string}, description: "快照包含的路径（工作区和 agent 的 home）。"}
-      snapshot_exclude: {type: array, items: {type: string}, description: "要排除的凭据和登录文件路径，由适配器声明。"}
-      snapshot_skip: {type: array, items: {type: string}, description: "每场重装、不带的内容（harness 程序、运行时、包缓存），由适配器声明（IMPL-COMPOSE-MODEL 10-21 加的可选键）。"}
+      snapshot_include: {type: array, items: {type: string}, description: "Paths the snapshot includes (the workspace and the agent's home)."}
+      snapshot_exclude: {type: array, items: {type: string}, description: "Credential and login file paths to exclude, declared by the adapter."}
+      snapshot_skip: {type: array, items: {type: string}, description: "Content reinstalled every match and not carried (harness program, runtime, package caches), declared by the adapter (an optional key, a local addition)."}
   needs:
     type: object
     additionalProperties: false
-    description: "Entry 对 Backend 的额外需求（能力合同）。"
+    description: "The Entry's extra demands on the Backend (capability contract)."
     properties:
-      egress_during_install: {type: boolean, description: "安装阶段要出网。"}
-      gpu: {type: boolean, description: "harness 自身要 GPU。"}
+      egress_during_install: {type: boolean, description: "Needs outbound network during installation."}
+      gpu: {type: boolean, description: "The harness itself needs a GPU."}
   entry_digest:
     $ref: "common.schema.yaml#/definitions/Digest"
-    description: "本记录（去掉这个字段）的摘要。"
+    description: "Digest of this record (without this field)."

@@ -83,7 +83,7 @@ class Facts:
 
     @property
     def session_s(self) -> float | None:
-        """The session's actual duration, preparation and match (Chi 10-21, the model access rule): from t0 (the
+        """The session's actual duration, preparation and match (the model access rule): from t0 (the
         preparation's start) to the match end; the match alone when t0 is unknown (a legacy layout), None when the
         end is."""
         if self.prep_ts is None or self.end_ts is None or self.end_ts < self.prep_ts or (
@@ -112,7 +112,7 @@ def replay_comparable(run_fp: dict | None, rep_fp: dict | None) -> dict:
     fingerprint of its own: the fresh process in the match's container, same host and image) can. Another replay can
     when it ran the same image with the same builds and thread settings (framework/run/fingerprint.py: numeric mujoco,
     numpy, blas_build, blas_core, threads), and either both ran in portable float mode, or natively on the same CPU
-    model and SIMD set (a native run replayed on another CPU diverges: handoff/rlopp_inventory_1020.md)."""
+    model and SIMD set (a native run replayed on another CPU diverges)."""
     if not rep_fp:
         return {"comparable": True, "why": "replayed with the match (same host and image)"}
     run_fp = run_fp or {}
@@ -157,7 +157,7 @@ def facts_of(ev) -> Facts:
             (f" (it {'agreed' if f.replay_ok else 'differed'})" if f.replay_ok is not None else "")
         f.replay_ok = None                                 # checks.replay n/a, never a replay fault
     f.failed_before_start = failed_before_start(ev, f)
-    if f.failed_before_start:            # B6 (FWTEST2): no match was played, so nothing of a match is missing; the
+    if f.failed_before_start:            # no match was played, so nothing of a match is missing; the
         f.needed_items = set()           # platform's own records (abort.json, the backend's exit) say why
     for side in f.sides:                                   # who sat where (the Fixture, else the legacy run record)
         seats = [s for s in f.seats if f.side_of.get(s) == side]
@@ -172,7 +172,7 @@ def facts_of(ev) -> Facts:
 
 
 def failed_before_start(ev, f: Facts) -> bool:
-    """B6 (FWTEST2 10-21): the platform could not start the match. No play began, and the platform's own records say
+    """The platform could not start the match. No play began, and the platform's own records say
     it failed: the Runner aborted the Run (platform/abort.json: provisioning, the environment, the network pool), the
     backend exited non-zero, or the trial's setup raised. Such a Run is judged by that failure alone: the images it
     never started, the resources it never delivered and the match records it never wrote are not separate faults."""
@@ -751,7 +751,7 @@ def replay_faults(f: Facts, F: Faults) -> None:
 
 
 def gateway_faults(ev, f: Facts, F: Faults) -> tuple[dict, str]:
-    """The model access rule per model seat (gateway.MODEL_ACCESS_RULE: decided 10-21, Chi 11-05 option C): a seat
+    """The model access rule per model seat (gateway.MODEL_ACCESS_RULE): a seat
     whose COUNTED lost time to model-service failures is over max(min_s, match_fraction x the session's actual
     duration, preparation + match) voids the match, the fault's class by cause (the gateway: platform, the provider:
     external, else undetermined); error counts alone never void. Counted = lost minus the preparation give-back
@@ -1090,7 +1090,7 @@ def judge(ev, *, sport_fields: dict | None = None, audits: dict | None = None, l
         diagnostics["release_recomputed"] = res.notes["release"]
     if res.notes.get("integrity_unmeasured"):               # declared tolerances the world gave no reading for
         diagnostics["integrity_unmeasured"] = res.notes["integrity_unmeasured"]
-    if res.notes.get("integrity_not_applicable"):           # a turn-based Task's timing items (Chi 11-05): recorded
+    if res.notes.get("integrity_not_applicable"):           # a turn-based Task's timing items: recorded
         diagnostics["integrity_not_applicable"] = res.notes["integrity_not_applicable"]   # only, never judged
     verdict = {
         "schema": SCHEMA, "fixture_id": fid, "run_id": rid, "task_release": tr, "valid": valid,
@@ -1155,7 +1155,7 @@ def _diagnostics(ev, f: Facts, validity, reports, api_rule, events, legacy_offic
     if sport_fields is not None:
         out["sport_fields"] = {k: sport_fields[k] for k in sorted(sport_fields)}
     pol = task_policies(ev)
-    if pol is not None:                     # an Engineer Task's preset platform policies ([] = none given; Chi 10-31)
+    if pol is not None:                     # an Engineer Task's preset platform policies ([] = none given)
         out["policies"] = pol
     return out
 
