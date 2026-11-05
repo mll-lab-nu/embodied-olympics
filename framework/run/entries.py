@@ -1,4 +1,4 @@
-"""Entries as the Runner resolves them (fw_pattern_1020.md §3.1 Entry; fwspec entry.schema.yaml).
+"""Entries as the Runner resolves them (fwspec entry.schema.yaml).
 
 The one source of entrants is players/players.toml (and players/adapters.toml for what each harness adapter declares):
 no runner keeps its own list. A players.toml row becomes a frozen eo-entry/1 record:
@@ -125,7 +125,7 @@ def record_of(p: dict) -> dict:
                     "disabled_tools": list(p.get("disabled_tools") or []),
                     "shell_markers": list(ad.get("shell_markers") or [])},
         # scope: players.toml's (a row without account_scope passes its variables to every seat's proxy today: "task",
-        # which the draft spec does not allow; reported in the IMPL-RUN handoff). No credentials: "seat".
+        # which the draft spec does not allow). No credentials: "seat".
         "credentials": {"refs": list(p.get("account_env") or []),
                         "scope": p.get("account_scope") or ("task" if p.get("account_env") else "seat")},
         "budget": {"enforcement": "record_only", "max_usd": None, "max_output_tokens": None},
@@ -250,8 +250,8 @@ def seat_env(ev: EntryView, seat: str) -> dict:
            f"THINK_CHATGPT_MODEL_{seat}": "" if ev.builtin else pl().chatgpt_model(p)}
     if not ev.builtin and p.get("vendor"):      # a native harness: the user's route (players/credentials.py)
         out[f"THINK_OPENAI_ROUTE_{seat}"] = pl().vendor_route(p)
-    elif not ev.builtin and p.get("route"):
-        out[f"THINK_OPENAI_ROUTE_{seat}"] = p["route"]
+    elif not ev.builtin and p.get("route"):     # a fixed route; its effort cap (players.toml `effort`) as for a vendor
+        out[f"THINK_OPENAI_ROUTE_{seat}"] = p["route"] + (f";effort={p['effort']}" if p.get("effort") else "")
     return out
 
 

@@ -1,7 +1,7 @@
 {
  "image": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:9d29c13c68da2c5238258277514c7057c58b83d95aacbaebd9e9032cac18244c",
+ "source": "sha256:92815a70f3f85ecc624a682c873799d39952d15260e72ab9a62b51e5d270a2d8",
  "sport": "amfootball",
  "tasks": {
   "amfootball-duel-wallclock-program-lowlevel-persistent-standard": {

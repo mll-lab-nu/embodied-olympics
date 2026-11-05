@@ -4,40 +4,16 @@
    "created": "2026-10-20T16:15:23.634687532-05:00",
    "digest": "sha256:74f89e29e0fb684127661acc64e7c599963b704eea9b7fa5c7ed1a53db769242",
    "pinned_at": "2026-10-21T19:28:52Z",
-   "pinned_on": "host-2",
    "recipe": "tools/images/olympiad-billiards-g1",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1",
    "repo_digests": [
     "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1@sha256:bd7041762bfbd01b3e97d7721c2bbe8b1383869615fb822d0e6bb2326b940fbd"
    ]
   },
-  "ghcr.io/mll-lab-nu/eai-olympiad-billiards:0.1.0": {
-   "created": "2026-10-02T04:05:01.982751999-05:00",
-   "digest": "sha256:02e46c3290caefbdda49ca03431b6416c804a8a6738bcba3c4b51f33d9dbd667",
-   "pinned_at": "2026-10-20T18:14:27Z",
-   "pinned_on": "host-1",
-   "recipe": "tools/images/olympiad-billiards",
-   "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards",
-   "repo_digests": [
-    "ghcr.io/mll-lab-nu/eai-olympiad-billiards@sha256:1072de2f09a994f95435e3d50bf9298f576aef6a8a2a006dfe4a5f358677dafe"
-   ]
-  },
-  "ghcr.io/mll-lab-nu/eai-olympiad-sim3d:0.1.0": {
-   "created": "2026-10-22T06:54:49.006816061-05:00",
-   "digest": "sha256:62d349161c3babdb79b44fd9bdedfa127f25316c5e38f084b9c01383a99e7948",
-   "pinned_at": "2026-10-22T17:42:16Z",
-   "pinned_on": "host-1",
-   "recipe": "tools/images/olympiad-sim3d",
-   "ref": "ghcr.io/mll-lab-nu/eai-olympiad-sim3d",
-   "repo_digests": [
-    "ghcr.io/mll-lab-nu/eai-olympiad-sim3d@sha256:e8d3809eeed6b055a7c6135896f2fa2cfa361d75c3f9414007bf6e82234c83da"
-   ]
-  },
   "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0": {
    "created": "2026-10-04T22:35:50.332166919-05:00",
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
    "pinned_at": "2026-10-20T18:14:27Z",
-   "pinned_on": "host-1",
    "recipe": "tools/images/olympiad-soccer",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer",
    "repo_digests": [
@@ -47,29 +23,16 @@
   "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0": {
    "created": "2026-11-04T18:30:35.969623446Z",
    "digest": "sha256:a02410150949b4ad199f5f5c6cfc08ab809f1537e680ad12f0f4fd061dfc7512",
-   "note": "soccer_ssl's practice player image: TIGERs Mannheim's Sumatra (commit 496376d7, unmodified; their licence: educational, research and non-commercial use; redistribution allowed by TIGERs 11-03, Chi 11-04) with LICENSE, NOTICE, THIRD_PARTY.md and the copyleft sources in /opt/ssl; Sumatra's classes, its bundled jars, the JDK and the SSL protobuf modules are byte-identical to the internal eao-internal/ssl-tigers:0.1.0 (fc2e5841) it replaces. Built on host-2 from tools/images/olympiad-ssl-sumatra; NOT pushed yet: the 11-09 release pushes it (docker push ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0, then package visibility public)",
+   "note": "soccer_ssl's practice player image: TIGERs Mannheim's Sumatra (commit 496376d7, unmodified; their licence: educational, research and non-commercial use; redistribution allowed by TIGERs 11-03) with LICENSE, NOTICE, THIRD_PARTY.md and the copyleft sources in /opt/ssl; Sumatra's classes, its bundled jars, the JDK and the SSL protobuf modules are byte-identical to the internal eao-internal/ssl-tigers:0.1.0 (fc2e5841) it replaces. Built from tools/images/olympiad-ssl-sumatra; NOT pushed yet: the 11-09 release pushes it (docker push ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0, then package visibility public)",
    "pinned_at": "2026-11-04T18:31:28Z",
-   "pinned_on": "host-2",
    "recipe": "tools/images/olympiad-ssl-sumatra",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra",
    "repo_digests": []
-  },
-  "ghcr.io/mll-lab-nu/eai-olympiad-tennis-h1:0.1.0": {
-   "created": "2026-10-18T03:55:06.08323256-05:00",
-   "digest": "sha256:6100d59504f18eda7b9fe998ec1fb9e472a61670dd4ad4b69565c4067259cc08",
-   "pinned_at": "2026-10-20T18:14:27Z",
-   "pinned_on": "host-1",
-   "recipe": "tools/images/olympiad-tennis-h1",
-   "ref": "ghcr.io/mll-lab-nu/eai-olympiad-tennis-h1",
-   "repo_digests": [
-    "ghcr.io/mll-lab-nu/eai-olympiad-tennis-h1@sha256:b592f84ddc5515b0ce58e3122e2266b0cef5f8e36970896ad0832fdf9ccb6cdf"
-   ]
   },
   "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0": {
    "created": "2026-10-02T02:52:27.40192378-05:00",
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "pinned_at": "2026-10-20T18:14:27Z",
-   "pinned_on": "host-1",
    "recipe": "tools/images/olympiad",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad",
    "repo_digests": [
@@ -81,7 +44,6 @@
    "created": "2026-10-30T15:28:38.934659063-05:00",
    "digest": "sha256:86f1c233564a5494efa67d2559f9c3429e4f2f3b7823b78e799d177fee5fce6d",
    "pinned_at": "2026-10-30T20:29:00Z",
-   "pinned_on": "host-1",
    "recipe": "tools/images/train-base",
    "ref": "ghcr.io/mll-lab-nu/eai-train-base",
    "repo_digests": [
@@ -92,7 +54,6 @@
    "created": "2026-10-30T15:12:51.750002092-05:00",
    "digest": "sha256:45460c35d76f369fb064ae3cf87c17e7e7f251d072e5c977f8dcf60b3850ff86",
    "pinned_at": "2026-10-30T20:20:00Z",
-   "pinned_on": "host-1",
    "recipe": "tools/images/train-kit",
    "ref": "ghcr.io/mll-lab-nu/eai-train-kit",
    "repo_digests": [

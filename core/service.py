@@ -46,7 +46,8 @@ from .workers import ProcessWorker
 ROOT = Path(__file__).resolve().parent
 FINAL_SCHEMA = "ro-final/1"              # core 0.3.0: final.json's schema id
 # every seat's review counts in final.json `seats` (the lead 10-21; `review_counts` gives them per seat by name)
-REVIEW_COUNTS = ("reviews_due", "reviews_written", "reviews_missing", "reviews_refused_program")
+REVIEW_COUNTS = ("reviews_due", "reviews_written", "reviews_missing", "reviews_refused_program",
+                 "reviews_refused_unit")             # core 0.5.32: a ready naming a unit not open (REVIEWUNIT)
 CAMERA_KIND = "camera"           # the core's own render worker: the sport's cameras drawn by the task's renderer
 # final.json compatibility (the readers of Season 1: live_board, the site extractors, regrade_transient, broadcast):
 # every sport field (Match.final_fields(), also kept under "sport_fields") is lifted to the top level unless a core
@@ -184,7 +185,7 @@ def camera_latency(ts, decl) -> int | None:
 
 
 def camera_period(ts, decl) -> int:
-    """core 0.5.35 (renumber at merge; X1 11-05, amfootball): the every-step camera's frame period N in control steps:
+    """core 0.5.37 (X1 11-05, amfootball): the every-step camera's frame period N in control steps:
     every camera takes a frame every N steps (a camera of 50 / N frames per second at a 20 ms control step) and an
     observation returns the newest frame taken at least L steps before. The TaskSpec's sensors.cameras[].period_steps
     (the largest), else sport.toml [observation] frame_every_steps, else 1 (a frame at every control step, as
@@ -262,7 +263,7 @@ class Views:
                     self.lazy[kind, s] = k
                 else:
                     self.workers[kind, s] = ProcessWorker(self.plugin, k, s, self.cfg.to_json())
-        # core 0.5.6 (Chi 10-31): each seat's plan workers (RO_PLAN_WORKERS, sport.toml plan_workers; the first is
+        # core 0.5.6: each seat's plan workers (RO_PLAN_WORKERS, sport.toml plan_workers; the first is
         # workers["plan", seat]), on the seat's own plan CPUs (core/workers.plan_cpus); a plan is a function of its job
         self.plan_pools = {}
         if "plan" in getattr(self.sport, "workers", ()) and getattr(getattr(self, "layer", None), "worker", True):
@@ -431,7 +432,8 @@ class Service(Views, PhaseRules):
         self.acts = Acts(cfg.seats)
         self.deploys = deploys_mod.Deploys()     # D3: the deployment record (final.json `deploys`; record only)
         self.gate_path = self.ts.runtime.get("devgate") or None     # the development-world gate (Service.devgate)
-        # core 0.5.30 (TEAMHSL): the team workspace, synced between teammates' copies until the kick-off
+        # core 0.5.30 (TEAMHSL): the team workspace, synced between teammates' copies until the kick-off (core 0.5.33:
+        # and again in every review window)
         self.teamspace = teamspace_mod.from_env(cfg, self.data, self.ts.runtime.get("teamspace"),
                                                 self.ts.runtime.get("teamspace_uid"), log=self.diag)
         if self.teamspace is not None:
@@ -451,7 +453,7 @@ class Service(Views, PhaseRules):
                 st.stats.setdefault(k, 0)
         self.video_info: dict = {}
         # core 0.5.25: a persistent series' video must be complete (RO_VIDEO_COMPLETE=1); its state: pending (the
-        # match or its grading goes on), drawing, ready, failed; off without it. Core 0.5.26 (Chi 11-04): only the
+        # match or its grading goes on), drawing, ready, failed; off without it. Core 0.5.26: only the
         # NEXT match needs it, so the post-match window opens at the whistle as before and the video is drawn
         # meanwhile; the backend keeps the world until it is ready (video_ready_epoch: when).
         self.video_required = self.setting("RCB_RENDER_VIDEO") == "1" and self.setting("RO_VIDEO_COMPLETE") == "1"
@@ -522,15 +524,16 @@ class Service(Views, PhaseRules):
             return code, out
 
     def team_space_final(self) -> dict:
-        """final.json `team_space` (core 0.5.30): frozen or not, and per side whether the copies were identical at
-        the kick-off (the manifests: <data>/team_space.json)."""
+        """final.json `team_space` (core 0.5.30; 0.5.33: review windows): frozen or not, and per side whether the copies
+        were identical when the sync last stopped (the manifests and every stop and window: <data>/team_space.json)."""
         ts = self.teamspace
-        if self.phase == "over":                 # a match that ends without a kick-off (no-show) stops the sync too;
-            ts.freeze()                          # once sealed, the folders can be removed again (non-root runtimes)
-            if ts.result is not None:
+        if self.phase == "over":                 # the match is over (also without a kick-off: a no-show): the sync
+            ts.end()                             # stops for good; once sealed, the folders can be removed again
+            if ts.done():                        # (non-root runtimes)
                 ts.release()
         res = ts.result or {}
         return {"frozen": ts.frozen.is_set(), "sealed": bool(res), "stats": dict(ts.stats),
+                "windows": ts.opens, "stops": ts.closes,
                 "identical": {side: v.get("identical") for side, v in (res.get("sides") or {}).items()}}
 
     def channel_freeze(self):
@@ -738,7 +741,7 @@ class Service(Views, PhaseRules):
                 self.write_final()
 
     def series_video(self, run=None):
-        """core 0.5.25 (Chi 11-04): a persistent series' broadcast video, always complete. Up to RO_VIDEO_ATTEMPTS
+        """core 0.5.25: a persistent series' broadcast video, always complete. Up to RO_VIDEO_ATTEMPTS
         attempts of `python -m core.spectator` (each within RCB_VIDEO_TIMEOUT_S; after a failed render process the next
         attempt uses half the processes), until video.json says the whole match is drawn and checked. The match's
         result is final already and (core 0.5.26) the post-match window runs meanwhile, from the whistle: only the
@@ -916,6 +919,8 @@ class Service(Views, PhaseRules):
                  # core 0.3.0 (fw-v1): the task's options, the start barrier, the derived limits, every seat's
                  # status, every side's result and the core's reading of a failure (core/phases.py)
                  "taskspec": self.ts.record(), "t0": self.t0_info(), "limits": getattr(self, "limits", None),
+                 # core 0.5.34: the preparation time given back for lost model access
+                 **({"prep_giveback": self.giveback_final()} if self.giveback_final() else {}),
                  "seat_status": self.seat_status(), "side_outcome": self.side_outcome(valid),
                  "failure_hint": self.failure_hint(self.final_facts),
                  # core 0.4.0 (impl/core; the world report's words, fwspec world-report.schema.yaml): how the
@@ -1007,7 +1012,8 @@ class Service(Views, PhaseRules):
         for s, st in self.seats.items():
             g = st.stats.get
             out[s] = {"due": g("reviews_due", 0), "written": g("reviews_written", 0), "missing": g("reviews_missing", 0),
-                      "refused_program": g("reviews_refused_program", 0), "mode": getattr(st, "mode", None)}
+                      "refused_program": g("reviews_refused_program", 0),
+                      "refused_unit": g("reviews_refused_unit", 0), "mode": getattr(st, "mode", None)}
         return out
 
     def plugin_fault(self, seat, exc):

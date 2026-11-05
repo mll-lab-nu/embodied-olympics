@@ -1,4 +1,4 @@
-"""The Backend contract (fw_pattern_1020.md §3.1 Backend, §3.3 "Runner 和 Backend 的分工"; fwspec
+"""The Backend contract and the split of work between the Runner and the Backend (fwspec
 backend-capability.schema.yaml, preflight.schema.yaml).
 
 A Backend supplies one match's compute, isolation and topology: one official world, N seats (one isolated container
@@ -62,6 +62,21 @@ def compose_platform_vcpu(task) -> int:
         return len(alloc.parse(m.group(2)))
     except ValueError:
         return 0
+
+
+# Operator settings of the run host that every match's world receives (compose and apptainer alike): the generated
+# compose declares each as ${VAR:-} in the sim service (tools/generate.py sim_env), and the backends fill it from the
+# environment of the process that runs the match (the world runs with a clean environment otherwise). Values never
+# enter the repository or a Task.
+#   EO_SELFHOST_ROUTES   the self-hosted model routes' upstreams (ROUTE=URL,...): think_proxy inside the world, the
+#                        apptainer site's egress allow-list on the host (apptainer_site.selfhost_routes)
+HOST_ENV = ("EO_SELFHOST_ROUTES",)
+
+
+def host_env(environ=None) -> dict:
+    """{VAR: value} of HOST_ENV set (non-empty) in `environ` (default: this process's environment)."""
+    environ = os.environ if environ is None else environ
+    return {k: str(environ[k]) for k in HOST_ENV if environ.get(k)}
 
 
 def platform_env(task, env: dict, level=None) -> dict:
@@ -140,11 +155,13 @@ class Plan:
     #                                                  match 2 on; framework/run/series_feed.py), put at SERIES_DIR
     wall_cap_s: float = 7200.0
     grace_s: float = 120.0                         # the seats live this long after the match
-    video_wait_s: float = 0.0                      # persistent (Chi 11-04): the most a backend waits, after the seats'
+    video_wait_s: float = 0.0                      # persistent: the most a backend waits, after the seats'
     #                                                reclaim, for the world's complete broadcast video (0: none)
     inject: list = field(default_factory=list)     # fault injections: [{"fault", "after_s"}] (tests)
     hooks: dict = field(default_factory=dict)      # test hooks: {"running": fn(backend, handle)}
     options: dict = field(default_factory=dict)    # backend-specific (env_file, harbor, ...)
+    save: dict = field(default_factory=dict)       # 11-05 "save everything" (framework/run/fullsave.py settings):
+    #                                                fs_capture, think_raw, practice_log, fs_cap, fs_level, fs_roots
     brief: dict | None = None                      # a competition's fixture: what each seat gets (model_seats.seat_brief:
     #                                                the composed instruction per seat, `game rules` = Part A + Part B);
     #                                                None: ad hoc, the frozen files as they are
@@ -157,7 +174,7 @@ VIDEO_POLL_S = 2.0
 
 
 def await_series_video(plan: Plan, events, read_final, alive, poll_harness, pause=time.sleep) -> dict:
-    """After the match of a persistent Run, once its seats are reclaimed (match end + grace; Chi 11-04: the broadcast
+    """After the match of a persistent Run, once its seats are reclaimed (match end + grace; the broadcast
     video is the platform's output, always complete, and only the NEXT match needs it): while the world's final.json
     says the video is pending or being drawn, the backend keeps the world (never the seats) and the Run is not
     collected, so the line's next match is not prepared yet; poll_harness: anything still to note. Ends when the world
@@ -235,7 +252,7 @@ class EventLog:
 # screening) may waive an unmet row only of these three (decided 10-21, fwspec decision 7: the resource shape, the
 # backend's certification, the GPU model); the Run then goes ahead with the row recorded `waived` and the verdict's
 # blocker waived_requirements (an unofficial result). The service guarantee (the sport's legal full-load result on
-# this host) is part of the backend's certification (Chi 10-21): a dev Run may waive it, an official Run requires it.
+# this host) is part of the backend's certification: a dev Run may waive it, an official Run requires it.
 WAIVABLE_CATEGORIES = ("resource_shape", "certification", "gpu_model")
 # Never waived, in dev mode as in official mode: the five the decision names ...
 NEVER_WAIVED = ("isolation", "no_internet", "observation_whitelist", "evidence_sealing", "network_capacity")
@@ -265,7 +282,7 @@ CHECK_CATEGORY = {
     "snapshot_support": "snapshot",
     "snapshot_quota": "snapshot",
     "carry_in_present": "snapshot",
-    "service_guarantee": "certification",     # part of the backend's certification (Chi 10-21): dev may waive it
+    "service_guarantee": "certification",     # part of the backend's certification: dev may waive it
     "long_running_harness": "harness",
     "seat_adapters": "harness",
     "harbor_pinned_fork": "harness",
@@ -318,9 +335,9 @@ def declared_service_guarantees(kind: str) -> list[dict]:
     """The legal full-load test results declared for this host (backend-capability service_guarantees): the JSON list
     in $EO_SERVICE_GUARANTEES, else ~/.config/eo/service_guarantees.json, rows {backend: compose | harbor | "*", sport,
     slowdown, seats, result: pass | fail, report, task?}; [] without one. Kept outside the repository like the official
-    host roster (framework/run/admission.py). The service guarantee is part of the backend's certification (Chi 10-21:
-    category certification), so a host without a passing row for a Task's sport, slowdown and seats runs no official
-    match of it; a dev Run waives the row (recorded, the result unofficial)."""
+    host roster (framework/run/admission.py). The service guarantee is part of the backend's certification (category
+    certification), so a host without a passing row for a Task's sport, slowdown and seats runs no official match of
+    it; a dev Run waives the row (recorded, the result unofficial)."""
     f = Path(os.environ.get("EO_SERVICE_GUARANTEES") or Path.home() / ".config" / "eo" / "service_guarantees.json")
     try:
         rows = json.loads(f.read_text()) if f.is_file() else []
@@ -356,7 +373,7 @@ def declared_certification(kind: str, backend_id: str | None = None) -> str | No
 
 def gpu_class_matches(want: str, name: str) -> bool:
     """A GPU device name is of the TaskSpec's gpu_class: "<model>" ("rtx4090" for "NVIDIA GeForce RTX 4090") or
-    "<model>/mig-<profile>" (Chi 10-31, the official class "rtxpro6000/mig-2g.48gb+gfx": half an RTX PRO 6000, one
+    "<model>/mig-<profile>" (the official class "rtxpro6000/mig-2g.48gb+gfx": half an RTX PRO 6000, one
     MIG instance; gpu_models() names a MIG instance "<GPU name> MIG <profile>"). With a profile only an instance of
     that profile matches: a whole card, or another slice, is not of the class."""
     import re  # noqa: PLC0415
@@ -529,7 +546,7 @@ class Backend(abc.ABC):
 
     def gpu_models(self) -> list[str]:
         """The device names of this host's allocatable GPU units (tools/pool_alloc.py gpus; [] without GPUs): a GPU
-        in MIG mode gives one name per MIG instance, "<GPU name> MIG <profile>" (the unit a seat gets: Chi 10-31,
+        in MIG mode gives one name per MIG instance, "<GPU name> MIG <profile>" (the unit a seat gets:
         gpu_class_matches)."""
         from framework.run import alloc  # noqa: PLC0415
         return [str(g["name"]) for g in alloc.PA.gpus() if g.get("name")]
@@ -642,7 +659,7 @@ t = time.time()
 while not conn("sim", 8000) and time.time() - t < 90:     # the world may still be starting its service
     time.sleep(1)
 out["world"] = conn("sim", 8000)
-out["internet"] = conn("1.1.1.1", 53) or conn("8.8.8.8", 53)
+out["internet"] = conn("1.1.1.1", 53) or conn("8.8.8.8", 53)   # public resolvers; public-clean: allow
 print(json.dumps(out))
 """
 
@@ -737,7 +754,7 @@ def container_home(c: dict, user: str | None = None) -> str:
 
 def snapshot_seat(plan: Plan, events: EventLog, seat: str, cid: str, include: list, exclude: list, home: str,
                   run_dir: Path, skip: list | None = None) -> dict:
-    """The carry-out snapshot of one stopped seat (fw_pattern_1020.md §3.7): its include paths without the declared
+    """The carry-out snapshot of one stopped seat: its include paths without the declared
     credential paths and without what the harness reinstalls (skip: its program, package caches), size-capped, into
     the content-addressed store; carry/<seat>.out.json and the manifest as evidence. Shared by ComposeBackend and
     HarborBackend."""
@@ -847,6 +864,15 @@ class GatewayTail:
 def model_seats(plan) -> list:
     """The seats whose entries call a model (every entry but the built-in players)."""
     return [s for s, ev in (plan.entries or {}).items() if not getattr(ev, "builtin", False)]
+
+
+def giveback_extension_s(final) -> float:
+    """How much later the Host's own wall cap comes for the preparation give-back (core 0.5.34):
+    final.json prep_giveback.extension_s, the largest seat's give-back (0 without one). A backend's wall-cap fallback
+    (t0 + wall_cap_s + its margin) moves by it."""
+    gb = (final or {}).get("prep_giveback") if isinstance(final, dict) else None
+    v = gb.get("extension_s") if isinstance(gb, dict) else None
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else 0.0
 
 
 def heartbeat_of(final) -> dict | None:

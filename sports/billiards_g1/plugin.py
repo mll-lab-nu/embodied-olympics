@@ -1,4 +1,4 @@
-"""billiards_g1: billiards (billiards-3) with the cue in the hands of a Unitree G1 (docs/framework_zh.md §4.2, §6.3).
+"""billiards_g1: billiards (billiards-3) with the cue in the hands of a Unitree G1 (docs/ARCHITECTURE.md §2, §4).
 
 Everything below is billiards' except the stroke. Each shot the robot, teleported to a legal stance outside the table,
 bends and strokes in MuJoCo (stage.py); where its cue tip meets the cue ball the cue's state is measured (pooltool's
@@ -87,7 +87,7 @@ PLUGIN = os.path.join(HERE, "plugin.py")
 PLATFORM_REPLY_S = 900.0                # one decision of the scripted opponent in its platform seat (core/platform_seat.py
                                         # turn_seat; core's default 60 s is a real-time program's): its looks and detector
                                         # (levels 1-3) or up to 6 trial strokes (the BOSS) on one core; measured: see
-                                        # docs/screening/billiards_g1/platform_seat/results.json
+                                        # the internal screening notes
 E8.PERCEIVE = lambda pos: perceived(pos)             # levels 1-3 (peers) plan on the table their camera shows
 E8.REACH = lambda *a: reachable(*a)                  # the scripted opponent plans only strokes the robot can play
 REVISION = "billiards_g1-8"             # -8: two-handed strokes (D21), the 60 s shot time (D22), no policies in the seat, the GPU training kit in the seat; -7: the head camera as the real G1's (headcam.MOUNT, 42.5 deg); -6: the hand bridge too in a player's stance (the rest keeps the walking stance); the break at 1.75 m/s with the cloth bridge; -5: the closed bridge on the cloth (bridge cloth: a player's stance, a pendulum stroke); -4: the cue hand a loose pivot once the cue lies in the bridge (D19), the rest's grips behind the balance point; -3: the players see only the G1's head camera (looks; the peers' four looks); -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
@@ -383,7 +383,7 @@ class PlatformStrokes:
 # getattr: the practice sandbox's eightball.py has no Match (its sandbox-cut region), and a practice world has no platform seat
 class SeatMatch(getattr(E8, "Match", object)):
     """eightball.Match whose scripted opponent decides in its platform seat (STANDARDS A2 rule 1; core/platform_seat.py
-    TurnSeat, our branch: Chi's question 53 assumed answered yes). On its turn the world sends the program the game
+    TurnSeat, our branch: question 53 assumed answered yes). On its turn the world sends the program the game
     (a copy without its stroke hook), the level, the seed and the BOSS's reading of your strokes, and waits: the
     program (OpponentProgram, its own process and CPUs) decides on its copy as turn_decision does here (its looks and
     detector for levels 1-3, its trial strokes for the BOSS), so the match is the one the in-process opponent plays.

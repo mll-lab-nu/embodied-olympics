@@ -1,4 +1,4 @@
-"""The official opponent of the single format (sport.toml [formats.single] levels 1-4, D13, D14), part of the world (not
+"""The official opponent of the match format (sport.toml [formats.match] levels 1-4, D13, D14), part of the world (not
 logged, as every scripted opponent); make() builds it by level:
   Team      the platform's team: every role through the high level's skills (skills.lower -> Team.do -> match.do),
             knowing the world's true state through a few methods (ball, pitch_seen, ball_landed, ball_free_deep,
@@ -401,7 +401,7 @@ class Team:
         return self.submit(low, lambda c: self.m.do(self.side, c))
 
     def submit(self, cmd, run) -> dict:
-        """cmd decided now, run(cmd) once it takes effect (core 0.4.7, core/parity.py; Chi 10-24: the seat's timing):
+        """cmd decided now, run(cmd) once it takes effect (core 0.4.7, core/parity.py; 10-24: the seat's timing):
         its link's submit and due, D + L control steps after the state it answers, as a seat's act (D + L = 0: at once,
         run's answer returned; later: {} now, run by due)."""
         self.link.submit(self.m.k, [(cmd, run)], self.info_steps())
@@ -2413,12 +2413,12 @@ class Boss(Team):
 
 
 def make(match, side: str, level: int):
-    """The single format's official opponent at `level`: 1-3 the peers (PeerTeam), 4 the BOSS (Boss)."""
+    """The match format's official opponent at `level`: 1-3 the peers (PeerTeam), 4 the BOSS (Boss)."""
     return Boss(match, side, level) if level >= 4 else PeerTeam(match, side, level)
 
 
 # ============================================================================================ the platform seat
-# Core 0.5.6 (core/platform_seat.py; UPDATE v0.1 1.4, Chi 10-31): the official opponent plays as a player seat. Its
+# Core 0.5.6 (core/platform_seat.py; UPDATE v0.1 1.4, 10-31): the official opponent plays as a player seat. Its
 # program (Program: the same team, PeerTeam or Boss, deciding as in the world) runs in a process of its own on the
 # seat's CPUs and reads only its observation (Feed, built by the world after each step: plain, picklable data), which
 # it loads into its own copy of the match (Mirror: the same model and rules, never stepped); its commands go back in

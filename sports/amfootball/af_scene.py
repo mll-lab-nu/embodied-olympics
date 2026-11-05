@@ -197,7 +197,7 @@ def identity_spec():
                             "track the player to identify an individual; no hidden detections are provided.")
 
 
-# The jersey numbers (rc-14, DECALS 11-04, Chi: the vendor's marks off the body, only the digits, big, on the chest and
+# The jersey numbers (rc-14, DECALS 11-04: the vendor's marks off the body, only the digits, big, on the chest and
 # the back, nothing on the neck or shoulders). The T1's trunk shows no logo in this world (its LOGO_MESH geom stays, a
 # shell of rc-13 that touches the ball, but is not drawn: robot_spec); each number is its white strokes alone (no plate), each stroke a thin bar laid on the trunk's
 # surface NUMBER_GAP off it (rays along -x / +x onto the trunk's visual mesh, trunk_surface), in the trunk link: the

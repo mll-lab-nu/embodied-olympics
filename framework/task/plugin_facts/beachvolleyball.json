@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:0a7e9aa1b6331315e9d03f772f068a3dc4ad8667e166ed1f95f3999fd339bdd3",
+ "source": "sha256:cbb339f26fae42e9255147256d55160c6675e32cdf239bf9c739a726498d3d93",
  "sport": "beachvolleyball",
  "tasks": {
   "beachvolleyball-duel-program-lowlevel-standard": {
@@ -16,11 +16,11 @@
     "A": {
      "actions": [
       "joints",
+      "walk",
       "plan",
       "release",
-      "toss",
-      "walk",
-      "walk_plan"
+      "walk_plan",
+      "toss"
      ],
      "cameras": [
       {
@@ -50,6 +50,7 @@
       "2"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",
@@ -102,11 +103,11 @@
     "B": {
      "actions": [
       "joints",
+      "walk",
       "plan",
       "release",
-      "toss",
-      "walk",
-      "walk_plan"
+      "walk_plan",
+      "toss"
      ],
      "cameras": [
       {
@@ -136,6 +137,7 @@
       "2"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",
@@ -198,8 +200,8 @@
    "seats": {
     "A": {
      "actions": [
-      "hit",
       "move",
+      "hit",
       "toss"
      ],
      "cameras": [
@@ -230,6 +232,7 @@
       "2"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",
@@ -279,8 +282,8 @@
     },
     "B": {
      "actions": [
-      "hit",
       "move",
+      "hit",
       "toss"
      ],
      "cameras": [
@@ -311,6 +314,7 @@
       "2"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",
@@ -360,7 +364,7 @@
     }
    }
   },
-  "beachvolleyball-single-program-lowlevel-standard": {
+  "beachvolleyball-match-program-lowlevel-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
@@ -372,11 +376,11 @@
     "A": {
      "actions": [
       "joints",
+      "walk",
       "plan",
       "release",
-      "toss",
-      "walk",
-      "walk_plan"
+      "walk_plan",
+      "toss"
      ],
      "cameras": [
       {
@@ -406,6 +410,7 @@
       "2"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",
@@ -457,7 +462,7 @@
     }
    }
   },
-  "beachvolleyball-single-program-standard": {
+  "beachvolleyball-match-program-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
@@ -468,8 +473,8 @@
    "seats": {
     "A": {
      "actions": [
-      "hit",
       "move",
+      "hit",
       "toss"
      ],
      "cameras": [
@@ -500,6 +505,7 @@
       "2"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",
@@ -560,8 +566,8 @@
    "seats": {
     "A1": {
      "actions": [
-      "hit",
       "move",
+      "hit",
       "toss"
      ],
      "cameras": [
@@ -584,6 +590,7 @@
       "1"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",
@@ -633,8 +640,8 @@
     },
     "A2": {
      "actions": [
-      "hit",
       "move",
+      "hit",
       "toss"
      ],
      "cameras": [
@@ -657,6 +664,7 @@
       "1"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",
@@ -706,8 +714,8 @@
     },
     "B1": {
      "actions": [
-      "hit",
       "move",
+      "hit",
       "toss"
      ],
      "cameras": [
@@ -730,6 +738,7 @@
       "1"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",
@@ -779,8 +788,8 @@
     },
     "B2": {
      "actions": [
-      "hit",
       "move",
+      "hit",
       "toss"
      ],
      "cameras": [
@@ -803,6 +812,7 @@
       "1"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",

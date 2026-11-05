@@ -1,4 +1,4 @@
-"""stuntcar: the screening hooks (tools/screen/README.md; docs/construction_zh.md step 4). Not part of the simulator.
+"""stuntcar: the screening hooks (tools/screen/README.md; docs/ARCHITECTURE.md §7 step 4). Not part of the simulator.
 Solo formats: a "win" is the format's success line; point_share = the event's points / 40 (a strong event).
 
   reference     the reference program (builtin_players.Reference: point-mass planner + the platform's skills)

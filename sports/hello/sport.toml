@@ -1,4 +1,4 @@
-# hello: the minimal example sport (docs/framework_zh.md §4.2, §8). The sport's declarations as data: the core,
+# hello: the minimal example sport (docs/ARCHITECTURE.md §2, §7). The sport's declarations as data: the core,
 # the generator (tools/generate.py), the checks (tools/check) and the prompt/README all read this file.
 
 [sport]
@@ -24,7 +24,7 @@ rule = "-"
 text = "the example has no official rulebook; every rule is listed in [spec] and in the prompt"
 affects_result = false
 
-[formats.single]
+[formats.solo]
 seats = ["A"]
 opponent = false                      # solo: no opponent; success = the score reaches the line
 success = { score_at_least = 30 }
@@ -37,7 +37,7 @@ first = ["A", "B"]                    # the runner plays both first orders
 athlete = "high"
 engineer = "low"
 
-[modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
+[modes]                               # the two modes (docs/ARCHITECTURE.md §4; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # low is required; high = the sport's high-level plugin (AimLayer)
 plays = ["program"]
 b9_test = "test_b9_feasible_under_the_launcher_ranges"   # robot and mode rule 2 (tests/test_hello.py)
@@ -72,7 +72,7 @@ public = "lowlevel/cases/public.jsonl"     # the practice subset (request + our 
 practice_path = "/opt/ro/practice.jsonl"
 
 [seat.low]                            # the low level's toolkit in the player's image (= the manifest's tools)
-policies = []                         # the Engineer seat's preset platform policies (bodies/policies.toml; Chi 10-31): none given
+policies = []                         # the Engineer seat's preset platform policies (bodies/policies.toml; 10-31): none given
 files = { "/opt/ro/toolkit.toml" = "seat/toolkit.toml", "/opt/ro/lib/flight.py" = "seat/lib/flight.py", "/opt/ro/practice.jsonl" = "lowlevel/cases/public.jsonl" }
 
 [timing]
@@ -162,7 +162,7 @@ episodes = "golden"                   # sports/hello/golden/<case>/episode.jsonl
 
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
-format = "single"
+format = "solo"
 action_level = "high"
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
@@ -170,7 +170,7 @@ format = "duel"
 action_level = "high"
 [[tasks]]
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
-format = "single"
+format = "solo"
 action_level = "low"
 [[tasks]]
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
@@ -180,7 +180,7 @@ action_level = "low"
 [broadcast]                           # spectators: the broadcast log every action, the replay video's camera
 camera = { name = "broadcast", pos = [3.2, -3.2, 2.2], lookat = [5.0, 0.0, 0.0], fovy_deg = 40, width = 640, height = 360 }
 
-[capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
+[capabilities]                        # docs/capabilities.md: 2 primary, 1 secondary, 0 none
 a1 = 2                                # 3D: the target and the balls only from the camera images
 a2 = 1                                # flight and rolling (one fixed physics)
 a3 = 1                                # execution under scatter
@@ -190,7 +190,7 @@ b2 = 0
 b3 = 0
 physics = ["ballistics", "friction_rolling"]
 
-[machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
+[machine]                             # for outside users (10-31): the fewest world vCPU (one vCPU = one hardware
                                       # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
                                       # L = 2, CPU rendering on EPYC Turin) and the render config at that minimum
                                       # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).

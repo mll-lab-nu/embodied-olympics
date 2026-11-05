@@ -1,25 +1,24 @@
-# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, Chi 11-04), as flagfootball.
+# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, 11-04), as flagfootball.
 # Read by the re-test tool and by the release card; never enters a match (tools/sportlib.py NOT_IN_SIM).
 # Pass lines are first values (WS5 11-05, from the design measurements and flagfootball's tree); re-set them once the
 # ladder and the first model matches give amfootball-1 numbers.
 schema = "eo-retest/1"
 sport = "amfootball"
 card = "amfootball"
-zh = "美式橄榄球 8v8"
 en = "American football 8v8"
 kind = "duel"
 status = "filled"
 
 # the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
 node = [
-  { id = "stays_up", layer = 1, zh = "站得住", en = "stays up", card = ["C1"], source = "record", metric = "falls_per_robot", op = "<=", value = 3, games = 0.667, crit_zh = "每人每场摔倒 ≤ 3 次，≥ 2/3 场", crit_en = "<= 3 falls per robot per match, in >= 2/3 of the matches" },
-  { id = "moves", layer = 1, zh = "跑得动", en = "runs", card = ["C1"], source = "record", metric = "robots_moved_50m", op = ">=", value = 4, games = 0.667, crit_zh = "至少 4 名机器人各跑 ≥ 50 m，≥ 2/3 场", crit_en = "at least 4 robots run >= 50 m each, in >= 2/3 of the matches" },
-  { id = "tackles", layer = 2, zh = "擒抱", en = "tackles", card = ["C2", "C1"], source = "record", metric = "tackles", op = ">=", value = 3, games = 0.667, crit_zh = "把对方持球者放倒或停住 ≥ 3 次，≥ 2/3 场", crit_en = ">= 3 tackles (the runner downed or stopped), in >= 2/3 of the matches" },
-  { id = "ball_security", layer = 2, zh = "护球", en = "keeps the ball", card = ["C2"], source = "record", metric = "fumbles", op = "<=", value = 2, games = 0.667, crit_zh = "掉球 ≤ 2 次，≥ 2/3 场", crit_en = "<= 2 fumbles, in >= 2/3 of the matches" },
-  { id = "first_down", layer = 3, zh = "推进拿首攻（对中等）", en = "gains a first down (vs middle)", card = ["C1", "C4"], source = "record", tier = "middle", metric = "first_downs", op = ">=", value = 1, games = 0.667, crit_zh = "对中等对手：首攻 ≥ 1，≥ 2/3 场", crit_en = "vs the middle tier: >= 1 first down, in >= 2/3 of the matches" },
-  { id = "touchdown", layer = 3, zh = "达阵（对中等）", en = "scores a touchdown (vs middle)", card = ["C1", "C3"], source = "record", tier = "middle", metric = "touchdowns", op = ">=", value = 1, games = 0.5, crit_zh = "对中等对手：达阵 ≥ 1，≥ 1/2 场", crit_en = "vs the middle tier: >= 1 touchdown, in >= 1/2 of the matches" },
-  { id = "even_middle", layer = 4, zh = "不输中等对手", en = "holds the middle tier", card = ["C1", "C2", "C3"], source = "score", tier = "middle", op = ">=", value = 0.5, crit_zh = "对中等对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the middle tier >= 0.5" },
-  { id = "even_strongest", layer = 4, zh = "不输最强对手", en = "holds the strongest tier", card = ["C1", "C2", "C3"], source = "score", tier = "strongest", op = ">=", value = 0.5, crit_zh = "对最强对手（练习选手）的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the strongest tier (the practice player) >= 0.5" },
+  { id = "stays_up", layer = 1, en = "stays up", card = ["C1"], source = "record", metric = "falls_per_robot", op = "<=", value = 3, games = 0.667, crit_en = "<= 3 falls per robot per match, in >= 2/3 of the matches" },
+  { id = "moves", layer = 1, en = "runs", card = ["C1"], source = "record", metric = "robots_moved_50m", op = ">=", value = 4, games = 0.667, crit_en = "at least 4 robots run >= 50 m each, in >= 2/3 of the matches" },
+  { id = "tackles", layer = 2, en = "tackles", card = ["C2", "C1"], source = "record", metric = "tackles", op = ">=", value = 3, games = 0.667, crit_en = ">= 3 tackles (the runner downed or stopped), in >= 2/3 of the matches" },
+  { id = "ball_security", layer = 2, en = "keeps the ball", card = ["C2"], source = "record", metric = "fumbles", op = "<=", value = 2, games = 0.667, crit_en = "<= 2 fumbles, in >= 2/3 of the matches" },
+  { id = "first_down", layer = 3, en = "gains a first down (vs middle)", card = ["C1", "C4"], source = "record", tier = "middle", metric = "first_downs", op = ">=", value = 1, games = 0.667, crit_en = "vs the middle tier: >= 1 first down, in >= 2/3 of the matches" },
+  { id = "touchdown", layer = 3, en = "scores a touchdown (vs middle)", card = ["C1", "C3"], source = "record", tier = "middle", metric = "touchdowns", op = ">=", value = 1, games = 0.5, crit_en = "vs the middle tier: >= 1 touchdown, in >= 1/2 of the matches" },
+  { id = "even_middle", layer = 4, en = "holds the middle tier", card = ["C1", "C2", "C3"], source = "score", tier = "middle", op = ">=", value = 0.5, crit_en = "mean score share vs the middle tier >= 0.5" },
+  { id = "even_strongest", layer = 4, en = "holds the strongest tier", card = ["C1", "C2", "C3"], source = "score", tier = "strongest", op = ">=", value = 0.5, crit_en = "mean score share vs the strongest tier (the practice player) >= 0.5" },
 ]
 
 [retest]
@@ -37,14 +36,12 @@ wall_min = 40                       # ESTIMATE: 2 x 600 s of clock with the stop
 tier = "middle"
 id = "L2"
 level = 2
-zh = "脚本队 L2（官方）"
 en = "scripted team L2 (official)"
 
 [[retest.opponent]]
 tier = "strong"
 id = "L3"
 level = 3
-zh = "脚本队 L3（最强官方级别）"
 en = "scripted team L3 (the strongest official level)"
 
 [[retest.opponent]]
@@ -53,7 +50,6 @@ id = "PP"
 level = 21
 retest_only = true
 note = "platform level 21 (sport.toml [devworld.practice_player] platform_levels): the platform seat runs practice_player/team.py Practice on the true state, as in a practice world"
-zh = "练习选手 team.Practice（复测专用级别 21）"
 en = "the practice player team.Practice (retest-only level 21)"
 
 [capabilities]

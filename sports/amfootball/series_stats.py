@@ -1,5 +1,5 @@
 """amfootball's extra statistics for the previous-match feed of a persistent series (framework/run/series_feed.py;
-PERSIST4, Chi 11-03): public facts of the match, per side ("you" / "opponent"), from the world's own counts in
+PERSIST4, 11-03): public facts of the match, per side ("you" / "opponent"), from the world's own counts in
 final.json summary (af_world.World.summary): per robot (carries, metres run, passes, completions, catches,
 interceptions, touchdowns, tackles, fumbles, recoveries, falls, fouls, injuries) and per team (plays, first downs, passes,
 completions, runs, penalties, turnovers, fumbles, safeties, touchdowns, tries and tries good, field goals, punts); the scoring plays (who, how, when) and the
@@ -86,7 +86,7 @@ SUMMARY_PUBLIC = ("score", "winner", "end_reason", "steps", "scoring", "stops", 
 
 
 def feed_fields(ctx: dict) -> dict:
-    """The part of final.json sport_fields the seat sees (SERIESFEED / LEAKAUDIT, Chi 11-04), an allow-list: the
+    """The part of final.json sport_fields the seat sees (SERIESFEED / LEAKAUDIT, 11-04), an allow-list: the
     match's public summary (score, scoring plays, stoppages, team counts, how it ended), every count of this seat's
     robots and the public ones (OPPONENT_FIELDS) of the other side's, and this seat's own refused-robot count (not
     the other seat's, not a forfeit's reason). A new world field reaches no seat until it is listed here."""

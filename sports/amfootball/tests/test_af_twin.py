@@ -31,7 +31,7 @@ TOL = {"flight_pos_before_landing_p95_mm": 1.0, "flight_first_ground_same": 0.97
 
 
 def test_af_twin_defaults_are_the_match():
-    """TWINDEFAULT (Chi 11-03, STANDARDS C4): AmFootballTwin and compose default to the match's 8 v 8 (the rules'
+    """TWINDEFAULT (11-03, STANDARDS C4): AmFootballTwin and compose default to the match's 8 v 8 (the rules'
     team size); fewer robots stay a parameter. Read from the source: the twin needs the kit's GPU stack to import."""
     import ast
     import af_twin_model as FTM

@@ -305,7 +305,7 @@ def _img_service(latency, slow_draw=0.0, slowdown=1.0, model="request", own=Fals
     import core.realtime as rt
     keep, keep_p = rt.camera_model, rt.camera_period
     rt.camera_model = lambda *a: model             # the task's camera model (TaskSpec sensors.delivery)
-    rt.camera_period = lambda *a: period           # core 0.5.35: the frame period (sensors.cameras[].period_steps)
+    rt.camera_period = lambda *a: period           # core 0.5.37: the frame period (sensors.cameras[].period_steps)
     try:
         svc = RealtimeService(ImgSport(), tc.PLUGIN, cfg, Path(tempfile.mkdtemp(prefix="integ-img-")), ts=ts)
     finally:
@@ -394,7 +394,7 @@ def test_every_step_camera_returns_the_frame_taken_L_steps_ago_at_once():
 
 
 def test_camera_with_a_frame_period_takes_every_nth_step():
-    """core 0.5.35 (X1 11-05, amfootball): a frame every N control steps (sensors.cameras[].period_steps): the stream
+    """core 0.5.37 (X1 11-05, amfootball): a frame every N control steps (sensors.cameras[].period_steps): the stream
     takes frames only at the unit's first step + a multiple of N; observe at step k returns the newest frame taken at
     or before k - L (never a step without a frame), at once; about 1/N of the steps are drawn; the world is unchanged."""
     svc, post = _img_service(2, slowdown=5.0, model="stream", period=2)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Core rule 1 (docs/framework_zh.md §9; fw_pattern_1020.md principle 8): the code that runs in core/ and framework/
+# Core rule 1 (docs/ARCHITECTURE.md §6): the code that runs in core/ and framework/
 # names no sport and no harness (decided 10-20: runtime code only). Sport names: every sports/<sport>/ and
 # the names written apart ("table tennis", "air hockey", ...);
 # harness names: the `harness` values of players/players.toml and the harness words below.

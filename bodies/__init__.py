@@ -1,4 +1,4 @@
-"""RoboOlympics robot resource library (bodies/README.md, "机器人资源库"): shared robots, the attachments on their
+"""Embodied Olympics robot resource library (bodies/README.md, "the robot resource library"): shared robots, the attachments on their
 common wrist mount, the one trusted limit / servo path, and optional control libraries. Not a part of the framework
 (players / sports / core / tools): a library the sports draw from; core never imports it.
 

@@ -22,7 +22,7 @@ Platform side only: screen/ is never in the sim, a seat or the practice player's
             --prune: only the techniques it would throw somewhere (first screened on a coarse grid)
   fine      a search in one wind around a technique's exact key poses, `--insert` key poses more around the release
             (Fine: the kit's search space and CMA-ES): its way, as the kit's optimize --way writes it
-  strength  the practice player as the player of the official single format against level L's scripted robots (core/local.py
+  strength  the practice player as the player of the official solo format against level L's scripted robots (core/local.py
             play with its images drawn: it reads the wind), seeds 1..N: its wins, its best marks, the field's best,
             each scripted robot's best and how many of the robots it out-threw (a final of two in practice is the
             practice player against one athlete)
@@ -35,7 +35,7 @@ Platform side only: screen/ is never in the sim, a seat or the practice player's
     python3 sports/javelin/screen/practice_player.py strength [--level 1] [--seeds 10] [--workers 4]
 PYTHONPATH: the repository, framework/, sports/javelin and a directory holding kit -> sports/_kit (as the sim has
 them) and kit_offline -> sports/_kit_offline (the search; sports/_kit_offline/__init__.py). `make` is about 40
-core-hours (an hour or two on 32 cluster A cores per search; run them apart with --only, then pick); `pick` and `table` 1-2
+core-hours (an hour or two on 32 cluster cores per search; run them apart with --only, then pick); `pick` and `table` 1-2
 core-hours (WINDS x JIT_MS + 100 throws a technique), `strong` 861 throws a technique and side (about 6 minutes on 64
 cores for 68 techniques with --prune, 2026-11-03), `strength` a few core-minutes.
 After a change of the event's physics or rules, run `make` again (other seeds: --only far|safe --seed S), then
@@ -375,7 +375,7 @@ def _seat_robot() -> tuple[dict, int]:
     from core.local import seat_spec
     from core.sport import MatchConfig
     sport = load_plugin(PLUGIN)
-    robot = seat_spec(sport, MatchConfig(sport=sport.name, format="single", seats=("A",), seed=1, first="A",
+    robot = seat_spec(sport, MatchConfig(sport=sport.name, format="solo", seats=("A",), seed=1, first="A",
                                          action_level="low"), "A", plugin=PLUGIN)["robot"]
     return robot, int(sport.decl["devworld"]["practice_player"]["every"])
 
@@ -551,7 +551,7 @@ def one_final(args) -> dict:
     from core.local import play, seat_spec
     from core.sport import MatchConfig
     sport = load_plugin(PLUGIN)
-    cfg = MatchConfig(sport=sport.name, format="single", seats=("A",), seed=seed, first="A", action_level="low",
+    cfg = MatchConfig(sport=sport.name, format="solo", seats=("A",), seed=seed, first="A", action_level="low",
                       level=level)
     p = partner.Partner(seat_spec(sport, cfg, "A", plugin=PLUGIN), "A", seed)
     r = play(sport, cfg, {"A": p}, render=True, plugin=PLUGIN)

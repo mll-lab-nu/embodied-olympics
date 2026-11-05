@@ -43,7 +43,7 @@ NARROW = ["narrow", "narrow_truth"]
 NECESSITY = ["nop"]
 SENSITIVITY = {"A1": ["a1_blur", "a1_coarse"], "A2": ["a2_grip_hi", "a2_grip_x13"], "A3": ["a3_noise", "a3_noise_big"],
                "A4": ["a4_nocomp", "a4_hold3"]}
-# B2 was not sensitive (docs/screening/racing_full.md §6): kept as a diagnostic
+# B2 was not sensitive (the internal screening notes): kept as a diagnostic
 DIAGNOSTIC = ["b2_early"]
 TRUTH = ["reference_truth", "narrow_truth", "slow", "flat_out", "follow"]
 VARIANTS = [REFERENCE] + REPLICAS + BASELINES + NARROW + DIAGNOSTIC + NECESSITY + [v for vs in SENSITIVITY.values() for v in vs] + [REFERENCE_TRUTH]

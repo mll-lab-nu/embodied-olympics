@@ -1,6 +1,11 @@
-"""The practice service (D1, the development world; spec: review-notes/handoff/pilot_d1_spec.md): copies of the
+"""The practice service (D1, the development world): copies of the
 match world that a seat plays synchronously, as fast as its program runs, to develop and test its program at any time
 (before ready, after ready, during the match). Not scored, never part of the match record.
+
+Journal (core 0.5.36, 11-05 "save everything"): the service writes every operation (new, set, step batches, end,
+refused calls; time, scene, opponent, a short result summary) to PRACTICE_JOURNAL in its own container, hash-chained
+(core/practicelog.py); the seat reaches the service over HTTP only, so it cannot edit it. The backends copy it to the
+Run's world/practice_<seat>.jsonl.
 
 Run in a task's practice container (one per seat, on that seat's network only; image = the sim image, the task's sim
 directory at /srv): `python3 -m core.practice` with cwd = the sim directory, like core.serve. Configuration: the match
@@ -17,7 +22,7 @@ The invariants (spec §0):
   - the same world: the plugin's Sport.build(cfg) with the practice cfg (another seed, opponent, scene); the same
     action layer (parse_action, snapshot, prepare in the seat's plan worker, lower, apply);
   - the opponents are public ones only (never an official opponent: decided 10-21, practice shows public content
-    only), the same three kinds for every seat of every sport (Chi 10-30): `none` - the other side's robots are OFF THE
+    only), the same three kinds for every seat of every sport: `none` - the other side's robots are OFF THE
     FIELD (not built or not spawned: the sport's practice_config leaves them out; never standing dummies), `self` -
     your own program drives every side, and `practice_player` - the sport's declared practice player (sport.toml
     [devworld.practice_player], core/practice_player.py): a program of the platform's (not the official opponent) in
@@ -93,6 +98,7 @@ from . import spec as spec_mod
 from . import taskspec
 from . import lend as lend_mod
 from . import practice_player as pp_mod
+from . import practicelog
 from .diaglog import view_steps
 from .service import Views
 from .sport import FINISHED, UNIT_OVER, Refused, check_body, parse_action
@@ -279,7 +285,7 @@ class PracticeWorld(Views):
                 pass
             from collections import deque
             from .service import camera_period
-            self.cam_period = camera_period(ts, self.decl)     # core 0.5.35: a frame every N steps, as the match
+            self.cam_period = camera_period(ts, self.decl)     # core 0.5.37: a frame every N steps, as the match
             n = max(1, int(self.obs_latency or 0) // self.cam_period + 2) if self.cam_period > 1 else \
                 max(1, int(self.obs_latency or 0) + 1)
             self.stream_jobs = {s: deque(maxlen=n) for s in self.mine + self.pp_seats}
@@ -396,7 +402,7 @@ class PracticeWorld(Views):
             return
         N = int(getattr(self, "cam_period", 1) or 1)
         for s, q in self.stream_jobs.items():
-            if N > 1 and q and int(self.m.k) - q[-1][0] < N:     # core 0.5.35: a frame every N steps
+            if N > 1 and q and int(self.m.k) - q[-1][0] < N:     # core 0.5.37: a frame every N steps
                 continue
             q.append((int(self.m.k), Views.camera_job(self, s, None)))
 
@@ -407,7 +413,7 @@ class PracticeWorld(Views):
         if not q:
             return None
         want = int(self.m.k) - int(self.obs_latency or 0)
-        if int(getattr(self, "cam_period", 1) or 1) > 1:          # core 0.5.35: the newest frame taken by then
+        if int(getattr(self, "cam_period", 1) or 1) > 1:          # core 0.5.37: the newest frame taken by then
             due = [(k, jm) for k, jm in q if k <= want]
             return due[-1] if due else q[0]
         return next(((k, jm) for k, jm in q if k == want), q[0])
@@ -1184,6 +1190,27 @@ class Worlds:
         self.lender = lend_mod.Lender(taskspec.setting("PRACTICE_OWN_CPUS"))   # X1RT 11-03: the world's lent vCPUs
         self.calls = {"new": 0, "set": 0, "step": 0, "observe": 0, "truth": 0, "close": 0, "with_truth": 0,
                       "refused": 0, "by_opponent": {}}             # the audit's practice counts (record only)
+        self.journal = None                     # core 0.5.36: practicelog.Journal (the service's main() opens it)
+
+    def log_post(self, ep, body, code, out):
+        """core 0.5.36: one POST of the service in the journal (core/practicelog.py; close: Worlds.close writes it)."""
+        j = self.journal
+        if j is None:
+            return
+        try:
+            if ep == "new":
+                j.new(body, code, out)
+            elif ep == "set":
+                j.set(body, code, out)
+            elif ep in ("step", "observe", "truth") and body.get("id") is not None and code not in (403, 409):
+                j.call(ep, str(body.get("id")), body, code, out)
+            elif ep == "lend/return":
+                j.record("lend_return", code=code)
+            elif ep != "close" or code != 200:
+                j.refused(ep or "?", code, (out or {}).get("error", "") if isinstance(out, dict) else "",
+                          world=str(body.get("id")) if isinstance(body, dict) and body.get("id") else None)
+        except Exception:  # noqa: BLE001  (the journal never fails a call)
+            traceback.print_exc()
 
     def match_info(self) -> dict:
         """The match's state from the gate file: {"state": "prepare" (no file yet) | "running" | "review" | "over",
@@ -1216,7 +1243,7 @@ class Worlds:
                 return None
             self.shut = True
             for wid in list(self.w):
-                self.close(wid)
+                self.close(wid, "gate")
             print("practice: the match has started; devworld_access = preparation: closed", flush=True)
             return "closed"
         if self.turn:                           # throughout / preparation_review: open on your own turn only
@@ -1247,10 +1274,11 @@ class Worlds:
             return
         now = time.monotonic()
         with self.lock:
-            dead = [i for i, x in self.w.items() if x["proc"] is not None and (
-                (now - x["last"] > self.idle and not x["lock"].locked()) or not x["proc"].is_alive())]
-        for i in dead:
-            self.close(i)
+            dead = [(i, "ended" if not x["proc"].is_alive() else "idle") for i, x in self.w.items()
+                    if x["proc"] is not None and ((now - x["last"] > self.idle and not x["lock"].locked())
+                                                  or not x["proc"].is_alive())]
+        for i, why in dead:
+            self.close(i, why)
 
     def count(self, op, body, opponent=None):
         with self.lock:
@@ -1331,11 +1359,16 @@ class Worlds:
         first = rest.split("/", 1)[0].split("?", 1)[0]
         seats = x.get("seats") or []
         if len(seats) > 1 and first in ALL_SEATS_OPS and "/" not in rest.split("?", 1)[0]:
+            if self.journal is not None:
+                self.journal.call("rt:all/" + first, parts[1], None, 200, None)
             return self.forward_all(x, first, method, raw, headers)
         if x.get("pp") and first not in seats:
             return 403, {"error": f"you control seat(s) {seats} in this world (the practice player plays the others)"}
         self.count("rt_" + (rest.split("/")[1].split("?")[0] if "/" in rest else rest), {})
-        return self.forward_one(x, rest, method, raw, headers)
+        code, out = self.forward_one(x, rest, method, raw, headers)
+        if self.journal is not None:
+            self.journal.call("rt:" + (rest.split("?")[0] or "?"), parts[1], None, code, None)
+        return code, out
 
     @staticmethod
     def forward_one(x, rest, method, raw, headers):
@@ -1419,14 +1452,16 @@ class Worlds:
                 code, out = 500, {"error": "the practice world's process ended; open a new one"}
             x["last"] = time.monotonic()
         if code == 500:
-            self.close(wid)
+            self.close(wid, "error")
         return code, out
 
-    def close(self, wid):
+    def close(self, wid, why="close"):
         with self.lock:
             x = self.w.pop(wid, None)
         if x is None:
             return 404, {"error": "no such practice world"}
+        if self.journal is not None:
+            self.journal.end(wid, why)
         if x.get("conn") is not None:
             try:
                 x["conn"].send(None)
@@ -1591,6 +1626,8 @@ def make_server(worlds, text, port):
             try:
                 code, out = worlds.forward(self.path, method, raw, self.headers)
             except Refused as exc:
+                if getattr(worlds, "journal", None) is not None:
+                    worlds.journal.refused("rt", exc.code, str(exc))
                 return self.reply(exc.code, {"error": str(exc)})
             if isinstance(out, (bytes, bytearray)):
                 self.send_response(code)
@@ -1628,8 +1665,12 @@ def make_server(worlds, text, port):
                     raise Refused("JSON object required")
                 check_body(body)
             except Refused as exc:
+                if getattr(worlds, "journal", None) is not None:
+                    worlds.journal.refused(self.path.split("?")[0].strip("/"), exc.code, str(exc))
                 return self.reply(exc.code, {"error": str(exc)})
             except Exception:  # noqa: BLE001
+                if getattr(worlds, "journal", None) is not None:
+                    worlds.journal.refused(self.path.split("?")[0].strip("/"), 400, "malformed request")
                 return self.reply(400, {"error": f"malformed request: a JSON object of at most {kib} KiB required"})
             ep = self.path.split("?")[0].strip("/")
             try:
@@ -1648,6 +1689,8 @@ def make_server(worlds, text, port):
             except Exception as exc:  # noqa: BLE001
                 traceback.print_exc()
                 code, out = 500, {"error": f"practice service failed: {type(exc).__name__}"}
+            if hasattr(worlds, "log_post"):
+                worlds.log_post(ep, body, code, out)
             self.reply(code, out)
 
     srv = ThreadingHTTPServer(("0.0.0.0", port), H)
@@ -1678,7 +1721,7 @@ def compare_shapes(match_reply: dict, practice_reply: dict, allowed=None) -> lis
         out.append(f"now keys: only in match {sorted(set(a) - set(b))}, only in practice {sorted(set(b) - set(a))}")
     if allowed is not None:
         core = {"phase", "done", "reason", "ready", "world", "step", "t_sim", "retired", "seat", "turn", "your_turn",
-                "awaiting_review", "clock_left_s", "opponent_clock_left_s", "won", "winner", "place",
+                "awaiting_review", "review_unit", "clock_left_s", "opponent_clock_left_s", "won", "winner", "place",
                 "team_messages", "team_seq"}
         extra = sorted(k for k in b if k not in set(allowed) | core)
         if extra:
@@ -1910,7 +1953,7 @@ def rt_check(opponent="practice_player", seed=0, seconds=20.0, slowdown=None, ca
 
 
 # ---------------------------------------------------------------------------------------------- numeric consistency
-# framework_arch_zh.md "练习环境" (fw-v1): (a) the same practice world in the seat's image (its practice sandbox) and in
+# The practice environment (fw-v1): (a) the same practice world in the seat's image (its practice sandbox) and in
 # the official world's image differs only in the floating-point tail (max |difference| <= NUMERIC_TOL of the ball's and
 # the joints' state); (b) the same practice world on the public-only sandbox tree and on the full code has the same
 # state hash. tools/practice_check.py --numeric runs both on a generated open task.
@@ -2029,6 +2072,19 @@ def main():
         raise ValueError(f"PRACTICE_SEAT {seat!r} is not a seat of {cfg.seats}")
     worlds = Worlds(plugin, cfg, seat, decl)
     port = int(taskspec.setting("PRACTICE_PORT"))
+    jpath = taskspec.setting("PRACTICE_JOURNAL")      # core 0.5.36: the operation journal (core/practicelog.py)
+    if jpath and jpath not in ("-", "off"):
+        worlds.journal = practicelog.Journal(jpath, seat)
+        worlds.journal.start(sport_format=cfg.format, opponents=worlds.opponents, access=worlds.access,
+                             max_worlds=worlds.max, truth=worlds.truth)
+        import signal
+
+        def stop(signum, frame):             # docker stop / the job's end: the open batches written, then exit
+            try:
+                worlds.journal.close_all("service_stop")
+            finally:
+                os._exit(0)
+        signal.signal(signal.SIGTERM, stop)
 
     def reaper():
         n = 0
@@ -2036,6 +2092,8 @@ def main():
             time.sleep(1)                    # the gate (devworld_access = preparation) every second, idle worlds every 30
             n += 1
             try:
+                if worlds.journal is not None:
+                    worlds.journal.tick()
                 worlds.closed()
                 if n % 30 == 0:
                     worlds.reap()

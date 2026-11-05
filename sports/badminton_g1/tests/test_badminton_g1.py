@@ -390,7 +390,7 @@ def test_practice_partner_world():
 
 # ---------------------------------------------------------------------------------------------- nothing given (10-30)
 def test_joint_layer_nothing_given():
-    """Chi 10-30: the Engineer track's robot has no walking policy, walking service, hold service or get-up; the
+    """10-30: the Engineer track's robot has no walking policy, walking service, hold service or get-up; the
     platform's robots (the reference opponent) keep FALCON, the practice player (the Engineer reference, G1FIX) is at the joint layer; robot B of the practice machine at the
     joint layer is a prop; a joint-layer world never asks FALCON's module for its weights."""
     import robot as RB
@@ -408,7 +408,7 @@ def test_joint_layer_nothing_given():
     assert SPORT.build(cfg("match", level="high")).g.modes == ("falcon", "falcon")
     assert SPORT.build(cfg("duel", level="low")).g.modes == ("joint", "joint")
     pn = SPORT.practice_config(cfg("match", level="low"), "A", "none", 3, None)
-    assert SPORT.build(pn).g.modes == ("joint", "absent")       # robot B off the field (Chi 10-30)
+    assert SPORT.build(pn).g.modes == ("joint", "absent")       # robot B off the field (10-30)
     pp = SPORT.practice_config(cfg("match", level="low"), "A", "practice_player", 3, None)
     assert SPORT.build(pp).g.modes == ("joint", "joint")      # G1FIX: the practice player is the Engineer reference
     hp = SPORT.practice_config(cfg("match", level="high"), "A", "practice_player", 3, None)
@@ -462,7 +462,7 @@ def test_joint_layer_needs_no_walker_files():
 
 
 def test_falls_rule_d():
-    """D10, rule D (Chi 10-30) in a match with a joint-layer robot: within a rally nobody lifts a fallen robot, on
+    """D10, rule D (10-30) in a match with a joint-layer robot: within a rally nobody lifts a fallen robot, on
     either side (the platform's FALCON opponent too); at the start of the next rally every robot is stood up and placed
     at its spot; a fall is counted once. A FALCON-only match (the Athlete track) still stands a fallen robot up at once.
     Side A sends nothing (it sinks and falls on the default gains), side B holds itself up with one stiff row after
@@ -549,7 +549,7 @@ def test_scripted_joint_program_stands_and_moves():
 
 
 def test_joint_practice_machine_world():
-    """The practice machine (opponent none) at the joint layer: robot B is off the field (Chi 10-30: no robot is built
+    """The practice machine (opponent none) at the joint layer: robot B is off the field (10-30: no robot is built
     for it, nothing of it in the state, the truth or the images), the shuttle machine feeds, and a scripted joint-level
     stand keeps the seat's G1 up across points."""
     import builtin_players as bp
@@ -581,7 +581,7 @@ def test_joint_practice_machine_world():
 
 
 def test_planners_run_on_the_platform_seat_cpus():
-    """PLATSEAT (Chi 11-02): format match declares a platform seat of its measured size (sport.toml [platform_seat]
+    """PLATSEAT (11-02): format match declares a platform seat of its measured size (sport.toml [platform_seat]
     cpus = 2); the reference G1's planning processes pin themselves to its CPUs (RO_PLATFORM_CPUS), which the world's
     other threads leave; without them they keep the CPUs they inherited."""
     import concurrent.futures as cf
@@ -676,7 +676,7 @@ def test_practice_player_toss_and_serve_timing():
 
 
 def test_referee_net_post_and_service_positions():
-    """G1FIX / D-exg1-d (Chi 11-02): a shuttle crossing the net plane outside the posts does not pass over the net
+    """G1FIX / D-exg1-d (11-02): a shuttle crossing the net plane outside the posts does not pass over the net
     (BWF Law 13.3.2), and at the ready step both robots must stand in their service courts (Law 9.1.3)."""
     c = C.COURT
     x = C.net_cross((c.POST_X + 0.05, -0.05, 0.8), (c.POST_X + 0.05, 0.05, 0.8))
@@ -698,7 +698,7 @@ def test_referee_net_post_and_service_positions():
 
 
 def test_shuttle_touching_a_body_is_that_sides_fault():
-    """G1FIX (Chi 11-02, BWF Law 13): a shuttle that meets a robot's body (any link but the racket) stops there and
+    """G1FIX (11-02, BWF Law 13): a shuttle that meets a robot's body (any link but the racket) stops there and
     the point goes to the other side; a planning copy's shuttle (rehearsals) does not check bodies."""
     g = M.G1Match(first=0, modes=("falcon", "falcon"))
     while g.k < g.leg["ready"] + 5:
@@ -718,7 +718,7 @@ def test_shuttle_touching_a_body_is_that_sides_fault():
 
 
 def test_engref_serves_a_random_legal_serve():
-    """D-exg1-a (Chi 11-02): the Engineer reference draws each point's serve from its legal set (the canned serve and
+    """D-exg1-a (11-02): the Engineer reference draws each point's serve from its legal set (the canned serve and
     the measured legal ones of the court), seeded: the same seed draws the same sequence, another seed another one."""
     import engref as E
     c = cfg("duel", level="low")
@@ -734,7 +734,7 @@ def test_engref_serves_a_random_legal_serve():
     assert a == b and draws(2) != a
     left = {o for right, o in a if not right}
     right = {o for right, o in a if right}
-    # D-g1fix-d (Chi 11-02, "a real player has many serve types"): the canned serve and the measured ones (>= 95 %
+    # D-g1fix-d (11-02, "a real player has many serve types"): the canned serve and the measured ones (>= 95 %
     # legal over 20 perturbed serves, the mean >= 10 cm and every serve >= 3 cm inside the lines, hit <= 1.13 m):
     # 12 right / 18 left, with the waist's yaw
     assert None in left and len(left) == 19 and None in right and len(right) == 13
@@ -779,7 +779,7 @@ def test_hard_serve_practice_player_variant():
 
 
 def test_practice_player_is_the_engineer_reference():
-    """G1FIX (Chi 11-02): the practice player is the Engineer reference (practice_player/refpartner.py) at the joint
+    """G1FIX (11-02): the practice player is the Engineer reference (practice_player/refpartner.py) at the joint
     layer, in its own directory with no official import; it serves (toss, then a plan) in a practice world."""
     import ast
     d = Path(PLUGIN).parent / "practice_player"
@@ -852,7 +852,7 @@ def dataclasses_replace(c, **kw):
 
 
 def test_practice_set_drills_50_receives():
-    """G1FIX (Chi 11-02): /set in the practice world (opponent none, the shuttle machine) queues receive scenes: the
+    """G1FIX (11-02): /set in the practice world (opponent none, the shuttle machine) queues receive scenes: the
     opponent's serve of a kind (high, flick, drive, short) to a service court or a landing, or any shuttle state (a
     mid-rally shot), with the seat's robot at a stance; a scripted seat (a joint-level stand) drills 50 of them through
     core/practice.py, one point each, without serving or playing whole points; the time per drill is printed."""
@@ -900,7 +900,7 @@ def test_practice_set_drills_50_receives():
 
 
 def test_receiver_chooses_its_stance():
-    """G1RECV (Chi 11-02, D-g1reach-b; BWF Law 9.1.3: the receiver stands anywhere within its service court): the
+    """G1RECV (11-02, D-g1reach-b; BWF Law 9.1.3: the receiver stands anywhere within its service court): the
     stance command, at both layers, sets the pelvis point where a side is placed when it receives in each service
     court (at once when that side receives in that court this point and the serve opens >= 0.5 s later, else from the
     next point it receives there); points outside the service court are refused; the feet are judged at the ready
@@ -949,7 +949,7 @@ def test_receiver_chooses_its_stance():
 
 
 def test_engref_receives_serves_with_short_swings():
-    """G1RECV (Chi 11-02, D-g1reach-a): the Engineer reference receives the other's serve standing still at its chosen
+    """G1RECV (11-02, D-g1reach-a): the Engineer reference receives the other's serve standing still at its chosen
     stance with a short swing of its library (rl/g1_recv.npz: G1REACH's demonstrated swings, 0.14-0.55 s), timed to the
     flight (here the true flight given as its fit), and returns it into the other court without falling; it asks for
     its stance with the stance command."""

@@ -1,4 +1,4 @@
-"""Renderer plugins (docs/framework_zh.md §3.1): a renderer draws a sport's scene, from its camera definitions, for
+"""Renderer plugins (docs/ARCHITECTURE.md §2): a renderer draws a sport's scene, from its camera definitions, for
 one world state. Sports never import a renderer; the core calls the task's observation renderer (task parameter
 `renderer`, default DEFAULT) and the viewing tools any renderer for re-renders.
 

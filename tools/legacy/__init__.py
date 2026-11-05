@@ -1,4 +1,4 @@
-"""The legacy framework (fw-v1, review-notes/handoff/fw_code_design_zh.md, principle 6): what only the old-form tasks
+"""The legacy framework (fw-v1, principle 6): what only the old-form tasks
 use, kept so that they can still be generated and screened. The new generation path never calls it.
 
   skill_gen.py     the skill-contract low tasks ([modes.low] official = "skill"; task.toml legacy = true): the

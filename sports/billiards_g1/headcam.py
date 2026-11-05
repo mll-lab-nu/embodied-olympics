@@ -5,7 +5,7 @@ down; MOUNT), drawn by MuJoCo at SIZE.
 The scene is the stroke stage's own world (stage.world_xml: the robot, the cue, the bridge, the balls) dressed as a
 light arena: the table of the match drawn as a tournament table (cloth, cushions with their pocket jaws, walnut rails
 with sights, pockets, apron, legs), a carpet floor, a light canopy over the table, a dark hall around it (dark walls,
-black fog). Colours and materials come from the spectator arena (docs/screening/billiards_g1/presentation/hall.py),
+black fog). Colours and materials come from the spectator arena (the internal screening notes),
 without its stands, people and broadcast gear. Visual only: it is a model of its own, compiled once per bridge; the
 stroke stage's model is never touched, so no stroke changes (tests/test_headcam.py checks a stroke bit for bit).
 

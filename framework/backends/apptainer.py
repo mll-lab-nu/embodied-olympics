@@ -53,7 +53,7 @@ from . import docker as dk
 from . import model_seats as ms
 from .apptainer_images import SifStore
 from .apptainer_site import Scheduler, Site, SiteError, Transport, fmt_time, parse_time, size_mb
-from .base import Backend, BackendError, EventLog, Plan, TransportFault
+from .base import Backend, BackendError, EventLog, Plan, TransportFault, giveback_extension_s
 
 NODE_FILES = Path(__file__).resolve().parent / "apptainer_node"
 POLL_S = 3.0
@@ -333,6 +333,7 @@ class ApptainerBackend(Backend):
                 elif ms.import_path(ev) == ms.STUB_SEAT:   # the re-wake test seat: the reference program, read by
                     b.uploads[f"seats/{s}/agent_host/solution"] = Path(task.path) / "solution"   # its driver
             self._carry_job(h)
+            self._fullsave_job(h)
             for s, d in plan.series_feed.items():        # persistent: the previous match's feed, in the seat's /app
                 b.uploads[f"seats/{s}/fs/app/series"] = Path(d)      # prev/ and library/
             ck = self._ckpt_job(h)
@@ -432,6 +433,8 @@ class ApptainerBackend(Backend):
         shutil.copy2(ckpt_snap.__file__, stage / "ctl" / "ckpt_snap.py")
         from framework.ckpt import gpu as ckpt_gpu  # noqa: PLC0415  (the seats' GPU use, sampled next to them)
         shutil.copy2(ckpt_gpu.__file__, stage / "ctl" / "ckpt_gpu.py")
+        from framework.run import fscapture  # noqa: PLC0415  (the seats' filesystem capture: stdlib only)
+        shutil.copy2(fscapture.__file__, stage / "ctl" / "fscapture.py")
         for rel, text in b.files.items():
             p = stage / rel
             p.parent.mkdir(parents=True, exist_ok=True)
@@ -464,7 +467,7 @@ class ApptainerBackend(Backend):
         cfg, b = h.plan.controllers, h.bundle
         if not cfg:
             return None
-        from framework.ckpt import rules_for  # noqa: PLC0415
+        from framework.ckpt import rules_for, team_path, team_volume  # noqa: PLC0415
         seats = {}
         for s in h.plan.entries:
             svc = h.plan.task.services[s]
@@ -479,6 +482,10 @@ class ApptainerBackend(Backend):
             seats[s] = {"svc": svc, "home": home, "roots": roots, "mounts": mounts, "exclude": rules.exclude,
                         "skip": rules.skip,
                         "image": {k: img[k] for k in ("id", "ref", "sif_sha256") if img.get(k)} or None}
+            tp = team_path(h.plan.task, s)
+            vol = team_volume(getattr(c, "volumes", None), tp) if c is not None else None
+            if vol:                                   # the seat's team workspace copy (its named volume's directory)
+                seats[s]["team"] = [tp, f"$R/vol/{vol}"]
         from framework.ckpt import postmatch  # noqa: PLC0415
         pm = postmatch.settings(h.plan.task)          # the post-match step: keep snapshotting through its window, so
         after = float((pm or {}).get("window_s") or 0)   # the files a submission names are in the last snapshot
@@ -547,6 +554,68 @@ class ApptainerBackend(Backend):
                 spec[s]["in_tar"] = f"carry_in/{s}/{tar.name}"
         b.job["carry"] = spec
         b.job["carry_out"] = bool(plan.carry_out)
+
+    def _fullsave_job(self, h: ApptainerHandle) -> None:
+        """job.json `fullsave` (11-05, framework/run/fullsave.py): per seat the capture spec and where each of its
+        roots is on the node (fs_capture), and where its practice service's journal is (practice_log); the controller
+        writes them under RUN_DIR/fullsave/ once the seats are stopped (jobctl.py fullsave)."""
+        from framework.run import fullsave  # noqa: PLC0415
+        plan, b = h.plan, h.bundle
+        save = plan.save or {}
+        if not (save.get("fs_capture") or save.get("practice_log")):
+            return
+        seats = {}
+        for s in plan.entries:
+            home, _inc, _exc, _skip, mounts = self._seat_paths(h, s)
+            row = {}
+            if save.get("fs_capture"):
+                spec = fullsave.seat_spec(plan, s, home)
+                roots = []
+                for r in spec["roots"]:
+                    m = max((m for m in mounts if r == m[0].rstrip("/") or r.startswith(m[0].rstrip("/") + "/")),
+                            key=lambda m: len(m[0]), default=None)
+                    if m is not None:
+                        roots.append([r, m[1] + r[len(m[0].rstrip("/")):]])
+                row.update(spec=spec, roots=roots)
+            if save.get("practice_log"):
+                pr = next((c.name for c in b.containers.values() if c.role != "world" and c.seat == s
+                           and c.name.split("_")[0] == "practice" and "player" not in c.name), None)
+                if pr:
+                    row["practice"] = f"$NT/work/{pr}{fullsave.PRACTICE_JOURNAL}"
+            seats[s] = row
+        b.job["fullsave"] = {"seats": seats, "wait_s": 3600}
+
+    def _fullsave_collect(self, h: ApptainerHandle, run_dir: Path, crashes) -> None:
+        """The controller's fullsave output: each seat's capture into seats/<S>/fs_capture/, the practice journals
+        into world/practice_<S>.jsonl. The seats are reclaimed first (a void or aborted Run too), then the step is
+        awaited (status/fullsave.json, or the job's end)."""
+        if not (h.bundle and (h.bundle.job.get("fullsave") or {}).get("seats")) or not h.jid:
+            return
+        try:
+            if not h.reclaimed:
+                self._reclaim(h)
+            base_poll(lambda: self.tr.exists(f"{h.rdir}/status/fullsave.json") or
+                      self.tr.exists(f"{h.rdir}/status/done.json") or self.sched.state(h.jid) == "DONE", 3600)
+        except Exception as e:  # noqa: BLE001
+            h.events.add("fullsave_wait_failed", error=f"{type(e).__name__}: {e}"[:300])
+        for s in h.plan.entries:
+            if self.tr.exists(f"{h.rdir}/fullsave/fs/{s}/manifest.json"):
+                try:
+                    self._copy(h, run_dir, crashes, f"fs_capture.{s}", f"{h.rdir}/fullsave/fs/{s}",
+                               f"seats/{s}/fs_capture", seat=s)
+                except SiteError:
+                    pass
+        if self.tr.exists(f"{h.rdir}/fullsave/practice"):
+            tmp = run_dir / "platform" / "apptainer" / "practice_in"
+            try:
+                self._copy(h, run_dir, crashes, "practice", f"{h.rdir}/fullsave/practice",
+                           "platform/apptainer/practice_in")
+                (run_dir / "world").mkdir(parents=True, exist_ok=True)
+                for f in sorted(tmp.glob("practice_*.jsonl")):
+                    os.replace(f, run_dir / "world" / f.name)
+                shutil.rmtree(tmp, ignore_errors=True)
+            except SiteError:
+                pass
 
     def _carry_in_check(self, h: ApptainerHandle) -> None:
         """The node unpacked each carry-in before the seats started: its loaded state's digest must be the snapshot's
@@ -1046,9 +1115,11 @@ class ApptainerBackend(Backend):
                 h.ended = {"ended": "world_exited", "reason": None}
                 h.events.add("match_end", reason="world_exited")
                 break
-            cap = float(t0) + h.plan.wall_cap_s + WALL_CAP_MARGIN_S if t0 else deadline
+            ext = giveback_extension_s(fin)          # core 0.5.34: the preparation give-back moved the Host's cap
+            cap = float(t0) + h.plan.wall_cap_s + ext + WALL_CAP_MARGIN_S if t0 else deadline
             if time.time() > min(cap, deadline):
-                h.events.add("wall_cap", wall_cap_s=h.plan.wall_cap_s, t0=t0, fallback=True)
+                h.events.add("wall_cap", wall_cap_s=h.plan.wall_cap_s, t0=t0, fallback=True,
+                             **({"giveback_s": ext} if ext else {}))
                 self.abort(h, reason="wall_cap_exceeded", where="runner")
                 t = time.time()
                 while time.time() - t < 900:
@@ -1068,7 +1139,7 @@ class ApptainerBackend(Backend):
         self._reclaim(h)
         # a persistent Run: the world goes on drawing the match's whole broadcast video (its own CPUs; the seats are
         # reclaimed already); the Run is collected, and the line's next match prepared, only once it is ready
-        # (base.await_series_video, Chi 11-04)
+        # (base.await_series_video)
         from .base import await_series_video  # noqa: PLC0415
 
         def world_alive():
@@ -1174,6 +1245,7 @@ class ApptainerBackend(Backend):
                 self._copy(h, run_dir, crashes, what, f"{h.rdir}/{rel}", local)
             except SiteError:
                 pass
+        self._fullsave_collect(h, run_dir, crashes)
         crash_rows = crashes.write()
         images = {"official_runtime": (h.images.get("sim") or {}).get("id"),
                   "seat_runtime": next((v.get("id") for k, v in h.images.items()

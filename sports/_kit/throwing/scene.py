@@ -115,7 +115,7 @@ def poles(venue) -> list[list[float]]:
 
 
 VARIANTS = ("arena", "stadium")         # the scene: an indoor hall or the open stadium
-DEFAULT = "arena"                       # the throws' scene (Chi, 10-16) unless the sport declares its own (sport.toml
+DEFAULT = "arena"                       # the throws' scene (10-16) unless the sport declares its own (sport.toml
                                         # [observation] scene, sport.ThrowSport)
 VARIANT_ENV = "RO_THROWS_SCENE"         # selects a variant (visual only: robustness tests); unset: the sport's
 TITLES = {"shot": "SHOT PUT", "shotput": "SHOT PUT", "shot_put": "SHOT PUT"}   # else "<EVENT> THROW"

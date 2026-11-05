@@ -351,7 +351,7 @@ def _fielding_match(seed: int):
     import match as M
     from core.sport import MatchConfig
     import scripted
-    m = M.Baseball(MatchConfig(sport="baseball", format="single", seats=("A",), seed=seed, first="A", level=1))
+    m = M.Baseball(MatchConfig(sport="baseball", format="match", seats=("A",), seed=seed, first="A", level=1))
     m.platform_legs["A"] = scripted.runner_legs(3)  # A's fielders on the scripted team's legs (the runner)
     m.game.top = False                              # the bottom half: side A fields
     m.game.batter = m.game.next_batter()
@@ -547,7 +547,7 @@ def catcher_match(seed: int = 1):
     after the pitch's result."""
     import match as M
     from core.sport import MatchConfig
-    m = M.Baseball(MatchConfig(sport="baseball", format="single", seats=("A",), seed=seed, first="A", level=1))
+    m = M.Baseball(MatchConfig(sport="baseball", format="match", seats=("A",), seed=seed, first="A", level=1))
     m.reset = lambda: None
     return m
 

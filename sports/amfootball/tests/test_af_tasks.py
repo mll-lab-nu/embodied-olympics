@@ -59,7 +59,7 @@ def _generator():
 
 class Tasks(unittest.TestCase):
     def test_release_rows_are_engineer_only(self):
-        """Chi 11-03: the release is the Engineer track only; the duel (fresh and persistent) and the match vs the
+        """11-03: the release is the Engineer track only; the duel (fresh and persistent) and the match vs the
         scripted levels, each with the seat's GPU half and 2 h of preparation (a humanoid Engineer seat, STANDARDS C1)."""
         tasks = DECL["tasks"]
         self.assertEqual(tuple(t["id"] for t in tasks), RELEASE)

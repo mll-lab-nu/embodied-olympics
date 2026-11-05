@@ -91,8 +91,14 @@ class TaskInfo:
     @property
     def series_rule(self) -> str | None:
         """The ranking rule a persistent solo series of this Task uses (TaskSpec scoring.series_rule; None: the
-        default mean_round@1, Chi 11-04 PM)."""
+        default mean_round@1)."""
         return ((self.taskspec or {}).get("scoring") or {}).get("series_rule")
+
+    @property
+    def score_label(self) -> str | None:
+        """What pages call the Task's continuous score (TaskSpec scoring.continuous.label, from sport.toml [score]
+        label; e.g. "course progress"), None when the sport names none."""
+        return (((self.taskspec or {}).get("scoring") or {}).get("continuous") or {}).get("label")
 
     @property
     def draw_after(self) -> str | None:

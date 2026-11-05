@@ -57,7 +57,7 @@ environment override the tackle's parameters for sweeps).
 ## Learned skills (work in progress)
 
 - Tackle: `af_skills.LearnedTackle` (a residual over gait v1 + a correction of a pursuit command, trained against a
-  second full T1 running gait v1 with the world's tuck; trainer /data/user/amfb-ws2/gpu/train_tackle.py, mjlab, the
+  second full T1 running gait v1 with the world's tuck; trainer: a two-robot mjlab GPU env (not shipped), the
   match's implicit PD). When `rl/skills/booster_t1_23dof/tackle.npz` ships (and was trained over the shipped loco.npz),
   `tackle` becomes `HybridTackle`: the scripted hit for a carrier running at the tackler, the learned tackle otherwise.
   Not shipped yet: the first runs, trained on carriers starting from rest, did not transfer to running carriers.

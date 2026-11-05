@@ -10,9 +10,10 @@ sp = importlib.util.spec_from_file_location("broadcast_program_test", p)
 b = importlib.util.module_from_spec(sp)
 sp.loader.exec_module(b)
 
-# a table-tennis duel log: hdr, run, one point (the ball flies to +y, is hit back at k=60, bounces at k=90), pause
-bm = b.BMatch(dict(job="r1-tabletennis-duel-x10-s1-opusA-lunaB-20261004T000000Z",
-                   proj="tabletennis-duel-wallclock-progr__testabc", host="local", sim="-"))
+# a synthetic table-tennis-style duel log: hdr, run, one point (the ball flies to +y, is hit back at k=60, bounces at
+# k=90), pause; the job name is a sport of this repository (live_board.parse_job reads the players from it)
+bm = b.BMatch(dict(job="r1-badminton_g1-duel-x10-s1-opusA-lunaB-20261004T000000Z",
+                   proj="badminton_g1-duel-program-standa__testabc", host="local", sim="-"))
 bm.simdir_ok = True
 lines = [dict(ev="hdr", every=2, sport="tabletennis", mode="duel", slowdown=10.0, dt=0.01), dict(ev="run", k=0)]
 
@@ -47,9 +48,9 @@ pr = b.Program(bm)
 pr.clock = lambda: T[0]
 pr.last_t = T[0]
 pr.caps.card = lambda now: dict(id=bm.id, seats=[
-    dict(seat="A", h_age=3, steps=[dict(k="思考", t="hidden"), dict(k="运行命令", t="cd /app && python3 /app/output/player.py")]),
-    dict(seat="B", h_age=1, steps=[dict(k="说", t="Using key sk-ABCDEFGHIJKLMNOPQRSTUV0123 now")])],
-    events=[dict(t="10:00:00", c="rev", x="复盘 B（luna） WHY：it was short PLAN：add topspin", age=2)])
+    dict(seat="A", h_age=3, steps=[dict(k="thinking", t="hidden"), dict(k="run command", t="cd /app && python3 /app/output/player.py")]),
+    dict(seat="B", h_age=1, steps=[dict(k="says", t="Using key sk-ABCDEFGHIJKLMNOPQRSTUV0123 now")])],  # public-clean: allow (fake test value)
+    events=[dict(t="10:00:00", c="rev", x="review B (luna) WHY: it was short PLAN: add topspin", age=2)])
 pr.caps.update(time.time())
 low = pr.caps.lower(time.time(), pr.seats())
 assert low[0]["text"] == "Running a control script" and low[0]["kind"] == "Action", low       # never the reasoning

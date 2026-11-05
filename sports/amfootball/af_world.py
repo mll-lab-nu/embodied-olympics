@@ -98,7 +98,7 @@ CATCH_POSE = {"left_shoulder_pitch_joint": -1.3, "left_shoulder_roll_joint": -1.
 RECEIVE_LEAD_S = THROW_WINDUP_S       # rc-12: the receiving arms rise this long before a skill throw's release (its
                                       # whole wind-up: the cradle needs both hands near it)
 CATCH_POSE_M = 3.0                    # the skill layer holds CATCH_POSE while a pass is in the air this near, facing it
-# the skill layer's holds (rc-13, Chi 11-04: as real football): a runner TUCKS the ball (on the forearm, pressed to
+# the skill layer's holds (rc-13, 11-04: as real football): a runner TUCKS the ball (on the forearm, pressed to
 # the flank: 7 mm from the trunk's shell, clear of the legs raised 0.7 rad by 0.033 m), the quarterback too (the
 # TWO-HANDED hold in front of the belly, the other forearm 7 mm from the ball, is defined but off: QB_TWO_HANDS); the
 # throw's wind-up lifts it on the throwing arm alone in front of the shoulder (THROW_ARM, the other arm let go). The

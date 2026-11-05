@@ -201,6 +201,127 @@ def test_deepseek_harness():
     with_proxy("deepseek;effort=high", "deepseek-flash", "DEEPSEEK_API_KEY", run)
 
 
+def test_selfhost_deepseek_harness():
+    """SELFHOST 11-05: DeepSeek Harness on the self-hosted vLLM front: Bearer key, thinking without budget -> adaptive."""
+    def run(px):
+        h = {"anthropic-version": "2023-06-01", "x-api-key": "placeholder"}
+        st, _ = px.call("POST", "/v1/messages", {"model": "deepseek-v4.1-flash", "stream": True, "max_tokens": 10,
+                                                "thinking": {"type": "enabled"}, "output_config": {"effort": "max"},
+                                                "dsh_session_log": {"x": 1}}, headers=h)
+        assert st == 200
+        sent = SEEN[-1]
+        assert sent["headers"]["authorization"] == f"Bearer {KEY}" and "x-api-key" not in sent["headers"], sent["headers"]
+        assert sent["body"]["thinking"] == {"type": "adaptive"}, sent["body"]
+        assert sent["body"]["output_config"]["effort"] == "high" and "dsh_session_log" not in sent["body"]
+        rec = [c for c in px.calls() if c.get("status") == 200][0]
+        assert rec["route"] == "selfhost_deepseek" and rec["thinking_repair"] == "enabled_no_budget->adaptive", rec
+        px.call("POST", "/v1/messages", {"model": "deepseek-v4.1-flash", "thinking": {"type": "enabled",
+                                                                                     "budget_tokens": 900}}, headers=h)
+        assert SEEN[-1]["body"]["thinking"] == {"type": "enabled", "budget_tokens": 900}          # a budget: kept
+        px.call("POST", "/v1/messages", {"model": "deepseek-v4.1-flash", "thinking": {"type": "adaptive",
+                                                                                     "display": "updates"}}, headers=h)
+        assert SEEN[-1]["body"]["thinking"] == {"type": "adaptive", "display": "updates"}         # vLLM takes it
+        px.call("POST", "/v1/messages", {"model": "deepseek-v4.1-flash", "thinking": {"type": "disabled"}}, headers=h)
+        assert SEEN[-1]["body"]["thinking"] == {"type": "disabled"} and "output_config" not in SEEN[-1]["body"]
+        assert px.call("POST", "/v1/messages/count_tokens", {"model": "deepseek-v4.1-flash"}, headers=h)[0] == 200
+        assert "output_config" not in SEEN[-1]["body"]                                          # no effort on a count
+        assert px.call("POST", "/v1/messages", {"model": "glm-5.3-flash"}, headers=h)[0] == 403   # model lock
+        assert px.call("POST", "/v1/responses", {"model": "deepseek-v4.1-flash"})[0] == 403        # not this wire
+        assert px.call("GET", "/api/oauth/profile")[0] == 403
+    with_proxy("selfhost_deepseek;effort=high", "deepseek-v4.1-flash", "SELFHOST_API_KEY", run)
+
+
+def test_selfhost_glm_claude_code():
+    """SELFHOST 11-05: Claude Code on the self-hosted GLM front: thinking cannot be switched off (dropped), effort
+    sent even when the request names no thinking, Bearer key in place of the seat's placeholder."""
+    def run(px):
+        h = {"anthropic-version": "2023-06-01", "authorization": "Bearer placeholder"}
+        st, _ = px.call("POST", "/v1/messages", {"model": "glm-5.3-flash", "stream": True, "max_tokens": 10,
+                                                "tools": [{"name": "Bash", "input_schema": {"type": "object"}},
+                                                          {"type": "web_search_20250305", "name": "web_search"}]},
+                        headers=h)
+        assert st == 200
+        sent = SEEN[-1]
+        assert sent["headers"]["authorization"] == f"Bearer {KEY}", sent["headers"]
+        assert "oauth" not in sent["headers"].get("anthropic-beta", "")
+        assert sent["body"]["output_config"] == {"effort": "high"}, sent["body"]                 # effort_always
+        assert [t["name"] for t in sent["body"]["tools"]] == ["Bash"]                            # provider tool gone
+        px.call("POST", "/v1/messages", {"model": "glm-5.3-flash", "thinking": {"type": "disabled"}}, headers=h)
+        assert "thinking" not in SEEN[-1]["body"], SEEN[-1]["body"]
+        rec = [c for c in px.calls() if c.get("thinking_repair")][0]
+        assert rec["thinking_repair"] == "disabled->dropped" and rec["route"] == "selfhost_glm", rec
+        assert px.usage()["input_tokens"] == 14 and px.usage()["output_tokens"] == 6
+        # Claude Code 2.1.318's first request: thinking.display "updates" (GLM's front: 400) is dropped; Claude Code's
+        # own effort is kept; the path's ?beta=true query is allowed
+        px.call("POST", "/v1/messages?beta=true", {"model": "glm-5.3-flash", "output_config": {"effort": "high"},
+                                                   "thinking": {"type": "adaptive", "display": "updates"}}, headers=h)
+        assert SEEN[-1]["body"]["thinking"] == {"type": "adaptive"}, SEEN[-1]["body"]
+        assert [c for c in px.calls() if c.get("thinking_repair") == "display updates->dropped"]
+        px.call("POST", "/v1/messages", {"model": "glm-5.3-flash", "thinking": {"type": "adaptive", "display":
+                                                                              "summarized"}}, headers=h)
+        assert SEEN[-1]["body"]["thinking"] == {"type": "adaptive", "display": "summarized"}
+        assert px.call("POST", "/v1/messages", {"model": "claude-haiku-4-5"}, headers=h)[0] == 403
+    with_proxy("selfhost_glm;effort=high", "glm-5.3-flash", "SELFHOST_API_KEY", run)
+
+
+def test_selfhost_plain_http_through_connect_egress():
+    """A plain-HTTP upstream behind an allow-listed CONNECT egress (HTTPS_PROXY, the apptainer backend): the gateway
+    tunnels to the upstream's host:port (CONNECT), never sends it direct or as an absolute-URI request."""
+    targets = []
+    lsock = socket.socket()
+    lsock.bind(("127.0.0.1", 0))
+    lsock.listen(4)
+
+    def serve():
+        while True:
+            try:
+                c, _ = lsock.accept()
+            except OSError:
+                return
+            head = b""
+            while b"\r\n\r\n" not in head:
+                head += c.recv(1)
+            line = head.split(b"\r\n")[0].decode()
+            targets.append(line)
+            verb, target = line.split()[:2]
+            if verb != "CONNECT":
+                c.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n"); c.close(); continue
+            host, port = target.rsplit(":", 1)
+            u = socket.create_connection((host, int(port)))
+            c.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+
+            def pipe(a, b):
+                try:
+                    while True:
+                        d = a.recv(65536)
+                        if not d:
+                            break
+                        b.sendall(d)
+                except OSError:
+                    pass
+                finally:
+                    for x in (a, b):
+                        try:
+                            x.shutdown(socket.SHUT_RDWR)
+                        except OSError:
+                            pass
+            threading.Thread(target=pipe, args=(c, u), daemon=True).start()
+            threading.Thread(target=pipe, args=(u, c), daemon=True).start()
+    threading.Thread(target=serve, daemon=True).start()
+
+    def run(px):
+        st, _ = px.call("POST", "/v1/messages", {"model": "glm-5.3-flash", "stream": True},
+                        headers={"anthropic-version": "2023-06-01"})
+        assert st == 200, st
+        assert [t.rsplit(" ", 1)[0] for t in targets] == [f"CONNECT {UP.split('//', 1)[1]}"], targets
+        assert SEEN[-1]["path"] == "/v1/messages"                          # origin-form inside the tunnel
+    try:
+        with_proxy("selfhost_glm;effort=high", "glm-5.3-flash", "SELFHOST_API_KEY", run,
+                   extra={"HTTPS_PROXY": f"http://127.0.0.1:{lsock.getsockname()[1]}"})
+    finally:
+        lsock.close()
+
+
 def test_meta_muse_code():
     def run(px):
         assert px.call("GET", "/muse-code/models")[0] == 200
@@ -314,6 +435,49 @@ def test_missing_key_is_500_not_another_provider():
         run(px)
     finally:
         px.close()
+
+
+def test_selfhost_routes_parse():
+    """$EO_SELFHOST_ROUTES: comma-separated ROUTE=URL pairs (documentation addresses only, RFC 5737)."""
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); import think_proxy as t; "
+            "print(t.selfhost_routes('selfhost_glm=http://203.0.113.10:8080, selfhost_deepseek=http://203.0.113.10:8082'));"
+            "print(t.selfhost_routes(''))\n"
+            "try:\n    t.selfhost_routes('selfhost_glm')\nexcept ValueError as e:\n    print('bad', e)")
+    env = {"PATH": os.environ.get("PATH", ""), "THINK_USAGE_FILE": "/dev/null"}
+    out = subprocess.run([sys.executable, "-c", code, str(PROXY.parent)], env=env, capture_output=True, text=True,
+                         timeout=60)
+    assert out.returncode == 0, out.stderr
+    lines = out.stdout.splitlines()
+    assert lines[0] == str({"selfhost_glm": "http://203.0.113.10:8080",
+                            "selfhost_deepseek": "http://203.0.113.10:8082"}), lines
+    assert lines[1] == "{}" and lines[2].startswith("bad ") and "ROUTE=URL" in lines[2], lines
+
+
+def test_selfhost_upstream_from_eo_selfhost_routes():
+    """No THINK_<ROUTE>_UPSTREAM: a self-hosted route takes its upstream from $EO_SELFHOST_ROUTES."""
+    def run(px):
+        st, _ = px.call("POST", "/v1/messages", {"model": "glm-5.3-flash", "stream": True},
+                        headers={"anthropic-version": "2023-06-01"})
+        assert st == 200, st
+        assert SEEN and SEEN[-1]["path"] == "/v1/messages", SEEN
+    px = Proxy("selfhost_glm;effort=high", "glm-5.3-flash", "SELFHOST_API_KEY", "",
+               {"EO_SELFHOST_ROUTES": f"selfhost_deepseek=http://203.0.113.10:8082,selfhost_glm={UP}"})
+    try:
+        SEEN.clear()
+        run(px)
+    finally:
+        px.close()
+
+
+def test_selfhost_route_without_url_refuses_to_start():
+    """A self-hosted route with no configured upstream exits at start (code 2) and says which variable to set."""
+    env = {"PATH": os.environ.get("PATH", ""), "THINK_OPENAI_ROUTE": "selfhost_deepseek", "THINK_MODEL": "m",
+           "SELFHOST_API_KEY": KEY, "THINK_USAGE_FILE": f"{tempfile.mkdtemp(prefix='vendor-proxy-')}/u.json",
+           "EO_SELFHOST_ROUTES": "selfhost_glm=http://203.0.113.10:8080"}
+    p = subprocess.run([sys.executable, str(PROXY), str(free_port())], env=env, capture_output=True, text=True,
+                       timeout=60)
+    assert p.returncode == 2, (p.returncode, p.stderr[-300:])
+    assert "EO_SELFHOST_ROUTES" in p.stderr and "selfhost_deepseek" in p.stderr, p.stderr[-300:]
 
 
 def main() -> int:

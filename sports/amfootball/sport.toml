@@ -1,5 +1,5 @@
 # amfootball (docs/framework_zh.md §4.2): tackle American football 8 v 8 on the NFL rules mapped onto Booster T1
-# humanoids, the field scaled 1/3 (design: review doc amfootball, 11-05; Chi's decisions D1-D7 of 11-05). Built from
+# humanoids, the field scaled 1/3 (design: review doc amfootball, 11-05; the decisions D1-D7 of 11-05). Built from
 # sports/flagfootball rc-14 (copied: a sport never imports another): the robots, skill layer, cameras, hold / grip /
 # catch, platform seat and Engineer toolkit are flagfootball's; the field, the tackle game and the referee are new.
 
@@ -12,7 +12,7 @@ revision = "amfootball-1+core-0.2"  # amfootball-1 (11-05): the first version (f
 physics = "MuJoCo 3.3.7 (5 ms physics steps, 20 ms control steps; sixteen full Booster T1 robots (23 DoF) of the robot library: the vendor's model, joint ranges, armature and torque-speed curves, the platform PD from the armature behind a 20 ms action latency, self-collision; the Athlete track's learned skill layer (walking, get-up) with the platform's throw, tackle and block; a junior-size football (an ellipsoid, 0.33 kg) held on one forearm by a weld that slips above a grip limit, flying under gravity and drag; robot-robot contacts (tackles, blocks, piles), robot-ball contacts, the ball also against the robots' visible shells)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0"
 status = "sport"
-publish = false                       # not released before Chi approves (tasks generate into build/tasks/)
+publish = false                       # not released before the sport is approved (tasks generate into build/tasks/)
 category = "robotics-sports-arena"
 
 [models]
@@ -225,7 +225,7 @@ renderer = "mujoco"
 frame_budget_ms = 1500
 camera_model = "stream"
 latency_steps = 2                     # L: the frame of step c is delivered at c + L (40 ms), as soccer_hsl
-frame_every_steps = 2                 # X1 11-05 step 2 (core 0.5.35): head cameras at 25 Hz (a frame every 2nd control step):
+frame_every_steps = 2                 # X1 11-05 step 2 (core 0.5.37): head cameras at 25 Hz (a frame every 2nd control step):
                                       # 16 head cameras at 50 Hz need ~2x the world's render capacity (VM 11-05)
 render_workers = 3                    # X1 11-05 step 2: a seat's frames drawn at once (RO_CAMERA_WORKERS)
 render_procs = 8                      # one head tile per process (RO_CAMERA_PROCS): a frame's latency is one tile's,
@@ -370,7 +370,7 @@ range = [-60, 60]
 case_timeout_s = 2700
 episodes = "golden"
 
-[[tasks]]                             # the release row: the Engineer track only (Chi 11-03); 8 v 8 coach duel, as flagfootball
+[[tasks]]                             # the release row: the Engineer track only (11-03); 8 v 8 coach duel, as flagfootball
 track = "engineer"
 id = "amfootball-duel-wallclock-program-lowlevel-standard"
 format = "duel"
@@ -426,12 +426,12 @@ checked = true
 [machine]
 min_world_vcpu = "VCPUMIN"
 
-[machine.format_size.duel]            # X1 11-05 (Chi: amfootball in this release; step 1, no core change): 16 head cameras
+[machine.format_size.duel]            # X1 11-05 (amfootball in this release): 16 head cameras
 seat_vcpu = 12                        # at 50 Hz need ~2x the 12-vCPU world's render capacity (VM 11-05: render misses 0.19).
 world_vcpu = 20                       # 12 + 12 + 20 + 2 system + 2 practice players = 48 of the 48-vCPU machine
-decided = "Chi 11-05 (via the coordinator): amfootball must be in this release; x1 step 1 = more world CPU (seats 16 -> 12, world 12 -> 20)"
+decided = "11-05: amfootball in this release; x1 full load needs more world CPU (seats 16 -> 12, world 12 -> 20)"
 
 [machine.format_size.match]           # one camera seat; the seat keeps its 16, the world as the duel's
 seat_vcpu = 16
 world_vcpu = 20
-decided = "Chi 11-05 (via the coordinator): amfootball must be in this release; x1 step 1 = more world CPU (world 12 -> 20)"
+decided = "11-05: amfootball in this release; x1 full load needs more world CPU (world 12 -> 20)"

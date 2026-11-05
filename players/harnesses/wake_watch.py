@@ -8,7 +8,7 @@ then prints one JSON line and exits. No model call is made while it waits.
 STATE_FILE (JSON, kept between calls): {"since_k": the step of the last wake (or of the harness's exit), "woken":
 [steps of the review windows that woke the seat], "programs": {pid: argv} seen at the last wake}.
 Output: {"why": "review" | "over" | "timeout" | "turn" | "error", "seat", "phase", "step", "t_sim", "score",
-"review_left_s", "events": [world events after since_k, at most MAX_EVENTS], "programs": {"running": [...],
+"review_left_s", "review_unit" (core 0.5.32), "events": [world events after since_k, at most MAX_EVENTS], "programs": {"running": [...],
 "new": [...]}, "post_match": the world's post-match request when it has one}. After the match, while the world says
 its post-match step is pending (core 0.5.25: the platform draws a persistent series' video first), the watch goes on
 waiting until the request opens.
@@ -114,6 +114,8 @@ def main(argv) -> int:
                     except Exception:  # noqa: BLE001
                         left = None
                 out["review_left_s"] = left
+                if isinstance(n.get("review_unit"), int):   # core 0.5.32: the unit this window reviews
+                    out["review_unit"] = n["review_unit"]
                 break
             time.sleep(2)                       # this window woke the seat already: wait for it to end
         elif phase in ("review", "prepare"):

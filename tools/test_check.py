@@ -17,7 +17,7 @@ DECL = {
     "formats": {
         "match": {"seats": ["A"], "opponent": True, "levels": [3, 1, 2]},
         "duel": {"seats": ["A", "B"], "first": ["A", "B"]},
-        "single": {"seats": ["A"], "success": {"score_at_least": 1}},
+        "solo": {"seats": ["A"], "success": {"score_at_least": 1}},
         "batting": {"seats": ["A"], "levels": [2, 1], "success": {"score_at_least": 1}},   # graded, no opponent
         "team": {"seats": ["A1", "A2"], "sides": {"A1": "A", "A2": "A"}, "opponent": True},
     },
@@ -45,7 +45,7 @@ class Formats(unittest.TestCase):
         self.assertTrue(check.scripted(DECL, "match"))
         self.assertTrue(check.scripted(DECL, "team"))         # two seats, one side, against the scripted opponent
         self.assertFalse(check.scripted(DECL, "duel"))
-        self.assertFalse(check.scripted(DECL, "single"))      # solo: the success line, unchanged
+        self.assertFalse(check.scripted(DECL, "solo"))      # solo: the success line, unchanged
         self.assertTrue(check.scripted(DECL, "batting"))      # graded levels without opponent = true (2026-10-11)
         self.assertEqual(check.opponent_levels(DECL, "batting"), [1, 2])
 
@@ -83,7 +83,7 @@ class Formats(unittest.TestCase):
 
 
 class Calibration(unittest.TestCase):
-    def test_badminton_like_passes(self):          # 18/20, 9/20, 0/20 (docs/screening/badminton.md)
+    def test_badminton_like_passes(self):          # 18/20, 9/20, 0/20 (badminton's screening record)
         ok, det = check.calibration_verdict({1: rows(18, 20), 2: rows(9, 20), 3: rows(0, 20)}, [1, 2, 3])
         self.assertTrue(ok, det)
         self.assertIn("L1 18/20", det)
@@ -148,6 +148,19 @@ class CameraEvidence(unittest.TestCase):
             self.assertEqual(good, [])
             self.assertIn(msg, bad[0])
         self.assertEqual(check.registered_wins(self.decl(), "team", [1, 2], self.repo), ([], []))   # other format
+
+    def test_registered_internal_label(self):
+        label = "internal: screening record (curling, step 5 model trial runs)"
+        good, bad = check.registered_wins(self.decl(evidence=label), "match", [1, 2, 3], self.repo)
+        self.assertEqual(bad, [])                      # a label for a record outside the repository: no file check
+        self.assertIn(label, good[0])
+        for e in ("internal:", "internal:   "):        # the prefix alone is no label
+            good, bad = check.registered_wins(self.decl(evidence=e), "match", [1, 2, 3], self.repo)
+            self.assertEqual(good, [])
+        good, bad = check.registered_wins(self.decl(evidence="docs/r.md"), "match", [1, 2, 3], self.repo)
+        self.assertEqual(bad, [])                      # without the prefix: the repository file check, as before
+        good, bad = check.registered_wins(self.decl(evidence="docs/gone.md"), "match", [1, 2, 3], self.repo)
+        self.assertIn("no such file", bad[0])
 
     def test_camera_majority(self):
         self.assertTrue(check.camera_verdict(check.tally(rows(3, 5)), [], [], 1)[0])
@@ -484,7 +497,7 @@ class PracticePlayerInCheckSim(unittest.TestCase):
     def test_practice_player_only_with_the_tests(self):
         import gen_package
         import sportlib
-        for sport in ("soccer_hsl", "sim3d"):
+        for sport in ("soccer_hsl", "badminton_g1"):
             d = sportlib.decl(sport)
             nd = sportlib.practice_player_dir(d)
             self.assertEqual(nd, "practice_player")
@@ -515,7 +528,7 @@ class PracticePlayerInCheckSim(unittest.TestCase):
 
 # the shared [reference] match hook's tests (tools/screen/test_reference_hook.py) run with these (CI runs this file)
 class OpenControl(unittest.TestCase):
-    """[modes.low] official = "open" (the user's decisions of 2026-10-18 / 10-19; fw-v1): the low task is open robot
+    """[modes.low] official = "open" (decided 2026-10-18 / 10-19; fw-v1): the low task is open robot
     control and every action goes through /act: no skill container, no on-board controller section, task.toml
     engineer_task = "open" with an optional deliverable whose post-match test is only a diagnostic. A "skill" low task
     is the legacy framework's (tools/legacy/skill_gen.py, task.toml legacy = true) and keeps its skill in the loop;
@@ -575,7 +588,7 @@ class OpenControl(unittest.TestCase):
     def test_generated_open_task_has_no_skill_container(self):
         """A real open-control sport's low task as generated: the stage-6 legal-control and static isolation rows."""
         import generate
-        sport = "tabletennis"
+        sport = "badminton_g1"
         tid, t = next((i, x) for i, x in generate.tasks_of(sport) if x.get("action_level") == "low")
         with tempfile.TemporaryDirectory() as tmp:
             task = generate.write_task(sport, tid, t, Path(tmp))

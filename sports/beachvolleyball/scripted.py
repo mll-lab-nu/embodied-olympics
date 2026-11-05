@@ -1,4 +1,4 @@
-"""The scripted pair of the single format (levels 1-3): two robots that read the ball's true state (they are part of
+"""The scripted pair of the match format (levels 1-3): two robots that read the ball's true state (they are part of
 the world) and play it over the net through the same planner as the players' high level. A level is how late they
 react, how well they judge the ball (read_m: their reading of its position, 4 x that of its velocity per second) and
 the wind (wind_m_s: off by about that for the match), how far off they aim, how they serve and attack (a free ball or
@@ -9,7 +9,7 @@ can (two side by side turn a ball a few cm off their middle aside). Every level 
 last one's error (landing and top) and first moves the palm upwind of the toss's drift. Their swings are the
 platform's, previewed: one that would hit the body is not made; while none can be made, the robot walks to where it
 would stand and looks again; its partner keeps GIVE out of its way. The levels are set so that simple players lose
-to each and L2, L3 beat L1 (docs/screening/beachvolleyball.md)."""
+to each and L2, L3 beat L1 (the internal screening notes)."""
 from __future__ import annotations
 
 import math

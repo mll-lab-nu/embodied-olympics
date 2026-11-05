@@ -1,4 +1,4 @@
-"""The physical-consistency audit of a throwing event (docs/construction_zh.md "物理真实性审计"): does the simulator let
+"""The physical-consistency audit of a throwing event (docs/ARCHITECTURE.md §7, "physical-realism audit"): does the simulator let
 the robot do what a real G1 cannot? Trials: every technique of the event (techniques.json) in still air, and each in
 MATCH_ROUNDS rounds of a match's conditions (wind, gripper timing error), from the technique's own stance.
 
@@ -99,7 +99,7 @@ def audit(ev, rounds: int = MATCH_ROUNDS, n_random: int = N_RANDOM, seed: int = 
             if k == 0:
                 wind, jit = np.zeros(3), 0.0
             else:
-                c = MatchConfig(sport=ev.name, format="single", seats=("A",), seed=100 + k, first="A",
+                c = MatchConfig(sport=ev.name, format="solo", seats=("A",), seed=100 + k, first="A",
                                 action_level="low")
                 wind = windmod.draw(c, "round1", ev.wind_max)
                 jit = float(np.clip(stream(c, "jitter/1/round1").normal(0.0, ev.jitter_s), -3 * ev.jitter_s,

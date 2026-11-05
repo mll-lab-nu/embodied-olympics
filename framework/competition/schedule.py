@@ -20,7 +20,7 @@ when it can be played (fresh: at once; persistent: after both lines' previous fi
     heats_final@1         a time trial ranks the entrants, snake-seeded heats, the heats' first places fly a final
                           (a multi-entrant race after FAI F9U / MultiGP: 6 entrants -> two heats of 3 -> a final of 4)
 
-Draws (core 0.5.2; Chi 10-28 / 10-30): params.draws = allowed | decided (default decided). Only the round robins
+Draws (core 0.5.2): params.draws = allowed | decided (default decided). Only the round robins
 (round_robin@1, round_robin_serial@1) may plan fixtures that allow a draw (a football Championship round robin: a
 level match ends as a draw); a playoff or an open board is always decided (the shoot-out). framework/competition/
 validate.py checks the rest (every Task has a draw point, the aggregation counts draws).
@@ -185,7 +185,7 @@ class Strategy:
 class RoundRobin(Strategy):
     """Every pair of entrants (or the pairs named), on every seed; seat_orders both: each seed twice with the seats
     swapped, so each entrant sits on each side once per seed and, with `first` fixed to one side, also moves first
-    once per seed (competitions/PREP_zh.md S1). Fixture numbering: pairs in entrant order, then seeds, then seat orders.
+    once per seed. Fixture numbering: pairs in entrant order, then seeds, then seat orders.
     params.draws = allowed: every fixture allows a draw."""
     name = "round_robin"
     draws = True
@@ -307,8 +307,8 @@ LINES = ("per_entrant", "per_entrant_seat")
 
 def lines_problems(ctx: Context, task, sid: str) -> list[str]:
     """continuity.persistent `lines` against the Task's seating: per_entrant (one line per entrant) for one seat per
-    side; per_entrant_seat (one line per seat position of the entrant's side, one_seat_per_side false; TEAMDUEL 11-04,
-    Chi: the HSL team duel, three seats of one model per side) for several seats per side."""
+    side; per_entrant_seat (one line per seat position of the entrant's side, one_seat_per_side false; the
+    team duel, three seats of one model per side) for several seats per side."""
     p = ctx.comp.persistent or {}
     lines = p.get("lines", "per_entrant")
     if task is None:
@@ -448,7 +448,7 @@ def lot_bit(*parts) -> int:
 
 
 class RoundRobinKnockoutSerial(RoundRobinSerial):
-    """The Persistent duel board (EVALOPS 11-03, Chi: "单循环 + 淘汰"): one line per entrant; a single round robin in
+    """The Persistent duel board (a single round robin plus a knockout): one line per entrant; a single round robin in
     rounds of disjoint pairs (6 entrants: 15 fixtures in 5 rounds, each fixture made once both lines' previous
     fixtures have their results); when every round-robin fixture is terminal (resolved or no_result), the round-robin
     table (aggregate rule points_table@1) seeds the knockout: semi-finals 1 v 4 and 2 v 3, then the final (the
@@ -995,7 +995,7 @@ class OpenBoard(_Solo):
 
 
 class OpenBoardSerial(_Solo):
-    """The persistent solo series (PERSIST4, Chi 11-03: "单人项目的话，持续项目都需要加"): one line per entrant, every
+    """The persistent solo series (PERSIST4: every solo sport gets a persistent series): one line per entrant, every
     entrant plays the same seeds in the same order (comparable results, as open_board@1), one after another: the
     entrant's fixture k is made only after its fixture k - 1 has its result (its carry_in is then known). A seed is
     never played twice in a line (the seed list repeats none); lines are disjoint, so they may run side by side up to
@@ -1165,7 +1165,7 @@ class Ladder(_Solo):
         return out
 
 
-# ------------------------------------------------------------------ time trial -> heats -> final (drone racing)
+# ------------------------------------------------------------------ time trial -> heats -> final (a race board)
 def snake(ranked: list, groups: int) -> list[list]:
     """Snake seeding of a ranked list into `groups` groups: 1..G left to right, G+1..2G right to left, ... (6 into 2:
     [1, 4, 5] and [2, 3, 6])."""
@@ -1177,7 +1177,7 @@ def snake(ranked: list, groups: int) -> list[list]:
 
 
 class HeatsFinal(Strategy):
-    """Multi-entrant races after FAI F9U / MultiGP (Chi 11-01, plan 1): a time trial ranks the entrants (stage `trial`:
+    """Multi-entrant races after FAI F9U / MultiGP (plan 1): a time trial ranks the entrants (stage `trial`:
     every entrant alone on the trial Task's seeds, ranked by its time-trial score: the mean continuous score, else the
     mean score, over all its trial matches, one without a valid result counted 0; higher first); snake seeding puts
     them into `heats` heats of the heat Task's seat count (6 entrants: [1, 4, 5] and [2, 3, 6]; the heat's seats in seeding order: seat A the best seed, which the sport's heat format uses to break a
@@ -1195,7 +1195,7 @@ class HeatsFinal(Strategy):
     seeds, the heat seeds and the final seed are all different (policy persistent_seeds unique_per_line; the same
     trial seeds for every entrant).
 
-    The time-trial score (Chi 11-04): each line flies N trial matches (params.trial.matches, the drone 3; one per
+    The time-trial score: each line flies N trial matches (params.trial.matches, e.g. 3; one per
     trial seed, the same seeds for every entrant) and scores the mean over all N, a match without a valid result
     counted 0 (trial_scores), so a voided bad match never raises it.
 
@@ -1320,7 +1320,7 @@ class HeatsFinal(Strategy):
 
     def trial_matches(self, ctx: Context) -> int:
         """The time-trial matches of each line (each entrant flies every trial seed once): params.trial.matches when
-        the definition states it (Chi 11-04, the drone: 3), else the number of trial seeds; check() holds the two
+        the definition states it (e.g. 3), else the number of trial seeds; check() holds the two
         equal."""
         _, task, p = self._stage(ctx, "trial")
         m = p.get("matches")
@@ -1332,7 +1332,7 @@ class HeatsFinal(Strategy):
         """entrant -> {"trial": its time-trial score or None, "matches": N, "valid", "no_result", "pending" (matches
         still to fly)}.
 
-        The time-trial score (Chi 11-04) is the mean over the line's N trial matches with a match that ended without
+        The time-trial score is the mean over the line's N trial matches with a match that ended without
         a valid result for the entrant (no_result once its reruns are used up, or its side invalid) counted 0: the sum
         of the valid values / N, so a voided bad match never raises the mean. A run voided for a platform fault and
         replayed under the competition's rerun rule counts as its replay's result (the ledger keeps the fixture's

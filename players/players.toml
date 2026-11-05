@@ -1,4 +1,4 @@
-# The players list (docs/framework_zh.md §3 "选手", §9 选手规则 3): a player = a model + the harness it runs in + its
+# The players list (docs/ARCHITECTURE.md §2, §6 player rule 3): a player = a model + the harness it runs in + its
 # play configuration, defined ONCE here with a version. Run scripts, the dispatcher and the season tools read it.
 # Credentials are never here: account_env names environment variables of the repository's .env (never values).
 # Check:  python3 players/players.py check      (python >= 3.11)
@@ -28,7 +28,7 @@
 #                    other model call, and core/launch.py gives that proxy no task-wide credential (no OpenRouter key)
 #   persistent_start the resume policy of a persistent line, when it differs from its adapter's (players/adapters.toml):
 #                    resume_session (continue the previous session) or new_session_with_memory (a new session)
-#   reasoning effort: HIGH for every model player, never max (Chi 11-03): agent_kwargs reasoning_effort (Claude
+#   reasoning effort: HIGH for every model player, never max: agent_kwargs reasoning_effort (Claude
 #                    Code: --effort, Codex: model_reasoning_effort, native harnesses: their own setting) and, for
 #                    the native harnesses, `effort` = the proxy's cap. Claude Code 2.1.284 sent effort medium for
 #                    Opus 5.5 when none was set (measured 11-03 against a stub), so the earlier Opus runs played
@@ -95,10 +95,10 @@ config_version = "4"
 
 # astra-sub: GPT-6 Astra on a ChatGPT (Pro) subscription instead of Azure. Codex 0.158.0 is logged in "with ChatGPT"
 # through a placeholder auth.json and talks to its seat's metering proxy at <think_proxy_url>/backend-api/codex; the proxy
-# replaces the placeholders with the subscription's CODEX_ACCESS_TOKEN / CODEX_ACCOUNT_ID (seat-scoped: run_single.sh /
+# replaces the placeholders with the subscription's CODEX_ACCESS_TOKEN / CODEX_ACCOUNT_ID (seat-scoped: run_solo.sh /
 # run_duel.sh read them from .env and pass them to that seat's proxy only) and forwards to https://chatgpt.com; the seat
 # reaches the ChatGPT backend only (route "chatgpt"). Same harness version and play configuration as astra, reasoning
-# effort high like every player (Chi 11-03; config_version 3 was medium, 2 high).
+# effort high like every player (config_version 3 was medium, 2 high).
 [[player]]
 id = "astra-sub"
 model = "openai/gpt-6-astra"
@@ -147,7 +147,7 @@ account_scope = "seat"
 route = "chatgpt"
 config_version = "5"
 
-# terra-sub: GPT-6.1 Terra on the same ChatGPT subscription, configured as astra-sub (Chi 11-04). Codex 0.166.0's
+# terra-sub: GPT-6.1 Terra on the same ChatGPT subscription, configured as astra-sub. Codex 0.166.0's
 # bundled model catalog has the slug "gpt-6.1-terra" (display name "GPT-6.1 Terra") with its own metadata, so the seat
 # sends that slug as is and no backend pin (`deployment`) is needed; the model lock is "gpt-6.1-terra".
 [[player]]
@@ -178,9 +178,9 @@ route = "openrouter"
 config_version = "3"
 
 # luna-minish / astra-minish: GPT-6 Luna and GPT-6 Astra in the minimal shell agent (players/harnesses/minish.py; FWTEST2
-# test branch, fw_pattern_1020.md §4 acceptance 2): the model and one `bash` tool in a loop, through the seat's metering
+# test branch, generality acceptance 2): the model and one `bash` tool in a loop, through the seat's metering
 # proxy (OpenAI Responses API) like every other harness. Same models, routes and credentials as luna / astra; Luna on
-# Azure: LUNA_ROUTE=azure with run_single.sh, as for luna.
+# Azure: LUNA_ROUTE=azure with run_solo.sh, as for luna.
 [[player]]
 id = "luna-minish"
 model = "openrouter/openai/gpt-6-luna"
@@ -234,6 +234,36 @@ harness_version = "1"
 agent_import_path = "players.harnesses.stub_wake:StubWake"
 play = ["program"]
 agent_kwargs = { stay = 1 }
+disabled_tools = []
+account_env = []
+route = "none"
+config_version = "1"
+
+# stub-prepcrash / stub-prepblock: the platform test seats of the preparation wake (wake.py, session_end.py):
+# stub-wake whose first session ends abnormally in the preparation before it deploys, by a non-zero exit code
+# (prepcrash) or with exit code 0 and an Antigravity-form provider-block `result` in its stream (prepblock); it must be
+# woken once (harness_wakes.jsonl why "prepare"), deploy in the woken session and play.
+[[player]]
+id = "stub-prepcrash"
+model = ""
+harness = "testseat"
+harness_version = "1"
+agent_import_path = "players.harnesses.stub_wake:StubWake"
+play = ["program"]
+agent_kwargs = { prep_end = "crash", wake_after_window_s = 30 }
+disabled_tools = []
+account_env = []
+route = "none"
+config_version = "1"
+
+[[player]]
+id = "stub-prepblock"
+model = ""
+harness = "testseat"
+harness_version = "1"
+agent_import_path = "players.harnesses.stub_wake:StubWake"
+play = ["program"]
+agent_kwargs = { prep_end = "blocked", wake_after_window_s = 30 }
 disabled_tools = []
 account_env = []
 route = "none"
@@ -312,7 +342,7 @@ config_version = "1"
 # a subscription (the vendor's own login) or an API key, both reaching the vendor only through the seat's metering
 # proxy (route, model lock, effort cap and tool screen: players/metering/think_proxy.py VENDOR_ROUTES).
 #   effort        the reasoning effort the adapter asks for and the proxy caps every request at: high for every
-#                 player, never max (Chi 11-03)
+#                 player, never max
 #   side_models   the harness's own auxiliary models, sent by the proxy as the seat's model (one model per seat)
 #   account_env   the default API-key variable NAME of the vendor (the user's file may name another)
 # Versions: the vendor's latest stable release on 2026-11-03; install pins: npm exact versions (registry sha512
@@ -402,3 +432,54 @@ disabled_tools = ["web_search", "web_fetch"]
 account_env = ["META_API_KEY"]
 account_scope = "seat"
 config_version = "2"
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Self-hosted open-weight models (SELFHOST, 2026-11-05 meeting: release entrants). Two models served by a lab partner
+# behind Anthropic-Messages fronts (one shared key, Bearer): each plays in its vendor's own coding agent where a
+# first-party headless one exists (DeepSeek: DeepSeek Harness), else in Claude Code (GLM: Z.ai's only first-party agent,
+# ZCode, is a desktop app with no headless CLI or base-URL setting; Z.ai points its Coding Plan users at Claude Code).
+#   route        selfhost_glm / selfhost_deepseek (players/metering/think_proxy.py VENDOR_ROUTES): the seat's proxy
+#                forwards the Messages paths only, to that one host:port, with SELFHOST_API_KEY (seat-scoped; the seat
+#                holds a placeholder), and repairs each server's one dialect gap (`thinking`, see VENDOR_ROUTES)
+#   effort       the proxy's cap, also sent when a request names none (GLM's own default reasons above high): high
+#   no quota     the servers report no rate-limit windows (no rate_limit_event, no limit headers); usage is metered
+#                from each response's `usage` like every route
+#   context      both serve max_model_len 1048576; needle retrieval (50 % depth) worked at ~370k / 556k / 704k real
+#                tokens and failed at ~963k (11-05). Each harness is told the real window (context_window) and compacts
+#                by 700k (auto_compact_window): Claude Code at ~667k reported tokens (its effective window 680k), DeepSeek
+#                Harness at 700,000 (thresholdRatio = 700000/1048576); defaults would be 167k / 678k
+#   concurrency  0 errors up to 48 parallel requests per server (11-05); the eval config seats at most 16 per server
+# GLM-5.3 Flash (SGLang, max_model_len 1048576) in Claude Code 2.1.318, API-key mode (gateway_auth = "api_key":
+# ANTHROPIC_AUTH_TOKEN placeholder; no Claude subscription flags). Its reasoning is always on.
+[[player]]
+id = "glm-flash-sh"
+model = "selfhost/glm-5.3-flash"
+harness = "claude-code"
+harness_version = "2.1.318"
+agent_import_path = "players.harnesses.claude_think:ClaudeThink"
+play = ["program"]
+effort = "high"
+agent_kwargs = { reasoning_effort = "high", version = "2.1.318", gateway_auth = "api_key", context_window = "1048576", auto_compact_window = "700000", disallowed_tools = "WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger" }
+disabled_tools = ["WebSearch", "WebFetch", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList", "RemoteTrigger"]
+account_env = ["SELFHOST_API_KEY"]
+account_scope = "seat"
+route = "selfhost_glm"
+config_version = "1"
+
+# DeepSeek V4.1 Flash (vLLM, max_model_len 1048576) in DeepSeek Harness 0.2.1-rc.5 (the same harness and version as
+# `deepseek`, on the self-hosted server instead of DeepSeek's API): the seat overlay pins the model the server serves
+# (pin_default_model), effort high.
+[[player]]
+id = "deepseek-flash-sh"
+model = "selfhost/deepseek-v4.1-flash"
+harness = "deepseek-harness"
+harness_version = "0.2.1-rc.5"
+agent_import_path = "players.harnesses.dsh_think:DshThink"
+play = ["program"]
+effort = "high"
+agent_kwargs = { version = "0.2.1-rc.5", reasoning_effort = "high", pin_default_model = "1", context_window = "1048576", auto_compact_window = "700000" }
+disabled_tools = ["web_search", "web_fetch"]
+account_env = ["SELFHOST_API_KEY"]
+account_scope = "seat"
+route = "selfhost_deepseek"
+config_version = "1"

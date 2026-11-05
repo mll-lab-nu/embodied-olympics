@@ -4,7 +4,7 @@ warnings are reported.
 
 Rules checked here (with the Task releases and Entries when the catalog knows them):
   - the competition id, the fixture-id code, unique entrants, entry ids of the form entrant@vN;
-  - an official competition plays frozen releases only (fw_pattern_1020.md §3.3), binds hidden seeds by reference,
+  - an official competition plays frozen releases only, binds hidden seeds by reference,
     seats agent Entries only (a built-in player is for ad-hoc fixtures) and asks for certified backends;
   - every Task release is known (official: an unknown release is an error), not withdrawn, and in the equivalence
     class the competition names; results merge only within one class, so several classes need ladder@1;
@@ -48,7 +48,7 @@ def _bytes(v) -> int | None:
 PERSISTENT_CONSTS = {"start_empty": True, "advance_on": "valid_verdict", "between_fixtures": "no_compute",
                      "seeds_unique_per_line": True,
                      "snapshot_at": "after_seat_stopped", "no_result": "keep_last_commit_retire_seed"}
-# lines / one_seat_per_side (TEAMDUEL 11-04, Chi: the HSL team duel, three seats of one model per side): one line per
+# lines / one_seat_per_side (the team duel, three seats of one model per side): one line per
 # entrant with one seat per side (decided 10-21), or one line per seat position of the entrant's side
 PERSISTENT_LINES = {("per_entrant", True), ("per_entrant_seat", False)}
 
@@ -288,7 +288,7 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
                           "scoring.draws; core 0.5.2): a level round-robin match would go to a shoot-out")
         if (comp.params or {}).get("draws") != "allowed":     # the round robin's level matches end as draws (10-28)
             rep.error("aggregate.rule league_table@1: the round robin's fixtures must allow a draw "
-                      "(schedule.params.draws = allowed): a level match ends at full time, no shoot-out (Chi 10-28)")
+                      "(schedule.params.draws = allowed): a level match ends at full time, no shoot-out")
     if ag.get("rule") in ("last_round@1", "best_round@1", "mean_round@1") and comp.strategy != "open_board_serial@1":   # EVALOPS 11-03
         rep.error(f"aggregate.rule {ag.get('rule')} ranks a persistent solo series: schedule open_board_serial@1")
     if ag.get("rule") == "points_table@1":

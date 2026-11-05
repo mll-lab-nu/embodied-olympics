@@ -156,7 +156,7 @@ def attempt(svc, info):
 
 
 def test_the_post_match_window_never_waits_for_the_series_video():
-    """Chi 11-04 (core 0.5.26): only the next match needs the broadcast video, so the post-match step opens at the
+    """Core 0.5.26: only the next match needs the broadcast video, so the post-match step opens at the
     whistle and its time runs from there while the video is still pending or being drawn; a failed attempt is retried
     (half the processes after a failed render process); final.json says video_state ready and when (video_ready)."""
     import json

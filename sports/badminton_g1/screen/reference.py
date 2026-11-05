@@ -1,4 +1,4 @@
-"""tools/check stage 5's [reference] match hook for badminton_g1 (docs/screening/README.md, "Reference check"): one
+"""tools/check stage 5's [reference] match hook for badminton_g1 (CONTRIBUTING.md "The reference check", "Reference check"): one
 match of the platform's reference player against the official opponent of format match (the reference G1,
 opponent.py), in process (screen/qualify.py: both sides at the seat's timing, L of sport.toml [timing], planned in
 place). perception "truth": our side reads the true shuttle state (its decisions still take effect 22 steps later);

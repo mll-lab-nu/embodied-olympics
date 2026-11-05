@@ -1,4 +1,4 @@
-"""Execution backends (fw_pattern_1020.md §2 "Harbor 放在哪里", §3.1 Backend): HarborBackend wraps the pinned
+"""Execution backends: HarborBackend wraps the pinned
 multi-seat Harbor fork, ComposeBackend runs the task's compose stack itself, ApptainerBackend runs the same stack in
 apptainer containers under Slurm or on one machine (no docker on the nodes). All pass the same backend contract tests
 (framework/backends/tests/test_contract.py)."""

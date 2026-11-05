@@ -1,4 +1,4 @@
-"""What the Competition needs from the Runner (fw_pattern_1020.md §3.3: Competition depends on Run, Run does not know the
+"""What the Competition needs from the Runner (Competition depends on Run, Run does not know the
 Competition). The Runner runs one Fixture until it has a valid result or its reruns are used up (reruns belong to
 the Runner, per Fixture, same seed, same carry-in) and the Competition only reads the outcome:
 

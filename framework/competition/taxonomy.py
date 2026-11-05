@@ -1,4 +1,4 @@
-"""The layered competition taxonomy (Chi 11-04, before the evaluation): a competition definition says what it is in
+"""The layered competition taxonomy (before the evaluation): a competition definition says what it is in
 five layers, each read on its own:
 
     context      open_arena | olympics_championship   which board (the Olympics Championship was the Persistent
@@ -241,7 +241,7 @@ def _attempts(rec: dict) -> dict | None:
         return {"n": n, "no_result": "counts_zero", "stage": "time_trial"}
     if strategy == "open_board_serial@1":
         n = brief.series_length(rec) if mode_of(rec) == "persistent" else None
-        return {"n": n or params.get("seeds_per_entrant"),       # mean_round@1 counts a missing round 0 (Chi 11-04 PM)
+        return {"n": n or params.get("seeds_per_entrant"),       # mean_round@1 counts a missing round 0
                 "no_result": "counts_zero" if rule_id(rec) == "mean_round@1" else "excluded"}
     if strategy == "open_board@1":
         return {"n": params.get("seeds_per_entrant"), "no_result": "excluded"}
@@ -251,7 +251,7 @@ def _attempts(rec: dict) -> dict | None:
 def _context(rec: dict) -> str:
     """The board of a definition that does not declare one: a fresh competition is the Open Arena, so is a persistent
     solo series (the solo sports' Open Arena series, EVALFLOW 11-04); the other persistent boards (the round robins,
-    the knockout, the drone's time trial -> heats -> final) are the Olympics Championship."""
+    the knockout, the time trial -> heats -> final) are the Olympics Championship."""
     if mode_of(rec) != "persistent" or strategy_id(rec) == "open_board_serial@1":
         return "open_arena"
     return "olympics_championship"

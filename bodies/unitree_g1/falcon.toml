@@ -1,5 +1,5 @@
 # A walker's parameters (bodies/unitree_g1/body.py: loaded into the body declaration's [walk] only where this file
-# is present; Chi 10-30: the body files carry no policy code or data, a seat given no walker holds none of it)
+# is present; 10-30: the body files carry no policy code or data, a seat given no walker holds none of it)
 # FALCON (S8; MIT, policy/LICENSE.falcon): an optional walking policy, a sport opts in with rig(..., walker="falcon")
 # (falcon.py), or walker="falcon_legs": FALCON on the legs only (its arm actor not applied and fed back as 0, no wrist
 # residual; falcon.py). Trained in IsaacGym on the 29-DOF G1 with arm motions and forces on the hands. The weights of the

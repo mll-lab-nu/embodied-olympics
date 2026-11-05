@@ -3,7 +3,7 @@
  "rows": [
   {
    "backend_id": "apptainer-gcp-chi1gpu-local",
-   "code_note": "amfootball/v2 bc6cd8a7d (amfootball-1, 8 v 8; x1 steps 1+2: duel seats 12 / world 20, match world 20, head cameras at 25 Hz (core 0.5.35 placeholder), render 3 workers x 8 procs x LP 1)",
+   "code_note": "amfootball/v2 bc6cd8a7d (amfootball-1, 8 v 8; x1 steps 1+2: duel seats 12 / world 20, match world 20, head cameras at 25 Hz (core 0.5.35 placeholder, 0.5.37 since the merge after batch 2), render 3 workers x 8 procs x LP 1)",
    "code_sha": "bc6cd8a7dc80febd0e1bd101cf5a92ab84de8f72",
    "gpus_per_seat": 1,
    "integrity": {
@@ -127,7 +127,7 @@
   },
   {
    "backend_id": "apptainer-gcp-chi1gpu-local",
-   "code_note": "amfootball/v2 bc6cd8a7d (amfootball-1, 8 v 8; x1 steps 1+2: duel seats 12 / world 20, match world 20, head cameras at 25 Hz (core 0.5.35 placeholder), render 3 workers x 8 procs x LP 1)",
+   "code_note": "amfootball/v2 bc6cd8a7d (amfootball-1, 8 v 8; x1 steps 1+2: duel seats 12 / world 20, match world 20, head cameras at 25 Hz (core 0.5.35 placeholder, 0.5.37 since the merge after batch 2), render 3 workers x 8 procs x LP 1)",
    "code_sha": "bc6cd8a7dc80febd0e1bd101cf5a92ab84de8f72",
    "gpus_per_seat": 1,
    "integrity": {

@@ -1,4 +1,4 @@
-"""Persistent lines (fw_pattern_1020.md §3.7; fwspec competition.schema.yaml continuity.persistent): the Competition's
+"""Persistent lines (fwspec competition.schema.yaml continuity.persistent): the Competition's
 policy over the Runner's snapshot mechanism.
 
 Each entrant has one line. A line starts empty. A fixture of a persistent competition is made only after the previous
@@ -11,7 +11,8 @@ stay at their last commit and its seed is retired for both. Seeds never repeat w
 them). Lines are serial by construction; disjoint lines may overlap up to schedule.concurrency (policy
 persistent_concurrency).
 
-The fresh control (3.7: "fresh 对照组的准备时间等于 persistent 累计的准备时间") is a separate competition listed in
+The fresh control (its preparation time equals the persistent line's cumulative
+preparation time) is a separate competition listed in
 continuity.control with a role; cumulative_prep() gives the preparation it must have, check_controls() the rules.
 """
 from __future__ import annotations

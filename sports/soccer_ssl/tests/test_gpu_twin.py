@@ -93,7 +93,7 @@ def test_official_adapter():
 
 
 def test_environment_only():
-    """NOMETHOD / TWINRULE (Chi 11-03, STANDARDS C4): the seat's twin holds what exists in the match and none of a
+    """NOMETHOD / TWINRULE (11-03, STANDARDS C4): the seat's twin holds what exists in the match and none of a
     competitor's decisions: no training example, policy runner, drill, reward, episode wrapper, action or observation
     encoding, scripted opponent"""
     pkg = os.path.join(SPORT, "seat", "ssltwin")
@@ -106,7 +106,7 @@ def test_environment_only():
 
 
 def test_defaults_are_the_match():
-    """TWINDEFAULT (Chi 11-03, STANDARDS C4): SSLTwin, TwinWorld and OfficialWorld default to the match's team sizes
+    """TWINDEFAULT (11-03, STANDARDS C4): SSLTwin, TwinWorld and OfficialWorld default to the match's team sizes
     (the division's: 11 v 11 in Division A); fewer robots stay a parameter"""
     import ast  # noqa: PLC0415
     pkg = os.path.join(SPORT, "seat", "ssltwin")

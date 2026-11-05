@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The goal trace of a soccer Run (OWNGOAL, Chi 11-03): every goal's touch chain with the ball's recorded state just
+"""The goal trace of a soccer Run (OWNGOAL): every goal's touch chain with the ball's recorded state just
 before each touch, for the goal attribution (framework/analyze/goal_attribution.py: an on-target shot that a defender
 touches on its way in is the shooter's goal; an own goal only when the defending touch turned the ball in).
 

@@ -29,7 +29,7 @@ from framework.run.tests import shapes  # noqa: E402
 
 TT = shapes.duel()          # a two-seat duel of this tree (the framework names no sport)
 TEAM = shapes.team()        # a 2 v 2 team match
-SINGLE = shapes.single()    # one seat against a scripted side
+SOLO = shapes.solo()    # one seat against a scripted side
 
 
 def legacy_from_final(run_dir: Path, task) -> dict:
@@ -577,12 +577,13 @@ class IntegrityMonitor(Base):
         self.assertEqual(runs[1]["rerun_reason"], "platform/world_lag_max")
 
     def test_model_access_lost_aborts_only_at_a_certain_breach(self):
-        """The certain-breach threshold uses the Task's worst-case session duration, preparation + match (Chi 10-21;
-        no declared bounds: its safety cap wall_cap_s), so a match the Runner aborts is void by the verdict's
+        """The certain-breach threshold uses the Task's worst-case session duration, preparation + match (no declared bounds: its safety cap wall_cap_s), so a match the Runner aborts is void by the verdict's
         threshold too."""
         tv, f = self.fixture()
         cap = tv.taskspec["timing"]["wall_cap_s"]
-        limit = max(120.0, 0.05 * cap)
+        tol = monitor.model_access_limit(tv.taskspec)            # + the preparation give-back cap
+        gb = float(tol.get("prep_giveback_max_s") or 0)
+        limit = round(max(float(tol["min_s"]), float(tol["match_fraction"]) * (cap + gb)) + gb, 1)
         self.assertEqual(monitor.worst_session_s(tv.taskspec), cap)
         lost = {"lost_s": limit + 1, "gateway_s": 0.0, "provider_s": limit + 1, "unknown_s": 0.0}
         under = dict(lost, lost_s=limit - 1, provider_s=limit - 1)
@@ -601,7 +602,7 @@ class IntegrityMonitor(Base):
         self.assertTrue(runs[0]["outcome"]["valid"])
 
     def test_bounds_give_the_worst_case_session_duration(self):
-        """Chi 10-21: the worst case counts the preparation too (termination.wall_bound_s, from t0)."""
+        """The worst case counts the preparation too (termination.wall_bound_s, from t0)."""
         ts = {"timing": {"prepare_s": 1800, "start_barrier": {"lead_s": 0.2}, "wall_cap_s": 24991},
               "termination": {"wall_bound_s": 23800.2}}
         self.assertEqual(monitor.worst_session_s(ts), 23800.2)
@@ -611,6 +612,32 @@ class IntegrityMonitor(Base):
         self.assertIsNone(monitor.breach({"model_access": {"E": {"lost_s": 1190, "gateway_s": 1190,
                                                                  "provider_s": 0, "unknown_s": 0}}}, ts))
         self.assertIsNone(monitor.breach({"world_lag_p99_s": 9.0}, ts))           # a ratio: judged after the match
+
+    def test_turn_based_task_stops_only_for_model_access(self):
+        """A turn-based Task's timing tolerances are n/a: no world-lag spike stops its match (an older
+        lock's numbers neither), a seat's model access lost still does."""
+        tol = {"world_lag_max_s": 2.0, "model_access_lost": {"min_s": 120, "match_fraction": 0.05}}
+        rt = {"protocol": "realtime", "timing": {"wall_cap_s": 2000}, "integrity": {"tolerance": tol}}
+        self.assertEqual(monitor.breach({"world_lag_max_s": 50.0}, rt)["metric"], "world_lag_max_s")
+        for ts in (dict(rt, protocol="turn"),
+                   dict(rt, integrity={"tolerance": dict(tol, world_lag_max_s="n/a")})):
+            self.assertIsNone(monitor.breach({"world_lag_max_s": 50.0}, ts))
+            found = monitor.breach({"world_lag_max_s": 50.0, "model_access": {
+                "E": {"lost_s": 121, "gateway_s": 0, "provider_s": 121, "unknown_s": 0}}}, ts)
+            self.assertEqual((found["metric"], found["where"]), ("model_access_lost", "provider.E"))
+
+    def test_the_certain_breach_leaves_room_for_the_preparation_give_back(self):
+        """The verdict leaves out at most prep_giveback_max_s of the preparation outage and the
+        preparation may grow by as much, so the certain breach is over max(300 s, 5 % x (worst + cap)) + cap."""
+        ts = {"timing": {"prepare_s": 1800, "wall_cap_s": 3623}, "termination": {"wall_bound_s": 3450.2},
+              "integrity": {"tolerance": {"model_access_lost": {"min_s": 300, "match_fraction": 0.05,
+                                                                "prep_giveback_max_s": 600}}}}
+        acc = {"lost_s": 901, "gateway_s": 0, "provider_s": 901, "unknown_s": 0}
+        found = monitor.breach({"model_access": {"A": acc}}, ts)
+        self.assertEqual((found["where"], found["limit"]), ("provider.A", 900.0))     # max(300, 202.5) + 600
+        self.assertIsNone(monitor.breach({"model_access": {"A": dict(acc, lost_s=900, provider_s=900)}}, ts))
+        del ts["integrity"]["tolerance"]["model_access_lost"]["prep_giveback_max_s"]      # no give-back: the floor
+        self.assertEqual(monitor.breach({"model_access": {"A": acc}}, ts)["limit"], 300.0)
 
     def test_default_on_off_only_for_a_non_official_fixture(self):
         tv, f = self.fixture()
@@ -1066,7 +1093,7 @@ class LegacyRunner(unittest.TestCase):
         with mock.patch.dict(os.environ, {"EO_COMPETITION": "", "EO_COMPETITIONS_DIR": str(self.tmp)}):
             for extra in ((), ("--competition", "legacy-duel"),
                           ("--competition", official_competition(self.tmp, cid="friendly", official=False)),
-                          ("--competition", official_competition(self.tmp, task=SINGLE, cid="other-task"))):
+                          ("--competition", official_competition(self.tmp, task=SOLO, cid="other-task"))):
                 legacy, a = self.args("--seed", "hidden:3", *extra)
                 with self.assertRaises(SystemExit, msg=str(extra)):
                     legacy.build_fixture(a, tv)
@@ -1088,10 +1115,10 @@ class LegacyRunner(unittest.TestCase):
 
     def test_level_and_slowdown_are_overrides(self):
         from framework.run import legacy as lg  # noqa: PLC0415
-        seed = tasks.view(SINGLE).dev_seeds[0]
-        a = lg.parse(["--script", "single", "--task", SINGLE,
+        seed = tasks.view(SOLO).dev_seeds[0]
+        a = lg.parse(["--script", "solo", "--task", SOLO,
                       "--seat", "A=oracle", "--seed", str(seed), "--level", "2", "--slowdown", "20"])
-        f, _ = lg.build_fixture(a, tasks.view(SINGLE))
+        f, _ = lg.build_fixture(a, tasks.view(SOLO))
         self.assertEqual(f["overrides"], {"RCB_LEVEL": "2", "RCB_SLOWDOWN": "20"})
 
 

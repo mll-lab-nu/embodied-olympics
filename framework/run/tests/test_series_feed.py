@@ -7,7 +7,7 @@ rows; never another seat's commands, a seed or the full state), the library of e
 each seat of a fixture gets (a seat that changed sides), the sport hooks, and the Runner on the fake backend: match 2
 of a line gets match 1's feed at /app/series, the feed is sealed with the Run and never carried, the world is asked for
 the complete video, the seats' post-match window and reclaim wait for it however long it takes, and a video that
-cannot be drawn fails loudly and stops the line's next match (Chi 11-04).
+cannot be drawn fails loudly and stops the line's next match.
 
     python3 framework/run/tests/test_series_feed.py        (standard library only)
 """
@@ -194,7 +194,7 @@ class Stats(unittest.TestCase):
         self.assertAlmostEqual(sf._Pass(rd, self.tmp / "out2").dt, 1.0 / 2500)
 
     def test_match_files_hold_nothing_of_the_other_seat(self):
-        """SERIESFEED (Chi 11-04): the referee's log, the seat's own rows and the video; never the other seat's
+        """SERIESFEED: the referee's log, the seat's own rows and the video; never the other seat's
         commands or acts, a seed (dev or hidden), or a recording a world could be rebuilt from."""
         for hidden in (False, True):
             rd = synthetic_run(self.tmp / f"h{int(hidden)}", hidden=hidden)
@@ -229,7 +229,7 @@ class Stats(unittest.TestCase):
             self.assertEqual(list(Path(self.tmp / f"o{int(hidden)}").glob(".own-*")), [])
 
     def test_never_a_feed_without_the_complete_video(self):
-        """Chi 11-04: the video is the platform's output, always the whole match: a match without a complete, checked
+        """The video is the platform's output, always the whole match: a match without a complete, checked
         video (none drawn, a failed render, an old partial one, a file that is not the checked one) gives no feed;
         SeriesVideoMissing, never a feed without it."""
         cases = {"none": None,
@@ -255,7 +255,7 @@ class Stats(unittest.TestCase):
         self.assertTrue(sf.video_check(synthetic_run(self.tmp / "ok"))["ok"])
 
     def test_library_grows_by_one_match(self):
-        """Chi 11-04: /app/series/library/NN_ALIAS holds every earlier match of the line: match N's library = match
+        """/app/series/library/NN_ALIAS holds every earlier match of the line: match N's library = match
         N-1's (linked, never copied) + match N-1; entries of the older feed format are left out."""
         rd = synthetic_run(self.tmp)
         p = sf._Pass(rd, self.tmp / "w")
@@ -277,14 +277,22 @@ class Stats(unittest.TestCase):
         self.assertEqual(sf.entry_name(4, {"B": "Opponent-7", "C": "Opponent-9"}), "04_Opponent-7+Opponent-9")
 
     def test_video_env(self):
-        """The complete video (core 0.5.25): every frame at 848x480, 10 frames per second, checked and retried; one
-        attempt's bound, never the post-match grace."""
+        """The complete video (core 0.5.25): every frame at 848x480, 25 frames per second (11-05), checked and
+        retried; one attempt's bound, never the post-match grace."""
         env = sf.video_env()
         self.assertEqual((env["RCB_RENDER_VIDEO"], env["RO_VIDEO_COMPLETE"]), ("1", "1"))
-        self.assertEqual((env["RO_VIDEO_SIZE"], env["RO_VIDEO_FPS"]), ("848x480", "10"))
+        self.assertEqual((env["RO_VIDEO_SIZE"], env["RO_VIDEO_FPS"]), ("848x480", "25"))
         self.assertEqual(int(env["RO_VIDEO_ATTEMPTS"]), sf.VIDEO_ATTEMPTS)
         self.assertEqual(float(env["RCB_VIDEO_TIMEOUT_S"]), sf.VIDEO_ATTEMPT_S)
         self.assertGreater(sf.video_wait_s(), sf.VIDEO_ATTEMPTS * sf.VIDEO_ATTEMPT_S)
+        # a sport's own size (sport.toml [broadcast] video_size; soccer_ssl 1280x720, 11-05); the rest unchanged
+        with mock.patch.object(sf, "REPO", REPO):                    # the checkout's sports (setUp: a toy repo)
+            ssl = sf.video_env("soccer_ssl")
+            self.assertEqual(ssl["RO_VIDEO_SIZE"], "1280x720")
+            self.assertEqual({k: v for k, v in ssl.items() if k != "RO_VIDEO_SIZE"},
+                             {k: v for k, v in env.items() if k != "RO_VIDEO_SIZE"})
+            for sport in (None, "", "no_such_sport", "soccer_hsl"):
+                self.assertEqual(sf.video_env(sport), env, sport)
 
     def test_refusal_classes(self):
         for text, cls in (("q[7] must be in [-3.3, 3.3]", "value out of range"),
@@ -325,6 +333,31 @@ class Stats(unittest.TestCase):
         self.assertNotIn("## Events per side", sf.stats_md(st))
         st["events"] = {"per_side": {"you": {"gate": 19}}}
         self.assertIn("## Events per side\n\n- you: gate 19", sf.stats_md(st))
+
+    def test_score_label_with_the_score(self):
+        """A sport's score_label hook names the score (the drone's course progress) and what
+        stands next to it (its finished flights); stats.md and the library index print them with the score."""
+        st = {"match": 1, "result": {"you": "finished", "score_you_opp": [1.335, None], "how": "match_over",
+                                     "end_t": 358.89, "solo": True,
+                                     "score_label": {"label": "course progress", "beside": "finished flights 2 of 3"}},
+              "you": {"seat": "A", "side": "A", "side_index": 0}, "events": {}, "your_seat": {}}
+        self.assertIn("- Result: your score (course progress; finished flights 2 of 3) 1.33 (no opponent in this "
+                      "event)", sf.stats_md(st))
+        self.assertEqual(sf.score_label_text({}), "")
+        rd = synthetic_run(self.tmp)
+        p = sf._Pass(rd, self.tmp / "out")
+        with mock.patch.object(sf, "REPO", self.tmp / "repo"):
+            (self.tmp / "repo" / "sports" / "toy").mkdir(parents=True, exist_ok=True)
+            (self.tmp / "repo" / "sports" / "toy" / "series_stats.py").write_text(
+                "def score_label(ctx):\n    return {'label': 'course progress', 'label_zh': 'x', 'beside': 'n 1'}\n")
+            self.assertEqual(sf.build_stats(p, "A")["result"]["score_label"],
+                             {"label": "course progress", "beside": "n 1"})
+            (self.tmp / "repo" / "sports" / "toy" / "series_stats.py").write_text("def score_label(ctx):\n  1/0\n")
+            self.assertNotIn("score_label", sf.build_stats(p, "A")["result"])
+        dr = SportHooks.hook("drone")                    # the drone's own hook, on its standing
+        ev = {"kind": "solo", "standings": {"A": {"flights": 3, "finished": 2}}}
+        self.assertEqual(dr.score_label({"you_side": "A", "final": {"sport_fields": {"event": ev}}})["beside"],
+                         "finished flights 2 of 3")
 
     def test_sport_hook(self):
         rd = synthetic_run(self.tmp)
@@ -383,9 +416,10 @@ class SportHooks(unittest.TestCase):
         return mod
 
     def test_every_feed_sport_declares_public_events(self):
-        for sport in ("soccer_hsl", "soccer_ssl", "badminton_g1", "drone", "stuntcar"):
+        for sport in ("soccer_hsl", "soccer_ssl", "badminton_g1", "drone", "stuntcar", "baseball", "javelin"):
             pub = sf.public_events(sport)
             self.assertTrue(pub, sport)
+        self.assertIn("touchdown", sf.public_events("stuntcar"))
         self.assertNotIn("kick_cancelled", sf.public_events("soccer_hsl"))
         self.assertNotIn("hit", sf.public_events("badminton_g1"))
         self.assertEqual(sf.public_events("no_such_sport"), frozenset())
@@ -518,7 +552,7 @@ class RunnerFeed(Base):
                                  for s in tv.seats})
 
     def test_a_slow_video_holds_the_next_match_never_the_review_window(self):
-        """Chi 11-04 (design correction): only the next match needs the video. A render slower than the review window
+        """Only the next match needs the video. A render slower than the review window
         (here the render 0.6 s, the seats' grace 0.2 s, slept) never delays the window: it opens at the match end while
         the video is still being drawn, the seats are reclaimed at match end + grace; the world alone goes on, the Run
         is collected only once the video is ready, so the line's next match (its feed and preparation) waits for it
@@ -562,7 +596,7 @@ class RunnerFeed(Base):
         self.assertEqual(seen["video"], (rdir / "world" / "replay.mp4").read_bytes())
 
     def test_a_video_that_cannot_be_drawn_fails_loudly(self):
-        """Chi 11-04: every attempt failed: the match result stands, platform/series_video.json says the series step
+        """Every attempt failed: the match result stands, platform/series_video.json says the series step
         is invalid and why, the Runner logs an ERROR, and the line's next match is refused (RunnerError) instead of
         starting without the video."""
         from framework.run import runner  # noqa: PLC0415
@@ -626,7 +660,7 @@ class RunnerFeed(Base):
         self.assertIn('"series_feed": "off"', inspect.getsource(replay.one_match))
 
     def test_carried_line_keeps_its_code(self):
-        """Chi 11-04: `eo run --persistent --carry-from RUN` keeps each line's opponent code (the seats see the same
+        """`eo run --persistent --carry-from RUN` keeps each line's opponent code (the seats see the same
         opponent under the same alias match after match); a new line draws a fresh one."""
         import os  # noqa: PLC0415
         from framework import cli  # noqa: PLC0415

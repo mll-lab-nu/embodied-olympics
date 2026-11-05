@@ -1,5 +1,5 @@
 """drone's extra statistics for the previous-match feed of a persistent series (framework/run/series_feed.py; PERSIST4,
-Chi 11-03): the referee's result of each of the seat's flights (round, finished, finish time, gates passed of the
+11-03): the referee's result of each of the seat's flights (round, finished, finish time, gates passed of the
 total, laps, why it ended, what it hit, the split time at each gate) and its standing (flights, finished flights, best
 times, best gates), from the world's final.json event summary. Cheap: no replay. In a heat format the other drones'
 results are public (the referee's results of the heat); they are listed per side as "opponent"."""
@@ -7,7 +7,8 @@ from __future__ import annotations
 
 FLIGHT_FIELDS = ("round", "finished", "finish_time_s", "gates_passed", "gates_total", "laps_completed",
                  "last_gate_time_s", "reason", "hit", "disqualified", "start_slot")
-STANDING_FIELDS = ("flights", "finished", "best_time_s", "second_time_s", "third_time_s", "best_gates", "warnings")
+STANDING_FIELDS = ("flights", "finished", "course_progress", "best_time_s", "second_time_s", "third_time_s", "best_gates",
+                   "warnings")                      # course_progress: revision 22 (the best flight's, the racing score)
 
 
 def _r(v):
@@ -50,6 +51,24 @@ def series_stats(ctx: dict) -> dict:
     return out
 
 
+SCORE_LABEL = {"label": "course progress"}   # sport.toml [score] label
+
+
+def score_label(ctx: dict) -> dict | None:
+    """What the match's score is, for a page that shows it (11-05, PR #704 Q3): format racing scores the best
+    flight's course progress (a finish 1 + (180 s - time) / 180 s, else below 1), which orders flights but is no
+    share or ratio, so it is shown as "course progress" with the finished flights next to it. None in the shared
+    formats (their score counts heat wins or points)."""
+    ev = _event(ctx)
+    if ev.get("kind") not in (None, "solo"):
+        return None
+    st = (ev.get("standings") or {}).get(ctx.get("you_side") or "A") or {}
+    n, done = st.get("flights"), st.get("finished")
+    if not isinstance(n, int) or not isinstance(done, int):
+        return dict(SCORE_LABEL)
+    return {**SCORE_LABEL, "beside": f"finished flights {done} of {n}"}
+
+
 # the world events a seat reads after the match (framework/run/series_feed.py public_events): the referee's results
 PUBLIC_EVENTS = {"gate", "flight_end", "heat", "midair"}
 TOP_PUBLIC = ("version", "kind", "level", "event_over")
@@ -60,7 +79,7 @@ STANDING_PUBLIC = STANDING_FIELDS + ("times_s",)
 
 
 def feed_fields(ctx: dict) -> dict:
-    """The part of final.json sport_fields the seat sees (SERIESFEED / LEAKAUDIT, Chi 11-04), an allow-list: the
+    """The part of final.json sport_fields the seat sees (SERIESFEED / LEAKAUDIT, 11-04), an allow-list: the
     event's referee results of every drone (flights, times, gate splits, gates, why each flight ended, standings: a
     race's timing screen). A new world field reaches no seat until it is listed here."""
     sf = ((ctx.get("final") or {}).get("sport_fields")) or {}

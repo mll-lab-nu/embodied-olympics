@@ -1,7 +1,7 @@
 """Protocol eai-standard-realtime/1.0: a continuous world paced at slowdown S (one control step every dt x S wall
 seconds), frozen at every unit end for the reviews of the seats the referee names (Phase.review).
 
-Phases (core 0.4.0, fw_pattern §7 decision 3; core/phases.py): prepare (until every seat sent start/ready; the
+Phases (core 0.4.0; core/phases.py): prepare (until every seat sent start/ready; the
 preparation window from t0: a side that has not started by then loses, "no_show"; if none started, the match does not
 count) -> running -> review (each seat in Phase.review sends ready WHY PLAN, written by the agent itself: the lead's
 decision 10-21, core/reviews.py; the world runs again when every seat due is ready, and at the window's end in any
@@ -122,7 +122,7 @@ def host_pressure() -> dict | None:
 
 
 class StepCosts:
-    """The world thread's timing (core 0.4.0, the integrity report: fw_pattern 原则 4): per control step the world's
+    """The world thread's timing (core 0.4.0, the integrity report): per control step the world's
     lag behind its schedule at the step's start, the wait for the world lock, and the cost of the boundary (the acts'
     lowering: an action layer planning at the boundary), of Match.step (physics, an in-world opponent, the referee)
     and of the Host's own work; percentiles in final.json `integrity`. A step whose boundary, Match.step or Host
@@ -195,7 +195,7 @@ ARBITRATION = ("every action of a seat, sent by you from your shell (game act) o
 
 
 def platform_latency(parity: dict | None) -> dict:
-    """Core 0.5.0 (Chi 10-29): {side: {"commands", "program_latency_steps": {min, p50, p90, max, n}}} of every
+    """Core 0.5.0: {side: {"commands", "program_latency_steps": {min, p50, p90, max, n}}} of every
     measured platform side (core/parity.py: effect step - decision step, the queue's or the world's own report): its
     planner's own time, a diagnostic like a seat's program latency (final.json reaction.platform)."""
     out = {}
@@ -226,7 +226,7 @@ class _Inline:
 
 
 def plan_workers_report(raw: dict) -> dict:
-    """core 0.5.6 (Chi 10-31): per seat with plan workers: their number, their CPUs (as each reported them), the plans'
+    """core 0.5.6: per seat with plan workers: their number, their CPUs (as each reported them), the plans'
     time (seconds: p50 / p99 / max) and the acts that took effect late (after r + L: a plan back after its budget)."""
     out = {}
     for s, r in raw.items():
@@ -301,7 +301,7 @@ class RealtimeService(Service):
         # delivered at c + L (the task's declaration; a gen-1 task: sport.toml [observation] latency_steps); None: not
         # declared (delivered when drawn, no render_miss)
         self.obs_latency = camera_latency(self.ts, self.decl)
-        self.cam_period = camera_period(self.ts, self.decl)   # core 0.5.35: a frame every N steps (stream)
+        self.cam_period = camera_period(self.ts, self.decl)   # core 0.5.37: a frame every N steps (stream)
         self.cam_base = (None, 0)                     # (unit, step) of the unit's first frame (cam_period > 1)
         self.camera_ids = camera_ids(self.ts)
         for st in self.seats.values():
@@ -313,7 +313,7 @@ class RealtimeService(Service):
         self.lend, self.lend_asked = None, False         # the replies (final.json integrity.lend); asked once
         self.container_cpus = set(os.sched_getaffinity(0))        # the world's container (before any pinning)
         self.streams = self.init_streams()      # core 0.5.4: the every-step camera (core/stream.py), {} = on request
-        # core 0.5.6 (core/platform_seat.py, Chi 10-31): a platform side that plays as a player seat: its program in its
+        # core 0.5.6 (core/platform_seat.py): a platform side that plays as a player seat: its program in its
         # own process on its own CPUs, its observation after every step, its replies received like a seat's acts
         from .platform_seat import PlatformSeats
         self.pseats = PlatformSeats(self.sport, self.plugin, self.cfg, self.m, receive=self.sched.platform_receive,
@@ -466,7 +466,7 @@ class RealtimeService(Service):
         if not self.streams:
             return
         k, unit = self.m.k, self.m.unit()
-        if self.cam_period > 1:                     # core 0.5.35: a frame every cam_period steps, from the unit's first
+        if self.cam_period > 1:                     # core 0.5.37: a frame every cam_period steps, from the unit's first
             if self.cam_base[0] != unit:
                 self.cam_base = (unit, k)
             if (k - self.cam_base[1]) % self.cam_period:
@@ -519,6 +519,11 @@ class RealtimeService(Service):
                           **({"review_timeout_by_reason_s": {str(k): float(v) for k, v in
                                                              (self.ts.review.get("windows_s") or {}).items()}}
                              if self.ts.review.get("windows_s") else {}),
+                          "unit": "ready --unit N (body {\"unit\": N}): N = the unit your review is for, "
+                                  "`now.review_unit` while a review window is open (the unit that just ended); "
+                                  "refused (409 review_wrong_unit) when N is not the open window's unit: a review "
+                                  "sent after its window closed is never filed under a later unit (without unit "
+                                  "the ready goes to the window that is open when it arrives)",
                           "review_rule": "in a review every seat named by the referee sends ready WHY PLAN within "
                                          "review_timeout_s (review_timeout_by_reason_s[the unit's end reason] where "
                                          "given) of the freeze (the end of the unit, the same moment for "
@@ -553,6 +558,8 @@ class RealtimeService(Service):
                 "ready": {s: st.ready for s, st in self.seats.items()},
                 "world": "running" if self.phase == "running" else "frozen", "step": self.m.k,
                 "t_sim": self.m.k * self.m.dt}
+        if self.phase == "review":              # core 0.5.32 (REVIEWUNIT): the unit this review window is for
+            core["review_unit"] = int(self.m.unit())
         self.seen[seat] = self.m.k              # every reply's `now` is a world state the seat has seen
         if self.retired:
             core["retired"] = list(self.retired)
@@ -567,7 +574,7 @@ class RealtimeService(Service):
         the frozen wait / start replies give it; the instruction sends a seat to `game status` for it."""
         since = self.team_since(body)
         with self.cond:
-            out = {**self.state(seat, since=since), "deadlines": self.deadlines_now()}
+            out = {**self.state(seat, since=since), "deadlines": self.deadlines_now(seat)}
         disk = self.disk_view(seat)                  # persistent: the soft cap (`game status` adds the use)
         if disk:
             out = {**out, "disk": disk}
@@ -576,17 +583,29 @@ class RealtimeService(Service):
     def ready(self, seat, body):
         st = self.seats[seat]
         st.meter.settle()                                   # never under the world lock (may wait for a stream)
+        named = body.get("unit")                            # core 0.5.32 (REVIEWUNIT): the unit the review is for
+        if named is not None and (isinstance(named, bool) or not isinstance(named, int) or named < 0):
+            return 400, {"error": "unit must be a whole number: the number of the "
+                                  f"{self.review_unit} your review is for (`game status` review_unit)",
+                         "code": "bad_request"}
         with self.cond:
             early = self.before_t0(seat)                    # core 0.3.0: the start barrier
             if early:
                 return early
+            if named is not None and self.phase != "review":
+                return 409, self.wrong_unit(seat, named)
             if self.phase not in ("prepare", "review"):
                 return 409, {"error": "not awaiting ready", "now": self.state(seat)}
             if st.retired:
                 return 409, {"error": "your side has retired"}
+            late = self.prep_refused(seat)                  # core 0.5.34: its own deadline passed (give-back)
+            if late:
+                return late[0], {**late[1], "now": self.state(seat)}
             if self.phase == "review" and seat not in self.due():
                 return 409, {"error": "no review is due from you now"}
             unit = self.m.unit()
+            if named is not None and named != unit:
+                return 409, self.wrong_unit(seat, named)
             if st.ready:
                 return 409, {"error": "ready already submitted"}
             why, plan = body.get("why", ""), body.get("plan", "")
@@ -595,7 +614,7 @@ class RealtimeService(Service):
             if self.phase == "review":                    # the lead 10-21: from the agent itself
                 refused = self.review_gate(seat, why, plan, {"unit": unit, "k": int(self.m.k)})
                 if refused:
-                    return refused[0], {**refused[1], "now": self.state(seat), "deadlines": self.deadlines_now()}
+                    return refused[0], {**refused[1], "now": self.state(seat), "deadlines": self.deadlines_now(seat)}
             st.joined = st.ready = True
             # ready barrier (core 0.2.38): the deadlines were set when the phase opened (prepare: the service start;
             # review: the freeze at the unit end); a ready never sets or moves them
@@ -613,13 +632,38 @@ class RealtimeService(Service):
             self.ep.write("ready", seat=seat, unit=unit, why=why, plan=plan, source=src,
                           **({"proc": proc} if proc else {}))
             self.barrier()
+            if self.prep_decide_now():                    # core 0.5.34: the last seat inside its give-back started
+                self.ready_deadline = time.monotonic()
             self.cond.notify_all()
             # D2: ready returns at once (it used to block until the next run); the world resumes when every seat
             # due is ready (barrier + BARRIER_LEAD_S): status / wait tell the seat
             return 200, {"accepted": "ready", "now": self.state(seat),
                          "resume": "when every required seat is ready",
                          "waiting_for": [s for s in self.due() if not self.seats[s].ready],
-                         "deadlines": self.deadlines_now()}
+                         "deadlines": self.deadlines_now(seat)}
+
+    def wrong_unit(self, seat, named: int) -> dict:
+        """With the lock held (core 0.5.32, REVIEWUNIT; TGB-F02: a late review was filed under the next unit): the
+        refusal of a ready that names a unit whose review window is not the open one. The window of `named` has
+        closed (its review was recorded as missed, the world went on) or has not opened yet; nothing is recorded as
+        that unit's review. Counted (reviews_refused_unit) and logged (a ready_refused row, reason unit)."""
+        noun = self.review_unit
+        open_ = int(self.m.unit()) if self.phase == "review" else None
+        st = self.seats[seat]
+        st.count("reviews_refused_unit")
+        self.diag("ready_refused", seat=seat, reason="unit", named=int(named), open_unit=open_, k=int(self.m.k))
+        if open_ is None:
+            msg = (f"no review window is open now (phase {self.phase}): the window of {noun} {named} has closed or "
+                   f"has not opened; a review is taken only in its own window (`game status` review_unit)")
+        elif named < open_:
+            msg = (f"the review window of {noun} {named} has closed (a review not sent in its window is recorded as "
+                   f"missed); the open window is for {noun} {open_}: review {noun} {open_} with "
+                   f"`game ready --unit {open_} \"WHY\" \"PLAN\"`")
+        else:
+            msg = (f"{noun} {named} has not been played yet; the open window is for {noun} {open_}: review "
+                   f"{noun} {open_} with `game ready --unit {open_} \"WHY\" \"PLAN\"`")
+        return {"error": msg, "code": "review_wrong_unit", "named_unit": int(named), "review_unit": open_,
+                "now": self.state(seat), "deadlines": self.deadlines_now()}
 
     def barrier(self):
         if all(self.seats[s].ready for s in self.due()):
@@ -713,7 +757,7 @@ class RealtimeService(Service):
         with self.cond:
             if self.phase != "running" or self.m.unit() != unit:
                 return 409, {"error": "unit ended during response confirmation", "code": "unit_ended"}, False
-            r = self.m.k                                # the receive step (core 0.4.0, fw_pattern §7 decision 4)
+            r = self.m.k                                # the receive step (core 0.4.0)
             e = r + self.sched_of(seat).lead()          # its effect step: r + L, whatever the seat had seen
             seen = self.seen.get(seat)                  # diagnostics only (the reaction report)
             fl = self.flight[seat]
@@ -846,7 +890,7 @@ class RealtimeService(Service):
         return info
 
     def sched_platform(self, side, low, info):
-        """Core 0.4.1: a platform side's command took effect (counted). Core 0.5.0 (Chi 10-29): its planner's time is
+        """Core 0.4.1: a platform side's command took effect (counted). Core 0.5.0: its planner's time is
         its program latency, as a seat program's is, never a plan miss: final.json reaction.platform reports it
         (effect step - decision step, core/parity.py)."""
         st = self.platform_stats.setdefault(str(side), {"commands": 0})
@@ -926,7 +970,7 @@ class RealtimeService(Service):
                 # the state composed under a second lock, and a world step in between (the world holds the lock ~80 %
                 # of each period at x1) made an on-time frame a late observation (beach volleyball duel 0.07-0.32 %,
                 # a 9-robot duel 26-35 %: every late one a right frame handed over a step late)
-                want = self.frame_target(k_obs - L, unit)          # core 0.5.35: the newest frame taken by then
+                want = self.frame_target(k_obs - L, unit)          # core 0.5.37: the newest frame taken by then
                 hit = fs.now(want, unit)
                 if hit is not None:
                     k_f, out, meta = hit
@@ -962,7 +1006,7 @@ class RealtimeService(Service):
             st.view_lock.release()
 
     def frame_target(self, target: int, unit) -> int:
-        """core 0.5.35: the newest step at or before `target` at which the cameras took a frame (every step when
+        """core 0.5.37: the newest step at or before `target` at which the cameras took a frame (every step when
         cam_period is 1; else every cam_period steps from the unit's first frame)."""
         u, base = self.cam_base
         if self.cam_period <= 1 or u != unit or target < base:
@@ -1065,15 +1109,15 @@ class RealtimeService(Service):
                 while (self.phase in ("prepare", "review") and not self.owes_ready(seat)
                        and time.monotonic() < end):
                     self.cond.wait(min(.5, max(.01, end - time.monotonic())))
-                return 200, {"now": self.state(seat, since=since), "deadlines": self.deadlines_now()}
+                return 200, {"now": self.state(seat, since=since), "deadlines": self.deadlines_now(seat)}
             target, unit = self.m.k + int(np.ceil(d / self.m.dt)), self.m.unit()
             while self.phase == "running" and self.m.unit() == unit and self.m.k < target:
                 self.cond.wait(.5)
             return 200, {"now": self.state(seat, since=since)}
 
-    def deadlines_now(self) -> dict:
+    def deadlines_now(self, seat: str | None = None) -> dict:
         """With the lock held: Service.deadlines_now + `review_left_s` in a review (from the freeze; core 0.2.38)."""
-        out = super().deadlines_now()
+        out = super().deadlines_now(seat)
         out["review_left_s"] = (max(0.0, round(self.ready_deadline - time.monotonic(), 1))
                                 if self.phase == "review" and self.ready_deadline is not None else None)
         return out
@@ -1107,10 +1151,14 @@ class RealtimeService(Service):
 
     def timeout(self):
         """The ready window ran out. In prepare (the start window): a side that never started loses ("no_show", see
-        Service.close_start_window). In a review (core 0.4.0, fw_pattern §7 decision 3 b): the world runs again after
+        Service.close_start_window). In a review (core 0.4.0): the world runs again after
         the lead time, nobody loses; each missing review is recorded (a review_missing row, final.json
         review_missing; the Judge's diagnostics)."""
         if self.phase == "prepare":
+            nxt = self.prep_hold()              # core 0.5.34: a seat that owes its start may be inside its give-back
+            if nxt is not None:
+                self.ready_deadline = nxt       # the start window stays open for it; the others' time is up
+                return
             self.ready_deadline = None
             if self.close_start_window():
                 self.barrier()                  # the present seats have all started: run after the lead time
@@ -1145,6 +1193,8 @@ class RealtimeService(Service):
                     if self.phase in ("prepare", "review"):
                         if self.phase == "prepare" and not self.t0_open():
                             self.check_t0_wait()                    # core 0.3.0: the start barrier's own deadline
+                        elif self.phase == "prepare" and self.resume_at is None:
+                            self.poll_giveback()                    # core 0.5.34: the preparation give-back
                         if self.resume_at is not None and self.lend_back() and now >= self.resume_at and \
                                 self.streams_up():         # (lend_back: asked when the start is set, in its lead)
                             if self.m.phase().state == UNIT_OVER:
@@ -1160,6 +1210,7 @@ class RealtimeService(Service):
                             if starting:
                                 self.mark_match_start()     # snapshot point (a); devworld gate (core 0.2.38)
                             else:
+                                self.team_space_resume()    # core 0.5.33: the team workspace's own copies again
                                 self.devgate("running")     # a resume
                             # X1RT 11-03: the run's steps count from after the gate's file write (it once took 70 ms
                             # at a beach-volleyball resume: the world started that far behind and caught it up)
@@ -1230,6 +1281,7 @@ class RealtimeService(Service):
                             for s in self.due():                   # core 0.4.0: the review diagnostics' base
                                 self.seats[s].count("reviews_due")
                             self.devgate("review")                 # devworld_access = preparation_review: it reopens
+                            self.team_space_window()               # core 0.5.33: /team shared again in the window
                             self.run_wall += time.monotonic() - self.segment_start
                             self.segment_start = None
                             self.ready_deadline = time.monotonic() + self.review_window(ph.reason)
@@ -1430,8 +1482,8 @@ class RealtimeService(Service):
                 "timing_invalid": False, "sim_lag": Later(sim_lag), "integrity": Later(integrity)}
 
     def collect(self, events: list | None = None):
-        """Harness sessions ended (SIGUSR1: the Backend's per-seat events, else every session; core 0.4.0, fw_pattern
-        §7 decision 3): only an event (core/phases.py session_end). The seats stay in the match: their programs play
+        """Harness sessions ended (SIGUSR1: the Backend's per-seat events, else every session; core 0.4.0):
+        only an event (core/phases.py session_end). The seats stay in the match: their programs play
         on, and the match ends by its rules, by the preparation deadline (no_show) or at the wall-clock cap."""
         with self.cond:
             self.session_end(events)

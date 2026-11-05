@@ -2,7 +2,7 @@
  "about": "the legal full-load test per Task (tools/fullload.py): a match with every entrant seat at full load on one official machine slot of the class; a passing row closes integrity.tolerance",
  "rows": [
   {
-   "backend_id": "compose-pingyue-ro-bbn",
+   "backend_id": "compose-ro-bbn",
    "gpus_per_seat": 1,
    "integrity": {
     "acts": 528,
@@ -124,7 +124,7 @@
    "why": []
   },
   {
-   "backend_id": "compose-pingyue-ro-bbn",
+   "backend_id": "compose-ro-bbn",
    "gpus_per_seat": 1,
    "integrity": {
     "acts": 565,
@@ -188,7 +188,7 @@
    "seats": 1,
    "slowdown": 1.0,
    "sport": "baseball",
-   "task_key": "baseball-single-engineer",
+   "task_key": "baseball-match-engineer",
    "tolerance": {
     "late_step_p99_s": 0.05,
     "model_access_lost": {
@@ -205,7 +205,7 @@
    "why": []
   },
   {
-   "backend_id": "compose-pingyue-ro-bbp",
+   "backend_id": "compose-ro-bbp",
    "gpus_per_seat": 1,
    "integrity": {
     "acts": 1408,
@@ -269,7 +269,7 @@
    "seats": 1,
    "slowdown": 1.0,
    "sport": "baseball",
-   "task_key": "baseball-single-engineer-persistent",
+   "task_key": "baseball-match-engineer-persistent",
    "tolerance": {
     "late_step_p99_s": 0.05,
     "model_access_lost": {

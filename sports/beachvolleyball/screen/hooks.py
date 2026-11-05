@@ -1,7 +1,7 @@
 """Beach volleyball's hooks for tools/screen (step 4: reference, skill necessity, simple baselines, capability
 sensitivity). Truth variants ("_truth", the replicas, the impairments) are the same players seeing the true ball and
 wind (fast.truth; nothing they do changes); they read the match through patch_match. DELAY 0: the matches of
-docs/screening/beachvolleyball.md ran so (A4's own variants delay their acts, sensitivity.Late)."""
+the internal screening notes ran so (A4's own variants delay their acts, sensitivity.Late)."""
 from __future__ import annotations
 
 import baselines as B
@@ -9,7 +9,7 @@ import builtin_players as bp
 import fast
 import sensitivity as SE
 
-FORMAT = "single"
+FORMAT = "match"
 ACTION_LEVEL = "high"
 DELAY = 0
 LEVELS = [2, 3]                         # the official levels (sport.toml [official]; L1 is a warm-up)

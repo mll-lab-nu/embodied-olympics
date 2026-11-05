@@ -1,5 +1,5 @@
 """soccer_hsl: humanoid soccer on the RoboCup HSL Rule Book 2026 (a copy of sports/soccer, the 2 v 2 sport
-soccer-2v2-11, changed to the HSL rules: README). The Embodied Olympics v0.2 sport (docs/framework_zh.md §4.2).
+soccer-2v2-11, changed to the HSL rules: README). The Embodied Olympics v0.2 sport (docs/ARCHITECTURE.md §2).
 
 Robot soccer 3 v 3 under the RoboCup Humanoid Soccer League rules (sport.toml lists the deviations): six full official
 Booster humanoids (world soccer-rc-9: bodies/booster_t1_23dof, the Booster T1 with 23 DoF, by default; bodies/booster_t2
@@ -84,7 +84,7 @@ WALK_DOC = ("body-frame velocity command [vx forward, vy left, wz counter-clockw
             "onto the walking skill's range: a positive component times (%g m/s, %g m/s, %g rad/s), a negative one "
             "times (%g m/s, %g m/s, %g rad/s) (v = [1, 0, 0] runs forward at %g m/s)" % (
                 _WHI[0], _WHI[1], _WHI[2], -_WLO[0], -_WLO[1], -_WLO[2], _WHI[0]))
-# soccer-rc-11 (Chi 2026-10-31): the head. `look` moves only the head (the body's command goes on); every body command
+# soccer-rc-11 (2026-10-31): the head. `look` moves only the head (the body's command goes on); every body command
 # takes an optional `head` [yaw, pitch] as well (one act per robot per batch: walk and head in one act)
 LOOK_DOC = ("the head's request: yaw (+ = left) and pitch (+ = down) in rad, clipped to the head joints' ranges "
             "(game spec robot.head); one of them alone keeps the other; or `at` [x, y] (m, your robot's frame when the "
@@ -154,16 +154,18 @@ for _k in ("walk", "stand", "kick", "receive", "dribble"):
 JOINT_ORDER = list(S.JOINT_NAMES)
 NJ = S.NJ
 LOW_SCHEMA = {
-    "joints": {"q": {"type": "vector", "len": NJ, "min": -3.3, "max": 3.3, "digits": 5, "unit": "rad",
+    "joints": {"q": {"type": "vector", "len": NJ, "digits": 5, "unit": "rad",
                      "doc": "the %d joint targets for the next control step (order: spec robot.joint_level.joints); "
-                            "clipped to the joint ranges" % NJ}},
+                            "clipped to the joint ranges (spec robot.joint_level.range_rad), never refused for "
+                            "being outside them; a non-finite value refuses the command" % NJ}},
     "traj": {"k0": {"type": "integer", "min": 0, "doc": "control step of the first row; when it is already past, the rows of the steps gone are skipped (the plan acts from its row for the current step)"},
              "q": {"type": "rows", "len": NJ, "max_rows": S.TRAJ_MAX,
-                   "doc": "row i = the %d joint targets of control step k0 + i (each limited like joints); after "
+                   "doc": "row i = the %d joint targets of control step k0 + i (each clipped like joints; a "
+                          "non-finite value refuses the command); after "
                           "the last row the robot holds it; a new joints / traj replaces the rest of the plan" % NJ}},
     "hold": {},
 }
-# No ground truth at either level (Chi, 2026-10-21): the joint level sees what the Athlete level sees (the head cameras,
+# No ground truth at either level (2026-10-21): the joint level sees what the Athlete level sees (the head cameras,
 # its own robots' state, the referee); sports/soccer's pilot switch RCB_SOCCER_FULLSTATE does not exist here. A task
 # with the true state would be a separate, declared Task.
 
@@ -242,7 +244,7 @@ def head_mount(m, c: int, robot: str) -> dict:
                           "the head joints (robot.head)"}
 
 
-DECENTRAL_FORMATS = ("team", "team_match")   # the one-seat-per-robot formats, both levels (Chi 2026-10-22): no exact
+DECENTRAL_FORMATS = ("team", "team_match")   # the one-seat-per-robot formats, both levels (2026-10-22): no exact
                                     # pose; the coach formats (match, duel) keep exact self-localization (D14)
 ODO = dict(scale_sd=0.03, yaw_scale_sd=0.02, gyro_bias_sd=0.005, teleport_m=0.08)
 
@@ -335,13 +337,13 @@ class SoccerMatch(MatchBase):
         if self.pp_mode:
             self.levels["B"] = "high"                     # the practice player's level (its acts: SoccerMatch.apply)
         joint = tuple(sorted({s[0] for s in cfg.seats if self.levels[s] == "low"}))
-        # core 0.5.6 (SCRIPTSEAT, Chi 10-31; core/platform_seat.py): with MatchConfig.platform_seat the scripted team
+        # core 0.5.6 (SCRIPTSEAT, 10-31; core/platform_seat.py): with MatchConfig.platform_seat the scripted team
         # plays as a player seat: its coach decides in a process of its own (Soccer.platform_program, coach.CoachProgram)
         # from the world's snapshot of every step (platform_observe), its commands received like a seat's acts and
         # applied through apply(OPP, ...); the world never asks its coach (World remote). A replay builds the same.
         self.seat_mode = bool(getattr(cfg, "platform_seat", None)) and self.single and not self.no_opponent
         # soccer-rc-14 (PRACTICEMAX 11-02): the strong practice player's team walks on the scripted teams' gait (the
-        # nat gait, the official levels' walking skill; Chi 10-30 approved it for the practice player, kept off then
+        # nat gait, the official levels' walking skill; 10-30 approved it for the practice player, kept off then
         # only because the camera practice team needed the camera head hold); where the gait is not in the tree (an
         # Engineer seat's own /opt/practice: weights isolation) it stays on Loco
         nat = {"B": "own"} if pr.get("opponent") == "practice_player" and pr.get("mode", PRACTICE_DEFAULT) in NAT_MODES \
@@ -358,7 +360,7 @@ class SoccerMatch(MatchBase):
         self.w.draws = bool(getattr(cfg, "draws", None))
         self.dt = S.CONTROL_DT
         self._ev_n = len(self.w.events)                  # step()'s event cursor (REVSOC 11-05)
-        # core 0.4.7 (Chi 10-24, core/parity.py): the scripted team plays under the seat's timing: its commands through
+        # core 0.4.7 (10-24, core/parity.py): the scripted team plays under the seat's timing: its commands through
         # the seat's act timing (e = k + L; L = 0 here) and its camera model at the seat's camera latency (10
         # steps; it was 5, the screening's)
         timing = parity.seat_timing(cfg, DECL)
@@ -371,7 +373,7 @@ class SoccerMatch(MatchBase):
         self._lag = max(0, int(round(OH.VISION_LATENCY_S / S.CONTROL_DT)))   # overhead images: steps behind
         self._qhist = deque(maxlen=self._lag + 1)    # the last qpos per control step (the overhead images' frame)
         self._kin, self._kin_lock = None, threading.Lock()
-        # Chi 2026-10-22: the one-seat-per-robot formats (team, team_match; both levels) get no exact pose: its own
+        # 2026-10-22: the one-seat-per-robot formats (team, team_match; both levels) get no exact pose: its own
         # head camera, body / joint state, IMU attitude, a leg-odometry estimate and the referee (Law 3.8; the coach
         # formats keep exact self-localization, D14)
         self.decentral = getattr(cfg, "format", None) in DECENTRAL_FORMATS
@@ -552,8 +554,8 @@ class SoccerMatch(MatchBase):
         if w.done:
             return Phase(FINISHED, reason=w.end_reason or "match_over")
         if w.stopped:
-            # Chi 2026-10-22: no review between the shoot-out's kicks (the next kick is set up at once); soccer-rc-13
-            # (Chi 11-02): none after a dropped ball either (a global game stuck, or a ball over the boards in 2 v 2):
+            # 2026-10-22: no review between the shoot-out's kicks (the next kick is set up at once); soccer-rc-13
+            # (11-02): none after a dropped ball either (a global game stuck, or a ball over the boards in 2 v 2):
             # one side alone could produce one by keeping off the ball 30 s, 120 s of frozen development time each
             review = () if w.stopped["kind"] in NO_REVIEW_STOPS else tuple(self.cfg.seats)
             return Phase(UNIT_OVER, review=review, reason=w.stopped["kind"])
@@ -731,8 +733,18 @@ class RobotLayer(SchemaLayer):
 
 NO_REVIEW_STOPS = ("pso_kick", "global_game_stuck", "ball_out")   # stoppages without a review (the play goes on at once;
                                                                   # ball_out stops only over the boards: a dropped ball)
-TRAJ_ABS = 3.3                      # |row value| a traj may carry (rad)
+# soccer-rc-28 (FIX705B 11-05: review1105soccer Q1 option A): a row value outside the joint ranges is clipped by
+# the world (soccer.World._joint_targets), as rule D13, the interface text, the seat's robot_sim.limit_row and the GPU
+# twin (bodies/gpu/twin.py limit) say; up to soccer-rc-27 |value| > 3.3 refused the whole command (HTTP 400: THS-F01
+# Terra's get-up rows, 72 474 refusals). Only a value that is not a finite number is refused.
 _PLAIN = frozenset((int, float))
+
+
+def _finite(x) -> bool:
+    try:
+        return math.isfinite(float(x))
+    except OverflowError:                                 # an int too large for a float
+        return False
 
 
 def _traj_rows_each(q):
@@ -742,8 +754,8 @@ def _traj_rows_each(q):
     for i, r in enumerate(q):
         row = []
         for j, x in enumerate(r):
-            if isinstance(x, bool) or not isinstance(x, (int, float)) or not np.isfinite(x) or abs(x) > TRAJ_ABS:
-                raise Refused(f"traj.q[{i}][{j}] must be a finite number in [-{TRAJ_ABS}, {TRAJ_ABS}]")
+            if isinstance(x, bool) or not isinstance(x, (int, float)) or not _finite(x):
+                raise Refused(f"traj.q[{i}][{j}] must be a finite number")
             row.append(round(float(x), 5))
         rows.append(row)
     return rows
@@ -760,7 +772,7 @@ def traj_rows(q):
         a = np.array(q, dtype=np.float64)
     except OverflowError:                                 # an int too large for a float: number by number
         return _traj_rows_each(q)
-    if not (np.isfinite(a).all() and float(np.abs(a).max()) <= TRAJ_ABS):
+    if not np.isfinite(a).all():
         return _traj_rows_each(q)                         # a refusal: the number-by-number path names the value
     return [[round(x, 5) for x in r] for r in a.tolist()]
 
@@ -813,7 +825,7 @@ def scene_xml():
 # The joint level's own texts for the /spec keys that sport.toml [spec] writes for the high level (the joint-level
 # pilot v3, SOCJV3 2026-10-14: v1/v2 showed the walk / stand / kick text and the camera-only observation here).
 BODY_TITLE = S.BODY.decl["body"]["title"]
-ROW_RULE = "no per-step rate limit on the leg joints' targets (Chi 10-27: no mainstream framework has one; smoothness comes from the action-rate penalties of training; the torque and speed limits of the motor curves and the vendor's safety stops stay); arm joints would keep their vendor controller's limits where a body declares them (Franka / KUKA style): the Booster T1 and T2 publish none for their arms, so none apply"
+ROW_RULE = "no per-step rate limit on the leg joints' targets (10-27: no mainstream framework has one; smoothness comes from the action-rate penalties of training; the torque and speed limits of the motor curves and the vendor's safety stops stay); arm joints would keep their vendor controller's limits where a body declares them (Franka / KUKA style): the Booster T1 and T2 publish none for their arms, so none apply"
 SIM_TEXT = ("mujoco 3.3.7 (5 ms physics, 20 ms control steps); six %s robots (bodies/%s revision %s: the vendor's "
             "official model, joint ranges, armature and torque-speed curves; the platform's fixed PD from the armature "
             "every 5 ms behind a 20 ms action latency)" % (BODY_TITLE, S.BODY_NAME, S.BODY.revision))
@@ -1297,7 +1309,7 @@ class Soccer:
         if m.is_joint(seat):
             out.update(JOINT_SPEC_TEXT)        # sport.toml [spec] describes the high level (SOCJV3 2026-10-14)
             # the skill layer (walk, kick, ball skills, their weights' paths) is not described to an Engineer seat:
-            # its robots have none, and it holds nothing of the platform's skills its toolkit does not give (Chi 10-30)
+            # its robots have none, and it holds nothing of the platform's skills its toolkit does not give (10-30)
             out["robot"] = {k: v for k, v in out["robot"].items()
                             if k not in ("walk", "walk_limits", "head", "kick", "ball_skills", "strike_zone")}
         return out
