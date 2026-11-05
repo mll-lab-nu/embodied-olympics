@@ -134,6 +134,78 @@ def test_game_command_echoes_the_request_on_stderr_first():
     assert err.getvalue() == ""
 
 
+def series_end():
+    """A realtime duel with the post-match step whose video must be complete (core 0.5.25, RO_VIDEO_COMPLETE=1; the
+    render itself is replaced by the test's attempts), ended and graded."""
+    svc, post = tc.service(["A", "B"], fmt="duel")
+    with_step(svc)
+    svc.video_required, svc.video_state = True, "pending"
+    for s in "AB":
+        post["start"](s, {})
+    svc.end("collected")
+    fin = tc.finish(svc)
+    return svc, post, fin
+
+
+def attempt(svc, info):
+    def run(env):
+        run.envs.append(dict(env))
+        (svc.data / "video.json").write_text(__import__("json").dumps(info.pop(0)))
+    run.envs = []
+    return run
+
+
+def test_the_post_match_window_never_waits_for_the_series_video():
+    """Chi 11-04 (core 0.5.26): only the next match needs the broadcast video, so the post-match step opens at the
+    whistle and its time runs from there while the video is still pending or being drawn; a failed attempt is retried
+    (half the processes after a failed render process); final.json says video_state ready and when (video_ready)."""
+    import json
+    svc, post, fin = series_end()
+    assert fin["video_state"] == "pending" and fin["video_ready"] is None, fin
+    pm = svc.status("A")[1]["post_match"]
+    assert pm["text"] == REQUEST["text"] and "pending" not in pm, pm          # open at once, the video not drawn
+    time.sleep(1.2)
+    left = svc.status("A")[1]["post_match"]["left_s"]
+    assert left <= 239, left                                                  # its time runs during the render
+    run = attempt(svc, [{"video": False, "why": "a render process failed: BrokenProcessPool", "procs": 4},
+                        {"video": True, "complete": True, "frames": 40, "fps": 10.0, "procs": 2}])
+    svc.series_video(run=run)
+    assert [e.get("RO_VIDEO_PROCS") for e in run.envs][1] == "2", run.envs
+    assert svc.status("A")[1]["post_match"]["left_s"] <= left                 # the video never reset the window
+    fin = json.loads((svc.data / "final.json").read_text())
+    assert fin["video_state"] == "ready" and fin["video_ready"] and fin["video"] is True, fin
+    assert [a["ok"] for a in fin["video_info"]["attempts"]] == [False, True], fin["video_info"]
+
+
+def test_a_series_video_that_cannot_be_drawn_fails_loudly():
+    """Every attempt failed: video_state failed, final.json and video.json say why after how many attempts (the
+    Runner marks the series step invalid from it), and the window opens all the same."""
+    import json
+    svc, post, fin = series_end()
+    run = attempt(svc, [{"video": False, "why": f"the video holds {n} frames of the 40 drawn"} for n in (39, 38, 37)])
+    svc.series_video(run=run)
+    assert len(run.envs) == 3
+    fin = json.loads((svc.data / "final.json").read_text())
+    assert fin["video_state"] == "failed" and fin["video"] is False, fin
+    assert fin["video_info"]["why"].startswith("no complete video after 3 attempt(s)"), fin["video_info"]
+    assert json.loads((svc.data / "video.json").read_text())["required"] is True
+    assert "text" in svc.status("A")[1]["post_match"]
+
+
+def test_game_command_says_the_step_is_not_open_yet():
+    import contextlib
+    import io
+    root = HERE.parents[1]
+    sys.path.insert(0, str(root))
+    game = {"__name__": "game"}
+    src = (root / "core" / "game.py").read_text().replace("@@COMMANDS@@", "{}").replace("@@SHORTCUTS@@", "")
+    exec(compile(src, "game", "exec"), game)
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+        game["show"]({"phase": "over", "post_match": {"pending": "video", "notice": "drawing the video"}})
+    assert err.getvalue().startswith("POST-MATCH STEP NOT OPEN YET: drawing the video"), err.getvalue()
+
+
 def main():
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)]
     bad = 0

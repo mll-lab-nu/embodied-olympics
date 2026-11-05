@@ -8,7 +8,8 @@ only, and aggregates Verdicts into standings per Task.
     model       the definition, Task and Entry views, catalogs
     policies    every open rule as an explicit policy with the draft's default
     seeds       seeds by reference (hidden) or public dev seeds (unofficial)
-    schedule    strategies: round_robin@1, round_robin_serial@1, grand_prix@1, open_board@1, ladder@1
+    schedule    strategies: round_robin@1, round_robin_serial@1, round_robin_knockout_serial@1, grand_prix@1,
+                open_board@1, open_board_serial@1, ladder@1, heats_final@1
     fixtures    sealed eo-fixture/1 records
     ledger      the append-only event log and its eo-competition-ledger/1 record
     persistent  lines, carry-in, commits, controls

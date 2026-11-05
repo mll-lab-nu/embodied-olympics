@@ -39,9 +39,10 @@ from pathlib import Path
 from . import bodyfacts, instruction as ins, season
 
 LEGACY_HEAD = "\n## The skill contract (legacy task)"
-GAME_CMDS = {"spec", "rules", "status", "start", "wait", "observe", "act", "ready", "resign", "say", "team", "program",
-             "practice"}
+GAME_CMDS = {"spec", "rules", "status", "time", "start", "wait", "observe", "act", "ready", "resign", "say", "team",
+             "program", "practice"}                   # core 0.5.24: no `game replay` (LEAKAUDIT)
 PROGRAM_SUB = {"start", "restart", "stop", "status"}
+PRACTICE_SUB = {"set"}                    # `game practice set`: the short-scene hint (instruction.scene_line)
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -64,7 +65,9 @@ def banned_words() -> set:
     except OSError:
         extra = []
     words |= {x.strip() for x in extra if x.strip() and not x.startswith("#")}
-    return {w.lower() for w in words if w.lower() not in ("code", "the")}
+    # parts of harness / model names that are ordinary words of the seat text ("build" of grok-build, "pro" of
+    # kimi-k3.1-pro: "RTX PRO 6000", "build a program"); the whole names stay banned
+    return {w.lower() for w in words if w.lower() not in ("code", "the", "build", "pro")}
 
 
 def banned_pattern() -> re.Pattern:
@@ -90,7 +93,8 @@ def _sources(ts, d, t, ctx, f, competition) -> str:
              ins.parity_sentence(ts, ctx), ins._skill_text(ctx), f.get("rulebook") or "",
              " ".join(ins.not_allowed_lines(d, t, ts)), ins.skill_ban_line(d, t) or "",
              " ".join(str(x) for x in ctx.get("toolkit") or []), str(ctx.get("toolkit_path") or ""),
-             str(ctx.get("robot_model") or ""), " ".join(ins.policy_lines(ctx))]
+             str(ctx.get("robot_model") or ""), " ".join(ins.policy_lines(ctx)),
+             ins.seat_default("SIM_URL")]       # the match's address in every seat's environment (core/taskspec.py)
     if f.get("train_kit"):                     # the GPU training kit's chapter-5 bullets (versions, tolerances, notes)
         parts += ins.kit_lines(f["train_kit"], f["gpus"], True)
     decl = ctx.get("decl") or d
@@ -186,7 +190,7 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
             bad.append(f"`game {cmd}` does not exist")
         if cmd == "program" and sub and sub not in PROGRAM_SUB:
             bad.append(f"`game program {sub}` does not exist")
-        if cmd == "practice" and (sub or not f["sidecar"]):
+        if cmd == "practice" and ((sub and sub not in PRACTICE_SUB) or not f["sidecar"]):
             bad.append("`game practice " + (sub or "") + "` named without a practice service or with a subcommand")
         if cmd in ("say", "team") and not f["team"]:
             bad.append(f"`game {cmd}` in a task without teammates")
@@ -196,6 +200,8 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
     allowed_paths |= seat                     # every file the seat image carries (exp/preptime2: robot_sim*.py)
     if f["pkg_open"]:
         allowed_paths |= {"/opt/practice", "/opt/practice/README.md"}
+    if "This is a persistent series" in text:     # the previous match's feed (framework/run/series_feed.py)
+        allowed_paths |= {"/app/series/prev/", "/app/series/library/"}
     for p in (ctx.get("toolkit_path"), ctx.get("robot_model")):
         if p:
             if seat and p not in seat:
@@ -320,8 +326,12 @@ def lint_1030(text: str, ts: dict, d: dict, t: dict, ctx: dict, f: dict, competi
         driven = set(bodyfacts.joints(ctx.get("robot_model_src")))
         if len(cam) != 1 or any(f"`{j}`" not in cam[0] for j in js) or not set(js) <= driven:
             bad.append("the movable-camera line does not name the joints that move the camera")
+    elif f.get("camera_skill") and f["track"] != "engineer" and ts["sensors"].get("cameras"):
+        if len(cam) != 1 or f"`{f['camera_skill']}`" not in cam[0]:
+            bad.append("the Athlete's movable-camera line does not name the skill that aims the camera")
     elif cam:
-        bad.append("a movable-camera line where the camera does not move with actuated joints (or not Engineer)")
+        bad.append("a movable-camera line where the camera does not move with actuated joints (Engineer) or by a "
+                   "declared camera skill (Athlete)")
     # the Engineer's command names come from `game spec`; the Athlete's skills from what is available
     eng = [x for x in lines if x.startswith("- You are the Engineer")]
     if f["track"] == "engineer":

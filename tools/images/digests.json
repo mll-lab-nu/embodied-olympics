@@ -33,6 +33,16 @@
     "ghcr.io/mll-lab-nu/eai-olympiad-soccer@sha256:b6fbfae73399a7daee9c623eb34cfe18de63b458349b5a2b9d122c00e9f1602b"
    ]
   },
+  "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0": {
+   "created": "2026-11-04T18:30:35.969623446Z",
+   "digest": "sha256:a02410150949b4ad199f5f5c6cfc08ab809f1537e680ad12f0f4fd061dfc7512",
+   "note": "soccer_ssl's practice player image: TIGERs Mannheim's Sumatra (commit 496376d7, unmodified; their licence: educational, research and non-commercial use; redistribution allowed by TIGERs 11-03, Chi 11-04) with LICENSE, NOTICE, THIRD_PARTY.md and the copyleft sources in /opt/ssl; Sumatra's classes, its bundled jars, the JDK and the SSL protobuf modules are byte-identical to the internal eao-internal/ssl-tigers:0.1.0 (fc2e5841) it replaces. Built on host-2 from tools/images/olympiad-ssl-sumatra; NOT pushed yet: the 11-09 release pushes it (docker push ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0, then package visibility public)",
+   "pinned_at": "2026-11-04T18:31:28Z",
+   "pinned_on": "host-2",
+   "recipe": "tools/images/olympiad-ssl-sumatra",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra",
+   "repo_digests": []
+  },
   "ghcr.io/mll-lab-nu/eai-olympiad-tennis-h1:0.1.0": {
    "created": "2026-10-18T03:55:06.08323256-05:00",
    "digest": "sha256:6100d59504f18eda7b9fe998ec1fb9e472a61670dd4ad4b69565c4067259cc08",

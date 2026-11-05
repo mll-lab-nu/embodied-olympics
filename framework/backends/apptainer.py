@@ -333,6 +333,8 @@ class ApptainerBackend(Backend):
                 elif ms.import_path(ev) == ms.STUB_SEAT:   # the re-wake test seat: the reference program, read by
                     b.uploads[f"seats/{s}/agent_host/solution"] = Path(task.path) / "solution"   # its driver
             self._carry_job(h)
+            for s, d in plan.series_feed.items():        # persistent: the previous match's feed, in the seat's /app
+                b.uploads[f"seats/{s}/fs/app/series"] = Path(d)      # prev/ and library/
             ck = self._ckpt_job(h)
             if ck:
                 b.job["ckpt"] = ck
@@ -376,6 +378,12 @@ class ApptainerBackend(Backend):
         sifs = {"world": w["sif"]}
         h.images["sim"] = {"id": w["docker_id"], "repo_digests": w["repo_digests"], "ref": ref,
                            "sif": w["sif"], "sif_sha256": w["sif_sha256"]}
+        from . import apptainer_plan as _ap  # noqa: PLC0415
+        for own in _ap.own_images(task):                 # a sidecar's own image (the practice player's): its SIF too
+            o = self.store.ensure(own)
+            sifs[_ap.OWN_IMAGE + own] = o["sif"]
+            h.images[f"{_ap.OWN_IMAGE}{own}"] = {"id": o["docker_id"], "repo_digests": o["repo_digests"], "ref": own,
+                                                 "sif": o["sif"], "sif_sha256": o["sif_sha256"]}
         ctx, dockerfile = _seat_context(task)
         tag = f"eo-seat/{dk.slug(task.key, 40)}-{dk.slug(ctx.name, 12)}:{dk.tree_hash(ctx)}"   # ComposeBackend's tag
         dk.build_image(ctx, tag, dockerfile, log=self.log)
@@ -825,9 +833,13 @@ class ApptainerBackend(Backend):
     def _gpu_check(self, h: ApptainerHandle) -> dict:
         """Each GPU seat's probe (gpu_probe.py, run by its entry before anything of the entrant): nvidia-smi works
         inside its image and shows its GPU(s), the driver is new enough for the seat images' CUDA stacks, the GPU
-        stack's caches are writable, and PyTorch (when the image has it) runs a CUDA operation. Any of these failing
-        is the platform's: the Run's provisioning failed (BackendError)."""
+        stack's caches are writable, PyTorch (when the image has it) runs a CUDA operation, and the seat can compute
+        on no more devices than it was given (`usable`: the GPUs / MIG instances a CUDA context and an allocation
+        succeeded on, whatever CUDA_VISIBLE_DEVICES was set to: another seat's GPU in reach is unfair). Any of these
+        failing is the platform's: the Run's provisioning failed (BackendError). The isolation check applies to a
+        step with a reserved device (the pool ledger's or the scheduler's); a local step without one is recorded."""
         out, bad = {}, []
+        iso = self.site.gpu_isolation()
         for st in h.bundle.steps:
             if st["kind"] != "seat" or not st.get("gpus"):
                 continue
@@ -840,6 +852,11 @@ class ApptainerBackend(Backend):
                 why.append(f"{len(r.get('devices') or [])} GPU(s) visible, {st['gpus']} reserved")
             if r.get("driver") and _major(r["driver"]) < self.site.min_driver():
                 why.append(f"driver {r['driver']} < {self.site.min_driver()}")
+            use = r.get("usable")
+            if use is not None and len(use) > st["gpus"] and (st.get("gpu_devices") or self.site.scheduler == "slurm"):
+                why.append(f"the seat can use {len(use)} GPU device(s), {st['gpus']} reserved "
+                           f"({st.get('gpu_devices') or 'scheduler'}): {', '.join(use)} ([gpu] isolation {iso})")
+            r["isolation"] = {"mode": iso, "reserved": st.get("gpu_devices") or None, "usable": use}
             if (r.get("writable") or {}).get("WARP_CACHE_PATH") is False:
                 why.append("WARP_CACHE_PATH not writable")
             cuda = [t for t in r.get("torch") or [] if t.get("cuda_build")]
@@ -854,8 +871,9 @@ class ApptainerBackend(Backend):
                 bad.append(f"seat {s}: " + "; ".join(why))
         if out:
             canon.write_json(h.plan.run_dir / "platform" / "gpu.json", out)
-            h.events.add("gpu_probe", ok=not bad, seats={s: {"driver": v.get("driver"), "devices": [
-                d.get("name") for d in v.get("devices") or []], "torch": [
+            h.events.add("gpu_probe", ok=not bad, isolation=iso, seats={s: {"driver": v.get("driver"), "devices": [
+                d.get("name") for d in v.get("devices") or []], "usable": v.get("usable"),
+                "reserved": (v.get("isolation") or {}).get("reserved"), "torch": [
                     (t.get("python"), t.get("ok")) for t in v.get("torch") or [] if t.get("cuda_build")]}
                 for s, v in out.items()})
         if bad:
@@ -1048,6 +1066,16 @@ class ApptainerBackend(Backend):
             stop.pause(min(POLL_S, max(0.0, t_end - time.time())))
         self._poll_harness(h)
         self._reclaim(h)
+        # a persistent Run: the world goes on drawing the match's whole broadcast video (its own CPUs; the seats are
+        # reclaimed already); the Run is collected, and the line's next match prepared, only once it is ready
+        # (base.await_series_video, Chi 11-04)
+        from .base import await_series_video  # noqa: PLC0415
+
+        def world_alive():
+            sm = self._poll(h, force=True)
+            return not (((sm.get("steps") or {}).get("world") or {}).get("ended") or sm.get("stopping"))
+        await_series_video(h.plan, h.events, lambda: self._poll(h, force=True).get("final") or {}, world_alive,
+                           lambda: None, pause=stop.pause)
         return dict(h.ended or {})
 
     def _note_reclaims(self, h: ApptainerHandle) -> None:

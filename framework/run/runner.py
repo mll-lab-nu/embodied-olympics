@@ -31,6 +31,7 @@ from . import monitor as monmod
 from .record import RunRecord
 
 REPO = Path(__file__).resolve().parents[2]
+GRACE_IN_SLACK_S = 300.0      # the default grace (framework/task/defaults.toml timing.grace_s) WAIT_SLACK_S covers
 WAIT_SLACK_S = 900.0          # beyond the wall cap: the world's own finalisation (replay check) and the grace period
 T0_WAIT_DEFAULT_S = 1800.0    # the start barrier's wait when the TaskSpec does not say (gen-1 START_TIMEOUT_S)
 
@@ -60,6 +61,12 @@ def official_seed_problem(value, salt) -> str | None:
 
 
 REFUSED_FOR_GOOD = ("credentials.",)   # pre-start rows whose refusal no retry cures (the operator must fix them)
+
+
+# fixtures the platform makes for its own checks (framework/ckpt/replay.py one_match: the post-match playable check,
+# the controller re-tests; framework/growth/runjob.py re-tests): never a series match, so never held to the series
+# video (Runner.series_video_on)
+NOT_SERIES = ("replay-controller", "growth-retest")
 
 
 class RunnerError(RuntimeError):
@@ -104,7 +111,24 @@ class Runner:
             bad = self.store.check_carry_in(fixture["carry_in"])
             if bad:
                 raise RunnerError("carry_in: " + "; ".join(bad))
+            if self.series_video_on(fixture):
+                # Chi 11-04: the series waits for the platform's video; a line whose previous match has no complete
+                # broadcast video does not go on (loud: the operator re-draws it, series_feed.video_check)
+                from . import series_feed  # noqa: PLC0415
+                missing = series_feed.video_problems(fixture, self.runs_dir)
+                if missing:
+                    raise RunnerError("series video: " + "; ".join(missing))
         return task, ents
+
+    def series_video_on(self, fixture: dict | None = None) -> bool:
+        """Does a persistent Run here draw (and its next match need) the complete broadcast video? Only a real series
+        match: the series feed on (Runner option series_feed, default on), a backend that delivers the feed (not
+        Harbor's), and a fixture that is not one of the platform's own checks (NOT_SERIES: the post-match playable
+        check and the controller re-tests play a one-match line of their own; TEST1104: such a check was held to the
+        video rule and sealed void)."""
+        if self.options.get("series_feed", "on") == "off" or not getattr(self.backend, "delivers_series_feed", True):
+            return False
+        return ((fixture or {}).get("created") or {}).get("by") not in NOT_SERIES
 
     def run(self, fixture: dict, *, inject=None, hooks=None) -> list[dict]:
         """Run the fixture until it has a valid result or its reruns are used up; the Run records (dicts)."""
@@ -188,6 +212,22 @@ class Runner:
                    for r in pre.get("checks") or [])
 
     # ------------------------------------------------------------------ one Run
+    @staticmethod
+    def _level(fixture: dict) -> str | None:
+        """The opponent level this Run plays, when the Fixture fixes one: its RCB_LEVEL override, else the level of
+        its hidden seed's cell (hidden-pool/match/l4/3 -> "4"); None otherwise."""
+        lv = (fixture.get("overrides") or {}).get("RCB_LEVEL")
+        if lv not in (None, ""):
+            return str(lv)
+        seed = fixture.get("seed") or {}
+        if seed.get("kind") != "dev" and seed.get("ref"):
+            try:
+                level = tasks.parse_hidden_ref(seed["ref"])[2]
+            except ValueError:
+                return None
+            return None if level is None else str(level)
+        return None
+
     def _seed_env(self, fixture: dict, task) -> dict:
         seed = fixture["seed"]
         if seed["kind"] == "dev":
@@ -234,6 +274,21 @@ class Runner:
             if persistent and isinstance(c, dict) and c.get("snapshot") not in (None, "empty"):
                 cin[s] = {"tar": self.store.tar(c["snapshot"]), "digest": c["snapshot"]}
         cap = self._snapshot_cap(fixture, task) if persistent else None
+        feed = {}
+        video_wait = 0.0
+        grace_s = float(self.options.get("grace_s") if self.options.get("grace_s") is not None else task.grace_s)
+        if persistent and self.series_video_on(fixture):
+            # PERSISTFEED (Chi 11-02) / SERIESFEED (Chi 11-04): each seat's earlier matches as a spectator and a
+            # referee saw them plus its own record (framework/run/series_feed.py); written under the Run's series/
+            # and sealed with its evidence. This match's broadcast video for the next one: drawn whole by the world
+            # after the match while the seats' post-match window runs; the Run (and so the line's next match) waits
+            # for it after the seats' reclaim (video_wait_s)
+            from . import series_feed  # noqa: PLC0415
+            feed = series_feed.prepare(fixture, self.store, self.runs_dir, rec.dir / "series", log=self.log)
+            if feed:
+                self.log(f"{rec.run_id}: series feed for seat(s) {', '.join(sorted(feed))}")
+            world_env.update(series_feed.video_env())
+            video_wait = series_feed.video_wait_s()
         world_env["RO_CONTINUITY"] = json.dumps(continuity_for_host(fixture, paths, cap), sort_keys=True,
                                                 separators=(",", ":"))
         # a competition's fixture (option `competition`, its eo-competition/1 definition): the brief composed into
@@ -246,10 +301,9 @@ class Runner:
                     carry_in=cin, carry_out=persistent, snapshot_paths=paths, snapshot_store=self.store,
                     snapshot_cap=cap,
                     wall_cap_s=float(self.options.get("wall_cap_s") or task.wall_cap_s),
-                    grace_s=float(self.options.get("grace_s") if self.options.get("grace_s") is not None
-                                  else task.grace_s),
+                    grace_s=grace_s, video_wait_s=video_wait,
                     inject=inject, hooks=hooks, options=self.options,
-                    controllers=ckpt.config(task, self.runs_dir, self.options))
+                    controllers=ckpt.config(task, self.runs_dir, self.options), series_feed=feed)
 
     @staticmethod
     def _snapshot_cap(fixture: dict, task) -> int:
@@ -272,6 +326,9 @@ class Runner:
         fxmod.save(fixture, run_dir / "fixture.json")   # the Run directory is self-contained: sealed as evidence
         try:
             req = task.requirements(persistent)
+            level = self._level(fixture)                   # core 0.5.13: the platform seat sized for this Run's level
+            if level is not None:
+                req["level"] = level
             if persistent:
                 req.update(snapshot_quota=self._snapshot_cap(fixture, task), snapshot_store=str(self.store.root))
             pre = self.backend.check(rec.run_id, req, ents, task=task, mode=mode, carry_in=cin)
@@ -341,6 +398,8 @@ class Runner:
         if rec.state == "refused":
             return
         self._record(rec, fixture, task, ents, plan, collected, delivered)
+        if plan is not None and plan.video_wait_s and _provisioned(rec):
+            self._series_video(rec)
         rec.to("sealing")
         ev = evidence.seal(run_dir, rec.run_id, fixture["fixture_id"], fixture["task"]["release"],
                            missing=collected.get("missing"), seats=list(ents), carry=persistent)
@@ -359,6 +418,25 @@ class Runner:
             self._post_match(rec, task, ents)
         if interrupted:
             raise RunnerInterrupted(f"{rec.run_id}: stopped by the operator (the Run is sealed and judged void)")
+
+    def _series_video(self, rec: RunRecord) -> None:
+        """A persistent Run's broadcast video (Chi 11-04: always complete): platform/series_video.json (sealed with the
+        Run) says whether the world drew the whole match, checked, and how long the series waited for it. Without
+        it the series step is invalid, loudly: the line's next match is refused until the video is there."""
+        from . import series_feed  # noqa: PLC0415
+        c = series_feed.video_check(rec.dir)
+        waits = [e for e in _events(rec.dir) if e.get("ev") == "series_video"]
+        out = {"schema": "eo-series-video/1", "required": True, "valid": bool(c["ok"]), "why": c["why"],
+               **c["facts"], **({"waited_s": waits[-1].get("waited_s"), "state": waits[-1].get("state")}
+                                if waits else {})}
+        canon.write_json(rec.dir / "platform" / "series_video.json", out)
+        if c["ok"]:
+            self.log(f"{rec.run_id}: series video complete ({c['facts'].get('frames')} frames at "
+                     f"{c['facts'].get('fps')} fps" + (f", the series waited {out['waited_s']} s)" if waits else ")"))
+        else:
+            self.log(f"{rec.run_id}: ERROR: SERIES VIDEO MISSING: {c['why']}. The series step is invalid: the line's "
+                     "next match will not start until this match's complete video is in world/ (platform/"
+                     "series_video.json)")
 
     def _post_match(self, rec: RunRecord, task, ents) -> None:
         """The post-match step's check (framework/ckpt/postmatch.py, decided 10-24), after the verdict: each model
@@ -552,6 +630,20 @@ def _provisioned(rec: RunRecord) -> bool:
     return bool(rec.data["timeline"].get("provisioned"))
 
 
+def _events(run_dir: Path) -> list:
+    """The Run's platform events (platform/events.jsonl), [] without the file."""
+    out = []
+    try:
+        for line in (Path(run_dir) / "platform" / "events.jsonl").read_text().splitlines():
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                continue
+    except OSError:
+        pass
+    return out
+
+
 def _carry_fields(c: dict, o: dict, declared: list) -> None:
     """A seat's run.schema carry fields from its carry-out snapshot record (base.snapshot_streams)."""
     if "bytes" in o:
@@ -611,7 +703,13 @@ def outer_bound_s(task, wall_cap_s: float) -> float:
     plus the world's finalisation and the grace period."""
     timing = (task.taskspec or {}).get("timing") or {} if isinstance(getattr(task, "taskspec", None), dict) else {}
     t0_wait = ((timing.get("start_barrier") or {}).get("t0_wait_s")) or T0_WAIT_DEFAULT_S
-    return float(task.prepare_s or 0) + float(t0_wait) + float(wall_cap_s) + WAIT_SLACK_S
+    # WAIT_SLACK_S holds the default grace (300 s); a longer one (a persistent Task's post-match window) adds the rest
+    extra = max(0.0, float(timing.get("grace_s") or 0) - GRACE_IN_SLACK_S)
+    cont = getattr(task, "continuity", None)
+    if isinstance(cont, (tuple, list)) and tuple(cont) == ("persistent",):   # the series video, after the grace
+        from . import series_feed  # noqa: PLC0415
+        extra += series_feed.video_wait_s()
+    return float(task.prepare_s or 0) + float(t0_wait) + float(wall_cap_s) + WAIT_SLACK_S + extra
 
 
 def continuity_for_host(fixture: dict, paths: dict, cap: int | None, warn_at: float | None = None) -> dict:

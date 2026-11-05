@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:7d1abc146bdfc4c27aa122f7bebc6ed552d1d90295dd2a4912271e822e828c39",
+   "digest": "sha256:786cc28d98d451b36a277a4fdfb2792eaaea61f805f338f84ff1268ffd394e50",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.10"
+   "ref": "eo-host@0.5.26"
   },
   "judge": {
-   "digest": "sha256:5f28028f3f9f473495c90bfc2d6f81e33e91000000f169e1d50b23ea6491d84f",
-   "ref": "soccer_hsl-judge@soccer-rc-10+core-0.2"
+   "digest": "sha256:8c8f89605dca25507a93a526eec589999f6c4730b3062a88e63e667b0ff56060",
+   "ref": "soccer_hsl-judge@soccer-rc-26+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
@@ -21,31 +21,31 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.10"
+   "ref": "renderers@0.5.26"
   },
   "robot_assets": {
-   "digest": "sha256:41a52090934fffbdeefb49a03b3b816f34db5d788f4369d7e67a9afa878197d5",
+   "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
    "in": "official_runtime",
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:ed2e7a327cb73e9f0eedc6931f8946d18f0211ba927c7ceb1172f81c998168b6",
+   "digest": "sha256:eeb94ec769b1bd5c69e412ea3039ec5fe9bc05c2a0bf5ad4bc295a2353ace2f4",
    "in": "seat_runtime",
    "ref": "soccer-hsl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f5cde9f704bab19c2e7e12098613cab9cb496c7ce826dc4cbe7b1ef79f2ab0c3",
+   "digest": "sha256:e8893a6aa4abe586281c3b70c249281fab83db596a240a388623cabd16c3f65a",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:8d29b960d8ac3ca7180f9017bdf76b459fc8c79e42fa1f8f690257e1d749a601",
+   "digest": "sha256:42340319218afd4d88b68ee83f68e827a1a0526a46b873c4f8340a5bf2ab1539",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
+   "ref": "soccer_hsl-world-decl@soccer-rc-26+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:7940de4413852536b0a019d749d9d8adac55fcd712ce464ce47721b88048136b",
+   "digest": "sha256:79e3cf4f1159b15db23e5dd4ff29acc890f45f67a4ed70105b82ff9ab1c5cf56",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
+   "ref": "soccer_hsl-world@soccer-rc-26+core-0.2"
   }
  },
  "compat": {
@@ -54,12 +54,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:f405598e62f902fc25f750383916e2be8632f0b26076f2b21470c1c440f9fede",
+  "digest": "sha256:8f9a6cad56f5d4c6fc243a4f76338de1c480c9aa5528c3382d044d22aef9aca7",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:1c2755681abf56abaca6b5bbc532fb6dfdd67166fc8ca3945f3a0f6cef267bda",
+   "digest": "sha256:d82c645c7693cb5c888e67d1cda45aab51880a6f46e6f2fd7d85e6bc87217a58",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {
@@ -74,15 +74,22 @@
   }
  },
  "provenance": {
-  "core": "0.5.10",
+  "core": "0.5.26",
+  "declared": [
+   {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   }
+  ],
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
-    "why": "one task holds levels [1, 2, 3] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
+    "why": "one task holds levels [1, 2, 3, 4] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
    },
    {
     "path": "slots.first.meaning",
-    "why": "not declared by the sport: a generic sentence"
+    "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
    },
    {
     "path": "action.layer_delay_steps",
@@ -90,11 +97,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
-   },
-   {
-    "path": "seat_resources.disk",
-    "why": "defaults.toml [seat] disk; no quota is enforced today"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/soccer_hsl/fullload.json)"
    },
    {
     "path": "practice",
@@ -112,16 +115,16 @@
   },
   "legacy_task_id": "soccer_hsl-match-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:6f673e3c57898b0dc7a48279ca078a8cc91e4ace588328d3615ea6779f9ce9b4",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:cce77ea4ed7cb99aaa6d4549cb118eca94297bf6889466d6ec2db30ed65265d8",
+   "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "soccer-rc-10+core-0.2"
+  "sport_revision": "soccer-rc-26+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-match-athlete",
  "taskspec": {
-  "digest": "sha256:f4601a7c02f5cc1ba49188f46f9945f5099dd6acf5d9a2646e97f9fbea404015",
+  "digest": "sha256:b5a557b72bf34355a140f8bc36d5b7a24965ca9dd19f71786ec0b772d5bd6655",
   "path": "taskspec.json"
  }
 }

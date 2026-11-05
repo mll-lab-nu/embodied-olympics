@@ -31,6 +31,7 @@ import numpy as np
 
 from . import ball as BALL
 from . import field as F
+from . import goal_chain as GC
 from .frames import TEAMS, attack_sign, other, to_team, to_world, vec_to_team, wrap
 from .referee import KEEPER, Referee
 
@@ -41,10 +42,11 @@ for _d in (os.path.dirname(os.path.dirname(os.path.dirname(_here))), os.path.dir
 from core import rng as RNG  # noqa: E402
 
 SPORT = "soccer_ssl"
-REVISION = "soccer_ssl-world-2"  # world-2: divisions (A main: robot ball placement, goal substitution area); world-1: World.execute, substitute, vision delay, truth views
+REVISION = "soccer_ssl-world-3"  # world-3 (OWNGOAL 11-03): every goal's touch chain recorded (sim/goal_chain.py; data only, play unchanged); world-2: divisions (A main: robot ball placement, goal substitution area); world-1: World.execute, substitute, vision delay, truth views
 CONTROL_DT, SUBSTEPS = 0.01, 10
 SKILLS = ("move", "kick", "dribble")
-FIRMWARE = ("vel", "wheels")  # the low level's base commands (the Engineer track, lowlevel_api.py): the robot's own frame
+FIRMWARE = ("vel", "radio")  # the robot's firmware: vel (the base's velocity mode, robot frame; tests and tools) and
+# radio, one robot's RobotCommand of the SSL simulation protocol (the Engineer track, lowlevel_api.py; World._radio)
 COMMANDS = SKILLS + FIRMWARE + ("substitute",)
 VISION_DELAY_STEPS = 4  # 40 ms of game time: the camera images show the world 4 control steps ago (SSL vision about
 # 45 ms: ER-Force RC2021 preset 35 + 10 ms, MCT 2017 53 +- 16 ms, ZJUNlict 2020 40-60 ms; proposal §3.1, §5.3)
@@ -58,6 +60,10 @@ OWN_EVENT_FIELDS = {
     "base_resync": ("t", "err_m"),
     "base_timeout": ("t",),  # a velocity command lapsed (not renewed within its hold): the robot brakes to rest
 }
+# own_state = "vision" (SSLS14): the own robots' fields a real team does not get from its robots' radio feedback (the
+# SSL simulation protocol's RobotFeedback: id, dribbler_ball_contact, a simulator-specific `custom`): the pose and the
+# velocity (SSL-Vision gives them), and what the skill controller derives from the exact pose (eta, avoiding)
+OWN_STATE_VISION_DROP = frozenset(("pose", "vel", "vel_body", "eta", "avoiding"))
 PARK_Y = -(F.WALL_Y + F.WALL_T + 0.17)  # removed robots wait outside the walls (the walking area, §2.1.2)
 SUB_Y = -(F.HALF_W + F.MARGIN / 2)  # a robot put in enters in the field margin (§9.1.2)
 N_DEFAULT = 11  # robots per team of the configured division (configure())
@@ -237,10 +243,12 @@ class World:
         vision_period: int = 1,
         ssl_vision: bool = False,
         teams: tuple = TEAMS,
+        vision_proc=None,
     ):
         """teams: the teams whose robots are built (default both). A practice world of opponent none
         (plugin.py SSLMatch) builds one team only: the other team's robots are not in the model at all (no bodies,
-        no rigs, no vision detections); the referee's actions for them are skipped (_act)."""
+        no rigs, no vision detections); the referee's actions for them are skipped (_act). vision_proc: a
+        sim/vision.py VisionProc that draws the SSL-Vision frames off this thread (the same packets)."""
         import mujoco
 
         self.seed, self.level = int(seed), level
@@ -299,6 +307,7 @@ class World:
             b = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, hget(h, "body", hget(h, "name")))
             robot_root[int(root[b])] = i
         self.geom_robot = np.array([robot_root.get(int(root[m.geom_bodyid[g]]), -1) for g in range(m.ngeom)], int)
+        self.geom_robot_list = self.geom_robot.tolist()
         self.ball_geom = self.ball.geom
         self.vel_idx = np.array([self.base[rid].vel_index() for rid in self.ids], int)  # (N, 2)
         self.on_field = {rid: True for rid in self.ids}
@@ -310,8 +319,15 @@ class World:
             rng=RNG.stream(cfg, "coin"),
             placement_rng=RNG.stream(cfg, "placement"),
         )
+        # every goal's touch chain (sim/goal_chain.py, OWNGOAL 11-03): data for the goal attribution, read only
+        self.goal_chains = GC.GoalChains(dict(
+            g=BALL.G, r=BALL.RADIUS, k=0.4, mu_slide=BALL.MU_SLIDE, roll_decel=BALL.ROLL_DECEL, restitution=0.54,
+            air_eps=0.003, line_x=F.OUT_X, half_w=F.GOAL_W / 2, h=F.GOAL_H, touch_y=F.OUT_Y))
+        self._gc_ev, self._gc_lt = 0, None
         self.queue: list = []
         self.events: list = []
+        self.radio_until: dict = {}  # rid -> game time its RobotCommand lapses (the firmware's command timeout)
+        self.radio_last: dict = {}   # rid -> its last RobotCommand's result (a command event only when it changes)
         self._ev_seen = 0
         self.pair_last = {}
         self.k = 0
@@ -326,7 +342,7 @@ class World:
         if ssl_vision:
             from .vision import Vision
 
-            self.ssl_vision = Vision(RNG.stream(cfg, "vision"))
+            self.ssl_vision = Vision(RNG.stream(cfg, "vision"), proc=vision_proc)
             self.ssl_vision.capture(self)
 
     # ------------------------------------------------------------------------------------------------ robots
@@ -344,6 +360,16 @@ class World:
     def robot_pose(self, rid):
         p, v = self.base[rid].pose_vel(self.data.qpos, self.data.qvel)
         return tuple(float(a) for a in p), tuple(float(a) for a in v)
+
+    def robot_poses(self) -> dict:
+        """{rid: (x, y, yaw)} of every robot: robot_pose's pose, the same floats, from one read of qpos"""
+        if getattr(self, "_pose_q", None) is None:
+            planar = all(self.base[rid].kind == "planar" for rid in self.ids)
+            self._pose_q = np.array([self.base[rid].q for rid in self.ids], int) if planar else False
+            self._pose_v = np.array([self.base[rid].v for rid in self.ids], int) if planar else False
+        if self._pose_q is False:
+            return {rid: self.robot_pose(rid)[0] for rid in self.ids}
+        return dict(zip(self.ids, map(tuple, self.data.qpos[self._pose_q].tolist())))
 
     def kick_point(self, rid):
         """world (x, y) where the ball rests against the robot's kicker (its 'kick' / 'kicker' site)."""
@@ -548,6 +574,8 @@ class World:
         rig = self.rigs[rid]
         s = attack_sign(rid[0], min(self.referee.half, 2))
         res = dict(type="skill", robot=f"{rid[0]}{rid[1]}", skill=skill, t=round(float(self.data.time), 4))
+        if skill == "radio":
+            return self._radio(rid, rig, a)
         if skill != "move":
             self.avoid.pop(rid, None)
             if skill in FIRMWARE:  # the low level's base commands run at the robot's own limits
@@ -581,9 +609,6 @@ class World:
         elif skill == "vel":  # the robot's own frame: no team / world frame change
             r = rig.set_base_velocity(float(a["vx"]), float(a["vy"]), float(a["omega"]), a.get("hold_s"))
             res["status"], res["until"] = r["status"], r["until"]
-        elif skill == "wheels":
-            r = rig.set_wheel_speeds([float(x) for x in a["rad_s"]], a.get("hold_s"))
-            res.update({k: r[k] for k in ("status", "until", "vel_body", "slip_rad_s")})
         elif skill == "kick":
             res["status"] = rig.kick(float(a.get("speed", 0.0)), a.get("mode", "flat"), float(a.get("armed_for", 0.0)))
             if res["status"] == "kicker_not_ready":
@@ -594,13 +619,72 @@ class World:
         self.events.append(res)
         return res
 
+    def _radio(self, rid, rig, a) -> dict:
+        """One robot's RobotCommand of the SSL simulation protocol (lowlevel_api.py; the ER-Force simulator's
+        SimRobot::setCommand / begin): the robot's WHOLE command, replacing its previous one. move = [forward, left,
+        angular] (robot frame) or None (no drive: the base brakes to rest at its limits); kick_speed > 0 arms the kicker
+        until the command lapses (kick_angle > 0: the chip kicker at its fixed angle), 0 disarms it; dribbler_speed
+        (rpm), 0 = off. The command lapses after the firmware's command timeout (Rig.cmd_timeout, body.toml [drive]
+        command_timeout_s = 0.1 s) unless the next one comes: the base brakes to rest (Rig, event base_timeout), the
+        dribbler stops and the kicker is disarmed (World.step). A command event is kept only when the robot's result
+        changes (a team sends every robot's command every frame)."""
+        self.avoid.pop(rid, None)
+        self._set_speed(rid, None)
+        n_ev = len(rig.events)
+        f, l, w = a.get("move") or (0.0, 0.0, 0.0)
+        r = rig.set_base_velocity(float(f), float(l), float(w), None)
+        out = dict(status=r["status"], until=r["until"])
+        rpm = float(a.get("dribbler_speed") or 0.0)
+        out["dribbler"] = (rig.dribble(rpm) or "ok") if rpm > 0.0 else "off"
+        if rpm <= 0.0:
+            rig.dribble(0.0)
+        ks = float(a.get("kick_speed") or 0.0)
+        k = rig.kicker
+        if ks > 0.0:
+            chip = float(a.get("kick_angle") or 0.0) > 0.0
+            mode = "chip" if chip else "flat"
+            out["kick"] = rig.kick(ks, mode, rig.cmd_timeout)
+            out["kick_angle_used"] = round(math.degrees(k.chip_angle), 3) if chip else 0.0
+            if out["kick"] == "kicker_not_ready":
+                out["wait_s"] = round(k.wait_s(k.need(min(ks, k.chip_max if chip else k.flat_max), mode)), 3)
+        else:
+            k.armed, k.pending = None, None
+            out["kick"] = "off"
+        self.radio_until[rid] = r["until"]
+        key = (out["status"], out["kick"], out["dribbler"])
+        if self.radio_last.get(rid) == key:
+            del rig.events[n_ev:]                 # the same result as the robot's previous command: no new events
+        else:
+            self.radio_last[rid] = key
+            self.events.append(dict(type="skill", robot=f"{rid[0]}{rid[1]}", skill="radio",
+                                    t=round(float(self.data.time), 4), **out))
+        out["ball_in_beam"] = bool(rig._ball_near(self.data) and rig.ball_in_beam())   # the reply's feedback
+        return out
+
+    def _radio_timeouts(self):
+        """the firmware's command timeout of the radio commands (World._radio): a robot whose RobotCommand lapsed
+        stops its dribbler and disarms its kicker (its base brakes by itself, Rig's velocity mode)."""
+        t = float(self.data.time)
+        for rid, until in list(self.radio_until.items()):
+            if t >= until - 1e-9:
+                rig = self.rigs[rid]
+                rig.dribble(0.0)
+                rig.kicker.armed, rig.kicker.pending = None, None
+                del self.radio_until[rid]
+                self.radio_last.pop(rid, None)
+
     # ------------------------------------------------------------------------------------------------ stepping
     def _robot_table(self):
-        out = {}
-        for rid in self.ids:
-            p, v = self.robot_pose(rid)
-            out[rid] = (p[0], p[1], p[2], v[0], v[1], v[2])
-        return out
+        if getattr(self, "_pose_q", None) is None:
+            self.robot_poses()
+        if self._pose_q is False:
+            out = {}
+            for rid in self.ids:
+                p, v = self.robot_pose(rid)
+                out[rid] = (p[0], p[1], p[2], v[0], v[1], v[2])
+            return out
+        d = self.data                                        # robot_pose's floats, one read of qpos and qvel
+        return dict(zip(self.ids, map(tuple, np.hstack([d.qpos[self._pose_q], d.qvel[self._pose_v]]).tolist())))
 
     def step(self):
         """one 10 ms control step."""
@@ -611,6 +695,8 @@ class World:
             if self.on_field[rid]:
                 self._execute(rid, skill, a)
         self.queue = []
+        if self.radio_until:
+            self._radio_timeouts()
         for rid in list(self.avoid):  # the moves with obstacles: detour or straight, from where the robot is now
             self._avoid_step(rid)
         d.xfrc_applied[self.ball.body] = 0.0  # (the stub's dribbler; line A uses qfrc_applied: untouched)
@@ -638,17 +724,20 @@ class World:
             nc = d.ncon
             tk, pk = set(), set()
             if nc:
-                g = d.contact.geom[:nc]
-                rr = self.geom_robot[g]
-                isb = g == self.ball_geom
-                hit = isb[:, 0] & (rr[:, 1] >= 0)
-                for i in rr[hit, 1]:
-                    tk.add(self.ids[i])
-                hit = isb[:, 1] & (rr[:, 0] >= 0)
-                for i in rr[hit, 0]:
-                    tk.add(self.ids[i])
-                both = (rr[:, 0] >= 0) & (rr[:, 1] >= 0) & (rr[:, 0] != rr[:, 1])
-                for i, j in rr[both]:
+                # the contacts' geoms as robot indices (-1: none), in Python (a handful of contacts per physics step;
+                # the sets are filled in the order of the former array version: ball-robot pairs of either order,
+                # then the robot pairs in contact order)
+                gl = d.contact.geom[:nc].tolist()
+                gr = self.geom_robot_list
+                bg = self.ball_geom
+                rr = [(gr[g0], gr[g1]) for g0, g1 in gl]
+                for (g0, g1), (r0, r1) in zip(gl, rr):
+                    if g0 == bg and r1 >= 0:
+                        tk.add(self.ids[r1])
+                for (g0, g1), (r0, r1) in zip(gl, rr):
+                    if g1 == bg and r0 >= 0:
+                        tk.add(self.ids[r0])
+                for i, j in ((r0, r1) for r0, r1 in rr if r0 >= 0 and r1 >= 0 and r0 != r1):
                     a, b = (int(i), int(j)) if i < j else (int(j), int(i))
                     if (a, b) in pk:
                         continue
@@ -691,12 +780,32 @@ class World:
         if len(ev) > self._ev_seen:
             self.events.extend(ev[self._ev_seen :])
             self._ev_seen = len(ev)
+        self._goal_chain_step()
         assert N == len(self.ids)
         self.qpos_hist.append((self.k, d.qpos.copy()))
         if self.ssl_vision is not None:
             self.ssl_vision.capture(self)
         if len(self.qpos_hist) > self.vision_delay + self.vision_period:
             del self.qpos_hist[0]
+
+    def _goal_chain_step(self):
+        """the ball and the referee's touches of this control step into the goal chains (sim/goal_chain.py); reads
+        only: the robots touching at the step's last sub-step and the referee's last touch when it changed (last)"""
+        ref = self.referee
+        lt = ref.last_touch
+        touched = sorted(f"{t}{i}" for t, i in (getattr(ref, "_touching", None) or ()))
+        key = (lt[0], lt[1]) if lt else None
+        if lt is not None and key != self._gc_lt:
+            name = f"{lt[0][0]}{lt[0][1]}"
+            touched = [x for x in touched if x != name] + [name]
+        self._gc_lt = key
+        evs = ref.events
+        new, self._gc_ev = evs[self._gc_ev :], len(evs)
+        goals = [dict(t=e.get("t"), team=e.get("team"), robot=e.get("robot"), sign=int(ref.sign(e.get("team"))),
+                      penalty=bool(e.get("penalty")), half=e.get("half")) for e in new if e.get("type") == "GOAL"]
+        b = self.ball
+        self.goal_chains.step(self.k, GC.ball_row(b.pos, b.vel, b.spin, b.d.qpos[b.qa + 3 : b.qa + 7]), touched,
+                              lt is None, goals)
 
     def _rig_events(self, sub_t):
         """the rigs' events of this control step (dicts with "event" (line A) or "type" (stub)); a kick is a touch of
@@ -779,19 +888,27 @@ class World:
         """+1 if `team` attacks +x (world) now (the shoot-out keeps the second half's ends)."""
         return attack_sign(team, min(self.referee.half, 2))
 
-    def own_state(self, rid) -> dict:
+    def own_state(self, rid, mode: str = "exact") -> dict:
         """What robot rid's own sensors and controller know (team frame): pose and velocity (exact here, declared,
         S14), the bar, the capacitor, the armed kick, the break beam, its target and eta. No ball,
-        no other robot (the grip's internal state `dribbler_engaged` is not a sensor and is left out)."""
+        no other robot (the grip's internal state `dribbler_engaged` is not a sensor and is left out).
+        mode "vision" (the match option own_state = "vision", SSLS14): what a real SSL team's radio feedback carries,
+        no pose and no velocity (OWN_STATE_VISION_DROP: pose, vel, vel_body and what the skill controller computes
+        from the exact pose, eta and avoiding); the team finds its robots in SSL-Vision's detections as everything
+        else."""
         s = self.sign(rid[0])
         out = dict(number=rid[1], on_field=bool(self.on_field[rid]))
         if not self.on_field[rid]:
             return out
         st = self.rigs[rid].state() if hasattr(self.rigs[rid], "state") else {}
-        p, v = self.robot_pose(rid)
-        x, y, yaw = to_team(s, p[0], p[1], p[2])
-        vx, vy = vec_to_team(s, v[0], v[1])
-        out.update(pose=[round(x, 5), round(y, 5), round(yaw, 5)], vel=[round(vx, 5), round(vy, 5), round(v[2], 5)])
+        if mode == "vision":
+            st = {k: v for k, v in st.items() if k not in OWN_STATE_VISION_DROP}
+        else:
+            p, v = self.robot_pose(rid)
+            x, y, yaw = to_team(s, p[0], p[1], p[2])
+            vx, vy = vec_to_team(s, v[0], v[1])
+            out.update(pose=[round(x, 5), round(y, 5), round(yaw, 5)],
+                       vel=[round(vx, 5), round(vy, 5), round(v[2], 5)])
         if "vel_body" in st:
             out["vel_body"] = [round(float(a), 5) for a in st["vel_body"]]
         for k in ("dribbler_rpm", "dribbler_target_rpm", "kicker_charge", "kicker_wait_max_s", "ball_in_beam"):
@@ -802,7 +919,8 @@ class World:
         tg = st.get("target")
         A = self.avoid.get(rid)
         if A is not None:  # a move with obstacles: its own target (the detour point is the controller's)
-            out["avoiding"] = A["detour"] is not None
+            if mode != "vision":
+                out["avoiding"] = A["detour"] is not None
             if tg:
                 g = A["goal"]
                 tg = dict(tg, x=g[0], y=g[1], yaw=g[2], t=A["t"], v_end=A["v_end"])
@@ -844,10 +962,10 @@ class World:
             return out
         return None
 
-    def truth_view(self, team) -> dict:
+    def truth_view(self, team, them: bool = True) -> dict:
         """The truth in `team`'s frame, for the scripted opponents only (never a player's observation): the game
         time, the ball (position, velocity), both teams' robots (pose, velocity, on the field) and the referee's
-        status with `us` / `them`."""
+        status with `us` / `them` (them=False: `them` left out)."""
         s = self.sign(team)
         bp, bv = self.ball.pos, self.ball.vel
         bx, by = to_team(s, float(bp[0]), float(bp[1]))
@@ -870,7 +988,7 @@ class World:
             team=team,
             ball=dict(pos=[bx, by, float(bp[2])], vel=[bvx, bvy, float(bv[2])]),
             us=robots(team),
-            them=robots(other(team)),
+            **({"them": robots(other(team))} if them else {}),
             referee=self.referee_view(team),
         )
 

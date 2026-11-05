@@ -441,7 +441,7 @@ def _ctx():
 DEADLINE_SHARE = 0.8                # real time: a plan stops searching at this share of its wall budget (decided to
                                     # effect step) and keeps the best it has: never late (10-28: 4 of 49 commands came
                                     # late on a cluster node, p90 4.4 s and max 6.0 s against 4.4 s)
-PLANNER_NICE = 10                   # the planning processes yield to the world's step loop (it shares their cores)
+PLANNER_NICE = 10                   # the planning processes yield to the world's step loop (where it shares their cores)
 
 
 def _worker_init():
@@ -449,6 +449,15 @@ def _worker_init():
         os.nice(PLANNER_NICE)
     except OSError:
         pass
+    # PLATSEAT (Chi 11-02): on the platform seat's CPUs (sport.toml [platform_seat] cpus, RO_PLATFORM_CPUS; the world's
+    # other threads and processes leave them); without them (a test, a tool), the CPUs it inherited
+    from core import workers
+    cpus = workers.platform_cpus()
+    if cpus:
+        try:
+            os.sched_setaffinity(0, cpus)
+        except (AttributeError, OSError):
+            pass
 
 
 def _warm() -> bool:
@@ -751,3 +760,198 @@ def _short(info):
         return info
     return {k: info[k] for k in ("n_contacts", "n_pairs", "tried", "aim", "target", "head", "why", "serve", "high")
             if k in info}
+
+
+# ---------------------------------------------------------------------------------------------- retest opponents
+# format match's retest-only levels (sport.toml [devworld.practice_player] platform_levels; never offered to a seat:
+# not in [formats.match] levels, the official ladder, the seeds, the instruction or /spec): the platform's practice
+# player (practice_player/, in the simulator directory only when these levels are declared: tools/sportlib.py) as the
+# opponent, playing robot B as it plays it in a practice world
+PARTNERS = {21: "truthpartner:TruthPartner",            # the Engineer reference planning from the shuttle's true state
+            22: "twinstroke:TwinStrokePartner"}         # the default practice player (its learned rally controller)
+PARTNER_TIMEOUT_S = float(os.environ.get("PRACTICE_PLAYER_TIMEOUT_S") or 10)   # a decision's wait (the practice
+#                                                         player service's per-call deadline, core/practice_player.py)
+
+
+def _partner_class(ref: str):
+    import importlib
+    import sys
+    d = str(Path(__file__).resolve().parent / "practice_player")
+    if d not in sys.path:
+        sys.path.insert(0, d)
+    mod, cls = ref.split(":")
+    return getattr(importlib.import_module(mod), cls)
+
+
+def _partner_proc(conn, ref, spec, seat, seed):
+    """The practice player's process in a real-time world (on the platform seat's CPUs, _worker_init): one player
+    for the whole match; ("act", id, view) -> ("act", id, body, seconds) or ("fault", id, why); None ends it."""
+    _worker_init()
+    try:
+        p = _partner_class(ref)(spec, seat, seed)
+        conn.send(("ready", getattr(p, "every_s", 0.02)))
+    except Exception as e:  # noqa: BLE001
+        conn.send(("fault", 0, f"{type(e).__name__}: {e}"[:300]))
+        return
+    while True:
+        try:
+            msg = conn.recv()
+        except EOFError:
+            return
+        if msg is None:
+            return
+        _, i, view = msg
+        t0 = time.perf_counter()
+        try:
+            body = p.act(view)
+            conn.send(("act", i, body, time.perf_counter() - t0))
+        except Exception as e:  # noqa: BLE001  (the player failed: no act this time, as in its practice world)
+            conn.send(("fault", i, f"{type(e).__name__}: {e}"[:300]))
+
+
+class PartnerOpponent:
+    """A retest-only level's opponent: the practice player (PARTNERS) on robot B, with what its practice world gives
+    it (core/practice.py, opponent practice_player): the view of its seat (the whitelisted state of its robot with the
+    shuttle's true state, sport.toml [devworld.practice_player] truth_state; no images: realtime_images = false;
+    Match.partner_view), a decision every `every` control steps (the class's every_s) while a point is in play and
+    none is in flight, its act body checked by the joint layer (Match.partner_parse) and applied at the boundary where
+    the world has it (the joint layer's L = 0; in the Engineer task the seat's L is 0 too, so its commands carry their
+    decision step and the core measures them; with a seat's L > 0 (the Athlete task) they are untimed: held to the
+    seat's L, a joint-layer controller acting every 10 ms would act on stale rows).
+    Where the core waits for the platform (core/local.py, the synchronous worlds) the player runs in this process,
+    deterministic, as its synchronous practice world runs it; in real time in one process of its own on the platform
+    seat's CPUs ([platform_seat] cpus, RO_PLATFORM_CPUS): the world never waits for it, an act takes effect at the
+    first boundary after it is back (its computing time is its latency, as a practice player's in a real-time
+    practice world: core/practice.py RTPracticePlayer)."""
+
+    def __init__(self, level: int, seed: int, match, side: int = 1, timing=None):
+        from core import parity
+        self.ref = PARTNERS[int(level)]
+        self.level, self.seed, self.side, self.m = int(level), int(seed), side, match
+        self.timing = timing or parity.SeatTiming(plan=0, camera=CAMERA_LAT, state=0)
+        self.link = parity.PlatformLink(self.timing, side="opponent")
+        self.link.model("state", "its own robot as Match.observe gives a seat (the practice player's view)")
+        self.link.model("truth", "the shuttle's true position and velocity (its practice world's declared truth_state)")
+        self.timed = self.timing.lead() == 0
+        self.player = None                      # in this process
+        self.proc = self.conn = None            # in its own (real time)
+        self.every = None
+        self.n = 0
+        self.pending = None                     # (id, decision step) in flight
+        self.ready: list = []                   # [(decision step, body)] back, not yet applied
+        self.next_k = 0
+        self.log: list = []
+        self.stats = {"decisions": 0, "acts": 0, "refused": 0, "faults": 0, "dropped": 0, "late": [], "act_s": []}
+        self.wall_step = None
+
+    # the player
+    def _begin_inline(self):
+        if self.player is None:
+            self.player = _partner_class(self.ref)(self.m.partner_spec(), "B", self.seed)
+            self.every = max(1, int(round(float(getattr(self.player, "every_s", 0.02)) / W.DT)))
+
+    def warm_up(self):
+        """Real time: the player's process, started and its player built before t0 (it loads its policies)."""
+        if self.proc is not None or os.environ.get("RO_INLINE_PLATFORM") == "1":
+            return
+        import multiprocessing as mp
+        ctx = mp.get_context("spawn")
+        self.conn, child = ctx.Pipe()
+        self.proc = ctx.Process(target=_partner_proc, args=(child, self.ref, self.m.partner_spec(), "B", self.seed),
+                                daemon=True, name="practice-player")
+        self.proc.start()
+        child.close()
+        if not self.conn.poll(120):
+            raise RuntimeError(f"the practice player {self.ref} did not start")
+        msg = self.conn.recv()
+        if msg[0] != "ready":
+            raise RuntimeError(f"the practice player {self.ref} could not begin: {msg[2]}")
+        self.every = max(1, int(round(float(msg[1]) / W.DT)))
+
+    # decisions (the world thread, after each step)
+    def tick(self, g) -> None:
+        m, k = self.m, g.k
+        if self.proc is None:
+            self._begin_inline()
+        if g.done or len(g.points) > m.reviewed or self.pending is not None or k < self.next_k or k % self.every:
+            return
+        self.link.sense("state", k, k)
+        self.link.sense("truth", k, k)
+        view = m.partner_view()
+        self.n += 1
+        self.stats["decisions"] += 1
+        if self.proc is None:
+            t0 = time.perf_counter()
+            try:
+                body = self.player.act(view)
+            except Exception:  # noqa: BLE001  (no act this time, as in its practice world)
+                self.stats["faults"] += 1
+                return
+            self.stats["act_s"].append(time.perf_counter() - t0)
+            self.ready.append((k, body))
+        else:
+            self.conn.send(("act", self.n, view))
+            self.pending = (self.n, k)
+
+    def _receive(self, wait: bool):
+        while self.pending is not None and self.conn.poll(PARTNER_TIMEOUT_S if wait else 0):
+            msg = self.conn.recv()
+            if msg[1] != self.pending[0]:
+                continue                        # a stale answer (its point is over)
+            if msg[0] == "act":
+                self.ready.append((self.pending[1], msg[2]))
+                self.stats["act_s"].append(float(msg[3]))
+            else:
+                self.stats["faults"] += 1
+            self.pending = None
+        if wait and self.pending is not None:   # no answer within the deadline: no act this time
+            self.stats["faults"] += 1
+            self.pending = None
+
+    def due(self, k: int, wait: bool) -> list:
+        if self.proc is not None:
+            self._receive(wait)
+        out = []
+        for dk, body in self.ready:
+            self.next_k = max(self.next_k, -(-int(k) // self.every) * self.every)
+            if body is None:
+                continue
+            from core.sport import Refused
+            try:
+                cmd = dict(self.m.partner_parse(body))
+            except Refused:
+                self.stats["refused"] += 1
+                continue
+            self.stats["acts"] += 1
+            self.stats["late"].append(int(k) - int(dk))
+            if self.timed:
+                cmd.update(decided_step=int(dk), info_steps={"state": int(dk), "truth": int(dk)})
+            out.append(cmd)
+        self.ready = []
+        return out
+
+    def unit_over(self):
+        """The point is over: an act in flight or not yet applied never takes effect (as in its practice world)."""
+        self.stats["dropped"] += len(self.ready) + (self.pending is not None)
+        self.ready, self.pending, self.next_k = [], None, 0
+        self.link.clear()
+        self.link.reset_views()
+
+    def report(self) -> dict:
+        st = dict(self.stats)
+        late, act_s = np.asarray(st.pop("late") or [0]), np.asarray(st.pop("act_s") or [0.0])
+        return {**self.link.report(), "partner": self.ref, "every_steps": self.every, **st,
+                "effect_after_decision_steps": {"p50": float(np.percentile(late, 50)), "max": int(late.max())},
+                "act_ms": {"p50": round(1e3 * float(np.percentile(act_s, 50)), 3),
+                           "p99": round(1e3 * float(np.percentile(act_s, 99)), 3)}}
+
+    def close(self):
+        if self.conn is not None:
+            try:
+                self.conn.send(None)
+            except (OSError, ValueError):
+                pass
+            self.conn = None
+        if self.proc is not None:
+            self.proc.join(timeout=2)
+            self.proc = None

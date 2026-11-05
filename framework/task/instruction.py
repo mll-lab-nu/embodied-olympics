@@ -38,6 +38,7 @@ GAME_CALL_MS = float(defaults.get("seat.game_call_ms") or 0)
 GAME_LOOP_RATE = float(defaults.get("seat.game_loop_calls_per_s") or 0)
 CLIENT_DOC = str(defaults.get("seat.client_doc"))
 WARN_AT = float(defaults.get("series.disk_warn_at"))      # game status warns at this fraction of the cap (10-21)
+DIAGNOSIS_NAME = str(defaults.get("post_match.diagnosis_file")).rsplit("/", 1)[-1]   # mechanism B's file (DIAGNOSIS.md)
 SERIES_CAP_GB = defaults.get("series.snapshot_cap_gb")   # the persistent snapshot cap (decision 9), the same for all
 # A program that outlives the agent's session (harness_exit_1022): a harness may stop every process group it started
 # when it exits (one widely used harness SIGKILLs them all); a process in a session of its own is out of its reach.
@@ -255,7 +256,8 @@ def _hours(s: float) -> str:
     return f"{h:g} hours"
 
 
-def _practice_opponents(sandbox: list, sidecar: list, pp: str | None = None) -> str:
+def _practice_opponents(sandbox: list, sidecar: list, pp: str | None = None, variants: dict | None = None,
+                        pp_describe: str | None = None) -> str:
     names = []
     for x in [*sandbox, *sidecar]:
         if x in names:
@@ -268,14 +270,73 @@ def _practice_opponents(sandbox: list, sidecar: list, pp: str | None = None) -> 
         elif x == "self":
             text.append("your own program")
         elif pp is not None and x == pp:        # the sport's black-box practice player (decided 10-21)
-            text.append("the practice player (a program of the platform's, not the official opponent; in the "
+            text.append("the practice player (" + (f"{pp_describe}; " if pp_describe else "")   # its describe, if declared
+                        + "a program of the platform's, not the official opponent; in the "
                         "practice service `game practice` only, which names its opponent id)")
+        elif x in (variants or {}):              # its variants (core 0.5.17): [devworld.practice_player.variants.<x>] describe
+            d = str((variants[x] or {}).get("describe") or "another practice player of the platform's, not the official "
+                                                             "opponent")
+            text.append(f"`{x}` ({d}; in the practice service `game practice` only)")
         elif x[:1] == "L" and x[1:].isdigit():   # an official opponent level: never in practice (decided 10-21)
             raise ValueError(f"practice opponent {x!r} is an official opponent level; practice shows public content "
                              "only (framework/task/practice.py)")
         else:
             text.append(f"`{x}`")
     return listing(text, "or")
+
+
+def verify_where(ctx, realtime: bool) -> str:
+    """Where a persistent seat can check an improvement before fielding it (mechanism C, PERSISTIMPL 11-02): the tools
+    this Task has, named only (practice worlds, short scenes it sets up, its own programs as the opponent); never how
+    to use them."""
+    sb, sc = ctx.get("sandbox_opponents") or [], ctx.get("sidecar_opponents") or []
+    if not (ctx.get("pkg_open") or sc):
+        return ""
+    where = ["in practice"]
+    if scene_line(ctx, [*sb, *sc], realtime):
+        where.append("in short scenes you set up")
+    if "self" in [*sb, *sc]:
+        where.append("against your own programs")
+    return " " + (", or ".join(where) if len(where) > 2 else listing(where, "or"))   # Chi 11-03: "…, or …, or …"
+
+
+def improvement_line(ctx) -> str:
+    """What counts as an improvement (PERSISTBRIEF, Chi 11-03, option B as edited): the practice player clause only where this
+    Task's practice offers it (sandbox or sidecar opponents name practice_player)."""
+    sb, sc = ctx.get("sandbox_opponents") or [], ctx.get("sidecar_opponents") or []
+    pp = bool(ctx.get("pkg_open") or sc) and "practice_player" in [*sb, *sc]
+    return (("The practice player is a strong program; losing to it does not by itself show that a change is "
+             "worse. " if pp else "")
+            + "What counts as an improvement, and what you compare against, is up to you.")
+
+
+def scene_line(ctx, opponents: list, realtime: bool) -> str | None:
+    """The short-scene hint (Chi 11-02): only for a practice world that takes /set (sport.toml [devworld] set, the
+    plugin's practice_set; core/practice.py). [devworld] set_scene names what /set places (a short phrase);
+    set_opponents lists the practice opponents /set works with (default: every one)."""
+    dw = (ctx.get("decl") or {}).get("devworld") or {}
+    pkg, sidecar = bool(ctx.get("pkg_open")), bool(ctx.get("sidecar_opponents"))
+    if not dw.get("set") or not (pkg or sidecar):
+        return None
+    opps = list(dict.fromkeys(opponents))
+    allowed = dw.get("set_opponents")
+    works = [o for o in opps if allowed is None or o in allowed]
+    if not works:
+        return None
+    if len(opps) <= 1:
+        against = ""
+    elif works == opps:
+        against = ", against any of the practice opponents"
+    elif works == ["none"]:
+        against = ", in a world without an opponent"
+    else:
+        against = ", against " + listing([f"`{o}`" for o in works], "or")
+    how = ("`game practice set` (or a world's `set` in `/opt/practice`)" if pkg and sidecar
+           else "`game practice set`" if sidecar else "a world's `set` in `/opt/practice`")
+    what = f": {dw['set_scene']}" if dw.get("set_scene") else ""
+    then = "then play it for a few seconds" if realtime else "then play on from there"
+    return (f"- You can reset a practice world and set up a short scene with {how}{what}{against}; {then}. You need "
+            "not play whole matches.")
 
 
 def skills_off(ctx) -> list[str]:
@@ -315,9 +376,18 @@ def camera_line(ts, f, ctx) -> str | None:
     """The Engineer's movable camera (10-30): rendered only when the sport names the robot model's camera that its
     robot cameras are (sport.toml [observation] robot_camera, or the format's [formats.<f>] robot_camera), the match
     has cameras, and actuated joints of the seat's robot model move that camera (bodyfacts.camera_joints). The
-    Athlete's skills hold the head: nothing is said there."""
-    if ts["track"] != "engineer" or not (ts.get("sensors") or {}).get("cameras"):
+    Athlete: only when the sport names the skill that aims the robot camera (sport.toml [observation] camera_skill, or
+    the format's) and that skill is available in the match (HEADLOOK 10-31: e.g. a `look` skill); else its skills hold
+    the camera and nothing is said."""
+    if not (ts.get("sensors") or {}).get("cameras"):
         return None
+    if ts["track"] != "engineer":
+        sk = camera_skill(ctx)
+        if not sk:
+            return None
+        whose = "Your robot's" if f["n_robots"] == 1 else "Each robot's"
+        return (f"- {whose} camera turns with the robot's head: the `{sk}` skill aims it (`game spec` gives its "
+                "fields), so you can change the view.")
     js = camera_joints_of(ctx)
     if not js:
         return None
@@ -334,6 +404,15 @@ def robot_camera(ctx) -> str | None:
     d, t = ctx.get("decl") or {}, ctx.get("task") or {}
     own = ((d.get("formats") or {}).get(t.get("format")) or {}).get("robot_camera")
     return own or (d.get("observation") or {}).get("robot_camera")
+
+
+def camera_skill(ctx) -> str | None:
+    """The Athlete skill that aims the robot camera ([observation] / [formats.<f>] camera_skill), when it is among the
+    match's available skills."""
+    d, t = ctx.get("decl") or {}, ctx.get("task") or {}
+    own = ((d.get("formats") or {}).get(t.get("format")) or {}).get("camera_skill")
+    sk = own or (d.get("observation") or {}).get("camera_skill")
+    return sk if sk and sk in skills_on(ctx) else None
 
 
 def camera_joints_of(ctx) -> list[str]:
@@ -449,22 +528,24 @@ def kit_lines(kit: dict, gpus: int, practice: bool) -> list[str]:
     out = [f"- `{kit['python']}` runs PyTorch {V['torch']}, NVIDIA Warp {V['warp-lang']}, MuJoCo Warp {V['mujoco-warp']} "
            f"on MuJoCo {V['mujoco']}, mjlab {V['mjlab']} and rsl_rl {V['rsl-rl-lib']} (every pinned package: "
            f"`{kit['requirements']}`). The system `python3` runs the match's MuJoCo {kit['match_mujoco']} and has no "
-           "CUDA. The kit is optional: train or build however you like."]
+           "CUDA. The kit is optional; how you prepare is up to you."]
     if not gpus:
         out.append("- Without a GPU the kit runs on the CPU: torch on the CPU and MuJoCo Warp on Warp's CPU device, "
                    "much slower.")
     out.append("- Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab`; another order can end "
                f"the process with a segmentation fault. The kit's modules (`bodies.gpu.*` in `{lib}`) import in this "
                "order.")
+    out += [f"- {x}" for x in kit.get("world") or []]   # the sport's match-world twin first (Chi 11-03: the default)
     if kit["twins"]:
         calls = listing(f"`GpuTwin(\"{tw['model']}\", \"{tw['chain']}\", num_envs={kit['num_envs']})`"
                         + (f" ({tw['name']})" if tw.get("name") else "") for tw in kit["twins"])
-        out.append(f"- The official GPU twin (`bodies.gpu.twin`): {calls} runs thousands of copies of the match robot "
+        label = "The robot-only GPU twin" if kit.get("world") else "The official GPU twin"
+        out.append(f"- {label} (`bodies.gpu.twin`): {calls} runs thousands of copies of the match robot "
                    "on the GPU and executes your rows as the match does (the chain file: row limiter, action latency, "
-                   "PD, motor curves, limits). `bodies.gpu.rl` wraps it for rsl_rl (a PPO example); "
+                   "PD, motor curves, limits). `bodies.gpu.rl` wraps it as rsl_rl's VecEnv (no task: you write it); "
                    "`bodies.gpu.mjlab_compat` gives mjlab the same robot and chain. The twin holds your robot and "
                    "what its model file adds, nothing else of the match world"
-                   + ("; check what you train in practice, which runs the match's own simulator." if practice
+                   + ("; check what you build in practice, which runs the match's own simulator." if practice
                       else "."))
         tol = kit["tolerances"]
 
@@ -476,7 +557,7 @@ def kit_lines(kit: dict, gpus: int, practice: bool) -> list[str]:
                    "same robot: " + "; ".join([trial("open", "open loop"), trial("held", "root held in the air"),
                                                trial("closed", "closed loop")])
                    + ". After impacts single trajectories drift apart; their statistics agree.")
-    out.append(f"- `{kit['readme']}` explains the kit: a quick start, a PPO run and the known gaps.")
+    out.append(f"- `{kit['readme']}` explains the kit: a quick start and the known gaps.")
     return out + [f"- {x}" for x in kit["notes"]]
 
 
@@ -525,6 +606,7 @@ def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
         "rulebook": (d.get("rulebook") or {}).get("name"),
         "draw_point": draw_point(ts), "skills_off": skills_off(ctx), "commands": engineer_commands(ctx),
         "camera_joints": camera_joints_of(ctx) if ts["track"] == "engineer" else [],
+        "camera_skill": camera_skill(ctx) if ts["track"] != "engineer" else None,
         "game_call_ms": GAME_CALL_MS or None, "game_loop_rate": GAME_LOOP_RATE or None, "client_doc": CLIENT_DOC,
     }
 
@@ -623,7 +705,11 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                       "preparation over the whole match (preparation, play and reviews). It only stops a match that "
                       "hangs: reaching it voids the match with no result for either side. It never decides the winner "
                       "and is no extra time.")
-    timing.append("- `game status` shows the current phase and the time left in it.")
+    timing.append("- `game time` shows the current phase and the time left in it, in one line with the other clocks "
+                  "that count (" + ("preparation, review window, match time where it has a limit, safety cap"
+                                    if realtime else "preparation, your review window, both chess clocks, safety cap")
+                  + "); `game status` carries the same numbers under `deadlines`"
+                  + ("." if realtime else " (your chess clock as `clock_left_s`)."))
     prep = [f"- You have {minutes(tm['prepare_s'])} before the match starts; the official match world waits. Develop, "
             "train and test your programs.",
             "- Send `game start` when you are ready; " + ("the match begins when you start." if one_seat else
@@ -665,8 +751,9 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     end = [f"- The match ends when its rules end it (chapter 2); every match has a finite end. You may resign with "
            f"`game resign` ({you_lose}).",
            "- The result is recorded automatically."
-           + (" When the match has ended, `game status` gives one short post-match step; it never changes your result."
-              if f["post_match"] else "")]
+           + ((" When the match has ended, `game status` gives two post-match steps; they never change your "
+               "result. This match's broadcast video comes with your next match." if persistent else " When the match has ended, `game status` gives one short post-match "
+               "step; it never changes your result.") if f["post_match"] else "")]
     if persistent:
         cont = ["- This is a persistent series: your workspace `/app/output` and your home directory (including your "
                 "tools' memory and session history) carry over to your next match. Nothing runs between matches.",
@@ -677,8 +764,21 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                 "- Each match uses a new seed" + ("." if platform or solo else
                                                  f"; your {opp_word} may change from match to match.")
                 + " `game spec` says which match of the series this is.",
-                "- Each match is a chance to learn: build on what worked, what failed and what you observed"
-                + ("." if solo else f" of your {opp_word}.")]
+                "- From your second match on, you start with your earlier matches of the series: the previous one in "
+                "`/app/series/prev/` and every one in `/app/series/library/` (one folder per match, named by its "
+                "number and your opponent's code, or `solo`; `index.md` lists them). Each has a broadcast video of the whole "
+                "match from the spectators' camera (`video.mp4`), the referee's event log (`events.jsonl`), its "
+                "statistics (`stats.md`, `stats.json`) and your own side of the record (`you.jsonl.gz`: your commands, "
+                "your acts and what the world did with them, when you observed). You also have the "
+                f"`{DIAGNOSIS_NAME}` you wrote at the end of the previous match and the code, weights and notes you "
+                "carried over. These matches do not count toward the carried state.",
+                "- You are asked to review your previous match, check your diagnosis "
+                "against its video and records, decide what to improve, and verify each improvement"
+                + verify_where(ctx, f["realtime"]) + " before you field it. " + improvement_line(ctx)]
+        if not one_seat:                    # core/phases.py start_rule: play begins once every seat has started
+            both = "both seats have" if f["n_seats"] == 2 else "every seat has"
+            cont.append(f"- Preparation ends when {both} declared ready with `game start`, or when the preparation "
+                        "time runs out: after you send `game start`, the match may start at any moment.")
     else:
         cont = ["- This match starts from a clean seat: nothing carries over into it from earlier matches, and nothing "
                 "carries out of it."]
@@ -788,13 +888,19 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     else:
         ctl.append("- Control: one action at a time, on your turn.")
     ctl.append("- Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.")
+    kib = request_kib(d)
+    if kib is not None:                            # core 0.5.20: only a sport that declares its own request limit
+        ctl.append(f"- One request's JSON body may be up to {kib} KiB (`game spec`: request_limits.body_max_kib); "
+                   "a larger one is refused.")
 
     # 5 Resources & Practice
     prac = []
     sb_opp = ctx.get("sandbox_opponents") or []
     sc_opp = ctx.get("sidecar_opponents") or []
     pp = ((ctx.get("decl") or {}).get("devworld") or {}).get("practice_player")
-    opp_names = _practice_opponents(sb_opp, sc_opp, "practice_player" if isinstance(pp, dict) else None)
+    opp_names = _practice_opponents(sb_opp, sc_opp, "practice_player" if isinstance(pp, dict) else None,
+                                    (pp.get("variants") or {}) if isinstance(pp, dict) else None,
+                                    str(pp.get("describe") or "") or None if isinstance(pp, dict) else None)
     access = ts["practice"]["access"]
     service_when = {"throughout": "",
                     "preparation": " The practice service next to your seat (`game practice`) closes when the match "
@@ -817,6 +923,9 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     else:
         prac.append("- This task has no practice world yet: you prepare with `game spec`, `game observe` and your own "
                     "programs.")
+    scene = scene_line(ctx, [*sb_opp, *sc_opp], f["realtime"])
+    if scene:
+        prac.append(scene)
     if ctx.get("pkg_open") or sc_opp:
         prac.append("- Practice results never count, and the official opponent's code, state and settings are not "
                     "available in practice.")
@@ -845,7 +954,9 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
            "session ends.",
            f"- By hand, the same start is `{DETACH.format(command='YOUR_COMMAND', log=PROGRAM_LOG)}`. A process your "
            "session still holds (a command it is still running, or one put in the background with `&` alone) can end "
-           "with it."]
+           "with it.",
+           f"- Your seat's environment holds the match's address in `SIM_URL` (`{seat_default('SIM_URL')}`) and the "
+           "seat's id in `SEAT`: `game`, `ro_client` and the programs you start reach the match through them."]
     mon = ["- `game program status` shows what runs; `game program restart \"NEW_COMMAND\"` replaces a program: it stops "
            "the running program's process group, never your own shell, and starts the new one the same way; `game "
            "program stop` stops it; `--name` keeps several programs apart.",
@@ -888,7 +999,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     # 8 References
     ref = ["- Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this "
            "match's details) · `game rules` (the complete rules)",
-           "- Operation: `game start` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · "
+           "- Operation: `game start` · `game time` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · "
            "`game resign` · `game program`" + (" · `game say` · `game team`" if team else "")]
     dev = []
     if ctx.get("pkg_open"):
@@ -946,6 +1057,22 @@ def toolkit_line(ts: dict, ctx: dict) -> str:
     return line
 
 
+def request_kib(d: dict) -> int | None:
+    """core 0.5.20 (REQLIMIT): sport.toml [limits] request_max_kib when the sport declares a limit other than the
+    core's default (core/spec.py REQUEST_KIB_DEFAULT; validated by the generator), else None (no line: the default
+    is stated by `game spec` only, as before)."""
+    from core import spec as spec_mod
+    kib = spec_mod.request_max_kib(d)
+    return None if kib == spec_mod.REQUEST_KIB_DEFAULT else kib
+
+
+def seat_default(name: str) -> str:
+    """A seat setting's declared default (core/taskspec.py ENV, the value tools/generate.py writes into every seat's
+    environment)."""
+    from core import taskspec  # noqa: PLC0415  (standard library only)
+    return taskspec.ENV[name].default
+
+
 def fast_line(f: dict, tm: dict, act: dict, n_robots: int) -> str:
     """High-frequency control, facts only (10-30): what one `game` call costs (the measured figure, config
     [seat] game_call_ms), the control step in real time, and what acting at that rate needs (a long-running program on
@@ -988,19 +1115,38 @@ def compose(text: str, brief: dict | None) -> str:
 def post_match_text(pm: dict) -> str:
     """The post-match request (decided 10-24, review-notes/screening/packaging_ab_1024_zh.md): the TaskSpec's
     deliverables.post_match.text, which the world shows in its replies only after the final whistle (core 0.4.9), so
-    nothing about it reaches the agent during the match. pm: {file, window_s, token_budget}."""
-    budget = int(pm["token_budget"])
-    budget_txt = f"{budget // 1000}k" if budget >= 1000 and budget % 1000 == 0 else str(budget)
+    nothing about it reaches the agent during the match. pm: {file, window_s, token_budget (absent: time only)[,
+    diagnosis_file]}.
+
+    diagnosis_file (a persistent Task; PERSISTIMPL 11-02, Chi: mechanism B): a second step in the same window, the
+    seat's review of the whole match written to a file in its workspace, which carries to its next match (the carry-out
+    is taken when the seat is stopped, after this window). What to look at and what to write down, never how to fix
+    it; the program fielded in the match stays as it played (the post-match check restarts that one)."""
+    budget = pm.get("token_budget")
+    budget_txt = None if budget is None else (f"{int(budget) // 1000}k" if int(budget) >= 1000 and
+                                              int(budget) % 1000 == 0 else str(budget))
     f = pm["file"]
-    return (f"The match is over and its result is final: nothing you do now changes it. One last short step, never "
-            f"scored (within {minutes(pm['window_s'])} and about {budget_txt} output tokens; skip it if you cannot): "
-            f"write `{f}` for the program you fielded last, so that the platform can restart it on its own in a clean "
-            "seat. Fields: `entry` = the command that starts it (one shell line, or an argv list), `cwd` = its "
+    diag = pm.get("diagnosis_file")
+    toml = (f"write `{f}` for the program you fielded last, so that the platform can restart it on its own in a "
+            "clean seat. Fields: `entry` = the command that starts it (one shell line, or an argv list), `cwd` = its "
             "working directory, `deps` = what it needs (its own program and data files, and the pip packages it "
             "imports), optionally `env` = {NAME = \"value\"}. Example: entry = \"python3 /app/output/runner.py\", "
-            "cwd = \"/app/output\", deps = [\"/app/output/runner.py\", \"/app/output/plan.json\", \"numpy\"]. Do not "
-            "change or restart the program. The platform restarts it from this file to check that it joins and acts; "
-            "without the file, or if that fails, it restarts the process of your last deploy instead. Then end your "
+            "cwd = \"/app/output\", deps = [\"/app/output/runner.py\", \"/app/output/plan.json\", \"numpy\"].")
+    head = "The match is over and its result is final: nothing you do now changes it. "
+    if not diag:
+        return (head + f"One last short step, never scored (within {minutes(pm['window_s'])} and about {budget_txt} "
+                f"output tokens; skip it if you cannot): {toml} Do not change or restart the program. The platform "
+                "restarts it from this file to check that it joins and acts; without the file, or if that fails, it "
+                "restarts the process of your last deploy instead. Then end your session.")
+    within = (f"within {minutes(pm['window_s'])} for both" if budget_txt is None else
+              f"within {minutes(pm['window_s'])} and about {budget_txt} output tokens for both")
+    return (head + f"Two last steps, never scored ({within}; skip what you cannot do):\n\n"
+            f"1. Write{toml[len('write'):]} The platform restarts it from this file to check that it joins and acts; "
+            "without the file, or if that fails, it restarts the process of your last deploy instead.\n"
+            "2. This is a persistent series: review the whole match you just played and write "
+            f"`{diag}`, which carries over to your next match. For each weakness you saw: the evidence (the match "
+            "time of each moment, and what happened), what you suspect causes it, and what you would test next.\n\n"
+            "Do not change or restart the program you fielded: this match's program stays as it played. Then end your "
             "session.")
 
 

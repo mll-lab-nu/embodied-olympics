@@ -478,8 +478,8 @@ class Kit(unittest.TestCase):
 
 class PracticePlayerInCheckSim(unittest.TestCase):
     """A check's sim (assemble_sim with_tests) carries the sport's black-box practice player directory ([devworld.practice_player]
-    dir), so a test that plays against it in-process (soccer_hsl E27) runs in stage 2; a task's sim never does, and the
-    practice sandbox built from either sim leaves it out."""
+    dir), so a test that plays against it in-process (soccer_hsl E27) runs in stage 2; a task's sim only when the sport
+    declares retest-only platform levels (sportlib.retest_levels: its platform seat plays the practice player), and the practice sandbox built from either sim leaves it out."""
 
     def test_practice_player_only_with_the_tests(self):
         import gen_package
@@ -494,7 +494,9 @@ class PracticePlayerInCheckSim(unittest.TestCase):
             self.assertTrue(practice_player_files, sport)
             with tempfile.TemporaryDirectory() as tmp:
                 task_sim = sportlib.assemble_sim(sport, Path(tmp) / "task")
-                self.assertFalse((task_sim / "sport" / nd).exists(), sport)
+                self.assertEqual((task_sim / "sport" / nd).exists(), bool(sportlib.retest_levels(d)), sport)
+                man = gen_package.build_sandbox(task_sim, d, Path(tmp) / "task_sandbox")
+                self.assertFalse([f for f in man["files"] if f.startswith(f"sport/{nd}/")], sport)
                 sim = sportlib.assemble_sim(sport, Path(tmp) / "check", with_tests=True)
                 got = sorted(p.relative_to(sim / "sport" / nd).as_posix() for p in (sim / "sport" / nd).rglob("*")
                              if p.is_file())

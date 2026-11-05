@@ -10,7 +10,7 @@
 
 [toolkit]
 id = "soccer_hsl-booster_full-low"
-version = "3.0.0"   # 3.0.0 (soccer-rc-9a, Chi 2026-10-29 / 10-30, the Engineer standard task "nothing given"): no learned skill (the walking skill skill_walk.py, the skill runtime skills.py and the loco / get-up weights removed; the seat has one GPU and the GPU training kit for training its own); 2.1.0: the GPU training kit (/opt/train, bodies/gpu, robot_sim_gpu.py, the chains); 2.0.0 (soccer-rc-9, Chi 2026-10-27 "match real HSL completely"): the full robots (Booster T1 23 DoF, T2 31 DoF) of the robot library under the body-realism rule A + B: the robot-only models, the robot-only simulator with the match's execution chain (bodies/vendor_body.py JointPD), the platform's learned walking skill (skills.py) as an optional tool; 1.1.0 (soccer-rc-7): the T1 lower body's published leg torques; 1.0.0 (soccer-rc-1 Engineer tasks, 2026-10-21): the T1 lower body, the released walking policy
+version = "3.2.0"   # 3.2.0 (TWINDEFAULT, Chi 11-03): SoccerTwin and compose default to the match's 3 v 3 (were 1 v 0); the robots per team can still be set; 3.1.0 (HSLTWIN, Chi 11-03): the soccer twin on the GPU (soccer_twin_gpu.py, soccer_twin_model.py, the twin models and rules: the ball, the goals and the robots of both teams); 3.0.2 (NOMETHOD, Chi 11-03): the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only); 3.0.1 (soccer-rc-11): `look` in [forbidden] (the Athlete head skill, never given at this level); 3.0.0 (soccer-rc-9a, Chi 2026-10-29 / 10-30, the Engineer standard task "nothing given"): no learned skill (the walking skill skill_walk.py, the skill runtime skills.py and the loco / get-up weights removed; the seat has one GPU and the GPU training kit for training its own); 2.1.0: the GPU training kit (/opt/train, bodies/gpu, robot_sim_gpu.py, the chains); 2.0.0 (soccer-rc-9, Chi 2026-10-27 "match real HSL completely"): the full robots (Booster T1 23 DoF, T2 31 DoF) of the robot library under the body-realism rule A + B: the robot-only models, the robot-only simulator with the match's execution chain (bodies/vendor_body.py JointPD), the platform's learned walking skill (skills.py) as an optional tool; 1.1.0 (soccer-rc-7): the T1 lower body's published leg torques; 1.0.0 (soccer-rc-1 Engineer tasks, 2026-10-21): the T1 lower body, the released walking policy
 sport = "soccer_hsl"
 level = "low"
 configuration = "the full Booster T1 (bodies/booster_t1_23dof revision t1f-1: head 2, arms 2 x 4, waist 1, legs 2 x 6 joints) or Booster T2 (bodies/booster_t2: 31 joints), the vendor's official model, joint ranges, armature and torque-speed curves, the platform's PD from the armature at 5 ms with a 20 ms action latency (bodies/realism.py rule A + B); three per team on the HSL M-Field, world revision soccer-rc-9"
@@ -106,7 +106,7 @@ name = "motor_model"
 kind = "library"
 file = "/opt/robot/lib/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "aac16bb305f9797eb9e892cf0c69875e32c29b58772e1bad0d8bacd842ca9311"
+sha256 = "598f5c3cfe7e372eaf8dfde16ccaceb4da706b777f094112a1bb10b5470bf986"
 version = "rc-9"
 api = ["Actuators(model, actuator ids, dof ids, torque limits, dt, envelope=...).write(d, tau): the output stage (the vendor's torque-speed curves and torque limits)"]
 module = "bodies.servo"
@@ -189,9 +189,10 @@ skills = ["walk: the Athlete track's skill layer inside the simulator (velocity 
           "get up: the Athlete track's automatic get-up and its learned get-up skill (your program gets its robots up)",
           "kick: the Athlete track's kicks (the interim walk-through kick and the learned kick)",
           "receive: the Athlete track's learned receive (trapping a rolling ball)",
-          "dribble: the Athlete track's learned dribble"]
+          "dribble: the Athlete track's learned dribble",
+          "look: the Athlete track's head aiming (the skill layer points the head; at this level your rows on the head joints aim the camera)"]
 modules = ["builtin_players.py", "coach.py", "skill_walk.py"]   # not in the seat image (soccer.py, the world, is in the practice sandbox)
-develop = "the robots' control in the match (open robot control): balance and walking (your own controller or a gait you train), getting up after a fall, kicking and dribbling, getting to the ball first, perception of the ball and the robots from the head cameras (aiming the head), positioning under the HSL rules (ready / set positions, kick-offs, free kicks, penalties), the team's play"
+develop = "the robots' control in the match (open robot control): balance and walking, getting up after a fall, kicking and dribbling, getting to the ball first, perception of the ball and the robots from the head cameras (aiming the head), positioning under the HSL rules (ready / set positions, kick-offs, free kicks, penalties), the team's play"
 privileged = "no simulator handle, no ball or opponent state: the ball and the other robots only from the cameras"
 
 [versions]
@@ -215,6 +216,60 @@ class = "RobotBatch"
 needs = ["/opt/train/bin/python (the GPU training kit)", "/opt/robot/lib/bodies/gpu", "/opt/robot/<body>_robot_only.xml", "/opt/robot/<body>_chain.json"]
 algorithm = "robot_sim batched on the GPU: MuJoCo Warp 3.11 (float32) on the same robot-only model, the chain read from bodies/vendor_body.py JointPD (row limiter: the joint ranges; the platform's PD at 5 ms behind the 20 ms latency; the vendor's torque-speed curves and torque limits); the referee's hold after a placement"
 deterministic = "no: GPU results are not bit-reproducible; parity with robot_sim is in the task's instructions"
+license = "the repository's"
+
+[[tools]]
+name = "soccer_twin_gpu"
+kind = "library"
+file = "/opt/robot/lib/soccer_twin_gpu.py"
+source = "seat/lib/soccer_twin_gpu.py"
+sha256 = "b7f12965583d43bde74e3fa3d799c3ea06b52baf220b3c0f39d628dbdb3d22ba"
+version = "1.1.0"
+api = ["SoccerTwin(body, team_a=3, team_b=3, num_envs=1024, device='cuda:0'): defaults to the match: 3 v 3; robots per team can be set (team_a 1-3, team_b 0-3)", "SoccerTwin.reset(env_ids=None, kickoff='A', jitter=False) -> state (torch tensors: num_envs first, robots second)", "SoccerTwin.place_robots(env_ids, robots, x, y, yaw, q=None, hold_s=1.0), SoccerTwin.place_ball(env_ids, pos, vel=None, ang_vel=None) -> state (world frame)", "SoccerTwin.step(rows, n=1) -> state: rows (num_envs, robots, n_joints), one row per robot of both teams for one 20 ms control step through the match's execution chain; state['events']: goal, ball_out, touch, ball_contact, ball_impulse, robot_impulse, goal_contact, ball_post, fell, off_carpet", "SoccerTwin.robots (A1.., B1..), SoccerTwin.team, SoccerTwin.overflow(), throughput(twin), bench(): environment steps per second on this GPU"]
+module = "soccer_twin_gpu"
+class = "SoccerTwin"
+needs = ["/opt/train/bin/python (the GPU training kit)", "/opt/robot/lib/bodies/gpu", "/opt/robot/lib/soccer_twin_model.py", "/opt/robot/<body>_soccer_twin.xml", "/opt/robot/<body>_chain.json", "/opt/robot/soccer_twin_rules.json"]
+algorithm = "the match world's model (soccer_scene.build_spec without its drawn-only parts: the turf, the goals with soft nets, the ball, the robots fielded, their contacts and foot-ball pairs) on MuJoCo Warp 3.11 (float32) as the kit's GpuTwin with the robot's chain once per robot; every 5 ms physics step the ball's rolling resistance (soccer.World._rolling_resistance), the referee's hold of placed trunks and the contacts' normal impulses (no host sync); after each control step the referee's readings (soccer.World._referee: goal, out, touches with its 10-step rule and the last touch; the fall rule; off_carpet); no referee actions, no rewards"
+deterministic = "no: GPU results are not bit-reproducible; parity with the match world is in the task's instructions"
+license = "the repository's"
+
+[[tools]]
+name = "soccer_twin_model"
+kind = "library"
+file = "/opt/robot/lib/soccer_twin_model.py"
+source = "seat/lib/soccer_twin_model.py"
+sha256 = "1a5ce08e37cbfdbf5e17ca0f42dff4a6d7247c61a9569b6fdeb5cef91f79a81e"
+version = "1.1.0"
+api = ["compose(body, team_a=3, team_b=3, kickoff='A') -> MJCF text of the twin's world (MuJoCo on the CPU or the GPU)", "chain_of(body, robots) -> the execution chain once per robot", "kickoff_spots(team, kicking), robot_names(team_a, team_b), to_team(team, xy)", "RULES: the match's numbers (soccer_twin_rules.json)"]
+module = "soccer_twin_model"
+needs = ["numpy", "/opt/robot/<body>_soccer_twin.xml", "/opt/robot/soccer_twin_rules.json"]
+license = "the repository's"
+
+[[tools]]
+name = "soccer_twin_model_t1"
+kind = "model"
+file = "/opt/robot/booster_t1_23dof_soccer_twin.xml"
+source = "seat/booster_t1_23dof_soccer_twin.xml"
+sha256 = "1e930e74368acde0e6a059568c769434d5ce4f1b44cc839c237833b62e4dee70"
+api = ["MJCF of the match world with Booster T1 robots A1-A3 and B1-B3 (soccer_scene.build_spec, team size 3, world soccer-rc-17) without its drawn-only parts (field lines, drawn nets, jersey numbers, lights, cameras, textures, visual meshes); the match's masses, inertias, joints, motors, collision geoms, contact parameters and pairs, written by seat/make_soccer_twin.py"]
+license = "BSD-3-Clause (Booster Robotics booster_assets) for the robots; the repository's for the rest"
+
+[[tools]]
+name = "soccer_twin_model_t2"
+kind = "model"
+file = "/opt/robot/booster_t2_soccer_twin.xml"
+source = "seat/booster_t2_soccer_twin.xml"
+sha256 = "6a785cb70b75befa936279d3dc9ebf88c3c8640a8afdcc5a9dd0ba9ed656fa0d"
+api = ["the same with Booster T2 robots (their collision meshes inline)"]
+license = "BSD-3-Clause (Booster Robotics booster_assets) for the robots; the repository's for the rest"
+
+[[tools]]
+name = "soccer_twin_rules"
+kind = "data"
+file = "/opt/robot/soccer_twin_rules.json"
+source = "seat/soccer_twin_rules.json"
+sha256 = "25c52e46e0ea77835a8c86a52775b1d23238f265f27c57c2d52f3460ca86ab5a"
+api = ["the match world's numbers the twin reads (soccer.py, soccer_scene.py): field, goal and ball sizes, the ball's rolling resistance, the fall rule per body, the referee's hold after a placement, the kick-off formations, the touch rule; written by seat/make_soccer_twin.py"]
 license = "the repository's"
 
 [[tools]]
@@ -263,11 +318,11 @@ license = "the repository's"
 [[tools]]
 name = "gpu_rl"
 kind = "library"
-version = "0.1.0"
+version = "0.2.0"
 file = "/opt/robot/lib/bodies/gpu/rl.py"
 source = "../../bodies/gpu/rl.py"
-sha256 = "4a41d6f338fb5b70b521de1c68fb9c4ecd3078522568a7c17acb6be27dd67fd9"
-api = ["TwinEnv(twin) (rsl_rl VecEnv)", "WalkTask(twin) (an example task)", "runner(env, log_dir, iters)", "export(runner, env, path)", "python -m bodies.gpu.rl --model M --chain C --envs 4096 --iters 300 --out DIR"]
+sha256 = "ca945ff4186a919c04d1e151c0e023776f26c4995a0d0fa0b94cd5655ec5d9e2"
+api = ["TwinEnv(twin) (rsl_rl VecEnv; no task: observations, rewards, terminations and resets are the caller's)", "runner(env, log_dir, iters)", "export(runner, env, path)"]
 module = "bodies.gpu.rl"
 license = "the repository's"
 

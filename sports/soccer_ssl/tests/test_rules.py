@@ -8,6 +8,8 @@ import math
 import os
 import sys
 
+import numpy as np
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _util import (
     Carrot,
@@ -215,11 +217,30 @@ def test_double_touch():
     e = events(w, "ATTACKER_DOUBLE_TOUCHED_BALL")
     assert e and e[0]["team"] == "blue", e
     assert w.referee.next_cmd == ("FREE_KICK", "yellow")
+    px, py = w.referee.placement  # TIGERs DoubleTouchDetector: where the kick was taken (soccer_ssl-10)
+    assert math.hypot(px - (kx + 0.002), py - ky) < 0.01, (w.referee.placement, kx, ky)
+
+
+def test_no_progress_waits_for_the_free_kick_time():
+    """GC process_noprogress.go: no progress is not detected while the restart's action time runs (a free kick: 10 s
+    in Division B from the command); a ball played at once and left lying is stopped 10 s after that time ran out."""
+    w = world()
+    only(w, B2)
+    place(w, B2, 0.0, 0.5, 0.0)
+    ball(w, *w.kick_point(B2))
+    w.referee.force("FREE_KICK", "blue", ball=w.ball.pos)
+    w.apply("blue", 2, "kick", dict(speed=0.5, armed_for=0.3))
+    run(w, 19.0)
+    assert events(w, "BALL_IN_PLAY") and not events(w, "NO_PROGRESS_IN_GAME"), events(w, "NO_PROGRESS_IN_GAME")
+    run(w, 2.5)
+    e = events(w, "NO_PROGRESS_IN_GAME")
+    assert e and e[0]["t"] >= 19.99, e  # 10 s free kick time + 10 s without progress
 
 
 def test_crash_faster_robot_fouls():
     """§8.4.2.3: projected speed difference > 1.5 m/s at the collision: the faster robot fouls (non-stopping)."""
     w = world()
+    w.referee.rules.update(crash="platform", pushing="platform")   # S1's own definitions (the default since soccer_ssl-10a: gc)
     only(w, B2, Y2)
     place(w, B2, -1.5, 0.5, 0.0)
     place(w, Y2, 0.5, 0.5, math.pi)
@@ -245,6 +266,7 @@ def test_crash_faster_robot_fouls():
 def test_crash_slow_contact_is_legal():
     """§8.4.2.3: a contact at 0.8 m/s is not a crash."""
     w = world()
+    w.referee.rules.update(crash="platform", pushing="platform")   # S1's own definitions (the default since soccer_ssl-10a: gc)
     only(w, B2, Y2)
     place(w, B2, -1.0, 0.5, 0.0)
     place(w, Y2, 0.5, 0.5, math.pi)
@@ -257,6 +279,7 @@ def test_crash_slow_contact_is_legal():
 def test_crash_both_foul_when_speeds_similar():
     """§8.4.2.3: projected difference > 1.5 m/s and speeds within 0.3 m/s of each other: both robots foul."""
     w = world()
+    w.referee.rules.update(crash="platform", pushing="platform")   # S1's own definitions (the default since soccer_ssl-10a: gc)
     only(w, B2, Y2)
     place(w, B2, -1.2, 0.5, 0.0)
     place(w, Y2, 1.2, 0.5, math.pi)
@@ -270,6 +293,7 @@ def test_crash_both_foul_when_speeds_similar():
 def test_pushing():
     """§8.4.1.2 (S1 measurable): robot pushes an opponent that gives way more than 0.3 m -> stopping foul."""
     w = world()
+    w.referee.rules.update(crash="platform", pushing="platform")   # S1's own definitions (the default since soccer_ssl-10a: gc)
     only(w, B2, Y2)
     place(w, B2, 0.0, 0.5, 0.0)
     place(w, Y2, 0.181, 0.5, math.pi)
@@ -365,7 +389,8 @@ def test_no_progress_force_start():
 
 
 def test_stop_speed():
-    """§8.4.3.2: faster than 1.5 m/s in stop after a 2 s grace -> foul (once per robot and stoppage)."""
+    """§8.4.3.2: faster than 1.5 m/s in stop for more than 0.3 s after a 2 s grace -> foul (once per robot and stop
+    phase; TIGERs AutoReferee BotStopSpeedDetector)."""
     w = world()
     only(w, B2, Y2)
     place(w, B2, -3.0, 2.0, 0.0)
@@ -391,8 +416,8 @@ def test_too_close_to_opponent_defense_area_in_stop():
 
 
 def test_defender_too_close_to_free_kick():
-    """§8.4.3.1: closer than 0.5 m to the ball during an opponent free kick -> foul; §5.4 the free kick is in play
-    10 s later if nobody kicks."""
+    """§8.4.3.1: closer than 0.5 m to the ball during an opponent free kick (the AutoReferee's 20 mm tolerance) ->
+    foul; §5.4 the free kick is in play 10 s later if nobody kicks."""
     w = world()
     only(w, B2)
     place(w, B2, 0.4, 0.0, math.pi)
@@ -405,6 +430,224 @@ def test_defender_too_close_to_free_kick():
     run(w, 10.0)
     e = events(w, "BALL_IN_PLAY")
     assert e and e[0]["by"] == "timeout"
+
+
+def test_stop_speed_needs_03_s_and_calls_once_per_2_s():
+    """§8.4.3.2 as the TIGERs AutoReferee judges it (BotStopSpeedDetector, soccer_ssl-10): faster than 1.5 m/s for
+    0.3 s or less is no foul; two robots too fast at the same time are called 2 s apart (one call per 2 s)."""
+    from sim import referee as REF
+
+    R = REF.Referee(5)
+    R.ball = np.array([0.0, -2.0, F.BALL_R, 0, 0, 0], float)
+    R.stop(("FREE_KICK", "yellow"), (0.0, -2.0))
+    R.placed, R.placed_t = True, 0.0
+
+    def step(t, vb2, vy2):
+        R.t = t
+        R.robots = {B2: (-3.0, 2.0, 0.0, vb2, 0.0, 0.0), Y2: (3.0, -1.0, 0.0, vy2, 0.0, 0.0)}
+        R.on_field = {B2: True, Y2: True}
+        R._stop_speed()
+
+    t = 0.0
+    while t < 2.5:  # B2 fast for 0.25 s only, after the grace
+        step(t, 2.0 if 2.1 <= t < 2.35 else 0.0, 0.0)
+        t = round(t + 0.01, 2)
+    assert not [e for e in R.events if e["type"] == "BOT_TOO_FAST_IN_STOP"]
+    while t < 6.0:  # both fast from 2.5 s on
+        step(t, 2.0, 1.8)
+        t = round(t + 0.01, 2)
+    f = [e for e in R.events if e["type"] == "BOT_TOO_FAST_IN_STOP"]
+    assert [e["robot"] for e in f] == ["blue2", "yellow2"], f
+    assert 2.8 < f[0]["t"] < 2.85 and abs(f[1]["t"] - f[0]["t"] - 2.0) < 0.02, f
+
+
+def test_defender_staying_close_is_called_once():
+    """§8.4.3.1 as the TIGERs AutoReferee judges it (DefenderToKickPointDistanceDetector, soccer_ssl-10): a defender
+    that stays too close to the kick point is called once (each call resets the kicking team's timer)."""
+    w = world()
+    only(w, B2)
+    place(w, B2, 0.4, 0.0, math.pi)
+    ball(w, 0.0, 0.0)
+    w.referee.force("FREE_KICK", "yellow", ball=w.ball.pos)
+    run(w, 5.0)
+    f = events(w, "DEFENDER_TOO_CLOSE_TO_KICK_POINT")
+    assert len(f) == 1 and f[0]["team"] == "blue", f
+
+
+def test_defender_just_inside_the_margin_is_legal():
+    """the AutoReferee's 20 mm tolerance: a defender's centre 0.5 + 0.09 - 0.015 m from the kick point is no foul."""
+    w = world()
+    only(w, B2)
+    place(w, B2, 0.575, 0.0, math.pi)
+    ball(w, 0.0, 0.0)
+    w.referee.force("FREE_KICK", "yellow", ball=w.ball.pos)
+    run(w, 1.0)
+    assert not events(w, "DEFENDER_TOO_CLOSE_TO_KICK_POINT")
+
+
+def test_stop_waits_while_a_team_has_too_many_robots():
+    """GC readyToContinueFromStop: no continuing from a stop while a team has more robots than it may; the robot is
+    taken off 10 s after the card (S11), then the game continues."""
+    w = world()
+    R = w.referee
+    sideline(w, (B1, B2, B0, ("blue", 3), ("blue", 4)))
+    ball(w, 0.0, 2.5)
+    R.stop(("FORCE_START", None), (0.0, 2.5))
+    for _ in range(3):
+        R.foul("TEST_FOUL", "blue", ("blue", 3))
+    run(w, 8.0)
+    assert R.state == "STOP" and not events(w, "FORCE_START"), events(w, "FORCE_START", "ROBOT_REMOVED")
+    run(w, 6.0)
+    rem = events(w, "ROBOT_REMOVED")
+    assert rem and events(w, "FORCE_START") and events(w, "FORCE_START")[0]["t"] > rem[0]["t"]
+
+
+def test_too_many_robots_while_running_is_announced():
+    """GC process_botremoved.go: a team still over its allowance 10 s after a card in play -> TOO_MANY_ROBOTS (no
+    foul), stop, the robot taken off, force start next."""
+    from sim import referee as REF
+
+    w = world()
+    R = w.referee
+    running(w, 0.0, 1.0)
+    for _ in range(3):
+        R.foul("TEST_FOUL", "blue", ("blue", 3))
+    np_s, REF.NO_PROGRESS_S = REF.NO_PROGRESS_S, 30.0  # (no no-progress stop before the removal)
+    try:
+        run(w, 10.2)
+    finally:
+        REF.NO_PROGRESS_S = np_s
+    e = events(w, "TOO_MANY_ROBOTS")
+    assert e and e[0]["team"] == "blue" and e[0]["foul"] is False, e
+    assert R.fouls["blue"] == 3 and R.next_cmd == ("FORCE_START", None)
+
+
+def test_touch_test_of_the_autoreferee():
+    """TIGERs BotLastTouchedBallCalculator: within R + ball radius + 10 mm (plus the 50 ms segment); a chipped ball
+    above a robot touches none."""
+    from sim.referee import touching
+
+    d0 = F.ROBOT_R + F.BALL_R
+    assert touching(0.0, 0.0, d0 + 0.009, 0.0, F.BALL_R, 0.0, 0.0)
+    assert not touching(0.0, 0.0, d0 + 0.011, 0.0, F.BALL_R, 0.0, 0.0)
+    assert touching(0.0, 0.0, d0 + 0.015, 0.0, F.BALL_R, 1.0, 0.0)  # moving away: 10 mm behind it still count
+    assert not touching(0.0, 0.0, d0 + 0.025, 0.0, F.BALL_R, 1.0, 0.0)
+    assert touching(0.0, 0.0, d0 + 0.05, 0.0, F.BALL_R, -1.0, 0.0)  # coming at the robot: 50 mm ahead
+    assert not touching(0.0, 0.0, d0, 0.0, 0.2, 0.0, 0.0)
+
+
+def test_referee_options():
+    """the referee options (parse_rules): defaults, a spec string, a bad value refused."""
+    from sim.referee import RULE_DEFAULTS, parse_rules
+
+    assert parse_rules(None) == RULE_DEFAULTS == {"crash": "gc", "pushing": "gc", "ball_holding": "on"}   # soccer_ssl-10a
+    assert parse_rules("crash=gc,pushing=gc")["crash"] == "gc"
+    assert parse_rules("crash=autoref, pushing=off") == {"crash": "autoref", "pushing": "off", "ball_holding": "on"}
+    try:
+        parse_rules("crash=never")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("crash=never accepted")
+
+
+def test_crash_autoref_option():
+    """crash=autoref (TIGERs BotCollisionDetector): 2.5 m/s into a robot at rest is a crash of the faster robot; 0.8
+    m/s is none."""
+    w = world()
+    w.referee.rules["crash"] = "autoref"
+    only(w, B2, Y2)
+    place(w, B2, -1.5, 0.5, 0.0)
+    place(w, Y2, 0.5, 0.5, math.pi)
+    ball(w, 0.0, -2.0)
+    running(w)
+    c = Carrot(w, B2, 1, 0, 2.5)
+
+    def until_contact(w):  # (the brake look-ahead turns the robot at rest into one moving 0.3 m/s at the other)
+        if events(w, "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN") or w.robot_pose(B2)[0][0] > 0.3:
+            p, _ = w.robot_pose(B2)
+            target(w, B2, p[0] - 0.05, p[1], 0.0)
+        else:
+            c(w)
+
+    run(w, 2.0, until_contact)
+    f = events(w, "BOT_CRASH_UNIQUE")
+    assert len(f) == 1 and f[0]["team"] == "blue" and f[0]["judge"] == "autoref", events(
+        w, "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN")
+    w2 = world()
+    w2.referee.rules["crash"] = "autoref"
+    only(w2, B2, Y2)
+    place(w2, B2, -1.0, 0.5, 0.0)
+    place(w2, Y2, 0.5, 0.5, math.pi)
+    ball(w2, 0.0, -2.0)
+    running(w2)
+    run(w2, 2.0, Carrot(w2, B2, 1, 0, 0.8))
+    assert not events(w2, "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN")
+
+
+def _crash_world(mode, vb, vy, xb=-1.5, xy=0.5):
+    w = world()
+    w.referee.rules["crash"] = mode
+    only(w, B2, Y2)
+    place(w, B2, xb, 0.5, 0.0)
+    place(w, Y2, xy, 0.5, math.pi)
+    ball(w, 0.0, -2.0)
+    running(w)
+    pol = [Carrot(w, B2, 1, 0, vb)] + ([Carrot(w, Y2, -1, 0, vy)] if vy else [])
+    run(w, 3.0, *pol)
+    return w
+
+
+def test_crash_gc_option():
+    """crash=gc (the game controller's majority of the TIGERs and the ER-Force auto-referee; the default since
+    soccer_ssl-10a): a fast robot into one at rest is called by both: accepted 1 s after the first proposal; a robot
+    at 1.2 m/s into one at rest is a legal contact for both (no proposal, no call)."""
+    w = _crash_world("gc", 2.5, 0.0)
+    f = events(w, "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN")
+    assert f and f[0]["type"] == "BOT_CRASH_UNIQUE" and f[0]["team"] == "blue" and f[0]["judge"] == "gc", f
+    w = _crash_world("gc", 1.2, 0.0)
+    assert not events(w, "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN", "PROPOSAL_REJECTED"), events(w, "PROPOSAL_REJECTED")
+
+
+def _push_world(mode):
+    w = world()
+    w.referee.rules["pushing"] = mode
+    only(w, B2, Y2)
+    place(w, B2, 0.0, 0.5, 0.0)
+    place(w, Y2, 0.181, 0.5, math.pi)
+    ball(w, 0.0, -2.0)
+    running(w)
+
+    def gives_way(w):
+        p, _ = w.robot_pose(Y2)
+        target(w, Y2, p[0], p[1], p[2])
+
+    run(w, 3.5, Carrot(w, B2, 1, 0, 0.5), gives_way)
+    return w
+
+
+def test_pushing_autoref_and_off_options():
+    """pushing=autoref (TIGERs PushingDetector: the opponent pushed more than 0.2 m) calls the push; pushing=off (the
+    AutoReferee's default: the human referee's call) does not."""
+    w = _push_world("autoref")
+    f = events(w, "BOT_PUSHED_BOT")
+    assert f and f[0]["team"] == "blue" and f[0]["victim"] == "yellow2" and f[0]["judge"] == "autoref", f
+    w = _push_world("off")
+    assert not events(w, "BOT_PUSHED_BOT")
+    w = _push_world("gc")  # ER-Force's autoref has no pushing rule: never a majority
+    assert not events(w, "BOT_PUSHED_BOT")
+
+
+def test_ball_holding_off_option():
+    """ball_holding=off: two robots around the ball are not judged (the human referee's call)."""
+    w = world()
+    w.referee.rules["ball_holding"] = "off"
+    only(w, B1, B2)
+    place(w, B1, 0.0, 0.13, -math.pi / 2)
+    place(w, B2, 0.0, -0.13, math.pi / 2)
+    running(w, 0.0, 0.0)
+    run(w, 1.5)
+    assert not events(w, "BOT_HELD_BALL_DELIBERATELY")
 
 
 # ------------------------------------------------------------------------------------------------ restarts and stages

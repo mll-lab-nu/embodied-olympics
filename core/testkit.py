@@ -51,7 +51,7 @@ Tests (each one result row {name, ok, detail}):
                      and observation age by channel against the seat's L and latencies; FAIL on an advantage
                      (sooner, fresher, or truth) or an unmeasured platform side that sport.toml [[asymmetry]] does not
                      declare for that format, level and track (action timing is never declarable: a side acting sooner
-                     than the seat fails in every gate mode); before core/parity.py GATE's date the other failures are
+                     than the seat fails in every gate mode); while core/parity.py GATE is "warn" the other failures are
                      warnings; handicaps are listed
 
 Time limits (core 0.5.8, TKHANG 11-01): the run has a budget ($RO_TESTKIT_BUDGET_S, which tools/check sets to the
@@ -520,6 +520,98 @@ def _own_budget(sport, cfg, m, decl, plugin, budget, players, n: int = 5, betwee
                f"observation (median of {len(times)} with a new image), budget {budget} ms")
 
 
+def json_numbers(x, path: str = "", out: dict | None = None) -> dict:
+    """Every number of a JSON-like value by its path ("cameras[0].pos[1]"); booleans are not numbers."""
+    out = {} if out is None else out
+    if isinstance(x, dict):
+        for k, v in x.items():
+            json_numbers(v, f"{path}.{k}" if path else str(k), out)
+    elif isinstance(x, (list, tuple)):
+        for i, v in enumerate(x):
+            json_numbers(v, f"{path}[{i}]", out)
+    elif isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x):
+        out[path] = float(x)
+    return out
+
+
+def seat_reads(sport, cfg, truth, plugin=None, names=None, steps=300, every=10, seat=None, players=None):
+    """SPECLEAK (core 0.5.15): what a seat can read while it plays, against the true state. Plays `steps` control steps
+    of built-in players (core/local.play; names: seat -> player name, default the [players] check policy, else
+    "reference"; or players: seat -> an object with act(view), e.g. a scripted mover) and at every `every`-th act of `seat` (default the first) records its /spec (local.seat_spec, the
+    function GET /spec serves) and its whitelisted observation (what /observe and /status give) as
+    {"spec": ..., "observe": ...}, with truth(match) -> {name: number}, the true state at that moment.
+    Returns (reads, truths): one flat {path: number} (json_numbers) and one {name: number} per sample."""
+    decl = spec_mod.load(plugin) if plugin else {}
+    seat = seat or cfg.seats[0]
+    allowed = spec_mod.whitelist(decl)
+    if names is None and players is None:
+        checks = (decl.get("players") or {}).get("check") or []
+        names = {s: checks[0] if checks else "reference" for s in cfg.seats}
+    cap, reads, truths = {}, [], []
+    build = sport.build
+
+    def capture(c):
+        m = build(c)
+        cap["m"], cap["cfg"] = m, c
+        return m
+
+    class Probe:
+        def __init__(self, inner, s):
+            self.inner, self.s, self.n = inner, s, 0
+
+        def act(self, view):
+            if self.s == seat and "m" in cap and self.n % every == 0:
+                m = cap["m"]
+                obs, _ = filter_fields(m.observe(seat, None), allowed)
+                reads.append(json_numbers({"spec": local.seat_spec(sport, cap["cfg"], seat, m, plugin=plugin),
+                                           "observe": obs}))
+                truths.append({k: float(v) for k, v in truth(m).items()})
+            self.n += 1
+            return self.inner.act(view)
+
+    if players is None:
+        players = local.make_players(sport, cfg, names, plugin=plugin)
+    players = {s: Probe(p, s) for s, p in players.items()}
+    sport.build = capture
+    try:
+        local.play(sport, cfg, players, render=False, plugin=plugin, max_steps=steps)
+    finally:
+        sport.build = build
+    return reads, truths
+
+
+def following(reads, truths, tol: float = 0.3, min_range: float = 1.0, skip=(), scales=(1.0,)) -> list[str]:
+    """The paths of `reads` (json_numbers per sample) whose number follows a true quantity of `truths` (or its
+    negative: a mirrored team frame; times each of `scales`: e.g. 1000 for millimetres) within `tol` at every sample,
+    while that quantity moved by at least `min_range`; paths starting with a prefix in `skip` (what the observation
+    contract grants) are left out. [] = no leak."""
+    if not reads:
+        return []
+    paths = set.intersection(*(set(r) for r in reads))
+    names = [n for n in truths[0] if all(n in t for t in truths)]
+    out = []
+    for n in names:
+        tv = [t[n] for t in truths]
+        if max(tv) - min(tv) < min_range:
+            continue
+        for p in sorted(paths):
+            if any(p.startswith(s) for s in skip):
+                continue
+            v = [r[p] for r in reads]
+            for k in scales:
+                for sign in (k, -k):
+                    if max(abs(a / k - sign / k * b) for a, b in zip(v, tv)) <= tol:
+                        out.append(f"{p} ~ {'-' if sign < 0 else ''}{'' if k == 1 else f'{k:g} x '}{n}")
+    return out
+
+
+def moved(truths, min_range: float = 1.0) -> list[str]:
+    """The true quantities that moved by at least min_range over the samples (a probe that moved nothing proves
+    nothing)."""
+    names = [n for n in (truths[0] if truths else {}) if all(n in t for t in truths)]
+    return [n for n in names if max(t[n] for t in truths) - min(t[n] for t in truths) >= min_range]
+
+
 def t_exploits(sport, plugin, decl):
     out = []
     tests_dir = Path(plugin).parent / "tests"
@@ -672,7 +764,7 @@ def t_parity(sport, plugin, decl, seed=3):
     bad_decl = parity.problems(decl)
     if bad_decl:
         out.append(row("parity:declarations", False, bad_decl))
-    mode = parity.gate_mode()                        # core/parity.py GATE: warn (before its date) | fail
+    mode = parity.gate_mode()                        # core/parity.py GATE: warn (since 11-01) | fail
 
     def gated(name, fails, detail, hard=False):
         """A failing row: a failure, or before the gate's date a warning (an action-timing advantage: always a
@@ -680,7 +772,7 @@ def t_parity(sport, plugin, decl, seed=3):
         if not fails:
             return row(name, True, detail)
         if mode == "warn" and not hard:
-            r = row(name, True, f"WARN until the parity gate ({parity.GATE}): " + (detail if isinstance(detail, str)
+            r = row(name, True, f"WARN (the parity gate: {parity.GATE}): " + (detail if isinstance(detail, str)
                                                                                    else json.dumps(detail)[:560]))
             r["warn"] = True
             return r

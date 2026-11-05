@@ -1,6 +1,8 @@
-"""The scripted teams' gait (soccer-rc-9, L3GAIT 10-30, Chi): the walking skill of the official levels L1-L3 (the
-practice player stays on Loco, Chi 10-30), private like the coach (sport.toml [package] private_official; the world imports it only for those
-teams: soccer.World.use_nat_gait). The Athlete track's skill layer (skills.py) is unchanged.
+"""The scripted teams' gait (soccer-rc-9, L3GAIT 10-30, Chi): the walking skill of the official levels L1-L4 and, since
+soccer-rc-14 (PRACTICEMAX 11-02), of the strong practice player's team in the practice service's world (the world
+imports it only for those teams: soccer.World.use_nat_gait). A platform skill of the practice world (sport.toml
+[package] shared_physics, learned, skill_code), never in an Engineer seat's files (weights isolation). The Athlete
+track's skill layer (skills.py) is unchanged.
 """
 from __future__ import annotations
 
@@ -122,5 +124,7 @@ class NatSwitch:
         return tv if self.use_v1 else tn
 
 
-def nat_path(body):
-    return os.path.join(HERE, "rl", "scripted", body, "loco_nat.npz")
+def nat_path(body, variant=None):
+    """rl/scripted/<body>/loco_nat.npz, or a practice-world variant loco_nat_<variant>.npz (PPTRAIN-HSL2: a practice
+    player's own trained gait; never used by the official levels)"""
+    return os.path.join(HERE, "rl", "scripted", body, f"loco_nat_{variant}.npz" if variant else "loco_nat.npz")

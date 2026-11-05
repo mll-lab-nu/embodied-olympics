@@ -116,11 +116,27 @@ PRACTICE_PLAYER = "practice_player"      # the practice player's opponent name a
 LEGACY_KEY = "npc"                        # the old [devworld] key (renamed 10-30): a declaration under it is refused
 
 
-def practice_player_decl(d: dict) -> dict | None:
+def practice_player_decl(d: dict, name: str | None = None) -> dict | None:
     """sport.toml [devworld.practice_player] with its defaults (core/practice.py practice_player_decl), or None. Its
-    name and directory are the framework's (practice_player), the same in every sport."""
+    name and directory are the framework's (practice_player), the same in every sport. name: one of its variants
+    ([devworld.practice_player.variants.<name>], core 0.5.17: more practice players in the same container and
+    directory, each its own practice opponent; its keys over the practice player's), None without that variant."""
     n = (d.get("devworld") or {}).get(PRACTICE_PLAYER)
-    return {**n, "name": PRACTICE_PLAYER, "dir": PRACTICE_PLAYER} if isinstance(n, dict) else None
+    if not isinstance(n, dict):
+        return None
+    base = {k: v for k, v in n.items() if k != "variants"}
+    if name is None or name == PRACTICE_PLAYER:
+        return {**base, "name": PRACTICE_PLAYER, "dir": PRACTICE_PLAYER}
+    v = (n.get("variants") or {}).get(name)
+    return {**base, **v, "name": str(name), "dir": PRACTICE_PLAYER} if isinstance(v, dict) else None
+
+
+def practice_player_names(d: dict) -> list[str]:
+    """The practice opponents of the sport's practice player container: practice_player and its variants."""
+    n = (d.get("devworld") or {}).get(PRACTICE_PLAYER)
+    if not isinstance(n, dict):
+        return []
+    return [PRACTICE_PLAYER, *[str(k) for k in (n.get("variants") or {})]]
 
 
 def practice_player_files(sport: str, d: dict, root: str | None = None) -> dict:
@@ -162,6 +178,22 @@ def practice_player_problems(sport: str, d: dict, names: set | None = None, root
         out.append("[devworld.practice_player] must declare official = false (a non-official practice player)")
     if is_official(n["name"], names or set()):
         out.append(f"[devworld.practice_player] name {n['name']!r} is an official opponent's name")
+    for v in practice_player_names(d)[1:]:          # its variants (core 0.5.17): same container, directory and rule
+        rv = ((raw.get("variants") or {}).get(v)) or {}
+        if is_official(v, names or set()) or v in ("none", "self"):
+            out.append(f"[devworld.practice_player.variants.{v}]: {v!r} is an official opponent's or a reserved name")
+        for key in ("official", "name", "dir", "files", "needs", "resources", "image", "variants"):   # describe, strength: its own
+            if key in rv:
+                out.append(f"[devworld.practice_player.variants.{v}] {key}: a variant takes the practice player's "
+                           "(one container, one directory, one rule); leave the key out")
+        if not rv.get("player"):
+            out.append(f"[devworld.practice_player.variants.{v}] needs player = \"module:Class\" (in practice_player/)")
+    if n.get("image") is not None:               # its container's own image (a pinned tag; default the official image)
+        from . import images as task_images  # noqa: PLC0415
+        try:
+            task_images.resolve(str(n["image"]))
+        except task_images.PinError as e:
+            out.append(f"[devworld.practice_player] image: {e}")
     rel_root = root or n["dir"]                  # root: another directory in its place (the tests)
     root = secretset.SPORTS / sport / rel_root
     if not root.is_dir():
@@ -299,8 +331,7 @@ def violations(task: Path, d: dict | None = None) -> list[dict]:
     prac = ts.get("practice") or {}
     side = prac.get("sidecar") or {}
     nd = practice_player_decl(d)
-    practice_player_name = nd["name"] if nd else None
-    offers_practice_player = bool(practice_player_name) and practice_player_name in (side.get("opponents") or [])
+    offers_practice_player = any(x in (side.get("opponents") or []) for x in practice_player_names(d))
     want = PUBLIC_AND_PRACTICE_PLAYER if offers_practice_player else PUBLIC_ONLY
     if side.get("exposes") != want:
         out.append({"kind": "exposed", "where": "taskspec practice.sidecar.exposes",

@@ -17,7 +17,10 @@ substitute, one batch per decision). No ground truth, no simulator import: numpy
               team's centre dots: yellow or blue), each pixel mapped to the ground (the ball's centre height, the
               robots' top height) and merged across the tiles' overlap; the ball's velocity from the last detections
               (least squares over 0.15 s); a ball hidden under a robot is taken at that robot's front
-  team        a zone team: the keeper on its goal line facing the ball; one ball-winner (the field robot that reaches
+  team        a zone team: the keeper on the bisector of the goal's angle from the ball, 0.45 m out of its goal (on its
+              goal line in stops and placements), meeting a shot at the first point of its path it reaches in time
+              (at most 0.8 m out), facing it with an armed chip (SSLKEEPER 11-03: on its line it let far-post shots in
+              off its side, the 'own goals' of the 11-03 video); one ball-winner (the field robot that reaches
               the ball first along its path); a wall of up to three defenders just outside the defense area on the
               ball's line to the goal; a support robot diagonally ahead of the ball; markers goal-side of the most
               advanced opponents seen; two wide outlets; slots assigned greedily (nearest robot, a little stickiness)
@@ -62,6 +65,11 @@ SHOOT_RANGE = 4.2              # shots from within this distance of the goal cen
 SHOT_V, PASS_V_MAX, CLEAR_V = 5.0, 4.2, 3.8
 VMAX, VMAX_BALL = 2.5, 2.8     # its robots' speed cap: the slots, the ball-winner (screened: 2.0 / 2.3 weaker)
 BATCH_MAX = 11
+KEEP_OUT = 0.45                # the keeper's spot in front of its goal line on the ball's bisector (it was 0.12 m)
+KEEP_ACC = 2.6                 # the acceleration its save plans assume (the planner's 0.8 x the limit, braking left)
+KEEP_REACT = 0.08              # its reaction in those plans: half a decision and the command (s)
+KEEP_SAVE_X = 0.8              # the farthest in front of its goal line it meets a shot
+KEEP_CLEAR_V = 3.0             # its armed chip while it stands in a shot's way: the ball goes back out over the attackers
 
 
 def wrap(a):
@@ -377,6 +385,56 @@ class Coach:
         elif self.ball.p is not None and ob:
             self.hidden(t_cap)
 
+    def own_from_vision(self, st, robots):
+        """soccer_ssl-12 (S14: the observation gives no own pose or velocity): its own robots from the newest capture
+        of SSL-Vision's packets (team frame), velocities from the captures' differences, carried forward to now with
+        those velocities; a robot not seen yet stays off its books. (A simple screening baseline's tracker; the
+        built-in teams have builtin_players.OwnTracker, an official file the practice player never imports.)"""
+        frame = st.get("frame") or {}
+        s = int(frame.get("attack_sign") or (st.get("referee") or {}).get("attack_sign") or 1)
+        prev = getattr(self, "own_prev", {})
+        cur = getattr(self, "own_cur", {})
+        for pk_t, rob in self._own_caps((st.get("vision") or {}).get("packets")):
+            for i, (x, y, th) in rob.items():
+                x, y, th = s * x, s * y, wrap(th if s > 0 else th + math.pi)
+                old = cur.get(i)
+                if old is not None and old[0] < pk_t:
+                    dt = pk_t - old[0]
+                    v = ((x - old[1]) / dt, (y - old[2]) / dt) if dt < 0.3 else (0.0, 0.0)
+                    pv = prev.get(i)
+                    if pv is not None and dt < 0.3:          # a light smoothing of the differences
+                        v = (0.5 * v[0] + 0.5 * pv[0], 0.5 * v[1] + 0.5 * pv[1])
+                    prev[i] = v
+                if old is None or old[0] < pk_t:
+                    cur[i] = (pk_t, x, y, th)
+        self.own_prev, self.own_cur = prev, cur
+        t_now = float(st.get("t_sim") or 0.0)
+        out = {}
+        for k, r in robots.items():
+            c = cur.get(int(k))
+            if not r.get("on_field") or c is None:
+                out[k] = r
+                continue
+            v = prev.get(int(k), (0.0, 0.0))
+            ago = max(0.0, t_now - c[0])
+            out[k] = dict(r, pose=[c[1] + v[0] * ago, c[2] + v[1] * ago, c[3]], vel=[v[0], v[1], 0.0])
+        return out
+
+    def _own_caps(self, packets):
+        """[(t_capture, {robot id: (x, y, orientation)})] of its own colour, oldest first, vision frame, metres."""
+        caps: dict = {}
+        for pk in packets or []:
+            d = pk.get("detection") or {}
+            t = d.get("t_capture")
+            if t is None:
+                continue
+            c = caps.setdefault(round(float(t), 4), {})
+            for r in d.get("robots_" + str(self.colour)) or []:
+                c.setdefault(int(r["robot_id"]), []).append((r["x"] / 1000.0, r["y"] / 1000.0,
+                                                            float(r.get("orientation", 0.0))))
+        return [(t, {i: (sum(q[0] for q in v) / len(v), sum(q[1] for q in v) / len(v), v[0][2])
+                     for i, v in caps[t].items()}) for t in sorted(caps)]
+
     def held_now(self, t_now):
         """the ball in one of its own robots' break beam: at that robot's front, moving with it."""
         held = [n for n, r in self.rob.items() if r.get("ball_in_beam")]
@@ -554,6 +612,8 @@ class Coach:
         self.t = float(st.get("t_sim") or 0.0)
         self.t_eff = self.t + self.D * DT
         robots = st.get("robots") or {}
+        if any(r.get("on_field") and "pose" not in r for r in robots.values()):
+            robots = self.own_from_vision(st, robots)    # soccer_ssl-12 (S14): no own pose in the observation
         self.rob = {int(n): r for n, r in robots.items() if r.get("on_field") and r.get("pose")}
         ref = st.get("referee") or {}
         self.ref = ref
@@ -940,21 +1000,88 @@ class Coach:
         if 0 not in self.rob:
             return []
         b, bv = self.b, self.bv
-        gx = -self.L + 0.12
-        y = max(-(self.GW / 2 - 0.12), min(self.GW / 2 - 0.12, b[1] * 0.45))
-        if bv[0] < -0.4:                                # the ball comes: its line at the goal
-            tt = (gx - b[0]) / bv[0]
-            if 0 < tt < 2.5:
-                yc = b[1] + bv[1] * tt
-                if abs(yc) < self.GW / 2 + 0.4:
-                    y = max(-(self.GW / 2 - 0.08), min(self.GW / 2 - 0.08, yc))
-        th = math.atan2(b[1] - y, b[0] - gx)
         in_da = self.in_rect(b, self.own_da(-0.05))
         if not stop and in_da and math.hypot(*bv) < 0.8:   # clear it out of the area
             side = 1.0 if b[1] >= 0 else -1.0
             tgt = (-self.L + self.DD + 2.0, side * self.W * 0.7)
             return self.strike(0, b, tgt, 3.6, "chip", vcap=2.0)
-        return [self.disarm(0), self.move(0, (gx, y), th, 3.0 if not stop else STOP_V)]
+        if not stop:
+            sv = self.save()
+            if sv is not None:                          # a shot: onto its line, facing it, the kicker armed
+                q, th = sv
+                r = self.rob[0]
+                charged = float(r.get("kicker_charge", 1.0) or 0.0) >= (KEEP_CLEAR_V / 5.5) ** 2 + 0.02
+                return [self.kick(0, KEEP_CLEAR_V, "chip", 0.3) if charged else self.disarm(0),
+                        self.move(0, q, th, 3.0, force=True, guard=False)]
+        if stop:                                        # stops and placements: on its goal line, out of every way
+            p = (-self.L + 0.12, max(-(self.GW / 2 - 0.12), min(self.GW / 2 - 0.12, b[1] * 0.45)))
+        else:
+            p = self.keeper_spot(b)
+        th = math.atan2(b[1] - p[1], b[0] - p[0])
+        return [self.disarm(0), self.move(0, p, th, 3.0 if not stop else STOP_V)]
+
+    def keeper_spot(self, b):
+        """on the bisector of the goal's angle seen from the ball, KEEP_OUT in front of the goal line (less when the
+        ball is near the line): a step out shortens the way across to a shot at either post, and a ball it only
+        deflects there goes wide or back out instead of in (it used to stand 12 cm in front of the line)."""
+        gl = -self.L
+        hw = self.GW / 2
+        x = gl + max(0.12, min(KEEP_OUT, 0.35 * (b[0] - gl)))
+        u1, u2 = unit(gl - b[0], hw - b[1]), unit(gl - b[0], -hw - b[1])
+        d = unit(u1[0] + u2[0], u1[1] + u2[1])
+        if d[0] < -0.05 and b[0] > x + 0.05:
+            y = b[1] + d[1] * (x - b[0]) / d[0]
+        else:
+            y = b[1] * 0.45
+        return (x, max(-(hw - 0.1), min(hw - 0.1, y)))
+
+    def save(self):
+        """a ball on its way into the goal: the point of its path, at most KEEP_SAVE_X in front of the goal line, that
+        the keeper reaches first with time to spare (the farthest out), else the one it misses by least; None when no
+        shot comes."""
+        b, bv = self.b, self.bv
+        sp = math.hypot(*bv)
+        gl = -self.L
+        if sp < 0.8 or bv[0] > -0.3:
+            return None
+        u = (bv[0] / sp, bv[1] / sp)
+        yc = b[1] + u[1] * (gl - b[0]) / u[0]
+        if abs(yc) > self.GW / 2 + 0.15:
+            return None
+        s_line = (gl + 0.1 - b[0]) / u[0]
+        if s_line <= 0 or sp * sp / (2 * ROLL_DEC) < s_line - 0.6:   # behind the line already, or it stops short
+            return None
+        r = self.rob[0]
+        rp, rv = r["pose"], r.get("vel") or (0.0, 0.0)
+        best, miss = None, None
+        for i in range(int(s_line / 0.05) + 2):
+            s = min(s_line, 0.05 * i)
+            q = (b[0] + u[0] * s, b[1] + u[1] * s)
+            if q[0] > gl + KEEP_SAVE_X or abs(q[1]) > self.DWh - 0.12:
+                continue
+            disc = sp * sp - 2 * ROLL_DEC * s
+            tb = (sp - math.sqrt(disc)) / ROLL_DEC if disc > 0 else 9.0
+            tk = self.keeper_time(rp, rv, q)
+            if tk + 0.1 <= tb:
+                best = q
+                break
+            if miss is None or tk - tb < miss[0]:
+                miss = (tk - tb, q)
+        q = best if best is not None else (miss[1] if miss is not None else None)
+        return None if q is None else (q, math.atan2(-u[1], -u[0]))
+
+    @staticmethod
+    def keeper_time(rp, rv, q):
+        """the keeper's time to q (s): its reaction and a straight run from its velocity at KEEP_ACC up to 3 m/s."""
+        d = dist(rp, q)
+        if d < 0.03:
+            return 0.0
+        u = unit(q[0] - rp[0], q[1] - rp[1])
+        v0 = max(0.0, rv[0] * u[0] + rv[1] * u[1])
+        t1 = (3.0 - v0) / KEEP_ACC
+        d1 = v0 * t1 + 0.5 * KEEP_ACC * t1 * t1
+        t = (-v0 + math.sqrt(v0 * v0 + 2 * KEEP_ACC * d)) / KEEP_ACC if d <= d1 else t1 + (d - d1) / 3.0
+        return KEEP_REACT + t
 
     def play(self, restart=None):
         """open play; restart "us": our free kick (the taker kicks, nobody touches twice); "them": theirs (0.8 m)."""

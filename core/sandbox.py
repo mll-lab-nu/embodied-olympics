@@ -210,6 +210,7 @@ class Rehearsal:
             self.close()
             raise Refused(out.get("error", "the rehearsal world did not start"), code)
         self.seat, self.port = out["seats"][0], out["port"]
+        self.seats = list(out["seats"])           # core 0.5.23: opponent self, every seat (SEAT=each for its program)
         self.url = f"http://127.0.0.1:{self.port}"
         self.slowdown, self.cameras = out.get("slowdown"), out.get("cameras")
         _log("rehearsal", slowdown=self.slowdown, cameras=self.cameras, seed=int(seed), opponent=opponent)

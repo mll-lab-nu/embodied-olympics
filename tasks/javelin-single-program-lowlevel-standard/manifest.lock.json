@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:882767e93e445b787c18ae91919f9570414c32f4bf617b280684c039a123ce30",
+   "digest": "sha256:9a1f75ea1cdca9df16b9f97bd17348ab790ca7c4242a37c9a40caecf11734867",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.10"
+   "ref": "eo-host@0.5.26"
   },
   "judge": {
-   "digest": "sha256:a1f5cfb858f2f2ffcc2b2ea23ba33d2f4fd7d93e18db252bad7ad5b9805ebef0",
+   "digest": "sha256:86d1b1608424740617eb06f2d1fd73e294cd21e1c8990e16c6b3dec7bb2b3508",
    "ref": "javelin-judge@javelin-12"
   },
   "official_runtime": {
@@ -21,10 +21,10 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.10"
+   "ref": "renderers@0.5.26"
   },
   "robot_assets": {
-   "digest": "sha256:8e97dfb36a0a4c54af48a02f53c6f8f2a9186de5e09118fba23606dab3fabc62",
+   "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -34,11 +34,11 @@
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d0a157ac286e808b3450df7790f3d7cc2e477824b6b14d258589fbe26b2635fe",
+   "digest": "sha256:207757d7730bea837254f33d02feccb8a976a176f5fbbaceff4dbd36e985a649",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:503aa4b417f3d2a8453b63c033c29556fc2330f1f7a8d20f2907c88f3f9d77d3",
+   "digest": "sha256:17622b056bb64cd4da112b25be98b8efda9fe8e76b877f9a02ddcc177c7d75e5",
    "in": "seat_runtime",
    "ref": "javelin-toolkit@javelin-12"
   },
@@ -48,7 +48,7 @@
    "ref": "javelin-world-decl@javelin-12"
   },
   "world_plugin": {
-   "digest": "sha256:54eb6e64f0592961ae19158d5f37c3a334a3b3a0e2320668b984b14294b3a8d7",
+   "digest": "sha256:bda6de6d2db205db09786379ef18337e8439e965de06d1b4c2ff6fbacb20e9da",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-12"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:a111e0d4bd2352e9eaff242bedde5eeff9485b4d5d1307acc30d783613f057ae",
+  "digest": "sha256:52e6af7ae28f314447bfae5eeb18155272c1b41eb7eb8478cf6d8b7f92d0f4e1",
   "path": "instruction.md"
  },
  "private": {
@@ -79,7 +79,14 @@
   }
  },
  "provenance": {
-  "core": "0.5.10",
+  "core": "0.5.26",
+  "declared": [
+   {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   }
+  ],
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -87,7 +94,7 @@
    },
    {
     "path": "slots.first.meaning",
-    "why": "not declared by the sport: a generic sentence"
+    "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
    },
    {
     "path": "action.safe_action",
@@ -107,15 +114,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
-   },
-   {
-    "path": "seat_resources.disk",
-    "why": "defaults.toml [seat] disk; no quota is enforced today"
-   },
-   {
-    "path": "seat_resources",
-    "why": "no seat pool ([pool]): the player container's own limits"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/javelin/fullload.json)"
    },
    {
     "path": "practice",
@@ -143,7 +142,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "javelin-single-engineer",
  "taskspec": {
-  "digest": "sha256:db87845842dd1d005837d1159bc0238b61d46e86ef0ce1dd72528d2b73d6dcd3",
+  "digest": "sha256:750bf18c1730bd9009f1d1a34542b4d81a0eb9cce822abc89d018188943fd342",
   "path": "taskspec.json"
  }
 }

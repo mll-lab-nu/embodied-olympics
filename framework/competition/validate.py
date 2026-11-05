@@ -22,11 +22,13 @@ Rules checked here (with the Task releases and Entries when the catalog knows th
   - draws (core 0.5.2): schedule.params.draws = allowed only with a strategy that plans such fixtures (the round
     robins), Tasks that can end in a draw (TaskSpec scoring.draws: the sport's draw point) and an aggregation that
     counts a draw (agg.DRAW_RULES);
-  - the Entry digests match the Entry records.
+  - the Entry digests match the Entry records;
+  - a declared taxonomy block (taxonomy.py: context, continuity, format, control, structure, ranking, attempts) has
+    known values and says what the definition does (its ids, its Task's format, its attempts).
 """
 from __future__ import annotations
 
-from . import aggregate as agg, model, records as records_mod, schedule
+from . import aggregate as agg, model, records as records_mod, schedule, taxonomy
 
 def _bytes(v) -> int | None:
     """A common.schema.yaml Size ("20GiB", "512MiB", "20GB", a number of bytes) in bytes; None if unreadable."""
@@ -83,6 +85,10 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
         else:
             rep.warn(f"schema check skipped: {v.reason}")
     for p in comp.policy_problems:
+        rep.error(p)
+    tx_problems = list(comp.taxonomy_problems)   # a declared taxonomy (context ... ranking) that is not what it does
+    tx_problems += [p for p in taxonomy.check(rec, tasks) if p not in tx_problems]
+    for p in tx_problems:
         rep.error(p)
     if not model.COMPETITION_ID.match(str(rec.get("competition_id", ""))):
         rep.error(f"competition_id {rec.get('competition_id')!r} is not a CompetitionId")
@@ -158,9 +164,10 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
             elif info.continuity != comp.mode:
                 rep.error(f"task {info.key} is the {info.continuity} release but the competition is {comp.mode} "
                           "(decision 6: fresh and persistent are two releases; policy persistent_release)")
-    if len(classes) > 1 and comp.strategy != "ladder@1":
+    if len(classes) > 1 and comp.strategy not in ("ladder@1", "heats_final@1"):
         rep.error(f"tasks in {len(classes)} equivalence classes {sorted(classes)}: one Competition is one ranking, "
-                  "results merge within one class only; use one competition per Task condition (or ladder@1)")
+                  "results merge within one class only; use one competition per Task condition (or ladder@1, "
+                  "heats_final@1)")
 
     # continuity
     mode = comp.continuity.get("mode")
@@ -271,6 +278,13 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
         if (comp.params or {}).get("draws") != "allowed":     # the round robin's level matches end as draws (10-28)
             rep.error("aggregate.rule league_table@1: the round robin's fixtures must allow a draw "
                       "(schedule.params.draws = allowed): a level match ends at full time, no shoot-out (Chi 10-28)")
+    if ag.get("rule") in ("last_round@1", "best_round@1") and comp.strategy != "open_board_serial@1":   # EVALOPS 11-03
+        rep.error(f"aggregate.rule {ag.get('rule')} ranks a persistent solo series: schedule open_board_serial@1")
+    if ag.get("rule") == "points_table@1":
+        for key, t in (tasks or {}).items():
+            if t is not None and len(t.entrant_sides) != 2:
+                rep.error(f"aggregate.rule points_table@1 ranks duels: Task {key} has {len(t.entrant_sides)} entrant "
+                          "sides")
     if ag.get("missing", "no_result") != "no_result":
         rep.error("aggregate.missing: no_result")
     if ag.get("secondary") not in (None, "bradley_terry", "mean_point_share", "mean_metric"):

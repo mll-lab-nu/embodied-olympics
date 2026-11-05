@@ -7,7 +7,7 @@
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
-   "text": "If you send nothing, your robot keeps its last command."
+   "text": "If your program sends nothing, every joint holds the last row of your last plan (the last row stays the goal, as Unitree's LowCmd is held); there is no walking policy, hold service or get-up, so a robot left on fixed targets may fall, and a fallen robot lies there until the rally ends (at the start of the next rally every robot is stood up at its spot). A server that does not toss within 3 s after the receiver is ready loses the point (undue delay, Law 9.1.1), and a side that does not play the shuttle within 6 s of the last hit loses the rally. When your side resigns or leaves, the match ends."
   }
  },
  "action_layer": "joint",
@@ -40,23 +40,27 @@
   }
  },
  "machine": {
-  "fits": true,
+  "fits": false,
   "machine_vcpu": 48,
   "min_seat": {
    "source": "platform",
    "vcpu": 8
   },
   "min_world": {
-   "render": null,
-   "status": "not_measured",
-   "vcpu": null
+   "render": {
+    "procs": 2,
+    "threads": 1,
+    "workers": 3
+   },
+   "status": "measured",
+   "vcpu": 10
   },
   "platform_seat": {
    "vcpu": 0
   },
   "practice_players": {
    "count": 2,
-   "vcpu_each": 1
+   "vcpu_each": 2
   },
   "seats": {
    "count": 2,
@@ -67,7 +71,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 48,
+  "total_vcpu": 50,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -148,12 +152,12 @@
    "model": "NVIDIA RTX PRO 6000 Blackwell"
   },
   "gpus": 1,
-  "memory": "16GiB",
+  "memory": "32GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
   },
-  "pids": 512,
+  "pids": 8192,
   "pool": "shared_per_seat"
  },
  "seeds": {
@@ -200,7 +204,7 @@
     "A",
     "B"
    ],
-   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+   "meaning": "the side named first: it wins the toss for service when the seed's coin toss falls 0, else the other side wins it; the winner chooses to serve or receive first (Law 6, D7)"
   },
   "robots": [
    {
@@ -250,14 +254,14 @@
  "sport": "badminton_g1",
  "task_key": "badminton-g1-duel-engineer",
  "termination": {
-  "max_sim_s": null,
-  "max_unit_sim_s": null,
-  "max_units": null,
+  "max_sim_s": 2800,
+  "max_unit_sim_s": 2410,
+  "max_units": 40,
   "rule": {
-   "ref": "badminton_g1/duel@badminton-g1-3a+core-0.4",
+   "ref": "badminton_g1/duel@badminton-g1-12+core-0.4",
    "text": "The winner: the side with more points; at equal points (the match limit) the side that won the last point; if no point was won, the side that received first (format match: the opponent); there are no draws."
   },
-  "wall_bound_s": null
+  "wall_bound_s": 22000.2
  },
  "timing": {
   "clock_s": null,
@@ -273,7 +277,7 @@
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 23400.0
+  "wall_cap_s": 23101.0
  },
  "title": "Robot badminton (Unitree G1) · Duel · Engineer",
  "tools": {

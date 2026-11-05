@@ -1,9 +1,20 @@
 # stuntcar: rocket (cold-gas) stunt car
 
-A simulated 2.3 t stunt car with ten cold-gas nozzles (one 600 L tank of ~430 bar air) jumps parked vehicles off a
-curved kicker in a closed indoor arena and lands; seeded courses (course.py), four formats (bigair, precision,
-slopestyle, standard) and levels 1-4. Design, sources and estimates, realism review and screening: reader doc
-`stuntcar` (review-notes read/docs/stuntcar_design_zh.md) and screening/stuntcar_walkthrough_zh.md.
+A simulated 2.4 t stunt car after Tesla's published Roadster thruster package (ten cold-gas nozzles: four rear bells
+over 80 kN, one down at each corner, two front yaw; COPV tanks of 200 L and 400 L, every run filled to the rated
+690 bar) takes off from the flat floor of a closed indoor arena over a row of parked vehicles and lands. The released
+task is the trick show (`trickopen`, Engineer track, real time x1): the FIS Big Air rule, 2 practice + 3 scored runs,
+the best two scored jumps of different tricks count (judged by novelty: the rotation profile, and a substantial
+hold, 1.0 s or more at 75 deg or more, with its share of the content; revision 17: a hold is worth 0.3 per s up to 2 s
+x (1 + tilt / 90 deg), at most 1.2 per jump; harder tricks worth much more: 0.8 per turn for 3 turns then 0.4,
+3.0 per reversal, 4.0 per axis change, 4.0 per combo turn, a link needs a stop between its rotations;
+screening/stunthold_1103_zh.md), the difficulty measured from the attitude trajectory in
+the air, the execution from the landing (load, sink, attitude, the heading to the course axis: 0.02 per deg up to
+10 deg, 0.1 beyond, 0 beyond 45 deg). A vehicle of the row is cleared only when the car lifted off before the row and
+flew over it (revision 12, screening/stuntfix_1102_zh.md). A rotation's turns are the attitude's net turn about its
+axis, so a wobble inside a spin adds none (revision 14). The distance flight (`distanceflight`), `trick` and the ramp formats (bigair, precision,
+slopestyle, standard) stay playable as previews without a task. Design, sources and estimates: reader doc `stuntcar`
+(review-notes read/docs/stuntcar_design_zh.md); release: screening/stuntx1_1101_zh.md.
 
 | file | what |
 |---|---|
@@ -12,5 +23,5 @@ slopestyle, standard) and levels 1-4. Design, sources and estimates, realism rev
 | `stunt.py` | the world: car, gas and nozzles, MJCF, the run, the referee (jumps, landing, scoring) |
 | `course.py` | the seeded course generator and course geometry |
 | `skills.py` | the platform's skills (the high level): drive, boost, attitude, roll, land, line, main, cut |
-| `builtin_players.py` | the reference program (point-mass planner + skills) and a random player |
+| `builtin_players.py` | the reference program (point-mass planner + skills; the flat formats: FlatReference / FlatPilot, whose "moves" fly attitude sequences such as the nose-up hold hold80) and a random player |
 | `grade.py`, `tests/`, `screen/` | reward fields, exploit tests, step-4 screening hooks |

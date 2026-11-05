@@ -1,0 +1,65 @@
+# Growth re-test TEMPLATE for tennis_g1 (owner Changhe; framework/growth, GROWTH 11-04). Fill it in, then move it
+# to the sport's directory as sports/<sport>/retest.toml (status = "filled") with a retest_metrics.py next to it.
+# It lives here because the sport is not on main under this name: sports/tennis_g1 on origin/tennis-g1-7 (main: sports/tennis is the arm on rails).
+# Capability ids: sport.toml [capabilities] a1-a4 / b1-b3 (2 = primary) until the sport's card has its C-contract;
+# then replace them with the card's ids. Pass lines (value) are the owner's: a node without one shows as
+# 'not measurable yet'; record nodes name a metric of the owner's retest_metrics.py (same id as the node).
+schema = "eo-retest/1"
+sport = "tennis_g1"
+card = "tennis_g1"
+kind = "duel"
+status = "template"
+owner = "Changhe"
+where = "sports/tennis_g1 on origin/tennis-g1-7 (main: sports/tennis is the arm on rails)"
+
+# the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
+node = [
+  { id = "stays_up", layer = 1, zh = "站稳", en = "stays up", card = ["a3"], source = "record", metric = "stays_up", crit_zh = "整场不摔，≥ 2/3 场", crit_en = "no fall, in >= 2/3 of the matches" },
+  { id = "serve_in", layer = 1, zh = "发球进区", en = "serves in", card = ["a3", "b1"], source = "record", metric = "serve_in", crit_zh = "发球进区 ≥ 60 %", crit_en = "serves in >= 60 %" },
+  { id = "touches", layer = 2, zh = "碰到来球", en = "touches the ball", card = ["a1", "a2"], source = "record", metric = "touches", crit_zh = "来球碰到 ≥ 50 %", crit_en = ">= 50 % of incoming balls touched" },
+  { id = "returns_in", layer = 2, zh = "回进场", en = "returns in", card = ["a2", "a4"], source = "record", metric = "returns_in", crit_zh = "回球进场 ≥ 30 %", crit_en = "returns in >= 30 %" },
+  { id = "runs_to_ball", layer = 3, zh = "跑到击球点", en = "runs to the ball", card = ["a1", "a3"], source = "record", metric = "runs_to_ball", crit_zh = "需移动 ≥ 1 m 的来球回进场 ≥ 20 %", crit_en = "balls needing >= 1 m of movement returned in >= 20 %" },
+  { id = "rallies", layer = 3, zh = "多拍", en = "rallies", card = ["a2", "b2"], source = "record", metric = "rallies", crit_zh = "≥ 3 拍的分 ≥ 20 %", crit_en = "points of >= 3 shots >= 20 %" },
+  { id = "even_middle", layer = 4, zh = "不输中等对手", en = "holds the middle tier", card = ["a1", "a2", "b2"], source = "score", tier = "middle", crit_zh = "对中等对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the middle tier >= 0.5" },
+  { id = "even_strongest", layer = 4, zh = "不输最强对手", en = "holds the strongest tier", card = ["a1", "a2", "b2"], source = "score", tier = "strongest", crit_zh = "对最强对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the strongest tier >= 0.5" },
+]
+
+[retest]
+task = "tennis_g1-match-wallclock-program-engineer-standard"
+plays_as = "A"
+score = "points"
+seeds = [9101, 9102, 9103, 9104]
+checkpoints = ["kickoff:1", "final:1", "final:3", "final:5", "final:last"]
+seat = { cpus = 8, gpus = 0, memory_gb = 16 }
+world_cpus = 12
+
+[[retest.opponent]]
+tier = "middle"
+id = "L2"
+level = 2
+zh = "脚本 L2（F2b）"
+en = "scripted L2 (F2b)"
+
+[[retest.opponent]]
+tier = "strong"
+id = "L4"
+level = 4
+zh = "L4 BOSS（读真值的 F3）"
+en = "L4 BOSS (F3 on the true state)"
+
+[[retest.opponent]]
+tier = "strongest"
+id = "PP"
+level = 21
+retest_only = true
+zh = "练习选手（复测专用级别）"
+en = "the practice player (retest-only level)"
+available = false
+why = "tennis_g1: a retest-only platform level that runs the practice player is a sports change by the owner (as for HSL / G1 / flag football); the current practice player only serves (EASY): a stronger one first"
+
+[capabilities]
+# a1 3D space; a2 physical dynamics; a3 embodiment / execution; a4 time / latency; b1 rules; b2 strategy / reading the opponent; b3 teamwork
+primary = ["a1", "a2", "a3", "a4", "b2"]
+secondary = ["b1"]
+excluded = ["b3"]
+uncovered = {}

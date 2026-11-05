@@ -52,12 +52,33 @@ SUB = 10                     # physics substeps per control step (1 kHz)
 G = 9.81
 
 # ------------------------------------------------------------------------------------------------ car (est.)
+# 11-01 (STUNTX1, Chi: the parameters follow Tesla's published data, the unpublished ones are estimates; review-notes
+# screening/stuntx1_1101_zh.md section 2; L. Moravy = Tesla VP Vehicle Engineering, interviews of 2026-10-16 with
+# Hagerty and Top Gear):
+#   wheelbase 2.825 m ("2825", Top Gear; was 2.75 est.), the corner nozzles at the axles; width 2 m as published;
+#   rear-wheel drive: "two motors at the rear", each with its own inverter and a planetary reduction, "8.4 reduction,
+#   no differential", "over 1,400 newton meters of torque", "over 1,000 kilowatts" (Top Gear, Hagerty): one motor per
+#   rear wheel, 1,400 N m x 8.4 / 2 = 5,880 N m at each rear wheel (the system torque split over the two motors; our
+#   reading of an unspecified figure), constant torque up to 500 kW per motor, constant power above it; the front
+#   wheels are not driven (their torque in a command is ignored); friction brakes on all four (est.)
+#   the 400 L COPV takes the passenger seat ("the second seat is a 400 L cold gas tank", Hagerty): right of the
+#   centreline (a left-hand-drive car: our assumption), lying fore-aft; the empty COPVs are part of the dry mass
+#   (est. 0.62 kg per litre, as a 700 bar Type IV vessel: 125 + 250 kg), so the centre of mass sits right of the
+#   centreline (~7 cm at a 250 kg fill) and moves as the gas is used
+#   kept (Chi 11-01): the 2.1 t dry mass (not published for the 10-nozzle car), the track, length, wheels, suspension
 CAR = dict(
-    m_dry=2100.0, m_unsprung=50.0, I_dry=(700.0, 3100.0, 3500.0), L=4.40, W=1.98, H=1.10, wheelbase=2.75,
+    m_dry=2100.0, m_unsprung=50.0, I_dry=(700.0, 3100.0, 3500.0), L=4.40, W=1.98, H=1.10, wheelbase=2.825,
     track=1.70, h_cg=0.48, r_wheel=0.352, w_wheel=0.27, k_susp=80e3, c_susp=5.0e3, travel_bump=0.15,
-    travel_droop=0.10, mu_tyre=1.0, T_wheel_max=2500.0, CdA=0.60, T_brake_max=3000.0)
-TANKS = {"thrust": (-1.45, 0.0, 0.0), "flight": (-0.55, 0.0, 0.05)}   # COPV centres (body frame, est.): 200 L ahead of the
-                                                                    # rear axle, 400 L behind the seats
+    travel_droop=0.10, mu_tyre=1.0, T_wheel_max=5880.0, CdA=0.60, T_brake_max=3000.0,
+    driven=(0.0, 0.0, 1.0, 1.0), motor_power_W=500e3, motor_ratio=8.4, motor_torque_Nm=1400.0, copv_kg_per_L=0.62,
+    wheel_omega_max=320.0)
+# wheel_omega_max (stuntcar-12, EXPLOIT-STUNT #6: the rear wheels spun up to ~810 rad/s in the air): the motors' top
+#   speed at the wheel, 320 rad/s (est.: Tesla's announced top speed of over 250 mph, 112 m/s on the 0.352 m wheel;
+#   ~25,700 rpm at the motor through the 8.4 ratio); no motor torque spins a wheel faster
+TANKS = {"thrust": (-1.45, 0.0, 0.0), "flight": (-0.15, -0.40, 0.10)}   # COPV centres (body frame, est.): 200 L ahead of
+                                                                    # the rear axle (in the trunk, on the motors), 400 L
+                                                                    # in the passenger seat (11-01; was behind the seats)
+TANK_AXIS = {"thrust": "y", "flight": "x"}                          # the cylinder's axis: across the trunk / fore-aft
 
 # ------------------------------------------------------------------------------------------------ gas
 # 10-17 (user: the official hardware): two COPVs, 200 L for the thrust system (the four rear bells) and 400 L for the
@@ -65,7 +86,9 @@ TANKS = {"thrust": (-1.45, 0.0, 0.0), "flight": (-0.55, 0.0, 0.05)}   # COPV cen
 # "about 250 kilos of air" on stage (engineer interview: nitrogen; we use air: gamma 1.40 for both). Two separate
 # circuits (the engineer describes the flight system as an add-on with its own COPV and six thrusters): each tank feeds
 # its own regulator (100 bar, est.) through two rocket-grade supply valves (9.1 cm^2 each, est.).
-R_AIR, GAMMA, P_AMB, T0 = 287.05, 1.4, 1.013e5, 293.0
+R_AIR, GAMMA, P_AMB, T0 = 296.8, 1.4, 1.013e5, 293.0   # 11-01: the gas is nitrogen (Moravy: "10,000 PSI of nitrogen";
+# was air, 287.05); R_AIR keeps its name: the gas constant of the medium. The compressibility and Joule-Thomson fits
+# below were made to NIST nitrogen already
 P_REG, P_CUT, ETA_N = 100e5, 3e5, 0.95
 P_RATED = 690e5                        # 10,000 psi (official)
 TANK_V = {"thrust": 0.200, "flight": 0.400}   # m^3 (official)
@@ -98,7 +121,13 @@ def jt_drop(p_in, p_out):
 Z_A, Z_B = 1.46e-4, 7.97e-7
 # 10-17: hidden errors (est., real hardware spreads): per nozzle thrust bias 6 % (1 sigma), direction error <= 2.5 deg,
 # thrust noise 5 % per 10 ms, and each circuit's regulator set point 88-108 bar
-GAS = dict(supply_area=2 * 9.1e-4, valve_tau=0.020, valve_dead=0.005, bias_sd=0.06, noise_sd=0.05,
+CROSSFEED = {"thrust": ("flight",), "flight": ("thrust",)}
+# 11-01 (Chi: both tanks may feed the rear main nozzles; STUNTX1 proposal A, to be confirmed: both ways): each circuit's
+# regulator draws from its own tank and, through a cross-feed (est. two valves of the supply valves' size, always open),
+# from the other tank, so every nozzle can use all the gas on board. With the rear-bells-only cross-feed and a 250 kg
+# fill the 400 L tank (~167 kg) cannot fly a roll (in-process x1, L1-L3 x 5 seeds: 0/75 rolls landed, both ways 75/75);
+# Chi chose A, and the 690 bar fill (11-01, final)
+GAS = dict(supply_area=2 * 9.1e-4, xfeed_area=2 * 9.1e-4, valve_tau=0.020, valve_dead=0.005, bias_sd=0.06, noise_sd=0.05,
            misalign_deg=2.5, reg_scale=(0.88, 1.08))
 # wind gusts (10-17): an Ornstein-Uhlenbeck gust on the mean wind of a run, per axis, time constant 1.5 s; its 1-sigma
 # by level (course.LEVEL gust) (est.: a hall with its doors and air handling, 1-3 m/s gusts)
@@ -160,10 +189,10 @@ NOZZLES = [
     ("main_l1", (-2.20, 0.14, -0.05), (1, 0, 0), 21e3, "thrust"),
     ("main_r1", (-2.20, -0.14, -0.05), (1, 0, 0), 21e3, "thrust"),
     ("main_r2", (-2.20, -0.42, -0.05), (1, 0, 0), 21e3, "thrust"),
-    ("lift_fl", (1.375, 0.70, -0.25), (0, 0, 1), LIFT_F, "flight"),
-    ("lift_fr", (1.375, -0.70, -0.25), (0, 0, 1), LIFT_F, "flight"),
-    ("lift_rl", (-1.375, 0.70, -0.25), (0, 0, 1), LIFT_F, "flight"),
-    ("lift_rr", (-1.375, -0.70, -0.25), (0, 0, 1), LIFT_F, "flight"),
+    ("lift_fl", (1.4125, 0.70, -0.25), (0, 0, 1), LIFT_F, "flight"),
+    ("lift_fr", (1.4125, -0.70, -0.25), (0, 0, 1), LIFT_F, "flight"),
+    ("lift_rl", (-1.4125, 0.70, -0.25), (0, 0, 1), LIFT_F, "flight"),
+    ("lift_rr", (-1.4125, -0.70, -0.25), (0, 0, 1), LIFT_F, "flight"),
     ("yaw_l", (2.00, 0.85, -0.15), (0, -1, 0), 4e3, "flight"),
     ("yaw_r", (2.00, -0.85, -0.15), (0, 1, 0), 4e3, "flight"),
 ]
@@ -193,6 +222,39 @@ class Tank:
         for _ in range(30):
             p = z_air(p) * rho * R_AIR * T
         return p
+
+
+def dry_cg(m_spr_dry):
+    """The sprung dry mass's centre (body frame): x and z put the CG with a 250 kg fill at the body origin (as before
+    11-01); y = the empty COPVs' mass (CAR copv_kg_per_L) at their centres off the centreline."""
+    full = sum(250.0 * TANK_V[c] / V_TANK * np.array(TANKS[c]) for c in TANK_V)
+    c = -full / m_spr_dry
+    c[1] = sum(CAR["copv_kg_per_L"] * 1e3 * TANK_V[k] * TANKS[k][1] for k in TANK_V) / m_spr_dry
+    return c
+
+
+def cg_full_body():
+    """The car's centre of mass with a 250 kg fill (body frame; /spec car cg_full_body): x, z 0, y off the centreline."""
+    md = CAR["m_dry"] - 4 * CAR["m_unsprung"]
+    c = dry_cg(md) * md + sum(250.0 * TANK_V[k] / V_TANK * np.array(TANKS[k]) for k in TANK_V)
+    return [round(float(v), 4) for v in c / (md + 250.0)]
+
+
+def drive_torque(wheels, omega):
+    """The motors' torque at the wheels (fl, fr, rl, rr; N m) for a command: the front wheels are not driven; each rear
+    wheel up to T_wheel_max, and above the base speed no more than motor_power_W / |wheel speed| (constant power); none
+    that would spin a wheel past wheel_omega_max (the motor's top speed; stuntcar-12)."""
+    out = []
+    for k, (t, w) in enumerate(zip(wheels, omega)):
+        if not CAR["driven"][k]:
+            out.append(0.0)
+            continue
+        lim = min(CAR["T_wheel_max"], CAR["motor_power_W"] / max(abs(float(w)), 1e-6))
+        t = float(np.clip(t, -lim, lim))
+        if abs(float(w)) >= CAR["wheel_omega_max"] and t * float(w) > 0.0:
+            t = 0.0                 # stuntcar-12: at the motor's top speed no torque spins the wheel faster
+        out.append(t)
+    return out
 
 
 def fill_mass(p_bar, T, volume):
@@ -270,15 +332,21 @@ class Thrusters:
         for c, ids in CIRCUITS.items():
             tank = self.tanks.by[c]
             self.dm_by[c] = 0.0
-            pt, Tt = tank.p, tank.T
-            if pt < P_CUT:
+            # the sources of this circuit's regulator: its own tank through its supply valves and the CROSSFEED tanks
+            # through the cross-feed valves (11-01); each source choked at its own pressure
+            srcs = [(tank, GAS["supply_area"])] + [(self.tanks.by[o], GAS["xfeed_area"]) for o in CROSSFEED.get(c, ())]
+            srcs = [(tk, a) for tk, a in srcs if tk.p >= P_CUT]
+            if not srcs:
                 continue
+            caps = [tk.p * a * GAM_FN / math.sqrt(R_AIR * tk.T) for tk, a in srcs]
+            supply = sum(caps)
+            pt = max(tk.p for tk, _ in srcs)
+            Tt = sum(cp * tk.T for cp, (tk, _) in zip(caps, srcs)) / supply
             pc = min(pt, self.p_reg[c])
             T = max(Tt - jt_drop(pt, pc), 120.0)
             cstar = math.sqrt(R_AIR * T) / GAM_FN
             u = self.u[ids]
             demand = float((u * NOZ_AT[ids]).sum()) * pc / cstar
-            supply = pt * GAS["supply_area"] * GAM_FN / math.sqrt(R_AIR * Tt)
             if demand > supply > 0:
                 pc *= supply / demand
             if pc < 2.0 * P_AMB:
@@ -292,8 +360,12 @@ class Thrusters:
                 cf = self._cf[key] = thrust_coeff(pc)
             mdot = u * NOZ_AT[ids] * pc / cstar
             F[ids] = np.maximum(cf * u * NOZ_AT[ids] * pc * self.bias[ids] * self.noise[ids], 0.0)
-            dm = min(float(mdot.sum()) * dt, tank.m - 1e-6)
-            tank.m -= dm
+            dm = 0.0
+            want = float(mdot.sum()) * dt
+            for cp, (tk, _) in zip(caps, srcs):              # each source gives its share of the flow (by capacity)
+                d_ = min(want * cp / supply, tk.m - 1e-6)
+                tk.m -= d_
+                dm += d_
             self.dm_by[c] = dm
             dm_all += dm
         self.F = F
@@ -376,13 +448,14 @@ def _slabs(prefix, pts, width, rgba, keep_first=False, th=2.0, trim=True):
     return out
 
 
-def _car_visual(paint="0.86 0.30 0.07 1"):
+def _car_visual(paint="0.86 0.30 0.07 1", canopy=True):
+    """canopy=False (stuntcar-16, the onboard scene): without the glass canopy, which the driver's camera sits in and
+    looks through."""
     L, W = CAR["L"], CAR["W"]
     glass, dark = "0.06 0.08 0.12 1", "0.05 0.05 0.06 1"
     g = [f'<geom type="box" pos="0 0 -0.10" size="{L/2 - 0.08:.3f} {W/2 - 0.03:.3f} 0.17" rgba="{paint}" class="vis"/>',
          f'<geom type="ellipsoid" pos="1.15 0 0.02" size="1.05 0.96 0.19" rgba="{paint}" class="vis"/>',
          f'<geom type="ellipsoid" pos="-1.20 0 0.05" size="1.00 0.97 0.23" rgba="{paint}" class="vis"/>',
-         f'<geom type="ellipsoid" pos="-0.20 0 0.16" size="1.25 0.80 0.36" rgba="{glass}" class="vis"/>',
          f'<geom type="box" pos="-2.12 0 0.04" size="0.05 0.86 0.05" rgba="1.0 0.15 0.10 1" class="vis"/>',
          f'<geom type="box" pos="2.10 0 -0.04" size="0.05 0.80 0.03" rgba="0.95 0.95 0.9 1" class="vis"/>',
          f'<geom type="box" pos="0 {W/2 - 0.02:.3f} -0.22" size="1.00 0.03 0.06" rgba="{dark}" class="vis"/>',
@@ -391,6 +464,8 @@ def _car_visual(paint="0.86 0.30 0.07 1"):
         ex = -np.array(d, float)
         g.append(f'<geom type="cylinder" pos="{p[0]} {p[1]} {p[2]}" size="0.06 0.04" zaxis="{ex[0]} {ex[1]} {ex[2]}" '
                  f'rgba="0.35 0.35 0.38 1" class="vis"/>')
+    if canopy:
+        g.append(f'<geom type="ellipsoid" pos="-0.20 0 0.16" size="1.25 0.80 0.36" rgba="{glass}" class="vis"/>')
     return g
 
 
@@ -421,9 +496,21 @@ def _arena(c):
     return out
 
 
-def scene_xml(c, physics=True):
+# stuntcar-16 (STUNTCAM 11-03): the seat's onboard (driver's) image draws the floor without its mirror reflection
+# (MuJoCo draws a reflective plane's scene twice: about 11 of the 27 ms of a 320 x 240 image on 12 llvmpipe CPUs) and
+# with a coarser concrete repeat, so its speckle stays visible as a ground reference; the car has no glass canopy (the
+# camera sits in it) and the near plane is 5 cm (the bonnet in view). Look only: contact, geometry and the spectators'
+# scene (videos) unchanged; the MSAA and floor grid cuts are sport.toml [observation.camera_lod].
+FLOOR = dict(texrepeat="80 30", reflectance=0.08)
+FLOOR_ONBOARD = dict(texrepeat="16 6", reflectance=0.0)
+ONBOARD_NEAR_M = 0.05
+
+
+def scene_xml(c, physics=True, onboard=False):
     """The course (kickers, parked rows, landing decks / hills / pad, arena) and the car. physics=True: the simulated
-    car (free chassis, suspended wheels); False: the players' render scene (car and wheels as mocap bodies)."""
+    car (free chassis, suspended wheels); False: the render scene (car and wheels as mocap bodies). onboard=True (with
+    physics=False): the players' scene of the driver's camera (stuntcar-16): FLOOR_ONBOARD, no canopy, near plane
+    ONBOARD_NEAR_M."""
     world = []
     hw = c["corridor_half_w"]
     for i, j in enumerate(c["jumps"]):
@@ -465,7 +552,8 @@ def scene_xml(c, physics=True):
     lights = "".join(f'<light pos="{xx} -10 34" dir="0.0 0.25 -1" cutoff="60" exponent="4" diffuse="0.75 0.75 0.70" '
                      f'specular="0.15 0.15 0.15" castshadow="false"/>'
                      for xx in np.arange(-60.0, c["arena"]["x1"] - 20, 35.0))
-    car = car_xml(c.get("car_setup")) if physics else car_mocap_xml()
+    onboard = onboard and not physics
+    car = car_xml(c.get("car_setup")) if physics else car_mocap_xml(canopy=not onboard)
     sensors = '<sensor><accelerometer name="acc" site="imu"/></sensor>' if physics else ""
     act = ""
     if physics:
@@ -473,6 +561,11 @@ def scene_xml(c, physics=True):
                                      for w in WHEELS) + "".join(f'<position name="steer_{w}" joint="steer_{w}" kp="3000" '
                                                                 f'ctrlrange="-{STEER_MAX} {STEER_MAX}"/>' for w in ("fl", "fr")) + "</actuator>"
     floor_x = max(200.0, c["arena"]["x1"] + 10)
+    fl = FLOOR_ONBOARD if onboard else FLOOR
+    znear = "0.02"
+    if onboard:                             # MuJoCo's near plane is relative to the model's extent
+        ext = mujoco.MjModel.from_xml_string(scene_xml(c, physics=False)).stat.extent
+        znear = f"{ONBOARD_NEAR_M / ext:.6g}"
     return f"""<mujoco model="stuntcar">
   <compiler angle="radian" autolimits="true"/>
   <option timestep="{DT / SUB}" integrator="implicitfast" cone="elliptic" density="1.2"/>
@@ -481,12 +574,12 @@ def scene_xml(c, physics=True):
     <global offwidth="1280" offheight="720" fovy="40"/>
     <quality shadowsize="2048" offsamples="4"/>
     <headlight ambient="0.32 0.32 0.34" diffuse="0.40 0.40 0.40" specular="0.05 0.05 0.05"/>
-    <map znear="0.02" zfar="500" haze="0.15" fogstart="150" fogend="350"/>
+    <map znear="{znear}" zfar="500" haze="0.15" fogstart="150" fogend="350"/>
     <rgba haze="0.05 0.05 0.06 1" fog="0.05 0.05 0.06 1"/>
   </visual>
   <asset>
     <texture name="concrete" type="2d" builtin="flat" rgb1="0.30 0.30 0.31" rgb2="0.26 0.26 0.27" width="256" height="256" mark="random" random="0.08" markrgb="0.36 0.36 0.37"/>
-    <material name="floor" texture="concrete" texrepeat="80 30" reflectance="0.08"/>
+    <material name="floor" texture="concrete" texrepeat="{fl['texrepeat']}" reflectance="{fl['reflectance']}"/>
     <material name="lamp" emission="2.0" rgba="1 1 0.95 1"/>
   </asset>
   <default>
@@ -574,9 +667,9 @@ def car_xml(setup=None):
     </body>"""
 
 
-def car_mocap_xml():
+def car_mocap_xml(canopy=True):
     r, w = CAR["r_wheel"], CAR["w_wheel"]
-    out = f'<body name="car" mocap="true" pos="0 0 {CAR["h_cg"]}">{"".join(_car_visual())}</body>'
+    out = f'<body name="car" mocap="true" pos="0 0 {CAR["h_cg"]}">{"".join(_car_visual(canopy=canopy))}</body>'
     for nm in WHEELS:
         out += f'<body name="wh_{nm}" mocap="true">{"".join(_wheel_visual(r, w))}</body>'
     return out
@@ -609,43 +702,102 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
              # trajectory in the air, independent of axis labels and of any trick list (flight_content, trick_difficulty)
              rot_tol_deg=30.0,                                         # the display label (trick_name) only
              seg_min_deg=90.0, seg_rate_min=0.5, seg_break_deg=60.0, seg_gap_s=0.3,
-             per_turn=0.8, max_turns=6.0, per_reversal=0.4, max_reversals=4, per_axis_change=0.3, max_axis_changes=4,
-             axis_change_deg=(45.0, 135.0), per_combo_turn=0.5,
-             hold_tol_deg=3.0, hold_min_s=0.5, hold_max_s=1.5, hold_min_tilt_deg=20.0, per_hold_s=0.3, hold_max=1.2,
+             chain_min_deg=150.0, link_min_deg=330.0,   # STUNTGAME 11-01: a chain turns >= a half turn; links join full turns
+             # stuntcar-17 (STUNTHOLD, Chi 11-03, option C: harder tricks worth much more than repeated turns, so the trick
+             # show has headroom): 0.8 per turn for the first 3 turns, 0.4 per turn beyond (at most 6); reversal 0.4 ->
+             # 3.0, axis change 0.3 -> 4.0, combo turn 0.5 -> 4.0; a reversal / an axis change counts only when the
+             # rotation stops between the two segments (the body rate below seg_rate_min at least once): a free tumble
+             # whose axis drifts is one rotation, not two linked ones (the ceiling probe: a commanded diagonal 720 that
+             # tumbled was paid as an axis change)
+             per_turn=0.8, turn_tail_from=3.0, per_turn_tail=0.4, max_turns=6.0, per_reversal=3.0, max_reversals=1,
+             per_axis_change=4.0, max_axis_changes=4, link_stop=True,
+             # stuntcar-20 (STUNTCEIL, Chi 11-04): +3.0 for a jump's second counted link (one bonus per jump), so that
+             # two-link jumps (roll-flip-roll, a reversal and an axis change) leave headroom above the models' one-link
+             # jumps; single-link jumps and the reference unchanged
+             per_second_link=3.0,
+             axis_change_deg=(45.0, 135.0), per_combo_turn=4.0,
+             # holds: tilt 20 -> 60, 0.3 -> 0.15 per s, cap 1.2 -> 0.6 (Chi 11-01); stuntcar-17 (STUNTHOLD, Chi 11-03, B):
+             # 0.3 per s counted up to 2 s, at most 1.2 per jump (a long hold ~ 1-1.5 turns)
+             hold_tol_deg=3.0, hold_min_s=0.5, hold_max_s=2.0, hold_min_tilt_deg=60.0, per_hold_s=0.3, hold_max=1.2,
+             # stuntcar-17 (STUNTHOLD, Chi 11-03, C): a substantial hold (>= 1.0 s at >= 75 deg) is part of the trick's
+             # signature in novelty
+             sig_hold_min_s=1.0, sig_hold_min_tilt_deg=75.0,
              air_from_s=2.0, air_per_s=0.1, air_max=0.2,             # A: max 0.2 (airtime >= 4 s)
              height_from_m=4.0, height_per_m=0.1, height_max=0.3,   # H: max 0.3 (CG rise >= 7 m)
-             novelty_full=0.4, novelty_min=0.1, profile_k=16, hold_weight=0.25)
+             novelty_full=0.4, novelty_min=0.1, profile_k=16,
+             # stuntcar-12 (Chi 11-02, EXPLOIT-STUNT #1): the heading at touchdown, the body x axis to the course axis (the
+             # nearer of forward and switch), is judged from 0 deg: E minus 0.02 per deg up to 10 deg, then 0.1 per deg;
+             # beyond 45 deg the jump fails (crosswise)
+             head_soft_deg=10.0, head_per_deg_soft=0.02, head_per_deg=0.1, head_fail_deg=45.0)
 # The trick show's degree of difficulty (gen-2, Chi 10-23 evening; published in /spec scoring and RULES): from the
 # attitude trajectory between lift-off and touchdown (the true attitude and body rates, every control step), with no
 # axis labels and no trick list: any manoeuvre the car can fly counts.
 #   segments: the body rate w (rad/s, body frame) splits into rotation segments: a segment runs while |w| >= 0.5 rad/s
 #     and the rate's direction stays within 60 deg of the segment's mean axis (a pause over 0.3 s or a turn of the
-#     axis ends it); a segment COUNTS when it turns at least 90 deg (smaller ones: wobble and corrections, no credit)
-#   D = 1.0 + row + 0.8 x turns + 0.4 x reversals + 0.3 x axis changes + 0.5 x combo turns + holds + A + H
-#     turns = the counted segments' rotation (the integral of |w|) / 360 deg, at most 6 (linear: every turn the same)
-#     reversal = a counted segment followed by a counted segment about the opposite axis (> 135 deg apart), at most 4
-#     axis change = consecutive counted segments 45-135 deg apart, at most 4
+#     axis ends it); a segment COUNTS when it turns at least 90 deg (net) (smaller ones: wobble and corrections, no credit)
+#     and its chain turns the car at least 150 deg, a half turn within 30 deg: a chain = consecutive such segments with
+#     no reversal (> 135 deg) between them, its turn = the length of the sum of their rotation vectors (the integral of
+#     w), so a wobbling half turn still counts while rocking or tilting out and back (each swing its own chain) and coning
+#     (the swings cancel) earn nothing (STUNTGAME 11-01: rocking +-50 deg paid more than a full roll)
+#   D = 1.0 + row + rotation + 3.0 x reversals + 4.0 x axis changes + 4.0 x combo turns + second link + holds + A + H
+#     second link = 3.0 when the jump has two counted links or more (reversals as counted, at most 1, + axis changes;
+#       stuntcar-20, Chi 11-04), once per jump
+#     (stuntcar-17, Chi 11-03 option C; were 0.8 x turns + 0.4 x reversals + 0.3 x axis changes + 0.5 x combo turns)
+#     rotation = 0.8 per turn for the first 3 turns, 0.4 per turn beyond (stuntcar-17; was 0.8 for every turn)
+#     turns = the counted segments' net rotation / 360 deg, at most 6; a segment's net
+#       rotation = how far the attitude turned about the segment's axis from its first to its last sample (unwrapped:
+#       full turns add), so a wobble inside a spin (out and back) adds no turns (stuntcar-14, D11, Chi 11-02,
+#       EXPLOIT-STUNT #7: it was the integral of |w|, which a pitch wobble inside a roll inflated)
+#     reversal = a counted segment followed by a counted segment about the opposite axis (> 135 deg apart), at most 1
+#       per jump (stuntcar-18, Chi 11-04: stacked reversals, a +1 / -1 / +1 rocking roll, outscored flip + roll combos);
+#       a reversal or an axis change needs a stop between the two (the body rate below 0.5 rad/s; stuntcar-17)
+#     axis change = consecutive counted segments 45-135 deg apart, at most 4; a reversal or an axis change links two
+#       full turns (both segments at least 330 deg; STUNTGAME 11-01: a half turn and back is rotation, not a combination)
 #     combo turns = sum over counted segments of turns x mix(axis), mix = (1 - max|a_i|) / (1 - 1/sqrt 3): 0 about a
 #       body axis, 1 about the body diagonal (rotation about two or three axes at once)
 #     holds: every stretch of at least 0.5 s whose attitude stays within 3 deg of its first sample while tilted at least
-#       20 deg from level earns 0.3 per second (at most 1.5 s each) x (1 + tilt / 90 deg); at most 1.2 in all
+#       60 deg from level (anywhere between lift-off and touchdown) earns 0.3 per second (at most 2 s each) x
+#       (1 + tilt / 90 deg); at most 1.2 per jump (STUNTGAME 11-01, was 20 deg: coasting or hovering a little tilted is
+#       no held attitude; Chi 11-01: 0.15 per s up to 1.5 s, at most 0.6; stuntcar-17, STUNTHOLD, Chi 11-03, card
+#       D-hold B: 0.3 per s up to 2 s, at most 1.2 per jump: a 2 s hold at 90 deg ~ 1.5 turns; splitting or wobbling a
+#       hold into several gains nothing past the cap)
 #     A = 0.1 per s of airtime above 2 s (<= 0.2), H = 0.1 per m of CG rise above 4 m (<= 0.3), row as before
-#   diversity (Event.total): the counted jumps (trickopen 3, trick 2) each score points x novelty, novelty =
+#   diversity (Event.total): the counted jumps (trickopen and trick: 2, the FIS Big Air rule of 11-01: the best two
+#     scored jumps of different tricks, "different" judged by novelty) each score points x novelty, novelty =
 #     min(1, max(0.1, d / 0.4)) with d the smallest trajectory distance to the jumps counted before it; the jumps and
-#     their order that give the highest total count. d (0-1) = 0.75 x the rotation-axis profile distance (the counted
-#     segments' axes sampled at 16 points along the rotation; 1 when only one of the two rotates) + 0.25 x the hold
-#     distance (gravity's direction in the body during the longest hold; 1 when only one holds); a left-right mirror of a
-#     jump is the same jump (d = the smaller of the two), and 2 vs 3 rolls the same way are near-duplicates (d ~ 0)
-# The display label (trick_name, signature) stays the completed units per body axis; it does not score.
+#     their order that give the highest total count. d (0-1) = the rotation-axis profile distance (the counted
+#     segments' axes sampled at 16 points along the rotation; 1 when only one of the two rotates); a left-right mirror of
+#     a jump is the same jump (d = the smaller of the two), and 2 vs 3 rolls the same way are near-duplicates (d ~ 0).
+#     stuntcar-12 (Chi 11-02, EXPLOIT-STUNT #4): a held attitude did not make a jump a different trick (it was 0.25 of d:
+#     a straight hop and the same hop with a 0.6 s hold at 64 deg counted 0.625); holds keep their value inside the D.
+#     stuntcar-17 (STUNTHOLD, Chi 11-03, card D-hold C): a SUBSTANTIAL hold (>= 1.0 s at >= 75 deg) is part of the
+#     trick: d = (1 - w) x the rotation distance + w x the hold distance, the hold distance = |g_a - g_b| / 2 between
+#     the held attitudes (gravity's direction in the body during each jump's most valuable substantial hold, or its most
+#     valuable hold of any length without one; 1 when one jump has no hold at all), w = Hm / (Hm + Rm): Hm the larger substantial-hold value of the two (the hold term
+#     over the substantial holds alone), Rm the larger rotation value (rotation + reversal + axis change + combo terms);
+#     shorter or shallower holds have no part (the 11-02 fix stays). A straight hop vs the same hop with a 2 s hold: d 1;
+#     a quadruple roll vs the same with a 2 s hold at 90 deg: w 0.30, novelty 0.75; with a 1 s hold at 75 deg: 0.41
+# The display label (trick_label; signature) is the completed units per body axis (trick_name), except a jump with two
+# counted segments about opposite axes (a reversal in the air): its label is the reversal family with each counted
+# segment in flight order, e.g. roll_reversal(roll_left_1,roll_right_1) for a +1 / -1 roll whose net is 0 (stuntcar-21:
+# was "straight"); it does not score.
 AXES = ("roll", "pitch", "yaw")
-INS = dict(pos_m=0.02, vel_m_s=0.05, att_deg=0.2, rate_deg_s=0.3, tank_bar=1.0, latency_steps=1)
+INS = dict(pos_m=0.02, vel_m_s=0.05, att_deg=0.2, rate_deg_s=0.3, tank_bar=1.0, latency_steps=1,
+           # stuntcar-19 (LEAKAUDIT 11-04): the gas gauges are real instruments, not the simulator's state: each tank's
+           # air-mass gauge (estimated from its pressure and temperature) reads with a calibration bias fixed per run
+           # (uniform within +-air_bias_frac of the reading), noise air_kg_noise (1 sigma) and a resolution air_kg_step;
+           # each circuit's manifold (regulator outlet) pressure transducer with a bias fixed per run (uniform within
+           # +-manifold_bias_frac of the reading, an uncalibrated automotive transducer across temperature), noise and a
+           # resolution; so neither the air fill nor the regulator set point can be read off them (exploit E4)
+           air_bias_frac=0.03, air_kg_noise=0.5, air_kg_step=0.5,
+           manifold_bias_frac=0.08, manifold_bar_noise=0.5, manifold_bar_step=0.1)
 RUN_LIMIT_S = {"bigair": 30.0, "standard": 30.0, "precision": 30.0, "slopestyle": 50.0, "trick": 30.0, "distanceflight": 30.0, "trickopen": 30.0}
 
 
 def conditions(rng, level, fmt=None):
-    """A run's conditions (not published): the air fill and its temperature, head and cross wind, friction, the
+    """A run's conditions (not published): the gas fill and its temperature, head and cross wind, friction, the
     start offset and heading error. Ranges per level (course.LEVEL; the flat formats: course.FLAT_LEVEL, and the fill
-    is the rated 690 bar at the drawn temperature)."""
+    is the rated 690 bar at the drawn temperature: course.FILL_BAR, Chi 11-01)."""
     if fmt in C.FLAT_FORMATS:
         p = C.FLAT_LEVEL[level]
         cond = dict(wind=(float(rng.uniform(-p["head"], p["head"])), float(rng.uniform(-p["cross"], p["cross"]))),
@@ -685,6 +837,21 @@ def _qangle(a, b):
     return 2.0 * math.acos(min(1.0, abs(float(np.dot(a, b)))))
 
 
+def _turned_about(qs, i0, i1, vec):
+    """The rotation (rad, >= 0) of the attitude about the body axis vec from qs[i0] to qs[i1], unwrapped step by step
+    (the twist of qs[i0]^-1 qs[k] about the axis: the turn about it, the tilt away from it left out; full turns add)."""
+    a = np.asarray(vec, dtype=float) / max(float(np.linalg.norm(vec)), 1e-12)
+    q0 = np.asarray(qs[i0], dtype=float)
+    q0c = np.array([q0[0], -q0[1], -q0[2], -q0[3]])
+    acc = prev = 0.0
+    for k in range(i0 + 1, i1 + 1):
+        r = _qmul(q0c, np.asarray(qs[k], dtype=float))
+        ang = 2.0 * math.atan2(float(np.dot(r[1:], a)), float(r[0]))
+        acc += (ang - prev + math.pi) % (2.0 * math.pi) - math.pi
+        prev = ang
+    return abs(acc)
+
+
 def flight_content(qs, ws, dt):
     """The measured content of one flight (see SCORE): qs attitudes (w, x, y, z), ws body rates (rad/s), one per step of
     dt -> dict(turns, reversals, axis_changes, combo_turns, holds, segments, profile, hold_g, mirror profile...)."""
@@ -697,7 +864,7 @@ def flight_content(qs, ws, dt):
     def close():
         if cur is not None and cur["ang"] > 1e-9:
             segs.append(cur)
-    for w in ws:
+    for i, w in enumerate(ws):
         r = float(np.linalg.norm(w))
         if r < sc["seg_rate_min"]:
             gap += dt
@@ -713,17 +880,47 @@ def flight_content(qs, ws, dt):
                 close()
                 cur = None
         if cur is None:
-            cur = dict(vec=np.zeros(3), ang=0.0)
+            cur = dict(vec=np.zeros(3), ang=0.0, i0=i)
         cur["vec"] = cur["vec"] + w * dt
         cur["ang"] += r * dt
+        cur["i1"] = i
     close()
-    counted = []
+    # stuntcar-14 (D11, Chi 11-02, EXPLOIT-STUNT #7): a segment's rotation is its net angle: how far the attitude turned
+    # about the segment's axis from its first to its last sample (unwrapped, so multiple turns count), not the integral
+    # of |w|: a wobble inside a spin swings out and back and adds nothing (also the extra roll the spin needs to undo the
+    # wobble's tilt), at most the angle the body rates turned it through (their |w| over the same samples); a spin
+    # about a steady axis is unchanged
     for g in segs:
-        if math.degrees(g["ang"]) >= sc["seg_min_deg"]:
+        i1 = min(g["i1"] + 1, len(qs) - 1)
+        path = sum(float(np.linalg.norm(w)) for w in ws[g["i0"]:i1]) * dt    # never more than the path turned
+        g["net"] = min(_turned_about(qs, g["i0"], i1, g["vec"]), path)
+    cand = [g for g in segs if math.degrees(g["net"]) >= sc["seg_min_deg"]]
+    chains = []                     # STUNTGAME 11-01: consecutive segments with no reversal between them
+    for g in cand:
+        if chains:
+            p = chains[-1][-1]["vec"]
+            c = float(np.dot(p, g["vec"])) / max(float(np.linalg.norm(p) * np.linalg.norm(g["vec"])), 1e-12)
+            if math.degrees(math.acos(max(-1.0, min(1.0, c)))) <= sc["axis_change_deg"][1]:
+                chains[-1].append(g)
+                continue
+        chains.append([g])
+    counted, spans = [], []
+    for ch in chains:
+        if math.degrees(float(np.linalg.norm(sum(g["vec"] for g in ch)))) < sc["chain_min_deg"]:
+            continue                # the chain does not turn the car a half turn: rocking, tilting out and back, coning
+        for g in ch:
             a = g["vec"] / max(float(np.linalg.norm(g["vec"])), 1e-12)
-            counted.append(dict(deg=round(math.degrees(g["ang"]), 1), axis=[round(float(v), 4) for v in a]))
+            counted.append(dict(deg=round(math.degrees(g["net"]), 1), axis=[round(float(v), 4) for v in a]))
+            spans.append((g["i0"], g["i1"]))
     rev = axc = 0
-    for g0, g1 in zip(counted, counted[1:]):
+    for k_, (g0, g1) in enumerate(zip(counted, counted[1:])):
+        if min(g0["deg"], g1["deg"]) < sc["link_min_deg"]:
+            continue                # a reversal / an axis change links two full turns (STUNTGAME 11-01)
+        if sc.get("link_stop"):     # stuntcar-17 (STUNTHOLD): only when the rotation stops between the two (the body
+            a_, b_ = spans[k_][1], spans[k_ + 1][0]                  # rate below seg_rate_min at least once): a free
+            gap_w = ws[min(a_, b_):max(a_, b_) + 1]                  # tumble whose axis drifts is one rotation
+            if len(gap_w) == 0 or min(float(np.linalg.norm(w)) for w in gap_w) >= sc["seg_rate_min"]:
+                continue
         ang = math.degrees(math.acos(max(-1.0, min(1.0, float(np.dot(g0["axis"], g1["axis"]))))))
         if ang > sc["axis_change_deg"][1]:
             rev += 1
@@ -761,18 +958,42 @@ def flight_content(qs, ws, dt):
                     prof.append(g["axis"])
                     break
     hold_g = max(holds, key=lambda h: h["s"])["g_body"] if holds else None
-    return dict(turns=round(turns, 4), reversals=rev, axis_changes=axc, combo_turns=round(combo, 4), holds=holds,
-                segments=counted, profile=prof, hold_g=hold_g)
+    ct = dict(turns=round(turns, 4), reversals=rev, axis_changes=axc, combo_turns=round(combo, 4), holds=holds,
+              segments=counted, profile=prof, hold_g=hold_g)
+    # stuntcar-17 (C): the novelty signature's hold part: the held attitude g (gravity's direction in the body) of the
+    # jump's most valuable substantial hold (>= 1.0 s at >= 75 deg; the longer one when equal), else of its most valuable
+    # hold of any length (it only answers "the same pose?" against another jump's substantial hold), and v = the value
+    # of the substantial holds alone (the hold term over them; 0 without one); rot_value = the rotation, reversal, axis
+    # change and combo terms
+    sub = [h for h in holds if h["s"] >= sc["sig_hold_min_s"] - 1e-9 and h["tilt_deg"] >= sc["sig_hold_min_tilt_deg"]]
+    cv = content_value(dict(ct, holds=sub))
+    hs = sub or holds
+    ct["sig_hold"] = (dict(g=max(hs, key=lambda h: (_hold_value(h), h["s"]))["g_body"], v=cv["holds"] if sub else 0.0)
+                      if hs else None)
+    ct["rot_value"] = round(cv["rotation"] + cv["reversals"] + cv["axis_changes"] + cv["combo"] + cv["second_link"], 4)
+    return ct
+
+
+def _hold_value(h):
+    sc = SCORE
+    return sc["per_hold_s"] * min(h["s"], sc["hold_max_s"]) * (1.0 + min(h["tilt_deg"], 180.0) / 90.0)
 
 
 def content_value(ct):
     """The content terms of D (see SCORE): turns, reversals, axis changes, combo, holds."""
     sc = SCORE
-    hold = sum(sc["per_hold_s"] * min(h["s"], sc["hold_max_s"]) * (1.0 + min(h["tilt_deg"], 180.0) / 90.0) for h in ct["holds"])
-    return dict(rotation=round(sc["per_turn"] * min(ct["turns"], sc["max_turns"]), 4),
+    hold = sum(_hold_value(h) for h in ct["holds"])
+    tt = min(ct["turns"], sc["max_turns"])
+    tf = sc.get("turn_tail_from")
+    rot = sc["per_turn"] * tt if tf is None or tt <= tf else sc["per_turn"] * tf + sc["per_turn_tail"] * (tt - tf)
+    return dict(rotation=round(rot, 4),
                 reversals=round(sc["per_reversal"] * min(ct["reversals"], sc["max_reversals"]), 4),
                 axis_changes=round(sc["per_axis_change"] * min(ct["axis_changes"], sc["max_axis_changes"]), 4),
                 combo=round(sc["per_combo_turn"] * min(ct["combo_turns"], sc["max_turns"]), 4),
+                # stuntcar-20 (Chi 11-04): a jump with a second counted link (reversals as counted, at most 1, plus axis
+                # changes) earns one bonus; a third or later link earns no more
+                second_link=round(sc["per_second_link"] if (min(ct["reversals"], sc["max_reversals"])
+                                                            + min(ct["axis_changes"], sc["max_axis_changes"])) >= 2 else 0.0, 4),
                 holds=round(float(min(hold, sc["hold_max"])), 4))
 
 
@@ -780,7 +1001,7 @@ def _mirror_axis(a):            # left-right mirror (y -> -y): the body rate is 
     return [-a[0], a[1], -a[2]]
 
 
-def _mirror_g(g):               # gravity in the body is a polar vector: (x, y, z) -> (x, -y, z)
+def _mirror_vec(g):             # a true vector (gravity's direction in the body): (x, y, z) -> (x, -y, z)
     return [g[0], -g[1], g[2]]
 
 
@@ -792,21 +1013,30 @@ def _dist_one(a, b):
         rot = 1.0
     else:
         rot = sum(float(np.linalg.norm(np.array(x) - np.array(y))) / 2.0 for x, y in zip(pa, pb)) / len(pa)
-    ga, gb = a.get("hold_g"), b.get("hold_g")
-    if ga is None and gb is None:
-        hold = 0.0
-    elif ga is None or gb is None:
-        hold = 1.0
+    # stuntcar-17 (STUNTHOLD, Chi 11-03, C): a substantial hold is part of the signature, weighted by its share of the
+    # content: w = Hm / (Hm + Rm), Hm the larger substantial-hold value of the two jumps, Rm the larger rotation value;
+    # the hold distance = |g_a - g_b| / 2 between their held attitudes (a jump without a substantial hold: its most
+    # valuable hold of any length; 1 when it has no hold at all); d = (1 - w) rot + w hold. Short or shallow holds
+    # alone give no weight (stuntcar-12, Chi 11-02, EXPLOIT-STUNT #4), and a short hold at the same pose as the other
+    # jump's substantial hold is the same pose (STUNTHOLD: a 70 deg nose-up hover against an 80 deg one counted 1.0)
+    ha, hb = a.get("sig_hold"), b.get("sig_hold")
+    hm = max(ha["v"] if ha else 0.0, hb["v"] if hb else 0.0)
+    if hm <= 0.0:
+        return rot
+    rm = max(float(a.get("rot_value") or 0.0), float(b.get("rot_value") or 0.0))
+    w = hm / (hm + rm)
+    if ha and hb:
+        hd = float(np.linalg.norm(np.array(ha["g"]) - np.array(hb["g"]))) / 2.0
     else:
-        hold = float(np.linalg.norm(np.array(ga) - np.array(gb))) / 2.0
-    w = SCORE["hold_weight"]
-    return (1.0 - w) * rot + w * hold
+        hd = 1.0
+    return (1.0 - w) * rot + w * hd
 
 
 def trajectory_distance(a, b):
     """The distance (0-1) of two jumps' measured content (see SCORE): the smaller of the plain and the mirrored one."""
-    mb = dict(profile=[_mirror_axis(x) for x in b.get("profile") or []],
-              hold_g=None if b.get("hold_g") is None else _mirror_g(b["hold_g"]))
+    sb = b.get("sig_hold")
+    mb = dict(profile=[_mirror_axis(x) for x in b.get("profile") or []], rot_value=b.get("rot_value"),
+              sig_hold=None if not sb else dict(sb, g=_mirror_vec(sb["g"])))
     return round(min(_dist_one(a, b), _dist_one(a, mb)), 4)
 
 
@@ -856,12 +1086,49 @@ def trick_difficulty(c, j, rot_deg, airtime_s, rise_m, content):
     return round(D, 4), terms, units, (tuple(sig) if sig else ("straight",))
 
 
+_SIDE = {("roll", 1): "left", ("roll", -1): "right", ("pitch", 1): "back", ("pitch", -1): "front",
+         ("yaw", 1): "left", ("yaw", -1): "right"}
+
+
 def trick_name(sig):
     if sig == ("straight",):
         return "straight"
-    side = {("roll", 1): "left", ("roll", -1): "right", ("pitch", 1): "back", ("pitch", -1): "front",
-            ("yaw", 1): "left", ("yaw", -1): "right"}
-    return "+".join(f"{ax}_{side[(ax, d)]}_{n * 180 if ax == 'yaw' else n}" for ax, d, n in sig)
+    return "+".join(f"{ax}_{_SIDE[(ax, d)]}_{n * 180 if ax == 'yaw' else n}" for ax, d, n in sig)
+
+
+def _segment_name(g):
+    """One counted segment's display name: its dominant body axis and direction (a component >= 0.9 of the unit axis)
+    and its turns (yaw in degrees, as trick_name), e.g. roll_left_1, pitch_front_0.5, yaw_right_360; a segment about no
+    dominant axis is combo_<turns>."""
+    a, deg = g["axis"], float(g["deg"])
+    k = max(range(3), key=lambda i: abs(a[i]))
+    if abs(a[k]) < 0.9:
+        return f"combo_{deg / 360.0:.1f}"
+    ax = AXES[k]
+    unit = 180.0 if ax == "yaw" else 360.0
+    n = round(deg / unit)
+    if n >= 1 and abs(deg - unit * n) <= SCORE["rot_tol_deg"]:
+        amount = str(int(n * 180) if ax == "yaw" else int(n))
+    else:
+        amount = str(int(round(deg))) if ax == "yaw" else f"{deg / 360.0:.1f}"
+    return f"{ax}_{_SIDE[(ax, 1 if a[k] > 0 else -1)]}_{amount}"
+
+
+def trick_label(sig, content):
+    """The jump's display label (it does not score). The net turns per body axis (trick_name) unless two of the counted
+    segments turn about opposite axes (more than axis_change_deg[1] apart, anywhere in the jump): then the net hides
+    the trick (a +1 / -1 roll nets 0 and read "straight"; a +1 / -1 / +1 rocking roll read "roll_left_1"), so the label
+    is the reversal family with the counted segments in flight order: roll_reversal(roll_left_1,roll_right_1) when
+    every segment is about one body axis, else reversal(roll_left_1,pitch_back_1,roll_right_1)."""
+    segs = (content or {}).get("segments") or []
+    lim = math.cos(math.radians(SCORE["axis_change_deg"][1]))
+    opposite = any(float(np.dot(g0["axis"], g1["axis"])) < lim for i, g0 in enumerate(segs) for g1 in segs[i + 1:])
+    if not opposite:
+        return trick_name(sig)
+    names = [_segment_name(g) for g in segs]
+    axes = {n.split("_", 1)[0] for n in names}
+    family = f"{axes.pop()}_reversal" if len(axes) == 1 and "combo" not in axes else "reversal"
+    return f"{family}({','.join(names)})"
 
 
 def dd_of(c, j, turns):
@@ -871,6 +1138,17 @@ def dd_of(c, j, turns):
         return 1.0 + 0.3 * (c["level"] - 1) + SCORE["dd_turn"] * turns
     row = j["row"]
     return 1.0 + 0.1 * max(0, len(row) - 2) + (0.3 if any(v["kind"] == "semi" for v in row) else 0.0) + SCORE["dd_turn"] * turns
+
+
+def heading_error_deg(psi_deg):
+    """The heading's distance (deg, 0-90) to the course axis, forward or switch (the nearer of +x and -x)."""
+    return abs(((float(psi_deg) + 90.0) % 180.0) - 90.0)
+
+
+def heading_deduction(err_deg):
+    """E's heading deduction (stuntcar-12, Chi 11-02): 0.02 per deg up to 10 deg, then 0.1 per deg (the fail line above)."""
+    sc = SCORE
+    return sc["head_per_deg_soft"] * min(err_deg, sc["head_soft_deg"]) + sc["head_per_deg"] * max(0.0, err_deg - sc["head_soft_deg"])
 
 
 class Jump:
@@ -885,6 +1163,7 @@ class Jump:
         self.rot = np.zeros(3)                  # the body-rate integral (rad) about body x, y, z in the air
         self.qs, self.ws = [], []               # the attitude (w, x, y, z) and body rates every control step in the air
         self.lift = 0
+        self.over = set()                       # stuntcar-12: the row's vehicles some part of the car passed over in the air
 
 
 def jump_confirmed(run, j):
@@ -900,8 +1179,14 @@ class Run:
     """One attempt on the course: the car at rest on the run-up, the gas and the conditions of this run; the command
     in force (ten nozzle throttles, four wheel torques, until a step); the referee's measurements and its result."""
 
-    def __init__(self, course, number, cond, rng_err, rng_noise, rng_ins):
+    def __init__(self, course, number, cond, rng_err, rng_noise, rng_ins, rng_gauge=None):
         self.c, self.number, self.cond = course, number, cond
+        # stuntcar-19: the gas gauges' own random stream (bias per run, then the per-sample noise), apart from the INS
+        # noise; without one (a run built directly), a fixed stream
+        self.rng_gauge = rng_gauge if rng_gauge is not None else np.random.default_rng(1000 + int(number))
+        gb = self.rng_gauge.uniform(-1.0, 1.0, 4)
+        self.gauge_bias = dict(flight_air=INS["air_bias_frac"] * gb[0], thrust_air=INS["air_bias_frac"] * gb[1],
+                               flight_man=INS["manifold_bias_frac"] * gb[2], thrust_man=INS["manifold_bias_frac"] * gb[3])
         self.fmt = course["format"]
         self.kind = "bigair" if self.fmt == "standard" else self.fmt
         self.m = compiled(course)
@@ -927,8 +1212,8 @@ class Run:
         self.dadr_spin = [m.jnt_dofadr[m.joint(f"spin_{w}").id] for w in WHEELS]
         self.qadr_steer = m.jnt_qposadr[m.joint("steer_fl").id]
         self.acc_adr = m.sensor_adr[m.sensor("acc").id]
-        full = sum(250.0 * TANK_V[c] / V_TANK * np.array(TANKS[c]) for c in TANK_V)
-        self.c_dry = -full / self.m_spr_dry        # the CG with full tanks (250 kg) at the body origin
+        self.c_dry = dry_cg(self.m_spr_dry)        # x, z: the CG with full tanks (250 kg) at the body origin; y: the
+                                                   # COPVs' own mass off the centreline (11-01)
         self.com = np.zeros(3)
         d = self.d
         d.qpos[0:3] = [course["start_x"], cond["y0"], CAR["h_cg"]]
@@ -963,11 +1248,12 @@ class Run:
         def par(mass, r):
             return mass * np.array([r[1] ** 2 + r[2] ** 2, r[0] ** 2 + r[2] ** 2, r[0] ** 2 + r[1] ** 2])
         I = np.array(CAR["I_dry"]) + par(md, self.c_dry - com)
-        for c, mc in ms.items():                    # each COPV a cylinder across the car (r 0.25 / 0.30 m)
+        for c, mc in ms.items():                    # each COPV's gas a cylinder (r 0.25 / 0.30 m) along TANK_AXIS
             rr = 0.25 if c == "thrust" else 0.30
             L = TANK_V[c] / (math.pi * rr * rr)
-            I = I + par(mc, np.array(TANKS[c]) - com) + mc * np.array([rr * rr / 2, (3 * rr * rr + L * L) / 12,
-                                                                        (3 * rr * rr + L * L) / 12])
+            ax, rd = mc * rr * rr / 2, mc * (3 * rr * rr + L * L) / 12
+            own = np.array([rd, ax, rd]) if TANK_AXIS[c] == "y" else np.array([ax, rd, rd])
+            I = I + par(mc, np.array(TANKS[c]) - com) + own
         self.m.body_mass[self.bid] = md + ma
         self.m.body_ipos[self.bid] = com
         self.m.body_inertia[self.bid] = I
@@ -1010,7 +1296,7 @@ class Run:
                 t_b = t_b + np.cross(fan_fb[1] - self.com, fan_fb[0])
             d.xfrc_applied[self.bid, 0:3] = R @ f_b + drag
             d.xfrc_applied[self.bid, 3:6] = R @ t_b
-            d.ctrl[0:4] = wheels
+            d.ctrl[0:4] = drive_torque(wheels, [d.qvel[a_] for a_ in self.dadr_spin])
             d.ctrl[4:6] = self.cmd.get("steer", 0.0)
             if brake > 0.0:                              # friction brakes with ABS: oppose the wheel's spin (never more
                 vbx_ = float((quat_mat(d.qpos[3:7]).T @ d.qvel[0:3])[0])   # than stops it within a substep); released
@@ -1063,18 +1349,23 @@ class Run:
                 hit = hit or (self.m.geom(other).name or f"geom{other}")
         return tyre, hit
 
-    def _clearance(self, row):
+    def _clearance(self, row, over=None):
+        """The smallest height of the car's hull corners and tyre bottoms above a vehicle's top while over its footprint
+        (1e9: never over one); the names of the vehicles passed over go into `over` (stuntcar-12)."""
         d, m = self.d, self.m
         g = m.geom("hull").id
         R = d.geom_xmat[g].reshape(3, 3)
         sz = m.geom_size[g]
-        pts = [d.geom_xpos[g] + R @ (sz * np.array([a, b, c])) for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)]
-        pts += [d.geom_xpos[t] - np.array([0, 0, CAR["r_wheel"]]) for t in self.tyre_gid]
-        best = 1e9
+        pts = [d.geom_xpos[g] + R @ (sz * np.array([a, b, c])) for a in (-1, 0, 1) for b in (-1, 1) for c in (-1, 1)]
+        pts += [d.geom_xpos[t] - np.array([0, 0, CAR["r_wheel"]]) for t in self.tyre_gid]   # stuntcar-12: + the hull's
+        best = 1e9                                                    # mid-length edges (a car centred over a narrow
+                                                                      # vehicle has no corner or tyre over it)
         for v in row:
             for p in pts:
                 if v["x_min"] <= p[0] <= v["x_max"] and v["y_extent"][0] <= p[1] <= v["y_extent"][1]:
                     best = min(best, float(p[2]) - v["height"])
+                    if over is not None:
+                        over.add(v["name"])
         return best
 
     def _referee(self):
@@ -1102,7 +1393,7 @@ class Run:
         if cur is not None and cur.mt["touchdown_t"] is None:
             cur.qs.append(np.array(d.qpos[3:7], dtype=float))
             cur.ws.append(np.array(d.qvel[3:6], dtype=float))
-            cur.mt["min_clearance"] = min(cur.mt["min_clearance"], self._clearance(c["jumps"][cur.index]["row"]))
+            cur.mt["min_clearance"] = min(cur.mt["min_clearance"], self._clearance(c["jumps"][cur.index]["row"], cur.over))
             if (c.get("flat") and any(tyre) and (t - cur.airborne_t < SCORE["jump_min_air_s"]
                                                  or cur.mt["max_height"] - cur.z0 < SCORE["jump_min_rise_m"])):
                 self.jumps.pop()                         # gen-2 flat formats: a hop shorter than 0.3 s or lower than
@@ -1178,11 +1469,21 @@ class Run:
             res.update(rot_deg=[round(float(v), 1) for v in rot], airtime_s=round(air_s, 3), rise_m=round(rise, 3),
                        units=meas[2], dd_terms=meas[1], signature=[list(x) if isinstance(x, tuple) else x for x in meas[3]],
                        liftoff_x=mt["liftoff_x"])
-            res["trick"] = trick_name(meas[3])
+            res["trick"] = trick_label(meas[3], content)
             res["turns"] = meas[2]["roll"]
         row_end = spec_j["row"][-1]["x_max"] if spec_j["row"] else spec_j["kicker"]["lip"][0]
         td = mt["touchdown_x"]
-        res["cleared"] = td is not None and mt["min_clearance"] > 0.0 and td > row_end
+        # stuntcar-12 (Chi 11-02, EXPLOIT-STUNT #2): the row is cleared only by a jump that lifted off before it and passed
+        # some part of the car (a hull corner or a tyre) over every vehicle's footprint, clear of its top; driving round
+        # the row on the floor and hopping past it clears nothing
+        missed = [v["name"] for v in spec_j["row"] if v["name"] not in j.over]
+        early = (not spec_j["row"] or mt["liftoff_x"] is None
+                 or mt["liftoff_x"] < min(v["x_min"] for v in spec_j["row"]))
+        res["cleared"] = td is not None and mt["min_clearance"] > 0.0 and td > row_end and not missed and early
+        if missed:
+            res["not_over"] = missed
+        if mt["touchdown_heading_deg"] is not None:
+            res["heading_err_deg"] = round(heading_error_deg(mt["touchdown_heading_deg"]), 2)
         fail = None
         line = c.get("takeoff_line")
         if td is None:
@@ -1191,6 +1492,10 @@ class Run:
             fail = f"took off past the take-off line ({mt['liftoff_x'] - line:.2f} m)"
         elif not res["cleared"]:
             fail = "did not clear the row"
+            if not early:
+                fail += " (lifted off past its first vehicle)"
+            elif missed:
+                fail += f" (never over {', '.join(missed)})"
         elif not c.get("flat") and mt["peak_g"] > sc["peak_fail_g"]:   # gen-2 flat formats (Chi 10-22, option c): no hard
             fail = f"peak load {mt['peak_g']:.1f} g > {sc['peak_fail_g']} g (damage)"   # g line; the load only deducts
         elif not spec_j["zone"]["x0"] <= td <= spec_j["zone"]["x1"]:
@@ -1200,6 +1505,9 @@ class Run:
             if abs(rel_pitch) > sc["pitch_land_max_deg"] or abs(mt["touchdown_roll_deg"]) > sc["roll_land_max_deg"]:
                 fail = (f"landed tilted (beyond {sc['pitch_land_max_deg']:.0f} deg pitch or {sc['roll_land_max_deg']:.0f} deg "
                         "roll to the surface)")
+            elif res.get("heading_err_deg") is not None and res["heading_err_deg"] > sc["head_fail_deg"]:
+                fail = (f"landed across the course (heading {res['heading_err_deg']:.0f} deg off the course axis, beyond "
+                        f"{sc['head_fail_deg']:.0f} deg)")
         pad = c["pad"]
         miss = None
         if pad is not None and td is not None:
@@ -1224,6 +1532,8 @@ class Run:
         att = max(abs(rel_pitch), abs(mt["touchdown_roll_deg"]))
         if att > sc["att_ok_deg"]:
             ded["attitude"] = round(0.1 * (att - sc["att_ok_deg"]), 3)
+        if res.get("heading_err_deg") is not None and res["heading_err_deg"] > 0.0:
+            ded["heading"] = round(heading_deduction(res["heading_err_deg"]), 3)
         if mt["four_wheels_t"] is None or mt["four_wheels_t"] - mt["touchdown_t"] > sc["four_wheels_s"]:
             ded["four_wheels"] = 1.0
         if mt["wheel_lift"]:
@@ -1286,6 +1596,8 @@ class Run:
         mujoco.mju_mulQuat(q2, q, dq)
         q2 /= np.linalg.norm(q2)
         tyre, _ = self.contacts()
+        fa = self._gauge(self.tank.by["flight"].m, "flight_air", "air_kg")
+        ma = self._gauge(self.tank.by["thrust"].m, "thrust_air", "air_kg")
         return dict(pos=[round(float(v), 5) for v in d.qpos[0:3] + r.normal(0, INS["pos_m"], 3)],
                     vel=[round(float(v), 5) for v in d.qvel[0:3] + r.normal(0, INS["vel_m_s"], 3)],
                     quat=[round(float(v), 7) for v in q2],
@@ -1294,10 +1606,17 @@ class Run:
                     steer=round(float(d.qpos[self.qadr_steer]), 4),
                     tank_bar=round(float(self.tank.by["flight"].p / 1e5 + r.normal(0, INS["tank_bar"])), 3),
                     main_tank_bar=round(float(self.tank.by["thrust"].p / 1e5 + r.normal(0, INS["tank_bar"])), 3),
-                    air_kg=round(float(self.tank.m), 3), flight_air_kg=round(float(self.tank.by["flight"].m), 3),
-                    main_air_kg=round(float(self.tank.by["thrust"].m), 3),
-                    manifold_bar=round(float(self.thr.pm["flight"] / 1e5), 3),
-                    main_manifold_bar=round(float(self.thr.pm["thrust"] / 1e5), 3), t=round(self.k * DT, 3))
+                    air_kg=round(fa + ma, 3), flight_air_kg=fa, main_air_kg=ma,
+                    manifold_bar=self._gauge(self.thr.pm["flight"] / 1e5, "flight_man", "manifold_bar"),
+                    main_manifold_bar=self._gauge(self.thr.pm["thrust"] / 1e5, "thrust_man", "manifold_bar"),
+                    t=round(self.k * DT, 3))
+
+    def _gauge(self, true, bias_key, kind):
+        """stuntcar-19: one gauge reading: the true value x (1 + the run's bias) + noise, at the gauge's resolution."""
+        g = self.rng_gauge
+        v = float(true) * (1.0 + self.gauge_bias[bias_key]) + float(g.normal(0.0, INS[kind + "_noise"]))
+        step = INS[kind + "_step"]
+        return round(max(0.0, round(v / step) * step), 3)
 
     def ins(self):
         """The estimate the car's computer has now: INS latency_steps control steps old."""
@@ -1339,7 +1658,8 @@ def _r(v, n=3):
 FORMATS = {"bigair": dict(practice=2, scored=3), "standard": dict(practice=0, scored=1),
            "precision": dict(practice=1, scored=3), "slopestyle": dict(practice=1, scored=2),
            "trick": dict(practice=2, scored=3), "distanceflight": dict(practice=1, scored=3),
-           "trickopen": dict(practice=2, scored=5)}
+           "trickopen": dict(practice=2, scored=3)}        # Chi 11-01: the FIS Big Air rule (2 practice + 3 scored, the
+                                                            # best two jumps of different tricks; was 2 + 5, three counted)
 
 
 # What the nozzles may do while no wheel touches the floor, per format (the long-jump question, 10-24): "free" (every
@@ -1389,7 +1709,7 @@ class Event:
     def start_run(self):
         n = len(self.results) + 1
         self.run = Run(self.course, n, conditions(self._rng(f"cond{n}"), self.level, self.fmt), self._rng("nozzle_errors"),
-                       self._rng(f"noise{n}"), self._rng(f"ins{n}"))
+                       self._rng(f"noise{n}"), self._rng(f"ins{n}"), self._rng(f"gauge{n}"))
 
     def is_practice(self, n):
         return n <= self.f["practice"]
@@ -1408,8 +1728,9 @@ class Event:
     def total(self):
         """bigair: the best scored run plus the best scored run of a different trick (0 without one); precision: the
         best two scored runs; slopestyle: the best scored run; standard: the run's points; trick (gen-2): as bigair;
-        distanceflight (gen-2): the longest clean scored jump (m); trick and trickopen (gen-2, Chi 10-23 evening): the counted
-        jumps (2 / 3) each score points x novelty against the jumps counted before it (diverse_total)."""
+        distanceflight (gen-2): the longest clean scored jump (m); trick and trickopen (gen-2, Chi 10-23 evening; trickopen
+        Chi 11-01: the FIS Big Air rule): the two counted jumps, the pair with the highest points(A) + points(B) x
+        novelty(B vs A) (diverse_total)."""
         s = sorted(self.scored(), key=lambda r: -r["points"])
         if not s or s[0]["points"] <= 0:
             return 0.0
@@ -1438,8 +1759,9 @@ class Event:
         return int(self.total() >= SUCCESS[self.fmt])
 
 
-TRICKOPEN_SIGNATURES = 3
-SUCCESS = {"bigair": 25.0, "precision": 15.0, "slopestyle": 15.0, "trick": 20.0, "distanceflight": 55.0, "trickopen": 35.0}   # trick, distanceflight
+TRICKOPEN_SIGNATURES = 2                  # Chi 11-01 (FIS Big Air: the best two scored jumps of different tricks; was 3)
+SUCCESS = {"bigair": 25.0, "precision": 15.0, "slopestyle": 15.0, "trick": 20.0, "distanceflight": 55.0, "trickopen": 19.0}
+# trickopen (Chi 11-01, STEP1): 19, above every straight-jump-only anchor event; the reference at x1 17-18/20 per level   # trick, distanceflight
 # The Judge's record (reward.txt) only: never stated to the entrant as a target (Chi 10-23: the objective is open, score
 # as high as possible); /spec carries the format's objective instead.
 # (gen-2, provisional): from the reference program (builtin_players.FlatReference), trajectory scoring of 10-23 evening,
@@ -1453,13 +1775,16 @@ def public_spec(course):
     conditions."""
     return dict(
         version=VERSION, level=course["level"], format=course["format"], course=course,
-        car=dict(CAR, tanks_body_frame=TANKS, steer_max_rad=STEER_MAX),
+        car=dict(CAR, tanks_body_frame=TANKS, tank_axis=TANK_AXIS, cg_full_body=cg_full_body(), steer_max_rad=STEER_MAX,
+                 drive="rear-wheel drive: one motor per rear wheel (fl, fr not driven: their torque is ignored), each "
+                       "up to T_wheel_max at the wheel and motor_power_W above its base speed, none past "
+                       "wheel_omega_max (the motor's top speed)"),
         nozzles=[dict(name=n[0], pos=list(n[1]), dir=list(n[2]), thrust_100bar_N=n[3], throat_d_m=round(_d_for(n[3]), 5),
                       circuit=n[4]) for n in NOZZLES],
         groups=GROUPS, circuits=CIRCUITS,
         gas=dict(tank_L=V_TANK * 1e3, tanks_L={c: v * 1e3 for c, v in TANK_V.items()}, rated_bar=P_RATED / 1e5,
                  fill_split="the run's air is split by volume (the same fill pressure in both tanks)",
-                 compressibility=f"Z = 1 + {Z_A} p + {Z_B} p^2 (p in bar)", medium="air", regulator_bar=P_REG / 1e5, cut_bar=P_CUT / 1e5, supply_area_m2=GAS["supply_area"], supply_note="per circuit (two valves per tank)",
+                 compressibility=f"Z = 1 + {Z_A} p + {Z_B} p^2 (p in bar)", medium="nitrogen", regulator_bar=P_REG / 1e5, cut_bar=P_CUT / 1e5, supply_area_m2=GAS["supply_area"], supply_note="per circuit (two valves per tank)",
                  valve_lag_s=GAS["valve_tau"], valve_dead_s=GAS["valve_dead"], polytropic_n=N_POLY, jt_model="drop = integral of mu(p) dp, mu = 0.21 - 9.0e-4 p + 9.5e-7 p^2 K/bar (p <= 450 bar), -1.5e-4 (p - 450) above",
                  nozzle_area_ratio=round(EPS, 4), cf_at_regulator=round(CF_REG, 4),
                  hidden_per_seed="each nozzle's thrust bias (normal, 6 % 1 sigma), its direction error (uniform in a 2.5 deg cone) "

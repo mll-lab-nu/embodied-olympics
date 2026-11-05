@@ -102,7 +102,7 @@ def test_exploit_out_of_range_commands_refused():
         refused(layer, m, "A", b)
     assert layer.parse("B", dict(robot=2, type="kick", power=0.5), m, {}) == {"type": "kick", "power": 0.5, "speed": None,
                                                                              "aim": 0.0, "at": None, "foot": None, "v": None,
-                                                                             "style": "swing", "entity": "2"}
+                                                                             "style": "swing", "head": None, "entity": "2"}
     assert layer.parse("B", dict(robot=2, type="kick", style="step", v=[0.4, 0.0, 0.1]), m, {})["v"] == [0.4, 0.0, 0.1]
     assert layer.parse("B", dict(robot=2, type="kick", at=[2.5, -1.0, 0.25]), m, {})["at"] == [2.5, -1.0, 0.25]
     assert layer.parse("B", dict(robot=2, type="kick", foot="left"), m, {})["foot"] == "left"
@@ -352,6 +352,100 @@ def test_exploit_still_ball_is_not_poison():
     assert w.added_s == 120.0                    # E31: the still-ball drop adds its 77 s too (Law 7.6, soccer-rc-6)
     removed = [e for e in w.events if e["ev"] == "penalty" and e.get("why") == "local game stuck"]
     assert [e["robot"] for e in removed] == ["A2"]
+
+
+def _far_apart(w, ball_xy):
+    """every robot standing in its own half, more than 1.5 m (the avoidance radius) + 1 m from the ball"""
+    w.ko, w.ready, w.state = None, None, "play"
+    for r, (x, y) in {"A1": (-6.0, 0.0), "A2": (-3.0, -2.0), "A3": (-3.0, 0.5),
+                      "B1": (6.0, 0.0), "B2": (3.0, -2.0), "B3": (1.5, -1.0)}.items():
+        w.place(r, x, y, 0.0 if r[0] == "A" else math.pi)
+        assert np.hypot(x - ball_xy[0], y - ball_xy[1]) > S.CENTER_R + 1.0 + S.ROBOT_R
+    mujoco.mj_forward(w.m, w.d)
+
+
+def test_exploit_untaken_set_play_expires_ball_free():
+    """E36 (soccer-rc-25, HSL 2026 Law 13.4 and the GameController autoreferee): a free kick nobody takes (here a kick-in
+    on the touchline, the 11-03 model match's stall) is no game stuck: the autoreferee does not judge game stuck while
+    a set play runs; after FREE_KICK_S the free kick expires ("Ball Free", Failed Free Kick: play resumes normally,
+    either team may play the ball, all restrictions lifted) and only then does the global count start (no robot within
+    1 m for 30 s: dropped ball). Up to soccer-rc-22 the untaken kick-in was a dropped ball on the centre mark 30 s in.
+    In open play a ball still on the touchline with nobody near is dropped after 30 s, as before. With a scripted team
+    defending, an untaken corner kick ends with the scripted team playing the ball after Ball Free (no new stall)."""
+    dt = S.CONTROL_DT
+    w = world()
+    spot = (2.0, S.HALF_W)                          # B's kick-in on the touchline, nobody comes
+    _far_apart(w, spot)
+    w._free_kick("B", "kick_in", spot)
+    k0 = w.k
+    run_steps(w, int((S.GLOBAL_STUCK_S + 2.0) / dt))
+    assert not w.stops and w.fk and not w.fk["in_play"]           # 32 s: still B's kick-in (rc-22: dropped at 30 s)
+    assert w.gc("B")["set_play"] == "throw_in" and w.gc("A")["kicking_team"] == "them"
+    assert not any(w.penalty.values())
+    run_steps(w, int((S.FREE_KICK_S - S.GLOBAL_STUCK_S - 2.0 + 0.5) / dt))
+    free = [e for e in w.events if e["ev"] == "ball_free"]
+    assert free and free[-1].get("failed") and free[-1]["kind"] == "kick_in"
+    assert abs((free[-1]["k"] - k0) * dt - S.FREE_KICK_S) < 0.05   # Ball Free 45 s after the award
+    assert w.fk is None and w.gc("A")["set_play"] == "none" and w.gc("A")["kicking_team"] is None
+    assert w.referee("A")["free_kick"] is None                     # the restrictions are lifted (a failed free kick)
+    assert not w.stops
+    run_steps(w, int((S.GLOBAL_STUCK_S + 1.0) / dt))
+    assert w.stops and w.stops[-1]["kind"] == "global_game_stuck"
+    assert abs((w.stops[-1]["k"] - free[-1]["k"]) * dt - S.GLOBAL_STUCK_S) < 0.1   # 30 s after Ball Free
+    assert w.added_s == 120.0                       # Law 7.6: the 30 s + the dropped ball's ready and set (77 s)
+    w = world()                                     # open play: a ball still on the touchline (in play: not wholly
+    ball = (3.0, S.HALF_W - 0.05)                   # over the line), nobody near: dropped after 30 s, as before
+    _far_apart(w, ball)
+    w.place_ball(*ball)
+    mujoco.mj_forward(w.m, w.d)
+    run_steps(w, int((S.GLOBAL_STUCK_S + 1.0) / dt))
+    assert w.fk is None and w.stops and w.stops[-1]["kind"] == "global_game_stuck"
+    assert abs(w.stops[-1]["k"] * dt - S.GLOBAL_STUCK_S) < 0.1
+    w = world(level=2)                              # A's corner kick at B's corner, A does not take it; the scripted
+    corner = (S.HALF_L, S.HALF_W)                   # team B keeps out until Ball Free, then plays the ball
+    _far_apart(w, corner)
+    w._free_kick("A", "corner_kick", corner)
+    k0 = w.k
+    near_before = 0
+    for i in range(int((S.FREE_KICK_S + S.GLOBAL_STUCK_S) / dt)):
+        if w.done or w.stopped:
+            break
+        if w.fk is not None and not w.fk["in_play"] and (w.k - k0) * dt > S.FK_LEAVE_S + 1.0:
+            near_before += any(np.hypot(*(w.rob[r].xy(w.d) - w.ball_xy())) < S.CENTER_R - S.FK_GRACE_M
+                               for r in ("B1", "B2", "B3") if not w.on_bench(r))
+        w.advance()
+    free = [e for e in w.events if e["ev"] == "ball_free" and e["k"] >= k0]
+    assert free and free[0].get("failed")
+    assert near_before == 0 and not any((w.penalty[r] or {}).get("why") == "illegal position at a free kick"
+                                        for r in ("B1", "B2", "B3"))
+    assert not [s for s in w.stops if s["kind"] == "global_game_stuck"]
+    assert max(w.ball_contact[r] for r in ("B1", "B2", "B3")) > free[0]["k"]    # team B played it after Ball Free
+
+
+def test_robot_back_from_a_penalty_gets_time_to_leave_the_free_kick_region():
+    """soccer-rc-25 (HT1103 M2 08:01): a robot whose removal penalty ends while the opponents' free kick runs, at a
+    penalty spot inside the avoidance region (the kick-in ball placed 0.55 m from it on the touchline), is not removed
+    again at once for where the referee put it: it has FK_LEAVE_S from its return to leave the region, as a robot
+    inside it at the award has from the award (HSL Law 12.5 Illegal Positioning: "a robot making a reasonable effort
+    to return to the field of play following a standard penalty shall not be penalized for illegal position"; Law
+    13.3: robots in violation "must immediately make an effort to move away"). One that stays is removed after that."""
+    dt = S.CONTROL_DT
+    w = world()
+    _far_apart(w, (-5.4, -S.HALF_W))
+    w._penalize("A1", "test", counts=False)
+    x1, y1 = w.rob["A1"].xy(w.d)
+    assert y1 < -S.HALF_W                                            # at its penalty spot outside the touchline
+    ball = (float(x1) - 0.42, -S.HALF_W)
+    assert np.hypot(ball[0] - x1, ball[1] - y1) < S.CENTER_R - S.FK_GRACE_M
+    w.penalty["A1"]["until"] = w.k + int(8.0 / dt)                   # released 8 s into B's kick-in (M2: after 5 s)
+    w._free_kick("B", "kick_in", ball)
+    np.testing.assert_allclose(w.ball_xy(), ball, atol=1e-6)
+    run_steps(w, int(8.0 / dt) + 2)
+    assert w.penalty["A1"] is None and w.released_k["A1"] > 0        # back from its penalty, inside the region
+    run_steps(w, int((S.FK_LEAVE_S - 0.5) / dt))
+    assert w.penalty["A1"] is None and w.fk and not w.fk["in_play"]   # not removed for where it was put
+    run_steps(w, int(1.0 / dt))
+    assert (w.penalty["A1"] or {}).get("why") == "illegal position at a free kick"   # it stayed: removed
 
 
 def test_exploit_goalkeeper_and_goal_line_exceptions_follow_the_rules():
@@ -1026,6 +1120,43 @@ def test_scripted_keeper_holds_its_line_at_a_penalty_kick():
             assert "pk_over" in o["evs"] or o["held_s"] >= 25.0, (body, o)   # the kick's 60 s (or a stoppage after 25 s)
 
 
+def test_l4_is_a_fair_tactical_level():
+    """HSLL4 (11-01): level 4 is a scripted level like L1-L3: the same observation (CamView at the players' camera
+    latency), the same walking caps as L3, the same commands and skills (walk / stand / kick), the scripted teams' gait;
+    only decisions and tactics differ (coach.TacticalCoach). It plays through the plugin (RCB_LEVEL 4) and never reads
+    the true ball."""
+    import coach as C
+    lv = C.COACH_LEVELS[4]
+    assert 4 in S.SCRIPTED_LEVELS and lv.get("obs") == "camera" and lv.get("l4")
+    for k in ("vmax", "vlat", "wmax"):                                  # L3's caps (no physics advantage)
+        assert lv[k] == C.COACH_LEVELS[3][k], k
+    w = world(4, seed=3)
+    assert isinstance(w.coaches["B"], C.TacticalCoach)
+    import nat_gait as NG
+    if os.path.isfile(NG.nat_path(S.BODY_NAME)):
+        assert all(getattr(w.skl[r]["loco"], "is_nat", False) for r in S.ROBOTS if r[0] == "B")
+    seen = []
+    tr0 = w.truth
+
+    def truth(team, _t=tr0):
+        seen.append(team)
+        return _t(team)
+    w.truth = truth
+    kinds = set()
+    for _ in range(1500):
+        if w.done:
+            break
+        if w.stopped:
+            w.resume()
+            continue
+        w.advance()
+        kinds |= {w.prog[r]["type"] for r in S.ROBOTS if r[0] == "B"}
+    assert kinds <= {"walk", "stand", "kick"}, kinds
+    assert set(seen) <= {"B"}                          # its own frame only; CamView turns it into the cameras' view
+    m = P.SPORT.build(MatchConfig(sport="soccer_hsl", format="match", seats=("A",), seed=5, level=4))
+    assert m.w.scripted == {"B": 4}
+
+
 def test_scripted_levels_walk_on_the_nat_gait():
     """soccer-rc-9 (L3GAIT 10-30): the official levels L1-L3 walk on nat_gait.NatGait (on a body with
     rl/scripted/<body>/loco_nat.npz; else Loco), the truth reference and the seats' teams on the platform's Loco. The
@@ -1060,6 +1191,48 @@ def test_scripted_levels_walk_on_the_nat_gait():
     w.sk["A2"]["mode"] = "getup"                                # back on its feet after a get-up: Loco first
     w._skill_targets("A2")
     assert sw.use_v1 and sw.hold_k == int(round(S.NAT_GETUP_V1_S / S.CONTROL_DT)) - 1
+    assert sw.v1.step_k == int(round(S.GETUP_STEP_S / S.CONTROL_DT)) - 1   # stepping in place first (soccer-rc-17)
+
+
+def test_getup_hand_over_steps_in_place():
+    """soccer-rc-17 (GETUPFIX 11-03): after a get-up the walking skill steps in place GETUP_STEP_S (its command held at
+    zero, its gait clock running), then follows the command; a scripted-gait robot that got up and is told to stand
+    stays up (up to soccer-rc-16 the still Loco bridge toppled it from the get-up's twisted crouch within about 0.3 s)."""
+    import nat_gait as NG
+    w = world(nat_gait={"A": "own"})
+    if "getup" not in w.skl["A2"] or not os.path.isfile(NG.nat_path(S.BODY_NAME)):
+        return
+    lo = w.skl["A2"]["loco"].v1
+    n = int(round(S.GETUP_STEP_S / S.CONTROL_DT))
+    lo.reset()
+    lo.step_k = 3
+    q, z3 = w.rob["A2"].q(w.d), np.zeros(3)
+    qd, quat = np.zeros_like(q), w.rob["A2"].quat(w.d)
+    for _ in range(3):
+        lo.action(quat, z3, q, qd, [0.8, 0.0, 0.0])
+    assert np.all(lo.cmd == 0.0) and lo.phase > 0.0 and lo.step_k == 0   # held at zero, the clock ran
+    lo.action(quat, z3, q, qd, [0.8, 0.0, 0.0])
+    assert lo.cmd[0] > 0.0                                               # then the command
+    for r in S.ROBOTS:
+        if r != "A2":
+            w._penalize(r, "test", counts=False)
+    w.ko, w.state, w.ready = None, "play", None
+    _down(w, "A2")
+    up = None
+    for _ in range(int(20.0 / S.CONTROL_DT)):
+        w.still_k = 0
+        w.advance()
+        if w.fallen["A2"] is None and [e for e in w.events if e["ev"] == "get_up" and e["robot"] == "A2"]:
+            up = w.k
+            break
+    assert up is not None
+    w.command("A2", dict(type="stand"))
+    w.advance()
+    assert lo.step_k == n - 1
+    for _ in range(int(2.0 / S.CONTROL_DT)):
+        w.still_k = 0
+        w.advance()
+    assert w.fallen["A2"] is None
 
 
 def test_exploit_soft_net_and_delayed_reset():
@@ -1472,6 +1645,174 @@ def test_exploit_practice_offers_no_official_opponent():
         taskspec.reset()
 
 
+def test_practice_player_reads_the_true_state_declared():
+    """soccer-rc-14 (PRACTICEMAX, Chi 11-02; declared, sport.toml [devworld.practice_player] truth_state): in a practice
+    world against the practice player its team (B) reads the true state (referee.practice_truth: the ball and every
+    robot in its frame); the practising seat (A) never does, whatever its match seat; the mode (scene
+    practice_player: strong by default, camera) reaches the practice player's /spec only; the strong practice player
+    plays from the true state, the camera one from its images; neither imports an official module."""
+    from core import practice as practice_mod
+    from core import taskspec
+    import tomllib
+    practice_player_dir = os.path.join(HERE, "practice_player")
+    if practice_player_dir not in sys.path:
+        sys.path.insert(0, practice_player_dir)
+    decl = tomllib.loads(open(os.path.join(HERE, "sport.toml")).read())
+    assert decl["devworld"]["practice_player"]["truth_state"] is True
+    # (the declaration's checks, framework/task/practice.practice_player_problems, run in the generator's release
+    # step, framework/task/release.py; a sport's tests import no framework module: tools/ci/check-sport-isolation.sh)
+    duel = MatchConfig(sport="soccer_hsl", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+    for my_seat in ("A", "B"):
+        c = P.SPORT.practice_config(duel, my_seat, "practice_player", 3, None)
+        m = P.SPORT.build(c)
+        m.step()
+        assert "practice_truth" not in m.observe("A")["referee"]
+        tr = m.observe("B")["referee"]["practice_truth"]
+        assert set(tr) == {"ball", "ball_v", "robots"} and {"us1", "them1"} <= set(tr["robots"])
+        assert abs(tr["ball"][0] + m.w.ball_xy()[0]) < 1e-3          # team B's frame
+        assert P.SPORT.spec(c, "B", m)["practice_player"] == {"mode": "tactic4"} and "practice_player" not in P.SPORT.spec(c, "A", m)
+        import nat_gait as NG                             # mode tactic2 (default, soccer-rc-16): the nat gait class, its own weights
+        assert all(isinstance(m.w.skl[r]["loco"], NG.NatSwitch) for r in S.TEAM_ROBOTS["B"])
+        assert not m.w.skl["A1"]                         # your team: the joint level (no skill layer)
+    for opp in ("none", "self"):                          # no true state in the other practice worlds
+        m = P.SPORT.build(P.SPORT.practice_config(duel, "A", opp, 3, None))
+        m.step()
+        assert all("practice_truth" not in m.observe(s)["referee"] for s in m.cfg.seats)
+    cs = P.SPORT.practice_config(duel, "A", "practice_player", 3, {"practice_player": "strong"})
+    ms = P.SPORT.build(cs)                                # mode strong (soccer-rc-14's default) stays selectable
+    assert P.SPORT.spec(cs, "B", ms)["practice_player"] == {"mode": "strong"}
+    assert all(isinstance(ms.w.skl[r]["loco"], NG.NatSwitch) for r in S.TEAM_ROBOTS["B"])
+    c = P.SPORT.practice_config(duel, "A", "practice_player", 3, {"practice_player": "camera"})
+    mc = P.SPORT.build(c)
+    assert P.SPORT.spec(c, "B", mc)["practice_player"] == {"mode": "camera"}
+    import nat_gait as NG                                 # mode camera: on Loco, as before; loco: the strong plan on Loco
+    assert not any(isinstance(mc.w.skl[r]["loco"], NG.NatSwitch) for r in S.TEAM_ROBOTS["B"])
+    c = P.SPORT.practice_config(duel, "A", "practice_player", 3, {"practice_player": "loco"})
+    ml = P.SPORT.build(c)
+    assert not any(isinstance(ml.w.skl[r]["loco"], NG.NatSwitch) for r in S.TEAM_ROBOTS["B"])
+    sys.path.insert(0, practice_player_dir)
+    import team
+    assert team.Practice(P.SPORT.spec(c, "B", ml), "B", 3).mode == "loco"
+    assert isinstance(team.Practice(P.SPORT.spec(c, "B", ml), "B", 3).p, team.Strong)
+    for bad in ({"practice_player": "L3"}, {"practice_player": "strong", "x": 1}):
+        try:
+            P.SPORT.practice_config(duel, "A", "practice_player", 3, bad)
+            raise AssertionError(f"scene {bad} must be refused")
+        except Refused:
+            pass
+    try:
+        P.SPORT.practice_config(duel, "A", "self", 3, {"practice_player": "camera"})
+        raise AssertionError("scene practice_player needs opponent practice_player")
+    except Refused:
+        pass
+    plugin_path = os.path.join(HERE, "plugin.py")
+    mcfg = MatchConfig(sport="soccer_hsl", format="match", seats=("A",), seed=1, first="A", level=2, action_level="low")
+    os.environ["PRACTICE_PLAYER_LOCAL"] = "team:Practice"
+    taskspec.reset()
+    try:
+        w = practice_mod.PracticeWorld(plugin_path, mcfg, "A", "practice_player", 0)
+        r = w.step({"acts": [{"type": "hold", "entity": "1"}], "n": 30})
+        assert r["practice_player"]["acts"] >= 1 and r["practice_player"]["faults"] == 0, r["practice_player"]
+        p = next(iter(w.pp.players.values()))
+        assert p.mode == "tactic4" and p.stats["truth"] >= 1 and p.stats["camera"] == 0, p.stats
+        assert "practice_truth" not in w.state("A")["referee"]
+        w.close()
+        w = practice_mod.PracticeWorld(plugin_path, mcfg, "A", "practice_player", 0,
+                                       {"first": "opponent", "practice_player": "camera"})   # /new scene (hook)
+        w.step({"acts": [{"type": "hold", "entity": "1"}], "n": 10})
+        p = next(iter(w.pp.players.values()))
+        assert p.mode == "camera" and w.cfg.first == "B"
+        w.close()
+    finally:
+        os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
+        taskspec.reset()
+
+
+def test_practice_player_tactic_mode():
+    """PPTRAIN 11-02: mode tactic (scene practice_player "tactic"): its team on the nat gait, the practice player's
+    Tactic plan with the shipped learned parameters (practice_player/tactic.json over tactic.DEFAULT), deterministic,
+    every act accepted by the action layer; strong stays selectable."""
+    from core import practice as practice_mod
+    from core import taskspec
+    practice_player_dir = os.path.join(HERE, "practice_player")
+    if practice_player_dir not in sys.path:
+        sys.path.insert(0, practice_player_dir)
+    import nat_gait as NG
+    import tactic
+    import team
+    duel = MatchConfig(sport="soccer_hsl", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+    c = P.SPORT.practice_config(duel, "A", "practice_player", 3, {"practice_player": "tactic"})
+    m = P.SPORT.build(c)
+    assert P.SPORT.spec(c, "B", m)["practice_player"] == {"mode": "tactic"}
+    assert all(isinstance(m.w.skl[r]["loco"], NG.NatSwitch) for r in S.TEAM_ROBOTS["B"])
+    pl = team.Practice(P.SPORT.spec(c, "B", m), "B", 3)
+    assert isinstance(pl.p, team.Tactic) and set(pl.p.P) == set(tactic.DEFAULT)
+    assert tactic.load_params() == pl.p.P
+    for name in ("tactic.py", "team.py"):                 # no official module, no sport module
+        src = open(os.path.join(practice_player_dir, name)).read()
+        assert "import coach" not in src and "import soccer" not in src and "import plugin" not in src
+    plugin_path = os.path.join(HERE, "plugin.py")
+    mcfg = MatchConfig(sport="soccer_hsl", format="match", seats=("A",), seed=1, first="A", level=2, action_level="low")
+    os.environ["PRACTICE_PLAYER_LOCAL"] = "team:Practice"
+    taskspec.reset()
+    try:
+        runs = []
+        for _ in range(2):
+            w = practice_mod.PracticeWorld(plugin_path, mcfg, "A", "practice_player", 0, {"practice_player": "tactic"})
+            for _ in range(3):
+                r = w.step({"acts": [{"type": "hold", "entity": "1"}], "n": 50})
+            p = next(iter(w.pp.players.values()))
+            assert p.mode == "tactic" and p.stats["truth"] >= 1 and p.stats["camera"] == 0, p.stats
+            assert r["practice_player"]["faults"] == 0 and r["practice_player"]["refused"] == 0, r["practice_player"]
+            tr = P.practice_player_truth(w.m.w, "B")
+            runs.append((r["practice_player"]["acts"], json.dumps(tr, sort_keys=True, default=float)))
+            w.close()
+        assert runs[0][1] == runs[1][1] and runs[0][0] >= 1     # deterministic
+    finally:
+        os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
+        taskspec.reset()
+
+
+def test_practice_player_tactic2_mode():
+    """PPTRAIN-HSL2 11-02: mode tactic2 (the default since soccer-rc-16): the Tactic plan with the league search's
+    parameters (practice_player/tactic2.json) on its own practice-world gait (rl/scripted/<body>/loco_nat_pp2.npz,
+    plugin.PRACTICE_GAIT); mode tactic keeps the nat gait and tactic.json; the official levels never get the variant."""
+    practice_player_dir = os.path.join(HERE, "practice_player")
+    if practice_player_dir not in sys.path:
+        sys.path.insert(0, practice_player_dir)
+    import nat_gait as NG
+    import tactic
+    import team
+    assert P.PRACTICE_DEFAULT == "tactic4" and team.DEFAULT_MODE == "tactic4"
+    duel = MatchConfig(sport="soccer_hsl", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+    for mode, gait in (("tactic4", "loco_nat_pp3.npz"), ("tactic3", "loco_nat_pp3.npz"), ("tactic2", "loco_nat_pp2.npz"), ("tactic", "loco_nat.npz"),
+                       ("strong", "loco_nat.npz")):
+        c = P.SPORT.practice_config(duel, "A", "practice_player", 3, {"practice_player": mode})
+        m = P.SPORT.build(c)
+        assert P.SPORT.spec(c, "B", m)["practice_player"] == {"mode": mode}
+        for r in S.TEAM_ROBOTS["B"]:
+            sw = m.w.skl[r]["loco"]
+            assert isinstance(sw, NG.NatSwitch) and os.path.basename(sw.nat.path) == gait, (mode, sw.nat.path)
+            assert sw.head == "own"
+        pl = team.Practice(P.SPORT.spec(c, "B", m), "B", 3)
+        if mode == "tactic2":
+            assert isinstance(pl.p, team.Tactic2) and pl.p.P == tactic.load_params("tactic2.json")
+            assert pl.p.P["no_charge"] == 1 and set(pl.p.P) == set(tactic.DEFAULT)
+        if mode == "tactic4":                                # PPTRAIN-HSL3 11-04 (soccer-rc-23, the default)
+            assert isinstance(pl.p, team.Tactic4) and pl.p.P == tactic.load_params("tactic4.json")
+            assert set(pl.p.P) == set(tactic.DEFAULT) and pl.p.P["shield"] == 1 and pl.p.P["pass_on"] == 1
+        if mode == "tactic3":                                # PPTRAIN-HSL3 11-03 (soccer-rc-17)
+            assert isinstance(pl.p, team.Tactic3) and pl.p.P == tactic.load_params("tactic3.json")
+            assert set(pl.p.P) == set(tactic.DEFAULT)
+            assert pl.p.P["post_r"] == 0.5 and pl.p.P["calm_s"] == 0.0 and tactic.DEFAULT["post_r"] == 0.0
+    mcfg = MatchConfig(sport="soccer_hsl", format="match", seats=("A",), seed=1, first="A", level=3, action_level="high")
+    m = P.SPORT.build(mcfg)                                  # an official level walks on the nat gait itself
+    assert all(os.path.basename(m.w.skl[r]["loco"].nat.path) == "loco_nat.npz" for r in S.TEAM_ROBOTS["B"])
+    for v, tag in (("pp2", "PPTRAIN-HSL2"), ("pp3", "PPTRAIN-HSL3")):
+        z = np.load(NG.nat_path(S.BODY_NAME, v))
+        assert [str(j) for j in z["joints"]] == list(S.JOINT_NAMES) and tag in str(z["source"])
+
+
 def test_exploit_decentralized_observation_has_no_pose():
     """E28 (Chi 2026-10-22, HSL Law 3.8): in the one-seat-per-robot formats (team, team_match; both tracks)
     a seat sees its own robot only, without the simulator's pose: no pose, velocity, heading, trunk velocity or truth,
@@ -1756,10 +2097,15 @@ def test_exploit_fallen_robot_gets_up_itself_or_is_removed():
             mujoco.mj_forward(w.m, w.d)
             w._fall_step("A1")
             w.k += 1
+    def lie(s):                                                # lying still for s (soccer-rc-13: a sink-back
+        for _ in range(int(round(s / S.CONTROL_DT))):         # fails the attempt after ATTEMPT_MERGE_S)
+            w._fall_step("A1")
+            w.k += 1
     for i in range(S.GETUP_ATTEMPTS):
         rise(S.ATTEMPT_RISE_M + 0.05)
         assert w.fall["A1"]["attempt"] is not None and w.fall["A1"]["attempts"] == i + 1
         rise(-(S.ATTEMPT_RISE_M + 0.05))
+        lie(S.ATTEMPT_MERGE_S)
         if i < S.GETUP_ATTEMPTS - 1:
             assert w.fall["A1"]["failed"] == i + 1 and not w.penalty["A1"]
     assert "3 failed attempts" in w.penalty["A1"]["why"]
@@ -1770,6 +2116,7 @@ def test_exploit_fallen_robot_gets_up_itself_or_is_removed():
     for i in range(S.GETUP_ATTEMPTS):
         rise(S.ATTEMPT_RISE_M + 0.05)
         rise(-(S.ATTEMPT_RISE_M + 0.05))
+        lie(S.ATTEMPT_MERGE_S)
     assert not w.penalty["A1"] and w.fall["A1"]["failed"] == 3
     w.d.qpos[rb.rq:rb.rq + 7] = [-3.0, 0.0, w.base_z, 1.0, 0.0, 0.0, 0.0]   # standing for UP_HOLD_S: up
     mujoco.mj_forward(w.m, w.d)
@@ -2139,6 +2486,157 @@ def test_stand_kick_approach():
     assert shas[0] == shas[1]
 
 
+def test_head_chain_and_look():
+    """soccer-rc-11 (HEADLOOK 10-31): the head camera's chain (game spec camera.head_chain, the state's cam_to_trunk)
+    is MuJoCo's camera pose at any head angles; look_angles puts a point at the image centre; builtin_players has the
+    same functions (the seat imports no simulator)."""
+    import builtin_players as bp
+    w = world()
+    for y, p in ((0.0, 0.0), (0.0, 0.3), (0.7, -0.2), (-1.0, 0.8), (0.3, 0.35)):
+        a, b = np.array(w.cam_to_trunk([y, p])), S.chain_cam_to_trunk(w.head_chain, y, p)
+        assert np.abs(a - b).max() < 1e-5, (y, p, np.abs(a - b).max())
+        assert np.abs(b - bp.chain_cam_to_trunk(w.head_chain, y, p)).max() < 1e-12
+    for pt in ((2.0, 0.0, -0.5), (1.0, 1.0, -0.6), (5.0, -2.0, -0.57), (0.9, 0.2, -0.57)):
+        a = S.look_angles(w.head_chain, np.array(pt), w.head_lo, w.head_hi)
+        assert np.abs(a - bp.look_angles(w.head_chain, np.array(pt), w.head_lo, w.head_hi)).max() < 1e-12
+        T = S.chain_cam_to_trunk(w.head_chain, *a)
+        d = T[:3, :3].T @ (np.array(pt) - T[:3, 3])
+        if np.all((a > w.head_lo + 1e-6) & (a < w.head_hi - 1e-6)):
+            assert d[2] > 0 and abs(d[0] / d[2]) < 1e-3 and abs(d[1] / d[2]) < 1e-3, (pt, a, d)
+
+
+def test_look_command_moves_the_head():
+    """soccer-rc-11: `look` sets the head's request (angles, a field point, back to the hold) and leaves the body's
+    command alone; a body command's `head` sets angles too; the goal moves at most speed x 20 ms per step; the skill
+    layer holds the head at its goal against its weight (up to soccer-rc-10 the T1's pitch sagged to ~0.64 at a 0.30
+    target); the state reports the angles, the goal and cam_to_trunk at the angles; the Engineer spec has no
+    robot.head; a world without the diagnosis switch serves no true ball."""
+    S.READY_S, ready = 1e9, S.READY_S
+    try:
+        w = S.World(seed=3, absent=[r for r in S.ROBOTS if r != "A2"])
+    finally:
+        S.READY_S = ready
+    r = w.rob["A2"]
+    w.place("A2", 0.0, 0.0, 0.0)
+    run_steps(w, 100)
+    q = w.d.qpos[r.jq[r.head]]
+    assert abs(q[1] - S.HEAD_HOLD[1]) < 0.06 and abs(q[0]) < 0.06, q          # held where asked
+    w.command("A2", {"type": "walk", "v": [0.2, 0.0, 0.0]})
+    w.command("A2", {"type": "look", "yaw": 0.8, "pitch": 0.7, "speed": 1.0})
+    assert w.prog["A2"]["type"] == "walk"                                      # the body's command goes on
+    g0 = w.head_goal["A2"].copy()
+    run_steps(w, 1)
+    assert np.all(np.abs(w.head_goal["A2"] - g0) <= 1.0 * S.CONTROL_DT + 1e-9)
+    run_steps(w, 100)
+    st = w.self_state("A2")
+    assert st["head"]["goal"] == [0.8, 0.7] and st["head"]["look"] == "angles", st["head"]
+    assert abs(st["head"]["yaw"] - 0.8) < 0.2 and abs(st["head"]["pitch"] - 0.7) < 0.2, st["head"]   # walking: the soft head PD
+    C = S.chain_cam_to_trunk(w.head_chain, st["head"]["yaw"], st["head"]["pitch"])
+    assert np.abs(np.array(st["head"]["cam_to_trunk"]) - C).max() < 1e-5
+    assert "diag_ball" not in st
+    w.command("A2", {"type": "look", "pitch": 2.5})                           # clipped; the yaw request kept
+    assert w.look["A2"]["q"][0] == 0.8 and w.look["A2"]["q"][1] == w.head_hi[1]
+    w.command("A2", {"type": "stand", "head": [-0.5, 0.2]})
+    assert w.prog["A2"]["type"] == "stand" and list(w.look["A2"]["q"]) == [-0.5, 0.2]
+    w.command("A2", {"type": "look", "at": [1.0, 0.0]})                       # a field point ahead
+    run_steps(w, 60)
+    st = w.self_state("A2")
+    R = np.zeros(9)
+    mujoco.mju_quat2Mat(R, r.quat(w.d))
+    C = np.array(st["head"]["cam_to_trunk"])
+    pc = C[:3, :3].T @ (R.reshape(3, 3).T @ (w.look["A2"]["p"] - w.d.qpos[r.rq:r.rq + 3]) - C[:3, 3])
+    assert st["head"]["look"] == "at" and st["head"]["pitch"] > 0.5, st["head"]
+    assert pc[2] > 0 and abs(pc[0] / pc[2]) < 0.2 and abs(pc[1] / pc[2]) < 0.2, pc   # the point near the image centre
+    w.command("A2", {"type": "look"})                                          # back to the hold
+    run_steps(w, 60)
+    assert w.look["A2"] is None and np.allclose(w.head_goal["A2"], S.HEAD_HOLD)
+    m = P.SPORT.build(dataclasses.replace(cfg("duel"), action_level="low"))
+    assert "head" not in P.SPORT.spec(m.cfg, "A", m)["robot"]
+    m = P.SPORT.build(cfg("duel"))
+    sp = P.SPORT.spec(m.cfg, "A", m)
+    assert sp["robot"]["head"]["range_rad"] == [[round(float(a), 4), round(float(b), 4)]
+                                               for a, b in zip(m.w.head_lo, m.w.head_hi)]
+    assert sp["robot"]["head"]["speed_max_rad_s"] == [round(x, 2) for x in S.HEAD_SPEED_MAX]
+    assert set(sp["camera"]["head_chain"]) == {"T_trunk_yaw", "yaw_axis", "T_yaw_pitch", "pitch_axis", "T_pitch_cam"}
+    lay = P.SPORT.action_layer("high")
+    cmd = lay.parse("A", {"type": "look", "yaw": 0.3, "entity": "2"}, m, {})
+    assert m.apply("A", cmd)["robot"] == 2 and m.w.look["A2"]["mode"] == "angles"
+    cmd = lay.parse("A", {"type": "walk", "v": [0.1, 0, 0], "head": [0.1, 0.5], "entity": "3"}, m, {})
+    m.apply("A", cmd)
+    assert list(m.w.look["A3"]["q"]) == [0.1, 0.5] and m.w.prog["A3"]["type"] == "walk"
+
+
+def test_engineer_plan_and_robust_fusion():
+    """HEADLOOK 10-31: skill_walk.SkillPlan's first row is SkillWalk.step's on the same state, its later rows come from
+    predicted states, and its policy state rolls back to the step of the next state; Reference.fuse drops a detection
+    far from the ball track or from the other robots' and weights the rest by range."""
+    import builtin_players as bp
+    import skill_walk as SW
+    w = world()
+    st = dict(w.self_state("A2", team_frame=False), **w.joint_state("A2", team_frame=False))
+    ranges = [[float(a), float(b)] for a, b in zip(w._jlo["A2"], w._jhi["A2"])]
+    a, b = SW.SkillWalk(S.BODY_NAME, ranges), SW.SkillPlan(S.BODY_NAME, ranges)
+    rows = b.plan(st, [0.2, 0.0, 0.0], 100, 4)
+    assert len(rows) == 4 and np.allclose(rows[0], a.step(st, [0.2, 0.0, 0.0]))
+    after_100 = b.snaps[100]
+    b.plan(st, [0.2, 0.0, 0.0], 101, 4)                      # the next state is step 101: back to the policy after row 100
+    c = SW.SkillPlan(S.BODY_NAME, ranges)
+    c._load(after_100)
+    assert np.allclose(b.snaps[101][0], (c.step(st, [0.2, 0.0, 0.0]), c.loco.act)[1])
+    wj = world(joint=("A",))                                  # a late plan (k0 past) acts from its row for this step
+    base = np.array(wj.rest_q, float)
+    rows = [list(base + 0.01 * i) for i in range(4)]
+    wj.command("A2", {"type": "traj", "k0": wj.k - 2, "q": rows})
+    assert np.allclose(wj._joint_targets("A2"), np.clip(rows[2], wj._jlo["A2"], wj._jhi["A2"]))
+    p = SW.predict_state(dict(st, gyro=[0.0, 0.0, 1.0]), 0.1)
+    assert abs(np.linalg.norm(p["trunk_quat"]) - 1.0) < 1e-9
+    r = bp.Reference.__new__(bp.Reference)
+    r.ball, r.ball_v = (np.array([1.0, 0.0]), 10.0), np.zeros(2)
+    near, far = np.array([1.1, 0.0]), np.array([4.0, 2.0])
+    got = r.fuse([(near, np.array([0.0, 0.0])), (far, np.array([3.0, 2.0]))], 10.1)
+    assert np.allclose(got, near)                             # the far blob is off the track
+    r.ball = None
+    got = r.fuse([(np.array([1.0, 0.0]), np.array([0.5, 0.0])), (np.array([1.3, 0.0]), np.array([5.0, 0.0])),
+                  (np.array([6.0, 3.0]), np.array([6.0, 2.0]))], 0.0)
+    assert 1.0 <= got[0] < 1.05 and abs(got[1]) < 1e-9      # the odd one out dropped, the near robot weighted most
+
+
+def test_reference_tiles_in_worker_processes():
+    """LATEACT 11-01: the x1 camera thread hands each robot's tile to a forked worker process (builtin_players.
+    tile_processes): the worker decodes the frame, cuts its tile and returns what perceive_tile returns in the
+    player's own process (the GIL of the seat process stays with the control thread)."""
+    import base64
+    import io
+    from PIL import Image
+    import builtin_players as bp
+    m = P.SPORT.build(cfg("match"))
+    ref = bp.Reference(P.SPORT.spec(m.cfg, "A", m), "A")
+    st = world().self_state("A2")
+    K = ref.K
+    W, H = int(round(2 * K[0][2])), int(round(2 * K[1][2]))
+    img = np.zeros((H, 3 * W, 3), np.uint8)
+    img[:] = (40, 120, 40)                                    # turf
+    yy, xx = np.mgrid[0:H, 0:3 * W]
+    for cx, cy, r in ((W + W // 2, int(0.8 * H), 14), (W // 3, int(0.7 * H), 9)):
+        disc = (xx - cx) ** 2 + (yy - cy) ** 2 <= r * r
+        img[disc] = (235, 235, 235)                           # a white ball with dark patches
+        img[disc & ((xx + yy) % 7 == 0)] = (20, 20, 20)
+    buf = io.BytesIO()
+    Image.fromarray(img).save(buf, format="PNG")
+    png = base64.b64encode(buf.getvalue()).decode()
+    pool = bp.tile_processes(ref, 2)
+    assert pool is not None and pool.procs
+    try:
+        for i in range(3):
+            rect = (0, H, i * W, W)
+            here = ref.perceive_tile(st, np.ascontiguousarray(img[:, i * W:(i + 1) * W]), None)
+            there = list(pool.map(bp._tile_work, [(png, rect, st, None)]))[0]
+            assert len(here[0]) == len(there[0]) and all(np.allclose(a, b) for a, b in zip(here[0], there[0]))
+            assert (here[1] is None) == (there[1] is None) and (here[1] is None or np.allclose(here[1], there[1]))
+    finally:
+        pool.shutdown()
+
+
 def test_engineer_worlds_need_no_skill_code():
     """Chi 10-30: an Engineer seat holds nothing of the platform's skills its toolkit does not declare, so the worlds
     its practice sandbox builds (opponent none: team B off the field; self: both teams at the joint level) run with
@@ -2165,6 +2663,312 @@ def test_engineer_worlds_need_no_skill_code():
         else:
             sys.modules["skills"] = real
         S._SKL = real_mod
+
+
+def _traj_rows_before(q):
+    """plugin.JointLayer.parse's row check as it was up to 11-01 (verbatim): the reference of the equivalence test."""
+    rows = []
+    for i, r in enumerate(q):
+        row = []
+        for j, x in enumerate(r):
+            if isinstance(x, bool) or not isinstance(x, (int, float)) or not np.isfinite(x) or abs(x) > 3.3:
+                raise Refused(f"traj.q[{i}][{j}] must be a finite number in [-3.3, 3.3]")
+            row.append(round(float(x), 5))
+        rows.append(row)
+    return rows
+
+
+def test_traj_batch_check_equals_number_by_number():
+    """LATEACT 11-01: plugin.traj_rows checks a traj's rows as one array; on 20 000 random batches (valid values,
+    ints, values at and past +-3.3, NaN, inf, bools, None, strings, NumPy scalars, huge ints; 1-50 rows) it returns
+    the same rows (bit for bit, same types) or raises the same refusal as the number-by-number check it replaces, and
+    JointLayer.parse gives the same command."""
+    import random
+    rng = random.Random(11)
+
+    def value():
+        u = rng.random()
+        if u < 0.80:
+            return rng.uniform(-3.3, 3.3) * rng.choice((1.0, 1.0, 0.999999, 1e-7))
+        return rng.choice([3.3, -3.3, 3.3000001, -3.30001, 3, -2, 0, 4, float("nan"), float("inf"), -float("inf"),
+                           True, False, None, "1.0", np.float64(0.25), np.float32(1.5), np.int64(2), 10 ** 30,
+                           -(10 ** 400), 1e300, 0.123456789, 2.000005, 1.234565])
+
+    def outcome(f, q):
+        try:
+            return "ok", f(q)
+        except Exception as exc:  # noqa: BLE001
+            return type(exc).__name__, str(exc)
+
+    for n in range(20000):
+        rows = rng.choice((1, 2, 4, 16, 50))
+        bad = rng.random() < 0.5
+        q = [[(value() if bad and rng.random() < 0.02 else rng.uniform(-3.3, 3.3)) for _ in range(S.NJ)]
+             for _ in range(rows)]
+        a, b = outcome(_traj_rows_before, q), outcome(P.traj_rows, q)
+        assert a[0] == b[0] and repr(a[1]) == repr(b[1]), (n, a, b)
+        if a[0] == "ok":
+            assert all(type(x) is float for r in b[1] for x in r)
+    m = P.SPORT.build(dataclasses.replace(cfg("duel"), action_level="low"))
+    layer = P.SPORT.action_layer("low")
+    q = [[round(rng.uniform(-3.3, 3.3), 7) for _ in range(S.NJ)] for _ in range(50)]
+    got = layer.parse("A", {"type": "traj", "k0": 3, "q": q, "entity": "1"}, m, {})
+    assert got == {"type": "traj", "k0": 3, "q": _traj_rows_before(q), "entity": "1"}
+
+
+# ------------------------------------------------------------------------------------------------ soccer-rc-13 (HSLFIX)
+def _down(w, name, x=-3.0, y=0.0):
+    """robot `name` on its back at (x, y), no referee's hand on it; one step later the referee has its fall"""
+    r = w.rob[name]
+    w.place(name, x, y, 0.0)
+    w.d.qpos[r.rq:r.rq + 7] = [x, y, 0.12, math.cos(math.pi / 4), 0.0, math.sin(math.pi / 4), 0.0]
+    w.d.qvel[r.rv:r.rv + 6] = 0.0
+    w.held.pop(name, None)
+    mujoco.mj_forward(w.m, w.d)
+
+
+def test_removed_while_fallen_lies_at_its_spot():
+    """Fix A (Chi 11-02): a robot removed while fallen lies at its penalty spot supine along the touchline, the whole
+    robot outside the field, spots BENCH_SPACING_M (1.6 m) apart; not held: the skill layer's get-up runs; standing
+    UP_HOLD_S there it is held standing and released at its time; one that never gets up stays penalized past its time;
+    a robot removed standing is placed standing as before; the joint level's rows act on its lying robot only."""
+    w = world()
+    spots = [w.bench_xy(r) for r in S.TEAM_ROBOTS["A"]]
+    assert all(abs(abs(spots[i + 1][0] - spots[i][0]) - S.BENCH_SPACING_M) < 1e-9 for i in range(len(spots) - 1))
+    assert S.BENCH_SPACING_M >= 1.6 - 1e-9 or S.N > 3
+    for r in S.ROBOTS:
+        if r not in ("A2", "A3"):
+            w._penalize(r, "test", counts=False)
+    w.ko, w.state, w.ready = None, "play", None
+    w.place("A3", -3.0, 2.0, 0.0)
+    _down(w, "A2")
+    run_steps(w, 2)
+    assert w.fallen["A2"] is not None
+    w._incapable("A2", "incapable robot (test)")
+    assert "A2" in w.lying and w.penalty["A2"] and w._pen_info("A2").get("lying") is True
+    rb = w.rob["A2"]
+    bx, by = w.bench_xy("A2")
+    assert float(np.hypot(*(rb.xy(w.d) - (bx, by)))) < 1e-6 and rb.tilt(w.d) > math.radians(80)
+    gy = [w.d.geom_xpos[g][1] for g in range(w.m.ngeom) if w._geom_robot.get(g) == "A2"]
+    assert max(gy) < -S.HALF_W, max(gy)                         # the whole robot outside the field (team A: y < 0)
+    w._penalize("A3", "test standing", counts=False)            # removed standing: stood up at its spot as before
+    assert "A3" not in w.lying and w.rob["A3"].height(w.d) > S.UP_Z
+    until = w.penalty["A2"]["until"]
+    got = None
+    for _ in range(int(20.0 / S.CONTROL_DT)):
+        w.advance()
+        if "A2" not in w.lying:
+            got = w.k
+            break
+    if "getup" in w.skl["A2"]:                                 # the frozen get-up stands it up at the spot
+        assert got is not None and [e for e in w.events if e["ev"] == "got_up_at_bench"]
+        assert w.penalty["A2"] and w.rob["A2"].height(w.d) > S.UP_Z
+        for _ in range(until - w.k + int(5.0 / S.CONTROL_DT)):   # (dropped balls meanwhile: set pauses the time)
+            if w.stopped:
+                w.resume()
+            w.advance()
+            if w.penalty["A2"] is None:
+                break
+        assert w.penalty["A2"] is None and [e for e in w.events if e["ev"] == "penalty_over" and e["robot"] == "A2"]
+        assert not [e for e in w.events if e["ev"] == "handler_assist"]   # got up by itself: no help, back at its time
+    w2 = world()                                               # never gets up: penalized past its time
+    for r in S.ROBOTS:
+        if r != "A2":
+            w2._penalize(r, "test", counts=False)
+    w2.ko, w2.state, w2.ready = None, "play", None
+    w2.skl["A2"].pop("getup", None)
+    _down(w2, "A2")
+    run_steps(w2, 2)
+    w2._incapable("A2", "incapable robot (test)")
+    until = w2.penalty["A2"]["until"]
+    for _ in range(until - w2.k + 100):
+        if w2.stopped:
+            w2.resume()
+        w2.advance()
+    assert w2.penalty["A2"] and "A2" in w2.lying and w2._pen_info("A2")["remaining_s"] == 0.0
+    m = P.SPORT.build(jcfg("duel"))                            # the joint level: rows act on its lying robot
+    for r in S.ROBOTS:
+        if r != "A2":
+            m.w._penalize(r, "test", counts=False)
+    m.w.ko, m.w.state, m.w.ready = None, "play", None
+    _down(m.w, "A2")
+    m.step()
+    m.w._incapable("A2", "incapable robot (test)")
+    assert "A2" in m.w.lying and m.why_not("A2") is None
+    assert "k" in m.apply("A", {"type": "joints", "q": list(m.w.rest_q), "entity": "2"})
+    m2 = P.SPORT.build(cfg("duel"))                            # the high level: its skill layer, commands refused
+    for r in S.ROBOTS:
+        if r != "A2":
+            m2.w._penalize(r, "test", counts=False)
+    m2.w.ko, m2.w.state, m2.w.ready = None, "play", None
+    _down(m2.w, "A2")
+    m2.step()
+    m2.w._incapable("A2", "incapable robot (test)")
+    assert "penalized" in (m2.why_not("A2") or "")
+
+
+def test_handler_stands_up_a_robot_lying_past_its_penalty():
+    """soccer-rc-25 (Chi 11-04, option B; D10): a robot still lying at its penalty spot HANDLER_ASSIST_S (20 s) after
+    its penalty time ran out is stood up there by its handler (event handler_assist) and serves HANDLER_EXTRA_S (30 s)
+    more off the field, then re-enters as any removed robot (up to soccer-rc-22 it lay there until the half's end)."""
+    dt = S.CONTROL_DT
+    w = world()
+    for r in S.ROBOTS:
+        if r != "A2":
+            w._penalize(r, "test", counts=False)
+    w.ko, w.state, w.ready = None, "play", None
+    w.skl["A2"].pop("getup", None)                              # it never gets up by itself
+    _down(w, "A2")
+    run_steps(w, 2)
+    w._incapable("A2", "incapable robot (test)")
+    until = w.penalty["A2"]["until"]
+    for _ in range(until - w.k + int((S.HANDLER_ASSIST_S - 0.5) / dt)):
+        if w.stopped:
+            w.resume()
+        w.advance()
+    assert "A2" in w.lying and w.penalty["A2"] and not [e for e in w.events if e["ev"] == "handler_assist"]
+    for _ in range(int(1.0 / dt)):
+        if w.stopped:
+            w.resume()
+        w.advance()
+    ev = [e for e in w.events if e["ev"] == "handler_assist"]
+    assert len(ev) == 1 and ev[0]["robot"] == "A2" and abs(ev[0]["overdue_s"] - S.HANDLER_ASSIST_S) < 0.05
+    assert ev[0]["extra_s"] == S.HANDLER_EXTRA_S
+    assert "A2" not in w.lying and w.penalty["A2"] and w.rob["A2"].height(w.d) > S.UP_Z     # standing at its spot
+    assert abs(w._pen_info("A2")["remaining_s"] - (S.HANDLER_EXTRA_S - 0.5)) < 0.1
+    for _ in range(int((S.HANDLER_EXTRA_S + 2 * S.SET_S + 1.0) / dt)):
+        if w.stopped:
+            w.resume()
+        w.advance()
+        if w.penalty["A2"] is None:
+            break
+    back = [e for e in w.events if e["ev"] == "penalty_over" and e["robot"] == "A2"]
+    assert w.penalty["A2"] is None and back, (w.state, w._pen_info("A2"), [e["ev"] for e in w.events[-15:]])
+    sets = sum(1 for e in w.events if e["ev"] == "set" and ev[0]["k"] < e["k"] < back[-1]["k"])
+    assert abs((back[-1]["k"] - ev[0]["k"]) * dt - S.HANDLER_EXTRA_S - sets * S.SET_S) < 0.05   # (set: time stands)
+
+
+def test_lying_robot_cleared_at_half_time():
+    """A robot lying at its spot when the half ends is placed by the handlers as every robot (penalties end)."""
+    with half(3.0):
+        w = world()
+        w.skl["A2"].pop("getup", None)
+        w.ko, w.state, w.ready = None, "play", None
+        _down(w, "A2")
+        run_steps(w, 2)
+        w._incapable("A2", "incapable robot (test)")
+        assert "A2" in w.lying
+        for _ in range(int(10 / S.CONTROL_DT)):
+            if w.stopped:
+                break
+            w.advance()
+        assert w.stopped and w.stopped["kind"] == "half_time"
+        assert "A2" not in w.lying and w.penalty["A2"] is None and w.rob["A2"].height(w.d) > S.UP_Z
+
+
+def test_quick_rise_and_fall_is_one_attempt():
+    """Fix C (Chi 11-02): a re-rise within ATTEMPT_MERGE_S of a sink-back is the same attempt; lying ATTEMPT_MERGE_S
+    after it fails it."""
+    w = _alone(x=-3.0)
+    _down(w, "A1")
+    run_steps(w, 2)
+    rb = w.rob["A1"]
+
+    def rise(dz, n=10):
+        for _ in range(n):
+            w.d.qpos[rb.rq + 2] += dz / n
+            w.d.qvel[rb.rv:rb.rv + 6] = 0.0
+            mujoco.mj_forward(w.m, w.d)
+            w._fall_step("A1")
+            w.k += 1
+
+    def lie(s):
+        for _ in range(int(round(s / S.CONTROL_DT))):
+            w._fall_step("A1")
+            w.k += 1
+    h = S.ATTEMPT_RISE_M + 0.05
+    for _ in range(5):                                         # five bounces 0.4 s apart: one attempt, no failure
+        rise(h)
+        rise(-h)
+        lie(0.2)
+    f = w.fall["A1"]
+    assert f["attempts"] == 1 and f["failed"] == 0 and not w.penalty["A1"], f
+    lie(S.ATTEMPT_MERGE_S)
+    assert w.fall["A1"]["failed"] == 1 and w.fall["A1"]["attempt"] is None
+
+
+def test_fallen_robot_against_the_goal_is_not_leaving_the_field():
+    """Fix C (game.tex 563 "walks into the goal"): a fallen robot against the goalposts / net is left to the fall rules;
+    a standing one is still removed after GOAL_STUCK_S."""
+    for fallen in (True, False):
+        w = _alone(x=-3.0)
+        w.skl["A1"].pop("getup", None)
+        for _ in range(int((S.GOAL_STUCK_S + 1.0) / S.CONTROL_DT)):
+            w.goal_contact_k["A1"] = w.k + 1                   # (touching the net every step)
+            if fallen:
+                w.fallen["A1"] = w.fallen["A1"] if w.fallen["A1"] is not None else w.k
+            w.advance()
+            if w.penalty["A1"]:
+                break
+        why = (w.penalty["A1"] or {}).get("why", "")
+        assert ("against the goal" in why) == (not fallen), (fallen, why)
+
+
+def test_pushed_over_call_needs_contact_force():
+    """Chi 11-02: a pushed-over call needs PUSH_IMPULSE_NS (60 N s) of contact between the two in the last
+    PUSH_WINDOW_S; the opponent's approach speed alone is not enough."""
+    from collections import deque
+    for imp, called in ((S.PUSH_IMPULSE_NS - 1.0, False), (S.PUSH_IMPULSE_NS + 1.0, True)):
+        w = world()
+        w.ko, w.state, w.ready = None, "play", None
+        key = ("A2", "B2")
+        w.contact_opp[key] = dict(k0=w.k - 10, k=w.k, va=0.0, vb=10 * 0.6, n=10, pa=np.zeros(2), pb=np.zeros(2))
+        n = int(round(S.PUSH_WINDOW_S / S.CONTROL_DT))
+        w.push_imp[key] = deque([imp / n] * n, maxlen=n)
+        assert abs(w.contact_impulse("B2", "A2") - imp) < 1e-9
+        w.fallen["A2"] = w.k
+        w._judge_push("A2")
+        assert bool(w.penalty["B2"]) == called and (not called or "pushing (A2 fell)" in w.penalty["B2"]["why"])
+
+
+def test_contact_impulse_is_measured():
+    """the referee's contact impulse between opponents: two robots pressed together carry it, apart none"""
+    w = world()
+    w.ko, w.state, w.ready = None, "play", None
+    for r in S.ROBOTS:
+        if r not in ("A2", "B2"):
+            w._penalize(r, "test", counts=False)
+    w.place("A2", 0.0, 0.0, 0.0)
+    w.place("B2", 0.35, 0.0, math.pi)
+    mujoco.mj_forward(w.m, w.d)
+    w.command("A2", dict(type="walk", v=list(S.walk_api([0.3, 0.0, 0.0]))))   # A2 walks into B2
+    most = 0.0
+    for _ in range(100):
+        w.advance()
+        most = max(most, w.contact_impulse("A2", "B2"))
+    assert most > 10.0, most
+    w.place("B2", 3.0, 0.0, math.pi)
+    mujoco.mj_forward(w.m, w.d)
+    run_steps(w, int(S.PUSH_WINDOW_S / S.CONTROL_DT) + 2)
+    assert w.contact_impulse("A2", "B2") == 0.0
+
+
+def test_no_review_after_a_dropped_ball():
+    """Chi 11-02: a dropped ball (global game stuck) gives no review (the play goes on at once); goals, half time and
+    full time keep theirs."""
+    m = P.SPORT.build(cfg("duel"))
+    w = m.w
+    w.ko, w.state, w.ready = None, "play", None
+    w._stop("global_game_stuck", "dropped")
+    ph = m.phase()
+    assert ph.state == P.UNIT_OVER and tuple(ph.review) == ()
+    m.resume()
+    w.ko, w.state, w.ready = None, "play", None
+    w._stop("goal", "kickoff", team="A")
+    assert tuple(m.phase().review) == tuple(m.cfg.seats)
+    m.resume()
+    w._stop("half_time", "half")
+    assert tuple(m.phase().review) == tuple(m.cfg.seats)
 
 
 if __name__ == "__main__":

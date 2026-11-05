@@ -8,7 +8,9 @@ over and finished on 2026-10-27 (revision badminton-g1-3):
    the shuttle (5.1 g) and the robot's effective mass at the contact point (from its own MuJoCo model,
    `1 / (n' J M^-1 J' n)`: arm, racket and body, 0.05-0.3 kg along the face normal) exchange an impulse
    `(1 + e) u / (1/m_s + 1/m)` along the normal, Coulomb friction (0.4) along the face, the robot gets the opposite
-   impulse. e = 0.52 at the head centre (falls by 30 % towards the frame). A resting shuttle leaves at ~1.4-1.5 x the
+   impulse. e = 0.52 at the head centre (falls by 30 % towards the frame). The hittable area is the strings' oval inside
+   the frame (half axes 0.085 m across the face, 0.10 m along the shaft; `contact.HEAD_W` / `HEAD_H`, `contact.rim`);
+   until badminton-g1-10 it was a 0.10 m circle, whose sides reached the frame's outside edge (17.6 % more area). A resting shuttle leaves at ~1.4-1.5 x the
    head's normal speed. The pilot and the Franka sport used `4 x head speed` (a gain); that is gone. The shuttle has
    the real feather shuttle's drag (terminal speed 6.8 m/s).
 2. **One reference opponent at platform parity** (`opponent.py`, style `ref`; format `match`, level 1): a G1 with the
@@ -35,7 +37,12 @@ over and finished on 2026-10-27 (revision badminton-g1-3):
 | `scene.py`, `perceive.py` | the head cameras' drawing; cork detection and the ray fit |
 | `navigate.py`, `waiting.py` | walking (copies of beach volleyball's, byte-identical) |
 | `plugin.py`, `skill_api.py`, `sport.toml`, `grade.py`, `builtin_players.py` | contract 2, the skill contracts, the declarations, the grade hook, the camera reference player (the tasks' oracle) |
-| `practice_player/partner.py` | the black-box practice player (its own container; never in the simulator or the seat) |
+| `practice_player/refpartner.py`, `engref.py`, `g1kit.py`, `walker_g1.py`, `rl/` | the black-box practice player, the Engineer reference (its own container; never in the simulator or the seat); also the tasks' oracle |
+| `practice_player/partner.py` | the skill-layer partner (the practice player before G1FIX round 3; kept for the record) |
+| `practice_player/truthpartner.py`, `hardserve.py` | PPTRAIN 11-02: the practice player reading the shuttle's true state (declared, its seat only), the hard-serve variant |
+| `practice_player/twinstroke.py`, `rl/g1_twinstroke.npz` | G1PPTWIN 11-03: the practice player (the default): the truth practice player with a rally controller trained in the GPU twin |
+| `seat/shuttle_gpu.py`, `seat/shuttle_parity.py` | the GPU twin with the shuttle (seat: `/opt/ro/lib/shuttle_gpu.py`), its parity test against the match world |
+| `diag/twin_receive_train.py`, `diag/twin_receive_drill.py`, `diag/twin_receive_replay.py` | G1TWIN's demonstration (platform only, not in the seat): a receive policy trained in the twin, played in the official world, the same serves replayed in the twin |
 | `screen/qualify.py`, `screen/reference.py` | in-process matches of two platform brains at the seat's timing (the qualification), the tools/check stage-5 hook |
 | `diag/gate.py`, `diag/repertoire.py`, `diag/eyecal.py`, `diag/reachtab.py`, `diag/practice_player_play.py` | the feasibility gate, the serve repertoire, the camera model's calibration, the reference player's reach table, the partner in process |
 
@@ -126,30 +133,139 @@ in time, 16 % no stroke the planner could lower. Next round: a reference built o
 
 ## The practice player
 
-`practice_player/partner.py`: camera only, its own code (ray fit with drag, a high shot to the middle of your half, the platform's
-stance), high serves to the middle of the service court. A black box in its own container (core/practice_player.py, sport.toml
-[devworld.practice_player]). Strength, in process (`diag/practice_player_play.py`, the partner on both robots, seed 1): of 16 points, 9 legal
-serves went unreturned and 7 serves were faults (5 misses, 2 feet moved); it returned nothing. It is a serving partner
-that also tries returns; the shuttle machine (`none`) is the better feeder for returns.
+Since G1FIX 11-02 (Chi: "the practice player is the agent's model to learn from") the practice player is the
+platform's strongest program, the Engineer reference (`practice_player/engref.py` with `walker_g1.py`, `rl/` and its
+own helpers `g1kit.py`; `refpartner.py` adapts it to the practice player's interface): the joint layer, the trained
+walking policy, the canned stroke library, the receive planned from the server's toss, a random legal serve each
+point. It plays robot B of a practice world at the joint layer (sport.toml [devworld.practice_player]: level low,
+every 2 steps, 2 CPUs of its own) in its own container, a black box to the seat; the same files make the Engineer
+task's oracle (generate.py copies them flat into solution/). Both duel seats meet the same practice player; the
+duel's opponent is the other model. Measurements: screening/g1fix_1102_zh.md.
 
-## GPU tier (not built)
+Receive (G1RECV 11-02, Chi's D-g1reach-a/b): the reference asks for a receiving stance per service court (the
+`stance` command; right court +0.15 / +0.3 m from the spot, left court -0.05 / 0) and receives the other's serve
+standing still with a short swing of the waist and right arm (`rl/g1_recv.npz`: 385 swings of 0.14-0.55 s from the
+ready posture to the contact, rebuilt from G1REACH's demonstrated returns of legal serves, screening/g1reach_1102_zh.md,
+by screening/g1recv_1102_data/kit/recvlib.py; per swing the rows, the contact row, the shuttle's point and velocity at
+the contact from the pelvis, the face, the head velocity, the Jacobians and its demonstrated return). The fitted flight
+picks the swing whose contact point it passes nearest (within 0.10 m, the head moved onto it by the arm) and whose
+return lands in, timed to the flight; with none, or when the walk to the canned stroke's stance is in time (the slow
+high serves), the walker and the canned strokes as before. Only swings that turn the waist at most 11 rad/s are used
+(faster ones spun the robot about its feet after the contact); 8 steps after the contact the walking policy takes the
+legs and waist.
 
-What a GPU training world for this sport needs:
+Since PPTRAIN 11-02 the practice player plans every shot from the shuttle's true position and velocity
+(`truthpartner.py`: the Engineer reference's own planner on the true flight in place of its camera fit; serves,
+walking and strokes unchanged). The practice world gives this truth to the practice player's seat only
+(`state.robot.practice_truth`, sport.toml [devworld.practice_player] truth_state, stated in the practice note), never
+to a seat; as HSL's practice player reads the ball. It returns 64.9 % of the 11-01 match serve types (47.2 % with its
+cameras) and won 26 of 26 practice-world games against the camera reference. The G1FIX practice player
+(`refpartner:RefPartner`) and the hard-serve variant (`hardserve:HardServePartner`) stay selectable in sport.toml.
+Measurements: screening/pptrain_badminton_g1_1102_zh.md.
 
-1. **A batched world**: the G1 + racket model in MuJoCo Warp / MJX (the 25k visual meshes dropped; collision geoms as
-   capsules / convex hulls; the 610 self-collision pairs reduced to the arm-vs-body set the stroke can reach), the
-   library's arbiter servo (PD + Unitree's torque-speed curves) and FALCON's policy (a 5-frame MLP, weights in
-   `bodies/unitree_g1/policy`) as batched GPU ops, 1 kHz physics (or 500 Hz validated against the 1 kHz CPU world).
-2. **The shuttle and the impact on GPU**: the drag integrator and `contact.impact` with the effective mass from the
-   batched `J M^-1 J'` (MJX has the mass matrix factor); the referee as a vectorised state machine (serve, faults,
-   landing, scoring).
-3. **Opponents that fit a GPU loop**: the scripted peers here plan with IK and previews on the CPU (seconds per
-   decision); a training world needs the public shuttle machine (the practice `none` feeder, vectorised) and self-play.
-4. **Observations**: proprioception and the true shuttle state for a teacher; for camera students a batched renderer
-   (MuJoCo Warp's ray caster or Madrona) of the two head cameras at 480 x 360, or a distilled detector.
-5. **Interface and checks**: a vectorised practice API (reset / step with the Engineer track's joint commands at
-   100 Hz); a sim-to-sim check that a policy trained on the GPU world keeps its return rate in the CPU match world
-   (the official world stays the CPU one: exact replays); seat resources with `gpus = 1` in the TaskSpec.
+Since G1PPTWIN 11-03 (Chi: "the practice player is the strongest program we have") the practice player plays its rallies
+with a learned controller (`twinstroke.py`, `rl/g1_twinstroke.npz`; sport.toml player `twinstroke:TwinStrokePartner`,
+every control step): from the serve's delivery (receiving) or 0.3 s after its own serve to the end of the point, an MLP
+reads the robot's state, the racket and the shuttle's true state with its predicted descent through 0.7 / 1.1 / 1.5 m,
+and sets the right arm, an offset of the waist and an offset of the pelvis target; the walking policy (`walker_g1.py`)
+drives the legs towards that target with the Engineer reference's position controller. Placement, the receive stance
+and its serves stay the truth practice player's. It was trained with PPO in the GPU twin with the shuttle
+(`seat/shuttle_gpu.py`; `diag/pptwin_train.py`: legal serves to both courts incl. measured G1 serves, rally shots and
+its own returns mirrored, rallies of several strokes) and measured in the official world (`diag/pptwin_games.py`,
+`pptwin_recv.py`, `pptwin_record.py`, `pptwin_agg.py`). One control call takes about 1 ms (p99 about 2 ms) on a CPU.
+
+Retest-only opponent levels (GROWTH2 11-04; sport.toml [devworld.practice_player] platform_levels = [21, 22]): the
+growth re-test plays a frozen program of format match against the practice player instead of the reference G1, with
+RCB_LEVEL = 21 (the truth practice player, `truthpartner:TruthPartner`: the "strong" tier) or 22 (`twinstroke:
+TwinStrokePartner`, the default practice player: the "strongest" tier). The levels are not in [formats.match] or
+[official] levels, the seeds, the instruction, RULES or `/spec`; the world refuses them in format duel. The opponent
+(`opponent.PartnerOpponent`, opponent.py's PARTNERS) plays robot B at the joint layer as its practice world runs it:
+the view of its seat (`Match.partner_view`: its robot's whitelisted state with `practice_truth`, no images, as
+realtime_images = false), a decision every `every_s` of the class (21: 20 ms, 22: 10 ms) while a point is in play,
+its act body checked by the joint layer and applied at the boundary where the world has it (L 0). Where the core waits
+for the platform (core/local.py, synchronous worlds) it runs in the world's process, deterministic; in a real-time
+world in one process of its own pinned to the platform seat's CPUs ([platform_seat] cpus = 2, RO_PLATFORM_CPUS), the
+world never waiting for it. With these levels declared, tools/sportlib.py copies `practice_player/` into the simulator
+directory (private_official: never in a practice sandbox or a seat).
+In the official world it returns 122 of 129 serves of the 11-01 match serve types (the truth practice player 58) and
+88 % of 285 measured G1 serves (58 %); against the camera reference it won 32 of 32 practice-world games with a point
+share of 0.86 (the truth practice player 0.73, paired +13 points), returning the third stroke 91 % of the time (65 %);
+it won 32 of 32 games against the truth practice player (353:133). Measurements: screening/pptrain_g1twin_1103_zh.md.
+`truthpartner:TruthPartner` stays selectable.
+
+The skill-layer partner (`practice_player/partner.py`, v2 G1FIX: its own toss tracking, a stroke-variant ladder, a
+high/deep and a short/flat legal serve) is kept for the record: 23.2 % of the 13 match serve types returned, 96.3 %
+legal serves. The first server in a practice world alternates with the practice seed (/new `first` chooses).
+
+## Scene drills (/set)
+
+In a practice world with opponent `none` (the shuttle machine), `/set` (`game practice set`, or a world's `set` in
+`/opt/practice`) queues receive scenes, one per point, so a seat drills receives without playing whole points
+(Chi 11-02): the opponent's serve of a kind (`high`, `flick`, `drive`, `short`; from its service position, hit
+1.10 m high, solved to the landing you give or the kind's depth of your service court) or any shuttle state
+(`launch`: position and velocity, e.g. a mid-rally shot), with your robot placed at a `stance`. A world with scenes
+runs until closed (no game end); after the queue the machine's own feeds resume. The text is sport.toml
+`[devworld] set`; `test_practice_set_drills_50_receives` drills 50 (2.6 s simulated per drill; about 0.2 s wall
+without images, about 2 s with the reference receiving on its cameras).
+
+## GPU training kit: the twin with the shuttle
+
+The Engineer seat's GPU kit (`docs/gpu_training_kit.md`) has the official twin of the G1 with its racket
+(`seat/g1_badminton_robot_only.xml`, `seat/g1_badminton_chain.json`, `bodies.gpu.twin.GpuTwin`) and, since G1TWIN
+(11-03), the shuttle in it: `seat/shuttle_gpu.py`, in the seat as `/opt/ro/lib/shuttle_gpu.py` next to `court.py` and
+`contact.py`, whose constants it reads (nothing copied).
+
+| Part | What it does | As in the match |
+|---|---|---|
+| `ShuttleTwin` | `GpuTwin` with a shuttle per world: `launch(ids, p, v)`, `step(rows, ...)`, then `event`, `hit`, `ret`, `d_min` | `rally.Shuttle.substep` / `_check_hit` / `step_all` |
+| flight | gravity and quadratic drag, 1 ms semi-implicit Euler, two steps after each 2 ms physics step | `court.sh_step`, `court.SHUTTLE_DT` |
+| contact | the string plane (the racket site's x axis) interpolated between physics steps, crossed inside the strings' oval (`contact.rim` <= 1: `HEAD_W` across, `HEAD_H` along the shaft); the racket's velocity `J(point) qvel`; the effective mass along the normal and the slip from MuJoCo Warp's factorised mass matrix; the impact law; the opposite impulse on the robot | `rally._check_hit`, `world.effective_mass`, `contact.impact` |
+| net, floor, body | below the net top between the posts or outside the posts; the floor; the robot's collision geoms (MuJoCo Warp's ray cast) | `court.net_cross`, `rally.Shuttle.substep` (mj_ray) |
+| lines | a hit's return flown to its end at once (`fly`, float64, one Warp kernel) and judged | `court.Court.in_court` |
+| `ShotSampler` | legal serves into a service court (from the server's spot, hit below `SERVE_MAX_Z`, upwards) and rally shots into your half (landing areas as arguments: deep, short, wide), kept by their exact flights | `court.Court.spot` / `in_service`, Law 9.1 |
+| cross-world state transfer | `hit['p_out']`, `hit['v_out']`, `hit['time']` (a world's shot and its time), `advance` (flown on), `mirror` (to the other half), `launch(ids, p, v, at_step=k)` (the incoming shuttle of any world at its control step k): one world's return is another world's incoming shot | the match's two worlds share one shuttle (`rally.to_side`) |
+
+Parity (`seat/shuttle_parity.py`, `tests/test_gpu_kit.py test_shuttle_parity`): the twin against the match's own code
+(`world.World` in the joint mode + `rally.Shuttle`, MuJoCo 3.3.7) from the same initial conditions: incoming flights
+(landing point, flight time) and random swings of the waist and right arm meeting aimed shuttles (hit or not, contact
+point, off-centre distance, effective mass, outgoing velocity, the return's landing and judgement). The numbers:
+`sport.toml [seat.low.train_kit]` notes (they go into the Engineer tasks' instructions) and the G1TWIN report.
+
+The robot is the full 29-joint G1 of the official twin (legs, waist, arms). Not in the twin: the referee, the score and
+the serve sequence, the opponent robot (shots come from `ShotSampler`, another world's shot or your own launch states) and the head cameras (the twin gives the shuttle's true state; the match program sees it
+only through its cameras).
+
+## Revision history
+
+What each `sport.toml` revision changed (moved here from sport.toml's comments on 11-04, BLACKBOX: the seats' practice
+trees carry sport.toml, so it names no detail of the platform's players).
+
+- 12 (G1HAND 11-04, Chi): the right rubber hand is no longer drawn (the racket's grip ran through its fingers); the racket sits on the wrist's end face in an adapter (a flange and a clamp sleeve, scene.py racket_adapter). Drawing only (the players' head-camera images and the spectators' video): the hand had no collision geom and no mass of its own (its mass stays in the wrist_yaw_link's inertial), the adapter has neither; the physics, world.py's model and the GPU twin are unchanged
+- 11 (GROWTH2 11-04): format match takes the retest-only opponent levels 21 / 22 (the practice player as the opponent: "The practice player"); level 1 and every task unchanged in play
+- 10 (RACKET 11-04, Chi): the strings are the oval inside the frame (racket.xml ellipsoid 0.085 x 0.10 m; the hit test contact.rim <= 1 in rally.py and the twin), was a 0.10 m circle (the drawn strings a box) reaching the frame's outside edge
+- 9 (G1PPTWIN 11-03, Chi): the practice player plays its rallies with a controller trained in the GPU twin (twinstroke:TwinStrokePartner, every control step; screening/pptrain_g1twin_1103_zh.md)
+- 8 (G1GATE 11-03, Chi via the coordinator): the Engineer reference (the oracle and the practice player) waits between shots 1.70 m from the net (was 1.45 m) and turns back to face the net twice as fast (practice_player/engref.py HOME, YAW_K): the gate drill's back-move feeds and wide returns. The toss for service follows BWF Law 6 (D7): a coin toss drawn from the match seed (plugin.toss_winner; as curling's hammer and billiards' break), its winner chooses to serve or receive first ({'type': 'service'}; default: serve); before, the side named first always served
+- (PCAM 11-03, same revision:) every practice world observes its task format's keys (opponent_level in format match only; before, it followed the world's seat count); with core 0.5.21 every practice world draws the match's every-step camera (2 x 480 x 360, latency L)
+- 7 (OURGAPS 11-03, Chi via the coordinator): the match's 400th hit ends the rally (a let) and the match at once (match.py _hit_cap; before, MAX_HITS was checked only at a point's end, so a rally had no finite length); [termination] declared from the rules; [safe_action] declared per track
+- 6 (PPTRAIN 11-02): the practice player reads the shuttle's true state (declared: [devworld.practice_player] truth_state; truthpartner:TruthPartner); the variant hardserve:HardServePartner selectable
+- 5 (G1FIX 11-02): the practice player receives (its own toss tracking, early flight fit, re-planned acts) and serves a legal normal / hard rotation, the practice world's first server alternates with the practice seed, and the Engineer reference plans its serve receive earlier (the other's toss tracked from its cameras, the serve's launch prior, its first fit from 2 frames, no walk home before it);
+- (D-exg1, Chi 11-02, same revision:) the Engineer reference serves a random legal serve each point; the referee calls shuttles outside the net posts (13.3.2), service positions at the ready step (9.1.3) and shuttles touching a body (13);
+- (D-g1fix, Chi 11-02, same revision:) the practice player is the Engineer reference, which anticipates a serve from the toss, has 0.6 / 0.7 x strokes and draws from 30 measured legal serves (12 right / 18 left) scattered per serve;
+- (D-g1reach, Chi 11-02, same revision:) the receiver chooses its stance within its service court (stance, Law 9.1.3), and the Engineer reference receives serves with short swings (0.14-0.44 s, rl/g1_recv.npz) from a chosen stance per court
+- 4 (G1B1 11-01, the v0.1 release candidate): the Engineer track "nothing given" (Chi 10-30 / 10-31: the joint layer's G1 has no walking policy, walking or hold service, plan rows for all 29 joints saturated at the limits, no lifting within a rally (D10 rule D), one GPU per seat, 2 h of preparation, x1) and the pelvis gyro in the pelvis frame (d999f9b12 / #487: it changes what the Engineer observes); the skill layer unchanged.
+- Earlier (1: the pilot, 2026-10-13: sports/badminton's opponent and its contact law of gain 4; 2: physical impact, peer opponents, the duel, both tracks, the new framework;
+- 3 (10-27 takeover): one reference opponent at platform parity, forehand serve spots, the practice player;
+- 3a (10-30): the Engineer track "nothing given" as an experiment; 3b is #492's Athlete x1 planner, not on main)
+
+The practice player's variants (`[devworld.practice_player] player`): `twinstroke:TwinStrokePartner` (default, G1PPTWIN
+11-03: the truth practice player's placement, receive stance and serves with a rally controller trained in the GPU twin,
+from the serve's delivery or 0.3 s after its own serve to the end of the point; it walks every 2 steps, the controller
+runs every step), `truthpartner:TruthPartner` (PPTRAIN-G1 11-02: the Engineer reference planning every shot from the
+shuttle's true state), `refpartner:RefPartner` (G1FIX: cameras only), `hardserve:HardServePartner` (cameras, serves drawn
+by how often they won reference duels outright), `truthpartner:TruthHardPartner` (both). The Engineer reference
+(engref.py + walker_g1.py + rl/: the trained walking policy, the canned stroke library, the receive planned from the
+toss, a random legal serve each point) plays robot B through refpartner.py since G1FIX (Chi 11-02); before (D3 11-01) it
+was a held-out opponent.
 
 ## What is left
 

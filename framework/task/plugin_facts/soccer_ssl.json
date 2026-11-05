@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:7c3e7f0ec94523ab0bd79f2c50292833a128abefe9b23040004da0ffe6e725f4",
+ "source": "sha256:717c5d3a7b26a3c74b340ffafcd4b9feadeb2a1c5f898c332fa3a72c227db57a",
  "sport": "soccer_ssl",
  "tasks": {
   "soccer_ssl-duel-wallclock-program-lowlevel-persistent-standard": {
@@ -11,16 +11,12 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-9",
+   "revision": "soccer_ssl-11d",
    "seats": {
     "A": {
      "actions": [
-      "vel",
-      "wheels",
-      "kick",
-      "dribble",
-      "substitute",
-      "batch"
+      "robot_control",
+      "substitute"
      ],
      "cameras": [],
      "entities": [
@@ -82,12 +78,8 @@
     },
     "B": {
      "actions": [
-      "vel",
-      "wheels",
-      "kick",
-      "dribble",
-      "substitute",
-      "batch"
+      "robot_control",
+      "substitute"
      ],
      "cameras": [],
      "entities": [
@@ -156,16 +148,12 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-9",
+   "revision": "soccer_ssl-11d",
    "seats": {
     "A": {
      "actions": [
-      "vel",
-      "wheels",
-      "kick",
-      "dribble",
-      "substitute",
-      "batch"
+      "robot_control",
+      "substitute"
      ],
      "cameras": [],
      "entities": [
@@ -227,12 +215,8 @@
     },
     "B": {
      "actions": [
-      "vel",
-      "wheels",
-      "kick",
-      "dribble",
-      "substitute",
-      "batch"
+      "robot_control",
+      "substitute"
      ],
      "cameras": [],
      "entities": [
@@ -301,7 +285,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-9",
+   "revision": "soccer_ssl-11d",
    "seats": {
     "A": {
      "actions": [
@@ -444,7 +428,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-9",
+   "revision": "soccer_ssl-11d",
    "seats": {
     "A": {
      "actions": [
@@ -587,16 +571,12 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-9",
+   "revision": "soccer_ssl-11d",
    "seats": {
     "A": {
      "actions": [
-      "vel",
-      "wheels",
-      "kick",
-      "dribble",
-      "substitute",
-      "batch"
+      "robot_control",
+      "substitute"
      ],
      "cameras": [],
      "entities": [
@@ -665,16 +645,12 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-9",
+   "revision": "soccer_ssl-11d",
    "seats": {
     "A": {
      "actions": [
-      "vel",
-      "wheels",
-      "kick",
-      "dribble",
-      "substitute",
-      "batch"
+      "robot_control",
+      "substitute"
      ],
      "cameras": [],
      "entities": [
@@ -743,7 +719,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-9",
+   "revision": "soccer_ssl-11d",
    "seats": {
     "A": {
      "actions": [
@@ -820,7 +796,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-9",
+   "revision": "soccer_ssl-11d",
    "seats": {
     "A": {
      "actions": [

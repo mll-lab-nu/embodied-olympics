@@ -20,7 +20,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Duration: this match declares no expected length; it lasts as long as its rules take.
 - Speed: during play the world runs at 1/20 of real speed (one second of game time takes 20 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
 - Safety cap: a wall-clock cap of 2 h counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
-- `game status` shows the current phase and the time left in it.
+- `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, review window, match time where it has a limit, safety cap); `game status` carries the same numbers under `deadlines`.
 
 ### Preparation
 - You have 30 minutes before the match starts; the official match world waits. Develop, train and test your programs.
@@ -66,6 +66,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 5. Resources & Practice
 ### Practice
 - A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays)). Read `/opt/practice/README.md`. It is available before, during and after play.
+- You can reset a practice world and set up a short scene with `game practice set` (or a world's `set` in `/opt/practice`): a ball launched from the opponents' side, or a serve; then play it for a few seconds. You need not play whole matches.
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
@@ -76,7 +77,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Your robot's model: `/opt/ro/g1_robot_only.xml`.
 
 ### Compute and workspace
-- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 16 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 32 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.
 
@@ -84,6 +85,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ### Running programs
 - You may act yourself or run programs that observe and command your robots continuously. `game program start "YOUR_COMMAND"` starts a program in a session of its own (output in `/app/output/program.log`): it keeps running while you think, inspect, develop or do other work, and after your session ends.
 - By hand, the same start is `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it.
+- Your seat's environment holds the match's address in `SIM_URL` (`http://sim:8000`) and the seat's id in `SEAT`: `game`, `ro_client` and the programs you start reach the match through them.
 
 ### Monitoring and updating
 - `game program status` shows what runs; `game program restart "NEW_COMMAND"` replaces a program: it stops the running program's process group, never your own shell, and starts the new one the same way; `game program stop` stops it; `--name` keeps several programs apart.
@@ -107,6 +109,6 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
-- Operation: `game start` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
+- Operation: `game start` · `game time` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
 - Development: `/opt/practice/README.md` · `game practice` · `/opt/ro/toolkit.toml` · `/opt/ro/g1_robot_only.xml`
 Before you develop or deploy your programs, read `game spec` and `game rules`.

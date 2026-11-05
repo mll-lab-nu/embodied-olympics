@@ -15,9 +15,10 @@ import pool_alloc  # noqa: E402
 import sportlib  # noqa: E402
 
 TID = "tabletennis-duel-wallclock-program-lowlevel-standard"
+ATHLETE_TID = "tabletennis-duel-wallclock-program-standard"
 
 
-def tt(pool=None, practice=False):
+def tt(pool=None, practice=False, tid=TID):
     """The low duel with the sport's own [pool] replaced by `pool` (None: no pool), as a skill-contract task (a legacy
     one, tools/legacy/skill_gen.py: under open control there is no skill container, fw-v1), so that the pool has all
     three roles."""
@@ -26,7 +27,7 @@ def tt(pool=None, practice=False):
     d.pop("pool", None)
     if pool is not None:
         d["pool"] = pool
-    t = dict(g.tasks_of("tabletennis"))[TID]
+    t = dict(g.tasks_of("tabletennis"))[tid]
     return d, t, practice
 
 
@@ -37,31 +38,60 @@ class Pool(unittest.TestCase):
     def tearDown(self):
         g.devworld = self._dw
 
-    def run_with(self, pool, practice, fn):
-        d, t, _ = tt(pool)
+    def run_with(self, pool, practice, fn, tid=TID):
+        d, t, _ = tt(pool, tid=tid)
         g.devworld = (lambda d, t: {}) if practice else (lambda d, t: None)   # with / without a practice service
         return fn(d, t)
 
     def test_absent_pool_keeps_old_lines(self):
-        """No [pool]: the old per-container limits, plus the same cpuset variables as a pool (FWINT2 10-20: every
-        backend pins each seat's containers to its reserved CPUs, HarborBackend included)."""
+        """No [pool] (an Athlete task: an Engineer seat always has one): the old per-container limits, plus the same
+        cpuset variables as a pool (FWINT2 10-20: every backend pins each seat's containers to its reserved CPUs,
+        HarborBackend included)."""
         old = ["    cpus: 2", "    mem_limit: 4g", "    pids_limit: 128"]
-        self.assertIsNone(self.run_with(None, True, g.pool))
-        a = self.run_with(None, True, lambda d, t: g.pool_lines(d, t, "player", "A", old))
+        ath = ATHLETE_TID
+        self.assertIsNone(self.run_with(None, True, g.pool, ath))
+        self.assertEqual(self.run_with(None, True, g.resource, ath)["memory"], "4g")
+        a = self.run_with(None, True, lambda d, t: g.pool_lines(d, t, "player", "A", old), ath)
         self.assertEqual(a[:3], old)
         self.assertEqual(a[3:], ['    cpuset: "${RCB_POOL_CPUS_A:-8-15,32-39}"'])     # the official layout's
-        b = self.run_with(None, True, lambda d, t: g.pool_lines(d, t, "practice", "B", old))
+        b = self.run_with(None, True, lambda d, t: g.pool_lines(d, t, "practice", "B", old), ath)
         self.assertEqual(b[3:], ['    cpuset: "${RCB_POOL_CPUS_B:-16-23,40-47}"'])    # L3 domains 1 and 2
-        sim = self.run_with(None, True, lambda d, t: g.pool_lines(d, t, "sim", "", old))
+        sim = self.run_with(None, True, lambda d, t: g.pool_lines(d, t, "sim", "", old), ath)
         self.assertEqual(sim, old + ['    cpuset: "${RCB_SIM_CPUS:-1-6,25-30}"'])      # core 0's domain
 
-    def test_split_sums_to_pool(self):
-        p = self.run_with({}, True, g.pool)
-        self.assertEqual(p["memory_mib"], {"player": 10240, "practice": 4096, "skill": 2048})
-        p = self.run_with({}, False, g.pool)               # no practice service: its share goes to the player
-        self.assertEqual(p["memory_mib"], {"player": 14336, "skill": 2048})
+    def test_engineer_seat_is_the_framework_size(self):
+        """Chi 11-01 (SEATRES): every Engineer seat has a pool of 32 GiB with a player pids limit of 8192, with or
+        without a sport [pool] (framework/task/defaults.toml [seat.memory] / [seat.pids]); a [pool] may raise them,
+        never lower them; the Athlete track keeps its sport's (the pool default 16g / 512)."""
+        for pool in (None, {}, {"gpus": 1}):
+            p = self.run_with(pool, False, g.pool)
+            self.assertEqual((sum(p["memory_mib"].values()), p["pids"]["player"]), (32768, 8192), pool)
+            self.assertEqual(self.run_with(pool, False, g.resource)["memory"], "32g", pool)
+        p = self.run_with({"memory": "48g", "pids": {"player": 16384}}, False, g.pool)   # raising is allowed
+        self.assertEqual((sum(p["memory_mib"].values()), p["pids"]["player"]), (49152, 16384))
+        for low in ({"memory": "16g"}, {"pids": {"player": 4096}}):
+            with self.assertRaises(ValueError):
+                self.run_with(low, False, g.pool)
         with self.assertRaises(ValueError):
-            self.run_with({"split": {"player": "12g"}}, True, g.pool)
+            self.run_with({"memory": "16g"}, False, g.resource)
+        p = self.run_with({}, False, g.pool, ATHLETE_TID)
+        self.assertEqual((sum(p["memory_mib"].values()), p["pids"]["player"]), (16384, 512))
+        self.assertEqual(self.run_with({"memory": "8g", "pids": {"player": 1024}}, False, g.pool,
+                                       ATHLETE_TID)["pids"]["player"], 1024)
+        import json
+        for f in sorted((TOOLS.parent / "tasks").glob("*/taskspec.json")):      # every written Engineer task
+            ts = json.loads(f.read_text())
+            if ts.get("track") == "engineer":
+                r = ts["seat_resources"]
+                self.assertEqual((r["memory"], r["pids"], r["cpus"]), ("32GiB", 8192, 16), f.parent.name)
+
+    def test_split_sums_to_pool(self):
+        p = self.run_with({}, True, g.pool)                # an Engineer seat: 32g (Chi 11-01)
+        self.assertEqual(p["memory_mib"], {"player": 26624, "practice": 4096, "skill": 2048})
+        p = self.run_with({}, False, g.pool)               # no practice service: its share goes to the player
+        self.assertEqual(p["memory_mib"], {"player": 30720, "skill": 2048})
+        with self.assertRaises(ValueError):
+            self.run_with({"split": {"player": "28g"}}, True, g.pool)
         with self.assertRaises(ValueError):
             self.run_with({"cores": 6}, True, g.pool)
 
@@ -114,9 +144,30 @@ class Pool(unittest.TestCase):
         self.assertTrue(cm.fits([16, 16]))                                 # 16 + 16 + 12 + 2 = 46
         self.assertTrue(cm.fits([16], 16))                                 # a seat against a platform seat
         self.assertFalse(cm.fits([16, 16, 16]))
+        for tid, t in g.tasks_of("drone"):                                # Chi 11-02: more than 2 player seats -> 96
+            m = g.machine(g.sportlib.decl("drone"), t)
+            n = m["seats"]["count"]
+            self.assertEqual(m["machine_vcpu"], 96 if n > 2 else 48, tid)
+            self.assertEqual(m.get("machine_class"), "c4d-highcpu-96" if n > 2 else None, tid)
+            self.assertTrue(m["fits"] or n <= 2, tid)
         for tid, t in g.tasks_of("tabletennis"):                          # the declared minimum seat (SEATCPU)
             self.assertEqual(g.min_seat(d, t), {"vcpu": {"athlete": 4, "engineer": 8}[g.track(d, t)],
                                                 "source": "platform"}, tid)
+
+    def test_pinned_practice_player_adds_no_vcpu(self):
+        """GENFIX 11-02: a practice player pinned inside its seat (resources cpuset = "seat", SSL's Sumatra) adds no
+        vCPU to the machine (its cpus is a cap within the seat's 16); an unpinned one still adds its cpus."""
+        d = sportlib.decl("soccer_ssl")
+        duel = next(t for _, t in g.tasks_of("soccer_ssl") if t["format"] == "duel")
+        self.assertEqual(g.practice_player_resources(d).get("cpuset"), "seat")
+        m = g.machine(d, duel)
+        self.assertEqual((m["practice_players"]["count"], m["practice_players"]["vcpu_each"]), (2, 0))
+        self.assertEqual((m["total_vcpu"], m["fits"]), (46, True))
+        self.assertIn("practice players 2 (inside their seats)", g.machine_line(m))
+        pp = d["devworld"]["practice_player"]
+        pp["resources"] = {k: v for k, v in pp["resources"].items() if k != "cpuset"}   # unpinned: counted
+        m = g.machine(d, duel)
+        self.assertEqual((m["practice_players"]["vcpu_each"], m["total_vcpu"], m["fits"]), (8, 62, False))
 
     def test_one_cpuset_per_seat(self):
         f = lambda d, t: {(r, s): g.pool_lines(d, t, r, s, []) for r in ("player", "practice", "skill") for s in "AB"}
@@ -212,6 +263,117 @@ class Pool(unittest.TestCase):
                          'RO_PLATFORM_CPUS: "${RCB_PLATFORM_CPUS:-16-23,40-47}"\n'
                          'cpuset: "${RCB_POOL_CPUS_B:?16 vCPU: no default}"\n')
             self.assertEqual(pool_alloc.sizes_from_compose(f), ({"A": 16, "B": 16}, 12, [], 16))
+
+    def test_platform_seat_measured_size(self):
+        """Chi 11-01: a sport declares its platform seat's size from a measurement ([platform_seat] cpus + measured,
+        1 up to a player seat's size); undeclared, the track's seat size. The compose default gives a smaller seat the
+        first whole cores of its own domain; the allocator places it by best fit (whole cores)."""
+        import tempfile
+        from unittest import mock
+        d = sportlib.decl("tabletennis")
+        t = next(x for _, x in g.tasks_of("tabletennis") if x["format"] == "match")
+        d["platform_seat"] = {"formats": ["match"]}
+        self.assertEqual(g.machine(d, t)["platform_seat"],
+                         {"vcpu": 16, "basis": f"the {g.track(d, t)} track's seat size (not measured)"})
+        d["platform_seat"] = {"formats": ["match"], "cpus": 4, "measured": "a handoff, 0.24 ms per step"}
+        self.assertEqual(g.platform_seat_cpus(d, t), 4)
+        self.assertEqual(g.cpu_layout(d, t)["platform"], "16-17,40-41")
+        self.assertEqual(g.sim_cpuset(d, t), "${RCB_SIM_CPUS:-1-6,25-30,16-17,40-41}")
+        self.assertEqual(g.sim_env(d, t)["RO_PLATFORM_CPUS"], "${RCB_PLATFORM_CPUS:-16-17,40-41}")
+        self.assertEqual(g.sim_cpus(d, t), 16)
+        m = g.machine(d, t)
+        self.assertEqual(m["platform_seat"], {"vcpu": 4, "basis": "measured: a handoff, 0.24 ms per step"})
+        self.assertEqual(m["total_vcpu"], 16 + 12 + 4 + 2 + m["practice_players"]["count"] *
+                         m["practice_players"]["vcpu_each"])
+        from framework.task import spec as task_spec
+        ts = {"machine": m, "seat_resources": {"cpus": 16, "gpus": 0},
+              "slots": {"sides": [{"kind": "entrant", "seats": ["A"]}, {"kind": "platform", "seats": []}]}}
+        self.assertEqual(task_spec.machine_problems(ts), [])
+        self.assertTrue(any("at most a player seat" in x for x in task_spec.machine_problems(
+            {**ts, "machine": {**m, "platform_seat": {"vcpu": 17, "basis": "x"}}})))
+        self.assertTrue(any("basis" in x for x in task_spec.machine_problems(
+            {**ts, "machine": {**m, "platform_seat": {"vcpu": 4}}})))
+        for bad in ({"cpus": 4}, {"cpus": 4, "measured": " "}, {"cpus": 0, "measured": "x"},
+                    {"cpus": 17, "measured": "x"}, {"cpus": True, "measured": "x"}, {"cpus": 2.5, "measured": "x"}):
+            with self.assertRaises(ValueError, msg=bad):
+                g.platform_seat_cpus({**d, "platform_seat": {"formats": ["match"], **bad}}, t)
+        self.assertEqual(g.domain_head("16-23,40-47", 16), "16-23,40-47")
+        self.assertEqual(g.domain_head("16-23,40-47", 3), "16-17,40")
+        dom = {0: "0-7,24-31", 1: "8-15,32-39", 2: "16-23,40-47"}
+        cores = [{"threads": [c, c + 24], "l3": dom[c // 8]} for c in range(24)]
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(pool_alloc, "LEDGER", Path(tmp) / "ledger.json"), \
+                mock.patch.object(pool_alloc, "topology", lambda: cores), \
+                mock.patch.object(pool_alloc, "docker_pinned", lambda: set()):
+            out = pool_alloc.allocate("m4", {"A": 16}, 12, platform=4)
+        plat = pool_alloc.parse_list(out["RCB_PLATFORM_CPUS"])
+        self.assertEqual(len(plat), 4)
+        self.assertTrue(all(c + 24 in plat for c in plat if c < 24))          # whole cores
+        self.assertFalse(set(plat) & set(pool_alloc.parse_list(out["RCB_POOL_CPUS_A"])))
+        self.assertTrue(set(plat) <= set(pool_alloc.parse_list(out["RCB_SIM_CPUS"])))
+
+    def test_platform_seat_level_cpus(self):
+        """core 0.5.13 (PLATCPU, Chi 11-02): soccer_ssl's level 4 (a held-out opponent, not a task level) has a size of
+        its own ([platform_seat] level_cpus = {"4" = 8}): the match task stays sized for L1-L3 (2) and records
+        by_level; a Run of level 4 reserves 8 (framework backends: platform_vcpu; legacy runners: pool_alloc alloc
+        --platform 8, the world's own CPUs unchanged); level_cpus is validated like cpus."""
+        import io
+        import json
+        import tempfile
+        from contextlib import redirect_stdout
+        from unittest import mock
+        from framework.backends.base import platform_vcpu
+        from framework.run.runner import Runner
+        d = sportlib.decl("soccer_ssl")
+        t = next(x for _, x in g.tasks_of("soccer_ssl") if x["format"] == "match")
+        self.assertEqual(d["platform_seat"]["level_cpus"], {"4": 8})
+        self.assertEqual(g.platform_seat_cpus(d, t), 2)
+        m = g.machine(d, t)
+        self.assertEqual((m["platform_seat"]["vcpu"], m["platform_seat"]["by_level"]), (2, {"4": 8}))
+        from framework.task import spec as task_spec
+        ts = {"machine": m, "seat_resources": {"cpus": m["seats"]["vcpu_each"], "gpus": 0},
+              "slots": {"sides": [{"kind": "entrant", "seats": ["A"]}, {"kind": "platform", "seats": []}]}}
+        self.assertEqual(task_spec.machine_problems(ts), [])
+        bad = {**m, "platform_seat": {**m["platform_seat"], "by_level": {"4": 99}}}
+        self.assertTrue(any("by_level" in x for x in task_spec.machine_problems({**ts, "machine": bad})))
+        self.assertEqual(platform_vcpu({"machine": m}), 2)
+        self.assertEqual(platform_vcpu({"machine": m}, "4"), 8)
+        self.assertEqual(platform_vcpu({"machine": m}, 2), 2)
+        self.assertEqual(platform_vcpu({"machine": {"platform_seat": {"vcpu": 0}}}, "4"), 0)
+        self.assertEqual(Runner._level({"overrides": {"RCB_LEVEL": "4"}, "seed": {"kind": "dev"}}), "4")
+        self.assertEqual(Runner._level({"seed": {"kind": "hidden", "ref": "hidden-pool/match/l4/3"}}), "4")
+        self.assertIsNone(Runner._level({"seed": {"kind": "dev", "value": 1}}))
+        for bad_ps in ({"level_cpus": {"4": 0}}, {"level_cpus": {"4": 17}}, {"level_cpus": {"x": 8}},
+                       {"level_cpus": {"4": 2.5}}, {"level_cpus": {"4": 8}, "measured": ""}):
+            with self.assertRaises(ValueError, msg=bad_ps):
+                g.platform_seat_cpus({**d, "platform_seat": {**d["platform_seat"], **bad_ps}}, t)
+        compose = ('services:\n  sim:\n    cpuset: "${RCB_SIM_CPUS:-1-6,25-30,16,40}"\n'
+                   '    environment:\n      RO_PLATFORM_CPUS: "${RCB_PLATFORM_CPUS:-16,40}"\n'
+                   '  player:\n    cpuset: "${RCB_POOL_CPUS_A:-8-15,32-39}"\n')
+        dom = {0: "0-7,24-31", 1: "8-15,32-39", 2: "16-23,40-47"}
+        cores = [{"threads": [c, c + 24], "l3": dom[c // 8]} for c in range(24)]
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(pool_alloc, "LEDGER", Path(tmp) / "ledger.json"), \
+                mock.patch.object(pool_alloc, "topology", lambda: cores), \
+                mock.patch.object(pool_alloc, "docker_pinned", lambda: set()):
+            f = Path(tmp) / "docker-compose.yaml"
+            f.write_text(compose)
+            self.assertEqual(pool_alloc.sizes_from_compose(f)[3], 2)
+            out = io.StringIO()
+            with redirect_stdout(out):
+                rc = pool_alloc.main(["alloc", "--trial", "l4", "--compose", str(f), "--platform", "8", "--json"])
+            self.assertEqual(rc, 0)
+            env = json.loads(out.getvalue())
+            plat = pool_alloc.parse_list(env["RCB_PLATFORM_CPUS"])
+            self.assertEqual(len(plat), 8)
+            self.assertEqual(len(pool_alloc.parse_list(env["RCB_SIM_CPUS"])), 12 + 8)    # the world's 12 + 8
+            self.assertTrue(set(plat) <= set(pool_alloc.parse_list(env["RCB_SIM_CPUS"])))
+            nop = Path(tmp) / "noplat.yaml"
+            nop.write_text(compose.replace('    environment:\n      RO_PLATFORM_CPUS: "${RCB_PLATFORM_CPUS:-16,40}"\n', "")
+                           .replace("1-6,25-30,16,40", "1-6,25-30"))
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(pool_alloc.main(["alloc", "--trial", "np", "--compose", str(nop), "--platform", "8"]),
+                                 2)
 
     def test_alloc_whole_cores(self):
         cores = [{"threads": [i, i + 8], "l3": "a" if i < 4 else "b"} for i in range(8)]

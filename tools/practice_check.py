@@ -28,6 +28,23 @@ numeric_run in containers of its own (no network, limited):
     isolation, Chi 10-30); opponent none takes the other side off the field, so its robots need none of them and the
     hashes still agree.
 exit 0 = (a) and (b) hold. Prints one JSON report.
+
+The realtime rehearsal check (core 0.5.23, RTCORE 11-04):
+
+    python3.12 tools/practice_check.py TASK_DIR --realtime [OPPONENT [SEED]] [--seat S] [--seconds N]
+                                       [--slowdown S] [--no-cameras] [--cpus N] [--cpuset CPUS] [--observe]
+
+One realtime practice world against OPPONENT (default practice_player; a variant, self or none), as the task's
+practice service runs it: one container (no network, limited) of the practice service's image (the practice player's
+own image where it declares one) with the practice tree at /srv (environment/practice_world, else environment/sim),
+the practice player's server (environment/practice_player) started in it on loopback, `python3 -m core.practice
+--rt-check`. --cpus, the memory and pids limits: the practice service's plus the practice player's (compose; --cpus
+overrides); --cpuset: the container's CPUs (e.g. the seat's L3 domain, as the official machine places practice and
+practice player). Your seats start and act nothing for N wall seconds (default 20); --observe: your first seat
+observes back to back meanwhile, as a program does (the memory a seat's observations cost). Prints the world's pace (control steps per wall second against the
+period's), lag, the practice player's counts (decisions, acts, refused, faults, late decisions) and CPU per wall second
+(the world's process tree; the whole container, practice player included). exit 0 = pace >= 90 % and a practice player
+that acted without faults.
 """
 import hashlib
 import json
@@ -41,6 +58,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import docker_limits  # noqa: E402
+
+
+def service_image(compose: str, prefix: str) -> str | None:
+    """The image of the compose file's first service named `prefix` or `prefix`_<seat>, else None."""
+    for blk in re.split(r"\n  (?=[a-z_]+:\n)", compose):
+        name = blk.split(":", 1)[0].strip()
+        if name == prefix or name.startswith(prefix + "_") and not name.endswith("_net"):
+            for line in blk.splitlines():
+                if line.startswith("    image: "):
+                    return line.split(": ", 1)[1].split("#", 1)[0].strip()
+    return None
 
 
 def practice_env(compose: str, seat: str | None) -> tuple[str, dict]:
@@ -68,6 +96,120 @@ def practice_env(compose: str, seat: str | None) -> tuple[str, dict]:
         if seat is None or env.get("PRACTICE_SEAT") == seat:
             return image, env
     raise SystemExit("no practice service in this task (sport.toml [devworld])")
+
+
+def service_fields(compose: str, prefix: str, seat: str | None = None) -> dict:
+    """{"name", "image", "cpus", "env"} of the compose service `prefix` or `prefix`_<x> (practice: never a
+    practice_player service); with `seat` the practice service whose PRACTICE_SEAT is the seat, the practice player
+    service named for it (practice_player_<seat>); else the first. ${X:-d} -> d; {} if none."""
+    for b in re.split(r"\n  (?=[a-z_]+:\n)", compose):
+        name = b.split(":", 1)[0].strip()
+        if name != prefix and not (name.startswith(prefix + "_") and not name.endswith("_net")):
+            continue
+        if prefix == "practice" and name.startswith("practice_player"):
+            continue
+        out, inside = {"name": name, "env": {}}, False
+        for line in b.splitlines():
+            if line.startswith("    image: "):
+                out["image"] = line.split(": ", 1)[1].split("#", 1)[0].strip()
+            if line.startswith("    cpus: "):
+                out["cpus"] = float(line.split(": ", 1)[1].split("#", 1)[0].strip().strip('"'))
+            for key in ("mem_limit", "pids_limit"):
+                if line.startswith(f"    {key}: "):
+                    out[key] = line.split(": ", 1)[1].split("#", 1)[0].strip().strip('"')
+            if line.startswith("    environment:"):
+                inside = True
+                continue
+            if inside:
+                m = re.match(r"^      ([A-Z_0-9]+): (.*)$", line)
+                if not m:
+                    inside = False
+                    continue
+                raw = m.group(2).strip()
+                try:                                  # a double-quoted YAML scalar: JSON's escapes (\")
+                    v = json.loads(raw) if raw.startswith('"') else raw
+                except ValueError:
+                    v = raw.strip('"')
+                out["env"][m.group(1)] = re.sub(r"\$\{[A-Z_0-9]+:-([^}]*)\}", r"\1", str(v))
+        if seat is None or (prefix == "practice" and out["env"].get("PRACTICE_SEAT") == seat) or \
+                (prefix != "practice" and name in (prefix, f"{prefix}_{seat.lower()}")):
+            return out
+    return {}
+
+
+def mem_sum(vals) -> str:
+    """The sum of docker memory sizes ("4g", "512m", ...) as megabytes ("4608m")."""
+    unit = {"k": 1 / 1024, "m": 1, "g": 1024, "t": 1024 * 1024}
+    total = 0.0
+    for v in vals:
+        v = str(v).strip().lower().rstrip("b")
+        total += float(v[:-1]) * unit[v[-1]] if v[-1] in unit else float(v) / (1 << 20)
+    return f"{int(round(total))}m"
+
+
+def realtime(task: Path, seat: str | None, argv: list) -> int:
+    """--realtime (module text): one realtime practice world against the opponent, in one container."""
+    opts = {}
+    for flag in ("--seconds", "--slowdown", "--cpus", "--cpuset"):
+        if flag in argv:
+            i = argv.index(flag)
+            opts[flag], argv = argv[i + 1], argv[:i] + argv[i + 2:]
+    cams, observe = "--no-cameras" not in argv, "--observe" in argv
+    argv = [x for x in argv if not x.startswith("--")]
+    opponent = argv[0] if argv else "practice_player"
+    compose = (task / "environment" / "docker-compose.yaml").read_text()
+    svc = service_fields(compose, "practice", seat)
+    if not svc:
+        raise SystemExit("no practice service in this task (sport.toml [devworld])")
+    env, image, sport = dict(svc["env"]), svc.get("image"), svc["env"].get("RO_SPORT")
+    tree = task / "environment" / "practice_world"
+    if not tree.is_dir():
+        tree = task / "environment" / "sim"
+    cpus = float(svc.get("cpus") or 4)
+    mem = [svc.get("mem_limit") or "8g"]
+    pids = int(svc.get("pids_limit") or 512)
+    script = ""
+    mounts = [(tree, "/srv")]
+    ppd = task / "environment" / "practice_player"
+    pp = service_fields(compose, "practice_player", svc["env"].get("PRACTICE_SEAT"))
+    decl = (tomllib.loads((tree / "sport" / "sport.toml").read_text()).get("devworld") or {}).get("practice_player") or {}
+    names = ["practice_player", *(decl.get("variants") or {})] if decl else []
+    if opponent in names and pp and ppd.is_dir():
+        env.update(PRACTICE_PLAYER_URL="http://127.0.0.1:8200", PRACTICE_PLAYER_LOCAL="",
+                   **{k: v for k, v in pp["env"].items() if k.startswith("PRACTICE_PLAYER_")})
+        env["PRACTICE_PLAYER_PORT"] = "8200"
+        mounts.append((ppd, "/practice_player"))
+        cpus += float(pp.get("cpus") or 1)
+        mem.append(pp.get("mem_limit") or "1g")
+        pids += int(pp.get("pids_limit") or 64)
+        image = pp.get("image") or image
+        script = ("(cd /practice_player && exec python3 practice_player_server.py serve > /tmp/practice_player.log 2>&1) & "
+                  "for i in $(seq 300); do python3 -c 'import urllib.request as u; u.urlopen(\"http://127.0.0.1:8200/\", "
+                  "timeout=1)' 2>/dev/null && break; sleep 0.2; done; ")
+    cpus = float(opts.get("--cpus") or cpus)
+    args = ["--rt-check", opponent, *argv[1:2]]
+    if "--seconds" in opts:
+        args += ["--seconds", opts["--seconds"]]
+    if "--slowdown" in opts:
+        args += ["--slowdown", opts["--slowdown"]]
+    if not cams:
+        args.append("--no-cameras")
+    if observe:
+        args.append("--observe")
+    script += "cd /srv && python3 -m core.practice " + " ".join(args) + "; rc=$?; " \
+        "[ -f /tmp/practice_player.log ] && tail -5 /tmp/practice_player.log >&2; exit $rc"
+    cmd = ["docker", "run", "--rm", "--name", f"practice-rt-{os.getpid()}", "--network", "none", "--cpus", f"{cpus:g}",
+           "--pids-limit", str(pids), "--memory", mem_sum(mem), "--memory-swap", mem_sum(mem),
+           *(["--cpuset-cpus", opts["--cpuset"]] if opts.get("--cpuset") else []),
+           "--user", f"{os.getuid()}:{os.getgid()}",
+           "-e", "HOME=/tmp", "-e", "PYTHONDONTWRITEBYTECODE=1", "-w", "/srv"]
+    for src, dst in mounts:
+        cmd += ["-v", f"{src}:{dst}:ro"]
+    for k, v in env.items():
+        cmd += ["-e", f"{k}={v}"]
+    print(f"practice_check --realtime: {opponent}, {cpus:g} CPUs, memory {mem_sum(mem)}, pids {pids}, image {image}",
+          file=sys.stderr, flush=True)
+    return subprocess.run(cmd + [image, "bash", "-c", script]).returncode
 
 
 def player_dir(task: Path) -> Path:
@@ -180,6 +322,9 @@ def main(argv):
     if "--seat" in argv:
         i = argv.index("--seat")
         seat, argv = argv[i + 1], argv[:i] + argv[i + 2:]
+    if "--realtime" in argv:
+        argv = [x for x in argv if x != "--realtime"]
+        return realtime(Path(argv[0]).resolve(), seat, argv[1:])
     if "--numeric" in argv:
         seat_image = None
         if "--seat-image" in argv:
@@ -199,9 +344,18 @@ def main(argv):
         # network) it runs in the checking container instead: its tree mounted apart, never in /srv
         pp = (tomllib.loads((task / "environment" / "sim" / "sport" / "sport.toml").read_text()).get("devworld")
                or {}).get("practice_player") or {}
+        variants = {k: v["player"] for k, v in (pp.get("variants") or {}).items() if isinstance(v, dict) and v.get("player")}
         if argv[1] == pp.get("name", "practice_player"):
             env = {**env, "PRACTICE_PLAYER_URL": "", "PRACTICE_PLAYER_LOCAL": pp["player"], "PYTHONPATH": "/practice_player"}
             cmd += ["-v", f"{practice_player_dir}:/practice_player:ro"]
+        elif argv[1] in variants:                 # a variant (core 0.5.17): the same container's classes by name
+            env = {**env, "PRACTICE_PLAYER_URL": "", "PYTHONPATH": "/practice_player",
+                   "PRACTICE_PLAYER_LOCAL": json.dumps({"practice_player": pp["player"], **variants})}
+            cmd += ["-v", f"{practice_player_dir}:/practice_player:ro"]
+        if pp.get("image") and (argv[1] == pp.get("name", "practice_player") or argv[1] in variants):
+            # a practice player with a container image of its own (SSLCHAMP 11-03: soccer_ssl's Sumatra; the official
+            # image plus the player's runtime): the check runs in that image, as the practice player's container does
+            image = service_image((task / "environment" / "docker-compose.yaml").read_text(), "practice_player") or image
     for k, v in env.items():
         cmd += ["-e", f"{k}={v}"]
     cmd += [image, "python3", "-m", "core.practice", "--check", *argv[1:]]

@@ -8,9 +8,15 @@ register(subparsers) is picked up here, so no package edits this file to add its
            [--inject-fault FAULT@SECONDS] [--runs-dir DIR] [--keep] [--video] [--env-file FILE]
            [--credential SEAT:VAR=FILE[:VARIABLE] ...] [--seat-env SEAT:VAR=VALUE ...] [--json]
     eo run --fixture FIXTURE.json [--backend compose|harbor] [--runs-dir DIR] [--env-file FILE] [--credential ...]
-           [--json]
+           [--competition-record FILE] [--entry-record FILE ...] [--preflight official|dev] [--json]
                                      a sealed fixture as it is (an official one: hidden seed, official pre-start
-                                     check, frozen release; nothing of it can be overridden)
+                                     check, frozen release; nothing of it can be overridden). A Competition's
+                                     fixture played away from its state directory: --competition-record gives the
+                                     Runner the competition's definition (its brief in every seat's instruction,
+                                     Part B in `game rules`, as `eo comp run` does), --entry-record the eo-entry/1
+                                     records its seats name (entries outside players/players.toml), --preflight dev
+                                     an explicit dev-mode pre-start check (waivable rows waived and recorded: the
+                                     result is unofficial)
     eo show RUN_DIR|RUN_ID           the Run record, its verdict and its evidence check
     eo analyze RUN_DIR [--compare RUN_DIR...]   post-match analysis (analysis.json + analysis.md; eo run writes it
                                      after every Run unless --no-analysis)
@@ -33,7 +39,7 @@ import json
 import sys
 from pathlib import Path
 
-PACKAGES = ("task", "entry", "world", "judge", "competition", "analyze", "ckpt")
+PACKAGES = ("task", "entry", "world", "judge", "competition", "analyze", "ckpt", "growth")
 
 
 def _assign(task, specs: list[str], entries_mod) -> dict:
@@ -97,11 +103,69 @@ def _sealed_fixture(a):
     return f, task
 
 
+def _keep_entry_records(paths) -> list:
+    """--entry-record FILE|DIR: every eo-entry/1 record in the files (a directory: its *.json files) kept in the
+    Runner's Entry store (<runs>/_entries, by digest), so a fixture's EntryRef resolves to exactly that record: how an
+    entrant that players/players.toml does not list (a new model, a frozen entry from elsewhere) plays a sealed
+    fixture. A record whose entry_digest does not match its content is refused."""
+    if not paths:
+        return []
+    from framework.run import entries, runner  # noqa: PLC0415
+    files = []
+    for p in map(Path, paths):
+        files += sorted(p.glob("*.json")) if p.is_dir() else [p]
+    kept = []
+    for f in files:
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            raise SystemExit(f"eo run: --entry-record {f}: {e}") from e
+        for rec in data if isinstance(data, list) else [data]:
+            if not (isinstance(rec, dict) and rec.get("schema") == "eo-entry/1"):
+                continue
+            try:
+                ev = entries.from_record(rec)
+            except ValueError as e:
+                raise SystemExit(f"eo run: --entry-record {f}: {e}") from e
+            kept.append(entries.keep(ev, runner.runs_root() / "_entries"))
+    if not kept:
+        raise SystemExit(f"eo run: --entry-record: no eo-entry/1 record in {', '.join(map(str, paths))}")
+    return kept
+
+
+def _competition_record(path: str, fixture: dict) -> dict:
+    """--competition-record FILE|STATE_DIR: the eo-competition/1 definition the fixture belongs to (a JSON or YAML file
+    holding it, or a competition state directory's competition.json). A sealed official fixture names its competition:
+    the record must be that one. An ad-hoc fixture takes only a definition with official false (its brief then tells
+    the seats about the series; the result stays unofficial)."""
+    p = Path(path)
+    if p.is_dir():
+        p = p / "competition.json"
+    try:
+        from framework.competition import records as recs  # noqa: PLC0415
+        found = [r for r in recs.load_file(p) if r.get("schema") == "eo-competition/1"]
+    except ImportError:
+        found = [r for r in [json.loads(p.read_text(encoding="utf-8"))] if r.get("schema") == "eo-competition/1"]
+    except (OSError, ValueError) as e:
+        raise SystemExit(f"eo run: --competition-record {p}: {e}") from e
+    if len(found) != 1:
+        raise SystemExit(f"eo run: --competition-record {p}: {len(found)} eo-competition/1 records (one is needed)")
+    rec = found[0]
+    if fixture.get("kind") == "official":
+        if rec.get("competition_id") != fixture.get("competition"):
+            raise SystemExit(f"eo run: --competition-record is {rec.get('competition_id')}, the fixture belongs to "
+                             f"{fixture.get('competition')}")
+    elif rec.get("official"):
+        raise SystemExit("eo run: an ad-hoc fixture takes only a competition record with official: false")
+    return rec
+
+
 def cmd_run(a) -> int:
     import os  # noqa: PLC0415
     from framework.run import canon, entries, fixture as fx, runner, tasks  # noqa: PLC0415
     if a.runs_dir:
         os.environ["EO_RUNS_DIR"] = str(Path(a.runs_dir).resolve())
+    _keep_entry_records(a.entry_record)
     if a.fixture:
         fixture, task = _sealed_fixture(a)
         return _execute(a, fixture, task, None)
@@ -118,6 +182,7 @@ def cmd_run(a) -> int:
     if a.slowdown is not None:
         overrides["RCB_SLOWDOWN"] = a.slowdown
     carry_in = None
+    codes = None
     continuity = "persistent" if a.persistent else "fresh"
     if a.persistent:
         if a.carry_from:
@@ -140,6 +205,9 @@ def cmd_run(a) -> int:
                 carry_in[s] = {"line": pc.get("line") or f"adhoc-{s}", "position": pos,
                                "of": max(pos, int(pc.get("of") or 0), a.series_of or 0),
                                "snapshot": adv[s], "from_run": prev["run_id"]}
+            # a line keeps its code (Chi 11-04): the seats see the same opponent under the same alias match after
+            # match (drawn once, at the line's first match; never derived from a name)
+            codes = {s: c for s, c in (prev_fx.get("codes") or {}).items() if s in task.seats} or None
         else:
             carry_in = {s: {"line": f"adhoc-{s}-{ents[s].entrant}", "position": 1, "of": a.series_of or 1,
                             "snapshot": "empty", "from_run": None} for s in task.seats}
@@ -148,7 +216,7 @@ def cmd_run(a) -> int:
         rerun["max_runs"] = a.max_runs
     try:
         fixture = fx.make(task, ents, seed=a.seed, first=a.first, continuity=continuity, carry_in=carry_in,
-                          rerun=rerun, created_by="cli", overrides=overrides or None,
+                          codes=codes, rerun=rerun, created_by="cli", overrides=overrides or None,
                           draws=bool(getattr(a, "draws", False)))
     except fx.FixtureError as e:
         raise SystemExit(f"eo run: {e}") from e
@@ -170,6 +238,13 @@ def _execute(a, fixture: dict, task, ents) -> int:
     else:
         backend = make(a.backend, **opts)
     ropts = {}
+    if getattr(a, "competition_record", None):
+        ropts["competition"] = _competition_record(a.competition_record, fixture)
+    if getattr(a, "preflight", None):
+        ropts["preflight_mode"] = a.preflight
+        if a.preflight == "dev" and fixture["kind"] == "official":
+            print("eo run: --preflight dev: unmet waivable rows of the pre-start check are waived and recorded; the "
+                  "result is unofficial", file=sys.stderr, flush=True)
     if a.seat_env:
         from framework.run.legacy import seat_env_of  # noqa: PLC0415
         ropts["seat_env"] = seat_env_of(a.seat_env)
@@ -365,6 +440,15 @@ def build_parser() -> argparse.ArgumentParser:
                    "apptainer: FILE may be remote:PATH (a file on the site's submit side); repeatable")
     p.add_argument("--seat-env", action="append", default=None, metavar="SEAT:VAR=VALUE",
                    help="a per-seat setting of the generated compose (no secret: e.g. A:AZURE_DEPLOYMENTS=...)")
+    p.add_argument("--competition-record", default=None, metavar="FILE|STATE_DIR",
+                   help="the eo-competition/1 definition of the fixture's competition: its brief goes into every "
+                   "seat's instruction and its Part B into `game rules` (as `eo comp run` does)")
+    p.add_argument("--entry-record", action="append", default=None, metavar="FILE|DIR",
+                   help="eo-entry/1 records (JSON; a directory: its *.json) kept in the Runner's Entry store first, "
+                   "for entrants players/players.toml does not list; repeatable")
+    p.add_argument("--preflight", default=None, choices=("official", "dev"),
+                   help="the pre-start check's mode (default: official for an official fixture, else dev); dev waives "
+                   "and records the waivable rows (certification, resource shape, GPU model): an unofficial result")
     p.add_argument("--json", action="store_true")
     p.add_argument("--no-analysis", action="store_true", help="skip the post-match analysis (eo analyze) of each Run")
     p.set_defaults(f=cmd_run)

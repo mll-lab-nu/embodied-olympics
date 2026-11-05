@@ -56,7 +56,8 @@
    "vcpu": 6
   },
   "platform_seat": {
-   "vcpu": 0
+   "basis": "measured: HSLPREP 11-01 (review-notes/handoff/hslprep_1101.md): the coach program 0.24 ms per 20 ms step (1.2 % of one core) at 1, 2, 4 and 16 vCPU; replies received 1 step late for about 0.25 % of them (at most 4-8 in a match) at every size, so not CPU-bound; 200/200 replays identical",
+   "vcpu": 4
   },
   "practice_players": {
    "count": 0,
@@ -71,7 +72,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 30,
+  "total_vcpu": 34,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -265,7 +266,8 @@
       "levels": [
        "L1",
        "L2",
-       "L3"
+       "L3",
+       "L4"
       ]
      },
      "ref": "opponent"
@@ -287,7 +289,7 @@
   "max_unit_sim_s": 951,
   "max_units": 53,
   "rule": {
-   "ref": "soccer_hsl/match@soccer-rc-10+core-0.2",
+   "ref": "soccer_hsl/match@soccer-rc-26+core-0.2",
    "text": "The winner: more goals after two halves wins (or a 10-goal lead at any time, the mercy rule); if level, in a fixture that allows a draw (a round-robin match: /spec result.draws) the match is a draw, otherwise a penalty shoot-out of 3 kicks each (the team that kicked off first shoots first); if still level, up to 3 sudden-death rounds, each won by the better kick category (goal, saved, post, wide, other, no kick); then (last resort, not from the rulebook) a coin toss drawn from the seed; a match ends as a draw only in a fixture that allows one (game spec result.draws); every other match is decided."
   },
   "wall_bound_s": 11381.2

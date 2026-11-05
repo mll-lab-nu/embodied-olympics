@@ -42,6 +42,7 @@ from collections import deque
 import numpy as np
 
 import mujoco
+import goal_chain as GCH
 import soccer_scene as SC
 from soccer_scene import BALL_R, CENTER_R, GOAL_H, GOAL_W, HALF_L, HALF_W, PEN_MARK, ROBOTS
 from soccer_scene import (BOARDS, GOAL_AREA, GOAL_D, PEN_AREA, PLAY_X, PLAY_Y, TEAM_SIZE)
@@ -57,7 +58,21 @@ TEAMS = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
 TEAM_ROBOTS = {t: tuple(r for r in ROBOTS if r[0] == t) for t in "AB"}
 N = TEAM_SIZE
-REVISION = "soccer-rc-9"                    # soccer-rc-9 (Chi 2026-10-27, "match real HSL completely"): the full official
+REVISION = "soccer-rc-25"                   # soccer-rc-25 (HSLSTALL 11-04, Chi: "handle it by the real rules";
+                                            # numbered after #669 = soccer-rc-24, #657 = -23): no game stuck during a
+                                            # set play (in_set_play; the autoreferee), a free kick nobody takes expires
+                                            # after FREE_KICK_S and lifts its restrictions (Law 13.4 Failed Free Kick);
+                                            # a robot back from a penalty gets FK_LEAVE_S from its return to leave a free
+                                            # kick's region (Law 12.5, 13.3); the handler stands up a robot lying at its
+                                            # spot HANDLER_ASSIST_S past its penalty, HANDLER_EXTRA_S more (Chi option B);
+                                            # soccer-rc-22 (OWNGOAL 11-03; numbered after the open PRs #640-#642 =
+                                            # soccer-rc-19..21): every goal's touch chain recorded (goal_chain.py; data
+                                            # only, play unchanged); soccer-rc-17 (GETUPFIX 11-03, review doc hslgetupfix): after a get-up the
+                                            # walking skill steps in place GETUP_STEP_S first; soccer-rc-13 (Chi 2026-11-02, review docs exploitsoccerhsl, hslview, hslfix):
+                                            # a robot removed while fallen lies at its penalty spot (LYING_BENCH), spots
+                                            # BENCH_SPACING_M apart, one get-up attempt across sink-backs within
+                                            # ATTEMPT_MERGE_S, fallen robots not "against the goal", a pushed-over call
+                                            # needs PUSH_IMPULSE_NS of contact; soccer-rc-11 (Chi 2026-10-31): the head moves (look, HEAD_FF, HEAD_OBS); soccer-rc-9 (Chi 2026-10-27, "match real HSL completely"): the full official
                                             # robots (bodies/booster_t1_23dof, bodies/booster_t2; SOCCER_BODY) under the
                                             # body-realism rule A + B (5 ms PD from the armature, vendor curves, 20 ms
                                             # latency), the learned skill layer (skills.py: loco, getup), the HSL 2026
@@ -70,6 +85,35 @@ REVISION = "soccer-rc-9"                    # soccer-rc-9 (Chi 2026-10-27, "matc
 GOALKEEPER = 1 if N >= 3 else None           # HSL Law 3: at most one designated goalkeeper (robot 1; 5 v 5)
 HEAD_JOINTS = [j for j in JOINT_NAMES if "head" in j]          # (yaw, pitch): the head camera's joints
 ARM_LINK = {"left_arm", "right_arm"}        # the entry's self-collision parts that are arms (the arms rule)
+# The head (world soccer-rc-11, Chi 2026-10-31: the Athlete track moves the robot's head, as the real HSL robots do).
+# The skill layer keeps a head goal per robot: HEAD_HOLD (BODY_WORLD athlete_head; the camera 25 degrees below the
+# horizon, the pose the walking skill was trained with) until the program sends `look` (angles, or a field point the
+# head keeps pointing the camera at while the robot moves) or a body command's `head` field. The goal is clipped to the
+# joint ranges (the entry's model: T1 yaw +-1.309, pitch -0.35 .. 0.96 rad; T2 yaw +-1.1, pitch -0.314 .. 0.401) and
+# moves toward the request at most `speed` rad/s (default and cap: the head motor's speed limit, the entry's
+# [limits.head]: the T1's DM4310 41.89 rad/s, the T2's B4522-35 18.5 rad/s; its torque limit and torque-speed curve act
+# in the motor model). The PD target is the goal plus the head's gravity and bias torque over kp (HEAD_FF: the skill
+# layer's model-based feed-forward through the target; at most HEAD_FF_MAX rad): the platform PD's head gains from the
+# armature (T1 kp 1.14 N m / rad) let the head sag about 0.33 rad under its own weight (a target of 0.30 held the
+# pitch at 0.60-0.65 rad up to soccer-rc-10, the camera 19 degrees lower than cam_to_trunk said), so the camera now
+# looks where the goal says. HEAD_OBS: what the learned skills (walking, kick, receive, dribble) read of the head
+# joints: "hold" (default) the head as they were trained with it (HEAD_OBS_POSE = BODY_WORLD skill_head_obs, at rest),
+# whatever the head does; "actual" the real angles and speeds (screening: the T1's walking skill falls with the head
+# held where it should be, HEADLOOK 10-31).
+HEAD_HOLD = tuple(float(x) for x in BW["athlete_head"])
+HEAD_FF = os.environ.get("SOCCER_HEAD_FF", "on") != "off"
+HEAD_FF_MAX = 0.6
+HEAD_OBS = os.environ.get("SOCCER_HEAD_OBS", "hold")
+if HEAD_OBS not in ("hold", "actual"):
+    raise ValueError("SOCCER_HEAD_OBS must be hold or actual")
+HEAD_OBS_POSE = tuple(float(x) for x in os.environ["SOCCER_HEAD_OBS_POSE"].split(",")) \
+    if os.environ.get("SOCCER_HEAD_OBS_POSE") else tuple(BW["skill_head_obs"])
+HEAD_SPEED_MAX = [float(BODY.limits()["speed_rad_s"][JOINT_NAMES.index(j)]) for j in HEAD_JOINTS]
+LOOK_AT_Z = BALL_R                          # a `look` field point is at the ball centre's height
+# Diagnosis only (HEADLOOK 10-31, never in a task: tools/generate.py sets no SOCCER_ variable): every robot's state
+# carries the true ball (team frame) of its step as diag_ball, for the "camera program + true ball" control of the
+# perception diagnosis (screen/perception_diag.py)
+DIAG_TRUE_BALL = os.environ.get("SOCCER_DIAG_TRUE_BALL", "") == "1"
 
 # ---- match format (README "Rules") ---------------------------------------------------------------------------------
 HALF_S = float(os.environ.get("SOCCER_HALF_S", "600"))   # HSL Law 7.2: two halves of 10 minutes (soccer-rc-1; 5 up to
@@ -109,6 +153,32 @@ UP_TILT, UP_HOLD_S = math.radians(25.0), 1.0
 ATTEMPT_RISE_M = round(0.22 * float(BODY.decl["rest"]["base_z_m"]), 3)   # T1 0.15 m, T2 0.21 m
 ATTEMPT_MAX_S = 12.0
 GETUP_START_S, GETUP_ATTEMPTS, GETUP_ATTEMPTS_DISTURBED = 20.0, 3, 4
+# soccer-rc-13 (Chi 11-02, fix C; review doc exploitsoccerhsl section 2): an attempt whose trunk sank back is failed
+# only when the trunk has not risen ATTEMPT_RISE_M above the attempt's low again within ATTEMPT_MERGE_S: quick
+# rise-and-fall cycles are one attempt (up to soccer-rc-12 a thrashing robot logged an attempt about every second and
+# was removed after 3-4 s; a program could fail three times quickly to be removed, and stood up, sooner)
+ATTEMPT_MERGE_S = 2.0
+# soccer-rc-13 (Chi 11-02, fix A; HSL Law 12.2 / game.tex 431-437, robot_players.tex 79 "robots must recover from a
+# fall"): a robot removed while it is fallen (incapable, or any other removal while down) is put down at its penalty
+# spot lying in one standard pose, supine with its body along the touchline (trunk on the spot, the whole robot outside
+# the field), not held; during the penalty it may get up by itself (a penalized robot "may only stand up or sit down"):
+# the Athlete track's skill layer runs its get-up, the Engineer program's rows act; once it has stood UP_HOLD_S it is
+# held standing at the spot as any removed robot; its penalty ends only once it stands (while it lies the penalty runs
+# on, also past its time; the fall rules' timers do not run at the spot). A half's end and the shoot-out's set-up clear
+# it as every penalty (the handlers place the robots). Up to soccer-rc-12 a removed robot was always stood up: a
+# program that never gets up lost at most 20 s + one removal per fall
+LYING_BENCH = True
+# soccer-rc-25 (Chi 11-04, option B; D10): a robot still lying at its penalty spot HANDLER_ASSIST_S after its penalty
+# time ran out is stood up there by its robot handler (HSL Law 12.2: the handlers remove and place penalized robots;
+# a robot that cannot recover is otherwise out for the rest of the half) and serves HANDLER_EXTRA_S more off the field
+# (event handler_assist), then re-enters as any removed robot; getting up by itself earlier returns it at once. Up to
+# soccer-rc-22 a robot that never got up lay there until the half's end
+HANDLER_ASSIST_S, HANDLER_EXTRA_S = 20.0, 30.0
+LYING_Z = 0.16                              # the supine trunk's height at the spot (T1)
+# the penalty spots of a team (HSL: at the height of the own penalty mark) BENCH_SPACING_M apart towards the halfway
+# line: a lying T1 is about 1.2 m long and a get-up moves it sideways (0.8 m up to soccer-rc-12: neighbours blocked
+# prone get-ups, 9/40 next to a lying one; 1.6 m: 39/39, review doc exploitsoccerhsl section 3); 5 v 5 closer, in the half
+BENCH_SPACING_M = min(1.6, (HALF_L - PEN_MARK - 0.2) / max(1, N - 1))
 FALLING_TILT = math.radians(35.0)           # a robot leaning this far is falling (the arms rule's "during a fall")
 # The Athlete track's get-up (the skill layer): a fallen robot goes limp FALL_SETTLE_S (it comes to rest), then the
 # getup skill runs at most GETUP_RUN_S; when it has not got up by then, limp LIMP_S and the next run
@@ -137,6 +207,13 @@ FOOT_TOL_M = 0.15                           # a robot's feet reach about 0.15 m 
                                             # the goalkeeper's 10 s apply with a foot in its penalty area, world soccer-rc-4)
 PUSH_WINDOW_S, PUSH_MIN_V, PUSH_LONG_S = 0.5, 0.15, 5.0
 PUSH_GAP_S, PUSH_DISPLACE_M = 0.5, 0.6     # one contact survives gaps <= 0.5 s; pushing an opponent 0.6 m back is pushing
+# soccer-rc-13 (Chi 11-02; review doc exploitsoccerhsl section 4): a pushed-over call (_judge_push) needs the contact
+# between the two robots to have carried at least PUSH_IMPULSE_NS in the last PUSH_WINDOW_S (the normal force of their
+# contacts at the end of each control step x 20 ms): the rulebook's "contact that makes the opponent lose balance"
+# (game.tex 579) read as a force. Up to soccer-rc-12 relative speed alone decided, and a robot that went limp when an
+# opponent walked into it got the opponent removed (+1.65 goals vs L2); the threshold also drops about two thirds of
+# the genuine pushed-over calls (their contact is often small too)
+PUSH_IMPULSE_NS = 60.0
 # HSL Law 8.3 game stuck with the GameController autoreferee's numbers (world soccer-rc-3; game_controller_autoreferee
 # check_game_stuck): local = the ball moved at most 0.1 m in 10 s while a robot is within 0.5 m of it, measured from
 # the robot's edge (its trunk centre within ROBOT_R + 0.5 m): the nearest is removed (not counted); global = no robot
@@ -474,6 +551,99 @@ def tilt_of(quat_wxyz) -> float:
     return float(math.acos(max(-1.0, min(1.0, -g[2]))))
 
 
+# ---- the head camera's chain (soccer-rc-11): cam_to_trunk at any head angles, without MuJoCo, for the world, the
+# observations and the game spec (camera.head_chain; builtin_players.chain_cam_to_trunk is the same function)
+def axis_rot(axis, a):
+    """3x3 rotation by angle a (rad) about the unit axis"""
+    x, y, z = (float(v) for v in axis)
+    c, s = math.cos(a), math.sin(a)
+    C = 1.0 - c
+    return np.array([[c + x * x * C, x * y * C - z * s, x * z * C + y * s],
+                     [y * x * C + z * s, c + y * y * C, y * z * C - x * s],
+                     [z * x * C - y * s, z * y * C + x * s, c + z * z * C]])
+
+
+def _pose_T(pos, quat):
+    T = np.eye(4)
+    R = np.zeros(9)
+    mujoco.mju_quat2Mat(R, np.asarray(quat, float))
+    T[:3, :3], T[:3, 3] = R.reshape(3, 3), np.asarray(pos, float)
+    return T
+
+
+def _shift(p):
+    T = np.eye(4)
+    T[:3, 3] = p
+    return T
+
+
+def head_chain(m, prefix="A1:") -> dict:
+    """The head camera's kinematic chain in the trunk's frame (every robot's is the same): cam_to_trunk(yaw, pitch) =
+    T_trunk_yaw . Rot(yaw_axis, yaw) . T_yaw_pitch . Rot(pitch_axis, pitch) . T_pitch_cam, 4x4 each, T_pitch_cam to the
+    camera's OpenCV frame (x right, y down, z forward); the joints' anchors are folded into the fixed transforms."""
+    jy, jp = (m.joint(prefix + j) for j in HEAD_JOINTS)
+    by, bp = int(m.jnt_bodyid[jy.id]), int(m.jnt_bodyid[jp.id])
+    cam = m.camera(prefix + "egocentric").id
+    if m.body(int(m.body_parentid[by])).name != prefix + "trunk" or int(m.body_parentid[bp]) != by or \
+            int(m.cam_bodyid[cam]) != bp:
+        raise ValueError("the head chain is not trunk -> head yaw -> head pitch -> camera")
+    flip = np.diag([1.0, -1.0, -1.0, 1.0])                 # MuJoCo camera (y up, looks along -z) -> OpenCV
+    A = _pose_T(m.body_pos[by], m.body_quat[by]) @ _shift(m.jnt_pos[jy.id])
+    B = _shift(-m.jnt_pos[jy.id]) @ _pose_T(m.body_pos[bp], m.body_quat[bp]) @ _shift(m.jnt_pos[jp.id])
+    C = _shift(-m.jnt_pos[jp.id]) @ _pose_T(m.cam_pos[cam], m.cam_quat[cam]) @ flip
+    return dict(T_trunk_yaw=A.tolist(), yaw_axis=[float(x) for x in m.jnt_axis[jy.id]], T_yaw_pitch=B.tolist(),
+                pitch_axis=[float(x) for x in m.jnt_axis[jp.id]], T_pitch_cam=C.tolist())
+
+
+def chain_cam_to_trunk(ch, yaw, pitch):
+    """4x4 camera (OpenCV) -> trunk at head angles (yaw, pitch) from a head_chain dict"""
+    Ry, Rp = np.eye(4), np.eye(4)
+    Ry[:3, :3] = axis_rot(ch["yaw_axis"], yaw)
+    Rp[:3, :3] = axis_rot(ch["pitch_axis"], pitch)
+    return np.asarray(ch["T_trunk_yaw"]) @ Ry @ np.asarray(ch["T_yaw_pitch"]) @ Rp @ np.asarray(ch["T_pitch_cam"])
+
+
+def look_angles(ch, p, lo, hi):
+    """The head angles (yaw, pitch) that put the trunk-frame point p on the camera's optical axis (the image centre),
+    clipped to the head ranges lo, hi: two Newton steps on the point's normalised image coordinates from a geometric
+    first guess (the axis through the pitch joint)."""
+    p = np.asarray(p, float)
+    A = np.asarray(ch["T_trunk_yaw"])
+    rel = p - A[:3, 3]
+    yaw = math.atan2(rel[1], rel[0])
+    T0 = chain_cam_to_trunk(ch, 0.0, 0.0)
+    tilt0 = math.asin(max(-1.0, min(1.0, -T0[2, 2])))     # the optical axis's depression at zero head angles
+    piv = (A @ np.asarray(ch["T_yaw_pitch"]))[:3, 3]
+    hz = float(np.hypot(p[0] - piv[0], p[1] - piv[1]))
+    pitch = math.atan2(piv[2] - p[2], max(hz, 1e-3)) - tilt0
+    x = np.clip(np.array([yaw, pitch]), lo, hi)
+
+    def err(a):
+        T = chain_cam_to_trunk(ch, a[0], a[1])
+        d = T[:3, :3].T @ (p - T[:3, 3])
+        if d[2] <= 1e-3:
+            return None
+        return np.array([d[0] / d[2], d[1] / d[2]])
+    for _ in range(2):
+        e = err(x)
+        if e is None or float(np.abs(e).max()) < 1e-4:
+            break
+        J = np.zeros((2, 2))
+        ok = True
+        for i in range(2):
+            dx = np.zeros(2)
+            dx[i] = 1e-4
+            e2 = err(x + dx)
+            if e2 is None:
+                ok = False
+                break
+            J[:, i] = (e2 - e) / 1e-4
+        if not ok or abs(np.linalg.det(J)) < 1e-9:
+            break
+        x = np.clip(x - np.linalg.solve(J, e), lo, hi)
+    return x
+
+
 class Robot:
     """Index helpers of one robot in the scene (prefix "A1:" ...)."""
 
@@ -577,16 +747,24 @@ def load_skills(body=BODY_NAME, lo=None, hi=None):
 
 
 # The scripted teams' gait (soccer-rc-9, L3GAIT 10-30, Chi): the official levels L1-L3 (SCRIPTED_LEVELS; not the truth
-# reference, the screening levels or the practice player) walk on nat_gait.NatGait (rl/scripted/<body>/loco_nat.npz,
-# the GAITNAT P2M0 gait; review docs gaitnat, l3gait) under nat_gait.NatSwitch (private like coach.py, imported only
+# reference and the screening levels; since soccer-rc-14 also the strong practice player's team in the practice world) walk on nat_gait.NatGait (rl/scripted/<body>/loco_nat.npz,
+# the GAITNAT P2M0 gait; review docs gaitnat, l3gait) under nat_gait.NatSwitch (public since soccer-rc-14, imported only
 # for those teams): their ball skills (the kick) stay on the body's learned Loco, which takes the joints for the kick
-# itself and for NAT_GETUP_V1_S after a get-up. The head: L1-L3 "own" (the nat gait's own head, its rest pose; their
+# itself and for NAT_GETUP_V1_S after a get-up (stepping in place its first GETUP_STEP_S, soccer-rc-17). The head: L1-L3 "own" (the nat gait's own head, its rest pose; their
 # camera model CamView needs only the trunk's pose); "camera" (the Athlete head hold) stays available for a team whose
 # camera geometry assumes it. A body without loco_nat.npz (the T2) keeps Loco. SOCCER_SCRIPTED_GAIT=v1: the scripted teams on Loco as
 # before (screening). Stand kick from the nat gait's stance (60 walk-up kicks): 48 / 60, launch median 1.84 m/s;
 # on Loco 14 / 60, 0.26 m/s.
 SCRIPTED_GAIT = os.environ.get("SOCCER_SCRIPTED_GAIT", "nat")
 NAT_GETUP_V1_S = 2.0
+# soccer-rc-17 (GETUPFIX 11-03, review doc hslgetupfix): the learned get-up ends standing in a crouch with the waist
+# and hip yaws near their limits (waist -1.0 rad, hips +-1.0 rad) and the trunk about 22 deg forward; standing still
+# from there (a still command, the gait clock off) Loco snaps the yaw joints back and topples within about 0.5 s (single-robot
+# probe: 52/52 on the nat team's bridge, 59/60 on the plain skill layer; 223 such falls in 20 tactic matches). After a get-up the
+# walking skill (Loco: the skill layer's, or the nat team's bridge) therefore first steps in place for GETUP_STEP_S (its
+# command held at zero, its gait clock running): the steps untwist the stance (re-falls within 2 s: 1/316 nat, 10/335 plain
+# Loco). 0 = as up to soccer-rc-16.
+GETUP_STEP_S = 1.0
 
 
 SKILL_NOTES = []                            # ball skills left out (their weights do not match the loco weights)
@@ -609,14 +787,19 @@ ABSENT_XY = (0.0, -5000.0)    # where an absent robot is kept (World absent): ou
 
 class World:
     def __init__(self, level=LEVEL, seed=SEED, first_kickoff=FIRST_KICKOFF, scripted=None, joint=(), absent=(),
-                 nat_gait=None):
+                 nat_gait=None, remote=()):
         """scripted: {team: Coach level} for teams the world itself plays (the single-player opponent); joint: the
         robots under joint control (the Engineer track; the others are on the skill layer); absent: teams (or robots)
         that are off the field for the whole world (the practice opponent none: core/practice.py) - out of the world
         (ABSENT_XY, 5 km away: beyond every camera's far plane), invisible, without contacts, held still, on no
         referee count and in no state; nat_gait: {team: head} teams that walk on the scripted teams' gait
         (SCRIPTED_GAIT; None: the teams of the official levels SCRIPTED_LEVELS, head "own"; the truth reference and the
-        screening levels keep Loco)."""
+        screening levels keep Loco); remote (core 0.5.6, SCRIPTSEAT 10-31): scripted teams whose coach decides in a
+        platform seat's process (plugin.py platform_seats, coach.CoachProgram) from coach.snapshot(): the world builds
+        their coach as before (its level's gait and joint flags) but never asks it (World.advance), and counts the
+        coach resets (coach_resets) for the snapshot."""
+        self.remote = tuple(remote)
+        self.coach_resets = 0
         self.m = SC.build_model()
         self.d = mujoco.MjData(self.m)
         m, d = self.m, self.d
@@ -674,6 +857,11 @@ class World:
         self.sk = {r: dict(mode="loco", k0=0, runs=0) for r in ROBOTS}
         self.tgt = {r: self.rest_q.copy() for r in ROBOTS}  # this control step's joint targets
         self._kin = mujoco.MjData(m)                    # kinematics for the cameras and queries (never the world's data)
+        self.head_chain = head_chain(m)                 # soccer-rc-11: the head camera's chain (every robot's)
+        hd = self.rob["A1"].head
+        self.head_lo = self.rob["A1"].lo[hd].copy()     # the head joints' ranges (the entry's model)
+        self.head_hi = self.rob["A1"].hi[hd].copy()
+        self.head_kp = np.asarray(BODY.kp, float)[hd].copy()
         self._jlo = {r: self.rob[r].lo.copy() for r in ROBOTS}
         self._jhi = {r: self.rob[r].hi.copy() for r in ROBOTS}
         self.jrow, self.jplan, self.held, self.held_pose = {}, {}, {}, {}
@@ -683,12 +871,15 @@ class World:
         self.foot_off = self._foot_offsets()
         self.k = 0
         self.reset()
+        self.coach_resets = 0                           # (core 0.5.6) a remote coach starts as the reset one
 
     def use_nat_gait(self, team, head="own"):
         """Team `team` walks on the scripted teams' gait (skills.NatSwitch; SCRIPTED_GAIT's comment) when its body
-        has one; True if it does."""
+        has one; True if it does. head "own@<variant>" (PPTRAIN-HSL2): the practice-world gait variant
+        rl/scripted/<body>/loco_nat_<variant>.npz (a practice player's own trained gait; never an official level's)."""
         import nat_gait as NG                           # private (sport.toml [package]): imported only here
-        path = NG.nat_path(BODY_NAME)
+        head, _, variant = str(head).partition("@")
+        path = NG.nat_path(BODY_NAME, variant or None)
         if not os.path.isfile(path):
             return False
         for r in ROBOTS:
@@ -745,6 +936,7 @@ class World:
         self.fallen[name] = None                       # placed upright: no fall under way
         self.fall[name] = None
         self.stance_k[name] = 0
+        self.lying.pop(name, None)                     # (placed upright: no longer lying at its penalty spot)
         self.held_pose[name] = d.qpos[r.rq:r.rq + 7].copy()
         if name in self.joint:                         # the joint level: rows from the stance, held PLACE_HOLD_S
             self.jrow[name] = self.rest_q.copy()
@@ -803,6 +995,8 @@ class World:
         self.stance_k = {r: 0 for r in ROBOTS}           # steps a robot has stood wider than the stance rule allows
         self.arm_fall_touch = None                       # the last touch was an arm during a fall / get-up: (robot, k)
         self.penalty = {r: None for r in ROBOTS}         # dict(until=k, why=...)
+        self.lying = {}                                  # robot -> dict(k0, up_k): lying at its penalty spot (LYING_BENCH)
+        self.push_imp = {}                               # (a, b) opponents -> deque of contact impulses (N s) per step
         self.team_offenses = {"A": 0, "B": 0}
         self.hold = {r: 0 for r in ROBOTS}
         self.crowd = {t: 0 for t in TEAMS}               # steps a team had too many robots in its own area
@@ -815,6 +1009,12 @@ class World:
         self.contact_opp = {}                            # (r, o) -> dict(k_first, k_last, approach sums)
         self.ball_contact = {r: -10 ** 9 for r in ROBOTS}
         self.last_touch = None
+        # every goal's touch chain (goal_chain.py, OWNGOAL 11-03): data for the goal attribution, read only
+        self.goal_chains = GCH.GoalChains(dict(
+            g=9.81, r=BALL_R, k=2.0 / 3.0 if getattr(SC, "BALL_SHELL", False) else 0.4, mu_slide=1.0,
+            roll_decel=ROLL_DECEL, restitution=0.64, air_eps=0.02, line_x=HALF_L + BALL_R, half_w=GOAL_W / 2,
+            h=GOAL_H, touch_y=HALF_W + BALL_R))
+        self._gc_goals, self._gc_contact = 0, dict(self.ball_contact)
         self.stuck_anchor = None
         self.stuck_k = 0                                 # steps the ball has been still with a robot in proximity
         self.stuck_away_k = 0                            # steps of it with nobody in proximity (LOCAL_STUCK_GAP_S)
@@ -833,6 +1033,8 @@ class World:
                               penalties=0, offenses=[], distance_m=0.0) for r in ROBOTS}
         self.pso = None
         self.hist = deque(maxlen=40)
+        self.look = {r: None for r in ROBOTS}            # soccer-rc-11: each robot's head request (None: HEAD_HOLD)
+        self.head_goal = {r: np.array(HEAD_HOLD, float) for r in ROBOTS}   # the head goal now (after the slew)
         self.review_hist = None
         mujoco.mj_resetData(self.m, self.d)
         self.place_ball(0, 0)
@@ -841,6 +1043,7 @@ class World:
         mujoco.mj_forward(self.m, self.d)
         for c in self.coaches.values():
             c.reset()
+        self.coach_resets += 1                          # (core 0.5.6) a remote coach resets here too
         self._prev_xy = {r: self.rob[r].xy(self.d) for r in ROBOTS}
         self.snap()
 
@@ -921,13 +1124,15 @@ class World:
         mujoco.mj_forward(self.m, self.d)
         for c in self.coaches.values():
             c.reset()
+        self.coach_resets += 1                          # (core 0.5.6) a remote coach resets here too
 
     # ------------------------------------------------------------------ penalties
     def bench_xy(self, name):
         """HSL Law 12.2: a removed robot serves its penalty on the touchline at the height of the own penalty mark,
         fully outside the field, facing the opposite touchline (team frame y < -HALF_W: the team's own side); one
-        spot per robot number, 0.8 m apart towards the halfway line (still in the own half)."""
-        return from_team(name[0], (-(HALF_L - PEN_MARK) + 0.8 * (int(name[1:]) - 1), -(HALF_W + 0.35)))
+        spot per robot number, BENCH_SPACING_M apart towards the halfway line (still in the own half; 0.8 m up to
+        soccer-rc-12)."""
+        return from_team(name[0], (-(HALF_L - PEN_MARK) + BENCH_SPACING_M * (int(name[1:]) - 1), -(HALF_W + 0.35)))
 
     def on_bench(self, name):
         return name in self.absent or self.penalty[name] is not None
@@ -944,6 +1149,8 @@ class World:
     def _penalize(self, name, why, counts=True, pso=False):
         if self.penalty[name] is not None:
             return
+        down = LYING_BENCH and self.fallen[name] is not None and not pso and self.state != "pso_kick" and \
+            name not in self.absent
         t = name[0]
         dur = PENALTY_S + PENALTY_INC_S * self.team_offenses[t]
         if counts:
@@ -953,6 +1160,68 @@ class World:
         self.stats[name]["offenses"].append(why)
         self._to_bench(name)
         self.event("penalty", robot=name, why=why, seconds=dur)
+        if down:
+            self._lay_at_bench(name)
+
+    def _lay_at_bench(self, name):
+        """soccer-rc-13 (LYING_BENCH): the robot removed while fallen lies at its penalty spot, supine with its body
+        along the touchline (head towards +x of the world; the trunk on the spot, the whole robot outside the field),
+        the rest pose's joints; not held: its skill layer (Athlete: settle, then its get-up) or its program's rows
+        (Engineer: from the rest pose's row) act on it."""
+        r, d = self.rob[name], self.d
+        x, y = self.bench_xy(name)
+        q = _quat_mul(np.array([0.0, 0.0, 0.0, -1.0]),                         # yaw -pi about z ...
+                      np.array([math.cos(-math.pi / 4), 0.0, math.sin(-math.pi / 4), 0.0]))   # ... after pitch -pi/2
+        d.qpos[r.rq:r.rq + 7] = [x, y, LYING_Z, *q]
+        d.qpos[r.jq] = self.rest_q
+        d.qvel[r.rv:r.rv + 6] = 0.0
+        d.qvel[r.jv] = 0.0
+        self.pd[name].reset(self.rest_q)
+        for sk in self.skl[name].values():
+            sk.reset()
+        self.sk[name] = dict(mode="settle", k0=self.k, runs=0)
+        self.tgt[name] = self.rest_q.copy()
+        self.prog[name] = dict(type="stand")
+        self.fallen[name] = self.k                     # lying (the skill layer gets it up); the fall rules do not run
+        self.fall[name] = None
+        self.held.pop(name, None)
+        if name in self.joint:
+            self.jrow[name] = self.rest_q.copy()
+            self.jplan[name] = None
+        self.lying[name] = dict(k0=self.k, up_k=None)
+        mujoco.mj_forward(self.m, d)
+        self.event("lying_at_bench", robot=name)
+
+    def _lying_step(self, r):
+        """A robot lying at its penalty spot (LYING_BENCH): standing UP_HOLD_S there ends the lying (event
+        got_up_at_bench); it is then held standing at the spot as any removed robot."""
+        lie = self.lying[r]
+        if self._standing(r):
+            lie["up_k"] = self.k if lie["up_k"] is None else lie["up_k"]
+            if (self.k - lie["up_k"]) * CONTROL_DT >= UP_HOLD_S - 1e-9:
+                del self.lying[r]
+                x, y = self.bench_xy(r)
+                self.place(r, x, y, float(np.arctan2(-y, 0.0)))
+                self.held.pop(r, None)
+                self.stats[r]["get_ups"] += 1
+                self.event("got_up_at_bench", robot=r, s=round((self.k - lie["k0"]) * CONTROL_DT, 2))
+        else:
+            lie["up_k"] = None
+
+    def _handler_assist(self, r):
+        """soccer-rc-25 (HANDLER_ASSIST_S): the robot still lies at its penalty spot HANDLER_ASSIST_S after its penalty
+        time ran out: its handler stands it up at the spot (held standing as any removed robot) and its penalty runs
+        HANDLER_EXTRA_S more."""
+        lie, p = self.lying.pop(r), self.penalty[r]
+        x, y = self.bench_xy(r)
+        self.place(r, x, y, float(np.arctan2(-y, 0.0)))
+        self.held.pop(r, None)
+        over = (self.k - p["until"]) * CONTROL_DT
+        p["until"] = self.k + int(round(HANDLER_EXTRA_S / CONTROL_DT))
+        p["assisted"] = True
+        self.stats[r]["handler_assists"] = self.stats[r].get("handler_assists", 0) + 1
+        self.event("handler_assist", robot=r, lying_s=round((self.k - lie["k0"]) * CONTROL_DT, 2),
+                   overdue_s=round(over, 2), extra_s=HANDLER_EXTRA_S)
 
     def _release(self, name):
         """The penalty is over: the robot re-enters the field by itself from where it stands (HSL Law 12.2)."""
@@ -1215,7 +1484,8 @@ class World:
                 rows, k0 = np.asarray(cmd["q"], float).reshape(1, NJ), self.k
             else:
                 rows = np.asarray(cmd["q"], float).reshape(-1, NJ)[:TRAJ_MAX]
-                k0 = max(int(cmd.get("k0", self.k)), self.k)
+                k0 = int(cmd.get("k0", self.k))          # soccer-rc-11: a k0 already past skips its rows (a late plan
+                                                         # starts at its row for this step; up to rc-10 it started at row 0)
             self.jplan[name] = (k0, rows)
             return
         if name in self.joint:
@@ -1232,8 +1502,13 @@ class World:
             if why:
                 raise ValueError(why)
             self.prog[name] = self._ball_skill_prog(name, t, cmd)
+        elif t == "look":                              # soccer-rc-11: the head only; the body's command goes on
+            self._look(name, cmd)
+            return
         else:
             raise ValueError(t)
+        if cmd.get("head") is not None:                # a body command's head angles (soccer-rc-11)
+            self._look(name, {"yaw": cmd["head"][0], "pitch": cmd["head"][1]})
 
     def _kick_prog(self, name, cmd):
         """A kick command's program: the learned Kick of the kick slot when the skill library has it (KICK_SKILL), else
@@ -1295,6 +1570,70 @@ class World:
         sk.command(vd, restart=True)
         self.stats[name]["dribbles"] += 1
         return dict(type="dribble", skill=sk, k0=self.k, vd=vd, v=[float(x) for x in v])
+
+    # ------------------------------------------------------------------ the head (soccer-rc-11)
+    def _look(self, name, cmd):
+        """A head request (the `look` command, or a body command's `head`): yaw / pitch (rad; one alone keeps the other
+        axis's request), or `at` [x, y] (m, the robot's frame now: x ahead, y left; then a fixed point on the field at
+        the ball centre's height, LOOK_AT_Z, that the head keeps the camera's centre on while the robot moves); speed
+        (rad/s, at most the motor's HEAD_SPEED_MAX); nothing: back to HEAD_HOLD."""
+        sp = cmd.get("speed")
+        sp = np.array(HEAD_SPEED_MAX) if sp is None else np.minimum(float(sp), np.array(HEAD_SPEED_MAX))
+        if cmd.get("at") is not None:
+            r = self.rob[name]
+            xy, yaw = r.xy(self.d), r.yaw(self.d)
+            a = np.asarray(cmd["at"], float)[:2]
+            c, s_ = math.cos(yaw), math.sin(yaw)
+            pw = np.array([xy[0] + c * a[0] - s_ * a[1], xy[1] + s_ * a[0] + c * a[1], LOOK_AT_Z])
+            self.look[name] = dict(mode="at", p=pw, speed=sp)
+            return
+        if cmd.get("yaw") is None and cmd.get("pitch") is None:
+            self.look[name] = None
+            return
+        prev = self.look[name]
+        base = prev["q"] if prev is not None and prev["mode"] == "angles" else self.head_goal[name]
+        q = np.array([base[0] if cmd.get("yaw") is None else float(cmd["yaw"]),
+                      base[1] if cmd.get("pitch") is None else float(cmd["pitch"])])
+        self.look[name] = dict(mode="angles", q=np.clip(q, self.head_lo, self.head_hi), speed=sp)
+
+    def _head_request(self, name):
+        """The head angles the robot's request asks for now (HEAD_HOLD, the angles, or the angles that aim the
+        camera at the field point from the trunk's pose now)."""
+        lk = self.look[name]
+        if lk is None:
+            return np.clip(np.array(HEAD_HOLD, float), self.head_lo, self.head_hi)
+        if lk["mode"] == "angles":
+            return lk["q"]
+        r, d = self.rob[name], self.d
+        R = np.zeros(9)
+        mujoco.mju_quat2Mat(R, r.quat(d))
+        pt = R.reshape(3, 3).T @ (lk["p"] - d.qpos[r.rq:r.rq + 3])     # the point in the trunk's frame
+        return look_angles(self.head_chain, pt, self.head_lo, self.head_hi)
+
+    def _head_targets(self, name):
+        """The head joints' PD targets of this control step (skill layer): the goal moves toward the request at most
+        speed x 20 ms, then the target is the goal plus the head's gravity and bias torque over kp (HEAD_FF)."""
+        lk = self.look[name]
+        sp = np.array(HEAD_SPEED_MAX) if lk is None else lk["speed"]
+        g = self.head_goal[name]
+        g = g + np.clip(self._head_request(name) - g, -sp * CONTROL_DT, sp * CONTROL_DT)
+        self.head_goal[name] = g
+        if not HEAD_FF:
+            return g.copy()
+        r = self.rob[name]
+        ff = np.clip(self.d.qfrc_bias[r.jv[r.head]] / self.head_kp, -HEAD_FF_MAX, HEAD_FF_MAX)
+        return g + ff
+
+    def head_state(self, name, q_head):
+        """The robot's head for its state: the angles (rad), the skill layer's goal and request (Athlete robots),
+        cam_to_trunk at those angles (4x4, camera OpenCV frame -> trunk frame)."""
+        out = dict(yaw=round(float(q_head[0]), 4), pitch=round(float(q_head[1]), 4))
+        if name not in self.joint:
+            lk = self.look[name]
+            out["goal"] = [round(float(x), 4) for x in self.head_goal[name]]
+            out["look"] = "hold" if lk is None else lk["mode"]
+        out["cam_to_trunk"] = chain_cam_to_trunk(self.head_chain, float(q_head[0]), float(q_head[1])).round(6).tolist()
+        return out
 
     def _interim_cmd(self, name, p):
         """The interim kick's loco command this control step (m/s, m/s, rad/s): walk along the kick's line holding the
@@ -1478,8 +1817,10 @@ class World:
     def _skill_targets(self, name):
         """The skill layer of one robot (the Athlete track; once per control step): a fallen robot gets up by itself
         (limp FALL_SETTLE_S, the getup skill at most GETUP_RUN_S, limp LIMP_S, again; without getup weights it lies
-        limp), a standing one runs its kick slot's skill or the loco skill on its program's command (the head held at
-        BODY_WORLD athlete_head: the camera's view)."""
+        limp), a standing one runs its kick slot's skill or the loco skill on its program's command, the head on its
+        request (soccer-rc-11: _head_targets; the learned skills read the head at HEAD_HOLD, HEAD_OBS). The scripted
+        teams on the nat gait keep their own head, and the hold without feed-forward for their kicks (as up to
+        soccer-rc-10)."""
         r, sk, skl, d, k = self.rob[name], self.sk[name], self.skl[name], self.d, self.k
         quat, w, q, qd = r.quat(d), r.w_body(d), r.q(d), r.qd(d)
         if self.fallen[name] is not None:
@@ -1498,12 +1839,21 @@ class World:
                 return skl["getup"].step(quat, w, q, qd)
             return q                                      # limp: the PD only damps
         if sk["mode"] != "loco":                         # up again (or placed): walking afresh
+            got_up = sk["mode"] == "getup"
             skl["loco"].reset()
             sk.update(mode="loco", k0=k, runs=0)
             if getattr(skl["loco"], "is_nat", False):    # the nat gait: Loco takes the robot over from the get-up
                 skl["loco"].hold_k = int(round(NAT_GETUP_V1_S / CONTROL_DT))
+            if got_up and GETUP_STEP_S > 0:              # from the get-up's end pose: Loco steps in place first
+                lo = getattr(skl["loco"], "v1", skl["loco"])
+                if hasattr(lo, "step_k"):
+                    lo.step_k = int(round(GETUP_STEP_S / CONTROL_DT))
         p = self.prog[name]
         nat = skl["loco"] if getattr(skl["loco"], "is_nat", False) else None
+        qs, qds = q, qd                                   # what the learned skills read (HEAD_OBS)
+        if nat is None and HEAD_OBS == "hold" and r.head:
+            qs, qds = q.copy(), qd.copy()
+            qs[r.head], qds[r.head] = HEAD_OBS_POSE[:len(r.head)], 0.0
         if nat is not None:                               # the nat gait: the trunk's velocity, Loco for a kick
             nat.vel = d.qvel[r.rv:r.rv + 3].copy()
             kick = p["type"] == "kick" and p.get("learned") and p.get("phase") == "kick"
@@ -1513,7 +1863,7 @@ class World:
                 nat.shadow(quat, w, q, qd)
         if p["type"] in BALL_SKILL_CMDS:               # receive / dribble (skills.BallSkill over this robot's loco)
             bs = p["skill"]
-            t = bs.step(quat, w, q, qd, r.xy(d), self.ball_pos(), self.ball_v(), d.geom_xpos[r.gfoot])
+            t = bs.step(quat, w, qs, qds, r.xy(d), self.ball_pos(), self.ball_v(), d.geom_xpos[r.gfoot])
             if p["type"] == "dribble":
                 self.stats[name]["dribble_s"] = round(self.stats[name]["dribble_s"] + CONTROL_DT, 2)
             if bs.done:
@@ -1526,11 +1876,11 @@ class World:
                     self.event("dribble_lost", robot=name)
                 self.prog[name] = dict(type="stand")   # the loco skill goes on from the skill's state
             if r.head:
-                t[r.head] = BW["athlete_head"][:len(r.head)]
+                t[r.head] = self._head_now(name, nat)
             return t
         if p["type"] == "kick" and p.get("learned") and p.get("phase") == "kick":   # the kick slot (skills.Kick)
             kk = p["kicker"]
-            t = kk.step(quat, w, q, qd, r.xy(d), self.ball_pos(), self.ball_v(), d.geom_xpos[r.gfoot])
+            t = kk.step(quat, w, qs, qds, r.xy(d), self.ball_pos(), self.ball_v(), d.geom_xpos[r.gfoot])
             if getattr(kk, "struck", False) and not p.get("timed"):
                 p["timed"] = True                       # release latencies: from the command, from the set moment
                 self.stats[name]["kick_t_release"].append(round((self.k - p["k_set"]) * CONTROL_DT, 2))
@@ -1541,14 +1891,21 @@ class World:
                     self.event("kick_cancelled", robot=name, why="no strike within the kick's time")
                 self.prog[name] = dict(type="stand")   # the loco skill goes on from the kick's state
             if r.head:
-                t[r.head] = BW["athlete_head"][:len(r.head)]
+                t[r.head] = self._head_now(name, nat)
             return t
-        t = skl["loco"].step(quat, w, q, qd, self._cmd_now(name))
+        t = skl["loco"].step(quat, w, qs, qds, self._cmd_now(name))
         if nat is not None and nat.head == "own" and not nat.use_v1:
             return t                                    # the nat gait's own head (its rest pose)
         if r.head and not isinstance(skl["loco"], StandSkill):
-            t[r.head] = BW["athlete_head"][:len(r.head)]
+            t[r.head] = self._head_now(name, nat)
         return t
+
+    def _head_now(self, name, nat):
+        """The head joints' targets: the scripted teams on the nat gait the plain hold (their kicks, as up to
+        soccer-rc-10), every other skill-layer robot its request (_head_targets)."""
+        if nat is not None:
+            return np.array(BW["athlete_head"][:len(self.rob[name].head)], float)
+        return self._head_targets(name)
 
     def _joint_targets(self, name):
         """The joint level's row of this control step (clipped to the joint ranges; a non-finite value keeps the
@@ -1572,7 +1929,7 @@ class World:
         m, d = self.m, self.d
         held = []
         for r, rb in self.rob.items():
-            if self.on_bench(r):
+            if self.on_bench(r) and r not in self.lying:
                 self.tgt[r] = self.rest_q.copy()          # benched: held standing (the handlers' robot off the field)
                 held.append(rb)
             elif r in self.joint and r in self.jrow:
@@ -1619,6 +1976,8 @@ class World:
         if self.stopped or self.done:
             raise RuntimeError("the world is stopped")
         for t, c in self.coaches.items():
+            if t in self.remote:                  # core 0.5.6: decided in a platform seat's process (its commands
+                continue                          # arrive through the plugin's apply, as a seat's acts)
             got = c.decide(self)
             link = getattr(c, "link", None)       # core 0.4.7 (core/parity.py): the seat's act timing (e = k + L)
             if link is None:
@@ -1643,7 +2002,47 @@ class World:
             if self.held.get(n) == self.k and not self.on_bench(n):
                 self.event("released", robot=n)
         self._referee(pairs)
+        self._contact_impulse()
+        self._goal_chain_step()
         self.snap()
+
+    def _goal_chain_step(self):
+        """the ball and the touches of this control step into the goal chains (goal_chain.py); reads only: the robots
+        whose ball contact is new since the last step (the last touch last), the goals the step scored"""
+        cur = self.ball_contact
+        touched = sorted(r for r, kk in cur.items() if kk != self._gc_contact.get(r) and kk >= 0)
+        self._gc_contact = dict(cur)
+        lt = self.last_touch
+        if lt in touched:
+            touched = [x for x in touched if x != lt] + [lt]
+        new, self._gc_goals = self.goals[self._gc_goals:], len(self.goals)
+        goals = [dict(t=round(g["k"] * CONTROL_DT, 2), team=g.get("team"), robot=g.get("robot"),
+                      sign=1 if g.get("team") == "A" else -1, own_goal_world=bool(g.get("own_goal")),
+                      penalty=bool(g.get("penalty_kick")), awarded=g.get("why"), period=g.get("period"),
+                      k_goal=g.get("k")) for g in new]
+        d = self.d
+        self.goal_chains.step(self.k, GCH.ball_row(d.qpos[self._bq:self._bq + 3], d.qvel[self._bv:self._bv + 3],
+                                                   d.qvel[self._bv + 3:self._bv + 6], d.qpos[self._bq + 3:self._bq + 7]),
+                              touched, lt is None, goals)
+
+    def _contact_impulse(self):
+        """The normal-force impulse between opponents this control step (PUSH_IMPULSE_NS): the contacts' normal forces
+        at the step's end x CONTROL_DT, kept for the last PUSH_WINDOW_S per pair."""
+        d, f6, seen = self.d, np.zeros(6), {}
+        for i in range(d.ncon):
+            con = d.contact[i]
+            r1, r2 = self._geom_robot.get(int(con.geom1)), self._geom_robot.get(int(con.geom2))
+            if r1 and r2 and r1[0] != r2[0]:
+                mujoco.mj_contactForce(self.m, d, i, f6)
+                key = tuple(sorted((r1, r2)))
+                seen[key] = seen.get(key, 0.0) + abs(float(f6[0])) * CONTROL_DT
+        n = int(round(PUSH_WINDOW_S / CONTROL_DT))
+        for key in sorted(set(self.push_imp) | set(seen)):
+            self.push_imp.setdefault(key, deque(maxlen=n)).append(seen.get(key, 0.0))
+
+    def contact_impulse(self, a, b):
+        """N s of contact between robots a and b in the last PUSH_WINDOW_S (opponents only)."""
+        return float(sum(self.push_imp.get(tuple(sorted((a, b))), ())))
 
     def snap(self):
         self.hist.append(dict(k=self.k, qpos=self.d.qpos.copy(), t=round(self.t(), 3), clock=round(self.clock(), 2),
@@ -1773,6 +2172,13 @@ class World:
             p = self.penalty[r]
             if p and not p.get("pso") and self.state == "set":
                 p["until"] += 1
+            if r in self.lying:                         # lying at its spot (LYING_BENCH): released only once standing
+                self._lying_step(r)
+                if r in self.lying and p and not p.get("pso") and \
+                        (k - p["until"]) * CONTROL_DT >= HANDLER_ASSIST_S - 1e-9:
+                    self._handler_assist(r)             # soccer-rc-25: the handler stands it up, HANDLER_EXTRA_S more
+                if r in self.lying:
+                    continue
             if p and not p.get("pso") and k >= p["until"]:
                 self._release(r)
             if self.inplace[r] is not None and k >= self.inplace[r]:
@@ -1795,7 +2201,8 @@ class World:
                 xy = self.rob[r].xy(d)
                 if off_carpet(xy):
                     self._penalize(r, "leaving the field")
-                elif k - self.goal_contact_k[r] <= 25:
+                elif k - self.goal_contact_k[r] <= 25 and self.fallen[r] is None:   # soccer-rc-13 (fix C): game.tex
+                    # 563 "walks into the goal": a fallen robot against the goal is left to the fall rules
                     self.in_goal_k[r] += 1
                     if self.in_goal_k[r] * CONTROL_DT > GOAL_STUCK_S:
                         self._penalize(r, "leaving the field (against the goal more than 5 s)")
@@ -1884,8 +2291,8 @@ class World:
         # game stuck (HSL Law 8.3; distances from the robots' edges, the autoreferee's check_game_stuck)
         edge = {r: float(np.hypot(*(self.rob[r].xy(d) - bxy))) - ROBOT_R for r in ROBOTS if not self.on_bench(r)}
         near = [r for r, e in edge.items() if e <= LOCAL_STUCK_NEAR_M]
-        if self.stuck_anchor is None or np.hypot(*(bxy - self.stuck_anchor)) > LOCAL_STUCK_M or \
-                (self.fk is not None and not self.fk["in_play"]):         # no game stuck before a free kick is taken
+        set_play = self.in_set_play()                     # no game stuck during a set play: every count starts
+        if self.stuck_anchor is None or np.hypot(*(bxy - self.stuck_anchor)) > LOCAL_STUCK_M or set_play:
             self.stuck_anchor, self.stuck_k, self.stuck_away_k = bxy, 0, 0
         else:                                             # 10 s of a still ball while robots are in proximity
             self.stuck_away_k = 0 if near else self.stuck_away_k + 1
@@ -1901,12 +2308,12 @@ class World:
             nearest = min(near, key=lambda r: (edge[r], r))
             self._penalize(nearest, "local game stuck", counts=False)
             self.stuck_anchor, self.stuck_k = bxy, 0
-        self.global_k = 0 if any(e <= GLOBAL_STUCK_NEAR_M for e in edge.values()) else self.global_k + 1
+        self.global_k = 0 if set_play or any(e <= GLOBAL_STUCK_NEAR_M for e in edge.values()) else self.global_k + 1
         if self.global_k * CONTROL_DT > GLOBAL_STUCK_S:
             self._allow_time(self.global_k * CONTROL_DT + READY_S + SET_S)
             return self._stop("global_game_stuck", "dropped")
         if self.still_anchor is None or np.hypot(*(bxy - self.still_anchor)) > LOCAL_STUCK_M or \
-                self.state != "play" or (self.fk is not None and not self.fk["in_play"]):
+                self.state != "play" or set_play:
             self.still_anchor, self.still_k = bxy, 0
         else:
             self.still_k += 1
@@ -1935,7 +2342,7 @@ class World:
             if self._down(r):
                 self.fallen[r] = k
                 self.fall[r] = dict(k0=k, low=z, last_end=k, attempt=None, att_low=z, attempts=0, failed=0,
-                                    disturbed=False, up_k=None)
+                                    disturbed=False, up_k=None, sink=None)
                 self._abort_kick(r)
                 self.prog[r] = dict(type="stand")
                 self.stats[r]["falls"] += 1
@@ -1945,7 +2352,7 @@ class World:
         f = self.fall[r]
         if f is None:                                     # (a fallen flag set by a test or a placement)
             f = self.fall[r] = dict(k0=k, low=z, last_end=k, attempt=None, att_low=z, attempts=0, failed=0,
-                                    disturbed=False, up_k=None)
+                                    disturbed=False, up_k=None, sink=None)
         if self._standing(r):                            # up: standing UP_HOLD_S ends the fall
             f["up_k"] = k if f["up_k"] is None else f["up_k"]
             if (k - f["up_k"]) * CONTROL_DT >= UP_HOLD_S - 1e-9:
@@ -1961,17 +2368,23 @@ class World:
         if f["attempt"] is None:
             f["low"] = min(f["low"], z)
             if z > f["low"] + ATTEMPT_RISE_M:            # the trunk rises: an attempt to get up
-                f.update(attempt=k, att_low=f["low"])
+                f.update(attempt=k, att_low=f["low"], sink=None)
                 f["attempts"] += 1
                 self.stats[r]["get_up_attempts"] += 1
                 self.event("get_up_attempt", robot=r, n=f["attempts"])
             elif (k - f["last_end"]) * CONTROL_DT > GETUP_START_S:
                 return self._incapable(r, "incapable robot (no attempt to get up within %g s)" % GETUP_START_S)
             return
-        if z < f["att_low"] + 0.5 * ATTEMPT_RISE_M or (k - f["attempt"]) * CONTROL_DT > ATTEMPT_MAX_S:
+        low_now = z < f["att_low"] + 0.5 * ATTEMPT_RISE_M
+        if low_now and f.get("sink") is None:
+            f["sink"] = k                                # sank back: failed unless it rises again (ATTEMPT_MERGE_S)
+        elif f.get("sink") is not None and z > f["att_low"] + ATTEMPT_RISE_M:
+            f["sink"] = None                             # risen again within ATTEMPT_MERGE_S: the same attempt
+        sunk = f.get("sink") is not None and (k - f["sink"]) * CONTROL_DT >= ATTEMPT_MERGE_S - 1e-9
+        if sunk or (k - f["attempt"]) * CONTROL_DT > ATTEMPT_MAX_S:
             f["failed"] += 1
             self.stats[r]["get_up_failed"] += 1
-            f.update(attempt=None, low=z, last_end=k, up_k=None)
+            f.update(attempt=None, low=z, last_end=k, up_k=None, sink=None)
             self.event("get_up_failed", robot=r, n=f["failed"])
             lim = GETUP_ATTEMPTS_DISTURBED if f["disturbed"] else GETUP_ATTEMPTS
             if f["failed"] >= lim:
@@ -2236,11 +2649,21 @@ class World:
         if not fk["in_play"]:
             if np.hypot(*(bxy - fk["spot"])) > 0.15 or (self.k - fk["k0"]) * CONTROL_DT >= FREE_KICK_S:
                 fk["in_play"] = True
-                self.event("ball_free", kind=fk["kind"])
+                failed = fk["kicker"] is None and np.hypot(*(bxy - fk["spot"])) <= 0.15
+                self.event("ball_free", kind=fk["kind"], **({"failed": True} if failed else {}))
+                if failed:                                       # HSL Law 13.4 Failed Free Kick (soccer-rc-25): the
+                    self.fk = None                               # kick expired untaken, play resumes normally: either
+                                                                 # team may play it, the defenders score directly
             else:
                 for r in TEAM_ROBOTS[OTHER[fk["team"]]]:
-                    if (self.k - fk["k0"]) * CONTROL_DT < FK_LEAVE_S:
-                        break
+                    # FK_LEAVE_S to leave the region from the award, or from the robot's return from a removal
+                    # penalty when that came later (soccer-rc-25: Law 12.5 "a robot making a reasonable effort to
+                    # return to the field of play following a standard penalty shall not be penalized for illegal
+                    # position", Law 13.3 "players that find themselves in violation ... as the free kick is awarded
+                    # must immediately make an effort to move away"; up to soccer-rc-22 a robot released inside the
+                    # region was removed again at once for where the referee had put it)
+                    if (self.k - max(fk["k0"], self.released_k[r])) * CONTROL_DT < FK_LEAVE_S:
+                        continue
                     if not self.on_bench(r) and self._fk_violator(r, fk["team"], fk["kind"], fk["spot"], FK_GRACE_M):
                         self._penalize(r, "illegal position at a free kick", counts=False)
         elif fk["other"] or (fk["kicker"] is None and (self.k - fk["k0"]) * CONTROL_DT >= FREE_KICK_S + 2.0):
@@ -2273,14 +2696,16 @@ class World:
         return self.kicking(o) and np.hypot(*(self.ball_xy() - self.rob[o].xy(self.d))) < 1.3
 
     def _judge_push(self, r):
-        """HSL Law 12 pushing: an opponent that pushed the fallen robot over (contact in the last 0.5 s, moving
-        towards it faster than it moved towards the opponent) gets a removal penalty."""
+        """HSL Law 12 pushing: an opponent that pushed the fallen robot over (contact in the last 0.5 s carrying at
+        least PUSH_IMPULSE_NS, moving towards it faster than it moved towards the opponent) gets a removal penalty."""
         d, k = self.d, self.k
         best = None
         for (a, b), c in self.contact_opp.items():
             if r not in (a, b) or (k - c["k"]) * CONTROL_DT > PUSH_WINDOW_S or c["n"] == 0:
                 continue
             o = b if a == r else a
+            if self.contact_impulse(r, o) < PUSH_IMPULSE_NS:
+                continue                                   # soccer-rc-13: too little force to have pushed it over
             v_o = (c["vb"] if a == r else c["va"]) / c["n"]
             v_r = (c["va"] if a == r else c["vb"]) / c["n"]
             if v_o > PUSH_MIN_V and v_o - v_r > PUSH_MIN_V and (best is None or v_o - v_r > best[1]):
@@ -2543,13 +2968,18 @@ class World:
             attempts_allowed=GETUP_ATTEMPTS_DISTURBED if f["disturbed"] else GETUP_ATTEMPTS,
             skill=self.sk[name]["mode"] if name not in self.joint else None)
         pen = self.penalty[name]
+        jp = [round(float(x), 4) for x in d.qpos[r.jq]]
+        extra = {}
+        if DIAG_TRUE_BALL:                                  # screening only (DIAG_TRUE_BALL): the true ball now
+            b = to_team(t, self.ball_xy())
+            extra["diag_ball"] = [round(float(b[0]), 4), round(float(b[1]), 4)]
         return dict(robot=name, pose=dict(x=round(float(to_team(t, xy)[0]), 3), y=round(float(to_team(t, xy)[1]), 3),
                                           yaw=round(yaw_to_team(t, yaw), 4)),
                     velocity=dict(vx=round(float(to_team(t, v)[0]), 3), vy=round(float(to_team(t, v)[1]), 3)),
                     imu=dict(roll=round(roll, 4), pitch=round(pitch, 4), yaw=round(yaw_to_team(t, yaw), 4)),
                     trunk_height=round(r.height(d), 3), fallen=self.fallen[name] is not None, getting_up=getup,
                     penalized=self._pen_info(name),
-                    command=cmd, joint_pos=[round(float(x), 4) for x in d.qpos[r.jq]])
+                    command=cmd, joint_pos=jp, head=self.head_state(name, [jp[i] for i in r.head]), **extra)
 
     def referee(self, team):
         """What the game controller tells a team (its own frame)."""
@@ -2583,8 +3013,11 @@ class World:
     def _pen_info(self, r):
         p = self.penalty[r]
         if p:
-            return dict(why=p["why"], remaining_s=None if p.get("pso") else
-                        round(max(0, p["until"] - self.k) * CONTROL_DT, 2), in_place=False)
+            out = dict(why=p["why"], remaining_s=None if p.get("pso") else
+                       round(max(0, p["until"] - self.k) * CONTROL_DT, 2), in_place=False)
+            if r in self.lying:                          # soccer-rc-13: lying at its spot, back only once standing
+                out["lying"] = True
+            return out
         if self.inplace[r] is not None:
             return dict(why="motion in set", remaining_s=round(max(0, self.inplace[r] - self.k) * CONTROL_DT, 2),
                         in_place=True)
@@ -2592,6 +3025,13 @@ class World:
 
     SET_PLAY = {"kick_in": "throw_in", "goal_kick": "goal_kick", "corner_kick": "corner_kick",
                 "direct_free_kick": "direct_free_kick"}
+
+    def in_set_play(self):
+        """A set play under way (the GameController's set_play is not none while playing): a free kick before its
+        ball is in play, a kick-off before its ball is in play, a penalty kick before the striker's touch. Game stuck
+        is not judged then (soccer-rc-25; the autoreferee's check_game_stuck)."""
+        return bool((self.fk is not None and not self.fk["in_play"]) or (self.ko is not None and not self.ko["in_play"])
+                    or (self.pk is not None and not self.pk["touched"]))
 
     def gc(self, team):
         """The GameController's view for a team (HSL Law 7.1; the official GameController's RoboCupGameControlData:
@@ -2692,4 +3132,4 @@ class World:
 # ---------------------------------------------------------------------------------------------- the scripted levels
 # The scripted coach (the official fixed opponent L1-L3 and the truth reference) is coach.py (private_official, split
 # 2026-10-21); the world only knows which levels exist (plugin.py validates RCB_LEVEL against them).
-SCRIPTED_LEVELS = (1, 2, 3)
+SCRIPTED_LEVELS = (1, 2, 3, 4)            # L4: HSLL4 11-01 (coach.py "level 4 (HSLL4)")

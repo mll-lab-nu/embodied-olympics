@@ -50,7 +50,7 @@ def match_start(run: Path):
 
 
 AXIS_NAMES = (("roll", "left", "right"), ("pitch", "back", "front"), ("yaw", "left", "right"))
-NOVELTY_FULL, NOVELTY_MIN, HOLD_WEIGHT = 0.4, 0.1, 0.25          # stunt.SCORE novelty_full, novelty_min, hold_weight
+NOVELTY_FULL, NOVELTY_MIN = 0.4, 0.1          # stunt.SCORE novelty_full, novelty_min
 
 
 def axis_name(a):
@@ -93,15 +93,22 @@ def _dist_one(a, b):
         rot = 1.0
     else:
         rot = sum(_norm([x - y for x, y in zip(u, v)]) / 2.0 for u, v in zip(pa, pb)) / len(pa)
-    ga, gb = a.get("hold_g"), b.get("hold_g")
-    hold = 0.0 if ga is None and gb is None else 1.0 if ga is None or gb is None else _norm([x - y for x, y in zip(ga, gb)]) / 2.0
-    return (1.0 - HOLD_WEIGHT) * rot + HOLD_WEIGHT * hold
+    # stuntcar-17 (STUNTHOLD, Chi 11-03): a substantial hold's held attitude with its share of the content
+    ha, hb = a.get("sig_hold"), b.get("sig_hold")
+    hm = max(ha["v"] if ha else 0.0, hb["v"] if hb else 0.0)
+    if hm <= 0.0:
+        return rot
+    rm = max(float(a.get("rot_value") or 0.0), float(b.get("rot_value") or 0.0))
+    w = hm / (hm + rm)
+    hd = _norm([x - y for x, y in zip(ha["g"], hb["g"])]) / 2.0 if ha and hb else 1.0
+    return (1.0 - w) * rot + w * hd
 
 
 def distance(a, b):
     """stunt.trajectory_distance (pure Python): the smaller of the plain and the left-right mirrored distance."""
-    mb = dict(profile=[[-x[0], x[1], -x[2]] for x in b.get("profile") or []],
-              hold_g=None if b.get("hold_g") is None else [b["hold_g"][0], -b["hold_g"][1], b["hold_g"][2]])
+    sb = b.get("sig_hold")
+    mb = dict(profile=[[-x[0], x[1], -x[2]] for x in b.get("profile") or []], rot_value=b.get("rot_value"),
+              sig_hold=None if not sb else dict(sb, g=[sb["g"][0], -sb["g"][1], sb["g"][2]]))
     return round(min(_dist_one(a, b), _dist_one(a, mb)), 4)
 
 
@@ -145,7 +152,7 @@ def analyse(run: Path) -> dict:
               if not x["practice"] and (x["points"] or 0) > 0 and (r.get("jumps") or [{}])[0].get("content")]
     recount = None
     if scored and sf.get("format") in ("trick", "trickopen"):
-        tot, pick = counted([dict(points=x["points"], content=c) for x, c in scored], 3 if sf.get("format") == "trickopen" else 2)
+        tot, pick = counted([dict(points=x["points"], content=c) for x, c in scored], 2)    # trick and trickopen (Chi 11-01): two counted
         for i, _p, nv in pick:
             scored[i][0].update(novelty=nv, counted=True)
         recount = tot

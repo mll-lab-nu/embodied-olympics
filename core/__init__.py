@@ -4,7 +4,129 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.10"  # 0.5.10 (#485 / #500, BMX1's 0.5.5 commits 95abb0885 / b714549b9, which
+VERSION = "0.5.26"  # 0.5.26 (TEST1104, 11-04): the series video's render processes stay within the world's pids
+# limit (256): llvmpipe's threads per process LP_NUM_THREADS = CPUs / processes (its default, one per visible CPU,
+# times 8 processes ran the container out of tasks: "No ffmpeg exe could be found", broken pipes), one libx264 thread
+# per process, ffmpeg found once (IMAGEIO_FFMPEG_EXE) before the processes start, the processes capped by pids.max
+# (spectator._pids_procs). A match the platform ends between two frames (a stop, a check's end) is drawn to its own
+# last step (StateLog records the service's forced end frame; the replay path adds it), and the check compares with
+# that step (a recording without the forced frame: within one frame interval). Chi 11-04 (design correction): only
+# the NEXT match needs the video, so the post-match window opens at the whistle again (its time runs from the end, as
+# before 0.5.25; no `pending` request) while the world draws the video; final.json `video_ready` (epoch) replaces
+# `post_match_opened`; the backend keeps the world, never the seats, until the video is ready. No match, replay or
+# score changes.
+# 0.5.25 (Chi 11-04: the broadcast video is the platform's output, so it is always complete): a
+# video is every frame of the whole match at the set rate, the joined file checked against the match before it is kept
+# (its frame count, the first and last step, no gap; video.json `complete`, `sha256`), or no video at all: the start
+# of a match (`partial`) and a lower frame rate (`stride`) are gone. RO_VIDEO_COMPLETE=1 (a persistent series, set by
+# the Runner): no budget of its own; up to RO_VIDEO_ATTEMPTS attempts within RCB_VIDEO_TIMEOUT_S each (half the render
+# processes after one failed); final.json `video_state` pending -> drawing -> ready | failed and `post_match_opened`;
+# the post-match window opens only then (its time starts then; until then each reply's `post_match` is
+# {"pending": "video", "notice"} with no text, and `game` says so on stderr). No match, replay or score changes.
+# 0.5.24 (SERIESFEED 11-04, Chi: a persistent series shows each seat a broadcast video of its
+# previous match, never the other seat's commands): the spectators' video (core/spectator.py) records its frames live
+# when it is on (StateLog: the spectator state every video frame, ~0.3 ms a frame, /data/spectator_states.pkl) and
+# draws them after the match without a second replay (a long match's replay alone took most of the post-match window),
+# in RO_VIDEO_PROCS spawned processes (0: the world's CPUs but one, at most 8), at RO_VIDEO_FPS / RO_VIDEO_SIZE, within
+# its budget RCB_VIDEO_TIMEOUT_S (planned after the first frames; every n-th frame when all would not fit; video.json
+# says what was drawn and why not); without a complete live record it replays as before. A sport's
+# Match.spectator_state() is also drawn on the match scene of a sport without a spectator scene. No match, replay or
+# score changes. LEAKAUDIT (11-04): the seats' replay worlds of 0.5.19 are gone (core/replayworld.py, the practice
+# service's /replay/new and /replay/*, `game replay`, ro_practice.replay()): /replay/new took a seat-written recording
+# and its truth bypassed the task's truth switch; the video has no fallback camera (no [broadcast] camera: no video,
+# never a seat's own view). (0.5.22: another branch.)
+# 0.5.23 (RTCORE 11-04, Chi 11-03; numbered after #629's 0.5.22): realtime practice worlds take
+# every practice opponent. The practice player (and its variants) plays a realtime world: its program in its own
+# container as in the synchronous worlds, its seat driven through the world's own seat routes on the wall clock
+# (core/practice.py RTPracticePlayer: it decides at its `every` cadence when nothing of its is in flight, its thinking
+# time passes in the world, its acts take effect by the seat's rule e = r + L at its own level; its seat's API is not
+# the practising seat's; its counts in GET /worlds). The realtime service takes per-seat action levels
+# (RealtimeService seat_levels: a Lane per other level with its own layer, L, K, limits, /spec and queue; the first
+# queue no longer ticks a lane's seats; ActionQueue platform=False for a lane's queue), so a practice player at another
+# level than the task's (mixed levels) plays too. Opponent self plays a realtime world: every seat is yours, each
+# seat's API, plus POST /rt/<id>/act {"acts": {SEAT: [...]}}, POST /rt/<id>/start, GET /rt/<id>/status. GET / and
+# the practice README say so. Without seat_levels (every match, a realtime world against none) the code path is the
+# one before; synchronous worlds unchanged. A practice player that reads no images declares [devworld.practice_player]
+# realtime_images = false (RTVAL 11-04; realtime_images_scene: the /new scene values of a mode that does): in a realtime
+# world its seat gets the state only (RealtimeService no_image_seats: no render worker, no every-step frames, no reply
+# images). tools/practice_check.py --realtime (core.practice --rt-check) takes the compose's memory and pids limits,
+# --cpuset and --observe. GET / states the service's memory (its cgroup limit) and what a realtime world with cameras
+# keeps in it. No match, replay or score changes.
+# 0.5.21 (PCAM 11-03): a synchronous practice world draws the every-step camera as the match does:
+# with the task's camera model "stream" a sport that draws its own images learns it (Match.camera_model = "stream":
+# one frame of its cameras side by side, the match's image size), and an observation at step k shows the frame of step
+# k - L (L: the declared latency), the frame the match delivers at its available step k (core/practice.py
+# keep_frames, camera_job); before, it drew the request model's frames (another size) of the step itself
+# 0.5.20 (REQLIMIT 11-02, Chi): a per-sport request size limit. sport.toml [limits]
+# request_max_kib = N (a whole number of KiB from 64 to 1024) with `measured` (where the measurement is: the x1 latency
+# with the largest request, the post-match replay memory of the longest match); undeclared: 64 KiB, every sport's
+# limit before. core/spec.request_max_kib reads it; the match service (core/http.py, Service.request_max) and the
+# practice service (core/practice.py, Worlds.body_max) apply it, their refusals and the practice usage state it, /spec
+# request_limits.body_max_kib states it (every seat, the turn protocol too), and a sport that declares one gets an
+# instruction line; the generator and tools/check stage 1 refuse a bad declaration. No match, replay or score changes.
+# 0.5.19 (PERSISTFEED 11-02, numbered after HSLFIX's 0.5.18; Chi: a persistent series shows each seat its previous match): replay
+# worlds (core/replayworld.py): the previous match's recording (the episode's replayed rows, the header naming the world
+# seed it played, never a hidden seed) rebuilt and played back step by step, as core.episode.replay drives it: seek to
+# any time (backwards = from the start), step, the cameras of the seat it played (the match's observation path), a
+# spectator still, the full recorded state. No program of either side runs and no act is taken: a recording, never an
+# opponent. Served by the practice service (POST /replay/new with the file as the body, at most 512 MiB, then
+# /replay/<op>; counts as an open world; ground truth in every task, the match being over) and by the sandbox
+# (ro_practice.replay()); `game replay open|seek|step|observe|view|truth|info|close`. No match, replay or score changes.
+# 0.5.18 (HSLFIX, Chi 11-02): an act batch's act that the action layer refuses (400: a bad value,
+# e.g. a joint target out of the schema's range; 409: a robot that cannot act now) is refused alone, its result carries
+# the error (code invalid / refused), the batch's other acts take effect; only a batch whose every act is refused is
+# refused as a whole (as before). Before, one out-of-range value refused the whole batch (a model match: 1435 refused
+# acts, the seat's three robots without new commands for 64.5 s). (Numbered 0.5.18
+# after integration batch 2.)
+# 0.5.17 (PRACTICESSL 11-02, numbered after REPLAYOOM's 0.5.16 in integration batch 2; Chi:
+# practice players as strong as we can make them): a sport's practice player container may serve more practice players, each its own practice opponent: sport.toml
+# [devworld.practice_player.variants.<name>] (player, level, every, begin_timeout_s; core/practice.py
+# practice_player_decl(decl, name), practice_player_names); /begin names the variant (core/practice_player.py,
+# practice_player_server.py PRACTICE_PLAYER_CLASSES), /end closes a player that has close(), a /begin that fails refuses
+# the practice world with its reason (409). No match, replay or score changes.
+# 0.5.16 (REPLAYOOM 11-02; after integration batch 1's 0.5.13-0.5.15, main 9aa96137b): the
+# fresh-process replay streams the episode. core/episode.EpisodeRows reads the replayed rows (header, cmd,
+# resume, forfeit, retire, end) one line at a time and skips the diagnostic rows from their first bytes unparsed;
+# replay() walks them twice (the end and the order of the steps, then each row at its step) and folds commands_sha
+# and the reaction report in as it goes, holding no row. read_rows had held the file's text, its lines and every row:
+# about 5.6 x the file (a 2.05 GB SSL episode of 248k steps and a 1.42 GB one of 200k were killed at the world's
+# 8 GiB; S-D30 11-01, review-notes/screening/replayoom_1102_zh.md). The live Episode keeps the digest, the count
+# and the reaction report's four fields of each command row (ReactionLog, 32 bytes) instead of every command row;
+# the spectator video replays the same way. Files whose steps go back (never written by the service) are replayed
+# from memory as before. Every replay, digest and report is unchanged (core/tests/test_replay_stream.py: the old
+# replay against the new; every sport's golden replay).
+# 0.5.15 (SPECLEAK 11-02): /spec `cameras` (service.spec_cameras) never carries a live world
+# pose: a camera with a `mount` (declared by the sport: it moves with a body) shows none, any other the pose of the
+# core's first read of it and none once it has moved (the Service reads every seat's cameras when it builds the
+# match, step 0). Before, every /spec read called Match.cameras(), so a robot-mounted camera gave the robot's true pose
+# during play, also where the sport's observation withholds it. No match, replay or score changes. (Numbered 0.5.15
+# in the 11-02 integration: #547 took 0.5.13, #549 0.5.14.)
+# 0.5.14 (DRONESCORE 11-02): the real-time `status` reply carries `deadlines` (prepare_left_s,
+# review_left_s, match_left_s, wall_cap_left_s), as the turn protocol's status and the frozen start / wait replies
+# already did: the instruction says "`game status` shows the current phase and the time left in it", and on 11-01
+# three real-time seats each looked there in vain (exprun 11-01). core/practice.compare_shapes sets the
+# key aside (a practice world has no phase clock). The seat's `game time` (core/game.py, Chi 11-02): one `status`
+# request, one line: the phase, the time left in it, the other clocks that count (`phase=prepare left=1442s
+# wall_cap_left=29180s`); the turn protocol's deadlines gain `review_left_s` (the window of the review due). No match,
+# replay or score changes. (Numbered 0.5.14 in the 11-02 integration: #547 took 0.5.13.)
+# 0.5.13 (PLATCPU, Chi 11-02): a platform seat sized per level. sport.toml [platform_seat]
+# level_cpus = {"L" = N} gives a level its own measured size (core/platform_seat.cpus_for(..., level)): MatchConfig.
+# platform_seat.cpus is the match's level's (the episode header records it); a task is sized for the largest of the
+# levels its format names, a run of another level (a held-out opponent) sizes its own. A real-time platform seat that
+# the deployment pins (RO_PLATFORM_CPUS) to fewer CPUs than its match needs refuses to start, unless
+# RO_PLATFORM_UNDERSIZE=allow (a measurement; integrity.platform_seat.<side>.undersized). No match, replay or score
+# changes for a sport without level_cpus.
+# 0.5.12 (SEATRES, Chi 11-01): core/parity.py GATE = "warn" (was "warn_until 2026-11-01", which
+# turned the t_parity rows into failures today): declared privileged information is an allowed difficulty lever for
+# L1-L3, the gate stays at warning until the v0.1 freeze; an action-timing advantage still fails at once. No match,
+# replay or score changes. (Numbered 0.5.12 in the 11-01 night integration: #523 took 0.5.11.)
+# 0.5.11 (LATEACT 11-01). check_body and check_action check a list of plain numbers in one pass (C:
+# set(map(type)), map(math.isfinite), max(map(abs))) instead of a Python call per number; anything else (a refusal, a
+# bool, a NumPy scalar, a nested list at the depth limit) takes the item-by-item walk of 0.5.10, so every body is
+# accepted or refused with the same text as before (core/tests/test_batch_check.py: 30 000 random bodies against
+# 0.5.10's code). A 50-row joint-target batch of three robots (3 450 numbers) spent ~1 ms of the world process's GIL
+# here. The world, the records and the replays are unchanged.
+# 0.5.10 (#485 / #500, BMX1's 0.5.5 commits 95abb0885 / b714549b9, which
 # main's 0.5.5 did not carry; integration round 2 11-01, after 0.5.9). The world thread on its own CPU (RO_WORLD_CPU =
 # "first" or a CPU number of the world's container; sport.toml [observation] world_cpu = true): the realtime loop pins
 # its thread there (core/workers.pin_world_thread, already in main since 0.5.6) and every worker process without its

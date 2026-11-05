@@ -346,9 +346,14 @@ definitions:
         type: object
         additionalProperties: false
         required: [vcpu]
-        description: "平台座位（核心 0.5.6：脚本对手的程序当座位跑），和选手座位同大小；0 = 没有。"
+        description: "平台座位（核心 0.5.6：脚本对手的程序当座位跑）。大小按运动实测声明（sport.toml [platform_seat] cpus + measured，最多一个选手座位）；没测过的运动用赛道座位大小。0 = 没有。"
         properties:
           vcpu: {type: integer, minimum: 0}
+          basis: {type: string, description: "大小的来源：measured: <实测出处>，或赛道座位大小（未测）。"}
+          by_level:
+            type: object
+            description: "核心 0.5.13：大小和任务不同的级别（sport.toml [platform_seat] level_cpus，例如留出的评测对手）：{级别: vCPU}。任务按它格式列出的级别里最大的定大小；跑别的级别时，那一场按这里分配（框架后端；tools/pool_alloc.py alloc --platform N）。"
+            additionalProperties: {type: integer, minimum: 1}
       system:
         type: object
         additionalProperties: false
@@ -489,7 +494,7 @@ definitions:
     properties:
       result: {enum: [winner, ranking, score], description: "winner：有唯一的第一名；ranking：完整名次；score：对一条线计分（单人）。"}
       hook: {type: string, description: "运动计分和有效性规则在锁定文件里的条目名（judge）。"}
-      points: {type: [array, "null"], items: {type: number}, description: "名次积分表（ranking 用），没有写 null。"}
+      points: {type: [array, "null"], items: {type: number}, minItems: 2, description: "名次积分表（ranking 用）：运动 sport.toml [formats.<format>] points，第 i 项是第 i 名在运动排名所计单位（例如一轮 heat）里得的分，项数等于方数；随名次单调且不全相同，递增表示分少者排前（F9U 1-2-3），递减表示分多者排前。没有声明写 null（ranking 时是锁定缺口）。"}
       draws:
         type: [object, "null"]
         additionalProperties: false

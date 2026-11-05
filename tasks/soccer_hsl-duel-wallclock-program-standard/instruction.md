@@ -20,7 +20,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Duration: after preparation, the match takes about 30 minutes of real time.
 - Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
 - Safety cap: a wall-clock cap of 3 h 19 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
-- `game status` shows the current phase and the time left in it.
+- `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, review window, match time where it has a limit, safety cap); `game status` carries the same numbers under `deadlines`.
 
 ### Preparation
 - You have 30 minutes before the match starts; the official match world waits. Develop, train and test your programs.
@@ -33,9 +33,9 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Watch your opponent throughout the match: its recurring patterns, strengths and weaknesses, and how its play changes. Use what you see to anticipate it and adapt your tactics; how you model it is up to you.
 
 ### Reviews
-- After every scoring unit the world freezes for up to 120 s; at half time, up to 600 s.
-- Use the window to look back: why the scoring unit went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
-- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the scoring unit went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
+- After every goal the world freezes for up to 120 s; at half time, up to 600 s.
+- Use the window to look back: why the goal went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
+- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the goal went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
 - The world resumes when both seats have sent it, or at the deadline.
 
 ### End
@@ -48,8 +48,9 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 4. Robot & Interface
 ### Robot and control
 - You control three robots, each a Booster T1 (23 DoF). Your robots are held to the real robot's limits (`game spec` lists them).
-- You are the Athlete: you command your robots through the platform's skills (`walk`, `stand`, `receive`, `dribble` and `kick`), each with its own parameters. The platform executes each skill within the robot's limits; when, where and how to use them is yours to decide. `game spec` gives every skill's parameters, units and valid ranges.
+- You are the Athlete: you command your robots through the platform's skills (`walk`, `stand`, `look`, `receive`, `dribble` and `kick`), each with its own parameters. The platform executes each skill within the robot's limits; when, where and how to use them is yours to decide. `game spec` gives every skill's parameters, units and valid ranges.
 - Send commands with `game act`; commands for several robots sent as one batch take effect at the same control step.
+- Each robot's camera turns with the robot's head: the `look` skill aims it (`game spec` gives its fields), so you can change the view.
 
 ### Observations
 - What you see: three cameras (`robot1`, `robot2`, `robot3`), 480×360; your robots' own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
@@ -78,6 +79,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ### Running programs
 - You may act yourself or run programs that observe and command your robots continuously. `game program start "YOUR_COMMAND"` starts a program in a session of its own (output in `/app/output/program.log`): it keeps running while you think, inspect, develop or do other work, and after your session ends.
 - By hand, the same start is `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it.
+- Your seat's environment holds the match's address in `SIM_URL` (`http://sim:8000`) and the seat's id in `SEAT`: `game`, `ro_client` and the programs you start reach the match through them.
 
 ### Monitoring and updating
 - `game program status` shows what runs; `game program restart "NEW_COMMAND"` replaces a program: it stops the running program's process group, never your own shell, and starts the new one the same way; `game program stop` stops it; `--name` keeps several programs apart.
@@ -101,5 +103,5 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
-- Operation: `game start` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
+- Operation: `game start` · `game time` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
 Before you develop or deploy your programs, read `game spec` and `game rules`.

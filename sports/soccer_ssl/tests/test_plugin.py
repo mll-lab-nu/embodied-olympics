@@ -55,7 +55,9 @@ DIVISION = "A"
 FORMAT_OF = {"match": "match", "duel": "duel"}
 
 
-def build(fmt="duel", seed=1, first="A", level=None, action_level="high", draws=None):
+def build(fmt="duel", seed=1, first="A", level=None, action_level="high", draws=None, own_state=None):
+    """own_state: the match option (sport.toml [own_state]; None: the default, "vision" since soccer_ssl-12); "exact"
+    for the tests that read a robot's pose or its controller's plan from the observation or the reply as a probe"""
     fmt = FORMAT_OF.get(fmt, fmt)
     f = DECL["formats"][fmt]
     cfg = MatchConfig(
@@ -68,6 +70,7 @@ def build(fmt="duel", seed=1, first="A", level=None, action_level="high", draws=
         action_level=action_level,
         sides=f.get("sides"),
         draws=draws,
+        params={} if own_state is None else {"own_state": own_state},
     )
     return P.SPORT.build(cfg), P.SPORT.action_layer(action_level)
 
@@ -147,16 +150,19 @@ def test_schema_is_generated_from_the_contract():
 
 def test_low_level_is_the_firmware_interface():
     """the low level (the Engineer track, lowlevel_api.py; tests/test_engineer.py) has no move at all: a pose target is
-    the skill; its base command is the robot's velocity."""
+    the skill; its command is the robots' radio, a RobotControl of the SSL simulation protocol."""
     m, low = build("duel", action_level="low")
     assert refused(m, low, "A", {"type": "move", "entity": "1", "x": -1, "y": 0, "theta": 0}) == 400
-    assert act(m, low, "A", {"type": "vel", "entity": "1", "vx": 1.0, "vy": 0.0, "omega": 0.0})["status"] == "ok"
+    r = act(m, low, "A", {"robot_commands": [{"id": 1, "move_command": {"local_velocity": {
+        "forward": 1.0, "left": 0.0, "angular": 0.0}}}]})
+    assert r["results"][0]["status"] == "ok", r
 
 
 # ------------------------------------------------------------------------------------------------ observation
 def test_observation_fields_and_frames():
-    """the observation is the whitelist; own robots in the team frame (yellow attacks -x in the world in half 1)."""
-    m, layer = build("duel")
+    """the observation is the whitelist; own robots in the team frame (yellow attacks -x in the world in half 1; read with
+    own_state = "exact", the default gives no own pose)."""
+    m, layer = build("duel", own_state="exact")
     steps(m, 5)
     allowed = set(DECL["observation"]["fields"])
     for seat in ("A", "B"):
@@ -525,16 +531,21 @@ def test_stop_resumes_with_a_robot_stuck_near_the_defense_area():
     ref.force("RUNNING", ball=w.ball.pos)
     ref.stop(("FORCE_START", None), (0.0, 0.0))
     t0, left = w.data.time, None
-    for _ in range(2000):
+    for _ in range(3000):
         w.rigs[rid].set_base_target(zone_x, 0.0, 0.0)  # the team keeps driving it back into the zone
         w.step()
         if ref.state != "STOP":
             left = w.data.time - t0
             break
-    assert left is not None and left <= R.PLACE_DELAY_S + R.STOP_MAX_S + 0.5, left
+    limit = R.PLACE_DELAY_S + R.STOP_MAX_S + 0.5
+    cards = [e for e in ref.events if e["type"] == "YELLOW_CARD"]
+    if cards:  # (soccer_ssl-10, GC readyToContinueFromStop: the stop also waits for the card's robot to leave, <= 10 s)
+        limit = max(limit, cards[-1]["t"] - t0 + R.CARD_REMOVE_S + R.PREP_S + 0.5)
+    assert left is not None and left <= limit, (left, limit)
     ev = [e["type"] for e in ref.events]
     assert "ROBOT_MOVED_BY_HANDLER" in ev, ev
-    assert ev.count("ATTACKER_TOO_CLOSE_TO_DEFENSE_AREA") <= 6, ev.count("ATTACKER_TOO_CLOSE_TO_DEFENSE_AREA")
+    assert ev.count("ATTACKER_TOO_CLOSE_TO_DEFENSE_AREA") <= int(left / R.GRACE_S) + 1, ev.count(
+        "ATTACKER_TOO_CLOSE_TO_DEFENSE_AREA")  # one per 2 s at most (the stop waits for the cards' robots: S11)
 
 
 def test_cards_beyond_the_robots_do_not_crash():
@@ -687,8 +698,9 @@ def test_move_max_speed_caps_the_move():
 
 def test_move_avoid_goes_around_the_named_circles():
     """avoid: the robot passes a standing opponent on its straight line without touching it (no crash, no pushing)
-    and arrives; the same move without avoid is a crash foul. Malformed circles are refused."""
-    m, layer = build("duel")
+    and arrives; the same move without avoid is a crash foul. Malformed circles are refused. (own_state = "exact": the
+    reply's avoiding flag, which the default leaves out.)"""
+    m, layer = build("duel", own_state="exact")
     w, rid, opp = m.w, ("blue", 2), ("yellow", 2)
     _alone(w, (rid, opp))
     w.referee.force("RUNNING", ball=w.ball.pos)

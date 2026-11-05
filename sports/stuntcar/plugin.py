@@ -13,8 +13,8 @@
                difficulty x execution), stunt.Event.total (bigair: best + best of another trick; precision: best two;
                slopestyle / standard: best run); solo: no tiebreaks
   observation  observe = the car's INS + GNSS estimate (noisy, 10 ms late), its wheels, tank and manifold pressure and
-               air, the command in force, the referee's calls (results); cameras = a chase camera on a boom behind the
-               car (its pose one step old), drawn by the task's renderer from scene() and render_state()
+               air, the command in force, the referee's calls (results); cameras = the driver's camera, bolted to the
+               car body at the driver's eye (stuntcar-16), drawn by the task's renderer from scene() and render_state()
 """
 from __future__ import annotations
 
@@ -37,7 +37,9 @@ LOW_SCHEMA = {
                     "doc": "valve openings 0-1 of the 10 nozzles in /spec nozzles order (" + ", ".join(n[0] for n in S.NOZZLES)
                            + "); the valves follow with 20 ms lag + 5 ms dead time"},
         "wheels": {"type": "vector", "len": 4, "min": -S.CAR["T_wheel_max"], "max": S.CAR["T_wheel_max"], "unit": "N m",
-                   "doc": "motor torque of the wheels fl, fr, rl, rr (+ = forward)"},
+                   "doc": "motor torque of the wheels fl, fr, rl, rr (+ = forward); rear-wheel drive: fl and fr have no "
+                          "motor (ignored), rl and rr up to this limit and above their base speed no more than the motor's "
+                          "power (/spec stunt.car motor_power_W)"},
         "brake": {**NUM, "min": 0.0, "max": 1.0, "default": 0.0,
                   "doc": f"friction brakes on all four wheels, 0-1 of {S.CAR['T_brake_max']:.0f} N m per wheel (on top of the motors)"},
         "duration": {**NUM, "min": 0.01, "max": 1.0, "unit": "s",
@@ -55,7 +57,29 @@ def _modes_low():
     import tomllib
     with open(os.path.join(HERE, "sport.toml"), "rb") as f:
         return ((tomllib.load(f).get("modes") or {}).get("low")) or {}
-CHASE = dict(back=11.0, up=3.5, ahead=4.0, fovy_deg=50, width=320, height=240)
+def _revision():
+    """sport.toml [sport] revision: the one place it is bumped (stuntcar-12: final.json and the episode header carried
+    a hard-coded "stuntcar-1+core-0.2" since revision 2; VIDREVIEW 11-02)."""
+    import tomllib
+    with open(os.path.join(HERE, "sport.toml"), "rb") as f:
+        return tomllib.load(f)["sport"]["revision"]
+
+
+# stuntcar-16 (STUNTCAM 11-03, Chi: the camera is what the driver sees): the seat's camera is bolted to the car body at
+# the driver's eye (left seat), looking forward along the body's x axis through the windshield; it turns with the body
+# about every axis (no stabilisation) and its pose is the true body pose of the step it shows. 90 deg horizontal field
+# (an onboard / FPV camera's; 73.7 deg vertical at 4:3), 320 x 240. Eye 1.15 m above the floor at rest (CG 0.48 m).
+# Before: a chase camera on a boom behind the car (11 m back, 3.5 m up, following the INS estimate's heading).
+ONBOARD = dict(x=-0.35, y=0.37, z=0.67, hfov_deg=90.0, width=320, height=240)
+ONBOARD["fovy_deg"] = round(math.degrees(2 * math.atan(math.tan(math.radians(ONBOARD["hfov_deg"] / 2))
+                                                          * ONBOARD["height"] / ONBOARD["width"])), 3)
+# stuntcar-11 (SPECLEAK 11-02): /spec gives the camera's mount, no world pose (core 0.5.15)
+MOUNT = {"body": "the car body (rigid: it turns with the car in roll, pitch and yaw; no stabilisation)",
+         "position_in_body_m": [ONBOARD["x"], ONBOARD["y"], ONBOARD["z"]],
+         "position_frame": "the body frame (origin: the car's reference point, 0.48 m above the floor at rest; x forward, y left, z up): the driver's eye, left "
+                           "seat, 1.15 m above the floor at rest",
+         "looks_along": "body +x (forward, through the windshield)", "up": "body +z",
+         "fov_deg": {"horizontal": ONBOARD["hfov_deg"], "vertical": ONBOARD["fovy_deg"]}}
 
 
 def level_of(cfg) -> int:
@@ -183,16 +207,14 @@ class Stunt(MatchBase):
                 "format": self.fmt, "event_over": ev.over}
 
     def cameras(self, seat, query=None):
-        """A chase camera on a boom behind and above the car (its pose one step old: the INS estimate's latency)."""
-        ins = self.ev.run.ins()
-        p = np.array(ins["pos"])
-        q = ins["quat"]
-        yaw = math.atan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] ** 2 + q[3] ** 2))
-        f = np.array([math.cos(yaw), math.sin(yaw), 0.0])
-        pos = p - CHASE["back"] * f + np.array([0, 0, CHASE["up"]])
-        look = p + CHASE["ahead"] * f + np.array([0, 0, 0.5])
-        return [{"name": "chase", "pos": pos.tolist(), "lookat": look.tolist(), "up": [0.0, 0.0, 1.0],
-                 "fovy_deg": CHASE["fovy_deg"], "width": CHASE["width"], "height": CHASE["height"]}]
+        """The driver's camera (stuntcar-16): bolted to the car body at the driver's eye, its pose the true body pose of
+        this step (the image shows the step it is taken at)."""
+        run = self.ev.run
+        p = np.array(run.d.xpos[run.bid], float)
+        R = S.quat_mat(run.d.xquat[run.bid])
+        eye = p + R @ np.array([ONBOARD["x"], ONBOARD["y"], ONBOARD["z"]])
+        return [{"name": "driver", "pos": eye.tolist(), "lookat": (eye + 10.0 * R[:, 0]).tolist(), "up": R[:, 2].tolist(),
+                 "fovy_deg": ONBOARD["fovy_deg"], "width": ONBOARD["width"], "height": ONBOARD["height"], "mount": MOUNT}]
 
     def render_state(self):
         pos, quat = self.ev.run.render_pose()
@@ -330,7 +352,7 @@ class SkillLayer:
 
 
 class StuntSport:
-    name, protocol, revision, source_dirs, workers = "stuntcar", "realtime", "stuntcar-1+core-0.2", [HERE], ()
+    name, protocol, revision, source_dirs, workers = "stuntcar", "realtime", _revision(), [HERE], ()
 
     def build(self, cfg):
         return Stunt(cfg)
@@ -339,13 +361,19 @@ class StuntSport:
         return SkillLayer() if level == "high" else ThrustLayer()
 
     def scene(self, cfg):
+        """The players' scene (the driver's camera): stuntcar-16, the onboard look (stunt.scene_xml onboard=True)."""
+        from renderers.base import Scene
+        return Scene(xml=S.scene_xml(C.generate(int(cfg.seed), level_of(cfg), fmt_of(cfg)), physics=False, onboard=True))
+
+    def spectator_scene(self, cfg):
+        """The replay video's scene (core 0.2.28): the course as before stuntcar-16, the reflective floor included."""
         from renderers.base import Scene
         return Scene(xml=S.scene_xml(C.generate(int(cfg.seed), level_of(cfg), fmt_of(cfg)), physics=False))
 
     def spec(self, cfg, seat, match):
         sp = S.public_spec(match.ev.course)
         out = {"simulator_version": sp.pop("version"), "stunt_timing": sp.pop("timing"), "stunt": sp,
-               "level": match.level, "chase_camera": CHASE,
+               "level": match.level, "onboard_camera": {k: ONBOARD[k] for k in ("hfov_deg", "fovy_deg", "width", "height")},
                "event_format": {"kind": match.fmt, "practice_runs": match.ev.f["practice"], "scored_runs": match.ev.f["scored"],
                                 "rule": {"bigair": "the best scored run plus the best scored run of a different trick",
                                          "precision": "the best two scored runs", "slopestyle": "the best scored run (every jump of it scores)",
@@ -355,9 +383,11 @@ class StuntSport:
                                                   "points = the degree of difficulty measured from the attitude trajectory in the "
                                                   "air (stunt.scoring; flight_content, trick_difficulty) x execution (10 minus the "
                                                   "landing deductions)",
-                                         "trickopen": "up to three scored jumps count, each its points x novelty (min(1, max(0.1, "
-                                                      "d / 0.4)), d = the trajectory distance to the jumps counted before it; the "
-                                                      "selection and order with the highest total count); points per run as in trick",
+                                         "trickopen": "the FIS Big Air rule: the best two scored jumps of different tricks count; "
+                                                      "\"different\" is judged by novelty: the counted pair is the one with the "
+                                                      "highest points(A) + points(B) x novelty(B vs A), novelty = min(1, max(0.1, "
+                                                      "d / 0.4)), d = the trajectory distance between the two (a near-duplicate "
+                                                      "counts 10 %); with one landed jump, its points; points per run as in trick",
                                          "distanceflight": "the longest clean scored jump: the distance in metres from the take-off line "
                                                      "to the first touchdown (the car's centre of mass); a take-off past the line, a "
                                                      "failed landing, a sink above 3 m/s or no stop before the stop line scores 0"}[match.fmt],

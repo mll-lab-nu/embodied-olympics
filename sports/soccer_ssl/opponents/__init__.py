@@ -96,6 +96,7 @@ LEVELS = {
             # receiver of a pass pressed at its receiving point (soccer_ssl-8, 10-26: RoboCup 2025's shot volume)
             keeper="plan", screen_r=8.0, screen_prio=True, wall=True, mark_goal_r=7.0, press_recv=True),
     3: dict(delay=0.0, vmax=3.0, scheme="man_mark", passing=True, double_press=False, blocker=True, mark_d=0.4,
+            press_short=True,
             swarm_screen=True, shoot_range=6.5, shoot_margin=-0.4, keeper="plan",
             screen_r=8.0, wall=True, mark_goal_r=7.0, press_recv=True),
 }
@@ -141,6 +142,10 @@ def _t_pass(d, u, a=None, vmax=None):
     return t0 + t_acc + (d - d_acc) / vmax
 
 
+def v_t(team):
+    return team.v.t
+
+
 class Scripted(BP.Reference):
     """the scripted team's decisions (see the module docstring); a BP team: update(TeamView) -> commands."""
 
@@ -151,7 +156,8 @@ class Scripted(BP.Reference):
         P.update(over)
         self.level, self.P = int(level), P
         super().__init__(team=team, seed=seed, rng=rng, passing=P["passing"], vmax=P["vmax"], chip=int(level) >= 3,
-                         lookahead=0.0, shoot_range=float(P.get("shoot_range", 0.0)),
+                         lookahead=0.0, shoot_range=float(P.get("shoot_range", 0.0)), shot_reach=6.0,
+                         shoot_always=False,
                          shoot_margin=float(P.get("shoot_margin", 0.0)))
         self.delay = float(P["delay"])
         self.hist = deque()
@@ -184,9 +190,19 @@ class Scripted(BP.Reference):
                     r.beam = BP.geometric_beam(r, b) or BP.geometric_beam(r, view.ball)
         return super().update(v2)
 
+    def short_handed(self):
+        """press_short (L3, soccer_ssl-11, Chi 11-02): the other team has fewer robots on the field than this one (a
+        robot sent off after a red card, or still off after a yellow): press it, so that a sending-off costs goals
+        (exploit_soccer_ssl_1102_zh.md 3: ramming with the crash guard off cost nothing against L3)."""
+        if not self.P.get("press_short"):
+            return False
+        return sum(1 for r in self.v.opp.values() if r.on) < sum(1 for r in self.v.own.values() if r.on)
+
     def play(self):
         v = self.v
         sc = self.P["scheme"]
+        short = self.short_handed()
+        self.shoot_always = short   # outnumbering: the carrier shoots whenever within shoot_range (6.5 m)
         ids = [k for k in self.field_ids() if self.locked_until.get(k, -1) <= v.t]
         carrier = next((k for k in ids if self.has_ball(k)), None)
         for k in self.field_ids():
@@ -322,7 +338,7 @@ class Scripted(BP.Reference):
                 else:
                     screen = self.screen_spot(float(self.P.get("screen_d", 0.9)))
                     spots.append(screen)
-            elif self.P.get("double_press") and len(rest) >= 2:  # L2's habit: always two on the ball
+            elif (self.P.get("double_press") or short) and len(rest) >= 2:  # L2's habit (L3 when outnumbering): two on the ball
                 spots.append(BP.push_out_of_own_da((b[0] + ux * 0.35, b[1] + uy * 0.35)))
             elif self.P.get("blocker", True) and BP.dist(b, BP.OWN_GOAL) < 4.5 and len(rest) >= 2:
                 spots.append(BP.push_out_of_own_da((b[0] + ux * 0.9, b[1] + uy * 0.9)))
@@ -454,7 +470,25 @@ class Scripted(BP.Reference):
                 self._keeper_intercept(n, r, b, bv)
                 return
         if BP.own_da_dist(b) == 0.0 and sp < 0.8:
-            return super().keeper(n, react, clear_fn)   # a slow ball in the own area: clear it
+            # a slow ball in the own area: clear it. soccer_ssl-11 (Chi 11-02; exploit_soccer_ssl_1102_zh.md: a ball
+            # rolled softly into the area drew 7.9 KEEPER_HELD_BALL fouls a match from L2): whoever stands near, and
+            # with a clearance's tolerance (0.15 rad; the shot's 0.02 rad left the keeper turning on the ball)
+            t0 = self.da_rest_t0 = getattr(self, "da_rest_t0", None) or v_t(self)
+            if v_t(self) - t0 > 2.5 and BP.dist(r.p, b) < 0.3:
+                # 2.5 s in the area (5 s is the foul) and the chip not away (a ball off the dribbler's centre does
+                # not break the beam): carry it out of the area, away from the own goal
+                ux, uy = BP.unit(b[0] + BP.HALF_L, b[1])
+                tgt = (b[0] + ux * 0.6, b[1] + uy * 0.6)
+                self.move(n, tgt, math.atan2(uy, ux), vmax=1.0, da=False, avoid=False)
+                self.dribble(n, 3000)
+                return
+            if self.has_ball(n):
+                side = -b[1] if abs(b[1]) > 0.1 else 1.0
+                self.turn_and_kick(n, (0.0, math.copysign(2.0 * BP.SY, side)), 4.0, "chip", tol=0.15)
+            else:
+                self.collect(n, aim=(0.0, 0.0))
+            return
+        self.da_rest_t0 = None
         p = self._keeper_wait_spot(b)
         self.move(n, p, math.atan2(b[1] - p[1], b[0] - p[0]), da=False, avoid=False, vmax=BP.V_MAX)
         self.dribble(n, 0)
@@ -677,6 +711,8 @@ class ScriptedTeam:
     """the plugin's interface: ScriptedTeam(level, team, rng).act(truth) -> [command bodies] (skill_api.py), called
     every control step with World.truth_view(team)."""
 
+    EFFECT_S = 0.01   # its commands take effect at the next control step (the platform link's L = 1; SSLS14 tracker)
+
     def __init__(self, level, team="yellow", rng=None, every=2, field=None, **over):
         if field is not None:  # the plugin's field (sim/field.py geometry(): the division of the match)
             BP.configure_field(field)
@@ -695,7 +731,13 @@ class ScriptedTeam:
             view = self.vision_view(truth)
             if view is None:
                 return []
-            return [BP.to_act(n, skill, args) for n, skill, args in self.team.update(view)]
+            cmds = self.team.update(view)
+            trk = getattr(self, "own_trk", None)
+            if trk is not None:   # own_state "vision" (SSLS14): the moves its own tracker rolls forward on
+                for n, skill, args in cmds:
+                    if skill == "move":
+                        trk.command(n, view.t, "pose", (args["x"], args["y"], args.get("theta", 0.0)))
+            return [BP.to_act(n, skill, args) for n, skill, args in cmds]
         view = BP.view_from_truth(truth)
         return [BP.to_act(n, skill, args) for n, skill, args in self.team.update(view)]
 
@@ -706,6 +748,23 @@ class ScriptedTeam:
         if not hasattr(self, "vt"):
             self.vt = BP.VisionTrack()
             self.team.sensors = True  # the own robots' break beams come from their sensors
+        if obs.get("own_state") == "vision" or BP.needs_own_tracking(obs["us"]):
+            # own_state "vision" (SSLS14): no own pose; its robots from SSL-Vision's packets through the standard team
+            # filter with its own moves as the latency compensation (BP.OwnTracker; a command takes effect at the next
+            # control step: EFFECT_S)
+            if getattr(self, "own_trk", None) is None:
+                self.own_trk = BP.OwnTracker(effect_s=self.EFFECT_S)
+            sign = int(obs["sign"])
+            frames = BP.vision_frames(obs["vision"], self.own_trk.last_cap)
+            self.own_trk.observe(frames, sign, obs["team"])
+            own = self.own_trk.own(float(obs["t"]), obs["us"])
+            res = self.vt.update(float(obs["t"]), sign, obs["vision"], own, obs["team"])
+            if res is None:
+                return None
+            ball, bv, opp = res
+            self.last_view = BP.TeamView(t=float(obs["t"]), team=obs["team"], sign=sign, ball=ball, ball_v=bv,
+                                         own=own, opp=opp, ref=BP.ref_from_view(obs["referee"]))
+            return self.last_view
         own = {}
         for n, r in obs["us"].items():
             if not r.get("on_field", True) or "pose" not in r:

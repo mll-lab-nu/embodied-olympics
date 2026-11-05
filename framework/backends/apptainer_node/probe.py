@@ -50,4 +50,31 @@ try:
 except OSError:
     pass
 out["interfaces"] = [n for _, n in socket.if_nameindex()] if hasattr(socket, "if_nameindex") else None
+
+
+def series_check(root="/app/series"):
+    """A persistent seat's series feed (framework/run/series_feed.py), checked as the seat sees it: the previous
+    match's files, the statistics' seat and match, the library's matches. Information only: never part of the
+    isolation verdict."""
+    feed = os.path.join(root, "prev")
+    if not os.path.isdir(feed):
+        return None
+    r = {"files": {f: os.path.getsize(os.path.join(feed, f)) for f in sorted(os.listdir(feed))}}
+    try:
+        st = json.load(open(os.path.join(feed, "stats.json")))
+        r["stats"] = {"schema": st.get("schema"), "you": (st.get("you") or {}).get("seat"), "match": st.get("match"),
+                      "result": (st.get("result") or {}).get("you"), "units": len(st.get("score_timeline") or []),
+                      "video": bool((st.get("video") or {}).get("file"))}
+    except (OSError, ValueError) as e:
+        r["stats"] = {"error": str(e)[:200]}
+    lib = os.path.join(root, "library")
+    if os.path.isdir(lib):
+        r["library"] = sorted(d for d in os.listdir(lib) if os.path.isdir(os.path.join(lib, d)))
+    return r
+
+
+try:
+    out["series"] = series_check()
+except Exception as e:  # noqa: BLE001
+    out["series"] = {"error": str(e)[:200]}
 print(json.dumps(out, sort_keys=True))

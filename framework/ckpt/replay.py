@@ -629,9 +629,11 @@ def one_match(run_dir, seat, entry, seed, *, vs="oracle", level=None, backend="c
     if int(seed) != dev:
         over.update(DUEL_SEED=str(int(seed)), RCB_SEED=str(int(seed)))
     fixture = fxm.make(tv, ents, seed=dev, created_by="replay-controller", overrides=over or None,
-                       rerun={"max_runs": 1, "on_faults": list(fxm.DEFAULT_RERUN["on_faults"])})
+                       rerun={"max_runs": 1, "on_faults": list(fxm.DEFAULT_RERUN["on_faults"])},
+                       **check_continuity(tv, ents))
     b = _backend(backend, site, scheduler)
-    r = runner.Runner(b, options={"grace_s": grace_s, **({"seat_env": cut} if cut else {})})
+    # a check is no series match: no feed and no series video (its one-match line is its own)
+    r = runner.Runner(b, options={"grace_s": grace_s, "series_feed": "off", **({"seat_env": cut} if cut else {})})
     hooks = {}
     ended = {}
     if stop:
@@ -765,6 +767,19 @@ def seed_warning(seeds) -> str | None:
         return None
     return (f"the pooled re-test rests on {n} distinct seed(s) < {MIN_CONCLUSION_SEEDS}: a weak basis for a "
             "conclusion (add held-out seeds)")
+
+
+def check_continuity(tv, ents) -> dict:
+    """The check match's continuity: fresh where the Task allows it; a persistent-only Task (the persistent releases)
+    gets a one-match persistent line that starts empty, since the files the check restores come from the controller
+    snapshot, never from a carry-in (PERSISTIMPL 11-02: the check refused every persistent Task, `task ... is
+    persistent only`)."""
+    cont = list(getattr(tv, "continuity", None) or ["fresh"])
+    if "fresh" in cont:
+        return {}
+    return {"continuity": cont[0],
+            "carry_in": {s: {"line": f"check-{s}-{getattr(ents[s], 'entrant', s)}", "position": 1, "of": 1,
+                             "snapshot": "empty", "from_run": None} for s in tv.seats}}
 
 
 def run_matches(run_dir, seat, *, snapshot=None, deploy=None, seeds=(), parallel=1, out=None, log=None,

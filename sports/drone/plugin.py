@@ -20,8 +20,10 @@ The four groups of contract ② (core/sport.py):
                2 heat wins, at most 5 heats, then the stated tiebreak chain of race.Event; race: 4 heats and F9U points,
                Match.ranking / Match.retire); mid-air collisions: fault calls, warnings, a restart before gate 1; the
                world freezes after every unit for the reviews
-  observation  observe = the seat's own telemetry and the referee's calls (no gate, panel or shutter coordinate, no
-               seed); cameras = the FPV camera on the seat's own drone CAMERA latency_steps (30 ms) ago, as a
+  observation  observe = the seat's own flight controller's telemetry (revision 14: IMU, attitude estimate, battery,
+               rotors; no position or velocity) and the referee's calls (in flight the timing system's laps at gate 1
+               and the count of gates passed in order with the next gate's number, IN_FLIGHT_TIMING; the other gates'
+               times after the flight; no gate, panel or shutter coordinate, no seed); cameras = the FPV camera on the seat's own drone CAMERA latency_steps (30 ms) ago, as a
                world-frame camera definition, drawn by the task's renderer from scene() (racing: the course without any
                drone; the shared formats: the course and every drone in its seat's LED colour) and render_state() (the
                shutters and the drones as they were then)
@@ -65,9 +67,14 @@ SCHEMA = {
 }
 HIGH_SCHEMA = FLY.request_schema()             # the skill API fly(vx, vy, vz, yaw_rate, duration) (skill_api.py)
 TIEBREAKS = ("disqualification", "heat_wins", "most_heat_wins", "best_results", "last_heat_winner", "points",
-             "last_heat_placing", "lot")
+             "seeding", "last_heat_placing", "lot")   # seeding: format heat only (revision 20, F9U C.6.4)
 SEATS = ("A", "B", "C", "D")
-KINDS = {"racing": "single", "duel": "duel", "race": "race", "match": "match"}
+KINDS = {"racing": "single", "duel": "duel", "race": "race", "heat": "race", "match": "match"}
+HEAT_SEATS = SEATS[:3]                         # format heat: three drones, the race kind's rules
+# revision 17 (SPECLEAK 11-02): the FPV camera moves with the drone, so /spec gives where it sits on the drone and no
+# world pose (core 0.5.15 service.spec_cameras); before, /spec read Match.cameras() and gave the camera's true pose
+MOUNT = {"body": "the drone", "position_m": list(R.CAMERA["body_position"]), "uptilt_deg": R.CAMERA["uptilt_deg"],
+         "camera_to_body_rotation": R.CAM_TO_BODY.tolist(), "frame": "the drone's body frame (spec camera)"}
 
 
 def kind_of(cfg) -> str:
@@ -75,9 +82,9 @@ def kind_of(cfg) -> str:
     pilot); a format named otherwise by its seats (one: single, two: duel, four: race)."""
     k = KINDS.get(getattr(cfg, "format", None) or "")
     if k is None:
-        k = {1: "single", 2: "duel", R.RACE_SEATS: "race"}.get(len(cfg.seats))
+        k = {1: "single", 2: "duel", R.HEAT_SEATS: "race", R.RACE_SEATS: "race"}.get(len(cfg.seats))
     if k is None:
-        raise ValueError("drone: formats racing (A), duel (A, B), race (A-D), match (A)")
+        raise ValueError("drone: formats racing (A), duel (A, B), heat (A-C), race (A-D), match (A)")
     return k
 
 
@@ -89,7 +96,12 @@ def level_of(cfg) -> int:
     match the opponent level's circuit (MATCH_COURSE: L1 the level-1 circuit, L2 and L3 the level-3 circuit)."""
     if kind_of(cfg) in ("duel", "race"):
         pr = (getattr(cfg, "params", None) or {}).get("practice") or {}
-        return int(pr["level"]) if pr.get("level") in R.LEVELS else R.DUEL_LEVEL   # a practice world: its scene level
+        if pr.get("level") in R.LEVELS:
+            return int(pr["level"])               # a practice world: its scene level
+        screen = os.environ.get("RCB_SHARED_LEVEL")   # screening only (like RCB_DRILL): another circuit level for the
+        if screen and int(screen) in R.LEVELS:        # shared formats' studies; the official tasks fly DUEL_LEVEL
+            return int(screen)
+        return R.DUEL_LEVEL
     lv = int(cfg.level or 1)
     if kind_of(cfg) == "match" and lv in MATCH_COURSE:
         return MATCH_COURSE[lv]
@@ -103,6 +115,15 @@ def opponent_level_of(cfg) -> int:
     return int(cfg.level or 1)
 
 
+IN_FLIGHT_TIMING = "count"  # revision 18 (Chi 11-02, DRONEGATES): during a flight the observation carries the race's
+                           # timing system at the start / finish gate (lap, lap_times: each pass of gate 1) and the
+                           # referee's count of the gates passed in order (gates_passed) with the next gate's number
+                           # (next_gate), so a program that misses a gate knows it; the gate times of the other gates
+                           # (gate_times) stay null until the flight is over. Information only: no position, no gate
+                           # coordinate. "lap" (revisions 14-17): gates_passed and next_gate null in flight too;
+                           # "gate": every per-gate call in flight (revision 13; tests only)
+
+
 def low_action(cmd) -> dict:
     return {"throttle": cmd["throttle"], "rates": list(cmd["rates"]), "duration": cmd["duration"]}
 
@@ -112,6 +133,9 @@ class Drone(MatchBase):
         self.cfg, self.seats = cfg, tuple(cfg.seats)
         self.kind = kind_of(cfg)
         want = {"single": ("A",), "duel": ("A", "B"), "race": SEATS, "match": ("A",)}[self.kind]
+        if self.kind == "race" and (getattr(cfg, "format", None) == "heat"
+                                    or (cfg.format not in KINDS and len(self.seats) == R.HEAT_SEATS)):
+            want = HEAT_SEATS
         if self.seats != want:
             raise ValueError(f"drone: format {cfg.format} has seats {', '.join(want)}")
         self.duel = self.kind == "duel"
@@ -245,7 +269,7 @@ class Drone(MatchBase):
         if self.kind == "race":
             pts = self.ev.points()
             return {s: -pts[s] for s in self.seats}          # F9U C.6.5.3: fewer points is better
-        return {"A": self.ev.standing("A")["finished"]}
+        return {"A": self.continuous_score()["A"]}         # revision 16: the best round's course progress (F9U C.6.3 a)
 
     def ranking(self):
         """race: the classification (points, the last heat's placing, a seeded lot; then the retired seats)."""
@@ -264,19 +288,17 @@ class Drone(MatchBase):
         return done
 
     def continuous_score(self):
-        """sport.toml [score] (from = "hook"): the best flight's course progress in [0, 2]: an unfinished flight the
-        share of the course's gate crossings it made, a finished one 1 + (time limit - time) / time limit."""
+        """sport.toml [score] (from = "hook"): the best flight's course progress in [0, 2) (race.course_progress,
+        revision 16): a finished flight 1 + (time limit - time) / time limit; an unfinished one its gate crossings in
+        order plus at most half a crossing for an earlier time at its last gate, as a share of the 3 N + 1 crossings.
+        Format racing: this is the score (Match.scores); the shared formats: the best counted heat's flight."""
         limit = R.LEVELS[self.level]["limit"]
         out = {}
         for s in self.seats:
-            best = 0.0
             flights = (self.ev.flights(s) if not self.shared else
                        [h["results"][s] for h in self.ev.counted() if s in h["results"]
                         and not h["results"][s].get("disqualified")])
-            for r in flights:
-                v = (1.0 + (limit - r["finish_time_s"]) / limit if r["finished"]
-                     else r["gates_passed"] / r["gates_total"])
-                best = max(best, v)
+            best = max((R.course_progress(r, limit) for r in flights), default=0.0)
             out[self.cfg.side_of(s)] = round(best, 6)
         return out
 
@@ -308,6 +330,8 @@ class Drone(MatchBase):
         pts = ev.points()
         if pts[a] != pts[b]:
             return a, "points"
+        if ev.seeded():                           # revision 20: format heat, the better seed (seat order)
+            return a, "seeding"
         last = ev.counted()[-1]["placing"] if ev.counted() else []
         if a in last and b in last and last.index(a) != last.index(b):
             return a, "last_heat_placing"
@@ -315,6 +339,42 @@ class Drone(MatchBase):
 
     # ------------------------------------------------------------------ observation
     def observe(self, seat, query=None):
+        pr = (getattr(self.cfg, "params", None) or {}).get("practice") or {}
+        if pr.get("opponent") in PP_KINDS and seat != pr.get("seat") and pr.get("mode") != "fair":
+            # practice only: a practice player's drone (a seat you do not fly) reads its true state and the per-gate
+            # calls (declared, sport.toml [devworld.practice_player]); your seat never does; the practice pilot's mode
+            # fair (drone-race-19): the player's own telemetry, as yours
+            out = self._observe(seat, truth=True)
+            if pr.get("opponent") == PP_NAME:
+                out["truth_world"] = self.truth_world(seat)   # drone-race-21: the practice racer's declared world truth
+            return out
+        return self._observe(seat)
+
+    def truth_world(self, seat):
+        """The practice racer's declared world truth (sport.toml [devworld.practice_player], drone-race-21;
+        practice worlds only, its own drone's seat only, never a practising seat's observation): this heat's true
+        course (gates: centre and yaw; panels: centre and yaw; shutters: gate number, amplitude, width, period, phase)
+        and the other drones' true position and velocity (flying: not yet out of this heat)."""
+        heat = self.ev.heat
+        race = heat.races.get(seat)
+        if race is None:
+            return None
+        w = race if isinstance(race, R.Race) else race.w   # racing: a world per seat; shared formats: one world
+        others = []
+        for s, c in heat.races.items():
+            if s != seat and getattr(c, "w", None) is w:
+                others.append({"seat": s, "position": c.pos().tolist(), "velocity": c.vel().tolist(),
+                               "flying": not c.done})
+        return {"gates": [{"center": g.center.tolist(), "yaw": float(g.yaw)} for g in w.gates],
+                "panels": [{"center": p.center.tolist(), "yaw": float(p.yaw)} for p in w.panels],
+                "shutters": [{"gate": int(h.gate.number), "amplitude": float(h.amplitude), "width": float(h.width),
+                              "period": float(h.period), "phase": float(h.phase)} for h in w.shutters],
+                "wind_mean_m_s": float(w.cfg["wind"]), "others": others}
+
+    def _observe(self, seat, truth=False):
+        """The seat's observation; truth=True (the platform's own controllers only: the high level's fly, the RL
+        opponent of declared asymmetry DP2) adds nothing to a player's: the true rigid-body state replaces the
+        sensors and the per-gate calls are always there."""
         heat, ev = self.ev.heat, self.ev
         race = heat.races.get(seat)
         if race is None:                                  # race: a retired seat (no drone in this heat)
@@ -322,10 +382,16 @@ class Drone(MatchBase):
             st = {**race.status(), "done": True, "reason": "retired", "finished": False, "gates_passed": 0,
                   "gate_times": [], "next_gate": 1, "lap": 0, "robot": {}, "command": {}, "command_until_tick": 0}
         else:
-            st = race.status()
+            st = race.status(truth=truth)
+        n = max(1, int(race.n))
+        lap_times = [t for j, t in enumerate(st["gate_times"]) if j % n == 0]   # the passes of gate 1 (start / finish)
+        flying = not st["done"] and not truth
+        hide = flying and IN_FLIGHT_TIMING in ("lap", "count")         # the gate times of gates 2..N: after the flight
+        hide_count = flying and IN_FLIGHT_TIMING == "lap"              # revisions 14-17: no count in flight either
         out = {"heat": heat.number, "heat_tick": heat.k, "tick": st["tick"], "time_s": st["time_s"],
-               "gates_passed": st["gates_passed"], "gates_total": st["gates_total"], "next_gate": st["next_gate"],
-               "lap": st["lap"], "laps": st["laps"], "gate_times": st["gate_times"], "flight_over": st["done"],
+               "gates_passed": None if hide_count else st["gates_passed"], "gates_total": st["gates_total"],
+               "next_gate": None if hide_count else st["next_gate"], "lap": st["lap"], "lap_times": lap_times,
+               "laps": st["laps"], "gate_times": None if hide else st["gate_times"], "flight_over": st["done"],
                "flight_reason": st["reason"], "finished": st["finished"], "time_limit_s": st["time_limit_s"],
                "robot": st["robot"], "command": st["command"], "command_until_tick": st["command_until_tick"],
                "event_over": ev.over, "results": ev.flights(seat), "standing": ev.standing(seat),
@@ -361,7 +427,8 @@ class Drone(MatchBase):
         v = self.ev.heat.races[seat].view()
         c = R.CAMERA
         return [{"name": "fpv", "pos": v["pos"].tolist(), "lookat": (v["pos"] + v["forward"]).tolist(),
-                 "up": v["up"].tolist(), "fovy_deg": c["fovy_deg"], "width": c["width"], "height": c["height"]}]
+                 "up": v["up"].tolist(), "fovy_deg": c["fovy_deg"], "width": c["width"], "height": c["height"],
+                 "mount": MOUNT}]                         # revision 17: it moves with the drone, /spec gives the mount only
 
     def render_state(self):
         """The players' scene has no physics bodies (nq = 0): the shutters, and in a shared format every drone (mocap
@@ -502,7 +569,9 @@ class FlyLayer:
 
     @staticmethod
     def state(seat, match):
-        st = match.observe(seat)
+        """The platform's velocity controller (an automatic flight mode, D10) flies on the drone's true state: it is
+        the platform's controller, never the player's observation."""
+        st = match._observe(seat, truth=True)
         st["step"] = int(match.k)
         return st
 
@@ -534,6 +603,13 @@ class FlyLayer:
 
     def reply(self, seat, cmd, info, match):
         return info
+
+
+def inloop_state(seat, match, cmd=None) -> dict:
+    """The legacy skill-in-the-loop diagnostic's state (framework/skilleval/inloop.py layer_from_env state_of): the
+    observation with the drone's true state, as the fly diagnostic gets it (the controller measured on an ideal
+    estimate); no task wires the in-loop skill since fw-v1."""
+    return match._observe(seat, truth=True)
 
 
 def skill_spec() -> dict:
@@ -588,25 +664,29 @@ def sides_of(cfg):
 
 OPPONENT_TEXT = {
     1: "L1 (seat 'opponent', yellow LEDs) on the level-1 circuit: the platform's camera reference program with your "
-       "observation (its own telemetry and FPV image), your action level and your act timing, no course or drone "
+       "observation (its own flight controller's telemetry and FPV image: no position or velocity, which it estimates "
+       "from its camera and IMU as you must), your action level and your act timing, no course or drone "
        "position; it maps the circuit on lap 1 and flies a racing line at 0.3 x the reference's cornering pace, at most "
        "5 m/s, leaving the start line 10 s late; it keeps clear of the drones it sees ahead (sport.toml D11)",
     2: "L2 (seat 'opponent', yellow LEDs) on the level-3 circuit: the platform's camera reference program with your "
        "observation, action level and act timing at the reference's own pace (at most 25 m/s, 0.5 s late); one "
        "declared asymmetry: it knows the true course (gates, panels, each heat's shutter timing) instead of mapping "
-       "it; it sees your drone only through its camera and keeps clear of the drones it sees ahead (sport.toml D11)",
+       "it (its own position and velocity it estimates from its camera and IMU, as you do); it sees your drone only through its camera and keeps clear of the drones it sees ahead (sport.toml D11)",
     3: "L3 (seat 'opponent', yellow LEDs) on the level-3 circuit: a racing policy trained with reinforcement learning "
        "in this simulator (PPO on progress toward the next gate, as the Swift drone-racing agent). It flies the "
        "engineer interface at either action level: acro commands (throttle and body rates within the flight "
        "controller's limits, 0.05 s each), one decision every 3 control steps taking effect as your acts do after the "
        "state it answers, from a process of its own. Declared asymmetries (sport.toml D11): it reads the true world state "
-       "instead of a camera: its own drone's state, the true course (gates, panels, each heat's shutter timing) and "
+       "instead of a camera and an IMU: its own drone's true position, velocity and attitude, the true course (gates, panels, each heat's shutter timing) and "
        "your drone's true position and velocity (it passes and keeps clear of you); it leaves the start line at once",
 }
 
 
 class DroneSport:
-    name, protocol, revision, source_dirs, workers = "drone", "realtime", "drone-race-11+core-0.2", [HERE], ("render",)
+    # revision: sport.toml [sport] revision, the one place it is bumped (final.json and the episode header carried a
+    # hard-coded "drone-race-11+core-0.2" since revision 12; integration batch 2, 11-02, as stuntcar-12 did)
+    name, protocol, source_dirs, workers = "drone", "realtime", [HERE], ("render",)
+    revision = _decl()["sport"]["revision"]
 
     def build(self, cfg):
         return Drone(cfg)
@@ -635,8 +715,6 @@ class DroneSport:
         sp = races[seat].spec() if seat in races else match.ev.heat.races[next(iter(races))].spec()
         sp.pop("protocol", None)
         out = {"simulator_version": sp.pop("version"), "race_timing": sp.pop("timing"), **sp}
-        out["camera"]["world_definition"] = ("the `cameras` entry fpv is this camera's world pose 30 ms before /spec "
-                                              "was read; it moves with the drone (use your own pose from the state)")
         out["fly"] = {"skill": "fly(vx, vy, vz, yaw_rate, duration)",
                       "high_level": "the platform's velocity controller (flyskill.py) on the acro flight controller: "
                                     "a new acro command every 20 ms; after the duration zero velocity and the heading "
@@ -645,13 +723,22 @@ class DroneSport:
                                    "the simulator runs none of your code (no on-board controller): your velocity "
                                    "loop, if any, runs in your own program"}
         out["skill_contract"] = FLY.describe()
+        pr = (getattr(cfg, "params", None) or {}).get("practice") or {}
+        if pr.get("opponent") == PP_PILOT and seat != pr.get("seat"):
+            # practice only (PRACTICEMAX 11-02): the practice pilot's drone learns its mode (scene practice_player)
+            out["practice_player"] = {"mode": pr.get("mode") or "strong"}
+        elif pr.get("opponent") == PP_NAME and seat != pr.get("seat"):
+            out["practice_player"] = {"mode": "racer"}
         if cfg.action_level == "low":
             out["skill_contract"]["status"] = ("low level: an optional diagnostic (the post-match test of your fly.py, "
                                                "reported separately, not scored), not a rule of the match")
         shared = ("all drones fly one world: they can collide, and each pilot's FPV image shows the others in "
-                  "their seat's LED colour; a mid-air collision ends both flights and the referee names the one at "
-                  "fault (placed last in the heat and warned; the third warning disqualifies from the event); a "
-                  "collision before gate 1 also restarts the heat once (it does not count, the restart does)")
+                  "their seat's LED colour; a mid-air collision knocks both drones down (both flights end) and the "
+                  "referee names the one at fault (placed last in the heat and warned; the third warning disqualifies "
+                  "from the event): correcting a missed gate, slow in a gate's opening or exit, hovering on the course "
+                  "(game spec rules: midair); both before gate 1: a start incident, nobody at fault, the heat restarts "
+                  "once (it does not count, the restart does); hovering while another drone is held up behind you "
+                  "blocks it (stopped, placed last, warned)")
         if match.kind in ("duel", "match"):
             out["event_format"] = {"kind": match.kind, "heats_to_win": R.HEATS_TO_WIN, "max_heats": R.MAX_HEATS,
                                    "start_slots": "heat 1 in seat order (A leftmost), heat 2 swapped, then a seeded lot",
@@ -667,11 +754,30 @@ class DroneSport:
                 out["event_format"]["opponent"] = OPPONENT_TEXT.get(olv, OPPONENT_TEXT[1])
                 out["event_format"]["opponent_level"] = lv
         elif match.kind == "race":
-            out["event_format"] = {"kind": "race", "heats": R.RACE_HEATS, "points": "F9U C.6.5.3: 1, 2, 3, 4 per "
-                                   "place in each heat, fewer is better; ties by the last heat's placing, then a seeded "
-                                   "lot", "start_slots": "rotated by one slot per heat (every seat starts once from "
+            n = len(match.seats)
+            shared_race = ("all drones fly one world: they can collide, and each pilot's FPV image shows the others in "
+                           "their seat's LED colour; a mid-air collision knocks both drones down (both flights end, "
+                           "each placed by its progress); incidental contact is not penalised (no fault, no warning), "
+                           "but correcting a missed gate, slowing in a gate's opening or exit, hovering on the "
+                           "course and cutting in on a drone beside or behind you are (the drone at fault is placed last and warned; game spec rules: midair); a "
+                           "collision before gate 1 restarts the heat once (it does not count, the restart does); a "
+                           "drone that blocks a gate or another drone is stopped, placed last and warned (the third "
+                           "warning retires it)")
+            seeding = ("format heat: seat A is the best seed of the time trial, then B, C (the competition runner "
+                       "seats each heat in seeding order); a points tie goes to the better seed (F9U C.6.4)"
+                       if n == R.HEAT_SEATS else
+                       "the final: the heat winners on A, B, the heat seconds on C, D (each pair in time-trial order); "
+                       "a points tie goes to the better placing in the last heat (F9U C.6.5.3)")
+            out["event_format"] = {"kind": "race", "drones": n, "heats": R.race_heats(n),
+                                   "points": "F9U C.6.5.3: " + ", ".join(str(i + 1) for i in range(n)) + " per "
+                                   "place in each heat, fewer is better; ties by " + ("the seeding (seat order)"
+                                   if n == R.HEAT_SEATS else "the last heat's placing") + ", then a seeded lot",
+                                   "seeding": seeding, "event": ("time trial (format racing) ranks the entrants -> "
+                                   "two snake-seeded heats of three (format heat) -> the first two of each fly the "
+                                   "four-drone final (format race); the heat thirds are 5th and 6th"),
+                                   "start_slots": "rotated by one slot per heat (every seat starts once from "
                                    "every slot)", "heat_end": f"every flight over, or {R.RACE_GRACE_S:g} s after the "
-                                   "first finish (the others placed by progress)", "airspace": shared}
+                                   "first finish (the others placed by progress)", "airspace": shared_race}
         else:
             out["event_format"] = {"kind": "single", "rounds": getattr(match.ev, "rounds", R.ROUNDS),
                                    "rule": "qualifying rounds: the best round ranks; second and third best split ties"}
@@ -692,29 +798,41 @@ class DroneSport:
           none   a solo time trial (format racing, seat A): 3 qualifying rounds, then the world is over (/new)
           practice_player the duel's shared world (seats A and B; heats until two wins, at most 5, mid-air collisions and the
                  referee's fault calls as in the duel): you fly your seat (format duel: your duel seat; format match:
-                 A), the practice player (sport.toml [devworld.practice_player], its own container) the other drone; scene
+                 A), the practice player (sport.toml [devworld.practice_player], its own container; since drone-race-21
+                 the practice racer, the RL policy of practice_player/racer.py) the other drone; scene
                  {"first": "you" | "opponent"}: who starts from the left slot in heat 1 (default you)
+          practice_pilot the same world against the scripted pilot of drone-race-19 (practice_player/partner.py, a variant
+                 of the practice player); scene {"practice_player": "strong" (default) | "fair" | "moderate"}: its mode
           self   format duel only: the duel's world with both drones yours (acts {"A": [...], "B": [...]})
+
+        Revision 20: formats heat and race against practice players: the format's own world (three or four drones,
+        its heats, points and rules), you on your seat, the practice player of the opponent named (practice_player:
+        the practice racer; practice_pilot: the scripted pilot, its mode by scene) on every other drone; scene
+        {"first": "you" | "opponent"}: who starts from the leftmost slot in heat 1.
 
         No official opponent (the match's scripted pilot at any level) is ever a practice opponent (decided 10-21)."""
         if opponent in (None, "none"):
             kind = "none"
-        elif opponent in (PP_NAME, "self"):
+        elif opponent in (*PP_KINDS, "self"):
             kind = opponent
         else:
-            raise Refused(f"drone practice opponents: none, {PP_NAME} (format duel and match) and self (format duel)")
+            raise Refused(f"drone practice opponents: none, {PP_NAME} (the practice racer, the default practice player) "
+                          f"and {PP_PILOT} (formats duel, match, heat and race) and self (format duel)")
         own = kind_of(cfg)
         if kind == "self" and own != "duel":
             raise Refused("opponent self: format duel only (both drones yours)")
-        if kind == PP_NAME and own not in ("duel", "match"):
-            raise Refused(f"opponent {PP_NAME}: the duel's world, for formats duel and match")
+        if kind in PP_KINDS and own not in ("duel", "match", "race"):
+            raise Refused(f"opponent {kind}: the shared worlds of formats duel, match, heat and race")
         if type(seed) is not int or not 0 <= seed < PRACTICE_SEEDS:
             raise Refused(f"seed must be an integer in [0, {PRACTICE_SEEDS})")
         scene = dict(scene or {})
-        allowed = {"level"} | ({"first"} if kind != "none" else set())
+        allowed = {"level"} | ({"first"} if kind != "none" else set()) | ({"practice_player"} if kind == PP_PILOT else set())
         bad = sorted(set(scene) - allowed)
         if bad:
             raise Refused(f"scene: unknown keys {bad} (only {', '.join(sorted(allowed))})")
+        mode = scene.get("practice_player")
+        if mode is not None and mode not in ("strong", "fair", "moderate"):
+            raise Refused('scene practice_player must be "strong" (default), "fair" or "moderate"')
         level = scene.get("level", level_of(cfg))
         if type(level) is not int or level not in R.LEVELS:
             raise Refused("scene level must be 1, 2 or 3")
@@ -722,15 +840,26 @@ class DroneSport:
         if kind == "none":
             return replace(cfg, format="racing", seats=("A",), sides=None, first="A", level=level,
                            seed=PRACTICE_SEED0 + seed)
+        if own == "race" and kind in PP_KINDS:    # revision 20: formats heat and race, the format's own world (three or
+            seats = HEAT_SEATS if cfg.format == "heat" else SEATS   # four drones), you on your seat, practice players
+            me = seat if seat in seats else "A"   # (the strongest we have, scene practice_player) on all the others
+            first = scene.get("first", "you")
+            if first not in ("you", "opponent"):
+                raise Refused("scene first must be you or opponent")
+            lead = me if first == "you" else seats[(seats.index(me) + 1) % len(seats)]
+            return replace(cfg, seats=tuple(seats), sides=None, first=lead, level=level, seed=PRACTICE_SEED0 + seed,
+                           params={**(cfg.params or {}), "practice": {"opponent": kind, "seat": me, "level": level,
+                                                                      **({"mode": mode} if mode else {})}})
         me = seat if own == "duel" and seat in ("A", "B") else "A"
         other = "B" if me == "A" else "A"
-        first = scene.get("first", "you" if kind == PP_NAME else "A")
-        pick = {"you": me, "opponent": other} if kind == PP_NAME else {"A": "A", "B": "B"}
+        first = scene.get("first", "you" if kind in PP_KINDS else "A")
+        pick = {"you": me, "opponent": other} if kind in PP_KINDS else {"A": "A", "B": "B"}
         if first not in pick:
             raise Refused("scene first must be " + (" or ".join(pick)))
         return replace(cfg, format="duel", seats=("A", "B"), sides=None, first=pick[first], level=level,
                        seed=PRACTICE_SEED0 + seed,
-                       params={**(cfg.params or {}), "practice": {"opponent": kind, "seat": me, "level": level}})
+                       params={**(cfg.params or {}), "practice": {"opponent": kind, "seat": me, "level": level,
+                                                                  **({"mode": mode} if mode else {})}})
 
     def practice_scene(self, match, seat, scene):
         """/new scene: already applied by practice_config (the circuit level is part of the world's config)."""
@@ -742,7 +871,7 @@ class DroneSport:
         pr = (cfg_practice.params or {}).get("practice") or {}
         if pr.get("opponent") == "self":
             return ("A", "B")
-        if pr.get("opponent") == PP_NAME:
+        if pr.get("opponent") in PP_KINDS:
             return (pr["seat"],)
         return ("A",)
 
@@ -831,7 +960,9 @@ class DroneSport:
 
 
 PRACTICE_SEED0 = 1_000_000        # the practice world's seed = PRACTICE_SEED0 + S (D1 spec §0.2)
-PP_NAME = "practice_player"                  # sport.toml [devworld.practice_player] name: the black-box practice player (practice_player/partner.py)
+PP_NAME = "practice_player"                  # sport.toml [devworld.practice_player]: the default practice player, since drone-race-21 the practice racer (practice_player/racer.py, PPTRAIN 11-02)
+PP_PILOT = "practice_pilot"                  # its variant (core 0.5.17; drone-race-21): the scripted pilot of drone-race-19, modes strong / fair / moderate (practice_player/partner.py)
+PP_KINDS = (PP_NAME, PP_PILOT)
 PRACTICE_SEEDS = 1_000_000
 
 
@@ -861,6 +992,7 @@ def place(world, craft, pos, yaw, vel, passed, full_battery=False):
     c.passed = passed
     c.correcting, c.history, c.loiter = False, [], 0
     mujoco.mj_forward(world.model, world.data)
+    c.reset_ahrs()
     world.views = [world._view()]
 
 

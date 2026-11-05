@@ -54,6 +54,11 @@ window_s = 240                     # final_program = post_match, the default): a
 token_budget = 20000               # replies ask for controller.toml (framework/task/instruction.py post_match_text);
 file = "/app/output/controller.toml"   # window_s fits inside timing.grace_s (spec.validate); token_budget: the output
                                    # tokens the request names (not enforced; the record counts the calls after the end)
+diagnosis_file = "/app/output/DIAGNOSIS.md"   # a persistent Task only (PERSISTIMPL 11-02, mechanism B): in the
+                                   # post-match window the seat reviews the whole match into this file; it carries over
+persistent_window_s = 600          # Chi 11-02: a persistent Task's post-match window (controller.toml + DIAGNOSIS.md),
+                                   # time only: no token budget is named
+persistent_grace_s = 660           # a persistent Task's timing.grace_s: the window + POST_MATCH_MARGIN_S (30 s) + 30 s
 
 [seat]
 user = "player"                    # design review D5: the seat runs as this non-root user, no new privileges
@@ -72,8 +77,21 @@ athlete = 16                       # whole L3 cache domain of the official machi
 engineer = 16                      # VCPU_PER_L3_DOMAIN). The unit is the vCPU: one hardware thread (a logical CPU; a
                                    # physical core with SMT has two). All of a seat's containers (player, practice service, skill) share these
                                    # vCPUs as one cpuset; sport.toml [pool] declares no cpus. A platform seat (core
-                                   # 0.5.6, core/platform_seat.py TRACK_CPUS) is a player seat's size; the world
+                                   # 0.5.6, core/platform_seat.py TRACK_CPUS) is a player seat's size until its sport
+                                   # declares a measured one ([platform_seat] cpus + measured, Chi 11-01); the world
                                    # container and the machine: core/machine.py
+
+[seat.memory]                      # Chi 11-01 (SEATRES): an Engineer seat's memory, the same for every sport: the
+engineer = "32g"                   # seat's one pool (player + its practice service + its skill container; every
+                                   # Engineer seat has a pool, with or without a sport.toml [pool]). A sport's or a
+                                   # task's [pool] memory may raise it, never lower it (tools/generate.py refuses).
+                                   # Athlete seats have no framework value: the sport's [pool] (16g when it names
+                                   # none), else the player container's own 4g
+
+[seat.pids]                        # Chi 11-01 (SEATRES): the pids limit of an Engineer seat's player container, the
+engineer = 8192                    # same for every sport (raise only, as memory); the practice service and the skill
+                                   # container keep their own (256 / 64). Athlete: the sport's [pool] pids (512 when
+                                   # it names none), else 128
 
 [seat.min_cpus]                    # the minimum stable seat for outside users (SEATCPU, Chi 10-31): informational,
 athlete = 4                        # never the official seat (TaskSpec machine.min_seat, the task README); a sport may
@@ -87,6 +105,14 @@ mig_profile = "2g.48gb+gfx"        # framework/backends/base.py gpu_class_matche
 memory_gb = 48                     # the instance's GPU memory
 equivalent = "about 1.1 × an RTX 4090"   # the documented equivalence (Chi 10-31; the class before was "rtx4090",
                                    # one whole RTX 4090 with 24 GB per seat)
+
+[machine.multi]                    # Chi 11-02: formats with more than 2 player seats use one 96-vCPU machine (the
+seats_over = 2                     # c4d-highcpu-96 class: 6 L3 domains x 16 vCPU); every seat keeps its 16 vCPU (one
+vcpu = 96                          # whole domain), the world its 12; duels and single-seat formats stay on the 48-vCPU
+class = "c4d-highcpu-96"           # machine (core/machine.py). tools/generate.py machine(): a task with more than
+l3_domains = 6                     # seats_over player seats gets machine_vcpu = vcpu, machine_class = class, and fits
+                                   # against it; its compose has no default cpusets (tools/pool_alloc.py places the
+                                   # seats on the host's L3 domains)
 
 [machine.layout]                   # the official machine's CPUs (g4-standard-48, Chi 10-31): L3 domain d = cores 8d to
 system = "0,24"                    # 8d + 7, the two threads of core c are c and c + 24. The compose defaults when no

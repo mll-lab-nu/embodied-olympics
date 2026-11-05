@@ -8,6 +8,13 @@
   game status                the current state, no images (`phase`, `world`: frozen / running); in a series
                              (persistent) also your carried state's disk use against the cap (`disk`: a warning
                              at 80 %; over the cap at the end of the match, that match's state is not carried)
+  game time                  one line: the current phase and the time left in it (whole seconds; `none`: the
+                             phase has no limit of its own; `not_started`: the preparation clock starts when every
+                             seat has connected), then what else is counting, e.g.
+                               phase=prepare left=1442s wall_cap_left=29180s
+                               phase=review left=41s match_left=1630s wall_cap_left=27210s
+                               phase=play left=none turn=you clock_left=812s opponent_clock_left=790s
+                             (the numbers of `game status` `deadlines`; turn-based: your chess clock `clock_left_s`)
   game start                 you are ready (preparation over); returns at once; the match begins when every seat
                              has started (before the preparation deadline: `start` / `phases` in `game spec`)
   game wait [SECONDS]        turn-based: block until it is your turn; real time: let the world run SECONDS (<= 1);
@@ -45,6 +52,9 @@ Development world (tasks that have one: http://practice:8100/, GET / explains it
   game practice observe ID [QUERY_JSON] the state and the camera images, exactly as in the match (practice_*.png)
   game practice set ID BODY_JSON        the sport's /set (e.g. a ball machine, a placement)
   game practice close ID | worlds
+Your earlier matches (a persistent series, from its second match on): /app/series/prev/ (the previous match) and
+/app/series/library/NN_OPPONENT/ (every one; index.md lists them): video.mp4 (the broadcast video), events.jsonl (the
+referee's event log), stats.md / stats.json, you.jsonl.gz (your own commands, acts and their effects). Plain files.
 Sport shortcuts (generated from the sport's declaration):
 @@SHORTCUTS@@"""
 import os
@@ -501,11 +511,28 @@ def post_match_of(o):
     return None
 
 
+def post_match_pending(o):
+    """core 0.5.25: the notice of a post-match step that has not opened yet (the platform still draws the match's
+    video for a persistent series), else None."""
+    if not isinstance(o, dict):
+        return None
+    for v in (o, o.get("now"), o.get("state")):
+        pm = v.get("post_match") if isinstance(v, dict) else None
+        if isinstance(pm, dict) and pm.get("pending") and not pm.get("text"):
+            return pm
+    return None
+
+
 def show(o, prefix=""):
     pm = post_match_of(o)
     if pm:                               # on stderr and first: seen even when the JSON is piped into a parser or head
         sys.stderr.write(f"POST-MATCH STEP ({pm.get('left_s')} s left): {pm['text']}\n")
         sys.stderr.flush()
+    else:
+        wait = post_match_pending(o)
+        if wait:
+            sys.stderr.write(f"POST-MATCH STEP NOT OPEN YET: {wait.get('notice')}\n")
+            sys.stderr.flush()
     if set(o) == {"text"}:
         print(o["text"])
         return
@@ -524,6 +551,67 @@ def show(o, prefix=""):
     print(dumps(o, indent=1))
 
 
+
+
+CURRENT = {"prepare": "prepare_left_s", "review": "review_left_s", "running": "match_left_s", "play": "match_left_s"}
+
+
+def time_line(o):
+    """`game time` (core 0.5.14): one `status` reply -> one line, the current phase and the time left in it, then the
+    other clocks that count (`deadlines`, the same numbers as `game status`; turn-based: the chess clocks of `state`
+    and the review window when your review is due). None when the reply carries no deadlines (an older service)."""
+    if not isinstance(o, dict):
+        return None
+    d = o.get("deadlines")
+    st = o.get("state") if isinstance(o.get("state"), dict) else o          # turn-based: {"state", "deadlines"}
+    phase = st.get("phase") if isinstance(st, dict) else None
+    if not isinstance(d, dict) or not isinstance(phase, str):
+        return None
+
+    def sec(v):
+        return "none" if v is None else f"{int(max(0.0, float(v)))}s"      # whole seconds, never rounded up
+
+    turn = st.get("turn") if "state" in o else None
+    key = CURRENT.get(phase)
+    out = [f"phase={phase}"]
+    if key is not None:
+        left = d.get(key)
+        out.append("left=" + ("not_started" if phase == "prepare" and left is None else sec(left)))
+    if turn is not None and phase == "play":
+        out.append(f"turn={turn}")
+        if turn == "review" and d.get("review_left_s") is not None:
+            out.append("review_left=" + sec(d["review_left_s"]))
+        for k in ("clock_left_s", "opponent_clock_left_s"):
+            if st.get(k) is not None:
+                out.append(f"{k[:-2]}={sec(st[k])}")
+    for k in ("match_left_s", "wall_cap_left_s"):
+        if k != key and d.get(k) is not None:
+            out.append(f"{k[:-2]}={sec(d[k])}")
+    if phase == "over" and st.get("reason"):
+        out.append(f"reason={st['reason']}")
+    return " ".join(out)
+
+
+def game_time():
+    """`game time`: one request (GET status), one line on stdout; exit 1 with the reason on stderr when the service
+    does not answer or gives no deadlines."""
+    o = call("status")
+    pm = post_match_of(o)
+    if pm:                               # as `game status` shows it: on stderr, first
+        sys.stderr.write(f"POST-MATCH STEP ({pm.get('left_s')} s left): {pm['text']}\n")
+        sys.stderr.flush()
+    elif post_match_pending(o):
+        sys.stderr.write(f"POST-MATCH STEP NOT OPEN YET: {post_match_pending(o).get('notice')}\n")
+        sys.stderr.flush()
+    if not isinstance(o, dict):
+        sys.exit(f"game time: the match service did not answer: {o!r}")
+    if "error" in o or "http_status" in o:
+        sys.exit(f"game time: the match service did not answer: {o.get('error') or o.get('text') or o}")
+    line = time_line(o)
+    if line is None:
+        sys.exit("game time: this match's `status` reply gives no time left (`deadlines`); see `game spec` "
+                 "phases.left")
+    print(line)
 
 
 def rules_text() -> str:
@@ -629,6 +717,8 @@ def main(a):
             ro_client = _client()
             st["disk"] = ro_client.disk_status(st["disk"], ro_client.user_home())
         show(st)
+    elif a == ["time"]:                          # core 0.5.14: the phase and the time left in it, one line
+        game_time()
     elif a == ["rules"]:                         # gen-2: the task's full rules and deviations (RULES.md in the seat)
         sys.stdout.write(rules_text())           # (impl/task 59dfa6b9's place; read through the loader: RO_RULES)
     elif a == ["start"]:

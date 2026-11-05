@@ -22,6 +22,8 @@ import rally as RL  # noqa: E402
 import world as W  # noqa: E402
 
 DATA = Path(__file__).resolve().parent / "data"
+import sys  # noqa: E402
+sys.path.insert(0, str(Path(PLUGIN).parent / "practice_player"))   # the Engineer reference (G1FIX: the practice player)
 
 
 def cfg(fmt="match", level="high", seed=1, first="A"):
@@ -169,6 +171,38 @@ def test_exploit_no_reach_over_or_double_hit():
     for _ in range(30):
         sh2.substep([w, w], 0)
     assert not any(e["kind"] == "hit" and e["side"] == 0 for e in sh2.events)
+
+
+def test_strings_are_the_frames_oval():
+    """The hittable area is the strings' oval inside the frame (RACKET 11-04): half axes contact.HEAD_W across the face
+    and HEAD_H along the shaft, the strings geom an ellipsoid of the same half axes inside the frame's ellipsoid. A
+    shuttle crossing the string plane 0.09 m across the face or at (0.07, 0.07) (both inside the old 0.10 m circle)
+    passes; one 0.095 m along the shaft is hit."""
+    import mujoco
+    w = W.World(M.robot_spec())
+    w.place(0, 0.0, -1.2, W.FACE)
+    for _ in range(20):
+        w.step()
+    m = w.model
+    g, fr = m.geom(f"{W.PRE}hand_strings"), m.geom(f"{W.PRE}hand_frame")
+    assert g.type[0] == mujoco.mjtGeom.mjGEOM_ELLIPSOID and fr.type[0] == mujoco.mjtGeom.mjGEOM_ELLIPSOID
+    assert np.allclose(g.size, [CT.HEAD_W, 0.002, CT.HEAD_H]) and np.all(g.size < fr.size)
+    c, n, h = w.racket_face()
+    assert abs(float(n @ h)) < 1e-9
+    a = np.cross(n, h)                                   # across the face
+    res = {}
+    for name, off in (("w0.08", 0.08 * a), ("w0.09", 0.09 * a), ("h0.095", 0.095 * h), ("h0.105", 0.105 * h),
+                      ("diag0.07", 0.07 * (a + h))):
+        sh = RL.Shuttle()
+        sh.launch(tuple(c + off + 0.02 * n), tuple(-2.0 * n), hitter=0)
+        for _ in range(30):
+            sh.substep([w], 0)
+        hits = [e for e in sh.events if e["kind"] == "hit"]
+        res[name] = hits[0]["rim"] if hits else None
+    assert res["w0.08"] is not None and abs(res["w0.08"] - 0.08 / CT.HEAD_W) < 0.02, res
+    assert res["h0.095"] is not None and abs(res["h0.095"] - 0.95) < 0.02, res
+    assert res["w0.09"] is None and res["h0.105"] is None and res["diag0.07"] is None, res
+    assert CT.restitution(rho=1.0) == CT.restitution(CT.R_HEAD)
 
 
 def test_exploit_spec_is_the_simulator():
@@ -346,12 +380,18 @@ def test_practice_partner_world():
     assert n.seats == ("A",) and n.level is None
     assert refused(lambda: SPORT.practice_config(cfg("match"), "A", "L1", 3, None))
     assert refused(lambda: SPORT.practice_config(cfg("match"), "A", "self", 3, None))
+    # G1FIX: the first server alternates with the practice seed (you on even seeds), or /new's "first"
+    assert c.first == "B" and SPORT.practice_config(cfg("match"), "A", "practice_player", 4, None).first == "A"
+    assert SPORT.build(c).g.first == 1
+    assert SPORT.practice_config(cfg("match"), "A", "practice_player", 3, None, first="you").first == "A"
+    assert SPORT.practice_config(cfg("match"), "A", "practice_player", 4, None, first="opponent").first == "B"
+    assert refused(lambda: SPORT.practice_config(cfg("match"), "A", "practice_player", 4, None, first="C"))
 
 
 # ---------------------------------------------------------------------------------------------- nothing given (10-30)
 def test_joint_layer_nothing_given():
     """Chi 10-30: the Engineer track's robot has no walking policy, walking service, hold service or get-up; the
-    platform's robots (the reference opponent, the practice player) keep FALCON; robot B of the practice machine at the
+    platform's robots (the reference opponent) keep FALCON, the practice player (the Engineer reference, G1FIX) is at the joint layer; robot B of the practice machine at the
     joint layer is a prop; a joint-layer world never asks FALCON's module for its weights."""
     import robot as RB
     import bodies.unitree_g1.falcon as FM
@@ -370,7 +410,9 @@ def test_joint_layer_nothing_given():
     pn = SPORT.practice_config(cfg("match", level="low"), "A", "none", 3, None)
     assert SPORT.build(pn).g.modes == ("joint", "absent")       # robot B off the field (Chi 10-30)
     pp = SPORT.practice_config(cfg("match", level="low"), "A", "practice_player", 3, None)
-    assert SPORT.build(pp).g.modes == ("joint", "falcon")
+    assert SPORT.build(pp).g.modes == ("joint", "joint")      # G1FIX: the practice player is the Engineer reference
+    hp = SPORT.practice_config(cfg("match", level="high"), "A", "practice_player", 3, None)
+    assert SPORT.build(hp).g.modes == ("falcon", "joint")     # (the joint layer) on either track
     real = FM.Falcon
 
     class NoWeights:
@@ -389,6 +431,34 @@ def test_joint_layer_nothing_given():
     jl = o["robot"]["joint_layer"]
     assert "joint_layer" not in SPORT.build(cfg("match", level="high")).observe("A")["robot"]
     assert len(jl["targets"]) == 29 and len(jl["imu"]["quat"]) == 4 and jl["placed"] >= 1 and jl["down"] is False
+
+
+def test_joint_layer_needs_no_walker_files():
+    """An Engineer seat's practice sandbox holds bodies/unitree_g1/body.toml but no walker's file (falcon.toml,
+    unitree_walk.toml: bodies/policies.toml, sport.toml [seat.low] policies = []): the joint-layer robot (NoWalker),
+    the robot's spec and a joint-layer world are built from body.toml alone (11-01: the G1 Engineer duel aborted at the
+    practice world's import, KeyError 'falcon'), with the same stance and gains as before."""
+    import robot as RB
+    import bodies.unitree_g1.body as G1
+    full = RB.B.decl
+    assert RB.stance29(full) == [float(x) for x in full["walk"]["falcon"]["default_angles"]]
+    assert list(full["legs"]["kp"]) == list(full["walk"]["kp"]) and list(full["legs"]["kd"]) == list(full["walk"]["kd"])
+    before = RB.NoWalker(full)
+    spec = RB.spec()
+    bare = tomllib.loads((G1.HERE / "body.toml").read_text())
+    assert not {"falcon", "agile", "kp", "kd", "default_angles"} & set(bare["walk"])
+    RB.B.decl = bare
+    try:
+        nw = RB.NoWalker(bare)
+        for k in ("default_all", "default", "kp", "kd"):
+            assert np.array_equal(getattr(nw, k), getattr(before, k)), k
+        assert RB.spec() == spec
+        w = W.World(spec, "joint")
+        assert isinstance(w.rig.policy, RB.NoWalker)
+        for _ in range(5):
+            w.step()
+    finally:
+        RB.B.decl = full
 
 
 def test_falls_rule_d():
@@ -508,3 +578,691 @@ def test_joint_practice_machine_world():
     ca = SPORT.practice_config(cfg("match"), "A", "none", 3, None)          # the Athlete track's machine world too
     ma = SPORT.build(ca)
     assert ma.g.modes == ("falcon", "absent")
+
+
+def test_planners_run_on_the_platform_seat_cpus():
+    """PLATSEAT (Chi 11-02): format match declares a platform seat of its measured size (sport.toml [platform_seat]
+    cpus = 2); the reference G1's planning processes pin themselves to its CPUs (RO_PLATFORM_CPUS), which the world's
+    other threads leave; without them they keep the CPUs they inherited."""
+    import concurrent.futures as cf
+    import multiprocessing as mp
+    import os
+    import opponent as OP
+    d = tomllib.loads((Path(PLUGIN).parent / "sport.toml").read_text())
+    ps = d["platform_seat"]
+    assert ps["cpus"] == 2 and ps["measured"].strip() and "formats" not in ps     # the formats with opponent = true
+    assert [f for f, v in d["formats"].items() if v.get("opponent")] == ["match"]
+    have = sorted(os.sched_getaffinity(0))
+    if len(have) < 3:
+        print("skip: fewer than 3 CPUs")
+        return
+    keys = ("RO_PLATFORM_CPUS", "RO_CPUS_ALL")
+    old = {k: os.environ.get(k) for k in keys}
+    try:
+        os.environ["RO_CPUS_ALL"] = ",".join(map(str, have))
+        os.environ["RO_PLATFORM_CPUS"] = f"{have[-2]},{have[-1]}"
+        with cf.ProcessPoolExecutor(max_workers=1, mp_context=mp.get_context("spawn"),
+                                    initializer=OP._worker_init) as pool:
+            assert sorted(pool.submit(os.sched_getaffinity, 0).result(timeout=120)) == have[-2:]
+    finally:
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+# ---------------------------------------------------------------------------------------------- G1FIX (11-02)
+def _toss_rays(p_toss, ts, cams=((0.27, -1.6, 1.25), (0.32, -1.6, 1.25)), noise=0.0, seed=0):
+    """Rays (t, origin, direction) of a cork released from rest at p_toss (straight down, the real drag) seen by
+    two cameras, at the times ts after the release."""
+    rng = np.random.default_rng(seed)
+    out = []
+    z, v, t, k = p_toss[2], 0.0, 0.0, 0
+    for tt in ts:
+        while t < tt - 1e-9:
+            v -= (C.GRAV + C.K_DRAG * abs(v) * v) * 0.001
+            z += v * 0.001
+            t += 0.001
+        q = np.array([p_toss[0], p_toss[1], z])
+        for o in cams:
+            o = np.asarray(o, float)
+            d = q - o + rng.normal(0.0, noise, 3)
+            out.append((float(tt), o, d / np.linalg.norm(d)))
+    return out
+
+
+def test_engref_toss_track_fixes_the_serve_start():
+    """The Engineer reference tracks the other's toss (a straight fall from rest) and finds where the serve starts
+    to about a centimetre from a few frames (G1FIX: the serve receive planned earlier)."""
+    import engref as E
+    p = np.array([-0.9, 0.95, 1.2])
+    tt = E.TossTrack((1, 100), 1.0)
+    for t, o, d in _toss_rays(p, [0.04 + 0.02 * i for i in range(8)], noise=0.002):
+        tt.add(1.0 + t, [(o, d)])
+    q = tt.at(1.0 + 0.27)
+    assert q is not None and abs(q[0] - p[0]) < 0.02 and abs(q[1] - p[1]) < 0.03
+    assert 0.85 < q[2] < 0.97                     # 0.35 m below the release after 0.27 s
+    eye = E.Eye(325.0, __import__("builtin_players").Court({}))
+    eye.toss = tt
+    pr, src = eye.launch_prior(1, 1.27, True)
+    assert src == "toss" and abs(pr["y"][0] - p[1]) < 0.03
+    pr, src = eye.launch_prior(2, 1.27, True)     # another point: the service law's prior
+    assert src == "spot" and abs(pr["x"][0] - (-0.268 - 0.4)) < 0.05
+
+
+def test_practice_player_toss_and_serve_timing():
+    """The practice player's own toss fit, and its serve: the toss goes out on its own call grid (every 4 steps),
+    TOSS_LEAD steps after the serve act's effect, and the act's contact time matches the toss's fall."""
+    import importlib.util
+    spec_ = importlib.util.spec_from_file_location("partner_t", Path(PLUGIN).parent / "practice_player" / "partner.py")
+    PP = importlib.util.module_from_spec(spec_)
+    spec_.loader.exec_module(PP)
+    pl = PP.Partner({"court": C.COURT.describe(), "action": {"layer_delay_steps": 11}}, "B", 1)
+    p = np.array([0.7, 1.2, 1.1])
+    pl.toss = {"key": (1, 100), "point": 1, "t0": 1.0, "rays": _toss_rays(p, [0.04 + 0.04 * i for i in range(5)]),
+               "seen": set(), "fit": None}
+    pl.toss["rays"] = [(1.0 + t, o, d) for t, o, d in pl.toss["rays"]]
+    pl.toss["fit"] = pl._toss_fit()
+    q = pl._toss_at(1.0)
+    assert q is not None and np.allclose(q, p, atol=0.02)
+    act = pl._serve({"phase": "open", "deadline_in_s": 2.5, "court": "right"}, 3, np.array([0.268, -1.6]), 400)
+    assert act["type"] == "act" and act["base"] == [0.268, -1.6]
+    n_fall = pl._fall(PP.SERVES["0.4"]["right"][0]["drop"])
+    assert abs(act["t"] - (PP.TOSS_LEAD + n_fall) * 0.01) < 1e-9 and PP.TOSS_LEAD % pl.EVERY == 0
+    assert pl._serve({"phase": "open", "court": "right"}, 3, np.array([0.268, -1.6]), 460) is None
+    toss = pl._serve({"phase": "open", "court": "right"}, 3, np.array([0.268, -1.6]), 464)
+    assert toss["type"] == "toss" and toss["height"] == 0.0
+    assert pl._serve({"phase": "open", "deadline_in_s": 2.5, "court": "right"}, 4, np.array([0.268, -1.6]),
+                     900)["normal"] == PP.SERVES["0.4"]["right"][1]["normal"]     # normal, then hard
+
+
+def test_referee_net_post_and_service_positions():
+    """G1FIX / D-exg1-d (Chi 11-02): a shuttle crossing the net plane outside the posts does not pass over the net
+    (BWF Law 13.3.2), and at the ready step both robots must stand in their service courts (Law 9.1.3)."""
+    c = C.COURT
+    x = C.net_cross((c.POST_X + 0.05, -0.05, 0.8), (c.POST_X + 0.05, 0.05, 0.8))
+    assert x is not None and x[2] is True
+    assert C.net_cross((0.3, -0.05, 1.9), (0.3, 0.05, 1.9)) is None          # over the net between the posts
+    assert C.net_cross((0.3, -0.05, 1.0), (0.3, 0.05, 1.0))[2] is False      # into the net
+    for side, place, who in ((0, (-0.6, -1.6), "serve_fault:position"), (1, (0.268, -3.0), "receive_fault:position")):
+        g = M.G1Match(first=0, modes=("falcon", "falcon"))
+        g.worlds[side].place(0, place[0], place[1], W.FACE)
+        for _ in range(130):
+            g.step()
+            if g.points:
+                break
+        assert g.points and g.points[0]["how"].startswith(who) and g.points[0]["winner"] == 1 - side, g.points
+    g = M.G1Match(first=0, modes=("falcon", "falcon"))
+    for _ in range(130):
+        g.step()
+    assert not g.points                          # both at their spots: no call
+
+
+def test_shuttle_touching_a_body_is_that_sides_fault():
+    """G1FIX (Chi 11-02, BWF Law 13): a shuttle that meets a robot's body (any link but the racket) stops there and
+    the point goes to the other side; a planning copy's shuttle (rehearsals) does not check bodies."""
+    g = M.G1Match(first=0, modes=("falcon", "falcon"))
+    while g.k < g.leg["ready"] + 5:
+        g.step()
+    g.toss(0, [0.6, -1.5, 1.2], 0.0)
+    g.sh.launch((-0.268, 0.5, 1.0), (0.0, 7.0, 0.9), hitter=1)   # straight at B's trunk (B's spot, A's frame)
+    g.leg.update(state="served", turn=1, last_hitter=0, last_k=g.k, delivered_k=g.k)
+    for _ in range(100):
+        g.step()
+        if g.points:
+            break
+    p = g.points[0]
+    assert p["how"].startswith("receive_fault:body") and p["winner"] == 0 and p["fault"] == 1, p
+    assert not g.sh.live and 1.0 < g.sh.p[1] < 1.9                     # stopped at B's body, not behind it
+    assert g.sh.stopped and g.snapshot_view()["live"]                   # and shown there in the frames
+    assert RL.Shuttle().body_sides == ()
+
+
+def test_engref_serves_a_random_legal_serve():
+    """D-exg1-a (Chi 11-02): the Engineer reference draws each point's serve from its legal set (the canned serve and
+    the measured legal ones of the court), seeded: the same seed draws the same sequence, another seed another one."""
+    import engref as E
+    c = cfg("duel", level="low")
+    m = SPORT.build(c)
+    spec = SPORT.spec(c, "A", m)
+
+    def draws(seed):
+        r = E.EngReference(spec, "A", seed)
+        assert r.SERVE_AIM == "random" and r.serves is not None
+        return [(right, None if (o := r.serve_option(np.zeros(2), right)) is None else (o["scale"], o["row"], o["yaw"]))
+                for right in (True, False) * 300]
+    a, b = draws(1), draws(1)
+    assert a == b and draws(2) != a
+    left = {o for right, o in a if not right}
+    right = {o for right, o in a if right}
+    # D-g1fix-d (Chi 11-02, "a real player has many serve types"): the canned serve and the measured ones (>= 95 %
+    # legal over 20 perturbed serves, the mean >= 10 cm and every serve >= 3 cm inside the lines, hit <= 1.13 m):
+    # 12 right / 18 left, with the waist's yaw
+    assert None in left and len(left) == 19 and None in right and len(right) == 13
+    assert len({o[2] for o in left | right if o}) >= 5
+    tab = E.EngReference(spec, "A", 1).serves_measured
+    assert all(x["legal_n"][0] >= 0.95 * x["legal_n"][1] and x["margin_m"] >= 0.10 and x["worst_margin_m"] >= 0.03
+               and x["hit_z_max"] <= 1.13 for x in tab)
+    assert {x["kind"] for x in tab} >= {"high", "flick", "short"}
+
+
+def test_hard_serve_practice_player_variant():
+    """PPTRAIN-G1 (11-02): the practice player variant hardserve:HardServePartner draws from the same legal serves as
+    the Engineer reference, seeded, every serve possible, the ones that won reference duels outright more often."""
+    import collections
+    import json as _json
+    import hardserve as HS
+    import engref as E
+    c = cfg("duel", level="low")
+    m = SPORT.build(c)
+    spec = SPORT.spec(c, "A", m)
+
+    def draws(cls, seed, n=600):
+        r = cls(spec, "A", seed)
+        return [(right, None if (o := r.serve_option(np.zeros(2), right)) is None else (o["scale"], o["row"], o["yaw"]))
+                for right in (True, False) * n]
+    a, b = draws(HS.HardServeReference, 1), draws(HS.HardServeReference, 1)
+    assert a == b and draws(HS.HardServeReference, 2) != a
+    base = draws(E.EngReference, 1)
+    assert {o for _, o in a} <= {o for _, o in base}            # only the reference's legal serves
+    aces = _json.load(open(Path(PLUGIN).parent / "practice_player" / "rl" / "g1_serve_aces.json"))["serves"]
+
+    def rate(right, o):
+        key = "%s|None|%d|0.0" % (right, 78 if right else 75) if o is None else "%s|%s|%s|%s" % (right, o[0], o[1], float(o[2]))
+        return (aces.get(key) or {}).get("rate", 0.3)
+    mean = lambda d: sum(rate(r, o) for r, o in d) / len(d)  # noqa: E731
+    assert mean(a) > mean(base) + 0.1                           # harder serves on average
+    cnt = collections.Counter(o for _, o in a)
+    assert len(cnt) >= 20                                       # still many serve types
+    import hardserve
+    pp = hardserve.HardServePartner(spec, "B", 3)
+    assert isinstance(pp.ref, HS.HardServeReference)
+
+
+def test_practice_player_is_the_engineer_reference():
+    """G1FIX (Chi 11-02): the practice player is the Engineer reference (practice_player/refpartner.py) at the joint
+    layer, in its own directory with no official import; it serves (toss, then a plan) in a practice world."""
+    import ast
+    d = Path(PLUGIN).parent / "practice_player"
+    official = {Path(x).stem for x in DECL["package"]["private_official"]} | {"opponent", "builtin_players"}
+    for f in d.glob("*.py"):
+        mods = {n.name.split(".")[0] for x in ast.walk(ast.parse(f.read_text())) if isinstance(x, ast.Import)
+                for n in x.names} | {x.module.split(".")[0] for x in ast.walk(ast.parse(f.read_text()))
+                                       if isinstance(x, ast.ImportFrom) and x.module}
+        assert not mods & official, (f.name, mods & official)
+    assert DECL["devworld"]["practice_player"]["player"] in ("refpartner:RefPartner", "truthpartner:TruthPartner",
+                                                             "twinstroke:TwinStrokePartner")
+    import refpartner
+    c = SPORT.practice_config(cfg("match", level="low"), "A", "practice_player", 3, None)   # odd seed: it serves first
+    m = SPORT.build(c)
+    spec = SPORT.spec(dataclasses_replace(c, action_level="low"), "B", m)
+    pl = refpartner.RefPartner(spec, "B", 3)
+    layer = SPORT.action_layer("low")
+    import builtin_players as BPL
+    kinds, placed = [], None
+    for _ in range(400):
+        jl = (m.observe("A")["robot"].get("joint_layer") or {})
+        if jl.get("placed") != placed:          # the seat stands still (else its feet move: a receive fault)
+            placed = jl.get("placed")
+            m.apply("A", layer.parse("A", BPL.stand_plan(m.observe("A")["robot"]["joints"]), m, None))
+        if m.k % 2 == 0:
+            o = m.observe("B")
+            body = pl.act({"state": {**o, "step": m.k}, "observation": {}})
+            if body is not None:
+                kinds.append(body["type"])
+                m.apply("B", layer.parse("B", body, m, None))
+        m.step()
+        if m.g.shots:
+            break
+    assert "toss" in kinds and "plan" in kinds and m.g.shots and m.g.shots[0]["serve"], (kinds[-5:], m.g.points[-1:])
+
+
+def test_practice_player_truth_state_is_its_own_only():
+    """PPTRAIN-G1 (11-02): with [devworld.practice_player] truth_state (or RO_PP_TRUTH=1) the practice player's seat in a
+    practice world against it reads the shuttle's true state; your seat never does, nor any seat outside such a world;
+    the truth variant plans a shot from it."""
+    import truthpartner as TP
+    G = type(SPORT).spec.__globals__                         # the loaded plugin module's globals
+    c = SPORT.practice_config(cfg("match", level="low"), "A", "practice_player", 3, None)
+    old = G["PP_TRUTH"]
+    try:
+        G["PP_TRUTH"] = True
+        m = SPORT.build(c)
+        assert "practice_truth" in m.observe("B")["robot"] and "practice_truth" not in m.observe("A")["robot"]
+        d = SPORT.build(cfg("duel", level="low"))
+        assert all("practice_truth" not in d.observe(s)["robot"] for s in ("A", "B"))
+        spec = SPORT.spec(dataclasses_replace(c, action_level="low"), "B", m)
+        pl = TP.TruthHardPartner(spec, "B", 3)
+        st = {"point": 4, "step": 900, "t_since_played": 0.1, "ball_state": "coming to you", "heard": [],
+              "robot": {"x": 0.268, "y": -1.6, "practice_truth": {"shuttle_pos": [-0.6, 1.0, 1.4],
+                                                                  "shuttle_vel": [0.6, -6.0, 3.0], "live": True}}}
+        assert pl._truth_plan(st)
+        assert pl.ref.plan is not None and pl.ref.plan.get("k_c") is not None and pl.ref.plan["k_c"] > 900
+        st["robot"]["practice_truth"]["live"] = False
+        assert not pl._truth_plan(st)
+    finally:
+        G["PP_TRUTH"] = old
+    assert DECL["devworld"]["practice_player"]["truth_state"] is (DECL["devworld"]["practice_player"]["player"] in
+                                                                   ("truthpartner:TruthPartner",
+                                                                    "twinstroke:TwinStrokePartner"))
+
+
+def dataclasses_replace(c, **kw):
+    import dataclasses
+    return dataclasses.replace(c, **kw)
+
+
+def test_practice_set_drills_50_receives():
+    """G1FIX (Chi 11-02): /set in the practice world (opponent none, the shuttle machine) queues receive scenes: the
+    opponent's serve of a kind (high, flick, drive, short) to a service court or a landing, or any shuttle state (a
+    mid-rally shot), with the seat's robot at a stance; a scripted seat (a joint-level stand) drills 50 of them through
+    core/practice.py, one point each, without serving or playing whole points; the time per drill is printed."""
+    import time
+    import builtin_players as bp
+    from core import practice, taskspec
+    taskspec.reset()
+    w = practice.PracticeWorld(PLUGIN, cfg("match", level="low"), "A", "none", 5)
+    try:
+        sc = [{"serve": k, "court": ct, "stance": [0.35 if ct == "right" else -0.35, -1.9]}
+              for k in ("high", "flick", "drive", "short") for ct in ("right", "left")] * 6
+        sc.append({"launch": {"pos": [0.2, 1.5, 2.0], "vel": [0.0, -6.0, 2.0]}, "stance": [0.0, -1.5, 0.2]})
+        sc.append({"serve": "short", "land": [0.4, -1.0], "delay_s": 0.0})
+        r = w.set({"id": "w", "scenes": sc})
+        assert r["ok"] and r["queued"] == 50 and "shuttle" not in json.dumps(r), r
+        for bad in ({"serve": "smash"}, {"serve": "high", "launch": {"pos": [0, 1, 2], "vel": [0, -5, 1]}},
+                    {"serve": "high", "stance": [0.0, 1.0]}, {"launch": {"pos": [0, 1, 2], "vel": [0, -500, 0]}},
+                    {"serve": "high", "land": [0.0, 1.0]}, {"serve": "high", "speed": 3}):
+            try:
+                w.set({"id": "w", **bad})
+                raise AssertionError(f"accepted {bad}")
+            except Refused:
+                pass
+        m, g = w.m, w.m.g
+        placed, t0, k0 = None, time.time(), g.k
+        while len(g.points) < 50 and g.k < k0 + 50 * 600:
+            acts = []
+            if g.worlds[0].placed[0] != placed:
+                placed = g.worlds[0].placed[0]
+                acts = [bp.stand_plan(g.worlds[0].robot_state(0)["joints"])]
+            w.step({"acts": acts, "n": 10})
+        wall = time.time() - t0
+        L = m.machine.launches
+        assert len(g.points) >= 50 and len(L) >= 50, (len(g.points), len(L))
+        assert [x["scene"] for x in L[:48]] == [k for k in ("high", "flick", "drive", "short") for _ in (0, 1)] * 6
+        assert L[48]["scene"] == "launch" and L[48]["v0"] == [0.0, -6.0, 2.0] and L[49]["target"] == [0.4, -1.0]
+        lands = [p for p in g.points[:48] if "landed in" in p["how"] or "touched" in p["how"]]
+        assert len(lands) >= 44, [p["how"] for p in g.points[:48]]           # the serves arrive in your court
+        assert g.falls[0] == 0 and not any(sh["side"] == 0 and sh["serve"] for sh in g.shots)   # it never served
+        print(f"50 receive drills: {wall:.1f} s wall, {wall / 50:.2f} s per drill, "
+              f"{(g.k - k0) * W.DT / 50:.2f} s simulated per drill")
+    finally:
+        w.close()
+        taskspec.reset()
+
+
+def test_receiver_chooses_its_stance():
+    """G1RECV (Chi 11-02, D-g1reach-b; BWF Law 9.1.3: the receiver stands anywhere within its service court): the
+    stance command, at both layers, sets the pelvis point where a side is placed when it receives in each service
+    court (at once when that side receives in that court this point and the serve opens >= 0.5 s later, else from the
+    next point it receives there); points outside the service court are refused; the feet are judged at the ready
+    step wherever the robot stands; the server stays at its spot."""
+    hi, lo = SPORT.action_layer("high"), SPORT.action_layer("low")
+    m = SPORT.build(cfg("duel"))
+    for layer in (hi, lo):
+        for bad in ({"type": "stance"}, {"type": "stance", "right": [0.3]}, {"type": "stance", "right": [0.3, -1.6],
+                                                                              "speed": 1}):
+            assert refused(lambda: layer.parse("A", bad, m, None)), bad
+        assert layer.parse("B", {"type": "stance", "right": [0.5, -1.4]}, m, None)["type"] == "stance"
+    g = m.g                                      # first server A (side 0): B (side 1) receives in its right court
+    assert g.leg["receiver"] == 1 and g.leg["right"]
+    r = m.apply("B", hi.parse("B", {"type": "stance", "right": [0.5, -1.4], "left": [-0.6, -2.0]}, m, None))
+    assert r.get("placed_now") and r["stance"] == {"right": [0.5, -1.4], "left": [-0.6, -2.0]}, r
+    st = g.worlds[1].robot_state(0)
+    assert abs(st["x"] - 0.5) < 0.03 and abs(st["y"] + 1.4) < 0.03, st
+    sp = g.worlds[0].robot_state(0)
+    assert abs(sp["x"] - C.COURT.spot(True)[0]) < 0.03                     # the server at its spot
+    for bad in ({"right": [-0.2, -1.6]}, {"left": [0.3, -1.6]}, {"right": [0.5, -0.6]}, {"left": [-0.5, -2.9]}):
+        assert "rejected" in g.set_stance(1, bad), bad
+    assert g.stance[1] == {"right": (0.5, -1.4), "left": (-0.6, -2.0)}     # a refused command changes nothing
+    while g.k < g.leg["ready"] + 20:
+        g.step()
+    assert not g.points                          # inside its service court, feet still: no call
+    late = g.set_stance(1, {"right": [0.6, -1.5]})
+    assert not late.get("placed_now") and g.receive_spot(1, True).tolist() == [0.6, -1.5]
+    g.set_stance(1, {"right": None})
+    assert g.receive_spot(1, True).tolist() == C.COURT.spot(True).tolist()
+    g2 = M.G1Match(first=0, modes=("falcon", "falcon"))     # a stance with a foot on the side line: the receiver's
+    assert "placed_now" in g2.set_stance(1, {"right": [C.COURT.X - 0.05, -1.6]})   # fault at the ready step
+    for _ in range(130):
+        g2.step()
+        if g2.points:
+            break
+    assert g2.points and g2.points[0]["how"].startswith("receive_fault:position"), g2.points
+    g3 = M.G1Match(first=0, modes=("falcon", "falcon"))     # the next point it receives there: placed at its stance
+    g3.set_stance(1, {"left": [-0.6, -2.0]})
+    g3.score = [1, 0]
+    g3.leg["state"] = "done"
+    g3.points.append({"server": 0, "winner": 0})
+    g3.next_point()
+    assert g3.leg["receiver"] == 1 and not g3.leg["right"]
+    st = g3.worlds[1].robot_state(0)
+    assert abs(st["x"] + 0.6) < 0.03 and abs(st["y"] + 2.0) < 0.03, st
+
+
+def test_engref_receives_serves_with_short_swings():
+    """G1RECV (Chi 11-02, D-g1reach-a): the Engineer reference receives the other's serve standing still at its chosen
+    stance with a short swing of its library (rl/g1_recv.npz: G1REACH's demonstrated swings, 0.14-0.55 s), timed to the
+    flight (here the true flight given as its fit), and returns it into the other court without falling; it asks for
+    its stance with the stance command."""
+    import engref as E
+    serves = json.loads((DATA / "recv_serves.json").read_text())
+    lo = SPORT.action_layer("low")
+    L = E.RecvLib()
+    assert L.n >= 300 and 0.13 <= float(L.D.min()) and float(L.D.max()) <= 0.56 and len(L.kp) == 29
+    for f in serves:
+        right = bool(f["right"])
+        m = SPORT.build(cfg("duel", level="low", seed=3, first="B"))   # B serves the first point: A receives
+        g = m.g
+        g.score[1] = 0 if right else 1
+        g.leg["state"] = "done"
+        g.points.append({"point": 0, "server": 1, "winner": 1, "how": "test setup", "score": list(g.score), "step": 0})
+        g.next_point()
+        assert g.leg["receiver"] == 0 and g.leg["right"] == right
+        ref = E.EngReference(SPORT.spec(m.cfg, "A", m), "A", 3)
+        assert ref.recv_lib is not None
+        k_serve, won = None, None
+        for _ in range(600):
+            st = {**m.observe("A"), "step": m.k}
+            if k_serve is not None:
+                sk = ref.shot_key(st)
+                if sk is not None:
+                    ref.take_plan({"key": sk[0], "est": [k_serve * W.DT, f["p0"], f["v0"]], "in": True, "k_c": None})
+            body = ref.decide(st)
+            if body is not None:
+                r = m.apply("A", lo.parse("A", body, m, None))
+                assert "rejected" not in r, r
+            if k_serve is None and g.leg["state"] == "held" and g.k >= g.leg["ready"] + 10:
+                k_serve = g.k
+                g.sh.launch(np.array(f["p0"], float), np.array(f["v0"], float), hitter=1)
+                g.leg.update(state="served", turn=0, last_hitter=1, last_k=g.k, delivered_k=g.k)
+                g.sh.hitter = 0
+                m.heard[0].append({"k": g.k, "who": "opponent", "what": "serve"})
+            n0 = len(g.points)
+            m.step()
+            if len(g.points) > n0:
+                won = g.points[-1]
+                break
+        st0 = g.worlds[0].robot_state(0)
+        assert ref.stats["recv_swings"] == 1 and ref.stats["recv_fallback"] == 0, ref.stats["recv_log"]
+        assert won is not None and won["winner"] == 0 and "landed in" in won["how"], (f["cls"], won)
+        assert g.falls[0] == 0 and st0["z"] > 0.6
+
+
+def test_match_ends_at_its_400th_hit_within_the_rally():
+    """badminton-g1-7 (OURGAPS 11-03): the match's MAX_HITS-th hit ends the rally at once (a let) and the match with
+    it, so a rally has a finite length ([termination] max_unit_sim_s); a hit before it lets the rally go on."""
+    def rally(hits_before):
+        g = M.G1Match(first=0, modes=("falcon", "falcon"))
+        while g.k < g.leg["ready"] + 5:
+            g.step()
+        g.leg.update(state="rally", turn=1, last_hitter=0, last_k=g.k, delivered_k=g.k)
+        g.hits = hits_before
+        g.sh.events = [{"kind": "hit", "side": 1, "k": g.k, "pos": [0.0, 1.0, 1.0], "speed": 5.0,
+                        "racket_speed": 5.0, "offcentre": 0.0, "m_eff": 0.1}]
+        g._referee()
+        return g
+    g = rally(M.MAX_HITS - 2)
+    assert not g.done and not g.points and g.hits == M.MAX_HITS - 1 and g.leg["state"] == "rally"
+    g = rally(M.MAX_HITS - 1)
+    p = g.points[-1]
+    assert g.done and g.hits == M.MAX_HITS and p["cap"] and p["winner"] is None and p["let"], p
+    assert p["how"].startswith("match_limit") and g.winner == 1      # 0-0, no point won: 1 - first (match.py)
+    t, leg = DECL["termination"], M.LEG_STEPS * W.DT                 # the declared bounds are the rules' (sport.toml)
+    point = (C.READY_STEPS + C.SERVE_WINDOW_STEPS) * W.DT + leg
+    assert t["max_units"] == M.MAX_POINTS
+    assert math.isclose(t["max_unit_sim_s"], point + M.MAX_HITS * leg)
+    assert math.isclose(t["max_sim_s"], M.MAX_POINTS * point + M.MAX_HITS * leg)
+
+
+def test_twinstroke_practice_player():
+    """G1PPTWIN (11-03): the practice player's learned rally controller (twinstroke.TwinStrokePartner): the shipped
+    weights match its observation, the true descent it plans from is court.py's flight, it takes over from the serve's
+    delivery with whole-body joint rows every control step (the walker's legs every 2), and one control call fits well
+    inside the 10 ms control step on a CPU."""
+    import time as _time
+    import twinstroke as TS
+    pol = TS.MLP(TS.POLICY_PATH)
+    assert pol.mean.shape == (TS.OBS_DIM,) and pol.W[-1][0].shape[0] >= TS.ACT_DIM
+    p, v = np.array([-0.5, 1.6, 1.0]), np.array([1.5, -5.0, 6.0])
+    thr = TS.through_points(p, v)
+    P_, V_, how = C.predict(tuple(p), tuple(v))
+    for i, z in enumerate(TS.THROUGH_Z):                  # court.py's own flight: the first step below z on the way down
+        j = next(n for n in range(1, len(P_)) if P_[n][2] <= z < P_[n - 1][2] and P_[n][2] < P_[n - 1][2])
+        assert np.linalg.norm(np.asarray(P_[j][:2]) - thr[i, :2]) < 0.02 and abs(thr[i, 2] - j * C.SHUTTLE_DT) < 0.002
+    c = SPORT.practice_config(cfg("match", level="low"), "A", "practice_player", 3, None)
+    m = SPORT.build(c)
+    spec = SPORT.spec(dataclasses_replace(c, action_level="low"), "B", m)
+    pl = TS.TwinStrokePartner(spec, "B", 3)
+    rb = {"x": 0.42, "y": -1.3, "yaw": math.pi / 2, "vx": 0.0, "vy": 0.0, "joints": list(TS.REST_Q),
+          "joint_speeds": [0.0] * 29, "joint_layer": {"imu": {"quat": [0.7071, 0, 0, 0.7071], "gyro": [0, 0, 0],
+                                                              "gravity": [0, 0, -1]}, "targets": list(TS.REST_Q),
+                                                      "placed": 1, "down": False},
+          "practice_truth": {"shuttle_pos": [-0.6, 1.0, 1.4], "shuttle_vel": [0.6, -6.0, 3.0], "live": True}}
+    st = {"point": 2, "step": 500, "t_since_played": 0.02, "ball_state": "coming to you", "you_serve": False,
+          "heard": [], "robot": rb, "racket_pos": [1.1, -1.3, 1.0], "racket_vel": [0, 0, 0]}
+    ts = []
+    for k in range(6):
+        st["step"] = 500 + k
+        t0 = _time.perf_counter()
+        body = pl.act({"state": dict(st), "observation": {}})
+        ts.append(_time.perf_counter() - t0)
+        assert body["type"] == "plan" and body["groups"] == ["legs", "waist", "arms"] and len(body["q"][0]) == 29
+        assert all(np.isfinite(body["q"][0]))
+    assert pl.active and pl.tstats["takeovers"] == 1 and pl.thr[TS.PLAN_Z, 2] > 0
+    assert sorted(ts)[len(ts) // 2] < 0.005             # the median control call (the first holds the descent)
+
+
+def test_toss_for_service_follows_law_6():
+    """badminton-g1-8 (BWF Law 6, D7): the toss is drawn from the match seed, not the seat: over seeds each side wins
+    it, the same seed gives the same toss, the two orders of a seed mirror it; the winner serves unless it chooses to
+    receive (service, before the first serve opens; once; only the winner); practice worlds have no toss."""
+    for fmt, named in (("duel", "A"), ("match", "A")):
+        won = {}
+        for seed in range(1, 41):
+            m = SPORT.build(cfg(fmt, seed=seed))
+            w = m.names[m.g.coin["winner"]]
+            won[seed] = w
+            assert m.g.first == m.g.coin["winner"] and m.g.leg["server"] == m.g.coin["winner"]   # default: it serves
+            assert m.names[m.g.coin["winner"]] == SPORT.build(cfg(fmt, seed=seed)).names[
+                SPORT.build(cfg(fmt, seed=seed)).g.coin["winner"]]                               # same seed, same toss
+            if fmt == "duel":                                        # the other order of the seed: the other side
+                assert SPORT.build(cfg(fmt, seed=seed, first="B")).names[
+                    SPORT.build(cfg(fmt, seed=seed, first="B")).g.coin["winner"]] != w
+        assert len(set(won.values())) == 2, (fmt, won)               # both outcomes over seeds
+        assert 10 <= sum(v == named for v in won.values()) <= 30, (fmt, won)
+    # the winner chooses to receive: the other side serves, both robots placed again (the first point anew)
+    seed = next(s for s in range(1, 41) if SPORT.build(cfg("duel", seed=s)).g.coin["winner"] == 0)
+    m = SPORT.build(cfg("duel", seed=seed))
+    g = m.g
+    assert g.serve_view(0)["toss"]["won"] and not g.serve_view(1)["toss"]["won"]
+    assert "rejected" in m.apply("B", {"type": "service", "choice": "serve"})           # not the winner's
+    run_until(m, lambda m: m.k >= 20, platform=False)
+    r = m.apply("A", {"type": "service", "choice": "receive"})
+    assert r["toss"]["first_server"] == "opponent" and g.first == 1 and g.leg["server"] == 1, r
+    assert len(g.legs) == 1 and g.leg["ready"] == g.k + C.READY_STEPS                    # the first point anew
+    assert "rejected" in m.apply("A", {"type": "service", "choice": "serve"})           # once
+    assert g.serve_view(1)["toss"] == {"won": False, "choice": "receive", "first_server": "you"}
+    # too late: once the first point's serve opened, the winner serves
+    m = SPORT.build(cfg("duel", seed=seed))
+    run_until(m, lambda m: m.k >= m.g.leg["ready"] + 1, platform=False)
+    assert "rejected" in m.apply("A", {"type": "service", "choice": "receive"}) and m.g.first == 0
+    # parsing at both layers; practice worlds (they name who serves first) have no toss
+    for level in ("high", "low"):
+        m = SPORT.build(cfg("duel", level=level, seed=seed))
+        layer = SPORT.action_layer(level)
+        assert layer.parse("A", {"type": "service", "choice": "receive"}, m, None)["choice"] == "receive"
+        assert refused(lambda: layer.parse("A", {"type": "service", "choice": "end"}, m, None))
+    pc = SPORT.practice_config(cfg("duel"), "A", "practice_player", 4, None)
+    assert SPORT.build(pc).g.coin is None
+
+
+def test_practice_world_draws_the_match_camera():
+    """core 0.5.21 (PCAM 11-03): with the task's every-step camera (sensors.delivery every_step) a practice world serves
+    the match's observation: one frame of the two head cameras side by side (2 x 480 x 360, the match's image), the
+    frame of step k - L (L = the declared latency, 2) with its available step k. Before, it drew the request model's
+    4 frames per camera (1920 x 720). A duel task's machine world (opponent none: one seat) keeps the duel's keys."""
+    import base64
+    import io
+    import os
+    from PIL import Image
+    from core import practice, taskspec
+    ts = Path(PLUGIN).parents[2] / "tasks" / "badminton_g1-duel-program-lowlevel-standard" / "taskspec.json"
+    old = os.environ.get("RO_TASKSPEC")
+    os.environ["RO_TASKSPEC"] = str(ts)
+    taskspec.reset()
+    try:
+        cams = json.loads(ts.read_text())["sensors"]["cameras"]
+        L = int(cams[0]["latency_steps"])
+        for opp, c in (("none", cfg("match", level="low")), ("none", cfg("duel", level="low")),
+                       ("self", cfg("duel", level="low"))):
+            w = practice.PracticeWorld(PLUGIN, c, "A", opp, 3)
+            try:
+                assert w.m.camera_model == "stream"
+                w.step({"n": 7})
+                r = w.observe({"seat": "A"})
+                o = r["observation"]
+                assert ("opponent_level" in r["now"]) == (c.format == "match"), (opp, c.format)   # the format's keys
+                img = Image.open(io.BytesIO(base64.b64decode(o["image_png_b64"])))
+                assert img.size == (sum(x["width"] for x in cams), cams[0]["height"]), (opp, img.size)
+                k = w.m.k
+                assert o["view_steps"] == [k - L] and o["latency_steps"] == L, (opp, o["view_steps"], k)
+                assert [f["available_step"] for f in o["frames"]] == [k, k] and o["image_layout"] == P.IMAGE_LAYOUT_STREAM
+            finally:
+                w.close() if hasattr(w, "close") else None
+        for fmt in ("match", "duel"):            # a practice-player world (two robots) keeps its task format's keys
+            m = SPORT.build(SPORT.practice_config(cfg(fmt, level="low"), "A", "practice_player", 4, None))
+            assert ("opponent_level" in m.observe("A")) == (fmt == "match"), fmt
+    finally:
+        if old is None:
+            os.environ.pop("RO_TASKSPEC", None)
+        else:
+            os.environ["RO_TASKSPEC"] = old
+        taskspec.reset()
+
+
+# ---------------------------------------------------------------------------------------------- GROWTH2 (11-04)
+def _retest_point(m, serve=None, n=900):
+    """Play one point of a retest-level match (the platform's commands as the Host gives them); serve: (p, v) of a
+    serve A delivers 10 steps after the point's ready step (A's frame). -> the point."""
+    g = m.g
+    for _ in range(n):
+        for side, c in m.platform_commands(m.k, True):
+            assert side == "opponent" and c["type"] in ("plan", "toss", "stance", "service", "none"), c
+            m.apply(side, {k: v for k, v in c.items() if k not in ("decided_step", "info_steps")})
+        if serve is not None and g.leg["state"] == "held" and g.k >= g.leg["ready"] + 10:
+            g.sh.launch(np.array(serve[0], float), np.array(serve[1], float), hitter=0)
+            g.leg.update(state="served", turn=1, last_hitter=0, last_k=g.k, delivered_k=g.k)
+            g.sh.hitter = 1
+            m.heard[1].append({"k": g.k, "who": "opponent", "what": "serve"})
+            serve = None
+        n0 = len(g.points)
+        m.step()
+        if len(g.points) > n0:
+            return g.points[-1]
+    raise AssertionError("the point did not end")
+
+
+def _retest_match(level, server, action_level="high", seed=1):
+    """A format-match world at a retest level whose next point `server` serves (A at the skill layer stands on its
+    walking policy and sends nothing)."""
+    m = SPORT.build(MatchConfig(sport="badminton_g1", format="match", seats=("A",), seed=seed, level=level,
+                                action_level=action_level))
+    g = m.g
+    g.leg["state"] = "done"
+    g.points.append({"point": 0, "server": server, "winner": server, "how": "test setup", "score": list(g.score),
+                     "step": 0})
+    m.reviewed = 1
+    g.next_point()
+    return m
+
+
+def test_retest_levels_play_the_practice_player():
+    """GROWTH2 (11-04): format match's retest-only levels 21 / 22 put the practice player (the truth practice player /
+    twinstroke, opponent.PARTNERS) on robot B at the joint layer, as its practice world runs it: it reads its own
+    seat's view with the shuttle's true state (never A's), serves legally and returns A's serve; at the Engineer
+    track (the seat's L 0) its commands carry their decision step and take effect at once."""
+    import opponent as OP
+    serve = json.loads((DATA / "recv_serves.json").read_text())
+    f = next(s for s in serve if s["cls"] == "ref27_R_short")      # a serve both practice players return
+    p, v = RL.to_side(1, f["p0"]), RL.to_side(1, f["v0"])          # B's serve to A, turned into A's serve to B
+    for lv in (21, 22):
+        m = _retest_match(lv, server=1)
+        assert m.partner and m.g.modes == ("falcon", "joint") and isinstance(m.opp, OP.PartnerOpponent)
+        assert m.opp.ref == OP.PARTNERS[lv]
+        assert "practice_truth" in m.partner_view()["state"]["robot"] and "practice_truth" not in m.observe("A")["robot"]
+        pt = _retest_point(m)
+        assert [(s["side"], s["serve"]) for s in m.g.shots] == [(1, True)] and pt["winner"] == 1 and \
+            "serve landed in" in pt["how"], (lv, pt)
+        assert m.opp.stats["acts"] > 0 and m.opp.stats["refused"] == 0 and m.opp.stats["faults"] == 0
+        m = _retest_match(lv, server=0)
+        pt = _retest_point(m, (p.tolist(), v.tolist()))
+        assert any(s["side"] == 1 and not s["serve"] for s in m.g.shots), (lv, pt, m.g.shots)
+        assert m.opp.every == (2 if lv == 21 else 1)
+        m = _retest_match(lv, server=1, action_level="low")
+        assert m.g.modes == ("joint", "joint") and m.opp.timed
+        cmds = []
+        for _ in range(80):
+            for side, c in m.platform_commands(m.k, True):
+                assert c["decided_step"] == m.k and c["info_steps"]["truth"] == m.k
+                cmds.append(c)
+                m.apply(side, {k: v for k, v in c.items() if k not in ("decided_step", "info_steps")})
+            m.step()
+        assert cmds and m.opp.report()["partner"] == OP.PARTNERS[lv]
+
+
+def test_retest_levels_are_never_offered():
+    """GROWTH2 (11-04): the retest-only levels are declared for the platform only (sport.toml [devworld.practice_player]
+    platform_levels: the simulator directory then holds practice_player/, a private_official directory): not in format
+    match's levels, the official ladder, the hidden seed cells or a seat's /spec; the duel refuses them; level 1 is the
+    reference G1 as before."""
+    import opponent as OP
+    lv = DECL["devworld"]["practice_player"]["platform_levels"]
+    assert sorted(lv) == sorted(OP.PARTNERS) == [21, 22] and tuple(lv) == P.RETEST_LEVELS
+    assert not set(lv) & set(DECL["formats"]["match"]["levels"]) and not set(lv) & set(DECL["official"]["levels"])
+    assert not any(k.endswith(("L21", "L22")) for k in DECL["official"]["hidden_seeds"]["counts"])
+    assert "practice_player" in DECL["package"]["private_official"]
+    for x in lv:
+        try:
+            SPORT.build(MatchConfig(sport="badminton_g1", format="duel", seats=("A", "B"), seed=1, level=x,
+                                    first="A", action_level="low"))
+            raise AssertionError(f"the duel took level {x}")
+        except ValueError:
+            pass
+    m = SPORT.build(cfg("match", level="low"))
+    assert not m.partner and isinstance(m.opp, OP.Opponent) and m.g.modes == ("joint", "falcon")
+    spec = json.dumps(SPORT.spec(m.cfg, "A", m))
+    assert "platform_levels" not in spec and "practice_truth" not in spec and "PartnerOpponent" not in spec
+
+
+def test_retest_opponent_in_real_time():
+    """GROWTH2 (11-04): in a real-time world (slowdown set, the core never waits for the platform) the retest
+    opponent runs in one process of its own (on the platform seat's CPUs where the deployment reserves them), started
+    before t0; its acts come back while the world runs and take effect at the first boundary after they are back."""
+    import time as _time
+    m = SPORT.build(MatchConfig(sport="badminton_g1", format="match", seats=("A",), seed=1, level=22,
+                                action_level="low", slowdown=1.0))
+    try:
+        assert m.opp.proc is not None and m.opp.proc.is_alive() and m.opp.every == 1
+        n = 0
+        for _ in range(300):
+            for side, c in m.platform_commands(m.k, False):
+                assert c["decided_step"] <= m.k
+                m.apply(side, {k: v for k, v in c.items() if k not in ("decided_step", "info_steps")})
+                n += 1
+            t0 = _time.monotonic()
+            m.step()
+            _time.sleep(max(0.0, 0.01 - (_time.monotonic() - t0)))
+        r = m.opp.report()
+        assert n > 0 and r["acts"] == n and r["faults"] == 0 and r["decisions"] > 100, r
+    finally:
+        m.opp.close()
+    assert m.opp.proc is None

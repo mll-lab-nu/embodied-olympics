@@ -33,6 +33,12 @@ from .phases import FORFEIT_REASONS, TERMINATION, PhaseRules
 from .sport import PluginFault, Refused, layer_for
 from .seats import Seat, validity_fields
 from .spectator import Broadcast
+
+VIDEO_PENDING = ("pending", "drawing")      # core 0.5.25: the series video is not ready yet
+VIDEO_PENDING_NOTICE = (  # core 0.5.25 only; since 0.5.26 the post-match step never waits for the video (kept: name)
+    "The match is over and its result is final. The platform is drawing the broadcast video of "
+                        "this match for your series; your post-match step opens when the video is ready, and its "
+                        "time starts only then. Nothing to do until then: check again with `game status`.")
 from .sport import MatchBase
 from .workers import ProcessWorker
 
@@ -64,17 +70,55 @@ def own_hook(obj, name) -> bool:
     return f is not None and f is not getattr(MatchBase, name, None)
 
 
+CAMERA_POSE = ("pos", "lookat", "up")   # a camera definition's world pose (renderers.base.CameraDef)
+_SPEC_CAMS = "_ro_spec_cameras"         # on the Match: each camera's first-seen pose and the ones seen moving (spec_cameras)
+
+
+def _pose(c: dict):
+    try:
+        return tuple(round(float(x), 9) for k in CAMERA_POSE for x in c[k])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def spec_cameras(m, seat) -> list[dict]:
+    """/spec `cameras` (core 0.5.15, SPECLEAK 11-02): each of the seat's cameras with its intrinsics, and its world
+    pose (pos, lookat, up) only for a camera that stays where it was first seen. /spec never carries live world state:
+    the pose of a camera that moves with a robot is the robot's true pose, which an observation contract may withhold
+    (core <= 0.5.14 read Match.cameras() at every request and gave it). A camera the sport declares with a `mount` (it
+    moves with a body; `mount` says where on the body) never shows a world pose; any other camera shows the pose of
+    the core's first read of it, and none from the read at which its pose differs from that one. The Service reads
+    every seat's cameras when it builds the match (step 0), so a camera of step 0 is compared with its step-0 pose; a
+    sport whose robot-mounted camera appears only later must declare its mount."""
+    cams = [dict(c) for c in (m.cameras(seat) or [])]
+    st = m.__dict__.setdefault(_SPEC_CAMS, {}) if hasattr(m, "__dict__") else {}
+    ref = st.setdefault(("first", seat), {})
+    moved = st.setdefault(("moved", seat), set())
+    from renderers.base import CameraDef
+    out = []
+    for c in cams:
+        name, p = c.get("name"), _pose(c)
+        ref.setdefault(name, p)
+        if p is None or ref[name] != p:
+            moved.add(name)
+        intr = CameraDef.from_dict(c).intrinsics()
+        if "mount" in c or name in moved:
+            c = {k: v for k, v in c.items() if k not in CAMERA_POSE}
+        out.append(dict(c, **intr))
+    return out
+
+
 def public_spec(sport, cfg, seat, m, layer, decl) -> dict:
-    """The sport's part of /spec: the action layer's commands, the camera definitions with their intrinsics, the
-    rule constants of sport.toml [spec] and the tiebreak text, plus anything Sport.spec() adds."""
+    """The sport's part of /spec: the action layer's commands, the camera definitions with their intrinsics (a world
+    pose only for a fixed camera: spec_cameras), the rule constants of sport.toml [spec] and the tiebreak text, plus
+    anything Sport.spec() adds."""
     out = {}
     schema = layer.schema(m, seat) if hasattr(layer, "schema") else {}
     if schema:
         out["actions"] = schema
-    cams = m.cameras(seat) if own_hook(m, "cameras") else []
+    cams = spec_cameras(m, seat) if own_hook(m, "cameras") else []
     if cams:
-        from renderers.base import CameraDef
-        out["cameras"] = [dict(c, **CameraDef.from_dict(c).intrinsics()) for c in cams]
+        out["cameras"] = cams
     out.update(decl.get("spec") or {})
     if (decl.get("tiebreaks") or {}).get("text"):
         out["tiebreaks"] = decl["tiebreaks"]["text"]
@@ -192,8 +236,11 @@ class Views:
         self.camera = None                       # in-process CameraWorker (turn protocol, or no render worker)
         self.render_lock = threading.Lock()      # in-process drawing: one at a time (it runs off the world lock)
         self.replies = own_hook(self.m, "reply_views") and self.cameras      # reply images (core 0.2.8)
+        dark = set(getattr(self, "no_image_seats", ()) or ())     # core 0.5.23: seats drawn for by nobody
         for kind in getattr(self.sport, "workers", ()):
             for s in seats:
+                if kind == "render" and s in dark:
+                    continue
                 k = CAMERA_KIND if (kind == "render" and self.cameras) else kind
                 if lazy_render and kind == "render":
                     self.lazy[kind, s] = k
@@ -275,7 +322,7 @@ class Views:
     def reply_job(self, seat, cmd, info):
         """With the lock held, right after Match.apply(seat, cmd) returned `info`: the job that draws the images of
         the action's result for its reply (Match.reply_views, core 0.2.8), or None."""
-        if not self.replies:
+        if not self.replies or seat in (getattr(self, "no_image_seats", ()) or ()):
             return None
         return reply_job(self.m, self.m.reply_views(seat, cmd, info), self.columns)
 
@@ -332,6 +379,7 @@ class Service(Views, PhaseRules):
             self.cfg = cfg = dataclasses.replace(cfg, seed=self.hidden["world"])
         self.decl = spec_mod.load(plugin)
         self.allowed = spec_mod.whitelist(self.decl)
+        self.request_max = spec_mod.request_max_bytes(self.decl)   # core 0.5.20: [limits] request_max_kib (core/http.py)
         # core 0.4.7 (core/parity.py): the seat's timing, which a platform side plays under, in the match config
         # (so the episode header carries it and a replay builds the same platform side)
         self.cfg = cfg = parity_mod.with_timing(cfg, self.decl, self.ts, self.protocol or "realtime")
@@ -340,6 +388,12 @@ class Service(Views, PhaseRules):
         # core 0.5.6 (core/platform_seat.py): a platform side that plays as a player seat (sport.toml [platform_seat])
         self.cfg = cfg = platform_seat_mod.config(cfg, self.decl, self.ts, environ)
         self.m = sport.build(cfg)
+        if own_hook(self.m, "cameras"):          # core 0.5.15: /spec's cameras are compared with step 0 (spec_cameras)
+            for s in cfg.seats:
+                try:
+                    spec_cameras(self.m, s)
+                except Exception:  # noqa: BLE001  (a seat whose cameras fail now gets no world pose in /spec)
+                    pass
         self.layer = sport.action_layer(layer_for(cfg.action_level))      # skill / joint read as high / low
         self.seats = {s: Seat(s, self.data, clock_s, cfg.side_of(s), mode=self.fx["modes"].get(s),
                               act_rule=self.ts.runtime.get("act_rule")) for s in cfg.seats}
@@ -375,6 +429,13 @@ class Service(Views, PhaseRules):
             for k in REVIEW_COUNTS:
                 st.stats.setdefault(k, 0)
         self.video_info: dict = {}
+        # core 0.5.25: a persistent series' video must be complete (RO_VIDEO_COMPLETE=1); its state: pending (the
+        # match or its grading goes on), drawing, ready, failed; off without it. Core 0.5.26 (Chi 11-04): only the
+        # NEXT match needs it, so the post-match window opens at the whistle as before and the video is drawn
+        # meanwhile; the backend keeps the world until it is ready (video_ready_epoch: when).
+        self.video_required = self.setting("RCB_RENDER_VIDEO") == "1" and self.setting("RO_VIDEO_COMPLETE") == "1"
+        self.video_state = "pending" if self.video_required else "off"
+        self.video_ready_at = self.video_ready_epoch = None
         self.bc = Broadcast(sport, cfg, self.m, self.decl, environ=environ, slowdown=cfg.slowdown)   # spectators
         self.bc.clean = self.public
 
@@ -580,8 +641,8 @@ class Service(Views, PhaseRules):
         if not isinstance(pm, dict) or not str(pm.get("text") or "").strip():
             return None
         window = float(pm.get("window_s") or 0.0)
-        ended = getattr(self, "ended_at", None)
-        left = max(0.0, window - (time.monotonic() - ended)) if ended is not None else window
+        start = getattr(self, "ended_at", None)        # core 0.5.26: from the whistle, never after the video
+        left = max(0.0, window - (time.monotonic() - start)) if start is not None else window
         out = {"text": str(pm["text"]), "file": pm.get("file"), "window_s": window, "left_s": round(left),
                "affects_result": False}
         if pm.get("token_budget") is not None:
@@ -616,6 +677,9 @@ class Service(Views, PhaseRules):
             if busy:
                 w.lock.release()
         if self.setting("RCB_RENDER_VIDEO") == "1":      # after graded-ready: spectators only, never an error
+            if self.video_required:
+                self.series_video()
+                return
             try:
                 self.ep.flush(timeout=60)
                 subprocess.run([sys.executable, "-m", "core.spectator", self.plugin, str(self.data)], check=True,
@@ -626,6 +690,67 @@ class Service(Views, PhaseRules):
                 self.video_info = {"video": False, "why": str(exc)[:200]}
             with self.cond:
                 self.write_final()
+
+    def series_video(self, run=None):
+        """core 0.5.25 (Chi 11-04): a persistent series' broadcast video, always complete. Up to RO_VIDEO_ATTEMPTS
+        attempts of `python -m core.spectator` (each within RCB_VIDEO_TIMEOUT_S; after a failed render process the next
+        attempt uses half the processes), until video.json says the whole match is drawn and checked. The match's
+        result is final already and (core 0.5.26) the post-match window runs meanwhile, from the whistle: only the
+        line's next match waits for the video (the backend keeps the world until video_state is ready or failed).
+        Every attempt failed: video_state failed, video.json and final.json say why (the platform's runner then marks
+        the series step invalid and the line's next match does not start without the video). `run` (tests): fn(env)
+        -> None, one attempt in place of the subprocess."""
+        attempts = max(1, int(self.setting("RO_VIDEO_ATTEMPTS") or 3))
+        timeout = float(self.setting("RCB_VIDEO_TIMEOUT_S"))
+        procs = None
+        tries = []
+        with self.cond:
+            self.video_state = "drawing"
+        self.write_final()
+        info = {}
+        for n in range(1, attempts + 1):
+            env = taskspec_mod.process_environ(self.environ)
+            if procs is not None:
+                env["RO_VIDEO_PROCS"] = str(procs)
+            t = time.monotonic()
+            try:
+                self.ep.flush(timeout=60)
+                (self.data / "video.json").unlink(missing_ok=True)
+                if run is not None:
+                    run(env)
+                else:
+                    subprocess.run([sys.executable, "-m", "core.spectator", self.plugin, str(self.data)], check=True,
+                                   timeout=timeout, cwd=ROOT.parent, stdout=subprocess.DEVNULL, env=env)
+                info = json.loads((self.data / "video.json").read_text())
+            except subprocess.TimeoutExpired:
+                info = {"video": False, "why": f"attempt {n} ran past its {timeout:g} s"}
+            except Exception as exc:  # noqa: BLE001
+                info = {"video": False, "why": f"{type(exc).__name__}: {str(exc)[:200]}"}
+            ok = bool(info.get("video") and info.get("complete"))
+            tries.append({"n": n, "ok": ok, "s": round(time.monotonic() - t, 1),
+                          **({} if ok else {"why": str(info.get("why") or "no complete video")[:300]}),
+                          **({"procs": info["procs"]} if info.get("procs") else {})})
+            if ok:
+                break
+            if "process failed" in str(info.get("why") or "") and int(info.get("procs") or 1) > 1:
+                procs = max(1, int(info["procs"]) // 2)
+            (self.data / "replay.mp4").unlink(missing_ok=True)      # never an unchecked file
+        ok = bool(info.get("video") and info.get("complete"))
+        info = {**info, "attempts": tries, "required": True}
+        if not ok:
+            info["video"] = False
+            info["why"] = "no complete video after " + f"{len(tries)} attempt(s): " + "; ".join(
+                f"{x['n']}: {x.get('why')}" for x in tries)
+        try:
+            (self.data / "video.json").write_text(json.dumps(info))
+        except OSError:
+            pass
+        with self.cond:
+            self.video_info = info
+            self.video_state = "ready" if ok else "failed"
+            self.video_ready_at, self.video_ready_epoch = time.monotonic(), time.time()
+            self.cond.notify_all()
+        self.write_final()
 
     def outcome(self):
         return decide(self.m, self.forfeiting, self.reason, self.cfg.side_list(), self.cfg.side_of, self.retired,
@@ -733,7 +858,11 @@ class Service(Views, PhaseRules):
                  "technical_failure": not valid, "errors": self.errors, "seats": seats,
                  "joined": {s: st.joined for s, st in self.seats.items()}, "reviews": self.reviews,
                  "renderer": self.renderer_used(), "team_messages": len(self.channel.log),
-                 "video": bool(self.video_info.get("video")), "video_info": self.video_info, "elapsed_s": round(time.monotonic() - self.t0, 1), **v, **self.extra_final(),
+                 "video": bool(self.video_info.get("video")), "video_info": self.video_info,
+                 # core 0.5.25: the series video's state and when the post-match window opened (epoch)
+                 "video_state": getattr(self, "video_state", "off"),
+                 "video_ready": getattr(self, "video_ready_epoch", None),
+                 "elapsed_s": round(time.monotonic() - self.t0, 1), **v, **self.extra_final(),
                  "continuous": cont, "seed_proof": self.seed_proof(),
                  "deploys": self.deploys.final(), "control_sources": self.deploys.sources(),
                  **({"deploys_overflow": self.deploys.overflow} if self.deploys.overflow else {}),
@@ -1042,15 +1171,21 @@ class Service(Views, PhaseRules):
                                       "and available_step; `late` when the drawing missed it); its state (`now`) is the "
                                       "world's when delivered"}
         lim = (getattr(self, "limits", None) or {}).get(seat)
+        kib = int(getattr(self, "request_max", 0) or spec_mod.REQUEST_KIB_DEFAULT << 10) >> 10   # core 0.5.20
         if lim:                                  # core 0.3.0: this seat's HTTP limits (core/acts.derive_limits);
             # request_limits, not limits: several sports' /spec has its own `limits` (the robot's joint limits)
             k_cap = lim.get("in_flight_per_robot", lim.get("in_flight_per_entity", 1))
             out["request_limits"] = {"rate_per_s": lim["rate_per_s"], "open_requests": lim["open_requests"],
                              "in_flight_per_robot": k_cap, "in_flight_per_entity": k_cap, "robots": lim["robots"],
+                             "body_max_kib": kib,
                              "rule": "per seat: at most rate_per_s requests per second (every endpoint) and "
                                      f"open_requests open requests; at most {k_cap} act(s) per robot received and "
                                      "not yet in effect (429 in_flight); a request over a limit gets a bare 429 "
-                                     "(retry it: game and ro_client do)"}
+                                     f"(retry it: game and ro_client do); a request body is at most {kib} KiB "
+                                     "(body_max_kib; a larger one is refused, 400)"}
+        else:                                    # core 0.5.20: the request body limit, stated for every seat
+            out["request_limits"] = {"body_max_kib": kib, "rule": f"a request body is at most {kib} KiB (a larger "
+                                                                  "one is refused, 400)"}
         out["taskspec"] = {"id": self.ts.id, "options": dict(self.ts.options)}      # core 0.3.0
         out["session"] = self.session_rule()
         if self.channel.enabled:

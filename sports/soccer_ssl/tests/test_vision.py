@@ -35,13 +35,13 @@ def _plugin():
     return P
 
 
-def build(fmt="duel", seed=1, level=None):
+def build(fmt="duel", seed=1, level=None, slowdown=None):
     P = _plugin()
     from core.sport import MatchConfig  # noqa: PLC0415
 
     f = P.DECL["formats"][fmt]
     cfg = MatchConfig(sport="soccer_ssl", format=fmt, seats=tuple(f["seats"]), seed=seed, first="A", level=level,
-                      action_level="high", sides=f.get("sides"))
+                      action_level="high", sides=f.get("sides"), slowdown=slowdown)
     return P.SPORT.build(cfg)
 
 
@@ -278,13 +278,14 @@ def test_gc_message_follows_the_referee():
 
 
 def test_scripted_levels_see_ssl_vision_as_peers():
-    """S20: in the main formats the scripted level gets what a player of its team gets: its own robots (sensors), the
+    """S20: in the main formats the scripted level gets what a player of its team gets: its own robots (radio feedback; S14: no pose), the
     referee and SSL-Vision's packets from its own noise stream (one per level) - no ball, no opponent truth."""
     m = build("match", level=2)
     for _ in range(60):
         m.step()
     ov = m.opponent_view()
-    assert set(ov) == {"t", "step", "team", "sign", "us", "referee", "vision"}, set(ov)
+    assert set(ov) == {"t", "step", "team", "sign", "us", "referee", "vision", "own_state"}, set(ov)   # S14: "vision"
+    assert ov["own_state"] == "vision" and not any("pose" in u for u in ov["us"].values())
     assert ov["team"] == "yellow" and ov["vision"] and "ball" not in ov and "them" not in ov
     for p in ov["vision"]:
         assert set(p["detection"]) == DETECTION_KEYS
@@ -296,6 +297,50 @@ def test_scripted_levels_see_ssl_vision_as_peers():
         m3.step()
     assert m3.opponent_view()["vision"] != ov  # each level its own stream
     assert all("ball_in_beam" in r for r in ov["us"].values())
+
+
+def test_vision_process_draws_the_same_packets():
+    """SSLX1 (10-31): SSL-Vision drawn in a process of its own (sim/vision.py VisionProc, the real-time worlds) gives
+    the packets drawn here, bit for bit (both teams moving, the ball rolling); a process that dies mid-match is
+    replaced by drawing here from the last state it returned, and the packets stay the same."""
+    import copy  # noqa: PLC0415
+
+    a = vworld()
+    p = VIS.VisionProc()
+    b = world(seed=1, ssl_vision=True, vision_proc=p)
+    for w in (a, b):
+        for i, rid in enumerate(w.ids[::3]):
+            w.rigs[rid].set_base_target(-3.0 + 0.5 * i, 1.0 - 0.3 * i, 0.4 * i)
+        w.ball.place(0.3, 0.2, vel=(1.5, -0.4, 0.0))
+    for k in range(400):
+        a.step()
+        b.step()
+        if k == 250:
+            p.p.kill()                                   # the process dies: the rest is drawn here
+        assert a.ssl_vision.packets(a.k, 1) == b.ssl_vision.packets(b.k, 1), k
+        assert a.ssl_vision.tracked(a.k) == b.ssl_vision.tracked(b.k), k
+    assert p.dead and p.drawn_here > 0
+    c = copy.deepcopy(b.ssl_vision)                      # a copy (core/diagnose.py fork) draws on its own
+    assert c.proc is None and list(c.frames) == list(b.ssl_vision.frames)
+
+
+def test_observation_built_once_per_step_in_real_time():
+    """SSLX1: in a real-time world (cfg.slowdown) the observation is built once per seat and world state (a 100 Hz
+    program's observe and its act's reply `now`): the same as a fresh build, rebuilt after a command or a step; the
+    world with the scripted team draws its two SSL-Vision streams in their own process"""
+    m = build("match", level=2, slowdown=1.0)
+    assert m.vproc is not None and m._obs_cache is not None
+    for _ in range(40):
+        m.step()
+    o1, o2 = m.observe("A"), m.observe("A")
+    assert o1 == o2 == m.observe_vision("A") and o1 is not o2
+    m.execute("blue", {"type": "move", "entity": "3", "x": 1.0, "y": -1.0, "theta": 0.5})
+    o3 = m.observe("A")
+    assert o3 == m.observe_vision("A") and o3["robots"]["3"] != o1["robots"]["3"]
+    m.step()
+    o4 = m.observe("A")
+    assert o4 == m.observe_vision("A") and (o4["vision"] != o3["vision"] or o4["robots"] != o3["robots"])
+    assert len(m.vproc.streams) == 2 and not m.vproc.dead
 
 
 if __name__ == "__main__":

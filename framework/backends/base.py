@@ -32,6 +32,50 @@ from framework.run import alloc, canon, ids
 from framework.run.tasks import size_bytes, size_text
 
 
+def platform_vcpu(taskspec: dict | None, level=None) -> int:
+    """The platform seat's vCPUs to reserve for a Run: the TaskSpec's machine.platform_seat.vcpu (the task's size: the
+    largest of its format's levels), or, for a Run of a level with a size of its own (core 0.5.13, sport.toml
+    [platform_seat] level_cpus: machine.platform_seat.by_level), that level's; 0 without a platform seat."""
+    ps = ((taskspec or {}).get("machine") or {}).get("platform_seat") or {}
+    n = int(ps.get("vcpu") or 0)
+    if n and level not in (None, ""):
+        n = int((ps.get("by_level") or {}).get(str(level), n))
+    return n
+
+
+def compose_platform_vcpu(task) -> int:
+    """The platform seat's size its compose file declares (the world's RO_PLATFORM_CPUS default:
+    "${RCB_PLATFORM_CPUS:-16,40}" -> 2 CPUs, "${RCB_PLATFORM_CPUS:?4 vCPU: ...}" -> 4); 0 without one."""
+    import re  # noqa: PLC0415
+    try:
+        text = (Path(task.path) / "environment" / "docker-compose.yaml").read_text()
+    except (AttributeError, OSError, TypeError):
+        return 0
+    m = re.search(r"RO_PLATFORM_CPUS:\s*\"?\$\{RCB_PLATFORM_CPUS(:-|-|:\?|\?)([^}\"]*)\}", text)
+    if not m:
+        return 0
+    if m.group(1).endswith("?"):
+        n = re.match(r"\s*(\d+)", m.group(2))
+        return int(n.group(1)) if n else 0
+    from framework.run import alloc  # noqa: PLC0415
+    try:
+        return len(alloc.parse(m.group(2)))
+    except ValueError:
+        return 0
+
+
+def platform_env(task, env: dict, level=None) -> dict:
+    """RCB_PLATFORM_CPUS for a task whose world runs a platform seat when the deployment gave none (no reservation:
+    EO_POOL off, a backend without a pool): "last:N", the world container's last N CPUs (core/workers.py
+    platform_cpus), never the compose default, which names CPUs of the reference 48-vCPU machine and lies outside
+    the world's CPUs on any other host (then the seat gets no CPU and the match refuses to start). {} when not
+    needed."""
+    if env.get("RCB_PLATFORM_CPUS"):
+        return {}
+    n = platform_vcpu(getattr(task, "taskspec", None), level) or compose_platform_vcpu(task)
+    return {"RCB_PLATFORM_CPUS": f"last:{n}"} if n else {}
+
+
 class BackendError(RuntimeError):
     """A backend failure during provision / start / collect (the Run is aborted, sealed, judged, cleaned up)."""
 
@@ -45,6 +89,36 @@ class TransportFault(BackendError):
 class Refused(RuntimeError):
     """The pre-start check refused the match (the Run is `refused`; nothing was started)."""
 
+
+
+SERIES_DIR = "/app/series"          # a persistent seat's feed: prev/ (its previous match) and library/ (every earlier one)
+#                                     (framework/run/series_feed.py SERIES_ROOT)
+
+
+def series_tar(local_dir) -> bytes:
+    """A seat's series feed (prev/, library/<match>/) as a tar for `docker cp - CONTAINER:/`: app/series and everything
+    under it (never an entry for /app itself), owned by root, directories 0755 and files 0644, so the seat reads it and
+    cannot change it."""
+    import io  # noqa: PLC0415
+    import tarfile  # noqa: PLC0415
+    buf = io.BytesIO()
+    root = Path(local_dir)
+    with tarfile.open(fileobj=buf, mode="w") as tf:
+        ti = tarfile.TarInfo("app/series")
+        ti.type, ti.mode, ti.uid, ti.gid = tarfile.DIRTYPE, 0o755, 0, 0
+        tf.addfile(ti)
+        for f in sorted(root.rglob("*")):
+            rel = "app/series/" + f.relative_to(root).as_posix()
+            if f.is_dir() and not f.is_symlink():
+                ti = tarfile.TarInfo(rel)
+                ti.type, ti.mode, ti.uid, ti.gid = tarfile.DIRTYPE, 0o755, 0, 0
+                tf.addfile(ti)
+            elif f.is_file() and not f.is_symlink():
+                ti = tarfile.TarInfo(rel)
+                ti.size, ti.mode, ti.uid, ti.gid = f.stat().st_size, 0o644, 0, 0
+                with open(f, "rb") as x:
+                    tf.addfile(ti, x)
+    return buf.getvalue()
 
 @dataclass
 class Plan:
@@ -62,8 +136,12 @@ class Plan:
     snapshot_paths: dict = field(default_factory=dict)  # seat -> {"include": [...], "exclude": [...]} ($HOME as is)
     snapshot_store: object = None                  # framework.run.carry.SnapshotStore
     controllers: dict | None = None                # controller checkpoints (framework/ckpt config()); None: off
+    series_feed: dict = field(default_factory=dict)  # seat -> local dir: its series feed (prev/, library/; persistent, from
+    #                                                  match 2 on; framework/run/series_feed.py), put at SERIES_DIR
     wall_cap_s: float = 7200.0
-    grace_s: float = 120.0
+    grace_s: float = 120.0                         # the seats live this long after the match
+    video_wait_s: float = 0.0                      # persistent (Chi 11-04): the most a backend waits, after the seats'
+    #                                                reclaim, for the world's complete broadcast video (0: none)
     inject: list = field(default_factory=list)     # fault injections: [{"fault", "after_s"}] (tests)
     hooks: dict = field(default_factory=dict)      # test hooks: {"running": fn(backend, handle)}
     options: dict = field(default_factory=dict)    # backend-specific (env_file, harbor, ...)
@@ -73,6 +151,44 @@ class Plan:
 
 
 CONTAINER_EVENTS = ("container_exit", "container_kill", "oom_kill")
+
+VIDEO_PENDING = ("pending", "drawing")      # core 0.5.25: final.json video_state while the series video is not ready
+VIDEO_POLL_S = 2.0
+
+
+def await_series_video(plan: Plan, events, read_final, alive, poll_harness, pause=time.sleep) -> dict:
+    """After the match of a persistent Run, once its seats are reclaimed (match end + grace; Chi 11-04: the broadcast
+    video is the platform's output, always complete, and only the NEXT match needs it): while the world's final.json
+    says the video is pending or being drawn, the backend keeps the world (never the seats) and the Run is not
+    collected, so the line's next match is not prepared yet; poll_harness: anything still to note. Ends when the world
+    says ready or failed, the world stops, or plan.video_wait_s runs out. Events series_video_wait (when there was something to wait for) and series_video {state, waited_s,
+    why}. -> {"state", "waited_s"}; a world that names no video state (another core, no series video): no wait."""
+    t = time.time()
+    fin = read_final() or {}
+    state = fin.get("video_state")
+    if not plan.video_wait_s or state not in VIDEO_PENDING:
+        if plan.video_wait_s and state in ("ready", "failed"):       # ready before the backend looked: said all the same
+            why = None if state == "ready" else ((fin.get("video_info") or {}).get("why") or state)
+            events.add("series_video", state=state, waited_s=0.0, **({"why": str(why)[:300]} if why else {}))
+        return {"state": state, "waited_s": 0.0}
+    events.add("series_video_wait", state=state)
+    while True:
+        poll_harness()
+        fin = read_final() or {}
+        state = fin.get("video_state")
+        if state not in VIDEO_PENDING:
+            break
+        if not alive():
+            state = "world_exited"
+            break
+        if time.time() - t > plan.video_wait_s:
+            state = "timeout"
+            break
+        pause(VIDEO_POLL_S)
+    waited = round(time.time() - t, 1)
+    why = None if state == "ready" else ((fin.get("video_info") or {}).get("why") or state)
+    events.add("series_video", state=state, waited_s=waited, **({"why": str(why)[:300]} if why else {}))
+    return {"state": state, "waited_s": waited}
 
 
 class EventLog:
@@ -215,6 +331,29 @@ def declared_service_guarantees(kind: str) -> list[dict]:
             and r.get("backend", "*") in ("*", kind) and {"sport", "seats", "result", "report"} <= set(r)]
 
 
+def declared_certification(kind: str, backend_id: str | None = None) -> str | None:
+    """The certification id declared for this backend on this host (backend-capability certification.id): the JSON
+    list in $EO_BACKEND_CERTIFICATIONS, else ~/.config/eo/certifications.json, rows {backend: compose | harbor |
+    apptainer | "*", backend_id?: one backend id (e.g. apptainer-<site>-<scheduler>), id, report}; the first row of
+    this kind (and of this backend id, when the row names one) gives the id; None without one. Kept outside the
+    repository like the official host roster and the service guarantees: who certified the host, and against what,
+    is the operator's record (report). A backend given an explicit certification keeps it."""
+    f = Path(os.environ.get("EO_BACKEND_CERTIFICATIONS") or Path.home() / ".config" / "eo" / "certifications.json")
+    try:
+        rows = json.loads(f.read_text()) if f.is_file() else []
+    except (OSError, ValueError):
+        return None
+    for r in rows if isinstance(rows, list) else []:
+        if not (isinstance(r, dict) and r.get("id") and r.get("report")):
+            continue
+        if r.get("backend", "*") not in ("*", kind):
+            continue
+        if r.get("backend_id") and r["backend_id"] != backend_id:
+            continue
+        return str(r["id"])
+    return None
+
+
 def gpu_class_matches(want: str, name: str) -> bool:
     """A GPU device name is of the TaskSpec's gpu_class: "<model>" ("rtx4090" for "NVIDIA GeForce RTX 4090") or
     "<model>/mig-<profile>" (Chi 10-31, the official class "rtxpro6000/mig-2g.48gb+gfx": half an RTX PRO 6000, one
@@ -242,10 +381,13 @@ def gpu_class_matches(want: str, name: str) -> bool:
 class Backend(abc.ABC):
     kind = "abstract"
     version = "0.0.0"
+    delivers_series_feed = True      # puts a persistent seat's series feed at SERIES_DIR (and waits for the world's
+    #                                  series video after the match: await_series_video)
 
     def __init__(self, backend_id: str | None = None, certification: str | None = None):
         self.backend_id = backend_id or f"{self.kind}-{_host()}"
-        self.certification = certification
+        # the operator's declared certification of this host's backend (declared_certification) unless one is given
+        self.certification = certification or declared_certification(self.kind, self.backend_id)
 
     def descriptor(self) -> dict:
         return {"id": self.backend_id, "kind": self.kind, "version": self.version, "certification": self.certification}
@@ -362,8 +504,9 @@ class Backend(abc.ABC):
         elif ok_so_far and reserve:
             try:
                 gpu_seats = [s for s in entries if request["per_seat"]["gpus"] > 0]
-                plat = int((((getattr(task, "taskspec", None) or {}).get("machine") or {}).get("platform_seat")
-                            or {}).get("vcpu") or 0)      # the platform seat: a whole L3 domain of its own
+                # the platform seat: its Run's level's size (core 0.5.13: by_level), else the task's
+                plat = platform_vcpu(getattr(task, "taskspec", None), request.get("level")) or \
+                    compose_platform_vcpu(task)        # a task whose TaskSpec does not size it: its compose's
                 env = alloc.reserve(ids.slug(run_id), {s: seat_cpus for s in entries},
                                     request["world"]["cpus"], gpu_seats, platform=plat)
                 cpusets = {"world": env.get("RCB_SIM_CPUS")}

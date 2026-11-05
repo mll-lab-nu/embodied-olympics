@@ -1,25 +1,25 @@
 {
  "expect": {
-  "state_sha": "3559ec94b6ee15cb5f13da33aba22d20e58e68bc27945b38c840bfa6bbf0f1b1",
+  "state_sha": "59f243cae27f53c27a60a743848357082309b6a659708dab737163b3845a73e5",
   "scores": {
-   "A": 1,
-   "B": 0
+   "A": 0,
+   "B": 1
   },
-  "winner": "A",
-  "k": 94700
+  "winner": "B",
+  "k": 88700
  },
  "source": "core/local.py, players {'A': 'reference', 'B': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None}",
  "re_recorded": {
-  "why": "implicit PD damping (bodies/servo.py Actuators; booster_t1_23dof t1f-3, booster_t2 t2-3): 0:0, k 95090 -> 1:0, k 94700",
+  "why": "soccer-rc-25 (HSLSTALL 11-04): no game stuck during a set play, an untaken free kick expires (HSL Law 13.4), a robot back from a penalty gets 5 s to leave a free kick's region, the handler stands up a robot lying 20 s past its penalty; the old record diverges (1:1 A on the shoot-out, k 87057 -> 0:1, k 88700); recorded on host-3 (Ryzen 9 7950X, AVX-512, native float; the same CPU as host-1, where main's records replay 2/2) with tools/golden.py record",
   "previous": {
    "expect": {
-    "state_sha": "bcf38ef9e25f77954caf4fd50a1d057edfdd017ddf93de4f918258694e937cea",
+    "state_sha": "4f3a8cc6e768d3ba3158899f39c3e9b85afa2504108ea07e85d454423b481eed",
     "scores": {
-     "A": 0,
-     "B": 0
+     "A": 1,
+     "B": 1
     },
-    "winner": "B",
-    "k": 95090
+    "winner": "A",
+    "k": 87057
    },
    "source": "core/local.py, players {'A': 'reference', 'B': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None}"
   }

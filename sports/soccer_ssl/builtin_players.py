@@ -17,7 +17,8 @@ robot and skill.
 
 Everything is in the team's frame (skill_api.py): the team attacks +x, its goal is at x = -HALF_L. A team is called with
 a TeamView every decision tick and returns commands [(number, skill, args)]; `TeamPlayer` wraps a team as an
-act(observation) player (a `batch` act per call).
+act(observation) player (a `batch` act per call; on the Engineer track one RobotControl of the SSL simulation protocol
+per call, class LowLevel).
 
   Reference   passes, receives (dribbler on, standing on the ball's path), runs into open space, shoots, defends
               with distinct roles, keeps goal (class Reference; the decision procedure is in its docstring).
@@ -627,7 +628,7 @@ class TeamBase:
 
     def __init__(self, team: str = "blue", seed: int = 0, vmax: float = V_MAX, react: float = 0.0,
                  kick_speed: float = KICK_SAFE, roll_dec: float = ROLL_DEC, model_slide: bool = True, rng=None,
-                 target_eps: float = 0.0):
+                 target_eps: float = 0.0, crash_guard: bool = True):
         self.team = team
         self.rng = rng if rng is not None else np.random.default_rng(seed)
         self.vmax, self.react, self.kick_speed = vmax, react, kick_speed
@@ -641,6 +642,7 @@ class TeamBase:
         self.sp = None                   # the set piece being taken: dict(num, aim, speed, mode, phase)
         self.last_kick: dict = {}
         self.target_eps = float(target_eps)
+        self.crash_guard = bool(crash_guard)   # an instance's own: an ablation of one team never reaches the scripted one
         self.kick_lead = 0.07            # s from an observation to the kick taking effect (vision + command delay; at
         #                                  the former D = 1; TeamPlayer.set_latency sets it from the task's spec latency)
         self.kick_window = 0.15          # s a kick stays armed (it fires when the ball blocks the beam)
@@ -742,7 +744,7 @@ class TeamBase:
         if st in ("STOP", "BALL_PLACEMENT") and stop_cap:
             vmax = min(vmax, self.STOP_V)
         d = dist(r.p, p)
-        if d > 0.05 and n != KEEPER:
+        if self.crash_guard and d > 0.05 and n != KEEPER:
             # crash guard (§8.4.2.3: > 1.5 m/s closing speed at contact): near another robot, moving towards it,
             # keep the closing speed under ~1.1 m/s, whatever the other robot does. Division A (11 v 11, crowded):
             # from further away, with the braking distance (the robot slows at ~2.4 m/s^2 before the contact)
@@ -1654,8 +1656,8 @@ class Reference(TeamBase):
     name = "reference"
 
     def __init__(self, team="blue", seed=0, passing=True, read_opp=True, roles="planned", role_period=2.0,
-                 ball_noise=0.0, roll_dec=ROLL_DEC, model_slide=True, chip=True, redirects=True, lag=0.0, lookahead=0.08, shoot_range=6.5, shoot_margin=-0.4,
-                 **kw):
+                 ball_noise=0.0, roll_dec=ROLL_DEC, model_slide=True, chip=True, redirects=True, lag=0.0, lookahead=0.08, shoot_range=10.0, shoot_margin=-0.4,
+                 shot_reach=10.0, shoot_always=True, **kw):
         super().__init__(team, seed, roll_dec=roll_dec, model_slide=model_slide, **kw)
         self.passing, self.read_opp, self.roles = passing, read_opp, roles
         self.role_period = role_period
@@ -1672,6 +1674,13 @@ class Reference(TeamBase):
         # often pays here (rebounds, a keeper that moved); 200 seeds on L3: +2.12 goals/match vs +0.55 without it
         # (review-notes/screening/soccer_ssl_players_zh.md 2.4)
         self.shoot_range, self.shoot_margin = float(shoot_range), float(shoot_margin)
+        # soccer_ssl-11 (review-notes/screening/sslref_1101_zh.md): within 10 m of the goal the carrier shoots,
+        # whatever the margin (shoot_always), and passes only to get there. Once the Engineer base controller drove
+        # at the robot's real braking, shoot-on-sight beat this team's margin rule by 5.5 / 3.9 goals a match on L2 /
+        # L3 (dev seeds 9033-9048), and the same rule within 10 m drew level with it (+0.07 / +0.75). The scripted
+        # levels keep their own rule (opponents.Scripted: 6.5 m, the margin).
+        self.shot_reach = float(shot_reach)   # best_shot looks at the goal from within this far
+        self.shoot_always = bool(shoot_always)
         self.getter = None
         self.pass_ = None
         self.plan = None              # the carrier's committed action: dict(num, kind, target, speed, mode, t)
@@ -2005,6 +2014,9 @@ class Reference(TeamBase):
         here = self.spot_value(b, exclude_carrier=True)
         press = min((dist(o.p, b) for o in v.opp.values() if o.on), default=9.0)
         dg = dist(b, OPP_GOAL)
+        if self.shoot_always and dg < self.shoot_range:
+            return dict(num=n, kind="shot", target=shot["target"] if shot is not None else OPP_GOAL,
+                        speed=self.kick_speed, mode="flat", t=v.t, margin=shot["margin"] if shot is not None else -1.0)
         if shot is not None and ((shot["margin"] > 0.04 and dg < 5.0) or (dg < 2.4 and shot["margin"] > -0.15)
                                  or (dg < self.shoot_range and shot["margin"] > self.shoot_margin)):
             return dict(num=n, kind="shot", target=shot["target"], speed=self.kick_speed, mode="flat", t=v.t,
@@ -2077,20 +2089,33 @@ class Reference(TeamBase):
         return (best[0] - rx * KICK_REACH, best[1] - ry * KICK_REACH)
 
     def push_target(self, b):
-        """a release: the ball into the most open space ahead (or the goal when near)."""
+        """a release: the ball into the most open space ahead (or the goal when near). Near the opponent's goal line
+        (and in its corners) no point ahead lies in the field: the ball goes back in, softly, into the most open space
+        behind it, never straight over the line (kicked out, the other team's free kick; against a team that cannot
+        place the ball that free kick came back to this team, about 350 a match: step1_soccer_ssl_1101_zh.md 4)."""
         if dist(b, OPP_GOAL) < 3.5:
             return (HALF_L, 0.0), self.kick_speed
+        best = self._open_space(b, np.linspace(-1.0, 1.0, 11))
+        if best is not None:
+            return best, 3.0
+        back = self._open_space(b, np.r_[np.linspace(1.75, math.pi, 7), np.linspace(-math.pi, -1.75, 7)], True)
+        return (back, 1.9) if back is not None else ((0.0, 0.0), 1.9)
+
+    def _open_space(self, b, angles, off_area=False):
+        """the point 2 m from the ball along one of `angles` (inside the field; off_area: not at the opponent defense
+        area, no field robot may touch the ball there) with the fewest opponents near its lane, further up the field
+        first; None if there is no such point."""
         best, bv = None, -1e9
-        for ang in np.linspace(-1.0, 1.0, 11):
+        for ang in angles:
             q = (b[0] + 2.0 * math.cos(ang), b[1] + 2.0 * math.sin(ang))
-            if not in_field(q, 0.3):
+            if not in_field(q, 0.3) or (off_area and opp_da_dist(q) < 0.3):
                 continue
             clear = min((point_to_segment(o.p, b, q)[0] for o in self.v.opp.values() if o.on), default=3.0) \
                 if self.read_opp else 1.0
             val = min(clear, 1.0) + 0.15 * q[0]
             if val > bv:
                 best, bv = q, val
-        return (best or (b[0] + 2.0, b[1])), 3.0
+        return best
 
     def keeper_clear(self, n):
         """the keeper with the ball in its area: a pass to the open teammate, else a chip up the field."""
@@ -2234,7 +2259,7 @@ class Reference(TeamBase):
         return best
 
     def best_shot(self, b, n=None):
-        if dist(b, OPP_GOAL) > 6.0:
+        if dist(b, OPP_GOAL) > self.shot_reach:
             return None
         cand = []
         for y in np.linspace(-0.33 * SG, 0.33 * SG, 7):
@@ -2641,7 +2666,8 @@ class Outbox:
 
 def make(name: str, team: str = "blue", seed: int = 0, **opts):
     """a built-in team by name: reference, allchase, fixed, shootonly, random, idle; NAME_low: that team on the low
-    level (the Engineer track: its moves lowered to velocity commands by BaseDriver, class LowLevel)."""
+    level (the Engineer track: its decisions sent as RobotCommands, its moves lowered to local velocities by
+    BaseDriver, class LowLevel)."""
     if name.endswith("_low"):
         drv = {k: opts.pop(k) for k in list(opts) if k in BaseDriver.OPTIONS}
         return LowLevel(make(name[: -len("_low")], team=team, seed=seed, **opts), **drv)
@@ -2651,32 +2677,36 @@ def make(name: str, team: str = "blue", seed: int = 0, **opts):
 
 
 # ==============================================================================================================
-# the low level (the Engineer track, lowlevel_api.py): the reference's moves as velocity commands
+# the low level (the Engineer track, lowlevel_api.py): the reference as SSL simulation protocol RobotCommands
 # ==============================================================================================================
-HALF_DECISION_S = 0.035   # half the built-in team's decision period over HTTP (it acts every ~7 control steps at x5)
+HALF_DECISION_S = 0.015   # half the Engineer reference's decision period (DECISION_EVERY_S: an act every 30-40 ms at x1)
+DECISION_EVERY_S = 0.01   # the Engineer reference's wait after each decision (core/client.py every_s; the default 0.05 s
+#                           gave a command every ~90 ms, up against the firmware's 0.1 s timeout)
 
 
 class BaseDriver:
     """The Engineer reference's thin base controller: what a team's own software does with the robots' velocity
     interface (lowlevel_api.py `vel`). It keeps each robot's latest goal pose (a team's `move`) and, every time it is
     called (each observation), sends a body-frame velocity towards it: a bang-bang law at the real limits (speed
-    min(3 m/s, KP d, sqrt(2 A_BRAKE d)): full speed, then braking at a share of the robot's acceleration limit so that the robot's own
-    jerk-limited setpoint and the next observation's delay do not overshoot), the heading likewise (yaw rate
-    min(20, KW e, sqrt(2 W_BRAKE e))). The robot's position and velocity are its own sensors' (observation robots);
-    the command is computed for where the robot will be in the middle of the time it is in force (LEAD: the act's
-    delay, (command_delay + 1) control steps, plus half the decision period, HALF_DECISION_S; TeamPlayer.set_latency
-    sets it from the task's spec latency, 0.045 s at command_delay 0 (core 0.5.0; 0.055 s at the former D = 1); the default 0.06 s was the D = 2 value: 0.03 s overshot there, vs L1
-    over 5 seeds of 2 x 120 s, 4 wins / 1 loss, goals 10:2, 7 crash fouls; 0.06 s: 4 wins / 1 draw, goals 15:1) and rotated into the robot's
-    frame at the heading it will have half-way through the next decision period. A goal at a time t or with an end
-    velocity is driven as a goal at rest (the reference does not use them). No obstacle avoidance: the team's moves
-    already detour (TeamBase.move). Each command holds HOLD seconds (longer than the decision period, so the robot
-    never times out between two observations; a program that stops leaves the robots braking to rest within HOLD)."""
+    min(3 m/s, KP d, sqrt(2 A_BRAKE d)): full speed, then braking at A_BRAKE = 4 m/s^2, below the robot's 5.9 so that the
+    robot's jerk-limited setpoint and the next observation's delay do not overshoot by more than 3 cm), the heading
+    likewise (yaw rate min(20, KW e, sqrt(2 W_BRAKE e))). Until soccer_ssl-11 it planned 1.5 m/s^2 and KP 4 (a share of
+    the crash guard's A_GUARD since soccer_ssl-8), against 2.8 m/s^2 and KP 60 of the skill `move`: every Engineer move
+    took 0.3-0.6 s longer than the same move on the Athlete track (1 m: 1.39 s against 0.98 s), which the team's reach
+    and interception models do not expect (review-notes/screening/sslref_1101_zh.md). The robot's position and
+    velocity are its own sensors' (observation robots); the command is computed for where the robot will be in the
+    middle of the time it is in force (LEAD: the act's delay, (command_delay + 1) control steps, plus half the decision
+    period, HALF_DECISION_S; set_team_latency sets it from the task's spec latency, 0.025 s at command_delay 0) and
+    rotated into the robot's frame at the heading it will have half-way through the next decision period. A goal at a
+    time t or with an end velocity is driven as a goal at rest (the reference does not use them). No obstacle
+    avoidance: the team's moves already detour (TeamBase.move). A command holds the firmware's 0.1 s (COMMAND_TIMEOUT:
+    the decision period must stay below it; a program that stops leaves the robots braking to rest within 0.1 s)."""
 
-    OPTIONS = ("lead", "a_brake", "kp", "w_brake", "kw", "hold")
+    OPTIONS = ("lead", "a_brake", "kp", "w_brake", "kw")
 
-    def __init__(self, lead=0.06, a_brake=0.75, kp=4.0, w_brake=0.6, kw=8.0, hold=0.25):
-        self.lead, self.kp, self.kw, self.hold = float(lead), float(kp), float(kw), float(hold)
-        self.a_brake = float(a_brake) * A_GUARD
+    def __init__(self, lead=0.025, a_brake=4.0, kp=8.0, w_brake=0.6, kw=16.0):
+        self.lead, self.kp, self.kw = float(lead), float(kp), float(kw)
+        self.a_brake = float(a_brake)
         self.w_brake = float(w_brake) * YAW_ACCEL_MAX
         self.goal: dict = {}
 
@@ -2684,7 +2714,8 @@ class BaseDriver:
         self.goal[n] = (float(args["x"]), float(args["y"]), float(args.get("theta", 0.0)))
 
     def command(self, n, r: "Bot") -> dict:
-        """the velocity command for robot n (team frame goal, robot r as its sensors see it) -> vel args"""
+        """the velocity command for robot n (team frame goal, robot r as its sensors see it) -> MoveLocalVelocity
+        {forward, left, angular} (the robot's frame)"""
         gx, gy, gth = self.goal[n]
         L = self.lead
         px, py = r.p[0] + r.v[0] * L, r.p[1] + r.v[1] * L
@@ -2695,38 +2726,74 @@ class BaseDriver:
         vwx, vwy = (sp * ex / d, sp * ey / d) if d > 1e-4 else (0.0, 0.0)
         e = wrap(gth - yaw)
         om = math.copysign(min(YAW_RATE_MAX, self.kw * abs(e), math.sqrt(2.0 * self.w_brake * abs(e))), e)
-        ym = yaw + 0.5 * om * min(self.hold, 0.08)       # the heading half-way through the next decision period
+        ym = yaw + om * HALF_DECISION_S                  # the heading half-way through the next decision period
         c, s = math.cos(ym), math.sin(ym)
-        return dict(vx=round(c * vwx + s * vwy, 4), vy=round(-s * vwx + c * vwy, 4), omega=round(om, 4),
-                    hold_s=self.hold)
+        return dict(forward=round(c * vwx + s * vwy, 4), left=round(-s * vwx + c * vwy, 4), angular=round(om, 4))
+
+
+COMMAND_TIMEOUT = 0.1     # the robot firmware's command timeout (lowlevel_api.COMMAND_TIMEOUT, body.toml [drive])
+CHIP_ANGLE_DEG = 45.0     # the chip kicker's angle (body.toml [limits.kicker] chip_angle_deg): any kick_angle > 0 chips
+KICK_ONCE_S = 0.05        # a kick the inner team wants now (armed_for 0) stays in the commands this long
 
 
 class LowLevel:
     """A built-in team on the low level (the Engineer track): the inner team decides as always (its moves, kicks,
-    dribbler speeds, substitutions) and its moves become goals of the BaseDriver, which sends every robot with a goal
-    a velocity command at every call; kick, dribble and substitute pass unchanged (they are low-level commands too).
-    Everything else (stats, log, ...) is the inner team's."""
+    dribbler speeds, substitutions); at every call this layer sends every robot on the field its WHOLE command as an
+    SSL simulation protocol RobotCommand (lowlevel_api.py): its move as a local velocity towards the goal pose
+    (BaseDriver), kick_speed / kick_angle while the inner team's kick is wanted (from the kick until its armed_for ends
+    or the robot's kicked event), dribbler_speed as last set. A substitution passes unchanged (the robot handler's
+    request). Everything else (stats, log, ...) is the inner team's."""
 
     def __init__(self, inner, **drv):
         self.inner = inner
         self.drv = BaseDriver(**drv)
-        self.per_act = 4 * N_TEAM                        # a batch: one command per robot and channel (lowlevel_api)
+        self.per_act = 2 * N_TEAM                        # every robot's RobotCommand and a substitution
+        self.kicks: dict = {}                            # number -> (speed, kick_angle, t0, until)
+        self.rpm: dict = {}                              # number -> dribbler rpm
 
     def __getattr__(self, k):
         return getattr(self.__dict__["inner"], k)
+
+    def kicked(self, n, t):
+        """robot n's kicker fired at game time t (its kicked event): its kick is done."""
+        k = self.kicks.get(n)
+        if k is not None and t >= k[2] - 1e-9:
+            del self.kicks[n]
 
     def update(self, view: TeamView) -> list:
         out = []
         for n, skill, args in self.inner.update(view):
             if skill == "move":
                 self.drv.set(n, args)
+            elif skill == "kick":
+                sp = float(args.get("speed") or 0.0)
+                if sp <= 0.0:
+                    self.kicks.pop(n, None)
+                else:
+                    ang = CHIP_ANGLE_DEG if args.get("mode") == "chip" else 0.0
+                    win = max(float(args.get("armed_for") or 0.0), KICK_ONCE_S)
+                    self.kicks[n] = (sp, ang, view.t, view.t + win)
+            elif skill == "dribble":
+                self.rpm[n] = float(args.get("rpm") or 0.0)
             else:
-                out.append((n, skill, args))
+                out.append((n, skill, args))             # substitute: the robot handler
         for n, r in view.own.items():
             if not r.on:
                 self.drv.goal.pop(n, None)
-            elif n in self.drv.goal:
-                out.append((n, "vel", self.drv.command(n, r)))
+                self.kicks.pop(n, None)
+                continue
+            c = {"id": int(n)}
+            if n in self.drv.goal:
+                c["move_command"] = {"local_velocity": self.drv.command(n, r)}
+            k = self.kicks.get(n)
+            if k is not None and view.t > k[3]:
+                del self.kicks[n]
+                k = None
+            if k is not None:
+                c["kick_speed"], c["kick_angle"] = round(k[0], 3), k[1]
+            if self.rpm.get(n, 0.0) > 0.0:
+                c["dribbler_speed"] = self.rpm[n]
+            out.append((n, "robot", c))
         return out
 
 
@@ -3048,6 +3115,200 @@ class VisionTrack:
         return b, bv, opp
 
 
+# ------------------------------------------------------------------------------------------------ own robots (SSLS14)
+OWN_BRAKE = 5.9             # the robot's braking (body.toml [limits.base] brake_m_s2)
+OWN_KV = 50.0               # the firmware's velocity loop (bodies/ssl_robot RatePlanarBase.KV, 1/s)
+OWN_PLAN_A = 0.8 * A_MAX    # the move skill plans at this share of the acceleration (bodies/ssl_robot Rig.PLAN_ACCEL)
+OWN_CMD_TIMEOUT = 0.1       # a RobotCommand lapses after this (lowlevel_api.COMMAND_TIMEOUT): the robot brakes to rest
+
+
+def needs_own_tracking(robots) -> bool:
+    """the observation's own robots carry no pose (own_state = "vision", SSLS14): the team tracks them itself."""
+    items = robots.values() if isinstance(robots, dict) else (robots or [])
+    return any(isinstance(r, dict) and r.get("on_field", True) and "pose" not in r for r in items)
+
+
+class OwnTracker:
+    """A team's own robots from SSL-Vision when the observation gives no pose and no velocity (own_state = "vision",
+    SSLS14): the standard SSL team filter, a Kalman filter per robot with latency compensation from the team's own
+    command history (as TIGERs' and ER-Force's trackers do).
+
+    Per robot and axis (x, y, heading) a position-velocity Kalman filter on the capture times of the detections
+    (vision_frames: every camera of one capture merged; R: RC2021's 1.3 mm / 0.01 rad, a little inflated). Its
+    prediction between captures is not constant velocity: it runs the robot's firmware as published (the commanded
+    velocity followed at the robot's limits, 4.7 m/s^2 up, 5.9 m/s^2 braking, 50 rad/s^2, through the velocity loop's
+    50 /s, a command dropped after 0.1 s) on the commands the team sent, each from the time it takes effect (the
+    decision time + effect_s: the spec's command delay + one step); a pose command (the Athlete track's move; the
+    scripted levels) is followed as the move skill plans it (straight at the target at 3 m/s, braking at 0.8 x 4.7 m/s^2).
+    The process noise (SIG_A, SIG_AW) covers what the model misses (collisions, the jerk limit, the planner's details).
+    The estimate the team plays with is the filter at the newest capture, rolled forward on the same model through the
+    commands in force to the observation's time (the 40-55 ms the detections are late). A detection more than GATE_P
+    from the prediction counts only when the next one agrees (the robot handler moved the robot): the filter restarts
+    there. A robot not seen yet is off the field to the team (it waits for the first detection)."""
+
+    DT = 0.01
+    R_P, R_TH = 0.0015, 0.012         # measurement sigma (m, rad): RC2021's 1.3 mm / 0.01 rad, a little inflated
+    SIG_A, SIG_AW = 8.0, 30.0          # process noise: white acceleration (m/s^2, rad/s^2); tuned offline on a
+    # recorded 120 s of the Engineer reference against L3 (SSLS14: SIG_A 1-25, R_P 1.3-3 mm, KV 25 / 50)
+    GATE_P, GATE_TH = 0.3, 1.0
+    KEEP = 48                          # commands kept per robot
+
+    def __init__(self, effect_s=0.02):
+        self.effect_s = float(effect_s)
+        self.kf: dict = {}             # number -> [t, x, y, th, vx, vy, w, Px(3), Py(3), Pth(3)] as a dict
+        self.cmds: dict = {}           # number -> [(t_effect, kind, data)], oldest first
+        self.raw: dict = {}            # number -> (t_capture, x, y, th): the newest detection (diagnostics)
+        self.pending: dict = {}        # number -> (t, x, y, th): a far detection waiting for its confirmation
+        self.last_cap = -1.0
+        self.est: dict = {}            # number -> Bot: the last estimate (diagnostics)
+
+    # ---- the commands
+    def command(self, n, t, kind, data):
+        """robot n's command decided at game time t: kind "vel" (forward, left, angular: the robot's frame), "pose"
+        (x, y, theta: team frame) or "stop"."""
+        L = self.cmds.setdefault(int(n), [])
+        L.append((float(t) + self.effect_s, kind, tuple(float(x) for x in data) if data is not None else None))
+        if len(L) > self.KEEP:
+            del L[: len(L) - self.KEEP]
+
+    def _cmd_at(self, n, t):
+        L = self.cmds.get(n)
+        if not L:
+            return None
+        for i in range(len(L) - 1, -1, -1):
+            if L[i][0] <= t + 1e-9:
+                return L[i]
+        return None
+
+    def _step(self, n, s, t):
+        """one DT of the robot's motion model from state s = [x, y, th, vx, vy, w] at time t (in place)."""
+        c = self._cmd_at(n, t)
+        x, y, th, vx, vy, w = s
+        vdx = vdy = wd = 0.0
+        if c is not None:
+            te, kind, d = c
+            if kind == "vel" and t - te < OWN_CMD_TIMEOUT:
+                co, si = math.cos(th), math.sin(th)
+                vdx, vdy, wd = co * d[0] - si * d[1], si * d[0] + co * d[1], d[2]
+            elif kind == "pose":
+                ex, ey = d[0] - x, d[1] - y
+                e = math.hypot(ex, ey)
+                if e > 1e-4:
+                    sp = min(V_MAX, math.sqrt(2.0 * OWN_PLAN_A * e), 10.0 * e)
+                    vdx, vdy = sp * ex / e, sp * ey / e
+                eth = wrap(d[2] - th)
+                wd = math.copysign(min(YAW_RATE_MAX, math.sqrt(2.0 * 0.8 * YAW_ACCEL_MAX * abs(eth)), 10.0 * abs(eth)),
+                                   eth)
+        dt = self.DT
+        ax, ay = OWN_KV * (vdx - vx), OWN_KV * (vdy - vy)
+        amax = OWN_BRAKE if ax * vx + ay * vy < 0.0 else A_MAX
+        an = math.hypot(ax, ay)
+        if an > amax:
+            ax, ay = ax * amax / an, ay * amax / an
+        aw = max(-YAW_ACCEL_MAX, min(YAW_ACCEL_MAX, OWN_KV * (wd - w)))
+        nvx, nvy, nw = vx + ax * dt, vy + ay * dt, w + aw * dt
+        sp = math.hypot(nvx, nvy)
+        if sp > V_MAX:
+            nvx, nvy = nvx * V_MAX / sp, nvy * V_MAX / sp
+        s[0], s[1] = x + 0.5 * (vx + nvx) * dt, y + 0.5 * (vy + nvy) * dt
+        s[2] = wrap(th + 0.5 * (w + nw) * dt)
+        s[3], s[4], s[5] = nvx, nvy, nw
+        return ax, ay, aw
+
+    # ---- the filter
+    def _init(self, n, t, x, y, th):
+        p0, v0 = self.R_P ** 2, 1.0
+        self.kf[n] = dict(t=t, s=[x, y, th, 0.0, 0.0, 0.0], P=[[p0, 0.0, v0], [p0, 0.0, v0],
+                                                               [self.R_TH ** 2, 0.0, 25.0]])
+        self.pending.pop(n, None)
+
+    def _predict(self, n, t1):
+        K = self.kf[n]
+        dt = self.DT
+        q = (self.SIG_A ** 2, self.SIG_A ** 2, self.SIG_AW ** 2)
+        while K["t"] < t1 - 1e-9:
+            self._step(n, K["s"], K["t"])
+            for i in range(3):
+                a, b, c = K["P"][i]           # [pp, pv, vv]
+                a, b = a + 2 * dt * b + dt * dt * c, b + dt * c
+                K["P"][i] = [a + q[i] * dt ** 4 / 4, b + q[i] * dt ** 3 / 2, c + q[i] * dt * dt]
+            K["t"] = round(K["t"] + dt, 6)
+
+    def _update(self, n, z):
+        K = self.kf[n]
+        s = K["s"]
+        for i, (zi, r) in enumerate(((z[0], self.R_P), (z[1], self.R_P), (z[2], self.R_TH))):
+            a, b, c = K["P"][i]
+            S = a + r * r
+            k0, k1 = a / S, b / S
+            inn = wrap(zi - s[i]) if i == 2 else zi - s[i]
+            s[i] += k0 * inn
+            s[3 + i] += k1 * inn
+            K["P"][i] = [(1 - k0) * a, (1 - k0) * b, c - k1 * b]
+        s[2] = wrap(s[2])
+
+    def observe(self, frames, sign, color, on_field=None):
+        """the new captures (vision_frames output, oldest first) into the filters: our colour's detections, team frame."""
+        for t, robots, _balls in frames:
+            if t <= self.last_cap:
+                continue
+            self.last_cap = t
+            for r in robots:
+                if r["team"] != color:
+                    continue
+                n = int(r["id"])
+                if on_field is not None and not on_field(n):
+                    self.kf.pop(n, None)
+                    continue
+                z = (sign * r["x"], sign * r["y"], wrap(r["yaw"] if sign > 0 else r["yaw"] + math.pi))
+                self.raw[n] = (t, *z)
+                if n not in self.kf or t - self.kf[n]["t"] > 0.5:
+                    self._init(n, t, *z)
+                    continue
+                self._predict(n, t)
+                s = self.kf[n]["s"]
+                if math.hypot(z[0] - s[0], z[1] - s[1]) > self.GATE_P or abs(wrap(z[2] - s[2])) > self.GATE_TH:
+                    pd = self.pending.get(n)
+                    if pd is not None and math.hypot(z[0] - pd[1], z[1] - pd[2]) < self.GATE_P:
+                        self._init(n, t, *z)          # moved (the robot handler, a collision): start again there
+                    else:
+                        self.pending[n] = (t, *z)
+                    continue
+                self.pending.pop(n, None)
+                self._update(n, z)
+
+    def estimate(self, n, t_now):
+        """robot n's state at t_now: the filter rolled forward through the commands in force; None if never seen."""
+        K = self.kf.get(n)
+        if K is None:
+            return None
+        s = list(K["s"])
+        t = K["t"]
+        while t < t_now - 1e-9:
+            self._step(n, s, t)
+            t = round(t + self.DT, 6)
+        return s
+
+    def own(self, t_now, robots) -> dict:
+        """the own robots as Bots at t_now (team frame), the sensors (beam, capacitor) from the observation's robots."""
+        own = {}
+        items = robots.items() if isinstance(robots, dict) else ((r.get("number"), r) for r in robots)
+        for k, r in items:
+            n = int(k)
+            if not r.get("on_field", True):
+                self.kf.pop(n, None)
+                own[n] = Bot((9.0, 9.0), 0.0, on=False)
+                continue
+            s = self.estimate(n, t_now)
+            if s is None:
+                own[n] = Bot((9.0, 9.0), 0.0, on=False)
+                continue
+            own[n] = Bot((s[0], s[1]), s[2], (s[3], s[4]), s[5], True, bool(r.get("ball_in_beam", False)), False,
+                         float(r.get("kicker_charge", 1.0)))
+        self.est = own
+        return own
+
+
 class CameraTracker:
     """the ball and the opponents from successive camera frames (team frame): positions from the detector, the
     ball's velocity from a least-squares line over the last ~0.12 s of detections (reset when the ball jumps: a
@@ -3141,6 +3402,24 @@ def _image(obs):
     return np.asarray(Image.open(io.BytesIO(base64.b64decode(b))).convert("RGB"))
 
 
+def set_team_latency(team, lat):
+    """The team's prediction leads from the task's act timing (spec latency: command_delay_steps, control_dt_s,
+    vision_delay_s; soccer_ssl-5, 10-25: they were the D = 2 constants). A player observes and acts on the next step, so
+    its act takes effect command_delay + 1 steps after the state it answers:
+      kick_lead = vision delay + (command_delay + 2) steps   (an observation to the kick taking effect)
+      lead      = (command_delay + 1) steps + half the decision period (the Engineer base controller)"""
+    if not isinstance(lat, dict) or lat.get("command_delay_steps") is None:
+        return
+    d, dt = int(lat["command_delay_steps"]), float(lat.get("control_dt_s") or 0.01)
+    vis = float(lat.get("vision_delay_s") or 0.04)
+    inner = getattr(team, "inner", team)
+    if hasattr(inner, "kick_lead"):
+        inner.kick_lead = round(vis + (d + 2) * dt, 4)
+    drv = getattr(team, "drv", None)
+    if drv is not None and hasattr(drv, "lead"):
+        drv.lead = round((d + 1) * dt + HALF_DECISION_S, 4)
+
+
 class TeamPlayer:
     """a built-in team as an act(view) player of one team seat: it reads its own robots' state and the referee from
     the observation, the ball and the opponents from the overhead camera tiles (or from `truth` when the observation
@@ -3154,7 +3433,9 @@ class TeamPlayer:
         geom = self.spec.get("field_geometry") or m.get("division")
         if geom is not None:
             configure_field(geom, robots=m.get("robots_per_team"))
-        self.low = self.spec.get("action_level") == "low"   # the Engineer track: velocity commands (LowLevel)
+        self.low = self.spec.get("action_level") == "low"   # the Engineer track: RobotControl (LowLevel)
+        if self.low:
+            self.every_s = DECISION_EVERY_S                 # core/client.py play_realtime's wait after each decision
         self.team = make(team + ("_low" if self.low and not team.endswith("_low") else ""), seed=seed, **opts)
         self.set_latency(self.spec.get("latency"))
         self.perception = perception
@@ -3166,21 +3447,11 @@ class TeamPlayer:
         self.last_view = None
 
     def set_latency(self, lat):
-        """The team's prediction leads from the task's act timing (spec latency: command_delay_steps, control_dt_s,
-        vision_delay_s; soccer_ssl-5, 10-25: they were the D = 2 constants). This player observes and acts on the
-        next step, so its act takes effect command_delay + 1 steps after the state it answers:
-          kick_lead = vision delay + (command_delay + 2) steps   (an observation to the kick taking effect)
-          lead      = (command_delay + 1) steps + half the ~70 ms decision period (the Engineer base controller)"""
-        if not isinstance(lat, dict) or lat.get("command_delay_steps") is None:
-            return
-        d, dt = int(lat["command_delay_steps"]), float(lat.get("control_dt_s") or 0.01)
-        vis = float(lat.get("vision_delay_s") or 0.04)
-        inner = getattr(self.team, "inner", self.team)
-        if hasattr(inner, "kick_lead"):
-            inner.kick_lead = round(vis + (d + 2) * dt, 4)
-        drv = getattr(self.team, "drv", None)
-        if drv is not None and hasattr(drv, "lead"):
-            drv.lead = round((d + 1) * dt + HALF_DECISION_S, 4)
+        set_team_latency(self.team, lat)
+        # own_state = "vision" (SSLS14): when a command takes effect after the observation it answers (OwnTracker)
+        d = (lat or {}).get("command_delay_steps") if isinstance(lat, dict) else None
+        dt = float((lat or {}).get("control_dt_s") or 0.01) if isinstance(lat, dict) else 0.01
+        self.effect_s = round((int(d) + 1) * dt, 4) if d is not None else 0.02
 
     def view_from(self, view, img=None) -> TeamView | None:
         st = view.get("state") or view
@@ -3207,7 +3478,15 @@ class TeamPlayer:
             # capture merged) into the same tracker the camera path feeds
             color = self.color or st.get("team_color") or (st.get("team") or {}).get("colour")
             res = None
-            for t_frame, robots, balls in vision_frames(st["vision"]["packets"], getattr(self, "vis_last_t", -1.0)):
+            frames = vision_frames(st["vision"]["packets"], getattr(self, "vis_last_t", -1.0))
+            rob_st = st.get("robots") or st.get("us") or {}
+            if needs_own_tracking(rob_st):
+                # own_state = "vision" (SSLS14): no own pose in the observation; our robots from the detections
+                if getattr(self, "own_trk", None) is None:
+                    self.own_trk = OwnTracker(effect_s=self.effect_s)
+                self.own_trk.observe(frames, sign, color)
+                own = self.own_trk.own(t, rob_st)
+            for t_frame, robots, balls in frames:
                 res = self.track.update(t_frame, sign, robots, balls, own, color)
                 self.vis_last_t = t_frame
             if res is None:
@@ -3263,14 +3542,42 @@ class TeamPlayer:
         if tv is None:
             return None
         self.last_view = tv
+        if self.low:
+            return self._act_low(view, tv)
         self.box.put(self.team.update(tv), tv)
         cmds = self.box.take()
         if not cmds:
             return None
+        trk = getattr(self, "own_trk", None)
+        if trk is not None:                              # SSLS14: the commands the own tracker rolls forward on
+            for n, sk, a in cmds:
+                if sk == "move":
+                    trk.command(n, tv.t, "pose", (a["x"], a["y"], a.get("theta", 0.0)))
         if getattr(self, "odom", None):
             cmds = [(n, sk, self._to_odom(n, a) if sk == "move" else a) for n, sk, a in cmds]
         acts = [to_act(n, s, a) for n, s, a in cmds]
         return acts[0] if len(acts) == 1 else {"type": "batch", "commands": acts}
+
+    def _act_low(self, view, tv):
+        """the Engineer track: the robots' kicked events end their kicks, then one RobotControl of every robot's
+        command (a substitution, rare, goes alone instead: the robots keep their commands for 0.1 s)."""
+        st = view.get("state") or view
+        last = getattr(self, "kick_seen_t", -1.0)
+        for e in st.get("events") or []:
+            if e.get("kind") == "kicked" and isinstance(e.get("robot"), int) and float(e.get("t", -1.0)) > last:
+                self.team.kicked(e["robot"], float(e["t"]))
+                self.kick_seen_t = max(getattr(self, "kick_seen_t", -1.0), float(e["t"]))
+        cmds = self.team.update(tv)
+        self.subs_low = getattr(self, "subs_low", []) + [to_act(n, sk, a) for n, sk, a in cmds if sk == "substitute"]
+        if self.subs_low:
+            return self.subs_low.pop(0)
+        robots = [a for _, sk, a in cmds if sk == "robot"]
+        trk = getattr(self, "own_trk", None)
+        if trk is not None:                              # SSLS14: the commands the own tracker rolls forward on
+            for c in robots:
+                lv = (c.get("move_command") or {}).get("local_velocity")
+                trk.command(c["id"], tv.t, "vel", (lv["forward"], lv["left"], lv["angular"]) if lv else (0.0, 0.0, 0.0))
+        return {"robot_commands": robots} if robots else None
 
     def _to_odom(self, n, a):
         """a team-frame move target in robot n's odometry frame (onboard formats): the same offset from the robot."""
@@ -3287,6 +3594,7 @@ class TeamPlayer:
         return b
 
     def review(self, reply):
+        self.own_trk = None
         self.track = CameraTracker()
         self.box = Outbox(getattr(self.team, "per_act", None))
         return "review", "built-in player: same plan"

@@ -34,6 +34,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 from core import spec as spec_mod  # noqa: E402
+from core.rng import stream  # noqa: E402
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused  # noqa: E402
 
 import act as ACT  # noqa: E402
@@ -81,8 +82,31 @@ def act_lead(slowdown, level: str = "high") -> int:
     return spec_mod.layer_delay(DECL, level) or 0
 
 
+def toss_winner(cfg, named: int) -> int:
+    """The side that wins the toss for service (badminton-g1-8, BWF Law 6 / D7): a coin toss drawn from the match seed
+    (core.rng stream "coin_toss"), as curling's hammer and billiards' break: the side named first (cfg.first; format
+    match: you) wins when it falls 0, the other side when it falls 1. It depends on the seed only, so the two orders of
+    a seed mirror each other and over seeds each side wins it half the time (before, the side named first always
+    served). The winner chooses to serve or receive first (G1Match.choose_service; no choice: it serves); ends are not
+    offered (the hall's two halves are identical). Practice worlds keep their own rule (practice_config)."""
+    toss = int(stream(cfg, "coin_toss").integers(2))
+    return named if toss == 0 else 1 - named
+
+
 def court_of(cfg) -> C.Court:
     return C.COURT
+
+
+PP_LEVEL = str(((DECL.get("devworld") or {}).get("practice_player") or {}).get("level") or "high")
+PP_TRUTH = bool(((DECL.get("devworld") or {}).get("practice_player") or {}).get("truth_state")) or \
+    os.environ.get("RO_PP_TRUTH") == "1"         # PPTRAIN-G1: the practice player reads the shuttle's true state
+RETEST_LEVELS = tuple(int(x) for x in ((DECL.get("devworld") or {}).get("practice_player") or {}).get("platform_levels")
+                      or ())               # format match's retest-only levels (tools/sportlib.retest_levels): never offered
+#                                            to a seat; the opponent is then the platform's practice player
+
+
+def retest_level(cfg) -> bool:
+    return cfg.level is not None and len(cfg.seats) == 1 and int(cfg.level) in RETEST_LEVELS
 
 
 def side_modes(cfg, duel: bool, practice: dict) -> tuple:
@@ -93,6 +117,12 @@ def side_modes(cfg, duel: bool, practice: dict) -> tuple:
     the machine plays the shuttle), on either track."""
     if practice.get("opponent") == "none":
         return ("joint" if cfg.action_level == "low" else "falcon", "absent")
+    if not duel and retest_level(cfg):                          # the practice player at the joint layer, as in
+        return ("joint" if cfg.action_level == "low" else "falcon", "joint")   # its practice world
+    if practice.get("opponent") == "practice_player" and PP_LEVEL == "low":   # G1FIX: the practice player (the
+        mine = practice.get("seat") or cfg.seats[0]                            # Engineer reference) at the joint layer
+        own = "joint" if cfg.action_level == "low" else "falcon"
+        return tuple(own if seat == mine else "joint" for seat in cfg.seats[:2])
     if cfg.action_level != "low":
         return ("falcon", "falcon")
     if not duel:
@@ -108,7 +138,7 @@ class BadmintonG1(MatchBase):
     camera_model = "request"                # core 0.5.5 sets "stream" (the every-step camera): a camera job is then the
                                             # current step's frame only (1 row x 2 tiles), else the 2 x 4 history
 
-    def __init__(self, cfg):
+    def __init__(self, cfg, replay: bool = False):
         practice = (cfg.params or {}).get("practice") or {}
         if practice.get("opponent") == "none" and len(cfg.seats) > 1:
             import dataclasses
@@ -116,26 +146,37 @@ class BadmintonG1(MatchBase):
         self.cfg = cfg
         self.dt = DT
         self.duel = len(cfg.seats) > 1
+        if self.duel and cfg.level is not None and int(cfg.level) in RETEST_LEVELS:
+            raise ValueError(f"opponent level {cfg.level}: format match only")
+        self.partner = retest_level(cfg)        # the opponent is the practice player (a retest-only level)
         self.court = court_of(cfg)
         self.practice = (cfg.params or {}).get("practice") or {}
         if self.duel:
             self.side_of = {cfg.seats[0]: 0, cfg.seats[1]: 1}
-            first = 0 if cfg.first in (None, cfg.seats[0]) else 1
+            named = 0 if cfg.first in (None, cfg.seats[0]) else 1
         else:
             self.side_of = {cfg.seats[0]: 0, OPPONENT: 1}
-            first = 0
+            named = 0
+        tw = None if self.practice else toss_winner(cfg, named)   # Law 6 (D7): the toss's winner serves unless it
+        first = named if tw is None else tw                       # chooses to receive (service)
         self.names = {v: k for k, v in self.side_of.items()}
-        self.g = M.G1Match(first=first, court=self.court, modes=side_modes(cfg, self.duel, self.practice))
+        self.g = M.G1Match(first=first, court=self.court, modes=side_modes(cfg, self.duel, self.practice),
+                           toss_winner=tw)
         self.level_ = None if self.duel else (cfg.level if cfg.level is not None else None)
         self.opp = None
         self.machine = None
-        if not self.duel and self.level_ is not None:
+        if not self.duel and self.level_ is not None and replay:
+            self.OPP = _ReplayOpponent           # a replay world (core 0.5.19): its commands are the recorded rows
+        elif not self.duel and self.level_ is not None:
             import opponent                    # the official opponent (private: never in a practice sandbox)
             from core import parity
             self.OPP = opponent
             seat = parity.seat_timing(cfg, DECL)    # the seat's timing (core 0.5.0): L, the camera latency
-            self.opp = opponent.Opponent(opponent.LEVELS[int(self.level_)], int(cfg.seed), side=1, court=self.court,
-                                         timing=seat, lead=max(seat.lead(), act_lead(None, "high")))
+            if self.partner:
+                self.opp = opponent.PartnerOpponent(int(self.level_), int(cfg.seed), self, side=1, timing=seat)
+            else:
+                self.opp = opponent.Opponent(opponent.LEVELS[int(self.level_)], int(cfg.seed), side=1,
+                                             court=self.court, timing=seat, lead=max(seat.lead(), act_lead(None, "high")))
             if getattr(cfg, "slowdown", None):          # a real-time match (eo): start its planners before t0 and
                 self.opp.wall_step = DT * float(cfg.slowdown)   # give its plans their wall-clock budget
                 self.opp.warm_up()
@@ -245,7 +286,7 @@ class BadmintonG1(MatchBase):
 
     def apply(self, seat, cmd):
         g = self.g
-        if seat == OPPONENT:
+        if seat == OPPONENT and not self.partner:
             return self.OPP.install(g, 1, cmd)
         s = self.side_of[seat]
         typ = cmd.get("type")
@@ -264,6 +305,10 @@ class BadmintonG1(MatchBase):
                 return {"rejected": f"toss: {bad[0]}"}
             g.toss(s, cmd["pos"], cmd.get("height", 0.0))
             return {"tossed_step": int(g.k)}
+        if typ == "stance":                     # G1RECV (D-g1reach-b): the receiver's stance per service court
+            return g.set_stance(s, {k: cmd[k] for k in ("right", "left") if k in cmd})
+        if typ == "service":                    # badminton-g1-8 (Law 6, D7): the toss's winner serves or receives first
+            return g.choose_service(s, cmd["choice"] == "serve")
         if typ in ("move", "walk_to"):
             why = g.command(s, ACT.move_command(cmd.get("base") or cmd.get("goal")))
             return {"rejected": why} if why else {"command": f"walking to {cmd.get('base') or cmd.get('goal')}"}
@@ -325,9 +370,40 @@ class BadmintonG1(MatchBase):
                                                       "vel_err_mps")}}
         else:
             o["command"] = "none"
-        if not self.duel:
-            o["opponent_level"] = self.level_
+        if self.cfg.format != "duel":            # the format's keys in every world of it (PCAM 11-03): a duel task's
+            o["opponent_level"] = self.level_    # machine world (one seat) has none, a match task's practice-player
+                                                 # world (two robots) has it (null: no scripted level there)
+        pr = (self.cfg.params or {}).get("practice") or {}
+        if PP_TRUTH and pr.get("opponent") == "practice_player" and seat != (pr.get("seat") or self.cfg.seats[0]) \
+                or seat == OPPONENT and self.partner:   # PPTRAIN-G1: the practice player's own seat (never yours) reads
+            o["robot"]["practice_truth"] = {"shuttle_pos": r(RL.to_side(s, g.sh.p), 4),   # the shuttle's true state
+                                            "shuttle_vel": r(RL.to_side(s, g.sh.v), 4),   # (declared: sport.toml
+                                            "live": bool(g.sh.live), "step": int(g.k)}   # truth_state)
         return o
+
+    def partner_view(self) -> dict:
+        """The practice player's view as its practice world gives it (core/practice.py pp_view, realtime_images =
+        false): the whitelisted state of its robot with the shuttle's true state, no images (opponent.PartnerOpponent)."""
+        from core.observe import filter_fields
+        if "whitelist" not in _LOCAL:
+            _LOCAL["whitelist"] = spec_mod.whitelist(DECL)
+        st, _ = filter_fields(self.observe(OPPONENT), _LOCAL["whitelist"])
+        core = {"seat": "B", "phase": "running", "done": False, "world": "running", "step": int(self.g.k),
+                "t_sim": self.g.k * DT}
+        return json.loads(json.dumps({"state": {**core, **st}, "observation": {}}, default=float))
+
+    def partner_spec(self) -> dict:
+        """The practice player's /spec (the joint layer, robot B; opponent.PartnerOpponent)."""
+        import dataclasses
+        c = dataclasses.replace(self.cfg, action_level="low")
+        return json.loads(json.dumps({"seat": "B", "side": 1, "protocol": "realtime", "revision": REVISION,
+                                      "action_level": "low", "play": c.play, "format": c.format,
+                                      **SPORT.spec(c, OPPONENT, self), "action": {"layer_delay_steps": 0}},
+                                     default=float))
+
+    def partner_parse(self, body) -> dict:
+        """The practice player's act body -> the joint layer's command for robot B (Refused as a seat's)."""
+        return JointLayer().parse(OPPONENT, body, self, {})
 
     def _snaps(self):
         g = self.g
@@ -353,6 +429,15 @@ class BadmintonG1(MatchBase):
 
     def render_state(self):
         return {"qpos": [q.tolist() for q in self.g.snapshot_view()["qpos"]]}
+
+    def spectator_state(self):
+        """The spectators' video (core/spectator.py): both robots in the court's frame (B turned from its own) and
+        the shuttle, the state of Sport.scene(cfg). Spectator output only: the match never calls it."""
+        import scene as SC
+        v = self.g.snapshot_view()
+        return {"qpos": np.r_[v["qpos"][0], SC.turned(v["qpos"][1])],
+                "mocap_pos": np.asarray(v["sh"] if v["live"] else (0.0, 0.0, -5.0), float),
+                "mocap_quat": SC.shuttle_quat(v["shv"])}
 
     def final_fields(self):
         g = self.g
@@ -385,7 +470,7 @@ class Machine:
         "lob": {"depth": (0.45, 0.95), "x": (-0.8, 0.8), "speed": (5.0, 18.0), "angle": (70.0, 82.0)},
     }
 
-    def __init__(self, seed, court, preset="standard", balls=None):
+    def __init__(self, seed, court, preset="standard", balls=None, scenes=None):
         if preset not in self.PRESETS:
             raise ValueError(f"machine preset must be one of {sorted(self.PRESETS)}")
         self.rng = np.random.default_rng([int(seed), 99])
@@ -394,14 +479,121 @@ class Machine:
         self.params = dict(self.PRESETS[preset])
         self.balls = None if balls is None else int(balls)
         self.launches = []
+        self.scenes = []                           # G1FIX (Chi 11-02): /set's queued scenes, one per point
+        self.cur = None                            # the scene of the point being played
+        if scenes:
+            self.load(scenes)
 
     def setup(self, g):
         g.leg.update(server=1, receiver=0, machine=True)
         if self.balls is not None:
             g.balls_cap = self.balls               # the drill ends after this many feeds (not at 11 points)
+        self.cur = self.scenes.pop(0) if self.scenes else None
+        if self.cur is not None:
+            self._stage(g)
+
+    def _stage(self, g):
+        """The scene's start: your robot placed at its stance (standing, the joints at their ready pose)."""
+        st = self.cur.get("stance")
+        if st is not None:
+            g.worlds[0].place(0, float(st[0]), float(st[1]), float(st[2]))
+        elif self.cur.get("right") is not None and g.stance[0].get("right" if self.cur["right"] else "left"):
+            xy = g.receive_spot(0, bool(self.cur["right"]))   # a serve scene: the receiver's chosen stance (G1RECV)
+            g.worlds[0].place(0, float(xy[0]), float(xy[1]), W.FACE)
+
+    # ---- /set (G1FIX, Chi 11-02): scenes for receive drills without whole points
+    KINDS = {                               # the opponent's serve kinds: launch angles tried (deg, in this order), the
+        "high": ((70, 66, 62, 58, 54, 50), "deep"),     # default landing (your frame: the depth of your service court)
+        "flick": ((44, 40, 36, 48, 52), "deep"),        # (the flattest angle that clears the net by 15 cm for
+        "drive": (tuple(range(10, 47, 3)), "mid"),      # drive and short: the contact, 1.10 m, is below the
+        "short": (tuple(range(16, 61, 3)), "short"),    # 1.52 m net, so even a drive rises)
+    }
+
+    def load(self, body):
+        """Queue scenes from /set (or /new's scene): {"scenes": [scene, ...]} or one scene's fields, with "repeat": n
+        (copies of it) and "clear": true (drop the queue first). Returns the number queued."""
+        if not isinstance(body, dict):
+            raise Refused("/set takes a JSON object")
+        if body.get("clear"):
+            self.scenes = []
+        items = body.get("scenes")
+        if items is None:
+            items = [{k: v for k, v in body.items() if k not in ("clear", "repeat")}] if \
+                any(k in body for k in ("serve", "launch", "stance")) else []
+            items = items * int(_num(body, "repeat", 1, 50, default=1))
+        if not isinstance(items, list) or len(items) + len(self.scenes) > 200:
+            raise Refused("scenes: a list, at most 200 queued")
+        new = [self.scene(x) for x in items]
+        self.scenes += new
+        return len(new)
+
+    def scene(self, x):
+        """One scene -> {"p0", "v0" (the match's frame), "stance", "delay_k", "kind"}. Your frame is the match's: you
+        on y < 0 facing +y, the net at y = 0."""
+        if not isinstance(x, dict):
+            raise Refused("a scene is a JSON object")
+        unknown = set(x) - {"serve", "court", "land", "launch", "stance", "delay_s"}
+        if unknown:
+            raise Refused(f"unknown scene fields: {sorted(unknown)}")
+        c = self.court
+        out = {"delay_k": int(round(_num(x, "delay_s", 0.0, 3.0, default=0.3) / DT))}
+        if x.get("stance") is not None:
+            raw = x["stance"]
+            st = _vec(x, "stance", len(raw) if isinstance(raw, (list, tuple)) and len(raw) in (2, 3) else 2)
+            if len(st) not in (2, 3):
+                raise Refused("stance: [x, y] or [x, y, yaw] (your pelvis, m; yaw rad, 0 = facing the net)")
+            if not (abs(st[0]) <= c.X + 0.5 and -c.Y - 0.5 <= st[1] <= -0.3):
+                raise Refused(f"stance: in your half (|x| <= {c.X + 0.5:.2f}, {-c.Y - 0.5:.2f} <= y <= -0.3)")
+            out["stance"] = [st[0], st[1], W.FACE + (st[2] if len(st) == 3 else 0.0)]
+        if (x.get("serve") is None) == (x.get("launch") is None):
+            raise Refused("a scene has a serve (kind) or a launch (the shuttle's state), not both")
+        if x.get("launch") is not None:
+            L = x["launch"]
+            if not isinstance(L, dict):
+                raise Refused("launch: {\"pos\": [x, y, z], \"vel\": [vx, vy, vz]} (your frame, m, m/s)")
+            p, v = _vec(L, "pos", 3), _vec(L, "vel", 3)
+            if not (abs(p[0]) <= c.X + 1.0 and abs(p[1]) <= c.Y + 1.0 and 0.2 <= p[2] <= 8.0):
+                raise Refused("launch pos: over the court (|x| <= X + 1, |y| <= Y + 1, 0.2 <= z <= 8 m)")
+            if float(np.linalg.norm(v)) > 80.0:
+                raise Refused("launch vel: at most 80 m/s")
+            out.update(p0=[float(a) for a in p], v0=[float(a) for a in v], kind="launch")
+            return out
+        kind = str(x["serve"])
+        if kind not in self.KINDS:
+            raise Refused(f"serve: one of {sorted(self.KINDS)}")
+        right = str(x.get("court", "right")) == "right"
+        if str(x.get("court", "right")) not in ("right", "left"):
+            raise Refused("court: right | left (your service court the serve goes to)")
+        thetas, depth = self.KINDS[kind]
+        if x.get("land") is not None:
+            land = _vec(x, "land", 2)
+            if not (abs(land[0]) <= c.X and -c.Y <= land[1] <= -0.05):
+                raise Refused("land: on your half [x, y] (|x| <= X, -Y <= y < 0)")
+        else:
+            sx = 0.5 * c.X * (1 if right else -1)
+            y = {"deep": -(c.Y - 0.15), "mid": -(c.SHORT + 0.6 * (c.Y - c.SHORT)), "short": -(c.SHORT + 0.12)}[depth]
+            land = [sx + float(self.rng.uniform(-0.25, 0.25)) * c.X, y + float(self.rng.uniform(-0.08, 0.08))]
+        # the server at its spot in its own service court diagonal to yours, the contact 1.10 m high (Law 9.1.6)
+        sp = c.spot(right)
+        p0 = RL.to_side(1, np.array([sp[0] + 0.2, sp[1] + 0.35, 1.10]))
+        sols = C.solve_launch(p0, np.array(land), list(thetas), vmax=40.0, net_top=c.NET_TOP)
+        if not sols:
+            raise Refused(f"no {kind} serve reaches {[round(a, 2) for a in land]} over the net")
+        out.update(p0=[float(a) for a in p0], v0=[float(a) for a in sols[0][2]], kind=kind,
+                   land=[round(float(a), 3) for a in land], right=right)
+        return out
 
     def tick(self, g):
         leg = g.leg
+        sc = self.cur
+        if sc is not None:
+            if leg.get("state") == "held" and g.k >= leg["ready"] + sc["delay_k"]:
+                self.launches.append({"k": int(g.k), "point": len(g.points), "p0": sc["p0"], "v0": sc["v0"],
+                                      "target": sc.get("land"), "scene": sc["kind"]})
+                g.sh.launch(np.array(sc["p0"]), np.array(sc["v0"]), hitter=0)
+                leg.update(state="rally", turn=0, last_hitter=1, last_k=g.k, delivered_k=g.k)
+                g.feet0 = None
+            return
         if leg.get("state") == "held" and g.k >= leg["ready"] + 30:
             c = self.court
             for _ in range(20):
@@ -421,7 +613,8 @@ class Machine:
 
 # ---------------------------------------------------------------------------------------------- action layers
 NONE = {"none": {}}
-HIGH_SCHEMA = {**SA.ACT.request_schema(), **SA.TOSS.request_schema(), **SA.MOVE.request_schema(), **NONE}
+HIGH_SCHEMA = {**SA.ACT.request_schema(), **SA.TOSS.request_schema(), **SA.MOVE.request_schema(), **NONE, **SA.STANCE,
+               **SA.SERVICE}
 LOW_SCHEMA = SA.LOW_SCHEMA
 
 
@@ -453,6 +646,27 @@ def parse_toss(seat, body, match, lead):
     if bad:
         raise Refused(f"toss refused: {bad[0]}", bad[1])
     return {"type": "toss", "pos": pos, "height": h}
+
+
+def parse_stance(body):
+    """G1RECV (D-g1reach-b): {"type": "stance", "right": [x, y] | null, "left": [x, y] | null} (each optional)."""
+    extra = sorted(set(body) - {"type", "right", "left"})
+    if extra:
+        raise Refused(f"unknown field(s) {extra} for stance")
+    if "right" not in body and "left" not in body:
+        raise Refused("stance needs right and/or left: your pelvis [x, y] when you receive in that service court")
+    return {"type": "stance", **{k: (None if body[k] is None else _vec(body, k, 2)) for k in ("right", "left")
+                                 if k in body}}
+
+
+def parse_service(body):
+    """badminton-g1-8 (Law 6, D7): {"type": "service", "choice": "serve" | "receive"}: the toss's winner's choice."""
+    extra = sorted(set(body) - {"type", "choice"})
+    if extra:
+        raise Refused(f"unknown field(s) {extra} for service")
+    if body.get("choice") not in ("serve", "receive"):
+        raise Refused("service needs choice: serve or receive (the toss's winner, before the first serve opens)")
+    return {"type": "service", "choice": body["choice"]}
 
 
 def parse_base(body, key="base"):
@@ -490,6 +704,10 @@ class SkillLayer:
             raise Refused(f"unknown field(s) {extra} for {typ}")
         if typ == "none":
             return {"type": "none"}
+        if typ == "stance":
+            return parse_stance(body)
+        if typ == "service":
+            return parse_service(body)
         if typ == "move":
             return {"type": "move", "base": parse_base(body)}
         if typ == "toss":
@@ -529,7 +747,7 @@ class SkillLayer:
     def lower(self, seat, cmd, prepared, match):
         k0 = max(int(prepared["k_effect"]), int(match.k))
         info = {"effect_step": k0}
-        if cmd["type"] in ("none", "toss", "move"):
+        if cmd["type"] in ("none", "toss", "move", "stance"):
             return dict(cmd), info
         if prepared.get("status") != "ok":
             return {"type": "none"}, dict(info, notes=prepared.get("why", "not executed"), executed=False)
@@ -594,6 +812,10 @@ class JointLayer:
             return {"type": "none"}
         if typ == "toss":
             return parse_toss(seat, body, match, 1)
+        if typ == "stance":
+            return parse_stance(body)
+        if typ == "service":
+            return parse_service(body)
         groups = body.get("groups")
         if not isinstance(groups, list) or not groups or any(g not in SA.GROUP_WIDTH for g in groups) or \
                 len(set(groups)) != len(groups) or groups != sorted(groups, key=list(SA.GROUP_WIDTH).index):
@@ -779,6 +1001,30 @@ def png(img: np.ndarray) -> bytes:
 _LOCAL = {}
 
 
+class _ReplayOpponent:
+    """The official opponent's command installation in a world built with replay=True (no program of its own:
+    opponent.py is private): the same steps as opponent.install (kept identical). Core 0.5.24 removed the seats'
+    replay worlds, its only user; the world option stays for offline tools."""
+
+    @staticmethod
+    def install(m, side: int, cmd: dict) -> dict:
+        out = {}
+        k_eff = int(cmd.get("k_eff", m.k))
+        if cmd.get("stroke"):
+            for c in ACT.stroke_commands(cmd["stroke"], k_eff):
+                why = m.command(side, c)
+                if why:
+                    out.setdefault("refused", []).append(why)
+        if cmd.get("cmd"):
+            why = m.command(side, cmd["cmd"])
+            if why:
+                out.setdefault("refused", []).append(why)
+        if cmd.get("toss"):
+            pos, rel = cmd["toss"]
+            m.pending_toss[side] = (k_eff + int(rel), pos)
+        return out
+
+
 class BadmintonG1Sport:
     name = "badminton_g1"
     protocol = "realtime"
@@ -820,24 +1066,55 @@ class BadmintonG1Sport:
 
     # the practice world (core/practice.py): opponents none (the shuttle machine), practice_player (the practice player, its own
     # container: sport.toml [devworld.practice_player]) and self (format duel); the world seed 1 000 000 + the practice seed
-    def practice_config(self, cfg, seat, opponent, seed, scene):
+    def practice_config(self, cfg, seat, opponent, seed, scene, first=None):
         import dataclasses
         from core.practice import SEED_BASE
         if type(seed) is not int or seed < 0:
             raise Refused("seed must be a non-negative integer")
         base = dict(seed=SEED_BASE + int(seed), level=None)
         if opponent in (None, "none"):
-            return dataclasses.replace(cfg, seats=(seat,), first=None, **base,
-                                       params=dict(cfg.params or {}, practice={"opponent": "none"}))
+            params = dict(cfg.params or {}, practice={"opponent": "none"})
+            if scene:                                # /new's scene: the same as /set (queued scenes, G1FIX)
+                params["machine"] = dict((cfg.params or {}).get("machine") or {}, scenes=scene, balls=10 ** 6)
+            return dataclasses.replace(cfg, seats=(seat,), first=None, **base, params=params)
         if opponent == "practice_player":                   # the duel's world: you on your seat, the partner on the other robot
             seats = ("A", "B")
             mine = seat if seat in seats else "A"
-            return dataclasses.replace(cfg, seats=seats, first=mine, **base,
+            other = "B" if mine == "A" else "A"
+            # who serves first (G1FIX 11-02): /new's "first" (you / opponent / A / B), else by the practice seed: you
+            # on even seeds, the practice player on odd ones (with you always first, a seat that wins on its serve
+            # never received in practice)
+            if first in (None, ""):
+                f = mine if int(seed) % 2 == 0 else other
+            elif first in ("you", mine):
+                f = mine
+            elif first in ("opponent", other):
+                f = other
+            else:
+                raise Refused("first must be you, opponent, A or B")
+            return dataclasses.replace(cfg, seats=seats, first=f, **base,
                                        params=dict(cfg.params or {}, practice={"opponent": "practice_player", "seat": mine}))
         if opponent == "self" and len(cfg.seats) > 1:
             return dataclasses.replace(cfg, **{k: v for k, v in base.items() if k != "level"})
         raise Refused("practice opponents here: none (the shuttle machine), practice_player (the practice player)"
                       f"{' and self' if len(cfg.seats) > 1 else ''}")
+
+    def practice_set(self, m, seat, body):
+        """/set (G1FIX, Chi 11-02): queue receive scenes for the shuttle machine (opponent none): the opponent's serve of
+        a kind (high, flick, drive, short) to your service court or a landing you choose, or any shuttle state
+        (a mid-rally shot), with your robot at a stance. One scene per point, in order; a scene set while a point
+        waits for its feed starts that point. The reply holds no shuttle state."""
+        mc = getattr(m, "machine", None)
+        if mc is None:
+            raise Refused("/set queues scenes for the shuttle machine: only in a practice world with opponent none", 409)
+        n = mc.load(body if isinstance(body, dict) else {})
+        g = m.g
+        if n:                                    # a scene drill: no game end (11 points) or point guard; the world
+            g.balls_cap = 10 ** 6                # runs until you close it (the machine's own feeds after the queue)
+        if mc.cur is None and mc.scenes and g.leg.get("state") == "held" and not g.done:
+            mc.cur = mc.scenes.pop(0)            # the waiting point plays the first scene
+            mc._stage(g)
+        return {"ok": True, "queued": n, "waiting": len(mc.scenes) + (mc.cur is not None)}
 
     def practice_seats(self, cfg_p, seat):
         pr = (cfg_p.params or {}).get("practice") or {}
@@ -870,7 +1147,14 @@ class BadmintonG1Sport:
                                "nominal_effective_mass_kg": CT.M_NOMINAL},
             "match": {"win_points": M.WIN_POINTS, "cap_points": M.CAP_POINTS, "max_hits": M.MAX_HITS,
                       "max_points_played": M.MAX_POINTS, "opponent_level": m.level_ if not m.duel else None,
-                      "first_server": m.names[m.g.first]},
+                      "first_server": m.names[m.g.first],
+                      "toss": None if m.g.coin is None else {
+                          "winner": m.names[m.g.coin["winner"]],
+                          "rule": "BWF Law 6: the toss is drawn from the match seed; its winner chooses to serve or "
+                                  "receive first with {'type':'service','choice':'serve'|'receive'} before the first "
+                                  "point's serve opens (1 s after the start; state.serve.toss: won, choice, "
+                                  "choose_until_s); without a choice it serves first. The choice of ends is not offered: "
+                                  "the hall's two halves are identical"}},
             "serve": {"spot_right_court_xy": c.spot(True).tolist(), "spot_left_court_xy": c.spot(False).tolist(),
                       "feet_tolerance_m": {"horizontal": M.FOOT_TOL, "lift": M.FOOT_LIFT},
                       "window_s": round(C.SERVE_WINDOW_STEPS * DT, 3), "ready_s": round(C.READY_STEPS * DT, 3),

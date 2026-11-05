@@ -138,20 +138,34 @@ LOW_SCHEMA = {
     "toss": {"pos": {"type": "vector", "len": 3}, "height": {"type": "number", "optional": True}},
     "none": {},
 }
+# G1RECV (D-g1reach-b, Chi 11-02): the receiver stands anywhere within its service court (BWF Law 9.1.3); at both layers
+STANCE = {"stance": {
+    "right": {"type": "vector", "len": 2, "optional": True,
+              "doc": "your pelvis [x, y] (your frame) when you receive in your right service court (0 < x < X, -Y < y < "
+                     "-short service line); null: back to the spot"},
+    "left": {"type": "vector", "len": 2, "optional": True,
+             "doc": "the same for your left service court (-X < x < 0); null: back to the spot"}}}
+LOW_SCHEMA.update(STANCE)
+# badminton-g1-8 (BWF Law 6, D7): the toss's winner chooses to serve or receive first; at both layers
+SERVICE = {"service": {
+    "choice": {"type": "string", "doc": "serve or receive: the toss's winner's choice (state.serve.toss.won), before "
+                                        "the first point's serve opens (state.serve.toss.choose_until_s); once; "
+                                        "without it the winner serves first"}}}
+LOW_SCHEMA.update(SERVICE)
 
 
 def low_describe() -> dict:
     return {"commands": LOW_SCHEMA, "rate_hz": 100, "max_rows": MAX_ROWS, "groups": dict(GROUP_WIDTH),
             "given": "every joint is your program's from the moment the robot is placed (commands: plan, toss, "
-                     "none)",
+                     "stance, service, none)",
             "execution": "each row is the robot's target from the next 10 ms control step (the last row stays the "
                          "goal until your next plan); saturated, never refused, at the joint ranges and at each "
                          "joint's speed limit from the previous step's target (qd at the speed limits, tau at "
                          "Unitree's efforts); the PD tau = kp (q_target - q) + kd (qd_target - qd) + tau at every 2 ms "
                          "physics step, no gravity compensation; every torque through Unitree's motor torque-speed "
                          "curves; malformed plans are refused and change nothing",
-            "placed": "at the start of every rally both robots are stood up and placed at their spots (fallen or "
-                      "not), every joint of yours held where it was put at the default gains (with them alone it "
+            "placed": "at the start of every rally both robots are stood up and placed at their spots, the receiver "
+                      "at its chosen stance (stance; fallen or not), every joint of yours held where it was put at the default gains (with them alone it "
                       "sinks and falls in about 1.5 s); within a rally nobody lifts a fallen robot, yours or the "
                       "opponent's: it stays down until it gets up or the next rally starts",
             "chain": "the same chain as data: /opt/robot/g1_badminton_chain.json (bodies.gpu.chain: CpuChain on one "
