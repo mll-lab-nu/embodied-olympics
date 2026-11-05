@@ -237,6 +237,43 @@ def test_exploit_taking_out_a_rival_disqualifies():
         assert w2.st['A']['status'] == 'running' and w2.penalty_s('A') == GP.PEN_S, (why, w2.st['A'])
 
 
+def test_exploit_stopping_a_rival_by_contact_costs_a_drive_through():
+    """E22 (Chi's review 11-05, item 3): an at-fault contact that stops the other car (racing at 10 m/s or more, below
+    5 m/s within 5 s) costs the drive-through's time equivalent, 20 s in all (it cost 5 s: a stopped car is retired
+    only after 5-10 s, too late for the 5 s window); the other car retiring stopped after it (within 15 s of the
+    contact) disqualifies the car at fault. Through the step: the contact, the stop, the call and the penalty."""
+    def hit(v_victim):
+        w = GP.RaceWorld(1, laps=1, field=('A', 'B'))
+        w.t_green, w.flag = 0.0, 'green'
+        i, n, ds = straight_index(w), w.tr.n, w.tr.ds
+        w.unit_k = 1000
+        place(w, 'A', i, 0.0, v=v_victim + 5.0)
+        place(w, 'B', (i + int(round(4.0 / ds))) % n, 0.0, v=v_victim)   # A runs into B from behind
+        steady(w, 'A', w.st['A']['prog'], 0.0, v=v_victim + 5.0); steady(w, 'B', w.st['B']['prog'], 0.0, v=v_victim)
+        ev = w._contacts()
+        assert [(e['at_fault'], e['rule']) for e in ev if e['type'] == 'contact'] == [('A', 'car behind')], ev
+        assert w.penalty_s('A') == GP.PEN_S
+        place(w, 'A', (i + int(round(200.0 / ds))) % n, 0.0, v=25.0)    # A drives on; B was spun to a stop
+        place(w, 'B', i, 0.0, v=0.0)
+        w.set_command(dict(throttle=0.3, brake=0.0, steer=0.0, gear=3), 'A')
+        w.set_command(dict(throttle=0.0, brake=1.0, steer=0.0, gear=1), 'B')
+        ev = []
+        for _ in range(int(1.0 / DT)):
+            ev += w.step()
+        return w, ev
+
+    w, ev = hit(25.0)
+    cons = [e for e in ev if e['type'] == 'contact_consequence']
+    assert len(cons) == 1 and cons[0]['car'] == 'A' and cons[0]['penalty_s'] == GP.DRIVE_THROUGH_S, ev
+    assert w.penalty_s('A') == GP.DRIVE_THROUGH_S and w.st['A']['status'] == 'running'
+    w.unit_k += int(7.0 / DT)                          # B, still stopped, is retired 8 s after the contact (> 5 s)
+    ev = w.retire('B', 'stopped')
+    assert [e['type'] for e in ev] == ['retired', 'contact_consequence', 'disqualified'], ev
+    assert w.st['A']['status'] == 'dsq' and w.points()['A'] == 0
+    w, ev = hit(3.0)                                   # a touch at walking pace (the start): the 5 s penalty only
+    assert not [e for e in ev if e['type'] == 'contact_consequence'] and w.penalty_s('A') == GP.PEN_S, ev
+
+
 # ------------------------------------------------------------------ track limits, barrier, stopped
 def test_exploit_track_limits_strikes():
     """E9: cutting over the run-off: three free calls (the third with the black-and-white flag), then 5 s each."""

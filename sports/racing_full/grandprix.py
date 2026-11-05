@@ -18,8 +18,10 @@ Calls      track limits (the time trial's call: all four wheels past a white lin
            a car below STOP_V for STOP_S, or on the road below SLOW_V for SLOW_S, is retired (stopped), and so is a car
            WRONG_WAY_M behind its own furthest progress (the wrong way); a lap counts only when the car passes its
            furthest progress over the timing line (reversing over the line and back gains nothing); contacts between
-           cars are judged (blame()) and the car at fault gets PEN_S (it is disqualified when the other car hits the
-           barrier or is stopped within VICTIM_S: causing a retirement never pays in the points; a pair touching again within CONTACT_REARM_S is the same incident), its CONTACT_DSQ-th
+           cars are judged (blame()) and the car at fault gets PEN_S, DRIVE_THROUGH_S in all when the other car is
+           stopped by it (below SLOW_V within VICTIM_S), and it is disqualified when the other car hits the barrier
+           within VICTIM_S or retires stopped after it (causing a retirement never pays in the points; a pair touching
+           again within CONTACT_REARM_S is the same incident), its CONTACT_DSQ-th
            at-fault contact disqualifies it (black flag); weaving while defending (on a straight, WEAVE_N changes of
            direction of WEAVE_M or more of the offset from the plan line within WEAVE_S, i.e. a third move, made
            with a car within DEFEND_M behind and none within ATTACK_M ahead) shows the black-and-white flag, then costs PEN_S each time; blue flags: a car about to be lapped (a car a lap
@@ -57,6 +59,17 @@ PEN_S = 5.0                          # FIA F1 art. 54.3 a: the 5 s time penalty
 CONTACT_DSQ = 3                      # the third at-fault contact: black flag (as the drone race's WARNINGS_OUT)
 VICTIM_S = 5.0                       # an at-fault contact after which the other car, within this, hits the barrier or is
 CONSEQUENCE_WHY = ('barrier', 'stopped')   # stopped disqualifies the car at fault (not when the other parks or leaves)
+# racing-full-5.2 (Chi's review 11-05, item 3: stopping a car by contact cost only 5 s, because a stopped car is retired
+# only after SLOW_S / STOP_S, later than VICTIM_S): the penalty scales with the consequence. FIA F1 Sporting
+# Regulations art. 54.3: a 5 s or 10 s time penalty, a drive-through, a stop-and-go, up to disqualification, by the
+# stewards' judgement of the incident; a drive-through that cannot be served (here: no pit lane) is 20 s added to the
+# race time (art. 54.4). A2RL's regulations are not public; its 2025 Grand Final had a car stopped mid-corner hit and
+# retired (RULES_race.md S3). Here, deterministic: an at-fault contact costs PEN_S; when the other car, at least
+# VICTIM_V before the contact, is below SLOW_V within VICTIM_S (stopped or spun), the car at fault gets the
+# drive-through's time equivalent DRIVE_THROUGH_S in all; when the other car then retires (the barrier, or stopped:
+# retired within VICTIM_S + STOP_S of the contact), the car at fault is disqualified
+DRIVE_THROUGH_S = 20.0               # FIA F1 art. 54.4: a drive-through not served = 20 s added to the race time
+VICTIM_V = 10.0                      # the other car was racing (not a touch at the start from rest)
 LIMIT_FREE = 3                       # track limits: three free calls, the third with the black-and-white flag
 STOP_V, STOP_S = 1.0, 10.0           # stopped: the time trial's rule (world.STOP_S)
 SLOW_V, SLOW_S = 5.0, 5.0            # stopped on the road (A2RL 2025: a car stopped mid-corner was hit)
@@ -242,7 +255,7 @@ class RaceWorld:
         self.park(s)
         ev = [self.call('disqualified' if dsq else 'retired', s, why=why)]
         for pv in list(self.pending_victims):        # the car at fault in a contact this car retires from
-            if pv['victim'] != s or self.t() - pv['t'] > VICTIM_S:
+            if pv['victim'] != s or self.t() - pv['t'] > (VICTIM_S + STOP_S if pv['stopped'] else VICTIM_S):
                 continue
             self.pending_victims.remove(pv)
             f = pv['fault']
@@ -285,6 +298,7 @@ class RaceWorld:
             ev += self._referee_car(s)
         ev += self._formation()
         ev += self._contacts()
+        ev += self._consequences()
         ev += self._blue_and_weave()
         ev += self._end()
         return ev
@@ -421,10 +435,33 @@ class RaceWorld:
                 else:
                     ev += self.penalise(fault, PEN_S, f'contact ({rule})', self.call('contact_penalty', fault,
                                                                                     other=victim))
-                    self.pending_victims.append(dict(fault=fault, victim=victim, t=self.t()))
+                    self.pending_victims.append(dict(fault=fault, victim=victim, t=self.t(), v0=self.speed(victim),
+                                                     stopped=False))
         for pair in now:
             self.last_touch[pair] = self.unit_k
         self.touching = now
+        return ev
+
+    def _consequences(self):
+        """An at-fault contact's consequence (DRIVE_THROUGH_S): the other car, racing at VICTIM_V or more at the
+        contact, below SLOW_V within VICTIM_S (stopped or spun): the car at fault's penalty becomes the drive-through's
+        time equivalent (DRIVE_THROUGH_S in all, PEN_S of it given at the contact). Its retirement after that, within
+        VICTIM_S + STOP_S of the contact, disqualifies the car at fault (retire())."""
+        ev, t = [], self.t()
+        for pv in list(self.pending_victims):
+            age = t - pv['t']
+            if age > (VICTIM_S + STOP_S if pv['stopped'] else VICTIM_S):
+                self.pending_victims.remove(pv)
+                continue
+            v, f = pv['victim'], pv['fault']
+            if (pv['stopped'] or pv['v0'] < VICTIM_V or self.st[v]['status'] != 'running'
+                    or self.speed(v) >= SLOW_V):
+                continue
+            pv['stopped'] = True
+            if self.st[f]['status'] in ('running', 'finished'):
+                ev += self.penalise(f, DRIVE_THROUGH_S - PEN_S, 'contact: the other car was stopped (drive-through)',
+                                    self.call('contact_consequence', f, other=v, why='stopped by the contact',
+                                              penalty_s=DRIVE_THROUGH_S))
         return ev
 
     def gap(self, a, b):

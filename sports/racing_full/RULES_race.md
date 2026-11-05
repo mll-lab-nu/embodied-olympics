@@ -40,7 +40,7 @@ simplified shape).
 | Contact, the car behind | S2 (the leading car has the right of way) | `contact` rule `car behind` | no overlap: more than `OVERLAP_M` (the wheelbase, 3.115 m) back |
 | Contact, squeeze alongside | S6 IV 2 c | `contact` rule `squeeze` | `SQUEEZE_M` 0.5 |
 | Contact, incidental | stewards' practice | `contact` with `at_fault` null | none |
-| Contact consequence | S5 (the black flag); the stewards' practice for causing a collision that ends another car's race | `contact_consequence` + `disqualified` when the other car hits the barrier or is stopped within `VICTIM_S` 5 s (not when it parks or leaves) | `VICTIM_S` 5, `CONSEQUENCE_WHY` |
+| Contact consequence | S5 art. 54.3 (time penalties up to a drive-through, a stop-and-go and disqualification by the stewards' judgement), art. 54.4 (a drive-through not served is 20 s added to the race time); S3 (a car stopped mid-corner was hit and retired); the black flag for causing a collision that ends another car's race | the other car racing at `VICTIM_V` or more and below `SLOW_V` within `VICTIM_S`: `contact_consequence` + `penalty` up to `DRIVE_THROUGH_S` in all (11-05); `contact_consequence` + `disqualified` when the other car hits the barrier within `VICTIM_S`, or retires stopped within `VICTIM_S` + `STOP_S` after being stopped by the contact (not when it parks or leaves) | `VICTIM_S` 5, `VICTIM_V` 10 m/s, `SLOW_V` 5 m/s, `DRIVE_THROUGH_S` 20, `CONSEQUENCE_WHY` |
 | Disqualification | S5 (the black flag) | `disqualified` at the 3rd at-fault contact | `CONTACT_DSQ` 3 |
 | Weaving | S6 IV 2 b | `weaving`, `black_white_flag` (1st), then `penalty` | `WEAVE_M` 1.5, `WEAVE_N` 2 (a third move), `WEAVE_S` 6, `DEFEND_M` 30, `ATTACK_M` 40, `STRAIGHT_K` 1/500 m |
 | Blue flags | S5 | `blue_flags_ignored` + `penalty`, every `BLUE_S` | `BLUE_M` 60, `BLUE_S` 10 |
@@ -68,8 +68,12 @@ simplified shape).
   pass before the green flag.
 - **Penalties.** One unit, a 5 s time penalty (S5 art. 54.3 a), with no pit lane. A race of autonomous cars has no
   pit lane to serve a drive-through. A time penalty keeps the car on the circuit and keeps the measurement of
-  racecraft. Two exceptions disqualify: the third at-fault contact, and an at-fault contact after which the other car
-  hits the barrier or is stopped within 5 s. A time penalty would leave an incentive in the series: knocking the
+  racecraft. Review 11-05 (Chi): the penalty scales with the consequence. An at-fault contact that stops the other
+  car (racing at 10 m/s or more, below 5 m/s within 5 s) costs the drive-through's time equivalent, 20 s in all
+  (S5 art. 54.4: a drive-through that cannot be served is 20 s added to the race time); before, it cost 5 s, because
+  a stopped car is retired only after 5-10 s, after the 5 s window. Two exceptions disqualify: the third at-fault
+  contact, and an at-fault contact after which the other car hits the barrier within 5 s or, stopped by it, is
+  retired stopped within 15 s. A time penalty would leave an incentive in the series: knocking the
   points leader out of race 3 costs 10 s but takes its 25 points away. A car that parks or leaves after a contact
   costs the other car nothing, so no car can sacrifice itself to have a rival disqualified.
 - **Blue flags.** 60 m and 10 s, then 5 s every 10 s. A lapped car must give way, but it is never retired for not
