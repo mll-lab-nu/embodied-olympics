@@ -460,3 +460,16 @@ digest = "sha256:fa85786b0ff78efaac34d8c6b68a0777b06e2198420046256a3cd60c5881626
 [[tasks]]
 name = "robot-coding-bench/javelin-single-program-lowlevel-persistent-standard"
 digest = "sha256:cea3c1d751c2a1155b72511f15b3975c437061002a992e31de393a78b6bdcea4"
+
+[[tasks]]
+name = "robot-coding-bench/tennis_g1-duel-wallclock-program-engineer-standard"
+digest = "sha256:12423dcfd88840fa3a9272ff9a68db6eee0f7e1a91e6c099c51af11d578d80e4"
+
+[[tasks]]
+name = "robot-coding-bench/tennis_g1-match-wallclock-program-engineer-standard"
+digest = "sha256:aff668fc40131d68fcc0904360c37e5af406fd1ec8f9c5a3d1dcb8dbcc52a708"
+
+[[tasks]]
+name = "robot-coding-bench/tennis_g1-duel-wallclock-program-engineer-persistent-standard"
+digest = "sha256:3762544bfa2504679e549469ac0b1f03dd5fe39eeb5661c46be177e242059a16"
+
