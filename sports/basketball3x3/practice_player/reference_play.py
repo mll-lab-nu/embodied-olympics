@@ -9147,8 +9147,10 @@ class CoachReference:
                     self.log["status"] += 1
                 self._sightings(eyes, now)
                 if now.get("done"):
-                    print(json.dumps({"coach_reference_live": {**self.log, "ahead": True, "timing": self._timing()}}),
-                          file=sys.stderr, flush=True)
+                    sim = {"pool": bool(self.__dict__.get("_simpool")),
+                           "used": {str(n): getattr(p, "sim_used", 0) for n, p in self.players.items()}}
+                    print(json.dumps({"coach_reference_live": {**self.log, "ahead": True, "sim": sim,
+                                                               "timing": self._timing()}}), file=sys.stderr, flush=True)
                     return now
                 if (now.get("world") == "frozen" and now.get("phase") == "review"
                         and not (now.get("ready") or {}).get(c.seat)):

@@ -46,7 +46,15 @@ low-12 table, walk-in data and B9 throws carry over).
   * tests: test_reference_live_ahead_loop_on_time (the fake live service: every act at latency 0, the walk-in throws
     go in).
   Numbers (in process and an offline timing model; the live share is measured on the release machine, stage 6):
-  RESULTS_PENDING.
+  * in process nothing changed: the low-16 reference and low-17's against L1, seed 1, 1500 world steps with its
+    cameras: the same world digest (a6cba515...) and score;
+  * its decision on each state (the low-16 loop's critical path), thread CPU on a loaded 7950X, L1 s1, 1500 steps:
+    p50 4.05 / p95 5.20 / p99 5.97 ms (max 97 ms: the walk-in's choice at a check ball); the ahead loop's critical
+    path is the send alone (its decision one step ahead: wall p50 6.8 / p99 17.5 ms with the simulator pool, the
+    whole 20 ms period to do it in);
+  * an offline timing model (BM's x1_timing_model.py: the world fitted to #703's run B, the transport calibrated so
+    that the low-16 loop gives run B's 51 %): the ahead loop 97-98.5 % of acts at latency 0;
+  * the fake live service (tests): every act at latency 0, the walk-in throws go in.
 * **2 h of preparation** (D15; the maintainer 11-05: the standard 2 h, STANDARDS C1; the only 4 h real match, 11-04,
   used 82 min of its 4 h): `[timing] start_timeout_s = 7200` (14400 from low-14 to low-16). The worst-case wall time
   is 12600 s (D23: 7200 s preparation + 41 x 120 s reviews + 480 s x 1), the safety cap 13231 s (3 h 40 min), the agent's time
