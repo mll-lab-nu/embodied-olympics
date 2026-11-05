@@ -57,6 +57,9 @@ from bodies import load_body
 from bodies import selfcollision as SC
 from bodies.control.arbiter import Arbiter
 from bodies.control.opencontrol import SAT_KINDS, OpenArbiter, walker_usage
+from bodies.selfcollision import Monitor as _Monitor
+from bodies.sensing import JointSensing as _JointSensing
+from bodies.servo import Actuators as _Actuators
 
 TEAMS = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
@@ -252,6 +255,8 @@ GRIP_STATES = ("open", "close")
 FRICTION_CONE = "elliptic"
 
 B = load_body("unitree_g1")
+_ACT_WRITE, _ACT_LIMIT, _SENSE_MEASURE = _Actuators.write, _Actuators.limit, _JointSensing.measure
+X1_BATCH = True  # BatchPD / selfcol_update_all / the vectorised contact scan (bit-identical; False: the per-robot loops)
 
 # the open control's settings (sport.toml [modes.low]: walker, gains, feedforward; switchable there)
 _LOW = tomllib.loads((Path(__file__).resolve().parent / "sport.toml").read_text())["modes"]["low"]
@@ -287,6 +292,142 @@ if FALL_RULE not in ("D", "getup"):
 PLAIN_HOLD = "plain"
 UP_Z, UP_TILT = 0.60, math.radians(34.0)  # rule D: up again (badminton_g1 robot.py UP_Z, UP_TILT)
 N_JOINTS = 29  # the G1's actuated joints (the arbiter's order: legs 12, waist 3, arms 14)
+
+
+class BatchPD:
+    """All robots' Arbiter.apply in one pass (x1 speed, bit-identical): the same element-wise arithmetic as
+    bodies/control/arbiter.py Arbiter.apply, bodies/sensing.py JointSensing.measure and bodies/servo.py
+    Actuators.write, on the six robots' joints concatenated (one numpy call per operation instead of six), each robot's
+    sensor stream drawn from its own generator as before, each robot's counters as before. Only for the stage this
+    sport uses (implicit damping, no rate limit, no thermal or bus model, one envelope setting for all); anything else
+    goes through each arbiter's own apply."""
+
+    def __init__(self):
+        self._key, self._c = None, None
+
+    @staticmethod
+    def eligible(arbs) -> bool:
+        if not arbs or any(a is None for a in arbs):
+            return False
+        sens = {a.sense is None for a in arbs}
+        env = {bool(a.use_envelope) and a._env is not None for a in arbs}
+        sub = {a.substeps for a in arbs}
+        dts = {float(a.act.dt) for a in arbs}
+        flats = {(a.act._bias[0].__array_interface__["data"][0], a.act._bias[0].size) for a in arbs if a.act.implicit}
+        return (len(sens) == 1 and len(env) == 1 and len(sub) == 1 and len(flats) == 1 and len(dts) == 1 and all(
+            type(a).apply is Arbiter.apply and a.act.implicit and a.act.step_max is None and a.act.thermal is None
+            and a.act.power is None and type(a.act).write is _ACT_WRITE and type(a.act).limit is _ACT_LIMIT
+            and (a.sense is None or type(a.sense).measure is _SENSE_MEASURE) for a in arbs))
+
+    def _consts(self, arbs):
+        key = tuple((id(a), id(a.act), id(a.sense), id(a.act.tau_max), id(a.act.inertia), id(a.act._curve())
+                     if a.use_envelope and a._env is not None else 0) for a in arbs)
+        if key != self._key:
+            cat = np.concatenate
+            c = {"qadr": cat([a.qadr for a in arbs]), "vadr": cat([a.vadr for a in arbs]),
+                 "avadr": cat([a.act.vadr for a in arbs]), "aid": cat([a.act.aid for a in arbs]),
+                 "ix": cat([a.act._bias[1] for a in arbs]), "flat": arbs[0].act._bias[0],
+                 "tau_max": cat([a.act.tau_max for a in arbs]),
+                 "inertia": cat([a.act.inertia if a.act.inertia is not None else np.full(len(a.act.aid), np.inf)
+                                 for a in arbs]),
+                 "has_inertia": any(a.act.inertia is not None for a in arbs)}
+            n = [len(a.qadr) for a in arbs]
+            c["seg"] = [slice(o, o + k) for o, k in zip(np.cumsum([0] + n[:-1]), n)]
+            na = [len(a.act.aid) for a in arbs]
+            c["aseg"] = [slice(o, o + k) for o, k in zip(np.cumsum([0] + na[:-1]), na)]
+            if arbs[0].sense is not None:
+                c["quantum"] = cat([a.sense.quantum for a in arbs])
+                c["q_std"] = cat([a.sense.q_std for a in arbs])
+                c["q_std_v"] = cat([a.sense.q_std_v for a in arbs])
+                c["qd_std"] = cat([a.sense.qd_std for a in arbs])
+            if arbs[0].use_envelope and arbs[0]._env is not None:
+                cc = [a.act._curve() for a in arbs]
+                c["curve"] = tuple(cat([x[f] for x in cc]) for f in range(5))
+            self._key, self._c = key, c
+        return self._c
+
+    def apply(self, arbs, d, j):
+        c = self._consts(arbs)
+        cat = np.concatenate
+        q, qd = d.qpos[c["qadr"]], d.qvel[c["vadr"]]
+        if arbs[0].sense is not None:  # JointSensing.measure, each robot's 2n draws from its own generator
+            zs = [a.sense.rng.standard_normal(2 * a.sense.n) for a in arbs]
+            zq = cat([z[: a.sense.n] for z, a in zip(zs, arbs)])
+            zd = cat([z[a.sense.n:] for z, a in zip(zs, arbs)])
+            quant = c["quantum"]
+            qm = q + (c["q_std"] + c["q_std_v"] * np.abs(qd)) * zq
+            qm = np.where(quant > 0, np.round(qm / np.where(quant > 0, quant, 1.0)) * quant, qm)
+            qdm = qd + c["qd_std"] * zd
+            for a, sl in zip(arbs, c["seg"]):
+                a.sense.last = (qm[sl], qdm[sl])
+                a.sense.samples += 1
+            q, qd = qm, qdm
+        s = j / arbs[0].substeps
+        q_a = cat([a.q_a for a in arbs])
+        q_des = q_a + (cat([a.q_b for a in arbs]) - q_a) * s
+        kd = cat([a.kd for a in arbs])
+        tau = (cat([a.kp for a in arbs]) * (q_des - q) + kd * (cat([a.qd_des for a in arbs]) - qd)
+               + cat([a.ff for a in arbs]) + cat([a.wrist_ff for a in arbs]))
+        tau = tau + np.where(cat([a.bias_mask for a in arbs]), d.qfrc_bias[c["vadr"]], 0.0)
+        # Actuators.write (implicit stage: the envelope, the torque limit, the implicit damping)
+        t = t_in = tau
+        aqd = d.qvel[c["avadr"]]
+        tmax = c["tau_max"]
+        env = "curve" in c
+        for a in arbs:
+            a.act.env = a._env if a.use_envelope else None
+            a.act.stats["steps"] += 1
+        if env:
+            X1, X1s, D, Y1, Y2m = c["curve"]
+            ab = np.abs(aqd)
+            fall = np.minimum(np.maximum(1.0 - (ab - X1s) / D, 0.0), 1.0)
+            k = np.where(ab < X1, 1.0, fall)
+            along, against = np.minimum(Y1 * k, tmax), Y2m
+            lim = np.where(t * aqd > 0, along, against)
+            cl = np.minimum(np.maximum(t, -lim), lim)
+            hit = (np.abs(cl) < np.abs(t) - 1e-12) & (lim < tmax)
+            for a, sl in zip(arbs, c["aseg"]):
+                a.act.stats["envelope_clipped"] += int(hit[sl].any())
+            t = cl
+        cl = np.minimum(np.maximum(t, -tmax), tmax)
+        ne = cl != t
+        for a, sl in zip(arbs, c["aseg"]):
+            a.act.stats["torque_clipped"] += int(ne[sl].any())
+            if a.act._nt[0] is not a.act.tau_max:
+                a.act._nt = (a.act.tau_max, -a.act.tau_max)
+        t = cl
+        for a, sl in zip(arbs, c["aseg"]):
+            a.act.tau = t[sl]
+        free = t == t_in
+        if c["has_inertia"]:
+            free |= (t * aqd < 0) & (np.abs(aqd) * c["inertia"] < arbs[0].act.dt * np.abs(t))
+        kk = np.where(free, kd, 0.0)
+        c["flat"][c["ix"]] = -kk
+        d.ctrl[c["aid"]] = t + kk * aqd
+
+
+def selfcol_update_all(mons, d):
+    """Every robot's self-collision Monitor fed one physics step (bodies/selfcollision.py Monitor.update, the same
+    bookkeeping): the contacts' pair keys computed once for all monitors (x1 speed); nothing changes the simulation."""
+    n = d.ncon
+    if n == 0:
+        for mo in mons:
+            if mo.keys.size == 0 or not mo.open:
+                mo.t += 1
+            else:
+                mo.update(d)
+        return
+    g = d.contact.geom[:n]
+    k = np.minimum(g[:, 0], g[:, 1]).astype(np.int64) * mons[0].m.ngeom + np.maximum(g[:, 0], g[:, 1])
+    for mo in mons:
+        if mo.keys.size == 0:
+            mo.t += 1
+            continue
+        pos = np.searchsorted(mo.keys, k)
+        if not mo.open and not (mo.keys[np.minimum(pos, mo.keys.size - 1)] == k).any():
+            mo.t += 1  # no contact of its pairs and no event running: Monitor.update does nothing else
+            continue
+        mo.update(d)
 
 
 class RobotArbiter(OpenArbiter):
@@ -567,6 +708,7 @@ class World:
         self.d = mujoco.MjData(m)
         self.idx = {r: i for i, r in enumerate(self.robots)}
         self.rigs = [B.rig(m, f"{r}_", hand=None, walker=WALKER) for r in self.robots]
+        self._batch_pd = BatchPD()
         bj = m.joint("ball")
         self.bq, self.bv = int(m.jnt_qposadr[bj.id]), int(m.jnt_dofadr[bj.id])
         self.bb, self.bg = m.body("ball").id, m.geom("ball").id
@@ -1127,21 +1269,29 @@ class World:
                 a.begin_step(d)
                 if a.saturated:
                     self.sat_step[i].update(j for j, _ in a.saturated)
+            batch = X1_BATCH and BatchPD.eligible(self.arbs)
+            mons = [rig.selfcol for rig in self.rigs]
+            fast_mon = X1_BATCH and all(type(mo) is _Monitor for mo in mons)
             for j in range(1, sub + 1):
-                for a in self.arbs:
-                    a.apply(d, j)
+                if batch:
+                    self._batch_pd.apply(self.arbs, d, j)
+                else:
+                    for a in self.arbs:
+                        a.apply(d, j)
                 self._grip_events()
                 self._ball_forces()
                 z0 = d.qpos[self.bq + 2]
                 p0 = self.ball_pos()
                 mujoco.mj_step(m, d)
                 self.n += 1
-                for rig in self.rigs:  # self-collision contacts (recorded: bodies/selfcollision.py Monitor)
-                    rig.selfcol.update(d)
+                if fast_mon:  # self-collision contacts (recorded: bodies/selfcollision.py Monitor)
+                    selfcol_update_all(mons, d)
+                else:
+                    for rig in self.rigs:
+                        rig.selfcol.update(d)
                 self._basket_test(p0, z0)
-                for c in range(d.ncon):
-                    con = d.contact[c]
-                    g1, g2 = int(con.geom1), int(con.geom2)
+                for g1, g2 in (d.contact.geom[: d.ncon].tolist() if X1_BATCH else
+                               [(int(d.contact[c].geom1), int(d.contact[c].geom2)) for c in range(d.ncon)]):
                     touched.add((g1, g2))
                     if self.rel is not None and (g1 == bg or g2 == bg) and fl not in (g1, g2):
                         self.rel["touched"] = True  # by a robot, the ring or the board (a floor bounce: a dribble)
