@@ -437,7 +437,8 @@ class Service(Views, PhaseRules):
         self.video_required = self.setting("RCB_RENDER_VIDEO") == "1" and self.setting("RO_VIDEO_COMPLETE") == "1"
         self.video_state = "pending" if self.video_required else "off"
         self.video_ready_at = self.video_ready_epoch = None
-        self.bc = Broadcast(sport, cfg, self.m, self.decl, environ=environ, slowdown=cfg.slowdown)   # spectators
+        self.bc = Broadcast(sport, cfg, self.m, self.decl, environ=environ, plugin=self.plugin,   # spectators
+                            slowdown=cfg.slowdown)
         self.bc.clean = self.public
 
     def cfg_json(self) -> dict:

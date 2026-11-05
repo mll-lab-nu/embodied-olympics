@@ -4,7 +4,14 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.27"  # 0.5.27 (PLATFORM0527, 11-04, one platform PR before the sports freeze): main's 0.5.26
+VERSION = "0.5.28"  # 0.5.28 (LIVEPROD 11-04, numbered after #686's 0.5.27): the StateLog for a live channel.
+# Its header carries the spectator scene the video draws (`scene`: MJCF + assets inline up to 8 MiB, else digests),
+# the [broadcast] camera at the video's size (`camera`) and the renderer, so a render host draws the live frames
+# without the match's seed (a sport whose spectator scene is built from it) and without a replay
+# (spectator.scene_from_header); each key is left out when it cannot be made. RCB_RENDER_VIDEO=live records the
+# StateLog without the post-match video (every match can feed the channel; nothing is drawn after it). No match,
+# replay, score or video changes.
+# 0.5.27 (PLATFORM0527, 11-04, one platform PR before the sports freeze): main's 0.5.26
 # (TEST1104) plus two branches that both called themselves 0.5.27, neither changing the other's code: (a) LOCALBATCH
 # (PR #629: in-process play, core/local.py, realtime path) and (b) the unified core of the turn sports and x1 real
 # time (dev/pingyue-core-1104 d12ebdcc9: CORE1104 0.5.26-u, TURNCORE, X1RT 0.5.23-x1; core/local.py only on the turn

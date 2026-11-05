@@ -1986,6 +1986,58 @@ def test_state_log_records_the_services_forced_end():
     assert ks[-1] == 383 and ks[-2] == 380, ks[-3:]
 
 
+def test_state_log_header_carries_the_scene():
+    """core 0.5.28 (LIVEPROD): the StateLog header carries the spectator scene, the broadcast camera at the video's
+    size and the renderer, so a render host draws the frames without the seed (scene_from_header gives back the same
+    scene; assets over the inline limit come back by content from a checkout, or nothing); RCB_RENDER_VIDEO=live
+    records the StateLog without a video; a scene that cannot be made only drops its key."""
+    from core import spectator
+    from renderers.base import Scene
+    sport = load_plugin(PLUGIN_IMG)
+    decl = __import__("core.spec", fromlist=["load"]).load(PLUGIN_IMG)
+    cfg = MatchConfig(sport="fixture_images", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+    m = sport.build(cfg)
+    want, what = spectator.spectator_scene(sport, PLUGIN_IMG, cfg)
+    data = Path(tempfile.mkdtemp(prefix="core-test-"))
+    env = {"RCB_RENDER_VIDEO": "live", "RCB_DATA": str(data), "RO_VIDEO_SIZE": "320x240"}
+    log = spectator.StateLog(sport, cfg, m, decl, environ=env, plugin=PLUGIN_IMG)
+    log.frame()
+    log.close()
+    head, rows = spectator.read_states(data / spectator.STATES)
+    assert rows and head["camera"]["name"] == "broadcast" and (head["camera"]["width"], head["camera"]["height"]) == \
+        (320, 240), head.get("camera")
+    assert head["renderer"] and head["scene"]["what"] == what, head
+    got, got_what = spectator.scene_from_header(head)
+    assert (got.xml, got.assets, got.engine, got_what) == (want.xml, dict(want.assets), want.engine, what)
+    assert spectator.scene_from_header({"schema": spectator.STATES_SCHEMA}) is None
+    # assets over the inline limit: digests, found by content in a checkout (else no scene)
+    sc = Scene(xml="<mujoco/>", assets={"meshes/a.stl": b"solid a", "b.png": b"png"},
+               match=Scene(xml="<mujoco model='m'/>", assets={"b.png": b"png"}))
+    rec = spectator.scene_record(sc, "presentation", inline_max=0)
+    assert "assets" not in rec and rec["asset_digests"]["meshes/a.stl"].startswith("sha256:"), rec
+    root = Path(tempfile.mkdtemp(prefix="core-test-root-"))
+    assert spectator.scene_from_header({"scene": rec}, root) is None          # not in the checkout: no scene
+    (root / "sports" / "x" / "mesh").mkdir(parents=True)
+    (root / "sports" / "x" / "mesh" / "a.stl").write_bytes(b"solid a")
+    (root / "bodies").mkdir()
+    (root / "bodies" / "b.png").write_bytes(b"png")
+    back, w = spectator.scene_from_header({"scene": rec}, root)
+    assert (back.assets, back.match.assets, back.match.xml, w) == (sc.assets, sc.match.assets, sc.match.xml,
+                                                                    "presentation")
+    assert spectator.scene_record(sc, "x")["assets"] == sc.assets                # small: inline
+    # off: no StateLog; a scene that cannot be made: the StateLog without the key
+
+    class Broken(type(sport)):
+        def scene(self, cfg):
+            raise RuntimeError("no scene")
+    data2 = Path(tempfile.mkdtemp(prefix="core-test-"))
+    assert spectator.StateLog(sport, cfg, m, decl, environ={"RCB_DATA": str(data2)}, plugin=PLUGIN_IMG).f is None
+    log = spectator.StateLog(Broken(), cfg, m, decl, environ={**env, "RCB_DATA": str(data2)}, plugin=PLUGIN_IMG)
+    log.close()
+    head2, _ = spectator.read_states(data2 / spectator.STATES)
+    assert "scene" not in head2 and head2["camera"]["name"] == "broadcast", head2
+
+
 def test_video_needs_a_broadcast_camera():
     """core 0.5.24 (LEAKAUDIT H2): a sport without a [broadcast] camera has no video; never a seat's own camera, which
     a persistent feed would show the other seat."""
