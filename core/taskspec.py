@@ -277,6 +277,10 @@ ENV: dict = {
     "RO_PNG_LEVEL": Var("deploy", "6", "zlib level of the players' PNG images (lossless at any level; sport.toml "
                         "[observation] png_level)"),
     "OMP_NUM_THREADS": Var("deploy", None, "BLAS threads of a worker process (process_default)"),
+    # the spectator video's render processes (core/spectator.py render_env, core 0.5.26): set for the render, put back
+    # after it (process_update / process_restore)
+    "LP_NUM_THREADS": Var("deploy", None, "llvmpipe's threads per render process (core/spectator.py render_env)"),
+    "IMAGEIO_FFMPEG_EXE": Var("deploy", None, "the ffmpeg the render processes use (resolved once when unset)"),
     # the float mode (core/floatmode.py, core 0.5.1): the Runner sets all three (portable) or none (native); the
     # world records them in its episode header, the replay entry points restart under the recorded ones
     "NPY_DISABLE_CPU_FEATURES": Var("deploy", None, "numpy's SIMD features switched off (float mode portable)"),
@@ -386,6 +390,27 @@ def process_default(name: str, value: str) -> None:
     """Set a declared process knob if unset (OMP_NUM_THREADS = 1 in a practice world's process)."""
     declared(name)
     os.environ.setdefault(name, value)
+
+
+def process_snapshot(names) -> dict:
+    """This process's values of declared names (None: unset), for process_restore."""
+    return {k: os.environ.get(k) for k in names if declared(k)}
+
+
+def process_update(values: dict) -> None:
+    """Set declared process knobs (the spectator video's render processes: core/spectator.py render_env)."""
+    for k in values:
+        declared(k)
+    os.environ.update(values)
+
+
+def process_restore(saved: dict) -> None:
+    """Put back what process_snapshot read (an unset name is unset again)."""
+    for k, v in saved.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
 
 
 def _launch(name, n):

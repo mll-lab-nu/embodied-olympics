@@ -1165,7 +1165,7 @@ class Ladder(_Solo):
         return out
 
 
-# ------------------------------------------------------------------ time trial -> heats -> final (drone racing)
+# ------------------------------------------------------------------ time trial -> heats -> final (a race board)
 def snake(ranked: list, groups: int) -> list[list]:
     """Snake seeding of a ranked list into `groups` groups: 1..G left to right, G+1..2G right to left, ... (6 into 2:
     [1, 4, 5] and [2, 3, 6])."""
@@ -1195,7 +1195,7 @@ class HeatsFinal(Strategy):
     seeds, the heat seeds and the final seed are all different (policy persistent_seeds unique_per_line; the same
     trial seeds for every entrant).
 
-    The time-trial score (Chi 11-04): each line flies N trial matches (params.trial.matches, the drone 3; one per
+    The time-trial score (Chi 11-04): each line flies N trial matches (params.trial.matches, e.g. 3; one per
     trial seed, the same seeds for every entrant) and scores the mean over all N, a match without a valid result
     counted 0 (trial_scores), so a voided bad match never raises it.
 
@@ -1320,7 +1320,7 @@ class HeatsFinal(Strategy):
 
     def trial_matches(self, ctx: Context) -> int:
         """The time-trial matches of each line (each entrant flies every trial seed once): params.trial.matches when
-        the definition states it (Chi 11-04, the drone: 3), else the number of trial seeds; check() holds the two
+        the definition states it (Chi 11-04, e.g. 3), else the number of trial seeds; check() holds the two
         equal."""
         _, task, p = self._stage(ctx, "trial")
         m = p.get("matches")
