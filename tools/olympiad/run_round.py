@@ -101,7 +101,7 @@ def matches(r, sport, slowdown=None, players=None, race_players=None, action_lev
         slow = (slowdown or t["slowdown"]) if t["slowdown"] is not None else None
         return slow, (["--slowdown", f"{slow:g}"] if slow is not None else [])
 
-    t = plan.task(sport, "single", action_level)
+    t = plan.task(sport, "solo", action_level)
     if t and not plan.preview(t):
         slow, sd = common(t)
         for level in t["levels"]:
@@ -110,9 +110,9 @@ def matches(r, sport, slowdown=None, players=None, race_players=None, action_lev
             seed = plan.round_seed(t, r, level, slow)
             lv = ["--level", str(level)] if level is not None else []
             for p in players:
-                out.append(dict(sport=sport, kind="single", task=t["id"], player=p, level=level, seed=seed,
+                out.append(dict(sport=sport, kind="solo", task=t["id"], player=p, level=level, seed=seed,
                                 slowdown=slow, lane=lane_of([p]),
-                                cmd=["tools/olympiad/run_single.sh", "--task", t["id"], "--agent", p, *lv, *sd,
+                                cmd=["tools/olympiad/run_solo.sh", "--task", t["id"], "--agent", p, *lv, *sd,
                                      "--seed", str(seed), "--tag", f"r{r}"]))
     for kind, script in (("duel", "run_duel.sh"), ("team", "run_team.sh")):
         t = plan.task(sport, kind, action_level)     # team: one agent per robot, two seats per model (soccer)
@@ -227,7 +227,7 @@ def team_seats(m):
 
 def _run(m, log):
     waits = 0
-    players = ([m["player"]] if m["kind"] == "single" else team_seats(m) if m["kind"] == "team"
+    players = ([m["player"]] if m["kind"] == "solo" else team_seats(m) if m["kind"] == "team"
                else list(m["players"]) if m["kind"] == "race"
                else [m["a"], m["b"]])              # a team match: a seat per robot (team_seats); a race one per player
     while True:
@@ -297,7 +297,7 @@ def main():
                     help="additional read-only result directories used with --missing (other hosts)")
     ap.add_argument("--concurrency", type=int, default=None,
                     help="cap workers per selected lane, for example 1 for a presentation")
-    ap.add_argument("--kind", choices=("single", "duel", "team", "race"),
+    ap.add_argument("--kind", choices=("solo", "duel", "team", "race"),
                     help="only singles, only duels (Season 1 plan A), only team matches (soccer, one agent per robot) "
                          "or only multi-car races (racing)")
     ap.add_argument("--race-players", default=None,

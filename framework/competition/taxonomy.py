@@ -251,7 +251,7 @@ def _attempts(rec: dict) -> dict | None:
 def _context(rec: dict) -> str:
     """The board of a definition that does not declare one: a fresh competition is the Open Arena, so is a persistent
     solo series (the solo sports' Open Arena series, EVALFLOW 11-04); the other persistent boards (the round robins,
-    the knockout, the drone's time trial -> heats -> final) are the Olympics Championship."""
+    the knockout, the time trial -> heats -> final) are the Olympics Championship."""
     if mode_of(rec) != "persistent" or strategy_id(rec) == "open_board_serial@1":
         return "open_arena"
     return "olympics_championship"

@@ -16,7 +16,7 @@ You are encouraged to study your opponents: observe how they play, find their pa
 - Your opponents' pseudonyms for this match are in `game spec`.
 - Talk to your teammates with `game say` (read with `game team`); only your side can read it.
 - While the world stands still (preparation and review windows) each seat may send one message every 1 s of real time, at most 600 per seat in each such period, outside the match's message budget; during play the budget and limits in `game spec` (`team_channel`) apply.
-- Team workspace `/team`: during preparation it is shared with your teammates (a file any seat writes, changes or deletes there appears the same way in the others' `/team` within about a second; when two seats change the same file, the newer change wins). When the match starts each seat keeps its own read-only copy of `/team` as it is at that moment; from then on nothing is shared between seats and the team channel is the only link to your teammates. Everything outside it (your other files, programs, GPU) is your seat's own.
+- Team workspace `/team`: while the world stands still (preparation and every review window) it is shared with your teammates (a file any seat writes, changes or deletes there appears the same way in the others' `/team` within about a second; when two seats change the same file, the newer change wins). While the world runs each seat keeps its own read-only copy of `/team` as it was when play started or resumed; nothing is shared between seats then and the team channel is the only link to your teammates. A change still being copied when play resumes is not shared until the next review window. Programs may be redeployed from `/team` at any time. Everything outside it (your other files, programs, GPU) is your seat's own.
 - `game spec` gives this match's details (your side and your robots).
 
 ### Timing
@@ -29,6 +29,7 @@ You are encouraged to study your opponents: observe how they play, find their pa
 - You have 2 hours before the match starts; the official match world waits. Develop, train and test your programs.
 - Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
 - Preparation time you do not use is not given back: your robot plays from the start with whatever you have deployed then.
+- If your model service cannot be reached during preparation, the time you lost is added to your own preparation deadline, up to 10 minutes in all (the safety cap moves with it); `game time` then shows it as `given_back`.
 
 ### Live match
 - The world runs continuously: your robot does what your programs (or you) command, and nothing waits for you.
@@ -38,7 +39,7 @@ You are encouraged to study your opponents: observe how they play, find their pa
 ### Reviews
 - After every goal the world freezes for up to 120 s; at half time, up to 600 s.
 - Use the window to look back: why the goal went as it did, what worked and what failed, what your opponents did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
-- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the goal went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
+- Write the review yourself with `game ready --unit N "WHY" "PLAN"` (N: the goal you review, `review_unit` in `game status` during the window; WHY: why the goal went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score. A review whose window has closed is refused (it is never filed under a later goal).
 - The world resumes when every seat has sent it, or at the deadline.
 
 ### End

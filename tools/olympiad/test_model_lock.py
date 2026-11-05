@@ -4,7 +4,7 @@
 
   1. players.py: the python 3.10 reader of players.toml (and adapters.toml) gives what tomllib gives (the run scripts'
      hosts have 3.10).
-  2. run_single.sh / run_duel.sh / run_race.sh / run_team.sh, run with a FAKE Harbor (the pinned fork's, so it passes
+  2. run_solo.sh / run_duel.sh / run_race.sh / run_team.sh, run with a FAKE Harbor (the pinned fork's, so it passes
      harbor_guard; test_harbor_guard.py) in a scratch copy of the scripts:
      every seat that runs a model (`--seat X=<agent>@<model>`) has a non-empty THINK_MODEL_X equal to players.toml's
      lock for that player, and the lock admits the model the seat actually runs (as the proxy compares them); every
@@ -37,11 +37,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_harbor_guard import fake_harbor     # noqa: E402  the pinned fork's fake (harbor_guard in v02_run.sh)
 
 ROOT = Path(__file__).resolve().parents[2]
-RUNNERS = ("run_single.sh", "run_duel.sh", "run_race.sh", "run_team.sh", "v02_run.sh")
+RUNNERS = ("run_solo.sh", "run_duel.sh", "run_race.sh", "run_team.sh", "v02_run.sh")
 SUB_PLAYERS = ("astra-sub", "sol-sub", "luna-sub")                       # ChatGPT subscription (account_scope seat)
 MODEL_PLAYERS = ("opus", "fable", "astra", "sol", "luna") + SUB_PLAYERS
 DUEL_PLAYERS = MODEL_PLAYERS + ("oracle",)
-SINGLE_PLAYERS = ("opus", "fable", "astra", "luna", "oracle", "nop") + SUB_PLAYERS     # run_single.sh has no sol
+SINGLE_PLAYERS = ("opus", "fable", "astra", "luna", "oracle", "nop") + SUB_PLAYERS     # run_solo.sh has no sol
 RACE_TEAM_PLAYERS = ("opus", "fable", "astra", "luna")                    # nor do run_race.sh / run_team.sh
 
 def load_module(name: str, path: Path):
@@ -235,7 +235,7 @@ def main() -> int:
         n = 0
         cases = [("tabletennis-match-wallclock-program-standard", {}), ("archery-program-standard", {})]
         for (task, extra), agent in itertools.product(cases, SINGLE_PLAYERS):
-            rc, calls = run(tmp, repo, "run_single.sh", "--task", task, "--agent", agent, "--level", "1",
+            rc, calls = run(tmp, repo, "run_solo.sh", "--task", task, "--agent", agent, "--level", "1",
                             "--seed", "1", extra_env=extra)
             assert rc == 0 and len(calls) == 1, (task, extra, agent, rc, calls)
             check_call(calls[0], {"A": agent}, toml)
@@ -280,7 +280,7 @@ def main() -> int:
 
     def unknown_player_stops_before_harbor():
         for script, args in (("run_duel.sh", ["--a", "opus", "--b", "gpt-unknown"]),
-                             ("run_single.sh", ["--agent", "gpt-unknown", "--level", "1", "--seed", "1"]),
+                             ("run_solo.sh", ["--agent", "gpt-unknown", "--level", "1", "--seed", "1"]),
                              ("run_team.sh", ["--a", "gpt-unknown", "--b", "opus"]),
                              ("run_race.sh", ["--players", "opus,astra,luna,gpt-unknown"])):
             rc, calls = run(tmp, repo, script, *args)

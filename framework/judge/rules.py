@@ -46,13 +46,16 @@ RULES = {
                    "and its own client going away are the agent's (recorded, never void); 401 / 403 / 402 / 404, "
                    "the platform account's 429 and failover errors are the platform's; 5xx, broken streams and "
                    "upstream connection errors are the external service's; the rest is undetermined (D2).",
-    "R-API-OUTAGE": "Model access (decided 10-21, integrity/model_access_lost@1): a model-service failure is judged "
-                    "only by the time a seat lost to it, never by error counts. A seat that lost more than "
-                    "max(min_s, match_fraction x the session's actual duration, preparation + match) (Chi 10-21; "
-                    "TaskSpec integrity.tolerance.model_access_lost, default max(120 s, 5 %)) voids the match, over "
-                    "the sealed gateway log's calls started before the match end, the preparation's included; the "
-                    "class is the cause's: the gateway platform, the "
-                    "provider external, mixed or unplaced undetermined (gateway.py).",
+    "R-API-OUTAGE": "Model access (decided 10-21; Chi 11-05, option C: integrity/model_access_lost@2): a "
+                    "model-service failure is judged only by the time a seat lost to it, never by error counts. The "
+                    "time a seat lost in the preparation (t0 to the kick-off) is given back to it up to the Task's "
+                    "cap (TaskSpec integrity.tolerance.model_access_lost prep_giveback_max_s, default 600 s): the world "
+                    "moved that seat's own preparation deadline later by it, and those seconds do not count (a match "
+                    "that never kicked off: at most what the world gave live). A seat whose counted lost time is "
+                    "more than max(min_s, match_fraction x the session's actual duration, preparation + match) "
+                    "(default max(300 s, 5 %)) voids the match, over the sealed gateway log's calls started before "
+                    "the match end; play and review windows always count. The class is the cause's: the gateway "
+                    "platform, the provider external, mixed or unplaced undetermined (gateway.py).",
     "R-INTEGRITY": "Real-time integrity (decided 10-21): a world reading over its tolerance (world lag p99 and its "
                    "single spike, late steps, render and plan misses, a miss fraction only with more late items than "
                    "its floor) is the platform's: void, rerun. A maximum or cumulative breach (the world lag spike, "

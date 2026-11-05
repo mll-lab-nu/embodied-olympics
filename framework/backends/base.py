@@ -849,6 +849,15 @@ def model_seats(plan) -> list:
     return [s for s, ev in (plan.entries or {}).items() if not getattr(ev, "builtin", False)]
 
 
+def giveback_extension_s(final) -> float:
+    """How much later the Host's own wall cap comes for the preparation give-back (core 0.5.34, Chi 11-05 option C):
+    final.json prep_giveback.extension_s, the largest seat's give-back (0 without one). A backend's wall-cap fallback
+    (t0 + wall_cap_s + its margin) moves by it."""
+    gb = (final or {}).get("prep_giveback") if isinstance(final, dict) else None
+    v = gb.get("extension_s") if isinstance(gb, dict) else None
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else 0.0
+
+
 def heartbeat_of(final) -> dict | None:
     """The Host's beat in a final.json (core 0.4.0's reporter rewrites it every second): elapsed_s (the Host's own
     clock), steps, phase, t0 (epoch; None before the start barrier opened) and how many seats arrived; None without

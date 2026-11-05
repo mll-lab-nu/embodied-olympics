@@ -16,7 +16,7 @@ their motors damped meanwhile (world.py, D15: every robot's, or with sport.toml 
 official opponent's only: set at each placing).
 Under open robot control (a low-level match, sport.toml [modes.low] official = "open") the robots a player's side
 commands at a pitch are on the library's OpenArbiter (set at each placing: the player's gains within the caps,
-feed-forward torques, FALCON on the legs); the official opponent's (format single: scripted.make, levels 1-3 the peers
+feed-forward torques, FALCON on the legs); the official opponent's (format match: scripted.make, levels 1-3 the peers
 on the same OpenArbiter, 4 the BOSS on the plain arbiter) with the platform's runner on the legs
 (scripted.runner_legs: one for every level; a level's speed is its program's), every other robot on the plain arbiter with FALCON; whether the
 players used the walking policy is recorded per side and robot (final.json walker_usage, not scored).
@@ -189,7 +189,7 @@ class Baseball(MatchBase):
         self.power: dict = {}                                # (side, entity) -> [peak W, max 1 s mean W] (meter)
         self.pitches: list = []                              # one record per pitch (the umpire's info)
         self.errors: list = []                               # events the rules engine refused (none expected)
-        self.scripted = None                                 # the official opponent (format single)
+        self.scripted = None                                 # the official opponent (format match)
         self.extra: list = []                                # screening only (screen/opponents.py): a platform team
                                                              # playing seat A's side (the BOSS against a level)
         self.platform_legs: dict = {}                        # side -> the platform's legs for its robots (a tool's
@@ -372,7 +372,7 @@ class Baseball(MatchBase):
         return team.legs if team is not None else None
 
     def opponent_side(self) -> str | None:
-        """The official opponent's side (format single), or None."""
+        """The official opponent's side (format match), or None."""
         return self.sides[1] if self.single else None
 
     def platform_seats(self) -> list:

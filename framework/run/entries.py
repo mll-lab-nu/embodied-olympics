@@ -250,8 +250,8 @@ def seat_env(ev: EntryView, seat: str) -> dict:
            f"THINK_CHATGPT_MODEL_{seat}": "" if ev.builtin else pl().chatgpt_model(p)}
     if not ev.builtin and p.get("vendor"):      # a native harness: the user's route (players/credentials.py)
         out[f"THINK_OPENAI_ROUTE_{seat}"] = pl().vendor_route(p)
-    elif not ev.builtin and p.get("route"):
-        out[f"THINK_OPENAI_ROUTE_{seat}"] = p["route"]
+    elif not ev.builtin and p.get("route"):     # a fixed route; its effort cap (players.toml `effort`) as for a vendor
+        out[f"THINK_OPENAI_ROUTE_{seat}"] = p["route"] + (f";effort={p['effort']}" if p.get("effort") else "")
     return out
 
 

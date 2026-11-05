@@ -68,6 +68,20 @@ def _number(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
+TIMING_NA = "n/a"            # framework/task/defaults.toml [integrity] turn_based_timing (Chi 11-05)
+
+
+def timing_not_applicable(ts: dict | None) -> bool:
+    """True for a turn-based Task (Chi 11-05): its TaskSpec protocol is not realtime, or its integrity tolerance records
+    the timing items (world lag, late steps, render and plan misses) as n/a. Only model access lost applies to it."""
+    if not isinstance(ts, dict):
+        return False
+    if ts.get("protocol") not in (None, "realtime"):
+        return True
+    tol = (ts.get("integrity") or {}).get("tolerance") or {}
+    return any(v == TIMING_NA for v in tol.values())
+
+
 def size_bytes(s) -> float | None:
     m = _SIZE.match(str(s or ""))
     return float(m.group(1)) * _UNIT[m.group(2)] if m else None
@@ -246,9 +260,15 @@ def run_checks(ev, facts) -> Result:
     # with more late items than its floor too (MISS_FLOORS). The per-seat model access is the model access rule's
     # (verdict.gateway_faults). A declared tolerance without a reading (render misses when the task declares no camera
     # latency, a core before 0.4.0) is listed in diagnostics.integrity_unmeasured; no reading at all: n/a.
+    # A turn-based Task (Chi 11-05: protocol not realtime, its timing tolerances recorded as "n/a") has no timing
+    # threshold at all, even where an older lock still carries numbers: its world waits for each act, so the world's
+    # readings are recorded only (diagnostics.integrity_not_applicable) and the check stays n/a; model access lost
+    # stays the model access rule's.
     tol = ((ts or {}).get("integrity") or {}).get("tolerance") if task.get("kind") == "eo-taskspec/1" else None
     meas = facts.integrity
-    if tol and meas:
+    if tol and timing_not_applicable(ts):
+        res.notes["integrity_not_applicable"] = sorted(k for k in tol if k not in PER_SEAT_TOLERANCE)
+    elif tol and meas:
         limits = sorted(k for k, v in tol.items() if _number(v) and k not in PER_SEAT_TOLERANCE
                         and k not in MISS_FLOORS.values())
         measured = [k for k in limits if _number(meas.get(k))]

@@ -22,7 +22,7 @@ Platform side only: screen/ is never in the sim, a seat or the practice player's
             --prune: only the techniques it would throw somewhere (first screened on a coarse grid)
   fine      a search in one wind around a technique's exact key poses, `--insert` key poses more around the release
             (Fine: the kit's search space and CMA-ES): its way, as the kit's optimize --way writes it
-  strength  the practice player as the player of the official single format against level L's scripted robots (core/local.py
+  strength  the practice player as the player of the official solo format against level L's scripted robots (core/local.py
             play with its images drawn: it reads the wind), seeds 1..N: its wins, its best marks, the field's best,
             each scripted robot's best and how many of the robots it out-threw (a final of two in practice is the
             practice player against one athlete)
@@ -375,7 +375,7 @@ def _seat_robot() -> tuple[dict, int]:
     from core.local import seat_spec
     from core.sport import MatchConfig
     sport = load_plugin(PLUGIN)
-    robot = seat_spec(sport, MatchConfig(sport=sport.name, format="single", seats=("A",), seed=1, first="A",
+    robot = seat_spec(sport, MatchConfig(sport=sport.name, format="solo", seats=("A",), seed=1, first="A",
                                          action_level="low"), "A", plugin=PLUGIN)["robot"]
     return robot, int(sport.decl["devworld"]["practice_player"]["every"])
 
@@ -551,7 +551,7 @@ def one_final(args) -> dict:
     from core.local import play, seat_spec
     from core.sport import MatchConfig
     sport = load_plugin(PLUGIN)
-    cfg = MatchConfig(sport=sport.name, format="single", seats=("A",), seed=seed, first="A", action_level="low",
+    cfg = MatchConfig(sport=sport.name, format="solo", seats=("A",), seed=seed, first="A", action_level="low",
                       level=level)
     p = partner.Partner(seat_spec(sport, cfg, "A", plugin=PLUGIN), "A", seed)
     r = play(sport, cfg, {"A": p}, render=True, plugin=PLUGIN)

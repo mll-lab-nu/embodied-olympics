@@ -63,12 +63,45 @@ def rules_for(cfg: dict, paths: dict | None, home: str) -> snap.Rules:
                       home=home, small_max=cfg.get("small_max") or snap.SMALL_MAX)
 
 
+def team_path(task, seat: str) -> str | None:
+    """The seat path of the seat's own team workspace copy (the TaskSpec side's team_space.path, e.g. /team; a format
+    with several seats per side), None when the seat's side has none."""
+    ts = getattr(task, "taskspec", None) or {}
+    for sd in ((ts.get("slots") or {}).get("sides") or []) if isinstance(ts, dict) else []:
+        if seat in [x.get("id") for x in sd.get("seats") or []]:
+            p = (sd.get("team_space") or {}).get("path")
+            return str(p).rstrip("/") or None if p else None
+    return None
+
+
+def team_volume(volumes, path: str | None) -> str | None:
+    """The named volume a seat container mounts at its team workspace path ([(kind, source, target, ro)], the
+    backend's container volumes), None when there is none."""
+    if not path:
+        return None
+    for kind, src, dst, _ro in volumes or []:
+        if kind != "bind" and str(dst).rstrip("/") == path:
+            return src
+    return None
+
+
+def take_team_copy(seat: str, reader, store, out, path: str, why: str = "end", log=None) -> dict | None:
+    """snap.team_copy() that never raises into the backend (a failure is logged and left out: the replay then starts
+    without the copy, as for a Run from before it was kept)."""
+    try:
+        return snap.team_copy(seat, reader, store, str(out), path, why=why)
+    except Exception as e:  # noqa: BLE001
+        (log or (lambda *a: None))(f"ckpt {seat}: team copy {path}: {type(e).__name__}: {e}")
+        return None
+
+
 class Watcher:
     """The docker backends' controller snapshots: one thread polling every seat (seats: {seat: (reader, rules,
     image)}); finish() takes each seat's last snapshot (the match end) and stops. Never raises into the backend."""
 
-    def __init__(self, run_dir: Path, cfg: dict, seats: dict, clock=None, log=None, gpu=None):
+    def __init__(self, run_dir: Path, cfg: dict, seats: dict, clock=None, log=None, gpu=None, team=None):
         self.cfg = cfg
+        self.team = dict(team or {})              # {seat: (reader of the team workspace copy, its seat path)}
         self.gpu = gpu                            # gpu.Meter: the seats' measured GPU use (its own thread)
         self.out = Path(run_dir) / "controllers"
         self.out.mkdir(parents=True, exist_ok=True)
@@ -118,6 +151,8 @@ class Watcher:
                     sn.end(why)
                 except Exception as e:  # noqa: BLE001
                     self.log(f"ckpt {sn.seat}: end: {type(e).__name__}: {e}")
+        for s, (reader, path) in sorted(self.team.items()):     # each seat's team workspace copy as of the end
+            take_team_copy(s, reader, snap.Store(self.cfg["store"]), self.out, path, why=why, log=self.log)
         if self.gpu is not None:
             try:
                 self.gpu.stop()

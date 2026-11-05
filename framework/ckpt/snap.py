@@ -329,6 +329,70 @@ class Store(object):
         return open(self.path(cls, sha), "rb")
 
 
+# ------------------------------------------------------------------------------------- the team workspace copy
+# A format with several seats per side gives each seat its own copy of the side's team workspace (core/teamspace.py,
+# the TaskSpec side's team_space path, e.g. /team), read-only from the kick-off. A controller's program may read it, so
+# the seat's copy as of the match end is kept next to the snapshots (TEAM_COPY in the seat's directory, the files in
+# the same store): a replay restores it at that path (framework/ckpt/replay.py; the team format's re-test, Chi 11-05).
+# Every regular file and symlink of the copy is kept (no weights quota: the copy is the side's, bounded by TEAM_COPY_MAX
+# per seat, beyond which a file is recorded unstored), except the workspace's own status folder and temporary files.
+TEAM_COPY = "team_copy.json"
+TEAM_COPY_SCHEMA = "eo-team-copy/1"
+TEAM_COPY_MAX = 8 << 30
+TEAM_SKIP = (".teamspace",)                         # = core/teamspace.py STATUS_DIR (never synced, never kept)
+TEAM_TMP = ".ts-tmp-"                               # = core/teamspace.py TMP_PREFIX
+
+
+def team_copy(seat, reader, store, out, path, why="end", cap=TEAM_COPY_MAX, small_max=SMALL_MAX):
+    """The seat's copy of the team workspace at `path` (reader: the seat's view of that path only: a LocalReader or a
+    DockerReader whose rules' roots are [path]), stored; OUT/<seat>/TEAM_COPY written. Returns the record."""
+    path = path.rstrip("/")
+    got = reader.scan()
+    listing = (got[0] if got else None) or {}
+    files, links, unstored = {}, {}, {}
+    to_read = []
+    total = 0
+    for p in sorted(listing):
+        rel = p[len(path) + 1:] if p.startswith(path + "/") else None
+        if rel is None or rel.split("/", 1)[0] in TEAM_SKIP or os.path.basename(rel).startswith(TEAM_TMP):
+            continue
+        size, _mt, mode, target = listing[p]
+        if target is not None:
+            links[p] = target
+            continue
+        if total + size > cap:
+            unstored[p] = {"size": size, "why": "team_copy_cap"}
+            continue
+        total += size
+        to_read.append(p)
+    new_bytes = 0
+    for p, f in reader.read(to_read):
+        size, _mt, mode, _t = listing[p]
+        cls = "weights" if (ext_of(p) in WEIGHT_EXT or size > small_max) else "file"
+        try:
+            sha, n, new = store.put(cls, f)
+        except Exception as e:  # noqa: BLE001  (a file that cannot be read: recorded, never dropped silently)
+            unstored[p] = {"size": size, "why": "read_failed: %r" % (e,)}
+            continue
+        files[p] = [sha, n, mode, cls]
+        new_bytes += n if new else 0
+    for p in to_read:
+        if p not in files and p not in unstored:
+            unstored[p] = {"size": listing[p][0], "why": "unreadable"}
+    rec = {"schema": TEAM_COPY_SCHEMA, "seat": seat, "path": path, "why": why, "t": round(time.time(), 3),
+           "files": files, "links": links, "unstored": unstored,
+           "bytes": sum(v[1] for v in files.values()), "new_bytes": new_bytes}
+    rec["digest"] = digest_of({"files": files, "links": links})
+    d = os.path.join(out, seat)
+    if not os.path.isdir(d):
+        os.makedirs(d)
+    tmp = os.path.join(d, TEAM_COPY + ".tmp")
+    with open(tmp, "w") as f:
+        json.dump(rec, f, sort_keys=True, indent=1)
+    os.replace(tmp, os.path.join(d, TEAM_COPY))
+    return rec
+
+
 class OverLimit(Exception):
     pass
 
