@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:01ad588fff3905f920807af077e6633fff5543e8126d1a8f13ad5cff25ccdddb",
+   "digest": "sha256:545c3725fc1c31d0ec86ff823543df99b1467c4ba42f5c621b7866f4404160d3",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.31"
   },
   "judge": {
-   "digest": "sha256:a48eec537573f417b07fc6021713b503ef6673dfe59a04540e492f8d90559a5a",
+   "digest": "sha256:e89f8a8de1772b75bc6f1b07bb51dd094f8d9e5cebfdf78004f38fdf77c31857",
    "ref": "curling_g1-judge@curling_g1-13"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:805c4830ea01b57ca87ab8c3f33b17f68075e846a8a5f235a9214f8325133949",
+   "digest": "sha256:5a06e74b6a9039afd0ae135be83b53c595b08f9da1f9863dbf28b75b28f6f62d",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-13"
   },
@@ -24,14 +24,14 @@
    "ref": "curling_g1-practice-player@curling_g1-13"
   },
   "practice_world": {
-   "digest": "sha256:c23b82e3a66e1f7703e12709efa119f0179008a446d508817ca58f4098832ea7",
+   "digest": "sha256:2723570eff6f2267dc49e3ab3005433edf7e4393f8f8443b717db64614bdca9d",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-13"
   },
   "renderer": {
-   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
+   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.31"
   },
   "robot_assets": {
    "digest": "sha256:be7e12b045f665279e7151f9a531b3d8bfc6fd42e7f8cb83daebd9b4c716815d",
@@ -44,7 +44,7 @@
    "ref": "curling-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:940911d3691d96ef14396effcfb113140766e1f378cefeda229429a7384b621e",
+   "digest": "sha256:f928af3c3eb07ccc8443b27e12068d19bc5f76c2aad9c17ebbb9894cdaa8f83c",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.31",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",

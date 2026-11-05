@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:95d82c9c2b7dfbf3901780e8d7888b71417d98c85a44e33bf94768e9761f2f43",
+   "digest": "sha256:25d760da57b63d023e8c35d0a03e588becd0080cce36ca69700bd1f7b4709b88",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.31"
   },
   "judge": {
-   "digest": "sha256:2aadb3eaee6f0190f2455bec923d4ccaf1d38e3881b7b84d1bdc09df95c2c5fd",
+   "digest": "sha256:943e8551e1122ad141cfead5362bb5644fc034071b057b2d59dd413a1d5d9e67",
    "ref": "billiards_g1-judge@billiards_g1-8"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:556b9feec3677ee63bf60f8f113400c8a883b3e196554b92b71282ee29a6fc22",
+   "digest": "sha256:179fe3cf4108f2d7a3d2481fba862e99f7bdbb1026fad34ec6c13a74105e30ed",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
@@ -24,9 +24,9 @@
    "ref": "billiards_g1-practice-player@billiards_g1-8"
   },
   "renderer": {
-   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
+   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.31"
   },
   "robot_assets": {
    "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.31",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

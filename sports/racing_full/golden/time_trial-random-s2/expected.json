@@ -2,7 +2,7 @@
  "expect": {
   "state_sha": "6d5e9c503fcd53fedc90d52b124c6d7826c0ab0dbf901b09c10f254cb0b7c530",
   "scores": {
-   "A": 0
+   "A": 0.2
   },
   "winner": null,
   "k": 2000

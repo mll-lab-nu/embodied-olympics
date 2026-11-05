@@ -63,6 +63,23 @@ def decl(sport: str) -> dict:
     return tomllib.loads((SPORTS / sport / "sport.toml").read_text())
 
 
+LOCAL_EVERY = 5                         # core/local.play's default cadence (control steps)
+
+
+def local_every(d: dict, default=LOCAL_EVERY):
+    """sport.toml [fairness] every (opt-in, 2026-10-27): the cadence, in control steps, at which the built-in players
+    observe and act in the tools' in-process plays (tools/check.py stage 4, tools/golden.py record); `default` when
+    not declared (core/local.play's 5). A sport whose reference runs a learned controller at a fixed rate declares it
+    (a 50 Hz controller: every = 2; at 5 it may not complete a stroke). core/ is untouched: it is in every task's
+    practice sandbox. The turn protocol ignores it."""
+    v = (d.get("fairness") or {}).get("every")
+    if v is None:
+        return default
+    if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+        raise ValueError(f"[fairness] every must be an integer >= 1 (control steps), not {v!r}")
+    return v
+
+
 def uses_kit(sport: str) -> bool:
     """Does the sport import the shared toolbox sports/_kit/ (anywhere in its directory)? Then its simulator gets a copy of
     sports/_kit/ (assemble_sim), as it gets core/ and bodies/. Interim until #56 (A4) settles where sports/_kit/ lives."""
@@ -282,6 +299,8 @@ def copy_body(spec: dict, dst: Path) -> Path:
         # stability bound (bodies/gainbound.py), where present
         if (src / f).is_file():
             shutil.copy2(src / f, dst / f)
+    if spec.get("sensing"):                             # the joint sensors (#417): an arbiter built with sensing on
+        shutil.copy2(src / "sensing.py", dst / "sensing.py")   # imports bodies/sensing.py ([body] sensing = true)
     shutil.copytree(src / "hands", dst / "hands", ignore=IGNORE, dirs_exist_ok=True)
     shutil.copytree(src / name, dst / name, dirs_exist_ok=True, ignore=lambda dirpath, items: [
         x for x in items if x in BODY_NOT_IN_SIM or x.endswith(".pyc")])

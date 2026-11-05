@@ -592,8 +592,131 @@ class OpenControl(unittest.TestCase):
 sys.path.insert(0, str(Path(__file__).resolve().parent / "screen"))
 from test_reference_hook import Hook, PlayOne, ReadResult, Stage5  # noqa: E402,F401
 
+class FairnessLevels(unittest.TestCase):
+    """Stage 4 plays a format at the level its [[tasks]] play when none plays at action_levels[0] (check.fairness_levels;
+    core.testkit itself is unchanged, the selection is made on the host)."""
+    TWO = {"modes": {"action_levels": ["high", "low"]},
+           "formats": {"solo": {"seats": ["A"]}, "duel": {"seats": ["A", "B"]}, "hurdles": {"seats": ["A", "B"]},
+                       "practice": {"seats": ["A", "B"]}, "untasked": {"seats": ["A", "B"]}}}
+
+    def decl(self, *tasks):
+        return {**self.TWO, "tasks": [dict(t) for t in tasks]}
+
+    def test_levels(self):
+        d = self.decl({"format": "duel", "action_level": "high"}, {"format": "duel", "action_level": "low"},
+                      {"format": "hurdles", "action_level": "low"}, {"format": "practice"},
+                      {"format": "solo", "action_level": "low"})
+        self.assertEqual(check.fairness_levels(d), {"duel": "high", "hurdles": "low", "practice": "high",
+                                                    "untasked": "high"})
+        self.assertEqual(check.fairness_levels({"formats": {"duel": {"seats": ["A", "B"]}}}), {"duel": "high"})
+        three = {"modes": {"action_levels": ["high", "mid", "low"]}, "formats": {"d": {"seats": ["A", "B"]}},
+                 "tasks": [{"format": "d", "action_level": "low"}, {"format": "d", "action_level": "mid"}]}
+        self.assertEqual(check.fairness_levels(three), {"d": "mid"})                  # action_levels order
+
+    def test_unmoved_sport_runs_testkit_as_before(self):
+        d = self.decl({"format": "duel", "action_level": "high"}, {"format": "hurdles", "action_level": "high"})
+        with mock.patch.object(check.sportlib, "decl", return_value=d), \
+                mock.patch.object(check, "stage_testkit") as tk, mock.patch.object(check, "in_image") as img:
+            check.stage_fairness("x", check.Report(), quick=True)
+        tk.assert_called_once_with("x", mock.ANY, "fairness", "4 fairness", ["--matches", "20"])
+        img.assert_not_called()
+
+    def test_moved_format_plays_at_its_task_level(self):
+        """The in-image script (FAIRNESS_AT_LEVEL), run in this process on the turn fixture's team format with its
+        declaration given two levels and a task at the low level only: local.play sees the low level; the row says so."""
+        from core import local, testkit  # noqa: PLC0415
+        plugin = str(check.sportlib.REPO / "core" / "tests" / "fixture_turn" / "plugin.py")
+        orig_load = testkit.spec_mod.load
+        seen = []
+
+        def play(sport, cfg, players, **kw):
+            seen.append(cfg.action_level)
+            return {"winner": cfg.side_of(cfg.first)}
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(testkit.spec_mod, "load",
+                                  lambda p: dict(orig_load(p), modes={"action_levels": ["high", "low"]})), \
+                mock.patch.object(local, "play", play), mock.patch.object(local, "make_players", lambda *a, **k: {}), \
+                mock.patch.object(sys, "argv", ["run.py", str(check.sportlib.REPO), plugin, f"{tmp}/res.json",
+                                                '{"team": "low"}', "1"]):
+            exec(compile(check.FAIRNESS_AT_LEVEL, "run.py", "exec"), {"__name__": "__main__"})
+            out = __import__("json").loads(Path(f"{tmp}/res.json").read_text())
+        self.assertTrue(seen)
+        self.assertEqual(set(seen), {"low"})
+        self.assertEqual([r["name"] for r in out], ["fairness:team"])
+        self.assertIn("(level low: the level its tasks play)", out[0]["detail"])
+        self.assertIs(testkit.spec_mod.load.__name__, orig_load.__name__)            # restored
+
+
+class FairnessEvery(unittest.TestCase):
+    """sport.toml [fairness] every (opt-in): the built-in players' cadence in stage 4 and in tools/golden.py record,
+    chosen on the host (tools/sportlib.py local_every); core/testkit.py and core/local.py are unchanged."""
+
+    def test_local_every(self):
+        le = check.sportlib.local_every
+        self.assertEqual(le({}), 5)
+        self.assertEqual(le({"fairness": {"policy": "reference"}}), 5)
+        self.assertIsNone(le({}, default=None))
+        self.assertEqual(le({"fairness": {"every": 2}}), 2)
+        for bad in (0, -1, 2.5, "2", True):
+            with self.assertRaises(ValueError):
+                le({"fairness": {"every": bad}})
+
+    def test_declared_every_plays_through_the_script(self):
+        d = {"modes": {"action_levels": ["low"]}, "formats": {"duel": {"seats": ["A", "B"]}},
+             "fairness": {"every": 2}}
+        r = mock.Mock(rows=[{"name": "fairness:duel", "ok": True, "detail": "{}"}], stderr="", stdout="")
+        with mock.patch.object(check.sportlib, "decl", return_value=d), \
+                mock.patch.object(check, "stage_testkit") as tk, mock.patch.object(check, "in_image", return_value=r) as img:
+            R = check.Report()
+            check.stage_fairness("x", R, quick=False)
+        tk.assert_not_called()
+        script = img.call_args.kwargs["script"]
+        self.assertTrue(script.startswith(check.PLAY_EVERY.replace("{every}", "2")))
+        self.assertTrue(script.endswith(check.FAIRNESS_AT_LEVEL))
+        self.assertEqual(img.call_args.args[1][3], '{"duel": "low"}')
+
+    def test_script_hands_local_play_the_cadence(self):
+        """PLAY_EVERY + FAIRNESS_AT_LEVEL run in this process on the turn fixture: every local.play gets every = 2."""
+        from core import local  # noqa: PLC0415
+        plugin = str(check.sportlib.REPO / "core" / "tests" / "fixture_turn" / "plugin.py")
+        seen = []
+
+        def play(sport, cfg, players, **kw):
+            seen.append(kw.get("every"))
+            return {"winner": cfg.side_of(cfg.first)}
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(local, "play", play), mock.patch.object(local, "make_players", lambda *a, **k: {}), \
+                mock.patch.object(sys, "argv", ["run.py", str(check.sportlib.REPO), plugin, f"{tmp}/res.json",
+                                                '{"team": "high"}', "1"]):
+            exec(compile(check.PLAY_EVERY.replace("{every}", "2") + check.FAIRNESS_AT_LEVEL, "run.py", "exec"),
+                 {"__name__": "__main__"})
+        self.assertTrue(seen)
+        self.assertEqual(set(seen), {2})
+        self.assertNotEqual(getattr(local.play, "__name__", ""), "_play_every")       # restored by the patch
+
+
 # tools/frozen.py (frozen = registered hidden seeds; tools/test_frozen.py) runs with these too
 from test_frozen import Frozen  # noqa: E402,F401
+# tools/wallcap.py (the idle seat's worst case against the time limits; tools/test_wallcap.py)
+from test_wallcap import WallCap  # noqa: E402,F401
+
+
+class GridDecl(unittest.TestCase):
+    """Stage 1's [fairness.grid] row (core 0.5.31: grid formats are fair by lot, stage 4 judges each seat)."""
+
+    def test_grid_decl_ok(self):
+        fm = {"race": {"seats": list("ABCDEF")}, "solo": {"seats": ["A"]}}
+        self.assertTrue(check.grid_decl_ok({"formats": ["race"], "param": "grid", "series": 3}, fm))
+        self.assertTrue(check.grid_decl_ok({"formats": ["race"]}, fm))                     # defaults: grid, 3
+        self.assertFalse(check.grid_decl_ok({"formats": ["solo"]}, fm))                    # one seat: no grid
+        self.assertFalse(check.grid_decl_ok({"formats": ["nope"]}, fm))
+        self.assertFalse(check.grid_decl_ok({"formats": []}, fm))
+        self.assertFalse(check.grid_decl_ok({"formats": ["race"], "series": 0}, fm))
+        self.assertFalse(check.grid_decl_ok({"formats": ["race"], "series": "x"}, fm))
+        self.assertFalse(check.grid_decl_ok({"formats": ["race"], "param": 3}, fm))
+        self.assertFalse(check.grid_decl_ok(["race"], fm))
 
 if __name__ == "__main__":
     unittest.main()

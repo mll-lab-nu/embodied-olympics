@@ -1,6 +1,6 @@
 {
  "expect": {
-  "state_sha": "53de5c559c40cfca604793c3984229a107379a2a10501768178c707e5c543f4c",
+  "state_sha": "4a3b8f8d7e5950feaeaaf20416e37fffb4a86751ab6b61b0e63e4008c63ec5ab",
   "scores": {
    "A": 1,
    "opponent": 0
@@ -8,5 +8,5 @@
   "winner": "A",
   "k": 3240
  },
- "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'racing_full', 'format': 'passing', 'seats': ['A'], 'seed': 1, 'first': 'A', 'action_level': 'low', 'sides': None}"
+ "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'racing_full', 'format': 'passing', 'seats': ['A'], 'seed': 1, 'first': 'A', 'action_level': 'low', 'sides': None, 'level': 1}"
 }

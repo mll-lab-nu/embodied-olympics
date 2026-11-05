@@ -743,8 +743,18 @@ class GrandPrix(Strategy):
     """All entrants in one fixture per race (the Task's entrant seats; platform sides, such as scripted cars, are the
     Task's and stay unfilled). seats: fixed {seat: entrant} or the entrants in order; seat_rotation cyclic shifts them
     one seat per race; first: a side per race, `rotate` (spread over the races) or one side; groups: when there are
-    more entrants than seats, the entrants of each race (a list per race, or `cyclic`)."""
+    more entrants than seats, the entrants of each race (a list per race, or `cyclic`).
+
+    Persistent mode (continuity.mode persistent, the Task's persistent release; a race format's series, 11-03): one line
+    per entrant through every race, all entrants in every race (no groups), the races one after another: race r + 1 is
+    planned when race r has resolved (advance()), waits for it (depends_on: the last fixture of each line), and seats
+    the entrants by params.grid: `previous_result` (the default: race r's finishing order, the winner in the Task's
+    first seat, which a sport whose grid is the seat order puts on pole) or `fixed` (race 1's seating, with
+    seat_rotation). A line never plays a seed twice: one seed per race, all different (policy persistent_seeds
+    unique_per_line). params.materialize: on_predecessors_resolved."""
     name = "grand_prix"
+    persistent = True                           # fresh or persistent (continuity.mode)
+    GRIDS = ("previous_result", "fixed")
 
     def _races(self, ctx: Context) -> int:
         n = int(ctx.comp.params.get("races", 1))
@@ -816,9 +826,26 @@ class GrandPrix(Strategy):
     def check(self, ctx: Context) -> tuple[list, list]:
         errs, warns = [], []
         key, task = self._task(ctx)
-        if ctx.comp.mode != "fresh":
-            errs.append(f"{self.id} is a fresh format here (persistent lines need one seat per line and serial "
-                        "races; not planned by this strategy)")
+        p = ctx.comp.params
+        if ctx.comp.mode == "persistent":
+            if p.get("groups") is not None:
+                errs.append(f"{self.id} persistent: every entrant drives every race (no params.groups)")
+            if p.get("materialize", "on_predecessors_resolved") != "on_predecessors_resolved":
+                errs.append("params.materialize: on_predecessors_resolved (a persistent race's carry_in is known only "
+                            "after the previous race has its result)")
+            if p.get("grid", "previous_result") not in self.GRIDS:
+                errs.append(f"params.grid: one of {', '.join(self.GRIDS)}")
+            if ctx.comp.admission:
+                errs.append("admission over time is for fresh competitions only")
+            try:
+                keys = [seeds_mod.key(x) for x in self._seeds(ctx, p.get("seeds"), task)][:self._races(ctx)]
+                if len(set(keys)) != len(keys):
+                    errs.append("persistent: a line never plays a seed twice; one different seed per race")
+            except StrategyError:
+                pass                                                    # reported below
+        elif p.get("grid") not in (None, "fixed"):
+            errs.append("params.grid previous_result: persistent mode only (a fresh grand prix plans every race "
+                        "at once)")
         if task is not None and len(task.entrant_sides) < 2:
             errs.append(f"{self.id} needs a task with two or more entrant sides")
         try:
@@ -847,7 +874,33 @@ class GrandPrix(Strategy):
             seats = dict(zip(task.seats, lineups[r]))
             rows.append(Planned(fixture_id(ctx.comp, r + 1, w), key, seats, sd[r], firsts[r],
                                 {"race": r + 1, "seed_index": r + 1}))
+            if ctx.comp.mode == "persistent":            # race 1 only; the next one when this one has resolved
+                rows[-1].lines = {seat: line_name(e) for seat, e in seats.items()}
+                rows[-1].labels["grid"] = "race 1: the seating"
+                return rows
         return rows
+
+    def advance(self, ctx: Context) -> list[Planned]:
+        """Persistent: the next race once every planned one is terminal (its grid by params.grid)."""
+        if ctx.comp.mode != "persistent" or ctx.state is None:
+            return []
+        key, task = self._task(ctx)
+        rows = [r for r in ctx.state.ordered_rows() if r.labels.get("race")]
+        races = self._races(ctx)
+        if not rows or len(rows) >= races or not all(r.terminal for r in rows):
+            return []
+        last = max(rows, key=lambda r: r.labels["race"])
+        n = last.labels["race"] + 1
+        if ctx.comp.params.get("grid", "previous_result") == "previous_result":
+            lineup = HeatsFinal.placing(last)
+            how = f"race {n - 1}'s finishing order"
+        else:
+            lineup = self._lineups(ctx, task)[n - 1]
+            how = "the fixed seating"
+        sd = self._seeds(ctx, ctx.comp.params.get("seeds"), task)
+        row = Planned(fixture_id(ctx.comp, n, width_for(races)), key, dict(zip(task.seats, lineup)), sd[n - 1],
+                      self._firsts(ctx, task)[n - 1], {"race": n, "seed_index": n, "grid": how})
+        return [HeatsFinal._continue_lines(ctx, row)]
 
 
 # ------------------------------------------------------------------ one entrant against the platform
