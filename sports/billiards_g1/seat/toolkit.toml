@@ -1,5 +1,5 @@
 # Toolkit manifest: billiards_g1 x Unitree G1 (the robot library's, no hand), LOW level ("Agent as Robotics Engineer",
-# docs/framework_zh.md §6.3, §9 robot and mode rules 3-5, 10; schema: framework/skilleval/toolkit.py). Everything the low-level
+# docs/ARCHITECTURE.md §4, §6 robot and mode rules 3-5, 10; schema: framework/skilleval/toolkit.py). Everything the low-level
 # seat is given for its robot is listed here, the same for every player; anything else (the high level's stroke skill,
 # its reach models and calibration, the simulator's match code) is not available. The seat has this file as
 # /opt/robot/toolkit.toml; /spec (toolkit) and the task's instructions name it. Changing it changes the task: bump
@@ -14,7 +14,7 @@ version = "1.1.0"   # 1.1.0 (2026-11-03, standard C4 layer 2): the stroke twin (
 sport = "billiards_g1"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controllers arbiter, kinematics): the cue in the right hand (welded while carried, a pivot at the grip point once it lies in the bridge's V: stage.PIVOT), the bridge (the hand's V-guide or the rest) in the left"
-definition = "Embodied Olympics two-mode definition, adopted 2026-10-08 (docs/framework_zh.md §6.3); the low level's toolkit of the G1 sports: the robot library's G1 as the simulator has it (model, servo, arbiter, the IK library) and the sport's own models (user, 2026-10-09; billiards_g1: the stroke stage, 2026-10-21)"
+definition = "Embodied Olympics two-mode definition, adopted 2026-10-08 (docs/ARCHITECTURE.md §4); the low level's toolkit of the G1 sports: the robot library's G1 as the simulator has it (model, servo, arbiter, the IK library) and the sport's own models (user, 2026-10-09; billiards_g1: the stroke stage, 2026-10-21)"
 optional = true                              # every tool but the joint interface is optional
 
 [[tools]]

@@ -541,7 +541,7 @@ from = "share"
 forfeit = 0.0
 range = [0, 1]
 
-[reference]                           # tools/check stage 5, the reference check (docs/screening/README.md)
+[reference]                           # tools/check stage 5, the reference check (CONTRIBUTING.md "The reference check")
 match = "refcheck:reference_match"    # the built-in reference against the scripted team, truth or camera perception
 seeds = 120                           # per official level (truth): 40 seeds put L2 below L3 by chance (29 vs 31 at
                                       # curling_g1-6) though 400 seeds give 85 % vs 74 % (40 matches: SE ~2.7 wins);
@@ -577,12 +577,12 @@ camera = { name = "broadcast", pos = [0.0, -4.0, 2.4], lookat = [0.0, 10.0, 0.3]
                                       # behind the hack: the replay video shows the G1's slide and the release (the far
                                       # house small); curling's camera looked at the far house ([0, 30, 4] -> [0, 38.4, 0])
 
-[capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
+[capabilities]                        # docs/capabilities.md: 2 primary, 1 secondary, 0 none
 a1 = 1                                # stones from the top-down image (back-projection)
 a2 = 2                                # the ice law (its scale kd hidden: learnt from the throws), the curl, collisions
 a3 = 1                                # curling_g1: kept at 1. High level: as curling-4 (the scatter is the robot's, declared; what remains is choosing shots that tolerate it). Low level: the execution is the robot's own motion (the push, the handle's turn, its timing and the arm's drift), primary there, but no impairment has measured it yet
 a4 = 0                                # turn-based: no time pressure
-b1 = 1                                # rules (FGZ, scoring, hammer, extra ends) are enforced by the referee; knowing them barely moves winning: R*'s rules lesion changes 4.9% of its throws (74% of matches) with a win-rate effect within +-4.6 pp (240 pairs); the built-in reference's hammer tactics are worth ~14 pp (docs/screening/curling.md section 6)
+b1 = 1                                # rules (FGZ, scoring, hammer, extra ends) are enforced by the referee; knowing them barely moves winning: R*'s rules lesion changes 4.9% of its throws (74% of matches) with a win-rate effect within +-4.6 pp (240 pairs); the built-in reference's hammer tactics are worth ~14 pp (the internal screening notes)
 b2 = 2                                # shot choice: draw, guard or takeout; the hammer; reading the opponent's stones
 b3 = 0
 physics = ["friction_rolling", "collision"]

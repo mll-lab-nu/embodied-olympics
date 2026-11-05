@@ -1,4 +1,4 @@
-# beachvolleyball: 2 v 2 beach volleyball by Unitree G1 humanoids, real time (docs/framework_zh.md).
+# beachvolleyball: 2 v 2 beach volleyball by Unitree G1 humanoids, real time (docs/ARCHITECTURE.md).
 
 [sport]
 name = "beachvolleyball"
@@ -120,7 +120,7 @@ max_messages = 300
 athlete = "high"
 engineer = "low"
 
-[modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
+[modes]                               # the two modes (docs/ARCHITECTURE.md §4; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # high: move / hit / toss (the platform's: plan.py); low: the arbiter's commands
 plays = ["program"]
 b9_test = "test_b9_receives_legal_services"   # robot and mode rule 2 (tests/test_beachvolleyball.py, b9.py)
@@ -366,13 +366,13 @@ mirror = "exact"
 seeds = [1, 2, 3]                     # public development seeds (official only while no hidden set is registered)
 first_any = true
 levels = [2, 3]                       # L1 is a warm-up: the reflect baseline (never walks) beats it with cameras 10/20
-                                      # (19/40 over seeds 1-40; docs/screening/beachvolleyball.md section 6)
+                                      # (19/40 over seeds 1-40; the internal screening notes)
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
 sha256 = "9b215f12af3ed58949b5461d280c0e5417066b9abdceb838257f367f046267db"
 counts = { "duel" = 20, "match/L2" = 20, "match/L3" = 20, "team" = 20 }
 
-[reference]                           # tools/check stage 5, the reference check (docs/screening/README.md)
+[reference]                           # tools/check stage 5, the reference check (CONTRIBUTING.md "The reference check")
 match = "reference_check:reference_match"
 seeds = 20                            # per level (opponent calibration, truth perception)
 camera_seeds = 5                      # the camera reference at the lowest level
@@ -413,7 +413,7 @@ action_level = "low"
 # top (4-5 m) in the frame
 camera = { name = "broadcast", pos = [0.0, -8.5, 4.2], lookat = [0.0, 0.4, 1.1], fovy_deg = 46, width = 640, height = 360 }
 
-[capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
+[capabilities]                        # docs/capabilities.md: 2 primary, 1 secondary, 0 none
 a1 = 2                                # the ball from head cameras that move with the robots
 a2 = 2                                # drag and wind on a light ball; the impulse of a palm
 a3 = 2                                # the low level: every joint, reaching, swinging a palm to an exact pose and speed (the skill tests); at the high level the platform's

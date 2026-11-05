@@ -10,7 +10,7 @@ of playing time, a shoot-out when level, an automatic referee, and the robots' o
 `match_b`, `duel_b`, `team_b`: Division B 5 v 5, the last one a seat per robot with the team channel; `match_onboard`,
 `duel_onboard`: each robot's own front camera with wheel odometry) were removed on 10-29. They live on the branch and
 tag `archive/soccer_ssl-preview-formats` (main 984d5b065, the last commit with them); what they were and how to bring
-them back: `review-notes/handoff/ssl_preview_archive.md`. `sim/division.py` still holds Division B's numbers: the
+them back: internal design notes. `sim/division.py` still holds Division B's numbers: the
 rule tests (`tests/test_rules.py` and others) are written on its 9 x 6 m field.
 
 | task | format | seats |
@@ -106,7 +106,7 @@ PYTHON=python3.12 tools/check soccer_ssl --stages 1,2,3
 python3 tools/generate.py soccer_ssl && (cd tasks && harbor add --scan .)
 ```
 
-Known gaps (report `soccer_ssl_plugin_zh.md`): `tools/check` stage 1 looks `[body]` up in `bodies/__init__.py BODIES`
+Known gaps (internal report): `tools/check` stage 1 looks `[body]` up in `bodies/__init__.py BODIES`
 only (ssl_robot is in `PLANAR`: a shared PR); a full
 in-process match draws about 14000 observations per seat, so stage 2 runs for hours; the two teams' identical images
 are drawn twice (a shared core PR could draw them once per step).

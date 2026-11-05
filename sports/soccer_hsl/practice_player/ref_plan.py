@@ -1516,7 +1516,7 @@ class Reference:
 
 
 class Chase(Reference):
-    """The simple baseline "everyone chases the ball" (screening, docs/screening/soccer.md): the camera reference
+    """The simple baseline "everyone chases the ball" (screening, the internal screening notes): the camera reference
     player with every robot a striker (no division of labour), in every format."""
 
     def __init__(self, spec, seat, seed=0):

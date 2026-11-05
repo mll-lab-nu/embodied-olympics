@@ -1,5 +1,5 @@
-"""stuntcar: a rocket (cold-gas) stunt car, on the v0.2 core (docs/framework_zh.md §4.2). Design: reader doc
-`stuntcar` (review-notes read/docs/stuntcar_design_zh.md). The four groups of contract ② (core/sport.py):
+"""stuntcar: a rocket (cold-gas) stunt car, on the v0.2 core (docs/ARCHITECTURE.md §2). Design: reader doc
+`stuntcar` (internal design notes). The four groups of contract ② (core/sport.py):
 
   world        Stunt: one stunt.Event per match (format bigair / precision / slopestyle / standard, a seeded course
                of course.py, level 1-4); the event is a sequence of runs (practice, then scored), each a stunt.Run in

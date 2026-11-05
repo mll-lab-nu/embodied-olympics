@@ -98,7 +98,7 @@ restarts and SSL-Vision. Robots: blue first, world frame (blue attacks +x); both
 
 `python3 -m ssltwin.parity official REF.json` then `/opt/train/bin/python -m ssltwin.parity twin OUT.json REF.json`
 prints the table (38 scenarios: runs, braking, turns, timeout, rolling, walls, drops, kicks, chips, dribbling,
-receiving, oblique hull contacts, a moving or turning robot batting the ball, kicks off the opening's centre line, sliding across the plunger or turning, collisions, passes, pushes). The screening report `ssltwin_1101_zh.md` has the measured table.
+receiving, oblique hull contacts, a moving or turning robot batting the ball, kicks off the opening's centre line, sliding across the plunger or turning, collisions, passes, pushes). The screening internal report has the measured table.
 
 | the official world | the twin |
 |---|---|

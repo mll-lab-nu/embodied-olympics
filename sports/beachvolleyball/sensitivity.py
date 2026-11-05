@@ -1,4 +1,4 @@
-"""Capability sensitivity (docs/construction_zh.md, step 4: the score drops as one capability is weakened): the
+"""Capability sensitivity (docs/ARCHITECTURE.md §7, step 4: the score drops as one capability is weakened): the
 reference player with one capability weakened at strength F, its skills the same, match format, high level, in this
 process (core/local.py), paired with the reference player as it is on the same seeds (the point share's difference):
 

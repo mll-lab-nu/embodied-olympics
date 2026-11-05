@@ -1541,7 +1541,7 @@ TRICKS = {     # the scripted tricks: hop height H (CG rise, m), climb speed, ro
     "yaw180": dict(H=5.0, v_up=13.0, roll=None, yaw=1.0, land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
     # roll2 (10-23 sweep, before the 250 kg fill): a lower, slower double roll; not in the event plans
     "roll2": dict(H=7.0, v_up=10.5, roll=("right", 2.0, 2.0, 8.0), yaw=None, land=dict(sink=0.9, v_down=5.7, decel=4.5), t_air=4.0),
-    # 11-01 tricks of the repertoire study (250 kg vs a 690 bar fill; screening/stuntx1_1101_zh.md, the best variants):
+    # 11-01 tricks of the repertoire study (250 kg vs a 690 bar fill; internal design notes, the best variants):
     # yaw360 flies the trickopen plan, the others are measurement only; flip = (side, turns, duration, start vz), tilt = (bank deg, seconds, start vz), yaw_at = (s, start vz)
     "roll2b": dict(H=9.0, v_up=14.0, roll=("right", 2.0, 2.0, 9.0), yaw=None, land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
     # yaw360 (11-01, STEP1: 63/94 live jumps scored 0, ~50 deg past 360 and ~10 g at touchdown): a 1 m higher hop, so the

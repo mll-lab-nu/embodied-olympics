@@ -5,7 +5,7 @@ ABB's published dimensions. No upstream model is used.
     python -I tools/make_model.py          (needs numpy, trimesh==5.1.1; not in the image; then
                                             python -m bodies.lod build abb_irb1100 25k)
 
-Why no upstream model (survey 2026-10-10, review-notes/abb_irb1100_zh.md): there is no IRB 1100 in MuJoCo
+Why no upstream model (survey 2026-10-10, internal design notes): there is no IRB 1100 in MuJoCo
 Menagerie, ros-industrial/abb or abb_experimental, PickNikRobotics/abb_ros2 or robot_descriptions; ABB's CAD
 downloads carry no redistribution licence ("must not be reproduced or copied without ABB's written permission"); the
 one open model (github.com/work-r-labs/robots, MIT) has meshes that are almost certainly derived from ABB's CAD

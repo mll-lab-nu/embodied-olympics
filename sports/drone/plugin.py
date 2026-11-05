@@ -1,4 +1,4 @@
-"""drone: drone racing after FAI F9U on the v0.2 core (docs/framework_zh.md §4.2), revision 9 (race.py drone-race/8.0;
+"""drone: drone racing after FAI F9U on the v0.2 core (docs/ARCHITECTURE.md §2), revision 9 (race.py drone-race/8.0;
 revision 8 = open robot control at the low level; 9 = the match's peer pilot, the failsafe, practice duels):
 a 5-inch racing quadrotor with a Betaflight-like acro flight controller on an F9U-sized closed circuit (3 laps).
 The four groups of contract ② (core/sport.py):

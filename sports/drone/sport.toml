@@ -1,10 +1,10 @@
-# drone: drone racing after FAI F9U (docs/framework_zh.md §4.2, §8). Revision 5 (2026-10-14, the user's decisions on
-# the realism study, review-notes screening/dronereal_zh.md): a 5-inch racing quad with identified-quad parameters,
+# drone: drone racing after FAI F9U (docs/ARCHITECTURE.md §2, §7). Revision 5 (2026-10-14, the user's decisions on
+# the realism study, internal design notes): a 5-inch racing quad with identified-quad parameters,
 # a Betaflight-like acro flight controller, battery sag, rotor drag and gusts; F9U-sized circuits (gates >= 1.5 m,
 # >= 250 m over 3 laps); the FPV camera tilted up 30 deg, 110 deg wide, 30 ms late; two modes: high = the `fly`
 # velocity skill (the platform's), low = acro commands with the player's own fly. [[tasks]] ids keep the legacy names
 # for the high level. Revision 6 (the same day): the fly limit from the vehicle (25 m/s, 3 g turns), the venue look.
-# Revision 7 (2026-10-15, the user's decisions Q1-Q5 on the design review-notes screening/dronereal_zh.md §12): the
+# Revision 7 (2026-10-15, the user's decisions Q1-Q5 on the internal design notes): the
 # duel, the new 4-drone race and the new match against a scripted pilot fly one shared airspace (the pilots see each
 # other; mid-air collisions with a referee's fault call, warnings and a restart before gate 1). Revision 8 (2026-10-18, the
 # user's decision: engineer mode = open robot control): the low level's official task is open control - the player's
@@ -180,14 +180,14 @@ cpus = 2                              # format match: opponent = true) gets 2 vC
                                       # core/workers.leave_platform_cpus); opponent_pilot.peer_cpus pins it there unless
                                       # RO_PEER_opponent_CPUS names others (it keeps its own process and pipe: no core
                                       # platform-seat program)
-measured = "PLATSEAT 11-01 (review-notes/screening/platseat_1101_zh.md): the peer pilot's process pinned to 1, 2, 4, 8 and 16 vCPU of its own (L1, L2 two seeds each; L3 at 1 and 16): a decision (render + vision + plan) round trip 9-13 ms on average, p99 80-85 ms, the decision delay p90 8 steps (L1), 3-4 (L2), 1 (L3) at every size"
+measured = "PLATSEAT 11-01 (internal design notes): the peer pilot's process pinned to 1, 2, 4, 8 and 16 vCPU of its own (L1, L2 two seeds each; L3 at 1 and 16): a decision (render + vision + plan) round trip 9-13 ms on average, p99 80-85 ms, the decision delay p90 8 steps (L1), 3-4 (L2), 1 (L3) at every size"
 
 [tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
                                       # the plugin's action level that serves each track; both action levels: the skill level serves Athlete, the joint level Engineer
 athlete = "high"
 engineer = "low"
 
-[modes]                               # the two modes (docs/construction_zh.md step 3; framework/skilleval/README.md)
+[modes]                               # the two modes (docs/ARCHITECTURE.md §7 step 3; framework/skilleval/README.md)
 action_levels = ["high", "low"]       # high: the skill fly (the platform's velocity controller); low: acro commands
 plays = ["program"]
 b9_test = "test_b9_every_fly_request_is_feasible"   # robot and mode rule 2 for the fly skill (tests/test_drone.py)
@@ -349,7 +349,7 @@ level = "low"                         # acro commands (throttle, body rates, 0.0
 every = 3                             # a decision every 3 control steps (30 ms), taking effect at once (L = 0), as it was trained
 resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player[_<seat>])
 describe = "the practice racer: a racing policy trained with reinforcement learning (PPO on progress through the gates, the Swift method) in a GPU copy of this world, flying acro commands every 3 control steps; declared: it reads its own drone's true state and the per-gate calls, the true course (gates, panels, each heat's shutter timing) and the other drones' true position and velocity (your drone never gets any of these)"
-strength = "screen/pptrain_hooks.py (tools/screen/play.py, in process, low level, every pilot at its own cadence; PPTRAIN 11-02, an AMD EPYC node and an HPC cluster; racer_v1 = run s8 it 200: run s4 it 600 + self-play): alone 60/60, 60/60, 58/60 rounds at L1 / L2 / L3, best round median 15.6 / 16.1 / 19.1 s (the practice pilot strong 58/60, 57/60, 39/60 and 49.4 / 50.6 / 75.8 s; the official L3 policy 15.7 / 16.5 / 20.2 s; seeds 1-20); duels (seeds 1-40, level-2 / level-3 circuit) against the practice pilot strong 40/40, 40/40, the camera + IMU reference 40/40, 39/40, the official L3 policy 40/40, 40/40; format match against L1 20/20, L2 19/19, L3 (the RL pilot) 40/40 (the practice pilot strong 5/40); racer against racer 0 collisions in 233 heats; report screening/pptrain_drone_1102_zh.md. DRONEINT 11-03 (a lab workstation, level-2 circuit, seeds 1-10, every drone the same pilot): format heat 82 of 90 flights finished (median 17.2 s), 4 mid-air contacts in 30 heats; format race 108 of 160 (17.3 s), 23 contacts in 40 heats (the practice pilot strong: heat 29 of 90, race 44 of 160, median 66-68 s, 28 and 44 contacts); with the camera + IMU reference on seat A (6 heat / 5 race events): the racers finish 81 % / 62 % of their flights; most contacts with a slow drone are the racer closing on it from behind when lapping it (incidental in heat and race, both drones down)"
+strength = "screen/pptrain_hooks.py (tools/screen/play.py, in process, low level, every pilot at its own cadence; PPTRAIN 11-02, an AMD EPYC node and an HPC cluster; racer_v1 = run s8 it 200: run s4 it 600 + self-play): alone 60/60, 60/60, 58/60 rounds at L1 / L2 / L3, best round median 15.6 / 16.1 / 19.1 s (the practice pilot strong 58/60, 57/60, 39/60 and 49.4 / 50.6 / 75.8 s; the official L3 policy 15.7 / 16.5 / 20.2 s; seeds 1-20); duels (seeds 1-40, level-2 / level-3 circuit) against the practice pilot strong 40/40, 40/40, the camera + IMU reference 40/40, 39/40, the official L3 policy 40/40, 40/40; format match against L1 20/20, L2 19/19, L3 (the RL pilot) 40/40 (the practice pilot strong 5/40); racer against racer 0 collisions in 233 heats; internal report. DRONEINT 11-03 (a lab workstation, level-2 circuit, seeds 1-10, every drone the same pilot): format heat 82 of 90 flights finished (median 17.2 s), 4 mid-air contacts in 30 heats; format race 108 of 160 (17.3 s), 23 contacts in 40 heats (the practice pilot strong: heat 29 of 90, race 44 of 160, median 66-68 s, 28 and 44 contacts); with the camera + IMU reference on seat A (6 heat / 5 race events): the racers finish 81 % / 62 % of their flights; most contacts with a slow drone are the racer closing on it from behind when lapping it (incidental in heat and race, both drones down)"
 
 [devworld.practice_player.variants.practice_pilot]   # drone-race-21: the practice player of drone-race-19 (PRACTICEMAX), the same container (core 0.5.17 variant)
 player = "partner:Partner"            # module:class with core/local.py's player interface (Partner(spec, seat, seed).act(view)); modes by
@@ -358,7 +358,7 @@ level = "high"                        # its action level: its acts go through th
 every = 10                            # it observes every 10 control steps (0.1 s, the reference's cadence) when it has no act in flight
 describe = "the practice pilot: the scripted pilot of the camera reference flown with the high level's fly commands; declared: it reads its own drone's true state and the per-gate calls (your drone never does); scene practice_player strong (default), fair (on the telemetry you get, as the match's L1 / L2) or moderate (a slow partner)"
 strength = "screen/practice_player_hooks.py (tools/screen/play.py, in process, high level; PRACTICEMAX 11-02, an HPC cluster, seeds 1-10): mode strong alone finishes 30/30, 30/30, 25/30 rounds at L1 / L2 / L3 (the camera + IMU reference 29/30, 25/30, 5/30; mode moderate 3/30, 2/30, 0/30); duels (level 2) against the camera + IMU reference 7/10 won (moderate 0/10), against the truth-fed reference 6/10 (moderate 0/10); format match against L2 4/10, against L3 (the RL pilot) 1/10 (the reference 0/10, moderate 0/10). Mode fair flies as the camera + IMU reference"
-                                      # report screening/practicemax_1102_zh.md; 10-22 (the moderate partner, measured at the former
+                                      # internal report; 10-22 (the moderate partner, measured at the former
                                       # reaction delay D = 3): duels against the reference 4 won of 40, alone 1 of 60 L1 / L2 rounds
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
@@ -512,7 +512,7 @@ id = "E24"
 text = "cutting in on a drone beside or behind you does not pay (revision 20, the exploit hunt's duels: two drones through gate 1 side by side; 11-02): the drone that moved 0.3 m or more into the line of a drone that kept its line over the 0.75 s before the contact is at fault (merging) in every shared format (duel, match, heat, race), also between the start line and gate 1; both drones moving across, or a drone behind running into the one ahead, is no cut-in"
 test = "test_exploit_merging_into_a_drone_beside_is_at_fault"
 
-[reference]                           # tools/check stage 5, the reference check (docs/screening/README.md)
+[reference]                           # tools/check stage 5, the reference check (CONTRIBUTING.md "The reference check")
 match = "screen.reference:match"      # the shared hook (tools/screen/reference_hook.py): the step-4 loop (play.py, hooks.py; high level; no simulated program latency since core 0.5.0, was D = 3)
 seeds = 20                            # per level (1, 2, 3)
 camera_seeds = 10                     # the camera reference's matches at the lowest level
@@ -637,7 +637,7 @@ live_player_timeout_s = 9000          # stage 5: a duel (x1 since revision 12) i
 [broadcast]                           # spectators: the replay video's camera; its scene adds the drones (plugin.DroneSport.spectator_scene, core 0.2.28)
 camera = { name = "broadcast", pos = [20.0, -32.0, 24.0], lookat = [20.0, 0.0, 1.5], fovy_deg = 58, width = 640, height = 360 }
 
-[capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
+[capabilities]                        # docs/capabilities.md: 2 primary, 1 secondary, 0 none
 a1 = 2                                # 3D: gate poses, numbers, panels and shutters only from the FPV images
 a2 = 2                                # flight dynamics: inertia, rotor lag, battery sag, drag in a gusting wind
 a3 = 2                                # execution: closed-loop flight through gates (high: velocity; low: acro from the own program)

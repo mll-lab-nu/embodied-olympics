@@ -1,4 +1,4 @@
-# billiards_g1 (docs/framework_zh.md §4.2, §6.3): billiards (billiards-3) with the cue in the hands of a Unitree G1.
+# billiards_g1 (docs/ARCHITECTURE.md §2, §4): billiards (billiards-3) with the cue in the hands of a Unitree G1.
 # Everything is billiards' except the stroke: the robot, teleported to a stance outside the table, bends and strokes in
 # MuJoCo (stage.py); the cue's state where its tip meets the cue ball goes to pooltool (eightball.py). Two formats:
 # `eightball` (one seat against the platform's opponent, levels 1-4) and `duel` (seat A against seat B); two action
@@ -148,7 +148,7 @@ seats = ["A", "B"]
 first = ["A", "B"]                    # the runner plays both first orders; the seed's coin toss decides who breaks
 first_meaning = "the side named first: it breaks when the seed's coin toss falls 0, the other side when it falls 1 (the toss depends on the seed only, so over the two first orders of a seed each seat breaks once)"
 
-[modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
+[modes]                               # the two modes (docs/ARCHITECTURE.md §4; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["low"]               # low: the stroke (StrokeLayer: the stance, the bridge, the joint targets, plan updates);
                                       # the high level (ShootLayer: the shot, the platform's stroke skill) has no task: it
                                       # serves the platform's own players (the scripted opponent, the reference) and checks
@@ -236,13 +236,13 @@ max_platform_s = 3300                 # duel: the service's own work on the play
                                       # strokes x 5 s (plan p95 1.2 s + stroke 1.6 s + pooltool, with margin) = 800 s, plus
                                       # the head camera's images (billiards_g1-3): per shot each seat at most 12 looks and
                                       # one view from where it stands (cached per state), 13 images x 0.6 s (drawn + PNG:
-                                      # 0.41-0.47 s on one cluster core, docs/screening/billiards_g1/headcam/results.json) for
+                                      # 0.41-0.47 s on one cluster core, the internal screening notes) for
                                       # both seats (one drawing at a time): 160 x 2 x 7.8 s = 2496 s
 
 [termination.eightball]
 typical_sim_s = 1080                  # the instructions' "about N" (framework/task/instruction.py match_duration):
                                       # the six Opus matches against level 3 of 11-03/11-04 took 9-31 min, mean 18 min
-                                      # (docs/screening/billiards_g1/model_matches.md); the duel's: [termination.duel]
+                                      # (the internal screening notes); the duel's: [termination.duel]
 max_platform_s = 5000                 # the platform's time in a match: the opponent's turns, the player's strokes and
                                       # images, at most 80 shots each (the measured budget: README.md)
 
@@ -333,7 +333,7 @@ text = "a shot the physics engine cannot resolve neither crashes the match nor c
 test = "test_exploit_engine_failure_is_deterministic"
 [[exploits]]
 id = "E8"
-text = "luring the platform's opponent into losing by itself does not pay: against a program that only plays snookers (research/rerun/billiards_v3/fix, docs/screening/billiards.md section 6) the opponent loses 6-7 % of the racks by itself (against the reference 0-2 %), so that program wins 6-7 % of its racks, far below the reference and the greedy player"
+text = "luring the platform's opponent into losing by itself does not pay: against a program that only plays snookers (research/rerun/billiards_v3/fix, the internal screening notes) the opponent loses 6-7 % of the racks by itself (against the reference 0-2 %), so that program wins 6-7 % of its racks, far below the reference and the greedy player"
 test = "test_exploit_opponent_plays_legal"
 
 [[exploits]]
@@ -481,7 +481,7 @@ range = [0, 1]
 match = "refcheck:reference_match"
 seeds = 40                            # seeds 1-40 per official level (one rack each, the seed's coin toss breaks); with
                                       # the robot a rack takes 3-8 min on one core (billiards: 8 CPU-s, 200 seeds), so the
-                                      # large sample is the screening batch (docs/screening/billiards_g1.md), run on a cluster
+                                      # large sample is the screening batch (the internal screening notes), run on a cluster
 camera_seeds = 20                     # seeds 1-20 at the lowest level (the camera reference won 11/20 on the laptop)
 
 [[reference.camera_wins]]             # a model match won with cameras only (screening step 5, the release candidate of 11-03)
@@ -530,7 +530,7 @@ track = "engineer"
 continuity = "persistent"
 agent_timeout_s = 18000
 
-[capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
+[capabilities]                        # docs/capabilities.md: 2 primary, 1 secondary, 0 none
 a1 = 2                                # ball positions from the head camera's images (choosing where to look; back-projection)
 a2 = 2                                # cut angles, spin, cushions, the cue ball's path after contact
 a3 = 2                                # the stroke (direction, speed, tip offset) under execution scatter decides

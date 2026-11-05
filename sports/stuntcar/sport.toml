@@ -1,5 +1,5 @@
-# stuntcar: a rocket (cold-gas) stunt car on seeded indoor stunt courses (docs/framework_zh.md §4.2, §8). Design,
-# sources and estimates: review-notes read/docs/stuntcar_design_zh.md (reader doc `stuntcar`), sections 2, 10, 11.
+# stuntcar: a rocket (cold-gas) stunt car on seeded indoor stunt courses (docs/ARCHITECTURE.md §2, §7). Design,
+# sources and estimates: internal design notes (reader doc `stuntcar`), sections 2, 10, 11.
 # Physics after the 2026-10-16 realism review: rocket-grade supply valves, valve lag, throttling cooling, per-seed
 # hidden thrust errors, CG shift with the air used, INS + GNSS observation; 10 nozzles in the official layout (10-17): 4 rear main bells, 4 at the wheel corners (down), 2 front yaw.
 # gen-2 (10-22): two flat-ground formats for the release, Engineer track first: `trickopen` (Task A, the trick show: open,
@@ -17,18 +17,18 @@
 # three counted); the reference program flies by the network path at every control step (FlatReference.play: no
 # images, its state rolled forward over the measured steps to the effect); every format but trickopen is a preview
 # (no official seeds), the distance flight has no task in this release; the act timing text follows core 0.5 (L = 0).
-# The car after Tesla's published data (11-01; stunt.py CAR / TANKS / GAS, screening/stuntx1_1101_zh.md section 2):
+# The car after Tesla's published data (11-01; stunt.py CAR / TANKS / GAS, internal design notes):
 # wheelbase 2.825 m, rear-wheel drive (one motor per rear wheel, 5,880 N m at the wheel, 500 kW each), the 400 L tank
 # in the passenger seat (the centre of mass ~8 cm right of the centreline), a cross-feed lets both tanks feed every
 # nozzle (option A), nitrogen, every run filled to the rated 690 bar (~321-333 kg; 11-01, final; a 250 kg fill
 # as in the unveiling's demo was tried: the flips no longer land), fan power 80 kW; 0-60 mph from rest 0.59 s with the fan (0.55-0.63; Tesla: under 0.59 s), 0.70 s without;
 # corner / yaw thrust and the dry mass kept.
-# Revision 12 (11-02, STUNTFIX, from EXPLOIT-STUNT screening/exploit_stuntcar_1102_zh.md): the heading at touchdown
+# Revision 12 (11-02, STUNTFIX, from EXPLOIT-STUNT internal design notes): the heading at touchdown
 # is judged (E minus 0.02 per deg to 10 deg, 0.1 per deg beyond, 0 beyond 45 deg; the reference's yaw 360 tracks the
 # course axis from lift-off); the row is cleared only by flying over every vehicle after a lift-off before the row; a
 # held attitude no longer makes a jump a different trick (novelty from the rotations alone; holds keep their D); the
 # rear motors' top speed (320 rad/s at the wheel); final.json carries this revision (plugin.py read a hard-coded
-# "stuntcar-1+core-0.2"). The pass line (19) is unchanged (screening/stuntfix_1102_zh.md).
+# "stuntcar-1+core-0.2"). The pass line (19) is unchanged (internal design notes).
 # Revision 13 (11-02, STUNTFIX-B, option b): the reference program (builtin_players.FlatReference) flies its
 # straight practice hop at 9 m and measures each front yaw jet alone from its INS heading rate (FlatPilot yaw_cal); its
 # scored yaw 360 brakes at 0.7 of the measured braking jet (the hidden per-event nozzle errors made one jet up to ~35 %
@@ -37,7 +37,7 @@
 # Revision 14 (11-02, STUNTD11, card D11 option A, from EXPLOIT-STUNT #7): a rotation segment's turns are the
 # attitude's net turn about the segment's axis from its first to its last sample (unwrapped, full turns add; at most the
 # angle the body rates turned it through), no longer the integral of |w|: a pitch wobble inside a roll added counted
-# turns (+5 % to +21 % on paper). A spin about a steady axis counts as before (screening/stuntfix_1102_zh.md, D11).
+# turns (+5 % to +21 % on paper). A spin about a steady axis counts as before (internal design notes, D11).
 # Revision 17 (11-03, STUNTHOLD, card D-hold options B + C): a hold is worth more: 0.3 per s (was 0.15), each
 # counted up to 2 s (was 1.5), at most 1.2 per jump (was 0.6): a 2 s hold at 90 deg is worth 1.2, 1.5 turns; a
 # substantial hold (>= 1.0 s at >= 75 deg) is part of the trick in novelty: its held attitude (gravity's direction in
@@ -49,7 +49,7 @@
 # (within 3 deg of its first sample for >= 0.5 s, tilted >= 60 deg) is unchanged; holds count anywhere in the flight
 # (no height gate; landing still judged). The reference flies a nose-up hold on the rear bells (hold80) as its second
 # trick; the rules' context line restated from x1 live, L1-L3 x 20 hidden-style seeds (medians 46.0 / 49.7 / 51.3;
-# was 39 / 38 / 42) (screening/stunthold_1103_zh.md). With it (11-03, option C, so that the trick show has headroom above the
+# was 39 / 38 / 42) (internal design notes). With it (11-03, option C, so that the trick show has headroom above the
 # strongest model): rotation 0.8 per turn for the first 3 turns, then 0.4 per turn (at most 6); reversal 0.4 -> 3.0,
 # axis change 0.3 -> 4.0, combo turn 0.5 -> 4.0; a reversal or an axis change counts only when the rotation stops
 # between its two segments (the body rate below 0.5 rad/s at least once), so a free tumble whose axis drifts is one
@@ -61,7 +61,7 @@
 # the best round at revision 18): by the last round one round's luck decided the place (Opus 77.5 -> 122.4 -> 43.5).
 # Revision 22 (11-05, STUNTCEIL2): a jump's third counted link (reversals as counted, at most 1, + axis changes
 # >= 3) earns +6.0 D once, on top of the second link's +3.0 (revision 20, STUNTCEIL 11-04); a fourth link earns no
-# bonus. The ceiling re-probe (screening/stuntceil2_1105_zh.md) landed three-link jumps (four full-turn segments: roll,
+# bonus. The ceiling re-probe (internal design notes) landed three-link jumps (four full-turn segments: roll,
 # flip, roll, roll back; roll, roll back, flip, roll; flip, roll, flip, roll), best 184.6 on L1 (D 18.5, E 10.0), so
 # the current rules' ceiling rose to ~360 (L1, mean of seeds 1-2) and Astra's two-link event of 11-04 (296.8) sat at
 # 0.82; with +6.0 the ceiling is ~478 and Astra 0.62. Single- and two-link jumps and the reference are unchanged.
@@ -71,7 +71,7 @@ name = "stuntcar"
 title = "Rocket stunt car"
 summary = "fly a simulated cold-gas thruster stunt car (after Tesla's published Roadster thruster package: 2.35 t, rear-wheel drive, 10 nozzles fed by two COPV tanks of 200 L and 400 L rated 690 bar, filled to the rated 690 bar of nitrogen before every run) off the flat floor over parked vehicles and land it, in a closed indoor arena; seeded courses; format trickopen (gen-2, Task A): the trick show after the FIS Big Air rule, 2 practice + 3 scored runs, the best two scored jumps of different tricks count (different judged by novelty: the pair with the highest points(A) + points(B) x novelty(B vs A), the trajectory distance between them), points = difficulty measured from the attitude trajectory in the air (any rotation, reversals, axis changes, combinations, held attitudes; a little for airtime and height; the row) x execution (landing quality), the full formula published, score as high as possible; trick (no Task): 3 scored runs, two jumps count; distanceflight (gen-2, Task B): take off from the flat floor and fly on the jets; the distance from the take-off line to the first touchdown, clean landings only, the best of 3 scored runs; ramp formats kept without tasks: bigair: 2 practice + 3 scored runs, the best run plus the best run of another trick; precision: land on a seeded pad (1 practice + 3 scored, best two); slopestyle: two jumps on one tank (1 practice + 2 scored); standard: one run, success = a clean landing of the level's trick; high level: the platform's skills (drive, boost, attitude, roll, land, line, main, cut); low level: the valves and wheel motors"
 protocol = "realtime"
-revision = "stuntcar-22+core-0.4"   # stuntcar-22 (STUNTCEIL2, 11-05): +6.0 D once more for a jump with a third counted link (reversal as counted + axis changes >= 3; roll-flip-roll-roll back, flip-roll-flip-roll), on top of the second link's +3.0; a fourth link adds nothing; three-link jumps land (screening/stuntceil2_1105_zh.md), so the strongest model's two-link event (Astra 11-04, 296.8) sits near 0.6 of the probed ceiling; single- and two-link jumps and the reference unchanged; stuntcar-21 (STUNTLABEL 11-04): the display label of a jump whose counted segments turn about opposite axes is the reversal family with its segments in flight order (a +1 / -1 roll: roll_reversal(roll_left_1,roll_right_1), was "straight" from its net 0 turns; a +1 / -1 / +1 roll: roll_reversal(roll_left_1,roll_right_1,roll_left_1), was roll_left_1); the label never scores: D, E, points, the novelty and every other field unchanged; stuntcar-20 (STUNTCEIL, 11-04): +3.0 D once for a jump with a second counted link (reversal as counted + axis changes >= 2; roll-flip-roll, a reversal + an axis change), so the strongest model sits near half of the probed ceiling; single-link jumps and the reference unchanged; stuntcar-19 (LEAKAUDIT 11-04): the air-mass and manifold-pressure readings are gauges (a per-run calibration bias of +-3 % / +-8 % of the reading, noise, resolution; /spec stunt.ins) instead of the simulator's exact values, which revealed the hidden air fill and the regulator set points; stuntcar-18 (STUNTREV, 11-04, after the 11-03 test: both models banked on reversals at +3.0 each with no cap, Astra's +1/-1/+1 rocking roll scored 98.5 against ~70 for flip + roll combinations): at most ONE reversal counts per jump (further reversals add nothing; turns, axis changes, combo and novelty unchanged); the persistent task's series ranks by the best of its rounds (series_rule best_round@1); stuntcar-17 (STUNTHOLD 11-03: card D-hold B + C, and option C: harder tricks worth much more: rotation 0.8 per turn for 3 turns then 0.4, reversal 3.0, axis change 4.0, combo turn 4.0, a link needs a stop between the segments): holds 0.3 per s up to 2 s each x (1 + tilt / 90 deg), at most 1.2 per jump (was 0.15, 1.5 s, 0.6); a substantial hold (>= 1.0 s at >= 75 deg) is part of the trick in novelty with its share of the content; the reference's second trick a nose-up hold on the rear bells (hold80); stuntcar-16 (STUNTCAM 11-03: the camera is what the driver sees): the seat's camera is the driver's view (bolted to the car body at the driver's eye, left seat, 1.15 m above the floor at rest; looks forward along the body; turns with the body in roll, pitch and yaw, no stabilisation; its pose the true body pose of the step; 90 deg horizontal field, 320 x 240; was a chase camera on a boom 11 m behind), drawn cheaper (the players' scene: no glass canopy, the floor without its mirror reflection and a coarser concrete speckle, near plane 5 cm; [observation.camera_lod] no MSAA, floor render grid 4 m): p50 27 -> 6 ms; the spectators' video unchanged (Sport.spectator_scene); world and rules unchanged; stuntcar-15 (OURGAPS 11-03): the chase camera's latency declared ([observation] latency_steps = 5, measured on the official class): an image of step c is delivered at c + 5, never earlier (before: undeclared, delivered at once when drawn); world and rules unchanged; stuntcar-14 (STUNTD11 11-02): a rotation's turns = the attitude's net turn about its axis (a wobble inside a spin adds none; was the integral of |w|); stuntcar-13 (STUNTFIX-B 11-02): the reference calibrates its front yaw jets in the straight practice hop and brakes its yaw 360 on the measured braking jet (world and rules unchanged); stuntcar-12 (STUNTFIX 11-02): heading at touchdown judged, row cleared only when flown over, holds do not make a new trick, motor top speed; stuntcar-11 (SPECLEAK 11-02): /spec `cameras` gives the chase camera's mount, never its world pose (core 0.5.15; before, every /spec read gave a pose computed from the INS estimate, which the state gives anyway); world, rules, observation and images unchanged; stuntcar-10 (11-01): the FIS Big Air trick show (2 + 3 runs, two count), the reference over the network at every step, x1; bump on any change that alters play (stunt.py, course.py, skills.py, the rules, the observation)
+revision = "stuntcar-22+core-0.4"   # stuntcar-22 (STUNTCEIL2, 11-05): +6.0 D once more for a jump with a third counted link (reversal as counted + axis changes >= 3; roll-flip-roll-roll back, flip-roll-flip-roll), on top of the second link's +3.0; a fourth link adds nothing; three-link jumps land (internal design notes), so the strongest model's two-link event (Astra 11-04, 296.8) sits near 0.6 of the probed ceiling; single- and two-link jumps and the reference unchanged; stuntcar-21 (STUNTLABEL 11-04): the display label of a jump whose counted segments turn about opposite axes is the reversal family with its segments in flight order (a +1 / -1 roll: roll_reversal(roll_left_1,roll_right_1), was "straight" from its net 0 turns; a +1 / -1 / +1 roll: roll_reversal(roll_left_1,roll_right_1,roll_left_1), was roll_left_1); the label never scores: D, E, points, the novelty and every other field unchanged; stuntcar-20 (STUNTCEIL, 11-04): +3.0 D once for a jump with a second counted link (reversal as counted + axis changes >= 2; roll-flip-roll, a reversal + an axis change), so the strongest model sits near half of the probed ceiling; single-link jumps and the reference unchanged; stuntcar-19 (LEAKAUDIT 11-04): the air-mass and manifold-pressure readings are gauges (a per-run calibration bias of +-3 % / +-8 % of the reading, noise, resolution; /spec stunt.ins) instead of the simulator's exact values, which revealed the hidden air fill and the regulator set points; stuntcar-18 (STUNTREV, 11-04, after the 11-03 test: both models banked on reversals at +3.0 each with no cap, Astra's +1/-1/+1 rocking roll scored 98.5 against ~70 for flip + roll combinations): at most ONE reversal counts per jump (further reversals add nothing; turns, axis changes, combo and novelty unchanged); the persistent task's series ranks by the best of its rounds (series_rule best_round@1); stuntcar-17 (STUNTHOLD 11-03: card D-hold B + C, and option C: harder tricks worth much more: rotation 0.8 per turn for 3 turns then 0.4, reversal 3.0, axis change 4.0, combo turn 4.0, a link needs a stop between the segments): holds 0.3 per s up to 2 s each x (1 + tilt / 90 deg), at most 1.2 per jump (was 0.15, 1.5 s, 0.6); a substantial hold (>= 1.0 s at >= 75 deg) is part of the trick in novelty with its share of the content; the reference's second trick a nose-up hold on the rear bells (hold80); stuntcar-16 (STUNTCAM 11-03: the camera is what the driver sees): the seat's camera is the driver's view (bolted to the car body at the driver's eye, left seat, 1.15 m above the floor at rest; looks forward along the body; turns with the body in roll, pitch and yaw, no stabilisation; its pose the true body pose of the step; 90 deg horizontal field, 320 x 240; was a chase camera on a boom 11 m behind), drawn cheaper (the players' scene: no glass canopy, the floor without its mirror reflection and a coarser concrete speckle, near plane 5 cm; [observation.camera_lod] no MSAA, floor render grid 4 m): p50 27 -> 6 ms; the spectators' video unchanged (Sport.spectator_scene); world and rules unchanged; stuntcar-15 (OURGAPS 11-03): the chase camera's latency declared ([observation] latency_steps = 5, measured on the official class): an image of step c is delivered at c + 5, never earlier (before: undeclared, delivered at once when drawn); world and rules unchanged; stuntcar-14 (STUNTD11 11-02): a rotation's turns = the attitude's net turn about its axis (a wobble inside a spin adds none; was the integral of |w|); stuntcar-13 (STUNTFIX-B 11-02): the reference calibrates its front yaw jets in the straight practice hop and brakes its yaw 360 on the measured braking jet (world and rules unchanged); stuntcar-12 (STUNTFIX 11-02): heading at touchdown judged, row cleared only when flown over, holds do not make a new trick, motor top speed; stuntcar-11 (SPECLEAK 11-02): /spec `cameras` gives the chase camera's mount, never its world pose (core 0.5.15; before, every /spec read gave a pose computed from the INS estimate, which the state gives anyway); world, rules, observation and images unchanged; stuntcar-10 (11-01): the FIS Big Air trick show (2 + 3 runs, two count), the reference over the network at every step, x1; bump on any change that alters play (stunt.py, course.py, skills.py, the rules, the observation)
 physics = "mujoco (CPU, 1 kHz: a sprung chassis on four suspended driven wheels; cold-gas thrusters from a polytropic tank through supply-limited valves and isentropic nozzles; aerodynamic drag in a seeded wind)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -158,7 +158,7 @@ rule_keys = ["rules", "game_format"]               # the instruction's Rules bul
 opponent = false
 objective = "maximize"                # the instruction states an open objective (score as high as possible, no target to
                                       # stop at; 10-23); the success line below is the Judge's record, never shown as a goal
-success = { score_at_least = 19 }     # 11-01 (STEP1, screening/step1_stuntcar_1101_zh.md): 19, above every straight-
+success = { score_at_least = 19 }     # 11-01 (STEP1, internal design notes): 19, above every straight-
                                       # jump-only anchor event (L1-L3 maxima 13.0 / 16.3 / 18.4; at 15 the anchor reached
                                       # it in 19/20 L3 events); the reference in real time x1, L1-L3 x seeds 1-20: 17 / 18 /
                                       # 18 of 20 events >= 19 (STEP1 live set; was 15); with its yaw 360 from a 9 m hop
@@ -222,7 +222,7 @@ max_sim_s = 150.0
 max_units = 4                         # 1 practice + 3 scored runs
 max_sim_s = 120.0
 
-[modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
+[modes]                               # the two modes (docs/ARCHITECTURE.md §4; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # high: the platform's skills (plugin.SkillLayer); low: the thrust command
 plays = ["program"]
 b9_test = "test_b9_reference_flies_flat_cases"   # robot and mode rule 2 under open control (tests/test_stuntcar.py; gen-2)
@@ -267,7 +267,7 @@ files = { "/opt/ro/toolkit.toml" = "seat/toolkit.toml", "/opt/ro/lib/stunt_lib.p
 [timing]
 slowdown = 1                          # 11-01 (x1 if the reference reaches its line): real time; the reference's x1
                                       # total equals its x5 / x10 total on paired seeds (30 events each, mean difference
-                                      # +0.28 / +0.56 points at 690 bar; screening/stuntx1_1101_zh.md section 4)
+                                      # +0.28 / +0.56 points at 690 bar; internal design notes)
 failure_rule = "If your program stops sending commands, the last command runs to the end of its duration (at most 1 s); then the safe state holds: every valve closed, the motors off, the brakes full on (a car in the air falls and lands on its wheels or not); the run ends by its rules (at the latest at 30 s)."
 start_timeout_s = 1800
 ready_timeout_s = 300
@@ -490,7 +490,7 @@ live_player_timeout_s = 9000
 [broadcast]
 camera = { name = "broadcast", pos = [20.0, -40.0, 14.0], lookat = [30.0, 0.0, 3.0], fovy_deg = 55, width = 640, height = 360 }
 
-[capabilities]                        # step 4 round 3 (screening/stuntcar_walkthrough_zh.md 4.3): only what tested sensitive
+[capabilities]                        # step 4 round 3 (internal design notes 4.3): only what tested sensitive
 a1 = 0                                # not tested (the car's pose comes from its estimate, the course from /spec)
 a2 = 2                                # take-off dynamics with thrust and an emptying tank (bigair, precision); the hidden
                                       # nozzle/regulator errors identified from the run's own boosts (ref_nocal, bigair)

@@ -1754,7 +1754,7 @@ class Reference:
 
 
 class Chase(Reference):
-    """The simple baseline "everyone chases the ball" (screening, docs/screening/soccer.md): the camera reference
+    """The simple baseline "everyone chases the ball" (screening, the internal screening notes): the camera reference
     player with every robot a striker (no division of labour), in every format."""
 
     def __init__(self, spec, seat, seed=0):
@@ -2313,7 +2313,7 @@ class Random:
 
 
 # ------------------------------------------------------------------------------------------------ ability-demand variants
-# The capability framework's ability-demand test (review-notes/opponent_capability_design_zh.md §10): the reference
+# The capability framework's ability-demand test (internal design notes): the reference
 # with ONE ability switched off, played against each opponent level; the drop against the full reference is that
 # level's measured demand for the ability. Screening players only (not in Sport.players(), never a task's oracle).
 #   Physical     RefKick (kick power x 0.6, a random aim error of sd 0.2 rad per kick), RefLatency (decides on the

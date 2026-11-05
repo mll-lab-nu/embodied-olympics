@@ -274,7 +274,7 @@ REST_HEAD_M = 0.05                               # kg of it in the zinc-alloy or
 REST_HEAD_MU = 0.35                              # the head's sliding friction on the cloth: no measured value exists;
                                                  # the middle of the plausible 0.2-0.5 (a ball slides on cloth at 0.2).
                                                  # With MuJoCo's default 1.0 the head stuck and jumped sideways
-                                                 # (docs/screening/billiards_g1/diag/rest_params.json)
+                                                 # (the internal screening notes)
 REST_LEN = 1.2                                   # m, head to butt (WPA mechanical bridge)
 REST_R = 0.007
 REST_ALPHA, REST_BETA = 20.0, 8.0               # deg: the shaft leaves the head back, 20 deg to the left of the cue

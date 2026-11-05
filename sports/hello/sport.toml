@@ -1,4 +1,4 @@
-# hello: the minimal example sport (docs/framework_zh.md §4.2, §8). The sport's declarations as data: the core,
+# hello: the minimal example sport (docs/ARCHITECTURE.md §2, §7). The sport's declarations as data: the core,
 # the generator (tools/generate.py), the checks (tools/check) and the prompt/README all read this file.
 
 [sport]
@@ -37,7 +37,7 @@ first = ["A", "B"]                    # the runner plays both first orders
 athlete = "high"
 engineer = "low"
 
-[modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
+[modes]                               # the two modes (docs/ARCHITECTURE.md §4; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # low is required; high = the sport's high-level plugin (AimLayer)
 plays = ["program"]
 b9_test = "test_b9_feasible_under_the_launcher_ranges"   # robot and mode rule 2 (tests/test_hello.py)
@@ -180,7 +180,7 @@ action_level = "low"
 [broadcast]                           # spectators: the broadcast log every action, the replay video's camera
 camera = { name = "broadcast", pos = [3.2, -3.2, 2.2], lookat = [5.0, 0.0, 0.0], fovy_deg = 40, width = 640, height = 360 }
 
-[capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
+[capabilities]                        # docs/capabilities.md: 2 primary, 1 secondary, 0 none
 a1 = 2                                # 3D: the target and the balls only from the camera images
 a2 = 1                                # flight and rolling (one fixed physics)
 a3 = 1                                # execution under scatter

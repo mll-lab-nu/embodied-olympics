@@ -1324,7 +1324,7 @@ class Referee:
                 if self.interference_punished:
                     # the referee stops the placement at once and places the ball (no failure, _placement_done):
                     # waiting out 30 s + 10 s per interferer made a blocked placement the longest stop of a match
-                    # (exploit_soccer_ssl_1102_zh.md 1: blocking and stalling drove matches to 1500-1800 s)
+                    # (internal design notes 1: blocking and stalling drove matches to 1500-1800 s)
                     self._placement_done(team, False, math.hypot(bx - tx, by - ty))
                     return
         rem = math.hypot(bx - tx, by - ty)
@@ -1448,8 +1448,8 @@ class Referee:
         """the referee (or its assistant) puts the ball down at (x, y). A robot standing there is first moved aside
         by its robot handler (a person cannot put a ball inside a robot): up to soccer_ssl-8 the ball was put down
         inside it, and a kicker standing on the centre spot while the kick-off was prepared ended with the ball stuck
-        inside its hull, hidden from the cameras and out of reach of its kicker, for most of a half (10-27, report
-        ssl_holding_1028_zh.md)."""
+        inside its hull, hidden from the cameras and out of reach of its kicker, for most of a half (10-27, internal
+        report)."""
         self._clear_spot(float(x), float(y))
         self.actions.append(("place_ball", float(x), float(y)))
         self.ball = np.array([x, y, F.BALL_R, 0, 0, 0], float)

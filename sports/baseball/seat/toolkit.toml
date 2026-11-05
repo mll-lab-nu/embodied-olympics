@@ -1,6 +1,6 @@
 # Toolkit manifest: baseball x the robot library's Unitree G1 (bodies/unitree_g1, no hand attachment: the batter's
 # bat in both hands, the fielders' glove on the left hand and the Dex3-1-sized throwing hand on the right), LOW level
-# ("Agent as Robotics Engineer", docs/framework_zh.md §6.3, §9 robot and mode rules 3-5, 10; schema:
+# ("Agent as Robotics Engineer", docs/ARCHITECTURE.md §4, §6 robot and mode rules 3-5, 10; schema:
 # framework/skilleval/toolkit.py). Everything the low-level seat gets is listed here, the same for every player: the
 # robot models of the two roles (the batter with its bat, a fielder with its glove and hand), the robot library's own
 # code as the simulator runs it under /opt/robot (the model's meshes beside it; the IK library and the open-control
@@ -41,7 +41,7 @@ version = "5.3.1"                            # 5.3.1 (2026-11-04): the robot lib
 sport = "baseball"
 level = "low"
 configuration = "unitree_g1@g1-4 (no attachment: the bat, the glove and the throwing hand are the sport's, robot_model.py) + arbiter + opencontrol: OpenArbiter with the player's gains (any non-negative, clipped at the simulator's stability bound) and feed-forward torques (gains='capped', feedforward=True); no walking policy (rig walker='none': the legs always yours) + kinematics"
-definition = "Embodied Olympics two-mode definition, 2026-10-09 (docs/framework_zh.md §6.3); open robot control, 2026-10-18"
+definition = "Embodied Olympics two-mode definition, 2026-10-09 (docs/ARCHITECTURE.md §4); open robot control, 2026-10-18"
 optional = true                              # every tool but the joint interface is optional
 
 [[tools]]

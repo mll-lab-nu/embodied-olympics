@@ -22,7 +22,7 @@ from soccer_scene import GOAL_D, POST_R  # noqa: E402
 
 # soccer-rc-3 (world soccer-rc-3: the autoreferee's local game stuck, a robot within 0.5 m of the ball from its edge =
 # its trunk within STUCK_R of the ball's centre): the scripted players wait outside that radius and do not stay in it
-# without a kick under way (docs/screening/soccer_hsl.md "soccer-rc-3"):
+# without a kick under way (the internal screening notes "soccer-rc-3"):
 STUCK_R = ROBOT_R + LOCAL_STUCK_NEAR_M
 UNSTICK = dict(stage_m=STUCK_R + 0.1,     # the in-walk kick's set-up point behind the ball (STEP stage_m 0.7 before:
                                          # 0.72 m from the ball with the lateral offset, on the radius' edge); the
@@ -78,17 +78,17 @@ COACH_LEVELS = {                            # pos_tol / yaw_tol: how close to th
                 feet="both"),
 }
 # level 3 (soccer-2v2-6): the strongest scripted team found in the screening: every robot goes for the ball (the
-# "chase" plan) at the reference's speed and precision, no delay (docs/screening/soccer.md)
+# "chase" plan) at the reference's speed and precision, no delay (the internal screening notes)
 COACH_LEVELS[3] = dict(COACH_LEVELS["ref"], style="chase")
 # soccer-rc-4 (world soccer-rc-3, the autoreferee's game stuck): level 3 reacts 0.15 s late (0 before). With fewer
 # removals it gained about a goal a match against the truth reference (reference vs L3, 24 seeds: 10 wins, goals
-# 62:60; soccer-rc-3, 12 seeds: 7 wins, 51:37); 0.15 s brings it back (14 wins, 77:55; docs/screening/soccer_hsl.md)
+# 62:60; soccer-rc-3, 12 seeds: 7 wins, 51:37); 0.15 s brings it back (14 wins, 77:55; the internal screening notes)
 COACH_LEVELS[3]["delay_s"] = 0.15
 # soccer-2v2-9 (screening on the soccer-2v2-8 physics, 2026-10-12): the 2 v 2 levels kick with the in-walk kick (style
 # step), the platform's fastest kick; with the swing kick only, every level lost to the in-walk kick's teams by 6-9 goals
 # a match. "reference": the strongest play found, every robot goes for the ball at the reference's speed with the
 # in-walk kick (the tools/check stage-5 truth reference); a coordinated plan (one strikes, one covers or presses behind)
-# lost to it head to head 4-7 / 40 (docs/screening/soccer.md)
+# lost to it head to head 4-7 / 40 (the internal screening notes)
 for _k in (1, 2, 3):                        # soccer-rc-1: every team size (soccer-2v2-9: 2 v 2)
     COACH_LEVELS[_k] = dict(COACH_LEVELS[_k], step=True)
 COACH_LEVELS["reference"] = dict(COACH_LEVELS["ref"], style="chase", step=True)
@@ -127,7 +127,7 @@ _nat_levels()
 # (our own walking policy trained with PPO on the joint level's GPU world, under a team plan; its team under joint
 # control like the agent's) keeps the screening key "rlj" (RL_LEVELS) and stays refused on the full-body world
 #
-# screening only (the ability-demand test, review-notes/opponent_capability_design_zh.md §10; never an official
+# screening only (the ability-demand test, internal design notes; never an official
 # level): the truth reference with one ability switched off. Physical: kicks at 0.6 power with a random aim error (sd
 # 0.2 rad), a 0.3 s reaction delay, walking at 0.7 of its speed. Competitive: no shooting decisions (every kick in open
 # play becomes walking the ball in: "dribble"), the models' template of the tactics audit (dribble, the second field
@@ -713,7 +713,7 @@ def one_touch_deflection(v_left):
 # true state into what the team's own head cameras give, with the geometry of the players' cameras (game spec camera:
 # 80 degree vertical field of view on 480 x 360 tiles, the floor from about 0.55 m ahead of the trunk), the camera
 # latency the players get (core 0.4.7: the seat's declared camera latency, 10 steps; CAM's 5 was the screening's) and the white-ball
-# detector's measured reach (docs/screening/soccer_hsl.md: 83 % of the balls within 10 m found, 62 % at 6-10 m): a
+# detector's measured reach (the internal screening notes: 83 % of the balls within 10 m found, 62 % at 6-10 m): a
 # ball or an opponent counts as seen by a robot when it is ahead of the robot's head camera within its field of view
 # and range, then found with that probability; its position carries a range-proportional error; the team keeps the
 # last sighting (the ball up to CAM["memory_s"]) and knows its own robots' poses (the players' exact

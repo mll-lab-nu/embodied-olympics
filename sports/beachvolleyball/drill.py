@@ -1,4 +1,4 @@
-"""Training-ground drills ("training-ground tests", the user's decision of 2026-10-18; handoff/drills_spec.md 3.6): a capability
+"""Training-ground drills ("training-ground tests", the user's decision of 2026-10-18; the drills specification, internal design notes): a capability
 diagnostic run with the agent's FINAL program (the one it played the match with), reported apart from the match
 result. Never part of a match. Format match only (your seat commands both robots of side A).
 

@@ -106,7 +106,7 @@ first_meaning = "the only entrant side: the match seed draws its bib (1-8) and t
 athlete = "high"
 engineer = "low"
 
-[modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
+[modes]                               # the two modes (docs/ARCHITECTURE.md §4; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # low: stance, the joint arbiter's plans and the handback of the waist or the arms (PlanLayer); high: throw (HighLayer)
 plays = ["program"]
 b9_test = "test_b9_valid_marks_and_every_request_feasible"   # robot and mode rule 2 (tests/test_javelin_b9.py)
@@ -116,7 +116,7 @@ skills = ["throw"]                    # the high level's act {type: throw, speed
 contract = "skill_api.py"             # CONTRACTS: request ranges, measurement, tolerances, success (framework/skilleval/contract.py)
 implementation = "plugin.py:HighLayer"   # our implementation (kit.throwing.sport): the reference row of the API test
 
-[modes.low]                           # Agent as Robotics Engineer: open robot control (CONTRIBUTING.md 2026-10-18, docs/construction_zh.md P1-P4):
+[modes.low]                           # Agent as Robotics Engineer: open robot control (CONTRIBUTING.md 2026-10-18, docs/ARCHITECTURE.md §7 P1-P4):
                                       # the joint interface, the robot's models, proprioception, the cameras and the toolkit; no throwing skill
                                       # and no walking policy (v0.1: [seat.low] policies = []); the throw contract below (deliverable,
                                       # cases, evaluator, thresholds) is an optional diagnostic (tools/skill_eval.py)
@@ -395,7 +395,7 @@ reference = "reference"
 reference_class = "builtin_players:Reference"
 check = ["random"]
 
-[reference]                           # tools/check stage 5, the reference check (docs/screening/README.md)
+[reference]                           # tools/check stage 5, the reference check (CONTRIBUTING.md "The reference check")
 match = "plugin:reference_match"      # the low-level reference (the high level is kept, not evaluated); it reads no image
 seeds = 20
 camera_seeds = 5
@@ -468,7 +468,7 @@ pool = { gpus = 1 }
 [broadcast]
 camera = { name = "broadcast", pos = [-30.0, -14.0, 9.0], lookat = [30.0, 0.0, 0.0], fovy_deg = 45, width = 640, height = 360 }
 
-[capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 4 none (2026-10-12: by the sensitivity check)
+[capabilities]                        # docs/capabilities.md: 2 primary, 1 secondary, 4 none (2026-10-12: by the sensitivity check)
 a1 = 0                                # 3D: the windsocks from the head camera (their poles' places in /spec); the last mark in the reply
 a2 = 2                                # a pitching body: the nose turns down, the tip must land first; the wind
 a3 = 2                                # every joint of a robot on two legs: balance and the whole-body throw

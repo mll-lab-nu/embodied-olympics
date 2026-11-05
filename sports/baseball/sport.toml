@@ -1,4 +1,4 @@
-# baseball: robot baseball by Unitree G1 humanoids, real time (docs/screening/baseball.md). Replaces the kinematic swing
+# baseball: robot baseball by Unitree G1 humanoids, real time (the internal screening notes). Replaces the kinematic swing
 # rig of revisions baseball-wallclock-3 / duel-2 (its recordings no longer replay); the duel's innings rules of PR #56
 # (robot_coding_bench) are innings.py's.
 
@@ -455,7 +455,7 @@ reference = "reference"
 reference_class = "builtin_players:Reference"
 check = ["random"]
 
-[reference]                           # tools/check stage 5, the reference check (docs/screening/README.md)
+[reference]                           # tools/check stage 5, the reference check (CONTRIBUTING.md "The reference check")
 match = "reference_check:reference_match"   # the reference with the cameras, or with the ball's true position
 seeds = 40                            # per level: the truth reference, seeds 1-40 (wins-not-rising is strict: 20 left L2 8 / L3 9 within noise)
 camera_seeds = 5                      # the camera reference at level 1

@@ -2,9 +2,9 @@
 
 The sport of its own since 2026-10-18 (sports/soccer stays the 2 v 2 sport soccer-2v2-11 with the overhead and
 joint-level tasks). Robot soccer **3 v 3 under the RoboCup Humanoid Soccer League (HSL) Rule Book 2026 v1.1.1** (tag `rules-2026-v1.1.1`,
-commit 06c44d4, 2026-06-29; GameController message version 20) on the v0.2 framework (docs/framework_zh.md §4.2, §10
+commit 06c44d4, 2026-06-29; GameController message version 20) on the v0.2 framework (CONTRIBUTING.md "Legacy sports", docs/ARCHITECTURE.md §2
 stage 4). Revision **soccer-rc-1** (2026-10-17, user decision "the next version follows RoboCup completely"; spec and
-HSL quotes: `review-notes/screening/soccer_rc_spec_zh.md`, reader doc `socrc`). Since world soccer-rc-9 (sport
+HSL quotes: internal design notes, reader doc `socrc`). Since world soccer-rc-9 (sport
 revision soccer-rc-9, below) six full Booster T1 robots (23 joints; or the T2) on our learned skill layer, robot 1 of
 each team the goalkeeper, one white FIFA size 5 ball, the HSL M-Field (14 x 9 m,
 a 1 m border strip, no boards), the GameController's ready / set / playing states, two halves of 10 game minutes and
@@ -113,7 +113,7 @@ keeps strong, loco and camera selectable. It reads no official module (test_prac
 
 ## Get-up, pushing and reviews (soccer-rc-13, 2026-11-02, review docs exploitsoccerhsl, hslview, hslfix)
 
-The exploit hunt (`review-notes/screening/exploit_soccer_hsl_1102_zh.md`) found that not getting up cost little (a
+The exploit hunt (internal design notes) found that not getting up cost little (a
 removed robot was stood up: at most 20 s + one removal per fall, 0.55 goals vs L2) and that going limp when an opponent
 walked into you got the opponent removed for pushing (+1.65 goals vs L2). World soccer-rc-13:
 
@@ -381,7 +381,7 @@ Drill (60 trials, published torques, every 2 ms): v2 kicks 58 / 60 out, 0 falls,
 no joint over the URDF speed from the command to 1 s after the hand-back (scripted 35 / 60 trials over, the fallback
 44 / 60, from the walking policy's approach and stopping steps). Matches against L1-L3: the reference's call-off rate
 16-18 % (fallback 20-22 %, main's kick 49-51 %), falls 3.3 / 3.4 / 2.9 a match (fallback 2.5 / 3.4 / 2.5). Numbers and
-the comparisons: docs/screening/soccer_hsl.md, soccer-rc-7.
+the comparisons: the internal screening notes, soccer-rc-7.
 
 ## Engineer track (joint level, 2026-10-21)
 
@@ -432,7 +432,7 @@ and the player is free to train its own gaits; the observation is the cameras, t
 - **Evidence**: `tests/test_soccer_hsl.py` `test_b9_joint_level_feasibility` (a T1 at the joint level drives the ball
   from midfield into the attacking third without a fall), `screen/joint_match.py` (in-process joint-level matches with
   the live timing modelled in steps: the state every step, the cameras every 5 steps delivered 5 steps late); results
-  in `docs/screening/soccer_hsl.md`.
+  in the internal screening notes.
 - **Termination and safe action** (`[termination]`, `[safe_action.*]`): at most 53 units, 951 s per unit, 2741 s of
   simulated time (derived from the rules: `test_termination_bounds_follow_the_rules`; soccer-rc-6: up to 5 min of added
   time a period, before 41 / 651 / 2141); wall bound 35 570 s (before 28 130 s) at x10 with
@@ -500,12 +500,12 @@ kick artefacts were fixed (below), a pass could still reach its receiving spot b
 of on-ball moments (7-12 % even with a kick that takes no time), because the robots walk 0.65-0.8 m/s, the ball rolls
 at most about 2.6 m/s on turf and slows down, and every spot has an opponent within 1-3 m; passing itself added
 -0.11..+0.04 goals per match in every world and format tested, and all-chase stayed the strongest plan
-(`review-notes/screening/soccer_physics_pass_zh.md`, `docs/screening/soccer.md` section 12). Humanoid 5 v 5 is
+(internal design notes, the internal screening notes). Humanoid 5 v 5 is
 parked; the counter-attacking team plan is a screening candidate, not a level.
 
 ## Ball physics and the in-walk kick (soccer-2v2-8 / soccer-5v5-3, 2026-10-12)
 
-Why a team that passes did not beat one that does not (`review-notes/screening/soccer_physics_pass_zh.md`, evidence
+Why a team that passes did not beat one that does not (internal design notes, evidence
 and sources in `soccer_phys_data/`): every touch cost about 2.7 s of kick preparation plus 2-5 s of lining up, while an
 opponent was 1.3 m (about 2 s) away; the real T1 kicks out of its walk in about 1 s. Three simulation artefacts fixed,
 no limit loosened (all torques through `bodies/servo.py` as before):
@@ -521,7 +521,7 @@ no limit loosened (all torques through `bodies/servo.py` as before):
 ## Passing skills (soccer-2v2-7 / soccer-5v5-2, 2026-10-11)
 
 The skill set lacked passing and receiving (screening of soccer-2v2-5: B3 weak, the two robots rush the ball together;
-5 v 5 deferred until passing works). The pass-and-receive study (`review-notes/screening/soccer_pass_walkthrough_zh.md`,
+5 v 5 deferred until passing works). The pass-and-receive study (internal design notes,
 evidence in `soccer_pass_data/`) measured what the real T1 can do (upper bound under the real limits, the controller
 knowing the true ball) and changed the kick, nothing else:
 
@@ -534,7 +534,7 @@ knowing the true ball) and changed the kick, nothing else:
 
 ## Screening changes (soccer-2v2-5, 2026-10-10; soccer-2v2-6, 2026-10-11)
 
-From the construction and screening process (`docs/screening/soccer.md`, evidence in its data directory). soccer-2v2-5
+From the construction and screening process (the internal screening notes, evidence in its data directory). soccer-2v2-5
 also had a shot-speed goal rule (D16: a goal only from a shot of >= 2.3 m/s); the user decided against it (2026-10-11:
 dribbling the ball in is legitimate soccer), so soccer-2v2-6 removed it and the screening checks instead that the kick
 is worth using (the reference against the same decisions without kicks):
@@ -551,7 +551,7 @@ is worth using (the reference against the same decisions without kicks):
 ## Robot limits and the kick (soccer-2v2-4, 2026-10-09)
 
 The robots are held to the real Booster T1 and kick with a real swing of the leg (user decision 2026-10-09, after the
-B9 study `review-notes/b9_dynamic_sports_zh.md` §4 and the real-limits audit §3.3; research code on the local
+B9 internal study and the real-limits audit §3.3; research code on the local
 branch `b9-dynamic`, `prototypes/b9_soccer/` and `prototypes/soccer_t1_check/`).
 
 **Limits** (`bodies/booster_t1/body.toml`, enforced through the robot library's `bodies/servo.py` `Actuators` and
@@ -562,7 +562,7 @@ branch `b9-dynamic`, `prototypes/b9_soccer/` and `prototypes/soccer_t1_check/`).
 | leg motor torques (hip pitch / roll / yaw, knee, ankle pitch / roll) | 45 / 45 / 30 / 65 / 24 / 15 N m (sai-mujoco ctrlrange) | 45 / **30** / 30 / **60** / 24 / 15 N m | Booster URDF (ankle pitch: the locomotion URDF) |
 | joint speeds | none | 12.5 / 10.9 / 10.9 / 11.7 / 18.8 / 12.4 rad/s as a torque-speed envelope: full torque up to 64 % of the limit, then linearly to 0; braking keeps full torque | URDF; the envelope's shape is an ESTIMATE (no Booster motor curves) |
 | motor heat and power (soccer-2v2-10) | none | rated torque 60 % of the URDF torque, an I^2 t foldback to it after about 5 s at the peak; 1 kW bus per robot | ESTIMATES (bodies/booster_t1 [motors.thermal], [motors.bus]) |
-| foot-turf contact (soccer-2v2-11) | soft: solref 0.02, floor solimp dmin 0, pyramidal cone, impratio 1 (a loaded foot creeps inside its friction cone; feet sink 2.5-5 mm) | near-rigid: floor and feet solref 0.004, solimp 0.95 0.99, elliptic cone, impratio 10 (no creep below mu N; 0.1 mm); mu 1.0 unchanged | `review-notes/screening/gaitslide_zh.md`; `soccer_scene.FLOOR_SOLREF` |
+| foot-turf contact (soccer-2v2-11) | soft: solref 0.02, floor solimp dmin 0, pyramidal cone, impratio 1 (a loaded foot creeps inside its friction cone; feet sink 2.5-5 mm) | near-rigid: floor and feet solref 0.004, solimp 0.95 0.99, elliptic cone, impratio 10 (no creep below mu N; 0.1 mm); mu 1.0 unchanged | internal design notes; `soccer_scene.FLOOR_SOLREF` |
 | walking command | [-1, 1], any jump | [-1, 1], moving toward the request by at most 2 m/s^2, 2 m/s^2, 4 rad/s^2 (`command.walk_now`) | training range: booster_gym T1.yaml; the rate is an ESTIMATE (the G1 joystick's) |
 
 **Kick** (`kick {power, aim, style}`; `/spec` `robot.kick`, `robot.strike_zone`):
@@ -681,7 +681,7 @@ no-show records replay unchanged. The table below is of soccer-2v2-5; soccer-2v2
 team wins, 30000 steps), `duel-ref-s1-A` 2:2 (A wins the shoot-out, 31445 steps).
 
 soccer-2v2-5 changed the world again (both feet, D16, 2 x 5 min, the 5 v 5 world merge), so the two match records were
-re-recorded from the screening's camera-level batches (`docs/screening/soccer.md`); soccer-2v2-6 (D16 removed) replays
+re-recorded from the screening's camera-level batches (the internal screening notes); soccer-2v2-6 (D16 removed) replays
 the same commands to the same final step with another score, so their expectations were re-set; `expected.json` keeps
 the earlier values under `re_recorded`. `tools/check soccer --stages 3`: 5/5 (2026-10-11).
 
@@ -700,7 +700,7 @@ Intended rule changes of the core (no_show, abandoned) as before:
 
 ## Checks (2026-10-11, soccer-2v2-6)
 
-The construction and screening process (`docs/screening/soccer.md`): stage 1 53/53; the 15 exploit tests 15/15 in
+The construction and screening process (the internal screening notes): stage 1 53/53; the 15 exploit tests 15/15 in
 the image; stage 3 (golden) 5/5; B9 (shooting drill) 29/30; World-level gates and camera-level confirmation; model
 trials (coach-mode duels Opus 5.5 vs GPT-6 Astra both seat orders, GPT-6.1 SOL vs Astra). Official match levels 2 and 3
 (level 3 = the all-forward coach at the reference's speed, a challenge level), level 1 a warm-up. Stage 2 and stages
@@ -792,7 +792,7 @@ after), so single results, and the levels' 4/9 and 2/5 below, carry a large unce
 ## Overhead formats (2026-10-13; soccer-2v2-11 only)
 
 `match_overhead` and `duel_overhead` (match and duel with two fixed overhead cameras, 6.0 m up, 40 ms late, instead of
-the head cameras; `overhead.py`, `docs/screening/soccer.md` section 14) belong to soccer-2v2-11 and are not declared in
+the head cameras; `overhead.py`, the internal screening notes) belong to soccer-2v2-11 and are not declared in
 soccer-rc-1 (user decision 2026-10-17); `overhead.py` and the plugin's overhead path stay, unused, for a later revision
 (their camera layout is for the 10 x 7 m pitch).
 

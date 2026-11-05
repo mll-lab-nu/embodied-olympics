@@ -1,4 +1,4 @@
-"""curling_g1's skill API (docs/framework_zh.md §6.3; framework/skilleval/README.md): one skill, `throw`, the same in both modes.
+"""curling_g1's skill API (docs/ARCHITECTURE.md §4; framework/skilleval/README.md): one skill, `throw`, the same in both modes.
 
   high  Agent as Athlete: the act {type: throw, speed, angle, spin} IS the skill: the stone's state at the release line;
         the platform implements it (skill.py: the G1's slide with the calibrated push-off, delivery angle, start

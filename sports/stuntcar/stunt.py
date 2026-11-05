@@ -1,6 +1,6 @@
 """stuntcar: the world and the referee (MuJoCo). A rocket (cold-gas) stunt car jumps a row of parked vehicles off a
 curved kicker in a closed indoor arena, may roll in the air, and lands on the flat deck (levels 1, 2) or on a downhill
-landing hill (level 3). Design and every parameter's source or estimate: review-notes read/docs/stuntcar_design_zh.md
+landing hill (level 3). Design and every parameter's source or estimate: internal design notes
 (reader doc `stuntcar`), sections 2 and 10 (the realism review: rocket-grade valves, side nozzles).
 
   Car      one sprung chassis (free body; its centre of mass and inertia follow the air used: two tanks behind the
@@ -33,7 +33,7 @@ the damage the model has scores 0: the body touching anything (suspension bottom
 through course["features"]), fan.py (the underbody suction fan: Run.fan, applied every control step), replica.py (the
 replica skills and a scripted reference per stunt), replica_render.py (a rough MuJoCo preview); fills by pressure up
 to the rated 690 bar (Tanks.at_pressure), a pressure-dependent Joule-Thomson drop (jt_drop), the wall setup of the car
-(CAR_SETUPS). Notes: review-notes handoff/stunt_replica_zh.md; page :8042/stuntcar/replica/ (internal).
+(CAR_SETUPS). Notes: internal design notes; page :8042/stuntcar/replica/ (internal).
 """
 from __future__ import annotations
 
@@ -52,8 +52,8 @@ SUB = 10                     # physics substeps per control step (1 kHz)
 G = 9.81
 
 # ------------------------------------------------------------------------------------------------ car (est.)
-# 11-01 (STUNTX1: the parameters follow Tesla's published data, the unpublished ones are estimates; review-notes
-# screening/stuntx1_1101_zh.md section 2; L. Moravy = Tesla VP Vehicle Engineering, interviews of 2026-10-16 with
+# 11-01 (STUNTX1: the parameters follow Tesla's published data, the unpublished ones are estimates; internal design notes
+# internal design notes; L. Moravy = Tesla VP Vehicle Engineering, interviews of 2026-10-16 with
 # Hagerty and Top Gear):
 #   wheelbase 2.825 m ("2825", Top Gear; was 2.75 est.), the corner nozzles at the axles; width 2 m as published;
 #   rear-wheel drive: "two motors at the rear", each with its own inverter and a planetary reduction, "8.4 reduction,
@@ -177,11 +177,11 @@ def _d_for(F):
 
 
 # name, position (body frame: origin = CG with full tanks, x forward, y left, z up), thrust direction (body), nominal
-# thrust at 100 bar (N), circuit. 10-17 (official layout, review-notes handoff/stunt_nozzles_count_zh.md): four rear
+# thrust at 100 bar (N), circuit. 10-17 (official layout, internal design notes): four rear
 # main bells in the diffuser (two left, two right; "over 80 kN" together: 4 x 21 kN), four downward nozzles at the
 # wheel corners, two front-corner yaw nozzles exhausting sideways outward (est. 4 kN each).
-# Corner thrust (10-18, est.): 19.5 kN each (78 kN, T/W 3.4 at 2.35 t). Source: the launch-stream telemetry (review-notes
-# handoff/stunt_refvideo_zh.md): 3.2 g specific force in the air with all four corners lit during the wall-drop braking
+# Corner thrust (10-18, est.): 19.5 kN each (78 kN, T/W 3.4 at 2.35 t). Source: the launch-stream telemetry (internal design notes
+# internal design notes): 3.2 g specific force in the air with all four corners lit during the wall-drop braking
 # (S2, 0:54.5) and 3.6 g at the truck hop launch -> >= 74 kN at 2,350 kg; was 16 kN (64 kN, 2.8 g) on 10-17.
 LIFT_F = 19.5e3
 NOZZLES = [
@@ -717,7 +717,7 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
              per_second_link=3.0,
              # stuntcar-22 (STUNTCEIL2, 11-05): +6.0 more for a jump's third counted link (one bonus per jump, on top of
              # the second link's +3.0; a fourth link earns no more): three-link jumps (roll-flip-roll-roll back) land
-             # (screening/stuntceil2_1105_zh.md), so the strongest model's two-link events sit near 0.6 of the ceiling;
+             # (internal design notes), so the strongest model's two-link events sit near 0.6 of the ceiling;
              # single- and two-link jumps and the reference unchanged
              per_third_link=6.0,
              axis_change_deg=(45.0, 135.0), per_combo_turn=4.0,

@@ -159,7 +159,7 @@ TAC_FOVY_DEG = 45.0
 FLOOR_FRICTION = (0.481519156, 0.00245215325, 0.0001)   # sai-mujoco's football scene (seed 0); MuJoCo takes the larger
 # of two geoms' friction, so a T1 foot (1.0, sai-mujoco's default) meets the turf with mu = 1.0, inside the 0.8-1.3 of
 # studs on artificial turf (Kuhlman 2010); 0.48 never acts on a robot (the ball's own priority-1 contact ignores it).
-# Foot-turf contact (soccer-2v2-11, review/screening/gaitslide_zh.md, user decision D2 2026-10-16): near-rigid. Up to
+# Foot-turf contact (soccer-2v2-11, internal design notes, user decision D2 2026-10-16): near-rigid. Up to
 # soccer-2v2-10 the floor kept sai-mujoco's soft contact (solref 0.02 = a 20 ms time constant, solimp dmin 0, pyramidal
 # cone, impratio 1): a loaded foot sank 2.5-5 mm and crept along the turf with the friction force far below mu N (a
 # 31.6 kg block pushed at 40 / 80 % of mu N crept at 0.8 / 4.3 cm/s; rigid Coulomb friction: 0), and 93 % of the
@@ -184,7 +184,7 @@ FOOT_SOLREF, FOOT_SOLIMP = (0.02, 1.0), (0.9, 0.95, 0.001, 0.5, 2.0)
 # material), 0.37-0.63; 0.50 is the middle of that range. Before, the ball's priority-1 friction 1.0 applied to the
 # feet too: a foot pushing the ball flat at its centre height (elliptic cone, impratio 10: near no-slip) pressed it into
 # the turf, and the turf's friction took most of the push (a free 2 kg foot at 6 m/s: ball 3.3-3.5 m/s; without that
-# friction 7.9-8.2 m/s, as restitution 0.62 predicts; review/screening/rlskill_1027_zh.md 4.4). The ball's other
+# friction 7.9-8.2 m/s, as restitution 0.62 predicts; internal design notes 4.4). The ball's other
 # contacts (turf, posts, nets, the robots' other links) are unchanged.
 FOOT_BALL_FRICTION = 0.50
 BALL_SOLIMP = (0.9, 0.95, 0.001, 0.5, 2)

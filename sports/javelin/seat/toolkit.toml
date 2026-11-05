@@ -1,5 +1,5 @@
 # Toolkit manifest: javelin x Unitree G1 (the robot library's, no hand), LOW level ("Agent as Robotics Engineer",
-# docs/framework_zh.md §6.3, §9 robot and mode rules 3-5, 10; schema: framework/skilleval/toolkit.py). Everything the low-level
+# docs/ARCHITECTURE.md §4, §6 robot and mode rules 3-5, 10; schema: framework/skilleval/toolkit.py). Everything the low-level
 # seat is given for its robot is listed here, the same for every player; anything else (the high level's throw skill,
 # the event's library of throws, the technique search, the simulator) is not available. The seat has this file as
 # /opt/robot/toolkit.toml; /spec (toolkit) and the task's instructions name it. Changing it changes the task: bump
@@ -14,7 +14,7 @@ version = "2.1.0"   # 2.1.0 (2026-11-03, C4 layer 2): the twin with the javelin 
 sport = "javelin"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controllers arbiter, kinematics): the javelin held at the right palm by a weld the sport lets go at the release"
-definition = "Embodied Olympics two-mode definition, adopted 2026-10-08 (docs/framework_zh.md §6.3); the low level's toolkit of the G1 sports: the robot library's G1 as the simulator has it (model, servo, arbiter, the IK library; no walking policy) and the event's own models (user, 2026-10-09)"
+definition = "Embodied Olympics two-mode definition, adopted 2026-10-08 (docs/ARCHITECTURE.md §4); the low level's toolkit of the G1 sports: the robot library's G1 as the simulator has it (model, servo, arbiter, the IK library; no walking policy) and the event's own models (user, 2026-10-09)"
 optional = true                              # every tool but the joint interface is optional
 
 [[tools]]

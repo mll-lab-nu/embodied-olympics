@@ -1,4 +1,4 @@
-"""curling's model-free screening hooks (tools/screen, turn protocol; docs/screening/curling.md section 6).
+"""curling's model-free screening hooks (tools/screen, turn protocol; the internal screening notes).
 
 Variants (the first seat, A, against the scripted team of the level; `match` format). A variant name ending in
 `_truth` reads the true stone positions instead of the house camera (perception "truth": the screening rule reads

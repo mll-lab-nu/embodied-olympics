@@ -1,5 +1,5 @@
 """soccer_hsl: humanoid soccer on the RoboCup HSL Rule Book 2026 (a copy of sports/soccer, the 2 v 2 sport
-soccer-2v2-11, changed to the HSL rules: README). The Embodied Olympics v0.2 sport (docs/framework_zh.md §4.2).
+soccer-2v2-11, changed to the HSL rules: README). The Embodied Olympics v0.2 sport (docs/ARCHITECTURE.md §2).
 
 Robot soccer 3 v 3 under the RoboCup Humanoid Soccer League rules (sport.toml lists the deviations): six full official
 Booster humanoids (world soccer-rc-9: bodies/booster_t1_23dof, the Booster T1 with 23 DoF, by default; bodies/booster_t2

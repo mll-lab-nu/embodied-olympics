@@ -1,5 +1,5 @@
 # Toolkit manifest: curling_g1 x Unitree G1 (the robot library's, no hand), LOW level ("Agent as Robotics Engineer",
-# docs/framework_zh.md §6.3, §9 robot and mode rules 3-5, 10; schema: framework/skilleval/toolkit.py). Everything the low-level
+# docs/ARCHITECTURE.md §4, §6 robot and mode rules 3-5, 10; schema: framework/skilleval/toolkit.py). Everything the low-level
 # seat is given for its robot is listed here, the same for every player; anything else (the high level's throw skill,
 # its calibration, the platform's standard handle turn, the simulator) is not available. The seat has this file as
 # /opt/robot/toolkit.toml; /spec (toolkit) and the task's instructions name it. Changing it changes the task: bump
@@ -15,7 +15,7 @@ version = "1.4.0"                            # 1.4.0 (2026-11-03, C4 layer 2): t
 sport = "curling_g1"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controller: the robot library's open control, OpenArbiter, gains capped, feed-forward on): in the slide pose, the legs locked, the right hand on the stone's handle by a weld the sport opens at your release time (a floating grip on the stone), a palm pad in the left hand"
-definition = "Embodied Olympics two-mode definition, adopted 2026-10-08 (docs/framework_zh.md §6.3); the low level's toolkit of a G1 sport: the robot library's G1 as the simulator has it and the sport's own delivery model (progress/reports/14-curling-g1-impl/design.md)"
+definition = "Embodied Olympics two-mode definition, adopted 2026-10-08 (docs/ARCHITECTURE.md §4); the low level's toolkit of a G1 sport: the robot library's G1 as the simulator has it and the sport's own delivery model (progress/reports/14-curling-g1-impl/design.md)"
 optional = true                              # every tool but the deliver interface is optional
 
 [[tools]]

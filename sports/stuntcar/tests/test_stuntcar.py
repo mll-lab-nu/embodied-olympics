@@ -365,7 +365,7 @@ def test_substantial_hold_is_part_of_the_trick():
 
 
 def test_exploit_rocking_and_slight_tilts_score_nothing():
-    """E11 (STUNTGAME 11-01, screening/stuntgame_1101_zh.md): rocking the car back and forth (+-50 deg, 100 deg per
+    """E11 (STUNTGAME 11-01, internal design notes): rocking the car back and forth (+-50 deg, 100 deg per
     swing) earns no rotation and no reversal (it paid more than a full roll before); a half turn whose axis wobbles still
     counts; tilting round in a circle (coning) earns nothing; a half turn and back is rotation (as much as one full
     roll) with no reversal; two full turns in opposite directions are a reversal; coasting tilted 25 deg is no held

@@ -1,6 +1,6 @@
 # hello: the example sport
 
-The smallest complete sport of the v0.2 framework (docs/framework_zh.md §4.2, §8) and the core's test fixture.
+The smallest complete sport of the v0.2 framework (docs/ARCHITECTURE.md §2, §7) and the core's test fixture.
 Copy this directory to start a new sport (CONTRIBUTING.md, "Add a sport").
 
 **Rules** (this file is hello's rule book; the constants are in `sport.toml [spec]`). A target is painted on the ground
@@ -25,7 +25,7 @@ alternating (the first side throws yellow, the other blue); the higher total win
 Run everything: `PYTHON=python3.11 tools/check hello`. Generate its tasks: `python3 tools/generate.py hello`
 (into `build/tasks/`, since `publish = false`: the example is not part of the benchmark).
 
-## The two modes (the minimal example: docs/framework_zh.md §6.3, CONTRIBUTING.md "Add the two modes to a sport")
+## The two modes (the minimal example: docs/ARCHITECTURE.md §4, CONTRIBUTING.md "Add the two modes to a sport")
 
 | | high: Agent as Athlete | low: Agent as Robotics Engineer |
 |---|---|---|

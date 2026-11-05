@@ -38,7 +38,7 @@ swing rig.
 | `grade.py` | reward fields | `evaluate(final)` |
 | `tests/` | tests | the exploits, B9, the scatter, the glove (D7), stations and contact (D11, D12), the umpire's events, the slots; `rules.py` |
 
-Known limitations ([docs/screening/baseball.md](../../docs/screening/baseball.md) §1, §6): fielding does not pass
+Known limitations (the internal screening notes): fielding does not pass
 the skill-necessity gate (fielders at their stations catch line drives passively), and capabilities a2, a4 and b2 are
 not kept (0/3, 1/3, 0/3 levels).
 Stage 5's camera evidence is a registered model win (GPT-6.1 Sol, L1 3:1); the camera reference itself wins L1 2/5.

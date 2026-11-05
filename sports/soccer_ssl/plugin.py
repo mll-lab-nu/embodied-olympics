@@ -1,4 +1,4 @@
-"""soccer_ssl: wheeled robot soccer after the RoboCup Small Size League (docs/framework_zh.md §4.2): Division A 11 v 11
+"""soccer_ssl: wheeled robot soccer after the RoboCup Small Size League (docs/ARCHITECTURE.md §2): Division A 11 v 11
 (the configuration since soccer_ssl-2; sim/division.py, use_division()). The seven preview formats (overhead camera
 images, Division B 5 v 5, the team format, the onboard cameras) are archived on archive/soccer_ssl-preview-formats.
 

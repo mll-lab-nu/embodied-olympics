@@ -44,7 +44,7 @@ python3 "$root/tools/ci/check-core-env.py" "$root" || rc=1
 # Protocol v1.0 task conventions (README, task.toml, tests/test.sh as tools/task_conventions.py writes them; also a
 # step of .github/workflows/static-checks.yml, kept here so a local run catches it)
 if [ $repo_only = 1 ]; then :; elif [ $# -eq 0 ]; then python3 "$root/tools/task_conventions.py" --check "$root"/tasks/*/ || rc=1; else python3 "$root/tools/task_conventions.py" --check "$@" || rc=1; fi
-# Protocol v1.0: `legacy:` rules (image move, docs/PROTOCOL.md §7) warn; all other rules fail. RCB_PROTOCOL_STRICT=1 fails on legacy too.
+# Protocol v1.0: `legacy:` rules (image move, the task protocol v1.0) warn; all other rules fail. RCB_PROTOCOL_STRICT=1 fails on legacy too.
 if [ $repo_only = 1 ]; then :; elif [ $# -eq 0 ]; then python3 "$root/tools/ci/check-protocol-v1.py" || rc=1; else python3 "$root/tools/ci/check-protocol-v1.py" "$@" || rc=1; fi
 # public-release hygiene (tools/ci/check-public-clean.py): CJK, site/person names (tools/ci/public_denylist.txt), public
 # IPs, secret-shaped tokens, credential files. Report-only (counts, never fails) until the cleanup lands;

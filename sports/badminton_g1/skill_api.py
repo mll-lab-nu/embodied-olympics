@@ -1,4 +1,4 @@
-"""badminton_g1's skill API (docs/framework_zh.md §6.3; docs/construction_zh.md step 3, P1-P6): the skill layer's skills
+"""badminton_g1's skill API (docs/ARCHITECTURE.md §4; docs/ARCHITECTURE.md §7 step 3, P1-P6): the skill layer's skills
 (the Athlete track): `act` (the racket's state at contact), `move` (where the robot walks to and waits), `toss` (the
 serve's toss), as SkillContracts; and the joint layer's commands (the Engineer track: LOW_SCHEMA).
 

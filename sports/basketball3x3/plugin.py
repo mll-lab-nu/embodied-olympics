@@ -1,4 +1,4 @@
-"""basketball3x3 (low level): the Embodied Olympics v0.2 sport (docs/framework_zh.md §4.2): FIBA 3x3 basketball for six
+"""basketball3x3 (low level): the Embodied Olympics v0.2 sport (docs/ARCHITECTURE.md §2): FIBA 3x3 basketball for six
 Unitree G1 of the robot library, one seat per robot ("team": A1-A3 against B1-B3, sides A and B; teammates talk only
 through the core's team channel). Only the low level is published ("Agent as Robotics Engineer", sport.toml
 [modes.low]): a player gets its robot's model, the joint interface with the real limits and a public toolkit (FALCON's

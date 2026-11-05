@@ -64,8 +64,8 @@ the IMU, the vehicle's drag model and gate fixes from the camera; `PassCounter`)
 platform's own controllers (the high level's `fly`, the fly diagnostic), the RL opponent L3 (declared DP2) and the
 practice player (declared, `[devworld.practice_player] truth_state`) read the true state.
 
-Drone racing on the v0.2 framework (docs/framework_zh.md §4.2, §8). Revision 9 (`drone-race-9+core-0.2`, race.py
-`drone-race/8.0`, 2026-10-21; `docs/screening/drone.md` §12): the match's opponent is a **peer pilot** (`opponent_pilot.PeerPilot`:
+Drone racing on the v0.2 framework (docs/ARCHITECTURE.md §2, §7). Revision 9 (`drone-race-9+core-0.2`, race.py
+`drone-race/8.0`, 2026-10-21; the internal screening notes): the match's opponent is a **peer pilot** (`opponent_pilot.PeerPilot`:
 the camera reference with the player's observation, action level and act timing, planned in its own process
 through `Match.platform_commands`, levels by pace); the low level's **failsafe** (no acro command in force for 1.5 s:
 disarmed, flight over); declared safe actions, termination bounds and camera latency; practice worlds for the duel
@@ -74,8 +74,8 @@ robot control at the low level. Revision 7 (`drone-race-7+core-0.2`, race.py
 `drone-race/7.0`, 2026-10-15): the duel, the new 4-drone race and the new match against a scripted pilot fly one
 shared airspace (the pilots see each other; mid-air collisions with a referee's fault call). Revision 6 (2026-10-14:
 the fly limit from the vehicle, the venue look) and revision 5 (the same day) replaced the legacy 0.35 kg quadrotor and its open course with a realistic vehicle and
-F9U-sized circuits (the realism study: review-notes `screening/dronereal_zh.md`); the screening report is
-`docs/screening/drone.md`.
+F9U-sized circuits (the realism study: internal design notes); the screening report is
+the internal screening notes.
 
 **Rules**: FAI Sporting Code Section 4, Volume F9 Drone Sports, 2026, class F9U, with the deviations D1-D11 of
 `sport.toml`. A 5-inch racing quad (0.752 kg, thrust to weight 4.6, identified-quad parameters) flies 3 laps of a
@@ -90,7 +90,7 @@ a first-order lag and an inflow loss, ground effect, drag torque, spin-up and gy
 voltage sags under load; rotor drag and body drag on the airspeed; a seeded wind with gusts; a Betaflight-like acro
 flight controller (PI rate loop at 500 Hz, airmode). MuJoCo on the CPU, 500 Hz physics, 10 ms control.
 
-**Two modes** (docs/framework_zh.md §6.3):
+**Two modes** (docs/ARCHITECTURE.md §4):
 
 | Level | The player sends | The platform does |
 |---|---|---|

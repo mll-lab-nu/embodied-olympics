@@ -1,4 +1,4 @@
-"""Screening hooks of wheeled 5 v 5 soccer for tools/screen (step 4 of docs/construction_zh.md; tools/screen/README.md).
+"""Screening hooks of wheeled 5 v 5 soccer for tools/screen (step 4 of docs/ARCHITECTURE.md §7; tools/screen/README.md).
 
 The variants are built-in teams (sports/soccer_ssl/players) that play through the agent's skills. `VARIANTS` is the
 one table: tools/screen (through make_player, once the plugin exists) and the world-level harness (worldrun.py, before
@@ -41,7 +41,7 @@ VARIANTS = {
     "shootonly_low": dict(team="shootonly_low"),
     "allchase_low": dict(team="allchase_low"),
     # the Engineer reference with one ability taken away (the card's C1-C4; only this team's robots and decisions, never
-    # the scripted team's: step1_soccer_ssl_1101_zh.md 3 for what a shared switch did)
+    # the scripted team's: internal design notes 3 for what a shared switch did)
     "c1_kick2": dict(team="reference_low", kick_scatter=2.0),                   # C1 the kicker's scatter doubled
     "c2_lag": dict(team="reference_low", opts=dict(lag=0.16, lookahead=0.0)),   # C2 the world 0.2 s old, uncompensated
     "c2_noise2": dict(team="reference_low", opts=dict(ball_noise=0.02)),        # C2 2 cm of ball position noise
@@ -65,7 +65,7 @@ VARIANTS = {
                                                    shoot_always=False)),   # the reference of 10-12 to soccer_ssl-10a
     "nopass_shoot2": dict(team="reference", opts=dict(passing=False, shoot_range=6.5, shoot_margin=-0.4, shot_reach=6.0,
                                                       shoot_always=False)),
-    # soccer_ssl-11's two changes apart (sslref_1101_zh.md): the Engineer reference with the former shooting rule
+    # soccer_ssl-11's two changes apart (internal design notes): the Engineer reference with the former shooting rule
     "reference_low_rule10a": dict(team="reference_low", opts=dict(shoot_range=6.5, shoot_margin=-0.4, shot_reach=6.0,
                                                                   shoot_always=False)),
     "a1_weak": dict(team="reference", opts=dict(ball_noise=0.01)),

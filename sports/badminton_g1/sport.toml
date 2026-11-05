@@ -108,7 +108,7 @@ cpus = 2                               # opponent = true) gets 2 vCPU of its own
                                        # threads and processes leave them, core/workers.leave_platform_cpus; before, they
                                        # shared the world's CPUs at nice 10); the opponent itself stays in the world (no
                                        # core platform-seat program), as before
-measured = "PLATSEAT 11-01 (review-notes/screening/platseat_1101_zh.md): the two planning processes pinned to 1, 2, 4, 8 and 16 vCPU of their own (L1, two seeds, x20): a plan 1.7-1.8 s on average (p99 4.1-4.3 s, single-threaded, CPU / wall 0.995) at every size, the same scores at every size"
+measured = "PLATSEAT 11-01 (internal design notes): the two planning processes pinned to 1, 2, 4, 8 and 16 vCPU of their own (L1, two seeds, x20): a plan 1.7-1.8 s on average (p99 4.1-4.3 s, single-threaded, CPU / wall 0.995) at every size, the same scores at every size"
 
 [tracks]                               # the one track mapping (decided 10-21, fwspec decision 5)
 athlete = "high"
@@ -280,7 +280,7 @@ reference = "reference"                # true state over /truth is never availab
 reference_class = "builtin_players:Reference"
 check = []                             # the generic tests play the reference only (two G1s are minutes per match)
 
-[reference]                            # tools/check stage 5 (docs/screening/README.md): screen/reference.py, the platform's
+[reference]                            # tools/check stage 5 (CONTRIBUTING.md "The reference check"): screen/reference.py, the platform's
 match = "screen.reference:match"       # reference player against the
 seeds = 6                              # official opponent, in process (screen/qualify.py); the qualification batch: README.md
 camera_seeds = 6
@@ -365,7 +365,7 @@ resources = { cpus = 2, memory = "2g", pids = 64 }   # its own CPUs
 platform_levels = [21, 22]             # retest-only levels of format match (tools/sportlib.retest_levels): never offered
                                        # to a seat (not in [formats.match] or [official] levels); the platform's own
                                        # growth re-test runs set them (RCB_LEVEL); README.md, the practice player
-strength = "G1PPTWIN 11-03 (screening/pptrain_g1twin_1103_zh.md): the 13 serve types of the 11-01 matches on the shuttle machine (diag/pptwin_recv.py, 43 flights x 3), 285 measured G1 serves, 32 practice-world games against the camera reference (diag/pptwin_games.py) and 32 against the truth practice player (diag/pptwin_record.py); README.md, the practice player"
+strength = "G1PPTWIN 11-03 (internal design notes): the 13 serve types of the 11-01 matches on the shuttle machine (diag/pptwin_recv.py, 43 flights x 3), 285 measured G1 serves, 32 practice-world games against the camera reference (diag/pptwin_games.py) and 32 against the truth practice player (diag/pptwin_record.py); README.md, the practice player"
 
 [options]                              # this sport's TaskSpec option defaults (core/taskspec.py)
 practice_package = "open"              # package 1, the fully open practice (the import boundary holds: [package])
@@ -382,7 +382,7 @@ lazy_private = ["plugin.py:opponent", "plugin.py:builtin_players"]
 transitional_cut = []
 skill_code = ["../../bodies/unitree_g1/falcon.py", "../../bodies/unitree_g1/agile.py"]   # the robot library's walking-policy code (FALCON, AGILE): the practice world keeps it for the Athlete robots and the practice player; an Engineer seat (nothing given) holds it only if its toolkit declares it (10-30)
 
-[capabilities]                         # docs/capabilities_zh.md; aligned with the release card's capability contract
+[capabilities]                         # docs/capabilities.md; aligned with the release card's capability contract
                                        # (embodied-olympics-site cards/badminton_g1, C1-C7 primary, placement secondary)
 a1 = 2                                 # C1: the shuttle only from the head cameras (the D435i's two imagers, a flight fit), leaning back to keep it in view
 a2 = 2                                 # C2: the flight under the real drag; C4: balance under the swing's reaction
@@ -467,7 +467,7 @@ observation = { camera_model = "stream", latency_steps = 2, render_workers = 6, 
                                       # Informational, never the official setting: the official world container is the
                                       # platform's one cap for every sport (core/machine.py, 12 vCPU)
 min_world_vcpu = { "duel.engineer" = 10, default = "VCPUMIN" }
-                                      # VCPUMIN 10-31 (review-notes/screening/vcpumin_1031_zh.md), measured on the x1
+                                      # VCPUMIN 10-31 (internal design notes), measured on the x1
                                       # Engineer duel (#485 07bfb3707: main's G1 before the implicit PD and the pelvis-frame
                                       # gyro; L = 2, the Engineer reference on both sides): 10 passed with render K3 P2 LP1 (1 match, close to the
                                       # line; 8 unstable), 12 recommended (2 of 2 passed); the Engineer match and the

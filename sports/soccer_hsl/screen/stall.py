@@ -1,4 +1,4 @@
-"""Screening (docs/screening/soccer_hsl.md "soccer-rc-5"): local game stuck removals, the longest still ball and
+"""Screening (the internal screening notes "soccer-rc-5"): local game stuck removals, the longest still ball and
 stalling when ahead. Team A = the truth reference, optionally with a stall-when-leading wrapper (a model's tactic in
 match ADHOC-20261023T202822-eeb89a: when ahead, every robot keeps about STALL_R m goal-side of a still ball and plays
 normally only while the ball moves; --stall-mode half: only with the ball in the opponents' half); team B = a level.

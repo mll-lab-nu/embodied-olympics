@@ -1,4 +1,4 @@
-"""stuntcar's skill API (docs/framework_zh.md §6.3; framework/skilleval/README.md): the platform's eight car skills, the same in
+"""stuntcar's skill API (docs/ARCHITECTURE.md §4; framework/skilleval/README.md): the platform's eight car skills, the same in
 both modes.
 
   high  Agent as Athlete: the acts drive / boost / attitude / roll / land / line / main / cut ARE the skills; the

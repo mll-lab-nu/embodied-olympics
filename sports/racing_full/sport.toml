@@ -1,12 +1,12 @@
 # racing_full: full-size autonomous racing after A2RL (Abu Dhabi Autonomous Racing League, EAV24 = Super Formula SF23
-# based) and the Indy Autonomous Challenge (passing competition). Design and prototype: review-notes
-# screening/f1full_zh.md (the user's decisions of 2026-10-15: one drive-by-wire level, cameras + noisy GNSS/INS, time
+# based) and the Indy Autonomous Challenge (passing competition). Design and prototype: internal design notes
+# internal design notes (the user's decisions of 2026-10-15: one drive-by-wire level, cameras + noisy GNSS/INS, time
 # trial + passing against a scripted defender L1-L4, barrier = DNF with a continuous score, night circuit under
 # floodlights, an EAV24-class car with every estimate marked; dry track only, wet later). Alongside the 1:10 `racing`.
 # racing-full-4 (framework v0.1, 2026-11-01): real time x1 with the every-step camera (L = 2, 20 ms), the
 # players' camera scene without multisampling and with a coarse ground grid ([observation.camera_lod]), the scripted
 # defender as a platform seat (core 0.5.6: a process of its own, a player seat's CPUs, your car seen L steps late, its
-# commands through the act path), the levels re-calibrated at x1 (docs/release/racing_full_zh.md).
+# commands through the act path), the levels re-calibrated at x1 (internal release notes).
 # racing-full-5 (2026-11-03): format race, six cars on one circuit in one world after the A2RL 2025 Grand
 # Final (grandprix.py; the rules and their sources: RULES_race.md), its persistent release (a three-race series), the
 # practice world with the practice racer on the other five cars; time_trial and passing unchanged (golden identical).
@@ -67,7 +67,7 @@ affects_result = true
 [[deviations]]
 id = "D7"
 rule = "Vehicle (A2RL EAV24, Dallara SF23 based)"
-text = "an original simulated single-seater with SF23 / EAV24 dimensions and power (wheelbase 3.115 m, 550 hp class, six gears, 13-inch slicks); mass, inertia, downforce, drag, tyre parameters, brake torque, gear ratios and the steering actuator rate are estimates (screening/f1full_zh.md section 2.5); no push-to-pass, no tyre temperature or wear, dry track only"
+text = "an original simulated single-seater with SF23 / EAV24 dimensions and power (wheelbase 3.115 m, 550 hp class, six gears, 13-inch slicks); mass, inertia, downforce, drag, tyre parameters, brake torque, gear ratios and the steering actuator rate are estimates (internal design notes); no push-to-pass, no tyre temperature or wear, dry track only"
 affects_result = false
 [[deviations]]
 id = "D8"
@@ -190,7 +190,7 @@ plays = ["program"]
 
 [timing]
 slowdown = 1                          # racing-full-4: real time (framework v0.1 rule 1.2; was 10). Measured at x1 on a 12-vCPU
-                                      # world: docs/release/racing_full_zh.md (late frames, world lag, late acts, replay)
+                                      # world: internal release notes (late frames, world lag, late acts, replay)
 start_timeout_s = 3600                # racing-full-4.1 (release card D1, owner 11-02): 1 h of preparation; models used
                                       # 9-48 min of 1 / 2 / 4 h in the x1 trials (card §3.5)
 ready_timeout_s = 300
@@ -483,7 +483,7 @@ live_player_timeout_s = 7200
 every = 4
 camera = { name = "broadcast", pos = [0.0, -60.0, 40.0], lookat = [0.0, 0.0, 0.0], fovy_deg = 50, width = 640, height = 360 }
 
-[capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
+[capabilities]                        # docs/capabilities.md: 2 primary, 1 secondary, 0 none
 a1 = 1                                # 3D: the defender only from the onboard camera (its line and speeds are not published; 1/4 resolution costs -0.36 at level 2)
 a2 = 2                                # dynamics: tyre grip and slip, load transfer, downforce, drag, slipstream at 300 km/h
 a3 = 2                                # execution: drive-by-wire at the limit: traction, braking, steering rate, gears
@@ -507,8 +507,8 @@ min_world_vcpu = { default = 4, race = 12 }   # race (racing-full-5.1, the cheap
                                       # workers 3 a seat, LP 2, the oracle on six seats, the world the TaskSpec's 12 vCPU:
                                       # stable over a whole race (world lag p99 4.3 ms, late step p99 13 ms, render misses
                                       # 0.33 %) and under full load (stub-load in six seats: lag p99 30 ms, late step p99
-                                      # 40 ms, render misses 0.59 %; docs/screening/racing_full.md 13.7); fewer than 12 not
-                                      # measured (12 is the cap). Before D19 it needed 16 (docs/screening/racing_full.md
+                                      # 40 ms, render misses 0.59 %; the internal screening notes 13.7); fewer than 12 not
+                                      # measured (12 is the cap). Before D19 it needed 16 (the internal screening notes
                                       # 13.6, 13.7); the others: racing-full-4, measured: x1, L = 2, the camera reference, passing L1 and time trial
                                       # seed 1, the world pinned to SMT hardware threads on a desktop (Ryzen 7950X, host
                                       # load 6-13): 4 vCPU (2 cores) stable (late frames 0/3247 and 1/23056, world lag p99
@@ -522,5 +522,5 @@ seat_vcpu = 8                         # format_size): six 8-vCPU seats (the Engi
 world_vcpu = 16                       # share one L3 domain, each on whole cores of one domain) and a 16-vCPU world
                                       # (one whole L3 domain) on one c4d-highcpu-96: 6 x 8 + 16 + 2 = 66 vCPU of 96
                                       # (fits; with 16-vCPU seats it was 6 x 16 + 12 + 2 = 110 > 96). Full load on that
-                                      # machine: sports/racing_full/fullload.json (docs/screening/racing_full.md 13.9)
+                                      # machine: sports/racing_full/fullload.json (the internal screening notes 13.9)
 decided = "11-05: the six-car race with 8-vCPU seats and a 16-vCPU world on one 96-vCPU machine (6 x 8 + 16 + 2 = 66)"

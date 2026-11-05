@@ -14,7 +14,7 @@ every second call (20 ms) and repeats nothing in between. `field` (sim/field.py 
 points builtin_players at the division's field (configure_field): every position below is scaled from the 9 x 6 m
 numbers it was tuned on (SX, SY, SG = 1 in B, so B plays exactly as before Division A existed).
 
-Levels (review-notes/screening/soccer_ssl_players_zh.md has the B calibration):
+Levels (internal design notes has the B calibration):
 
   L1  warm-up    sees the world 0.4 s late, robots at most 1.5 m/s; keeper + field robots that chase the ball (B: all
                  four; A: the two nearest the ball, the other eight hold the team's zones, builtin_players.HOME_A,
@@ -30,7 +30,7 @@ Levels (review-notes/screening/soccer_ssl_players_zh.md has the B calibration):
                  second presser becomes a shot screen 0.9 m from the ball on the bisector of the goal's angle, the
                  first job filled after the presser, and holds it. Without it, programs that shoot on sight from 2-3.5 m
                  beat the 0.2 s keeper (screening at the former reaction delay D = 2 steps:
-                 review-notes/screening/soccer_ssl_walkthrough_zh.md).
+                 internal design notes).
   L3  official   no reaction delay (sees the truth now), 3.0 m/s; man-to-man: the nearest robot presses the ball,
                  a blocker on the ball's line to the goal when it is within 4.5 m, the others mark the most advanced
                  attackers tightly (0.4 m, ball side; HABIT: markers follow their man anywhere and stand ball-side,
@@ -44,9 +44,9 @@ Levels (review-notes/screening/soccer_ssl_players_zh.md has the B calibration):
   ball, each on the bisector of one half of the goal's angle (wall, screen_r); the attackers within 7 m of the own
   goal are marked goal side, on their line to the goal (mark_goal_r); the receiver of a pass in flight is marked
   first, at its receiving point, goal side (press_recv). L2 marks at 0.3 m (was 0.6). Tuned on seeds 8001-8010
-  (World level), validated on 9401-9420 and on the served path (review-notes/screening/ssl_teamtactics_1026_zh.md).
+  (World level), validated on 9401-9420 and on the served path (internal design notes).
   Both official levels' keeper plans its save (10-26; RoboCup 2025's keepers save about half of the shots that reach
-  them and nearly all from beyond 5 m, review-notes/screening/ssl_teamtactics_1026_zh.md): it waits on the bisector
+  them and nearly all from beyond 5 m, internal design notes): it waits on the bisector
   of the angle the goal mouth subtends from the ball, at the depth inside the own defense area where a 6.5 m/s shot at
   either post leaves it the most time; a ball heading for the mouth: it goes to the point of the ball's predicted path
   it can reach with the most time to spare (its robot's 3 m/s, 4.7 m/s^2; the level's own late view; its decision period
@@ -68,7 +68,7 @@ champions 2024-2026), could play exhibition matches in Division A, its natural d
 charge ... for any educational, research or non-commercial purpose" and forbids selling it or "any commercial
 purpose": fine for a research benchmark, but it must stay a separate tool that is fetched and built outside the
 repository, never vendored or shipped in a task image. It would run through the SSL bridge
-(review-notes/screening/ssl_bridge_zh.md): Sumatra speaks the SSL protocols (vision / game-controller /
+(internal design notes): Sumatra speaks the SSL protocols (vision / game-controller /
 simulation-control protobuf over UDP), so it drives the other team in an SSL simulator (ER-Force simulator-cli) with
 ssl-game-controller and the AutoReferee, while the agent's program keeps our HTTP interface through the bridge;
 it is not a peer of our world (different simulator, real-time only, no seeded determinism), so its results would be
@@ -101,7 +101,7 @@ LEVELS = {
             screen_r=8.0, wall=True, mark_goal_r=7.0, press_recv=True),
 }
 # (scheme "zone_press": presser + second presser + one zone player + outlet; the L2 of 10-11 afternoon, kept for
-# comparison: it lost the L2-L3 ordering, review-notes/screening/soccer_ssl_players_zh.md 2.3)
+# comparison: it lost the L2-L3 ordering, internal design notes 2.3)
 OFFICIAL = (2, 3)
 WARMUP = (1,)
 
@@ -193,7 +193,7 @@ class Scripted(BP.Reference):
     def short_handed(self):
         """press_short (L3, soccer_ssl-11, 11-02): the other team has fewer robots on the field than this one (a
         robot sent off after a red card, or still off after a yellow): press it, so that a sending-off costs goals
-        (exploit_soccer_ssl_1102_zh.md 3: ramming with the crash guard off cost nothing against L3)."""
+        (internal design notes 3: ramming with the crash guard off cost nothing against L3)."""
         if not self.P.get("press_short"):
             return False
         return sum(1 for r in self.v.opp.values() if r.on) < sum(1 for r in self.v.own.values() if r.on)
@@ -470,7 +470,7 @@ class Scripted(BP.Reference):
                 self._keeper_intercept(n, r, b, bv)
                 return
         if BP.own_da_dist(b) == 0.0 and sp < 0.8:
-            # a slow ball in the own area: clear it. soccer_ssl-11 (11-02; exploit_soccer_ssl_1102_zh.md: a ball
+            # a slow ball in the own area: clear it. soccer_ssl-11 (11-02; internal design notes: a ball
             # rolled softly into the area drew 7.9 KEEPER_HELD_BALL fouls a match from L2): whoever stands near, and
             # with a clearance's tolerance (0.15 rad; the shot's 0.02 rad left the keeper turning on the ball)
             t0 = self.da_rest_t0 = getattr(self, "da_rest_t0", None) or v_t(self)
