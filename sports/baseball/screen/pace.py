@@ -62,7 +62,7 @@ def run(level: int, seed: int, steps: int) -> list:
             m.step = probed
             return m
 
-    cfg = MatchConfig(sport="baseball", format="single", seats=("A",), seed=seed, action_level="high", level=level)
+    cfg = MatchConfig(sport="baseball", format="match", seats=("A",), seed=seed, action_level="high", level=level)
     plugin = P.HERE + "/plugin.py"
     spec = local.seat_spec(P.SPORT, cfg, "A", plugin=plugin)
     ref = BP.Reference(spec, "A", seed, eye=RC.TruthEye(lambda: rec.match.W.ball_pos()))

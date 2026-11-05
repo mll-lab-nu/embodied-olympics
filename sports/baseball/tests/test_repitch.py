@@ -67,7 +67,7 @@ class LateFirstPitch(RC._Recorded):
 
 
 def test_a_late_pitch_is_pitched_again():
-    cfg = MatchConfig(sport=SPORT.name, format="single", seats=("A",), seed=1, level=1, action_level="high")
+    cfg = MatchConfig(sport=SPORT.name, format="match", seats=("A",), seed=1, level=1, action_level="high")
     sport = LateFirstPitch(SPORT)
     player = BP.Reference(local.seat_spec(SPORT, cfg, "A", plugin=PLUGIN), "A", 1,
                           eye=RC.TruthEye(lambda: sport.match.W.ball_pos()))

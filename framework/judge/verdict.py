@@ -50,6 +50,7 @@ class Facts:
     end_ts: float | None = None
     start_ts: float | None = None                          # when play began (the first match_start / run row)
     prep_ts: float | None = None                           # when the preparation began (t0: the barrier opened)
+    prep_giveback: dict = field(default_factory=dict)      # the world's own give-back (final.json prep_giveback)
     started: bool = False                                  # play began (a match_start / run row, or a later end)
     failed_before_start: bool = False                      # the platform could not start the match (B6)
     t0: dict = field(default_factory=dict)
@@ -148,6 +149,7 @@ def facts_of(ev) -> Facts:
     w = ev.world or {}
     v1 = ev.world_kind == "eo-world-report/1" or (not w and ev.task.get("kind") == "eo-taskspec/1")
     f = _facts_v1(ev, w) if v1 else _facts_legacy(ev, w)
+    f.prep_giveback = w.get("prep_giveback") if isinstance(w.get("prep_giveback"), dict) else {}
     rep_fp = (ev.replay or {}).get("fingerprint") if isinstance(ev.replay, dict) else None
     f.replay_comparable = replay_comparable((ev.run or {}).get("execution_fingerprint"), rep_fp)
     if f.replay_ok is not None and not f.replay_comparable["comparable"]:
@@ -749,17 +751,23 @@ def replay_faults(f: Facts, F: Faults) -> None:
 
 
 def gateway_faults(ev, f: Facts, F: Faults) -> tuple[dict, str]:
-    """The model access rule per model seat (gateway.MODEL_ACCESS_RULE, decided 10-21): a seat that lost more time to
-    model-service failures than max(min_s, match_fraction x the session's actual duration, preparation + match: Chi
-    10-21) voids the match, the fault's
-    class by cause (the gateway: platform, the provider: external, else undetermined); error counts alone never void.
-    Returns the per-seat reports and the rule."""
+    """The model access rule per model seat (gateway.MODEL_ACCESS_RULE: decided 10-21, Chi 11-05 option C): a seat
+    whose COUNTED lost time to model-service failures is over max(min_s, match_fraction x the session's actual
+    duration, preparation + match) voids the match, the fault's class by cause (the gateway: platform, the provider:
+    external, else undetermined); error counts alone never void. Counted = lost minus the preparation give-back
+    (gateway.prep_giveback: the outage from t0 to the kick-off, at most the TaskSpec's prep_giveback_max_s; a match that
+    never kicked off gives back at most what the world gave live, final.json prep_giveback). Returns the per-seat
+    reports and the rule."""
     ts = ev.task.get("taskspec") or {}
     tol = ((ts.get("integrity") or {}).get("tolerance") or {}) if ev.task.get("kind") == "eo-taskspec/1" else {}
     rule = gateway.MODEL_ACCESS_RULE
     limit = tol.get("model_access_lost") if isinstance(tol.get("model_access_lost"), dict) else \
         gateway.MODEL_ACCESS_DEFAULT
     threshold = gateway.access_threshold(limit, f.session_s)
+    cap = gateway.giveback_cap(limit)
+    kicked_off = f.start_ts is not None and f.started
+    prep_hi = f.start_ts if kicked_off else f.end_ts
+    world_gb = ((f.prep_giveback or {}).get("seats") or {}) if isinstance(f.prep_giveback, dict) else {}
     reports = {}
     for s in sorted(set(f.model_seats) | set(ev.gateway)):
         if s not in ev.gateway:
@@ -768,15 +776,25 @@ def gateway_faults(ev, f: Facts, F: Faults) -> tuple[dict, str]:
                       seat=s, evidence=[f"gateway.{s}"], note=f"no gateway log for model seat {s}")
             continue
         rep = gateway.seat_report(ev.gateway[s], ev.usage.get(s), f.end_ts)
+        live = _num((world_gb.get(s) or {}).get("given_s"))
+        gb = gateway.prep_giveback(ev.gateway[s], f.end_ts, f.prep_ts, prep_hi, cap,
+                                   granted=None if kicked_off else (live or 0.0))
+        counted = gb["counted"]
         rep["access"].update(threshold_s=threshold, session_s=f.session_s, match_s=f.match_s)
+        if cap > 0:                       # the give-back's numbers (only for a Task that declares it)
+            rep["access"].update(prep_outage_s=gb["prep_outage_s"], given_back_s=gb["given_back_s"],
+                                 counted_s=counted["lost_s"], giveback_cap_s=cap, world_given_s=live,
+                                 counted_by_cause={k: counted[k] for k in gateway.CAUSE_KEYS.values()})
         reports[s] = rep
         acc = rep["access"]
-        for cls in gateway.access_faults(acc, threshold):
+        for cls in gateway.access_faults(counted, threshold):
+            back = (f", {gb['given_back_s']} s of its {gb['prep_outage_s']} s in the preparation given back "
+                    f"(cap {cap:g} s): {counted['lost_s']} s counted" if cap > 0 else "")
             F.add(cls, "model_access_lost", "R-API-OUTAGE", scope="seat", side=f.side_of.get(s), seat=s,
                   evidence=[f"gateway.{s}"],
                   note=f"{rule}: seat {s} lost {acc['lost_s']} s of model access (gateway {acc['gateway_s']} s, "
                        f"provider {acc['provider_s']} s, undetermined {acc['unknown_s']} s; calls before the match "
-                       f"end, the preparation's included) > {threshold} s = max({limit.get('min_s')} s, "
+                       f"end, the preparation's included{back}) > {threshold} s = max({limit.get('min_s')} s, "
                        f"{limit.get('match_fraction')} x "
                        + (f"the {f.session_s} s session: preparation + match)" if f.session_s is not None
                           else "a match that never ran)"))
@@ -1072,6 +1090,8 @@ def judge(ev, *, sport_fields: dict | None = None, audits: dict | None = None, l
         diagnostics["release_recomputed"] = res.notes["release"]
     if res.notes.get("integrity_unmeasured"):               # declared tolerances the world gave no reading for
         diagnostics["integrity_unmeasured"] = res.notes["integrity_unmeasured"]
+    if res.notes.get("integrity_not_applicable"):           # a turn-based Task's timing items (Chi 11-05): recorded
+        diagnostics["integrity_not_applicable"] = res.notes["integrity_not_applicable"]   # only, never judged
     verdict = {
         "schema": SCHEMA, "fixture_id": fid, "run_id": rid, "task_release": tr, "valid": valid,
         "official": {"eligible": not blockers, "blockers": blockers},

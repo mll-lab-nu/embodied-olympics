@@ -4,6 +4,7 @@ python3 -m core.testkit tests sports/drone/plugin.py."""
 import json
 import math
 import os
+import re
 import tempfile
 import threading
 import time
@@ -692,8 +693,35 @@ def test_score_ranks_like_the_placing():
                    enumerate([res(3, 20.0, total=31), res(5, 50.0, total=31), res(2, 9.0, total=31)])]
     want = round(race.course_progress(res(5, 50.0, total=31), lim3), 6)
     assert m.scores() == m.continuous_score() == {"A": want} and want < 1.0
+    st = m.ev.standing("A")                             # revision 22: shown in the standing, next to `finished`
+    assert (st["course_progress"], st["finished"], st["flights"]) == (want, 0, 3), st
     m.ev.closed.append(dict(number=4, end="all_done", results={"A": res(31, fin=90.0, total=31)}))
     assert m.scores()["A"] == round(1.0 + (lim3 - 90.0) / lim3, 6) >= 1.0
+    st = m.ev.standing("A")
+    assert (st["course_progress"], st["finished"]) == (m.scores()["A"], 1), st
+
+
+def test_collision_names_number_the_gates_from_1():
+    """Revision 22 (Chi 11-05): every name a flight's result can report (hit) carries the gate's own number, as
+    gates_passed, next_gate and the number plate count (gate_2_1 used to be gate 3's left post; shutter_3 already
+    gate 3's shutter): gate_N_left / right / top / bottom, gate_N_stand_left / right, gate_N_tag, shutter_N, panel_K
+    from 1. A crash into gate 3's frame reports gate_3_*."""
+    r = Race(7, 3)
+    names = {mujoco.mj_id2name(r.model, mujoco.mjtObj.mjOBJ_GEOM, i) for i in range(r.model.ngeom)} - {None}
+    nums = sorted(g.number for g in r.gates)
+    assert nums == list(range(1, len(r.gates) + 1)), nums
+    for n in nums:
+        assert {f"gate_{n}_{x}" for x in ("left", "right", "top", "bottom", "tag")} <= names, (n, sorted(names))
+    stands = {x for x in names if "_stand_" in x}
+    assert stands and all(re.fullmatch(r"gate_([1-9][0-9]*)_stand_(left|right)", x) and
+                          1 <= int(x.split("_")[1]) <= len(nums) for x in stands), stands
+    assert {f"shutter_{s.gate.number}" for s in r.shutters} == {x for x in names if x.startswith("shutter_")}
+    assert {f"panel_{k}" for k in range(1, len(r.panels) + 1)} == {x for x in names if x.startswith("panel_")}
+    assert not any(re.fullmatch(r"(gate|stand)_[0-9]+_[0-9]+|tag_[0-9]+|panel_0|gate_0_.*", x) for x in names), names
+    g3 = next(g for g in r.gates if g.number == 3)       # the left post of gate 3, as seen flying through it (+x)
+    left = mujoco.mj_name2id(r.model, mujoco.mjtObj.mjOBJ_GEOM, "gate_3_left")
+    mujoco.mj_forward(r.model, r.data)
+    assert g3.local(r.data.geom_xpos[left])[1] > 0      # +y of the gate's frame = left when flying along +x
 
 
 def test_exploit_vehicle_limits_hold():

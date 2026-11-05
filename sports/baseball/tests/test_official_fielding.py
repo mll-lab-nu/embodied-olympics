@@ -40,7 +40,7 @@ def test_shaded_centre_station_clear_of_the_base_paths():
 def test_standing_scoop_aimed_for_its_crouch_turn():
     """Standing, the scoop's middle of reach is the crouched one turned back by CROUCH_TURN and moved CROUCH_BACK
     forwards (the crouch turns the pelvis left and sits it back: aimed for, the ball ends in reach)."""
-    m = SPORT.build(MatchConfig(sport="baseball", format="single", seats=("A",), seed=1, level=4,
+    m = SPORT.build(MatchConfig(sport="baseball", format="match", seats=("A",), seed=1, level=4,
                                 action_level="low"))
     t = m.scripted
     f0, l0 = t.geo["scoop_reach"]

@@ -38,8 +38,10 @@ called with {"events": [every world event row's events, with k and t], "sides": 
 goals credited by the ball's path (goal_attribution(); None without the Run's goal chains)}; it returns public facts
 and facts of the seat `you` only (never another seat's reviews, deploys, usage, commands or internal state, which
 final.json also holds). It may define feed_fields(ctx) -> dict: the part of final.json `sport_fields` the seat may see
-(public, or its own); without it no sport field reaches the seat. A failing hook is recorded as its error and never
-stops the feed.
+(public, or its own); without it no sport field reaches the seat. It may define score_label(ctx) -> {"label",
+"label_zh", "beside", "beside_zh"} | None: what the match's score is (e.g. "course progress") and what to
+show next to it (its finished flights); stats.md and index.md print it with the score (Chi 11-05). A failing hook is
+recorded as its error and never stops the feed.
 """
 from __future__ import annotations
 
@@ -240,8 +242,8 @@ class _Pass:
         self.referee = ref
         # the match seconds of a world step k: the task's control step (the Run keeps its taskspec.json); only
         # without one the ratio of a sport event's own t to its k. Review 11-05: an event's t is the sport's, and
-        # in the solo series it runs on the unit's clock (drone: the round's flight time, stuntcar: the run's), so
-        # the ratio gave t = 119.67 s for a three-round drone match of 359 s and 2.51 s for a 38 s stunt match
+        # in the solo series it runs on the unit's clock (a round's flight time, a run's time), so the ratio
+        # gave t = 119.67 s for a three-round match of 359 s and 2.51 s for a 38 s single-run match
         ts = canon.read_json(self.run_dir / "task" / "taskspec.json") or {}
         dt = (ts.get("timing") or {}).get("control_dt_s")
         self.dt = float(dt) if isinstance(dt, (int, float)) and dt > 0 else None
@@ -288,6 +290,24 @@ def public_events(sport) -> frozenset:
         return frozenset(str(x) for x in getattr(mod, "PUBLIC_EVENTS", ()) or ())
     except Exception:  # noqa: BLE001  (a broken hook: no events)
         return frozenset()
+
+
+def score_label(sport, final: dict | None, you_side: str) -> dict | None:
+    """The sport's name for its score and what goes beside it (sports/<sport>/series_stats.py score_label(ctx), e.g.
+    {"label": "course progress", "label_zh": "赛道进度", "beside": "finished flights 2 of 3", ...}), for
+    the pages that show a match's score (framework/analyze); None without the hook or when it fails."""
+    f = REPO / "sports" / str(sport) / "series_stats.py"
+    if not sport or not f.is_file():
+        return None
+    try:
+        spec = importlib.util.spec_from_file_location(f"series_stats_label_{sport}", f)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        fn = getattr(mod, "score_label", None)
+        out = fn({"final": dict(final or {}), "you_side": you_side}) if fn else None
+        return {k: str(v) for k, v in out.items() if v} if isinstance(out, dict) and out.get("label") else None
+    except Exception:  # noqa: BLE001  (information only)
+        return None
 
 
 def side_map(cfg: dict) -> dict:
@@ -523,6 +543,9 @@ def build_stats(p: _Pass, seat: str, *, position=None, run_id=None) -> dict:
     extra = sport_extra(p, seat, smap, final)
     if extra is not None:
         out["sport_stats"] = extra
+    lab = sport_extra(p, seat, smap, final, hook="score_label")     # Chi 11-05: what the score is, and beside it
+    if isinstance(lab, dict) and lab.get("label") and "error" not in lab:
+        out["result"]["score_label"] = {k: str(lab[k]) for k in ("label", "beside") if lab.get(k)}
     sf = sport_extra(p, seat, smap, final, hook="feed_fields")    # the public / own part of final.json sport_fields
     if isinstance(sf, dict) and sf:
         raw = json.dumps(sf, default=str)
@@ -648,12 +671,20 @@ def sport_extra(p: _Pass, seat: str, smap: dict, final: dict | None = None, hook
         return {"error": f"{type(e).__name__}: {str(e)[:200]}"}
 
 
+def score_label_text(result: dict) -> str:
+    """"course progress; finished flights 2 of 3" from a result's score_label (the sport's score_label hook), or ""."""
+    lab = result.get("score_label") if isinstance(result.get("score_label"), dict) else {}
+    return "; ".join(str(lab[k]) for k in ("label", "beside") if lab.get(k))
+
+
 def stats_md(st: dict) -> str:
     """A short Markdown view of the statistics (facts only)."""
     r = st["result"]
     so = r.get("score_you_opp") or [None, None]
-    head = (f"- Result: your score {_n(so[0])} (no opponent in this event)" if r.get("solo") else
-            f"- Result: you {r.get('you')}, {so[0]}:{so[1]} (you : opponent)")
+    lab = score_label_text(r)
+    head = (f"- Result: your score{' (' + lab + ')' if lab else ''} {_n(so[0])} (no opponent in this event)"
+            if r.get("solo") else
+            f"- Result: you {r.get('you')}, {so[0]}:{so[1]} (you : opponent{'; ' + lab if lab else ''})")
     opp = ", ".join(str(c) for c in (st.get("opponent") or {}).values() if c)
     lines = [f"# Match {st.get('match') or '?'} of this series" + (f": you against {opp}" if opp else ""), "",
              head
@@ -885,8 +916,10 @@ def build_library(seat_dir: Path, prev_seat_dir: Path | None, latest: dict) -> l
         r = st.get("result") or {}
         so = r.get("score_you_opp") or [None, None]
         opp = ", ".join(str(c) for c in (st.get("opponent") or {}).values() if c) or "none"
+        lab = score_label_text(r)
         md.append(f"| {st.get('match', '?')} | {opp} | {r.get('you')} | "
                   + (f"{_n(so[0])}" if r.get("solo") else f"{_n(so[0])} : {_n(so[1])}")
+                  + (f" ({lab})" if lab else "")
                   + f" | {'yes' if (st.get('video') or {}).get('file') else 'no'} | `library/{n}/` |")
     (lib / "index.md").write_text("\n".join(md) + "\n")
     return [n for n, _ in rows]

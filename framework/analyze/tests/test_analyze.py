@@ -249,6 +249,25 @@ class Analyze(unittest.TestCase):
         self.assertEqual([(u["for"], u["against"]) for u in sc["units"]], [(2, 0), (2, 1), (3, 1)])
         self.assertEqual(a["seats"]["A"]["reviews"]["due"], 1)       # the last command ended the match
 
+    def test_the_drone_time_trial_score_is_named(self):
+        """Chi 11-05 (PR #704 Q3): the drone time trial's score is shown as 赛道进度 with the finished flights beside
+        it (the sport's series_stats.score_label); a sport without the hook keeps 比分."""
+        r = Run(self.tmp)
+        r.rows[0]["sport"] = "drone"
+        r.start()
+        d = r.finish({"A": 1.335}, winner=None)
+        (d / "world" / "final.json").write_text(json.dumps({"sport_fields": {"event": {
+            "kind": "solo", "standings": {"A": {"flights": 3, "finished": 2, "course_progress": 1.335}}}}}))
+        a = single.analyze(load.load(d))
+        self.assertEqual(a["score_name"], {"label": "course progress", "label_zh": "赛道进度",
+                                           "beside_zh": {"A": "完成 2/3 轮"}})
+        self.assertIn(" · 赛道进度 A 1.335（完成 2/3 轮） · ", render.markdown(a))
+        r2 = Run(self.tmp, name="FX-2")
+        r2.start()
+        a2 = single.analyze(load.load(r2.finish({"A": 3, "opponent": 1}, winner="A")))
+        self.assertIsNone(a2["score_name"])
+        self.assertIn(" · 比分 A 3 : opponent 1 · ", render.markdown(a2))
+
     def test_credential_files_are_never_read(self):
         d = comeback_run(self.tmp)
         agent = d / "seats" / "A" / "agent"

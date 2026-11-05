@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:24e3a57ddd2ef0ee2e6259a82e7847951ebc66ac3cd214b257ddd4e39c45e5a4",
+   "digest": "sha256:d473a592690a0694da359bf440dede5ec08d163db0bd88dcd881c7fb85ab6050",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.31"
+   "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:bfef81a284bc333aedcda5ffcd3f5ed659c39f7aebdadddb44c70bca7a380fe5",
+   "digest": "sha256:c9b77dffa848129f8fbac2fb3915ee3a5699b469ab26c57338e01f0ac7c28674",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-   "ref": "renderers@0.5.31"
+   "ref": "renderers@0.5.34"
   },
   "robot_assets": {
    "digest": "sha256:5a527ec6b76b1f1936754e58498e6ea4d35cdbbc921b04e7e24ae7e4ff2e12df",
@@ -29,21 +29,21 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:08b42cb483cefcb1b472ca7375ca33328320d7b5977583cc4b46eaec099c34cb",
+   "digest": "sha256:29293cc963a82dcd6a9b836d068320894ebeb17df9e2fff5130b4846e993ee33",
    "in": "seat_runtime",
    "ref": "beachvolleyball-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:32e8b2faa5e534a929e98c5ed52588b585121ba344c469eb336556b2c4815378",
+   "digest": "sha256:e8228645129234444d56b4db14669b5043bb491cd9470dc763b6ca26b150d0cf",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:4c4aee572af4df8e7237952f0be6157a59abf92647fc7bd90e3cda991f479f24",
+   "digest": "sha256:ab4363252e973c58962b64525983686dbd26473c8442b5b9b9a4c6c62e347a2e",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:22de58e85f5f5d252d5fe951a228a279acea65b8d13d340234bebffde00b6af8",
+   "digest": "sha256:6ac6b7c4fbea36a5b946b9e7f281eca49cbc63a2a06a1085f9669672c3ad2322",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:bafc1daec53be08f9deaab79af30b95a747f953dcaccc88c070ebb4c893d1c91",
+  "digest": "sha256:f4e0e097c947b0f620813798b278fea6f62e7440317cad594d7b8ae8a5299a08",
   "path": "instruction.md"
  },
  "private": {
@@ -62,15 +62,15 @@
    "commitment": {
     "cell": "team",
     "count": 20,
-    "published": "sha256:d9f5d507f91aab3822fcbda483c837c48d9d71fd1a0a1951b9863d13cb27f4a1",
+    "published": "sha256:bb893f26441f3aa26f9a139546926fc487f4d04baf1896b02a71bfd6ad024846",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:91e8bf07bdf8b2b2ba95ee3c091fb28b535fa17983b20ccc84a7f37e221c0af0",
+   "digest": "sha256:9b215f12af3ed58949b5461d280c0e5417066b9abdceb838257f367f046267db",
    "ref": "private://beachvolleyball/hidden-seeds"
   }
  },
  "provenance": {
-  "core": "0.5.31",
+  "core": "0.5.34",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -105,7 +105,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/beachvolleyball/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/beachvolleyball/fullload.json)"
    },
    {
     "path": "practice",
@@ -133,7 +133,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-team-athlete",
  "taskspec": {
-  "digest": "sha256:431a3a2012df3838d064c812ed200d37d5a941ffd160d3fd967929c61e406d1d",
+  "digest": "sha256:a34d8c56086ff497690afc5e46265737e17c766f063d06c8b60b75313f92ef83",
   "path": "taskspec.json"
  }
 }

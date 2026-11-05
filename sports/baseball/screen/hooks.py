@@ -12,7 +12,7 @@ which does nothing, scores runs), a value-type sport (docs/construction_zh.md "æ
 reference without one skill (SKILLS: never_swing, never_pitch, never_field, the same decisions otherwise) is compared
 with the reference on the same seeds (screen/necessity.py)."""
 
-FORMAT = "single"
+FORMAT = "match"
 ACTION_LEVEL = "high"
 DELAY = 0                                     # the screening's simulated program latency (tools/screen/play.py); a swing: its own time
 LEVELS = [1, 2, 3, 4]                         # sport.toml [official] levels (4: the BOSS, boss.py)

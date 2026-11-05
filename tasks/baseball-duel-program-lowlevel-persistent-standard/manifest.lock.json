@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:98157b46cdced79d60c53279409db1e697f6969791203329c7d08beaffb15ca8",
+   "digest": "sha256:3d02dde938ee17db55eead49861e1fb32c5f7b5420199eec02d9662ea23bef2a",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.31"
+   "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:a1be2f22d759ca5a7043978608c297e74b278b6236cbb75cb7ac43174188edd6",
+   "digest": "sha256:848a597a25b65a5e026eaeb3fc87a354114551f106b97df9c3628ab28dda782f",
    "ref": "baseball-judge@baseball-g1-13+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:bc0fa24a9fb76bd29541d157087dd109ed47c8fde78c87b7e21b104303298397",
+   "digest": "sha256:6c582c49c74acac9285639752019485a5a9f45eed814e5f676c83d087b3f1248",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-13+core-0.5"
   },
@@ -24,14 +24,14 @@
    "ref": "baseball-practice-player@baseball-g1-13+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:5b961254bc7cf7842a9d3e433cf88831b84e21df2017a2722154846d37fa7f5f",
+   "digest": "sha256:1ceb2eeb75450e5401185f0f0ae951249da525409829ce388e10475a389dcb44",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-13+core-0.5"
   },
   "renderer": {
    "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-   "ref": "renderers@0.5.31"
+   "ref": "renderers@0.5.34"
   },
   "robot_assets": {
    "digest": "sha256:5a527ec6b76b1f1936754e58498e6ea4d35cdbbc921b04e7e24ae7e4ff2e12df",
@@ -39,12 +39,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:4764e38475c6a62ef2458c0c4ba1ea4afc82f707473368e704bcbe1e5286dc59",
+   "digest": "sha256:2c85172f1e34828538deaee12f7ef03db8748cc1c84899b1ada8b99f5fe1ec55",
    "in": "seat_runtime",
    "ref": "baseball-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:096e7fd9f1d3ca6d5c912014307e61501b7c02046da103059922902e3a5f77ac",
+   "digest": "sha256:e82b8b831eb88ac56c3fa4424e9acfa21a92e311497c7938a40bb80403621a1a",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "baseball-toolkit@baseball-g1-13+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:5bb00688b5b67aa6b81e085ac0b4e4cd38eaa1250567d798d6d94d3b7a510988",
+   "digest": "sha256:a09a760dcba0c7ecd0e2dec8ed21b97d5c0f024dceeb8dc1e5bfca3e1b62e00a",
    "in": "official_runtime",
    "ref": "baseball-world-decl@baseball-g1-13+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:29c18fff92773e74f384e2956b0f89c556fdf97a4d6562b1a79d60916e7730e5",
+   "digest": "sha256:5b686740bd84786acbdcd9eec1f2ec405c46e6c38954d734da5f268e34771c4e",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-13+core-0.5"
   }
@@ -69,12 +69,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:a1687e81ffb1d85b4b2c7ca2cfe7f7a2b153d3365ecc1a38899a26a8fc51bbff",
+  "digest": "sha256:9d02e590f4a9202d815441bd36006bb60033aab1850fab87777c82c461e5f5ae",
   "path": "instruction.md"
  },
  "private": {},
  "provenance": {
-  "core": "0.5.31",
+  "core": "0.5.34",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
@@ -110,7 +110,7 @@
   },
   "legacy_task_id": "baseball-duel-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:0dafaf05d6e690c3724aaddf2da677b7ff6811ec9f84da1dc2ae1bca501ba0e2",
+   "source": "sha256:03c8e12be69e6e7e1b30fe7057b4c28edbc3b90c213d2041fdad9aa04a64792a",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -119,7 +119,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-duel-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:2329116eba873e2c805a18b1c82900a1b031b1954a38bd02738048c77b8caf27",
+  "digest": "sha256:bead8508daa24689cf4f3ee94d64b7f39620a51f664340c7b064b72284562e67",
   "path": "taskspec.json"
  }
 }

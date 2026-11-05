@@ -121,34 +121,34 @@ class ModelCalls(unittest.TestCase):
         self.assertEqual(v["diagnostics"]["model_api"]["A"]["errors_by_cause"], {"agent/bad_request": 1})
 
     def test_error_counts_never_void_only_time_lost_does(self):
-        """Model access (10-21): one unrecovered stream error costs its own call (2 s): valid. A provider outage of
-        300 s in a 1900 s match after 100 s of preparation (threshold max(120 s, 5 % of the 2000 s session = 100 s)
-        = 120 s) voids it, external."""
+        """Model access (10-21; floor 300 s Chi 11-05): one unrecovered stream error costs its own call (2 s): valid.
+        A provider outage of 350 s in a 1900 s match after 100 s of preparation (threshold max(300 s, 5 % of the
+        2000 s session = 100 s) = 300 s) voids it, external."""
         calls = {"A": [fx.ok_call(1, fx.T0 + 1), fx.bad_call(2, fx.T0 + 1900)], "B": [fx.ok_call(1, fx.T0)]}
         v = judge_trial(fx.duel_final(), calls=calls)
         self.assertTrue(v["valid"])
         self.assertEqual(v["diagnostics"]["external_rule"], gateway.MODEL_ACCESS_RULE)
         self.assertEqual(v["diagnostics"]["model_access"]["A"],
-                         {"lost_s": 2.0, "gateway_s": 0.0, "provider_s": 2.0, "unknown_s": 0.0, "threshold_s": 120.0,
+                         {"lost_s": 2.0, "gateway_s": 0.0, "provider_s": 2.0, "unknown_s": 0.0, "threshold_s": 300.0,
                           "session_s": 2000.0, "match_s": 1900.0})
-        out = [fx.bad_call(i, fx.T0 + 500 + 10 * i) for i in range(20)]           # 500 .. 690, next call at 800
-        calls = {"A": [fx.ok_call(100, fx.T0 + 1)] + out + [fx.ok_call(101, fx.T0 + 800)], "B": [fx.ok_call(1, fx.T0)]}
+        out = [fx.bad_call(i, fx.T0 + 500 + 10 * i) for i in range(35)]           # 500 .. 840, next call at 850
+        calls = {"A": [fx.ok_call(100, fx.T0 + 1)] + out + [fx.ok_call(101, fx.T0 + 850)], "B": [fx.ok_call(1, fx.T0)]}
         v = judge_trial(fx.duel_final(), calls=calls)
         self.assertEqual(codes(v), [("external", "model_access_lost", "void_match")])
         self.assertEqual(v["faults"][0]["seat"], "A")
         self.assertEqual(v["diagnostics"]["fault_rules"], ["R-API-OUTAGE"])
-        self.assertIn("lost 300.0 s of model access", v["faults"][0]["note"])
-        self.assertEqual(v["diagnostics"]["model_access"]["A"]["provider_s"], 300.0)
+        self.assertIn("lost 350.0 s of model access", v["faults"][0]["note"])
+        self.assertEqual(v["diagnostics"]["model_access"]["A"]["provider_s"], 350.0)
 
     def test_platform_account_429_and_auth_are_the_platforms(self):
         for status, code in ((429, "account_rate_limit"), (401, "auth"), (403, "auth")):
-            out = [fx.bad_call(i, fx.T0 + 500 + 10 * i, status=status) for i in range(20)]
-            calls = {"A": [fx.ok_call(100, fx.T0 + 1)] + out + [fx.ok_call(101, fx.T0 + 800)],
+            out = [fx.bad_call(i, fx.T0 + 500 + 10 * i, status=status) for i in range(35)]
+            calls = {"A": [fx.ok_call(100, fx.T0 + 1)] + out + [fx.ok_call(101, fx.T0 + 850)],
                      "B": [fx.ok_call(1, fx.T0)]}
             v = judge_trial(fx.duel_final(), calls=calls)
             self.assertEqual(codes(v), [("platform", "model_access_lost", "void_match")], status)
-            self.assertEqual(v["diagnostics"]["model_api"]["A"]["errors_by_cause"], {f"platform/{code}": 20})
-            self.assertEqual(v["diagnostics"]["model_access"]["A"]["gateway_s"], 300.0)
+            self.assertEqual(v["diagnostics"]["model_api"]["A"]["errors_by_cause"], {f"platform/{code}": 35})
+            self.assertEqual(v["diagnostics"]["model_access"]["A"]["gateway_s"], 350.0)
             self.assertEqual(v["checks"]["platform_services"], "fail")
 
     def test_failover_rate_limit_is_the_platforms(self):
@@ -180,14 +180,14 @@ class ModelCalls(unittest.TestCase):
                          {"agent/client_disconnect": 1, "external/stream_error": 1})
 
     def test_mixed_causes_are_undetermined(self):
-        """100 s of provider failures, then 100 s of the platform account's 429s: neither cause alone is over the
-        120 s threshold, together they are: undetermined (mixed causes)."""
-        a = [fx.ok_call(1, fx.T0)] + [fx.bad_call(i, fx.T0 + 300 + 10 * i) for i in range(10)] + \
-            [fx.bad_call(20 + i, fx.T0 + 400 + 10 * i, status=429) for i in range(10)] + [fx.ok_call(99, fx.T0 + 500)]
+        """200 s of provider failures, then 200 s of the platform account's 429s: neither cause alone is over the
+        300 s threshold, together they are: undetermined (mixed causes)."""
+        a = [fx.ok_call(1, fx.T0)] + [fx.bad_call(i, fx.T0 + 300 + 10 * i) for i in range(20)] + \
+            [fx.bad_call(30 + i, fx.T0 + 500 + 10 * i, status=429) for i in range(20)] + [fx.ok_call(99, fx.T0 + 700)]
         v = judge_trial(fx.duel_final(), calls={"A": a, "B": [fx.ok_call(1, fx.T0)]})
         self.assertEqual(codes(v), [("undetermined", "model_access_lost", "void_match")])
         acc = v["diagnostics"]["model_access"]["A"]
-        self.assertEqual((acc["provider_s"], acc["gateway_s"], acc["lost_s"]), (100.0, 100.0, 200.0))
+        self.assertEqual((acc["provider_s"], acc["gateway_s"], acc["lost_s"]), (200.0, 200.0, 400.0))
 
     def test_unlogged_failures_and_missing_log_are_undetermined(self):
         v = judge_trial(fx.duel_final(), usage={"A": {"failed_model_calls": 2, "rate_limit_retries": 0}})
@@ -202,9 +202,9 @@ class ModelCalls(unittest.TestCase):
                               scores={"A": 0, "B": 0})
         rows = fx.duel_rows("no_show")[:4] + [{"ev": "start_timeout", "k": 0},
                                                {"ev": "end", "k": 0, "reason": "no_show", "ts": fx.END}]
-        calls = {"A": [fx.ok_call(1, fx.T0)], "B": [fx.bad_call(i, fx.T0 + 5 + 10 * i, status=429) for i in range(20)]}
+        calls = {"A": [fx.ok_call(1, fx.T0)], "B": [fx.bad_call(i, fx.T0 + 5 + 10 * i, status=429) for i in range(40)]}
         v = judge_trial(final, rows=rows, calls=calls)
-        self.assertEqual(codes(v), [("platform", "model_access_lost", "void_match")])   # 192 s > 120 s
+        self.assertEqual(codes(v), [("platform", "model_access_lost", "void_match")])   # 392 s > 300 s
         self.assertIn("not counted as its own", v["faults"][0]["note"])
 
     def test_interim_rule_agrees_with_api_errors(self):
@@ -223,6 +223,159 @@ class ModelCalls(unittest.TestCase):
         self.assertEqual((api_errors.MAX_TRANSIENT_API_ERRORS, api_errors.MAX_API_WAIT_FRACTION,
                           api_errors.MIN_API_WAIT_S),
                          (gateway.MAX_TRANSIENT_API_ERRORS, gateway.MAX_API_WAIT_FRACTION, gateway.MIN_API_WAIT_S))
+
+
+GIVEBACK_TOL = {"min_s": 300, "match_fraction": 0.05, "prep_giveback_max_s": 600}
+
+
+def _outage(seq, at, seconds, status=503):
+    """Failed calls every 10 s from `at`, then a successful one: exactly `seconds` (a multiple of 10) of lost access."""
+    n = int(seconds // 10)
+    return [fx.bad_call(seq + i, at + 10 * i, status=status) for i in range(n)] + [fx.ok_call(seq + n, at + 10 * n)]
+
+
+class PrepGiveback(unittest.TestCase):
+    """Chi 11-05, option C: the 300 s floor and the preparation give-back (gateway.prep_giveback)."""
+    T0 = fx.END - 4000.0                  # preparation 2000 s, match 2000 s: threshold max(300, 200) = 300 s
+    START = fx.END - 2000.0
+
+    def judged(self, calls, kicked_off=True, world_gb=None, reason="completed", tol=None):
+        ts = fx.v1_taskspec()
+        ts["integrity"]["tolerance"]["model_access_lost"] = dict(tol or GIVEBACK_TOL)
+        rows = [{"ev": "t0", "epoch": self.T0, "source": "barrier", "k": 0}]
+        if kicked_off:
+            rows.append({"ev": "match_start", "k": 0, "ts": self.START})
+        rows.append({"ev": "end", "k": 200 if kicked_off else 0, "ts": fx.END, "reason": reason})
+        world = fx.v1_world(reason=reason, exits=() if kicked_off else [{"side": "B", "kind": "no_show", "step": 0}])
+        if world_gb is not None:
+            world["prep_giveback"] = world_gb
+        calls = {s: [fx.ok_call(1, self.T0 + 5)] + c + [fx.ok_call(900, fx.END - 10)] for s, c in calls.items()}
+        for s in ("A", "B"):
+            calls.setdefault(s, [fx.ok_call(1, self.T0 + 5), fx.ok_call(2, fx.END - 10)])
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), ts, world, calls=calls, rows=rows)))
+        check_schema(v)
+        return v
+
+    def test_the_defaults_and_the_threshold(self):
+        from framework.task import spec as task_spec
+        self.assertEqual(task_spec.model_access_tolerance(), GIVEBACK_TOL)
+        self.assertEqual(gateway.MODEL_ACCESS_DEFAULT, {"min_s": 300.0, "match_fraction": 0.05})
+        self.assertEqual(gateway.access_threshold(GIVEBACK_TOL, 2000), 300.0)        # a short session: the floor
+        self.assertEqual(gateway.access_threshold(GIVEBACK_TOL, 6000), 300.0)        # 5 % = 300 s
+        self.assertEqual(gateway.access_threshold(GIVEBACK_TOL, 6541.6), 327.1)      # the 5 % takes over
+        self.assertEqual(gateway.access_threshold(None, 7200), 360.0)
+        self.assertEqual((gateway.giveback_cap(GIVEBACK_TOL), gateway.giveback_cap({"min_s": 300})), (600.0, 0.0))
+
+    def test_a_preparation_outage_is_given_back_and_does_not_count(self):
+        v = self.judged({"A": _outage(10, self.T0 + 500, 400)})
+        self.assertTrue(v["valid"], v["faults"])
+        acc = v["diagnostics"]["model_access"]["A"]
+        self.assertEqual((acc["lost_s"], acc["prep_outage_s"], acc["given_back_s"], acc["counted_s"],
+                          acc["threshold_s"], acc["giveback_cap_s"]), (400.0, 400.0, 400.0, 0.0, 300.0, 600.0))
+        self.assertEqual(acc["counted_by_cause"], {"gateway_s": 0.0, "provider_s": 0.0, "unknown_s": 0.0})
+        # without a give-back in the Task the same 400 s count and void (the rule before 11-05, floor 300 s)
+        v = self.judged({"A": _outage(10, self.T0 + 500, 400)}, tol={"min_s": 300, "match_fraction": 0.05})
+        self.assertEqual(codes(v), [("external", "model_access_lost", "void_match")])
+        self.assertNotIn("given_back_s", v["diagnostics"]["model_access"]["A"])
+
+    def test_the_give_back_is_capped_and_play_always_counts(self):
+        v = self.judged({"A": _outage(10, self.T0 + 500, 800)})                     # 600 back, 200 count
+        self.assertTrue(v["valid"], v["faults"])
+        acc = v["diagnostics"]["model_access"]["A"]
+        self.assertEqual((acc["prep_outage_s"], acc["given_back_s"], acc["counted_s"]), (800.0, 600.0, 200.0))
+        v = self.judged({"A": _outage(10, self.T0 + 500, 800) + _outage(200, self.START + 500, 150)})
+        self.assertEqual(codes(v), [("external", "model_access_lost", "void_match")])   # 200 + 150 > 300
+        acc = v["diagnostics"]["model_access"]["A"]
+        self.assertEqual((acc["lost_s"], acc["given_back_s"], acc["counted_s"]), (950.0, 600.0, 350.0))
+        self.assertIn("600.0 s of its 800.0 s in the preparation given back", v["faults"][0]["note"])
+        v = self.judged({"A": _outage(200, self.START + 500, 310)})                 # in play: no give-back
+        self.assertEqual(codes(v), [("external", "model_access_lost", "void_match")])
+        self.assertEqual(v["diagnostics"]["model_access"]["A"]["given_back_s"], 0.0)
+
+    def test_an_outage_straddling_the_kick_off(self):
+        """The part before the kick-off is preparation (given back), the part after counts."""
+        v = self.judged({"A": _outage(10, self.START - 100, 350)})                  # 100 before, 250 after
+        self.assertTrue(v["valid"], v["faults"])
+        acc = v["diagnostics"]["model_access"]["A"]
+        self.assertEqual((acc["lost_s"], acc["prep_outage_s"], acc["given_back_s"], acc["counted_s"]),
+                         (350.0, 100.0, 100.0, 250.0))
+        v = self.judged({"A": _outage(10, self.START - 100, 450)})                  # 100 before, 350 after
+        self.assertEqual(codes(v), [("external", "model_access_lost", "void_match")])
+        self.assertEqual(v["diagnostics"]["model_access"]["A"]["counted_s"], 350.0)
+
+    def test_both_seats_out_in_the_preparation(self):
+        v = self.judged({"A": _outage(10, self.T0 + 500, 400), "B": _outage(10, self.T0 + 300, 500, status=429)})
+        self.assertTrue(v["valid"], v["faults"])
+        ma = v["diagnostics"]["model_access"]
+        self.assertEqual([(ma[s]["given_back_s"], ma[s]["counted_s"]) for s in "AB"], [(400.0, 0.0), (500.0, 0.0)])
+        v = self.judged({"A": _outage(10, self.T0 + 500, 400) + _outage(200, self.START + 100, 320),
+                         "B": _outage(10, self.T0 + 300, 500, status=429)})
+        self.assertEqual(codes(v), [("external", "model_access_lost", "void_match")])   # A's play outage only
+        self.assertEqual(v["faults"][0]["seat"], "A")
+
+    def test_no_kick_off_gives_back_only_what_the_world_gave(self):
+        """A no-show: the world's own give-back (final.json prep_giveback) bounds it; an outage the world could not
+        see before the deadline counts, so it can still void the match."""
+        out = {"B": _outage(10, self.T0 + 500, 400)}
+        gb = {"cap_s": 600, "extension_s": 150, "frozen": False,
+              "seats": {"A": {"given_s": 0.0, "lost_s": 0.0}, "B": {"given_s": 150.0, "lost_s": 150.0}}}
+        v = self.judged(out, kicked_off=False, world_gb=gb, reason="no_show")
+        acc = v["diagnostics"]["model_access"]["B"]
+        self.assertEqual((acc["prep_outage_s"], acc["world_given_s"], acc["given_back_s"], acc["counted_s"]),
+                         (400.0, 150.0, 150.0, 250.0))
+        self.assertNotIn("model_access_lost", [c for _, c, _ in codes(v)])
+        v = self.judged(out, kicked_off=False, reason="no_show")                       # the world gave nothing
+        self.assertIn(("external", "model_access_lost", "void_match"), codes(v))
+        self.assertEqual(v["diagnostics"]["model_access"]["B"]["counted_s"], 400.0)
+
+    def test_the_hsl_f01_evidence(self):
+        """VOIDHSL 11-04 (THS-F01): the stall began at 20:28, in the preparation (it ran to 21:17); session 6541.6 s:
+        threshold max(300, 327.1) = 327.1 s. Under option C its 301.5 s are given back: valid. The same stall in
+        play counts 301.5 s (moved_on, #691): valid; by the arithmetic before #691 (339.9 s) it would void."""
+        t0, end = fx.END - 6541.6, fx.END
+        start = end - 2391.4
+
+        def run(stall):
+            calls = {"A": [fx.ok_call(1, t0 + 5), fx.bad_call(2, stall, dur=323.7, error="IncompleteRead"),
+                           fx.ok_call(3, stall + 301.5, dur=32.2), fx.ok_call(4, stall + 339.9, dur=7.4),
+                           fx.ok_call(5, end - 10)],
+                     "B": [fx.ok_call(1, t0 + 5), fx.ok_call(2, end - 10)]}
+            ts = fx.v1_taskspec()
+            ts["integrity"]["tolerance"]["model_access_lost"] = dict(GIVEBACK_TOL)
+            rows = [{"ev": "t0", "epoch": t0, "source": "barrier", "k": 0},
+                    {"ev": "match_start", "k": 0, "ts": start}, {"ev": "end", "k": 200, "ts": end, "reason": "completed"}]
+            v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), ts, fx.v1_world(), calls=calls, rows=rows)))
+            return v, calls["A"]
+        v, _ = run(t0 + 1400)                                                        # as it happened: preparation
+        self.assertTrue(v["valid"])
+        acc = v["diagnostics"]["model_access"]["A"]
+        self.assertEqual((acc["lost_s"], acc["given_back_s"], acc["counted_s"], acc["threshold_s"]),
+                         (301.5, 301.5, 0.0, 327.1))
+        v, calls = run(start + 600)                                                  # the same stall in play
+        self.assertTrue(v["valid"])
+        acc = v["diagnostics"]["model_access"]["A"]
+        self.assertEqual((acc["counted_s"], acc["threshold_s"]), (301.5, 327.1))
+        self.assertGreater(gateway.outage_summary(calls, set(gateway.SERVICE_CLASSES))["wait_s"], 327.1)  # 339.9
+
+    def test_the_world_and_the_judge_measure_the_same_spans(self):
+        """core/metering/model_access.py (the world's live give-back) keeps the judge's arithmetic."""
+        from core.metering import model_access as live
+        recs = [fx.ok_call(1, 0.0)]
+        recs += [fx.bad_call(2, 10, dur=200), fx.bad_call(3, 160, dur=150), fx.ok_call(4, 320)]     # overlap
+        recs += [fx.bad_call(5, 400, status=400), fx.ok_call(6, 450)]                               # agent's
+        recs += [fx.bad_call(7, 500, error="BrokenPipeError"), fx.bad_call(8, 520, error="ConnectionResetError")]
+        recs += [dict(fx.ok_call(9, 600), retries=[{"status": 429, "at": 590.0, "wait_s": 5.0}])]
+        recs += [fx.bad_call(10, 700, status=429), fx.bad_call(11, 710, status=401), fx.ok_call(12, 760)]
+        recs += [fx.bad_call(13, 800, status=502, error="URLError(timeout)"), fx.ok_call(14, 830)]
+        recs += [fx.bad_call(15, 900, azure_failovers=[{"reason": "rate_limit"}]), fx.ok_call(16, 905)]
+        recs += [fx.bad_call(17, 1000, dur=50)]                                                     # nothing after
+        mine = gateway.lost_spans(recs, set(gateway.SERVICE_CLASSES))
+        self.assertEqual(live.lost_spans(recs), mine)
+        self.assertEqual(round(sum(b - a for a, b in mine), 1), gateway.model_access(recs)["lost_s"])
+        for r in recs:
+            c = gateway.cause(r)
+            self.assertEqual(live.cause_class(r), None if c is None else c[0], r)
+        self.assertEqual(round(live.within(mine, 150, 750), 1), round(gateway.within(mine, 150, 750), 1))
 
 
 class Ends(unittest.TestCase):
@@ -612,6 +765,33 @@ class RunDirectory(unittest.TestCase):
         self.assertEqual(sorted(codes(v)), [("platform", "plan_deadline_miss", "void_match"),
                                             ("platform", "render_deadline_miss", "void_match")])
         self.assertFalse(v["valid"])
+
+    def test_turn_based_task_has_no_timing_threshold_only_model_access(self):
+        """Chi 11-05: a turn-based Task records world lag, late steps, render and plan misses as n/a and keeps only
+        model access lost: readings far over any realtime bound void nothing (recorded in
+        diagnostics.integrity_not_applicable, the check n/a), also where an older lock still carries the numbers; a
+        model-service outage over max(120 s, 5 %) still voids the match."""
+        na = {k: "n/a" for k in ("world_lag_p99_s", "world_lag_max_s", "late_step_p99_s", "render_miss_fraction",
+                                 "render_miss_floor", "plan_miss_fraction", "plan_miss_floor")}
+        turn = dict(na, model_access_lost={"min_s": 120, "match_fraction": 0.05})
+        bad = {"world_lag_p99_s": 30.0, "world_lag_max_s": 90.0, "late_step_p99_s": 12.0,
+               "render_miss_fraction": 0.5, "plan_miss_fraction": 0.5, "acts": 40, "late_acts": 20}
+        for ts in (dict(fx.v1_taskspec(tolerance=turn), protocol="turn"), dict(fx.v1_taskspec(), protocol="turn")):
+            world = fx.v1_world()
+            world["integrity"].update(bad)
+            v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), ts, world)))
+            check_schema(v)
+            self.assertEqual((v["checks"]["integrity"], v["valid"], codes(v)), ("n/a", True, []))
+            self.assertIn("world_lag_max_s", v["diagnostics"]["integrity_not_applicable"])
+        start = fx.END - 1200
+        out = [fx.bad_call(10 + i, start + 100 + 10 * i, status=503) for i in range(18)]
+        calls = {"A": [fx.ok_call(1, start + 10)] + out + [fx.ok_call(99, start + 100 + 10 * 18)],
+                 "B": [fx.ok_call(1, start + 10), fx.ok_call(2, fx.END - 10)]}
+        rows = [{"ev": "match_start", "k": 0, "ts": start}, {"ev": "end", "k": 200, "ts": fx.END,
+                                                              "reason": "completed"}]
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), dict(fx.v1_taskspec(tolerance=turn), protocol="turn"),
+                                               fx.v1_world(), calls=calls, rows=rows)))
+        self.assertEqual(codes(v), [("external", "model_access_lost", "void_match")])
 
     def test_a_miss_fraction_needs_more_late_items_than_its_floor(self):
         """MAINPORT 10-21 (decided by the lead 10-21): a duel with 1 late act of 65 (1.5 % > 1 %) was

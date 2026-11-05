@@ -4,7 +4,34 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.31"  # 0.5.31 (a six-car race format's freeze, decided by the owner 11-04; 0.5.26 on PR #649 and
+VERSION = "0.5.34"  # 0.5.34 (VOIDC 11-05, Chi's option C for model-access outages; numbered after #714's
+# 0.5.31, #713's 0.5.32 and #718's 0.5.33): the preparation give-back. The model access a seat lost
+# in the preparation (its gateway log, core/metering/model_access.py: the judge's arithmetic, service-side causes,
+# from t0 until the kick-off) is given back to that seat up to the Task's cap (TaskSpec integrity.tolerance.
+# model_access_lost prep_giveback_max_s; absent or 0: off, the rule before): its own preparation deadline moves later
+# by it, another seat's does not; the wall cap moves by the largest give-back. A seat whose own deadline passed while
+# another is inside its give-back is out of time (its start 409 prepare_deadline_passed); the start window closes as
+# before once nobody owes a start inside a deadline (at once when the last one starts). `deadlines` (status, start,
+# wait, session) carry the seat's own prepare_left_s and prepare_given_back_s; `game time` shows given_back=; rows
+# prep_giveback / prepare_expired; final.json prep_giveback. No match, replay or score changes.
+# 0.5.33 (TEAMSYNC 11-05, Chi; numbered after #714's 0.5.31 and #713's 0.5.32 at the
+# merge): the team workspace (core/teamspace.py) is shared between teammates again in every review window, as in the
+# preparation: when the world freezes for a review (realtime: a unit ended, e.g. a goal or half time; Service
+# team_space_window) the copies are given back to the seats' user, writable, and the sync runs again (newer change
+# wins, about 1 s); when the world resumes (team_space_resume, as at the kick-off) the sync stops at once (a copy
+# under way is abandoned: the old file stays), every copy is read-only again (now top-down, the copy's root first)
+# and a manifest row is written (/data/team_space.json `freezes`, `windows`; final.json team_space `windows`,
+# `stops`); the match's end stops it for good. The sync thread stays in the world (the sim sidecar), the verifier
+# mounts no team volume. No match, replay or score change.
+# 0.5.32 (REVIEWUNIT 11-05, Chi's OK on PR #704's Q1; numbered after #714's 0.5.31 at the
+# merge): `game ready --unit N` (ready body `unit`): a review names the unit it is for and is taken only while that
+# unit's review window is open; otherwise 409 review_wrong_unit (the open window's unit in the reply), counted
+# (reviews_refused_unit, final.json review_counts refused_unit) and logged (a ready_refused row, reason unit). While a
+# window is open `now` carries review_unit (the unit that just ended). A ready without unit goes to the open window as
+# before (the instruction asks for --unit). Turn-based: reviews follow each action, a unit is refused (400). Before,
+# a review sent after its window closed was filed under the next window (TGB-F02: point 15's text as point 16). No
+# match, replay or score changes.
+# 0.5.31 (a six-car race format's freeze, decided by the owner 11-04; 0.5.26 on PR #649 and
 # 0.5.27 on #694; renumbered after #693's 0.5.27-0.5.30): a format may declare its own tiebreaks, [formats.<f>]
 # tiebreaks_order (core/outcome.py tiebreak_order; testkit tiebreaks_declared, /spec result.tiebreaks and the format's
 # texts use it; the sport's one [tiebreaks] order stays every other format's: unchanged). Stage 4 of a grid format,
