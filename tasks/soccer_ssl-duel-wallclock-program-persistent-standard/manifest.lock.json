@@ -47,7 +47,7 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:44fab3b1b7c21cd2c5821f61e509004c485255d52e0f195641ffe1d04592f42f",
+   "digest": "sha256:ab426f4bac96372b3ecdb4e7f95c31e2010af655575f729c3440298627a79d21",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-13"
   },
@@ -122,8 +122,8 @@
   },
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:717c5d3a7b26a3c74b340ffafcd4b9feadeb2a1c5f898c332fa3a72c227db57a",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:f8b054b8efb8ec431ba4159266d8c634e77e9d7a4337c048ace5a937843f3447",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer_ssl-13"

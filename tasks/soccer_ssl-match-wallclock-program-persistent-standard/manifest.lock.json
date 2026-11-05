@@ -47,7 +47,7 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:751c9f2ead5eb95309231f2446d5c3b1418f1ef083e6856683ff178a4b2515bf",
+   "digest": "sha256:0ee7a106e01791770f4827815e46662726f7e2ca44be5de33327f82170e98e4f",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-13"
   },
@@ -134,8 +134,8 @@
   },
   "legacy_task_id": "soccer_ssl-match-wallclock-program-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:717c5d3a7b26a3c74b340ffafcd4b9feadeb2a1c5f898c332fa3a72c227db57a",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:f8b054b8efb8ec431ba4159266d8c634e77e9d7a4337c048ace5a937843f3447",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer_ssl-13"
