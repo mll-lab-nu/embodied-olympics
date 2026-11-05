@@ -317,7 +317,9 @@ class BatchPD:
         return (len(sens) == 1 and len(env) == 1 and len(sub) == 1 and len(flats) == 1 and len(dts) == 1 and all(
             type(a).apply is Arbiter.apply and a.act.implicit and a.act.step_max is None and a.act.thermal is None
             and a.act.power is None and type(a.act).write is _ACT_WRITE and type(a.act).limit is _ACT_LIMIT
-            and (a.sense is None or type(a.sense).measure is _SENSE_MEASURE) for a in arbs))
+            and (a.sense is None or type(a.sense).measure is _SENSE_MEASURE)
+            and not {"apply"} & vars(a).keys() and not {"write", "limit", "_curve"} & vars(a.act).keys()
+            and (a.sense is None or "measure" not in vars(a.sense)) for a in arbs))  # an instance override: its own path
 
     def _consts(self, arbs):
         key = tuple((id(a), id(a.act), id(a.sense), id(a.act.tau_max), id(a.act.inertia), id(a.act._curve())
