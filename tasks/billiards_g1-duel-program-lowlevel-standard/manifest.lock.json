@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:6613594aaf557c27fc7c51d7b35d882c13e14a3c6ed6b21c72065c5b458512af",
+   "digest": "sha256:e5f5acec71186c99d69ff875c280b93bf9cb2aa37a5f3665f38a2a595e33c949",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-9"
   },
   "practice_player": {
-   "digest": "sha256:43d57eb76f1775a293638e0ef4d5625e61a4daefb7085be8fcb92bd7e7fb7e2e",
+   "digest": "sha256:eb97e826750d15425ec2be40f57a6498bb0a8b9512c83f1371cb8a6d61e07218",
    "in": "official_runtime",
    "ref": "billiards_g1-practice-player@billiards_g1-9"
   },
@@ -39,21 +39,21 @@
    "ref": "billiards-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d13618cf04d898a6048430ef680a10ef53f6074105b6d9ce5e1f51abda9ba4f4",
+   "digest": "sha256:b1ef2e7cbfafafec4962748bc62aa2283a12baa354bcd9abe9047099380689c5",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:5f301f1035fbcbcba696bb431557ce2b03f61f61d65d5085a2be839cfe8335d0",
+   "digest": "sha256:99981ae38bba1f5f4ad650e08997f3ec56cac1d3437bfbbe33aae0187e8dd239",
    "in": "seat_runtime",
    "ref": "billiards_g1-toolkit@billiards_g1-9"
   },
   "world_decl": {
-   "digest": "sha256:9fa3114347ebf4fe8303d912bfc8cb67381dfc992c5a25e713087643932bf866",
+   "digest": "sha256:08b8b078fcdcf50833607f3aa02254677283961402c3c9979eb8d71c120d6fcb",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-9"
   },
   "world_plugin": {
-   "digest": "sha256:768b6a51a40bf7e26d11924140ce138caa3e062373fd0bb195d461688e17d173",
+   "digest": "sha256:0fe3b3d3e263aa2e745a7fbb508199e5a0e44b9c39eb494146234619ec62ebd0",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-9"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:ab91259b72d8c069a811949f9b9c1e18eaf2d358a115b17715ef3a49119427e1",
+  "digest": "sha256:97a10dc2a935eab5d7bb9de1808934c78c0580d884600106b35d85691a3721a5",
   "path": "instruction.md"
  },
  "private": {
@@ -118,7 +118,7 @@
   },
   "legacy_task_id": "billiards_g1-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:5d4548c5fd23281fe9f905400f5837973e0b660507487bc58a1ac0fd466ff91c",
+   "source": "sha256:732bd26f7a9a88984bd463f5a33ac1b690604a574e6bc0c583efaf10f55d6793",
    "stale": null
   },
   "resolver": "framework.task.lock",
