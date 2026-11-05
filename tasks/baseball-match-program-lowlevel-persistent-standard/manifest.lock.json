@@ -128,7 +128,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-match-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:97fbfa72bd4c6e1a356f604272bfd790891945cded568490a9c04d896a4442e3",
+  "digest": "sha256:ff27d0d5e9bb4f7777c0f4279f85fe37c8cbd2bff11e81fc55896345631f7955",
   "path": "taskspec.json"
  }
 }

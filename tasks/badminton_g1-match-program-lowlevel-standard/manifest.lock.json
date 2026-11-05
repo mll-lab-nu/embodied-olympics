@@ -133,7 +133,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "badminton-g1-match-engineer",
  "taskspec": {
-  "digest": "sha256:72a70d8a1e39b91b334acb742253cbbedfde6fd3ce4de6df1607086f1519261b",
+  "digest": "sha256:7bfad9fbfd6654fbe9bb1e6fb0f193b5150cb1a97a3e4d1ebd94d2015b0383ef",
   "path": "taskspec.json"
  }
 }

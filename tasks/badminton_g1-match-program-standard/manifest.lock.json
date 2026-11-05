@@ -128,7 +128,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "badminton-g1-match-athlete",
  "taskspec": {
-  "digest": "sha256:8c78c1dcc20cd5579ae805ce2a221d4b4ad365890032797488988781ad7eedf8",
+  "digest": "sha256:a027bab7cc1b9306526944e9d2ad2839d5f67b5568a6afc34e794db548b5c704",
   "path": "taskspec.json"
  }
 }

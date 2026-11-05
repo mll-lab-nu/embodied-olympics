@@ -135,7 +135,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "billiards-g1-eightball-engineer",
  "taskspec": {
-  "digest": "sha256:d58286b30fd6336a52e39d947ad90c95803b117cbd203187b1c91a4d031036b8",
+  "digest": "sha256:19677cfd9598a3eae5a8646c155340ac1e809d817c53e7580000ff158e206ffa",
   "path": "taskspec.json"
  }
 }

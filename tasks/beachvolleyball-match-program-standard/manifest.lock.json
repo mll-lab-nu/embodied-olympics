@@ -145,7 +145,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-match-athlete",
  "taskspec": {
-  "digest": "sha256:79806fdb71354e0d19ebbba116c341fca47c25641da501f758316752d45031ee",
+  "digest": "sha256:c7b6a71c799dedad08971db8b4aa7db712cbfee21e4c57f8095686f94b2571d4",
   "path": "taskspec.json"
  }
 }

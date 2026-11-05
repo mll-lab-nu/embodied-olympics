@@ -143,7 +143,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-match-athlete-persistent",
  "taskspec": {
-  "digest": "sha256:fef002f5d0ee767ba6eb9b0cb499f707c73fc1dd12984a4bd150bcd8a16b71d4",
+  "digest": "sha256:ec2ba3c97b57ef071de300c067d0638f1dc1910827c2bd8cda371145a6947f32",
   "path": "taskspec.json"
  }
 }

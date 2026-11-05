@@ -37,7 +37,7 @@ sport: tabletennis
 world: {params: {}}
 track: athlete
 action_layer: skill
-format: solo                 # 由 slots 推出：只有一个参赛座位
+format: match                # 由 slots 和运动格式推出：一个参赛座位对平台对手
 protocol: realtime
 seat_protocol: eo-seat/1
 continuity: fresh
@@ -137,7 +137,7 @@ deliverables: {final_program: optional}
 ---
 schema: eo-task-lock/1
 task_key: tabletennis-fixed-athlete-cpu-l1
-taskspec: {path: taskspec.json, digest: "sha256:094879ba"}
+taskspec: {path: taskspec.json, digest: "sha256:170500f1"}
 instruction: {path: instruction.md, digest: "sha256:1a5f0001"}
 artifacts:
   official_runtime: {ref: registry.example/eo-official-tabletennis, digest: "sha256:5e11a0f1"}
@@ -165,11 +165,11 @@ provenance:
 ---
 schema: eo-task-release/1
 task_key: tabletennis-fixed-athlete-cpu-l1
-release: "sha256:0d012c6f"
+release: "sha256:560a233f"
 preimage:
-  taskspec: "sha256:094879ba"
+  taskspec: "sha256:170500f1"
   instruction: "sha256:1a5f0001"
-  lock: "sha256:f0612a81"
+  lock: "sha256:08e310ec"
 status: frozen
 frozen_at: "2026-10-26T09:30:00Z"
 supersedes: null
@@ -187,7 +187,7 @@ title: "Table tennis · fixed opponent L1 · open board"
 season: null
 official: true
 tasks:
-  - ref: {key: tabletennis-fixed-athlete-cpu-l1, release: "sha256:0d012c6f"}
+  - ref: {key: tabletennis-fixed-athlete-cpu-l1, release: "sha256:560a233f"}
     equivalence_class: tabletennis-fixed-athlete-cpu-l1/eq1
 # 开放榜：manifest 只写开榜时的参赛者和准入规则；之后加入的参赛者记进台账的 entrants（只追加）。
 admission:
@@ -219,7 +219,7 @@ schema: eo-fixture/1
 fixture_id: ADHOC-7F3A1C
 kind: adhoc
 competition: null
-task: {key: tabletennis-fixed-athlete-cpu-l1, release: "sha256:0d012c6f"}
+task: {key: tabletennis-fixed-athlete-cpu-l1, release: "sha256:560a233f"}
 seats:
   A: {entry: luna-minish@v1, entry_digest: "sha256:51a3986e"}
 codes: {A: Opponent-1}           # 命令行现场抽；这道题没有别的参赛座位，谁也看不到它
@@ -230,7 +230,7 @@ carry_in: {A: none}
 rerun: {max_runs: 2, on_faults: [platform, external, undetermined, plugin]}
 labels: {purpose: dev-smoke}
 created: {by: "cli: eo run --task tabletennis-fixed-athlete-cpu-l1 --entry luna-minish@v1 --seed 2", at: "2026-11-01T14:02:11Z"}
-fixture_digest: "sha256:246c12cb"
+fixture_digest: "sha256:d529b875"
 ---
 # harbor-4090 的内存按容器切分，满足不了 TaskSpec 的 pool: shared_per_seat。dev 模式：这一项写成豁免（waived），
 # 照常开赛；判定的 blockers 记 waived_requirements，成绩非正式。official 模式下同样的检查会 refuse。
@@ -259,11 +259,11 @@ reservation: {host: host-2, cpusets: {world: "0-1", A: "2-7"}, until: "2026-11-0
 ---
 schema: eo-run/1
 run_id: ADHOC-7F3A1C/run-1
-fixture: {id: ADHOC-7F3A1C, digest: "sha256:246c12cb"}
+fixture: {id: ADHOC-7F3A1C, digest: "sha256:d529b875"}
 attempt: 1
 rerun_of: null
 rerun_reason: null
-task_release: "sha256:0d012c6f"
+task_release: "sha256:560a233f"
 runner: {name: eo-runner, version: 0.1.0}
 backend: {id: harbor-4090, kind: harbor, version: "harbor-backend 0.1.0 (CHIGUI0/harbor@3fc74678)", certification: null}
 state: judged
@@ -296,17 +296,17 @@ sessions:
   A: {arrived: "2026-11-01T14:06:02Z", harness_exits: [{at: "2026-11-01T15:42:58Z", code: 0}], reclaimed: "2026-11-01T15:47:51Z"}
 carry:
   A: {in: none, out_candidate: null}
-evidence: {ref: evidence.json, digest: "sha256:119bb1f5"}
-verdict: {ref: verdict.json, digest: "sha256:5a2d6779", valid: true}
+evidence: {ref: evidence.json, digest: "sha256:d797086a"}
+verdict: {ref: verdict.json, digest: "sha256:24553fcb", valid: true}
 outcome: {valid: true, rerun: none, next_run: null}
 ---
 schema: eo-evidence/1
 run_id: ADHOC-7F3A1C/run-1
 fixture_id: ADHOC-7F3A1C
-task_release: "sha256:0d012c6f"
+task_release: "sha256:560a233f"
 items:
   - {name: episode, path: world/episode.jsonl, digest: "sha256:f0000101", bytes: 18874211, producer: host, trust: observed}
-  - {name: world_report, path: world/final.json, digest: "sha256:51e9389e", bytes: 48213, producer: host, trust: observed}
+  - {name: world_report, path: world/final.json, digest: "sha256:8aebab05", bytes: 48213, producer: host, trust: observed}
   - {name: replay_check, path: world/replay_check.json, digest: "sha256:f0000103", bytes: 2210, producer: replay, trust: observed}
   - {name: integrity, path: world/integrity.json, digest: "sha256:f0000104", bytes: 3120, producer: host, trust: observed}
   - {name: gateway.A, path: gateway/A.jsonl, digest: "sha256:f0000105", bytes: 912455, producer: gateway, trust: observed}
@@ -315,11 +315,11 @@ items:
   - {name: reviews, path: world/reviews.jsonl, digest: "sha256:f0000108", bytes: 9411, producer: host, trust: claim}
 missing: []
 sealed_at: "2026-11-01T15:44:10Z"
-evidence_digest: "sha256:119bb1f5"
+evidence_digest: "sha256:d797086a"
 ---
 schema: eo-world-report/1
 run_id: ADHOC-7F3A1C/run-1
-task_release: "sha256:0d012c6f"
+task_release: "sha256:560a233f"
 t0: {source: barrier, arrivals: {A: "2026-11-01T14:06:02Z"}}
 end: {reason: completed, step: 41382}
 result:                           # 插件 result() 的原样输出：平台方 B 也有分数、名次、状态
@@ -338,7 +338,7 @@ replay: {state_digest: "sha256:f0000109", commands_digest: "sha256:f000010a", st
 schema: eo-verdict/1
 fixture_id: ADHOC-7F3A1C
 run_id: ADHOC-7F3A1C/run-1
-task_release: "sha256:0d012c6f"
+task_release: "sha256:560a233f"
 valid: true
 official: {eligible: false, blockers: [adhoc_fixture, dev_seed, uncertified_backend, waived_requirements]}
 termination: completed
@@ -365,7 +365,7 @@ diagnostics:
   refused: {A: {invalid_action: 3}}
   harness_exits: {A: [{at: "2026-11-01T15:42:58Z", after_match_end: true, code: 0}]}
 rerun: {recommended: false, reason: null}
-evidence_digest: "sha256:119bb1f5"
+evidence_digest: "sha256:d797086a"
 judge: {name: eo-judge, version: 0.1.0, rules: "sha256:5e11a0f6", digest: "sha256:f0000110", offline: true}
 meta: {judged_at: "2026-11-01T15:44:31Z", wall_s: 21.4}
 # ---------------------------------------------------------------- 正式场次（开放榜生成；luna-minish 的第 3 个种子）
@@ -374,7 +374,7 @@ schema: eo-fixture/1
 fixture_id: TTL1-F0103
 kind: official
 competition: tt-fixed-l1-open
-task: {key: tabletennis-fixed-athlete-cpu-l1, release: "sha256:0d012c6f"}
+task: {key: tabletennis-fixed-athlete-cpu-l1, release: "sha256:560a233f"}
 seats:
   A: {entry: luna-minish@v1, entry_digest: "sha256:51a3986e"}
 codes: {A: Opponent-302}         # 赛事内固定；对手是平台方，没有别的座位读它
@@ -385,7 +385,7 @@ carry_in: {A: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {entrant: luna-minish, seed_index: 3}
 created: {by: open_board@1, at: "2026-11-02T00:00:05Z"}
-fixture_digest: "sha256:d9b0fda5"
+fixture_digest: "sha256:ca81f4cd"
 ---
 schema: eo-preflight/1
 run_id: TTL1-F0103/run-1
@@ -415,11 +415,11 @@ reservation: {host: host-1, cpusets: {world: "0-1", A: "2-7"}, networks: [10.213
 ---
 schema: eo-run/1
 run_id: TTL1-F0103/run-1
-fixture: {id: TTL1-F0103, digest: "sha256:d9b0fda5"}
+fixture: {id: TTL1-F0103, digest: "sha256:ca81f4cd"}
 attempt: 1
 rerun_of: null
 rerun_reason: null
-task_release: "sha256:0d012c6f"
+task_release: "sha256:560a233f"
 runner: {name: eo-runner, version: 0.1.0}
 backend: {id: compose-4090, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-4090-2026-10-24}
 state: judged
@@ -452,17 +452,17 @@ sessions:
   A: {arrived: "2026-11-02T08:33:40Z", harness_exits: [{at: "2026-11-02T09:47:12Z", code: 0}], reclaimed: "2026-11-02T10:29:31Z"}
 carry:
   A: {in: none, out_candidate: null}
-evidence: {ref: evidence.json, digest: "sha256:627c7f9e"}
-verdict: {ref: verdict.json, digest: "sha256:dc404556", valid: true}
+evidence: {ref: evidence.json, digest: "sha256:39083dba"}
+verdict: {ref: verdict.json, digest: "sha256:5dd8e0e5", valid: true}
 outcome: {valid: true, rerun: none, next_run: null}
 ---
 schema: eo-evidence/1
 run_id: TTL1-F0103/run-1
 fixture_id: TTL1-F0103
-task_release: "sha256:0d012c6f"
+task_release: "sha256:560a233f"
 items:
   - {name: episode, path: world/episode.jsonl, digest: "sha256:f0000201", bytes: 20113872, producer: host, trust: observed}
-  - {name: world_report, path: world/final.json, digest: "sha256:4af404cb", bytes: 51022, producer: host, trust: observed}
+  - {name: world_report, path: world/final.json, digest: "sha256:c387b098", bytes: 51022, producer: host, trust: observed}
   - {name: replay_check, path: world/replay_check.json, digest: "sha256:f0000203", bytes: 2214, producer: replay, trust: observed}
   - {name: integrity, path: world/integrity.json, digest: "sha256:f0000204", bytes: 3388, producer: host, trust: observed}
   - {name: gateway.A, path: gateway/A.jsonl, digest: "sha256:f0000205", bytes: 640118, producer: gateway, trust: observed}
@@ -471,11 +471,11 @@ items:
   - {name: reviews, path: world/reviews.jsonl, digest: "sha256:f0000208", bytes: 6630, producer: host, trust: claim}
 missing: []
 sealed_at: "2026-11-02T10:25:51Z"
-evidence_digest: "sha256:627c7f9e"
+evidence_digest: "sha256:39083dba"
 ---
 schema: eo-world-report/1
 run_id: TTL1-F0103/run-1
-task_release: "sha256:0d012c6f"
+task_release: "sha256:560a233f"
 t0: {source: barrier, arrivals: {A: "2026-11-02T08:33:40Z"}}
 end: {reason: completed, step: 41030}
 result:
@@ -495,7 +495,7 @@ replay: {state_digest: "sha256:f0000209", commands_digest: "sha256:f000020a", st
 schema: eo-verdict/1
 fixture_id: TTL1-F0103
 run_id: TTL1-F0103/run-1
-task_release: "sha256:0d012c6f"
+task_release: "sha256:560a233f"
 valid: true
 official: {eligible: true, blockers: []}
 termination: completed
@@ -523,7 +523,7 @@ diagnostics:
   harness_exits: {A: [{at: "2026-11-02T09:47:12Z", step: 25250, code: 0, match_continued: true}]}
   sources: {A: {agent: 14, program: 77}}
 rerun: {recommended: false, reason: null}
-evidence_digest: "sha256:627c7f9e"
+evidence_digest: "sha256:39083dba"
 judge: {name: eo-judge, version: 0.1.0, rules: "sha256:5e11a0f6", digest: "sha256:f0000210", offline: true}
 meta: {judged_at: "2026-11-02T10:26:14Z", wall_s: 22.8}
 ---
@@ -575,7 +575,7 @@ messages:
       side: A
       track: athlete
       action_layer: skill
-      task: {key: tabletennis-fixed-athlete-cpu-l1, release: "sha256:0d012c6f"}
+      task: {key: tabletennis-fixed-athlete-cpu-l1, release: "sha256:560a233f"}
       slots:
         you: {seat: A, side: A, robots: [r1]}
         teammates: []

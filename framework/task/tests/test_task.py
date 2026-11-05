@@ -216,7 +216,7 @@ class TaskSpec(unittest.TestCase):
         sides = ts["slots"]["sides"]
         self.assertEqual([(s["id"], s["kind"]) for s in sides], [("A", "entrant"), ("B", "platform")])
         self.assertEqual(sides[1]["controller"]["params"]["levels"], ["L1", "L2", "L3", "L4"])
-        self.assertEqual((ts["format"], ts["scoring"]["result"]), ("solo", "winner"))
+        self.assertEqual((ts["format"], ts["scoring"]["result"]), ("match", "winner"))
         _, _, _, ts, _ = built("beachvolleyball-team-program-standard", "beachvolleyball")
         self.assertEqual(ts["format"], "team")
         self.assertEqual([len(s["robots"]) for s in ts["slots"]["sides"]], [2, 2])

@@ -141,7 +141,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "curling-g1-match-engineer",
  "taskspec": {
-  "digest": "sha256:57b2a30f3887cf39c0458d904dc137dd25da5f2a915b4709ce30e90ff52c85ba",
+  "digest": "sha256:4d0005c6e33dc3ef78caa3e2a3a0d7dd765241a280a0f1db8733dc00c51f141d",
   "path": "taskspec.json"
  }
 }

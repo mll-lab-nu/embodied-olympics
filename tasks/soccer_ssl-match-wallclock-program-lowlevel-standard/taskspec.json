@@ -21,7 +21,7 @@
    "window_s": 240.0
   }
  },
- "format": "solo",
+ "format": "match",
  "integrity": {
   "abort": "at_breach",
   "on_exceed": "platform_fault",

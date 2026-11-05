@@ -136,7 +136,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-match-engineer",
  "taskspec": {
-  "digest": "sha256:bd94305ed2bbe56c8f9ae4a51dfb8ebc40d3c56b8c606cfe830726579aeec267",
+  "digest": "sha256:f3b27a172e0785e5e43952903c9e784f89659d7ab34ea1e241cf609bbe2ef4a3",
   "path": "taskspec.json"
  }
 }

@@ -137,7 +137,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-match-engineer",
  "taskspec": {
-  "digest": "sha256:60162947a0293c24cfe719e9e0dd9ec35b88f744d988c591a9d02e783225eee5",
+  "digest": "sha256:88dc88625c9d5e1ad4a188f2bebe5286b5f50ffeb49f3183b6c7bf59f6f62929",
   "path": "taskspec.json"
  }
 }

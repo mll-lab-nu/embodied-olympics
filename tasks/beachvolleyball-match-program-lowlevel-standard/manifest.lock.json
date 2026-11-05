@@ -156,7 +156,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-match-engineer",
  "taskspec": {
-  "digest": "sha256:4ec092d8a23bb84932c50b3a2b4d1d5868f859202aee5d160d5ca059ecb4fade",
+  "digest": "sha256:efbf4797f62124cf33572ca3f16e1a55f50ab7ddca72a11c3113cd2e36c532f7",
   "path": "taskspec.json"
  }
 }

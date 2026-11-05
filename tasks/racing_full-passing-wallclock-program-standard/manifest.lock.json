@@ -133,7 +133,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-passing-engineer",
  "taskspec": {
-  "digest": "sha256:994adc405918c5b744f6a750ab5dc79a385ad4c80285c9620d4cae4d69aca9e7",
+  "digest": "sha256:0a7046f4c1bf7e3b3565b1a95374e2faaaa93bed70fc7faeb88fdc9f1617f98c",
   "path": "taskspec.json"
  }
 }

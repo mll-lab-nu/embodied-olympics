@@ -127,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-match-athlete",
  "taskspec": {
-  "digest": "sha256:b649330ddb10e84937c3790fbab3fda843cf2f2d5cb51e916ab79323725a98fa",
+  "digest": "sha256:f2523f5fc815731a18287365c0bfddcad108219a9d94176346f2e5973a06965d",
   "path": "taskspec.json"
  }
 }

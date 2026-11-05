@@ -3,7 +3,8 @@ the sport's declarations (sport.toml), the generator's resolved options (tools/g
 does not declare yet, the plugin facts (framework/task/facts.py). fw_pattern_1020.md 3.0 ①, 3.2, 3.8.
 
     build(ctx) -> (taskspec, gaps)     ctx: the generator's task context (task_context in tools/generate.py)
-    derive_format(slots) -> preset     solo | duel | team | multi, from the slot structure
+    derive_format(slots, fmt) -> preset  solo | match | duel | team | multi: duel / team / multi from the slot
+                                       structure; one entrant seat named by what the sport is (Chi 11-05)
     validate(ts) -> (errors, warnings) the cross-field rules the schema cannot state (fwspec check_examples.py)
     task_key(sport, fmt, track, ...)   the human-readable key: <sport>-<format>-<track>[-persistent], "_" -> "-"
 
@@ -55,8 +56,12 @@ def task_key(sport: str, fmt: str, track: str, continuity: str = "fresh", arm: s
     return key
 
 
-def derive_format(slots: dict) -> str:
-    """The format preset from the slot structure (fwspec check_examples.py derive_format)."""
+def derive_format(slots: dict, fmt: str | None = None) -> str:
+    """The format preset, a label (fwspec check_examples.py derive_format): multi / team / duel from the slot
+    structure; a task with one entrant seat is named by what the sport is (Chi 11-05): `solo` when the sport calls its
+    format solo (javelin, discus: a scripted field throws in turn, never against you) or no other side is on the field
+    (a time trial), `match` when it plays against an opponent (the sport's `match` formats, or a platform side:
+    a scripted or official opponent). `fmt` = the sport's own format name (world.params.format)."""
     sides = slots["sides"]
     entrants = [s for s in sides if s["kind"] == "entrant"]
     if len(sides) > 2:
@@ -65,6 +70,10 @@ def derive_format(slots: dict) -> str:
         return "team"
     if len(entrants) == 2:
         return "duel"
+    if fmt == "solo":
+        return "solo"
+    if (fmt or "").startswith("match") or any(s["kind"] == "platform" for s in sides):
+        return "match"
     return "solo"
 
 
@@ -308,7 +317,7 @@ def build(ctx: dict) -> tuple[dict, list]:
         "title": f"{d['sport']['title']} · {format_title(slots)} · {track.capitalize()}",
         "sport": d["sport"]["name"],
         "world": {"params": {"format": fmt}},
-        "track": track, "action_layer": TRACK_LAYER[track], "format": derive_format(slots),
+        "track": track, "action_layer": TRACK_LAYER[track], "format": derive_format(slots, fmt),
         "protocol": proto, "seat_protocol": SEAT_PROTOCOL, "continuity": ctx.get("continuity", "fresh"),
         "slots": slots,
         "timing": {"control_dt_s": dt, "slowdown": slow, "period_s": period,
@@ -729,8 +738,9 @@ def validate(ts: dict, gaps: list | None = None) -> tuple[list, list]:
         errs.append("seat ids repeat")
     if not set(sl["first"]["choices"]) <= {s["id"] for s in sl["sides"]}:
         errs.append("first.choices must be sides")
-    if derive_format(sl) != ts["format"]:
-        errs.append(f"format {ts['format']} but the slots give {derive_format(sl)}")
+    want = derive_format(sl, ((ts.get("world") or {}).get("params") or {}).get("format"))
+    if want != ts["format"]:
+        errs.append(f"format {ts['format']} but the slots and the sport's format give {want}")
     if TRACK_LAYER.get(ts["track"]) != ts["action_layer"]:
         errs.append(f"track {ts['track']} needs action_layer {TRACK_LAYER.get(ts['track'])}")
     t, a = ts["timing"], ts["action"]
