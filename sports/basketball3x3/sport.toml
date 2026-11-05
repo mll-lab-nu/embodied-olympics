@@ -610,7 +610,7 @@ track = "engineer"
 format = "match"
 action_level = "low"
 agent_timeout_s = 17400           # low-17: 2 h of preparation (D15) + 7200 s (the x1 worst case after 30 min of preparation: 1800 s + 41 x 120 s reviews + 480 s x 1) + 3000 s; the safety cap is 13231 s (the worst case 12600 s + 5 %, rounded up); main's cap 23400 s (tools/ci/check-task-fields.sh: 5 h + the preparation beyond 30 min); 26520 s at x5 with 4 h (low-14 to low-16)
-pool = { gpus = 1 }
+pool = { memory = "40g", gpus = 1, split = { practice = "12g" } }   # low-17 (x1, STANDARDS C3-rt): the practice share 12g (the every-step camera: a realtime self world with cameras peaked at 5.75 GB in the practice container, BM 11-05; the 4g default ended it), the player's 28g as before (the seat 40g)
 # the seat's controller of three robots, its camera perception and its own tools share it (soccer_hsl); the seat's vCPUs are the platform's (framework/task/defaults.toml [seat.cpus]: 16 since main's SEATCPU option B, merged into low-14; 8 at low-12 / 13; low-11 declared cpus = 6) (low-14: memory and pids are the platform's Engineer seat, 32g / 8192, framework/task/defaults.toml)
 [[tasks]]                         # the Series release of the coach match (decided 10-21: persistent only with one seat per side)
 track = "engineer"
@@ -619,13 +619,13 @@ format = "match"
 action_level = "low"
 continuity = "persistent"
 agent_timeout_s = 17400
-pool = { gpus = 1 }
+pool = { memory = "40g", gpus = 1, split = { practice = "12g" } }
 [[tasks]]                         # the official coach duel: seat A team A, seat B team B
 track = "engineer"
 format = "duel"
 action_level = "low"
 agent_timeout_s = 17400
-pool = { gpus = 1 }   # low-14 (the owner 2026-11-03): each seat half an RTX PRO 6000 (defaults.toml [seat.gpu]: MIG 2g.48gb+gfx)
+pool = { memory = "40g", gpus = 1, split = { practice = "12g" } }   # low-14 (the owner 2026-11-03): each seat half an RTX PRO 6000 (defaults.toml [seat.gpu]: MIG 2g.48gb+gfx)
 [[tasks]]                         # the Persistent Championship's duel (the maintainer's competition page, 10-28): one seat per side,
 track = "engineer"                # so persistent v1 allows it (decided 10-21); a pair's two legs swap the seats with the fixture's
 id = "basketball3x3-duel-program-persistent-standard"   # first side fixed (A): the first check ball goes to the other model
@@ -633,7 +633,7 @@ format = "duel"                   # in leg 2 (test_duel_legs_mirror_when_the_sea
 action_level = "low"
 continuity = "persistent"
 agent_timeout_s = 17400
-pool = { gpus = 1 }   # low-14: as the duel, half an RTX PRO 6000 per seat
+pool = { memory = "40g", gpus = 1, split = { practice = "12g" } }   # low-14: as the duel, half an RTX PRO 6000 per seat
 
 [broadcast]
 every = 5

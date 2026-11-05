@@ -65,6 +65,10 @@ low-12 table, walk-in data and B9 throws carry over).
 * The scripted team's planning budget (coach.py LEAD_STEPS = 3 world steps) is 60 ms of wall at x1 (0.3 s at x5); the
   maintainer's x1 runs had 0 late acts.
 * The persistent re-test (`retest.toml`): `wall_min` 10 at x1 (25 at x5).
+* **The practice share 12g** (STANDARDS C3-rt; the four tasks `pool = { memory = "40g", gpus = 1, split = { practice =
+  "12g" } }`, as soccer_hsl and flagfootball): with the every-step camera a realtime self world with cameras peaked at
+  5.75 GB in the practice container (tools/practice_check.py --realtime self, pace 0.984); the default 4g ended it.
+  The player's share stays 28g.
 
 ## low-16 (the 11-04 standard: docs/STANDARDS_zh.md, agent BN)
 
