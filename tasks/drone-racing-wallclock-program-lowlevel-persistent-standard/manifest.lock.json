@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:51cdb9bbdd28f8d3a8f2b9761f469fa6af8486ea04967fc33f83921029a0e8a9",
+   "digest": "sha256:7c5bc0a410a067582005227cb9ee0d1f4ae0061e9634a17b205f41bf3cb02fb6",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.26"
+   "ref": "eo-host@0.5.30"
   },
   "judge": {
-   "digest": "sha256:962d89a4a60f79d176a1ef3e7c95371dd5a1eeb222035477fef623847cf08d67",
+   "digest": "sha256:05d74f6cb9d334a45fe1c316884179a42981b46f22ad21487b8f4ef1a8aeee92",
    "ref": "drone-judge@drone-race-21b+core-0.2"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:1d1fb1450b69de0b8259e05cfd0df1163776343284ceeed5fb8ebccc07be27f9",
+   "digest": "sha256:ee6be659c85c9d8713a038d6e4a48cfd243a00311bf07635e4fff89fbf11a7e0",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21b+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:d657c260d6afe1b3f0b4334548695f511ace8a97d1f2ec961eda12fa0fa55664",
+   "digest": "sha256:54f1c36d55c14ca322a284e2877d86e4c57c6c95a6ebe910dd10c04fa384924f",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21b+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.26"
+   "ref": "renderers@0.5.30"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "drone-racing-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b2666ece0739a264891cb09aeb7b5c8b9946a483968cc65a51fb72ba137d5f04",
+   "digest": "sha256:a4ae325f1573234dfdba678b9a86b17494c15c6abac1550bb143ab224bbdec92",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,7 +53,7 @@
    "ref": "drone-world-decl@drone-race-21b+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:a94acb5e8664d51187f13730a74140330abab1454374e4055fecb21b489693b8",
+   "digest": "sha256:5d7ad2d2b05150a8daa4cd389c55c786da5b77cf0ef52bddf5c50dacf00cc560",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-21b+core-0.2"
   }
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.26",
+  "core": "0.5.30",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",

@@ -200,6 +200,8 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
     allowed_paths |= seat                     # every file the seat image carries (exp/preptime2: robot_sim*.py)
     if f["pkg_open"]:
         allowed_paths |= {"/opt/practice", "/opt/practice/README.md"}
+    if f.get("team_space"):                    # core 0.5.30: the team workspace (the seat's own mount, TaskSpec side)
+        allowed_paths.add(f["team_space"])
     if "This is a persistent series" in text:     # the previous match's feed (framework/run/series_feed.py)
         allowed_paths |= {"/app/series/prev/", "/app/series/library/"}
     for p in (ctx.get("toolkit_path"), ctx.get("robot_model")):

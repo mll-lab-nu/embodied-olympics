@@ -566,6 +566,26 @@ class RunnerFeed(Base):
         self.assertIn("no complete broadcast video", str(cm.exception))
         self.assertEqual(be.calls, [])                                     # nothing started
 
+    def test_every_other_match_records_its_statelog(self):
+        """LIVEPROD (11-04): a match without the series video (a fresh Open Arena match) records its StateLog for the
+        live channel (RCB_RENDER_VIDEO=live: core 0.5.28, no post-match video); off with the Runner option statelog
+        off, and left to the backend's own value when it draws every match's video (its `video` option)."""
+        from framework.run import runner  # noqa: PLC0415
+        tv = self.view(TT)
+        ents = {s: entries.resolve("oracle") for s in tv.seats}
+        be = FakeBackend()
+        self.assertTrue(self.runner(be).run(fx.make(tv, ents))[-1]["outcome"]["valid"])
+        self.assertEqual(be.seen_env[0]["RCB_RENDER_VIDEO"], "live")
+        self.assertNotIn("RO_VIDEO_COMPLETE", be.seen_env[0])                # no video, no wait
+        be = FakeBackend()
+        runner.Runner(be, runs_dir=self.tmp / "runs2", log=lambda *a: None, refused_wait_s=0,
+                      options={"statelog": "off"}).run(fx.make(tv, ents))
+        self.assertNotIn("RCB_RENDER_VIDEO", be.seen_env[0])
+        be = FakeBackend()
+        be.video = True
+        self.runner(be).run(fx.make(tv, ents))
+        self.assertNotIn("RCB_RENDER_VIDEO", be.seen_env[0])
+
     def test_a_check_match_is_no_series_match(self):
         """TEST1104: the post-match playable check (and a controller or growth re-test) plays a one-match persistent
         line of its own; it is never held to the series video (no video variables, no wait, no series_video.json) and

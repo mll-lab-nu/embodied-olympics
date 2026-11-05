@@ -56,9 +56,9 @@
 # rotation (the ceiling probe found a commanded diagonal 720 that tumbled paid as an axis change).
 # Revision 18 (11-04, STUNTREV; Chi, after the 11-03 model test, matches/tests-1103.html): at most one reversal counts
 # per jump (was 4): both models stacked reversals (Astra's +1 / -1 / +1 roll, two reversals = +6.0 D, scored 98.5 against
-# ~70 for a flip + roll combination); a further reversal adds nothing. The persistent task's series is ranked by its best
-# round (ties by the second best; series_rule best_round@1, framework/competition): by the last round one round's luck
-# decided the place (Opus 77.5 -> 122.4 -> 43.5).
+# ~70 for a flip + roll combination); a further reversal adds nothing. The persistent task's series is ranked by the mean
+# of its rounds (series_rule mean_round@1, framework/competition; Chi 11-04 PM, every solo sport of the release; it was
+# the best round at revision 18): by the last round one round's luck decided the place (Opus 77.5 -> 122.4 -> 43.5).
 
 [sport]
 name = "stuntcar"
@@ -466,8 +466,10 @@ id = "stuntcar-trickopen-wallclock-program-lowlevel-persistent-standard"
 format = "trickopen"
 action_level = "low"
 continuity = "persistent"
-series_rule = "best_round@1"          # Chi 11-04: the series ranks by the best of its rounds (ties by the second best);
-                                      # by the last round one round's luck decided the place (11-03 test: 77.5 -> 122.4 -> 43.5)
+series_rule = "mean_round@1"          # Chi 11-04 PM: every solo series of the release ranks by the mean of its rounds
+                                      # (a round without a valid result counts 0; ties by the best round); was best_round@1
+                                      # (11-04 AM), and by the last round one round's luck decided the place (11-03 test:
+                                      # 77.5 -> 122.4 -> 43.5)
 # gen-2 Task B (the distance flight, stuntcar-distanceflight-wallclock-program-lowlevel-standard) has no task in the
 # first release (Chi 11-01: the trick show only); its format stays playable as a preview
 

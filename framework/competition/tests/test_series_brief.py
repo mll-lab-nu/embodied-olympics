@@ -124,6 +124,7 @@ class RuleAwareObjective(unittest.TestCase):
         return {
             "last_round@1": (dict(solo_board, aggregate={"rule": "last_round@1"}), solo),
             "best_round@1": (dict(solo_board, aggregate={"rule": "best_round@1"}), solo),
+            "mean_round@1": (dict(solo_board, aggregate={"rule": "mean_round@1"}), solo),
             "mean_score@1": (dict(solo_board, aggregate={"rule": "mean_score@1"}), solo),
             "points_table@1 (knockout)": ({"competition_id": "c-ko", "title": "the duel board", "official": True,
                                            "entrants": six, "continuity": PERSISTENT,
@@ -158,6 +159,16 @@ class RuleAwareObjective(unittest.TestCase):
                                   "breaks a tie there", t)
                     self.assertIn("the ranking is your best result among them, your second best breaking a tie", t)
                     for x in self.EQUAL + self.LAST + ("mean score",):
+                        self.assertNotIn(x, t)
+                elif name == "mean_round@1":           # Chi 11-04 PM (every solo sport of the release)
+                    self.assertIn("ranked by the mean of their results over all the matches of the series, a match "
+                                  "without a valid result counting 0", t)
+                    self.assertIn("Your final ranking is the mean of your results over all the matches of the series, "
+                                  "a match without a valid result counting 0, and your best match breaks a tie there",
+                                  t)
+                    self.assertIn("the ranking is the mean of your results over all of them (a match without a valid "
+                                  "result counts 0), your best one breaking a tie there", t)
+                    for x in self.EQUAL + self.LAST + ("second-best", "second best"):
                         self.assertNotIn(x, t)
                 elif name in ("mean_score@1", "pairwise_matrix+bradley_terry@1"):
                     self.assertIn("every match as much as the others", t)
