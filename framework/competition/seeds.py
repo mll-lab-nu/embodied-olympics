@@ -109,8 +109,8 @@ def parse(spec, *, pool_size: int | None = None, cell: str | None = None) -> lis
 
 
 def in_cell(cell: str, task_cell: str) -> bool:
-    """A seed reference's cell belongs to the task's cell: the same, or one of its sub-cells (`racing/l1` of `racing`:
-    a sport that registers its hidden seeds per level, sport.toml [official.hidden_seeds] counts "racing/L1", while the
+    """A seed reference's cell belongs to the task's cell: the same, or one of its sub-cells (`<cell>/l1` of `<cell>`:
+    a sport that registers its hidden seeds per level, sport.toml [official.hidden_seeds] counts "<cell>/L1", while the
     task's lock commits to the whole cell). Case does not matter (the registry names levels L1, references l1)."""
     c, t = str(cell).lower(), str(task_cell).lower()
     return c == t or c.startswith(t + "/")

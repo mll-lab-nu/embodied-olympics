@@ -784,6 +784,27 @@ def test_practice_worlds_call_fouls_and_cards():
         assert not [e for e in clean if e["type"].startswith("BOT_CRASH")], (opponent, clean)
 
 
+def test_practice_first_with_every_opponent():
+    """REVSOC 11-05: a practice world's "first" (you / opponent / A / B) decides the kick-off with opponent self and
+    none too (it was dropped there: seat B's "first": "you" gave blue the kick-off); none refuses the absent team."""
+    f = DECL["formats"][FORMAT_OF["duel"]]
+    cfg = MatchConfig(sport="soccer_ssl", format=FORMAT_OF["duel"], seats=tuple(f["seats"]), seed=3, first="A",
+                      level=None, action_level="high", sides=f.get("sides"))
+    for seat, first, want in (("B", "you", "B"), ("B", "opponent", "A"), ("A", "opponent", "B"), ("A", "B", "B"),
+                              ("B", None, "A")):
+        cfg_p = P.SPORT.practice_config(cfg, seat, "self", 3, None, first=first)
+        assert cfg_p.first == want, (seat, first, cfg_p.first)
+    assert P.SPORT.practice_config(cfg, "B", "none", 3, None, first="you").first == "B"
+    assert P.SPORT.build(P.SPORT.practice_config(cfg, "B", "none", 3, None, first="you")).first_team == "yellow"
+    for bad in ("opponent", "X"):
+        try:
+            P.SPORT.practice_config(cfg, "B", "none", 3, None, first=bad)
+        except Refused:
+            pass
+        else:
+            raise AssertionError(f"none with first {bad} must be refused")
+
+
 def test_practice_none_takes_the_other_team_off_the_field():
     """Practice opponent none (Chi 10-30): the other team is OFF THE FIELD: its robots are not built (not in the world,
     the MuJoCo model, the render scene, the SSL-Vision packets, the tracker or the truth), /set refuses "opponents"

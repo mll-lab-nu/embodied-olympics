@@ -1,4 +1,4 @@
-"""The scripted pair of the solo format (levels 1-3): two robots that read the ball's true state (they are part of
+"""The scripted pair of the match format (levels 1-3): two robots that read the ball's true state (they are part of
 the world) and play it over the net through the same planner as the players' high level. A level is how late they
 react, how well they judge the ball (read_m: their reading of its position, 4 x that of its velocity per second) and
 the wind (wind_m_s: off by about that for the match), how far off they aim, how they serve and attack (a free ball or

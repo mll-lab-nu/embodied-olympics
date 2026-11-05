@@ -20,7 +20,7 @@ from core.sport import MatchConfig  # noqa: E402
 PLUGIN = str(HERE / "plugin.py")
 
 
-def reference_match(format="solo", level=1, seed=1, perception="truth") -> dict:
+def reference_match(format="match", level=1, seed=1, perception="truth") -> dict:
     sport = load_plugin(PLUGIN)
     cfg = MatchConfig(sport="beachvolleyball", format=format, seats=("A",), seed=seed, first="A",
                       action_level="high", level=level)

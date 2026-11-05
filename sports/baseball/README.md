@@ -1,125 +1,70 @@
-# baseball: robot baseball in real time
+# baseball: robot baseball by Unitree G1 humanoids
 
-Migrated from the Season-1 tasks `baseball-batting-wallclock-program-standard` and
-`baseball-duel-wallclock-program-standard` (docs/framework_zh.md §10, stage 4). The simulator is the legacy one
-(`bb.py`, `bbrt.py`, `bbduel.py`, moved with `git mv`), unchanged except for the duel's scatter streams (revision
-duel-2, below), so every legacy batting recording replays bit-exactly through the v0.2 core, the state hash after
-every pitch included (`golden/convert.py`); the legacy duel recordings with pitches are retired. The task names are kept
-(`[[tasks]] id`); the formats are `batting` and `duel`.
+Five a side of the robot library's Unitree G1 (`bodies/unitree_g1`: real joint, speed and motor limits through the
+library's servo, self-collision on; the players' robots walk on FALCON, the scripted team's on the platform's
+runner) play baseball on Little League's diamond (bases 18.29 m, the fence 61 m; the
+pitcher 6.5 m, by the pitch's flight time): the fielding side's pitcher, catcher, first baseman, shortstop and centre fielder (youth
+gloves, a Dex3-1 throwing hand) against the batting side's lineup b1-b5 (the batter with a youth bat; the runners on
+the bases are robots). Little League Majors rules over MLB's Official Baseball Rules 2026 (`rules.py`), the deviations
+D1-D12 of `sport.toml`: two innings, a half-inning over at 3 outs, 5 runs, 32 pitches or 745 s of match time, up to 2 extra
+innings each half begun with a runner on 2nd (Little League), then hits, then a lot. Revision `baseball-g1-4` (2026-10-22): the players' gains within the caps and feed-forward
+torques, FALCON the players' walker, the batter, the pitcher and the catcher placed with their legs held, the catcher
+crouched and forward, the support-based fall, the half-inning's time limit, slowdown 5, a power meter; `baseball-g1-3`
+is the 5-a-side game (nine robot slots: five defence robots, four offence slots, the slots
+not in the game parked); `baseball-g1-2` made the low level (the Engineer track) open robot control (a player's robots
+on the library's OpenArbiter, AGILE an optional walking service, no skill); `baseball-g1-1` replaced the kinematic
+swing rig.
 
-**Rules** (MLB Official Baseball Rules 2026 with the deviations D1-D9 of `sport.toml`; the constants are `[spec]`).
-A kinematic swing rig with a 0.84 m bat (4 parameters: plane, height, speed, reach, plus the time T to square) bats
-against pitches flown with drag and Magnus lift; the bat-ball impact, the batted ball's flight and nine fixed fielders
-decide the result; a plate appearance scores the bases the batter reaches (walk or single 1, double 2, home run 4).
-`batting`: seat A bats 5 plate appearances against the scripted pitcher of level 1-4 (`RCB_LEVEL`) and needs 4
-bases. `duel`: plate appearances alternate (`FIRST_PLAYER` bats first), one seat bats and the other pitches (type,
-speed, target; a seeded scatter); 5 each, then up to 5 extra pairs, then the winner of the last pitch. Each batter's
-plate appearances draw their own seeded stream (windups, pitch and swing scatter); the two games of a duel pair (the
-same seed, the first batter swapped) swap the streams.
-
-**Independent scatter streams** (revision `duel-2`, user decision of 2026-10-08). Revision `duel-1` gave the n-th pitch
-to either batter the same windup and the same pitch and swing scatter (common random numbers): a player who had seen
-the other half's n-th pitch (as pitcher or batter) knew its own coming deviation and could aim against it. Since
-`duel-2` the draws are keyed by (seed, kind, slot, j): j = the batter's pitch number, slot 1 when the first batter
-bats, 2 when the other one does, so within a game the two streams are independent, and the pair of games with the
-first batter swapped swaps them (over the pair both players meet the same draws). The batting format is unchanged.
-Exploit probe and fairness: `docs/benchmarks/rng-duels-20261008.md` (a scripted player that aims against the other
-half's n-th deviation hits its pitch target to 0.005 cm under duel-1 and misses by 5.3 cm instead of 3.8 cm under
-duel-2). Fairness under duel-2 (`rival` on both seats, seeds 1-20 x both first batters, N = 40): first batter
--5.0 pp (95% CI +-15.4), seat A 0.0 pp (+-15.5): pass (WARN: wider than +-5 pp, as every realtime sport at N = 40).
-
-| File | Part of contract ② | What it is |
+| File | Part | What it is |
 |---|---|---|
-| `sport.toml` | declarations | rule book and deviations, formats, modes, timing, `game swing`, observation whitelist, rule constants, tiebreaks, exploits, players, fairness, official configurations, tasks, capabilities |
-| `plugin.py` | world, actions, referee, observation | `Baseball` (MatchBase) around `bbrt.RT` / `bbduel.Duel`; `RigLayer` (the one action level: `swing`, `pitch`, `none`); `Views` (the legacy 2 x 4 tiles, MuJoCo, drawn in the seat's render worker); `scene()` and `render_state()` for the spectator video |
-| `bb.py`, `bbrt.py`, `bbduel.py` | world (legacy; the duel's scatter streams since duel-2) | ball, rig, impact, fielders, the scripted pitcher and the count; the 100 Hz pitch clock; the duel |
-| `builtin_players.py` | built-in players | `Reference` (the legacy camera-only batter `bat_player.py` as `act(view)`, and the legacy reference pitcher), `Rival` (the reference with seeded aim errors: the fairness policy), `Random` |
-| `grade.py` | reward fields | `evaluate(final)` -> the legacy reward keys |
-| `tests/test_baseball.py` | exploit list | one test per `[[exploits]]` entry |
-| `golden/convert.py` | golden replays | legacy records -> core episodes; `python3 golden/convert.py STORE` (in the sim image) also checks every pitch's hash against the legacy trace; the duel records with pitches (`oo-s1-A`, `oo-s1-B`, `quit-B`) are retired since duel-2 (`RETIRED`) |
-| `golden/duel-rival-s2-B`, `golden/batting-s1` | golden replays | native cases (tools/golden.py record); the duel case re-recorded under duel-2 |
+| `sport.toml` | declarations | rules and deviations, formats, modes, timing, observation, spec, tiebreaks, exploits, players |
+| `plugin.py` | contract | `SPORT`: the action layers (high: `skills.py`; low: `lowcmd.py`, open robot control), the scene, the players |
+| `match.py` | world, referee | the stages of a pitch, the robots' slots and placing, the rules engine's decisions acted on, the reviews between half-innings, observation, cameras, `apply` |
+| `field.py` | world | the field's geometry (scaled diamond, plate, zone, boxes, fence, backstop, the infield, the play area; where fielders may stand: D11) |
+| `robots.py`, `scene.py`, `scenery.py` | world | the nine G1 slots with the bat, gloves and hands; the MJCF and its contact bits; the park's looks (visual only) |
+| `world.py`, `g1team.py` | world | MuJoCo stepping (2 ms physics, 20 ms control), the arbiters (a low-level player's: OpenArbiter), parked slots, the bat's slot, falls |
+| `ball.py`, `hands.py` | world | the ball's flight and the bat's impulse; the gloves' catches and holds, the transfer to the throwing hand, its releases |
+| `walkplan.py`, `navigate.py`, `waiting.py` | world | walk_plan, goal navigation and k0 queueing (the same in every G1 sport) |
+| `referee.py`, `rules.py` | referee | the umpire: the world's physics as the rules engine's events (the pitch, the batted ball, the runners' bases, force, tag, contact, out of play, time); the rules engine (pure Python): counts, outs, runners, runs, the game |
+| `skills.py`, `lowcmd.py`, `avoid.py` | actions | the high level's skills and their lowering; the low level's commands; walking around the other robots |
+| `batting.py`, `throwing.py`, `fielding.py` | actions | the platform's swing, throws (the pitcher's and a fielder's, from the set position; the quick throw after fielding, `throwing.quick_throw`: the glove quick sling, aimed closed-loop, in the air or on one hop) and fielding moves (reach, crouch and scoop; calibrated tables) |
+| `calibrate.py`, `poses.py` | developer tools | the CMA-ES calibrations in the world (`swings.json`, `throws.json`, `throws_fielder.json`; the quick throw's releases and the turf's hop, `throws_quick.json`; the open reference's tables, `lowlevel/reference/tables.json.gz`); the ready, set and crouch poses |
+| `scripted.py`, `tactics.py` | official opponent | the match format's opponent (`scripted.make`): levels 1-3 peers (`PeerTeam`: the camera reference's sight, your interface; D13), level 4 the BOSS (`Boss`: privileged; D14); their tactics; `screen/opponents.py` (strength, integrity, power, videos), `screen/fit_sight.py` (the sight's fit) |
+| `b9.py` | B9 | the upper-bound pitcher and batter (robot and mode rule 2); the match's pitch scatter (D9) |
+| `skill_api.py` | contracts | the skills' contracts (`[modes.high]`; the low level implements `pitch` and `swing`) |
+| `builtin_players.py`, `reference_check.py` | players | the camera-only reference (and the low level's oracle, `OpenReference`: its decisions as raw commands) and a random check player; tools/check stage 5's reference check (the reference with the cameras or the ball's true position) |
+| `lowlevel/`, `seat/` | low level | the skill evaluator (an optional diagnostic) and its world (`practice_world.py`, simulator side), the reference and boundary skills, the hidden and public cases; the low seat's toolkit: the role models, robot-only physics (`seat/lib/robot_sim.py`), the manifest |
+| `screen/` | step 4 | the model-free screening: the variants (`hooks.py`), their matches, results for `tools/screen/gates.py`, skill necessity |
+| `grade.py` | reward fields | `evaluate(final)` |
+| `tests/` | tests | the exploits, B9, the scatter, the glove (D7), stations and contact (D11, D12), the umpire's events, the slots; `rules.py` |
 
-Run everything: `PYTHON=python3.12 RO_GOLDEN_DATA=<store> tools/check baseball`. Generate the tasks:
-`python3 tools/generate.py baseball`.
+Known limitations ([docs/screening/baseball.md](../../docs/screening/baseball.md) §1, §6): fielding does not pass
+the skill-necessity gate (fielders at their stations catch line drives passively), and capabilities a2, a4 and b2 are
+not kept (0/3, 1/3, 0/3 levels).
+Stage 5's camera evidence is a registered model win (GPT-6.1 Sol, L1 3:1); the camera reference itself wins L1 2/5.
 
-## How the legacy services map onto the core
+## Not in the seats' files: the official opponent and the practice player (BLACKBOX, Chi 11-04)
 
-- **World and clock**: one core control step = one legacy pitch-clock step (`advance(1)`, 10 ms). The pitch is judged
-  inside the step that ends it (`finish()`: the batted ball, the fielders, the count) and `phase()` turns `unit_over`
-  (both seats review in the duel); `resume()` is the legacy `next_pitch()`. A unit is a pitch (`unit()` = judged
-  pitches), so a command still pending at a pitch's end is dropped, as in the legacy services.
-- **State digest**: the legacy `state_sha()` (batting: the judged pitches only; duel: the judged pitches and the step
-  count). It changes once per pitch, so hash checkpoints are per pitch.
-- **Commands**: the legacy commands unchanged (`{"type": "swing", "t", "plane", "height", "speed", "reach"}`,
-  `{"type": "pitch", "pitch", "speed", "x", "z"}`, `{"type": "none"}`), checked by the core's schema when they arrive
-  (numbers rounded to 6 digits; the other role's command and a pitch that cannot be thrown to its target are refused
-  with HTTP 400) and applied at the next control step. The duel's pitch flight (`bbduel.make_pitch`, pure) is computed
-  in-process and cached (the legacy service computed it in a separate process).
-- **Observation**: the legacy state minus the core's own fields: `pitch_phase` (legacy `phase`, a core field now),
-  the count, bases or score, `t_since_release`, `heard`, `command`, `last_pitch` (pure: from the judged pitches; the
-  legacy "news" queue is gone); no `step_phase`, `wall_s` (core timing fields instead). The images are the legacy
-  ones (same scene, cameras, labels; a tile's scene is drawn once and reused, the PNG encoder is faster).
+`sport.toml` is in every seat's practice tree, so it says only what the platform's players see, how they act and their level (D13, D14, `[spec] opponent`). How they decide is here (README.md is never in the sim, the seat image or the practice tree: tools/sportlib.py NOT_IN_SIM).
 
-## Differences from the legacy tasks
+### The levels' parameters (scripted.py SIGHT, NEED, LEVELS, RUNNER; `tests/test_opponents.py` checks them)
 
-- **No-show** (core 0.2.2): a duel side that never starts loses (legacy: an invalid match); a batter who never
-  starts has a valid loss after the start window (1800 s), or at the collect if the session ends first (core 0.2.7;
-  legacy: no start window, the game waited until collected).
-  The converted records `nop-B` (winner A, legacy none) and `nop` (same result) carry the tag in their header.
-- **Batting reviews**: the core gives every review 300 s (`ready_timeout_s`); a batter who does not review loses
-  (legacy batting: no review timeout).
-- **Batting success needs a complete game** (decision B2 of 2026-10-07): the legacy service counted a game that was
-  collected before its end (the player stopped) as valid, and success = 4 bases or more in a valid game, so a batter
-  who quit after a home run succeeded. Now the core's solo rule applies (`grade.py` no longer recomputes success,
-  valid_trial or technical_failure): success = a valid, complete game (reason match_over) with at least 4 bases. A
-  batter whose session ends after the start and before the end of the game has a valid loss (core 0.2.6, reason
-  `abandoned`, success 0, whatever the bases; `passed` still reports bases >= 4). The converted record `quit-60s`
-  (4 bases, legacy success 1) carries the tag in its header; its replayed result is the same.
-- **Default seeds**: the generator's `RCB_SEED` / `DUEL_SEED` default 1 (legacy batting: the level's first official
-  seed, 301 at level 1); any seed can be set. The duel's first batter is `FIRST_PLAYER` (legacy `FIRST_RECEIVER`).
-- **Reward keys**. Common ones come from `core/grading.py` (added: `no_show`, `<seat>_no_show`, `solo`,
-  `direct_play`, `lowlevel_actions` = 1 (the rig's command is the sport's only level), `match_over`, `seed`).
-  Batting: kept every legacy key except `act_delay_steps_max`, `act_rule_wait_max_s`, `act_rule_wait_mean_s`,
-  `n_calls`, `n_wait`, `refused_busy`, `sim_lag_frac_late_over_1_period`, `sim_step_ms_max`, `sim_commit_ms_max`,
-  `sim_judge_ms_max`, `sim_next_pitch_ms_max` (timings and counters of the legacy service's own scheduler that the
-  core does not record; the core's HTTP layer refuses a second act in flight before the match sees it);
-  `revision` = 4; `n_decisions` = applied acts, `refused_not_model` = the core's `refused`, `grader_error` is the
-  core's (0 unless the verifier failed). Duel: kept every legacy key except `<seat>_refused_busy` (as above) and
-  `<seat>_prepare_s_max` (the pitch is prepared in-process now); added `<seat>_rejected` (commands the rig refused
-  when they took effect: a swing before the release, a change after the swing started).
-- **Spec**: the legacy `timing` block is `pitch_clock` (the core owns `timing`: slowdown, period); the legacy
-  `calls`, `revision` and `player_mode` entries come from the core.
-- The legacy `game` shortcuts are kept for the swing (`game swing T PLANE HEIGHT SPEED REACH`, `game none`); a pitch
-  is `game act JSON`.
+```toml
+[formats.match.level_params]         # the parameter table (scripted.py SIGHT, NEED, LEVELS, run_speed_m_s: RUNNER's forward speed, the speed of its moves; every level's legs the same runner)
+L1 = { sight_noise_px = 1.8, pitch_looks = 5, pitch_delay_s = 2.0, pitch_speeds_m_s = [8.0, 9.0], spots = "quadrants", chase = 0.0, aim_spread_m = 0.12, release_scatter = "D9", swing_time_err_s = 0.06, swing_height_err_m = 0.06, swings_at = [0.6, 0.4], learns = false, extra_bases = false, run_speed_m_s = 1.0, throw = "table" }
+L2 = { sight_noise_px = 1.08, pitch_looks = 4, pitch_delay_s = 1.5, pitch_speeds_m_s = [8.0, 9.5], spots = "quadrants", chase = 0.0, aim_spread_m = 0.06, release_scatter = "D9", swing_time_err_s = 0.005, swing_height_err_m = 0.01, swings_at = [0.95, 0.1], learns = true, extra_bases = true, run_speed_m_s = 1.5, throw = "quick" }
+L3 = { sight_noise_px = 0.6, pitch_looks = 3, pitch_delay_s = 1.0, pitch_speeds_m_s = [8.5, 9.5, 10.5], spots = "edges", chase = 0.5, aim_spread_m = 0.04, release_scatter = "D9", swing_time_err_s = 0.003, swing_height_err_m = 0.006, swings_at = [0.95, 0.05], learns = true, extra_bases = true, run_speed_m_s = 2.0, throw = "quick" }
+L4 = { sight = "truth", pitch_delay_s = 1.0, pitch_speeds_m_s = [8.5, 9.5, 10.5], spots = "edges", chase = 0.6, aim_spread_m = 0.0, release_scatter = "cancelled", swing_time_err_s = 0.0, swing_height_err_m = 0.0, swings_at = [1.0, 0.0], learns = true, extra_bases = true, run_speed_m_s = 2.5, reads_commands = true , throw = "quick" }
+```
 
-## Porting PR #56 (MLB innings, branch `baseball-innings`)
+### Before 11-04: the seat-visible texts that described decisions
 
-PR #56 changes `bb.py` (runners in the scene, seven pitch types), `bbrt.py` (render_snaps draws the runners),
-`bbduel.py` (innings, outs, runners, runs, the run limit, pitcher-chosen spin) and the legacy duel service. To port it:
-1. apply its diffs of `tools/olympiad/shared/baseball/sim/bb.py`, `bbrt.py` and
-   `tools/olympiad/baseball/duel/environment/sim/bbduel.py` to `sports/baseball/bb.py`, `bbrt.py`, `bbduel.py`
-   (`bb.py` and `bbrt.py` are unchanged since the migration, so their patches apply as they are, with the paths
-   changed; `bbduel.py` has the per-batter scatter streams of revision duel-2: keep `slot()` and the
-   `(seed, kind, slot, j)` keys of `windup_s`, `swing_scatter` and `make_pitch` when applying the PR's diff, and give a
-   pitcher-chosen spin's scatter the same key);
-2. `plugin.py`: `PITCH` (the schema) gains `spin_rpm` and `break_deg` with the type's default (`bbduel.default_spin`)
-   and the limits of `bbduel.spin_limits` (check them in `RigLayer.parse`, as `validate_pitch` does), the arsenal
-   comes from `bbduel.ARSENAL` already; `observe()` adds `inning`, `half`, `outs`, `on_base` (and the whitelist in
-   `sport.toml`); `tiebreaks()` becomes runs, then the last pitch (the batter if it put the batter on base);
-   `scores()` = runs; `final_fields()` the new `format` block; `BaseballSport.spec()` the PR's `match` texts; `Views`
-   passes the runners (`rd.set(..., runners=sn.get("runners", ()))`);
-3. `sport.toml`: bump `revision`, replace D1/D9 with the innings rules (5.09(e), 7.01, the run limit, the WBSC
-   extra-inning runners), update `[spec] duel`, `duel_pitch`, `[tiebreaks]`; `tests/`: the run limit and the pitcher
-   who walks every batter (the PR's exploit);
-4. record new golden cases (`tools/golden.py record baseball ...`) or re-record the legacy duel records with the PR's
-   service; the old duel records then no longer replay (a new revision), the batting ones still do.
+- D13: levels 1-3 of the official opponent are peers of a player (scripted.py PeerTeam), played as a platform seat ([platform_seat]: a program in a process of its own, sent the world after every step): they see what the camera reference sees and act through your interface. Sight: no image is drawn (the frame budget); a look every 50 ms at the ball as it was 20 ms before (as old as your images: 2 control steps, the camera latency; BP1): the ball's centre projected into the broadcast and centre-field cameras (their /spec poses and intrinsics), each image point moved by Gaussian noise of s x 0.6 px (s = 3.0, 1.8, 1.0 for levels 1, 2, 3), lost outside the image, when the ball is under 1.6 px across, or by chance (12 % per camera), then triangulated as the camera reference does (two rays that pass within 5 cm of each other in a pitch's flight, 15 cm after it; else, after the pitch, the broadcast ray's point on the ground), 1.3 cm high (the spot is the ball's lit top), 1 % of the looks off by N(0, 0.5 m) per axis; fitted to the camera reference's looks at pitches (6 matches, 1655 looks: seen 77 %, median error 1.0 / 0.3 / 1.5 cm; the model 78 %, 1.1 / 0.5 / 1.3 cm; screen/fit_sight.py); each level fits the ball's flight from its own looks. It reads the referee's information and its own robots' state, never your robots: a runner is where the referee's bases put it, the batter-runner assumed at 0.8 m/s along the line from the contact. Interface: every command through the players' low-level interface (the same schema and checks, taking effect at the next control step: D = 0), its robots on the players' open-control arbiter (gains within the caps, feed-forward torques); its glove's reach by its own inverse kinematics, sent as plans; its pitches, swings, catches and throws are the platform's calibrated motions computed in its own program (a player can compute its own with the toolkit's robot model and simulator). Its legs go to its walker by the open-control arbiter's walk, your path (at once: no blend, no stability gate), once the robot is steady: its pelvis tilted under 0.30 rad and turning slower than 1.0 rad/s for 3 control steps running (at most 1 s after it asked), bounds just above the runner's own standing posture (12 matches' 40 000 steps: tilt 0.21 rad median, 0.27 p95; turning 0.04 rad/s median, 0.79 p99; screen/handoff.py: the hand-offs waited 0.15 s median, 0.4 s p90). Exceptions (the user's decisions of 2026-10-22): its legs walk on the platform's runner (D6, the same for every level; the players have FALCON only), the runner's pelvis lowered to 0.55 m before a scoop's crouch (the runner's height input), and its batter, pitcher and catcher are placed with their legs held at their angles at the caps (no static torques fed forward: the stance its motions were calibrated in). The levels differ in sight (s), in the looks of a pitch they wait for before a swing or a catch (5, 4, 3, fewer when the pitch is near), in pitching (speeds, spots, aim spread), batting (timing and height errors, the share of strikes and of balls they swing at), base running, the fielders' throw (level 1 the calibrated side-arm throw; levels 2 and 3 the quick throw: a glove sling whose release and waist aim are chosen for a catch in the air or on one hop, the aim closed at the drive) and the speed their program moves its robots at ([formats.match] level_params; the legs are the same runner at every level)
+- D14: level 4, the BOSS, is the strongest level and privileged, not a peer (scripted.py Boss), played as a platform seat as the levels are ([platform_seat]): it knows the ball's true state (position, velocity, spin) and every robot's, yours too, 2 control steps old as your images are (the camera latency); it reads your commands 2 control steps after they take effect: when your batter's latest joint rows, sent before its pitch, run on past it and turn the waist by 0.5 rad or more (a committed swing), it throws its chase pitch (low and away, under the zone), except at three balls, and after 2 such reads your batter did not swing at it no longer believes the read; its release scatter (D9) is drawn from its stream and cancelled, so its pitches and throws leave as aimed; its batter has no timing or height error and swings at every strike it reads and at no ball; it throws the quick throw; its legs walk on the platform's runner at 2.5 m/s forwards, 1.0 m/s sideways and 1.57 rad/s turning; it uses the platform's skills (its glove's reach by the platform's inverse kinematics, the runner's pelvis lowered before a scoop) unchecked by your interface, on the same open-control arbiter as yours (its legs handed to the runner as the levels' are, D13). Its physics are the levels': the same G1 model, limits and servo, the same power audit; no GPU-trained part in this release
+- `[spec] opponent`: format match: the official opponent, a five-G1 team played by a platform seat (its program in a process of its own) at one of the levels 1-4 (each match's is in game spec): levels 1-3 are peers (D13): they see the ball as the camera reference sees it through the broadcast and centre-field cameras (L3 with the reference's measured error, L2 1.8 times and L1 3 times as much), read the referee's information and their own robots, never yours, and send every command through your low-level interface onto the same open-control arbiter; their legs are the platform's runner, which they move at L1 1.0, L2 1.5, L3 2.0 m/s; from level to level they pitch faster, nearer the zone's edges and more precisely, time and place their swings better and choose them better, and run the bases harder; level 4, the BOSS (D14), is privileged: the true state and your commands, 2 control steps old as your images are, no release scatter of its own, a batter without error, the runner at 2.5 m/s
+- `[[exploits]] E6`: turning the batter's waist before the pitch and never swinging does not fool the BOSS for long: after 2 such reads whose pitch was not swung at it no longer believes them, and at three balls it throws a strike (D14)
+- `[formats.match] boss_privileges`: the ball's true state and every robot's (yours too), 2 control steps old; your commands 2 control steps after they take effect: a committed swing before its pitch gets its chase pitch (not at three balls nor after 2 false reads); its release scatter (D9) cancelled: its pitches and throws leave as aimed; a batter without timing or height error that swings at every strike and at no ball; the platform's runner at 2.5 / 1.0 m/s, 1.57 rad/s; the platform's skills unchecked by your interface (its reach by the platform's inverse kinematics)
 
-## Open decisions
+### The practice player: what it reads and how it plays
 
-- The fairness check plays `Rival` on both seats: in-process (no command delay) two references hit a home run in
-  nearly every plate appearance, every duel goes to the last-resort rule and the second batter wins it (seed 1:
-  40:40, B by the last pitch). With strong batters the format leans on that rule (it favours the second batter); the
-  live legacy reference (with its command delay) made outs (golden oo-s1: 32:30). With N = 40 (20 per order, an in-process duel draws about
-  1800 views of 8 tiles) the 95% interval is wider than +-5 pp, which only warns for a realtime sport.
-  Result (tools/check, 2026-10-06): N = 40, first batter +5.0 pp (95% CI +-15.4), seat A -10.0 pp (+-15.2): no
-  advantage shown, the interval too wide to rule one out (WARN).
+What it reads: mode strong its own side's ground truth of the ball (game.practice_truth: position, velocity, holder; truth_state) and the whitelisted state, no camera images: the pitch's flight from the true states (their fitted lift too) for its swings, its catcher's glove and its pitcher's aim correction, the batted ball for its runners; mode l1 the cameras (the two fixed ones for the pitch, the head cameras for a batted ball) and the whitelisted state. Both: pitches from a fitted table (strong: four spots along the zone's away edge, 51 % strikes to the reference, 49 % to the BOSS; l1: the zone's middle), swings from a recorded table (strong: refitted at 20 ms control steps from the ready pose, 41 of its 74 with the arms down early for low pitches, a contact of at least 8 m/s, at pitches up to 0.15 m outside the zone), its runners on its own leg policy at 50 Hz (strong: a runner advances only when forced and keeps off the free batted ball's way; l1: also when the batted ball is 0.6 base paths from the next base); it never fields a batted ball (its fielders keep off the base paths). Mode strong's act: 1.7 ms on average, at most 68 ms of one core (against the BOSS); 0 refused in the 80 matches, 0 faults.

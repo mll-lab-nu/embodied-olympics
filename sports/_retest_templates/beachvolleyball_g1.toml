@@ -25,7 +25,7 @@ node = [
 ]
 
 [retest]
-task = "beachvolleyball-solo-program-lowlevel-standard"
+task = "beachvolleyball-match-program-lowlevel-standard"
 plays_as = "A"
 score = "points"
 seeds = [9101, 9102, 9103, 9104]

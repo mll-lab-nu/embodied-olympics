@@ -1,5 +1,5 @@
 """Capability sensitivity (docs/construction_zh.md, step 4: the score drops as one capability is weakened): the
-reference player with one capability weakened at strength F, its skills the same, solo format, high level, in this
+reference player with one capability weakened at strength F, its skills the same, match format, high level, in this
 process (core/local.py), paired with the reference player as it is on the same seeds (the point share's difference):
 
     none  -   the reference player as it is
@@ -100,7 +100,7 @@ PLAYERS = {"none": bp.Reference, "rep": Replica, "A1": Seeing, "A2": Drag, "A4":
 
 def match(cap: str, level: int, seed: int, quick: bool = False) -> dict:
     sport = load_plugin(PLUGIN)
-    cfg = MatchConfig(sport="beachvolleyball", format="solo", seats=("A",), seed=seed, first="A",
+    cfg = MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=seed, first="A",
                       action_level="high", level=level)
     built, build = [], sport.build
     sport.build = lambda c: built.append(build(c)) or built[-1]

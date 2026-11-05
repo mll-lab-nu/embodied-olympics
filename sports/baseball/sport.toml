@@ -1,199 +1,626 @@
-# baseball: robot baseball in real time (docs/framework_zh.md §4.2, §8). Migrated from the legacy tree in stage 4
-# (tools/olympiad/baseball, tools/olympiad/shared/baseball): the simulator (bb.py: ball flight, swing rig,
-# bat-ball impact, fielders, the scripted pitcher; bbrt.py: the 100 Hz pitch clock; bbduel.py: pitcher against batter)
-# is unchanged, so the legacy recordings replay bit-exactly (golden/convert.py). [[tasks]] ids keep the legacy task
-# names (baseball-batting-wallclock-program-standard, baseball-duel-wallclock-program-standard).
+# baseball: robot baseball by Unitree G1 humanoids, real time (docs/screening/baseball.md). Replaces the kinematic swing
+# rig of revisions baseball-wallclock-3 / duel-2 (its recordings no longer replay); the duel's innings rules of PR #56
+# (robot_coding_bench) are innings.py's.
 
 [sport]
 name = "baseball"
 title = "Robot baseball"
-summary = "robot baseball in real time (slowed down): a kinematic swing rig with a 0.84 m wooden bat against pitches with drag and Magnus lift, a bat-ball impulse model and fixed fielders; the score is the bases a batter collects (walk or single 1, double 2, home run 4); format batting: you bat 5 plate appearances against a scripted computer pitcher (levels 1-4, `game spec` match.opponent_level) and need at least 4 bases; format duel: two players alternate as batter and pitcher, 5 plate appearances each, more bases wins"
+summary = "baseball by Unitree G1 humanoids, five a side, on Little League's diamond (bases 18.288 m apart, the pitcher 6.5 m from the plate) under Little League Majors rules over MLB's: the fielding side's pitcher, catcher, first baseman, shortstop and centre fielder (youth gloves on the left hands, a Dex3-1 throwing hand) against the batting side's lineup of five (the batter with a youth bat; the runners on the bases are real robots: force, tag, tag-up, overrunning first, the infield fly, the dropped third strike), the umpire automatic; two innings (level: up to 2 extra innings, each half begun with a runner on second, as Little League's tie-breaker), a half-inning over at 3 outs, the 5th run, its 32nd pitch or 745 s of match time; still level: more hits, then fewer walks, then the lot; a robot over the power cap commits a foul; you play the batting and the fielding side in turn, seeing only your robots' head cameras and the broadcast's two cameras (behind the backstop and behind the pitcher); at the high level the platform pitches, swings, fields and throws for you, at the low level you drive every joint of your robots yourself (open robot control: your gains and feed-forward torques; there is no walking policy: your program walks and runs the legs too)"
 protocol = "realtime"
-revision = "baseball-wallclock-3+duel-2+core-0.2"   # bump on any change that alters play
-physics = "mujoco 3.3.7 (scene, rig, rendering) + a published ball model (RK4 in pure Python, bb.py)"
+revision = "baseball-g1-13+core-0.5"  # bump on any change that alters play (plugin.REVISION; g1-13, 2026-11-03: Little
+                                      # League's field size: bases 18.29 m, the fence 61 m, the backstop 7.62 m (D1, the
+                                      # user's decision); g1-12, 2026-11-03: Little
+                                      # League's five-run rule and tournament tie-breaker (rules.py D1, D3, D15: 5 runs, 32
+                                      # pitches, up to 2 extra innings with a runner on 2nd; the user's decision); g1-11, 2026-11-01: main
+                                      # v0.1 (x1, stream camera, no walking policy, the joint sensing, the implicit PD), the
+                                      # half-inning's 28-pitch cap and 650 s limit, a tie to fewer walks, the power-cap
+                                      # fouls (rules.py D15, D16, D3; the user's decisions of 2026-10-31); g1-10, 2026-10-31, the
+                                      # user's decision: the platform's batters (the reference, the peers, the BOSS)
+                                      # bail (skills bail) from a pitch out of the zone that would meet their body;
+                                      # g1-9, 2026-10-31, the user's decision: delay of game (D10) from the 4th in a
+                                      # row awards the batter first base instead of the forfeit, the match played to
+                                      # its end; g1-8, 2026-10-30, the
+                                      # user's decisions: every exploit closed by the real rules: delay of game (D10,
+                                      # OBR 7.03(a)(2)) warned at 2 pitches in a row, forfeited at 4; a ball slipping
+                                      # from the pitcher's hand (D17) a ball over a foul line, else no pitch or a balk;
+                                      # the BOSS's read of a committed swing not at three balls nor after 2 false
+                                      # reads (D14); the hit batter its own deviation (D18); g1-7, 2026-10-30, the
+                                      # user's decisions: the centre-field camera back as the broadcast's second
+                                      # camera, a player's and the camera reference's; a pitch touching the batter by
+                                      # OBR 5.05(b)(2) (D12): in the strike zone a strike, else a ball unless the
+                                      # batter tried to avoid it, dead with no award; g1-6, 2026-10-29, the
+                                      # user's decision: the players' cameras as the real G1's: each head camera the
+                                      # D435i's colour camera (424 x 240, 42.5 deg) at the URDF's place on the trunk,
+                                      # level on it, leaning with the trunk; the broadcast camera kept, the centre-field
+                                      # camera no longer a player's (the peer levels' sight model unchanged until their
+                                      # refit); g1-5, 2026-10-23: the
+                                      # official opponent's levels 1-3 peers (scripted.PeerTeam, D13), level 4 the BOSS
+                                      # (scripted.Boss, D14), on runner v2; the bases 10 m apart (D1), D9 the
+                                      # release's timing (1.5 ms), the released ball clear of its robot's glove and
+                                      # hands for 0.1 s, the quick throw (throwing.quick_throw), a fallen robot's
+                                      # motors in the damping state (D15, [falls]); g1-4, 2026-10-22: the
+                                      # user's decisions of 2026-10-22: no extra innings, a half-inning's time limit,
+                                      # slowdown 5; gains within the caps and feed-forward torques; FALCON the
+                                      # players' walker, the runner the scripted team's; the catcher crouched and
+                                      # forward; the support-based fall; g1-3, 2026-10-21: the
+                                      # 5-a-side game, the user's decision of 2026-10-21: nine robot slots (five
+                                      # defence, four offence: the batter and up to three real runners, the others
+                                      # parked), Little League Majors rules (rules.py), the field by time ratios
+                                      # (bases 12 m, the pitcher 6.5 m), two innings; g1-2: open robot control)
+physics = "MuJoCo 3.3.7 (2 ms physics with the elliptic friction cone, 20 ms control; the user's decision of 2026-11-01, up to g1-11's first candidate 1 ms with the pyramidal cone): nine 29-joint Unitree G1s (five defence robots and four offence slots; a slot not in the game parked off the field under the ground, frozen, its contacts off, no motor torque, no walking policy; the robot library's bodies/unitree_g1: MuJoCo Menagerie's model, every motor torque through the library's servo with Unitree's limits, each robot through its joint-group arbiter; the platform's runner walks the scripted team's legs; at the low level the players' robots through its open-control arbiter, every joint the player's (any non-negative gains, feed-forward torques; no walking policy: the legs are the player's too)), self-collision on; the ball a MuJoCo sphere with drag, Magnus lift and spin decay, bouncing and rolling on the ground (natural turfgrass, fitted to Brosnan, McNitt & Schlossberg 2007, J. Test. Eval. 35(6): a ball at 40.2 / 31.0 m/s and 0.44 / 0.61 rad below level keeps 0.41 / 0.29 / 0.47 / 0.33 of its speed, measured 0.41-0.45 / 0.27-0.29 / 0.43-0.46 / 0.35-0.37, vertical restitution 0.37-0.42; the ball sinks 1-3 cm on a throw's hop, 5-9 cm at those speeds, the soft contact standing in for the grass's ploughing; the grass slows a rolling ball 1.2-1.3 m/s^2, natural turf's soccer-ball roll tests giving 0.45-1.5 m/s^2 in 90 % of them, Gabrielsen, ISSS: no rolling data for a baseball; these fits are the 1 ms world's: at 2 ms the ball-ground pair is refitted under the elliptic cone to keep its bounces at the match's speeds, a throw's hop keeping 0.554 of its speed along (1 ms 0.560) and a rolling ball slowing 1.22 m/s^2 (1 ms 1.23), its slide friction 2.86 a fitted parameter of the soft contact, not a measured coefficient; at the paper's 31-40 m/s, which no match ball reaches, the same probe gives 0.29 / 0.25 / 0.40 / 0.29 against the 1 ms world's 0.36 / 0.28 / 0.46 / 0.32); the bat a free body welded to the hands of the slot that bats, the ball off it a rigid-body impulse (restitution falling off from the sweet spot, friction); the gloves' catches and holds (a closed glove that loses a ball pulled out of it) and the throwing hand's are welds (hands.py)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
 publish = true
 category = "robotics-sports-arena"
 
-[rulebook]
-name = "MLB Official Baseball Rules"
+[rulebook]                             # Little League Baseball's Major Division (ages 9-12) playing rules where they differ
+name = "MLB Official Baseball Rules (OBR)"   # (LL 4.10, 6.09(b), 7.13; rules.py), OBR otherwise
 version = "2026"
 url = "https://mktg.mlbstatic.com/mlb/official-information/2026-official-baseball-rules.pdf"
 
 [[deviations]]
 id = "D1"
-rule = "5.05, 5.06, 7.01"
-text = "no base runners, runs or innings: each plate appearance scores the bases the batter reaches (walk or single 1, double 2, home run 4; no triples); format duel: plate appearances alternate between the players, 5 each"
+rule = "2.01, 2.02 (the field); LL 1.04, 1.07"
+text = "the field is Little League Majors' (the user's decision of 2026-11-03) but the pitching distance: bases 18.3 m apart (60 ft; 10 m before, set by the throw: the catcher's to second is now 25.9 m, past the G1's best throw after fielding the throw study found, a glove quick sling aimed closed-loop, 10.7 m/s on FALCON legs, caught 90 % of the time up to 11.0 m in the air and 14.5 m with one hop under the release-timing scatter (D9, 1.5 ms; _local/bbfeas/throw): longer throws come in on more hops or are run in, as in youth leagues); the pitcher's plate 6.5 m from the plate's back point (Little League's 46 ft = 14.02 m pitch, about 22 m/s, flies 0.64 s; a G1's hand pitch at 10 m/s flies as long, so it drops as far under gravity: the same flight time; over 14.02 m it would fly 1.4 s and drop 9.6 m), the backstop net 7.62 m behind the plate (Little League's 25 ft), the outfield fence 1 m high at 61.0 m (Little League's recommended distance for the Major Division and below, 200 ft: https://www.littleleague.org/league-officials/field-specifications; the platform's swings send a squared-up ball off the bat at 12.4-18.2 m/s, median 16.4 m/s, launched -12 to 23 degrees, against pitches of 8-10.5 m/s: none carries past 24 m in the air, so no ball leaves the park on the fly), flat ground (no 6 in mound: the G1's balance on a slope is not measured); the plate, the batter's box, the catcher's box, the bases and the strike zone are their real size"
 affects_result = true
 [[deviations]]
 id = "D2"
-rule = "5.05(b)(2)"
-text = "the batter has no body, so there is no hit by pitch"
+rule = "1.01, 4.03, 5.02, 5.04 (the players, the batting order)"
+text = "five a side (Little League: nine): the fielding side's pitcher, catcher, first baseman, shortstop and centre fielder (entities pitcher, catcher, first, short, centre), the batting side's lineup of five in a fixed order (entities b1-b5, rules.py lineup ids 0-4): nine robots at most on the field (five fielders, the batter, three runners), simulated as five defence robots and four offence slots (a lineup member takes a slot while it bats or is on base; out, scored or not up, its slot is parked off the field); not for the robots' ability but for the compute and the match's length (Baseball5's team size only a reference): the design's fit (26 ms for 5 G1s a 10 ms control step on a host at load 50, 3.18 n + 0.42 n^2) gives 63 ms for 9 robots on the field and 112 ms for 9 a side; measured on one host at load 22 in one run: 5 G1s 11-15 ms, 9 G1s 23-24 ms, 6 with 3 slots parked 17-18 ms (a parked slot costs under 1 ms); the same five robots field every half-inning (the model is the same: the defence robots and the offence slots change sides with the half-innings); no substitutes; the on-deck batter is not simulated"
 affects_result = true
 [[deviations]]
 id = "D3"
-rule = "5.09(a)(1), Foul Tip"
-text = "fouls are never caught and there are no foul tips"
+rule = "5.06, 5.09 (running the bases)"
+text = "the runners are robots: a base is touched when a runner's foot (its sole's point) is on the bag (15 in, 0.06 m for the foot's width) or within 0.3 m of the plate's middle, and left when no foot is; the batter-runner leaving first along the foul line within 2.5 m overruns it (5.09(b)(4) Exception) until it turns out of that lane towards second; no sliding; a runner off its base more than 3 ft (0.914 m, the robot's size: not scaled) from its base path avoiding a tag is out, the ball live (OBR 5.09(b)(1)), its base path set when a fielder holding the ball comes within 1.2 m of it (the referee's tag check): the straight line from where it is to the base it runs to, the attempt over when they are 2.1 m apart; a fielder's throw after a fair ball touching the batter-runner in the last half of its way to first (from 5 m to 1 m short of the bag) with a foot out of the running lane (the 3 ft beyond the foul line, its lines in it) puts it out, the ball dead (OBR 5.09(a)(11)); the rules engine's approximations (rules.py D4-D11): ball four is a dead ball, the forced runners advance (OBR: live); with five in the lineup a due batter on base is skipped; at time a batter-runner short of first and a forced runner short of its base are out, of two runners on a base the following one, others return to the base they last touched, appeals lapse; bases are credited in order only (no missed-base appeals); a dead ball in a play (obstruction, interference, a throw out of play) ends the runners' liability; LL 7.13's base value is the base the batter-runner reached; a thrown ball out of play gives two bases from the throw always; a hit is a fair ball on which the batter-runner reaches first with no preceding runner forced out (no scorer's error judgement)"
 affects_result = true
 [[deviations]]
 id = "D4"
-rule = "Fair Ball"
-text = "fair or foul is judged at the first landing point, also for short balls"
+rule = "7.01 (regulation and extra innings); LL 4.10"
+text = "two innings (Little League Majors: six, LL 4.10): compute and the match's length; a half-inning ends at 3 outs, when the batting side's 5th run of the half counts (Little League's Minor Division five-run rule, the user's decision of 2026-11-03: \"baseball can follow Little League\"; the play stops there; runs past it do not count: the run cap also caps a pitcher who walks every batter, E1) after its 32nd pitch (rules.py D15: 8 walks, so a pitcher who walks every batter forces in the 5th run and a slow fielding side gains nothing by the clock; the user's decision of 2026-10-31) or at its time limit (rules.py D13): 745 s of the match's time from the placing of its first pitch, the last result's display included (a guard only: 32 pitches at the real pitch timer, 15 s with the bases empty and 18 s with a runner on, take at most about 688 s), when the ball is dead at once and the runners hold where they are (no one is put out; a runner who has crossed the plate scores; the plate appearance under way is abandoned and that batter leads off the side's next half); precedent: youth leagues' game time limits (recreational and travel leagues: no new inning after a set time; here the half-inning ends at once); basis: the match's wall-time bound ([termination]: 7200 + 8 x 120 + 5960 x 1 = 14120 s in real time); home ahead after the top of the last inning: no bottom half; home taking the lead in the bottom of the last inning ends the game at once (only the winning run counts, but on a home run over the fence); level after the two innings: extra innings as Little League's tournament tie-breaker (LL Tournament Rule 14, 2025: each extra half-inning begins with the player due to bat last in that half placed on second; the user's decision of 2026-11-03), at most 2 of them (LL and MLB: until decided, 7.01(b)); level after them: more hits wins, then fewer walks issued (ball four: the pitching's control; the user's decision of 2026-10-31), then a drawing of lots made from the match seed before the game (not from any rulebook)"
 affects_result = true
 [[deviations]]
 id = "D5"
-rule = "Strike Zone"
-text = "the strike zone is judged in one plane (y = 0) at fixed heights (0.46-1.07 m, |x| <= 0.216 m, grown by the ball radius)"
+rule = "8.00, Definitions (the umpire, the strike zone, a foul tip, a bunt, the infield fly)"
+text = "the umpire is automatic; the strike zone is MLB's automated ball-strike system's of 2026: from 27 % to 53.5 % of the batter's height (the G1's 1.32 m: 0.356 to 0.706 m) over the plate's width, judged where the ball crosses the plate's middle; a pitch that touches the ground first is a ball unless swung at; a swing is the bat coming square (across the plate) before the ball reaches the plate; a batter meeting the pitch with a foot on the ground entirely outside the batter's box (its sole's point more than half a G1 sole's length, 0.11 m, past the box's lines) is out, the ball dead (OBR 6.03(a)(1)); the dropped third strike applies (LL 6.09(b)): the catcher holds a pitch when its glove catches it before it touched anything else; a contact the catcher holds within 0.3 s, before it touched anything else, is a foul tip; a contact with the bat's sweet spot slower than 3 m/s is a bunt; the infield fly is called at a fair fly's apex when the apex is at least 3 m high and its landing (the ball's true flight) is in the infield, with runners on first and second and fewer than two out"
 affects_result = true
 [[deviations]]
 id = "D6"
-rule = "2.01"
-text = "a uniform fence 100 m from home plate, 3 m high (MLB: 325 ft at the lines, 400 ft to centre); fixed fielders without errors"
+rule = "1.01 (the players), the robot"
+text = "each player is the robot library's Unitree G1 (29 joints, 1.32 m, 33 kg; real joint, speed and motor limits; self-collision on; robots collide), the players' robots with no walking policy (the player's program drives the legs too), the official opponent's on the platform's running policy (beach volleyball's runner v2, legs only, with a pelvis height command), the same for every level (capped at 2.5 m/s forward, 1.2 backward, 1.0 sideways, 1.57 rad/s turning, within the policy's validated envelope); each level's program moves its robots at its own speed (level 1 1.0, level 2 1.5, level 3 2.0, level 4 (the BOSS) 2.5 m/s; the user's decision of 2026-10-22), so the levels differ only in their decisions (UPDATE v0.1 section 2). Falls (the G1 sports' RoboCup rule, a robot not in a standing or walking posture: beach volleyball D11's pelvis below 0.45 m; javelin D1's any part but a foot on the ground): a robot has fallen when its pelvis drops below 0.20 m or tilts beyond 60 degrees, or a part other than its feet and its glove bears weight on the ground (its contact forces with the ground average more than a quarter of the robot's weight, 82 N, over 0.1 s); it drops what it holds and is stood up where it stands 3 s later (as beach volleyball). Where this differs from those sports: the pelvis at 0.20 m, not 0.45 m, because the catcher's crouch (the pelvis at 0.28-0.29 m, 0.25 m reaching out) and a fielder's scoop (about 0.35 m) are ready postures; the pelvis's tilt (not the trunk's: the platform's crouch bends the waist, the trunk at 53-58 degrees) because a robot fallen onto its side or back keeps its pelvis above 0.20 m for a while; weight borne, not any touch, because the runner's shin hulls graze the ground in its stride (about 57 times a minute, at most 2.7 mm deep, about 0 N: _local/bbfeas/runner) without a fall. The catcher crouches at the pitch (crouch_low: each leg hip -2.03, knee 2.60, ankle -0.87, the waist pitched 0.30; the pelvis 0.29 m: the feasibility study's, the glove down to 0.08 m), its legs held there (a player's at the platform's stance gains, robots.py HOLD_KP / HOLD_KD, with the stance's static torques fed forward, the scripted team's at the same gains without them)"
 affects_result = true
 [[deviations]]
 id = "D7"
-rule = "-"
-text = "a plate appearance that reaches 15 pitches without ending is an out (MLB has no limit; two-strike fouls cannot stall the game)"
+rule = "3.02, 3.07 (the bat, the gloves), the hands"
+text = "the bat is a youth bat (27 in, 16 oz, 2 1/4 in barrel: USA Baseball's standard) held in both hands by the lineup member at the plate; it drops the bat when it becomes a runner (a fair ball, a third strike not caught: the platform lets it go then, once a swing under way has run its rows, or the batter does: drop_bat), and the dropped bat is taken off the field at once (a bat boy). A fielder wears a youth glove (OBR 3.07) on its left hand over the robot's own hand (a body welded to the wrist: the robot stays a whole G1): 0.40 kg (youth leather gloves of 10.5-11.5 in: about 0.35-0.45 kg), its leather back over the palm, its thumb and finger walls and its web round a pocket open on the palm's side, 0.23 m long and 0.17 m wide; a ball missing the pocket bounces off it. The G1's hand cannot close a glove, so a catch stands in for its closing: a ball whose centre comes within 0.06 m of the pocket's middle (half the web's top, 4 1/2 in at most: OBR 3.07(c)) moving into the opening at most 25 m/s relative to it (its momentum taken over the catch's 0.05 s at 0.1 m from the wrist stays within the wrist's peak torque, 8.6 N m: about 30 m/s, with a margin) is caught, in the air or on the ground, as is a ball at rest the glove touches at most 0.3 m/s (trapped); the closed glove holds the ball as the throwing hand does (it comes out when the glove would have to hold it with more than 30 N on average over 10 ms). As a player does: on a ground ball the fielder crouches (1.0 s; the deepest crouch a G1 stands up from) with its glove down on the ground by its glove side, its fingers down and the pocket open towards the ball; to throw, it comes to the set position, the hands together (the throwing hand takes the ball from the glove when its palm comes within 0.09 m of it) and throws with the pitcher's motion on its walking legs (calibrated from that start: a direct throw carries about 8 m). The right hand is the Unitree Dex3-1 (as basketball's: a massless box of its size), the pitcher's new ball put in it (D8): it holds the ball at its palm, the ball slips out when its fingers would have to hold more than 30 N (an estimate; what presses the ball into the palm the palm bears), and opening it lets the ball go with the hand's velocity and spin"
 affects_result = true
 [[deviations]]
 id = "D8"
-rule = "5.07(c)"
-text = "format duel: the pitcher only chooses the pitch (type, speed, target at the plate; a fixed windup and release point, a seeded execution scatter); no pitch commanded by the release is an automatic ball, like a pitch-clock violation"
+rule = "5.12 (time, the ball dead), 5.02"
+text = "after every pitch's play the robots are placed for the next: the runners on the bases the rules give them (standing on the bag, facing the next base), the batter in the right-handed batter's box with the bat, the pitcher just behind the rubber with a new ball in its hand, the catcher in its box, the fielders at their side's stations (the default ones until the fielding side sets its own: align; where D11 allows); the play ends (time, rules.py D6) when a fielder holds the ball in the infield (or round the plate) and no runner has moved (gone more than 0.3 m over the last 1 s; a robot standing on its walker sways) for 1 s, or no runner has moved and the ball has not (held or still) for 3 s, or 60 s after the release, or, after a pitch not put in play, when no runner has moved for 1 s since its result (0.5 s with none on the field: the runners did not try to advance); a dead ball after 1 s: the platform puts the ball in the pitcher's hand (no throw back to the pitcher: time)"
 affects_result = true
 [[deviations]]
 id = "D9"
-rule = "7.01(b)"
-text = "format duel: level bases after the regulation plate appearances: one more each, up to 5 extra pairs (MLB plays extra innings until decided); still level, the last resort is not from the rulebook: the winner of the last pitch (the batter if it ended the plate appearance on base, else the pitcher)"
+rule = "the execution"
+text = "every release by a hand or a glove (a pitch, a fielder's throw; the players' robots and the platform's alike) comes off its commanded instant by a timing error delta ~ N(0, 1.5 ms), one draw per release from the side's own stream (sport rule 11: independent of the other side's, the same for a seat whichever side it plays): the ball leaves with the hand's or the glove's true state at that instant (interpolated within the 2 ms physics step), so its speed, elevation and heading move together by their rates at the release (the platform's pitcher's: about 0.9 degree of elevation and 1.6 degrees of heading per ms); for 0.1 s after a release the ball meets neither the glove nor the hands of the robot that let it go (their follow-through would push it: up to +1.2 m/s, _local/bbfeas/throw). Why: a robot's release-timing jitter (the hand's opening and the servo's response vary by about a millisecond), not a direction picked at random: a motion that moves the ball's direction slowly at its release is accurate, as a human's. Basis: the strike rates it gives the platform's pitcher aiming at the zone's middle, 0.57 / 0.66 / 0.59 at 8 / 9.25 / 10.5 m/s in the world (mean 0.61; b9.py scatter; the throw study's 0.57 / 0.65 / 0.66), about a major-league pitcher's share of strikes (about 0.63)"
+affects_result = true
+[[deviations]]
+id = "D10"
+rule = "5.07(c), 6.02(b), 7.03(a)(2) (the pitch timer, an illegal pitch, delay of game)"
+text = "the pitcher has 15 s from its placing to release the ball (18 s with a runner on base: the 2026 pitch timer), else a ball; released with its pelvis over 0.6 m from the rubber, a ball (an illegal pitch). Delay of game: the timer run out or the ball dropped (D17) on 2 pitches in a row in a half-inning is warned; from the 4th in a row each awards the batter first (OBR: a forfeit; here the game is played out)"
+affects_result = true
+[[deviations]]
+id = "D11"
+rule = "5.02 (the fielders' positions at the pitch)"
+text = "at the pitch the catcher's pelvis is at (-0.55, -0.45), forward of the catcher's box (OBR 5.02(a): its feet in the box, 43 in wide, from the batter's box's back line to 8 ft behind the plate's middle, would put the pelvis at x <= -0.89): the box moved forward by the pitch's speed ratio (a G1's pitch at 8-10.5 m/s, a third of Little League's speed, drops so steeply that about half of the strikes at 8 m/s land within 0.3 m behind the plate), 0.12 m clear of every platform swing (at x = -0.50, 12 % of the pitches met the bat; _local/bbfeas/catcher); every other fielder but the pitcher in fair territory, at least the pitching distance (6.5 m) from the plate (none in front of the pitcher's plate), 1 m from every base's centre and 0.6 m from the base paths (home-first-second-third-home): a runner passes without touching it (two G1 half widths and a margin, the robot's size: not scaled with the field; not in the rulebook, which only keeps fielders in fair territory); align refuses a station elsewhere, and a pitch released with a fielder elsewhere is a ball (as an illegal pitch)"
+affects_result = true
+[[deviations]]
+id = "D12"
+rule = "6.01(a), 6.01(c), 6.01(h), 5.09(b)(7) (interference, obstruction, a runner touched by a batted ball)"
+text = "the robots collide (a fall as D6) and contact is judged from the simulator's contacts between bodies: the fielder fielding a batted ball is the one whose glove's pocket comes nearest the ball's predicted path (1.5 s ahead), within 1.0 m, until a fielder has touched it; a runner touching it is out (interference); a runner off its base touching any other fielder that neither holds the ball nor is the one a thrown ball flies to (the same test once a fielder has touched the ball) and stands in its way, its pelvis within 0.6 m of the runner's base path from the base it last touched to the next (D11's clearance: a runner on the path touches it), while the runner makes progress along that path (more than 0.3 m along it, either way, over the last 1 s: the umpire's moving runner), is awarded the base after the one it last touched (obstruction, OBR 6.01(h): the fielder impedes the runner's progress; a runner leaving its path to walk into a fielder elsewhere, or standing or swaying by its base, is not obstructed; the batter-runner and the catcher touching within 3 m of the plate is incidental); the batter (its body, or the bat: it meets no robot in the physics) and the catcher touching before the pitch has reached the plate: where they touch says who caused it (OBR 6.01(c), 6.03(a)(3)): in the batter's box or over the plate the catcher reached in, catcher's interference (the batter to first); anywhere else the batter reached out, batter's interference (the batter out), or, its swing already square, a strike only (6.03(a)(3) Comment); a fair batted ball touching a runner (the batter-runner out of its box) before a fielder touched it puts it out, in the batter's box or in foul territory it is foul; a pitch touching the batter: D18; self-collisions are recorded, not judged (the platform's skills keep them below 20 N); the platform's move walks around the other robots"
+affects_result = true
+[[deviations]]
+id = "D13"
+rule = "- (the official opponent's levels 1-3, format match)"
+text = "levels 1-3 of the official opponent are peers of a player, played as a platform seat ([platform_seat]: a program in a process of its own, sent the world after every step); how they decide is not published. What they see: no image is drawn (the frame budget); a look every 50 ms at the ball as it was 20 ms before (as old as your images: 2 control steps, the camera latency; BP1) through a model of the broadcast and centre-field cameras (their /spec poses and intrinsics) with the camera reference's measured error: each image point moved by Gaussian noise of s x 0.6 px (s = 3.0, 1.8, 1.0 for levels 1, 2, 3), lost outside the image, when the ball is under 1.6 px across, or by chance (12 % per camera), then triangulated as the camera reference does; fitted to the camera reference's looks at pitches (6 matches, 1655 looks: seen 77 %, median error 1.0 / 0.3 / 1.5 cm; the model 78 %, 1.1 / 0.5 / 1.3 cm; screen/fit_sight.py). They read the referee's information and their own robots' state, never your robots. How they act: every command through the players' low-level interface (the same schema and checks, taking effect at the next control step: D = 0), their robots on the players' open-control arbiter (gains within the caps, feed-forward torques); their pitches, swings, catches and throws are motions computed in their own program (a player can compute its own with the toolkit's robot model and simulator). Exceptions (the user's decisions of 2026-10-22): their legs walk on the platform's runner (D6, the same runner at every level, its forward speed at most 1.0, 1.5 and 2.0 m/s for levels 1, 2 and 3), handed to it by the open-control arbiter's walk, your path, once the robot is steady (its pelvis tilted under 0.30 rad and turning slower than 1.0 rad/s for 3 control steps running, at most 1 s after it asked); the runner's pelvis lowered to 0.55 m before a scoop's crouch; their batter, pitcher and catcher placed with their legs held at their angles at the caps (no static torques fed forward). A higher level sees better (s) and is a stronger opponent"
+affects_result = true
+[[deviations]]
+id = "D14"
+rule = "- (the official opponent's level 4, the BOSS, format match)"
+text = "level 4, the BOSS, is the strongest level and privileged, not a peer, played as a platform seat as the levels are ([platform_seat]); how it decides is not published. What it sees: the ball's true state (position, velocity, spin) and every robot's, yours too, 2 control steps old as your images are (the camera latency), and your commands 2 control steps after they take effect. How it acts: its release scatter (D9) is drawn from its stream and cancelled, so its pitches and throws leave as aimed; its batter has no timing or height error; its legs walk on the platform's runner at up to 2.5 m/s forwards, 1.0 m/s sideways and 1.57 rad/s turning; it uses the platform's skills (its glove's reach by the platform's inverse kinematics, the runner's pelvis lowered before a scoop) unchecked by your interface, on the same open-control arbiter as yours (its legs handed to the runner as the levels' are, D13). Its physics are the levels': the same G1 model, limits and servo, the same power audit; no GPU-trained part in this release"
 affects_result = true
 
-[formats.batting]                     # one seat against the scripted pitcher inside the world (bbrt.RT over bb.Game)
+[[deviations]]
+id = "D15"
+rule = "1.01 (the players), the robot: a fallen robot (D6)"
+text = "a fallen robot (D6), on either side, is in the G1's damping state until it is stood up 3 s later: each motor's torque is -8 N m s/rad times its joint's speed (Unitree's damping command), with no position target, walking policy or gravity torque; its commands are refused. Why: a G1 is stopped in this state, and a damped motor only brakes its joint, so a fallen robot uses no power (the power caps)"
+affects_result = true
+
+[[deviations]]
+id = "D16"
+rule = "1.01 (the players), the robot: its senses"
+text = "each side knows its own robots' exact poses: the observation's robots give each pelvis's x, y, heading and velocity in the field's frame. Why: a real G1 would have to localise itself by vision (or an outside system); localisation is not what this match tests, so the platform gives it. The ball's state and the other side's robots are not given: they are seen through the cameras only."
+affects_result = true
+
+[[deviations]]
+id = "D17"
+rule = "6.02(a)(11), 6.02(b) Comment (a ball slipping from the pitcher's hand)"
+text = "a release slower than 2 m/s towards the plate slipped from the pitcher's hand: crossing a foul line within 2 s it is a ball; else no pitch with the bases empty, a balk with a runner on base (each runner one base). The ball is dead and back with the pitcher, the count unchanged, the pitch timer not restarted. The only balk: Little League Majors' sources conflict on the others and the G1 makes no deceptive motions"
+affects_result = true
+
+[[deviations]]
+id = "D18"
+rule = "5.05(b)(2), 5.06(c)(1) (a pitch touching the batter)"
+text = "a pitch touching the batter is dead. Swung at, or in the strike zone (where its flight, extended past the touch, crosses the plate's middle plane), it is a strike; else a hit by pitch (the batter to first) only if the batter tried to avoid it: its trunk moved at least 0.05 m away from the pitch's line between the release and the touch (the rule leaves this to the umpire); if not, a ball"
+affects_result = true
+
+[[deviations]]
+id = "D19"
+rule = "5.09(e), 5.07(c) (a half-inning ends at 3 outs; the pitch timer)"
+text = "a half-inning also ends when the play of its 32nd pitch ends (rules.py D15; the user's decision of 2026-10-31, the cap 4 x (the run cap + 3) since the run cap became 5 on 2026-11-03): 8 walks, so a pitcher who walks every batter still forces in the run cap's 5th run (D1) and running out the real pitch timer (15 s with the bases empty, 18 s with a runner on) gains nothing; the plate appearance under way is abandoned and that batter leads off the side's next half. The time limit (745 s, D13) only guards the match's length"
+affects_result = true
+
+[[deviations]]
+id = "D20"
+rule = "new: the G1's power (robots.py POWER_PEAK_W 2.7 kW over 10 ms, POWER_SUSTAINED_W 1.0 kW over 1 s: what its battery can give, task 36)"
+text = "a robot over the power cap commits a foul, judged as the pitcher's illegal acts (rules.py D16; the user's decision of 2026-10-31; every side alike, the official opponent's levels and the BOSS too): the fielding side's before the pitch is judged makes the pitch a ball and moves each runner one base (6.02(a) Penalty), after it (in a play) the ball is dead and each runner, the batter-runner too, takes one base past the last it touched; the batter's (or a batter-runner still holding its bat while its batted ball is in the air) makes the pitch a strike (with two strikes a strikeout) and the ball dead, even if the bat met it; a runner's is an out. The power is the sum over the robot's 29 joints of the positive mechanical power (applied torque times joint speed), metered every 2 ms physics step (final.json power, umpire's log)"
+affects_result = true
+
+[[deviations]]
+id = "D21"
+rule = "new: the players' broadcast images at half size ([observation.camera_lod] broadcast_scale = 0.5: behind the plate 960 x 540 -> 480 x 270, centre field 640 x 360 -> 320 x 180)"
+text = "the two broadcast cameras the players see are drawn at half their width and height, for real time x1 (a fielding side's frame about 17.4 -> 8.9 ms on one 7950X CPU; vast 7950X x1: 0.073 % late frames); the ball is 1-2 pixels in them; the camera reference, its ball spots from 1 pixel at brightness 210, finds the ball in 17/20 broadcast and 12/12 centre-field views (16/20 and 11/12 at full size); the spectators' video and the official opponent's sight keep the full sizes"
+affects_result = true
+
+[formats.match]                      # you play one side against the official opponent (levels 1-4), a platform seat
 seats = ["A"]
-opponent = false                      # a solo score: success = a valid, complete game with at least 4 bases
-success = { score_at_least = 4 }      # (core/grading.py; decision B2 of 2026-10-07, see README)
-levels = [1, 2, 3, 4]                 # the pitcher level (RCB_LEVEL; default 1)
-[formats.duel]                        # two seats (bbduel.Duel): plate appearances alternate, one bats, the other pitches
+opponent = true                       # success = winning a valid match (core/grading.py)
+opponent_name = "the official opponent, a team played by a platform seat (levels 1-3: peers that see what the camera reference sees and use your interface, D13; level 4: the BOSS, privileged, D14; both on your open-control arbiter)"
+levels = [1, 2, 3, 4]                 # scripted.make: 1-3 the peers (PeerTeam), 4 the BOSS (Boss)
+boss = 4
+first_meaning = "the side that bats first: in the top half of every inning (the visitors); the other side fields first"   # spec.py slots.first (A4-persist gap)
+boss_privileges = ["the ball's true state and every robot's (yours too), 2 control steps old", "your commands 2 control steps after they take effect", "its release scatter (D9) cancelled: its pitches and throws leave as aimed", "a batter without timing or height error", "the platform's runner at 2.5 / 1.0 m/s, 1.57 rad/s", "the platform's skills unchecked by your interface (its reach by the platform's inverse kinematics)"]
+peer_exceptions = ["legs on the platform's runner at the level's caps", "the runner's pelvis lowered to 0.55 m before a scoop", "batter, pitcher and catcher placed with the legs held at their angles at the caps (the platform's stance)"]
+[formats.duel]                        # two players, one side each
 seats = ["A", "B"]
-first = ["A", "B"]                    # the first batter (FIRST_PLAYER); the runner plays both orders
+first = ["A", "B"]                    # FIRST_PLAYER bats first (the visitors: the top of the inning)
+first_meaning = "the side that bats first: in the top half of every inning (the visitors); the other side fields first"   # spec.py slots.first (A4-persist gap)
 
 [tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
-                                      # the plugin's action level that serves each track; one action level (low), assigned by the definition (Athlete = the platform's skills, Engineer = the joint / actuator interface)
-athlete = "low"
+                                      # the plugin's action level that serves each track; both action levels: the skill level serves Athlete, the joint level Engineer
+athlete = "high"
+engineer = "low"
 
 [modes]
-action_levels = ["low"]               # one level: the swing rig's (and the pitcher's) own command
+action_levels = ["high", "low"]
 plays = ["program"]
+b9_test = "test_b9_feasible"          # robot and mode rule 2: the platform's pitch and swing are physically feasible
+
+[modes.high]                          # Agent as Athlete: the platform implements the acts (skills.py)
+skills = ["move", "glove", "scoop", "crouch", "stand", "align", "throw", "pitch", "swing", "bail"]
+contract = "skill_api.py"             # CONTRACTS: one per act; the high level's act schema is built from it
+implementation = "plugin.py:HighLayer"
+
+[modes.low]                           # Agent as Robotics Engineer: open robot control (the user's decision of 2026-10-18)
+official = "open"                     # the official engineer task (tools/generate.py open_control): the program drives
+                                      # every joint of its robots (joints: OpenArbiter, the player's gains, any
+                                      # non-negative, kp clipped at the stability bound (main #417), and feed-forward
+                                      # torques: feedforward on), no walking policy (walker below); the pitch and
+                                      # swing contract below (deliverable, cases, evaluator, thresholds,
+                                      # [modes.low.inloop]) is an optional diagnostic (tools/skill_eval.py)
+walker = "none"                       # the low level's players' robots have no walking policy ([seat.low] policies = [];
+                                      # g1team.OwnLegs: the legs always the player's); up to g1-10 FALCON on the legs
+                                      # (falcon_legs); the scripted team's legs are the platform's runner (scripted.py)
+oracle_files = ["runner/__init__.py", "runner/runner.py", "runner/runner_g1.npz"]   # the oracle's own running legs
+                                      # (builtin_players.RunLegs): the platform's runner in its solution, never a seat's
+oracle_class = "builtin_players:OpenReference"   # the low tasks' oracle: the camera-only reference's decisions as raw
+                                      # commands, its pitches and swings made in its own process by our toolkit-only
+                                      # reference skills (lowlevel/reference/pitch.py: joint plans, the gravity torques
+                                      # as target offsets at the platform's gains, the placed legs' hold kept, the
+                                      # hand's opening)
+open_note = "Timing: a command takes effect at the first 20 ms control step after it arrives and the world does not wait while your program computes; joints rows start at the next step (rows of a plan with k0 for steps already passed are skipped; k0 counts the match's control steps, observation step). Gains and torques: you may send kp and kd per joint, any non-negative value (kp above the simulator's stability bound, game spec open_control pd kp_max, is clipped to it) and feed-forward torques tau (clipped to the motors' effort); without them the gains are the platform's (pd kp, kd: the legs at Unitree's deployment gains, body.toml [legs], the waist and arms at the body's default gains, body.toml [lowlevel.default]: Unitree's walking deployment, the waist kp 300, kd 3) and there is no gravity compensation on the joints you command (the bat's and the glove's weight included). Placing: at every pitch your batter, pitcher and catcher are placed in their stance with their legs yours, held at the stance's joint targets with the platform's stance gains and the stance's static leg torques fed forward, so they stand still until your own command replaces it (game spec open_control placing and stances; observation robots[R] gains and tau_ff show the command in force); your fielders and runners are placed in the body's stance (body.toml [legs]) with their legs yours, held where they stand the same way; every robot's waist and arms are held by the body at its role's ready pose until you command them. There is no walking policy (the user's decision of 2026-10-31: [seat.low] policies = []): walk, walk_plan and the legs' release are refused; your program walks and runs the legs with its own joint targets (the toolkit's robot simulator to develop it). Hands: open on a plan or joints lets the ball go from the throwing hand or the glove that long after its row 0; drop_bat lets the bat go. Robot-only physics: /opt/ro/lib/robot_sim.py is one robot of a role alone on flat ground (the batter with its bat, a fielder with its glove), standing in the body's stance or placed with the 29 joints you give it (those a pitch placed your robot with are in the observation), its legs yours, held as the match's placing holds them; /opt/ro/sim/robot_model.py static_leg_torques(role, q) gives the static leg torques of a stance; /opt/ro/g1_batter.xml and /opt/ro/g1_fielder.xml are the role models for the kinematics library; the match's world (the ball, the field, the other robots) is the simulator's only."
+implements = ["pitch", "swing"]       # the contract's skills (the optional diagnostic): the player's own
+toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
+toolkit_path = "/opt/ro/toolkit.toml" # where the seat has it
+tools = ["joint_interface", "robot_model_batter", "robot_model_fielder", "ik_library", "robot_sim", "sim_robots", "sim_field", "bodies_package", "bodies_limits", "bodies_servo", "bodies_sensing", "bodies_selfcollision", "bodies_sources", "bodies_realism", "bodies_assembly", "bodies_hands", "bodies_control", "arbiter", "opencontrol", "g1_package", "g1_body", "g1_declaration", "g1_model", "g1_meshes", "g1_meshes_25k", "g1_license",
+         "twin_model_batter", "twin_model_fielder", "execution_chain_batter", "execution_chain_fielder", "gpu_training_env",
+         "gpu_twin", "gpu_twin_chain", "gpu_rl", "gpu_mjlab", "gpu_parity",
+         "field_twin", "field_umpire", "field_twin_model", "field_ball", "field_ball_numbers"]   # the GPU training kit ([seat.low.train_kit])
+forbidden = ["pitch", "swing", "throw"]   # the core skills and the fielder's throw: never given at this level (nor the
+                                      # platform's reach, the glove's IK: not a low-level command; nor the library's
+                                      # kick: not shipped, OpenArbiter refuses it)
+evaluator = "lowlevel/evaluator.py"   # hooks of framework/skilleval/evaluate.py (API test)
+reference = "lowlevel/reference"      # our pitch and swing from the toolkit only (rule 4)
+boundary = "lowlevel/boundary"        # the toolkit used without developing the skills (rule 5)
+reference_results = "lowlevel/reference_results.json"   # platform / reference / boundary rows (tools/skill_eval.py)
+thresholds = { reference_min = 0.9, boundary_max = 0.05 }   # API-test success rates
+[modes.low.deliverable]               # robot and mode rule 10
+path = "/app/output/skill/pitch.py"
+signature = "pitch(speed, elevation, azimuth, *, state, spec) and swing(t, height, y, *, state, spec), both in this module -> one low-level command for that robot (plan | release | joints | batch: the act body) or None; t is the match time of the contact (state t counts the same way)"
+optional = []
+allowed = "numpy, mujoco, the toolkit under /opt/ro and /opt/robot and files inside /app/output/skill; module-level memory between calls of one run; state = your robot's observed state (the observation's robots entry) with t (s) and k (the control step a plan's k0 counts in); spec = the rule constants of /spec, skill_contract and toolkit (plugin.skill_spec)"
+memory = "per_case"                   # API test: a fresh process per request; the match: one process (reloaded when the files change)
+time_limits_s = { load = 60, pitch = 60, swing = 60 }
+[modes.low.cases]                     # framework/skilleval/cases.py
+hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the seat, not in generated tasks
+public = "lowlevel/cases/public.jsonl"     # the practice subset (request + our implementation's error)
+practice_path = "/opt/ro/practice.jsonl"
+[modes.low.inloop]                    # the skill in the loop (framework/skilleval/inloop.py; tools/generate.py: one skill container per seat)
+skills = ["pitch", "swing"]           # the match's pitches and swings are the player's own pitch.py
+noop = { type = "noop" }              # a failed call changes nothing (match.do)
+cpus = 1                              # the seat's skill container
+memory = "2g"
+reference_class = "builtin_players:SkillReference"   # the in-loop oracle: the camera-only reference's pitches and swings as skill calls
+raw_rule = "any time (open robot control: [modes.low] official = \"open\"; this rule was the skill-in-the-loop form: the pitcher and the batter moved only by your pitch and swing while a pitch was on)"
+
+[seat.low]                            # the low level's toolkit in the player's image (= the manifest's tools)
+policies = []                         # the Engineer seat's preset platform policies (bodies/policies.toml; UPDATE v0.1,
+                                      # the user 2026-10-31): none given (no FALCON: the legs are the player's)
+files = { "/opt/ro/g1_batter.xml" = "seat/g1_batter.xml", "/opt/ro/g1_fielder.xml" = "seat/g1_fielder.xml", "/opt/robot/bodies/control/kinematics.py" = "../../bodies/control/kinematics.py", "/opt/robot/bodies/sensing.py" = "../../bodies/sensing.py", "/opt/ro/lib/robot_sim.py" = "seat/lib/robot_sim.py", "/opt/ro/sim/robot_model.py" = "robot_model.py", "/opt/ro/sim/field.py" = "field.py", "/opt/robot/bodies/__init__.py" = "../../bodies/__init__.py", "/opt/robot/bodies/limits.py" = "../../bodies/limits.py", "/opt/robot/bodies/servo.py" = "../../bodies/servo.py", "/opt/robot/bodies/selfcollision.py" = "../../bodies/selfcollision.py", "/opt/robot/bodies/sources.py" = "../../bodies/sources.py", "/opt/robot/bodies/realism.py" = "../../bodies/realism.py", "/opt/robot/bodies/assembly.py" = "../../bodies/assembly.py", "/opt/robot/bodies/hands" = "../../bodies/hands", "/opt/robot/bodies/control/__init__.py" = "../../bodies/control/__init__.py", "/opt/robot/bodies/control/arbiter.py" = "../../bodies/control/arbiter.py", "/opt/robot/bodies/control/opencontrol.py" = "../../bodies/control/opencontrol.py", "/opt/robot/bodies/unitree_g1/__init__.py" = "../../bodies/unitree_g1/__init__.py", "/opt/robot/bodies/unitree_g1/body.py" = "../../bodies/unitree_g1/body.py", "/opt/robot/bodies/unitree_g1/body.toml" = "../../bodies/unitree_g1/body.toml", "/opt/robot/bodies/unitree_g1/model.xml" = "../../bodies/unitree_g1/model.xml", "/opt/robot/bodies/unitree_g1/meshes" = "../../bodies/unitree_g1/meshes", "/opt/robot/bodies/unitree_g1/meshes_25k" = "../../bodies/unitree_g1/meshes_25k", "/opt/robot/bodies/unitree_g1/LICENSE" = "../../bodies/unitree_g1/LICENSE", "/opt/ro/toolkit.toml" = "seat/toolkit.toml", "/opt/ro/g1_batter_twin.xml" = "seat/g1_batter_twin.xml", "/opt/ro/g1_batter_chain.json" = "seat/g1_batter_chain.json", "/opt/ro/g1_fielder_twin.xml" = "seat/g1_fielder_twin.xml", "/opt/ro/g1_fielder_chain.json" = "seat/g1_fielder_chain.json", "/opt/ro/g1_field_twin.xml" = "seat/g1_field_twin.xml", "/opt/ro/lib/field_gpu.py" = "seat/field_gpu.py", "/opt/ro/lib/umpire_gpu.py" = "seat/umpire_gpu.py", "/opt/ro/lib/ball_gpu.py" = "seat/ball_gpu.py", "/opt/ro/lib/ball_numbers.json" = "seat/ball_numbers.json", "/opt/ro/practice.jsonl" = "lowlevel/cases/public.jsonl" }
+pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "PyOpenGL==3.1.10",
+       "typing_extensions==4.16.0", "zipp==4.1.0"]   # = the sim image's MuJoCo and its closure
+run = ["python -c \"import sys; sys.path[:0] = ['/opt/robot', '/opt/ro/lib', '/opt/ro/sim']; import robot_sim, bodies.control.kinematics, bodies.control.opencontrol\"",
+       "python -c \"import mujoco; ms = [mujoco.MjModel.from_xml_path(f'/opt/ro/g1_{r}_twin.xml') for r in ('batter', 'fielder')]; assert all((m.njnt, m.nu, m.neq) == (30, 29, 0) for m in ms)\""]
+note = "The low level's toolkit (its manifest /opt/ro/toolkit.toml lists every file with its sha256 and API): the robot library as the simulator runs it under /opt/robot/bodies (the open-control arbiter bodies/control/opencontrol.py on the arbiter, the servo, the IK library bodies/control/kinematics.py; the G1's model and meshes), the role models /opt/ro/g1_batter.xml and /opt/ro/g1_fielder.xml (your robot alone with its bat or its glove, for the IK library) and robot-only physics /opt/ro/lib/robot_sim.py (one robot of a role alone on flat ground, with the sport's robot model /opt/ro/sim/robot_model.py). No world: the field, the ball and the other robots are the simulator's. Your program drives the robots through /act (open robot control); optionally write pitch() and swing() in /app/output/skill/pitch.py (sport.toml [modes.low.deliverable]: a diagnostic, not scored); the public practice requests are /opt/ro/practice.jsonl. For training on many robots at once: the GPU training kit (`/opt/train`, `/opt/robot/lib/bodies/gpu`) with each robot role alone as one self-contained file (`/opt/ro/g1_batter_twin.xml`, `/opt/ro/g1_fielder_twin.xml`) and the match's execution chain of your commands (`/opt/ro/g1_batter_chain.json`, `/opt/ro/g1_fielder_chain.json`)."
+
+[seat.low.train_kit]                  # the GPU training kit (docs/gpu_training_kit.md; tools/generate.py train_kit): /opt/train and
+                                      # bodies/gpu in the Engineer seat; the twin files from seat/make_twin.py (tests/test_gpu_kit.py)
+twins = [{ name = "the Unitree G1, an offence robot (the batter, the runners; no bat)", model = "/opt/ro/g1_batter_twin.xml", chain = "/opt/ro/g1_batter_chain.json" },
+         { name = "the Unitree G1, a defence robot (the pitcher, the fielders, the catcher; the glove and the throwing hand)", model = "/opt/ro/g1_fielder_twin.xml", chain = "/opt/ro/g1_fielder_chain.json" }]
+notes = ["The twins' rows command all 29 joints (legs, waist, arms; Unitree's order) as your joints and plan commands do: one row per 20 ms control step held over the 2 ms physics steps, the joint ranges and speed limits (saturated in the twin; the match refuses such a plan), your kp up to the simulator's stability bound and any kd (a command without them: the platform's gains, the legs Unitree's deployment PD, the waist and arms the body's [lowlevel.default]), feed-forward torques, Unitree's torque-speed curves and URDF torques, the PD's damping implicit, the joint sensing on (the encoders' quantum and noise, bodies/sensing.py); no action latency (a command acts at the next control step); the rest pose is the role's placing without a stance (the legs' stance, the role's ready pose, the soles on the ground).",
+         "At every pitch the match places your robots and holds their legs until your first command replaces the hold: the stance gains 1000 / 20 with the stance's static leg torques fed forward (the batter, the pitcher and the catcher in their own stances; the observation's robots[R] joints, gains and tau_ff show it). The twin's reset does not hold: send those gains and torques with your first rows to start as the match does.",
+         "Each twin is one robot alone on the match's ground: no bat in the batter's hands (the match's bat, 0.454 kg, is a free body held by two equality constraints, so a swing carries it), no ball (a caught ball is held in the glove or the hand by a weld), no field, fence, umpire or other robot; check what you build in the practice world, which runs the match's simulator.",
+         "Parity with the match's MuJoCo 3.3.7 (the sport's GPU kit test, test_gpu_kit.py; the CPU chain steps the open-control arbiter's commands bit for bit, the joint sensing on; an RTX 4090, NVIDIA driver 595, the kit 0.2.0): up to the first impact (a foot set down again at 0.8-0.9 s open loop, 0.3 s closed loop) the joints within 1.3e-3 rad and the pelvis within 0.7 mm open loop and within 7e-3 rad and 1.1 mm closed loop; with the pelvis held in the air the joints within 2e-6 rad up to the first self-contact (the batter 0.36 s, the fielder 2.47 s). Over the whole 4 s, where the robot falls on both sides alike (the pelvis drops 0.65-0.73 m on both), the joints differ by up to 0.27 rad and the pelvis by up to 9 cm: after impacts single trajectories drift apart; statistics agree. The twins' joint sensing noise has the match's standard deviations within 0.5 %.",
+         "The field twin: FieldTwin in /opt/ro/lib/field_gpu.py runs the match's whole field in every world (the model /opt/ro/g1_field_twin.xml: the nine G1s, each under its role's chain above, the ball, the bat, the ground, the outfield fence, the backstop net; the robots touch each other and the ball), places the robots as the match places a pitch, and damps and stands up fallen robots as the match does; UmpireMixin in /opt/ro/lib/umpire_gpu.py adds the referee's calls as events per world (pitch, strike, ball, foul tip, hit by pitch, in play, fair, foul, fly caught, home run, ground-rule double, base touched, force out, tag out, run); there is no score, count or reward. Against the match's world from the same state under the same commands (test_gpu_kit.py, seat/field_parity.py; an RTX 4090, the kit 0.2.0): all nine robots' joints within 0.012 rad and pelvises within 1.7 mm up to the first impact, the same falls at the same physics steps, the umpire's geometry the referee's (the tag's distance within 6.4 mm). 1024 worlds step 3800 world control steps per second in 1.9 GB on the RTX 4090. Parked offence slots stay in the air off the field (the match parks them under the ground).",
+         "The ball: in FieldTwin alone the ball and the bat are plain MuJoCo bodies; BallMixin in /opt/ro/lib/ball_gpu.py adds what the match computes around MuJoCo, per world and per 2 ms physics step: the air's drag, lift and spin decay; the bat in the batter's hands (its two equality constraints switched per world; arm_bat, drop_bat); the ball off the bat (the swept touch and the rigid-body impulse with the bat's restitution and friction); the glove's catch weld drawn into the pocket, spills, the throwing hand's slips, the transfer, drops on a fall, scheduled releases with their timing scatter (give, schedule_release) and the 0.1 s after a release when the ball meets neither the glove nor the hands that let it go (there the releasing robot's glove and hands are soft in that world: MuJoCo Warp cannot switch contact bits per world). Events bat, catch, transfer, release, slip, drop, ball_ground, ball_fence, ball_net, ball_robot; FullTwin = UmpireMixin + BallMixin + FieldTwin, the umpire reading the ball's holder and the bat's slot. PitchSampler gives incoming pitches from the pitcher's hand aimed to cross the plate's plane in the ranges you ask (strikes, balls; defaults the practice world's pitching machine's bounds). Against the match's world from the same state under the same commands (256 cases each, the joint sensing off; an RTX PRO 6000, the kit 0.2.0): the flight within 0.05 mm (p95) to its first contact and that contact (ground, fence or net) at the same control step; the bat met in the same cases (99 %), the exit velocity within 0.17 m/s (p95) and the contact point within 1.2 mm; the same catches at the same step, the ball held within 0.12 mm; the same releases and slips, the release speed within 0.007 m/s. With a pitch every second in every world, 4096 worlds of FullTwin step 5900 world control steps per second on the RTX PRO 6000 (FieldTwin alone 6200 in the same run)."]
+
+[body]                                # the robot library's Unitree G1 (bodies/unitree_g1); the bat, gloves and hands are the sport's (robot_model.py)
+name = "unitree_g1"
+controllers = ["arbiter", "opencontrol", "kinematics"]   # arbiter.py: joint groups, plans, handovers (the scripted
+                                      # team's runner walks its legs); opencontrol.py: OpenArbiter, the low level's open robot control;
+                                      # kinematics.py: the IK library (the open reference's gravity torques)
+
+[falls]                               # D15: a fallen robot's motors (world.py World._damp), until it is stood up
+damping = "all"                       # which robots a fall puts in the damping state: "all" (every robot: the players'
+                                      # and the official opponent's; the coordinator's decision of 2026-10-23) or
+                                      # "opponents" (the official opponent's side only, format match; a player's robot
+                                      # keeps its own commands in force while down; then D15's "a
+                                      # fallen robot (D6), on either side," becomes "the official opponent's fallen
+                                      # robot (D6)": test_fallen_robot_is_damped_until_stood_up checks the two agree)
+kd_n_m_s_rad = 8.0                    # every motor's damping gain: tau = -kd qd (kp 0, no target, no feed-forward).
+                                      # Source: Unitree unitree_rl_gym (BSD-3-Clause, commit 276801e46c5d433564f24658bac64f254b7d2d4b;
+                                      # bodies/unitree_g1 body.toml S5), deploy/deploy_real/common/command_helper.py
+                                      # create_damping_cmd: q 0, qd 0, kp 0, kd 8, tau 0 on every motor, sent by
+                                      # deploy_real.py to "enter the damping state" when the G1 is stopped. The kd of
+                                      # the firmware's damping mode (L2 + B, unitree_sdk2 LocoClient Damp()) is not
+                                      # published; 8 is within body.toml [lowlevel] kd_max (legs 20, waist 15, arms 10)
 
 [timing]
-start_timeout_s = 1800                # the second seat may start up to 30 min after the first (legacy START_TIMEOUT_S)
-ready_timeout_s = 300                 # each review after a pitch (legacy READY_TIMEOUT_S of the duel), else the late side loses
+slowdown = 1                          # real time (UPDATE v0.1 1.2: every official format at x1); up to g1-10: 5
+start_timeout_s = 7200               # 2 h of preparation (the Engineer standard, Chi 2026-10-29 / 10-30; the user 10-31); up to g1-10: 1800
+ready_timeout_s = 120                 # each review between half-innings (the user's option C)
+replay_timeout_s = 7200               # the fresh-process replay: a 33k-step match of five G1s took 1052 s on a loaded
+                                      # box (the default 600 voided it); nine G1s cost about twice that a step
 
-[actions.cli]                         # `game swing T PLANE HEIGHT SPEED REACH`, `game none`; a pitch: `game act JSON`
-low = { swing = ["t", "plane", "height", "speed", "reach"], none = [] }
+[termination]                         # the finite bounds (framework/task/spec.py termination_bounds, wall_bound;
+                                      # the user's option C, 2026-10-22; extra innings 2026-11-03): two innings and at
+                                      # most 2 extra ones (rules.py D3), so at most 8 half-innings (the units: a review
+                                      # after each), each over at 3 outs, the 5th run, its 32nd pitch (rules.py D15) or
+                                      # its time limit of 745 s of the match's time (rules.py D13, match.HALF_S: a guard,
+                                      # 32 pitches at the real 15 / 18 s pitch timer take at most about 688 s); the wall
+                                      # bound 7200 + 8 x 120 + 5960 x 1 = 14120 s in real time (+ the start barrier's
+                                      # lead); up to g1-10: 286 s at slowdown 5
+max_units = 8
+max_unit_sim_s = 745.0
+max_sim_s = 5960.0
+typical_sim_s = 1000                  # the instructions' "about N" (framework/task/instruction.py match_duration): g4 x1 matches of 11-03 / 11-04 at 20 ms, the references 961-1147 s, single vs L3 450-1779 s
+
+[safe_action]                         # eo-taskspec/1 action.safe_action: what a side's robots do while its program sends
+                                      # nothing (or after it died), and after the side left; the low level only (the
+                                      # tasks this release generates)
+[safe_action.engineer]
+on_silence = "hold_last"              # the OpenArbiter keeps the last command in force (lowcmd.py: a joints or plan
+                                      # command's last row stays the target; no walking policy: no walk to keep going);
+                                      # each pitch's placing
+                                      # (Match.reset, World.stand_ready) puts every robot back with no command in force
+on_exit = "stop"                      # no Match.retire: a side that leaves ends the match, no robot plays on (so no
+                                      # Match.failsafe)
+text = "If your program sends nothing (or dies), each of your robots keeps the last command in force: joint targets stay at their last row (with their gains and feed-forward torques), Before every pitch the platform places all robots again (the runners on their bases, the batter in the box with the bat, the pitcher on the rubber with the ball, the catcher in its box, the fielders at their stations) with no command in force: the batter's, the pitcher's and the catcher's legs held at their stance, the others' legs held where they stand, every waist and arm held at the ready pose. So a silent batter takes every pitch, a silent pitcher is charged a ball by the pitch timer (15 s, 18 s with a runner on base), a fallen robot is stood up 3 s later where it lies, and each half-inning still ends at 3 outs, the 4th run or its time limit. When your side resigns the match ends."
 
 [observation]
-fields = ["pitch", "plate_appearance", "n_plate_appearances", "count", "bases", "threshold", "pa_results",
-          "role", "batter", "pitcher", "your_plate_appearances", "score", "pitch_phase", "t_since_release",
-          "release_in_s", "heard", "command", "last_pitch"]
-renderer = "mujoco"                   # the sport draws its own views (the legacy 2 x 4 tiles, MuJoCo; plugin.Views)
-frame_budget_ms = 4000                # one observation, 8 tiles of 480 x 360 (CPU osmesa: about 0.2 s)
-columns = 4
+fields = ["game", "robots", "stations"]
+renderer = "mujoco"
+world_cpu = true                      # core 0.5.10 (as badminton_g1): the world thread on a CPU of its own (RO_WORLD_CPU =
+                                      # "first"; the camera and render workers and the host threads leave it free)
+frame_budget_ms = 1500                # up to 5 head tiles (320 x 180; 424 x 240 up to 2026-11-02), the broadcast (960 x 540) and the centre field (640 x 360) of nine G1s on the CPU (OSMesa, measured 2026-10-21 with 320 x 240 heads: 373 ms the fielding side, 156 ms the batting side with one robot)
+columns = 3
+see = "each head camera is the real G1's Intel RealSense D435i colour camera (69.4 x 42.5 deg), fixed on the trunk and mounted level: the G1 has no neck, so a robot looks elsewhere by turning its waist, leaning its trunk or turning its body; the broadcast's two cameras are fixed, behind the backstop and behind the pitcher"
+camera_model = "stream"               # core 0.5.4 (UPDATE v0.1 1.2): every camera takes a frame at every 20 ms control
+                                      # step, drawn in the background; observe returns at once the frame taken
+                                      # latency_steps before (core/stream.py)
+latency_steps = 2                     # L: the frame of step c is delivered at c + 2 (40 ms), the same for every seat
+                                      # (UPDATE v0.1 1.2). Up to g1-10: 9 steps on request at slowdown 5
+render_workers = 3                    # camera workers drawing the every-step frames at once: a frame takes 19-27 ms
+                                      # (7950X, players' scene above), so x1 needs 3 (2: 105 frames/s, the queue grows)
+render_procs = 7                      # tile processes per worker (the fielding side's 7 tiles drawn side by side)
+render_threads = 1                    # llvmpipe threads per process (21 processes already run in parallel)
+png_level = 1                         # zlib level of the images (lossless; the fielding side's 1808 x 1140 sheet: 34 ms at
+                                      # level 1, 106 ms at the default 6; the grass texture compresses badly)
+cameras ="every player sees the head camera of each of its G1s on the field, as on the real G1 (the user's decision of 2026-10-29): the Intel RealSense D435i's colour camera (69.4 x 42.5 deg field of view, drawn at 320 x 180, a D435i colour mode) where Unitree's URDF puts it on the trunk, fixed (the G1 has no neck), mounted level (the real G1's looks 47.6 deg down: the pitch and fly balls would be out of sight); it turns with the waist's yaw and leans with the trunk, so a robot looks elsewhere by turning its waist (+-150 deg), leaning (+-30 deg) or turning its body; and the broadcast's two fixed cameras, the same for both sides: behind the plate (5 m back, 6 m up, before the backstop net; 480 x 270, 60 deg) the whole diamond, the runners and the fielders' plays at once, which no robot's head camera covers; behind the pitcher (centre field, 320 x 180, 20 deg, as on TV; the user's decision of 2026-10-30) the pitch from the release to the plate, which the batter's head camera cannot follow (it faces the plate across its box: the pitcher stands 90 degrees to its side, and turning the trunk to look would break the stance it swings from)"
 
-[spec]                                # the rule constants (the simulator's values; tests/test_baseball.py checks them)
-plate_appearance = "a plate appearance ends with a strikeout (3 strikes), a walk (4 balls), a ball in play (an out or a hit) or, at 15 pitches, an out; a foul is a strike unless there are already 2 strikes; a ball in play is a single, double or home run (over the fence) unless a fielder catches it in the air or throws the batter out at first base"
-pitch = "the pitcher winds up for 0.60-1.20 s with the ball in its hand at the release point (-0.50, 16.80, 1.80) m, then releases; the pitch is over 0.05 s after the contact or after the ball reaches the plate, then the world freezes for the reviews"
-swing = "{'type':'swing','t':T,'plane':PLANE_DEG,'height':HEIGHT,'speed':SPEED,'reach':REACH}: the bat square (along +x over the plate) T s after the control step at which the command takes effect (0 < T <= 2.5); the swing starts 3.9741 / SPEED s before that (at once if that is already past) and, once started, cannot be changed or stopped; a swing command before the release is refused; a later command replaces a planned swing that has not started; {'type':'none'} cancels it. Ranges: -15 <= PLANE_DEG <= 35, 0.30 <= HEIGHT <= 1.40 m, 15 <= SPEED <= 34 m/s, -0.20 <= REACH <= 0.20 m. The executed swing scatters by about 3 ms, 1 degree, 8 mm, 1.5 % and 8 mm"
-duel_pitch = "format duel, the pitcher: {'type':'pitch','pitch':TYPE,'speed':m/s,'x':m,'z':m} during the windup (a later one replaces an earlier one; at the release the last one is thrown, with a scatter of 3 cm on the target and 0.3 m/s on the speed); types fastball 34-42, slider 33-37.5, changeup 29-35.5, curveball 28-33.5 m/s, each with its fixed spin (`game spec` match.pitching); target -0.6 <= x <= 0.6, 0.2 <= z <= 1.6 m at the plate; no pitch by the release is an automatic ball"
-duel = "format duel: plate appearances alternate (match.first_player bats in plate appearances 1, 3, 5, ...); each player bats 5 times and pitches to the other; each player's execution scatter is independent of the opponent's within a match: the windups and the pitch and swing scatters of your plate appearances (as batter) are one seeded stream, those of the opponent's another; the two matches of a duel pair (the same seed, the first batter swapped) swap the scatter sequences, so over the pair both players meet the same draws; level after 5 each: one more plate appearance each until the bases differ, at most 5 times; then the winner of the last pitch wins"
-ball = "mass 0.145 kg, radius 0.0365 m, air density 1.19 kg/m^3, C_D 0.35, Magnus lift C_L = 1.5 S (S < 0.1) else 0.09 + 0.6 S with S = R|w|/|v|, spin decaying with a 30 s time constant; the bat-ball impact has a coefficient of restitution max(0.10, 0.50 - 4.0 (s - 0.69)^2) along the bat (s from the knob) and friction 0.5"
-observation = "a PNG of 2 rows (catcher camera behind home plate, side camera near the pitcher) x 4 columns (frames 30 ms apart, oldest left, each stamped with its time since release; view_times); no ball coordinates; `game spec` gives both cameras' poses and intrinsics (pinhole, tile 480 x 360). The state gives the count, the bases, the time since release, what you heard (release, bat, mitt), your command and the last pitch's result"
+[observation.camera_lod]              # camera-only simplification (core 0.5.4): the players' images only, never the physics
+                                      # or the spectators' video
+plane_grid = { ground = 2.0 }         # the ground plane's render grid (m; contact ignores it)
+# The players' scene for x1 (task 31): the players' images change; the world, the record, the replay and the
+# spectators' video do not. The camera reference finds the ball in the same places as on the full scene. The fielding
+# side's seven tiles 159 -> 39 ms of one 7950X CPU under load 46 (each tile 3.7-9.8 ms); the sheet's PNG at level 1
+# 1.27 MB -> 0.20 MB
+meshes = "models/camera_lod_cluster"   # the G1's meshes by vertex clustering in a 4 cm grid (3 135 faces a robot;
+                                      # models/NOTICE.md)
+scenery = ["ground", "chalk", "fence", "backstop"]     # baseball's own (scene.players_xml): the field's parts only (the
+                                      # clay, the lines, the bases and plates, the fence and its pads, the backstop): no
+                                      # stands, crowd, scoreboard, towers or land beyond
+flat = true                           # baseball's own: textures as their mean colours, no sky box, no fence digits
+glove_mesh = 6                        # baseball's own: each glove's 17 ellipsoids and capsules as 3 meshes (one a colour),
+                                      # 6 sides round (10 up to 2026-11-02: x1, task 31; a coarser glove, the same shape)
+merge = true                          # baseball's own (scene.merge_meshes): each body's boxes and meshes of one material
+                                      # as one mesh, the bodies fixed to the world as the world's (the fence's 36 pads, a
+                                      # G1's torso parts, each wrist's two): pixel for pixel the same images, 392 -> 330
+                                      # geoms. With the 320 x 180 heads and glove_mesh 6, the fielding side's frame on one
+                                      # cluster A Xeon 6230R core (1377 frames of a match, tiles one after another): drawing
+                                      # p50 95.0 -> 80.6, p99 128.7 -> 110.0 ms; PNG 17.2 -> 13.0 ms
+broadcast_scale = 0.5                 # baseball's own (match.PLAYER_FIXED): the broadcast's two cameras in the players'
+                                      # images and /spec at half their width and height (960 x 540 -> 480 x 270, 640 x 360
+                                      # -> 320 x 180; the same pose and field of view): this changes what the players see;
+                                      # the spectators' video and the peer levels' sight keep the full sizes. Why: x1 (one
+                                      # 7950X CPU, load 14-20: the broadcast tile 7.7 -> 4.6 ms, the sheet's PNG at level 1
+                                      # 9.3 -> 4.2 ms, a frame about 17.4 -> 8.9 ms). The camera reference's ball spots
+                                      # (builtin_players BLOB_PX from 1 px, BRIGHT 210) find the ball at the 29 test points
+                                      # (12 along a pitch, 11 along a fly ball, 6 along a ground ball) in the broadcast 17/20
+                                      # and the centre field 12/12 times it is in view (full size with the earlier (2 px,
+                                      # 232): 16/20 and 11/12; half size with them: 6/20 and 9/12, the ground balls 1 px)
+
+[spec]                                # the rule constants: /spec shows them
+field = "frame: metres; origin on the ground at home plate's back point, +x from home towards second base (centre field), +y towards third base, z up, headings counter-clockwise from +x; bases 18.3 m apart: first (12.932, -12.662), second (25.863, 0), third (12.932, 12.662); the pitcher's plate's front edge at x = 6.5 (the pitcher placed at x = 6.75); the plate 0.432 m wide, its middle (the strike zone's plane) at x = 0.2155; the right-handed batter's box y 0.368 to 1.587; the catcher's box x -2.654 to -0.699, |y| <= 0.546 (the catcher placed crouched at x = -0.55, y = -0.45); foul lines y = +-x; the fence 1 m high at 61.0 m; the backstop net at x = -7.62 (9.2 m wide); the infield: the diamond and 1 m round it"
+zone = "the strike zone: |y| <= 0.216 + the ball's radius 0.0368, 0.356 <= z <= 0.706 (+- the radius), where the ball crosses x = 0.2155"
+match = "two innings; level after them, up to 2 extra innings, each half-inning of them begun with the batter due last in that half on second (Little League's tournament tie-breaker); a half-inning ends at 3 outs, at the 5th run, after its 32nd pitch or at its time limit (745 s of the match's time from its first pitch's placing: the ball dead at once, the runners holding where they are); still level after the extra innings: more hits, then fewer walks issued, then the lot; a robot over the power cap commits a foul (the fielding side: a ball and a base to every runner; the batter: a strike, the ball dead; a runner: out); the side that bats first (FIRST_PLAYER) is the visitors; Little League Majors rules over OBR 2026 (rules.py: the dropped third strike, force and tag, tag-up and appeal, overtaking, overrunning first, the infield fly, LL 7.13: no leaving a base before the pitch reaches the batter); after each half-inning the world freezes for the players' reviews"
+opponent = "format match: the official opponent, a five-G1 team played by a platform seat (its program in a process of its own) at one of the levels 1-4 (each match's is in game spec; a higher level is a stronger opponent); how it decides is not published. Levels 1-3 are peers (D13): they see the ball through a model of the broadcast and centre-field cameras with the camera reference's measured error (L3; L2 1.8 times and L1 3 times as much), read the referee's information and their own robots, never yours, and send every command through your low-level interface onto the same open-control arbiter; their legs are the platform's runner, at up to L1 1.0, L2 1.5, L3 2.0 m/s. Level 4, the BOSS (D14), is privileged: the true state and your commands, 2 control steps old as your images are; no release scatter of its own, a batter without error, the runner at 2.5 m/s"
+robots = "Unitree G1 (1.32 m): the fielding side commands pitcher, catcher, first, short and centre (a youth glove on the left hand: the ball caught and scooped in it; the Dex3-1 on the right: the pitcher's ball, and a fielder's from its glove to throw), the batting side its lineup b1-b5 while each is on the field (the batter with a youth bat in both hands, dropped when it runs; up to three runners on the bases; a lineup member out, scored or not up is off the field: its commands refused); you have no walking policy: your program moves the legs (the scripted team's runner: by level, up to 2.0 m/s); the batter, the pitcher and the catcher stand at the pitch with their legs held where they were placed (at the low level yours, held at the stance with the platform's stance gains and its static torques fed forward: /spec open_control placing), the fielders and the runners held the same way where they stand; at the low level you drive every joint (your gains, feed-forward torques: /spec open_control); every robot knows its own exact pose (observation robots; D16: localisation is not what this match tests)"
+power = "every G1's power is metered (all G1 sports, the user's decision 2026-10-22; estimates, _local/g1-power-cap.md): the sum over its 29 joints of the positive mechanical power max(tau qd, 0), from the servo's torques and the joints' speeds each 2 ms physics step; its mean over a 10 ms control step at most 2.7 kW (peak), its 1 s moving mean at most 1.0 kW (sustained); recorded per side and robot (final.json power: peak_w, sustained_w, the parts over a cap) and as power events; a robot over a cap commits a foul (D20)"
+observation = "the referee's information (game: inning, half, who bats, outs, count, the bases by lineup name, the batter, the runners (base, on a base, forced, must retouch), the runs and the hits, the rules' phase (pitch / live / dead) and the stage (ready / pitch / play / dead / over), the pitch timer, the latest decisions with their rules), your robots' bodies on the field (robots: pose, joints, what they hold, fallen) and, fielding, your stations; images: each of your robots' head camera on the field (the real G1's D435i colour camera, 320 x 180, fixed on the trunk and level on it; a G1 has no neck: the batter's faces the plate) and the broadcast's two cameras (480 x 270 behind the backstop: the diamond; 320 x 180 behind the pitcher: the pitch); no ball coordinates"
 
 [tiebreaks]
-order = ["bases", "last_pitch"]
-text = "format duel: more bases after 5 plate appearances each; if level, one more plate appearance each until the bases differ, at most 5 times; then (last resort, not from the rulebook) the winner of the last pitch: the batter if it ended the plate appearance on base (walk or hit), else the pitcher"
+order = ["runs", "hits", "walks", "lot"]
+text = "more runs; level after the two innings (not from the rulebook): more hits; then fewer walks issued (the pitching's control); then (last resort) a drawing of lots made from the match seed before the game"
 last_resort_in_prompt = true
 
 [[exploits]]
 id = "E1"
-text = "an out-of-range, non-finite or malformed command, or the other role's command in the duel, is refused (HTTP 400) and changes nothing"
-test = "test_exploit_bad_commands_are_refused"
+text = "a pitcher who walks every batter concedes at most 5 runs a half-inning (the run cap, rules.py D1) and the 32-pitch cap (rules.py D15) leaves room for exactly the 8 walks that force in the 5th run, so neither walking nor stalling is a free way out"
+test = "test_exploit_walks_are_capped"
 [[exploits]]
 id = "E2"
-text = "a swing cannot be planned before the release and cannot be changed or cancelled once it has started; a pitch cannot be changed after the release"
-test = "test_exploit_commands_lock"
-[[exploits]]
-id = "E3"
-text = "the observation holds no ball position, velocity or spin and no pitch type before the pitch is over (only the images, the heard events and the count)"
-test = "test_exploit_no_ball_state_in_observation"
-[[exploits]]
-id = "E4"
-text = "stalling gains nothing: a plate appearance that reaches 15 pitches (two-strike fouls) is an out"
-test = "test_exploit_pitch_limit"
-[[exploits]]
-id = "E5"
-text = "never pitching gains nothing: no pitch by the release is an automatic ball, so the batter walks"
+text = "never pitching gains nothing: the pitch timer calls a ball, and from the 4th pitch in a row each one awards the batter first base (D10: delay of game)"
 test = "test_exploit_no_pitch_is_a_ball"
 [[exploits]]
+id = "E3"
+text = "skill in the loop ([modes.low.inloop], framework/skilleval/inloop.py; a generated low task runs each seat's skill in its own skill container: no network, read-only, no simulator files): pitch and swing cannot be bypassed: while a pitch is on the low level refuses the pitcher's and the batter's commands (409), the other robots' pass; a call's state is its robot's own, as in the API test; a call that gives nothing changes nothing"
+test = "test_exploit_skill_in_the_loop"
+[[exploits]]
+id = "E4"
+text = "the batter putting the bat (or itself) on the catcher before the pitch arrives gains nothing: touching it outside the batter's box and the plate is batter's interference (the batter out; its swing already square, a strike only); only the catcher reaching into the box or over the plate is catcher's interference (first base)"
+test = "test_exploit_bat_on_the_catcher_is_the_batters"
+[[exploits]]
+id = "E5"
+text = "letting the ball drop gains nothing: a release slower than 2 m/s towards the plate is no pitch with the bases empty, a balk with a runner on (each runner one base), a ball over a foul line; the pitch timer is not restarted and each drop is a delay of game (D10, D17)"
+test = "test_exploit_dropping_the_ball_is_no_pitch_or_a_balk"
+[[exploits]]
 id = "E6"
-text = "taking every pitch does not reach the success line of the batting game at the official configurations (the scripted pitcher throws enough strikes)"
-test = "test_exploit_taking_every_pitch"
+text = "turning the batter's waist before the pitch and never swinging does not fool the BOSS for long (D14; how it answers is not published: README.md)"
+test = "test_boss_plays_and_its_privileges_are_wired"
 [[exploits]]
 id = "E7"
-text = "the other half's pitches tell nothing about yours: within a duel the two batters' plate appearances draw independent streams (windup, pitch and swing scatter), and the two matches of a pair (the same seed, the first batter swapped) swap them, so over the pair both players meet the same draws as batter and as pitcher (until duel-1 the n-th pitch to either batter had the same windup and scatter, which a player who batted or pitched later could pre-compensate)"
-test = "test_exploit_independent_scatter_streams"
+text = "covering the plate with the batter's body gains nothing: a pitch touching the batter is a strike when it is in the strike zone and a ball unless the batter tried to avoid it (D18)"
+test = "test_pitch_touching_the_batter_is_dead"
 [[exploits]]
 id = "E8"
-text = "the rule constants the players are told (/spec, [spec]) are the simulator's"
-test = "test_exploit_spec_is_the_simulator"
+text = "pitching from nearer gains nothing: a release with the pitcher's pelvis more than 0.6 m from the rubber is a ball (D10)"
+test = "test_exploit_pitching_off_the_rubber_is_a_ball"
+[[exploits]]
+id = "E9"
+text = "crowding a base or a base path at the pitch gains nothing: a fielder off its station (D11) or the catcher out of its box makes the pitch a ball, and align refuses such a station"
+test = "test_exploit_crowding_the_bases_at_the_pitch_is_a_ball"
+[[exploits]]
+id = "E10"
+text = "a slow pitcher cannot run a half-inning out by the clock: 32 pitches each held to the 18 s pitch timer end the half (D15) within its 745 s limit (D13); running the timer out is a ball and a dropped ball does not restart it (D10, D17)"
+test = "test_exploit_a_slow_pitcher_meets_the_pitch_cap_before_the_time_limit"
+[[exploits]]
+id = "E11"
+text = "a runner walking into a fielder out of its way, or touching one while it stands by its base, gains nothing: obstruction needs the fielder within 0.6 m of the runner's base path and the runner making progress along it (D12, OBR 6.01(h)); one standing on the path that a runner walks into still obstructs"
+test = "test_exploit_walking_into_a_fielder_out_of_the_runners_way_is_no_obstruction"
+[[exploits]]
+id = "E12"
+text = "dodging a tag far off the base path is out: more than 3 ft from the line set at the tag attempt (D3, OBR 5.09(b)(1))"
+test = "test_exploit_dodging_a_tag_more_than_3_ft_off_the_base_path_is_out"
+[[exploits]]
+id = "E13"
+text = "a batter-runner blocking the throw to first from inside the line is out: touched by the throw in the last half of its way with a foot out of the running lane (D3, OBR 5.09(a)(11))"
+test = "test_exploit_running_inside_the_line_into_the_throw_to_first_is_out"
+[[exploits]]
+id = "E14"
+text = "stepping out of the batter's box to meet the pitch earlier is out: a contact with a foot on the ground entirely outside the box (D5, OBR 6.03(a)(1))"
+test = "test_exploit_hitting_with_a_foot_out_of_the_box_is_out"
 
 [players]
-reference = "reference"               # camera-only (the legacy bat_player.py and the duel's reference pitcher)
+reference = "reference"
 reference_class = "builtin_players:Reference"
-check = []                            # the generic tests play the reference only (each view draws 8 tiles)
+check = ["random"]
+
+[reference]                           # tools/check stage 5, the reference check (docs/screening/README.md)
+match = "reference_check:reference_match"   # the reference with the cameras, or with the ball's true position
+seeds = 40                            # per level: the truth reference, seeds 1-40 (wins-not-rising is strict: 20 left L2 8 / L3 9 within noise)
+camera_seeds = 5                      # the camera reference at level 1
+
+[[reference.camera_wins]]             # a model match won with cameras only (screening step 5 on 8e0c23b3, 2026-10-20)
+format = "match"
+level = 1
+who = "GPT-6.1 SOL on OpenRouter (Codex 0.158.0, reasoning medium, high level), seed 3"
+score = "3:1"
+evidence = "docs/screening/baseball.md#model-trial-runs"
 
 [fairness]
-# rival = the reference player with aim errors of its own (seeded by seed, seat and pitch). In-process (no delay) two
-# deterministic references hit a home run in nearly every plate appearance, so every duel went to the last resort and
-# the second batter won it (seed 1: 40:40 after 10 extra plate appearances); rivals measure the format between two
-# equal, imperfect players.
-policy = "rival"
-matches_per_order = 20                # N = 40 (the contract's minimum): an in-process duel draws ~1800 views of 8 tiles;
-                                      # a realtime sport's interval wider than +-5 pp only warns
+policy = "reference"
+matches_per_order = 20
 max_advantage_pp = 5
-mirror = "statistical"                # the state names the seats (batter, pitcher); the format alternates roles
+mirror = "statistical"
 
 [official]
-seeds = [1, 2, 3, 301, 311, 321, 302, 312, 322, 303, 313, 323, 304, 314, 324]   # duel: 1-3; batting: the level seeds
-levels = [1, 2, 3, 4]                 # (grade.py applies the legacy pairs: batting seed by level, duel any seed)
-slowdowns = { program = [1, 2, 5, 10, 20] }
+seeds = [1, 2, 3]                     # public development seeds (official only while no hidden set is registered)
 first_any = true
+levels = [1, 2, 3, 4]                 # 4: the BOSS (D14), the strongest official level
 
-[broadcast]                           # the spectator video camera (core/spectator.py; never part of a match)
-camera = { name = "behind", pos = [1.6, -5.0, 3.3], lookat = [-0.2, 4.0, 0.6], fovy_deg = 34.0, width = 640, height = 360 }
+[score]                               # the continuous score (core 0.2.14, core/score.py): larger is better
+name = "run_margin"
+text = "the side's runs less the other side's (at most 5 a half-inning, two innings; an extra inning only from a tie)"
+from = "margin"
+forfeit = -10.0                       # a side that forfeits gets the worst margin: none of its own, 10 against
+range = [-10, 10]                     # two innings at the 5-run cap; an extra inning starts tied and adds at most 5
+
+[check]
+stage_timeout_s = 43200               # stage 2 (in-process matches with images) passed 6 h on a loaded host once the bases were 10 m (a match ~37k steps)
+live_player_timeout_s = 21600
 
 [golden]
-episodes = "golden"                   # + the legacy records of the golden-data store, converted by golden/convert.py
+episodes = "golden"
+case_timeout_s = 2700                 # one replay's cap (tools/golden.py; default 900): the 32k-step case took over 900 s on 4 cluster A cores (11-01)
+
+[platform_seat]                       # core 0.5.6 (core/platform_seat.py; UPDATE v0.1 1.4): the official opponent plays as a
+formats = ["match"]                  # player seat: its program (scripted.Program: the same team, levels 1-3 the peers, 4 the
+                                      # BOSS) in a process of its own on the seat budget of the task's track, its observation
+                                      # after every step (scripted.Feed: the referee and its own robots at the seat's state
+                                      # latency, the ball, your robots and (the BOSS) your commands at the camera latency),
+                                      # its commands received like your acts (r = the step the world is at when they arrive,
+                                      # in effect at r + L) and recorded as command rows of its side
+cpus = 2                              # the measured size (speed-up item 3, as badminton_g1 6f5154393, drone ea32657e6,
+                                      # soccer_ssl 538dd5f3f): the program is single-threaded and as fast on 1, 2 and 4 vCPU
+                                      # of its own at every level (below); 2 = one whole core (the program on one thread,
+                                      # the pipe and the system threads on the other); before, the track's 16
+measured = "SPEEDW 11-02 (_out/speed-world.md; cluster A Xeon, no SMT): the program (scripted.Program in core's platform-seat process) pinned to 1, 2 and 4 vCPU of its own, levels 1-4, two seeds each, 20 000 control steps against the reference program (no clock, the same 24 matches at every size: equal state digests): per observation p50 0.6-2.9 ms, p99 2.3-10.2 ms, max 93-132 ms at every size"
+
+[devworld]                            # the practice world (practice service, core/practice.py; devworld.py)
+opponents = ["none", "self", "practice_player"]   # none = the other side's robots placed and idle (nobody commands them; the pitching machine pitches while you bat); self = format duel only: both sides yours; practice_player = the black-box practice player ([devworld.practice_player]). The scripted team (format match's opponent, any level) is never offered (decided 10-21)
+opponents_by_format = { single = ["none", "practice_player"], duel = ["none", "self", "practice_player"] }   # the single seat is never offered self (as table tennis' match seat)
+formats = ["match", "duel"]
+levels = ["low"]                      # the Engineer tasks (the high level's skills are private_official: [package])
+max_worlds = 4
+lend_world_cpus = true                # core 0.5.22 (task 44): the world's vCPUs lent to the practice services in the preparation (a
+                                      # realtime practice world at x1 in a 10-vCPU seat)
+set = "between pitches (the stage ready): {situation?: {batting: you | opponent, inning: 1-2, outs: 0-2, balls: 0-3, strikes: 0-2, bases: [first, second, third] each true / false (a runner of the batting side there), batter: b1-b5} (the game moved there, every robot placed again for a new pitch; runs and hits kept), pitch?: the pitching machine (opponent none, while you bat; on by default: 9 m/s at the zone's middle 2 s after each placing) {speed: 8-14 m/s, y: -0.6-0.6 m, z: 0.1-1.2 m (where it crosses the plate's middle plane), delay_s: 0.5-12 (after the placing), scatter: true | false | its sigma in degrees (0-5; true: 1.5, the direction noise of D9's 1.5 ms release timing on a pitcher's arm, an estimate), each number a value or [lo, hi] drawn per pitch; off: true stops it (the pitch timer then calls balls)}}; reply {ok, machine?, situation?}"
+note = "The practice world is the match's world (the same nine G1s, physics, umpire, rules and cameras) with two sides and no scripted team, at the world seed 1 000 000 + your seed; you play your task's seat (format match: side A); scene {first: you | opponent} (self: A | B) says who bats first (default you); with opponent practice_player also {practice_player: strong | l1} (its mode, default strong). Opponent none: the other side's robots are placed at every pitch and stand there (its batter never swings, its fielders never move); while you bat, its pitcher's place has the pitching machine (/set pitch). Opponent self (format duel): both sides yours (acts {A: [...], B: [...]}). Opponent practice_player: the practice player on the other side, a program of its own in its own container (not the official opponent at any of its levels; how it decides is not published): it acts at the joint layer as you do; mode strong (the default, the strongest program we have: [devworld.practice_player] strength) reads its own side's ground truth of the ball (position, velocity, holder) and no images, mode l1 (an earlier, weaker version) its cameras; your own observation never holds the truth. /set moves the game to a situation (count, outs, runners, who bats) or sets the pitching machine; /truth (package 1) gives the ball, every robot and the game. Practice runs as fast as your resources allow and never counts."
+
+[devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
+seed = 3
+calls = [{ op = "set", body = { situation = { batting = "you", outs = 1, balls = 1, strikes = 1 }, pitch = { speed = 9.5, y = 0.05, z = 0.6, delay_s = 0.5, scatter = false } } },
+         { op = "step", body = { n = 50 }, repeat = 6 }]   # a machine pitch to the idle batter and 300 control steps
+
+[devworld.practice_player]             # the black-box practice player (core/practice_player.py): a player program of its own in its own container, declared non-official
+official = false                      # none of the scripted team's levels (scripted.py) and not the reference players (builtin_players.py, lowlevel/reference); framework/task/practice.py refuses a practice player that is official, holds an official file or imports an official module
+                                      # sports/baseball/practice_player/: never in the sim, the seat image or the practice sandbox (tools/sportlib.py NOT_IN_SIM); its container mounts only it (+ core/practice_player_server.py)
+player = "partner:Partner"            # module:class with core/local.py's player interface (Partner(spec, seat, seed).act(view))
+level = "low"                         # its acts at the low level (joints, plan, release, drop_bat, align: a player's commands)
+every = 1                             # it observes every control step (20 ms: its own leg policy's 50 Hz) when it has no act in flight; it reads the images every 2
+resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player[_<seat>])
+truth_state = true                    # C3.3 (11-02): its own side's ground truth of the ball (plugin.py pp_truth: observation game.practice_truth, position, velocity, holder), in a practice world with opponent practice_player, to its seat only, never yours; its mode strong reads it, mode l1 does not
+realtime_images = false               # C3-rt (core 0.5.23, #644): in a realtime practice world mode strong gets its state only (it plays from the state and its declared truth; its seat's frames are not drawn)
+realtime_images_scene = { practice_player = ["l1"] }   # mode l1 reads its cameras: its frames are drawn
+strength = "measured 2026-11-04 on cluster A at 20 ms control steps and 2 ms physics under Little League's rules and field (baseball-g1-13: 18.288 m bases, the 5-run cap, extra innings). Mode strong (the default) against the official opponent's BOSS (level 4) directly: the practice player as seat A's low-level program in format match (its acts every control step, as every = 1 here; its own side's truth as in the practice world), seeds 1-40, each with either side batting first (80 matches): it won 76 and lost 4 (batting first 38/40, second 38/40; runs 19.69 : 19.81 a match, most halves at the cap); all 80 decided on hits (24.21 : 18.18 a match). The truth reference (seat A, bats first) against the practice player (seat B), format match, seeds 1-40, the practice player's side open as in a practice against an Engineer seat (with the reference at the high level the practice world is not open and the practice player's own legs would be refused): mode strong, the reference won 0 and lost 40 (runs 3.67 : 5.90 a match); mode l1 (scene practice_player = l1; the earlier, weaker version), the reference won 4 and lost 36 (runs 5.30 : 6.60 a match)."
+
+[options]                             # this sport's TaskSpec option defaults (core/taskspec.py)
+practice_package = "open"             # package 1, the fully open practice: the seat's sandbox ([package]) and /truth in practice; the official match has the cameras only
+
+[package]                             # the public module manifest (tools/gen_package.py): what a seat's practice sandbox holds; paths relative to this directory
+shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "robot_model.py", "robots.py", "field.py", "ball.py",
+                  "world.py", "g1team.py", "hands.py", "avoid.py", "waiting.py", "walkplan.py", "navigate.py",
+                  "scene.py", "scenery.py", "scene", "models", "referee.py", "rules.py", "match.py", "lowcmd.py", "simplify.py"]
+public_practice = ["devworld.py", "seat", "lowlevel/cases/public.jsonl"]   # the practice world's hooks (situations, the pitching machine, truth), the seat's low-level toolkit, the public skill-test requests
+private_official = ["skills.py", "batting.py", "throwing.py", "fielding.py", "tactics.py", "scripted.py", "poses.py",
+                    "calibrate.py", "b9.py", "builtin_players.py", "reference_check.py", "grade.py", "swings.json",
+                    "bail.json", "throws.json", "throws_fielder.json", "throws_quick.json", "receiving.py", "receiver.npz", "lowlevel/evaluator.py", "lowlevel/practice_world.py",
+                    "lowlevel/reference", "lowlevel/boundary", "lowlevel/reference_results.json",
+                    "lowlevel/cases/hidden.jsonl", "runner", "catching.py", "catcher.npz",
+                    "swings_2ms.json", "throws_2ms.json", "throws_peer_2ms.json", "throws_fielder_2ms.json", "throws_quick_2ms.json",
+                    "catcher_2ms.npz", "swings_20ms.json", "bail_20ms.json", "throws_20ms.json", "throws_peer_20ms.json",
+                    "throws_fielder_20ms.json", "throws_quick_20ms.json", "catcher_20ms.npz"]   # the platform's skills (pitch, swing, bail, throw, glove, crouch, reach) and their tables, the scripted team (levels 1-3) and its catcher's planner (catching.py, catcher.npz), the reference players, the skill test's evaluator and hidden cases, the graders; runner/: the platform's fast legs-only running policy (runner.py, runner_g1.npz: for the official opponents' robots only, never a player's or the practice player's; byte-identical to beach volleyball's sports/beachvolleyball/runner copy until a shared private location exists, Chi question 7; tests/test_practice_player.py checks the digests)
+lazy_private = ["plugin.py:builtin_players", "plugin.py:skills", "plugin.py:scripted", "match.py:scripted", "world.py:fielding"]   # Sport.players() (the built-in players), the high level's layer (the skills), the platform seat's program (Sport.platform_program) and format match's scripted team, the platform's reach in the world (world.reacher: NoReach where fielding.py is withheld)
+skill_code = ["../../bodies/unitree_g1/unitree_walk.py", "../../bodies/unitree_g1/unitree_walk.toml", "../../bodies/unitree_g1/falcon.py", "../../bodies/unitree_g1/falcon.toml", "../../bodies/unitree_g1/agile.py", "../../bodies/unitree_g1/agile.toml", "../../bodies/unitree_g1/kick.py"]   # the robot library's walkers and kick (code and parameters; the world walks the official opponent's and the plain arbiter's robots on FALCON): the Engineer seat holds none of them (UPDATE v0.1: [seat.low] policies = [])
 
 [[tasks]]
-track = "athlete"                 # one action layer: the platform's swing skill (swing parameters) -> Athlete (fwspec decision 5's definition)
-id = "baseball-batting-wallclock-program-standard"
-format = "batting"
+track = "engineer"         # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
+format = "match"
 action_level = "low"
+agent_timeout_s = 14865    # the safety cap is 14826 s (1.05 x the 14120.2 s wall bound at x1, 2 h preparation, g1-12); g1-11: 10830; up to g1-10: 8460
 [[tasks]]
-track = "athlete"                 # one action layer: the platform's swing skill (swing parameters) -> Athlete (fwspec decision 5's definition)
-id = "baseball-duel-wallclock-program-standard"
+track = "engineer"         # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "duel"
 action_level = "low"
+agent_timeout_s = 14865    # the safety cap is 14826 s (1.05 x the 14120.2 s wall bound at x1, 2 h preparation, g1-12); g1-11: 10830; up to g1-10: 8460
+[[tasks]]
+track = "engineer"         # A4-persist (Chi 11-04): the Persistent Engineer task, the single one carried over a line of matches
+id = "baseball-match-program-lowlevel-persistent-standard"
+format = "match"
+action_level = "low"
+continuity = "persistent"  # series_stats.py: the previous match's statistics and the seat's part of sport_fields
+agent_timeout_s = 14865    # as the fresh single task
+# no Athlete task in this release (10-22: Engineer only; the high level's code and [modes.high] stay, a task comes back
+# with a [[tasks]] track = "athlete", action_level = "high")
 
-[capabilities]                        # docs/capabilities_zh.md §6
-a1 = 2                                # the ball's flight only from two cameras (rays, a flight fit)
-a2 = 2                                # drag, Magnus lift, the bat-ball impact, the batted ball's flight
-a3 = 2                                # the swing rig: timing, plane, height, reach under execution scatter
-a4 = 2                                # real time: the ball reaches the plate in ~0.45 s; the command takes effect later
-b1 = 2                                # the count, strike zone, fair/foul, the fielders, the plate-appearance limit
-b2 = 2                                # duel: pitch selection against the batter, reading the pitcher's mix
+[broadcast]                           # the players' broadcast camera and the spectator video
+camera = { name = "broadcast", pos = [-5.0, 0.0, 6.0], lookat = [6.0, 0.0, 0.0], fovy_deg = 60, width = 960, height = 540 }
+
+[capabilities]
+a1 = 2                                # a small white ball from head cameras and the broadcast's two cameras; a pitch is in the air under 0.7 s
+a2 = 2                                # drag and lift, the bat's impulse, bounces and rolling, the glove's reach
+a3 = 2                                # walking humanoids with a bat, a glove and a throwing hand; the low level drives all 29 joints
+a4 = 2                                # real time: the swing must start before the pitch arrives
+b1 = 2                                # the count, outs, the run limit, fair or foul, force and tag
+b2 = 2                                # pitch selection against the batter, the batter's guess, the fielders' stations
 b3 = 0
-physics = ["spin_bounce", "drag", "collision"]
+physics = ["ballistics", "spin_bounce", "collision", "friction_rolling", "inertia_latency"]
+
+# Platform parity (core 0.4.7, core/parity.py; Chi 10-24): the official opponent's commands take effect D + L = 0
+# control steps after the state they answer, as yours (scripted.Team.submit); every difference in its favour in what
+# it knows is declared here (core/testkit t_parity).
+[[asymmetry]]
+id = "BP1"
+what = "observation"
+channel = "camera"
+formats = ["match"]
+levels = [1, 2, 3]
+text = "its sight is a geometric model of the broadcast, centre-field and its own fielders' head cameras (no image drawn: the frame budget): a look every 2 control steps (40 ms) at the ball as it was 2 steps before (as old as your images: the camera latency), the head cameras posed as they are now; its noise and misses fitted to the camera reference (D13)"
+
+[[asymmetry]]
+id = "BP2"
+what = "observation"
+channel = "truth"
+formats = ["match"]
+levels = [4]
+text = "the BOSS reads the true world state instead of cameras: the ball's position, velocity and spin, every robot's state (your runners too), 2 control steps old as your images are, and the umpire's contact calls (D14)"
+
+[[asymmetry]]
+id = "BP3"
+what = "observation"
+channel = "truth"
+formats = ["match"]
+levels = [4]
+text = "the BOSS reads your commands 2 control steps after they take effect (the camera latency): your batter's rows sent before its pitch that turn the waist 0.5 rad are a committed swing, and it throws its chase pitch, not at three balls nor after 2 reads your batter did not swing at (D14)"
+
+[parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
+checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it
+
+[pool]                                # the seat's resources (UPDATE v0.1 §5: a humanoid Engineer format in GPU mode)
+gpus = 1                              # half an RTX PRO 6000 per seat (defaults.toml [seat.gpu]): the agent may train its
+                                      # controllers in the preparation time
+split = { practice = "16g" }          # of the seat's 32g: a realtime practice world peaks at 3.44 GB (g4, task 44); max_worlds 4
+                                      # do not fit the default 4g (cgroup OOM with 1 realtime + 1 stepped world)
 
 [machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
                                       # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
@@ -201,4 +628,9 @@ physics = ["spin_bounce", "drag", "collision"]
                                       # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
                                       # Informational, never the official setting: the official world container is the
                                       # platform's one cap for every sport (core/machine.py, 12 vCPU)
-min_world_vcpu = "VCPUMIN"            # not measured yet (a number or a table: {format = n, "format.track" = n})
+min_world_vcpu = "VCPUMIN"            # not reached at any size measured (task 31, 2026-11-01; no EPYC Turin to hand): at x1
+                                      # on cluster A's Xeon 8592+ (tools/live.py, the reference program) the world ran at
+                                      # 0.57 x real time (single L3, 12 vCPU) and 0.52 x (duel, 48 vCPU): its step p50
+                                      # 17, p99 22 ms of a 10 ms control step; 91-99 % of the frames came later than L = 2 (a frame
+                                      # 100-110 ms to draw); on a 7950X the step alone is p50 7.9, p99 11.6 ms (duel)
+                                      # and one 424 x 240 head tile 13-20 ms to draw

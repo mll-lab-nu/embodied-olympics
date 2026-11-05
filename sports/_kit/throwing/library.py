@@ -4,7 +4,7 @@ stance: the release as the robot measures it (speed, angle, and heading against 
 throw stands (valid, or a failure only for leaving the sector: the athlete aims by turning). The high level's planner
 (kit.throwing.sport.HighLayer) throws the entry nearest to a requested release, from where the entry was measured: the
 technique's own stance, turned up to TURN_MAX for the requested heading (placed: about the circle's centre, which
-keeps the robot's feet as far from the rim; on a runway in place); /spec lists the entries with their stance. The sport's throws.json is written by sports/_kit/throwing/optimize.py with its techniques (or alone: --library).
+keeps the robot's feet as far from the rim; on a runway in place); /spec lists the entries with their stance. The sport's throws.json is written by sports/_kit_offline/throwing/optimize.py with its techniques (or alone: --library).
 """
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ SCALE = {"speed": 0.1, "angle": 5.0, "heading": 5.0}   # the distance's units: 1
 FAR = 1.5                                               # a request farther than this from every entry is refused
 TURN_MAX = 20.0                                         # deg: the planner turns a technique's stance at most this far
 MATCH_ROUNDS = 30                                       # match_validity: rounds of a match's conditions
+B9_VALID = 0.9                                          # robot and mode rule 2: the safest technique valid this often
 
 
 def build(ev) -> list[dict]:

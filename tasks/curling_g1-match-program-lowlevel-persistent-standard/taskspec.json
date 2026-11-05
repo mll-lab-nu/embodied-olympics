@@ -1,0 +1,298 @@
+{
+ "action": {
+  "batch": false,
+  "in_flight_per_robot": 1,
+  "layer_delay_steps": 0,
+  "limits": "derived",
+  "safe_action": {
+   "on_exit": "stop",
+   "on_silence": "stop",
+   "text": "If your program stops acting, nothing moves on the ice (no stone is thrown for you) and your chess clock (3600 s; on your turn and during your reviews) keeps running; when it runs out, or your session ends on your turn, you lose the match at once and the rest of the stones are not thrown (a forfeit: stone_share 0). A delivery that fails (the robot fell before the release, touched the moving stone after it, or the stone never reached the release line) removes only that stone and the match goes on (deviation D12)."
+  }
+ },
+ "action_layer": "joint",
+ "continuity": "persistent",
+ "deliverables": {
+  "final_program": "post_match",
+  "post_match": {
+   "diagnosis_file": "/app/output/DIAGNOSIS.md",
+   "file": "/app/output/controller.toml",
+   "text": "The match is over and its result is final: nothing you do now changes it. Two last steps, never scored (within 10 minutes for both; skip what you cannot do):\n\n1. Write `/app/output/controller.toml` for the program you fielded last, so that the platform can restart it on its own in a clean seat. Fields: `entry` = the command that starts it (one shell line, or an argv list), `cwd` = its working directory, `deps` = what it needs (its own program and data files, and the pip packages it imports), optionally `env` = {NAME = \"value\"}. Example: entry = \"python3 /app/output/runner.py\", cwd = \"/app/output\", deps = [\"/app/output/runner.py\", \"/app/output/plan.json\", \"numpy\"]. The platform restarts it from this file to check that it joins and acts; without the file, or if that fails, it restarts the process of your last deploy instead.\n2. This is a persistent series: review the whole match you just played and write `/app/output/DIAGNOSIS.md`, which carries over to your next match. For each weakness you saw: the evidence (the match time of each moment, and what happened), what you suspect causes it, and what you would test next.\n\nDo not change or restart the program you fielded: this match's program stays as it played. Then end your session.",
+   "window_s": 600.0
+  }
+ },
+ "format": "solo",
+ "integrity": {
+  "abort": "at_breach",
+  "on_exceed": "platform_fault",
+  "tolerance": {
+   "late_step_p99_s": 0.05,
+   "model_access_lost": {
+    "match_fraction": 0.05,
+    "min_s": 120
+   },
+   "plan_miss_floor": 2,
+   "plan_miss_fraction": 0.01,
+   "render_miss_floor": 2,
+   "render_miss_fraction": 0.01,
+   "world_lag_max_s": 2.0,
+   "world_lag_p99_s": 0.5
+  }
+ },
+ "machine": {
+  "fits": true,
+  "machine_vcpu": 48,
+  "min_seat": {
+   "source": "platform",
+   "vcpu": 8
+  },
+  "min_world": {
+   "render": null,
+   "status": "not_measured",
+   "vcpu": null
+  },
+  "platform_seat": {
+   "basis": "the engineer track's seat size (not measured)",
+   "vcpu": 16
+  },
+  "practice_players": {
+   "count": 1,
+   "vcpu_each": 1
+  },
+  "seats": {
+   "count": 1,
+   "l3_domain": true,
+   "vcpu_each": 16
+  },
+  "status": "set",
+  "system": {
+   "vcpu": 2
+  },
+  "total_vcpu": 47,
+  "unit": "vCPU",
+  "unit_is": "one hardware thread (a logical CPU)",
+  "world": {
+   "physics_referee": 2,
+   "plan": 0,
+   "plan_vcpu_per_seat": 0,
+   "plan_workers_per_seat": 0,
+   "render": 10,
+   "vcpu": 12
+  }
+ },
+ "practice": {
+  "access": "throughout",
+  "package": "open",
+  "sandbox": {
+   "in_seat": true,
+   "resettable_host": true,
+   "truth": true
+  },
+  "sidecar": {
+   "exposes": "public_and_practice_player",
+   "max_worlds": 4,
+   "opponents": [
+    "none",
+    "practice_player"
+   ],
+   "realtime_rehearsal": false
+  }
+ },
+ "protocol": "turn",
+ "review": {
+  "after": "action",
+  "diagnostics": [
+   "missing",
+   "empty",
+   "template"
+  ],
+  "early_resume": "all_due_ready",
+  "on_timeout": "auto_resume",
+  "plan_max_chars": 2000,
+  "submitter": "agent",
+  "wake": {
+   "on": []
+  },
+  "why_max_chars": 2000,
+  "window_s": 0
+ },
+ "schema": "eo-taskspec/1",
+ "scoring": {
+  "continuous": {
+   "name": "stone_share",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "hook": "judge",
+  "points": null,
+  "result": "winner"
+ },
+ "seat_protocol": "eo-seat/1",
+ "seat_resources": {
+  "cpus": 16,
+  "disk": "20GiB",
+  "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
+  "gpu_slice": {
+   "equivalent": "about 1.1 × an RTX 4090",
+   "memory": "48GB",
+   "mig_profile": "2g.48gb+gfx",
+   "model": "NVIDIA RTX PRO 6000 Blackwell"
+  },
+  "gpus": 1,
+  "memory": "32GiB",
+  "network": {
+   "install": "egress",
+   "play": "world_and_gateway_only"
+  },
+  "pids": 8192,
+  "pool": "shared_per_seat"
+ },
+ "seeds": {
+  "cell": "match",
+  "dev": [
+   1,
+   2,
+   3
+  ],
+  "official_pool": "seed_pool"
+ },
+ "sensors": {
+  "cameras": [
+   {
+    "height": 1000,
+    "history": 1,
+    "id": "house",
+    "latency_steps": 0,
+    "rate_hz": null,
+    "width": 600
+   },
+   {
+    "height": 360,
+    "history": 1,
+    "id": "head",
+    "latency_steps": 0,
+    "rate_hz": null,
+    "width": 640
+   }
+  ],
+  "renderer": "mujoco",
+  "reply_views": {
+   "enabled": true,
+   "latency_steps": 0
+  },
+  "state": {
+   "fields_ref": "observation.fields",
+   "latency_steps": 0
+  }
+ },
+ "slots": {
+  "first": {
+   "choices": [
+    "A"
+   ],
+   "meaning": "one seat: the hammer of end 1 (the last stone) is a coin toss drawn from the seed; the team without it throws the first stone (deviation D6)"
+  },
+  "robots": [
+   {
+    "body": "unitree_g1",
+    "id": "r1"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r2"
+   }
+  ],
+  "sides": [
+   {
+    "id": "A",
+    "kind": "entrant",
+    "robots": [
+     "r1"
+    ],
+    "seats": [
+     {
+      "id": "A",
+      "robots": [
+       "r1"
+      ]
+     }
+    ],
+    "team_channel": false
+   },
+   {
+    "controller": {
+     "kind": "scripted",
+     "params": {
+      "levels": [
+       "L1",
+       "L2",
+       "L3",
+       "L4"
+      ]
+     },
+     "ref": "opponent"
+    },
+    "id": "B",
+    "kind": "platform",
+    "robots": [
+     "r2"
+    ]
+   }
+  ]
+ },
+ "sport": "curling_g1",
+ "task_key": "curling-g1-match-engineer-persistent",
+ "termination": {
+  "max_platform_s": 1400,
+  "max_sim_s": 3850,
+  "max_unit_sim_s": 550,
+  "max_units": 7,
+  "rule": {
+   "ref": "curling_g1/match@curling_g1-13",
+   "text": "The winner: the higher total after 4 ends wins; if level, extra ends are played until a team scores, at most 3; if still level, the player with more chess-clock time left wins (match format: the scripted team's clock never runs, so a tie goes to it); if the clocks are equal too, (last resort, not from the rulebook) the player who had the hammer in end 1; there are no draws."
+  },
+  "wall_bound_s": 12200.2
+ },
+ "timing": {
+  "clock_s": 3600.0,
+  "control_dt_s": null,
+  "grace_s": 660,
+  "heartbeat": {
+   "max_stall_s": 30
+  },
+  "period_s": null,
+  "prepare_s": 7200.0,
+  "slowdown": null,
+  "start_barrier": {
+   "lead_s": 0.2,
+   "t0_wait_s": 600
+  },
+  "wall_cap_s": 12811.0
+ },
+ "title": "Curling (G1) · Fixed opponent · Engineer",
+ "tools": {
+  "list_ref": "toolkit",
+  "policies": [],
+  "tier": "toolkit"
+ },
+ "track": "engineer",
+ "validity": {
+  "faults": {
+   "agent": "decide",
+   "external": "void",
+   "platform": "void",
+   "plugin": "void",
+   "undetermined": "void"
+  },
+  "separable_results": false,
+  "separable_test_ref": null,
+  "unit": "match"
+ },
+ "world": {
+  "params": {
+   "format": "match"
+  }
+ }
+}

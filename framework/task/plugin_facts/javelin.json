@@ -1,43 +1,38 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:078acf2a95bdac9b064e9b7a1e435c83609c5fa7b5585323caa825f54bcf768c",
+ "source": "sha256:a5b2175e823c82d3be082049c1b49a7b0e4d10c935d8e64a0e1711ec25195045",
  "sport": "javelin",
  "tasks": {
-  "javelin-solo-program-lowlevel-standard": {
+  "javelin-solo-program-lowlevel-persistent-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "javelin-12",
+   "revision": "javelin-23",
    "seats": {
     "A": {
      "actions": [
-      "handback",
-      "plan",
       "stance",
-      "walk"
+      "plan",
+      "handback"
      ],
      "cameras": [
       {
-       "focal_px": 494.54593550183205,
-       "fovy_deg": 40.0,
+       "camera": "head_left",
+       "focal_px": 462.86923211847585,
+       "fovy_deg": 42.5,
        "height": 360,
-       "name": "behind",
-       "width": 640
-      },
-      {
-       "focal_px": 299.57030682309323,
-       "fovy_deg": 62.0,
-       "height": 360,
-       "name": "side",
+       "moves": "with the robot: the camera head_left of /spec robot.mjcf, fixed on its link torso_link; in the link's frame it sits at mount.pos_m, looks along mount.forward with mount.up the image's up",
+       "name": "head",
        "width": 640
       }
      ],
      "entities": [],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",
@@ -46,6 +41,7 @@
       "arc_radius_m",
       "body",
       "cameras",
+      "fall_rule",
       "field",
       "field_levels",
       "flight",
@@ -57,8 +53,14 @@
       "measuring",
       "plan",
       "play",
+      "power",
+      "power_cap_kw",
+      "practice",
       "protocol",
       "reference_m",
+      "release_arm_min_deg",
+      "release_axis_max_deg",
+      "release_chest_max_deg",
       "release_jitter_s",
       "revision",
       "robot",
@@ -71,7 +73,6 @@
       "settle_s",
       "side",
       "skill_contract",
-      "throws",
       "tiebreaks",
       "trial_cap_s",
       "venue",
@@ -84,37 +85,35 @@
     }
    }
   },
-  "javelin-solo-program-standard": {
+  "javelin-solo-program-lowlevel-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
-   "layer_level": "high",
+   "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "javelin-12",
+   "revision": "javelin-23",
    "seats": {
     "A": {
      "actions": [
-      "throw"
+      "stance",
+      "plan",
+      "handback"
      ],
      "cameras": [
       {
-       "focal_px": 494.54593550183205,
-       "fovy_deg": 40.0,
+       "camera": "head_left",
+       "focal_px": 462.86923211847585,
+       "fovy_deg": 42.5,
        "height": 360,
-       "name": "behind",
-       "width": 640
-      },
-      {
-       "focal_px": 299.57030682309323,
-       "fovy_deg": 62.0,
-       "height": 360,
-       "name": "side",
+       "moves": "with the robot: the camera head_left of /spec robot.mjcf, fixed on its link torso_link; in the link's frame it sits at mount.pos_m, looks along mount.forward with mount.up the image's up",
+       "name": "head",
        "width": 640
       }
      ],
      "entities": [],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",
@@ -123,6 +122,7 @@
       "arc_radius_m",
       "body",
       "cameras",
+      "fall_rule",
       "field",
       "field_levels",
       "flight",
@@ -134,8 +134,14 @@
       "measuring",
       "plan",
       "play",
+      "power",
+      "power_cap_kw",
+      "practice",
       "protocol",
       "reference_m",
+      "release_arm_min_deg",
+      "release_axis_max_deg",
+      "release_chest_max_deg",
       "release_jitter_s",
       "revision",
       "robot",
@@ -148,7 +154,6 @@
       "settle_s",
       "side",
       "skill_contract",
-      "throws",
       "tiebreaks",
       "trial_cap_s",
       "venue",

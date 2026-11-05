@@ -369,7 +369,7 @@ def test_open_robot_control():
     the walker's use is recorded over the whole match (final_fields walker_usage)."""
     from bodies.control.arbiter import Arbiter
     from bodies.control.opencontrol import OpenArbiter
-    single = MatchConfig(sport="beachvolleyball", format="solo", seats=("A",), seed=1, first="A", action_level="low",
+    single = MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=1, first="A", action_level="low",
                          level=2)
     m = SPORT.build(single)
     assert [type(a) for a in m.W.arbs] == [OpenArbiter, OpenArbiter, Arbiter, Arbiter]
@@ -402,14 +402,14 @@ def test_open_robot_control():
 
 def test_practice_world_observes_as_the_match():
     """D1 (core/practice.py hooks): a practice world is the match's world at the task's level with seed 1 000 000 + S
-    (the solo format: the launcher or the public L1 pair); its observation has the match's fields and robots' fields
+    (the match format: the launcher or the public L1 pair); its observation has the match's fields and robots' fields
     and its images the match's tiles; /set (the launcher) answers without world quantities."""
     from core import local, spec as spec_mod
     decl = spec_mod.load(PLUGIN)
-    for fmt, seat in (("solo", "A"), ("duel", "B")):
-        seats = ("A",) if fmt == "solo" else ("A", "B")
+    for fmt, seat in (("match", "A"), ("duel", "B")):
+        seats = ("A",) if fmt == "match" else ("A", "B")
         cfg = MatchConfig(sport="beachvolleyball", format=fmt, seats=seats, seed=2, first="A", action_level="low",
-                          level=2 if fmt == "solo" else None)
+                          level=2 if fmt == "match" else None)
 
         def shape(c, m, s):
             v = local.Views(SPORT, c, m, decl, True, PLUGIN).view(s, {})
@@ -441,9 +441,9 @@ def test_practice_none_takes_the_other_side_off_the_field():
     plays a rally to its point."""
     from core import local, spec as spec_mod
     decl = spec_mod.load(PLUGIN)
-    for fmt, seats in (("solo", ("A",)), ("duel", ("A", "B"))):
+    for fmt, seats in (("match", ("A",)), ("duel", ("A", "B"))):
         cfg = MatchConfig(sport="beachvolleyball", format=fmt, seats=seats, seed=2, first="A", action_level="low",
-                          level=2 if fmt == "solo" else None)
+                          level=2 if fmt == "match" else None)
         pc = SPORT.practice_config(cfg, "A", "none", 3, None)
         pm = SPORT.build(pc)
         names = {pm.W.model.body(b).name for b in range(pm.W.model.nbody)}

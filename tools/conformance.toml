@@ -42,7 +42,7 @@ set = { ball = { xy = [1.0, 0.5] } }
 rate = { act = { type = "hold" }, entities = ["1", "2"], modes = ["separate", "batch"], seconds = 60 }
 
 [case.P3]                     # beach volleyball, low level, single (two robots of one seat)
-task = "beachvolleyball-solo-program-lowlevel-standard"
+task = "beachvolleyball-match-program-lowlevel-standard"
 sport = "beachvolleyball"
 checks = ["ready", "obs", "manifest", "numeric", "golden"]
 drill = "receive"

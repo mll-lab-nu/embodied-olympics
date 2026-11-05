@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.30"
   },
   "judge": {
-   "digest": "sha256:29db54868b2d713a8789da779ace770ed07597107dac95d6dae5031bab318f5c",
+   "digest": "sha256:cbca3431310106c16bf97249bf2c34fa5944b212708e30910f81a07845343fe4",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:c65e72a71bf1422df9a445008843bc6fddd1cf86ff52db804a9b5c6dac8ff4c7",
+   "digest": "sha256:5c0dfbc104049aff35d4f5ff9bfb198c4e5c56143595385c08a222f45e4f2b5c",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "practice_world": {
-   "digest": "sha256:ad2fc74d63774ad55fb7873691848847de5121789fef3454070f902b4566b7a6",
+   "digest": "sha256:9c2ceb24b1a0f1271bbb13de5741612d662bf270e7d677cabf957260bdf16218",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-6"
   },
@@ -34,12 +34,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:4dad9bbaf687ddaf16d65dcb9ceaac8d5be2e15a35ea57038ebe99edb4b9c843",
+   "digest": "sha256:c7810e73a4c0d22a490be19f41b3c594b467bbefbb4d809d8421bc2489393af2",
    "in": "seat_runtime",
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:989c358a70fee376d8db42af875ca82b6c5b5f4c105fbd529b14e03fd289d775",
+   "digest": "sha256:bb7fc649907d4722b282f6557d0710eaa7c394c8d8e006d2ac3fafe5392d9e13",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "beachvolleyball-toolkit@beachvolleyball-6"
   },
   "world_decl": {
-   "digest": "sha256:45cc3b448c83236ef9e8467d0e8656e402b189ccf5028889ce88dfa4d3431913",
+   "digest": "sha256:2b1cc866644118ff4ed07a88e3730f8281f6f51ca665d51ead7e04085d8bb34c",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:537699bff5ce5872ca6cf014e0bec47bea7db581055f803c9a05ed7e00d0b5a0",
+   "digest": "sha256:6ac6b7c4fbea36a5b946b9e7f281eca49cbc63a2a06a1085f9669672c3ad2322",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -72,10 +72,10 @@
    "commitment": {
     "cell": "duel",
     "count": 20,
-    "published": "sha256:41f2329913b1d58486dd5884f3b994cf6483850d91b109f1894c0b90af7c96e7",
+    "published": "sha256:bb893f26441f3aa26f9a139546926fc487f4d04baf1896b02a71bfd6ad024846",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:c2ebcf57e83e7d61678bff42465d51a1b168e8a553ed77d3bda0e5500d3fbfb2",
+   "digest": "sha256:9b215f12af3ed58949b5461d280c0e5417066b9abdceb838257f367f046267db",
    "ref": "private://beachvolleyball/hidden-seeds"
   }
  },

@@ -1,0 +1,291 @@
+{
+ "about": "the legal full-load test per Task (tools/fullload.py): a match with every entrant seat at full load on one official machine slot of the class; a passing row closes integrity.tolerance",
+ "rows": [
+  {
+   "backend_id": "compose-pingyue-ro-bbn",
+   "gpus_per_seat": 1,
+   "integrity": {
+    "acts": 528,
+    "late_acts": 0,
+    "late_step_max_s": 0.027142623999679927,
+    "late_step_p99_s": 0.01280071777880949,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 4.8e-05,
+    "world_lag_max_s": 0.0155,
+    "world_lag_p99_s": 0.0025
+   },
+   "judged_at": "2026-11-04T19:52:39Z",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 14.77,
+     "cpu_s": 26894.8,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 487583,
+      "wall_s": 1820.21
+     },
+     "mem_rss_mb": 8360.9,
+     "mem_rss_peak_mb": 8360.9,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 8192,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 16384,
+       "declared_mb": 32768,
+       "mb": 16384,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 16384
+     },
+     "seat_cgroup": {
+      "memory.current": 8731.2,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 16384.0,
+      "memory.peak": 8830.2,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 1821.1
+    },
+    "B": {
+     "burners": 16,
+     "busy_cores": 14.77,
+     "cpu_s": 26893.5,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 486825,
+      "wall_s": 1820.24
+     },
+     "mem_rss_mb": 8360.3,
+     "mem_rss_peak_mb": 8360.3,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 8192,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 16384,
+       "declared_mb": 32768,
+       "mb": 16384,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 16384
+     },
+     "seat_cgroup": {
+      "memory.current": 8731.1,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 16384.0,
+      "memory.peak": 8813.2,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 1821.2
+    }
+   },
+   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:3d159bac5ff1c4230193af84062f2abd69da8a9bd94d6991eb259c9ee646fa84",
+   "report": "ADHOC-20261104T190308-e9ceb9/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
+   "result": "pass",
+   "run_id": "ADHOC-20261104T190308-e9ceb9/run-1",
+   "seats": 2,
+   "slowdown": 1.0,
+   "sport": "baseball",
+   "task_key": "baseball-duel-engineer",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  },
+  {
+   "backend_id": "compose-pingyue-ro-bbn",
+   "gpus_per_seat": 1,
+   "integrity": {
+    "acts": 565,
+    "late_acts": 0,
+    "late_step_max_s": 0.02128133299993351,
+    "late_step_p99_s": 0.011644456600151908,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 7.6e-05,
+    "world_lag_max_s": 0.0091,
+    "world_lag_p99_s": 0.0007
+   },
+   "judged_at": "2026-11-04T19:22:02Z",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 14.75,
+     "cpu_s": 13876.7,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 278729,
+      "wall_s": 940.15
+     },
+     "mem_rss_mb": 8360.3,
+     "mem_rss_peak_mb": 8360.3,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 8192,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 16384,
+       "declared_mb": 32768,
+       "mb": 16384,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 16384
+     },
+     "seat_cgroup": {
+      "memory.current": 8744.8,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 16384.0,
+      "memory.peak": 8834.5,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 940.6
+    }
+   },
+   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:600614fec7cccb87e1319f5586d97d8d3477f3e92de5c30e13c7cf4b40b86be0",
+   "report": "ADHOC-20261104T182755-85aea7/run-4 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
+   "result": "pass",
+   "run_id": "ADHOC-20261104T182755-85aea7/run-4",
+   "seats": 1,
+   "slowdown": 1.0,
+   "sport": "baseball",
+   "task_key": "baseball-match-engineer",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  },
+  {
+   "backend_id": "compose-pingyue-ro-bbp",
+   "gpus_per_seat": 1,
+   "integrity": {
+    "acts": 1408,
+    "late_acts": 0,
+    "late_step_max_s": 0.02206262900017464,
+    "late_step_p99_s": 0.011610188389938696,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 7.7e-05,
+    "world_lag_max_s": 0.0091,
+    "world_lag_p99_s": 0.0008
+   },
+   "judged_at": "2026-11-04T20:17:34Z",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 14.77,
+     "cpu_s": 19513.4,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 391409,
+      "wall_s": 1320.18
+     },
+     "mem_rss_mb": 8360.4,
+     "mem_rss_peak_mb": 8360.4,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 8192,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 16384,
+       "declared_mb": 32768,
+       "mb": 16384,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 16384
+     },
+     "seat_cgroup": {
+      "memory.current": 8744.8,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 16384.0,
+      "memory.peak": 8843.4,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 1320.8
+    }
+   },
+   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:1af3f8945cd3dda891de3aaf79cd02cd6a8bd56eb6e6554531066f8c9b27249c",
+   "report": "ADHOC-20261104T195204-4fd840/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
+   "result": "pass",
+   "run_id": "ADHOC-20261104T195204-4fd840/run-1",
+   "seats": 1,
+   "slowdown": 1.0,
+   "sport": "baseball",
+   "task_key": "baseball-match-engineer-persistent",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  }
+ ],
+ "schema": "eo-fullload/1",
+ "sport": "baseball"
+}

@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.30"
   },
   "judge": {
-   "digest": "sha256:2405571e76d9305407d74bbeab1562f1fae86fa83b039931863a26591cc0a2ab",
+   "digest": "sha256:9659336ac0438904a94cacd634b0a2635e34949a56ecd192586ff1139721bed8",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -29,21 +29,21 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:662166b2222ebd498169c47637ccaa73a548e0e5f564c5e1f12a5110ff0c0b6b",
+   "digest": "sha256:87013ce9c4de9ecf420291659f2ad4b8bbd0a87faccc616d6914763a2002985a",
    "in": "seat_runtime",
    "ref": "beachvolleyball-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6782d54bdcebc642b71780631a8ad2964af7aeb3e4905b31707f188cd61a0f14",
+   "digest": "sha256:4bae3eceedaa5ba881c0482b38b7667556b27120ab3fad8af8f5d65c50ccf02a",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:36469bc6ccdf0043946b62ee7be1162e356ea2c0f1a1331b1ce8d2a18fabe01b",
+   "digest": "sha256:a6d317fa9c1e61dc5435d2621241f09fecdd27ccae8a9e183f0d15ea3ac4d142",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:537699bff5ce5872ca6cf014e0bec47bea7db581055f803c9a05ed7e00d0b5a0",
+   "digest": "sha256:6ac6b7c4fbea36a5b946b9e7f281eca49cbc63a2a06a1085f9669672c3ad2322",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -62,10 +62,10 @@
    "commitment": {
     "cell": "duel",
     "count": 20,
-    "published": "sha256:41f2329913b1d58486dd5884f3b994cf6483850d91b109f1894c0b90af7c96e7",
+    "published": "sha256:bb893f26441f3aa26f9a139546926fc487f4d04baf1896b02a71bfd6ad024846",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:c2ebcf57e83e7d61678bff42465d51a1b168e8a553ed77d3bda0e5500d3fbfb2",
+   "digest": "sha256:9b215f12af3ed58949b5461d280c0e5417066b9abdceb838257f367f046267db",
    "ref": "private://beachvolleyball/hidden-seeds"
   }
  },

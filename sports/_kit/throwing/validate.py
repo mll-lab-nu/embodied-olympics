@@ -16,6 +16,7 @@ sport's built-in Reference wrapped by what it changes.
   noise:SIGMA    perception (a1): the measured release heading it aims by has SIGMA deg of noise
   offset:DEG     the rules (b1): it aims DEG off the sector's middle
   late:STEPS     real time (a4): each plan after the first reaches the simulator STEPS control steps late
+  release:MS     the release's timing (a2): every plan's release_s MS ms later (negative: earlier); nothing else changes
   waist:F        the whole body (a3): its waist moves F of the technique's way from the stand
   skill          the engineer's reference program: the reference strategy picks each request (as the competition
                  test), the reference skill (lowlevel/reference/throw.py) delivers it
@@ -84,6 +85,8 @@ class Wrapped:
             qd = np.asarray(cmd["qd"], float)
             qd[:, self.waist] *= self.x
             cmd = {**cmd, "rows": np.round(rows, 4).tolist(), "qd": np.round(qd, 3).tolist()}
+        if self.kind == "release" and cmd["type"] == "plan" and cmd.get("release_s", -1.0) >= 0:
+            cmd = {**cmd, "release_s": round(max(0.0, cmd["release_s"] + self.x / 1000.0), 4)}
         if self.kind == "late" and cmd["type"] == "plan" and cmd.get("k0", 0) > int(st.get("step", 0)) + 20:
             self.queue.append((cmd["k0"] + int(self.x), cmd))        # a later part: it arrives late
             return self.due(st)
@@ -199,8 +202,11 @@ def one(args):
     marks = [t["mark"] for t in f.get("trials", []) if t["bib"] == me and t["mark"] is not None]
     best = max(marks) if marks else 0.0
     ref = f.get("reference_m") or 0.0
+    field = [t for t in f.get("trials", []) if t["bib"] != me]          # the scripted athletes' trials
     return {"config": ("high:" if action == "high" else "") + config, "level": level, "seed": seed, "won": r.get("winner") == "A", "best_m": best,
-            "score": round(best / ref, 4) if ref else 0.0, "valid": len(marks)}
+            "score": round(best / ref, 4) if ref else 0.0, "valid": len(marks),
+            "field_best_m": max((t["mark"] or 0.0 for t in field), default=0.0),
+            "field_valid": round(sum(t["mark"] is not None for t in field) / max(len(field), 1), 3)}
 
 
 def reference_match(plugin: str, format: str = "solo", level: int | None = None, seed: int = 1,

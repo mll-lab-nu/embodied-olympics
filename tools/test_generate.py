@@ -182,12 +182,12 @@ class TaskSpecFiles(unittest.TestCase):
                 g.main(["--task", TT_HIGH, "--variant", "practice.access=preparation", TT])
 
     def test_legacy_marked(self):
-        d = sportlib.decl("javelin")
-        tid, t = next((i, x) for i, x in g.tasks_of("javelin") if x.get("action_level") == "low")
+        d = sportlib.decl("discus")
+        tid, t = next((i, x) for i, x in g.tasks_of("discus") if x.get("action_level") == "low")
         self.assertTrue(g.legacy(d, t))
         self.assertIn("legacy = true", g.task_toml(d, t, tid))
         hd = copy.deepcopy(d)
-        tid_h, th = next((i, x) for i, x in g.tasks_of("javelin") if x.get("action_level", "high") == "high")
+        tid_h, th = next((i, x) for i, x in g.tasks_of("discus") if x.get("action_level", "high") == "high")
         self.assertFalse(g.legacy(hd, th))
 
 

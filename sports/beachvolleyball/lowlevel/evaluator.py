@@ -48,7 +48,7 @@ STILL = 30                        # control steps standing before the call
 
 
 def cfg(seed: int, level: str = "low") -> MatchConfig:
-    return MatchConfig(sport="beachvolleyball", format="solo", seats=("A",), seed=seed, first="A",
+    return MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=seed, first="A",
                        action_level=level, level=1)
 
 

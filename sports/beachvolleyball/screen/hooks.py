@@ -9,7 +9,7 @@ import builtin_players as bp
 import fast
 import sensitivity as SE
 
-FORMAT = "solo"
+FORMAT = "match"
 ACTION_LEVEL = "high"
 DELAY = 0
 LEVELS = [2, 3]                         # the official levels (sport.toml [official]; L1 is a warm-up)

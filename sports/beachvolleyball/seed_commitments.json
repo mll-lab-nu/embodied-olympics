@@ -3,11 +3,11 @@
  "sport": "beachvolleyball",
  "counts": {
   "duel": 20,
-  "solo/L2": 20,
-  "solo/L3": 20,
+  "match/L2": 20,
+  "match/L3": 20,
   "team": 20
  },
- "sha256": "c2ebcf57e83e7d61678bff42465d51a1b168e8a553ed77d3bda0e5500d3fbfb2",
+ "sha256": "9b215f12af3ed58949b5461d280c0e5417066b9abdceb838257f367f046267db",
  "cells": {
   "duel": [
    "b874759771dc3da9c17555f1c3ba25f1c265255221eb797724f4feca401aa804",
@@ -31,7 +31,7 @@
    "d2282758cca675b90974046ccedc3da5920d8ed50c57d5d82ad2f4d3826e69a1",
    "c966ad383698fd4dd7cd3b81d2eb3b76c20f91754ff82f4f7865a93b49aa3810"
   ],
-  "solo/L2": [
+  "match/L2": [
    "797a9ee9183e83d661dd04f0024b0983733358e97e98e0314b221861871309b8",
    "d60badcfef879ab1c28edcfa63c2b5249150528dd07877875073a4d27c9ab935",
    "6df03cf6c6ee55078e9373bacd06fd4ea5e5560c92261a06af07fce678406085",
@@ -53,7 +53,7 @@
    "606183b19a48ed94d9ad646d35fe0ef57e3be702fdb611b9ab4a95a87e89acde",
    "4c6a15bef2b3154999a9e8c44d57b7d03a8bbffb2c7747650efe753333b466ec"
   ],
-  "solo/L3": [
+  "match/L3": [
    "8f2693aeb4818e87aa902d4cf641b7d6ce5a863f58e7c53116fb169506b72b0c",
    "fa0a03f6960eef94910f66c9abc5f341d83c2d25d133be350926b7177c4af9d1",
    "f0c5f8f85957eb4bbe8cf1d62594ff33fc6ded4ef577fe4aecbea532852d6cd8",

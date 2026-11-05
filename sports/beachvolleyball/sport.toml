@@ -98,7 +98,7 @@ rule = "- (the match protocol)"
 text = "after every rally the world freezes for a debrief: each seat must send game ready within 300 s ([timing] ready_timeout_s), otherwise its side forfeits the match"
 affects_result = true
 
-[formats.solo]                      # you command both robots of side A against a scripted pair
+[formats.match]                      # you command both robots of side A against a scripted pair
 seats = ["A"]
 opponent = true
 levels = [1, 2, 3]
@@ -240,7 +240,7 @@ situation = "observation situation: service (the server holds the ball; the 5 s 
 serve_attempt = "observation serve_attempt: 1, or 2 when the first service of this point was a fault (D10); then first_serve_fault says whose and why (rule, text)"
 body = "observation robots: per robot of yours: x, y, yaw (the pelvis: where the robot stands and faces), z, roll, pitch (the trunk, torso_link: its height and lean; the trunk's heading is yaw plus the waist's yaw joint), vx, vy, wz (the pelvis's velocity in the world), the 14 arm angles, the arm targets now and their rates, joints and joint_speeds (all 29, /spec robot joints order), pelvis_quat (w, x, y, z) and pelvis_gyro (rad/s in the pelvis's frame: its IMU), the walking command under way (high level), fallen (the pelvis below 0.45 m), holding_ball, tossed_s (the game time its toss let the ball go, this rally; else null); at the low level also targets (the 29 targets in force), owners (legs / waist / arms: walk = the walker, plan = yours, hold = held by the body), walker (name, active: it has the legs, targets: its latest 12 leg targets, computed in the shadow while you have the legs) and saturated (the joints saturated this step)"
 falls = "a fall is no fault (D11); a robot not standing again (the pelvis above 0.6 m, the trunk within 30 deg of upright) within 3 s of its fall is stood up where its pelvis lies: on its own half at least 0.5 m off the net and 0.7 m from the other robots, facing the net, its plan dropped (its arms at rest; the gains you set stay); every service starts with all robots placed standing (D4)"
-field = "solo format: you command both robots of side A against a scripted pair of the configured level (1-3); you succeed by winning the set"
+field = "match format: you command both robots of side A against a scripted pair of the configured level (1-3); you succeed by winning the set"
 duel_format = "seat A commands side A's two robots (entities 1 and 2), seat B side B's; FIRST_PLAYER's side serves first and starts on the half x < 0; play both orders; you succeed by winning the set"
 team_format = "four seats, one robot each (A1, A2 against B1, B2; your robot is entity 1); you see only your robot's head camera and state; your partner is reachable only through the team channel (POST /say: at most 120 bytes, one message a second, delivered with the game step it was sent; the opponents never see it)"
 
@@ -327,9 +327,9 @@ set = "opponent none: the ball launcher: launch {p, v} (a ball in flight from th
 set_scene = "a ball launched from the opponents' side, or a serve"   # the instruction's short-scene hint (framework/task/instruction.py scene_line)
 set_opponents = ["none"]               # the practice opponents /set works with
 max_worlds = 4
-formats = ["solo", "duel"]
+formats = ["match", "duel"]
 levels = ["low"]
-note = "a practice world is the solo format at your task's level (a duel seat practises as side A): seed S runs world seed 1 000 000 + S; scene {robots: {E: [x, y, yaw]}} places your robots on your half before play; opponent none: the other side's robots are off the field (not built: your two robots, the ball and the launcher only); without an opponent there is no service clock, no set end and no side switch: serve yourself, or launch balls"
+note = "a practice world is the match format at your task's level (a duel seat practises as side A): seed S runs world seed 1 000 000 + S; scene {robots: {E: [x, y, yaw]}} places your robots on your half before play; opponent none: the other side's robots are off the field (not built: your two robots, the ball and the launcher only); without an opponent there is no service clock, no set end and no side switch: serve yourself, or launch balls"
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
 seed = 3
@@ -369,8 +369,8 @@ levels = [2, 3]                       # L1 is a warm-up: the reflect baseline (n
                                       # (19/40 over seeds 1-40; docs/screening/beachvolleyball.md section 6)
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "c2ebcf57e83e7d61678bff42465d51a1b168e8a553ed77d3bda0e5500d3fbfb2"
-counts = { "duel" = 20, "solo/L2" = 20, "solo/L3" = 20, "team" = 20 }
+sha256 = "9b215f12af3ed58949b5461d280c0e5417066b9abdceb838257f367f046267db"
+counts = { "duel" = 20, "match/L2" = 20, "match/L3" = 20, "team" = 20 }
 
 [reference]                           # tools/check stage 5, the reference check (docs/screening/README.md)
 match = "reference_check:reference_match"
@@ -379,7 +379,7 @@ camera_seeds = 5                      # the camera reference at the lowest level
 
 [score]                               # the continuous score (core 0.2.14, core/score.py): larger is better
 name = "point_share"
-text = "the side's share of the set's points (0-1), the scripted pair's points counted in the solo format"
+text = "the side's share of the set's points (0-1), the scripted pair's points counted in the match format"
 from = "hook"                         # scores() leaves the scripted pair out: Match.continuous_score()
 forfeit = 0.0                         # a side that forfeits gets the worst value
 range = [0, 1]
@@ -389,7 +389,7 @@ episodes = "golden"
 
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
-format = "solo"
+format = "match"
 action_level = "high"
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
@@ -401,7 +401,7 @@ format = "team"
 action_level = "high"
 [[tasks]]
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
-format = "solo"
+format = "match"
 action_level = "low"
 [[tasks]]
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)

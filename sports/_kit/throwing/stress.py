@@ -141,11 +141,11 @@ def reference_bodies(ev, spec, level):
 
 
 def deepest(m, d, robot) -> tuple[float, str]:
-    """The deepest contact of a robot geom (m) and its pair."""
+    """The deepest contact of a robot geom (m) and its pair (one that pushes: not a let-go implement's, world.OFF)."""
     worst, what = 0.0, ""
     for i in range(d.ncon):
         c = d.contact[i]
-        if (c.geom1 in robot or c.geom2 in robot) and -c.dist > worst:
+        if (c.geom1 in robot or c.geom2 in robot) and not c.exclude and -c.dist > worst:
             worst = -float(c.dist)
             what = f"{m.geom(c.geom1).name or c.geom1} x {m.geom(c.geom2).name or c.geom2}"
     return worst, what
