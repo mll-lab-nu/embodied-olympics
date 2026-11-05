@@ -64,6 +64,21 @@ def compose_platform_vcpu(task) -> int:
         return 0
 
 
+# Operator settings of the run host that every match's world receives (compose and apptainer alike): the generated
+# compose declares each as ${VAR:-} in the sim service (tools/generate.py sim_env), and the backends fill it from the
+# environment of the process that runs the match (the world runs with a clean environment otherwise). Values never
+# enter the repository or a Task.
+#   EO_SELFHOST_ROUTES   the self-hosted model routes' upstreams (ROUTE=URL,...): think_proxy inside the world, the
+#                        apptainer site's egress allow-list on the host (apptainer_site.selfhost_routes)
+HOST_ENV = ("EO_SELFHOST_ROUTES",)
+
+
+def host_env(environ=None) -> dict:
+    """{VAR: value} of HOST_ENV set (non-empty) in `environ` (default: this process's environment)."""
+    environ = os.environ if environ is None else environ
+    return {k: str(environ[k]) for k in HOST_ENV if environ.get(k)}
+
+
 def platform_env(task, env: dict, level=None) -> dict:
     """RCB_PLATFORM_CPUS for a task whose world runs a platform seat when the deployment gave none (no reservation:
     EO_POOL off, a backend without a pool): "last:N", the world container's last N CPUs (core/workers.py

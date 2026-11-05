@@ -634,6 +634,8 @@ def sim_env(d, t) -> dict:
            "START_TIMEOUT_S": str(d.get("timing", {}).get("start_timeout_s", 1800)),
            "READY_TIMEOUT_S": str(d.get("timing", {}).get("ready_timeout_s", 300)), "THINK_RETRY_WAITS_S": "",
            "AZURE_POOL_WAITS_S": "${AZURE_POOL_WAITS_S:-}",   # think_proxy: wait + retry when every Azure deployment fails
+           "EO_SELFHOST_ROUTES": "${EO_SELFHOST_ROUTES:-}",   # think_proxy: the operator's self-hosted model routes
+           #                                   (ROUTE=URL,...; the backends pass it from the run host: base.host_env)
            "SEAT_HOSTS": hosts, "RCB_RENDER_VIDEO": "${RCB_RENDER_VIDEO:-1}", "RCB_BROADCAST": "${RCB_BROADCAST:-1}",
            "RO_SEAT_CODES": "${RO_SEAT_CODES:-}",          # the fixture's anonymous codes (the Runner; core/taskspec.py)
            "RO_CONTINUITY": "${RO_CONTINUITY:-}",          # persistent: position, line length, carry, quota (Runner)

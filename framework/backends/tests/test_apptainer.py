@@ -374,6 +374,47 @@ class PlatformSeatCpus(unittest.TestCase):
         self.assertEqual(base.platform_env(SimpleNamespace(path="/nonexistent", taskspec={}), {}), {})
 
 
+class HostEnv(unittest.TestCase):
+    """The run host's operator settings (base.HOST_ENV: EO_SELFHOST_ROUTES) reach the world although it runs with a
+    clean environment: the generated compose declares ${VAR:-} and both backends fill it from the run host's
+    environment (rehearsal 11-06: self-hosted seats exited at start, the variable never reached the sim container).
+    Fake documentation addresses only (RFC 5737)."""
+    FAKE = "selfhost_glm=http://203.0.113.10:8080,selfhost_deepseek=http://203.0.113.10:8082"
+
+    def test_apptainer_world_gets_it(self):
+        compose = PLATFORM_COMPOSE.replace('      RO_SEATS: "A"\n',
+                                           '      RO_SEATS: "A"\n      EO_SELFHOST_ROUTES: "${EO_SELFHOST_ROUTES:-}"\n')
+        t = PlatformSeatCpus("test_reserved_and_unreserved")
+        t.addCleanup = self.addCleanup
+        t.skipTest = self.skipTest
+        with mock.patch.object(sys.modules[__name__], "PLATFORM_COMPOSE", compose):
+            with mock.patch.dict(os.environ, {"EO_SELFHOST_ROUTES": self.FAKE}):
+                _, env = t.build()
+            self.assertEqual(env.get("EO_SELFHOST_ROUTES"), self.FAKE)
+            env_unset = dict(os.environ)
+            env_unset.pop("EO_SELFHOST_ROUTES", None)
+            with mock.patch.dict(os.environ, env_unset, clear=True):
+                _, env = t.build()
+            self.assertEqual(env.get("EO_SELFHOST_ROUTES", ""), "")
+
+    def test_compose_backend_env_and_generated_sim_env(self):
+        from framework.backends import base, compose  # noqa: PLC0415
+        self.assertEqual(base.host_env({"EO_SELFHOST_ROUTES": self.FAKE, "OTHER": "x"}),
+                         {"EO_SELFHOST_ROUTES": self.FAKE})
+        self.assertEqual(base.host_env({"EO_SELFHOST_ROUTES": ""}), {})
+        plan = SimpleNamespace(world_env={}, seat_env={}, reservation={}, task=SimpleNamespace(path="/nonexistent",
+                                                                                               taskspec={}))
+        be = compose.ComposeBackend.__new__(compose.ComposeBackend)
+        be.video = False
+        with mock.patch.dict(os.environ, {"EO_SELFHOST_ROUTES": self.FAKE}):
+            self.assertEqual(be._env(plan)["EO_SELFHOST_ROUTES"], self.FAKE)
+        sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+        import generate  # noqa: PLC0415
+        src = Path(generate.__file__).read_text()
+        for var in base.HOST_ENV:                     # every host setting is declared in the generated sim service
+            self.assertIn(f'"{var}": "${{{var}:-}}"', src)
+
+
 class GpuPlan(unittest.TestCase):
     """A GPU seat (the compose file reserves a GPU for the seat and its practice): its step asks the scheduler
     for one GPU, the seat and its practice run with --nv, the world and the practice player get none."""
