@@ -5,11 +5,10 @@ sim/field.py: nothing here reaches a match, a replay or a grade.
 
 Each robot shows its number twice (Chi 11-05, after the stills: no floating plate, the number on the robot's top):
   top number     the top's SSL-Vision pattern (centre blob, four id dots) is replaced by a team-coloured top cover
-                 (blue or yellow, the robot's outline) with a large number on it (white on blue, black on yellow), as
-                 large as the top allows (top_size: every stroke within TOP_TEXT_R of the centre). The digits lie flat
-                 on the cover and stay upright for the broadcast camera (text up = world +y, the far touchline)
-                 whatever the robot's heading: a mocap body per robot (no joint: the scene's qpos is the match scene's),
-                 placed on the robot's top by top_positions every drawn frame
+                 (blue or yellow, the robot's outline) with a large number printed on it (white on blue, black on
+                 yellow), as large as the top allows (top_size: every stroke within TOP_TEXT_R of the centre and
+                 TOP_FRONT_GAP behind the front chord). Printed on the cover: it turns with the robot (Chi 11-05), its
+                 top towards the robot's front (the dribbler), read upright from behind the robot
   side numbers   white digits on the dark hull below the team band, on the left, right and back (as teams print them
                  on their robots); legible in close views
 Digits: seven segments, a "1" with a flag and a foot (the HSL jersey numbers' strokes, sports/soccer_hsl/
@@ -30,9 +29,10 @@ DIGIT_SEGMENTS = ('abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgecd', '
 SIDE_SIZE = dict(half_h=0.026, half_w=0.015, half_w2=0.012, pitch2=0.030, stroke=0.0045)
 TOP_SHAPE = dict(half_h=1.0, half_w=0.62, half_w2=0.52, pitch2=1.24, stroke=0.23)   # the top digits' proportions;
                                    # top_size scales them to the top
-TOP_TEXT_R = 0.078                 # every top stroke within this radius of the robot's centre (m; the top: a 0.089 m
-                                   # circle cut by the front chord at 0.0715 m; the digits stay upright as the robot
-                                   # turns, so at some headings their corners reach a few mm past the front chord)
+TOP_TEXT_R = 0.083                 # every top stroke within this radius of the robot's centre (m; the top: a 0.089 m
+                                   # circle cut by the front chord at 0.0715 m)
+TOP_FRONT_GAP = 0.004              # and this far behind the front chord (m)
+TOP_TEXT_DX = -0.008               # the number's centre on the robot's x axis (m; behind the centre: the cut front)
 TOP_COVER_R = 0.0888               # the cover's radius (inside the hull's 0.089 m; the team band's panels: 0.0897 m)
 TOP_COVER_DZ = (0.0002, 0.0010)    # the cover's lower and upper face above the robot's top (m)
 TOP_DIGIT_DZ = 0.0012              # the top digits' lower face above the robot's top (m)
@@ -113,20 +113,27 @@ def _stroke_radius(strokes, w) -> float:
     return r
 
 
-def top_size(number: int, r_max: float = TOP_TEXT_R) -> dict:
-    """TOP_SHAPE scaled so that every stroke of the number lies within r_max of the centre (as large as the top
-    allows)."""
-    k = r_max / _stroke_radius(number_strokes(number, 0.0, TOP_SHAPE), TOP_SHAPE["stroke"])
-    return {key: v * k for key, v in TOP_SHAPE.items()}
+def top_size(number: int, front: float = 0.0715) -> tuple:
+    """(size, zc): TOP_SHAPE scaled and its centre zc (= TOP_TEXT_DX, the text's up = the robot's +x) so that every
+    stroke of the number lies within TOP_TEXT_R of the robot's centre and TOP_FRONT_GAP behind the front chord (as
+    large as the top allows)."""
+    zc = TOP_TEXT_DX
+    st = number_strokes(number, 0.0, TOP_SHAPE)
+    w = TOP_SHAPE["stroke"]
+    top = max(max(z0, z1) for (_, z0), (_, z1) in st) + w            # at scale 1, centre 0
+    lo, hi = 0.0, 1.0
+    for _ in range(60):                                                 # the largest scale that fits both bounds
+        k = (lo + hi) / 2
+        size = {key: v * k for key, v in TOP_SHAPE.items()}
+        ok = (_stroke_radius(number_strokes(number, zc, size), size["stroke"]) <= TOP_TEXT_R
+              and zc + top * k <= front - TOP_FRONT_GAP)
+        lo, hi = (k, hi) if ok else (lo, k)
+    return {key: v * lo for key, v in TOP_SHAPE.items()}, zc
 
 
-def flat_quat() -> list:
-    """The top digits' orientation: their face (local +x) up, the text's right (local y) along world +x and its top
-    (local z) along world +y, so a viewer on the near touchline (the broadcast camera) reads them upright."""
-    import mujoco
-    q = np.zeros(4)
-    mujoco.mju_mat2Quat(q, np.column_stack([[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]).ravel())
-    return [float(x) for x in q]
+# the printed number's frame on the robot (strokes_mesh's face frame: x out of the face, y the text's right, z its
+# up) -> the robot body: face up, text right = robot -y, text up = robot +x (the front)
+TOP_QUAT = [0.0, math.sqrt(0.5), 0.0, math.sqrt(0.5)]   # 180 deg about (1, 0, 1)
 
 
 def cover_outline(front: float, r: float = TOP_COVER_R, n: int = 48) -> list:
@@ -139,13 +146,12 @@ def cover_outline(front: float, r: float = TOP_COVER_R, n: int = 48) -> list:
 def add_numbers(spec, handles: dict, geometry: dict) -> list:
     """Replace every robot's top pattern by a team-coloured cover with its number, and add its side numbers, in the
     match scene's spec (sim/field.py build_scene's spec and handles; geometry: bodies/ssl_robot body.toml
-    [geometry]: radius, height, front). Visual only: contype / conaffinity 0, no mass, no joint. Returns the robots
-    in mocap order [(team, number), ...] (top_positions's order)."""
+    [geometry]: radius, height, front). Visual only: contype / conaffinity 0, no mass, no body or joint. Returns the robots
+    sorted [(team, number), ...]."""
     import mujoco
     G = mujoco.mjtGeom
     order = sorted(handles["robots"])
     R, H, xf = float(geometry["radius"]), float(geometry["height"]), float(geometry["front"])
-    quat = flat_quat()
     outline = cover_outline(xf)
     spec.add_material(name="num_side", rgba=list(SIDE_DIGIT_RGBA), emission=0.3, specular=0.0, shininess=0.0)
     for team in sorted({t for t, _ in order}):
@@ -174,20 +180,10 @@ def add_numbers(spec, handles: dict, geometry: dict) -> list:
                               d=0.0003)
             body.add_geom(name=f"{p}_num_{face}", type=G.mjGEOM_MESH, meshname=mn, quat=_quat_z(a),
                           material="num_side", contype=0, conaffinity=0, mass=0, density=0, group=1)
-        size = top_size(number)
-        top = spec.worldbody.add_body(name=f"{p}_num_top", mocap=True, pos=[0.0, 0.0, H + TOP_DIGIT_DZ], quat=quat)
-        mn = strokes_mesh(spec, f"{p}_num_top", number_strokes(number, 0.0, size), lambda y, z: 0.0, size["stroke"],
+        size, zc = top_size(number, xf)
+        mn = strokes_mesh(spec, f"{p}_num_top", number_strokes(number, zc, size), lambda y, z: 0.0, size["stroke"],
                           d=0.0003, n=1)
-        top.add_geom(name=f"{p}_num_top", type=G.mjGEOM_MESH, meshname=mn, material=f"num_digit_{team}",
-                     contype=0, conaffinity=0, mass=0, density=0, group=1)
+        body.add_geom(name=f"{p}_num_top", type=G.mjGEOM_MESH, meshname=mn, pos=[0.0, 0.0, H + TOP_DIGIT_DZ],
+                      quat=TOP_QUAT, material=f"num_digit_{team}", contype=0, conaffinity=0, mass=0, density=0,
+                      group=1)
     return order
-
-
-def top_positions(qpos, adr: list, height: float) -> list:
-    """The top numbers' mocap positions (flat, mocap order): on each robot's top (adr: its x and y joints' qpos
-    addresses; height: the robot's height)."""
-    q = np.asarray(qpos, float)
-    out = []
-    for ax, ay in adr:
-        out += [float(q[ax]), float(q[ay]), float(height) + TOP_DIGIT_DZ]
-    return out

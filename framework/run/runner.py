@@ -295,7 +295,7 @@ class Runner:
             feed = series_feed.prepare(fixture, self.store, self.runs_dir, rec.dir / "series", log=self.log)
             if feed:
                 self.log(f"{rec.run_id}: series feed for seat(s) {', '.join(sorted(feed))}")
-            world_env.update(series_feed.video_env())
+            world_env.update(series_feed.video_env((task.taskspec or {}).get("sport")))   # a sport's own size
             video_wait = series_feed.video_wait_s()
         elif self.statelog_on():
             # LIVEPROD (11-04): every other match records its spectator states live too (core 0.5.28 StateLog,

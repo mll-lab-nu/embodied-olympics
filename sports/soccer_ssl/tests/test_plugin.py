@@ -865,10 +865,10 @@ def test_practice_none_takes_the_other_team_off_the_field():
 
 def test_spectator_scene_numbers_only_for_spectators():
     """Chi 11-05 (spectator_view.py): the replay video's scene is the match scene with each robot's top pattern
-    replaced by a team-coloured cover carrying its number (the digits a mocap body on the robot's top, within
-    TOP_TEXT_R) and its number on its sides: the same joints (the same qpos), nothing that collides or weighs;
-    spectator_state is render_state's qpos plus one top number per robot on its robot; the players' scene (scene())
-    keeps every vision pattern geom and has no number."""
+    replaced by a team-coloured cover with its number printed on it (on the robot's body: it turns with the robot,
+    within TOP_TEXT_R and behind the front chord) and its number on its sides: the same bodies and joints (the video
+    draws render_state()), nothing that collides or weighs; the players' scene (scene()) keeps every vision pattern
+    geom and has no number. The video is 1280 x 720 ([broadcast] camera and video_size)."""
     import spectator_view as SV
 
     m, _layer = build("duel")
@@ -876,8 +876,9 @@ def test_spectator_scene_numbers_only_for_spectators():
     match_xml = P.SPORT.scene(cfg).xml
     match = mujoco.MjModel.from_xml_string(match_xml)
     spec = mujoco.MjModel.from_xml_string(P.SPORT.spectator_scene(cfg).xml)
-    assert spec.nq == match.nq and spec.njnt == match.njnt and spec.nmocap == len(m.w.ids) == 2 * P.N
+    assert (spec.nq, spec.njnt, spec.nbody, spec.nmocap) == (match.nq, match.njnt, match.nbody, 0)
     assert [spec.joint(j).name for j in range(spec.njnt)] == [match.joint(j).name for j in range(match.njnt)]
+    assert not hasattr(m, "spectator_state")                       # the video draws render_state()
     names = lambda mdl: {mdl.geom(g).name for g in range(mdl.ngeom)}  # noqa: E731
     pattern = {n for n in names(match) if "pattern" in n}
     assert len(pattern) == 5 * len(m.w.ids)                       # the players' scene: every pattern geom
@@ -888,21 +889,24 @@ def test_spectator_scene_numbers_only_for_spectators():
         if spec.geom(g).name in extra:
             assert spec.geom_contype[g] == 0 and spec.geom_conaffinity[g] == 0
     assert "_num_" not in match_xml
-    H = P._robot_geometry(m.w.body)["height"]
-    st = m.spectator_state()
-    assert st["qpos"] == m.render_state()["qpos"]
-    mp = np.asarray(st["mocap_pos"]).reshape(-1, 3)
-    q = np.asarray(st["qpos"])
-    for i, (t, n) in enumerate(m.w.ids):
-        b = spec.body(f"{t}{n}_num_top").id
-        assert spec.body_mocapid[b] == i
-        x, y = q[spec.joint(f"{t}{n}_x").qposadr[0]], q[spec.joint(f"{t}{n}_y").qposadr[0]]
-        assert np.allclose(mp[i], [x, y, H + SV.TOP_DIGIT_DZ]), (t, n, mp[i])
-    for n in range(P.N):                                            # every number fits the top
-        size = SV.top_size(n)
-        r = SV._stroke_radius(SV.number_strokes(n, 0.0, size), size["stroke"])
-        assert abs(r - SV.TOP_TEXT_R) < 1e-9 and size["half_h"] > 0.03, (n, size)
-    assert len(SV.number_strokes(8, 0.0, SV.TOP_SHAPE)) == 7
+    geo = P._robot_geometry(m.w.body)
+    d = mujoco.MjData(spec)
+    mujoco.mj_forward(spec, d)
+    for t, n in m.w.ids:                                            # printed on the robot's top, inside its outline
+        g = spec.geom(f"{t}{n}_num_top")
+        assert spec.body(spec.geom_bodyid[g.id]).name == f"{t}{n}_robot"
+        mid = spec.geom_dataid[g.id]
+        v = spec.mesh_vert[spec.mesh_vertadr[mid]:spec.mesh_vertadr[mid] + spec.mesh_vertnum[mid]]
+        b = spec.geom_bodyid[g.id]
+        local = (v @ d.geom_xmat[g.id].reshape(3, 3).T + d.geom_xpos[g.id] - d.xpos[b]) @ d.xmat[b].reshape(3, 3)
+        assert np.all(local[:, 2] > geo["height"]) and np.all(local[:, 2] < geo["height"] + 0.003)
+        assert np.all(np.hypot(local[:, 0], local[:, 1]) <= SV.TOP_TEXT_R + 1e-6)
+        assert np.all(local[:, 0] <= geo["front"] - SV.TOP_FRONT_GAP + 1e-6)
+    for n in range(P.N):                                            # every number large on the top
+        size, _zc = SV.top_size(n, geo["front"])
+        assert size["half_h"] > 0.035, (n, size)
+    cam = DECL["broadcast"]["camera"]
+    assert (cam["width"], cam["height"], DECL["broadcast"]["video_size"]) == (1280, 720, "1280x720")
 
 
 # ------------------------------------------------------------------------------------------------ runner
