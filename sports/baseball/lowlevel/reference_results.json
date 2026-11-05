@@ -1,0 +1,226 @@
+{
+ "boundary": {
+  "api_test": {
+   "by_skill": {
+    "pitch": {
+     "fell_total": 0,
+     "measured": 0,
+     "n": 40,
+     "no_release_total": 40,
+     "pass_azimuth_err_deg": 0.0,
+     "pass_elevation_err_deg": 0.0,
+     "pass_speed_err_mps": 0.0,
+     "refused_total": 0,
+     "skill_errors": 0,
+     "skill_timeouts": 0,
+     "slipped_total": 0,
+     "success": 0,
+     "success_rate": 0.0
+    },
+    "swing": {
+     "fell_total": 0,
+     "measured": 0,
+     "n": 20,
+     "pass_miss_m": 0.0,
+     "pass_slow_mps": 0.0,
+     "pass_time_err_s": 0.0,
+     "refused_total": 0,
+     "skill_errors": 0,
+     "skill_timeouts": 0,
+     "success": 0,
+     "success_rate": 0.0
+    }
+   },
+   "n": 60,
+   "set": "hidden",
+   "success": 0,
+   "success_rate": 0.0
+  },
+  "competition_test": null,
+  "date": "2026-10-21",
+  "determinism": {
+   "calls": 5,
+   "checked": 5,
+   "deterministic": true
+  },
+  "revision": "baseball-g1-2+core-0.4",
+  "skill_sha256": "67f8141d22232ce9e7c18397d8a8cd4814ef32b06ea530590f9258cd5e69335d",
+  "toolkit": {
+   "id": "baseball-g1-low",
+   "version": "2.0.0"
+  }
+ },
+ "platform": {
+  "api_test": {
+   "by_skill": {
+    "pitch": {
+     "azimuth_err_deg": {
+      "max": 0.782,
+      "mean": 0.3275,
+      "median": 0.245,
+      "p90": 0.782
+     },
+     "elevation_err_deg": {
+      "max": 1.249,
+      "mean": 0.25393,
+      "median": 0.237,
+      "p90": 0.594
+     },
+     "fell_total": 0,
+     "measured": 40,
+     "n": 40,
+     "no_release_total": 0,
+     "pass_azimuth_err_deg": 1.0,
+     "pass_elevation_err_deg": 1.0,
+     "pass_speed_err_mps": 1.0,
+     "refused_total": 0,
+     "skill_errors": 0,
+     "skill_timeouts": 0,
+     "slipped_total": 0,
+     "speed_err_mps": {
+      "max": 0.1163,
+      "mean": 0.02124,
+      "median": 0.0107,
+      "p90": 0.0606
+     },
+     "success": 40,
+     "success_rate": 1.0
+    },
+    "swing": {
+     "fell_total": 0,
+     "measured": 20,
+     "miss_m": {
+      "max": 0.0354,
+      "mean": 0.0188,
+      "median": 0.019,
+      "p90": 0.02843
+     },
+     "n": 20,
+     "pass_miss_m": 1.0,
+     "pass_slow_mps": 1.0,
+     "pass_time_err_s": 1.0,
+     "refused_total": 0,
+     "skill_errors": 0,
+     "skill_timeouts": 0,
+     "slow_mps": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "success": 20,
+     "success_rate": 1.0,
+     "time_err_s": {
+      "max": 0.009,
+      "mean": 0.00525,
+      "median": 0.0055,
+      "p90": 0.0081
+     }
+    }
+   },
+   "set": "hidden"
+  },
+  "competition_test": {
+   "n": 0,
+   "note": "the sport has no competition hook"
+  },
+  "date": "2026-10-14",
+  "determinism": {
+   "checked": 0,
+   "deterministic": true
+  },
+  "revision": "baseball-g1-1+core-0.2",
+  "skill_sha256": null,
+  "toolkit": {
+   "id": "baseball-g1-low",
+   "version": "1.0.0"
+  }
+ },
+ "reference": {
+  "api_test": {
+   "by_skill": {
+    "pitch": {
+     "azimuth_err_deg": {
+      "max": 6.751,
+      "mean": 2.4953,
+      "median": 1.94,
+      "p90": 6.348
+     },
+     "elevation_err_deg": {
+      "max": 6.228,
+      "mean": 2.1271,
+      "median": 1.594,
+      "p90": 4.4982
+     },
+     "fell_total": 0,
+     "measured": 40,
+     "n": 40,
+     "no_release_total": 0,
+     "pass_azimuth_err_deg": 0.525,
+     "pass_elevation_err_deg": 0.525,
+     "pass_speed_err_mps": 0.4,
+     "refused_total": 0,
+     "skill_errors": 0,
+     "skill_timeouts": 0,
+     "slipped_total": 0,
+     "speed_err_mps": {
+      "max": 1.0246,
+      "mean": 0.2072,
+      "median": 0.1952,
+      "p90": 0.3947
+     },
+     "success": 11,
+     "success_rate": 0.275
+    },
+    "swing": {
+     "fell_total": 0,
+     "measured": 20,
+     "miss_m": {
+      "max": 0.1612,
+      "mean": 0.0583,
+      "median": 0.05235,
+      "p90": 0.10318
+     },
+     "n": 20,
+     "pass_miss_m": 0.35,
+     "pass_slow_mps": 1.0,
+     "pass_time_err_s": 0.8,
+     "refused_total": 0,
+     "skill_errors": 0,
+     "skill_timeouts": 0,
+     "slow_mps": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "success": 6,
+     "success_rate": 0.3,
+     "time_err_s": {
+      "max": 0.038,
+      "mean": 0.00795,
+      "median": 0.004,
+      "p90": 0.0185
+     }
+    }
+   },
+   "n": 60,
+   "set": "hidden",
+   "success": 17,
+   "success_rate": 0.2833
+  },
+  "competition_test": null,
+  "date": "2026-10-21",
+  "determinism": {
+   "calls": 5,
+   "checked": 5,
+   "deterministic": true
+  },
+  "revision": "baseball-g1-2+core-0.4",
+  "skill_sha256": "a247b22f95a314d1e293be02a67605f7fff311c44ce7115f0d696f1074726a0e",
+  "toolkit": {
+   "id": "baseball-g1-low",
+   "version": "2.0.0"
+  }
+ }
+}

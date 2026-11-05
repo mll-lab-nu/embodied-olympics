@@ -99,7 +99,10 @@ def main(argv=None):
             core = {"phase": "running", "world": "running", "step": k, "t_sim": k * m.dt, "done": False}
             if k % a.cam_every == 0:
                 v = views.view(s, core)
-                pending_img[s].append((k + a.latency, v["observation"]))
+                # soccer-rc-16: the frame carries its step, and the player keeps its recent states (remember), so the
+                # camera reference projects a frame with the state of the step it was taken (as over HTTP); up to
+                # soccer-rc-15 with the state at delivery, `latency` steps later (a moving head: metres off)
+                pending_img[s].append((k + a.latency, dict(v["observation"], frames=[{"step": k}])))
             obs = {}
             while pending_img[s] and pending_img[s][0][0] <= k:
                 obs = pending_img[s].pop(0)[1]
@@ -107,6 +110,11 @@ def main(argv=None):
             if channel.enabled:
                 state["team_messages"], state["team_seq"] = channel.messages(s, m.k, m.dt or 1.0)
             view = {"state": {"seat": s, **core, **state}, "observation": obs}
+            if hasattr(players[s], "remember"):
+                if getattr(players[s], "hist", None) is None:
+                    from collections import OrderedDict
+                    players[s].hist = OrderedDict()
+                players[s].remember(players[s].localize(view["state"]))
             body = players[s].act(view)
             if body is not None:
                 queue.append((k + a.delay, s, body))

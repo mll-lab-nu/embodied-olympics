@@ -15,6 +15,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - This is a single match outside any competition.
 - The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): every level: the scripted team knows its own robots' exact poses (as the coach formats' players do, D14), while in this one-seat-per-robot format each of your robots has only its own head camera, IMU and leg odometry.
 - Talk to your teammates with `game say` (read with `game team`); only your side can read it.
+- While the world stands still (preparation and review windows) each seat may send one message every 1 s of real time, at most 600 per seat in each such period, outside the match's message budget; during play the budget and limits in `game spec` (`team_channel`) apply.
 - `game spec` gives this match's details (your side and your robots, the opponent's level).
 
 ### Timing

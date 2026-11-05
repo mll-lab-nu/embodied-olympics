@@ -46,8 +46,11 @@ def _bytes(v) -> int | None:
 
 
 PERSISTENT_CONSTS = {"start_empty": True, "advance_on": "valid_verdict", "between_fixtures": "no_compute",
-                     "seeds_unique_per_line": True, "one_seat_per_side": True, "lines": "per_entrant",
+                     "seeds_unique_per_line": True,
                      "snapshot_at": "after_seat_stopped", "no_result": "keep_last_commit_retire_seed"}
+# lines / one_seat_per_side (TEAMDUEL 11-04, Chi: the HSL team duel, three seats of one model per side): one line per
+# entrant with one seat per side (decided 10-21), or one line per seat position of the entrant's side
+PERSISTENT_LINES = {("per_entrant", True), ("per_entrant_seat", False)}
 
 
 DISK_CONSTS = {"mode": "soft", "over_cap": "not_carried", "usage_in_status": True}
@@ -204,13 +207,21 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
                 rep.error(f"continuity.persistent.disk.warn_at {wa!r}: a fraction of the cap in (0, 1] (0.8)")
             if not _bytes(disk.get("cap")):
                 rep.error(f"continuity.persistent.disk.cap {disk.get('cap')!r}: a size (20GiB)")
-        for t in comp.tasks:                          # decided 10-21: persistent v1 only for one seat per side
+        lines = (comp.persistent.get("lines"), comp.persistent.get("one_seat_per_side"))
+        if lines not in PERSISTENT_LINES:
+            rep.error(f"continuity.persistent lines {lines[0]!r} with one_seat_per_side {lines[1]!r}: per_entrant with "
+                      "true (one seat per side, decided 10-21) or per_entrant_seat with false (several seats per side, "
+                      "one line per seat position; TEAMDUEL 11-04)")
+        for t in comp.tasks:          # decided 10-21: one seat per side; TEAMDUEL 11-04: or one line per seat position
             info = tasks.get((t.get("ref") or {}).get("key"))
             multi = [s.id for s in (info.entrant_sides if info is not None else []) if len(s.seats) > 1]
-            if multi:
-                rep.error(f"task {info.key}: side(s) {multi} have several seats; persistent v1 is only for formats "
-                          "with one seat per side (a coach match, one seat commanding all of its side's robots, "
-                          "is one seat; decided 10-21, fwspec decision 13)")
+            if multi and lines != ("per_entrant_seat", False):
+                rep.error(f"task {info.key}: side(s) {multi} have several seats; with one_seat_per_side true persistent "
+                          "is only for formats with one seat per side (a coach match, one seat commanding all of its "
+                          "side's robots, is one seat; decided 10-21, fwspec decision 13); a team format takes "
+                          "lines per_entrant_seat, one_seat_per_side false (TEAMDUEL 11-04)")
+            if info is not None and not multi and lines == ("per_entrant_seat", False):
+                rep.error(f"task {info.key} has one seat per side: lines per_entrant, one_seat_per_side true")
         cap = disk.get("cap")
         for t in comp.tasks:
             info = tasks.get((t.get("ref") or {}).get("key"))
@@ -278,7 +289,7 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
         if (comp.params or {}).get("draws") != "allowed":     # the round robin's level matches end as draws (10-28)
             rep.error("aggregate.rule league_table@1: the round robin's fixtures must allow a draw "
                       "(schedule.params.draws = allowed): a level match ends at full time, no shoot-out (Chi 10-28)")
-    if ag.get("rule") in ("last_round@1", "best_round@1") and comp.strategy != "open_board_serial@1":   # EVALOPS 11-03
+    if ag.get("rule") in ("last_round@1", "best_round@1", "mean_round@1") and comp.strategy != "open_board_serial@1":   # EVALOPS 11-03
         rep.error(f"aggregate.rule {ag.get('rule')} ranks a persistent solo series: schedule open_board_serial@1")
     if ag.get("rule") == "points_table@1":
         for key, t in (tasks or {}).items():

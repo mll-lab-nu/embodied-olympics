@@ -15,11 +15,15 @@ set -uo pipefail
 cd "$(dirname "$0")/../../.."
 py="$(bash tools/ci/runner/venv.sh)"
 declare -A FILES=(
+  [curling_g1]="tests/test_curling_g1.py tests/test_delivery.py tests/test_feasibility.py tests/test_lowlevel.py tests/test_practice.py tests/test_gpu_kit.py tests/test_specleak.py tests/test_series_stats.py tests/test_retest_level.py"
+  [billiards_g1]="tests/test_billiards_g1.py tests/test_b9.py tests/test_headcam.py tests/test_lowlevel.py tests/test_practice.py tests/test_gpu_kit.py tests/test_specleak.py tests/test_series_stats.py tests/test_retest_level.py"
+  [javelin]="tests/test_javelin.py tests/test_javelin_field.py tests/test_javelin_b9.py tests/test_javelin_practice.py tests/test_gpu_kit.py tests/test_specleak.py tests/test_series_stats.py"
   [soccer_hsl]="tests/test_soccer_hsl.py tests/test_gpu_kit.py tests/test_specleak.py tests/test_pp_platform_level.py"
   [drone]="tests/test_specleak.py"
   [stuntcar]="tests/test_specleak.py"
   [soccer_ssl]="tests/test_specleak.py"
   [badminton_g1]="tests/test_specleak.py"
+  [baseball]="tests/test_series_stats.py tests/test_retest_metrics.py tests/test_official_fielding.py tests/test_rules.py tests/test_base_path.py tests/test_batting.py tests/test_receiving.py tests/test_practice_player.py tests/test_opponents.py tests/test_baseball.py tests/test_gpu_kit.py tests/test_platform_seat.py tests/test_calibrate.py tests/test_end_pitch.py tests/test_one_move.py tests/test_exploits.py tests/test_repitch.py tests/test_open_repitch.py tests/test_reference_cover.py tests/test_runner_height.py tests/test_specleak.py"
   [basketball3x3]="tests/test_basketball3x3.py tests/test_gpu_kit.py tests/test_series_stats.py tests/test_practice.py"
 )
 # basketball3x3 (low-15, STANDARDS E1: every sport's own tests in CI): test_basketball3x3.py about 6 min on the dev
@@ -33,7 +37,10 @@ declare -A FILES=(
 # half of all untaken penalty kicks, with explicit PD damping (main 404505390) as with implicit (#489): its walking
 # skill's stand creeps forward ~7 cm/s and turns ~5 deg/s, and lurches forward after a backward walk, so the keeper
 # moves more than 0.1 m in set, gets the in-place penalty and stands off its line (TESTFIX3 10-31; the T1 holds).
+# billiards_g1 test_exploit_out_of_turn: slow, not failing: it plays a service match per configuration, about 22 min
+# alone on 4 CPUs of a cluster node, over the runner's 20 min a file (tools/check stage 2 runs it with the other exploit tests).
 declare -A SKIP=(
+  [billiards_g1:tests/test_billiards_g1.py]="test_exploit_out_of_turn"
   [soccer_hsl:tests/test_soccer_hsl.py]="test_scripted_keeper_holds_its_line_at_a_penalty_kick"
 )
 only=""
@@ -56,13 +63,21 @@ for s in $(printf '%s\n' "${!FILES[@]}" | sort); do
   img="$("$py" -c 'import sys; sys.path.insert(0, "tools"); import sportlib; print(sportlib.image(sys.argv[1]))' "$s")" || {
     echo "::error::sport tests $s: no simulator image"; fail=1; continue; }
   read -r -a lim < <("$py" -c 'import sys; sys.path.insert(0, "tools"); import docker_limits; print(" ".join(docker_limits.args(sys.argv[1])))' "$s")
+  # the shared code beside the sport in its simulator (sportlib.assemble_sim): the toolbox as `kit` (uses_kit), the
+  # two-mode library `skilleval` (two_modes)
+  read -r uk tm < <("$py" -c 'import sys; sys.path.insert(0, "tools"); import sportlib as S; s = sys.argv[1]; print(int(S.uses_kit(s)), int(S.two_modes(S.decl(s))))' "$s")
+  sim=() simpath=""
+  [ "$uk" = 1 ] && sim+=(-v "$PWD/sports/_kit:/opt/eo-sim/kit:ro")
+  [ "$tm" = 1 ] && sim+=(-v "$PWD/framework/skilleval:/opt/eo-sim/skilleval:ro")
+  [ ${#sim[@]} -gt 0 ] && simpath=":/opt/eo-sim"
   for f in ${FILES[$s]}; do
     n=$((n + 1))
     name="eo-stest-${tag}${s}-$(basename "$f" .py)-$$"
     echo "::group::sport tests $s $f"
     if timeout -k 30 "$((limit + 60))" docker run --rm --name "$name" --network none --cpus 4 "${lim[@]}" \
         --user "$(id -u):$(id -g)" -e HOME=/tmp -e MUJOCO_GL=osmesa -e PYOPENGL_PLATFORM=osmesa \
-        -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH="/w:/w/sports/$s" -v "$PWD:/w:ro" -w "/w/sports/$s" "$img" \
+        -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH="/w:/w/sports/$s$simpath" -v "$PWD:/w:ro" "${sim[@]}" \
+        -w "/w/sports/$s" "$img" \
         timeout -k 30 "$limit" python3 /w/tools/ci/sport_test_runner.py "$f" --skip "${SKIP[$s:$f]:-}"; then
       echo "::endgroup::"
     else

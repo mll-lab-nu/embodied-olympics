@@ -170,6 +170,9 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
     allowed = STATIC_NUMBERS | _numbers(_sources(ts, d, t, ctx, f, competition)) | _numbers(" ".join(_expected(ts, f).values()))
     allowed |= _numbers(" ".join(str(x) for x in (f["review_window_s"], f["cpus"], f["gpus"], f["warn_at_pct"],
                                                   f["snapshot_cap"], f["n_robots"], f["layer_delay_steps"] + 1)))
+    kib = ins.request_kib(d)                    # core 0.5.20 (REQLIMIT): a declared request limit's line
+    if kib is not None:
+        allowed |= _numbers(str(kib))
     tm = ts["timing"]
     if f["realtime"] and tm.get("control_dt_s") and tm.get("slowdown"):
         dt, S = tm["control_dt_s"], tm["slowdown"]
@@ -200,6 +203,8 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
     allowed_paths |= seat                     # every file the seat image carries (exp/preptime2: robot_sim*.py)
     if f["pkg_open"]:
         allowed_paths |= {"/opt/practice", "/opt/practice/README.md"}
+    if f.get("team_space"):                    # core 0.5.30: the team workspace (the seat's own mount, TaskSpec side)
+        allowed_paths.add(f["team_space"])
     if "This is a persistent series" in text:     # the previous match's feed (framework/run/series_feed.py)
         allowed_paths |= {"/app/series/prev/", "/app/series/library/"}
     for p in (ctx.get("toolkit_path"), ctx.get("robot_model")):

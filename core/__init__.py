@@ -4,7 +4,30 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.27"  # 0.5.27 (PLATFORM0527, 11-04, one platform PR before the sports freeze): main's 0.5.26
+VERSION = "0.5.30"  # 0.5.30 (TEAMHSL 11-04, numbered 0.5.25 on #663 and 0.5.27 on #687, renumbered after #686's 0.5.27,
+# #688's 0.5.28 and #692's 0.5.29; Chi: the Engineer team format, one seat per robot): (1) the team channel reads from
+# per-side and per-reader indexes (TEAMFIX's #581, never merged: O(log n + returned) instead of a scan of the log under
+# the world lock; a 3v3 at x1 fell 230 s behind); (2) a frozen world's messages (preparation, reviews) follow the
+# sport's wall-clock rule when declared ([team_channel] freeze_min_interval_s, freeze_max_messages per seat and freeze),
+# outside the match's budget (before: one message per seat per freeze); (3) [team_channel] side_max_messages: a per-side
+# budget shared by its seats (HSL Law 3: 12 000 per team); (4) the team workspace (core/teamspace.py, RO_TEAM_SPACE):
+# each seat's own copy, synced with its teammates' by the world during the preparation, frozen (read-only, manifest in
+# /data/team_space.json, final.json team_space) at the kick-off; nothing shared during the match. No match, replay or
+# score changes.
+# 0.5.29 (REVIEWWIN 11-04, numbered after #686's 0.5.27 and #688's 0.5.28): an ro-taskspec/1 file
+# (the world's runtime TaskSpec, tools/generate.py taskspec) carries review.windows_s, the review windows by unit end
+# reason (sport.toml [timing.review_windows]); read_ro reads them, so a unit that ends for half_time gets its own window
+# (every sport that declares one: 600 s) as the instruction and the Task's TaskSpec state. Before, the
+# world held the half-time review to timing.review_s (120 s / 300 s) and the seats' spec showed no
+# review_timeout_by_reason_s. No other match, replay or score change.
+# 0.5.28 (LIVEPROD 11-04, numbered after #686's 0.5.27): the StateLog for a live channel.
+# Its header carries the spectator scene the video draws (`scene`: MJCF + assets inline up to 8 MiB, else digests),
+# the [broadcast] camera at the video's size (`camera`) and the renderer, so a render host draws the live frames
+# without the match's seed (a sport whose spectator scene is built from it) and without a replay
+# (spectator.scene_from_header); each key is left out when it cannot be made. RCB_RENDER_VIDEO=live records the
+# StateLog without the post-match video (every match can feed the channel; nothing is drawn after it). No match,
+# replay, score or video changes.
+# 0.5.27 (PLATFORM0527, 11-04, one platform PR before the sports freeze): main's 0.5.26
 # (TEST1104) plus two branches that both called themselves 0.5.27, neither changing the other's code: (a) LOCALBATCH
 # (PR #629: in-process play, core/local.py, realtime path) and (b) the unified core of the turn sports and x1 real
 # time (dev/pingyue-core-1104 d12ebdcc9: CORE1104 0.5.26-u, TURNCORE, X1RT 0.5.23-x1; core/local.py only on the turn

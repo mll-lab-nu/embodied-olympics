@@ -256,8 +256,8 @@
                 </body>
               </body>
             </body>
-            <body name="head_cam" pos="0.08 0 0.39" quat="0.955336489125606 0.0 0.29552020666133955 0.0">
-              <camera name="head_left" pos="0 0.025 0" xyaxes="0 -1 0 0 0 1" fovy="58" />
+            <body name="head_cam" pos="0.0576235 0.01753 0.41987" quat="1.0 0.0 0.0 0.0">
+              <camera name="head_left" pos="0 0 0" xyaxes="0 -1 0 0 0 1" fovy="42.5" />
               <camera name="head_right" pos="0 -0.025 0" xyaxes="0 -1 0 0 0 1" fovy="58" />
               <site name="head_center" size="0.01" group="5" />
             </body>
@@ -895,6 +895,6 @@
     <motor name="m_left_wrist_yaw_joint" joint="left_wrist_yaw_joint" ctrlrange="-5.0 5.0" />
   </actuator>
   <equality>
-    <weld name="grip" body1="right_wrist_yaw_link" body2="implement" relpose="0.1 0 0 0.70711 0 0 0.70711" solref="0.002 1" />
+    <weld name="grip" body1="right_wrist_yaw_link" body2="implement" relpose="0.1 0.02 0 0.70711 0 -0.70711 0" solref="0.002 1" />
   </equality>
 </mujoco>

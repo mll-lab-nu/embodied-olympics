@@ -174,6 +174,25 @@ class Stats(unittest.TestCase):
         self.assertEqual(stb["your_seat"]["program_versions"], ["bbb1"])
         self.assertNotIn("A why", (self.tmp / "out" / "B" / "stats.json").read_text())
 
+    def test_match_seconds_from_the_control_step_not_a_units_clock(self):
+        """Review 11-05: a solo series' events carry the unit's own clock (drone: the round's flight time, stuntcar:
+        the run's); the feed's match seconds come from the task's control step (taskspec.json), never from that t."""
+        rd = synthetic_run(self.tmp)
+        rows = [json.loads(x) for x in (rd / "world" / "episode.jsonl").read_text().splitlines()]
+        for r in rows:                               # every event's t restarts with its unit, as a round's does
+            for x in r.get("events") or []:
+                if isinstance(x, dict) and "t" in x:
+                    x["t"] = round(x["t"] % 7.0, 3)
+        (rd / "world" / "episode.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        (rd / "task").mkdir(parents=True, exist_ok=True)
+        canon.write_json(rd / "task" / "taskspec.json", {"timing": {"control_dt_s": 0.02}})
+        p = sf._Pass(rd, self.tmp / "out")
+        self.assertEqual(p.dt, 0.02)
+        self.assertEqual(p.t_of(2500), 50.0)          # the match's end at k = 2500, not 2500 x (50 % 7) / 2500
+        p.cleanup()
+        (rd / "task" / "taskspec.json").unlink()      # without a taskspec: the events' ratio, as before
+        self.assertAlmostEqual(sf._Pass(rd, self.tmp / "out2").dt, 1.0 / 2500)
+
     def test_match_files_hold_nothing_of_the_other_seat(self):
         """SERIESFEED (Chi 11-04): the referee's log, the seat's own rows and the video; never the other seat's
         commands or acts, a seed (dev or hidden), or a recording a world could be rebuilt from."""
@@ -565,6 +584,26 @@ class RunnerFeed(Base):
             self.runner(be).run(self.next_of(tv, ents, r1))
         self.assertIn("no complete broadcast video", str(cm.exception))
         self.assertEqual(be.calls, [])                                     # nothing started
+
+    def test_every_other_match_records_its_statelog(self):
+        """LIVEPROD (11-04): a match without the series video (a fresh Open Arena match) records its StateLog for the
+        live channel (RCB_RENDER_VIDEO=live: core 0.5.28, no post-match video); off with the Runner option statelog
+        off, and left to the backend's own value when it draws every match's video (its `video` option)."""
+        from framework.run import runner  # noqa: PLC0415
+        tv = self.view(TT)
+        ents = {s: entries.resolve("oracle") for s in tv.seats}
+        be = FakeBackend()
+        self.assertTrue(self.runner(be).run(fx.make(tv, ents))[-1]["outcome"]["valid"])
+        self.assertEqual(be.seen_env[0]["RCB_RENDER_VIDEO"], "live")
+        self.assertNotIn("RO_VIDEO_COMPLETE", be.seen_env[0])                # no video, no wait
+        be = FakeBackend()
+        runner.Runner(be, runs_dir=self.tmp / "runs2", log=lambda *a: None, refused_wait_s=0,
+                      options={"statelog": "off"}).run(fx.make(tv, ents))
+        self.assertNotIn("RCB_RENDER_VIDEO", be.seen_env[0])
+        be = FakeBackend()
+        be.video = True
+        self.runner(be).run(fx.make(tv, ents))
+        self.assertNotIn("RCB_RENDER_VIDEO", be.seen_env[0])
 
     def test_a_check_match_is_no_series_match(self):
         """TEST1104: the post-match playable check (and a controller or growth re-test) plays a one-match persistent

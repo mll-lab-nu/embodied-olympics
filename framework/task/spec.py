@@ -212,7 +212,7 @@ def practice_exposes(d: dict, ctx: dict) -> str:
     return practice_mod.PUBLIC_AND_PRACTICE_PLAYER if offers else practice_mod.PUBLIC_ONLY
 
 
-SERIES_RULES = ("last_round@1", "best_round@1")      # framework/competition/aggregate.py: persistent solo series
+SERIES_RULES = ("mean_round@1", "last_round@1", "best_round@1")      # framework/competition/aggregate.py: persistent solo series
 
 
 def build(ctx: dict) -> tuple[dict, list]:
@@ -227,6 +227,15 @@ def build(ctx: dict) -> tuple[dict, list]:
     if track not in TRACK_LAYER:
         raise ValueError(f"track {track!r}: every Task declares athlete or engineer (decided 10-21)")
     slots = slots_of(d, fmt, facts, gaps)
+    if ctx.get("team_space"):                    # core 0.5.30 (TEAMHSL): the sides with one seat per robot
+        for side in slots["sides"]:
+            if side["kind"] == "entrant" and len(side["seats"]) > 1:
+                side["team_space"] = {"path": ctx["team_space"], "shared": "preparation",
+                                      "match": "own_copy_read_only"}
+    if ctx.get("continuity") == "persistent":    # TEAMDUEL 11-04 (Chi): a persistent team format carries one line per
+        for side in slots["sides"]:              # seat position of the entrant's side (the k-th seat continues line k)
+            if side["kind"] == "entrant" and len(side["seats"]) > 1:
+                side["persistent_lines"] = "per_entrant_seat"
     dt = facts.get("control_dt") if realtime else None
     if realtime and not dt:
         gaps.append({"path": "timing.control_dt_s", "why": "no plugin facts (framework/task/facts.py probe)"})
@@ -364,8 +373,8 @@ def build(ctx: dict) -> tuple[dict, list]:
                     # match is decided; only written when declared, so other Tasks' records are unchanged)
                     **({"draws": {"after": str(draw_after), "allowed_by": "fixture"}}
                        if draw_after and result == "winner" else {}),
-                    # a persistent solo series' ranking rule (sport.toml [[tasks]] series_rule; Chi 11-04, the stunt
-                    # car: best_round@1; absent: the competition's default last_round@1, so other Tasks are unchanged)
+                    # a persistent solo series' ranking rule (sport.toml [[tasks]] series_rule, e.g. the stunt car's
+                    # mean_round@1; absent: the competition's default, mean_round@1 since Chi 11-04 PM)
                     **({"series_rule": str(t["series_rule"])} if t.get("series_rule") else {}),
                     "continuous": ({"name": str(sc["name"]), "range": [float(rng[0]), float(rng[1])]}
                                    if sc and rng is not None else None)},

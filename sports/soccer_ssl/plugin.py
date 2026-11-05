@@ -1171,15 +1171,34 @@ class SSLSport:
         L1-L3 are official opponents and never offered."""
         import dataclasses
 
+        def first_side(me):
+            # REVSOC 11-05: "first" (you / opponent / A / B) is honoured with every opponent; with none and self it was
+            # dropped and the match's first (A, blue) kicked off: seat B's "first": "you" gave the kick-off to blue
+            # (found by a TSS-F02 seat in its practice)
+            f = {"you": me, "opponent": "B" if me == "A" else "A"}.get(str(first), str(first))
+            if f not in ("A", "B"):
+                raise Refused("first must be you, opponent, A or B")
+            return f
+
         if opponent == "none":
             params = {**(cfg.params or {}), "practice_opponent": "none"}
             single = (seat,) if seat in cfg.seats else cfg.seats[:1]
             sides = {single[0]: cfg.side_of(single[0])} if cfg.sides else None
-            return dataclasses.replace(cfg, seats=single, sides=sides, level=None, params=params, format=cfg.format)
+            extra = {}
+            if first is not None:
+                me = cfg.side_of(single[0])
+                extra["first"] = first_side(me)
+                if extra["first"] != me:
+                    raise Refused("first: with opponent none the other team is off the field; only you can kick off")
+            return dataclasses.replace(cfg, seats=single, sides=sides, level=None, params=params, format=cfg.format,
+                                       **extra)
         if opponent == "self":
             if len(cfg.side_list()) < 2:
                 raise Refused("opponent self: only in the duel formats (you drive both teams); here: none")
-            return dataclasses.replace(cfg, level=None)
+            extra = {}
+            if first is not None:
+                extra["first"] = first_side(cfg.side_of(seat) if seat in cfg.seats else "A")
+            return dataclasses.replace(cfg, level=None, **extra)
         if opponent in PRACTICE_PLAYERS:
             fmt = cfg.format
             if len(cfg.side_list()) < 2:                    # a match task: the duel's world of its division

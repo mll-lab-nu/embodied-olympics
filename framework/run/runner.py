@@ -130,6 +130,14 @@ class Runner:
             return False
         return ((fixture or {}).get("created") or {}).get("by") not in NOT_SERIES
 
+    def statelog_on(self) -> bool:
+        """Does a match without the series video record its StateLog (RCB_RENDER_VIDEO=live, LIVEPROD 11-04)? Yes
+        unless the Runner option statelog is off or the backend draws every match's video anyway (its `video`
+        option: RCB_RENDER_VIDEO=1, which records the StateLog as well)."""
+        if self.options.get("statelog", "on") == "off":
+            return False
+        return not (getattr(self.backend, "video", False) or getattr(self.backend, "render_video", False))
+
     def run(self, fixture: dict, *, inject=None, hooks=None) -> list[dict]:
         """Run the fixture until it has a valid result or its reruns are used up; the Run records (dicts)."""
         task, ents = self.resolve(fixture)
@@ -289,6 +297,11 @@ class Runner:
                 self.log(f"{rec.run_id}: series feed for seat(s) {', '.join(sorted(feed))}")
             world_env.update(series_feed.video_env())
             video_wait = series_feed.video_wait_s()
+        elif self.statelog_on():
+            # LIVEPROD (11-04): every other match records its spectator states live too (core 0.5.28 StateLog,
+            # /data/spectator_states.pkl, ~0.05 ms a frame), with no post-match video, so the live channel can draw
+            # it; a core before 0.5.28 reads "live" as no video and no StateLog
+            world_env["RCB_RENDER_VIDEO"] = "live"
         world_env["RO_CONTINUITY"] = json.dumps(continuity_for_host(fixture, paths, cap), sort_keys=True,
                                                 separators=(",", ":"))
         # a competition's fixture (option `competition`, its eo-competition/1 definition): the brief composed into

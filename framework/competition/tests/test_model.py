@@ -165,7 +165,7 @@ class Definition(unittest.TestCase):
         p["one_seat_per_line"] = p.pop("one_seat_per_side")
         errs = validate.check(H.comp(rec), tasks, ents, schema=False).errors
         self.assertTrue([e for e in errs if "renamed one_seat_per_side" in e], errs)
-        self.assertTrue([e for e in errs if "one_seat_per_side must be True" in e], errs)
+        self.assertTrue([e for e in errs if "with one_seat_per_side None" in e], errs)
 
     def test_load_competition(self):
         with tempfile.TemporaryDirectory() as tmp:
