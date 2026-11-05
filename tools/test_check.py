@@ -595,5 +595,21 @@ from test_reference_hook import Hook, PlayOne, ReadResult, Stage5  # noqa: E402,
 # tools/frozen.py (frozen = registered hidden seeds; tools/test_frozen.py) runs with these too
 from test_frozen import Frozen  # noqa: E402,F401
 
+
+class GridDecl(unittest.TestCase):
+    """Stage 1's [fairness.grid] row (core 0.5.27: grid formats are fair by lot, stage 4 judges each seat)."""
+
+    def test_grid_decl_ok(self):
+        fm = {"race": {"seats": list("ABCDEF")}, "solo": {"seats": ["A"]}}
+        self.assertTrue(check.grid_decl_ok({"formats": ["race"], "param": "grid", "series": 3}, fm))
+        self.assertTrue(check.grid_decl_ok({"formats": ["race"]}, fm))                     # defaults: grid, 3
+        self.assertFalse(check.grid_decl_ok({"formats": ["solo"]}, fm))                    # one seat: no grid
+        self.assertFalse(check.grid_decl_ok({"formats": ["nope"]}, fm))
+        self.assertFalse(check.grid_decl_ok({"formats": []}, fm))
+        self.assertFalse(check.grid_decl_ok({"formats": ["race"], "series": 0}, fm))
+        self.assertFalse(check.grid_decl_ok({"formats": ["race"], "series": "x"}, fm))
+        self.assertFalse(check.grid_decl_ok({"formats": ["race"], "param": 3}, fm))
+        self.assertFalse(check.grid_decl_ok(["race"], fm))
+
 if __name__ == "__main__":
     unittest.main()
