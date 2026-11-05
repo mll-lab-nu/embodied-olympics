@@ -43,7 +43,8 @@
  "machine": {
   "fits": true,
   "format_size": {
-   "decided": "Chi 11-05: the six-car race with 8-vCPU seats and a 16-vCPU world on one 96-vCPU machine (6 x 8 + 16 + 2 = 66)",
+   "decided": "Chi 11-05: the six-car race with 8-vCPU seats, 28 GiB seats and a 16-vCPU world on one c4d-highcpu-96 (6 x 8 + 16 + 2 = 66 of 96 vCPU; 6 x 28 + 8 = 176 of 180 GB); the persistent series needs at least 200 GB of disk",
+   "seat_memory": "28g",
    "seat_vcpu": 8,
    "world_vcpu": 16
   },
@@ -162,7 +163,7 @@
   "gpu_class": null,
   "gpu_slice": null,
   "gpus": 0,
-  "memory": "32GiB",
+  "memory": "28GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"

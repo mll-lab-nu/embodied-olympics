@@ -501,6 +501,8 @@ format = "race"
 action_level = "low"
 options = { "practice.package" = "open" }   # package 1 for the race (the import boundary holds: tools/gen_package.py)
 agent_timeout_s = 6500                 # >= 1.15 x termination.wall_bound_s (racing-full-5, x1, 1 h prep)
+pool = { split = { player = "23g" } }  # racing-full-5.2 (Chi 11-05): the 28 GiB seat ([machine.format_size.race]) = player 23 +
+                                       # practice service 4 + the practice racer's container 1
 [[tasks]]
 track = "engineer"                # racing-full-5: the persistent release, a series of three races (each entrant's program,
                                   # the previous race's feed and its own diagnosis carried from race to race)
@@ -510,6 +512,7 @@ action_level = "low"
 options = { "practice.package" = "open" }   # package 1 for the race (the import boundary holds: tools/gen_package.py)
 continuity = "persistent"
 agent_timeout_s = 6500                 # as the fresh race task
+pool = { split = { player = "23g" } }  # as the fresh race task (28 GiB seats); this series needs at least 200 GB of disk
 
 [check]
 stage_timeout_s = 21600
@@ -559,4 +562,15 @@ world_vcpu = 16                       # share one L3 domain, each on whole cores
                                       # (one whole L3 domain) on one c4d-highcpu-96: 6 x 8 + 16 + 2 = 66 vCPU of 96
                                       # (fits; with 16-vCPU seats it was 6 x 16 + 12 + 2 = 110 > 96). Full load on that
                                       # machine: sports/racing_full/fullload.json (docs/screening/racing_full.md 13.9)
-decided = "Chi 11-05: the six-car race with 8-vCPU seats and a 16-vCPU world on one 96-vCPU machine (6 x 8 + 16 + 2 = 66)"
+seat_memory = "28g"                   # racing-full-5.2 (Chi 11-05, review item 6): 6 x 32 GiB + the world's 8 = 200 GiB did
+                                      # not fit the machine's 180 GB; 28 GiB seats: 6 x 28 + 8 = 176. A seat's 28 GiB hold
+                                      # all of its containers: the practice service 4 GiB, the practice racer's 1 GiB
+                                      # ([devworld.practice_player]) and the player 23 GiB (the race tasks' pool split).
+                                      # Enough: in the full-load runs of 11-05 on the c4d-highcpu-96 (fullload.json, the
+                                      # race and persistent rows) each of the six seats held a half-budget burner load at
+                                      # a peak of 14.5 GB (seat cgroup memory.peak 14 472-14 480 MB, player limit 28 GiB,
+                                      # no OOM); the world's replay peaks at 152 MiB (docs/release/racing_full_zh.md 3.6).
+                                      # Disk: the persistent series needs at least 200 GB on the machine (six seats' carried
+                                      # snapshots at the 20 GB soft cap each, defaults.toml [series], = 120 GB, plus the
+                                      # images and the three races' match data)
+decided = "Chi 11-05: the six-car race with 8-vCPU seats, 28 GiB seats and a 16-vCPU world on one c4d-highcpu-96 (6 x 8 + 16 + 2 = 66 of 96 vCPU; 6 x 28 + 8 = 176 of 180 GB); the persistent series needs at least 200 GB of disk"
