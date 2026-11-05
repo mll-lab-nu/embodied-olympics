@@ -26,7 +26,7 @@ from pathlib import Path
 from . import canon, ids
 from . import fscapture
 
-PRACTICE_JOURNAL = "/tmp/eo_practice/journal.jsonl"   # = core/taskspec.py PRACTICE_JOURNAL's default (core 0.5.35)
+PRACTICE_JOURNAL = "/tmp/eo_practice/journal.jsonl"   # = core/taskspec.py PRACTICE_JOURNAL's default (core 0.5.36)
 RAW_LEVEL = 10                                         # zstd level of the recompressed raw log (with --long)
 RAW_LONG = 27                                          # zstd window log: decodable by any zstd without --long flags
 CHUNK = 8 << 20

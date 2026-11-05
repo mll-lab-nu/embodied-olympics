@@ -37,7 +37,7 @@ The tree holds the platform's core, renderers and robot files and the sport's pu
 sha256 and group, and the sport's private files that are not here ("withheld").
 
 Every call appends one line to $RO_PRACTICE_LOG (default /var/log/ro_practice/usage.jsonl): time, process, call,
-whether ground truth was asked for (core 0.5.35: a world's scene and first, a step's acts and short result summary;
+whether ground truth was asked for (core 0.5.36: a world's scene and first, a step's acts and short result summary;
 the log is the seat's own file, kept with the seat's filesystem capture after the match). It is a record for the platform's audit (package 1 pilot), never part of the match,
 and changes nothing in what you may do.
 """

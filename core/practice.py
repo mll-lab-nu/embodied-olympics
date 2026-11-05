@@ -2,7 +2,7 @@
 match world that a seat plays synchronously, as fast as its program runs, to develop and test its program at any time
 (before ready, after ready, during the match). Not scored, never part of the match record.
 
-Journal (core 0.5.35, Chi 11-05 "save everything"): the service writes every operation (new, set, step batches, end,
+Journal (core 0.5.36, Chi 11-05 "save everything"): the service writes every operation (new, set, step batches, end,
 refused calls; time, scene, opponent, a short result summary) to PRACTICE_JOURNAL in its own container, hash-chained
 (core/practicelog.py); the seat reaches the service over HTTP only, so it cannot edit it. The backends copy it to the
 Run's world/practice_<seat>.jsonl.
@@ -1181,10 +1181,10 @@ class Worlds:
         self.lender = lend_mod.Lender(taskspec.setting("PRACTICE_OWN_CPUS"))   # X1RT 11-03: the world's lent vCPUs
         self.calls = {"new": 0, "set": 0, "step": 0, "observe": 0, "truth": 0, "close": 0, "with_truth": 0,
                       "refused": 0, "by_opponent": {}}             # the audit's practice counts (record only)
-        self.journal = None                     # core 0.5.35: practicelog.Journal (the service's main() opens it)
+        self.journal = None                     # core 0.5.36: practicelog.Journal (the service's main() opens it)
 
     def log_post(self, ep, body, code, out):
-        """core 0.5.35: one POST of the service in the journal (core/practicelog.py; close: Worlds.close writes it)."""
+        """core 0.5.36: one POST of the service in the journal (core/practicelog.py; close: Worlds.close writes it)."""
         j = self.journal
         if j is None:
             return
@@ -2063,7 +2063,7 @@ def main():
         raise ValueError(f"PRACTICE_SEAT {seat!r} is not a seat of {cfg.seats}")
     worlds = Worlds(plugin, cfg, seat, decl)
     port = int(taskspec.setting("PRACTICE_PORT"))
-    jpath = taskspec.setting("PRACTICE_JOURNAL")      # core 0.5.35: the operation journal (core/practicelog.py)
+    jpath = taskspec.setting("PRACTICE_JOURNAL")      # core 0.5.36: the operation journal (core/practicelog.py)
     if jpath and jpath not in ("-", "off"):
         worlds.journal = practicelog.Journal(jpath, seat)
         worlds.journal.start(sport_format=cfg.format, opponents=worlds.opponents, access=worlds.access,

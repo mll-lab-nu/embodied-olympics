@@ -1919,7 +1919,7 @@ def test_video_live_frames_parallel_and_budget():
 
 
 def test_video_default_fps_25_and_held_frames_drawn_once():
-    """core 0.5.32 (Chi 11-05): the video's (and the StateLog's) default frame rate is 25 (RO_VIDEO_FPS, else
+    """core 0.5.35 (Chi 11-05): the video's (and the StateLog's) default frame rate is 25 (RO_VIDEO_FPS, else
     sport.toml [broadcast] fps, else VIDEO_FPS); [broadcast] render passes only plane_grid and cull to the video's
     renderer; a held frame (a turn's same state again) is drawn once and written as many times as it is held."""
     import numpy as np
@@ -2464,7 +2464,7 @@ def test_sport_spectator_scene_and_state_draw_the_video_only():
         info = spectator.render_video(str(plugin), data)
         assert info["video"] and info["scene"] == "spectator" and info["label"] is None, info
         n = len(log.read_text().splitlines())         # one spectator state per drawn frame (held 1 s: turn protocol)
-        assert n > 0 and info["frames"] == n * spectator.VIDEO_FPS, (info, n)     # core 0.5.32: 25 a second
+        assert n > 0 and info["frames"] == n * spectator.VIDEO_FPS, (info, n)     # core 0.5.35: 25 a second
         rep = replay(sport, read_rows(data / "episode.jsonl"))
         assert rep["state_sha"] == r["digest"], (rep, r)
     finally:

@@ -1,4 +1,4 @@
-"""The practice service's operation journal (core 0.5.35; Chi 11-05, "save everything"): every operation a seat makes
+"""The practice service's operation journal (core 0.5.36; Chi 11-05, "save everything"): every operation a seat makes
 on its practice worlds, written by the practice service in its own container (PRACTICE_JOURNAL, default
 /tmp/eo_practice/journal.jsonl), where the seat cannot reach it: the seat talks to the service over HTTP only. The
 backends copy it out after the match to the Run's world/practice_<seat>.jsonl. Never part of the match record, the

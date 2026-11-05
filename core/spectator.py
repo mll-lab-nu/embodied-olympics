@@ -46,7 +46,7 @@ persistent series, whose next match shows it): no budget of its own; the service
 the post-match window only once the video is ready (core/service.py finalize).
 
 Frame rate and event frames (core 0.2.29): the video's frame rate is sport.toml [broadcast] fps (default
-VIDEO_FPS = 25 since core 0.5.32, Chi 11-05; 10 before; a realtime sport draws every round(1 / (fps x dt)) control
+VIDEO_FPS = 25 since core 0.5.35, Chi 11-05; 10 before; a realtime sport draws every round(1 / (fps x dt)) control
 steps). A sport may define Match.spectator_frames(): called
 after every replayed step, it returns the extra states (each a render state like render_state()'s, in the scene the
 video draws) to draw before that step's regular frame, e.g. the physics step of a contact that falls between two
@@ -292,11 +292,11 @@ def read_states(path: Path):
         return None
 
 
-VIDEO_FPS = 25          # core 0.5.32 (Chi 11-05): the video's (and so the StateLog's) default frame rate; 10 before
+VIDEO_FPS = 25          # core 0.5.35 (Chi 11-05): the video's (and so the StateLog's) default frame rate; 10 before
 
 
 def video_fps(decl: dict, environ=None) -> float:
-    """RO_VIDEO_FPS, else sport.toml [broadcast] fps, else VIDEO_FPS (core 0.5.24; 25 since 0.5.32)."""
+    """RO_VIDEO_FPS, else sport.toml [broadcast] fps, else VIDEO_FPS (core 0.5.24; 25 since 0.5.35)."""
     from . import taskspec
     return max(0.5, float(taskspec.setting_float("RO_VIDEO_FPS", environ=environ)
                           or (decl.get("broadcast") or {}).get("fps", VIDEO_FPS)))
@@ -373,11 +373,11 @@ def spectator_scene(sport, plugin: str, cfg):
     return (scene, "presentation") if scene is not None else (base, "match")
 
 
-VIDEO_RENDER_OPTS = ("plane_grid", "cull")   # core 0.5.32: the renderer options a video may use (the same picture)
+VIDEO_RENDER_OPTS = ("plane_grid", "cull")   # core 0.5.35: the renderer options a video may use (the same picture)
 
 
 def video_render_opts(decl: dict) -> dict:
-    """sport.toml [broadcast] render = {plane_grid, cull} (core 0.5.32, VIDEO25): the video's renderer options that
+    """sport.toml [broadcast] render = {plane_grid, cull} (core 0.5.35, VIDEO25): the video's renderer options that
     leave its picture as it is and draw it faster (renderers/mujoco: a floor plane's render grid, e.g. the 0.05 m
     default grid of a soccer field is ~0.8 M triangles a frame; geoms wholly outside the view not sent). Never the
     players' other camera-only simplifications (no multisampling, coarse meshes): the video is the competition
@@ -389,7 +389,7 @@ def video_render_opts(decl: dict) -> dict:
 def video_settings(decl: dict, cam: dict, environ=None) -> dict:
     """The video's frame rate, image size, render processes and time budget (core 0.5.24): RO_VIDEO_FPS, else sport.toml
     [broadcast] fps, else VIDEO_FPS; RO_VIDEO_SIZE (WxH), else the camera's size; RO_VIDEO_PROCS (0 = every CPU of this
-    process (core 0.5.32; all but one before), at most PROCS_MAX, and as many as the container's free memory and pids
+    process (core 0.5.35; all but one before), at most PROCS_MAX, and as many as the container's free memory and pids
     hold); RCB_VIDEO_TIMEOUT_S, a bounded
     render's budget (with RO_VIDEO_COMPLETE=1: one attempt's, enforced by the service)."""
     from . import taskspec
@@ -409,12 +409,12 @@ def video_settings(decl: dict, cam: dict, environ=None) -> dict:
             ncpu = len(os.sched_getaffinity(0))
         except (AttributeError, OSError):
             ncpu = os.cpu_count() or 1
-        procs = max(1, min(PROCS_MAX, ncpu, _mem_procs(), _pids_procs()))   # core 0.5.32: every CPU (was ncpu - 1)
+        procs = max(1, min(PROCS_MAX, ncpu, _mem_procs(), _pids_procs()))   # core 0.5.35: every CPU (was ncpu - 1)
     return {"fps": fps, "width": w, "height": h, "procs": int(procs),
             "budget_s": float(taskspec.setting_float("RCB_VIDEO_TIMEOUT_S", environ=environ) or 300.0)}
 
 
-PROCS_MAX = 16           # render processes at most (core 0.5.32: 8 before; the world has 12 vCPUs, core/machine.py)
+PROCS_MAX = 16           # render processes at most (core 0.5.35: 8 before; the world has 12 vCPUs, core/machine.py)
 PROC_MEM = 0.45 * 2**30  # one render process's memory: 12 processes of one llvmpipe thread each drew HSL at 848x480
 #                          with a peak of 5.39 GiB, their parent and the page cache included (11-05, VIDEO25; 0.7 before)
 MEM_KEEP = 1.0 * 2**30   # left free in the container (the world's own processes go on)
@@ -422,7 +422,7 @@ MEM_KEEP = 1.0 * 2**30   # left free in the container (the world's own processes
 
 def _mem_procs() -> int:
     """How many render processes this container's memory allows next to what it uses now (cgroup v2 memory.max -
-    memory.current - MEM_KEEP, over PROC_MEM; core 0.5.32: the inactive page cache of memory.stat, which the kernel
+    memory.current - MEM_KEEP, over PROC_MEM; core 0.5.35: the inactive page cache of memory.stat, which the kernel
     gives back first, e.g. the episode just written, is not counted as used); PROCS_MAX without a limit to read."""
     cands = [Path("/sys/fs/cgroup")]
     try:                                         # this process's own cgroup (a scope under the host's view: apptainer)
@@ -449,7 +449,7 @@ def _mem_procs() -> int:
     return PROCS_MAX
 PROC_PIDS = 12           # tasks (threads) one render process may hold: itself and its few Python threads, llvmpipe's
 #                          LP_NUM_THREADS, ffmpeg with one encoder thread; the world container's pids limit is 256
-#                          (core 0.5.32: 12 processes of one llvmpipe thread held 130 tasks with their parent;
+#                          (core 0.5.35: 12 processes of one llvmpipe thread held 130 tasks with their parent;
 #                          16 before)
 PIDS_KEEP = 48           # left for the world's own processes
 
@@ -540,7 +540,7 @@ def _draw_segment(job):
     prev = img = None
     try:
         for st in states:
-            if img is None or st is not prev:    # core 0.5.32: a turn's held frame (the same state again) drawn once
+            if img is None or st is not prev:    # core 0.5.35: a turn's held frame (the same state again) drawn once
                 img = _W["R"].render(st, [_W["cd"]])[0]
                 img = _W["stamp"](img, _W["tag"]) if "stamp" in _W else img
                 prev = st
