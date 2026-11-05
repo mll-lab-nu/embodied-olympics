@@ -48,7 +48,7 @@ definitions:
   FixtureId:
     type: string
     pattern: "^[A-Z0-9][A-Za-z0-9-]{1,47}$"
-    description: "Fixture id; formal fixtures carry the competition code (e.g. TTRR-F07), ad-hoc fixtures start with ADHOC-."
+    description: "Fixture id; formal fixtures carry the competition code (e.g. BGRR-F07), ad-hoc fixtures start with ADHOC-."
   RunId:
     type: string
     pattern: "^[A-Z0-9][A-Za-z0-9-]{1,47}/run-[0-9]{1,3}$"

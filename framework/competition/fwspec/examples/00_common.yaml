@@ -196,15 +196,15 @@ needs: {egress_during_install: false, gpu: false}
 entry_digest: "sha256:51a3986e"
 ---
 schema: eo-backend-capability/1
-backend_id: compose-4090
+backend_id: compose-pro6000
 kind: compose
 version: compose-backend 0.1.0
 hosts:
-  - {name: host-a, physical_cores: 16, reserved_cores: 2, memory: 124GiB, gpus: [rtx4090], cpu_model: AMD Ryzen 9 7950X}
-  - {name: host-b, physical_cores: 16, reserved_cores: 2, memory: 124GiB, gpus: [rtx4090], cpu_model: AMD Ryzen 9 7950X}
-  - {name: host-c, physical_cores: 16, reserved_cores: 2, memory: 124GiB, gpus: [rtx4090], cpu_model: AMD Ryzen 9 7950X}
+  - {name: host-a, physical_cores: 48, reserved_cores: 1, memory: 372GiB, gpus: [rtxpro6000/mig-2g.48gb+gfx, rtxpro6000/mig-2g.48gb+gfx], cpu_model: AMD EPYC 9B45}
+  - {name: host-b, physical_cores: 48, reserved_cores: 1, memory: 372GiB, gpus: [rtxpro6000/mig-2g.48gb+gfx, rtxpro6000/mig-2g.48gb+gfx], cpu_model: AMD EPYC 9B45}
+  - {name: host-c, physical_cores: 48, reserved_cores: 1, memory: 372GiB, gpus: [rtxpro6000/mig-2g.48gb+gfx, rtxpro6000/mig-2g.48gb+gfx], cpu_model: AMD EPYC 9B45}
 certification:
-  id: cert-compose-4090-2026-10-24
+  id: cert-compose-pro6000-2026-10-24
   suites: [multi_seat_isolation@1, resource_pool@1, network@1, barrier@1, legal_full_load@1, events@1, collect@1, cleanup@1, snapshot@1]
   passed_at: "2026-10-24T09:00:00Z"
 capabilities:
@@ -213,7 +213,7 @@ capabilities:
   isolation: {seat_network: isolated, cross_seat: deny, egress_after_install: cut}
   cpu: {whole_cores: true, cpuset: true, smt_share: false}
   memory: {pool: parent_cgroup}
-  gpu: {exclusive_per_seat: true, max_per_match: 1}
+  gpu: {exclusive_per_seat: true, max_per_match: 2}
   network: {networks_per_match: "2n+1", address_pool_free: 28}
   snapshot: {supported: true, method: volume-tar+zstd, max_size: 50GiB}
   seat_auth: address
@@ -221,15 +221,16 @@ capabilities:
   collect: true
   long_running_harness: true
   service_guarantees:
-    - {sport: tabletennis, slowdown: 10, seats: 2, result: pass, report: certs/compose-4090/tabletennis-x10-2seat.json}
-    - {sport: racing, slowdown: 10, seats: 6, result: pass, report: certs/compose-4090/racing-x10-6seat.json}
+    - {sport: badminton_g1, slowdown: 1, seats: 2, result: pass, report: certs/compose-pro6000/badminton_g1-x1-2seat.json}
+    - {sport: badminton_g1, slowdown: 20, seats: 1, result: pass, report: certs/compose-pro6000/badminton_g1-x20-1seat-platform.json}
+    - {sport: racing_full, slowdown: 1, seats: 6, result: pass, report: certs/compose-pro6000/racing_full-x1-6seat.json}
 ---
 schema: eo-backend-capability/1
-backend_id: harbor-4090
+backend_id: harbor-pro6000
 kind: harbor
 version: harbor-backend 0.1.0 (harbor-fork@3fc74678)
 hosts:
-  - {name: host-b, physical_cores: 16, reserved_cores: 2, memory: 124GiB, gpus: [rtx4090], cpu_model: AMD Ryzen 9 7950X}
+  - {name: host-b, physical_cores: 48, reserved_cores: 1, memory: 372GiB, gpus: [rtxpro6000/mig-2g.48gb+gfx, rtxpro6000/mig-2g.48gb+gfx], cpu_model: AMD EPYC 9B45}
 certification:
   id: null
   suites: [multi_seat_isolation@1, resource_pool@1, network@1, barrier@1, events@1, collect@1, cleanup@1]
@@ -240,7 +241,7 @@ capabilities:
   isolation: {seat_network: isolated, cross_seat: deny, egress_after_install: cut}
   cpu: {whole_cores: true, cpuset: true, smt_share: false}
   memory: {pool: per_container}
-  gpu: {exclusive_per_seat: true, max_per_match: 1}
+  gpu: {exclusive_per_seat: true, max_per_match: 2}
   network: {networks_per_match: "2n+1", address_pool_free: 9}
   snapshot: {supported: false}
   seat_auth: address
@@ -248,10 +249,10 @@ capabilities:
   collect: true
   long_running_harness: false
   service_guarantees:
-    - {sport: tabletennis, slowdown: 10, seats: 2, result: pass, report: certs/harbor-4090/tabletennis-x10-2seat.json}
+    - {sport: badminton_g1, slowdown: 20, seats: 2, result: pass, report: certs/harbor-pro6000/badminton_g1-x20-2seat.json}
 ---
 schema: eo-season/1
 season_id: invitational-s1
 title: Embodied Olympics Invitational 1
-competitions: [tt-duel-eng-rr-s1, tt-duel-eng-rr-s1-persistent, racing-gp6-s1]
+competitions: [bg-duel-eng-rr-s1, bg-duel-eng-rr-s1-persistent, racing-gp6-s1]
 totals: none
