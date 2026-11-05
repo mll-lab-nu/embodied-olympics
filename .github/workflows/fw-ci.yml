@@ -1,22 +1,22 @@
-# fw CI on the self-hosted runners labelled eo-ci (eo-host-1, eo-host-2, eo-host-3: one per lab server; a job takes
+# fw CI on the self-hosted runners labelled eo-ci (one per host; a job takes
 # whichever is free; tools/ci/runner/setup.sh): every pull request into main or
 # fw-v2 and every push to them (main since the new framework landed there, #276; the GitHub-hosted static-checks.yml
 # does not start on this account). Each step caps itself: tools/ci/runner/limit.sh (CPU quota, memory,
 # tasks) or docker --cpus / --memory / --pids-limit; heavy steps wait for a 1-minute load below 40 first.
-# Scope (Chi 10-30): the job `scope` (tools/ci/scope.py) classifies the change (a PR: merge base..head; a push:
+# Scope: the job `scope` (tools/ci/scope.py) classifies the change (a PR: merge base..head; a push:
 # before..after; a manual run: everything). golden first runs the world-builds smoke of the sports it names (soccer
 # too; tools/ci/world_smoke.py) and their own test files where tools/ci/runner/sport_tests.sh lists them, then
 # replays their goldens ("all": every sport, soccer's goldens excepted as before; none: the job passes in seconds);
 # a text-only change (prose, docs, prose keys of a sport's TOML) runs only the static job (the generate check of
 # the sports it touches; docs alone: the repository-wide checks).
-# Split (Chi 10-31): the old `unit` job is three jobs that run in parallel on whichever runners are free:
+# Split: the old `unit` job is three jobs that run in parallel on whichever runners are free:
 # unit-tests (tools/ci/runner/unit.sh: the tests tools/ci/testmap.py maps to the change), static (runner/static.sh:
 # the generate check and the per-task checks of the changed sports' tasks, the repository-wide checks always) and core
 # (runner/core_tests.sh in the sim image: whole for a change of core/, bodies/, renderers/, the image or the CI, else
 # the core tests that name the changed files). `unit` is now the summary: it passes when each of the three passed or
 # was skipped (the check name the merge flow reads is unchanged). A push to main whose tree is the tree of a PR head
 # fw-ci already passed (the merge-commit flow, the head 0 behind main; tools/ci/already_tested.py) runs nothing again.
-# Golden shards (Chi 10-31): the golden job is three parallel jobs golden-shard (0, 1, 2; tools/ci/runner/golden.sh
+# Golden shards: the golden job is three parallel jobs golden-shard (0, 1, 2; tools/ci/runner/golden.sh
 # --shard i/3, balanced by replay seconds; the world smoke and sport tests in shard 2); `golden` is their summary.
 name: fw-ci
 on:
@@ -147,7 +147,7 @@ jobs:
           [ $rc = 0 ] && echo "unit: passed" || echo "::error::unit: a job failed or was cancelled"
           exit $rc
   golden-shard:
-    # the golden replays in GOLDEN_SHARDS parallel shards (Chi 10-31: one runner took ~34 min while the other two were
+    # the golden replays in GOLDEN_SHARDS parallel shards (one runner took ~34 min while the other two were
     # idle): shard i replays the sports tools/ci/runner/golden.sh --shard i/N picks (balanced by replay seconds); the
     # world smoke and the sport tests run in the last shard. `golden` below is the summary the merge flow reads.
     needs: scope

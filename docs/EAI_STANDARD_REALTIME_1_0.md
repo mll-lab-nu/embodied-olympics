@@ -66,7 +66,7 @@ requires `proxy_error` to be false. Trials graded before this rule can be re-gra
    task's code mounted at `/srv`; agent containers and verifiers build from the standard client image and pins
    (`tools/eai_standard/`).
 4. Two-player tasks need Harbor's multi-seat support (`[[seats]]`, `--seat`, per-seat `setup_networks`), which the
-   single-player tasks also use for their offline seat. Pinned until upstream Harbor has it: `CHIGUI0/harbor` branch
+   single-player tasks also use for their offline seat. Pinned until upstream Harbor has it: our Harbor fork, branch
    `rcb-multiseat` (v0.23.0 + commit `3fc74678`); proposed to Harbor separately.
 5. Model access through the sidecar's metering proxy and the thin agent adapters (`players/harnesses/`: Harbor's own Claude
    Code and Codex, pointed at the proxy, with the credential kept in the sidecar) differ from D11 (native agents, a
