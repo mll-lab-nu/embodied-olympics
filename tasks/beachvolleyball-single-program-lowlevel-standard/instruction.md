@@ -19,11 +19,11 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ### Timing
 - Duration: after preparation, the match takes about 10 minutes of real time.
 - Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
-- Safety cap: a wall-clock cap of 2 h 29 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- Safety cap: a wall-clock cap of 1 h 26 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, review window, match time where it has a limit, safety cap); `game status` carries the same numbers under `deadlines`.
 
 ### Preparation
-- You have 2 hours before the match starts; the official match world waits. Develop, train and test your programs.
+- You have 60 minutes before the match starts; the official match world waits. Develop, train and test your programs.
 - Send `game start` when you are ready; the match begins when you start. If you have not started when preparation ends, you lose (no-show).
 - Preparation time you do not use is not given back: your robots play from the start with whatever you have deployed then.
 

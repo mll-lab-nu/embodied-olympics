@@ -271,10 +271,10 @@
   "max_unit_sim_s": 15.02,
   "max_units": 33,
   "rule": {
-   "ref": "beachvolleyball/single@beachvolleyball-32",
+   "ref": "beachvolleyball/single@beachvolleyball-33",
    "text": "The winner: rally scoring: the side that wins a rally scores; the set goes to 15 with a 2-point lead, and at 16-all the next point wins, so every match has a winner; there are no draws."
   },
-  "wall_bound_s": 8520.9
+  "wall_bound_s": 4920.9
  },
  "timing": {
   "clock_s": null,
@@ -284,13 +284,13 @@
    "max_stall_s": 30
   },
   "period_s": 0.01,
-  "prepare_s": 7200.0,
+  "prepare_s": 3600.0,
   "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 8947.0
+  "wall_cap_s": 5167.0
  },
  "title": "Beach volleyball 2 v 2 · Fixed opponent · Engineer",
  "tools": {

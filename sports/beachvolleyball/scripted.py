@@ -151,7 +151,7 @@ RECEIVE = {"swing": SWING, "rise": SWING_RISE, "ready": READY_STAGGER, **RX, **R
            "second": True}
 LEVELS = {1: {"react": 25, "aim_m": 3.0, "touches": 1, "eyes": EYES, "serve_x": (3.0 * SCALE, 4.6 * SCALE),
               "serve_y": 0.6 * SCALE, "serve_aim_m": 0.3, "serve_high": 0.6, "legs": "runner", "families": ("mid",),
-              **RECEIVE, "second_react": 25, "second_err": 0.05},
+              **RECEIVE, "second_react": 25, "second_err": 0.07},
           2: {"react": 20, "aim_m": 1.2, "touches": 2, "eyes": EYES, "serve_x": (2.0 * SCALE, 5.6 * SCALE),
               "serve_y": 1.8 * SCALE, "serve_aim_m": 0.8, "serve_high": 0.3, "target": True, "legs": "runner",
               "families": ("mid", "short", "deep"), **RECEIVE, "second_react": 15, "second_err": 0.05},
