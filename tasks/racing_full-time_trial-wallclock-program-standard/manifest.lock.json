@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:52b71f10293dfae282adc4cc5afad7e7a812198ffe5d77aa221055465aeb1c5f",
+   "digest": "sha256:8e9b5a342faf43e7e51118a4497e6db4c1187428239de2d1e15ed813b42f4957",
    "ref": "racing_full-judge@racing-full-5.2+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:1e824cde7152b3a72ae358ae163c94a02ab6821cc81484669047e301dfbb217e",
+   "digest": "sha256:6d2bb0887c569a80c8e771c9cf7b4b48ba0a59cc546c5b481212bfccf3a6c91d",
    "in": "seat_runtime",
    "ref": "racing_full-practice@racing-full-5.2+core-0.5"
   },
@@ -34,21 +34,21 @@
    "ref": "racing_full-robot"
   },
   "rules": {
-   "digest": "sha256:b1587d03d098c2d393483a60f91e79fa0d4853e3ecc2f0f4a106c0037cb562da",
+   "digest": "sha256:38889db2d71451c31b8e567a87295496b110302355257f5077f31db09cec885d",
    "in": "seat_runtime",
    "ref": "racing-full-time-trial-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:df0735d16212d44c62d44932858d694e104482a0e329378a8d040147000bb705",
+   "digest": "sha256:3babd7627f1c93832dedf453ec80ae5dc963528fcbb5527ea5188611f5ee07b0",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:321dabcea83c5fc5e551b19a6dbed46df25a40cc28ba020033d2797e3e4cb1c3",
+   "digest": "sha256:af077c2bcafd3ef6bd7fcfb6117d327129a33129c7be42861b31cedf883af2b0",
    "in": "official_runtime",
    "ref": "racing_full-world-decl@racing-full-5.2+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:cce1d8b29f0c62a56bd6f0dd033db9090a84d67251280413cee73e52061646e6",
+   "digest": "sha256:bae73327e5703a75c84a5faab22147fd3edfb62e6d9c0bfc4a405ee35339871d",
    "in": "official_runtime",
    "ref": "racing_full-world@racing-full-5.2+core-0.5"
   }
@@ -111,7 +111,7 @@
   },
   "legacy_task_id": "racing_full-time_trial-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:b365e3e82e855408b7b482750008c08b6eae30fe8a85b178562e16f7738ef806",
+   "source": "sha256:e0d6ed17bdee9423c9b869ab420ed98fe2e1d861c29832300b6b5d55dbace16f",
    "stale": null
   },
   "resolver": "framework.task.lock",
