@@ -47,6 +47,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -132,6 +133,23 @@ VENDOR_ROUTES = {
     "kimi_code": {"upstream": "https://api.kimi.com", "key": "", "auth": "seat", "wire": "chat",
                   "paths": {("POST", "/coding/v1/chat/completions"), ("GET", "/coding/v1/models")},
                   "tunnel_hosts": ("auth.kimi.com:443",)},
+    # Self-hosted open-weight models (SELFHOST 11-05): GLM-5.3 Flash (SGLang) and DeepSeek V4.1 Flash (vLLM), each
+    # behind an Anthropic-Messages front that takes the shared key as Bearer only. The upstream of each route is its
+    # one host:port (the seat's egress allow-list); plain HTTP (the provider offers no TLS). Their Messages dialects
+    # differ from Anthropic's in one place each, repaired here before forwarding (`thinking`, rec["thinking_repair"]):
+    #   always_on  GLM's reasoning parser cannot be switched off: thinking {"type":"disabled"} is answered 400, so it
+    #              is dropped (the model reasons as it always does)
+    #   budget     vLLM requires budget_tokens with thinking {"type":"enabled"} (DeepSeek Harness sends none: 400);
+    #              such a request is sent as {"type":"adaptive"} (its output_config.effort kept)
+    # `effort_always`: the effort cap is also sent when the request names no thinking (GLM reasons at its own default,
+    # above `high`, when no effort is named; measured 11-05).
+    "selfhost_glm": {"upstream": "http://203.0.113.10:8080", "key": "SELFHOST_API_KEY", "auth": "bearer",
+                     "wire": "anthropic", "thinking": "always_on", "effort_always": True,
+                     "paths": {("POST", "/v1/messages"), ("POST", "/v1/messages/count_tokens")}},
+    "selfhost_deepseek": {"upstream": "http://203.0.113.10:8082", "key": "SELFHOST_API_KEY", "auth": "bearer",
+                          "wire": "anthropic", "thinking": "budget", "effort_always": True,
+                          "paths": {("POST", "/v1/messages"), ("POST", "/v1/messages/count_tokens")},
+                          "strip_fields": ("dsh_session_log", "dsh_plugin_packages")},
 }
 CLOUDCODE_PATH = re.compile(r"^/v1internal:([A-Za-z]+)$")
 CLOUDCODE_METHODS = {"loadCodeAssist", "onboardUser", "listExperiments", "fetchAvailableModels", "retrieveUserQuota",
@@ -193,7 +211,26 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-OPENER = urllib.request.build_opener(_NoRedirect)            # replaces the default (following) redirect handler
+class _TunnelHTTP(urllib.request.HTTPHandler):
+    """A plain-HTTP upstream (the self-hosted routes) through the seat's egress proxy: where the gateway reaches the
+    internet only through an allow-listed CONNECT proxy (HTTPS_PROXY: the apptainer backend's egress, which tunnels to
+    the allowed host:port only), the request goes through a CONNECT tunnel to the upstream's host:port, as an https one
+    does; urllib would otherwise send it direct (no HTTP_PROXY) or as an absolute-URI proxy request. No HTTPS_PROXY,
+    or a host NO_PROXY names: direct, as before."""
+    def http_open(self, req):
+        proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy") or ""
+        if not proxy or req.has_proxy() or urllib.request.proxy_bypass(req.host.split(":")[0]):
+            return super().http_open(req)
+        p = urllib.parse.urlsplit(proxy if "://" in proxy else "http://" + proxy)
+
+        def conn(host, timeout=None, **kw):
+            c = http.client.HTTPConnection(p.hostname, p.port or 3128, timeout=timeout)
+            c.set_tunnel(host)                               # host:port, the egress proxy's allow-list entry
+            return c
+        return self.do_open(conn, req)
+
+
+OPENER = urllib.request.build_opener(_NoRedirect, _TunnelHTTP)   # no redirects followed; plain HTTP tunnelled
 AZURE_RATE_WORDS = ("rate limit", "rate_limit", "too_many_requests", "server_is_overloaded", '"429"')
 # A failed stream's error object (not the whole response, which echoes the instructions) naming a server-side fault.
 AZURE_SERVER_WORDS = ("server_error", "internal_error", "service_unavailable", "overloaded", "timeout", "timed out",
@@ -379,8 +416,10 @@ def pin_effort(payload: dict, wire: str, pin: str, rec: dict) -> None:
             payload["reasoning_effort"] = sent = _capped(asked, pin)
     elif wire == "anthropic":
         th = payload.get("thinking")
-        if not isinstance(th, dict) or th.get("type") == "disabled":
+        if isinstance(th, dict) and th.get("type") == "disabled":
             return                                           # thinking off (DeepSeek Harness's title calls)
+        if not isinstance(th, dict) and not (VENDOR or {}).get("effort_always"):
+            return
         oc = payload.get("output_config") if isinstance(payload.get("output_config"), dict) else {}
         asked = oc.get("effort")
         oc["effort"] = sent = _capped(asked, pin)
@@ -399,6 +438,19 @@ def pin_effort(payload: dict, wire: str, pin: str, rec: dict) -> None:
     rec["effort"] = sent
     if asked is not None and str(asked).lower() != str(sent).lower():
         rec["effort_asked"] = asked
+
+
+def repair_thinking(payload: dict, rule: str | None, rec: dict) -> None:
+    """A self-hosted route's Messages dialect (VENDOR_ROUTES `thinking`), in place; rec["thinking_repair"] says what."""
+    th = payload.get("thinking")
+    if not rule or not isinstance(th, dict):
+        return
+    if rule == "always_on" and th.get("type") == "disabled":
+        payload.pop("thinking")
+        rec["thinking_repair"] = "disabled->dropped"
+    elif rule == "budget" and th.get("type") == "enabled" and not isinstance(th.get("budget_tokens"), int):
+        payload["thinking"] = {"type": "adaptive"}
+        rec["thinking_repair"] = "enabled_no_budget->adaptive"
 
 
 def bare_model(name) -> str:
@@ -484,7 +536,10 @@ def screen(method: str, path: str, body: bytes | None, rec: dict) -> tuple[int, 
             if f in payload:
                 payload.pop(f)
                 gone.append(f)
-        if VENDOR["wire"] == "cloudcode":
+        repair_thinking(payload, VENDOR.get("thinking"), rec)
+        if "count_tokens" in path:
+            pass                                             # a token count is no model turn: no effort to cap
+        elif VENDOR["wire"] == "cloudcode":
             if isinstance(payload.get("request"), dict):
                 pin_effort(payload["request"], "gemini", EFFORT_PIN, rec)
         else:
@@ -493,7 +548,7 @@ def screen(method: str, path: str, body: bytes | None, rec: dict) -> tuple[int, 
             return 403, "request names content by an http(s) URL (the provider would fetch it): refused", None
     if gone:
         rec["stripped"] = gone
-    if gone or pinned or "effort" in rec:
+    if gone or pinned or "effort" in rec or "thinking_repair" in rec:
         return 0, "", json.dumps(payload).encode()
     return 0, "", body
 

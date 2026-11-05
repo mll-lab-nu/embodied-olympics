@@ -57,6 +57,8 @@ chatgpt = ["chatgpt.com:443"]
 openrouter = ["openrouter.ai:443"]
 azure = []                              # your Azure endpoint, e.g. ["myresource.openai.azure.com:443"]
 azure_sol = []
+selfhost_glm = ["203.0.113.10:8080"]     # the self-hosted models (plain HTTP: the gateway tunnels it with CONNECT)
+selfhost_deepseek = ["203.0.113.10:8082"]
 
 [gpu]                                   # GPU-tier tasks: a seat whose compose service reserves a GPU gets one in
                                         # its own step (the scheduler's gres), its containers see only that GPU

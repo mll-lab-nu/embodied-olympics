@@ -402,3 +402,49 @@ disabled_tools = ["web_search", "web_fetch"]
 account_env = ["META_API_KEY"]
 account_scope = "seat"
 config_version = "2"
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Self-hosted open-weight models (SELFHOST, 2026-11-05 meeting: release entrants). Two models served by a lab partner
+# behind Anthropic-Messages fronts (one shared key, Bearer): each plays in its vendor's own coding agent where a
+# first-party headless one exists (DeepSeek: DeepSeek Harness), else in Claude Code (GLM: Z.ai's only first-party agent,
+# ZCode, is a desktop app with no headless CLI or base-URL setting; Z.ai points its Coding Plan users at Claude Code).
+#   route        selfhost_glm / selfhost_deepseek (players/metering/think_proxy.py VENDOR_ROUTES): the seat's proxy
+#                forwards the Messages paths only, to that one host:port, with SELFHOST_API_KEY (seat-scoped; the seat
+#                holds a placeholder), and repairs each server's one dialect gap (`thinking`, see VENDOR_ROUTES)
+#   effort       the proxy's cap, also sent when a request names none (GLM's own default reasons above high): high
+#   no quota     the servers report no rate-limit windows (no rate_limit_event, no limit headers); usage is metered
+#                from each response's `usage` like every route
+# GLM-5.3 Flash (SGLang, max_model_len 1048576) in Claude Code 2.1.318, API-key mode (gateway_auth = "api_key":
+# ANTHROPIC_AUTH_TOKEN placeholder; no Claude subscription flags). Its reasoning is always on.
+[[player]]
+id = "glm-flash-sh"
+model = "selfhost/glm-5.3-flash"
+harness = "claude-code"
+harness_version = "2.1.318"
+agent_import_path = "players.harnesses.claude_think:ClaudeThink"
+play = ["program"]
+effort = "high"
+agent_kwargs = { reasoning_effort = "high", version = "2.1.318", gateway_auth = "api_key", disallowed_tools = "WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger" }
+disabled_tools = ["WebSearch", "WebFetch", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList", "RemoteTrigger"]
+account_env = ["SELFHOST_API_KEY"]
+account_scope = "seat"
+route = "selfhost_glm"
+config_version = "1"
+
+# DeepSeek V4.1 Flash (vLLM, max_model_len 1048576) in DeepSeek Harness 0.2.1-rc.5 (the same harness and version as
+# `deepseek`, on the self-hosted server instead of DeepSeek's API): the seat overlay pins the model the server serves
+# (pin_default_model), effort high.
+[[player]]
+id = "deepseek-flash-sh"
+model = "selfhost/deepseek-v4.1-flash"
+harness = "deepseek-harness"
+harness_version = "0.2.1-rc.5"
+agent_import_path = "players.harnesses.dsh_think:DshThink"
+play = ["program"]
+effort = "high"
+agent_kwargs = { version = "0.2.1-rc.5", reasoning_effort = "high", pin_default_model = "1" }
+disabled_tools = ["web_search", "web_fetch"]
+account_env = ["SELFHOST_API_KEY"]
+account_scope = "seat"
+route = "selfhost_deepseek"
+config_version = "1"

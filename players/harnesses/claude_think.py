@@ -27,6 +27,7 @@ except ImportError:                        # loaded outside the package
     from wake import pop_kwargs as pop_wake
 
 PLACEHOLDER_TOKEN = "sk-ant-oat01-rcb-think-proxy-placeholder-000000000000000000000000000000000000000000000000000"
+PLACEHOLDER_API_KEY = "rcb-think-proxy-placeholder-not-a-key"     # gateway_auth = "api_key" (not a credential)
 
 
 def _think_url(override: str | None = None) -> str | None:
@@ -51,6 +52,13 @@ class ClaudeThink(GuardedModelRequests, ClaudeCode):
         # default: RCB_THINK_PROXY_URL. (direct_native, the no-code configuration of direct play, is on branch
         # archive/direct-play.)
         self._think_proxy_url = think_proxy_url
+        # gateway_auth: how the seat's Claude Code authenticates to its proxy (a placeholder either way; the proxy
+        # holds the real credential). "oauth" (default): a Claude subscription token, as the Anthropic route expects;
+        # "api_key": ANTHROPIC_AUTH_TOKEN (Bearer), Claude Code's API-key mode, for a non-Anthropic Messages backend
+        # behind a vendor route (the self-hosted models, SELFHOST 11-05): no subscription flags, no claude.ai calls
+        self._gateway_auth = str(kwargs.pop("gateway_auth", "") or "oauth").strip().lower()
+        if self._gateway_auth not in ("oauth", "api_key"):
+            raise ValueError(f"gateway_auth must be oauth or api_key, got {self._gateway_auth!r}")
         kwargs["disallowed_tools"] = with_web_tools_off(kwargs.get("disallowed_tools"))   # no provider-run web tools (anti-cheat G4)
         super().__init__(*args, **kwargs)
 
@@ -64,7 +72,11 @@ class ClaudeThink(GuardedModelRequests, ClaudeCode):
             return env
         env.pop("ANTHROPIC_API_KEY", None)
         env.pop("ANTHROPIC_AUTH_TOKEN", None)
-        env["CLAUDE_CODE_OAUTH_TOKEN"] = PLACEHOLDER_TOKEN
+        if self._gateway_auth == "api_key":
+            env.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
+            env["ANTHROPIC_AUTH_TOKEN"] = PLACEHOLDER_API_KEY
+        else:
+            env["CLAUDE_CODE_OAUTH_TOKEN"] = PLACEHOLDER_TOKEN
         env["ANTHROPIC_BASE_URL"] = self.guarded(url)
         return env
 
