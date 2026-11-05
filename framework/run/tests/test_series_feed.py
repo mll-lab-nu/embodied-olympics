@@ -416,11 +416,10 @@ class SportHooks(unittest.TestCase):
         return mod
 
     def test_every_feed_sport_declares_public_events(self):
-        for sport in ("soccer_hsl", "soccer_ssl", "badminton_g1", "drone", "stuntcar", "flagfootball"):
+        for sport in ("soccer_hsl", "soccer_ssl", "badminton_g1", "drone", "stuntcar", "baseball", "javelin"):
             pub = sf.public_events(sport)
             self.assertTrue(pub, sport)
-        self.assertIn("touchdown", sf.public_events("flagfootball"))          # (was in the sport's own tests)
-        self.assertNotIn("snap_refused", sf.public_events("flagfootball"))
+        self.assertIn("touchdown", sf.public_events("stuntcar"))
         self.assertNotIn("kick_cancelled", sf.public_events("soccer_hsl"))
         self.assertNotIn("hit", sf.public_events("badminton_g1"))
         self.assertEqual(sf.public_events("no_such_sport"), frozenset())

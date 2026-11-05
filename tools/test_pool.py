@@ -14,20 +14,22 @@ import generate as g  # noqa: E402
 import pool_alloc  # noqa: E402
 import sportlib  # noqa: E402
 
-TID = "tabletennis-duel-wallclock-program-lowlevel-standard"
-ATHLETE_TID = "tabletennis-duel-wallclock-program-standard"
+BED = "badminton_g1"                     # the test bed: a realtime duel + match, both tracks
+TID = "badminton_g1-duel-program-lowlevel-standard"
+ATHLETE_TID = "badminton_g1-duel-program-standard"
 
 
-def tt(pool=None, practice=False, tid=TID):
-    """The low duel with the sport's own [pool] replaced by `pool` (None: no pool), as a skill-contract task (a legacy
-    one, tools/legacy/skill_gen.py: under open control there is no skill container, fw-v1), so that the pool has all
-    three roles."""
-    d = sportlib.decl("tabletennis")
+def bed(pool=None, practice=False, tid=TID):
+    """The low duel with the sport's own [pool] replaced by `pool` (None: no pool), as a skill-contract task with a
+    skill in the loop (a legacy one, tools/legacy/skill_gen.py: under open control there is no skill container, fw-v1;
+    the test bed declares none, so a 1-CPU 2g [modes.low.inloop] stands in), so that the pool has all three roles."""
+    d = sportlib.decl(BED)
     d["modes"]["low"]["official"] = "skill"
+    d["modes"]["low"]["inloop"] = {"cpus": 1, "memory": "2g"}
     d.pop("pool", None)
     if pool is not None:
         d["pool"] = pool
-    t = dict(g.tasks_of("tabletennis"))[tid]
+    t = dict(g.tasks_of(BED))[tid]
     return d, t, practice
 
 
@@ -39,7 +41,7 @@ class Pool(unittest.TestCase):
         g.devworld = self._dw
 
     def run_with(self, pool, practice, fn, tid=TID):
-        d, t, _ = tt(pool, tid=tid)
+        d, t, _ = bed(pool, tid=tid)
         g.devworld = (lambda d, t: {}) if practice else (lambda d, t: None)   # with / without a practice service
         return fn(d, t)
 
@@ -116,8 +118,8 @@ class Pool(unittest.TestCase):
         self.assertEqual(self.run_with(None, True, g.resource)["cpus"], 16)
         with self.assertRaises(ValueError):
             self.run_with({"cpus": 6}, True, g.pool)
-        d = sportlib.decl("tabletennis")
-        for tid, t in g.tasks_of("tabletennis"):
+        d = sportlib.decl(BED)
+        for tid, t in g.tasks_of(BED):
             self.assertEqual(g.resource(d, t)["cpus"], {"athlete": 16, "engineer": 16}[g.track(d, t)], tid)
 
     def test_machine_parts(self):
@@ -125,8 +127,8 @@ class Pool(unittest.TestCase):
         adding up; the sim container holds the world and the platform seat; the declared minimum world is
         informational and checked."""
         from core import machine as cm
-        d = sportlib.decl("tabletennis")
-        for tid, t in g.tasks_of("tabletennis"):
+        d = sportlib.decl(BED)
+        for tid, t in g.tasks_of(BED):
             m = g.machine(d, t)
             n = m["seats"]["count"]
             self.assertEqual(m["world"]["vcpu"], cm.WORLD_VCPU, tid)
@@ -135,8 +137,10 @@ class Pool(unittest.TestCase):
                              m["platform_seat"]["vcpu"] + m["system"]["vcpu"] +
                              m["practice_players"]["count"] * m["practice_players"]["vcpu_each"], tid)
             self.assertEqual(g.sim_cpus(d, t), cm.WORLD_VCPU + m["platform_seat"]["vcpu"], tid)
-        t = dict(g.tasks_of("tabletennis"))[TID]
-        self.assertEqual(g.min_world(d, t)["status"], "not_measured")
+        t = dict(g.tasks_of(BED))[TID]
+        self.assertEqual(g.min_world(d, t), {"vcpu": 10, "render": {"workers": 3, "procs": 2, "threads": 1},
+                                             "status": "measured"})          # the sport's VCPUMIN row (duel.engineer)
+        self.assertEqual(g.min_world(d, dict(g.tasks_of(BED))[ATHLETE_TID])["status"], "not_measured")
         with self.assertRaises(ValueError):                                # a sport sizes no world of its own
             g.sim_cpus({**d, "observation": {**d["observation"], "sim_cpus": 6}}, t)
         d5 = {**d, "machine": {"min_world_vcpu": {f"{t['format']}.{g.track(d, t)}": 3, t["format"]: 7,
@@ -144,7 +148,7 @@ class Pool(unittest.TestCase):
                                "min_render": {t["format"]: {"workers": 2, "procs": 3, "threads": 1}}}}
         self.assertEqual(g.min_world(d5, t), {"vcpu": 3, "render": {"workers": 2, "procs": 3, "threads": 1},
                                               "status": "measured"})
-        same_fmt = [x for _, x in g.tasks_of("tabletennis") if x["format"] == t["format"] and g.track(d, x) != g.track(d, t)]
+        same_fmt = [x for _, x in g.tasks_of(BED) if x["format"] == t["format"] and g.track(d, x) != g.track(d, t)]
         for x in same_fmt:
             self.assertEqual(g.min_world(d5, x)["vcpu"], 7)
         with self.assertRaises(ValueError):                                # above the official cap
@@ -164,7 +168,7 @@ class Pool(unittest.TestCase):
             self.assertEqual(m["machine_vcpu"], 96 if n > 2 else 48, tid)
             self.assertEqual(m.get("machine_class"), "c4d-highcpu-96" if n > 2 else None, tid)
             self.assertTrue(m["fits"] or n <= 2, tid)
-        for tid, t in g.tasks_of("tabletennis"):                          # the declared minimum seat (SEATCPU)
+        for tid, t in g.tasks_of(BED):                          # the declared minimum seat (SEATCPU)
             self.assertEqual(g.min_seat(d, t), {"vcpu": {"athlete": 4, "engineer": 8}[g.track(d, t)],
                                                 "source": "platform"}, tid)
 
@@ -309,9 +313,9 @@ class Pool(unittest.TestCase):
         container holds it) and from the allocator; a task needing more domains has no default (compose stops)."""
         import tempfile
         from unittest import mock
-        d = sportlib.decl("tabletennis")
+        d = sportlib.decl(BED)
         d["platform_seat"] = {"formats": ["match"]}
-        t = next(x for _, x in g.tasks_of("tabletennis") if x["format"] == "match")
+        t = next(x for _, x in g.tasks_of(BED) if x["format"] == "match")
         self.assertEqual(g.cpu_layout(d, t), {"world": "1-6,25-30", "platform": "16-23,40-47",
                                               "seats": {"A": "8-15,32-39"}})
         self.assertEqual(g.sim_cpuset(d, t), "${RCB_SIM_CPUS:-1-6,25-30,16-23,40-47}")
@@ -346,8 +350,8 @@ class Pool(unittest.TestCase):
         first whole cores of its own domain; the allocator places it by best fit (whole cores)."""
         import tempfile
         from unittest import mock
-        d = sportlib.decl("tabletennis")
-        t = next(x for _, x in g.tasks_of("tabletennis") if x["format"] == "match")
+        d = sportlib.decl(BED)
+        t = next(x for _, x in g.tasks_of(BED) if x["format"] == "match")
         d["platform_seat"] = {"formats": ["match"]}
         self.assertEqual(g.machine(d, t)["platform_seat"],
                          {"vcpu": 16, "basis": f"the {g.track(d, t)} track's seat size (not measured)"})

@@ -1,41 +1,41 @@
-# Configuration C: a six-car racing grand prix (racing, Engineer track, 6 sides x 1 seat x 1 car), 3 races (fixtures GP6-F01..F03).
-# In the 1st execution of GP6-F02 the backend restarted seat E's gateway and E's model calls were refused for 7 minutes: a platform fault, so under the final rules the whole match is voided and rerun
-# (cars affect each other, validity.unit = match); in the 2nd execution car D's agent resigns at stage 4, D retires, the other cars run to the end.
-# The same Host, the same Judge, the same Backend contract: compared with a two-player table tennis duel, only the sides and seats in the TaskSpec's slots are added.
+# Configuration C: a six-car grand prix of full-size autonomous racing (racing_full, format race, Engineer track, 6 sides x 1 seat x 1 car), 3 races (fixtures GP6-F01..F03).
+# In the 1st execution of GP6-F02 the backend restarted seat E's gateway and E's model calls were refused for 5 minutes: a platform fault, so under the final rules the whole match is voided and rerun
+# (cars affect each other, validity.unit = match); in the 2nd execution car D's agent resigns on lap 3, D retires, the other cars run to the end.
+# The same Host, the same Judge, the same Backend contract: compared with a two-player badminton duel, only the sides and seats in the TaskSpec's slots are added.
 # Digests are the first 8 hex characters of the really computed sha256 (check_examples.py --fill); values starting with f are illustrative values not computed (evidence files etc.).
 ---
 schema: eo-task-manifest/1
-task_key: racing-gp6-engineer-cpu
+task_key: racing-full-gp6-engineer-cpu
 task: {spec: taskspec.json, instruction: instruction.md}
 sources:
-  sport: {name: racing, decl: sports/racing/sport.toml}
-  bodies: []                     # GAP (small): the car model is written in sports/racing/race.py, there is no f1tenth under bodies/; robot_assets can only come from the sport
+  sport: {name: racing_full, decl: sports/racing_full/sport.toml}
+  bodies: []                     # the car is the sport's own (sports/racing_full/car.py and assets/): there is no car under bodies/, robot_assets come from the sport
   host_runtime: {name: eo-host, decl: framework/world/VERSION}
   renderer: {name: mujoco-players, decl: renderers/VERSION}
 artifacts:
   official_runtime: {build: images/official.Dockerfile, includes: [host_runtime, world_plugin, judge, renderer, robot_assets]}
   seat_runtime: {build: images/seat.Dockerfile, includes: [practice, rules, seat_client]}
-  world_plugin: {from: racing, entry: plugin.py}
-  robot_assets: {from: racing, entry: race.py}
-  judge: {from: racing, entry: grade.py}
-  practice: {from: racing, entry: practice/}
-  rules: {from: racing, entry: RULES.md}
+  world_plugin: {from: sport, entry: plugin.py}
+  robot_assets: {from: sport, entry: car.py}
+  judge: {from: sport, entry: grade.py}
+  practice: {from: sport, entry: plugin.py}   # the practice world is the match's own world (opponents none / practice_player / self)
+  rules: {from: sport, entry: RULES_race.md}
 private:
-  seed_pool: {ref: "private://racing/seeds-v2", kind: seed_pool, cell: race6}
-  reference_player: {ref: "private://racing/reference", kind: reference_player}
+  seed_pool: {ref: "private://racing_full/seeds-v2", kind: seed_pool, cell: race}
+  reference_player: {ref: "private://racing_full/reference", kind: reference_player}
 public_closure:
-  allow: [sports/racing/plugin.py, sports/racing/race.py, sports/racing/gen/, sports/racing/practice/, framework/world/sandbox/, renderers/mujoco/]
-  deny: [sports/racing/builtin_players.py, sports/racing/golden/, sports/racing/tests/, "private://"]
+  allow: [sports/racing_full/plugin.py, sports/racing_full/world.py, sports/racing_full/track.py, sports/racing_full/car.py, sports/racing_full/driver.py,
+          sports/racing_full/grandprix.py, sports/racing_full/assets/, sports/racing_full/RULES_race.md, framework/world/sandbox/, renderers/mujoco/]
+  deny: [sports/racing_full/builtin_players.py, sports/racing_full/grade.py, sports/racing_full/practice_player/, sports/racing_full/golden/,
+         sports/racing_full/tests/, "private://"]
 ---
 schema: eo-taskspec/1
-task_key: racing-gp6-engineer-cpu
-title: Racing · Grand prix of six · Engineer · CPU
-sport: racing
+task_key: racing-full-gp6-engineer-cpu
+title: Full-size autonomous racing · Grand prix of six · Engineer · CPU
+sport: racing_full
 world:
-  params: {series: circuit}
-# Open question: the current generator labels a sport with a single action layer (racing) athlete; by the definition "Engineer gets only the joint interface",
-# servo targets for speed and steering belong to the joint layer, so engineer is written here. To be decided: for single-layer sports the sport declares the track per layer.
-track: engineer
+  params: {format: race, laps: 10}
+track: engineer                  # racing_full declares one action level (drive-by-wire), assigned to the Engineer track ([tracks] engineer = "low")
 action_layer: joint
 format: multi
 protocol: realtime
@@ -43,12 +43,12 @@ seat_protocol: eo-seat/1
 continuity: fresh
 slots:
   robots:
-    - {id: r1, body: f1tenth, label: blue}
-    - {id: r2, body: f1tenth, label: orange}
-    - {id: r3, body: f1tenth, label: cyan}
-    - {id: r4, body: f1tenth, label: purple}
-    - {id: r5, body: f1tenth, label: green}
-    - {id: r6, body: f1tenth, label: yellow}
+    - {id: r1, body: formula_eav24, label: "#7 red"}
+    - {id: r2, body: formula_eav24, label: "#23 blue"}
+    - {id: r3, body: formula_eav24, label: "#44 green"}
+    - {id: r4, body: formula_eav24, label: "#88 yellow"}
+    - {id: r5, body: formula_eav24, label: "#5 magenta"}
+    - {id: r6, body: formula_eav24, label: "#61 orange"}
   sides:
     - {id: A, kind: entrant, robots: [r1], seats: [{id: A, robots: [r1]}], team_channel: false}
     - {id: B, kind: entrant, robots: [r2], seats: [{id: B, robots: [r2]}], team_channel: false}
@@ -58,61 +58,59 @@ slots:
     - {id: F, kind: entrant, robots: [r6], seats: [{id: F, robots: [r6]}], team_channel: false}
   first:
     choices: [A, B, C, D, E, F]
-    meaning: "pole position in heat 1; the grid rotates by one slot per heat"
+    meaning: "the car on pole: the grid is the seat order starting from it (a rolling start from a staggered single file)"
 timing:
   control_dt_s: 0.01
-  slowdown: 10
-  period_s: 0.1
+  slowdown: 1
+  period_s: 0.01
   start_barrier: {t0_wait_s: 600, lead_s: 0.2}
-  prepare_s: 1800
-  wall_cap_s: 9000               # safety cutoff above the worst-case bound 7200.2 s; hitting it is a platform fault
+  prepare_s: 3600
+  wall_cap_s: 5461               # safety cutoff = ceil(1.05 x the worst-case bound 5200.2 s); hitting it is a platform fault
   grace_s: 300
   clock_s: null
 termination:
   rule:
-    ref: racing/grand-prix@4
+    ref: racing_full/race@racing-full-5.1+core-0.5
     params:
-      heats: 6
-      heat_limit: "lap length at 2.0 m/s, rounded up to 5 s"
-      after_first_finisher_s: 10
+      laps: 10
+      start: "rolling, from a staggered single file; the green flag when the first car crosses the timing line"
+      after_chequered_flag: "every other car finishes at its next crossing of the timing line"
       points: [25, 18, 15, 12, 10, 8]
-    text: "Six one-lap heats on a rotating grid; a heat ends when every running car but one has finished, 10 s after the first finisher, or at the heat's time limit; points 25-18-15-12-10-8 per heat, classification by points, then count-back."
-  max_units: 6
-  max_unit_sim_s: 60
-  max_sim_s: 360
-  wall_bound_s: 7200.2           # = 1800 + 0.2 + 6 x 300 + 360 x 10 (at most one review after each stage, counted as 6, conservative)
+      classified: "at least 90 % of the winner's laps, not disqualified"
+    text: "Race: the classification decides every place: the finished cars by laps, then race time plus time penalties; then the cars still running at the end, by laps and distance; then the retired cars; the disqualified last. Points by place to the classified cars (at least 90 % of the winner's laps, not disqualified): 25, 18, 15, 12, 10, 8."
+  max_units: 1                   # the whole race is one unit: the world never freezes for a review during it
+  max_unit_sim_s: 1300
+  max_sim_s: 1300
+  wall_bound_s: 5200.2           # = 3600 + 0.2 + 1 x 300 + 1300 x 1
 action:
-  layer_delay_steps: 2           # L = 2 steps (20 ms, the example's planning budget); since core 0.5.0 there is no reaction delay D: e = r + L
-  in_flight_per_robot: 3         # = L + 1
+  layer_delay_steps: 0           # drive-by-wire: a command takes effect at the next control step after it arrives (e = r + L, L = 0)
+  in_flight_per_robot: 1         # = L + 1
   limits: derived
   batch: true
   safe_action:
     on_silence: hold_last
     on_exit: park
-    text: "Without a new command your car keeps its last speed and steering targets; a car whose side resigns or does not start is parked off the track and scores no more points."
+    text: "If your program sends nothing, the last drive command stays in force (throttle, brake, steering angle and gear as you last sent them; before your first command the car stands on full brake). There is no timeout and no automatic braking: a silent program keeps driving its last command until the referee retires the car (stopped, the barrier). If you leave the race, your car is taken off the circuit at once (retired, as a car recovered by the marshals) and the other cars race on."
 sensors:
   renderer: mujoco-players
   cameras:
-    - {id: front, rate_hz: 20, width: 240, height: 160, latency_steps: 2, history: 1, mount: "0.25 m ahead of the car's centre, 0.22 m above the road, pitched 10 degrees down"}
-    - {id: chase, rate_hz: 20, width: 240, height: 160, latency_steps: 2, history: 1, mount: "1.5 m behind and about 1.5 m above the car, pitched about 35 degrees down"}
+    - {id: front, rate_hz: 100, width: 480, height: 270, latency_steps: 2, history: 1, mount: "the car's onboard camera, looking ahead (every control step)"}
   state: {fields_ref: default, latency_steps: 0}
   reply_views: {enabled: false}
 seat_resources:
-  cpus: 2
-  memory: 4GiB
+  cpus: 8                        # the six-car race's own seat size (machine format_size: 6 x 8 + world 16 + 2 on one 96-vCPU machine)
+  memory: 32GiB
   gpus: 0
   gpu_class: null
-  disk: 20GiB
-  pids: 2048
+  disk: 40GiB
+  pids: 8192
   pool: shared_per_seat
   network: {install: egress, play: world_and_gateway_only}
 practice:
   access: throughout
   package: open
   sandbox: {in_seat: true, resettable_host: true, truth: true}
-  # GAP: racing has no practice world yet (practice is null in taskspec.json, practice.package is api);
-  # under the final rule "the practice ground is fully open, throughout", the in-seat sandbox and the practice sidecar must be built before this task is released.
-  sidecar: {opponents: [none, L2], max_worlds: 2, realtime_rehearsal: true}
+  sidecar: {opponents: [none, practice_player, self], max_worlds: 2, realtime_rehearsal: true}
 tools: {tier: baseline}
 review:
   after: unit
@@ -124,8 +122,9 @@ review:
   plan_max_chars: 2000
   diagnostics: [missing, empty, template]
 integrity:
-  tolerance: {world_lag_max_s: 0.5, late_step_p99_s: 0.05, render_miss_fraction: 0.01, plan_miss_fraction: 0.01,
-              gateway_outage_max_s: 30, provider_outage_max_s: 120}
+  tolerance: {world_lag_p99_s: 0.5, world_lag_max_s: 2.0, late_step_p99_s: 0.05, render_miss_fraction: 0.01, render_miss_floor: 2,
+              plan_miss_fraction: 0.01, plan_miss_floor: 2,
+              model_access_lost: {min_s: 300, match_fraction: 0.05, prep_giveback_max_s: 600}}
   on_exceed: platform_fault
   abort: at_breach
 validity:
@@ -137,62 +136,62 @@ scoring:
   result: ranking
   hook: judge
   points: [25, 18, 15, 12, 10, 8]
-  continuous: {name: heat_score, range: [0, 1]}
-seeds: {cell: race6, official_pool: seed_pool, dev: [1, 2, 3]}
+  continuous: {name: pace_score, range: [0, 1.5]}
+seeds: {cell: race, official_pool: seed_pool, dev: [1, 2, 3]}
 deliverables: {final_program: optional}
 ---
 schema: eo-task-lock/1
-task_key: racing-gp6-engineer-cpu
-taskspec: {path: taskspec.json, digest: "sha256:37a72239"}
+task_key: racing-full-gp6-engineer-cpu
+taskspec: {path: taskspec.json, digest: "sha256:7169c3de"}
 instruction: {path: instruction.md, digest: "sha256:1d5f0001"}
 artifacts:
-  official_runtime: {ref: registry.example/eo-official-racing, digest: "sha256:7ac1e0f1"}
-  seat_runtime: {ref: registry.example/eo-seat-racing, digest: "sha256:7ac1e0f2"}
-  # Host and renderer are the same components with the same digests as in table tennis: sport-independent parts do not change with the sport
+  official_runtime: {ref: registry.example/eo-official-racing-full, digest: "sha256:7ac1e0f1"}
+  seat_runtime: {ref: registry.example/eo-seat-racing-full, digest: "sha256:7ac1e0f2"}
+  # Host and renderer are the same components with the same digests as in badminton: sport-independent parts do not change with the sport
   host_runtime: {ref: eo-host@0.4.0, digest: "sha256:5e11a0f3", in: official_runtime}
-  world_plugin: {ref: racing-world@4, digest: "sha256:7ac1e0f4", in: official_runtime}
-  world_decl: {ref: racing-world-decl@4, digest: "sha256:7ac1e0fd", in: official_runtime}
-  robot_assets: {ref: f1tenth@2, digest: "sha256:7ac1e0f5", in: official_runtime}
-  judge: {ref: racing-judge@2, digest: "sha256:7ac1e0f6", in: official_runtime}
-  practice: {ref: racing-practice@1, digest: "sha256:7ac1e0f7", in: seat_runtime}
+  world_plugin: {ref: racing-full-world@5, digest: "sha256:7ac1e0f4", in: official_runtime}
+  world_decl: {ref: racing-full-world-decl@5, digest: "sha256:7ac1e0fd", in: official_runtime}
+  robot_assets: {ref: formula-eav24@1, digest: "sha256:7ac1e0f5", in: official_runtime}
+  judge: {ref: racing-full-judge@1, digest: "sha256:7ac1e0f6", in: official_runtime}
+  practice: {ref: racing-full-practice@1, digest: "sha256:7ac1e0f7", in: seat_runtime}
   renderer: {ref: mujoco-players@2, digest: "sha256:5e11a0f8", in: official_runtime}
-  rules: {ref: racing-rules@4, digest: "sha256:7ac1e0f9", in: seat_runtime}
+  rules: {ref: racing-full-rules@5, digest: "sha256:7ac1e0f9", in: seat_runtime}
 private:
   seed_pool:
-    ref: "private://racing/seeds-v2"
+    ref: "private://racing_full/seeds-v2"
     digest: "sha256:7ac1e0fa"
-    commitment: {scheme: "sha256(sport|seed|salt)", cell: race6, count: 20, published: "sha256:7ac1e0fc"}
-  reference_player: {ref: "private://racing/reference", digest: "sha256:7ac1e0fb"}
+    commitment: {scheme: "sha256(sport|seed|salt)", cell: race, count: 20, published: "sha256:7ac1e0fc"}
+  reference_player: {ref: "private://racing_full/reference", digest: "sha256:7ac1e0fb"}
 compat: {world_interface: eo-world/1, seat_protocol: eo-seat/1, snapshot_format: eo-snapshot/1}
 provenance:
-  sport_revision: "racing-v4+core-0.2"
+  sport_revision: "racing-full-5.1+core-0.5"
   source_commit: "roboolympics@3e9d1c27"
-  build: "ci/build-racing-2026-10-25"
+  build: "ci/build-racing-full-2026-10-25"
   resolved_at: "2026-10-25T08:00:00Z"
   resolver: eo-resolve 0.1.0
 ---
 schema: eo-task-release/1
-task_key: racing-gp6-engineer-cpu
-release: "sha256:2ef1835a"
-preimage: {taskspec: "sha256:37a72239", instruction: "sha256:1d5f0001", lock: "sha256:347da4ed"}
+task_key: racing-full-gp6-engineer-cpu
+release: "sha256:32bd3727"
+preimage: {taskspec: "sha256:7169c3de", instruction: "sha256:1d5f0001", lock: "sha256:a2704969"}
 status: frozen
 frozen_at: "2026-10-25T09:30:00Z"
 supersedes: null
 equivalence:
-  class: racing-gp6-engineer-cpu/eq1
+  class: racing-full-gp6-engineer-cpu/eq1
   certified_against: []
-  golden: {cases: 6, identical: 6}     # new golden cases for the six-car format (the existing 8 racing cases are four-car and duel)
+  golden: {cases: 6, identical: 6}     # the sport's golden cases of the six-car race
   conformance: {suite: eo-conformance@1, result: pass}
 ---
 schema: eo-competition/1
 competition_id: racing-gp6-s1
 code: GP6
-title: Racing grand prix of six (Engineer, CPU)
+title: Full-size autonomous racing grand prix of six (Engineer, CPU)
 season: invitational-s1
 official: true
 tasks:
-  - ref: {key: racing-gp6-engineer-cpu, release: "sha256:2ef1835a"}
-    equivalence_class: racing-gp6-engineer-cpu/eq1
+  - ref: {key: racing-full-gp6-engineer-cpu, release: "sha256:32bd3727"}
+    equivalence_class: racing-full-gp6-engineer-cpu/eq1
 entrants:
   - {entrant: opus-cc, entry: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}}
   - {entrant: astra-codex, entry: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}}
@@ -206,21 +205,21 @@ schedule:
   strategy: grand_prix@1
   params:
     races: 3
-    seeds: [hidden-pool/race6/2, hidden-pool/race6/8, hidden-pool/race6/15]
+    seeds: [hidden-pool/race/2, hidden-pool/race/8, hidden-pool/race/15]
     seats: {A: opus-cc, B: astra-codex, C: sol-codex, D: luna-codex, E: fable-cc, F: luna-minish}
-    first: [A, C, E]               # 6 stages per race, the grid position rotates by one each stage, every car has pole position at exactly one stage per race
-  concurrency: 1                   # one race takes 6 seats x 2 whole cores + world 2 whole cores = 14 whole cores, exactly a host's available cores
+    first: [A, C, E]               # the car on pole in each race (the grid is the seat order from it)
+  concurrency: 1                   # one race takes 6 seats x 8 vCPU + the world's 16 vCPU + 2 for the system = 66 vCPU of a host's 96
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 aggregate: {rule: points_total@1, primary: points_table, secondary: null, missing: no_result}
 entry_policy: {budget_cap_usd: 60}
-backends: {certified_only: true, allowed: [compose-4090]}
+backends: {certified_only: true, allowed: [compose-pro6000]}
 publish: {verdicts: after_each_race, episodes: after_competition, reviews: after_competition}
 ---
 schema: eo-fixture/1
 fixture_id: GP6-F01
 kind: official
 competition: racing-gp6-s1
-task: {key: racing-gp6-engineer-cpu, release: "sha256:2ef1835a"}
+task: {key: racing-full-gp6-engineer-cpu, release: "sha256:32bd3727"}
 seats:
   A: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
   B: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
@@ -229,20 +228,20 @@ seats:
   E: {entry: fable-cc@v1, entry_digest: "sha256:5d0b3329"}
   F: {entry: luna-minish@v1, entry_digest: "sha256:51a3986e"}
 codes: {A: Opponent-19, B: Opponent-640, C: Opponent-3, D: Opponent-455, E: Opponent-71, F: Opponent-128}
-seed: {kind: hidden, ref: hidden-pool/race6/2}
+seed: {kind: hidden, ref: hidden-pool/race/2}
 first: A
 continuity: fresh
 carry_in: {A: none, B: none, C: none, D: none, E: none, F: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {race: 1, seed_index: 1}
 created: {by: grand_prix@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:a76421a9"
+fixture_digest: "sha256:e4323e2c"
 ---
 schema: eo-fixture/1
 fixture_id: GP6-F02
 kind: official
 competition: racing-gp6-s1
-task: {key: racing-gp6-engineer-cpu, release: "sha256:2ef1835a"}
+task: {key: racing-full-gp6-engineer-cpu, release: "sha256:32bd3727"}
 seats:
   A: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
   B: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
@@ -251,20 +250,20 @@ seats:
   E: {entry: fable-cc@v1, entry_digest: "sha256:5d0b3329"}
   F: {entry: luna-minish@v1, entry_digest: "sha256:51a3986e"}
 codes: {A: Opponent-19, B: Opponent-640, C: Opponent-3, D: Opponent-455, E: Opponent-71, F: Opponent-128}
-seed: {kind: hidden, ref: hidden-pool/race6/8}
+seed: {kind: hidden, ref: hidden-pool/race/8}
 first: C
 continuity: fresh
 carry_in: {A: none, B: none, C: none, D: none, E: none, F: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {race: 2, seed_index: 2}
 created: {by: grand_prix@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:4f343153"
+fixture_digest: "sha256:629d1052"
 ---
 schema: eo-fixture/1
 fixture_id: GP6-F03
 kind: official
 competition: racing-gp6-s1
-task: {key: racing-gp6-engineer-cpu, release: "sha256:2ef1835a"}
+task: {key: racing-full-gp6-engineer-cpu, release: "sha256:32bd3727"}
 seats:
   A: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
   B: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
@@ -273,75 +272,75 @@ seats:
   E: {entry: fable-cc@v1, entry_digest: "sha256:5d0b3329"}
   F: {entry: luna-minish@v1, entry_digest: "sha256:51a3986e"}
 codes: {A: Opponent-19, B: Opponent-640, C: Opponent-3, D: Opponent-455, E: Opponent-71, F: Opponent-128}
-seed: {kind: hidden, ref: hidden-pool/race6/15}
+seed: {kind: hidden, ref: hidden-pool/race/15}
 first: E
 continuity: fresh
 carry_in: {A: none, B: none, C: none, D: none, E: none, F: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {race: 3, seed_index: 3}
 created: {by: grand_prix@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:15b67f41"
+fixture_digest: "sha256:7bc98443"
 ---
-# Pre-match check: six seats with 2 whole cores each + world 2 whole cores = 14 whole cores; host-b's 16 physical cores minus 2 for the system leave exactly 14 free.
-# The same race handed to harbor-4090 would be refused here: max_seats 4 < 6, uncertified, memory split per container, the harness session cannot last until the match ends.
+# Pre-match check: six seats with 4 whole cores (8 vCPU) each + the world's 8 whole cores (16 vCPU) = 32 whole cores; host-b's 48 physical cores minus 1 for the system leave 47 free.
+# The same race handed to harbor-pro6000 would be refused here: max_seats 4 < 6, uncertified, memory split per container, the harness session cannot last until the match ends.
 schema: eo-preflight/1
 run_id: GP6-F02/run-1
 mode: official
-backend_id: compose-4090
+backend_id: compose-pro6000
 request:
   seats: 6
-  per_seat: {cpus: 2, memory: 4GiB, gpus: 0, disk: 20GiB}
-  world: {cpus: 2, memory: 8GiB}
+  per_seat: {cpus: 8, memory: 32GiB, gpus: 0, disk: 40GiB}
+  world: {cpus: 16, memory: 16GiB}
   networks: 13
   snapshot: false
-  wall_cap_s: 9000
-  service_guarantee: {sport: racing, slowdown: 10, seats: 6}
+  wall_cap_s: 5461
+  service_guarantee: {sport: racing_full, slowdown: 1, seats: 6}
 checks:
   - {name: certified, category: certification, need: true, offer: true, ok: true}
   - {name: max_seats, category: topology, need: 6, offer: 6, ok: true}
-  - {name: whole_cores (6 x 2 + world 2), category: resource_shape, need: 14, offer: 14, ok: true}
+  - {name: whole_cores (6 x 4 + world 8), category: resource_shape, need: 32, offer: 47, ok: true}
   - {name: smt_share, category: resource_shape, need: false, offer: false, ok: true}
-  - {name: "memory GiB (6 x 4 + world 8)", category: resource_shape, need: 32, offer: 118, ok: true}
+  - {name: "memory GiB (6 x 32 + world 16)", category: resource_shape, need: 208, offer: 352, ok: true}
   - {name: memory_pool, category: resource_shape, need: parent_cgroup, offer: parent_cgroup, ok: true}
-  - {name: gpus, category: resource_shape, need: 0, offer: 1, ok: true}
+  - {name: gpus, category: resource_shape, need: 0, offer: 2, ok: true}
   - {name: networks (2n+1), category: network_capacity, need: 13, offer: 28, ok: true}
   - {name: seat_isolation, category: isolation, need: isolated, offer: isolated, ok: true}
   - {name: egress_after_install, category: no_internet, need: cut, offer: cut, ok: true}
   - {name: long_running_harness, category: harness, need: true, offer: true, ok: true}
-  - {name: "service_guarantee racing x10, 6 seats", category: certification, need: pass, offer: pass, ok: true}
+  - {name: "service_guarantee racing_full x1, 6 seats", category: certification, need: pass, offer: pass, ok: true}
 result: accept
 reservation:
   host: host-b
-  world_cpuset: "0-1,16-17"
-  seat_cpusets: {A: "2-3,18-19", B: "4-5,20-21", C: "6-7,22-23", D: "8-9,24-25", E: "10-11,26-27", F: "12-13,28-29"}
+  world_cpuset: "8-15,56-63"
+  seat_cpusets: {A: "16-19,64-67", B: "20-23,68-71", C: "24-27,72-75", D: "28-31,76-79", E: "32-35,80-83", F: "36-39,84-87"}
   subnets: 13
   until: "2026-10-28T13:30:00Z"
 ---
 # Race 1: normal, valid.
 schema: eo-run/1
 run_id: GP6-F01/run-1
-fixture: {id: GP6-F01, digest: "sha256:a76421a9"}
+fixture: {id: GP6-F01, digest: "sha256:e4323e2c"}
 attempt: 1
 rerun_of: null
 rerun_reason: null
-task_release: "sha256:2ef1835a"
+task_release: "sha256:32bd3727"
 runner: {name: eo-runner, version: 0.1.0}
-backend: {id: compose-4090, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-4090-2026-10-24}
+backend: {id: compose-pro6000, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-pro6000-2026-10-24}
 state: judged
 timeline:
   created: "2026-10-28T07:00:00Z"
   provisioned: "2026-10-28T07:06:20Z"
   t0: "2026-10-28T07:09:02Z"
   match_start: "2026-10-28T07:31:15Z"
-  match_end: "2026-10-28T08:37:40Z"
-  sealed: "2026-10-28T08:40:05Z"
-  judged: "2026-10-28T08:41:10Z"
-  released: "2026-10-28T08:42:35Z"
+  match_end: "2026-10-28T07:44:10Z"
+  sealed: "2026-10-28T07:46:35Z"
+  judged: "2026-10-28T07:47:40Z"
+  released: "2026-10-28T07:49:05Z"
 admission: {host: host-a, load_1m: 2.4, gpu_busy: false, decision: admit}
 preflight: {ref: runs/GP6-F01/run-1/preflight.json, result: accept}
 execution_fingerprint:
   backend: compose-backend 0.1.0
-  host: {name: host-a, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  host: {name: host-a, cpu_model: AMD EPYC 9B45, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
   images: {official_runtime: "sha256:7ac1e0f1", seat_runtime: "sha256:7ac1e0f2"}
   host_runtime: "eo-host@0.4.0 sha256:5e11a0f3"
   numeric: {mujoco: 3.3.7, omp_num_threads: 1, blas: openblas-0.3.28}
@@ -353,22 +352,22 @@ execution_fingerprint:
     E: {route: anthropic-oauth, deployments_seen: [claude-fable-5-1], calls: 102, failovers: 0}
     F: {route: openrouter, deployments_seen: [openai/gpt-6-luna], calls: 298, failovers: 0}
 delivered:
-  world: {cpuset: "0-1,16-17", whole_cores: 2, memory: 8GiB}
+  world: {cpuset: "8-15,56-63", whole_cores: 8, memory: 16GiB}
   seats:
-    A: {cpuset: "2-3,18-19", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway A", egress_cut: "2026-10-28T07:05:58Z"}
-    B: {cpuset: "4-5,20-21", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway B", egress_cut: "2026-10-28T07:05:58Z"}
-    C: {cpuset: "6-7,22-23", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway C", egress_cut: "2026-10-28T07:05:58Z"}
-    D: {cpuset: "8-9,24-25", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway D", egress_cut: "2026-10-28T07:05:58Z"}
-    E: {cpuset: "10-11,26-27", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway E", egress_cut: "2026-10-28T07:05:58Z"}
-    F: {cpuset: "12-13,28-29", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway F", egress_cut: "2026-10-28T07:05:58Z"}
-  timing: {t0_source: barrier, slowdown_measured: 10.0003, world_lag_max_s: 0.08, late_step_p99_s: 0.011, render_miss_fraction: 0.001, plan_miss_fraction: 0.0}
+    A: {cpuset: "16-19,64-67", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway A", egress_cut: "2026-10-28T07:05:58Z"}
+    B: {cpuset: "20-23,68-71", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway B", egress_cut: "2026-10-28T07:05:58Z"}
+    C: {cpuset: "24-27,72-75", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway C", egress_cut: "2026-10-28T07:05:58Z"}
+    D: {cpuset: "28-31,76-79", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway D", egress_cut: "2026-10-28T07:05:58Z"}
+    E: {cpuset: "32-35,80-83", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway E", egress_cut: "2026-10-28T07:05:58Z"}
+    F: {cpuset: "36-39,84-87", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway F", egress_cut: "2026-10-28T07:05:58Z"}
+  timing: {t0_source: barrier, slowdown_measured: 1.0003, world_lag_max_s: 0.08, late_step_p99_s: 0.011, render_miss_fraction: 0.001, plan_miss_fraction: 0.0}
 sessions:
-  A: {arrived: "2026-10-28T07:07:12Z", harness_exits: [], reclaimed: "2026-10-28T08:42:35Z"}
-  B: {arrived: "2026-10-28T07:08:31Z", harness_exits: [], reclaimed: "2026-10-28T08:42:35Z"}
-  C: {arrived: "2026-10-28T07:08:44Z", harness_exits: [], reclaimed: "2026-10-28T08:42:35Z"}
-  D: {arrived: "2026-10-28T07:09:02Z", harness_exits: [], reclaimed: "2026-10-28T08:42:35Z"}
-  E: {arrived: "2026-10-28T07:07:15Z", harness_exits: [], reclaimed: "2026-10-28T08:42:35Z"}
-  F: {arrived: "2026-10-28T07:07:40Z", harness_exits: [{at: "2026-10-28T08:12:03Z", code: 0}], reclaimed: "2026-10-28T08:42:35Z"}
+  A: {arrived: "2026-10-28T07:07:12Z", harness_exits: [], reclaimed: "2026-10-28T07:49:05Z"}
+  B: {arrived: "2026-10-28T07:08:31Z", harness_exits: [], reclaimed: "2026-10-28T07:49:05Z"}
+  C: {arrived: "2026-10-28T07:08:44Z", harness_exits: [], reclaimed: "2026-10-28T07:49:05Z"}
+  D: {arrived: "2026-10-28T07:09:02Z", harness_exits: [], reclaimed: "2026-10-28T07:49:05Z"}
+  E: {arrived: "2026-10-28T07:07:15Z", harness_exits: [], reclaimed: "2026-10-28T07:49:05Z"}
+  F: {arrived: "2026-10-28T07:07:40Z", harness_exits: [{at: "2026-10-28T07:39:11Z", code: 0}], reclaimed: "2026-10-28T07:49:05Z"}
 carry:
   A: {in: none, out_candidate: null}
   B: {in: none, out_candidate: null}
@@ -377,13 +376,13 @@ carry:
   E: {in: none, out_candidate: null}
   F: {in: none, out_candidate: null}
 evidence: {ref: runs/GP6-F01/run-1/evidence.json, digest: "sha256:72f6fb65"}
-verdict: {ref: runs/GP6-F01/run-1/verdict.json, digest: "sha256:06ca091f", valid: true}
+verdict: {ref: runs/GP6-F01/run-1/verdict.json, digest: "sha256:aaa8b756", valid: true}
 outcome: {valid: true, rerun: none, next_run: null}
 ---
 schema: eo-evidence/1
 run_id: GP6-F01/run-1
 fixture_id: GP6-F01
-task_release: "sha256:2ef1835a"
+task_release: "sha256:32bd3727"
 items:
   - {name: episode, path: episode.jsonl, digest: "sha256:f0110001", bytes: 51872310, producer: host, trust: observed}
   - {name: world_report, path: world_report.json, digest: "sha256:86303cc8", bytes: 58210, producer: host, trust: observed}
@@ -399,23 +398,23 @@ items:
   - {name: fingerprint, path: fingerprint.json, digest: "sha256:f011000c", bytes: 3310, producer: runner, trust: observed}
   - {name: reviews, path: reviews.jsonl, digest: "sha256:f011000d", bytes: 38711, producer: host, trust: claim}
 missing: []
-sealed_at: "2026-10-28T08:40:05Z"
+sealed_at: "2026-10-28T07:46:35Z"
 evidence_digest: "sha256:72f6fb65"
 ---
 schema: eo-verdict/1
 fixture_id: GP6-F01
 run_id: GP6-F01/run-1
-task_release: "sha256:2ef1835a"
+task_release: "sha256:32bd3727"
 valid: true
 official: {eligible: true, blockers: []}
 termination: completed
 sides:
-  A: {kind: entrant, entries: {A: opus-cc@v3}, status: finished, exit: null, score: 126, rank: 1, metrics: {heat_score: 0.84}, valid: true}
-  B: {kind: entrant, entries: {B: astra-codex@v2}, status: finished, exit: null, score: 116, rank: 2, metrics: {heat_score: 0.773333}, valid: true}
-  C: {kind: entrant, entries: {C: sol-codex@v2}, status: finished, exit: null, score: 106, rank: 3, metrics: {heat_score: 0.706667}, valid: true}
-  D: {kind: entrant, entries: {D: luna-codex@v1}, status: finished, exit: null, score: 62, rank: 4, metrics: {heat_score: 0.413333}, valid: true}
-  E: {kind: entrant, entries: {E: fable-cc@v1}, status: finished, exit: null, score: 60, rank: 5, metrics: {heat_score: 0.4}, valid: true}
-  F: {kind: entrant, entries: {F: luna-minish@v1}, status: finished, exit: null, score: 58, rank: 6, metrics: {heat_score: 0.386667}, valid: true}
+  A: {kind: entrant, entries: {A: opus-cc@v3}, status: finished, exit: null, score: 25, rank: 1, metrics: {pace_score: 1.02}, valid: true}
+  B: {kind: entrant, entries: {B: astra-codex@v2}, status: finished, exit: null, score: 18, rank: 2, metrics: {pace_score: 0.99}, valid: true}
+  C: {kind: entrant, entries: {C: sol-codex@v2}, status: finished, exit: null, score: 15, rank: 3, metrics: {pace_score: 0.97}, valid: true}
+  D: {kind: entrant, entries: {D: luna-codex@v1}, status: finished, exit: null, score: 12, rank: 4, metrics: {pace_score: 0.93}, valid: true}
+  E: {kind: entrant, entries: {E: fable-cc@v1}, status: finished, exit: null, score: 10, rank: 5, metrics: {pace_score: 0.91}, valid: true}
+  F: {kind: entrant, entries: {F: luna-minish@v1}, status: finished, exit: null, score: 8, rank: 6, metrics: {pace_score: 0.88}, valid: true}
 winner: A
 ranking: [A, B, C, D, E, F]
 faults: []
@@ -433,46 +432,46 @@ checks:
   platform_services: pass
 diagnostics:
   reviews:
-    A: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
-    B: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
-    C: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
-    D: {due: 5, submitted: 5, missing: 0, empty: 0, template: 1, undetermined: 0}
-    E: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 1}
-    F: {due: 5, submitted: 3, missing: 2, empty: 0, template: 0, undetermined: 0}
-  harness_exits: {F: 1}              # F's harness exited normally after stage 4; the control program it wrote ran the last two stages
+    A: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+    B: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+    C: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+    D: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+    E: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+    F: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+  harness_exits: {F: 1}              # F's harness exited normally on lap 6; the control program it wrote drove the rest of the race
   refused: {A: {invalid: 2, conflict: 0}, B: {invalid: 0, conflict: 4}, C: {invalid: 1, conflict: 0}, D: {invalid: 9, conflict: 0}, E: {invalid: 0, conflict: 0}, F: {invalid: 5, conflict: 12}}
 rerun: {recommended: false, reason: null}
 evidence_digest: "sha256:72f6fb65"
 judge: {name: eo-judge, version: 0.1.0, rules: "sha256:7ac1e0f6", digest: "sha256:f0e0d001", offline: true}
-meta: {judged_at: "2026-10-28T08:41:10Z", wall_s: 41.2}
+meta: {judged_at: "2026-10-28T07:47:40Z", wall_s: 41.2}
 ---
-# Race 2, 1st execution: during stage 3 the backend restarted seat E's gateway and E's model calls were refused. Once the gateway outage exceeds the Task's
-# gateway_outage_max_s (30 s) in total, under integrity.abort = at_breach the Runner ends the match through the Host's management channel (platform fault).
+# Race 2, 1st execution: on lap 1 the backend restarted seat E's gateway and E's model calls were refused. Once E's lost model access reaches the Task's
+# integrity.tolerance.model_access_lost (max(300 s, 5 % of the match)), under integrity.abort = at_breach the Runner ends the match through the Host's management channel (platform fault).
 # The Judge rules a platform fault from the platform events and E's gateway log; cars affect each other, the whole match is voided, and the Runner starts the same fixture again.
 schema: eo-run/1
 run_id: GP6-F02/run-1
-fixture: {id: GP6-F02, digest: "sha256:4f343153"}
+fixture: {id: GP6-F02, digest: "sha256:629d1052"}
 attempt: 1
 rerun_of: null
 rerun_reason: null
-task_release: "sha256:2ef1835a"
+task_release: "sha256:32bd3727"
 runner: {name: eo-runner, version: 0.1.0}
-backend: {id: compose-4090, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-4090-2026-10-24}
+backend: {id: compose-pro6000, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-pro6000-2026-10-24}
 state: judged
 timeline:
   created: "2026-10-28T10:00:00Z"
   provisioned: "2026-10-28T10:06:10Z"
   t0: "2026-10-28T10:08:55Z"
   match_start: "2026-10-28T10:30:20Z"
-  match_end: "2026-10-28T10:58:33Z"
-  sealed: "2026-10-28T11:04:10Z"
-  judged: "2026-10-28T11:05:00Z"
-  released: "2026-10-28T11:05:30Z"
+  match_end: "2026-10-28T10:37:31Z"
+  sealed: "2026-10-28T10:43:08Z"
+  judged: "2026-10-28T10:43:58Z"
+  released: "2026-10-28T10:44:28Z"
 admission: {host: host-b, load_1m: 3.1, gpu_busy: false, decision: admit}
 preflight: {ref: runs/GP6-F02/run-1/preflight.json, result: accept}
 execution_fingerprint:
   backend: compose-backend 0.1.0
-  host: {name: host-b, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  host: {name: host-b, cpu_model: AMD EPYC 9B45, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
   images: {official_runtime: "sha256:7ac1e0f1", seat_runtime: "sha256:7ac1e0f2"}
   host_runtime: "eo-host@0.4.0 sha256:5e11a0f3"
   numeric: {mujoco: 3.3.7, omp_num_threads: 1, blas: openblas-0.3.28}
@@ -484,29 +483,29 @@ execution_fingerprint:
     E: {route: anthropic-oauth, deployments_seen: [claude-fable-5-1], calls: 61, failovers: 0}
     F: {route: openrouter, deployments_seen: [openai/gpt-6-luna], calls: 122, failovers: 0}
 delivered:
-  world: {cpuset: "0-1,16-17", whole_cores: 2, memory: 8GiB}
+  world: {cpuset: "8-15,56-63", whole_cores: 8, memory: 16GiB}
   seats:
-    A: {cpuset: "2-3,18-19", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway A", egress_cut: "2026-10-28T10:05:41Z"}
-    B: {cpuset: "4-5,20-21", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway B", egress_cut: "2026-10-28T10:05:41Z"}
-    C: {cpuset: "6-7,22-23", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway C", egress_cut: "2026-10-28T10:05:41Z"}
-    D: {cpuset: "8-9,24-25", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway D", egress_cut: "2026-10-28T10:05:41Z"}
-    E: {cpuset: "10-11,26-27", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway E (gateway restarted 10:58:02, refusing calls)", egress_cut: "2026-10-28T10:05:41Z"}
-    F: {cpuset: "12-13,28-29", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway F", egress_cut: "2026-10-28T10:05:41Z"}
-  gateway:                                  # each seat's gateway availability (seconds); E exceeds gateway_outage_max_s = 30
-    A: {outage_s: 0, provider_outage_s: 0}
-    B: {outage_s: 0, provider_outage_s: 0}
-    C: {outage_s: 0, provider_outage_s: 0}
-    D: {outage_s: 0, provider_outage_s: 0}
-    E: {outage_s: 31, provider_outage_s: 0}
-    F: {outage_s: 0, provider_outage_s: 0}
-  timing: {t0_source: barrier, slowdown_measured: 10.0004, world_lag_max_s: 0.09, late_step_p99_s: 0.012, render_miss_fraction: 0.002, plan_miss_fraction: 0.0}
+    A: {cpuset: "16-19,64-67", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway A", egress_cut: "2026-10-28T10:05:41Z"}
+    B: {cpuset: "20-23,68-71", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway B", egress_cut: "2026-10-28T10:05:41Z"}
+    C: {cpuset: "24-27,72-75", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway C", egress_cut: "2026-10-28T10:05:41Z"}
+    D: {cpuset: "28-31,76-79", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway D", egress_cut: "2026-10-28T10:05:41Z"}
+    E: {cpuset: "32-35,80-83", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway E (gateway restarted 10:58:02, refusing calls)", egress_cut: "2026-10-28T10:05:41Z"}
+    F: {cpuset: "36-39,84-87", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway F", egress_cut: "2026-10-28T10:05:41Z"}
+  model_access:                             # each seat's time without a model answer (seconds); E reaches model_access_lost (max(300 s, 5 % of the match))
+    A: {lost_s: 0, gateway_s: 0, provider_s: 0, unknown_s: 0}
+    B: {lost_s: 0, gateway_s: 0, provider_s: 0, unknown_s: 0}
+    C: {lost_s: 0, gateway_s: 0, provider_s: 0, unknown_s: 0}
+    D: {lost_s: 0, gateway_s: 0, provider_s: 0, unknown_s: 0}
+    E: {lost_s: 300, gateway_s: 300, provider_s: 0, unknown_s: 0}
+    F: {lost_s: 0, gateway_s: 0, provider_s: 0, unknown_s: 0}
+  timing: {t0_source: barrier, slowdown_measured: 1.0004, world_lag_max_s: 0.09, late_step_p99_s: 0.012, render_miss_fraction: 0.002, plan_miss_fraction: 0.0}
 sessions:
-  A: {arrived: "2026-10-28T10:07:31Z", harness_exits: [], reclaimed: "2026-10-28T11:03:35Z"}
-  B: {arrived: "2026-10-28T10:08:40Z", harness_exits: [], reclaimed: "2026-10-28T11:03:35Z"}
-  C: {arrived: "2026-10-28T10:08:47Z", harness_exits: [], reclaimed: "2026-10-28T11:03:35Z"}
-  D: {arrived: "2026-10-28T10:08:55Z", harness_exits: [], reclaimed: "2026-10-28T11:03:35Z"}
-  E: {arrived: "2026-10-28T10:07:33Z", harness_exits: [{at: "2026-10-28T11:01:20Z", code: 1}], reclaimed: "2026-10-28T11:03:35Z"}
-  F: {arrived: "2026-10-28T10:07:58Z", harness_exits: [], reclaimed: "2026-10-28T11:03:35Z"}
+  A: {arrived: "2026-10-28T10:07:31Z", harness_exits: [], reclaimed: "2026-10-28T10:42:33Z"}
+  B: {arrived: "2026-10-28T10:08:40Z", harness_exits: [], reclaimed: "2026-10-28T10:42:33Z"}
+  C: {arrived: "2026-10-28T10:08:47Z", harness_exits: [], reclaimed: "2026-10-28T10:42:33Z"}
+  D: {arrived: "2026-10-28T10:08:55Z", harness_exits: [], reclaimed: "2026-10-28T10:42:33Z"}
+  E: {arrived: "2026-10-28T10:07:33Z", harness_exits: [{at: "2026-10-28T10:40:18Z", code: 1}], reclaimed: "2026-10-28T10:42:33Z"}
+  F: {arrived: "2026-10-28T10:07:58Z", harness_exits: [], reclaimed: "2026-10-28T10:42:33Z"}
 carry:
   A: {in: none, out_candidate: null}
   B: {in: none, out_candidate: null}
@@ -514,17 +513,17 @@ carry:
   D: {in: none, out_candidate: null}
   E: {in: none, out_candidate: null}
   F: {in: none, out_candidate: null}
-evidence: {ref: runs/GP6-F02/run-1/evidence.json, digest: "sha256:2f9d7877"}
-verdict: {ref: runs/GP6-F02/run-1/verdict.json, digest: "sha256:3b05e259", valid: false}
+evidence: {ref: runs/GP6-F02/run-1/evidence.json, digest: "sha256:7d45b4e4"}
+verdict: {ref: runs/GP6-F02/run-1/verdict.json, digest: "sha256:cb1f2353", valid: false}
 outcome: {valid: false, rerun: scheduled, next_run: GP6-F02/run-2}
 ---
 schema: eo-evidence/1
 run_id: GP6-F02/run-1
 fixture_id: GP6-F02
-task_release: "sha256:2ef1835a"
+task_release: "sha256:32bd3727"
 items:
   - {name: episode, path: episode.jsonl, digest: "sha256:f0210001", bytes: 52011823, producer: host, trust: observed}
-  - {name: world_report, path: world_report.json, digest: "sha256:475a601e", bytes: 59377, producer: host, trust: observed}
+  - {name: world_report, path: world_report.json, digest: "sha256:72b8ce7a", bytes: 59377, producer: host, trust: observed}
   - {name: replay_check, path: replay_check.json, digest: "sha256:f0210003", bytes: 2216, producer: replay, trust: observed}
   - {name: integrity, path: integrity.json, digest: "sha256:f0210004", bytes: 9208, producer: host, trust: observed}
   - {name: gateway.A, path: gateway/A.jsonl, digest: "sha256:f0210005", bytes: 1901522, producer: gateway, trust: observed}
@@ -537,47 +536,47 @@ items:
   - {name: fingerprint, path: fingerprint.json, digest: "sha256:f021000c", bytes: 3318, producer: runner, trust: observed}
   - {name: reviews, path: reviews.jsonl, digest: "sha256:f021000d", bytes: 35902, producer: host, trust: claim}
 missing: []
-sealed_at: "2026-10-28T11:04:10Z"
-evidence_digest: "sha256:2f9d7877"
+sealed_at: "2026-10-28T10:43:08Z"
+evidence_digest: "sha256:7d45b4e4"
 ---
-# The world's own account: the match was aborted by the platform during stage 3 (end.reason platform_fault); result() has only the points of the first two stages, no final ranking.
+# The world's own account: the match was aborted by the platform on lap 5 (end.reason platform_fault); result() has the running order at the abort, no classification and no points.
 schema: eo-world-report/1
 run_id: GP6-F02/run-1
-task_release: "sha256:2ef1835a"
+task_release: "sha256:32bd3727"
 t0:
   source: barrier
   arrivals: {A: "2026-10-28T10:07:31Z", B: "2026-10-28T10:08:40Z", C: "2026-10-28T10:08:47Z", D: "2026-10-28T10:08:55Z", E: "2026-10-28T10:07:33Z", F: "2026-10-28T10:07:58Z"}
-end: {reason: platform_fault, step: 12080, where: gateway.E}
+end: {reason: platform_fault, step: 43110, where: gateway.E}
 result:
   final: false
-  decided_by: "not decided: aborted by the platform in heat 3"
+  decided_by: "not decided: aborted by the platform on lap 5"
   sides:
-    A: {status: playing, score: 43, rank: null, metrics: {heat_score: 0.86}}
-    C: {status: playing, score: 40, rank: null, metrics: {heat_score: 0.8}}
-    B: {status: playing, score: 33, rank: null, metrics: {heat_score: 0.66}}
-    D: {status: playing, score: 24, rank: null, metrics: {heat_score: 0.48}}
-    E: {status: playing, score: 18, rank: null, metrics: {heat_score: 0.36}}
-    F: {status: playing, score: 18, rank: null, metrics: {heat_score: 0.36}}
+    A: {status: playing, score: 0, rank: null, metrics: {pace_score: 1.01}}
+    C: {status: playing, score: 0, rank: null, metrics: {pace_score: 0.99}}
+    B: {status: playing, score: 0, rank: null, metrics: {pace_score: 0.97}}
+    D: {status: playing, score: 0, rank: null, metrics: {pace_score: 0.93}}
+    E: {status: playing, score: 0, rank: null, metrics: {pace_score: 0.62}}
+    F: {status: playing, score: 0, rank: null, metrics: {pace_score: 0.9}}
   detail:
-    heat_order: [[C, A, B, D, F, E], [A, B, C, D, E, F]]
-    heats_completed: 2
-    aborted_in_heat: 3
+    order_at_abort: [A, C, B, D, F, E]
+    laps_completed_by_leader: 4
+    aborted_on_lap: 5
     warnings: {A: 0, B: 1, C: 0, D: 1, E: 0, F: 0}
 exits: []
 seats:
-  A: {arrived: true, started: true, acts: 10990, observations: 4870, refused: {invalid: 1, conflict: 0, in_flight: 0, rate: 0, open: 0}, reviews_due: 2, reviews_submitted: 2, sources: {agent: 205, program: 10785, program_raw: 0}}
-  B: {arrived: true, started: true, acts: 9870, observations: 5560, refused: {invalid: 0, conflict: 3, in_flight: 0, rate: 0, open: 0}, reviews_due: 2, reviews_submitted: 2, sources: {agent: 48, program: 9822, program_raw: 0}}
-  C: {arrived: true, started: true, acts: 10680, observations: 4340, refused: {invalid: 1, conflict: 0, in_flight: 0, rate: 0, open: 0}, reviews_due: 2, reviews_submitted: 2, sources: {agent: 16, program: 10664, program_raw: 0}}
-  D: {arrived: true, started: true, acts: 9090, observations: 7460, refused: {invalid: 5, conflict: 1, in_flight: 0, rate: 1, open: 0}, reviews_due: 2, reviews_submitted: 2, sources: {agent: 699, program: 8391, program_raw: 0}}
-  E: {arrived: true, started: true, acts: 9940, observations: 3290, refused: {invalid: 0, conflict: 0, in_flight: 0, rate: 0, open: 0}, reviews_due: 2, reviews_submitted: 2, sources: {agent: 35, program: 9905, program_raw: 0}}
-  F: {arrived: true, started: true, acts: 11610, observations: 6160, refused: {invalid: 3, conflict: 7, in_flight: 0, rate: 0, open: 0}, reviews_due: 2, reviews_submitted: 2, sources: {agent: 103, program: 11507, program_raw: 0}}
+  A: {arrived: true, started: true, acts: 10990, observations: 4870, refused: {invalid: 1, conflict: 0, in_flight: 0, rate: 0, open: 0}, reviews_due: 0, reviews_submitted: 0, sources: {agent: 205, program: 10785, program_raw: 0}}
+  B: {arrived: true, started: true, acts: 9870, observations: 5560, refused: {invalid: 0, conflict: 3, in_flight: 0, rate: 0, open: 0}, reviews_due: 0, reviews_submitted: 0, sources: {agent: 48, program: 9822, program_raw: 0}}
+  C: {arrived: true, started: true, acts: 10680, observations: 4340, refused: {invalid: 1, conflict: 0, in_flight: 0, rate: 0, open: 0}, reviews_due: 0, reviews_submitted: 0, sources: {agent: 16, program: 10664, program_raw: 0}}
+  D: {arrived: true, started: true, acts: 9090, observations: 7460, refused: {invalid: 5, conflict: 1, in_flight: 0, rate: 1, open: 0}, reviews_due: 0, reviews_submitted: 0, sources: {agent: 699, program: 8391, program_raw: 0}}
+  E: {arrived: true, started: true, acts: 9940, observations: 3290, refused: {invalid: 0, conflict: 0, in_flight: 0, rate: 0, open: 0}, reviews_due: 0, reviews_submitted: 0, sources: {agent: 35, program: 9905, program_raw: 0}}
+  F: {arrived: true, started: true, acts: 11610, observations: 6160, refused: {invalid: 3, conflict: 7, in_flight: 0, rate: 0, open: 0}, reviews_due: 0, reviews_submitted: 0, sources: {agent: 103, program: 11507, program_raw: 0}}
 integrity: {world_lag_max_s: 0.09, late_step_p99_s: 0.012, render_miss_fraction: 0.002, plan_miss_fraction: 0.0}
 replay: {state_digest: "sha256:f0210020", commands_digest: "sha256:f0210021", steps: 12080, fresh_process_equal: true}
 ---
 schema: eo-verdict/1
 fixture_id: GP6-F02
 run_id: GP6-F02/run-1
-task_release: "sha256:2ef1835a"
+task_release: "sha256:32bd3727"
 valid: false
 official: {eligible: false, blockers: [invalid]}
 termination: platform_fault
@@ -596,10 +595,10 @@ faults:
     scope: seat
     side: E
     seat: E
-    at_step: 11780
+    at_step: 43110
     effect: void_match
     evidence: [platform_events, gateway.E]
-    note: "The backend restarted seat E's model gateway (event gateway_restart at 10:58:02, heat 3); E's model calls were refused, and at 31 s the outage passed gateway_outage_max_s = 30, so the Runner ended the race through the Host (integrity.abort = at_breach). Cars interact, so validity.unit = match voids the whole race."
+    note: "The backend restarted seat E's model gateway (event gateway_restart at 10:32:31, lap 1); E's model calls were refused, and at 300 s its lost model access reached integrity.tolerance.model_access_lost (max(300 s, 5 % of the match)), so the Runner ended the race through the Host (integrity.abort = at_breach). Cars interact, so validity.unit = match voids the whole race."
 checks:
   fixture_matches: pass
   release_matches: pass
@@ -614,45 +613,45 @@ checks:
   platform_services: fail
 diagnostics:
   reviews:
-    A: {due: 2, submitted: 2, missing: 0, empty: 0, template: 0, undetermined: 0}
-    B: {due: 2, submitted: 2, missing: 0, empty: 0, template: 0, undetermined: 0}
-    C: {due: 2, submitted: 2, missing: 0, empty: 0, template: 0, undetermined: 0}
-    D: {due: 2, submitted: 2, missing: 0, empty: 0, template: 0, undetermined: 0}
-    E: {due: 2, submitted: 2, missing: 0, empty: 0, template: 0, undetermined: 0}
-    F: {due: 2, submitted: 2, missing: 0, empty: 0, template: 1, undetermined: 0}
+    A: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+    B: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+    C: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+    D: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+    E: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+    F: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
   harness_exits: {E: 1}
-  gateway_outage: {E: {from: "2026-10-28T10:58:02Z", to: "2026-10-28T10:58:33Z (race ended)", refused_calls: 5}}
+  gateway_outage: {E: {from: "2026-10-28T10:32:31Z", to: "2026-10-28T10:37:31Z (race ended)", refused_calls: 5}}
 rerun: {recommended: true, reason: platform/gateway_down}
-evidence_digest: "sha256:2f9d7877"
+evidence_digest: "sha256:7d45b4e4"
 judge: {name: eo-judge, version: 0.1.0, rules: "sha256:7ac1e0f6", digest: "sha256:f0e0d001", offline: true}
-meta: {judged_at: "2026-10-28T11:05:00Z", wall_s: 31.9}
+meta: {judged_at: "2026-10-28T10:43:58Z", wall_s: 31.9}
 ---
 # Race 2, 2nd execution: the same fixture (same seed, same starting order), all six seats start over (fresh: a new preparation).
-# Car D's agent sends resign at stage 4: D retires (parked off the track, keeping its points from the first 3 stages, ranked behind the cars that finished); the race goes on and is valid.
+# Car D's agent sends resign on lap 3: D retires (taken off the circuit, not classified, no points, ranked behind the cars that finished); the race goes on and is valid.
 schema: eo-run/1
 run_id: GP6-F02/run-2
-fixture: {id: GP6-F02, digest: "sha256:4f343153"}
+fixture: {id: GP6-F02, digest: "sha256:629d1052"}
 attempt: 2
 rerun_of: GP6-F02/run-1
 rerun_reason: platform/gateway_down
-task_release: "sha256:2ef1835a"
+task_release: "sha256:32bd3727"
 runner: {name: eo-runner, version: 0.1.0}
-backend: {id: compose-4090, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-4090-2026-10-24}
+backend: {id: compose-pro6000, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-pro6000-2026-10-24}
 state: judged
 timeline:
   created: "2026-10-28T11:45:00Z"
   provisioned: "2026-10-28T11:51:20Z"
   t0: "2026-10-28T11:54:02Z"
   match_start: "2026-10-28T12:16:30Z"
-  match_end: "2026-10-28T13:20:15Z"
-  sealed: "2026-10-28T13:22:40Z"
-  judged: "2026-10-28T13:23:50Z"
-  released: "2026-10-28T13:25:10Z"
+  match_end: "2026-10-28T12:29:05Z"
+  sealed: "2026-10-28T12:31:30Z"
+  judged: "2026-10-28T12:32:40Z"
+  released: "2026-10-28T12:34:00Z"
 admission: {host: host-b, load_1m: 2.8, gpu_busy: false, decision: admit}
 preflight: {ref: runs/GP6-F02/run-2/preflight.json, result: accept}
 execution_fingerprint:
   backend: compose-backend 0.1.0
-  host: {name: host-b, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  host: {name: host-b, cpu_model: AMD EPYC 9B45, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
   images: {official_runtime: "sha256:7ac1e0f1", seat_runtime: "sha256:7ac1e0f2"}
   host_runtime: "eo-host@0.4.0 sha256:5e11a0f3"
   numeric: {mujoco: 3.3.7, omp_num_threads: 1, blas: openblas-0.3.28}
@@ -664,22 +663,22 @@ execution_fingerprint:
     E: {route: anthropic-oauth, deployments_seen: [claude-fable-5-1], calls: 109, failovers: 0}
     F: {route: openrouter, deployments_seen: [openai/gpt-6-luna], calls: 287, failovers: 0}
 delivered:
-  world: {cpuset: "0-1,16-17", whole_cores: 2, memory: 8GiB}
+  world: {cpuset: "8-15,56-63", whole_cores: 8, memory: 16GiB}
   seats:
-    A: {cpuset: "2-3,18-19", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway A", egress_cut: "2026-10-28T11:50:52Z"}
-    B: {cpuset: "4-5,20-21", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway B", egress_cut: "2026-10-28T11:50:52Z"}
-    C: {cpuset: "6-7,22-23", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway C", egress_cut: "2026-10-28T11:50:52Z"}
-    D: {cpuset: "8-9,24-25", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway D", egress_cut: "2026-10-28T11:50:52Z"}
-    E: {cpuset: "10-11,26-27", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway E", egress_cut: "2026-10-28T11:50:52Z"}
-    F: {cpuset: "12-13,28-29", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway F", egress_cut: "2026-10-28T11:50:52Z"}
-  timing: {t0_source: barrier, slowdown_measured: 10.0003, world_lag_max_s: 0.07, late_step_p99_s: 0.011, render_miss_fraction: 0.001, plan_miss_fraction: 0.0}
+    A: {cpuset: "16-19,64-67", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway A", egress_cut: "2026-10-28T11:50:52Z"}
+    B: {cpuset: "20-23,68-71", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway B", egress_cut: "2026-10-28T11:50:52Z"}
+    C: {cpuset: "24-27,72-75", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway C", egress_cut: "2026-10-28T11:50:52Z"}
+    D: {cpuset: "28-31,76-79", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway D", egress_cut: "2026-10-28T11:50:52Z"}
+    E: {cpuset: "32-35,80-83", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway E", egress_cut: "2026-10-28T11:50:52Z"}
+    F: {cpuset: "36-39,84-87", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway F", egress_cut: "2026-10-28T11:50:52Z"}
+  timing: {t0_source: barrier, slowdown_measured: 1.0003, world_lag_max_s: 0.07, late_step_p99_s: 0.011, render_miss_fraction: 0.001, plan_miss_fraction: 0.0}
 sessions:
-  A: {arrived: "2026-10-28T11:52:40Z", harness_exits: [], reclaimed: "2026-10-28T13:25:10Z"}
-  B: {arrived: "2026-10-28T11:53:51Z", harness_exits: [], reclaimed: "2026-10-28T13:25:10Z"}
-  C: {arrived: "2026-10-28T11:53:30Z", harness_exits: [], reclaimed: "2026-10-28T13:25:10Z"}
-  D: {arrived: "2026-10-28T11:54:02Z", harness_exits: [{at: "2026-10-28T12:59:31Z", code: 0}], reclaimed: "2026-10-28T13:25:10Z"}
-  E: {arrived: "2026-10-28T11:52:44Z", harness_exits: [], reclaimed: "2026-10-28T13:25:10Z"}
-  F: {arrived: "2026-10-28T11:53:02Z", harness_exits: [], reclaimed: "2026-10-28T13:25:10Z"}
+  A: {arrived: "2026-10-28T11:52:40Z", harness_exits: [], reclaimed: "2026-10-28T12:34:00Z"}
+  B: {arrived: "2026-10-28T11:53:51Z", harness_exits: [], reclaimed: "2026-10-28T12:34:00Z"}
+  C: {arrived: "2026-10-28T11:53:30Z", harness_exits: [], reclaimed: "2026-10-28T12:34:00Z"}
+  D: {arrived: "2026-10-28T11:54:02Z", harness_exits: [{at: "2026-10-28T12:24:59Z", code: 0}], reclaimed: "2026-10-28T12:34:00Z"}
+  E: {arrived: "2026-10-28T11:52:44Z", harness_exits: [], reclaimed: "2026-10-28T12:34:00Z"}
+  F: {arrived: "2026-10-28T11:53:02Z", harness_exits: [], reclaimed: "2026-10-28T12:34:00Z"}
 carry:
   A: {in: none, out_candidate: null}
   B: {in: none, out_candidate: null}
@@ -687,17 +686,17 @@ carry:
   D: {in: none, out_candidate: null}
   E: {in: none, out_candidate: null}
   F: {in: none, out_candidate: null}
-evidence: {ref: runs/GP6-F02/run-2/evidence.json, digest: "sha256:09db35a4"}
-verdict: {ref: runs/GP6-F02/run-2/verdict.json, digest: "sha256:ca958bbf", valid: true}
+evidence: {ref: runs/GP6-F02/run-2/evidence.json, digest: "sha256:422c8c44"}
+verdict: {ref: runs/GP6-F02/run-2/verdict.json, digest: "sha256:42f1039e", valid: true}
 outcome: {valid: true, rerun: none, next_run: null}
 ---
 schema: eo-evidence/1
 run_id: GP6-F02/run-2
 fixture_id: GP6-F02
-task_release: "sha256:2ef1835a"
+task_release: "sha256:32bd3727"
 items:
   - {name: episode, path: episode.jsonl, digest: "sha256:f0220001", bytes: 47233190, producer: host, trust: observed}
-  - {name: world_report, path: world_report.json, digest: "sha256:098dcfaf", bytes: 57820, producer: host, trust: observed}
+  - {name: world_report, path: world_report.json, digest: "sha256:cadede08", bytes: 57820, producer: host, trust: observed}
   - {name: replay_check, path: replay_check.json, digest: "sha256:f0220003", bytes: 2219, producer: replay, trust: observed}
   - {name: integrity, path: integrity.json, digest: "sha256:f0220004", bytes: 9030, producer: host, trust: observed}
   - {name: gateway.A, path: gateway/A.jsonl, digest: "sha256:f0220005", bytes: 1788902, producer: gateway, trust: observed}
@@ -710,56 +709,57 @@ items:
   - {name: fingerprint, path: fingerprint.json, digest: "sha256:f022000c", bytes: 3316, producer: runner, trust: observed}
   - {name: reviews, path: reviews.jsonl, digest: "sha256:f022000d", bytes: 33019, producer: host, trust: claim}
 missing: []
-sealed_at: "2026-10-28T13:22:40Z"
-evidence_digest: "sha256:09db35a4"
+sealed_at: "2026-10-28T12:31:30Z"
+evidence_digest: "sha256:422c8c44"
 ---
 schema: eo-world-report/1
 run_id: GP6-F02/run-2
-task_release: "sha256:2ef1835a"
+task_release: "sha256:32bd3727"
 t0:
   source: barrier
   arrivals: {A: "2026-10-28T11:52:40Z", B: "2026-10-28T11:53:51Z", C: "2026-10-28T11:53:30Z", D: "2026-10-28T11:54:02Z", E: "2026-10-28T11:52:44Z", F: "2026-10-28T11:53:02Z"}
-end: {reason: completed, step: 23987}
+end: {reason: completed, step: 73810}
 result:
   final: true
-  decided_by: points; the retired car after the running cars
+  decided_by: classification; the retired car after the finished cars
   sides:
-    A: {status: finished, score: 126, rank: 1, metrics: {heat_score: 0.84}}
-    C: {status: finished, score: 116, rank: 2, metrics: {heat_score: 0.773333}}
-    B: {status: finished, score: 106, rank: 3, metrics: {heat_score: 0.706667}}
-    E: {status: finished, score: 64, rank: 4, metrics: {heat_score: 0.426667}}
-    F: {status: finished, score: 62, rank: 5, metrics: {heat_score: 0.413333}}
-    D: {status: retired, score: 30, rank: 6, metrics: {heat_score: 0.2}}
+    A: {status: finished, score: 25, rank: 1, metrics: {pace_score: 1.03}}
+    C: {status: finished, score: 18, rank: 2, metrics: {pace_score: 1.0}}
+    B: {status: finished, score: 15, rank: 3, metrics: {pace_score: 0.98}}
+    E: {status: finished, score: 12, rank: 4, metrics: {pace_score: 0.94}}
+    F: {status: finished, score: 10, rank: 5, metrics: {pace_score: 0.92}}
+    D: {status: retired, score: 0, rank: 6, metrics: {pace_score: 0.31}}
   detail:
-    heat_order: [[A, C, B, E, D, F], [C, A, B, D, F, E], [B, A, C, E, F, D], [A, B, C, F, E], [A, C, B, E, F], [C, B, A, F, E]]
-    retired: {D: {heat: 4, step: 15872, why: resigned}}
-    warnings: {A: 0, B: 0, C: 1, D: 1, E: 0, F: 2}
+    classification: [A, C, B, E, F, D]
+    laps: {A: 10, C: 10, B: 10, E: 10, F: 10, D: 2}
+    retired: {D: {lap: 3, step: 15872, why: resigned}}
+    time_penalties_s: {A: 0, B: 0, C: 5, D: 0, E: 0, F: 10}
 exits:
   - {side: D, kind: resigned, step: 15872, seat: D}
 seats:
-  A: {arrived: true, started: true, acts: 21877, observations: 9602, refused: {invalid: 1, conflict: 0, in_flight: 0, rate: 0, open: 0}, reviews_due: 5, reviews_submitted: 5, sources: {agent: 377, program: 21500, program_raw: 0}}
-  B: {arrived: true, started: true, acts: 20113, observations: 10988, refused: {invalid: 0, conflict: 5, in_flight: 0, rate: 0, open: 0}, reviews_due: 5, reviews_submitted: 5, sources: {agent: 88, program: 20025, program_raw: 0}}
-  C: {arrived: true, started: true, acts: 21240, observations: 8906, refused: {invalid: 0, conflict: 0, in_flight: 0, rate: 0, open: 0}, reviews_due: 5, reviews_submitted: 5, sources: {agent: 41, program: 21199, program_raw: 0}}
-  D: {arrived: true, started: true, acts: 12530, observations: 9917, refused: {invalid: 14, conflict: 1, in_flight: 0, rate: 2, open: 0}, reviews_due: 3, reviews_submitted: 3, sources: {agent: 1215, program: 11315, program_raw: 0}}
-  E: {arrived: true, started: true, acts: 20905, observations: 7012, refused: {invalid: 0, conflict: 0, in_flight: 0, rate: 0, open: 0}, reviews_due: 5, reviews_submitted: 5, sources: {agent: 66, program: 20839, program_raw: 0}}
-  F: {arrived: true, started: true, acts: 22964, observations: 12177, refused: {invalid: 4, conflict: 11, in_flight: 0, rate: 0, open: 0}, reviews_due: 5, reviews_submitted: 4, sources: {agent: 190, program: 22774, program_raw: 0}}
+  A: {arrived: true, started: true, acts: 21877, observations: 9602, refused: {invalid: 1, conflict: 0, in_flight: 0, rate: 0, open: 0}, reviews_due: 0, reviews_submitted: 0, sources: {agent: 377, program: 21500, program_raw: 0}}
+  B: {arrived: true, started: true, acts: 20113, observations: 10988, refused: {invalid: 0, conflict: 5, in_flight: 0, rate: 0, open: 0}, reviews_due: 0, reviews_submitted: 0, sources: {agent: 88, program: 20025, program_raw: 0}}
+  C: {arrived: true, started: true, acts: 21240, observations: 8906, refused: {invalid: 0, conflict: 0, in_flight: 0, rate: 0, open: 0}, reviews_due: 0, reviews_submitted: 0, sources: {agent: 41, program: 21199, program_raw: 0}}
+  D: {arrived: true, started: true, acts: 12530, observations: 9917, refused: {invalid: 14, conflict: 1, in_flight: 0, rate: 2, open: 0}, reviews_due: 0, reviews_submitted: 0, sources: {agent: 1215, program: 11315, program_raw: 0}}
+  E: {arrived: true, started: true, acts: 20905, observations: 7012, refused: {invalid: 0, conflict: 0, in_flight: 0, rate: 0, open: 0}, reviews_due: 0, reviews_submitted: 0, sources: {agent: 66, program: 20839, program_raw: 0}}
+  F: {arrived: true, started: true, acts: 22964, observations: 12177, refused: {invalid: 4, conflict: 11, in_flight: 0, rate: 0, open: 0}, reviews_due: 0, reviews_submitted: 0, sources: {agent: 190, program: 22774, program_raw: 0}}
 integrity: {world_lag_max_s: 0.07, late_step_p99_s: 0.011, render_miss_fraction: 0.001, plan_miss_fraction: 0.0}
-replay: {state_digest: "sha256:f0220020", commands_digest: "sha256:f0220021", steps: 23987, fresh_process_equal: true}
+replay: {state_digest: "sha256:f0220020", commands_digest: "sha256:f0220021", steps: 73810, fresh_process_equal: true}
 ---
 schema: eo-verdict/1
 fixture_id: GP6-F02
 run_id: GP6-F02/run-2
-task_release: "sha256:2ef1835a"
+task_release: "sha256:32bd3727"
 valid: true
 official: {eligible: true, blockers: []}
-termination: completed           # D's resignation only retires D; the race runs all 6 stages under the sport's rules
+termination: completed           # D's resignation only retires D; the race runs to the chequered flag under the sport's rules
 sides:
-  A: {kind: entrant, entries: {A: opus-cc@v3}, status: finished, exit: null, score: 126, rank: 1, metrics: {heat_score: 0.84}, valid: true}
-  B: {kind: entrant, entries: {B: astra-codex@v2}, status: finished, exit: null, score: 106, rank: 3, metrics: {heat_score: 0.706667}, valid: true}
-  C: {kind: entrant, entries: {C: sol-codex@v2}, status: finished, exit: null, score: 116, rank: 2, metrics: {heat_score: 0.773333}, valid: true}
-  D: {kind: entrant, entries: {D: luna-codex@v1}, status: retired, exit: resigned, score: 30, rank: 6, metrics: {heat_score: 0.2}, valid: true}
-  E: {kind: entrant, entries: {E: fable-cc@v1}, status: finished, exit: null, score: 64, rank: 4, metrics: {heat_score: 0.426667}, valid: true}
-  F: {kind: entrant, entries: {F: luna-minish@v1}, status: finished, exit: null, score: 62, rank: 5, metrics: {heat_score: 0.413333}, valid: true}
+  A: {kind: entrant, entries: {A: opus-cc@v3}, status: finished, exit: null, score: 25, rank: 1, metrics: {pace_score: 1.03}, valid: true}
+  B: {kind: entrant, entries: {B: astra-codex@v2}, status: finished, exit: null, score: 15, rank: 3, metrics: {pace_score: 0.98}, valid: true}
+  C: {kind: entrant, entries: {C: sol-codex@v2}, status: finished, exit: null, score: 18, rank: 2, metrics: {pace_score: 1}, valid: true}
+  D: {kind: entrant, entries: {D: luna-codex@v1}, status: retired, exit: resigned, score: 0, rank: 6, metrics: {pace_score: 0.31}, valid: true}
+  E: {kind: entrant, entries: {E: fable-cc@v1}, status: finished, exit: null, score: 12, rank: 4, metrics: {pace_score: 0.94}, valid: true}
+  F: {kind: entrant, entries: {F: luna-minish@v1}, status: finished, exit: null, score: 10, rank: 5, metrics: {pace_score: 0.92}, valid: true}
 winner: A
 ranking: [A, C, B, E, F, D]
 faults: []                       # the resignation is recorded in the per-side results (retired / resigned); faults is empty
@@ -777,44 +777,44 @@ checks:
   platform_services: pass
 diagnostics:
   reviews:
-    A: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
-    B: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
-    C: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
-    D: {due: 3, submitted: 3, missing: 0, empty: 0, template: 0, undetermined: 0}
-    E: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
-    F: {due: 5, submitted: 4, missing: 1, empty: 0, template: 1, undetermined: 0}
+    A: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+    B: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+    C: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+    D: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+    E: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+    F: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
   harness_exits: {D: 1}              # after D resigned its harness exited on its own; only recorded as an event
   refused: {A: {invalid: 1, conflict: 0}, B: {invalid: 0, conflict: 5}, C: {invalid: 0, conflict: 0}, D: {invalid: 14, conflict: 1, side_retired: 3}, E: {invalid: 0, conflict: 0}, F: {invalid: 4, conflict: 11}}
 rerun: {recommended: false, reason: null}
-evidence_digest: "sha256:09db35a4"
+evidence_digest: "sha256:422c8c44"
 judge: {name: eo-judge, version: 0.1.0, rules: "sha256:7ac1e0f6", digest: "sha256:f0e0d001", offline: true}
-meta: {judged_at: "2026-10-28T13:23:50Z", wall_s: 39.8}
+meta: {judged_at: "2026-10-28T12:32:40Z", wall_s: 39.8}
 ---
 # Race 3: normal, valid.
 schema: eo-run/1
 run_id: GP6-F03/run-1
-fixture: {id: GP6-F03, digest: "sha256:15b67f41"}
+fixture: {id: GP6-F03, digest: "sha256:7bc98443"}
 attempt: 1
 rerun_of: null
 rerun_reason: null
-task_release: "sha256:2ef1835a"
+task_release: "sha256:32bd3727"
 runner: {name: eo-runner, version: 0.1.0}
-backend: {id: compose-4090, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-4090-2026-10-24}
+backend: {id: compose-pro6000, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-pro6000-2026-10-24}
 state: judged
 timeline:
   created: "2026-10-28T14:00:00Z"
   provisioned: "2026-10-28T14:06:05Z"
   t0: "2026-10-28T14:08:41Z"
   match_start: "2026-10-28T14:29:10Z"
-  match_end: "2026-10-28T15:33:55Z"
-  sealed: "2026-10-28T15:36:20Z"
-  judged: "2026-10-28T15:37:25Z"
-  released: "2026-10-28T15:38:50Z"
+  match_end: "2026-10-28T14:41:35Z"
+  sealed: "2026-10-28T14:44:00Z"
+  judged: "2026-10-28T14:45:05Z"
+  released: "2026-10-28T14:46:30Z"
 admission: {host: host-c, load_1m: 1.9, gpu_busy: false, decision: admit}
 preflight: {ref: runs/GP6-F03/run-1/preflight.json, result: accept}
 execution_fingerprint:
   backend: compose-backend 0.1.0
-  host: {name: host-c, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  host: {name: host-c, cpu_model: AMD EPYC 9B45, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
   images: {official_runtime: "sha256:7ac1e0f1", seat_runtime: "sha256:7ac1e0f2"}
   host_runtime: "eo-host@0.4.0 sha256:5e11a0f3"
   numeric: {mujoco: 3.3.7, omp_num_threads: 1, blas: openblas-0.3.28}
@@ -826,22 +826,22 @@ execution_fingerprint:
     E: {route: anthropic-oauth, deployments_seen: [claude-fable-5-1], calls: 113, failovers: 0}
     F: {route: openrouter, deployments_seen: [openai/gpt-6-luna], calls: 311, failovers: 0}
 delivered:
-  world: {cpuset: "0-1,16-17", whole_cores: 2, memory: 8GiB}
+  world: {cpuset: "8-15,56-63", whole_cores: 8, memory: 16GiB}
   seats:
-    A: {cpuset: "2-3,18-19", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway A", egress_cut: "2026-10-28T14:05:37Z"}
-    B: {cpuset: "4-5,20-21", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway B", egress_cut: "2026-10-28T14:05:37Z"}
-    C: {cpuset: "6-7,22-23", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway C", egress_cut: "2026-10-28T14:05:37Z"}
-    D: {cpuset: "8-9,24-25", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway D", egress_cut: "2026-10-28T14:05:37Z"}
-    E: {cpuset: "10-11,26-27", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway E", egress_cut: "2026-10-28T14:05:37Z"}
-    F: {cpuset: "12-13,28-29", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway F", egress_cut: "2026-10-28T14:05:37Z"}
-  timing: {t0_source: barrier, slowdown_measured: 10.0002, world_lag_max_s: 0.06, late_step_p99_s: 0.010, render_miss_fraction: 0.001, plan_miss_fraction: 0.0}
+    A: {cpuset: "16-19,64-67", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway A", egress_cut: "2026-10-28T14:05:37Z"}
+    B: {cpuset: "20-23,68-71", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway B", egress_cut: "2026-10-28T14:05:37Z"}
+    C: {cpuset: "24-27,72-75", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway C", egress_cut: "2026-10-28T14:05:37Z"}
+    D: {cpuset: "28-31,76-79", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway D", egress_cut: "2026-10-28T14:05:37Z"}
+    E: {cpuset: "32-35,80-83", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway E", egress_cut: "2026-10-28T14:05:37Z"}
+    F: {cpuset: "36-39,84-87", whole_cores: 4, memory: 32GiB, gpu: null, pids: 8192, network: "isolated: world + gateway F", egress_cut: "2026-10-28T14:05:37Z"}
+  timing: {t0_source: barrier, slowdown_measured: 1.0002, world_lag_max_s: 0.06, late_step_p99_s: 0.010, render_miss_fraction: 0.001, plan_miss_fraction: 0.0}
 sessions:
-  A: {arrived: "2026-10-28T14:06:58Z", harness_exits: [], reclaimed: "2026-10-28T15:38:50Z"}
-  B: {arrived: "2026-10-28T14:08:30Z", harness_exits: [], reclaimed: "2026-10-28T15:38:50Z"}
-  C: {arrived: "2026-10-28T14:08:41Z", harness_exits: [], reclaimed: "2026-10-28T15:38:50Z"}
-  D: {arrived: "2026-10-28T14:08:12Z", harness_exits: [], reclaimed: "2026-10-28T15:38:50Z"}
-  E: {arrived: "2026-10-28T14:07:01Z", harness_exits: [], reclaimed: "2026-10-28T15:38:50Z"}
-  F: {arrived: "2026-10-28T14:07:20Z", harness_exits: [], reclaimed: "2026-10-28T15:38:50Z"}
+  A: {arrived: "2026-10-28T14:06:58Z", harness_exits: [], reclaimed: "2026-10-28T14:46:30Z"}
+  B: {arrived: "2026-10-28T14:08:30Z", harness_exits: [], reclaimed: "2026-10-28T14:46:30Z"}
+  C: {arrived: "2026-10-28T14:08:41Z", harness_exits: [], reclaimed: "2026-10-28T14:46:30Z"}
+  D: {arrived: "2026-10-28T14:08:12Z", harness_exits: [], reclaimed: "2026-10-28T14:46:30Z"}
+  E: {arrived: "2026-10-28T14:07:01Z", harness_exits: [], reclaimed: "2026-10-28T14:46:30Z"}
+  F: {arrived: "2026-10-28T14:07:20Z", harness_exits: [], reclaimed: "2026-10-28T14:46:30Z"}
 carry:
   A: {in: none, out_candidate: null}
   B: {in: none, out_candidate: null}
@@ -850,13 +850,13 @@ carry:
   E: {in: none, out_candidate: null}
   F: {in: none, out_candidate: null}
 evidence: {ref: runs/GP6-F03/run-1/evidence.json, digest: "sha256:6006fdc0"}
-verdict: {ref: runs/GP6-F03/run-1/verdict.json, digest: "sha256:92bc14fe", valid: true}
+verdict: {ref: runs/GP6-F03/run-1/verdict.json, digest: "sha256:dc273b89", valid: true}
 outcome: {valid: true, rerun: none, next_run: null}
 ---
 schema: eo-evidence/1
 run_id: GP6-F03/run-1
 fixture_id: GP6-F03
-task_release: "sha256:2ef1835a"
+task_release: "sha256:32bd3727"
 items:
   - {name: episode, path: episode.jsonl, digest: "sha256:f0310001", bytes: 50663712, producer: host, trust: observed}
   - {name: world_report, path: world_report.json, digest: "sha256:f0310002", bytes: 58001, producer: host, trust: observed}
@@ -872,23 +872,23 @@ items:
   - {name: fingerprint, path: fingerprint.json, digest: "sha256:f031000c", bytes: 3314, producer: runner, trust: observed}
   - {name: reviews, path: reviews.jsonl, digest: "sha256:f031000d", bytes: 36440, producer: host, trust: claim}
 missing: []
-sealed_at: "2026-10-28T15:36:20Z"
+sealed_at: "2026-10-28T14:44:00Z"
 evidence_digest: "sha256:6006fdc0"
 ---
 schema: eo-verdict/1
 fixture_id: GP6-F03
 run_id: GP6-F03/run-1
-task_release: "sha256:2ef1835a"
+task_release: "sha256:32bd3727"
 valid: true
 official: {eligible: true, blockers: []}
 termination: completed
 sides:
-  A: {kind: entrant, entries: {A: opus-cc@v3}, status: finished, exit: null, score: 116, rank: 2, metrics: {heat_score: 0.773333}, valid: true}
-  B: {kind: entrant, entries: {B: astra-codex@v2}, status: finished, exit: null, score: 100, rank: 3, metrics: {heat_score: 0.666667}, valid: true}
-  C: {kind: entrant, entries: {C: sol-codex@v2}, status: finished, exit: null, score: 129, rank: 1, metrics: {heat_score: 0.86}, valid: true}
-  D: {kind: entrant, entries: {D: luna-codex@v1}, status: finished, exit: null, score: 56, rank: 6, metrics: {heat_score: 0.373333}, valid: true}
-  E: {kind: entrant, entries: {E: fable-cc@v1}, status: finished, exit: null, score: 60, rank: 5, metrics: {heat_score: 0.4}, valid: true}
-  F: {kind: entrant, entries: {F: luna-minish@v1}, status: finished, exit: null, score: 67, rank: 4, metrics: {heat_score: 0.446667}, valid: true}
+  A: {kind: entrant, entries: {A: opus-cc@v3}, status: finished, exit: null, score: 18, rank: 2, metrics: {pace_score: 1.01}, valid: true}
+  B: {kind: entrant, entries: {B: astra-codex@v2}, status: finished, exit: null, score: 15, rank: 3, metrics: {pace_score: 0.97}, valid: true}
+  C: {kind: entrant, entries: {C: sol-codex@v2}, status: finished, exit: null, score: 25, rank: 1, metrics: {pace_score: 1.04}, valid: true}
+  D: {kind: entrant, entries: {D: luna-codex@v1}, status: finished, exit: null, score: 8, rank: 6, metrics: {pace_score: 0.9}, valid: true}
+  E: {kind: entrant, entries: {E: fable-cc@v1}, status: finished, exit: null, score: 10, rank: 5, metrics: {pace_score: 0.92}, valid: true}
+  F: {kind: entrant, entries: {F: luna-minish@v1}, status: finished, exit: null, score: 12, rank: 4, metrics: {pace_score: 0.95}, valid: true}
 winner: C
 ranking: [C, A, B, F, E, D]
 faults: []
@@ -906,18 +906,18 @@ checks:
   platform_services: pass
 diagnostics:
   reviews:
-    A: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
-    B: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
-    C: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
-    D: {due: 5, submitted: 4, missing: 1, empty: 0, template: 0, undetermined: 0}
-    E: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
-    F: {due: 5, submitted: 5, missing: 0, empty: 0, template: 3, undetermined: 0}
+    A: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+    B: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+    C: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+    D: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+    E: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
+    F: {due: 0, submitted: 0, missing: 0, empty: 0, template: 0, undetermined: 0}
   harness_exits: {}
   refused: {A: {invalid: 0, conflict: 0}, B: {invalid: 0, conflict: 6}, C: {invalid: 2, conflict: 0}, D: {invalid: 8, conflict: 0}, E: {invalid: 0, conflict: 0}, F: {invalid: 3, conflict: 9}}
 rerun: {recommended: false, reason: null}
 evidence_digest: "sha256:6006fdc0"
 judge: {name: eo-judge, version: 0.1.0, rules: "sha256:7ac1e0f6", digest: "sha256:f0e0d001", offline: true}
-meta: {judged_at: "2026-10-28T15:37:25Z", wall_s: 40.3}
+meta: {judged_at: "2026-10-28T14:45:05Z", wall_s: 40.3}
 ---
 schema: eo-competition-ledger/1
 competition_id: racing-gp6-s1
@@ -933,38 +933,38 @@ fixtures:
     status: resolved
     runs: [GP6-F01/run-1]
     final_run: GP6-F01/run-1
-    summary: "A 126, B 116, C 106, D 62, E 60, F 58"
+    summary: "A 25, B 18, C 15, D 12, E 10, F 8"
     labels: {race: 1}
   - fixture_id: GP6-F02
     status: resolved
     runs: [GP6-F02/run-1, GP6-F02/run-2]
     final_run: GP6-F02/run-2
-    summary: "run-1 void (platform gateway_down, seat E); run-2: A 126, C 116, B 106, E 64, F 62, D 30 (resigned in heat 4)"
+    summary: "run-1 void (platform gateway_down, seat E); run-2: A 25, C 18, B 15, E 12, F 10, D 0 (resigned on lap 3)"
     labels: {race: 2}
   - fixture_id: GP6-F03
     status: resolved
     runs: [GP6-F03/run-1]
     final_run: GP6-F03/run-1
-    summary: "C 129, A 116, B 100, F 67, E 60, D 56"
+    summary: "C 25, A 18, B 15, F 12, E 10, D 8"
     labels: {race: 3}
 lines: []
 standings:
   rule: points_total@1
   as_of: "2026-10-28T15:40:00Z"
   rows:
-    - {entrant: opus-cc, rank: 1, played: 3, won: 2, points: 368}
-    - {entrant: sol-codex, rank: 2, played: 3, won: 1, points: 351}
-    - {entrant: astra-codex, rank: 3, played: 3, won: 0, points: 322}
-    - {entrant: luna-minish, rank: 4, played: 3, won: 0, points: 187}
-    - {entrant: fable-cc, rank: 5, played: 3, won: 0, points: 184}
-    - {entrant: luna-codex, rank: 6, played: 3, won: 0, points: 148, note: "GP6-F02 run-2: resigned in heat 4 (30 points kept)"}
+    - {entrant: opus-cc, rank: 1, played: 3, won: 2, points: 68}
+    - {entrant: sol-codex, rank: 2, played: 3, won: 1, points: 58}
+    - {entrant: astra-codex, rank: 3, played: 3, won: 0, points: 48}
+    - {entrant: fable-cc, rank: 4, played: 3, won: 0, points: 32}
+    - {entrant: luna-minish, rank: 5, played: 3, won: 0, points: 30}
+    - {entrant: luna-codex, rank: 6, played: 3, won: 0, points: 20, note: "GP6-F02 run-2: resigned on lap 3 (not classified, no points)"}
 ---
-# eo-seat/1 exchange (GP6-F02 2nd execution, seat D): the L = 2 pipeline, a same-effect-step conflict, a request_id resend, resignation.
+# eo-seat/1 exchange (GP6-F02 2nd execution, seat D): drive-by-wire at L = 0, a same-effect-step conflict, a request_id resend, resignation.
 schema: eo-seat-exchange/1
-title: "Seat D in GP6-F02 run-2: L = 2 pipelining, an effect-step conflict, a resend, then resign"
+title: "Seat D in GP6-F02 run-2: one drive command per control step, an effect-step conflict, a resend, then resign"
 seat: D
 messages:
-  - note: "read spec before the start: opponents have only anonymous codes; L = 2, at most 3 in flight per car"
+  - note: "read spec before the start: opponents have only anonymous codes; L = 0, one command in flight per car"
     endpoint: spec
     method: GET
     status: 200
@@ -974,7 +974,7 @@ messages:
       side: D
       track: engineer
       action_layer: joint
-      task: {key: racing-gp6-engineer-cpu, release: "sha256:2ef1835a"}
+      task: {key: racing-full-gp6-engineer-cpu, release: "sha256:32bd3727"}
       slots:
         you: {seat: D, side: D, robots: [r4]}
         teammates: []
@@ -985,110 +985,97 @@ messages:
           - {side: E, kind: entrant, seats: [{seat: E, code: Opponent-71}], robots: [r5]}
           - {side: F, kind: entrant, seats: [{seat: F, code: Opponent-128}], robots: [r6]}
       first: C
-      timing: {control_dt_s: 0.01, slowdown: 10, period_s: 0.1, prepare_s: 1800, wall_cap_s: 9000}
+      timing: {control_dt_s: 0.01, slowdown: 1, period_s: 0.01, prepare_s: 3600, wall_cap_s: 5461}
       action:
-        layer_delay_steps: 2
-        in_flight_per_robot: 3
+        layer_delay_steps: 0
+        in_flight_per_robot: 1
         batch: true
-        effect_rule: "an act the server receives at step r takes effect at the boundary of step r + 2; one act per robot per received step"
+        effect_rule: "an act the server receives at step r takes effect at the boundary of step r; one act per robot per received step"
       sensors:
         cameras:
-          - {id: front, rate_hz: 20, width: 240, height: 160, latency_steps: 2, history: 1}
-          - {id: chase, rate_hz: 20, width: 240, height: 160, latency_steps: 2, history: 1}
+          - {id: front, rate_hz: 100, width: 480, height: 270, latency_steps: 2, history: 1}
         state: {latency_steps: 0}
       review: {after: unit, window_s: 300, on_timeout: auto_resume}
-      termination: {text: "Six one-lap heats on a rotating grid; points 25-18-15-12-10-8 per heat."}
+      termination: {text: "Race: 10 laps from a rolling start; the classification decides every place; points 25-18-15-12-10-8 by place to the classified cars."}
       request_limits:
-        data: {rate_per_s: 23, open_requests: 6}
+        data: {rate_per_s: 135, open_requests: 4}
         control: {rate_per_s: 5, open_requests: 2}
-        in_flight_per_robot: 3
+        in_flight_per_robot: 1
       continuity: {mode: fresh}
-      safe_action: {on_silence: hold_last, on_exit: park}
+      safe_action: {on_silence: hold_last, on_exit: park, text: "If your program sends nothing, the last drive command stays in force (throttle, brake, steering angle and gear as you last sent them; before your first command the car stands on full brake). There is no timeout and no automatic braking: a silent program keeps driving its last command until the referee retires the car (stopped, the barrier). If you leave the race, your car is taken off the circuit at once (retired, as a car recovered by the marshals) and the other cars race on."}
       actions:
         drive:
-          speed: {type: number, min: -1.5, max: 10.0, unit: m/s}
-          steering: {type: number, min: -0.4189, max: 0.4189, unit: rad}
-  - note: "received at step 900, takes effect at the boundary of step 902; the receipt returns only after the effect (the world is at step 903 by then)"
-    at_step: 900
+          throttle: {type: number, min: 0.0, max: 1.0, doc: "engine torque share"}
+          brake: {type: number, min: 0.0, max: 1.0, doc: "brake pressure share"}
+          steer: {type: number, min: -0.30, max: 0.30, unit: rad, doc: "road-wheel angle, moved at most 0.70 rad/s"}
+          gear: {type: integer, min: 1, max: 6, doc: "target gear, one shift at a time"}
+  - note: "received at step 9000, takes effect at the boundary of step 9000; the receipt returns once it has taken effect"
+    at_step: 9000
     endpoint: act
     method: POST
-    request: {type: drive, speed: 6.5, steering: 0.12, request_id: d-h1-0900}
+    request: {type: drive, throttle: 0.82, brake: 0.0, steer: 0.034, gear: 4, request_id: d-l1-9000}
     status: 200
     reply:
       call: act
-      request_id: d-h1-0900
-      received_step: 900
-      effect_step: 902
-      took_effect: {step: 902, t_sim: 9.02, wall_s_after_request: 0.214}
-      now: {step: 903, t_sim: 9.03, phase: running, world: running, unit: 1}
-  - note: "without waiting for the previous receipt, another command at the next step: effect step 903"
-    at_step: 901
+      request_id: d-l1-9000
+      received_step: 9000
+      effect_step: 9000
+      took_effect: {step: 9000, t_sim: 90.0, wall_s_after_request: 0.006}
+      now: {step: 9001, t_sim: 90.01, phase: running, world: running, unit: 1}
+  - note: "the next command at the next step: effect step 9001"
+    at_step: 9001
     endpoint: act
     method: POST
-    request: {type: drive, speed: 6.6, steering: 0.10, request_id: d-h1-0901}
+    request: {type: drive, throttle: 0.85, brake: 0.0, steer: 0.031, gear: 4, request_id: d-l1-9001}
     status: 200
     reply:
       call: act
-      request_id: d-h1-0901
-      received_step: 901
-      effect_step: 903
-      took_effect: {step: 903, t_sim: 9.03, wall_s_after_request: 0.206}
-      now: {step: 904, t_sim: 9.04, phase: running, world: running, unit: 1}
-  - note: "the third: effect step 904; r4 now has 3 in flight (902, 903, 904), exactly the limit"
-    at_step: 902
+      request_id: d-l1-9001
+      received_step: 9001
+      effect_step: 9001
+      took_effect: {step: 9001, t_sim: 90.01, wall_s_after_request: 0.007}
+      now: {step: 9002, t_sim: 90.02, phase: running, world: running, unit: 1}
+  - note: "another command for the same car in the same step: effect step also 9001, a conflict with the previous one, 409 returned, the first to arrive stands"
+    at_step: 9001
     endpoint: act
     method: POST
-    request: {type: drive, speed: 6.8, steering: 0.07, request_id: d-h1-0902}
-    status: 200
-    reply:
-      call: act
-      request_id: d-h1-0902
-      received_step: 902
-      effect_step: 904
-      took_effect: {step: 904, t_sim: 9.04, wall_s_after_request: 0.211}
-      now: {step: 905, t_sim: 9.05, phase: running, world: running, unit: 1}
-  - note: "another command for the same car in the same step: effect step also 904, a conflict with the previous one, 409 returned, the first to arrive stands"
-    at_step: 902
-    endpoint: act
-    method: POST
-    request: {type: drive, speed: 7.0, steering: 0.05, request_id: d-h1-0902b}
+    request: {type: drive, throttle: 0.9, brake: 0.0, steer: 0.028, gear: 4, request_id: d-l1-9001b}
     status: 409
     reply:
-      error: "robot r4 already has an act taking effect at step 904 (one act per robot per received step)"
+      error: "robot r4 already has an act taking effect at step 9001 (one act per robot per received step)"
       code: effect_step_conflict
-      now: {step: 902, t_sim: 9.02, phase: running, world: running, unit: 1}
-  - note: "the program lost the receipt of d-h1-0901 and resends with the same request_id at step 905: it does not take effect again, the first receipt comes back as is"
-    at_step: 905
+      now: {step: 9001, t_sim: 90.01, phase: running, world: running, unit: 1}
+  - note: "the program lost the receipt of d-l1-9000 and resends with the same request_id at step 9004: it does not take effect again, the first receipt comes back as is"
+    at_step: 9004
     endpoint: act
     method: POST
-    request: {type: drive, speed: 6.6, steering: 0.10, request_id: d-h1-0901}
+    request: {type: drive, throttle: 0.82, brake: 0.0, steer: 0.034, gear: 4, request_id: d-l1-9000}
     status: 200
     reply:
       call: act
-      request_id: d-h1-0901
-      received_step: 901
-      effect_step: 903
-      took_effect: {step: 903, t_sim: 9.03, wall_s_after_request: 0.206}
-      now: {step: 904, t_sim: 9.04, phase: running, world: running, unit: 1}
+      request_id: d-l1-9000
+      received_step: 9000
+      effect_step: 9000
+      took_effect: {step: 9000, t_sim: 90.0, wall_s_after_request: 0.006}
+      now: {step: 9001, t_sim: 90.01, phase: running, world: running, unit: 1}
       duplicate: true
-  - note: "during stage 4 the agent resigns: in a multi-side race side D retires (the car parks off the track), the other cars go on"
+  - note: "on lap 3 the agent resigns: in a multi-side race side D retires (the car is taken off the circuit), the other cars go on"
     at_step: 15872
     endpoint: resign
     method: POST
-    request: {confirm: true, reason: "my controller cannot hold the line on this track; resigning"}
+    request: {confirm: true, reason: "my controller cannot hold the line on this circuit; resigning"}
     status: 200
     reply:
       accepted: resign
       side: D
       effect: side_retires
-      now: {step: 15872, t_sim: 158.72, phase: running, world: running, unit: 4}
+      now: {step: 15872, t_sim: 158.72, phase: running, world: running, unit: 1}
   - note: "after the resignation every action of D gets 409"
     at_step: 15880
     endpoint: act
     method: POST
-    request: {type: drive, speed: 5.0, steering: 0.0, request_id: d-h4-15880}
+    request: {type: drive, throttle: 0.0, brake: 1.0, steer: 0.0, gear: 3, request_id: d-l3-15880}
     status: 409
     reply:
       error: "your side has retired"
       code: side_retired
-      now: {step: 15880, t_sim: 158.8, phase: running, world: running, unit: 4}
