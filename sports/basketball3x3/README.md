@@ -12,8 +12,8 @@ separately, never scored.
 
 ## low-17 (the maintainer 11-05: x1 at the 20 ms world step; agent BM)
 
-Revision `basketball3x3-low-17+core-0.5.30` (main aa35717a0 merged on 11-05: #693 with #686 / #629, #706; core
-0.5.30; 0.5.27 before): no physics change (the throw data's world marker moved to low-17: the
+Revision `basketball3x3-low-17+core-0.5.31` (main merged on 11-05: aa35717a0, #693 with #686 / #629, #706, core
+0.5.30; then 1698a6757, #714, core 0.5.31; 0.5.27 before): no physics change (the throw data's world marker moved to low-17: the
 low-12 table, walk-in data and B9 throws carry over).
 
 * **Real time x1** (`[timing] slowdown = 1`, `[official] slowdowns = { program = [1] }`; the x5 exception of low-14 to
