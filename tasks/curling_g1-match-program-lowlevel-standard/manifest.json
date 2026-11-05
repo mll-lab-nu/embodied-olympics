@@ -1,0 +1,171 @@
+{
+ "artifacts": {
+  "judge": {
+   "entry": "grade.py",
+   "from": "sport"
+  },
+  "official_runtime": {
+   "build": "tools/images/olympiad/Dockerfile",
+   "includes": [
+    "host_runtime",
+    "world_plugin",
+    "world_decl",
+    "robot_assets",
+    "renderer"
+   ]
+  },
+  "practice": {
+   "entry": "[package] shared_physics + public_practice",
+   "from": "sport"
+  },
+  "robot_assets": {
+   "from": "bodies"
+  },
+  "rules": {
+   "entry": "RULES.md",
+   "from": "sport"
+  },
+  "seat_runtime": {
+   "build": "tools/generate.py (the seat Dockerfile)",
+   "includes": [
+    "practice",
+    "rules",
+    "seat_client",
+    "toolkit"
+   ]
+  },
+  "toolkit": {
+   "entry": "[seat] files",
+   "from": "sport"
+  },
+  "world_plugin": {
+   "entry": "plugin.py",
+   "from": "sport"
+  }
+ },
+ "private": {
+  "opponent": {
+   "kind": "opponent",
+   "ref": "private://curling_g1/opponent"
+  },
+  "seed_pool": {
+   "cell": "match",
+   "kind": "seed_pool",
+   "ref": "private://curling_g1/hidden-seeds"
+  }
+ },
+ "public_closure": {
+  "allow": [
+   "bodies/__init__.py",
+   "bodies/assembly.py",
+   "bodies/control/__init__.py",
+   "bodies/control/arbiter.py",
+   "bodies/control/kinematics.py",
+   "bodies/control/opencontrol.py",
+   "bodies/hands",
+   "bodies/limits.py",
+   "bodies/realism.py",
+   "bodies/selfcollision.py",
+   "bodies/sensing.py",
+   "bodies/servo.py",
+   "bodies/sources.py",
+   "bodies/unitree_g1/LICENSE",
+   "bodies/unitree_g1/__init__.py",
+   "bodies/unitree_g1/body.py",
+   "bodies/unitree_g1/body.toml",
+   "bodies/unitree_g1/meshes",
+   "bodies/unitree_g1/model.xml",
+   "core/",
+   "renderers/",
+   "sports/curling_g1/curling.py",
+   "sports/curling_g1/delivery.py",
+   "sports/curling_g1/duel_core.py",
+   "sports/curling_g1/lowlevel/cases/public.jsonl",
+   "sports/curling_g1/lowlevel/seat.py",
+   "sports/curling_g1/plugin.py",
+   "sports/curling_g1/render.py",
+   "sports/curling_g1/scene/boards.png",
+   "sports/curling_g1/scene/clock.png",
+   "sports/curling_g1/scene/cube.png",
+   "sports/curling_g1/scene/endboard_A.png",
+   "sports/curling_g1/scene/endboard_B.png",
+   "sports/curling_g1/scene/endboard_C.png",
+   "sports/curling_g1/scene/endboard_D.png",
+   "sports/curling_g1/scene/endboard_E.png",
+   "sports/curling_g1/scene/ice.png",
+   "sports/curling_g1/scene/ribbon.png",
+   "sports/curling_g1/scene/sheetboard_A.png",
+   "sports/curling_g1/scene/sheetboard_B.png",
+   "sports/curling_g1/scene/sheetboard_C.png",
+   "sports/curling_g1/scene/sheetboard_D.png",
+   "sports/curling_g1/scene/sheetboard_E.png",
+   "sports/curling_g1/scene/video.png",
+   "sports/curling_g1/scenery.py",
+   "sports/curling_g1/scenery_tex.py",
+   "sports/curling_g1/seat/curling_parity.py",
+   "sports/curling_g1/seat/curling_twin.xml",
+   "sports/curling_g1/seat/delivery.xml",
+   "sports/curling_g1/seat/g1_chain.json",
+   "sports/curling_g1/seat/g1_twin.xml",
+   "sports/curling_g1/seat/lib/curling_gpu.py",
+   "sports/curling_g1/seat/lib/g1_hold.py",
+   "sports/curling_g1/seat/lib/slide.py",
+   "sports/curling_g1/seat/make_twin.py",
+   "sports/curling_g1/seat/robot_only.xml",
+   "sports/curling_g1/seat/slide.json",
+   "sports/curling_g1/seat/toolkit.toml",
+   "sports/curling_g1/skill_api.py",
+   "sports/curling_g1/sport.toml"
+  ],
+  "deny": [
+   "sports/curling_g1/boss.py",
+   "sports/curling_g1/builtin_players.py",
+   "sports/curling_g1/calibration.json",
+   "sports/curling_g1/curling_opponent.py",
+   "sports/curling_g1/grade.py",
+   "sports/curling_g1/lowlevel/boundary/throw.py",
+   "sports/curling_g1/lowlevel/cases/hidden.jsonl",
+   "sports/curling_g1/lowlevel/evaluator.py",
+   "sports/curling_g1/lowlevel/reference/data.json",
+   "sports/curling_g1/lowlevel/reference/make_data.py",
+   "sports/curling_g1/lowlevel/reference/throw.py",
+   "sports/curling_g1/lowlevel/reference_results.json",
+   "sports/curling_g1/refcheck.py",
+   "sports/curling_g1/skill.py",
+   "sports/curling_g1/slide_pose.json"
+  ]
+ },
+ "schema": "eo-task-manifest/1",
+ "sources": {
+  "bodies": [
+   {
+    "decl": "bodies/unitree_g1/body.toml",
+    "name": "unitree_g1"
+   }
+  ],
+  "host_runtime": {
+   "decl": "core/__init__.py",
+   "name": "eo-host"
+  },
+  "kit": [
+   {
+    "decl": "sports/_kit/",
+    "name": "kit"
+   }
+  ],
+  "policies": [],
+  "renderer": {
+   "decl": "renderers/__init__.py",
+   "name": "renderers"
+  },
+  "sport": {
+   "decl": "sports/curling_g1/sport.toml",
+   "name": "curling_g1"
+  }
+ },
+ "task": {
+  "instruction": "instruction.md",
+  "spec": "taskspec.json"
+ },
+ "task_key": "curling-g1-match-engineer"
+}

@@ -170,6 +170,9 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
     allowed = STATIC_NUMBERS | _numbers(_sources(ts, d, t, ctx, f, competition)) | _numbers(" ".join(_expected(ts, f).values()))
     allowed |= _numbers(" ".join(str(x) for x in (f["review_window_s"], f["cpus"], f["gpus"], f["warn_at_pct"],
                                                   f["snapshot_cap"], f["n_robots"], f["layer_delay_steps"] + 1)))
+    kib = ins.request_kib(d)                    # core 0.5.20 (REQLIMIT): a declared request limit's line
+    if kib is not None:
+        allowed |= _numbers(str(kib))
     tm = ts["timing"]
     if f["realtime"] and tm.get("control_dt_s") and tm.get("slowdown"):
         dt, S = tm["control_dt_s"], tm["slowdown"]
