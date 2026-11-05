@@ -751,8 +751,8 @@ class RacingFull:
                           drives it at its full pace; passing: you attack it under the passing rules (as the
                           defender it is its strongest: harder to pass than the official level 4); time_trial: the
                           run's rules for your car, car B a car on the circuit to follow (contacts are reported as
-                          calls); its pace there is the reference pace (score 0.940), below the best model run
-                          (Opus 5.5, 0.968)
+                          calls); its pace there is the reference pace, a pace to beat, not
+                          the best possible lap
           self            the same two-car world, both cars yours (acts {"A": [...], "B": [...]})
 
         No scene keys. The levels of the official defender are never offered (the practice racer is not it)."""

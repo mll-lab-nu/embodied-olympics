@@ -102,6 +102,6 @@ simplified shape).
 racer (`practice_player/racer.py`, the platform's reference race driver with racecraft) drives the other five. It
 drives conservatively: it follows, passes only on a straight in a free lane, gives way on blue flags and never moves
 towards a car beside it. (In the other formats it is strongest as the passing defender, harder to pass than level 4;
-its time-trial pace is the reference's, 0.940, below the best model run, 0.968.) The practice racer knows the other cars' true positions; this is declared, and your car never does. Opponent `none` puts your car
+its time-trial pace is the reference's, a pace to beat.) The practice racer knows the other cars' true positions; this is declared, and your car never does. Opponent `none` puts your car
 alone on the circuit; `self` gives you all six cars. The scene `{"laps": 1-10, "grid_slot": 1-6}` sets the race
 length and your grid slot.
