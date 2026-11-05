@@ -415,6 +415,22 @@ class BatchPD:
         d.ctrl[c["aid"]] = t + kk * aqd
 
 
+def legs_only_forward(pol):
+    """x1 speed, bit-identical: FALCON with walker "falcon_legs" (arm_actor False) zeroes its arm actor's output
+    (bodies/unitree_g1/falcon.py Falcon.step: action[N_LOWER:] = 0, never applied, never fed back), so the arm actor's
+    MLP is not evaluated: the lower actor's output clipped as Falcon.forward clips it, zeros in the arm actor's place."""
+    from bodies.unitree_g1 import falcon as _F
+
+    if not isinstance(pol, _F.Falcon) or pol.arm_actor or type(pol).forward is not _F.Falcon.forward:
+        return False
+    n_up = len(pol.upper[-1][1])
+
+    def forward(obs):
+        return np.clip(np.r_[_F.mlp(pol.lower, obs), np.zeros(n_up)], -pol.clip, pol.clip)
+    pol.forward = forward
+    return True
+
+
 def selfcol_update_all(mons, d):
     """Every robot's self-collision Monitor fed one physics step (bodies/selfcollision.py Monitor.update, the same
     bookkeeping): the contacts' pair keys computed once for all monitors (x1 speed); nothing changes the simulation."""
@@ -718,6 +734,9 @@ class World:
         self.idx = {r: i for i, r in enumerate(self.robots)}
         self.rigs = [B.rig(m, f"{r}_", hand=None, walker=WALKER) for r in self.robots]
         self._batch_pd = BatchPD()
+        if X1_BATCH:
+            for rig in self.rigs:
+                legs_only_forward(getattr(rig, "policy", None))
         bj = m.joint("ball")
         self.bq, self.bv = int(m.jnt_qposadr[bj.id]), int(m.jnt_dofadr[bj.id])
         self.bb, self.bg = m.body("ball").id, m.geom("ball").id
