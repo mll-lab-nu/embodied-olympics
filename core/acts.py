@@ -128,7 +128,7 @@ class ActionQueue:
     match is a function of its inputs), False in real time (the world never waits: a command takes effect when its
     planner has it, core/realtime.py).
 
-    Platform parity (core 0.4.7, core/parity.py; core 0.5.0, Chi 10-29): a platform side's command follows a seat's
+    Platform parity (core 0.4.7, core/parity.py; core 0.5.0): a platform side's command follows a seat's
     act's rule, e = r + L: r is the step at which the queue receives it (the boundary where platform_commands returns
     it), L the seat's planning budget; it is held until then. Its planner's own time is its program latency, as a
     seat program's is: never a plan miss. A command that names its decision step (`decided_step`, the step of the
@@ -438,7 +438,7 @@ class ActPipeline:
         return code, out
 
 
-Scheduler = ActionQueue        # the name before core 0.4.0 (fw_pattern 3.4: "ActionQueue; no longer a scheduler")
+Scheduler = ActionQueue        # the name before core 0.4.0 ("ActionQueue; no longer a scheduler")
 
 
 __all__ = ["Act", "ActionQueue", "Scheduler", "ActPipeline", "RequestLog", "derive_limits", "request_id_of", "bind_request",

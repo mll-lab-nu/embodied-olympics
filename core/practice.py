@@ -1,4 +1,4 @@
-"""The practice service (D1, the development world; spec: review-notes/handoff/pilot_d1_spec.md): copies of the
+"""The practice service (D1, the development world): copies of the
 match world that a seat plays synchronously, as fast as its program runs, to develop and test its program at any time
 (before ready, after ready, during the match). Not scored, never part of the match record.
 
@@ -17,7 +17,7 @@ The invariants (spec §0):
   - the same world: the plugin's Sport.build(cfg) with the practice cfg (another seed, opponent, scene); the same
     action layer (parse_action, snapshot, prepare in the seat's plan worker, lower, apply);
   - the opponents are public ones only (never an official opponent: decided 10-21, practice shows public content
-    only), the same three kinds for every seat of every sport (Chi 10-30): `none` - the other side's robots are OFF THE
+    only), the same three kinds for every seat of every sport: `none` - the other side's robots are OFF THE
     FIELD (not built or not spawned: the sport's practice_config leaves them out; never standing dummies), `self` -
     your own program drives every side, and `practice_player` - the sport's declared practice player (sport.toml
     [devworld.practice_player], core/practice_player.py): a program of the platform's (not the official opponent) in
@@ -1901,7 +1901,7 @@ def rt_check(opponent="practice_player", seed=0, seconds=20.0, slowdown=None, ca
 
 
 # ---------------------------------------------------------------------------------------------- numeric consistency
-# framework_arch_zh.md "练习环境" (fw-v1): (a) the same practice world in the seat's image (its practice sandbox) and in
+# The practice environment (fw-v1): (a) the same practice world in the seat's image (its practice sandbox) and in
 # the official world's image differs only in the floating-point tail (max |difference| <= NUMERIC_TOL of the ball's and
 # the joints' state); (b) the same practice world on the public-only sandbox tree and on the full code has the same
 # state hash. tools/practice_check.py --numeric runs both on a generated open task.

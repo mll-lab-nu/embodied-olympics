@@ -1,4 +1,4 @@
-"""What spectators get (docs/framework_zh.md §3.1, §4.3): the broadcast log and the replay video. Neither is ever read
+"""What spectators get: the broadcast log and the replay video. Neither is ever read
 back by the match, the replay or the grader; any failure here only switches the spectator output off.
 
 Broadcast log (/data/broadcast.jsonl, RCB_BROADCAST=1): the unchanged legacy writer (broadcast_log.py, copied next
@@ -40,7 +40,7 @@ its assets inline up to SCENE_INLINE_MAX bytes, else their sha256 digests, which
 checkout of the same code), `camera` (the [broadcast] camera at the video's size) and `renderer`. Each key is left out
 when it cannot be made; the header is written once, before the match starts.
 
-Always the whole match (core 0.5.25, Chi 11-04): a video is every frame of the match at the set frame rate, checked
+Always the whole match (core 0.5.25): a video is every frame of the match at the set frame rate, checked
 against the match before it is kept, or there is none; never a part, never a lower rate. RO_VIDEO_COMPLETE=1 (a
 persistent series, whose next match shows it): no budget of its own; the service retries a failed attempt and opens
 the post-match window only once the video is ready (core/service.py finalize).
@@ -534,12 +534,12 @@ def render_video(plugin: str, data: Path, fps: float | None = None, hold_s: floa
 def _render_video(plugin: str, data: Path, fps: float | None = None, hold_s: float = 1.0, environ=None) -> dict:
     """Replay data/episode.jsonl and draw the spectator camera -> data/replay.mp4 (+ video.json).
 
-    Core 0.5.24 (SERIESFEED, Chi 11-04: a persistent series shows each seat a broadcast video of its previous match):
+    Core 0.5.24 (a persistent series shows each seat a broadcast video of its previous match):
     the frames recorded live (StateLog), else a replay that keeps the spectator state of every frame (one pass, no
     image yet), are drawn by RO_VIDEO_PROCS spawned processes, segments of SEGMENT frames taken in match order, each
     into its own part, joined without re-encoding.
 
-    Core 0.5.25 (Chi 11-04: the broadcast video is the platform's output and always complete): every frame of the
+    Core 0.5.25 (the broadcast video is the platform's output and always complete): every frame of the
     whole match at the set frame rate, or no replay.mp4 at all; never the start of a match, never a lower frame rate.
     The joined file is checked before it is kept: its frame count is the frames drawn, and the regular frames run from
     the match's first steps to its last step (final.json `steps`) without a gap (realtime: at most `every` control
