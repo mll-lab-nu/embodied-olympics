@@ -360,6 +360,7 @@ def test_exploit_engine_failure_is_deterministic():
         p0 = dict(m.g.pos)
         rec = shoot(m, "A", BREAK)["rec"]
         assert rec["void"] and m.g.pos == p0 and m.g.k == 1 and m.g.n_shots == {0: 0, 1: 0} and m.to_move() == "A"
+        assert not m.g.break_done and m.g.ball_in_hand == "kitchen"
         for _ in range(E8.MAX_VOID_SHOTS - 1):                     # D10: a player has MAX_VOID_SHOTS void shots a game
             assert shoot(m, "A", BREAK)["rec"]["void"]
         rec = shoot(m, "A", BREAK)["rec"]                          # the next one is a counted foul, nothing moves
@@ -370,7 +371,6 @@ def test_exploit_engine_failure_is_deterministic():
         import tomllib
         toml = tomllib.loads((Path(PLUGIN).parent / "sport.toml").read_text())
         assert toml["termination"]["max_units"] >= 2 * (E8.MAX_SHOTS + E8.MAX_VOID_SHOTS)
-        assert not m.g.break_done and m.g.ball_in_hand == "kitchen"
     finally:
         E8.simulate = real
 
