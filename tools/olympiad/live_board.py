@@ -638,7 +638,7 @@ def summarize(m):
             det.append(f"已完成 {F.get('n_ends_played', 0)} 局 · 已投 {F.get('throws', 0)} 壶")
     elif sp == "drone" and not duel:
         ev = F.get("event") if isinstance(F.get("event"), dict) else {}
-        if ev.get("kind") in (None, "single"):             # the time trial (Chi 11-05): the score is course progress
+        if ev.get("kind") in (None, "solo"):             # the time trial (Chi 11-05): the score is course progress
             unit = "赛道进度"
             st = (ev.get("standings") or {}).get("A") or {}
             sc = F.get("score") if isinstance(F.get("score"), dict) else {}

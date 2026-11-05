@@ -60,7 +60,7 @@ def score_label(ctx: dict) -> dict | None:
     share or ratio, so it is shown as "course progress" with the finished flights next to it. None in the shared
     formats (their score counts heat wins or points)."""
     ev = _event(ctx)
-    if ev.get("kind") not in (None, "single"):
+    if ev.get("kind") not in (None, "solo"):
         return None
     st = (ev.get("standings") or {}).get(ctx.get("you_side") or "A") or {}
     n, done = st.get("flights"), st.get("finished")

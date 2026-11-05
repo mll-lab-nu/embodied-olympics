@@ -202,15 +202,15 @@ name = "robot-coding-bench/racing_full-time_trial-wallclock-program-standard"
 digest = "sha256:1f6af1e885c497fed6b57bcb2206addc96eee5e4312401be774b1136bde5d0b7"
 
 [[tasks]]
-name = "robot-coding-bench/discus-single-program-lowlevel-standard"
+name = "robot-coding-bench/discus-solo-program-lowlevel-standard"
 digest = "sha256:d47f4e4b737a6c0534beef950e4b0504cc7604cbf5e97fff75e9fab018281b61"
 
 [[tasks]]
-name = "robot-coding-bench/discus-single-program-standard"
+name = "robot-coding-bench/discus-solo-program-standard"
 digest = "sha256:2b9c376c960afb0fd40ea52cdd0955fc0c0ddc06acb405b377ffb6cca9db61ec"
 
 [[tasks]]
-name = "robot-coding-bench/javelin-single-program-lowlevel-standard"
+name = "robot-coding-bench/javelin-solo-program-lowlevel-standard"
 digest = "sha256:b159cd3e7e2cf5e3360c9a5d8c2a9b90a429c2ffc8bc3da80bad0cd71cd56580"
 
 [[tasks]]
@@ -230,11 +230,11 @@ name = "robot-coding-bench/beachvolleyball-duel-program-standard"
 digest = "sha256:34e46aadafa289cb691b511b8c26b731850b5452c7fd9ba54bba3296c6f3a0e0"
 
 [[tasks]]
-name = "robot-coding-bench/beachvolleyball-single-program-lowlevel-standard"
+name = "robot-coding-bench/beachvolleyball-match-program-lowlevel-standard"
 digest = "sha256:f5bfec01ddcaae6722625e57aef36e754b21683bc3dc12c57359a05f787d5aaa"
 
 [[tasks]]
-name = "robot-coding-bench/beachvolleyball-single-program-standard"
+name = "robot-coding-bench/beachvolleyball-match-program-standard"
 digest = "sha256:1a2e64f6038f524148749253cea4e720a77840618a01a605495ff3526c785d1e"
 
 [[tasks]]
@@ -450,15 +450,15 @@ name = "robot-coding-bench/baseball-duel-program-lowlevel-standard"
 digest = "sha256:3fea65e4b3ff90a287c4004ad57048e3149bbbac211353c791a4bce255212ce0"
 
 [[tasks]]
-name = "robot-coding-bench/baseball-single-program-lowlevel-persistent-standard"
+name = "robot-coding-bench/baseball-match-program-lowlevel-persistent-standard"
 digest = "sha256:53d9d7a06c7fa347183cb8cf5804e811d731533a03bf46a0d918399384236e9b"
 
 [[tasks]]
-name = "robot-coding-bench/baseball-single-program-lowlevel-standard"
+name = "robot-coding-bench/baseball-match-program-lowlevel-standard"
 digest = "sha256:c16cbd4c32f4c128a562fa23204c89c042ff043ac54f642f88f1270e9cfe6381"
 
 [[tasks]]
-name = "robot-coding-bench/javelin-single-program-lowlevel-persistent-standard"
+name = "robot-coding-bench/javelin-solo-program-lowlevel-persistent-standard"
 digest = "sha256:633f8f47b1e44bd56e465359f895628273d3d587571cf2758e6e03b37485b2a3"
 
 [[tasks]]

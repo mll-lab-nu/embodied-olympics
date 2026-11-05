@@ -257,7 +257,7 @@ class Analyze(unittest.TestCase):
         r.start()
         d = r.finish({"A": 1.335}, winner=None)
         (d / "world" / "final.json").write_text(json.dumps({"sport_fields": {"event": {
-            "kind": "single", "standings": {"A": {"flights": 3, "finished": 2, "course_progress": 1.335}}}}}))
+            "kind": "solo", "standings": {"A": {"flights": 3, "finished": 2, "course_progress": 1.335}}}}}))
         a = single.analyze(load.load(d))
         self.assertEqual(a["score_name"], {"label": "course progress", "label_zh": "赛道进度",
                                            "beside_zh": {"A": "完成 2/3 轮"}})

@@ -347,7 +347,7 @@ class Stats(unittest.TestCase):
             (self.tmp / "repo" / "sports" / "toy" / "series_stats.py").write_text("def score_label(ctx):\n  1/0\n")
             self.assertNotIn("score_label", sf.build_stats(p, "A")["result"])
         dr = SportHooks.hook("drone")                    # the drone's own hook, on its standing
-        ev = {"kind": "single", "standings": {"A": {"flights": 3, "finished": 2}}}
+        ev = {"kind": "solo", "standings": {"A": {"flights": 3, "finished": 2}}}
         self.assertEqual(dr.score_label({"you_side": "A", "final": {"sport_fields": {"event": ev}}})["beside"],
                          "finished flights 2 of 3")
 
