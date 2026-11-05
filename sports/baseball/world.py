@@ -1,5 +1,5 @@
-"""The world: the field, the ball, the bat and the nine G1s in MuJoCo (scene.py), stepped in control steps of 10 ms
-(10 physics steps of 1 ms). Each physics step: every robot's arbiter drives its motors (g1team.Players), the ball's
+"""The world: the field, the ball, the bat and the nine G1s in MuJoCo (scene.py), stepped in control steps of 20 ms
+(10 physics steps of 2 ms). Each physics step: every robot's arbiter drives its motors (g1team.Players), the ball's
 air forces (ball.aero), MuJoCo's step, the ball off the bat (ball.impact), the fielders' holds (hands.Hands), the
 ball's contacts and the robots touching each other as events for the referee. No rules here (referee.py).
 A low-level player's robots are under open robot control (set_control: the library's OpenArbiter, g1team.py). An offence

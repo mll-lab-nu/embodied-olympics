@@ -7,7 +7,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 2. Rules & Scoring
 `game rules` is the authority: the complete rules of this match and every deviation from the MLB Official Baseball Rules (OBR). Read it before you plan your approach; this chapter does not replace it.
-- How a match is won: The winner: more runs; level after the two innings (not from the rulebook): more hits; then fewer walks issued (the pitching's control); then (last resort) a drawing of lots made from the match seed before the game; there are no draws.
+- How a match is won: The winner: more runs; level after the two innings, up to 2 extra innings, each half begun with the batter due last in that half on second (Little League's tournament tie-breaker); still level after them (not from the rulebook): more hits; then fewer walks issued; then (last resort) a drawing of lots made from the match seed; there are no draws.
 - This match belongs to no competition: its result stands on its own, and `game rules` holds the match rules only.
 
 ## 3. Match Setup & Procedure
