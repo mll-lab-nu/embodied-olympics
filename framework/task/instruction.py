@@ -207,7 +207,9 @@ def match_duration(ts: dict, d: dict) -> str:
     typical_sim_s, a [termination.<format>] table overriding it) at the slowdown, plus a minute per review window it
     typically has; without that declaration, the TaskSpec's worst case ("up to ...")."""
     term = dict(d.get("termination") or {})
-    own = term.get(ts.get("format")) if isinstance(term.get(ts.get("format")), dict) else {}
+    ref = str((((ts.get("termination") or {}).get("rule") or {}).get("ref")) or "")   # "<sport>/<format>@<revision>"
+    fmt = ref.split("/", 1)[1].rsplit("@", 1)[0] if "/" in ref else ts.get("format")   # the sport's own format name
+    own = next((term[f] for f in (fmt, ts.get("format")) if isinstance(term.get(f), dict)), {})
     typ = (own or {}).get("typical_sim_s", term.get("typical_sim_s"))
     slow = float((ts.get("timing") or {}).get("slowdown") or 1.0)
     if typ is not None:
