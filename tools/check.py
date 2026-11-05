@@ -146,6 +146,20 @@ class Report:
 
 
 # ------------------------------------------------------------------------------------------------ stage 1
+def grid_decl_ok(g, formats: dict) -> bool:
+    """sport.toml [fairness.grid] (core 0.5.27: a grid format is fair by lot; stage 4 judges each seat over series of
+    races, core.testkit.grid_series): `formats` names formats of two or more seats, `param` (the match parameter that
+    sets the grid) is a name, `series` (races in a series) at least 1."""
+    if not isinstance(g, dict) or not g.get("formats"):
+        return False
+    try:
+        series = int(g.get("series", 3))
+    except (TypeError, ValueError):
+        return False
+    return (all(len((formats.get(x) or {}).get("seats") or []) >= 2 for x in g["formats"])
+            and isinstance(g.get("param", "grid"), str) and series >= 1)
+
+
 def contract(sport: str, R: Report):
     S = "1 contract"
     src = sportlib.SPORTS / sport
@@ -278,11 +292,8 @@ def contract(sport: str, R: Report):
     if multi or fa:
         g = fa.get("grid")
         if g is not None:                             # core 0.5.27: grid formats are fair by lot (testkit.grid_decl)
-            fm = d.get("formats") or {}
             R.add(S, "[fairness.grid] formats with two or more sides, param, series >= 1",
-                  isinstance(g, dict) and bool(g.get("formats")) and all(
-                      len((fm.get(x) or {}).get("seats") or []) >= 2 for x in g["formats"])
-                  and isinstance(g.get("param", "grid"), str) and int(g.get("series", 3)) >= 1, g)
+                  grid_decl_ok(g, d.get("formats") or {}), g)
         R.add(S, "[fairness] policy, matches, max <= 5 pp, mirror",
               fa.get("policy") and fa.get("matches_per_order", 0) >= 20 and 0 < fa.get("max_advantage_pp", 99) <= 5
               and fa.get("mirror") in ("exact", "statistical"), fa)
