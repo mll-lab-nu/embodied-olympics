@@ -238,15 +238,18 @@ class _Pass:
             else:
                 ref.append(r)
         self.referee = ref
-        self.dt = None
-        ks = [(e.get("k"), e.get("t")) for e in self.events if isinstance(e.get("k"), int) and
-              isinstance(e.get("t"), (int, float)) and e.get("k")]
-        if ks:
-            self.dt = ks[-1][1] / ks[-1][0]
-        else:                                # the task's control step (the Run keeps its taskspec.json)
-            ts = canon.read_json(self.run_dir / "task" / "taskspec.json") or {}
-            dt = (ts.get("timing") or {}).get("control_dt_s")
-            self.dt = float(dt) if isinstance(dt, (int, float)) and dt > 0 else None
+        # the match seconds of a world step k: the task's control step (the Run keeps its taskspec.json); only
+        # without one the ratio of a sport event's own t to its k. Review 11-05: an event's t is the sport's, and
+        # in the solo series it runs on the unit's clock (drone: the round's flight time, stuntcar: the run's), so
+        # the ratio gave t = 119.67 s for a three-round drone match of 359 s and 2.51 s for a 38 s stunt match
+        ts = canon.read_json(self.run_dir / "task" / "taskspec.json") or {}
+        dt = (ts.get("timing") or {}).get("control_dt_s")
+        self.dt = float(dt) if isinstance(dt, (int, float)) and dt > 0 else None
+        if self.dt is None:
+            ks = [(e.get("k"), e.get("t")) for e in self.events if isinstance(e.get("k"), int) and
+                  isinstance(e.get("t"), (int, float)) and e.get("k")]
+            if ks:
+                self.dt = ks[-1][1] / ks[-1][0]
 
     def _own(self, seat: str):
         g = self.own.get(seat)
