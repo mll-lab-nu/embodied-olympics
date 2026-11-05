@@ -13,6 +13,9 @@
 #   standard task's sim sidecar) are *_trusted and never mounted by the agent's container. Every task. A seat's
 #   skill container (skill_<seat>, the skill in the loop: it runs the player's own code) mounts the player's output
 #   volume read-only and nothing else that is not *_trusted.
+# - one exception (Chi 11-05, option A): a team task's sim sidecar mounts the team workspaces team_<side><n> (written
+#   by the seats) for the in-team sync, which copies files between teammates and never runs them. Only the sidecar
+#   named sim may mount them; the verifier never does (the rule below).
 t="$1"; python3 - "$t" <<'PY'
 import sys, tomllib, pathlib, re
 t = pathlib.Path(sys.argv[1]); rc = 0
@@ -86,6 +89,7 @@ if env_c.is_file():
         for v, ro in vols:
             if svc == "main" and v.endswith("_trusted"): fail(f"the agent container mounts trusted volume {v}")
             if svc.startswith("skill_") and v in agent and ro: continue     # the player's skill, read-only
+            if svc == "sim" and re.fullmatch(r"team_[ab][1-9]", v): continue  # team sync (exception above)
             if svc != "main" and not v.endswith("_trusted"): fail(f"sidecar {svc} mounts {v}, which is not a *_trusted volume")
 if test_c.is_file():
     for v, _ro in named_volumes(test_c).get("main", []):
