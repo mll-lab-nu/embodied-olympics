@@ -50,6 +50,18 @@ name = "robot-coding-bench/curling-match-program-standard"
 digest = "sha256:0c5b88e53831c7c04062351796f6c62b9a52d279fccd31465c734d360b0ce40f"
 
 [[tasks]]
+name = "robot-coding-bench/curling_g1-duel-program-lowlevel-standard"
+digest = "sha256:b356101b91962a64fc86ae81497f292b1170ea99115e56d8c28e534d1daad678"
+
+[[tasks]]
+name = "robot-coding-bench/curling_g1-match-program-lowlevel-persistent-standard"
+digest = "sha256:31a96621564b2b21796e5107a6fbcfff8a6f9adf0625ee280bebd7ffe5ab3328"
+
+[[tasks]]
+name = "robot-coding-bench/curling_g1-match-program-lowlevel-standard"
+digest = "sha256:d575fda6b17ea7a28f209a090a4e932233ff7118eabf19208d781428aaf58076"
+
+[[tasks]]
 name = "robot-coding-bench/darts-501-program-standard"
 digest = "sha256:43e7fc0a9973512793c6c352c073b3554e707871244d5746d5f5a6cf3b530b48"
 
