@@ -697,8 +697,8 @@ class GrandPrix(Strategy):
     one seat per race; first: a side per race, `rotate` (spread over the races) or one side; groups: when there are
     more entrants than seats, the entrants of each race (a list per race, or `cyclic`).
 
-    Persistent mode (continuity.mode persistent, the Task's persistent release; racing_full race, 11-03): one line per
-    entrant through every race, all entrants in every race (no groups), the races one after another: race r + 1 is
+    Persistent mode (continuity.mode persistent, the Task's persistent release; a race format's series, 11-03): one line
+    per entrant through every race, all entrants in every race (no groups), the races one after another: race r + 1 is
     planned when race r has resolved (advance()), waits for it (depends_on: the last fixture of each line), and seats
     the entrants by params.grid: `previous_result` (the default: race r's finishing order, the winner in the Task's
     first seat, which a sport whose grid is the seat order puts on pole) or `fixed` (race 1's seating, with

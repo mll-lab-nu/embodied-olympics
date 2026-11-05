@@ -24,7 +24,7 @@ Rules (name@version; a version fixes the behaviour):
                                       count-back (more firsts, then seconds, ...), then mean rank; the secondary
                                       bradley_terry rates the pairs the rankings imply.
     points_total+last_race@1          points_total@1 with ties broken by the last race's order first (the latest
-                                      result both entrants have; F1-style series, racing_full race 11-03), then
+                                      result both entrants have; an F1-style series of a race format, 11-03), then
                                       count-back, then mean rank.
     mean_score@1                      score tasks: mean score with a 95% normal interval.
     heats_final@1                     the time trial -> heats -> final classification (schedule heats_final@1);

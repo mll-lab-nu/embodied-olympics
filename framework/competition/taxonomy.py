@@ -13,7 +13,7 @@ five layers, each read on its own:
                  points_total | points_total+last_race | league_table | classification | levels_cleared
                                                       how the results become one order (points_total+last_race:
                                                       points_total with ties by the last race first, the F1-style
-                                                      series of racing_full's format race); `attempts` {n, no_result:
+                                                      series of a six-car race format); `attempts` {n, no_result:
                                                       excluded | counts_zero} where each entrant has n attempts
 
 The versioned ids that implement these layers stay what they were (schedule.strategy, aggregate.rule,
@@ -55,7 +55,7 @@ STRUCTURE_OF = {"round_robin@1": ("round_robin", "fresh"),
                 "open_board_serial@1": ("repeated_attempts", "persistent"),
                 "ladder@1": ("ladder", "fresh"),
                 "heats_final@1": ("time_trial+heats_final", None),
-                "grand_prix@1": ("mass_start", None)}    # persistent: the racing_full race series (PR #649)
+                "grand_prix@1": ("mass_start", None)}    # persistent: a race format's series (PR #649)
 STRATEGY = {}
 for _sid, (_st, _c) in STRUCTURE_OF.items():
     for _cc in ((_c,) if _c else CONTINUITIES):
