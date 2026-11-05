@@ -1,4 +1,4 @@
-"""Controller checkpoints (opponent_capability_design section 4.1): every backend saves, at every deploy event of a
+"""Controller checkpoints: every backend saves, at every deploy event of a
 seat, a restartable snapshot of what that seat deployed (framework/ckpt/snap.py: the mechanism, standard library only),
 numbered per seat and linked to the world's deployment rows (core/deploys.py) after the match (link.py).
 

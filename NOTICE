@@ -1,13 +1,14 @@
-RoboOlympics
+Embodied Olympics (formerly RoboOlympics)
 
 This repository was split out of robot_coding_bench (https://github.com/JamesKrW/robot_coding_bench, branch
 `olympiad`, commit 5563ed49fe4539cb2870617ab81b75f69d88b37d), which is released under the MIT License
 (Copyright (c) 2026 Kangrui Wang and robot_coding_bench contributors). Only the RoboOlympics part was imported, as a
 clean first commit without the earlier history. The license is unchanged (see LICENSE).
 
-Task names keep the `robot-coding-bench/` prefix and code ids keep "olympiad", so that branches of the original
-repository can still be ported by applying patches (same relative layout until the 2026-10-21 root tidy-up: scripts/olympiad/,
-tasks/, ci_checks/, ...; tools/repath.py maps those paths to tools/olympiad/, tools/ci/, ...).
+Task names keep the `robot-coding-bench/` prefix, and code ids keep "roboolympics" and "olympiad", so that recorded
+results and task locks stay valid and branches of the original repository can still be ported by applying patches
+(same relative layout until the root tidy-up: scripts/olympiad/, tasks/, ci_checks/, ...; tools/repath.py maps those
+paths to tools/olympiad/, tools/ci/, ...).
 
 Third-party models of the presentation scenes (spectator renders only; renderers/presentation/). These files are NOT
 in this repository: they are fetched at build time from MuJoCo Menagerie (https://github.com/google-deepmind/

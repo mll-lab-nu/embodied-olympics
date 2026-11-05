@@ -134,7 +134,7 @@ def derive_format(ts) -> str:
         return "team"
     if len(entrant_sides) == 2:
         return "duel"
-    if entrant_seats == 1:                       # named by what the sport is (Chi 11-05; framework/task/spec.py)
+    if entrant_seats == 1:                       # named by what the sport is (framework/task/spec.py)
         fmt = ((ts.get("world") or {}).get("params") or {}).get("format")
         if fmt == "solo":
             return "solo"

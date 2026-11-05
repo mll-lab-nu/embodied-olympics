@@ -1,5 +1,5 @@
-"""Run a deliverable skill in its own process (the parent side of framework/skilleval/host.py): docs/framework_zh.md §9 robot and
-mode rule 10 ("does not depend on the match process's state").
+"""Run a deliverable skill in its own process (the parent side of framework/skilleval/host.py): robot and mode rule 10
+("does not depend on the match process's state").
 
     with SkillProcess("/app/output/skill", "aim", context={"spec": spec}, timeouts={"aim": 2}) as skill:
         cmd = skill.call("aim", 4.8, 0.2, state={})          # raises SkillError (error / timeout / dead)

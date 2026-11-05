@@ -1,4 +1,4 @@
-"""Contacts between robots (construction step 2, physical consistency: "机器人之间有接触"). The library's robots never
+"""Contacts between robots (construction step 2, physical consistency: "robots touch each other"). The library's robots never
 touch each other or a second robot: their collision geoms are contype 4 / conaffinity 0 (bodies/selfcollision.py; each
 robot's own parts touch through its explicit self-collision pairs), and a hand's contact geoms (contype 1 /
 conaffinity 1) touch the world, a ball and each other. A sport whose robots meet (fencing, basketball, soccer) turns

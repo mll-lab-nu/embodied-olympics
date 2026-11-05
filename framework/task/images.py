@@ -1,5 +1,5 @@
-"""Image pins: every image a Task uses is referenced by digest, never by tag (fw_pattern_1020.md 3.8: "基础镜像目前按标签
-引用，要改成按摘要"). tools/images/digests.json maps the tags the sports declare (sport.toml [sport] image) to the image they
+"""Image pins: every image a Task uses is referenced by digest, never by tag (a base
+image referenced by tag can drift). tools/images/digests.json maps the tags the sports declare (sport.toml [sport] image) to the image they
 were resolved to once; the generator writes the digest into the task's compose file and lock, and the Runner checks at
 the start of a match that this host has exactly that image (verify_local).
 
@@ -20,8 +20,8 @@ tools/images/digests.json (schema eo-image-pins/1):
     python3 -m framework.task.images verify LOCK.json    this host has every image of a lock file (exit 1 otherwise)
     python3 -m framework.task.images show                the pins
 
-Never re-push a pinned tag: a tag that points elsewhere is exactly the drift these pins catch (10-20: on host-3
-eai-olympiad:0.1.0 is a local build, image 0b6fb2ed, not the pinned e863659c of host-1 and host-2).
+Never re-push a pinned tag: a tag that points elsewhere is exactly the drift these pins catch (once seen: on one
+host eai-olympiad:0.1.0 was a local build, image 0b6fb2ed, not the pinned e863659c of the other hosts).
 """
 from __future__ import annotations
 

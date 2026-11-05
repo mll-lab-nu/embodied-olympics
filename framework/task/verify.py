@@ -1,5 +1,6 @@
 """Checks of a Task package against its own lock file and release, for the Runner at the start of a match and for the
-Judge after it (fw_pattern_1020.md 3.8: "Runner 开赛核对镜像摘要"; "Judge 核对指纹").
+Judge after it (the Runner checks the image digests at the start; the Judge
+checks the fingerprint).
 
     verify_package(task_dir, images=False) -> report
         recomputes, from the package's files, the digest of every component the lock names (framework.task.lock

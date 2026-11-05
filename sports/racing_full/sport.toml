@@ -1,13 +1,13 @@
 # racing_full: full-size autonomous racing after A2RL (Abu Dhabi Autonomous Racing League, EAV24 = Super Formula SF23
-# based) and the Indy Autonomous Challenge (passing competition). Design and prototype: review-notes
-# screening/f1full_zh.md (the user's decisions of 2026-10-15: one drive-by-wire level, cameras + noisy GNSS/INS, time
+# based) and the Indy Autonomous Challenge (passing competition). Design and prototype: internal design notes
+# internal design notes (the user's decisions of 2026-10-15: one drive-by-wire level, cameras + noisy GNSS/INS, time
 # trial + passing against a scripted defender L1-L4, barrier = DNF with a continuous score, night circuit under
 # floodlights, an EAV24-class car with every estimate marked; dry track only, wet later). Alongside the 1:10 `racing`.
-# racing-full-4 (framework v0.1, Kangrui Wang 2026-11-01): real time x1 with the every-step camera (L = 2, 20 ms), the
+# racing-full-4 (framework v0.1, 2026-11-01): real time x1 with the every-step camera (L = 2, 20 ms), the
 # players' camera scene without multisampling and with a coarse ground grid ([observation.camera_lod]), the scripted
 # defender as a platform seat (core 0.5.6: a process of its own, a player seat's CPUs, your car seen L steps late, its
-# commands through the act path), the levels re-calibrated at x1 (docs/release/racing_full_zh.md).
-# racing-full-5 (Kangrui Wang 2026-11-03): format race, six cars on one circuit in one world after the A2RL 2025 Grand
+# commands through the act path), the levels re-calibrated at x1 (internal release notes).
+# racing-full-5 (2026-11-03): format race, six cars on one circuit in one world after the A2RL 2025 Grand
 # Final (grandprix.py; the rules and their sources: RULES_race.md), its persistent release (a three-race series), the
 # practice world with the practice racer on the other five cars; time_trial and passing unchanged (golden identical).
 
@@ -16,7 +16,7 @@ name = "racing_full"
 title = "Full-size autonomous racing"
 summary = "drive a simulated full-size autonomous single-seater (an A2RL EAV24 / Super Formula SF23 class car: 750 kg, 405 kW, six gears, downforce, slick tyres that slide past their peak) round a seeded 2.8-3 km night circuit through its drive-by-wire interface (throttle, brake, steering, gear at 100 Hz, no traction control, no ABS), from its onboard cameras and a GNSS/INS fix; format `time_trial`: two runs of two timed laps alone (track limits delete a lap, the barrier ends the run, run 2 has a double-yellow sector), the score is the reference lap time over your best valid lap; format `passing`: overtake a scripted defender that drives its own racing line at a fixed share of the reference pace (level 1-4; its line and speeds are not published, you find it with your cameras) after the Indy Autonomous Challenge passing competition: lead it by 30 m on track before it has driven two laps, without an at-fault contact"
 protocol = "realtime"
-revision = "racing-full-5.1+core-0.5"   # racing-full-5.1 (Kangrui Wang, 2026-11-04, the three decisions of the owner of 11-04): format race only. The race camera skips what lies outside its view (pixel-identical) and draws a car more than 25 m away with its far look (D19), so six cameras cost about 30 % less; a format may name its own tiebreaks (core 0.5.31: race = points, then the last race, then count-back); stage 4 judges a grid format per seat over series with race 1 drawn by lot ([fairness.grid]); the camera reference driver races in traffic (no false sightings of kerbs and barrier panels, a time-gap follow, a car out of view beside it kept, a slow car passed anywhere). time_trial and passing play unchanged (golden replays identical). racing-full-5 (Kangrui Wang, 2026-11-03): format race (six cars, one world: grandprix.py, RULES_race.md), its fresh and persistent tasks, the practice world of format race (opponents none / practice_player / self; the practice racer, practice_player/racer.py), series_stats.py; time_trial and passing play unchanged (golden replays identical; their instruction, RULES.md and TaskSpec texts unchanged). racing-full-4.1 (Kangrui Wang, 2026-11-02, decision D1 of the release card): preparation 1 h (start_timeout_s 1800 -> 3600; framework v0.1 C1: 30-60 min for a non-legged Engineer seat), the agent time limits re-derived (5500 / 5800 s >= 1.15 x the worst case 4700.2 / 4960.2 s); play otherwise unchanged. racing-full-4 (Kangrui Wang, 2026-11-01, framework v0.1): real time x1 (slowdown 1; was 10), the camera every control step (camera_model stream) delivered L = 2 steps (20 ms; was 1 step on request), the players' scene drawn without MSAA and with a 50 m ground grid (camera only), level 4 at 0.96 of the reference pace instead of 0.97 (at x1 no privileged program won 0.97: narrow_truth 0/20; 2/10 at 0.96), the defender as a platform seat (its program in a process of its own on a player seat's CPUs, its own state now and your car 2 steps late, its commands received like your acts; before: decided inside the world step on the true state now), sim_cpus gone, [machine] declared, agent time limits re-derived for x1 (tools/wallcap.py). racing-full-3.2 (Kangrui Wang, 2026-10-31, the port to main: core 0.5.x, the unified instruction, competitions): the time trial's score is pace_score itself (the absolute score of an attempt: a Championship ranks by the mean of 3 attempts, the Open Arena by the mean with an interval; before: the count of valid laps, pace_score only the continuous score), a failed attempt (no valid lap) counts at the lap time cap of 5 reference laps, score 0.2 (Kangrui 10-31; was 0.25 x the share of two laps covered), below every valid lap; success = at least one valid lap (score above 0.2); the time trial's instruction states an open objective; no declared reaction delay (core 0.5.0: e = r + L, L = 0 for the drive-by-wire layer, the defender too); the texts that still named D = 3 corrected. racing-full-3.1 (2026-10-28): the tasks' agent time limits at least 1.15 x the worst-case session (agent_timeout_s 8600 / 11600; were 7200, below the time trial's 7400 s and the passing's 10000 s worst case: tools/wallcap.py); play unchanged. racing-full-3 (Kangrui Wang, 10-27): finite unit time limits ([termination]), [safe_action], camera latency 1 step, the defender's true-state information declared ([[asymmetry]] RFP1), level 4 at 0.97 of the reference pace instead of 0.98 (no privileged truth-perception program won 0.98 in a parameter search; narrow_truth wins some seeds at 0.97); new hidden seeds. racing-full-2 (core 0.4.7, Chi 10-24): the defender's commands in effect D = 3 steps after the state they answer (core/parity.py; before: 1 step); plugin.REVISION; bump on any change that alters play
+revision = "racing-full-5.1+core-0.5"   # racing-full-5.1 (2026-11-04, the three decisions of the owner of 11-04): format race only. The race camera skips what lies outside its view (pixel-identical) and draws a car more than 25 m away with its far look (D19), so six cameras cost about 30 % less; a format may name its own tiebreaks (core 0.5.31: race = points, then the last race, then count-back); stage 4 judges a grid format per seat over series with race 1 drawn by lot ([fairness.grid]); the camera reference driver races in traffic (no false sightings of kerbs and barrier panels, a time-gap follow, a car out of view beside it kept, a slow car passed anywhere). time_trial and passing play unchanged (golden replays identical). racing-full-5 (2026-11-03): format race (six cars, one world: grandprix.py, RULES_race.md), its fresh and persistent tasks, the practice world of format race (opponents none / practice_player / self; the practice racer, practice_player/racer.py), series_stats.py; time_trial and passing play unchanged (golden replays identical; their instruction, RULES.md and TaskSpec texts unchanged). racing-full-4.1 (2026-11-02, decision D1 of the release card): preparation 1 h (start_timeout_s 1800 -> 3600; framework v0.1 C1: 30-60 min for a non-legged Engineer seat), the agent time limits re-derived (5500 / 5800 s >= 1.15 x the worst case 4700.2 / 4960.2 s); play otherwise unchanged. racing-full-4 (2026-11-01, framework v0.1): real time x1 (slowdown 1; was 10), the camera every control step (camera_model stream) delivered L = 2 steps (20 ms; was 1 step on request), the players' scene drawn without MSAA and with a 50 m ground grid (camera only), level 4 at 0.96 of the reference pace instead of 0.97 (at x1 no privileged program won 0.97: narrow_truth 0/20; 2/10 at 0.96), the defender as a platform seat (its program in a process of its own on a player seat's CPUs, its own state now and your car 2 steps late, its commands received like your acts; before: decided inside the world step on the true state now), sim_cpus gone, [machine] declared, agent time limits re-derived for x1 (tools/wallcap.py). racing-full-3.2 (2026-10-31, the port to main: core 0.5.x, the unified instruction, competitions): the time trial's score is pace_score itself (the absolute score of an attempt: a Championship ranks by the mean of 3 attempts, the Open Arena by the mean with an interval; before: the count of valid laps, pace_score only the continuous score), a failed attempt (no valid lap) counts at the lap time cap of 5 reference laps, score 0.2 (10-31; was 0.25 x the share of two laps covered), below every valid lap; success = at least one valid lap (score above 0.2); the time trial's instruction states an open objective; no declared reaction delay (core 0.5.0: e = r + L, L = 0 for the drive-by-wire layer, the defender too); the texts that still named D = 3 corrected. racing-full-3.1 (2026-10-28): the tasks' agent time limits at least 1.15 x the worst-case session (agent_timeout_s 8600 / 11600; were 7200, below the time trial's 7400 s and the passing's 10000 s worst case: tools/wallcap.py); play unchanged. racing-full-3 (10-27): finite unit time limits ([termination]), [safe_action], camera latency 1 step, the defender's true-state information declared ([[asymmetry]] RFP1), level 4 at 0.97 of the reference pace instead of 0.98 (no privileged truth-perception program won 0.98 in a parameter search; narrow_truth wins some seeds at 0.97); new hidden seeds. racing-full-2 (core 0.4.7, 10-24): the defender's commands in effect D = 3 steps after the state they answer (core/parity.py; before: 1 step); plugin.REVISION; bump on any change that alters play
 physics = "mujoco (CPU, 500 Hz rigid-body car on ray-cast suspension corners; per-wheel combined-slip Magic-Formula tyre forces with load sensitivity, v^2 downforce and drag, engine, six-speed gearbox, brakes and steering actuator models)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -67,7 +67,7 @@ affects_result = true
 [[deviations]]
 id = "D7"
 rule = "Vehicle (A2RL EAV24, Dallara SF23 based)"
-text = "an original simulated single-seater with SF23 / EAV24 dimensions and power (wheelbase 3.115 m, 550 hp class, six gears, 13-inch slicks); mass, inertia, downforce, drag, tyre parameters, brake torque, gear ratios and the steering actuator rate are estimates (screening/f1full_zh.md section 2.5); no push-to-pass, no tyre temperature or wear, dry track only"
+text = "an original simulated single-seater with SF23 / EAV24 dimensions and power (wheelbase 3.115 m, 550 hp class, six gears, 13-inch slicks); mass, inertia, downforce, drag, tyre parameters, brake torque, gear ratios and the steering actuator rate are estimates (internal design notes); no push-to-pass, no tyre temperature or wear, dry track only"
 affects_result = false
 [[deviations]]
 id = "D8"
@@ -148,14 +148,14 @@ opponent = false                      # solo: success = at least one valid lap i
                                       # pace_score; without a valid lap 0.2 (the lap time cap), with one above 0.2: world.FAIL_SCORE)
 success = { score_at_least = 0.21 }
 objective = "maximize"                # the instruction states the open objective (score as high as possible), never the success
-                                      # line (the Judge's record), as stuntcar (Chi 10-23); pace_score is capped at 1.5
+                                      # line (the Judge's record), as stuntcar (10-23); pace_score is capped at 1.5
 [formats.passing]
 seats = ["A"]
 opponent = true                       # the scripted defender (side "opponent"); success = a complete pass
 levels = [1, 2, 3, 4]
 first_meaning = "your car, the only attacker: nothing to choose; in each attempt the defender starts 25 m ahead of you"
 
-[formats.race]                        # racing-full-5 (Kangrui 11-03): six cars, one per seat, one circuit, one world (grandprix.py)
+[formats.race]                        # racing-full-5 (11-03): six cars, one per seat, one circuit, one world (grandprix.py)
 seats = ["A", "B", "C", "D", "E", "F"]
 first = ["A"]                         # the grid is the seat order (A on pole); a competition orders the seats (persistent:
 first_meaning = "the car on pole: the grid is the seat order, seat A on pole, F last"   # by the previous race's finish)
@@ -190,7 +190,7 @@ plays = ["program"]
 
 [timing]
 slowdown = 1                          # racing-full-4: real time (framework v0.1 rule 1.2; was 10). Measured at x1 on a 12-vCPU
-                                      # world: docs/release/racing_full_zh.md (late frames, world lag, late acts, replay)
+                                      # world: internal release notes (late frames, world lag, late acts, replay)
 start_timeout_s = 3600                # racing-full-4.1 (release card D1, owner 11-02): 1 h of preparation; models used
                                       # 9-48 min of 1 / 2 / 4 h in the x1 trials (card §3.5)
 ready_timeout_s = 300
@@ -423,7 +423,7 @@ formats = ["passing"]                 # seat: its program (plugin.DefenderSeat =
                                       # (plugin.platform_observe: its own car now, yours L = 2 steps late), its commands
                                       # received like your acts (r = the step the world is at when they arrive, in effect at
                                       # r + L, L = 0 for drive-by-wire) and recorded; a replay applies them
-cpus = 1                              # R.5 (Chi 11-01 / 11-02): measured, not the seat size (16)
+cpus = 1                              # R.5 (11-01 / 11-02): measured, not the seat size (16)
 measured = "platseat_1101 (#533): the defender's program takes 0.05 ms a step; on 1 vCPU, 12 passing matches (L1-L4, 3 seeds each) had 0.02 % late replies, at most 1 step late, and 12/12 identical replays; 2 and 16 vCPU gave the same"
 
 [parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
@@ -459,7 +459,7 @@ action_level = "low"
 agent_timeout_s = 5800                 # >= 1.15 x termination.wall_bound_s (racing-full-4.1, x1, 1 h prep: 4960.2 s)
 
 [[tasks]]
-track = "engineer"                # racing-full-5 (Kangrui 11-03): the six-car race, fresh (each entrant's work starts anew)
+track = "engineer"                # racing-full-5 (11-03): the six-car race, fresh (each entrant's work starts anew)
 id = "racing_full-race-wallclock-program-standard"
 format = "race"
 action_level = "low"
@@ -483,7 +483,7 @@ live_player_timeout_s = 7200
 every = 4
 camera = { name = "broadcast", pos = [0.0, -60.0, 40.0], lookat = [0.0, 0.0, 0.0], fovy_deg = 50, width = 640, height = 360 }
 
-[capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
+[capabilities]                        # docs/capabilities.md: 2 primary, 1 secondary, 0 none
 a1 = 1                                # 3D: the defender only from the onboard camera (its line and speeds are not published; 1/4 resolution costs -0.36 at level 2)
 a2 = 2                                # dynamics: tyre grip and slip, load transfer, downforce, drag, slipstream at 300 km/h
 a3 = 2                                # execution: drive-by-wire at the limit: traction, braking, steering rate, gears
@@ -494,9 +494,9 @@ b3 = 0
 physics = ["inertia_latency", "friction_rolling", "drag"]
 
 [seat.low]
-policies = []                         # the Engineer seat's preset platform policies (bodies/policies.toml; Chi 10-31): none given
+policies = []                         # the Engineer seat's preset platform policies (bodies/policies.toml; 10-31): none given
 
-[machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
+[machine]                             # for outside users (10-31): the fewest world vCPU (one vCPU = one hardware
                                       # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
                                       # L = 2, CPU rendering on EPYC Turin) and the render config at that minimum
                                       # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
@@ -507,8 +507,8 @@ min_world_vcpu = { default = 4, race = 12 }   # race (racing-full-5.1, the cheap
                                       # workers 3 a seat, LP 2, the oracle on six seats, the world the TaskSpec's 12 vCPU:
                                       # stable over a whole race (world lag p99 4.3 ms, late step p99 13 ms, render misses
                                       # 0.33 %) and under full load (stub-load in six seats: lag p99 30 ms, late step p99
-                                      # 40 ms, render misses 0.59 %; docs/screening/racing_full.md 13.7); fewer than 12 not
-                                      # measured (12 is the cap). Before D19 it needed 16 (docs/screening/racing_full.md
+                                      # 40 ms, render misses 0.59 %; the internal screening notes 13.7); fewer than 12 not
+                                      # measured (12 is the cap). Before D19 it needed 16 (the internal screening notes
                                       # 13.6, 13.7); the others: racing-full-4, measured: x1, L = 2, the camera reference, passing L1 and time trial
                                       # seed 1, the world pinned to SMT hardware threads on a desktop (Ryzen 7950X, host
                                       # load 6-13): 4 vCPU (2 cores) stable (late frames 0/3247 and 1/23056, world lag p99
@@ -517,10 +517,10 @@ min_world_vcpu = { default = 4, race = 12 }   # race (racing-full-5.1, the cheap
 min_render = { default = { workers = 2, procs = 1, threads = 1 }, race = { workers = 3, procs = 1, threads = 2 } }
                                       # the render config of those runs (race: the 12-vCPU runs of 11-04)
 
-[machine.format_size.race]            # the race's own seat and world size (decided by Chi 11-05; tools/generate.py
+[machine.format_size.race]            # the race's own seat and world size (decided by 11-05; tools/generate.py
 seat_vcpu = 8                         # format_size): six 8-vCPU seats (the Engineer floor, [seat.min_cpus]; two seats
 world_vcpu = 16                       # share one L3 domain, each on whole cores of one domain) and a 16-vCPU world
                                       # (one whole L3 domain) on one c4d-highcpu-96: 6 x 8 + 16 + 2 = 66 vCPU of 96
                                       # (fits; with 16-vCPU seats it was 6 x 16 + 12 + 2 = 110 > 96). Full load on that
-                                      # machine: sports/racing_full/fullload.json (docs/screening/racing_full.md 13.9)
-decided = "Chi 11-05: the six-car race with 8-vCPU seats and a 16-vCPU world on one 96-vCPU machine (6 x 8 + 16 + 2 = 66)"
+                                      # machine: sports/racing_full/fullload.json (the internal screening notes 13.9)
+decided = "11-05: the six-car race with 8-vCPU seats and a 16-vCPU world on one 96-vCPU machine (6 x 8 + 16 + 2 = 66)"

@@ -34,7 +34,7 @@ def fake_run(tmp: Path, seats=("A", "B"), **a):
 class Cases(unittest.TestCase):
     def test_table(self):
         cases = C.cases()
-        self.assertEqual(sorted(cases), ["P0", "P1", "P2", "P3", "P4", "P5"])
+        self.assertEqual(sorted(cases), ["P0", "P1", "P3", "P4", "P5"])
         for name, c in cases.items():
             self.assertTrue(set(c["checks"]) <= set(C.ALL_CHECKS), name)
             if "/" not in c["task"]:                 # a generated task of the sport

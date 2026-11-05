@@ -249,7 +249,7 @@ class Views:
                     self.lazy[kind, s] = k
                 else:
                     self.workers[kind, s] = ProcessWorker(self.plugin, k, s, self.cfg.to_json())
-        # core 0.5.6 (Chi 10-31): each seat's plan workers (RO_PLAN_WORKERS, sport.toml plan_workers; the first is
+        # core 0.5.6: each seat's plan workers (RO_PLAN_WORKERS, sport.toml plan_workers; the first is
         # workers["plan", seat]), on the seat's own plan CPUs (core/workers.plan_cpus); a plan is a function of its job
         self.plan_pools = {}
         if "plan" in getattr(self.sport, "workers", ()) and getattr(getattr(self, "layer", None), "worker", True):
@@ -439,7 +439,7 @@ class Service(Views, PhaseRules):
                 st.stats.setdefault(k, 0)
         self.video_info: dict = {}
         # core 0.5.25: a persistent series' video must be complete (RO_VIDEO_COMPLETE=1); its state: pending (the
-        # match or its grading goes on), drawing, ready, failed; off without it. Core 0.5.26 (Chi 11-04): only the
+        # match or its grading goes on), drawing, ready, failed; off without it. Core 0.5.26: only the
         # NEXT match needs it, so the post-match window opens at the whistle as before and the video is drawn
         # meanwhile; the backend keeps the world until it is ready (video_ready_epoch: when).
         self.video_required = self.setting("RCB_RENDER_VIDEO") == "1" and self.setting("RO_VIDEO_COMPLETE") == "1"
@@ -727,7 +727,7 @@ class Service(Views, PhaseRules):
                 self.write_final()
 
     def series_video(self, run=None):
-        """core 0.5.25 (Chi 11-04): a persistent series' broadcast video, always complete. Up to RO_VIDEO_ATTEMPTS
+        """core 0.5.25: a persistent series' broadcast video, always complete. Up to RO_VIDEO_ATTEMPTS
         attempts of `python -m core.spectator` (each within RCB_VIDEO_TIMEOUT_S; after a failed render process the next
         attempt uses half the processes), until video.json says the whole match is drawn and checked. The match's
         result is final already and (core 0.5.26) the post-match window runs meanwhile, from the whistle: only the
@@ -905,7 +905,7 @@ class Service(Views, PhaseRules):
                  # core 0.3.0 (fw-v1): the task's options, the start barrier, the derived limits, every seat's
                  # status, every side's result and the core's reading of a failure (core/phases.py)
                  "taskspec": self.ts.record(), "t0": self.t0_info(), "limits": getattr(self, "limits", None),
-                 # core 0.5.34 (Chi 11-05, option C): the preparation time given back for lost model access
+                 # core 0.5.34: the preparation time given back for lost model access
                  **({"prep_giveback": self.giveback_final()} if self.giveback_final() else {}),
                  "seat_status": self.seat_status(), "side_outcome": self.side_outcome(valid),
                  "failure_hint": self.failure_hint(self.final_facts),

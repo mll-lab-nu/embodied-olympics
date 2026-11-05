@@ -1,4 +1,4 @@
-"""Random numbers by name (docs/framework_zh.md §5, rule 4 of the sport rules): every random draw of a sport comes from
+"""Random numbers by name (rule 4 of the sport rules): every random draw of a sport comes from
 a stream named by the sport, seeded from the match seed and the name only, so a stream never depends on how many
 draws another stream made, and a replay in a fresh process draws the same numbers."""
 from __future__ import annotations

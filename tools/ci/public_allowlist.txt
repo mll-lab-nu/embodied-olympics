@@ -1,0 +1,11 @@
+# Public-release hygiene allowlist (tools/ci/check-public-clean.py): text that must stay verbatim, so it cannot carry a
+# "public-clean: allow" marker. One rule per line: <path glob> <category> <line regex>; a finding is allowed when its
+# file matches the glob, its category matches and its line matches the regex (re.search). Keep each rule as narrow as
+# the text it covers.
+#
+# Licence copyright lines and the NOTICE attribution of the repository this one was split out of (legal attribution).
+LICENSE                             denylist   ^Copyright \(c\) 2026 Kangrui Wang and robot_coding_bench contributors$
+NOTICE                              denylist   (?:github\.com/JamesKrW/robot_coding_bench|^\(Copyright \(c\) 2026 Kangrui Wang and robot_coding_bench contributors\))
+bodies/*/LICENSE                    denylist   ^Copyright \(c\) 2026 Kangrui Wang and robot_coding_bench contributors$
+# Third-party licence, verbatim (MIT notice of the upstream model's author).
+bodies/tianji_marvin_pro/LICENSE    cjk        ^Copyright \(c\) 2025 Tianxing Chen \(陈天行\)$

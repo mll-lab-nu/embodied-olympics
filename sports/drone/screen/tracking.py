@@ -1,6 +1,6 @@
 """The platform's fly controller (flyskill.FlyController) on the toolkit's vehicle model (seat/lib/quad_model.py, the
 simulator's free flight to < 1e-5 m): velocity steps from hover, turns at speed, climbs. The basis of the fly limit
-(docs/screening/drone.md section 4). Run in the sport's image from the repository root:
+(the internal screening notes). Run in the sport's image from the repository root:
 
     python3 sports/drone/screen/tracking.py
 """

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The two modes (docs/framework_zh.md §6.3, §9 robot and mode rules; framework/skilleval/README.md). Static, standard library only.
+"""The two modes (docs/ARCHITECTURE.md §6, robot and mode rules; framework/skilleval/README.md). Static, standard library only.
 
 M1  every sport that declares [modes.high] / [modes.low] passes framework/skilleval/declare.py: the skill API and its contract
     module, the toolkit manifest (schema and sha256 of every tool), [seat.low] ships exactly the manifest's tools

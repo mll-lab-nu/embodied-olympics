@@ -12,7 +12,7 @@ robots' feet stay within FOOT_TOL horizontally and FOOT_LIFT vertically of where
 A shot into the net (below its top between the posts), onto the hitter's own half or out loses the point for the
 hitter; a shot landing in is the hitter's point; LEG_STEPS without a hit after a serve or a shot: the side to hit
 loses (it let the shuttle hang). Falls (D10): in a match with a joint-layer
-robot (the Engineer track: nothing given; Chi 10-30, rule D) nobody lifts a fallen robot within a rally, on either side
+robot (the Engineer track: nothing given; 10-30, rule D) nobody lifts a fallen robot within a rally, on either side
 (the platform's opponent too): the rally goes on; at the start of the next rally every robot is stood up and placed at
 its spot as always. In a match of FALCON robots only (the Athlete track) a robot that falls is stood up where it lies at
 once. First to WIN_POINTS (from 10-10 by two, at most CAP_POINTS); the match also ends at its MAX_HITS-th hit (at once, within the rally: the rally is a let; badminton-g1-7)
@@ -46,7 +46,7 @@ def robot_spec():
 
 
 class Absent:
-    """The side whose robot is off the field (practice opponent none, Chi 10-30): no robot is built for it (no MuJoCo
+    """The side whose robot is off the field (practice opponent none, 10-30): no robot is built for it (no MuJoCo
     world, no policy); this stand-in answers the match's per-side calls: it never moves, falls, plays the shuttle or
     shows in an image (its racket and pelvis are far outside the court; its qpos is empty)."""
 
@@ -118,7 +118,7 @@ class G1Match:
         self.legs: list[dict] = []
         self.shots: list[dict] = []                # every hit: side, kind, speeds, landing
         self.hits = 0
-        self.stance = [{}, {}]                     # G1RECV (D-g1reach-b, Chi 11-02): each side's receiving stance per
+        self.stance = [{}, {}]                     # G1RECV (D-g1reach-b, 11-02): each side's receiving stance per
                                                    # service court ({"right": (x, y), "left": (x, y)}, own frame)
         self.done, self.winner = False, None
         self.falls = [0, 0]
@@ -222,7 +222,7 @@ class G1Match:
         return None
 
     def set_stance(self, side: int, courts: dict) -> dict:
-        """G1RECV (D-g1reach-b, Chi 11-02; BWF Law 9.1.3: the receiver stands anywhere within its service court): the
+        """G1RECV (D-g1reach-b, 11-02; BWF Law 9.1.3: the receiver stands anywhere within its service court): the
         pelvis point where `side` is placed when it receives, per service court ({"right": [x, y] | None, "left": ...};
         None: back to the spot). Taken at once when `side` receives in that court this point and the receiver is ready
         at least STANCE_LATE steps later (the robot is placed there again), else from the next point it receives
@@ -395,7 +395,7 @@ class G1Match:
         land = next((e for e in ev if e["kind"] == "land"), None)
         body = next((e for e in ev if e["kind"] == "body"), None)
 
-        def touched():                                 # G1FIX (Chi 11-02, BWF Law 13): the shuttle touched a robot
+        def touched():                                 # G1FIX (11-02, BWF Law 13): the shuttle touched a robot
             b = body["side"]                           # (any link but the racket): that side's fault
             what = ("serve_fault:body" if b == server else "receive_fault:body") if state in ("tossed", "served") \
                 else "fault:body"

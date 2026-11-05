@@ -1,6 +1,6 @@
 """stuntcar: the world and the referee (MuJoCo). A rocket (cold-gas) stunt car jumps a row of parked vehicles off a
 curved kicker in a closed indoor arena, may roll in the air, and lands on the flat deck (levels 1, 2) or on a downhill
-landing hill (level 3). Design and every parameter's source or estimate: review-notes read/docs/stuntcar_design_zh.md
+landing hill (level 3). Design and every parameter's source or estimate: internal design notes
 (reader doc `stuntcar`), sections 2 and 10 (the realism review: rocket-grade valves, side nozzles).
 
   Car      one sprung chassis (free body; its centre of mass and inertia follow the air used: two tanks behind the
@@ -26,14 +26,14 @@ gen-2 flat-ground formats (trick, distanceflight; provisional decisions 10-21): 
 counts once the car has been off the floor for 5 control steps; landing roll beyond 30 deg fails (5-30 deg costs
 execution), pitch beyond 15 deg fails; an air 180 (yaw) adds 0.6 to the degree of difficulty like one roll; the long
 jump measures from the take-off line to the first touchdown (a take-off past the line is a foul). No hard g line in the
-flat formats (Chi 10-22, option c): the peak load deducts (peak - 3.5 g) / 0.5 g from the execution without limit; only
+flat formats (10-22, option c): the peak load deducts (peak - 3.5 g) / 0.5 g from the execution without limit; only
 the damage the model has scores 0: the body touching anything (suspension bottomed out) or a tip-over.
 
 10-18 replica stunts (the reference video, no rules yet): features.py (one big vehicle, the curling wave wall, built
 through course["features"]), fan.py (the underbody suction fan: Run.fan, applied every control step), replica.py (the
 replica skills and a scripted reference per stunt), replica_render.py (a rough MuJoCo preview); fills by pressure up
 to the rated 690 bar (Tanks.at_pressure), a pressure-dependent Joule-Thomson drop (jt_drop), the wall setup of the car
-(CAR_SETUPS). Notes: review-notes handoff/stunt_replica_zh.md; page :8042/stuntcar/replica/ (internal).
+(CAR_SETUPS). Notes: internal design notes; page :8042/stuntcar/replica/ (internal).
 """
 from __future__ import annotations
 
@@ -52,8 +52,8 @@ SUB = 10                     # physics substeps per control step (1 kHz)
 G = 9.81
 
 # ------------------------------------------------------------------------------------------------ car (est.)
-# 11-01 (STUNTX1, Chi: the parameters follow Tesla's published data, the unpublished ones are estimates; review-notes
-# screening/stuntx1_1101_zh.md section 2; L. Moravy = Tesla VP Vehicle Engineering, interviews of 2026-10-16 with
+# 11-01 (STUNTX1: the parameters follow Tesla's published data, the unpublished ones are estimates; internal design notes
+# internal design notes; L. Moravy = Tesla VP Vehicle Engineering, interviews of 2026-10-16 with
 # Hagerty and Top Gear):
 #   wheelbase 2.825 m ("2825", Top Gear; was 2.75 est.), the corner nozzles at the axles; width 2 m as published;
 #   rear-wheel drive: "two motors at the rear", each with its own inverter and a planetary reduction, "8.4 reduction,
@@ -65,7 +65,7 @@ G = 9.81
 #   centreline (a left-hand-drive car: our assumption), lying fore-aft; the empty COPVs are part of the dry mass
 #   (est. 0.62 kg per litre, as a 700 bar Type IV vessel: 125 + 250 kg), so the centre of mass sits right of the
 #   centreline (~7 cm at a 250 kg fill) and moves as the gas is used
-#   kept (Chi 11-01): the 2.1 t dry mass (not published for the 10-nozzle car), the track, length, wheels, suspension
+#   kept (11-01): the 2.1 t dry mass (not published for the 10-nozzle car), the track, length, wheels, suspension
 CAR = dict(
     m_dry=2100.0, m_unsprung=50.0, I_dry=(700.0, 3100.0, 3500.0), L=4.40, W=1.98, H=1.10, wheelbase=2.825,
     track=1.70, h_cg=0.48, r_wheel=0.352, w_wheel=0.27, k_susp=80e3, c_susp=5.0e3, travel_bump=0.15,
@@ -122,11 +122,11 @@ Z_A, Z_B = 1.46e-4, 7.97e-7
 # 10-17: hidden errors (est., real hardware spreads): per nozzle thrust bias 6 % (1 sigma), direction error <= 2.5 deg,
 # thrust noise 5 % per 10 ms, and each circuit's regulator set point 88-108 bar
 CROSSFEED = {"thrust": ("flight",), "flight": ("thrust",)}
-# 11-01 (Chi: both tanks may feed the rear main nozzles; STUNTX1 proposal A, to be confirmed: both ways): each circuit's
+# 11-01 (both tanks may feed the rear main nozzles; STUNTX1 proposal A, to be confirmed: both ways): each circuit's
 # regulator draws from its own tank and, through a cross-feed (est. two valves of the supply valves' size, always open),
 # from the other tank, so every nozzle can use all the gas on board. With the rear-bells-only cross-feed and a 250 kg
 # fill the 400 L tank (~167 kg) cannot fly a roll (in-process x1, L1-L3 x 5 seeds: 0/75 rolls landed, both ways 75/75);
-# Chi chose A, and the 690 bar fill (11-01, final)
+# option A was chosen, and the 690 bar fill (11-01, final)
 GAS = dict(supply_area=2 * 9.1e-4, xfeed_area=2 * 9.1e-4, valve_tau=0.020, valve_dead=0.005, bias_sd=0.06, noise_sd=0.05,
            misalign_deg=2.5, reg_scale=(0.88, 1.08))
 # wind gusts (10-17): an Ornstein-Uhlenbeck gust on the mean wind of a run, per axis, time constant 1.5 s; its 1-sigma
@@ -177,11 +177,11 @@ def _d_for(F):
 
 
 # name, position (body frame: origin = CG with full tanks, x forward, y left, z up), thrust direction (body), nominal
-# thrust at 100 bar (N), circuit. 10-17 (official layout, review-notes handoff/stunt_nozzles_count_zh.md): four rear
+# thrust at 100 bar (N), circuit. 10-17 (official layout, internal design notes): four rear
 # main bells in the diffuser (two left, two right; "over 80 kN" together: 4 x 21 kN), four downward nozzles at the
 # wheel corners, two front-corner yaw nozzles exhausting sideways outward (est. 4 kN each).
-# Corner thrust (10-18, est.): 19.5 kN each (78 kN, T/W 3.4 at 2.35 t). Source: the launch-stream telemetry (review-notes
-# handoff/stunt_refvideo_zh.md): 3.2 g specific force in the air with all four corners lit during the wall-drop braking
+# Corner thrust (10-18, est.): 19.5 kN each (78 kN, T/W 3.4 at 2.35 t). Source: the launch-stream telemetry (internal design notes
+# internal design notes): 3.2 g specific force in the air with all four corners lit during the wall-drop braking
 # (S2, 0:54.5) and 3.6 g at the truck hop launch -> >= 74 kN at 2,350 kg; was 16 kN (64 kN, 2.8 g) on 10-17.
 LIFT_F = 19.5e3
 NOZZLES = [
@@ -698,12 +698,12 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
              four_wheels_s=0.3, lat_ok=0.5, roll_land_max_deg=30.0, pitch_land_max_deg=15.0, pad_ok_m=0.5, pad_per_m=1.5,
              dd_truck=0.3, flight_sink_max=3.0, airborne_steps=5, tip_up=0.5, tip_s=1.0,
              jump_min_air_s=0.3, jump_min_rise_m=0.5,      # gen-2 flat formats (10-22): shorter / lower hops are no jump
-             # gen-2 trick show (Chi 10-23, evening): the degree of difficulty is measured from the car's attitude
+             # gen-2 trick show (10-23, evening): the degree of difficulty is measured from the car's attitude
              # trajectory in the air, independent of axis labels and of any trick list (flight_content, trick_difficulty)
              rot_tol_deg=30.0,                                         # the display label (trick_name) only
              seg_min_deg=90.0, seg_rate_min=0.5, seg_break_deg=60.0, seg_gap_s=0.3,
              chain_min_deg=150.0, link_min_deg=330.0,   # STUNTGAME 11-01: a chain turns >= a half turn; links join full turns
-             # stuntcar-17 (STUNTHOLD, Chi 11-03, option C: harder tricks worth much more than repeated turns, so the trick
+             # stuntcar-17 (STUNTHOLD, 11-03, option C: harder tricks worth much more than repeated turns, so the trick
              # show has headroom): 0.8 per turn for the first 3 turns, 0.4 per turn beyond (at most 6); reversal 0.4 ->
              # 3.0, axis change 0.3 -> 4.0, combo turn 0.5 -> 4.0; a reversal / an axis change counts only when the
              # rotation stops between the two segments (the body rate below seg_rate_min at least once): a free tumble
@@ -711,30 +711,30 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
              # tumbled was paid as an axis change)
              per_turn=0.8, turn_tail_from=3.0, per_turn_tail=0.4, max_turns=6.0, per_reversal=3.0, max_reversals=1,
              per_axis_change=4.0, max_axis_changes=4, link_stop=True,
-             # stuntcar-20 (STUNTCEIL, Chi 11-04): +3.0 for a jump's second counted link (one bonus per jump), so that
+             # stuntcar-20 (STUNTCEIL, 11-04): +3.0 for a jump's second counted link (one bonus per jump), so that
              # two-link jumps (roll-flip-roll, a reversal and an axis change) leave headroom above the models' one-link
              # jumps; single-link jumps and the reference unchanged
              per_second_link=3.0,
-             # stuntcar-22 (STUNTCEIL2, Chi 11-05): +6.0 more for a jump's third counted link (one bonus per jump, on top of
+             # stuntcar-22 (STUNTCEIL2, 11-05): +6.0 more for a jump's third counted link (one bonus per jump, on top of
              # the second link's +3.0; a fourth link earns no more): three-link jumps (roll-flip-roll-roll back) land
-             # (screening/stuntceil2_1105_zh.md), so the strongest model's two-link events sit near 0.6 of the ceiling;
+             # (internal design notes), so the strongest model's two-link events sit near 0.6 of the ceiling;
              # single- and two-link jumps and the reference unchanged
              per_third_link=6.0,
              axis_change_deg=(45.0, 135.0), per_combo_turn=4.0,
-             # holds: tilt 20 -> 60, 0.3 -> 0.15 per s, cap 1.2 -> 0.6 (Chi 11-01); stuntcar-17 (STUNTHOLD, Chi 11-03, B):
+             # holds: tilt 20 -> 60, 0.3 -> 0.15 per s, cap 1.2 -> 0.6 (11-01); stuntcar-17 (STUNTHOLD, 11-03, B):
              # 0.3 per s counted up to 2 s, at most 1.2 per jump (a long hold ~ 1-1.5 turns)
              hold_tol_deg=3.0, hold_min_s=0.5, hold_max_s=2.0, hold_min_tilt_deg=60.0, per_hold_s=0.3, hold_max=1.2,
-             # stuntcar-17 (STUNTHOLD, Chi 11-03, C): a substantial hold (>= 1.0 s at >= 75 deg) is part of the trick's
+             # stuntcar-17 (STUNTHOLD, 11-03, C): a substantial hold (>= 1.0 s at >= 75 deg) is part of the trick's
              # signature in novelty
              sig_hold_min_s=1.0, sig_hold_min_tilt_deg=75.0,
              air_from_s=2.0, air_per_s=0.1, air_max=0.2,             # A: max 0.2 (airtime >= 4 s)
              height_from_m=4.0, height_per_m=0.1, height_max=0.3,   # H: max 0.3 (CG rise >= 7 m)
              novelty_full=0.4, novelty_min=0.1, profile_k=16,
-             # stuntcar-12 (Chi 11-02, EXPLOIT-STUNT #1): the heading at touchdown, the body x axis to the course axis (the
+             # stuntcar-12 (11-02, EXPLOIT-STUNT #1): the heading at touchdown, the body x axis to the course axis (the
              # nearer of forward and switch), is judged from 0 deg: E minus 0.02 per deg up to 10 deg, then 0.1 per deg;
              # beyond 45 deg the jump fails (crosswise)
              head_soft_deg=10.0, head_per_deg_soft=0.02, head_per_deg=0.1, head_fail_deg=45.0)
-# The trick show's degree of difficulty (gen-2, Chi 10-23 evening; published in /spec scoring and RULES): from the
+# The trick show's degree of difficulty (gen-2, 10-23 evening; published in /spec scoring and RULES): from the
 # attitude trajectory between lift-off and touchdown (the true attitude and body rates, every control step), with no
 # axis labels and no trick list: any manoeuvre the car can fly counts.
 #   segments: the body rate w (rad/s, body frame) splits into rotation segments: a segment runs while |w| >= 0.5 rad/s
@@ -747,17 +747,17 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 #   D = 1.0 + row + rotation + 3.0 x reversals + 4.0 x axis changes + 4.0 x combo turns + second link + third link
 #       + holds + A + H
 #     second link = 3.0 when the jump has two counted links or more (reversals as counted, at most 1, + axis changes;
-#       stuntcar-20, Chi 11-04), once per jump
-#     third link = 6.0 more when it has three counted links or more (stuntcar-22, STUNTCEIL2, Chi 11-05), once per
+#       stuntcar-20, 11-04), once per jump
+#     third link = 6.0 more when it has three counted links or more (stuntcar-22, STUNTCEIL2, 11-05), once per
 #       jump; a fourth link earns no bonus
-#     (stuntcar-17, Chi 11-03 option C; were 0.8 x turns + 0.4 x reversals + 0.3 x axis changes + 0.5 x combo turns)
+#     (stuntcar-17, 11-03 option C; were 0.8 x turns + 0.4 x reversals + 0.3 x axis changes + 0.5 x combo turns)
 #     rotation = 0.8 per turn for the first 3 turns, 0.4 per turn beyond (stuntcar-17; was 0.8 for every turn)
 #     turns = the counted segments' net rotation / 360 deg, at most 6; a segment's net
 #       rotation = how far the attitude turned about the segment's axis from its first to its last sample (unwrapped:
-#       full turns add), so a wobble inside a spin (out and back) adds no turns (stuntcar-14, D11, Chi 11-02,
+#       full turns add), so a wobble inside a spin (out and back) adds no turns (stuntcar-14, D11, 11-02,
 #       EXPLOIT-STUNT #7: it was the integral of |w|, which a pitch wobble inside a roll inflated)
 #     reversal = a counted segment followed by a counted segment about the opposite axis (> 135 deg apart), at most 1
-#       per jump (stuntcar-18, Chi 11-04: stacked reversals, a +1 / -1 / +1 rocking roll, outscored flip + roll combos);
+#       per jump (stuntcar-18, 11-04: stacked reversals, a +1 / -1 / +1 rocking roll, outscored flip + roll combos);
 #       a reversal or an axis change needs a stop between the two (the body rate below 0.5 rad/s; stuntcar-17)
 #     axis change = consecutive counted segments 45-135 deg apart, at most 4; a reversal or an axis change links two
 #       full turns (both segments at least 330 deg; STUNTGAME 11-01: a half turn and back is rotation, not a combination)
@@ -766,7 +766,7 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 #     holds: every stretch of at least 0.5 s whose attitude stays within 3 deg of its first sample while tilted at least
 #       60 deg from level (anywhere between lift-off and touchdown) earns 0.3 per second (at most 2 s each) x
 #       (1 + tilt / 90 deg); at most 1.2 per jump (STUNTGAME 11-01, was 20 deg: coasting or hovering a little tilted is
-#       no held attitude; Chi 11-01: 0.15 per s up to 1.5 s, at most 0.6; stuntcar-17, STUNTHOLD, Chi 11-03, card
+#       no held attitude; 11-01: 0.15 per s up to 1.5 s, at most 0.6; stuntcar-17, STUNTHOLD, 11-03, card
 #       D-hold B: 0.3 per s up to 2 s, at most 1.2 per jump: a 2 s hold at 90 deg ~ 1.5 turns; splitting or wobbling a
 #       hold into several gains nothing past the cap)
 #     A = 0.1 per s of airtime above 2 s (<= 0.2), H = 0.1 per m of CG rise above 4 m (<= 0.3), row as before
@@ -776,9 +776,9 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 #     their order that give the highest total count. d (0-1) = the rotation-axis profile distance (the counted
 #     segments' axes sampled at 16 points along the rotation; 1 when only one of the two rotates); a left-right mirror of
 #     a jump is the same jump (d = the smaller of the two), and 2 vs 3 rolls the same way are near-duplicates (d ~ 0).
-#     stuntcar-12 (Chi 11-02, EXPLOIT-STUNT #4): a held attitude did not make a jump a different trick (it was 0.25 of d:
+#     stuntcar-12 (11-02, EXPLOIT-STUNT #4): a held attitude did not make a jump a different trick (it was 0.25 of d:
 #     a straight hop and the same hop with a 0.6 s hold at 64 deg counted 0.625); holds keep their value inside the D.
-#     stuntcar-17 (STUNTHOLD, Chi 11-03, card D-hold C): a SUBSTANTIAL hold (>= 1.0 s at >= 75 deg) is part of the
+#     stuntcar-17 (STUNTHOLD, 11-03, card D-hold C): a SUBSTANTIAL hold (>= 1.0 s at >= 75 deg) is part of the
 #     trick: d = (1 - w) x the rotation distance + w x the hold distance, the hold distance = |g_a - g_b| / 2 between
 #     the held attitudes (gravity's direction in the body during each jump's most valuable substantial hold, or its most
 #     valuable hold of any length without one; 1 when one jump has no hold at all), w = Hm / (Hm + Rm): Hm the larger substantial-hold value of the two (the hold term
@@ -805,7 +805,7 @@ RUN_LIMIT_S = {"bigair": 30.0, "standard": 30.0, "precision": 30.0, "slopestyle"
 def conditions(rng, level, fmt=None):
     """A run's conditions (not published): the gas fill and its temperature, head and cross wind, friction, the
     start offset and heading error. Ranges per level (course.LEVEL; the flat formats: course.FLAT_LEVEL, and the fill
-    is the rated 690 bar at the drawn temperature: course.FILL_BAR, Chi 11-01)."""
+    is the rated 690 bar at the drawn temperature: course.FILL_BAR, 11-01)."""
     if fmt in C.FLAT_FORMATS:
         p = C.FLAT_LEVEL[level]
         cond = dict(wind=(float(rng.uniform(-p["head"], p["head"])), float(rng.uniform(-p["cross"], p["cross"]))),
@@ -893,7 +893,7 @@ def flight_content(qs, ws, dt):
         cur["ang"] += r * dt
         cur["i1"] = i
     close()
-    # stuntcar-14 (D11, Chi 11-02, EXPLOIT-STUNT #7): a segment's rotation is its net angle: how far the attitude turned
+    # stuntcar-14 (D11, 11-02, EXPLOIT-STUNT #7): a segment's rotation is its net angle: how far the attitude turned
     # about the segment's axis from its first to its last sample (unwrapped, so multiple turns count), not the integral
     # of |w|: a wobble inside a spin swings out and back and adds nothing (also the extra roll the spin needs to undo the
     # wobble's tilt), at most the angle the body rates turned it through (their |w| over the same samples); a spin
@@ -1000,8 +1000,8 @@ def content_value(ct):
                 reversals=round(sc["per_reversal"] * min(ct["reversals"], sc["max_reversals"]), 4),
                 axis_changes=round(sc["per_axis_change"] * min(ct["axis_changes"], sc["max_axis_changes"]), 4),
                 combo=round(sc["per_combo_turn"] * min(ct["combo_turns"], sc["max_turns"]), 4),
-                # stuntcar-20 (Chi 11-04): a jump with a second counted link (reversals as counted, at most 1, plus axis
-                # changes) earns one bonus; stuntcar-22 (STUNTCEIL2, Chi 11-05): a third counted link one more; a fourth
+                # stuntcar-20 (11-04): a jump with a second counted link (reversals as counted, at most 1, plus axis
+                # changes) earns one bonus; stuntcar-22 (STUNTCEIL2, 11-05): a third counted link one more; a fourth
                 # or later link earns no more
                 second_link=round(sc["per_second_link"] if links >= 2 else 0.0, 4),
                 third_link=round(sc["per_third_link"] if links >= 3 else 0.0, 4),
@@ -1024,11 +1024,11 @@ def _dist_one(a, b):
         rot = 1.0
     else:
         rot = sum(float(np.linalg.norm(np.array(x) - np.array(y))) / 2.0 for x, y in zip(pa, pb)) / len(pa)
-    # stuntcar-17 (STUNTHOLD, Chi 11-03, C): a substantial hold is part of the signature, weighted by its share of the
+    # stuntcar-17 (STUNTHOLD, 11-03, C): a substantial hold is part of the signature, weighted by its share of the
     # content: w = Hm / (Hm + Rm), Hm the larger substantial-hold value of the two jumps, Rm the larger rotation value;
     # the hold distance = |g_a - g_b| / 2 between their held attitudes (a jump without a substantial hold: its most
     # valuable hold of any length; 1 when it has no hold at all); d = (1 - w) rot + w hold. Short or shallow holds
-    # alone give no weight (stuntcar-12, Chi 11-02, EXPLOIT-STUNT #4), and a short hold at the same pose as the other
+    # alone give no weight (stuntcar-12, 11-02, EXPLOIT-STUNT #4), and a short hold at the same pose as the other
     # jump's substantial hold is the same pose (STUNTHOLD: a 70 deg nose-up hover against an 80 deg one counted 1.0)
     ha, hb = a.get("sig_hold"), b.get("sig_hold")
     hm = max(ha["v"] if ha else 0.0, hb["v"] if hb else 0.0)
@@ -1157,7 +1157,7 @@ def heading_error_deg(psi_deg):
 
 
 def heading_deduction(err_deg):
-    """E's heading deduction (stuntcar-12, Chi 11-02): 0.02 per deg up to 10 deg, then 0.1 per deg (the fail line above)."""
+    """E's heading deduction (stuntcar-12, 11-02): 0.02 per deg up to 10 deg, then 0.1 per deg (the fail line above)."""
     sc = SCORE
     return sc["head_per_deg_soft"] * min(err_deg, sc["head_soft_deg"]) + sc["head_per_deg"] * max(0.0, err_deg - sc["head_soft_deg"])
 
@@ -1484,7 +1484,7 @@ class Run:
             res["turns"] = meas[2]["roll"]
         row_end = spec_j["row"][-1]["x_max"] if spec_j["row"] else spec_j["kicker"]["lip"][0]
         td = mt["touchdown_x"]
-        # stuntcar-12 (Chi 11-02, EXPLOIT-STUNT #2): the row is cleared only by a jump that lifted off before it and passed
+        # stuntcar-12 (11-02, EXPLOIT-STUNT #2): the row is cleared only by a jump that lifted off before it and passed
         # some part of the car (a hull corner or a tyre) over every vehicle's footprint, clear of its top; driving round
         # the row on the floor and hopping past it clears nothing
         missed = [v["name"] for v in spec_j["row"] if v["name"] not in j.over]
@@ -1507,7 +1507,7 @@ class Run:
                 fail += " (lifted off past its first vehicle)"
             elif missed:
                 fail += f" (never over {', '.join(missed)})"
-        elif not c.get("flat") and mt["peak_g"] > sc["peak_fail_g"]:   # gen-2 flat formats (Chi 10-22, option c): no hard
+        elif not c.get("flat") and mt["peak_g"] > sc["peak_fail_g"]:   # gen-2 flat formats (10-22, option c): no hard
             fail = f"peak load {mt['peak_g']:.1f} g > {sc['peak_fail_g']} g (damage)"   # g line; the load only deducts
         elif not spec_j["zone"]["x0"] <= td <= spec_j["zone"]["x1"]:
             fail = "landed outside the landing zone"
@@ -1669,7 +1669,7 @@ def _r(v, n=3):
 FORMATS = {"bigair": dict(practice=2, scored=3), "standard": dict(practice=0, scored=1),
            "precision": dict(practice=1, scored=3), "slopestyle": dict(practice=1, scored=2),
            "trick": dict(practice=2, scored=3), "distanceflight": dict(practice=1, scored=3),
-           "trickopen": dict(practice=2, scored=3)}        # Chi 11-01: the FIS Big Air rule (2 practice + 3 scored, the
+           "trickopen": dict(practice=2, scored=3)}        # 11-01: the FIS Big Air rule (2 practice + 3 scored, the
                                                             # best two jumps of different tricks; was 2 + 5, three counted)
 
 
@@ -1739,8 +1739,8 @@ class Event:
     def total(self):
         """bigair: the best scored run plus the best scored run of a different trick (0 without one); precision: the
         best two scored runs; slopestyle: the best scored run; standard: the run's points; trick (gen-2): as bigair;
-        distanceflight (gen-2): the longest clean scored jump (m); trick and trickopen (gen-2, Chi 10-23 evening; trickopen
-        Chi 11-01: the FIS Big Air rule): the two counted jumps, the pair with the highest points(A) + points(B) x
+        distanceflight (gen-2): the longest clean scored jump (m); trick and trickopen (gen-2, 10-23 evening; trickopen
+        11-01: the FIS Big Air rule): the two counted jumps, the pair with the highest points(A) + points(B) x
         novelty(B vs A) (diverse_total)."""
         s = sorted(self.scored(), key=lambda r: -r["points"])
         if not s or s[0]["points"] <= 0:
@@ -1749,7 +1749,7 @@ class Event:
             return round(s[0]["points"], 3)
         if self.fmt == "precision":
             return round(sum(r["points"] for r in s[:2]), 3)
-        if self.fmt in ("trick", "trickopen"):      # gen-2 (Chi 10-23 evening): points x novelty (diverse_total)
+        if self.fmt in ("trick", "trickopen"):      # gen-2 (10-23 evening): points x novelty (diverse_total)
             return self.diverse()[0]
         other = next((r for r in s[1:] if r["trick"] != s[0]["trick"] and r["points"] > 0), None)
         return round(s[0]["points"] + (other["points"] if other else 0.0), 3)
@@ -1770,10 +1770,10 @@ class Event:
         return int(self.total() >= SUCCESS[self.fmt])
 
 
-TRICKOPEN_SIGNATURES = 2                  # Chi 11-01 (FIS Big Air: the best two scored jumps of different tricks; was 3)
+TRICKOPEN_SIGNATURES = 2                  # 11-01 (FIS Big Air: the best two scored jumps of different tricks; was 3)
 SUCCESS = {"bigair": 25.0, "precision": 15.0, "slopestyle": 15.0, "trick": 20.0, "distanceflight": 55.0, "trickopen": 19.0}
-# trickopen (Chi 11-01, STEP1): 19, above every straight-jump-only anchor event; the reference at x1 17-18/20 per level   # trick, distanceflight
-# The Judge's record (reward.txt) only: never stated to the entrant as a target (Chi 10-23: the objective is open, score
+# trickopen (11-01, STEP1): 19, above every straight-jump-only anchor event; the reference at x1 17-18/20 per level   # trick, distanceflight
+# The Judge's record (reward.txt) only: never stated to the entrant as a target (10-23: the objective is open, score
 # as high as possible); /spec carries the format's objective instead.
 # (gen-2, provisional): from the reference program (builtin_players.FlatReference), trajectory scoring of 10-23 evening,
 # L1-L3 x seeds 1-20: trickopen 58/60 events >= 35 (medians 46.7 / 41.6 / 45.2), trick 58/60 >= 20 (medians 35.1 / 27.4 /

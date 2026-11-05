@@ -31,13 +31,13 @@ off; measured on this model).
 walker="falcon_legs" (Falcon(decl, arm_actor=False)): the arm actor's output is not applied at all and its part of the
 last action in the observation is 0 (as if the arms tracked their targets perfectly), no wrist residual: the arms
 are wholly the sport's (the rig's servo, the arbiter's plans and holds). This is how basketball's low level (PR #58,
-sports/basketball3x3/falcon.py) and the fencing study (docs/screening/fencing) use FALCON. Without the residual but
+sports/basketball3x3/falcon.py) and the fencing study (the internal screening notes) use FALCON. Without the residual but
 with the unapplied arm output fed back the standing robot shuffles away (2.5 m in 5 s, PR #58); with it zeroed it
 stands and walks (conformance 3b: 10 s at rest with the paddle 7.3 cm, "falcon" 1.4 cm; on guard with an epee 0.08 m
 and 2 deg, "falcon" 0.03 m and 10 deg; footwork at the joystick cap 0.77 m/s forward, 0.86 back, no fall in 34
 footwork and disturbance runs), and the arms follow their plans undisturbed: on the same 7 reachable targets a re-planned arm
 thrust comes within 0.4-0.8 cm (median), 1.0-2.2 cm with "falcon", though "falcon" is closer at the planned end
-time (4.4 against 5.7-6.6 cm; fencing F0, docs/screening/fencing.md). Its waist output is not used either way (the
+time (4.4 against 5.7-6.6 cm; fencing F0, the internal screening notes). Its waist output is not used either way (the
 waist is the sport's).
 
 As in its training: a walking speed |(vx, vy)| below 0.2 m/s is 0; here a yaw rate below 0.2 rad/s with no speed is 0

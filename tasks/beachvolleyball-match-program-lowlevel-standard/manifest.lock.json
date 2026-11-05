@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1503677a7f428888b6fa1ec74b95e4c46c01e0f7c682bdaf9fa1e4d8a1875b3d",
+   "digest": "sha256:d12a74a2a446d089bd62d5be002872e5f26c5092b4996b84924224b272ed8c47",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.34"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
-   "digest": "sha256:9ded217e4b15d65bdecee3db9c8dd64a511b7d6dd8293eb48bfcad986f7607f7",
+   "digest": "sha256:bf8fab0c922d8e1e321cc6c7347f7a597bec26c112f4294fc67e64127beb03fb",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -14,22 +14,22 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:b809f7cf6a349e09da5d2e0971af2abfcd9a7429c8cacd14abe08b6671d50b7b",
+   "digest": "sha256:2284da5ff600923a9911751f28f0d125b273a99f5bb7150ecb356f127a7bfa3a",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "practice_world": {
-   "digest": "sha256:7cd54b0e1b90a9d2f2b720c9f9ac4bfb9161bcd77400fbecdb77ee21ecd93d77",
+   "digest": "sha256:15cd9afc3904079dcf0dc485b20321745f17291af136b920333ef4fea75fded9",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-6"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.34"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
-   "digest": "sha256:5a527ec6b76b1f1936754e58498e6ea4d35cdbbc921b04e7e24ae7e4ff2e12df",
+   "digest": "sha256:c55ac504c7b8dabac60d492d4b7184f70a698b5b82638ae1ad59ca498777c7f8",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -39,21 +39,21 @@
    "ref": "beachvolleyball-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:82b089e067597460299c844add8faef217fb3533f30e678b43ea2ae5e0158d50",
+   "digest": "sha256:d5f2bb3e0ba025491afa06fe9d8025df6e123aeaf405acd2b0b11c9a827d0573",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:7fc109211a5f0e52c5ddadc5ed2c0d6304cabf417ae52e69b915a335f82391fa",
+   "digest": "sha256:9e62dc8cbb245ac32b53450aace6c36d0a5d5332439158a0178aad9333cf701f",
    "in": "seat_runtime",
    "ref": "beachvolleyball-toolkit@beachvolleyball-6"
   },
   "world_decl": {
-   "digest": "sha256:75e21a7301165163dc3761348d858593d2e7a0cf6c9d9e855ac86c1eda2a4d62",
+   "digest": "sha256:8d7a8f6d0b45b343200b3ae3248adc04b9168e60bd9747f0cc88dcbcd3c4ac48",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:6ac6b7c4fbea36a5b946b9e7f281eca49cbc63a2a06a1085f9669672c3ad2322",
+   "digest": "sha256:69acc0abafc74053a121c34ee8106b433304c0242f816d2accebbfffab91e56b",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -64,12 +64,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:a38d4d3be32ec89ec774e25d307cd8fc582862baa5f365ea70172ed6a463c82c",
+  "digest": "sha256:28abcded300a9369da772b090bbcfcbe791e039a7adc217286e852bceb66fbcd",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:30348d0d2c802d808cf84882ae862f07bbba3272d41ead9bc424facd857eca9f",
+   "digest": "sha256:239639087fbd276e23c62963a072c37df935a7ea75094372161db8a9a3dbf7a9",
    "ref": "private://beachvolleyball/opponent"
   },
   "seed_pool": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.34",
+  "core": "0.5.36",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -132,7 +132,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/beachvolleyball/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/beachvolleyball/fullload.json)"
    }
   ],
   "generator": "gen-2",
@@ -147,8 +147,8 @@
   },
   "legacy_task_id": "beachvolleyball-match-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:0a7e9aa1b6331315e9d03f772f068a3dc4ad8667e166ed1f95f3999fd339bdd3",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:cbb339f26fae42e9255147256d55160c6675e32cdf239bf9c739a726498d3d93",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "beachvolleyball-6"

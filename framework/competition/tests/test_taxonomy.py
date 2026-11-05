@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""The layered competition taxonomy (framework/competition/taxonomy.py; Chi 11-04): context, continuity, format,
+"""The layered competition taxonomy (framework/competition/taxonomy.py): context, continuity, format,
 structure, ranking over the versioned ids.
 
 Every competition definition of the repository (the spec's examples, the dry run's demo competitions, the
-heats_final demo) and of the release tooling (tests/data/evalops_defs.json: the t1104 rehearsal and R1 definitions of
-coord-home tools/evalops) is read twice: as written (old-style ids) and rewritten new-style (taxonomy.new_style: a
+heats_final demo) and of the release tooling (tests/data/evalops_defs.json: the t1104 rehearsal and R1
+definitions) is read twice: as written (old-style ids) and rewritten new-style (taxonomy.new_style: a
 taxonomy block in place of schedule.strategy, aggregate.rule and continuity.mode). Both must give the same check
 report, and, where the Tasks are in the catalog, plan and seal byte-identical fixtures, write the same ledger events
 and rank bit-identically when the same simulated results come in (one fixture voided to no result each time).
@@ -170,7 +170,7 @@ class Equivalence(unittest.TestCase):
 
 
 class Derived(unittest.TestCase):
-    """What the old ids mean in the taxonomy (the mapping table of handoff fwnames_1104.md)."""
+    """What the old ids mean in the taxonomy ."""
 
     def test_mapping_of_the_release_definitions(self):
         want = {

@@ -3,8 +3,8 @@
 
 A task with a [pool] pins every container of a seat (player, practice_<seat>, skill_<seat>) to ONE cpuset
 ($RCB_POOL_CPUS_<SEAT>) and the simulator to its own ($RCB_SIM_CPUS); the GPU tier gives seat S the GPU
-$RCB_POOL_GPU_<SEAT> (player + practice): a GPU's index, or for a GPU in MIG mode one MIG instance's UUID (Chi
-10-31). The compose defaults are fixed blocks from CPU 0 (fine for ONE trial on a host); with several trials on a
+$RCB_POOL_GPU_<SEAT> (player + practice): a GPU's index, or for a GPU in MIG mode one MIG instance's UUID.
+The compose defaults are fixed blocks from CPU 0 (fine for ONE trial on a host); with several trials on a
 host the runner allocates disjoint sets here before `harbor run` and releases them afterwards:
 
     eval "$(python3 tools/pool_alloc.py alloc --trial T1 --compose TASK/environment/docker-compose.yaml)"
@@ -99,7 +99,7 @@ def docker_pinned() -> set[int]:
 
 
 def gpus(listing: str | None = None, table: str | None = None) -> list[dict]:
-    """The host's allocatable GPU units: a whole GPU, or for a GPU in MIG mode each of its MIG instances (Chi 10-31:
+    """The host's allocatable GPU units: a whole GPU, or for a GPU in MIG mode each of its MIG instances (
     the official seat GPU is one MIG 2g.48gb+gfx instance, half an RTX PRO 6000). Each unit: {"index": the id a seat
     is given (the GPU's index, or the instance's MIG UUID: CUDA_VISIBLE_DEVICES and the compose device_ids take
     both), "gpu": the GPU's index, "name": the GPU's name (+ " MIG <profile>"), "profile": the MIG profile or None,
@@ -191,7 +191,7 @@ class Ledger:
 
 def take(cores: list[dict], free: set[int], n: int, smt_share: bool) -> list[int] | None:
     """n logical CPUs from whole free physical cores (one L3 domain if possible: the official machine's 16-vCPU seats
-    each get a whole domain, the world core 0's, Chi 10-31 SEATCPU B); None: no room."""
+    each get a whole domain, the world core 0's, SEATCPU B); None: no room."""
     whole = [c for c in cores if all(t in free for t in c["threads"])]
     need = n
     by_l3: dict[str, list[dict]] = {}
@@ -230,7 +230,7 @@ def allocate(trial: str, seats: dict, sim: int, gseats=(), smt_share: bool = Fal
     {"RCB_SIM_CPUS": the world's + the platform seat's, "RCB_PLATFORM_CPUS": the platform seat's,
     "RCB_POOL_CPUS_<seat>": ..., "RCB_POOL_GPU_<seat>": ...}. Each group is whole cores of one L3 domain when one
     holds it (take: the world first, so it lands on the first domain, core 0's; then the seats, then the platform
-    seat, each a domain of its own on the official machine, Chi 10-31). Raises NoRoom. (The framework Runner's
+    seat, each a domain of its own on the official machine). Raises NoRoom. (The framework Runner's
     allocator: framework/run/alloc.py.)"""
     cores = topology()
     with Ledger() as L:

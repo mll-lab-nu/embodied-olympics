@@ -1,5 +1,5 @@
 """tools/check stage 6 of the legacy framework (fw-v1): the post-match skill evaluation of a skill-contract low task
-([modes.low] official = "skill"; task.toml legacy = true). Moved unchanged from tools/check.py stage_modes ("纯搬移"):
+([modes.low] official = "skill"; task.toml legacy = true). Moved unchanged from tools/check.py stage_modes (a pure move):
 the B9 feasibility test, the isolation probe and the post-match evaluator (tools/skill_eval.py, each in its own
 isolated container) on our implementation (every hidden request feasible, the contract's checks), on the reference
 skill (API test >= reference_min, deterministic) and on the boundary baseline (API test <= boundary_max).

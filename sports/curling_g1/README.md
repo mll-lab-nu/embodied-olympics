@@ -1,7 +1,7 @@
 # curling_g1
 
 Curling with a Unitree G1 delivering every stone (revision curling_g1-13; design:
-`progress/reports/14-curling-g1-impl/design.md`; the v0.1 release card: `cards/curling_g1/card.md` in CHIGUI0/embodied-olympics-site). The game is `sports/curling` (curling-4, origin/main 73180bab0):
+`progress/reports/14-curling-g1-impl/design.md`; the v0.1 release card: `cards/curling_g1/card.md` in the release site's repository). The game is `sports/curling` (curling-4, origin/main 73180bab0):
 same rules, formats, ends, stones, scripted levels, scoring, timing, cameras, hidden ice kd and fairness. What changed
 is the delivery. Not published (`publish = false`); no hidden seeds yet.
 
@@ -46,13 +46,13 @@ The throw contract (`skill_api.py`, `lowlevel/`, `[modes.low]` deliverable and c
 | `builtin_players.py` | `Reference` (camera-only, learns kd; since 2026-10-21 it searches its shots on its own model of the sheet, valued by the match's win chance, in place of the original's `tactics()` below; ideal release: wins L1 100 % (seeds 1-100), L2 84.8 %, L3 65.5 % (seeds 1-400); the G1's deliveries (stage 5's path): L2 78.0 %, L3 66.0 % (seeds 1-400)), `Random`; at the low level they send the throw's deliver command without a plan (no spin); `OpenReference` (the low tasks' oracle) |
 | `grade.py`, `refcheck.py` | reward fields (with delivery faults); the reference check (high level) |
 | `screen/` | screening hooks (high level) and the C stepping loop; `platform_time.py`, the platform's wall time per act (`[termination] max_platform_s`) |
-| `golden/` | golden replays (stage 3; `tools/golden.py record`, host-2, curling_g1-3): high level `duel-s1-A`, `duel-s5-B`, `duel-random-s3-A`, `match-L1-s1`, `match-L2-s7212`, `match-L3-s7303`; low level (the built-in players' deliver command, no plan) `duel-low-s2-A`, `match-low-L3-s7313` |
+| `golden/` | golden replays (stage 3; `tools/golden.py record`, a lab workstation, curling_g1-3): high level `duel-s1-A`, `duel-s5-B`, `duel-random-s3-A`, `match-L1-s1`, `match-L2-s7212`, `match-L3-s7303`; low level (the built-in players' deliver command, no plan) `duel-low-s2-A`, `match-low-L3-s7313` |
 | `tests/test_curling_g1.py`, `tests/test_delivery.py`, `tests/test_feasibility.py`, `tests/test_lowlevel.py`, `tests/test_practice.py` | one test per exploit; the delivery and the skill; the B9 feasibility rate ([modes] b9_test); the low level (toolkit, cases, open robot control); the practice world and its practice player, the bounds and the failure rule (E22-E24) |
 
 Run: `PYTHON=python3.12 tools/check curling_g1`; alone: `python3 -m core.testkit tests sports/curling_g1/plugin.py`
 (about 50 matches of real deliveries: tens of minutes). A match of 41 deliveries takes about 36 s of wall time.
 
-**v0.1 (curling_g1-12, 2026-11-01; `docs/UPDATE_v0.1.md`, the user's decisions of 10-31):** the ice's kd is drawn
+**v0.1 (curling_g1-12, 2026-11-01; docs/UPDATE_v0.1.en.md, the user's decisions of 10-31):** the ice's kd is drawn
 from 0.80-1.10 (was 0.97-1.03; real sheets' deceleration 0.057-0.076 m/s^2, Paulley 2026); a stone released without
 spin curls a random way, drawn per throw (was straight); every thrower's execution error is DigitalCurling3's default
 player's (0.0076 m/s, 0.1031 deg; was 0.004, 0.03, and each scripted level its own); levels 1-3 differ only in their
@@ -100,7 +100,7 @@ BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of h
   OpenArbiter); toolkit 1.3.0.
 - curling_g1-13 (2026-11-01): level 3 is the BOSS's search without its privileges (was level 2's planner two plies
   deep, which the reference beat as often as level 2 over seeds 1-600: 69 % / 68 %; now 60 %, seeds 1-200).
-- curling_g1-12 (2026-11-01, the v0.1 release, docs/UPDATE_v0.1.md; the user's decisions of 10-31): the ice's kd
+- curling_g1-12 (2026-11-01, the v0.1 release, docs/UPDATE_v0.1.en.md; the user's decisions of 10-31): the ice's kd
   0.80-1.10 (was 0.97-1.03), a stone released without spin curls a random way (was straight), every thrower's
   execution error DigitalCurling3's default player's (0.0076 m/s, 0.1031 deg; was 0.004, 0.03, and the scripted levels
   their own), levels 1-3 differ only in their decisions (level 2: level 3's planner one ply deep), the joint sensing
@@ -108,7 +108,7 @@ BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of h
   gains above the stability bound clipped (not refused), a release faster than 3.35 m/s a delivery fault, the seat's
   GPU training kit (seat/g1_twin.xml, seat/g1_chain.json: [seat.low.train_kit]); the Engineer seat gets no platform
   policy ([seat.low] policies = []), a GPU and 2 h of preparation.
-- 2026-11-05 (Chi's review; no revision, the match does not change): the duel, persistent, for the Championship
+- 2026-11-05 (the pre-release review; no revision, the match does not change): the duel, persistent, for the Championship
   (`curling_g1-duel-program-lowlevel-persistent-standard`, the duel's seed set); `[pool] gpus = 0`, a CPU sport on the
   CPU pool (the training kit stays and runs on the CPU); D13 states the game clock and core's wall-clock watchdog; CP2
   names the two cameras.
@@ -117,7 +117,7 @@ BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of h
 - 2026-10-22 (the user, via the coordinator): the duel's chess clock is 2400 s (D13); an Engineer-only release (no
   Athlete task; the platform's throw skill, skill.py with its tables, is private: never in a seat or a practice tree).
 - Design: progress/reports/14-curling-g1-impl/design.md.
-- curling (docs/framework_zh.md §4.2, §10 stage 1): migrated from the legacy tree (tools/olympiad/curling/). Two
+- curling (CONTRIBUTING.md "Legacy sports", docs/ARCHITECTURE.md §2): migrated from the legacy tree (tools/olympiad/curling/). Two
   formats: `match` (one seat against the scripted red team, levels 1-3) and `duel` (seat A yellow against seat B red).
 - curling-3 (2026-10-11): the ice's deceleration scale kd is hidden and drawn per seed, scripted level 3; the golden
   cases were re-recorded (the legacy recordings no longer replay since curling-2).
@@ -125,7 +125,7 @@ BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of h
   program beat the old level 2), level 1 is a warm-up level (not official), the reference never takes out through a
   protected guard.
 
-The growth re-test (11-04, Chi's GROWTH; no revision change, the official levels and tasks play as before):
+The growth re-test (11-04, GROWTH; no revision change, the official levels and tasks play as before):
 `retest.toml` (the capability tree, the opponents L3, the BOSS and the practice player) and `retest_metrics.py`;
 `[devworld.practice_player] platform_levels = [21]`, a retest-only level of format match at which the red team is the
 practice player in mode strong (`plugin.RetestMatch`), so `practice_player/` is also in the official world's
@@ -153,7 +153,7 @@ The sections below describe the original sport (`sports/curling`) and its histor
 ## What changed from the legacy tasks
 
 - **Level 2 rebuilt, level 1 a warm-up level, the reference's guard check** (revision curling-4, 2026-10-12; step-5
-  review finding C4, `docs/screening/curling.md` section 7):
+  review finding C4, the internal screening notes):
   - *The finding*: a ten-line takeout-only program (their stone nearest the tee within the house + 0.6 m hit at
     2.0 m/s, else a draw to the button; documented ice, ccw) beat curling-3's level 2 in 16 of 20 matches (true
     stones, seeds 1-20, D6 coin toss), more than the reference (11 of 20): level 2 chose the shot that would score
@@ -174,24 +174,24 @@ The sections below describe the original sport (`sports/curling`) and its histor
     check is kept for the other stones: a double through stones near the target stays allowed). With the hammer and
     no stone of its own in the house it comes around an opposition centre guard instead of playing a corner guard.
   - *Calibration* (true stones, seeds 1-40, one match per seed with the D6 coin toss, research code with the C
-    stepping loop on cluster A; in brackets seeds 1-80): the reference 62.5% / 57.5% (52.5%) / 45% (46.2%) against levels
+    stepping loop on an HPC cluster; in brackets seeds 1-80): the reference 62.5% / 57.5% (52.5%) / 45% (46.2%) against levels
     1 / 2 / 3; takeout-only 75% / 40% (45%) / 37.5% (32.5%); curling-2's plan 62.5% / 45% (47.5%) / 32.5% (37.5%);
     takeout-only on the learnt ice 75% / 37.5% / 42.5%; one rule 45% / 5% / 5%; fixed draw 17.5% / 2.5% / 2.5%; the
     reference's throws of another seed 2.5% / 0% / 0%. Every simple baseline loses the majority at levels 2 and 3;
     the reference wins the majority of level 2 and its wins fall with the level. The margin at level 2 is small:
     over seeds 1-80 the reference is 7.5 points better than the takeout-only program, and on seeds 41-80 alone
     they are level (the reference is not much stronger than the simple programs at any level tried).
-  - *Fairness* (duel, the reference on both seats; the stage-4 matches in 16 seed shards on cluster A, the C stepping
+  - *Fairness* (duel, the reference on both seats; the stage-4 matches in 16 seed shards on an HPC cluster, the C stepping
     loop): N = 1600, first player -2.0 +- 2.45 pp, seat A 0.0 +- 2.45 pp: pass. Seeds 1-400 alone give -6.25 pp (the
     coin toss of those seeds), so `[fairness] matches_per_order` is 800.
-  - *Golden cases* (recorded on host-1, commit 7b5cd6d1): new `match-L2-s7212`; `duel-s1-A`, `duel-s5-B`,
+  - *Golden cases* (recorded on the official machine, commit 7b5cd6d1): new `match-L2-s7212`; `duel-s1-A`, `duel-s5-B`,
     `match-L1-s1`, `match-L3-s7303` re-recorded under curling-4; the laptop replays all six identically.
   - *Model trials* (step 5 on curling-4, 2026-10-13, all eight official seeds of levels 2 and 3, both hammer orders):
     GPT-6 Luna 0/8, GPT-6.1 SOL 7/8, GPT-6 Astra 8/8; SOL's and Astra's camera-only wins are registered in
     `[[reference.camera_wins]]`. The scripted team's two free guard zone violations in those matches (about 480 of
     its throws) come from its execution scatter on a nominally clear takeout, not from a blind spot of its planner,
     which simulates every candidate with the free guard zone rule.
-- **Hidden ice and scripted level 3** (revision curling-3, 2026-10-11; screening report `docs/screening/curling.md`):
+- **Hidden ice and scripted level 3** (revision curling-3, 2026-10-11; screening internal screening report):
   - *The ice*: the deceleration law is multiplied by the ice's scale kd, one number per match for both teams, drawn
     from the seed's own named stream (`core.rng` stream `ice`, `plugin.ice_kd`) uniformly in 0.97-1.03 (the range of
     the validity pilot's hidden-ice condition: about +-1.1 m on a draw to the tee, ten times the length scatter of
@@ -259,9 +259,9 @@ The sections below describe the original sport (`sports/curling`) and its histor
     (`match.hammer_end_1`), final.json too.
   - *The throw's contract* (P6) is written out in `[spec] throw`: frame, units and ranges, rounding, no interruption
     after the release (the stones run to rest inside the action), the delivery machine's scatter and nothing else,
-    and the refusals (400 / 409 / 429); the full table is section 5 of `docs/screening/curling.md`.
+    and the refusals (400 / 409 / 429); the full table is section 5 of the internal screening notes.
   - *Official configurations* (curling-3; curling-4: levels 2 and 3): level 3 with seeds 7303, 7313, 7323, 7343. The golden cases were recorded on the
-    official machine (host-1, 2026-10-12) and replay identically on the laptop; `match-L3-s7303` (the reference
+    official machine (2026-10-12) and replay identically on the laptop; `match-L3-s7303` (the reference
     against level 3) was recorded with the research helper `research/rerun/curling_v3/code/golden_level.py`, since
     `tools/golden.py record` cannot set the scripted level. The golden cases were re-recorded (every
     match now has kd != 1).
@@ -273,7 +273,7 @@ The sections below describe the original sport (`sports/curling`) and its histor
   darts). The duel is a pair of matches on the same seed with the first player swapped: the coin toss's result swaps
   with it, so the two players swap the streams and meet the same draws over the pair. The legacy records with throws
   no longer replay and are retired; the golden cases were re-recorded. Exploit probe and fairness:
-  `docs/benchmarks/rng-duels-20261008.md` (a scripted team that aims against the other team's n-th error won 69 of
+  internal design notes (a scripted team that aims against the other team's n-th error won 69 of
   100 matches under curling-1, 46 under curling-2). Fairness under curling-2 (the reference on both seats, seeds
   1-400 x both first orders, N = 800, the stage-4 computation in shards): first player +0.5 pp (95% CI +-3.46), seat
   A 0.0 pp (+-3.46): pass; the two orders of every seed are exact mirror images (the streams follow the role).

@@ -1,7 +1,7 @@
 # renderers/
 
 Renderer plugins: they draw a sport's **scene** from its **camera definitions** for one **world state**. Design and
-rules: [docs/framework_zh.md](../docs/framework_zh.md) §3.1 and §9 (renderer rules).
+rules: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) §2 and §6 (renderer rules).
 
 ```python
 from renderers import load, available, Scene, CameraDef
@@ -74,7 +74,7 @@ the package `renderers` from its parent directory.
 
 1. A package `renderers/<name>/` whose `__init__.py` defines a `Renderer` subclass and `RENDERER = <class>`; one row in
    `REGISTRY` (`renderers/__init__.py`).
-2. The rules (docs/framework_zh.md §9):
+2. The rules (docs/ARCHITECTURE.md §6):
    - it never changes physics or match state: draw on your own model copy, from the given state only;
    - same scene: geometry, kinematics, cameras and the colours a viewer sees equal the default renderer's
      (`renderers/scene_check.same_scene`); refuse to draw otherwise;

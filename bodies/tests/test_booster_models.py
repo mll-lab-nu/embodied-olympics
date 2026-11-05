@@ -41,7 +41,7 @@ def test_realism_rule_every_robot():
 
 
 def test_action_latency_per_vendor():
-    """Action latency per the vendor's code (Chi 10-30): Unitree 0, Booster 20 ms, each with an S<k> source; 0 passes,
+    """Action latency per the vendor's code (10-30): Unitree 0, Booster 20 ms, each with an S<k> source; 0 passes,
     a missing or non-vendor source fails."""
     want = {"unitree_g1": 0.0, "unitree_h1": 0.0, "booster_t1_23dof": 20.0, "booster_t2": 20.0}
     for r, ms in want.items():

@@ -1,4 +1,4 @@
-"""SSL-Vision for the players: the detection data real SSL teams receive (soccer_ssl-3, Chi 10-22: the main perception
+"""SSL-Vision for the players: the detection data real SSL teams receive (soccer_ssl-3, 10-22: the main perception
 of Division A), and the tracker output the automatic referees publish.
 
 What real teams get (rulebook 2026-09-19 §2.3.1 "Vision"; github.com/RoboCup-SSL/ssl-vision, messages_robocup_ssl_

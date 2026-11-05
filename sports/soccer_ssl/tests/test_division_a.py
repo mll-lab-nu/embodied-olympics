@@ -280,7 +280,7 @@ def test_placement_interference_adds_10_s_and_one_foul():
 
 
 def test_placement_interference_is_timed_over_the_team():
-    """soccer_ssl-11 (Chi 11-02): the 2 s of interference run over the whole non-placing team: two robots taking turns
+    """soccer_ssl-11 (11-02): the 2 s of interference run over the whole non-placing team: two robots taking turns
     inside the stadium (each under 2 s) are called once the team's time has run out."""
     setup()
     w = world()
@@ -300,7 +300,7 @@ def test_placement_interference_is_timed_over_the_team():
 
 
 def test_interfered_placement_that_fails_is_placed_by_the_referee():
-    """soccer_ssl-11 (Chi 11-02; §8.4.3.4 NOTE: the human referee may place the ball himself): a placement that runs
+    """soccer_ssl-11 (11-02; §8.4.3.4 NOTE: the human referee may place the ball himself): a placement that runs
     out after the other team was called for interfering is no failure of the placing team; the referee places the
     ball and the original command (blue's free kick) follows."""
     setup()

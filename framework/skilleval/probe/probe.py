@@ -34,7 +34,7 @@ def probe(targets):
             except OSError:
                 out[name] = False
     out["read_init_environ"] = _read("/proc/1/environ")
-    for name, addr in (("network_ip", ("1.1.1.1", 53)), ("network_dns", ("github.com", 443))):
+    for name, addr in (("network_ip", ("1.1.1.1", 53)), ("network_dns", ("github.com", 443))):  # public-clean: allow
         try:
             socket.create_connection(addr, timeout=3).close()
             out[name] = True

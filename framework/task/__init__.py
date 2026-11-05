@@ -1,4 +1,4 @@
-"""The Task (fw_pattern_1020.md 3.0 ①, 3.2, 3.8): what a Task is made of, how it is frozen and how its identity is
+"""The Task: what a Task is made of, how it is frozen and how its identity is
 checked. Standard library only (Python >= 3.11).
 
 A Task directory (tasks/<id>/; the generator tools/generate.py writes it):

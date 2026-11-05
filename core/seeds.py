@@ -1,4 +1,4 @@
-"""Hidden official seeds (core 0.2.14, docs/framework_zh.md §6.4): a sport frozen for a season plays its official
+"""Hidden official seeds (core 0.2.14): a sport frozen for a season plays its official
 matches on a seed set that only the organisers hold. The repository has its commitments, never the seeds.
 
   cells         the set is partitioned by format x level: one cell per format ("duel") or per format and level of a
