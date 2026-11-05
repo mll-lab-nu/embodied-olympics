@@ -1,6 +1,6 @@
-# 三份端到端配置共用的记录：6 个冻结的 Entry、2 个执行后端的能力声明、Season。
-# 摘要是真实计算的 sha256 前 8 位（check_examples.py --fill 填写），概念示例值以外的数字都是示意。
-# 凭据只写名字；值只在平台的密钥库，由每座位的网关持有。
+# Records shared by the three end-to-end configurations: 6 frozen Entries, the capability declarations of 2 execution backends, a Season.
+# Digests are the first 8 hex characters of the really computed sha256 (filled by check_examples.py --fill); numbers other than the conceptual example values are illustrative.
+# Credentials are named only; the values live only in the platform's secret store, held by each seat's gateway.
 ---
 schema: eo-entry/1
 entry_id: opus-cc@v3
@@ -162,8 +162,8 @@ persistence:
 needs: {egress_during_install: true, gpu: false}
 entry_digest: "sha256:5d0b3329"
 ---
-# 配置 A 的“新 agent”：一个极简 shell agent（约 300 行的循环：问模型 → 跑一条 shell 命令 → 把输出交回模型）。
-# 它和 Claude Code、Codex 走同一套 Entry 字段和同一个座位协议；比赛服务不认识 minish 这个名字。
+# Configuration A's "new agent": a minimal shell agent (a loop of about 300 lines: ask the model -> run one shell command -> hand the output back to the model).
+# It uses the same Entry fields and the same seat protocol as Claude Code and Codex; the match service does not know the name minish.
 schema: eo-entry/1
 entry_id: luna-minish@v1
 entrant: luna-minish
@@ -200,9 +200,9 @@ backend_id: compose-4090
 kind: compose
 version: compose-backend 0.1.0
 hosts:
-  - {name: host-1, physical_cores: 16, reserved_cores: 2, memory: 124GiB, gpus: [rtx4090], cpu_model: AMD Ryzen 9 7950X}
-  - {name: host-2, physical_cores: 16, reserved_cores: 2, memory: 124GiB, gpus: [rtx4090], cpu_model: AMD Ryzen 9 7950X}
-  - {name: host-3, physical_cores: 16, reserved_cores: 2, memory: 124GiB, gpus: [rtx4090], cpu_model: AMD Ryzen 9 7950X}
+  - {name: host-a, physical_cores: 16, reserved_cores: 2, memory: 124GiB, gpus: [rtx4090], cpu_model: AMD Ryzen 9 7950X}
+  - {name: host-b, physical_cores: 16, reserved_cores: 2, memory: 124GiB, gpus: [rtx4090], cpu_model: AMD Ryzen 9 7950X}
+  - {name: host-c, physical_cores: 16, reserved_cores: 2, memory: 124GiB, gpus: [rtx4090], cpu_model: AMD Ryzen 9 7950X}
 certification:
   id: cert-compose-4090-2026-10-24
   suites: [multi_seat_isolation@1, resource_pool@1, network@1, barrier@1, legal_full_load@1, events@1, collect@1, cleanup@1, snapshot@1]
@@ -227,9 +227,9 @@ capabilities:
 schema: eo-backend-capability/1
 backend_id: harbor-4090
 kind: harbor
-version: harbor-backend 0.1.0 (CHIGUI0/harbor@3fc74678)
+version: harbor-backend 0.1.0 (harbor-fork@3fc74678)
 hosts:
-  - {name: host-2, physical_cores: 16, reserved_cores: 2, memory: 124GiB, gpus: [rtx4090], cpu_model: AMD Ryzen 9 7950X}
+  - {name: host-b, physical_cores: 16, reserved_cores: 2, memory: 124GiB, gpus: [rtx4090], cpu_model: AMD Ryzen 9 7950X}
 certification:
   id: null
   suites: [multi_seat_isolation@1, resource_pool@1, network@1, barrier@1, events@1, collect@1, cleanup@1]
@@ -252,6 +252,6 @@ capabilities:
 ---
 schema: eo-season/1
 season_id: invitational-s1
-title: Embodied Olympics 第 1 届邀请赛
+title: Embodied Olympics Invitational 1
 competitions: [tt-duel-eng-rr-s1, tt-duel-eng-rr-s1-persistent, racing-gp6-s1]
 totals: none

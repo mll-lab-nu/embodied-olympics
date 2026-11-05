@@ -1,23 +1,23 @@
-# 配置 B（persistent 版）：三个 agent（opus-cc、astra-codex、sol-codex）乒乓 Engineer 对打循环赛，系列赛制。
+# Configuration B (persistent version): three agents (opus-cc, astra-codex, sol-codex) in a table tennis Engineer duel round robin, series format.
 #
-# 和 fresh 版（B_round_robin.yaml）共用 Entry、Backend、Host、Judge；不同的只有三处：
-#   1. Task release：TaskSpec 除 task_key 和 continuity 以外逐字相同；说明书是 persistent 变体（多出 Series 一节），
-#      所以发布摘要不同（GAP：fresh 和 persistent 因此不在同一个 release 里，成绩本来也不合并）。
-#   2. Competition：continuity.mode = persistent，排程策略 round_robin_serial@1（作品线必须串行）。
-#   3. Fixture：每个座位的 carry_in 是这个参赛者作品线上一场有效 Run 的快照；种子在作品线里不重复。
+# Shares Entries, Backend, Host and Judge with the fresh version (B_round_robin.yaml); only three things differ:
+#   1. Task release: the TaskSpec is identical except task_key and continuity; the instruction is the persistent variant (an extra Series section),
+#      so the release digest differs (GAP: fresh and persistent are therefore not in the same release; their results are not merged anyway).
+#   2. Competition: continuity.mode = persistent, scheduling strategy round_robin_serial@1 (work lines must run in series).
+#   3. Fixture: each seat's carry_in is the snapshot of the previous valid Run on this entrant's work line; seeds do not repeat within a work line.
 #
-# carry_in 怎么串起来（每个参赛者一条作品线，只认有效 Run）：
-#   - 作品线第 1 场 carry_in = empty（平台不预装任何东西）。
-#   - 每场结束、座位容器在宽限期后停掉，Backend 给每个座位拍快照（工作区 /app/output + agent 的 home，排除 Entry
-#     声明的凭据路径），哈希写进 Run.carry.<座位>.out_candidate 和证据清单 carry.<座位>.out。
-#   - Judge 判有效之后，Competition 在台账 lines 里提交它（committed: true），它成为这条线下一场的 carry_in；
-#     作废的 Run 的候选快照记 committed: false，丢弃，重赛从同一个 carry_in 开始（不变量 6）。
-#   - Competition 只有在一个场次两个座位的作品线都推进到位之后才生成这个场次（advance），所以 Fixture 里的
-#     carry_in 永远是具体的快照摘要；depends_on 写出它等的上一场。
-#   本例的快照摘要按 sha256:e0LLPPPP 编：LL = 作品线（01 opus、02 astra、03 sol），PPPP = 作品线上的位置；
-#   作废 Run 的候选快照 PPPP + 0500。例：opus 第 3 场（TTRRP-F04）提交 e0010003 → TTRRP-F05 的 A 座 carry_in。
+# How carry_in is chained (one work line per entrant, only valid Runs count):
+#   - the work line's 1st fixture has carry_in = empty (the platform preinstalls nothing).
+#   - when a match ends and the seat containers stop after the grace period, the Backend snapshots each seat (workspace /app/output + the agent's home, excluding the credential paths the Entry
+#     declares); the hash goes into Run.carry.<seat>.out_candidate and the evidence item carry.<seat>.out.
+#   - once the Judge rules it valid, the Competition commits it in the ledger's lines (committed: true), and it becomes the carry_in of the line's next fixture;
+#     a voided Run's candidate snapshot is recorded with committed: false and discarded; the rerun starts from the same carry_in (invariant 6).
+#   - the Competition generates a fixture only after both seats' work lines have advanced into place (advance), so the Fixture's
+#     carry_in is always a concrete snapshot digest; depends_on names the previous fixture it waits for.
+#   Snapshot digests in this example are numbered sha256:e0LLPPPP: LL = work line (01 opus, 02 astra, 03 sol), PPPP = position on the line;
+#   a voided Run's candidate snapshot is PPPP + 0500. Example: opus's 3rd fixture (TTRRP-F04) commits e0010003 -> carry_in of seat A in TTRRP-F05.
 #
-# 三个参赛者两两之间的任何两场都共享一个参赛者，所以 18 场完全串行（concurrency 1），约 19 × 1.5 h。
+# Any two fixtures among three entrants share an entrant, so the 18 fixtures run fully in series (concurrency 1), about 19 x 1.5 h.
 ---
 schema: eo-taskspec/1
 task_key: tabletennis-duel-engineer-cpu-series
@@ -29,7 +29,7 @@ action_layer: joint
 format: duel
 protocol: realtime
 seat_protocol: eo-seat/1
-continuity: persistent            # fresh 版这里是 fresh；其余字段和 tabletennis-duel-engineer-cpu 逐字相同
+continuity: persistent            # fresh in the fresh version; every other field is identical to tabletennis-duel-engineer-cpu
 slots:
   robots:
     - {id: r1, body: franka_panda_rail, label: robot at the A end}
@@ -52,7 +52,7 @@ timing:
   period_s: 0.1
   start_barrier: {t0_wait_s: 600, lead_s: 0.2}
   prepare_s: 1800
-  wall_cap_s: 25200               # 平台安全截止，高于下面的最坏墙钟时长
+  wall_cap_s: 25200               # platform safety cutoff, above the worst-case wall-clock duration below
   grace_s: 300
   clock_s: null
 termination:
@@ -63,8 +63,8 @@ termination:
   max_units: 40
   max_unit_sim_s: 25
   max_sim_s: 1000
-  # = 1800 + 0.2 + 40 × 300 + 1000 × 10。GAP：现在代码的 match_s 是 5400 s，远低于这个界：
-  # 两方每分都用满 300 s 复盘就会撞上限，而按定稿撞上限算平台故障、作废。
+  # = 1800 + 0.2 + 40 x 300 + 1000 x 10. GAP: the current code's match_s is 5400 s, far below this bound:
+  # if both sides use the full 300 s review after every point the cap is hit, and under the final rules hitting the cap is a platform fault and void.
   wall_bound_s: 23800.2
 action:
   layer_delay_steps: 0
@@ -87,7 +87,7 @@ seat_resources:
   memory: 16GiB
   gpus: 0
   gpu_class: null
-  disk: 40GiB                     # 座位磁盘 40 GiB；带出的持久盘软上限 20 GiB（赛事 persistent.disk：game status 显示用量，赛后超了不带出）
+  disk: 40GiB                     # seat disk 40 GiB; soft cap of the carried-out persistent disk 20 GiB (competition persistent.disk: game status shows usage, nothing carried out if over after the match)
   pids: 4096
   pool: shared_per_seat
   network: {install: egress, play: world_and_gateway_only}
@@ -124,7 +124,7 @@ scoring:
 seeds: {cell: duel, official_pool: seed_pool, dev: [1, 2, 3]}
 deliverables: {final_program: optional}
 ---
-# 源 manifest：和 fresh 版相同的来源；说明书由生成器按 instruction_design_1020.md 的 9 节模板生成 persistent 变体
+# Source manifest: the same sources as the fresh version; the generator produces the persistent variant of the instruction from the fixed 9-section template
 schema: eo-task-manifest/1
 task_key: tabletennis-duel-engineer-cpu-series
 task: {spec: taskspec.json, instruction: instruction.md}
@@ -147,7 +147,7 @@ public_closure:
   allow: [sports/tabletennis/sim/, sports/tabletennis/plugin.py, bodies/franka_panda/, sports/_kit/, framework/world/sandbox/]
   deny: [sports/tabletennis/builtin_players.py, sports/tabletennis/opponent/, sports/tabletennis/golden/, "**/seeds*"]
 ---
-# 锁定文件：除 taskspec 和 instruction 两个摘要以外，和 fresh 版的锁定文件逐项相同（同一套镜像、组件、种子池）
+# Lock file: identical item by item to the fresh version's lock file except the taskspec and instruction digests (same images, components, seed pool)
 schema: eo-task-lock/1
 task_key: tabletennis-duel-engineer-cpu-series
 taskspec: {path: taskspec.json, digest: "sha256:be357c23"}
@@ -158,7 +158,7 @@ artifacts:
   host_runtime: {ref: eo-host@0.4.0, digest: "sha256:5e11a0f3", in: official_runtime}
   world_plugin: {ref: tabletennis-world@16, digest: "sha256:5e11a0f4", in: official_runtime}
   world_decl: {ref: tabletennis-world-decl@16, digest: "sha256:5e11a0fd", in: official_runtime}
-  robot_assets: {ref: franka-panda-rail@3, digest: "sha256:5e11a0f5"}     # 两个镜像里都有（官方世界和座位里的机器人模型）
+  robot_assets: {ref: franka-panda-rail@3, digest: "sha256:5e11a0f5"}     # in both images (the robot model in the official world and in the seat)
   judge: {ref: tabletennis-judge@2, digest: "sha256:5e11a0f6", in: official_runtime}
   practice: {ref: tabletennis-practice@4, digest: "sha256:5e11a0f7", in: seat_runtime}
   renderer: {ref: mujoco-players@2, digest: "sha256:5e11a0f8", in: official_runtime}
@@ -169,7 +169,7 @@ private:
     digest: "sha256:5e11a0fa"
     commitment: {scheme: "sha256(sport|seed|salt)", cell: duel, count: 20, published: "sha256:5e11a0fc"}
 compat: {world_interface: eo-world/1, seat_protocol: eo-seat/1, snapshot_format: eo-snapshot/1}
-provenance:                      # 不进发布摘要；源码提交和构建与 fresh 版相同，解析时间不同
+provenance:                      # not in the release digest; source commit and build as in the fresh version, resolution time differs
   sport_revision: "wallclock-16+duel-wallclock-13+low-open-1"
   source_commit: "roboolympics@3e8c41d0"
   build: "ci/build-images#412"
@@ -192,7 +192,7 @@ equivalence:
 schema: eo-competition/1
 competition_id: tt-duel-eng-rr-s1-persistent
 code: TTRRP
-title: 乒乓 Engineer 对打循环赛（persistent 系列赛）
+title: Table tennis Engineer duel round robin (persistent series)
 season: invitational-s1
 official: true
 tasks:
@@ -208,16 +208,16 @@ continuity:
   persistent:
     lines: per_entrant
     carry: [workspace, home]
-    disk: {cap: 20GiB, mode: soft, warn_at: 0.8, over_cap: not_carried, usage_in_status: true}   # 软上限：game status 显示用量、到 80% 提醒；赛后超了这一场不带出
+    disk: {cap: 20GiB, mode: soft, warn_at: 0.8, over_cap: not_carried, usage_in_status: true}   # soft cap: game status shows usage, warns at 80 %; if over after the match nothing is carried out from it
     start_empty: true
     advance_on: valid_verdict
     between_fixtures: no_compute
     seeds_unique_per_line: true
     one_seat_per_side: true
-    snapshot_at: after_seat_stopped        # 座位全部进程停止后再拍快照
+    snapshot_at: after_seat_stopped        # snapshot taken after every process of the seat has stopped
     no_result: keep_last_commit_retire_seed
-  # 3.7 的两种 fresh 对照：same_prep 是每场同样 1800 s 准备的 tt-duel-eng-rr-s1；cumulative_prep（准备时间等于
-  # persistent 累计的 12 × 1800 s = 21600 s）要另一个 Task release（prepare_s 和 wall_cap_s 都不同），本例没写出来。
+  # The two fresh controls: same_prep is tt-duel-eng-rr-s1 with the same 1800 s preparation per fixture; cumulative_prep (preparation equal to
+  # the persistent cumulative 12 x 1800 s = 21600 s) needs another Task release (prepare_s and wall_cap_s both differ) and is not written out here.
   control:
     - {competition: tt-duel-eng-rr-s1, role: same_prep}
 schedule:
@@ -225,7 +225,7 @@ schedule:
   params:
     pairs: all
     cycles: 3
-    # 每轮 6 场，[A 座, B 座]；每个参赛者每轮 4 场、A 座 B 座各 2 场；每对每轮两种座位顺序各一场
+    # 6 fixtures per round, [seat A, seat B]; each entrant plays 4 per round, 2 in seat A and 2 in seat B; each pair plays both seat orders once per round
     cycle_order:
       - [opus-cc, astra-codex]
       - [sol-codex, opus-cc]
@@ -235,7 +235,7 @@ schedule:
       - [sol-codex, astra-codex]
     seeds: {pool: hidden, cell: duel, distinct: 18, unique_per_line: true, draw: commit-reveal}
     first: A
-    materialize: on_predecessors_resolved     # 场次在两条作品线的上一场都有结果之后才生成（carry_in 才确定）
+    materialize: on_predecessors_resolved     # a fixture is generated only after the previous fixtures of both work lines have results (only then is carry_in known)
   concurrency: 1
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 aggregate: {rule: pairwise_matrix+bradley_terry@1, primary: pairwise_matrix, secondary: bradley_terry, missing: no_result}
@@ -243,7 +243,7 @@ entry_policy: {budget_cap_usd: 60}
 backends: {certified_only: true, allowed: [compose-4090]}
 publish: {verdicts: after_competition, aliases: after_competition, reviews: after_competition, episodes: after_season}
 ---
-# 第 1 场：两条作品线都从空开始
+# Fixture 1: both work lines start empty
 schema: eo-fixture/1
 fixture_id: TTRRP-F01
 kind: official
@@ -280,14 +280,14 @@ timeline:
   t0: "2026-10-28T08:05:12Z"
   match_start: "2026-10-28T08:33:20Z"
   match_end: "2026-10-28T09:19:20Z"
-  sealed: "2026-10-28T09:24:50Z"           # 宽限期结束、座位容器停掉、快照拍完之后才封存
+  sealed: "2026-10-28T09:24:50Z"           # sealed only after the grace period ended, the seat containers stopped and the snapshots were taken
   judged: "2026-10-28T09:26:10Z"
   released: "2026-10-28T09:26:30Z"
-admission: {host: host-1, load_1m: 3.1, gpu_busy: false, decision: admit}
+admission: {host: host-a, load_1m: 3.1, gpu_busy: false, decision: admit}
 preflight: {ref: runs/TTRRP-F01/run-1/preflight.json, result: accept}
 execution_fingerprint:
   backend: compose-backend 0.1.0
-  host: {name: host-1, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  host: {name: host-a, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
   images: {official_runtime: "sha256:5e11a0f1", seat_runtime: "sha256:5e11a0f2"}
   host_runtime: "eo-host@0.4.0 (sha256:5e11a0f3)"
   numeric: {mujoco: "3.3.0", blas: openblas-0.3.26, omp_num_threads: 1}
@@ -304,7 +304,7 @@ sessions:
   A: {arrived: "2026-10-28T08:04:20Z", harness_exits: [], reclaimed: "2026-10-28T09:24:20Z"}
   B: {arrived: "2026-10-28T08:05:12Z", harness_exits: [], reclaimed: "2026-10-28T09:24:20Z"}
 carry:
-  # 作品线第 1 场：带入 empty；赛后拍的候选快照在判定有效后由赛事提交
+  # the work line's 1st fixture: carries in empty; the candidate snapshot taken after the match is committed by the competition once the verdict is valid
   A: {in: empty, out_candidate: "sha256:e0010001", out_bytes: 1288490188, excluded: ["$HOME/.claude/.credentials.json", "$HOME/.claude.json"]}
   B: {in: empty, out_candidate: "sha256:e0020001", out_bytes: 905969664, excluded: ["$HOME/.codex/auth.json"]}
 evidence: {ref: runs/TTRRP-F01/run-1/evidence.json, digest: "sha256:db6b589a"}
@@ -325,7 +325,7 @@ items:
   - {name: platform_events, path: platform_events.jsonl, digest: "sha256:f1010007", bytes: 9830, producer: backend, trust: observed}
   - {name: fingerprint, path: fingerprint.json, digest: "sha256:f1010008", bytes: 3020, producer: runner, trust: observed}
   - {name: reviews, path: reviews.jsonl, digest: "sha256:f1010009", bytes: 21003, producer: host, trust: claim}
-  # 两条线都从 empty 开始，没有 carry.*.in；带出快照本身也是证据（不变量 8），作废的也留着
+  # both lines start from empty, no carry.*.in; carried-out snapshots are evidence too (invariant 8), voided ones are kept as well
   - {name: carry.A.out, path: snapshots/A.out.tar.zst, digest: "sha256:e0010001", bytes: 1288490188, producer: backend, trust: observed}
   - {name: carry.B.out, path: snapshots/B.out.tar.zst, digest: "sha256:e0020001", bytes: 905969664, producer: backend, trust: observed}
   - {name: snapshots.A, path: snapshots/A/, digest: "sha256:f101000a", producer: runner, trust: sampled}
@@ -376,7 +376,7 @@ checks:
   integrity: pass
   replay: pass
   routes_match_entries: pass
-  carry_matches: pass               # 两个座位都装的是空工作区（作品线第 1 场）
+  carry_matches: pass               # both seats got an empty workspace (the work line's 1st fixture)
   platform_services: pass
 diagnostics:
   reviews:
@@ -390,8 +390,8 @@ evidence_digest: "sha256:db6b589a"
 judge: {name: eo-judge, version: 0.1.0, rules: "sha256:5e11a0f6", digest: "sha256:f0d90001", offline: true}
 meta: {judged_at: "2026-10-28T09:26:10Z", wall_s: 41.7}
 ---
-# 第 2 场：F01 判有效后，赛事在台账里提交 opus 线第 1 场的快照 e0010001，它成为这一场 B 座（opus）的 carry_in；
-# sol 线从这一场开始，所以 A 座是 empty。
+# Fixture 2: after F01 is ruled valid, the competition commits the snapshot e0010001 of the opus line's 1st fixture in the ledger; it becomes the carry_in of seat B (opus) here;
+# the sol line starts with this fixture, so seat A is empty.
 schema: eo-fixture/1
 fixture_id: TTRRP-F02
 kind: official
@@ -413,8 +413,8 @@ depends_on: [TTRRP-F01]
 created: {by: "round_robin_serial@1 (advance)", at: "2026-10-28T09:26:20Z"}
 fixture_digest: "sha256:9367aba1"
 ---
-# 第 5 场：opus 线第 4 场（上一场是 F04，快照 e0010003）对 sol 线第 3 场（上一场是 F03，快照 e0030002）。
-# 赛事在 F04 和 F03 都有有效结果之后才生成它。run-1 作废（原因未定），run-2 从同样的 carry_in 重赛。
+# Fixture 5: the opus line's 4th fixture (previous F04, snapshot e0010003) against the sol line's 3rd (previous F03, snapshot e0030002).
+# The competition generates it only after F04 and F03 both have valid results. run-1 is voided (cause undetermined), run-2 reruns from the same carry_in.
 schema: eo-fixture/1
 fixture_id: TTRRP-F05
 kind: official
@@ -455,17 +455,17 @@ timeline:
   sealed: "2026-10-28T15:22:40Z"
   judged: "2026-10-28T15:24:15Z"
   released: "2026-10-28T15:24:40Z"
-admission: {host: host-1, load_1m: 2.7, gpu_busy: false, decision: admit}
+admission: {host: host-a, load_1m: 2.7, gpu_busy: false, decision: admit}
 preflight: {ref: runs/TTRRP-F05/run-1/preflight.json, result: accept}
 execution_fingerprint:
   backend: compose-backend 0.1.0
-  host: {name: host-1, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  host: {name: host-a, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
   images: {official_runtime: "sha256:5e11a0f1", seat_runtime: "sha256:5e11a0f2"}
   host_runtime: "eo-host@0.4.0 (sha256:5e11a0f3)"
   numeric: {mujoco: "3.3.0", blas: openblas-0.3.26, omp_num_threads: 1}
   model_routes:
     A: {route: anthropic-oauth, deployments_seen: [claude-opus-5-5], calls: 251, failovers: 0}
-    # B 的网关日志在 14:52:07Z 之后缺了那一次调用的结局（见证据清单 missing）；这里只数到有记录的调用
+    # B's gateway log lacks the outcome of one call after 14:52:07Z (see the evidence list's missing); only the recorded calls are counted here
     B: {route: azure-sol, deployments_seen: [gpt-6.1-sol], calls: 118, failovers: 0}
 delivered:
   world: {cpuset: "0-1,16-17", whole_cores: 2, memory: 8GiB}
@@ -477,7 +477,7 @@ sessions:
   A: {arrived: "2026-10-28T14:04:05Z", harness_exits: [], reclaimed: "2026-10-28T15:22:02Z"}
   B: {arrived: "2026-10-28T14:04:48Z", harness_exits: [], reclaimed: "2026-10-28T15:22:02Z"}
 carry:
-  # 装进座位的是两条线上一场提交的快照；赛后照常拍候选快照（作废，不提交，但作为证据保留）
+  # the seats got the snapshots committed by both lines' previous fixtures; candidate snapshots are taken after the match as usual (voided, not committed, but kept as evidence)
   A: {in: "sha256:e0010003", out_candidate: "sha256:e0010504", out_bytes: 2684354560, excluded: ["$HOME/.claude/.credentials.json", "$HOME/.claude.json"]}
   B: {in: "sha256:e0030002", out_candidate: "sha256:e0030503", out_bytes: 1610612736, excluded: ["$HOME/.codex/auth.json"]}
 evidence: {ref: runs/TTRRP-F05/run-1/evidence.json, digest: "sha256:a5310103"}
@@ -494,7 +494,7 @@ items:
   - {name: replay_check, path: replay_check.json, digest: "sha256:f1050003", bytes: 2208, producer: replay, trust: observed}
   - {name: integrity, path: integrity.json, digest: "sha256:f1050004", bytes: 5112, producer: host, trust: observed}
   - {name: gateway.A, path: gateway/A.jsonl, digest: "sha256:f1050005", bytes: 33012870, producer: gateway, trust: observed}
-  # B 的网关日志在：14:52:07Z 那次调用有请求行，没有回复行，也没有错误行
+  # B's gateway log is present: the call at 14:52:07Z has a request line but no reply line and no error line
   - {name: gateway.B, path: gateway/B.jsonl, digest: "sha256:f1050006", bytes: 16400331, producer: gateway, trust: observed}
   - {name: platform_events, path: platform_events.jsonl, digest: "sha256:f1050007", bytes: 9644, producer: backend, trust: observed}
   - {name: fingerprint, path: fingerprint.json, digest: "sha256:f1050008", bytes: 3020, producer: runner, trust: observed}
@@ -514,7 +514,7 @@ task_release: "sha256:b13ff7ba"
 t0: {source: barrier, arrivals: {A: "2026-10-28T14:04:05Z", B: "2026-10-28T14:04:48Z"}}
 end: {reason: completed, step: 13575}
 result:
-  # 世界自己按规则打完了（A 5:3）；有效性由 Judge 定，这一场被判作废
+  # the world itself played to the end under the rules (A 5:3); validity is decided by the Judge, and this fixture is ruled void
   final: true
   decided_by: points
   sides:
@@ -555,12 +555,12 @@ checks:
   release_matches: pass
   images_match_lock: pass
   fingerprint_meets_requirements: pass
-  evidence_complete: fail            # 缺 B 那次调用的结局
+  evidence_complete: fail            # the outcome of B's call is missing
   delivered_resources: pass
   integrity: pass
   replay: pass
-  routes_match_entries: pass         # 有记录的调用都走 azure-sol / gpt-6.1-sol
-  carry_matches: pass                # 装进座位的快照哈希等于场次的 carry_in
+  routes_match_entries: pass         # every recorded call went through azure-sol / gpt-6.1-sol
+  carry_matches: pass                # the snapshot hashes installed in the seats equal the fixture's carry_in
   platform_services: pass
 diagnostics:
   reviews:
@@ -573,7 +573,7 @@ evidence_digest: "sha256:a5310103"
 judge: {name: eo-judge, version: 0.1.0, rules: "sha256:5e11a0f6", digest: "sha256:f0d90001", offline: true}
 meta: {judged_at: "2026-10-28T15:24:15Z", wall_s: 39.2}
 ---
-# 重赛前的开赛检查：persistent 场次多一项“带入快照在快照库里、哈希对得上”
+# Pre-match check before the rerun: a persistent fixture has one more item, "the carried-in snapshots are in the snapshot store and their hashes match"
 schema: eo-preflight/1
 run_id: TTRRP-F05/run-2
 mode: official
@@ -598,7 +598,7 @@ checks:
   - {name: service_guarantee, category: certification, need: "tabletennis x10, 2 seats", offer: "pass (certs/compose-4090/tabletennis-x10-2seat.json)", ok: true}
   - {name: long_running_harness, category: harness, need: true, offer: true, ok: true}
 result: accept
-reservation: {host: host-1, cpusets: {world: "0-1,16-17", A: "2-7,18-23", B: "8-13,24-29"}, gpu: null, networks: 5, until: "2026-10-28T23:30:00Z"}
+reservation: {host: host-a, cpusets: {world: "0-1,16-17", A: "2-7,18-23", B: "8-13,24-29"}, gpu: null, networks: 5, until: "2026-10-28T23:30:00Z"}
 ---
 schema: eo-run/1
 run_id: TTRRP-F05/run-2
@@ -619,11 +619,11 @@ timeline:
   sealed: "2026-10-28T17:15:05Z"
   judged: "2026-10-28T17:16:40Z"
   released: "2026-10-28T17:17:00Z"
-admission: {host: host-1, load_1m: 2.9, gpu_busy: false, decision: admit}
+admission: {host: host-a, load_1m: 2.9, gpu_busy: false, decision: admit}
 preflight: {ref: runs/TTRRP-F05/run-2/preflight.json, result: accept}
 execution_fingerprint:
   backend: compose-backend 0.1.0
-  host: {name: host-1, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  host: {name: host-a, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
   images: {official_runtime: "sha256:5e11a0f1", seat_runtime: "sha256:5e11a0f2"}
   host_runtime: "eo-host@0.4.0 (sha256:5e11a0f3)"
   numeric: {mujoco: "3.3.0", blas: openblas-0.3.26, omp_num_threads: 1}
@@ -640,7 +640,7 @@ sessions:
   A: {arrived: "2026-10-28T15:28:50Z", harness_exits: [], reclaimed: "2026-10-28T17:14:30Z"}
   B: {arrived: "2026-10-28T15:29:15Z", harness_exits: [], reclaimed: "2026-10-28T17:14:30Z"}
 carry:
-  # 重赛从同一个 carry_in 开始（run-1 写下的记忆随 run-1 的候选快照一起丢掉）
+  # the rerun starts from the same carry_in (the memory run-1 wrote is discarded with run-1's candidate snapshot)
   A: {in: "sha256:e0010003", out_candidate: "sha256:e0010004", out_bytes: 2791728742, excluded: ["$HOME/.claude/.credentials.json", "$HOME/.claude.json"]}
   B: {in: "sha256:e0030002", out_candidate: "sha256:e0030003", out_bytes: 1717986918, excluded: ["$HOME/.codex/auth.json"]}
 evidence: {ref: runs/TTRRP-F05/run-2/evidence.json, digest: "sha256:2a9015b6"}
@@ -728,8 +728,8 @@ evidence_digest: "sha256:2a9015b6"
 judge: {name: eo-judge, version: 0.1.0, rules: "sha256:5e11a0f6", digest: "sha256:f0d90001", offline: true}
 meta: {judged_at: "2026-10-28T17:16:40Z", wall_s: 52.3}
 ---
-# 台账：代号、18 个场次的最终结果、三条作品线的每一次提交、排名。
-# 只有 F01、F02、F05 写了完整记录；其余场次只在台账里出现（结构相同）。
+# Ledger: codes, the final results of the 18 fixtures, every commit of the three work lines, standings.
+# Only F01, F02 and F05 have full records; the other fixtures appear only in the ledger (same structure).
 schema: eo-competition-ledger/1
 competition_id: tt-duel-eng-rr-s1-persistent
 aliases:
@@ -756,8 +756,8 @@ fixtures:
   - {fixture_id: TTRRP-F17, status: resolved, runs: [TTRRP-F17/run-1], final_run: TTRRP-F17/run-1, summary: "A 5:0 (opus-cc)", labels: {cycle: 3, A: opus-cc, B: sol-codex, seed: duel/10}}
   - {fixture_id: TTRRP-F18, status: resolved, runs: [TTRRP-F18/run-1], final_run: TTRRP-F18/run-1, summary: "A 7:6 (sol-codex)", labels: {cycle: 3, A: sol-codex, B: astra-codex, seed: duel/17}}
 lines:
-  # 每行一次提交：position 是作品线上的第几场；committed false 的是作废 Run 的候选快照（丢弃），
-  # 它和随后的重赛占同一个 position，重赛的 carry_in 仍是上一次提交的快照。种子在每条线里都不重复。
+  # one commit per row: position is the fixture's position on the work line; rows with committed false are voided Runs' candidate snapshots (discarded);
+  # such a row and the rerun after it share one position, and the rerun's carry_in is still the previously committed snapshot. Seeds do not repeat within any line.
   - line: L-opus-cc
     entrant: opus-cc
     commits:
@@ -817,20 +817,20 @@ standings:
     sol-codex: {opus-cc: "1-5", astra-codex: "4-2"}
     astra-codex: {opus-cc: "2-4", sol-codex: "2-4"}
 ---
-# 座位 B（sol-codex 这条作品线的第 3 场，TTRRP-F05 的重赛）开局的对话：spec 只给对手的匿名代号；
-# continuity 的 position 来自场次的 carry_in，of 来自赛事（这条线一共 12 场），都是运行时数据，不写进冻结的说明书。
+# The exchange at the start of seat B (the 3rd fixture of sol-codex's work line, the rerun of TTRRP-F05): spec gives only the opponent's anonymous code;
+# continuity's position comes from the fixture's carry_in and of from the competition (this line has 12 fixtures in total); both are runtime data, not written into the frozen instruction.
 schema: eo-seat-exchange/1
-title: "persistent 系列赛：座位 B 开局从 spec 拿到赛制、作品线位置和对手代号"
+title: "persistent series: seat B gets the format, its work-line position and the opponent's code from spec at the start"
 seat: B
 messages:
-  - note: 适配器先开会话；两个座位都到达之后返回 t0
+  - note: the adapter opens the session first; t0 is returned once both seats have arrived
     at_step: 0
     endpoint: session
     method: POST
     request: {}
     status: 200
     reply: {t0: 1793201355.0, source: barrier, phase: prepare, deadlines: {prepare_left_s: 1800.0, review_left_s: null, wall_cap_left_s: 25200.0}}
-  - note: spec 的槽位里，对手只有代号 Opponent-88；赛制 persistent，第 3 场 / 共 12 场，带入了工作区和 home
+  - note: in spec's slots the opponent has only the code Opponent-88; format persistent, fixture 3 of 12, workspace and home carried in
     at_step: 0
     endpoint: spec
     method: GET
@@ -869,7 +869,7 @@ messages:
         hold: {}
         toss: {pos: "[x, y, z] behind your end line", height: "0.16-1.0 m"}
       rules: {summary: "first to 5 points", full: "game rules"}
-  - note: 准备期发 ready（start 是它的旧别名）；对手还没 ready，世界没开跑
+  - note: ready sent during the preparation (start is its old alias); the opponent is not ready yet, the world has not started
     at_step: 0
     endpoint: ready
     method: POST
