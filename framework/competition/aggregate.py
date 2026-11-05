@@ -23,6 +23,9 @@ Rules (name@version; a version fixes the behaviour):
     points_total@1                    N sides: the sum of each side's score (the sport's points), ties broken by
                                       count-back (more firsts, then seconds, ...), then mean rank; the secondary
                                       bradley_terry rates the pairs the rankings imply.
+    points_total+last_race@1          points_total@1 with ties broken by the last race's order first (the latest
+                                      result both entrants have; F1-style series, racing_full race 11-03), then
+                                      count-back, then mean rank.
     mean_score@1                      score tasks: mean score with a 95% normal interval.
     heats_final@1                     the time trial -> heats -> final classification (schedule heats_final@1);
                                       the time trial's own table stays the main score: each line's mean over its
@@ -58,7 +61,8 @@ from .model import entrant_of
 
 Z95 = 1.959963984540054
 ELO = 400.0 / math.log(10.0)
-RULES = ("pairwise_matrix+bradley_terry@1", "win_rate@1", "points_total@1", "mean_score@1", "ladder@1",
+RULES = ("pairwise_matrix+bradley_terry@1", "win_rate@1", "points_total@1", "points_total+last_race@1", "mean_score@1",
+         "ladder@1",
          "heats_final@1", league.RULE, "points_table@1", "last_round@1", "best_round@1")
 KNOCKOUT = "round_robin_knockout_serial@1"
 # the rules that count a draw (a tie for first: half a win each way; core 0.5.2, fixtures that allow a draw; the
@@ -406,7 +410,8 @@ def rule_win_rate(names: list, results: list, *, metric=None, secondary=None) ->
     return {"rows": rows, "matrix": {}, "pairwise": [], "notes": []}
 
 
-def rule_points_total(names: list, results: list, *, metric=None, secondary=None) -> dict:
+def rule_points_total(names: list, results: list, *, metric=None, secondary=None, last_race=False) -> dict:
+    """last_race: ties on points go to the better rank in the latest result (in order) both entrants have."""
     pts, played, places, rank_sum = defaultdict(float), defaultdict(int), defaultdict(lambda: defaultdict(int)), \
         defaultdict(float)
     for res in results:
@@ -428,6 +433,17 @@ def rule_points_total(names: list, results: list, *, metric=None, secondary=None
                      "mean_rank": round(rank_sum[n] / played[n], 3), "_cb": cb,
                      "note": "places " + " ".join(f"{k}:{places[n][k]}" for k in sorted(places[n]))})
     key = lambda r: (-r["points"], tuple(-x for x in r["_cb"]), r["mean_rank"])  # noqa: E731
+    if last_race:
+        last = {}                                    # entrant -> (the index of its latest valid result, its rank there)
+        for i, res in enumerate(results):
+            for n in dict.fromkeys(res.get("sides", {}).values()):
+                if res["valid"].get(n) and res["ranks"].get(n) is not None:
+                    last[n] = (i, res["ranks"][n])
+        for r in rows:
+            i, rk = last.get(r["entrant"], (-1, 10 ** 6))
+            r["_last"] = (-i, rk)                    # a later race first, then the better rank in it
+            r["last_race_rank"] = rk if i >= 0 else None
+        key = lambda r: (-r["points"], r["_last"], tuple(-x for x in r["_cb"]), r["mean_rank"])  # noqa: E731
     rows.sort(key=lambda r: (*key(r), r["entrant"]))
     _ranks(rows, key)
     out = {"rows": rows, "matrix": {}, "pairwise": [], "notes": []}
@@ -440,7 +456,12 @@ def rule_points_total(names: list, results: list, *, metric=None, secondary=None
         out["matrix"], out["pairwise"], out["notes"] = pw["matrix"], pw["pairwise"], pw["notes"]
     for r in rows:
         r.pop("_cb", None)
+        r.pop("_last", None)
     return out
+
+
+def rule_points_total_last(names: list, results: list, *, metric=None, secondary=None) -> dict:
+    return rule_points_total(names, results, metric=metric, secondary=secondary, last_race=True)
 
 
 def rule_mean_score(names: list, results: list, *, metric=None, secondary=None) -> dict:
@@ -694,7 +715,8 @@ def _best_round(comp, state, tasks) -> dict:
 
 
 RULE_FUNCS = {"pairwise_matrix+bradley_terry@1": rule_pairwise_bt, "win_rate@1": rule_win_rate,
-              "points_total@1": rule_points_total, "mean_score@1": rule_mean_score,
+              "points_total@1": rule_points_total, "points_total+last_race@1": rule_points_total_last,
+              "mean_score@1": rule_mean_score,
               "points_table@1": rule_points_table}
 
 

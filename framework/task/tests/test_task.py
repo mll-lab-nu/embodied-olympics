@@ -290,6 +290,19 @@ class Instruction(unittest.TestCase):
             self.assertNotIn(s, text)
         self.assertEqual(prompt_lint.lint(text, ts, d, t, ctx), [])
 
+    def test_one_unit_realtime_match_has_no_review_window(self):
+        """A realtime match of one unit (racing_full's race: the whole race is the unit) never freezes for a review:
+        its instruction says so and names no review window, and the lint expects exactly that."""
+        d, t, ctx, ts, _ = built()
+        one = dict(ts, termination=dict(ts.get("termination") or {}, max_units=1))
+        text = instruction.render(one, d, t, ctx)
+        self.assertIn("the world never freezes for a review during it", text)
+        game_time = [x for x in text.splitlines() if x.startswith("- `game time`")]
+        self.assertTrue(game_time and "review window" not in game_time[0], game_time)
+        self.assertIn("(preparation and play)", text)
+        self.assertEqual(prompt_lint.lint(text, one, d, t, ctx), [])
+        self.assertIn("After every point", instruction.render(ts, d, t, ctx))       # several units: unchanged
+
     def test_fresh_and_persistent(self):
         d, t, ctx, ts, _ = built()
         fresh = instruction.render(ts, d, t, ctx)
@@ -551,6 +564,20 @@ class Followups1030(unittest.TestCase):
 
 
 class Rules(unittest.TestCase):
+    def test_format_decl_gives_the_format_its_order(self):
+        """rules.format_decl (racing_full race, core 0.5.27): a format's own tiebreaks_order / tiebreaks_text reach
+        that format's texts; every other format keeps the sport's [tiebreaks]."""
+        decl = {"sport": {"name": "fixture"}, "tiebreaks": {"order": ["pass"], "text": "the attacker wins with a pass"},
+                "formats": {"duel": {"seats": ["A", "B"]},
+                            "race": {"seats": ["A", "B", "C"], "tiebreaks_order": ["points", "last_race", "count_back"],
+                                     "tiebreaks_text": "the classification decides every place"}}}
+        r = rules.format_decl(decl, "race")
+        self.assertEqual(r["tiebreaks"]["order"], ["points", "last_race", "count_back"])
+        self.assertEqual(r["tiebreaks"]["text"], "the classification decides every place")
+        self.assertEqual(rules.format_decl(decl, "duel")["tiebreaks"]["order"], ["pass"])
+        plain = {"formats": {"x": {}}}
+        self.assertIs(rules.format_decl(plain, "x"), plain)                  # a sport without format rules: itself
+
     def test_tt(self):
         d, t, _, ts, _ = built()
         b = rules.rule_bullets(d, t, ts)
