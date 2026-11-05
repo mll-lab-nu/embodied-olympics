@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_think_proxy import calls, start_proxy  # noqa: E402
 
-SECRETS = ["sk-ant-oat01-SEATSECRETvalue1234567890", "fake-oauth", "fake-openrouter", "fake-chatgpt",
+SECRETS = ["seat-login-SEATSECRETvalue1234567890", "fake-oauth", "fake-openrouter", "fake-chatgpt",
            "COOKIEVALUE123456", "ACCOUNTID-998877", "QUERYKEY-55443322", "XAPIKEY-1122334455"]
 ENC = "gAAAAABencryptedReasoningBlob0123456789=="
 SIG = "EqQBCkYIBRgCIkD-signature-bytes=="

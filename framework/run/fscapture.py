@@ -58,7 +58,8 @@ DENY_PATHS = (
 DENY_NAMES = (".env", "*.env", ".env.*", "auth.json", ".credentials*", "credentials", "credentials.json",
               "credentials.yaml", "credentials.toml", "*.token", "*oauth*token*", "oauth_creds.json", ".netrc",
               ".git-credentials", "id_rsa*", "id_ed25519*", "id_ecdsa*", "id_dsa*", "*.pem", "*.key", "*.p12",
-              "*.pfx", "*.keystore")
+              "*.pfx", "*.keystore", "secrets", ".secrets", "hosts.yml", "*_key.asc", "*headers*.json", "*headers*.txt",
+              "*hidden_seeds*", "*calibration_seeds*")
 # obvious reproducible caches, left out only when the capture is over the cap: the package managers' caches here, the
 # harnesses' own programs from every adapter's snapshot_skip (fullsave.seat_spec)
 CACHES = ("$HOME/.cache/pip", "$HOME/.cache/uv", "$HOME/.local/share/uv", "$HOME/.npm", "$HOME/.nvm",
