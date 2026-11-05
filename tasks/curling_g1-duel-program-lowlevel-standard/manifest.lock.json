@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:4f7b113dc456a5c1c5dbdaf06ad35d912841512f3653f5ac5f3d2e61d35b9167",
+   "digest": "sha256:52decd0bfcacb0b0311ea5d5db55aba521197f703e271268aedca9264052e278",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.31"
+   "ref": "eo-host@0.5.32"
   },
   "judge": {
-   "digest": "sha256:4fc1cb394386394a04090713659c089529a596502f5e8c2797a222c3fe2e3d29",
+   "digest": "sha256:e34c9c6fe4d9d2ae9579497f2beb4af17cf73b7f38f3764d00b917f233bb6e6d",
    "ref": "curling_g1-judge@curling_g1-13"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:a2d3bfbc20da30cba0d46e1f2b9786436a6d92434f0ad04b2be3e766276f8877",
+   "digest": "sha256:3a1a644183d32be4ecb0932457a7654df7793b2487297126d45fbb66df7d81b3",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-13"
   },
@@ -24,14 +24,14 @@
    "ref": "curling_g1-practice-player@curling_g1-13"
   },
   "practice_world": {
-   "digest": "sha256:940dac1dc19fb085a730ae616277a50d87fb1d561f705382870436198588e27a",
+   "digest": "sha256:a404a8f87a8ef47d3d387077da7582895f04a93aabe95b99eb77d1e5d7716fe4",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-13"
   },
   "renderer": {
    "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-   "ref": "renderers@0.5.31"
+   "ref": "renderers@0.5.32"
   },
   "robot_assets": {
    "digest": "sha256:be7e12b045f665279e7151f9a531b3d8bfc6fd42e7f8cb83daebd9b4c716815d",
@@ -44,7 +44,7 @@
    "ref": "curling-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e4b56ba8932e19fbf2e453c9973e42b5e369379a32863a63eab74d586335d835",
+   "digest": "sha256:eaf7b37265794605dc1366b25945c9ab399580a7aaf0b974ca282d5ebef32d08",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.31",
+  "core": "0.5.32",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

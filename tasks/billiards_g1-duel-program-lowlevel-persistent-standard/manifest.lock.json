@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:afa80c7a495f4507bd163197bb08f3d672906ea529eac5806f945067d8514635",
+   "digest": "sha256:0a11ed3db5efc0e9892badd85dd02df886e0e8a9624f7a6d0642a744fe35760f",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.31"
+   "ref": "eo-host@0.5.32"
   },
   "judge": {
-   "digest": "sha256:9eeff67dd001bf1cc9ee342f7c721f05f05241273d02146990ffcfe1daa26c88",
+   "digest": "sha256:bb086caaf776f25cfe7fc8733ffb99024d983d7e917f6d9658ffc28499986037",
    "ref": "billiards_g1-judge@billiards_g1-8"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:3571c1d86ace6ed8e3747403d6af58ad5489fc2c1aa72989050802636bf4e3a2",
+   "digest": "sha256:ab4dda415105125e5493401cee8279609c417295d752cfd4f3f3747618fa7391",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-   "ref": "renderers@0.5.31"
+   "ref": "renderers@0.5.32"
   },
   "robot_assets": {
    "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
@@ -39,7 +39,7 @@
    "ref": "billiards-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b73c482672daa378a96a7972f22d2f299c57efca54bca47ee67e6d1dd74e6097",
+   "digest": "sha256:1611433db019ae97b0178beef00604e2d4dc0d6aaa6b2c554d9e172fc5a039e6",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.31",
+  "core": "0.5.32",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a1ddbcb0e2961430bf0e9fd245fa2d558f82bc1efab0383370398eb5f91d99f6",
+   "digest": "sha256:af518c6ab2eef144e360c1465cc5a56fc1272a6e35971e3cac32ce8ee10e7fd3",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.31"
+   "ref": "eo-host@0.5.32"
   },
   "judge": {
-   "digest": "sha256:53b64918cacbc04d2105af15db3d5477894034eac2bc418806c9c7616b5f0388",
+   "digest": "sha256:12142c5d7a957218e39e64535fe60f5b7d2d5464be977f01af1e134b5bb8ebd8",
    "ref": "soccer_hsl-judge@soccer-rc-27+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-   "ref": "renderers@0.5.31"
+   "ref": "renderers@0.5.32"
   },
   "robot_assets": {
    "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
@@ -34,16 +34,16 @@
    "ref": "soccer-hsl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f6b3ea374d4b85e0c396ea380efb1bc016a937cbe226a16276a38452afd97f98",
+   "digest": "sha256:c91c2255a987a467f45ed9d0aeffa8758d00ef53bb6eeec60c7750f57ffb0507",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:1c63c344967cfe8a37250142854da564d86512df23764db245f62b0775faf644",
+   "digest": "sha256:7c629ec6b6209c5da8496ee34477baa92270319623dc72f3168afe337dd65f9f",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-27+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:55a06b4cd0c438b86dba0c4c9e9e31ae1fb5423b1722f61a9a2903d5b653edaa",
+   "digest": "sha256:a0c1859fb31dd5cd31f5281361e75e264f8ca3f5f657b7532c1753adc031456f",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-27+core-0.2"
   }
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.31",
+  "core": "0.5.32",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
