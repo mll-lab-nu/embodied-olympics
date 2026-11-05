@@ -15,8 +15,14 @@ import time
 
 
 def _send(f, obj):
-    b = pickle.dumps(obj, protocol=pickle.HIGHEST_PROTOCOL)
-    f.write(struct.pack("<Q", len(b)) + b)
+    """One message: its pickle and (X1RT 11-02) its out-of-band buffers (pickle protocol 5: a pickle.PickleBuffer in
+    obj, e.g. a camera frame's image), each written as it is: the reader takes them without a copy."""
+    bufs: list = []
+    b = pickle.dumps(obj, protocol=5, buffer_callback=bufs.append)
+    raws = [x.raw() for x in bufs]
+    f.write(struct.pack("<QI", len(b), len(raws)) + b"".join(struct.pack("<Q", r.nbytes) for r in raws) + b)
+    for r in raws:
+        f.write(r)
     f.flush()
 
 
@@ -36,8 +42,13 @@ def _read(f, n, deadline):
 
 
 def _recv(f, deadline=None):
-    (n,) = struct.unpack("<Q", _read(f, 8, deadline))
-    return pickle.loads(_read(f, n, deadline))
+    n, k = struct.unpack("<QI", _read(f, 12, deadline))
+    sizes = struct.unpack(f"<{k}Q", _read(f, 8 * k, deadline)) if k else ()
+    head = _read(f, n, deadline)
+    # X1RT 11-02: the out-of-band buffers (a frame's image) are read into buffers of their own and handed to the
+    # unpickler as they are: an image of a few MB is never copied again in this process (each copy held the GIL that
+    # the world thread waits for when its physics step returns)
+    return pickle.loads(head, buffers=[_read(f, m, deadline) for m in sizes])
 
 
 def _cpu_list(v: str) -> set:
@@ -55,7 +66,8 @@ def affinity(name: str, kind: str | None = None, seat: str | None = None):
     ENV_PATTERNS RO_<KIND>_<SEAT>_CPUS); else a plan worker (kind "plan", core 0.5.6) to its seat's own plan CPUs
     (plan_cpus, when RO_PLAN_CPUS gives them); else, with the world on its own CPU (core 0.5.5, RO_WORLD_CPU), to
     every CPU of the world's container (container_cpus) but the world's, the host threads' (host_cpus), a platform
-    side's planner CPUs and every seat's plan CPUs (when any other is left)."""
+    side's planner CPUs and every seat's plan CPUs (when any other is left); X1RT 11-02: the world's whole core
+    (world_core: its SMT siblings too) is left free."""
     from . import taskspec
     v = taskspec.setting(name) or ""
     if v:
@@ -72,7 +84,7 @@ def affinity(name: str, kind: str | None = None, seat: str | None = None):
         keep -= c
     w = world_cpu()
     if w is not None:
-        keep -= {w} | host_cpus()
+        keep -= world_core() | host_cpus()
     if keep and keep != set(os.sched_getaffinity(0)):
         os.sched_setaffinity(0, keep)
 
@@ -170,11 +182,42 @@ def world_cpu() -> int | None:
     return c if c in aff and len(aff) > 1 else None
 
 
+def smt_siblings(c: int) -> set:
+    """X1RT 11-02: the CPUs sharing CPU c's physical core (Linux sysfs thread_siblings_list; {c} where unknown)."""
+    try:
+        with open(f"/sys/devices/system/cpu/cpu{int(c)}/topology/thread_siblings_list") as fh:
+            return _cpu_list(fh.read().strip()) | {c}
+    except (OSError, ValueError):
+        return {c}
+
+
+def world_core() -> set:
+    """X1RT 11-02: with the world thread on its own CPU (RO_WORLD_CPU), the CPUs of the world's process: the world's
+    CPU and, with RO_WORLD_CORE = 1 (the default), its SMT siblings within the container (they hold the host threads,
+    host_cpus: no drawing process shares the world's physical core), when at least 4 other CPUs are left; else the
+    world's CPU only. Empty when the world is not pinned."""
+    from . import taskspec
+    w = world_cpu()
+    if w is None:
+        return set()
+    if (taskspec.setting("RO_WORLD_CORE") or "1").strip() == "0":
+        return {w}
+    try:
+        allc = container_cpus()
+    except (AttributeError, OSError):
+        return {w}
+    core = smt_siblings(w) & allc | {w}
+    rest = allc - platform_cpus(allc) - set().union(*plan_cpus(allc).values()) - core
+    return core if len(rest) >= 4 else {w}
+
+
 def host_cpus() -> set:
     """core 0.5.5 (BMX1 10-31): with the world thread on its own CPU, the CPUs of the world process's other threads
     (the HTTP handlers, the frame threads, the reporter, the episode writer, a sport's helper threads): the
     container's next RO_HOST_CPUS CPUs after the world's (not a platform planner's), when at least 3 others remain
-    for the workers; else none (those threads then share the workers' CPUs)."""
+    for the workers; else none (those threads then share the workers' CPUs). X1RT 11-02: first the world's SMT
+    siblings (world_core: these threads share the GIL with the world thread, so they load its core less than a
+    drawing process would), then whole cores after it, up to RO_HOST_CPUS CPUs."""
     from . import taskspec
     w = world_cpu()
     if w is None:
@@ -184,11 +227,17 @@ def host_cpus() -> set:
         n = max(1, int(taskspec.setting("RO_HOST_CPUS") or 1))
     except (AttributeError, OSError, ValueError):
         return set()
-    others = sorted(allc - platform_cpus(allc) - set().union(*plan_cpus(allc).values()) - {w})
-    if len(others) < n + 3:
-        return set()
+    out = world_core() - {w}
+    others = sorted(allc - platform_cpus(allc) - set().union(*plan_cpus(allc).values()) - world_core())
     later = [c for c in others if c > w] + [c for c in others if c < w]
-    return set(later[:n])
+    for c in later:
+        if len(out) >= n:
+            break
+        if c not in out:
+            out |= smt_siblings(c) & set(others) | {c}
+    if len(others) - len(out - world_core()) < 3:
+        return set()
+    return out
 
 
 def pin_host_threads() -> list | None:
@@ -256,6 +305,59 @@ def pin_world_thread() -> int | None:
     except (AttributeError, OSError):
         return None
     return c
+
+
+FULL_GC_NEVER = 1 << 30                # gen 2's threshold out of reach: no automatic full collection
+
+
+class GcWatch:
+    """X1RT 11-03: how long Python's cyclic collector stopped the world's process (a gc.callbacks entry): per
+    generation the collections, their total and their longest time (s). A full collection walks every tracked object
+    with the GIL held: a beach-volleyball duel's world stopped 84 ms once (k 3107, 40 s in, no event), and the frames of
+    the steps it then caught up counted as drawn late."""
+
+    def __init__(self, mode: str):
+        self.mode, self.t0 = mode, None
+        self.n, self.total, self.max = [0, 0, 0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]
+
+    def __call__(self, phase, info):
+        if phase == "start":
+            self.t0 = time.perf_counter()
+        elif self.t0 is not None:
+            d, g = time.perf_counter() - self.t0, min(2, int(info.get("generation", 0)))
+            self.t0 = None
+            self.n[g] += 1
+            self.total[g] += d
+            self.max[g] = max(self.max[g], d)
+
+    def report(self) -> dict:
+        return {"mode": self.mode, "collections": list(self.n), "total_s": [round(x, 4) for x in self.total],
+                "max_s": [round(x, 4) for x in self.max]}
+
+    def close(self):
+        import gc
+        if self in gc.callbacks:
+            gc.callbacks.remove(self)
+        if self.mode == "young" and gc.get_threshold()[2] == FULL_GC_NEVER:
+            t0, t1, _ = gc.get_threshold()
+            gc.set_threshold(t0, t1, 10)
+
+
+def world_gc() -> GcWatch:
+    """X1RT 11-03, the world's process (RO_WORLD_GC): young (the default) = no automatic full collection while the
+    match runs (the young generations as before, ~0.1-1 ms each; the reporter's gc.freeze every 10 s keeps the
+    long-lived objects out of them, so cyclic garbage that got old stays until the end, as the frozen does; a full
+    collection between units stopped the HTTP threads up to 150 ms and made late observations); auto = Python's own.
+    -> the GcWatch, in gc.callbacks (final.json integrity.gc)."""
+    import gc
+    from . import taskspec
+    mode = "auto" if (taskspec.setting("RO_WORLD_GC") or "young").strip() == "auto" else "young"
+    if mode == "young":
+        t0, t1, _ = gc.get_threshold()
+        gc.set_threshold(t0, t1, FULL_GC_NEVER)
+    w = GcWatch(mode)
+    gc.callbacks.append(w)
+    return w
 
 
 class ProcessWorker:
