@@ -24,10 +24,13 @@ an older tree. It adapts the tree's machinery for a CPU-only cluster re-test wit
     python3 runjob.py --tree TREE --job JOB.json --site SITE.toml [--scheduler slurm|local] --runs-dir D
                       --entries-dir E --out RESULT.json [--keep-root DIR] [--node-cores 0-127 --ledger L]
 
-JOB (framework/growth/plan.py writes it): {id, kind = replay | reference | drill, task, seed, plays_as, run, seat,
-which = final | deploy:N | snapshot:N, level, env {NAME: value}, seat_cpus, seat_mem_gb, world_cpus,
+JOB (framework/growth/plan.py writes it): {id, kind = replay | reference | drill | team, task, seed, plays_as, run,
+seat, which = final | deploy:N | snapshot:N, level, env {NAME: value}, seat_cpus, seat_mem_gb, world_cpus,
 platform_cpus, reference (kind reference: the entry the seat plays), opponents_entry (other entrant seats; default
-the task's own opponent entry `oracle`)}.
+the task's own opponent entry `oracle`)}. Kind team (a team format's re-test, Chi 11-05): `sides` {side: {line,
+seats: {seat: {run, seat, which} | {entry}}}}: every seat of the re-test task replays its own match seat's frozen
+program the same way (one controller entry per seat, each seat's gateway cut, the seat sizes for every one of them);
+the result adds per side `sides_acted` and `gateway_cut_ok` holds for every replayed seat.
 RESULT: the job, the replay Run's scores / winner / verdict state / faults, the World's final.json `scores`,
 `summary`-free metrics (the analysis reads the Run directory itself), per seat applied acts and the gateway log, and
 flags: gateway_cut_ok (model_calls == 0 for the replayed seat), gpu_needed (the program asked for CUDA in a seat
@@ -296,6 +299,90 @@ def adapt(a, rec: dict, job: dict | None = None) -> None:
         abk.ApptainerBackend._copy = copy_lean
 
 
+def _replayed(replay, spec: dict, entries_dir: str, state: str):
+    """One frozen program: the controller entry of a match seat's snapshot (spec {run, seat, which}) and its record."""
+    w = str(spec.get("which") or "final")
+    snap_n = int(w.split(":")[1]) if w.startswith("snapshot:") else None
+    dep = int(w.split(":")[1]) if w.startswith("deploy:") else None
+    ev = replay.controller_entry(Path(spec["run"]), spec["seat"], snap_n, dep, store_dir=Path(entries_dir),
+                                 state=state or "fresh", gateway="cut")
+    c = ev.record["harness"]["args"]["controller"]
+    return ev, {"from": f"{spec['run']}:{spec['seat']}", "which": w, "snapshot": c["snapshot"],
+                "deploy": c.get("deploy"), "files": c.get("files"), "argv": c.get("argv"), "launch": c.get("launch"),
+                "gateway": c.get("gateway"), "depends_on_online_model": c.get("depends_on_online_model"),
+                "entry": ev.entry_id}
+
+
+def seat_entries(job: dict, tv, entries_dir: str, rec: dict) -> dict:
+    """{seat: EntryView} of the re-test match (rec["seats"] records each): the replayed program(s), the reference,
+    the built-in opponents."""
+    from framework.run import entries  # noqa: PLC0415
+    from framework.ckpt import replay  # noqa: PLC0415
+    me = job.get("plays_as") or "A"
+    ents = {}
+    if job["kind"] == "team":
+        side_of = dict(tv.sides or {})
+        for side, sp in sorted((job.get("sides") or {}).items()):
+            for s, spec in sorted((sp.get("seats") or {}).items()):
+                if s not in tv.seats:
+                    raise ValueError(f"seat {s} of side {side} is not a seat of {job['task']} ({sorted(tv.seats)})")
+                if side_of.get(s, s) != side:
+                    raise ValueError(f"seat {s} is on side {side_of.get(s, s)} of {job['task']}, not {side}")
+                if spec.get("run"):
+                    ents[s], rec["seats"][s] = _replayed(replay, spec, entries_dir, job.get("state"))
+                else:
+                    ents[s] = entries.resolve(spec.get("entry") or "oracle")
+                    rec["seats"][s] = {"builtin": spec.get("entry") or "oracle"}
+                rec["seats"][s]["side"] = side
+        missing = [s for s in tv.seats if s not in ents]
+        if missing:
+            raise ValueError(f"team re-test: seats {missing} of {job['task']} have no program")
+        return ents
+    if job["kind"] in ("replay", "drill"):
+        ents[me], rec["seats"][me] = _replayed(replay, {"run": job["run"], "seat": job["seat"],
+                                                        "which": job.get("which")}, entries_dir, job.get("state"))
+    else:
+        ents[me] = entries.resolve(job.get("reference") or "oracle")
+        rec["seats"][me] = {"builtin": job.get("reference") or "oracle"}
+    for s in tv.seats:
+        if s not in ents:
+            ents[s] = entries.resolve(job.get("opponents_entry") or "oracle")
+            rec["seats"][s] = {"builtin": job.get("opponents_entry") or "oracle"}
+    return ents
+
+
+def fixture_of(job: dict, tv, ents: dict, rec: dict, platform_cpus=None) -> dict:
+    """The re-test match's ad-hoc fixture: the job's seed (a public dev seed as is, any other as the recorded seed
+    override), its level and world variables, one execution (no automatic rerun)."""
+    from framework.run import fixture as fxm  # noqa: PLC0415
+    over = {str(k): str(v) for k, v in (job.get("env") or {}).items()}
+    if job.get("level") is not None:
+        over["RCB_LEVEL"] = str(job["level"])
+    if platform_cpus:
+        over["RCB_PLATFORM_CPUS"] = f"last:{platform_cpus}"
+        over["RO_PLATFORM_UNDERSIZE"] = "allow"
+    seed = int(job["seed"])
+    dev = seed if seed in (tv.dev_seeds or []) else (tv.dev_seeds or [1])[0]
+    if seed != dev:
+        over.update(DUEL_SEED=str(seed), RCB_SEED=str(seed))
+    rec["overrides"] = over
+    return fxm.make(tv, ents, seed=dev, created_by="growth-retest", overrides=over or None,
+                    rerun={"max_runs": 1, "on_faults": list(fxm.DEFAULT_RERUN["on_faults"])})
+
+
+def team_flags(job: dict, rec: dict, cut: dict) -> None:
+    """A team re-test's flags: per side whether its programs acted, every replayed seat's gateway cut held."""
+    acted = {}
+    for side, sp in (job.get("sides") or {}).items():
+        acted[side] = any(bool((rec["seats"].get(s) or {}).get("applied")) for s in sp.get("seats") or {})
+    rec["sides_acted"] = acted
+    replayed = [s for s, x in rec["seats"].items() if "from" in x]
+    rec["gateway_cut_ok"] = bool(replayed) and all(
+        s in cut and int(((rec["seats"][s].get("gateway_requests") or {}).get("model_calls")) or 0) == 0
+        for s in replayed)
+    rec["program_acted"] = bool(acted) and all(acted.values())
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--tree", required=True)
@@ -327,50 +414,19 @@ def main(argv=None) -> int:
     os.chdir(tree)
     rec = {"job": job, "tree": str(tree), "started": time.time(), "seats": {}}
     try:
-        from framework.run import canon, entries, fixture as fxm, runner, tasks  # noqa: PLC0415
+        from framework.run import canon, entries, runner, tasks  # noqa: PLC0415
         from framework.ckpt import replay  # noqa: PLC0415
         adapt(a, rec, job)
         tv = tasks.resolve(job["task"])
         rec["task_release"] = tv.release
         Path(a.entries_dir).mkdir(parents=True, exist_ok=True)
         me = job.get("plays_as") or "A"
-        ents = {}
-        if job["kind"] in ("replay", "drill"):
-            w = str(job.get("which") or "final")
-            snap_n = int(w.split(":")[1]) if w.startswith("snapshot:") else None
-            dep = int(w.split(":")[1]) if w.startswith("deploy:") else None
-            ev = replay.controller_entry(Path(job["run"]), job["seat"], snap_n, dep, store_dir=Path(a.entries_dir),
-                                         state=job.get("state") or "fresh", gateway="cut")
-            c = ev.record["harness"]["args"]["controller"]
-            ents[me] = ev
-            rec["seats"][me] = {"from": f"{job['run']}:{job['seat']}", "which": w, "snapshot": c["snapshot"],
-                                "deploy": c.get("deploy"), "files": c.get("files"), "argv": c.get("argv"),
-                                "launch": c.get("launch"), "gateway": c.get("gateway"),
-                                "depends_on_online_model": c.get("depends_on_online_model"), "entry": ev.entry_id}
-        else:
-            ents[me] = entries.resolve(job.get("reference") or "oracle")
-            rec["seats"][me] = {"builtin": job.get("reference") or "oracle"}
-        for s in tv.seats:
-            if s not in ents:
-                ents[s] = entries.resolve(job.get("opponents_entry") or "oracle")
-                rec["seats"][s] = {"builtin": job.get("opponents_entry") or "oracle"}
+        ents = seat_entries(job, tv, a.entries_dir, rec)
         for ev in ents.values():
             entries.keep(ev, runner.runs_root() / "_entries")
         cut = replay.gateway_seat_env(ents)
         rec["gateway_cut_seats"] = sorted(cut)
-        over = {str(k): str(v) for k, v in (job.get("env") or {}).items()}
-        if job.get("level") is not None:
-            over["RCB_LEVEL"] = str(job["level"])
-        if a.platform_cpus:
-            over["RCB_PLATFORM_CPUS"] = f"last:{a.platform_cpus}"
-            over["RO_PLATFORM_UNDERSIZE"] = "allow"
-        seed = int(job["seed"])
-        dev = seed if seed in (tv.dev_seeds or []) else (tv.dev_seeds or [1])[0]
-        if seed != dev:
-            over.update(DUEL_SEED=str(seed), RCB_SEED=str(seed))
-        rec["overrides"] = over
-        fixture = fxm.make(tv, ents, seed=dev, created_by="growth-retest", overrides=over or None,
-                           rerun={"max_runs": 1, "on_faults": list(fxm.DEFAULT_RERUN["on_faults"])})
+        fixture = fixture_of(job, tv, ents, rec, a.platform_cpus)
         if a.dry:
             rec["dry"] = True
             rec["fixture"] = fixture.get("fixture_id") if isinstance(fixture, dict) else None
@@ -407,11 +463,15 @@ def main(argv=None) -> int:
                 rec["seats"][s].update(joined=(fin.get("joined") or {}).get(s), applied=st.get("applied"),
                                        observations=st.get("observations"), refused=st.get("refused"),
                                        gateway_requests=replay.replay_gateway(rd, s))
-            g = (rec["seats"][me].get("gateway_requests") or {})
-            rec["gateway_cut_ok"] = (me not in cut and job["kind"] == "reference") or \
-                (me in cut and int(g.get("model_calls") or 0) == 0)
-            rec["program_acted"] = bool(rec["seats"][me].get("applied"))
-            rec["gpu_needed"] = gpu_needed(rd, me)
+            if job["kind"] == "team":
+                team_flags(job, rec, cut)
+                rec["gpu_needed"] = any(gpu_needed(rd, s) for s, x in rec["seats"].items() if "from" in x)
+            else:
+                g = (rec["seats"][me].get("gateway_requests") or {})
+                rec["gateway_cut_ok"] = (me not in cut and job["kind"] == "reference") or \
+                    (me in cut and int(g.get("model_calls") or 0) == 0)
+                rec["program_acted"] = bool(rec["seats"][me].get("applied"))
+                rec["gpu_needed"] = gpu_needed(rd, me)
             if fin.get("drill") is not None:
                 rec["drill"] = fin.get("drill")
     except BaseException as e:  # noqa: BLE001
