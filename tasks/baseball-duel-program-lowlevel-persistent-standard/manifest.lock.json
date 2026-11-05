@@ -77,6 +77,11 @@
   "core": "0.5.31",
   "declared": [
    {
+    "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
+    "path": "integrity.tolerance",
+    "source": "sports/baseball/fullload.json: ADHOC-20261105T172731-a796e2/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)"
+   },
+   {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
     "path": "seat_resources.disk",
     "source": "decisions 9 and 14 (10-21); release rule 11-02"
@@ -88,10 +93,6 @@
    }
   ],
   "gaps": [
-   {
-    "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/baseball/fullload.json)"
-   },
    {
     "path": "private.seed_pool",
     "why": "the sport has no registered hidden seed set (tools/seeds.py)"
@@ -109,7 +110,7 @@
   },
   "legacy_task_id": "baseball-duel-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:4729dfc9437503e4970be4a058572d0a12cd9ae646dc8ee8db9dcd19a2866dd3",
+   "source": "sha256:0dafaf05d6e690c3724aaddf2da677b7ff6811ec9f84da1dc2ae1bca501ba0e2",
    "stale": null
   },
   "resolver": "framework.task.lock",
