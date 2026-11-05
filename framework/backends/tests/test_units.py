@@ -360,7 +360,7 @@ class DevWaivers(unittest.TestCase):
         sg = [r for r in off["checks"] if r["name"] == "service_guarantee"][0]
         self.assertEqual((off["result"], sg["category"], sg["ok"], sg.get("waived")),
                          ("refuse", "certification", False, None))
-        rows = [{"name": "service_guarantee", "need": "tabletennis x10, 2 seats", "offer": "none", "ok": False}]
+        rows = [{"name": "service_guarantee", "need": "badminton_g1 x1, 2 seats", "offer": "none", "ok": False}]
         self.assertEqual(base.verdict_of(rows, "official"), "refuse")     # the service guarantee alone
         self.assertIsNone(rows[0].get("waived"))
         self.assertEqual(base.verdict_of(rows, "dev"), "accept")

@@ -210,7 +210,7 @@ class Records(unittest.TestCase):
         hook = REPO / "sports" / "soccer_ssl" / "grade.py"      # the sport's scoring hook (a Run's task/sport_grade.py)
         self.assertEqual(league.fouls_of(SSL_FINAL, hook)["A"], {"fouls": 4, "cards": {"yellow": 1, "red": 0}})
         self.assertEqual(league.fouls_of(SSL_FINAL, hook)["B"]["cards"]["red"], 1)
-        self.assertEqual(league.fouls_of({"sport": "tennis"}), {})
+        self.assertEqual(league.fouls_of({"sport": "badminton_g1"}), {})      # a final with neither: {}
 
 
 class DriverAndTasks(unittest.TestCase):

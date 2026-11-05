@@ -5,7 +5,7 @@ there by `tools/sportlib.py`), so sport code keeps writing `from skilleval.contr
 
 The two modes:
 
-- **High level, Agent as Athlete**: the platform provides the sport's skill API (e.g. table tennis `hit`, hello's
+- **High level, Agent as Athlete**: the platform provides the sport's skill API (e.g. the drone's `fly`, hello's
   `aim`), and the player makes the competitive decisions.
 - **Low level, Agent as Robotics Engineer = open robot control**: the player gets the robot model, a joint / actuator
   interface with real limits, proprioception, physics and generic engineering tools (IK / FK / Jacobians, optimizers,
@@ -15,7 +15,7 @@ The two modes:
   methods. **The official score is the match result only.**
 
 **Where this library stands: a skill contract is an optional diagnostic entry point, not the definition of the
-engineer.** If the player leaves a skill under `/app/output/skill/` (e.g. table tennis `hit.py`), the evaluator here can
+engineer.** If the player leaves a skill under `/app/output/skill/` (e.g. the drone's `fly.py`), the evaluator here can
 run the hidden-request test and the competition test on it after the match; the result is reported separately as a
 capability diagnostic and never enters the official score. Without one, the match is played and scored as usual. The
 "mandatory deliverable" and the "skill in the loop" (the core action in a match must go through the player's skill)
@@ -108,12 +108,12 @@ The report holds two of the three numbers (the third is the match result itself,
   contract check (`--checks`: the contract's request schema equals the high-level action's schema, except for the
   core's `entity` field, which names the robot when one seat commands several; every case's request is legal).
 
-## How the three pilots map onto this interface
+## How three release sports map onto this interface
 
-| | table tennis | fencing | air hockey | hello |
+| | drone | javelin (G1) | curling (G1) | hello |
 |---|---|---|---|---|
-| skill API | `hit(t, pos, normal, vel)` | `strike(t, point, dir, vel)`, optional `guard`, `step` | `strike(t, x, y, dx, dy, speed)`, `move(x, y)` | `aim(x, y)` |
-| contract | `lowlevel/contract.py` → `SkillContract`: `pos` a vector with `box`, `normal` `nonzero`, `vel` `max_norm` 8; tolerances 2 cm / 3° / 0.15 m/s + 10 % / 10 ms | same shape; tolerances 2 cm / 3° / 0.15 + 10 % / 10 ms | tolerances on the outgoing ball (time, position, direction and speed) | landing point 3 cm |
-| deliverable | `/app/output/skill/hit.py`, `memory = "per_case"` | `/app/output/skill/strike.py` | the pilot uses a class interface, to become a function on migration | `/app/output/skill/aim.py` |
-| evaluation hook | `api_case`: restore from a snapshot, call `step` every 2 steps; `competition_match`: its own real-time loop (L1–L4) | as table tennis | as above | `api_case` one flight; `competition_match` uses `SkillLayer` |
-| boundary baseline | `ik_block` | `ik_rest` | `baseline_ik` | aim the heading, fixed release speed |
+| skill API | `fly(vx, vy, vz, yaw_rate, duration)`, optional `step` | `throw(speed, angle, heading)`, optional `step` | `throw(speed, angle, spin)` | `aim(x, y)` |
+| contract | `skill_api.py` → `SkillContract`: the velocity at the end of the duration within 0.4 m/s + 25 % of the change asked for, the heading within 8°; no refusal, no crash | the release speed within 0.3 m/s + 3 %, angle and heading within 3°; no foul | the release speed within 0.0076 m/s, direction within 0.1031°, the release point within 54 mm; the requested spin, no delivery fault | landing point 3 cm |
+| deliverable | `/app/output/skill/fly.py` | `/app/output/skill/throw.py` | `/app/output/skill/throw.py` | `/app/output/skill/aim.py` |
+| evaluation hook | `api_case`: from the exact state of a reference match, `step` every 2 control steps; `competition_match`: our reference pilot's fly calls lowered by the skill, one round | the throwing kit's (`sports/_kit/throwing/lowlevel.py`): one trial from the ready stance | `api_case` one delivery without execution scatter; `competition_match`: a match against the scripted team | `api_case` one flight; `competition_match` uses `SkillLayer` |
+| boundary baseline | the hover throttle, sticks centred | the right arm alone swung at full speed | the push to the requested speed, the slide pose held | aim the heading, fixed release speed |
