@@ -99,13 +99,15 @@ class Game:
         self.ball_hist: dict = {}                       # step -> (in play, p, v, w): the ball as the world had it
         self.machine = None                             # a practice world's ball machine (devworld.Machine)
         self.listeners: list = []
+        self.opp_viewer = None                          # a retest level's view (Match.partner_view; opponent.PARTNERS)
         if opponent_level is not None:
             import opponent
             tm = opponent_timing or opponent.default_timing()
             self.opp_cam = int(tm.latency("camera") or 0)
             self.opp_lead = int(tm.lead())
-            self.opp_tlag = opponent.truth_lag(self.opp_level, self.opp_cam)
-            if opponent_inline:
+            self.opp_tlag = None if self.opp_level in opponent.PARTNERS else opponent.truth_lag(self.opp_level,
+                                                                                               self.opp_cam)
+            if opponent_inline and self.opp_level not in opponent.PARTNERS:   # (a retest level's: Match sets it)
                 self.opp = opponent.Program("B", self.opp_level, self.seed, self.opp_cam, self.opp_lead,
                                             lv=opponent_lv, threaded=False)
         self._start_point(0)
@@ -291,6 +293,8 @@ class Game:
     def opp_view(self) -> dict:
         """The opponent's view of this step (opponent.view: its seat's channels and latencies)."""
         import opponent
+        if self.opp_viewer is not None:
+            return self.opp_viewer()
         return opponent.view(self, "B", self.opp_cam, self.opp_tlag)
 
     def opp_command(self, cmd: dict) -> dict:

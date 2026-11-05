@@ -180,7 +180,7 @@ formats = ["match", "duel"]
 levels = ["low"]
 note = "The practice world is the match's world (the same G1, joint interface, physics, referee, cameras) with the world seed 1 000 000 + your seed. Opponent none: the other side is off the field (robot B is not built: the world holds your G1, the ball, the table and the net), and the ball machine feeds balls from /set to your half, each unit judged as in the match (a good return is your point); you never serve; endless. Opponent practice_player: the practice player, a program of the platform's (not the official opponent, at none of its levels) on the other G1: it acts through the same joint layer and reads the ball's true position (its own seat only, never yours); the duel's world with you on your robot (format match: robot A), a game to 11 under the duel's rules (both players serve; scene {first: you | opponent}); you see the duel seat's observation fields and replies. Format duel, opponent self: the duel itself with both robots yours (acts {A: [...], B: [...]}; scene {first: A | B}). The official opponent is never available for practice. Practice never counts."
 
-[devworld.practice_player]            # the practice player (core/practice_player.py): a program of the platform's own in its own container, reached only through the practice service; its files are sports/tabletennis_g1/practice_player/ (never in the sim, the seat image or the practice tree); what it is: README.md
+[devworld.practice_player]            # the practice player (core/practice_player.py): a program of the platform's own in its own container, reached only through the practice service; its files are sports/tabletennis_g1/practice_player/ (never in the seat image or the practice tree; in the sim only for platform_levels below); what it is: README.md
 official = false                      # none of the official opponent's levels; framework/task/practice.py refuses a practice player that is official, holds an official file or imports an official module
 player = "refpartner:RefPartner"      # module:class with core/local.py's player interface (g1tt-12, C3-strong; README.md lists the variants)
 level = "low"                         # its action level: the joint layer, as every player of this sport
@@ -189,6 +189,10 @@ truth_state = true                    # g1tt-12 (declared): in a practice world 
                                       # (state.robot.practice_truth); no images
 realtime_images = false               # in a realtime practice world it gets its state only (core 0.5.23): no frames drawn for it
 every = 2                             # it observes every 2 control steps (its 50 Hz controller); its acts take effect with the match's timing
+platform_levels = [21]                # retest-only level of format match (tools/sportlib.retest_levels): never offered to a
+                                      # seat (not in [formats.match] or [official] levels); the platform seat plays the
+                                      # practice player on robot B (sim/opponent.py PartnerProgram); the platform's own
+                                      # growth re-test runs it (sports/tabletennis_g1/retest.toml)
 resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player[_<seat>])
 strength = "TT1104 (g1tt-12, in-process games to 11, screen/practice_player_hooks.py, one CPU per game; practice player on robot A): vs L1 16/16 (176:26), vs L2 16/16 (176:42), vs L3 16 seeds 15/16 (173:96), vs our camera reference program 8/13 (127:110); the camera reference itself on the same seeds: vs L1 16/16 (176:33), vs L2 16/16 (176:42), vs L3 15/16 (169:98); partner:Partner (the practice player up to g1tt-11) vs L1 0/8 (30:88). README.md, the practice player"
 
@@ -205,7 +209,7 @@ practice_package = "open"             # package 1, the fully open practice: the 
 shared_physics = ["plugin.py", "sport.toml", "sim/g1world.py", "sim/g1duel.py", "sim/serve.py", "sim/ballmodel.py",
                   "sim/scene", "camera_lod"]            # camera_lod: the cameras' simplified G1 meshes (g1tt-10)
 public_practice = ["sim/devworld.py", "seat"]
-private_official = ["builtin_players.py", "grade.py", "sim/opponent.py", "sim/opp_worker.py", "lowlevel/reference", "lowlevel/boundary", "screen"]
+private_official = ["builtin_players.py", "grade.py", "sim/opponent.py", "sim/opp_worker.py", "lowlevel/reference", "lowlevel/boundary", "screen", "practice_player"]
 lazy_private = ["plugin.py:builtin_players", "plugin.py:opponent", "sim/g1duel.py:opponent"]
 skill_code = ["../../bodies/unitree_g1/unitree_walk.py", "../../bodies/unitree_g1/unitree_walk.toml", "../../bodies/unitree_g1/falcon.py", "../../bodies/unitree_g1/falcon.toml", "../../bodies/unitree_g1/agile.py", "../../bodies/unitree_g1/agile.toml", "../../bodies/unitree_g1/kick.py"]   # the robot library's G1 walkers and kick (#467; v0.1 1.6): never in the seat (the world runs none of them: lib/g1_hold.py)
 

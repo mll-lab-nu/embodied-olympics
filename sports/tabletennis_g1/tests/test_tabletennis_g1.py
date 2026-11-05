@@ -415,3 +415,60 @@ def test_oracle_acts_pass_the_core_checks():
         m.step()
         m.step()
     assert n == 4 and plugin.SPORT
+
+
+# ------------------------------------------------------------------------------------------------ growth re-test (11-04)
+def test_retest_level_plays_the_practice_player():
+    """The retest-only level 21 (sport.toml [devworld.practice_player] platform_levels; framework/growth's strongest
+    tier) puts the practice player (practice_player/refpartner.py RefPartner, opponent.PARTNERS) on robot B through the
+    joint layer: it reads its own seat's view with the ball's true frames (never A's), acts every 2 control steps, no
+    act refused or failed; in line (a Game used directly) and as the platform seat (core/local.py: its own process)."""
+    import opponent as OP
+    import plugin
+    from core import local
+    from core.sport import parse_action
+    S, m = _build(level=21, seed=3)
+    assert m.partner and isinstance(m.g.opp, OP.PartnerProgram) and m.g.opp.ref == OP.PARTNERS[21]
+    assert m.g.opp.every == 2
+    pl = local.make_players(S, m.cfg, {"A": "reference"}, plugin=str(SPORT / "plugin.py"))["A"]   # A serves to it
+    views, L = local.Views(S, m.cfg, m, {}, False, str(SPORT / "plugin.py")), _layer()
+    truth = 0
+    for _ in range(700):
+        if m.k % 5 == 0:
+            body = pl.act(views.view("A", {"phase": "running", "world": "running", "step": m.k, "t_sim": m.k * m.dt,
+                                           "done": False}))
+            if body:
+                m.apply("A", parse_action(L, "A", body, m, {}))
+        m.step()
+        truth += "practice_truth" in m.partner_view()["state"]["robot"]
+        assert "practice_truth" not in m.observe("A")["robot"]
+    st = m.g.opp.stats
+    assert st["acts"] >= 300 and st["refused"] == 0 and st["faults"] == 0, st
+    assert m.g.commands["B"] is not None and truth > 0, (m.g.commands, truth)
+    cfg = MatchConfig(sport="tabletennis_g1", format="match", seats=("A",), seed=3, level=21, action_level="low")
+    r = local.play(S, cfg, _stand(), data=None, render=False, plugin=str(SPORT / "plugin.py"), max_steps=400)
+    rep = r["platform_seat"][plugin.OPPONENT]
+    assert rep["mode"] == "process" and rep["replies"] == rep["observations"] > 0 and rep["dropped_replies"] == 0, rep
+
+
+def test_retest_level_is_never_offered():
+    """Level 21 is declared for the platform only: not in format match's levels, the official ladder or the hidden
+    seed cells, never in a seat's /spec, a task's instruction or its taskspec; practice_player/ (in the simulator
+    directory with platform_levels) is private_official, so it never reaches a seat; the duel has no opponent."""
+    import plugin
+    D = plugin.DECL
+    lv = D["devworld"]["practice_player"]["platform_levels"]
+    assert lv == [21] and tuple(lv) == plugin.RETEST_LEVELS
+    assert not set(lv) & set(D["formats"]["match"]["levels"]) and not set(lv) & set(D["official"]["levels"])
+    assert not any(k.endswith("L21") for k in D["official"]["hidden_seeds"]["counts"])
+    assert "practice_player" in D["package"]["private_official"]
+    S, m = _build(level=1)
+    spec = json.dumps(S.spec(m.cfg, "A", m))
+    assert "practice_player" not in spec and "refpartner" not in spec.lower()
+    S, m = _build("duel", level=21)
+    assert not m.partner and m.g.opp_level is None
+    for d in sorted((REPO / "tasks").glob("tabletennis_g1-*")):     # the source tree (no tasks/ in a simulator)
+        for f in ("instruction.md", "taskspec.json", "task.toml"):
+            if (d / f).exists():
+                t = (d / f).read_text()
+                assert "L21" not in t and "level 21" not in t and "platform_levels" not in t, (d.name, f)

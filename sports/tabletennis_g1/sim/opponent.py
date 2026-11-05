@@ -722,3 +722,71 @@ class Opponent:
                 self.g.toss(self.side, c["pos"], c["height"])
             else:
                 self.g.install(self.side, c)
+
+
+# ================================================================================================ retest opponents
+# format match's retest-only levels (sport.toml [devworld.practice_player] platform_levels; never offered to a seat:
+# not in [formats.match] levels, the official ladder, the seeds, the instruction or /spec): the platform's practice
+# player (practice_player/, in the simulator directory only when these levels are declared: tools/sportlib.py) on
+# robot B as it plays in a practice world (the growth re-test's strongest tier, framework/growth)
+PARTNERS = {21: "refpartner:RefPartner"}    # the reference with the ball's true position (practice player since g1tt-12)
+
+
+def _partner_class(ref: str):
+    import importlib
+    d = str(HERE.parent / "practice_player")
+    if d not in sys.path:
+        sys.path.insert(0, d)
+    mod, cls = ref.split(":")
+    return getattr(importlib.import_module(mod), cls)
+
+
+class PartnerProgram:
+    """A retest-only level's opponent program (Program's interface: decide(job) per step, in the platform seat or in
+    line): the practice player (PARTNERS) with what its practice world gives it: its seat's view (job["obs"] =
+    Match.partner_view: the whitelisted state of robot B with state.robot.practice_truth, sport.toml
+    [devworld.practice_player] truth_state; no images: realtime_images = false) and its /spec (Match.partner_spec), a
+    decision every `every` control steps (sport.toml [devworld.practice_player] every, as its practice world calls it), its act body checked by the joint layer (parse = the plugin's
+    validate; a refused body is counted, as a seat's) and taking effect at the seat's L after its decision step, as
+    every level's commands."""
+
+    def __init__(self, level: int, seed: int, spec: dict, parse, every: int):
+        self.level, self.ref = int(level), PARTNERS[int(level)]
+        self.player = _partner_class(self.ref)(spec, "B", int(seed))
+        self.every = max(1, int(every))
+        self.parse = parse
+        self.shots: list = []
+        self.stats = {"decisions": 0, "acts": 0, "refused": 0, "faults": 0, "act_ms": []}
+        self.n = 0
+
+    def decide(self, job: dict) -> dict:
+        k = int(job["k"])
+        if k % self.every:
+            return {"commands": []}
+        self.stats["decisions"] += 1
+        t0 = time.perf_counter()
+        try:
+            body = self.player.act(job["obs"])
+        except Exception:  # noqa: BLE001  (the player failed: no act this time, as in its practice world)
+            self.stats["faults"] += 1
+            return {"commands": []}
+        self.stats["act_ms"].append(1e3 * (time.perf_counter() - t0))
+        if body is None:
+            return {"commands": []}
+        try:
+            cmd = self.parse(body)
+        except Exception:  # noqa: BLE001  (Refused: as a seat's refused act)
+            self.stats["refused"] += 1
+            return {"commands": []}
+        self.stats["acts"] += 1
+        self.n += 1
+        return {"commands": [cmd], "info_steps": {"state": k, "truth": k}}
+
+    def timing_report(self) -> dict:
+        st = dict(self.stats)
+        ms = sorted(st.pop("act_ms")) or [0.0]
+        return {"partner": self.ref, "every_steps": self.every, **st,
+                "act_ms": {"p50": round(ms[len(ms) // 2], 3), "max": round(ms[-1], 3)}}
+
+    def digest(self) -> str:
+        return hashlib.sha256(json.dumps([self.ref, self.n, self.stats["decisions"]]).encode()).hexdigest()

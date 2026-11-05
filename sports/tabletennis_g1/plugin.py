@@ -64,7 +64,11 @@ REQUEST_LAYOUT = ("2 rows x 4 columns. Row 1: camera behind your robot looking d
                   "view_times). Yellow marks every 0.25 m along the table edges. The side camera looks along +x: your "
                   "robot is on the right.")      # the request camera (core/local.py in-process play, the tools)
 STREAM = (DECL.get("observation") or {}).get("camera_model") == "stream"
+PP_EVERY = int(((DECL.get("devworld") or {}).get("practice_player") or {}).get("every") or 1)   # its decisions: every n steps
 PP_TRUTH = bool(((DECL.get("devworld") or {}).get("practice_player") or {}).get("truth_state"))
+RETEST_LEVELS = tuple(int(x) for x in ((DECL.get("devworld") or {}).get("practice_player") or {}).get("platform_levels")
+                      or ())            # format match's retest-only levels (tools/sportlib.retest_levels): never offered
+#                                         to a seat; the opponent is then the platform's practice player (opponent.PARTNERS)
 PP_TRUTH_BACK = (2, 4, 6, 8)            # g1tt-12: the practice player's truth frames, control steps back (the cameras'
                                         # latency L = 2, then a frame every 20 ms: what its cameras would show)
 ACT_CALL = ("{'type':'joints','q':[29 targets] or [[29], ...] (rows, one per 10 ms step from the next) or 17 / rows of "
@@ -187,6 +191,7 @@ class G1TT(MatchBase):
         pr = (cfg.params or {}).get("practice") or {}
         self.practice = pr.get("opponent")
         self.machine = None
+        self.partner = False                            # the opponent is the practice player (a retest-only level)
         if self.practice == "none":                     # the ball machine; the other side is off the field
             import devworld
             self.g = g1duel.Game(seed=cfg.seed, first="A", sides=SOLO)
@@ -207,6 +212,13 @@ class G1TT(MatchBase):
             self.g = g1duel.Game(seed=cfg.seed, first="A", opponent_level=level,
                                  opponent_timing=parity.seat_timing(cfg, DECL),
                                  opponent_inline=not getattr(cfg, "platform_seat", None))
+            if level in RETEST_LEVELS:                  # the practice player on robot B: its seat's view (partner_view)
+                import opponent
+                self.partner = True
+                self.g.opp_viewer = self.partner_view
+                if not getattr(cfg, "platform_seat", None):
+                    self.g.opp = opponent.PartnerProgram(level, int(cfg.seed), self.partner_spec(), validate,
+                                                         PP_EVERY)
         self.dt = DT
         self.reviewed = 0
         self.side_names = {"A": "A", "B": "B" if self.duel else OPPONENT}
@@ -316,7 +328,8 @@ class G1TT(MatchBase):
                         for p in g.points[-2:]],
              "heard": g.heard(side)}
         pr = (self.cfg.params or {}).get("practice") or {}
-        if PP_TRUTH and self.practice == "practice_player" and seat == pr.get("practice_player") \
+        if PP_TRUTH and (self.practice == "practice_player" and seat == pr.get("practice_player")
+                         or seat == OPPONENT and self.partner) \
                 and o["ball_state"] == "coming to you" and o["ball_in_play"]:
             # g1tt-12 (declared: sport.toml [devworld.practice_player] truth_state): the practice player's own seat,
             # never the practising seat, reads the ball's true position at its frames' steps (practice worlds only;
@@ -331,6 +344,25 @@ class G1TT(MatchBase):
             for p in o["points"]:
                 p["winner"] = {"A": "you", "B": "opponent"}.get(p["winner"], p["winner"])
         return o
+
+    def partner_view(self) -> dict:
+        """A retest level's opponent view, as the practice player's practice world gives it (realtime_images = false):
+        the whitelisted state of robot B with the ball's true frames (state.robot.practice_truth), no images
+        (opponent.PartnerProgram)."""
+        from core import spec as spec_mod
+        from core.observe import filter_fields
+        if "whitelist" not in _LOCAL:
+            _LOCAL["whitelist"] = spec_mod.whitelist(DECL)
+        st, _ = filter_fields(self.observe(OPPONENT), _LOCAL["whitelist"])
+        core = {"seat": "B", "phase": "running", "done": False, "world": "running", "step": int(self.g.k),
+                "t_sim": self.g.k * DT}
+        return json.loads(json.dumps({"state": {**core, **st}, "observation": {}}, default=float))
+
+    def partner_spec(self) -> dict:
+        """The practice player's /spec at a retest level (the joint layer, robot B; opponent.PartnerProgram)."""
+        return json.loads(json.dumps({"seat": "B", "side": 1, "protocol": "realtime", "revision": REVISION,
+                                      "action_level": "low", "play": self.cfg.play, "format": self.cfg.format,
+                                      **SPORT.spec(self.cfg, OPPONENT, self)}, default=float))
 
     def camera_job(self, seat):
         g = self.g
@@ -728,6 +760,9 @@ class TableTennisG1:
         lv = c.get("level")
         level = int(str(lv).lstrip("L")) if lv else int(cfg.level or 1)
         tm = parity.seat_timing(cfg, DECL)
+        if level in RETEST_LEVELS:                      # the practice player (its /spec from a world of this config)
+            return opponent.PartnerProgram(level, int(cfg.seed), SPORT.build(cfg).partner_spec(), validate,
+                                           PP_EVERY)
         return opponent.Program("B", level, int(cfg.seed), int(tm.latency("camera") or 0), int(tm.lead()),
                                 threaded=((getattr(cfg, "platform_seat", None) or {}).get("mode") != "inline"))
 
