@@ -4,7 +4,17 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.26"  # 0.5.26 (TEST1104, 11-04): the series video's render processes stay within the world's pids
+VERSION = "0.5.27"  # 0.5.27 (racing_full race freeze, decided by the owner 11-04; was 0.5.26 on PR #649, renumbered
+# after main's 0.5.26 of TEST1104): a format may declare its own tiebreak names, sport.toml [formats.<f>]
+# tiebreaks_order (core/outcome.py tiebreak_order; testkit tiebreaks_declared, /spec result.tiebreaks and the format's
+# texts use it; the sport's one [tiebreaks] order stays every other format's: unchanged). Stage 4 of a grid format,
+# sport.toml [fairness.grid] {formats, param, series}: grid formats are fair by lot (F1 / A2RL), so each seat's share of
+# the points over series of races (race 1's grid by a seeded lot, every later one by the previous finish) is judged, the
+# grid slot reported as information (testkit grid_series / grid_verdict). [observation.camera_lod] cull (a geom wholly
+# outside a camera's view is not drawn: pixel-identical) and far_lod {distance_m, group} (a body's simplified look, a
+# hidden geom group, drawn beyond that distance) in renderers/mujoco. No match, replay or score changes for a sport that
+# declares none.
+# 0.5.26 (TEST1104, 11-04): the series video's render processes stay within the world's pids
 # limit (256): llvmpipe's threads per process LP_NUM_THREADS = CPUs / processes (its default, one per visible CPU,
 # times 8 processes ran the container out of tasks: "No ffmpeg exe could be found", broken pipes), one libx264 thread
 # per process, ffmpeg found once (IMAGEIO_FFMPEG_EXE) before the processes start, the processes capped by pids.max
