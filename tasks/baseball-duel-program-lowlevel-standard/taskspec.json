@@ -7,10 +7,10 @@
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
-   "text": "If you send nothing, your robot keeps its last command."
+   "text": "If your program sends nothing (or dies), each of your robots keeps the last command in force: joint targets stay at their last row (with their gains and feed-forward torques), Before every pitch the platform places all robots again (the runners on their bases, the batter in the box with the bat, the pitcher on the rubber with the ball, the catcher in its box, the fielders at their stations) with no command in force: the batter's, the pitcher's and the catcher's legs held at their stance, the others' legs held where they stand, every waist and arm held at the ready pose. So a silent batter takes every pitch, a silent pitcher is charged a ball by the pitch timer (15 s, 18 s with a runner on base), a fallen robot is stood up 3 s later where it lies, and each half-inning still ends at 3 outs, the 4th run or its time limit. When your side resigns the match ends."
   }
  },
- "action_layer": "skill",
+ "action_layer": "joint",
  "continuity": "fresh",
  "deliverables": {
   "final_program": "post_match",
@@ -44,7 +44,7 @@
   "machine_vcpu": 48,
   "min_seat": {
    "source": "platform",
-   "vcpu": 4
+   "vcpu": 8
   },
   "min_world": {
    "render": null,
@@ -55,8 +55,8 @@
    "vcpu": 0
   },
   "practice_players": {
-   "count": 0,
-   "vcpu_each": 0
+   "count": 2,
+   "vcpu_each": 1
   },
   "seats": {
    "count": 2,
@@ -67,7 +67,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 46,
+  "total_vcpu": 48,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -81,17 +81,21 @@
  },
  "practice": {
   "access": "throughout",
-  "package": "api",
+  "package": "open",
   "sandbox": {
-   "in_seat": false,
-   "resettable_host": false,
-   "truth": false
+   "in_seat": true,
+   "resettable_host": true,
+   "truth": true
   },
   "sidecar": {
-   "exposes": "public_only",
-   "max_worlds": 0,
-   "opponents": [],
-   "realtime_rehearsal": false
+   "exposes": "public_and_practice_player",
+   "max_worlds": 4,
+   "opponents": [
+    "none",
+    "self",
+    "practice_player"
+   ],
+   "realtime_rehearsal": true
   }
  },
  "protocol": "realtime",
@@ -117,11 +121,17 @@
    ]
   },
   "why_max_chars": 2000,
-  "window_s": 300.0
+  "window_s": 120.0
  },
  "schema": "eo-taskspec/1",
  "scoring": {
-  "continuous": null,
+  "continuous": {
+   "name": "run_margin",
+   "range": [
+    -10.0,
+    10.0
+   ]
+  },
   "hook": "judge",
   "points": null,
   "result": "winner"
@@ -130,15 +140,20 @@
  "seat_resources": {
   "cpus": 16,
   "disk": "40GiB",
-  "gpu_class": null,
-  "gpu_slice": null,
-  "gpus": 0,
-  "memory": "4GiB",
+  "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
+  "gpu_slice": {
+   "equivalent": "about 1.1 × an RTX 4090",
+   "memory": "48GB",
+   "mig_profile": "2g.48gb+gfx",
+   "model": "NVIDIA RTX PRO 6000 Blackwell"
+  },
+  "gpus": 1,
+  "memory": "32GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
   },
-  "pids": 128,
+  "pids": 8192,
   "pool": "shared_per_seat"
  },
  "seeds": {
@@ -153,22 +168,31 @@
  "sensors": {
   "cameras": [
    {
-    "height": 360,
-    "history": 4,
-    "id": "catcher",
-    "latency_steps": 0,
-    "rate_hz": 33.333333,
+    "height": 180,
+    "history": 1,
+    "id": "b1",
+    "latency_steps": 2,
+    "rate_hz": 50.0,
+    "width": 320
+   },
+   {
+    "height": 270,
+    "history": 1,
+    "id": "broadcast",
+    "latency_steps": 2,
+    "rate_hz": 50.0,
     "width": 480
    },
    {
-    "height": 360,
-    "history": 4,
-    "id": "side",
-    "latency_steps": 0,
-    "rate_hz": 33.333333,
-    "width": 480
+    "height": 180,
+    "history": 1,
+    "id": "centrefield",
+    "latency_steps": 2,
+    "rate_hz": 50.0,
+    "width": 320
    }
   ],
+  "delivery": "every_step",
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -184,16 +208,48 @@
     "A",
     "B"
    ],
-   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+   "meaning": "the side that bats first: in the top half of every inning (the visitors); the other side fields first"
   },
   "robots": [
    {
-    "body": "baseball-robot",
+    "body": "unitree_g1",
     "id": "r1"
    },
    {
-    "body": "baseball-robot",
+    "body": "unitree_g1",
     "id": "r2"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r3"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r4"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r5"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r6"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r7"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r8"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r9"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r10"
    }
   ],
   "sides": [
@@ -201,13 +257,21 @@
     "id": "A",
     "kind": "entrant",
     "robots": [
-     "r1"
+     "r1",
+     "r2",
+     "r3",
+     "r4",
+     "r5"
     ],
     "seats": [
      {
       "id": "A",
       "robots": [
-       "r1"
+       "r1",
+       "r2",
+       "r3",
+       "r4",
+       "r5"
       ]
      }
     ],
@@ -217,13 +281,21 @@
     "id": "B",
     "kind": "entrant",
     "robots": [
-     "r2"
+     "r6",
+     "r7",
+     "r8",
+     "r9",
+     "r10"
     ],
     "seats": [
      {
       "id": "B",
       "robots": [
-       "r2"
+       "r6",
+       "r7",
+       "r8",
+       "r9",
+       "r10"
       ]
      }
     ],
@@ -232,38 +304,40 @@
   ]
  },
  "sport": "baseball",
- "task_key": "baseball-duel-athlete",
+ "task_key": "baseball-duel-engineer",
  "termination": {
-  "max_sim_s": null,
-  "max_unit_sim_s": null,
-  "max_units": null,
+  "max_sim_s": 5960.0,
+  "max_unit_sim_s": 745.0,
+  "max_units": 8,
   "rule": {
-   "ref": "baseball/duel@baseball-wallclock-3+duel-2+core-0.2",
-   "text": "The winner: format duel: more bases after 5 plate appearances each; if level, one more plate appearance each until the bases differ, at most 5 times; then (last resort, not from the rulebook) the winner of the last pitch: the batter if it ended the plate appearance on base (walk or hit), else the pitcher; there are no draws."
+   "ref": "baseball/duel@baseball-g1-13+core-0.5",
+   "text": "The winner: more runs; level after the two innings (not from the rulebook): more hits; then fewer walks issued (the pitching's control); then (last resort) a drawing of lots made from the match seed before the game; there are no draws."
   },
-  "wall_bound_s": null
+  "wall_bound_s": 14120.2
  },
  "timing": {
   "clock_s": null,
-  "control_dt_s": 0.01,
+  "control_dt_s": 0.02,
   "grace_s": 300,
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.2,
-  "prepare_s": 1800.0,
-  "slowdown": 20.0,
+  "period_s": 0.02,
+  "prepare_s": 7200.0,
+  "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 7200.0
+  "wall_cap_s": 14827.0
  },
- "title": "Robot baseball · Duel · Athlete",
+ "title": "Robot baseball · Duel · Engineer",
  "tools": {
-  "tier": "baseline"
+  "list_ref": "toolkit",
+  "policies": [],
+  "tier": "toolkit"
  },
- "track": "athlete",
+ "track": "engineer",
  "validity": {
   "faults": {
    "agent": "decide",
