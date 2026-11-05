@@ -22,14 +22,6 @@ name = "robot-coding-bench/archery-program-standard"
 digest = "sha256:87442dd3462ba97ef84aa69d43d14d2bb4d100d01932388e2855328d28d6968d"
 
 [[tasks]]
-name = "robot-coding-bench/baseball-batting-wallclock-program-standard"
-digest = "sha256:e580126a8f9bf39d510eff2ff530822eebc51239d374fee522c16cf8883fa3a1"
-
-[[tasks]]
-name = "robot-coding-bench/baseball-duel-wallclock-program-standard"
-digest = "sha256:d1bbb5ac36cde16a2832f98aa6c6f087e8e74864e0b7ec6e5bc06aca0762b2bc"
-
-[[tasks]]
 name = "robot-coding-bench/basketball-shootout-program-standard"
 digest = "sha256:a51adc820863bf07162e119ce4a46dfcea40ed61c7179bb7298453af7b4e4f76"
 
@@ -220,10 +212,6 @@ digest = "sha256:52ed3725e7bca532d4eb887c7a35276e5e5e9095cd347d9ca3d24caa201fb9b
 [[tasks]]
 name = "robot-coding-bench/javelin-single-program-lowlevel-standard"
 digest = "sha256:6edb232449d46c199fa7c4c62cff923ca456ced049ce574bbeabd6f0bed8a72a"
-
-[[tasks]]
-name = "robot-coding-bench/javelin-single-program-standard"
-digest = "sha256:2901da8aa72b4c77d8586b4974a91ee1d9fab8222e879bf8d7ac67f1083512cb"
 
 [[tasks]]
 name = "robot-coding-bench/soccer-duel-wallclock-program-lowlevel-standard"
@@ -457,3 +445,18 @@ digest = "sha256:619c71153ee58364c238222e7f3614aea424457a1a22a394165e93810d456ee
 name = "robot-coding-bench/billiards_g1-duel-program-lowlevel-persistent-standard"
 digest = "sha256:e684f715b5c4f8fd5a4da8a978181b9ee59a3dfb525f632d993497946b14e6fe"
 
+[[tasks]]
+name = "robot-coding-bench/baseball-duel-program-lowlevel-standard"
+digest = "sha256:fee3c8829df28838e5ed5484f504a34e7e76e286ac9105985a82e4dbf7a0ce45"
+
+[[tasks]]
+name = "robot-coding-bench/baseball-single-program-lowlevel-persistent-standard"
+digest = "sha256:2ec4709378bce018ed6fe4709ce0c1fbc586e15499ecae8fcca42a4a77d95816"
+
+[[tasks]]
+name = "robot-coding-bench/baseball-single-program-lowlevel-standard"
+digest = "sha256:fa85786b0ff78efaac34d8c6b68a0777b06e2198420046256a3cd60c58816264"
+
+[[tasks]]
+name = "robot-coding-bench/javelin-single-program-lowlevel-persistent-standard"
+digest = "sha256:cea3c1d751c2a1155b72511f15b3975c437061002a992e31de393a78b6bdcea4"

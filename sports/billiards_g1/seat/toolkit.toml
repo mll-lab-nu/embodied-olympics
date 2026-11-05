@@ -57,7 +57,7 @@ kind = "library"
 file = "/opt/robot/kit/grip.py"
 source = "../_kit/grip.py"
 sha256 = "22fdc6706a64190544e8917b3f25b8217da512284b1abfd8779517113e049cef"
-version = "kit-0.2.0"
+version = "kit-0.3.3"
 api = ["weld_xml, place(model, data, eq): the cue and the bridge held by a weld in the hands (the stroke stage uses it)"]
 
 [[tools]]
@@ -65,8 +65,8 @@ name = "kit_package"
 kind = "library"
 file = "/opt/robot/kit/__init__.py"
 source = "../_kit/__init__.py"
-sha256 = "8fa453592db17e681dadb3e902a9beb5e3d9b677baaa895f489fa6c8be8f3abd"
-version = "kit-0.2.0"
+sha256 = "c534cec79180184c5bdf09eb36fda5f0eb349a97a00738134a74fe25ca2e5790"
+version = "kit-0.3.3"
 api = ["the package of grip.py"]
 
 [[tools]]
