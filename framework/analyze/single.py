@@ -713,9 +713,10 @@ def _wake_summary(d: RunData, seat, wakes: list) -> dict:
         per.append({"n": w.get("n"), "why": w.get("why"), "s": _r((b - a) if a is not None and b is not None
                                                                   else None),
                     "calls": w.get("calls"), "stopped": w.get("stopped"), "review_sent": w.get("review_sent"),
-                    "tokens": tok})
+                    "tokens": tok, **({"reason": w["reason"]} if w.get("reason") else {})})
     return {"count": len(wakes), "review": sum(1 for w in wakes if w.get("why") == "review"),
             "full_time": sum(1 for w in wakes if w.get("why") == "full_time"),
+            "prepare": sum(1 for w in wakes if w.get("why") == "prepare"),   # Chi 11-05: after an abnormal end
             "review_sent": sum(1 for w in wakes if w.get("review_sent")), "per_wake": per}
 
 

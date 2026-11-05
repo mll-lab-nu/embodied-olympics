@@ -239,6 +239,36 @@ account_env = []
 route = "none"
 config_version = "1"
 
+# stub-prepcrash / stub-prepblock: the platform test seats of the preparation wake (Chi 11-05; wake.py, session_end.py):
+# stub-wake whose first session ends abnormally in the preparation before it deploys, by a non-zero exit code
+# (prepcrash) or with exit code 0 and an Antigravity-form provider-block `result` in its stream (prepblock); it must be
+# woken once (harness_wakes.jsonl why "prepare"), deploy in the woken session and play.
+[[player]]
+id = "stub-prepcrash"
+model = ""
+harness = "testseat"
+harness_version = "1"
+agent_import_path = "players.harnesses.stub_wake:StubWake"
+play = ["program"]
+agent_kwargs = { prep_end = "crash", wake_after_window_s = 30 }
+disabled_tools = []
+account_env = []
+route = "none"
+config_version = "1"
+
+[[player]]
+id = "stub-prepblock"
+model = ""
+harness = "testseat"
+harness_version = "1"
+agent_import_path = "players.harnesses.stub_wake:StubWake"
+play = ["program"]
+agent_kwargs = { prep_end = "blocked", wake_after_window_s = 30 }
+disabled_tools = []
+account_env = []
+route = "none"
+config_version = "1"
+
 # stub-load: the legal full-load test seat (tools/fullload.py; EVALPREP 11-03): stub-stay, and from the kick-off on
 # every CPU the seat may use and its GPU busy (burners at nice 19, half the container's memory touched); no model.
 [[player]]

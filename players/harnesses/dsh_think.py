@@ -51,6 +51,7 @@ def overlay_yaml(effort: str | None, model: str | None) -> str:
 
 class DshThink(SeatThink, BaseInstalledAgent):
     SESSION_PROBE = f"cat {SESSION_FILE} 2>/dev/null; true"
+    END_STREAM = (OUTPUT, "dsh", True)            # how a session ended (session_end.py; the preparation wake)
     options_model = InstalledAgentOptions
 
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):

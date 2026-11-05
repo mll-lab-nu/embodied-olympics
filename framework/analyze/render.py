@@ -131,7 +131,8 @@ def _review_lines(x) -> list:
         per = wk.get("per_wake") or []
         def _tok(t):
             return "—" if not t else f"输入 {t['in'] / 1000:.0f}k（缓存 {t['cached'] / 1000:.0f}k），输出 {t['out']}"
-        L.append(f"- 唤醒 {wk['count']} 次（复盘 {wk.get('review', 0)}，终场 {wk.get('full_time', 0)}），"
+        L.append(f"- 唤醒 {wk['count']} 次（复盘 {wk.get('review', 0)}，终场 {wk.get('full_time', 0)}"
+                 + (f"，准备期异常结束后 {wk['prepare']}" if wk.get("prepare") else "") + "），"
                  f"唤醒后交了复盘 {wk.get('review_sent', 0)} 次。")
         L += ["", "| # | 原因 | 时长 s | 调用 | token | 结束 | 交了复盘 |", "|---|---|---|---|---|---|---|"]
         for w in per[:20]:
