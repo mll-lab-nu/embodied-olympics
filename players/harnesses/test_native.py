@@ -117,6 +117,22 @@ def test_antigravity_api_key():
     assert "--model gemini-4-argon" in t and "--effort medium" in t and "--continue" not in t
 
 
+def test_antigravity_harness_mark():
+    """GEMNUDGE 11-05: agy's command line carries a harness mark of the re-wake (wake.py STOP: the budget stop of a
+    woken session; wake_watch.py programs(): the wake prompt's "your programs running", which lists command lines
+    holding /app/output, as agy's task text does), on a fresh run and on a resumed one (the wake)."""
+    from players.harnesses import wake, wake_watch
+    from players.harnesses.antigravity_think import AntigravityThink
+    a = make(AntigravityThink, "google/gemini-4-argon", reasoning_effort="high")
+    for resume in (False, True):
+        a._resume = resume
+        line = a._command("Write /app/output/controller.toml for the program you fielded last.")
+        assert any(m in line for m in wake.HARNESS_MARKS), line
+        assert any(m in line for m in wake_watch.HARNESS_MARKS), line
+        assert "/app/output" in line and ("--continue" in line) == resume
+    a._resume = False
+
+
 def test_antigravity_subscription_in_seat():
     from players.harnesses.antigravity_think import AntigravityThink
     login = Path(tempfile.mkdtemp())
@@ -184,7 +200,7 @@ def test_players_rows_bind_no_account():
     os.environ["EO_CREDENTIALS"] = "/nonexistent/credentials.toml"
     args = pl.seat_args(rows["gemini"], "A")
     assert "A:auth_mode=api_key" in args and not any("login_dir" in x for x in args), args
-    assert pl.vendor_route(rows["gemini"]) == "gemini;effort=high;side=gemini-3.1-flash-lite-preview"
+    assert pl.vendor_route(rows["gemini"]) == "gemini;effort=high;side=gemini-3.1-flash-lite-preview|gemini-3.5-flash-lite"
     assert pl.think_model(rows["deepseek"]) == "deepseek-flash"
 
 

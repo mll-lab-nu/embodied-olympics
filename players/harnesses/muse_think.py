@@ -52,6 +52,9 @@ class MuseThink(SeatThink, MuseCode):
             raise ValueError(f"muse: no pinned release for version {self._version!r} "
                              f"(players/harnesses/muse_think.py RELEASES: {', '.join(RELEASES)})")
         url, sha256 = RELEASES[self._version]
+        have = await self.exec_as_agent(environment, command=f"MUSE_NO_AUTO_UPDATE=1 {MUSE} --version 2>/dev/null || true")
+        if self._version in str(getattr(have, "stdout", "") or ""):
+            return                       # an installed seat image already holds it (the match seat has no egress)
         await self.ensure_system_dependencies(environment, ("curl", "ca_certificates", "coreutils"))
         await self.exec_as_agent(environment, command=(
             "set -euo pipefail; d=$(mktemp -d); "
