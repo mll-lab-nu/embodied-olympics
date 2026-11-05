@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b5568859352ef224133fc1aa992c519ddb9bf3e64b603b9df6223da18f1f29a4",
+   "digest": "sha256:96ef537859348d972393fee3897ed7e1967d3c1993a42390c533db55a7c33540",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.27"
+   "ref": "eo-host@0.5.30"
   },
   "judge": {
-   "digest": "sha256:e4c55adb38603b309d922c494e29ef7f08cb70e23ecab606f3c0c570d890449a",
+   "digest": "sha256:80a50f0d36902c2ccb667ceaa9545309a523084933781464bfc7b1b33ad02d60",
    "ref": "curling_g1-judge@curling_g1-13"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:160900be334d38485c4ee68e5a89c163aa3c247fb4f8a9f595a437ccd3778f41",
+   "digest": "sha256:800108340d0e0518fcd93fd1de89e11164bd79c8377d521422076f5383a2fa73",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-13"
   },
@@ -24,14 +24,14 @@
    "ref": "curling_g1-practice-player@curling_g1-13"
   },
   "practice_world": {
-   "digest": "sha256:e2f8e185004d78779efcfb0253bb3e69cda1670c5d4836c64ea4f0dc54ced630",
+   "digest": "sha256:ddcbbb4e1e41972869a91509a104cab7b8e61e90c7601ee07f49aeaabfb27471",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-13"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.27"
+   "ref": "renderers@0.5.30"
   },
   "robot_assets": {
    "digest": "sha256:be7e12b045f665279e7151f9a531b3d8bfc6fd42e7f8cb83daebd9b4c716815d",
@@ -44,7 +44,7 @@
    "ref": "curling-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4d5ea4dc92016e1d30a9c9a80b46c487c260ea6ececca8c502ffff2906737fa2",
+   "digest": "sha256:5387d95f43c35104011ca2e73bdf0bae1370898bc4006d445c25704c5139335b",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "curling_g1-world-decl@curling_g1-13"
   },
   "world_plugin": {
-   "digest": "sha256:a27958a11ac12321103a93f2c61cf7e8e75595765c5c0d0350955e6c46c5b786",
+   "digest": "sha256:29475628a35458698955aa8727cfcb80bc1a8d245c6181311683ec69e0d0cf22",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-13"
   }
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.27",
+  "core": "0.5.30",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
