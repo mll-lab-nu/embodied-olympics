@@ -62,8 +62,9 @@ EVERY = 2                    # a decision every 2 control steps (50 Hz of game t
 # games), L3 F3 + aim 0.1 (0.50), the BOSS F3 on the true ball + aim 0.1 (0.10); L1 F1 as it was (1.00).
 # tennis_g1-10 (the maintainer, 2026-11-05): the receiver placed at the centre of the serve's service court with the
 # home rule (sim/court.py, trained/g1player.py), and the BOSS's rally network c8 (rally_c8: F3 fine-tuned on the
-# receive at that placement); L1-L3 keep their networks and styles. The levels recalibrated at the new placement
-# (README.md, screen/levels_record.json).
+# receive at that placement); L1-L3 keep their networks and styles. Re-measured at the new placement (README.md,
+# screen/levels_record.json): stage 5 L1 20/20, L2 6/20, L3 3/20, L4 0/20 (verdict ok); head to head L1 0.175 vs L2,
+# L2 0.443 vs L3 (ordered, not separated: both return every serve), the BOSS 0.614 vs L3.
 LEVELS = {1: dict(rally="rally_f1", serve="serve_s1c2", ball="camera", name="L1", delay_steps=2, ball_lead_steps=2),
           2: dict(rally="rally_f2b", serve="serve_s1c2", ball="camera", name="L2", delay_steps=2, ball_lead_steps=2,
                   ball_noise_m=0.02),

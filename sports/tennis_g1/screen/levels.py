@@ -14,8 +14,9 @@ each; a game that ended level, 10:10 or a level bound since tennis_g1-6, is coun
 return of serve (the receiver's first shot lands in, of the good serves) and the rally continuation (of the
 opponent's in-shots from hit 2 on, the fraction returned in; a shot whose point ended in a D9 let is censored).
 Players (tennis_g1-8): L1 = cam:rally_f1, L2 = cam:rally_f2b:noise=0.02, L3 = cam:rally_f3:aim=0.1, BOSS =
-truth:rally_f3:aim=0.1 (screen/duel.py specs; up to tennis_g1-7 without noise / aim); all with the S1C2 drop serve
-(sim/platform_side.py LEVELS)."""
+truth:rally_f3:aim=0.1 (screen/duel.py specs; up to tennis_g1-7 without noise / aim); since tennis_g1-10 the BOSS is
+truth:rally_c8:aim=0.1 and every player is placed at the service box's centre when it receives, with the home rule
+(sim/court.py, trained/g1player.py); all with the S1C2 drop serve (sim/platform_side.py LEVELS)."""
 from __future__ import annotations
 
 import json
@@ -27,7 +28,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 RECORD = HERE / "levels_record.json"
 NAMES = {"cam:rally_f1": "L1", "cam:rally_f2b:noise=0.02": "L2", "cam:rally_f3:aim=0.1": "L3",   # tennis_g1-8
-         "truth:rally_f3:aim=0.1": "BOSS",
+         "truth:rally_c8:aim=0.1": "BOSS",                                                          # tennis_g1-10
+         "truth:rally_f3:aim=0.1": "BOSS (to tennis_g1-9)",
          "cam:rally_f2b": "L2 (to tennis_g1-7)", "cam:rally_f3": "L3 (to tennis_g1-7)",
          "truth:rally_f3": "BOSS (to tennis_g1-7)"}
 

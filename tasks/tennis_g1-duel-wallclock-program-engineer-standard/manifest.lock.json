@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:c9c01090f2626abe6f99c08e19d1fe94e66b06ec410c02876b91f725537ec4f1",
+   "digest": "sha256:4044842719e69e632ced993edacd47384016c086dd001306de5521c5af3e93bf",
    "in": "seat_runtime",
    "ref": "tennis_g1-practice@tennis_g1-10+core-0.5.31"
   },
@@ -24,7 +24,7 @@
    "ref": "tennis_g1-practice-player@tennis_g1-10+core-0.5.31"
   },
   "practice_world": {
-   "digest": "sha256:f603fa706282323c6b718be1cbb147b895ff540eb39cb7b92ad2a94bad18dc8d",
+   "digest": "sha256:ff29d137fa1deadc5f7ceb5cce7e6acfb2a079f47fdc30ba898f2b2cd7e1747f",
    "in": "official_runtime",
    "ref": "tennis_g1-practice-world@tennis_g1-10+core-0.5.31"
   },
@@ -39,12 +39,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:a79ab67469835ddc13967f87e50c5c01cf3a337f184f5ca5e5d30ce80fd6147e",
+   "digest": "sha256:52cef3acb320f7702d77954fed117aaec20f24bafb26a6fbb41a27fc1671d327",
    "in": "seat_runtime",
    "ref": "tennis-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:0e56471d7df1b6172e89a1c7bca52f49814c0d37bb86ffe2492807ee4d2a19b1",
+   "digest": "sha256:6078363800291c0d4fc97560de6dce80d71ae9cd41a21b4baeed4c26c531d0ed",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "tennis_g1-toolkit@tennis_g1-10+core-0.5.31"
   },
   "world_decl": {
-   "digest": "sha256:4877f3bf4b645bed2977cd019239ea67e99bf8e8a290465c137d94332a9b4172",
+   "digest": "sha256:42ee0ad924045affdc41a68634ec71ab2bb4ca733a57bd74968c05502a4e2498",
    "in": "official_runtime",
    "ref": "tennis_g1-world-decl@tennis_g1-10+core-0.5.31"
   },
   "world_plugin": {
-   "digest": "sha256:309267177030366a5f321c109420e7088aa95e3697a2ff0522c136a343fc0257",
+   "digest": "sha256:d3befc104e9aa04e57f95e51190e35238d8efa33819e3b6871a3388a95f05941",
    "in": "official_runtime",
    "ref": "tennis_g1-world@tennis_g1-10+core-0.5.31"
   }
@@ -109,7 +109,7 @@
   },
   "legacy_task_id": "tennis_g1-duel-wallclock-program-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:5879e4091ba0320bd60dcbb8e362bbe5fe9989189d7c3f5423122a45c7ad8e2d",
+   "source": "sha256:6c0b04b7494f4bdf5c0555d9e26c57562400fb4cefdd50c77b7ac4049cb30a71",
    "stale": null
   },
   "resolver": "framework.task.lock",

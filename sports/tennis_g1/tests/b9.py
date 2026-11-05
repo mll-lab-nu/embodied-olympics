@@ -23,7 +23,13 @@ upper bound, information only). The runs live outside the repository (the traini
              S1C2: at B9_DELAY=0 (no reaction delay, core 0.5.0) release_games_d0_sensing_f3 FAILED the gate (65/80:
              the drop serve lands 0.4 m deeper from the left half); with the trained players' own timing of option 1
              (every command, the toss included, 2 steps after its state: B9_DELAY=2 B9_TOSS_DELAY=1, as the levels
-             and the reference program since tennis_g1-6) release_games_p2_f3, the gate set
+             and the reference program since tennis_g1-6) release_games_p2_f3, the gate set of tennis_g1-6..9
+  tennis_g1-10 (2026-11-05, a 48-vCPU CPU VM): the receiver placed at the centre of the serve's
+             service court (sim/court.py) and the trained players' home rule (GAME_RECV_HOME=1: the receiver's home
+             moves to the ready spot once its return is struck); the same driver (its harness's ATHLETE metadata read
+             from trained/meta.json, equal to the m14_11 ONNX's: no onnxruntime on the VM), REPO_VENUE=1 B9_DELAY=2
+             B9_TOSS_DELAY=1, seeds 21-24, 20 points, with level 4's rally network c8 (release_games_p2_c8_p05, the
+             gate set) and with F3 (release_games_p2_f3_p05, for comparison)
 
 To rerun (CPU, about 30 min a game; the harness needs its own venv with onnxruntime for ATHLETE's m14_11 ONNX metadata):
     REPO_VENUE=1 B9_DELAY=2 B9_TOSS_DELAY=1 TG_SPORT=sports/tennis_g1 PYTHONPATH=. MUJOCO_GL=egl python -B t6/b9/g1game_drive_t6.py \
@@ -58,6 +64,8 @@ RELEASE_GAMES_D2 = tuple(f"game_red_g1_d2_s{s}.json.gz" for s in (21, 22, 23, 24
 RELEASE_GAMES_D0N_F3 = tuple(f"game_red_g1_d0n_f3_s{s}.json.gz" for s in (21, 22, 23, 24))   # tennis_g1-6: D = 0,
                                                                                             # the joint sensors, F3
 RELEASE_GAMES_P2_F3 = tuple(f"game_red_g1_p2_f3_s{s}.json.gz" for s in (21, 22, 23, 24))     # + the players' 2 steps
+RELEASE_GAMES_P2_C8_P05 = tuple(f"game_red_g1_p2_c8_p05_s{s}.json.gz" for s in (21, 22, 23, 24))   # tennis_g1-10: the
+RELEASE_GAMES_P2_F3_P05 = tuple(f"game_red_g1_p2_f3_p05_s{s}.json.gz" for s in (21, 22, 23, 24))   # box-centre placement
 REPRO_GAME = "game_red_g1_d0_s21.json.gz"
 
 
@@ -174,11 +182,19 @@ def build() -> dict:
     if relp:
         rec["sets"]["release_games_p2_f3"] = dict(game_numbers([load(f) for f in relp]), source=relp)
         files += relp
+    relc = [f for f in RELEASE_GAMES_P2_C8_P05 if (EVIDENCE / f).is_file()]
+    if relc:
+        rec["sets"]["release_games_p2_c8_p05"] = dict(game_numbers([load(f) for f in relc]), source=relc)
+        files += relc
+    relf = [f for f in RELEASE_GAMES_P2_F3_P05 if (EVIDENCE / f).is_file()]
+    if relf:
+        rec["sets"]["release_games_p2_f3_p05"] = dict(game_numbers([load(f) for f in relf]), source=relf)
+        files += relf
     if (EVIDENCE / REPRO_GAME).is_file():
         a, b = load(REPRO_GAME)["points"], load(LADDER_GAME)["points"]
         rec["reproduction"] = dict(source=REPRO_GAME, points=len(a), identical_points_to_ladder_game=a == b)
         files.append(REPRO_GAME)
-    rec["gate_set"] = ("release_games_p2_f3" if relp else "release_games_d0_sensing_f3" if rel6 else
+    rec["gate_set"] = ("release_games_p2_c8_p05" if relc else "release_games_p2_f3" if relp else "release_games_d0_sensing_f3" if rel6 else
                        "release_games_d2" if rel2 else "release_games_d1" if rel else "ladder_game")
     rec["evidence_sha256"] = {f: sha256_of(f) for f in files}     # of the uncompressed originals
     return rec

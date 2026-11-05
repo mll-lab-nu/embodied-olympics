@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:fa0187a9ab61a4ec6f4a0ca9cf71cfe955abd8c685118fb78f7b271943edbf75",
+   "digest": "sha256:a67215efc36c7cb31900264665c826d9548ec49f902f1cfc936dee47da1c2b36",
    "in": "seat_runtime",
    "ref": "tennis_g1-practice@tennis_g1-10+core-0.5.31"
   },
@@ -24,7 +24,7 @@
    "ref": "tennis_g1-practice-player@tennis_g1-10+core-0.5.31"
   },
   "practice_world": {
-   "digest": "sha256:be44988dd4b305a93ee6ed2285e41f7897160d2b32c69d4f37a73a41974b6067",
+   "digest": "sha256:23a871556f73a846d195ec51e7f9fb631e52161bcffc1a45c54d0d78de6d7038",
    "in": "official_runtime",
    "ref": "tennis_g1-practice-world@tennis_g1-10+core-0.5.31"
   },
@@ -39,12 +39,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:0c1f32ff5c22aa559cf08c944ac7208e022de419e06c88983ba916c1c6c17366",
+   "digest": "sha256:f67cb81fc7a9c5c01ba07629a3ea8ead7c1fade25a7cd34104ef171c0c869f0c",
    "in": "seat_runtime",
    "ref": "tennis-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1fa609bf5242eea4ffd983d19776cd3329b4eaf23fe6058368b5d9df6627a384",
+   "digest": "sha256:c06dd0f1c2463a60c1b56f3c6873abcbd6c73fd56c8ca54623d1fa8969d77db0",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "tennis_g1-toolkit@tennis_g1-10+core-0.5.31"
   },
   "world_decl": {
-   "digest": "sha256:4877f3bf4b645bed2977cd019239ea67e99bf8e8a290465c137d94332a9b4172",
+   "digest": "sha256:42ee0ad924045affdc41a68634ec71ab2bb4ca733a57bd74968c05502a4e2498",
    "in": "official_runtime",
    "ref": "tennis_g1-world-decl@tennis_g1-10+core-0.5.31"
   },
   "world_plugin": {
-   "digest": "sha256:309267177030366a5f321c109420e7088aa95e3697a2ff0522c136a343fc0257",
+   "digest": "sha256:d3befc104e9aa04e57f95e51190e35238d8efa33819e3b6871a3388a95f05941",
    "in": "official_runtime",
    "ref": "tennis_g1-world@tennis_g1-10+core-0.5.31"
   }
@@ -109,7 +109,7 @@
   },
   "legacy_task_id": "tennis_g1-duel-wallclock-program-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:5879e4091ba0320bd60dcbb8e362bbe5fe9989189d7c3f5423122a45c7ad8e2d",
+   "source": "sha256:6c0b04b7494f4bdf5c0555d9e26c57562400fb4cefdd50c77b7ac4049cb30a71",
    "stale": null
   },
   "resolver": "framework.task.lock",
