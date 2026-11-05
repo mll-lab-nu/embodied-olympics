@@ -47,9 +47,10 @@ if [ $repo_only = 1 ]; then :; elif [ $# -eq 0 ]; then python3 "$root/tools/task
 # Protocol v1.0: `legacy:` rules (image move, the task protocol v1.0) warn; all other rules fail. RCB_PROTOCOL_STRICT=1 fails on legacy too.
 if [ $repo_only = 1 ]; then :; elif [ $# -eq 0 ]; then python3 "$root/tools/ci/check-protocol-v1.py" || rc=1; else python3 "$root/tools/ci/check-protocol-v1.py" "$@" || rc=1; fi
 # public-release hygiene (tools/ci/check-public-clean.py): CJK, site/person names (tools/ci/public_denylist.txt), public
-# IPs, secret-shaped tokens, credential files. Report-only (counts, never fails) until the cleanup lands;
-# RO_PUBLIC_CLEAN_STRICT=1 makes it a failing check. Bodies over 2 MiB (recorded episodes) are skipped here.
-if [ "${RO_PUBLIC_CLEAN_STRICT:-0}" = 1 ]; then
+# IPs, secret-shaped tokens, credential files; verbatim attributions in tools/ci/public_allowlist.txt. A failing check
+# (any finding fails); RO_PUBLIC_CLEAN_STRICT=0 makes it report-only for a local look. Bodies over 2 MiB (recorded
+# episodes) are skipped here.
+if [ "${RO_PUBLIC_CLEAN_STRICT:-1}" = 1 ]; then
   python3 "$root/tools/ci/check-public-clean.py" --max-mb 2 || rc=1
 else
   python3 "$root/tools/ci/check-public-clean.py" --max-mb 2 --summary --report-only || true

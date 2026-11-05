@@ -18,14 +18,18 @@ Categories (one finding per hit, with file:line, a kind and an area):
   secret_file  tracked files that are credential stores by name (.env, *.pem, id_rsa, .netrc, credentials.json, ...);
                templates (.env.example, *.example.*) are allowed but their contents are scanned like any file.
 
-A line that carries the marker "public-clean: allow" is skipped (deliberate fake values in tests). The checker itself
-and the denylist files are not scanned. Exit status: 1 when anything is found, unless --report-only."""
+A line that carries the marker "public-clean: allow" is skipped (deliberate fake values in tests). Files whose text
+must stay verbatim (licence and NOTICE attributions) cannot carry a marker: tools/ci/public_allowlist.txt names them,
+one rule per line `<path glob> <category> <line regex>`; a finding whose file, category and line text match a rule is
+counted as allowed, not as a finding (--show-allowed lists them). The checker itself and the denylist / allowlist
+files are not scanned. Exit status: 1 when anything is found, unless --report-only (CI: strict, tools/ci/run_all.sh)."""
 import argparse, gzip, io, ipaddress, json, os, re, subprocess, sys, tokenize
 from collections import Counter, defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve()
 DEFAULT_DENYLIST = HERE.parent / "public_denylist.txt"
+DEFAULT_ALLOWLIST = HERE.parent / "public_allowlist.txt"
 ALLOW_MARK = "public-clean: allow"
 
 # --- CJK -----------------------------------------------------------------------------------------------------------
@@ -95,6 +99,50 @@ def load_denylists(paths):
             except re.error as e:
                 sys.exit(f"{p}:{n}: bad regex: {e}")
     return rules
+
+
+def load_allowlist(path):
+    """[(path glob, category, line regex)] from an allowlist file (missing file: no rules)."""
+    rules = []
+    if not Path(path).is_file():
+        return rules
+    for n, line in enumerate(Path(path).read_text().splitlines(), 1):
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        parts = s.split(None, 2)
+        if len(parts) != 3 or parts[1] not in ("cjk", "denylist", "ipv4", "secret", "secret_file"):
+            sys.exit(f"{path}:{n}: bad allowlist rule (want: <path glob> <category> <line regex>)")
+        try:
+            rules.append((parts[0], parts[1], re.compile(parts[2])))
+        except re.error as e:
+            sys.exit(f"{path}:{n}: bad regex: {e}")
+    return rules
+
+
+def split_allowed(root, findings, rules):
+    """(findings, allowed): a finding is allowed when a rule's glob matches its file, the category matches and the
+    rule's regex matches (re.search) the finding's line of the file."""
+    if not rules:
+        return findings, []
+    from fnmatch import fnmatchcase
+    cache, keep, allowed = {}, [], []
+    for f in findings:
+        ok = False
+        for glob, cat, rx in rules:
+            if cat != f["category"] or not fnmatchcase(f["file"], glob) or not f.get("line"):
+                continue
+            if f["file"] not in cache:
+                try:
+                    cache[f["file"]] = (root / f["file"]).read_text(errors="replace").splitlines()
+                except OSError:
+                    cache[f["file"]] = []
+            lines = cache[f["file"]]
+            if f["line"] <= len(lines) and rx.search(lines[f["line"] - 1]):
+                ok = True
+                break
+        (allowed if ok else keep).append(f)
+    return keep, allowed
 
 
 def tracked_files(root):
@@ -365,6 +413,9 @@ def main():
     ap.add_argument("--denylist", action="append", default=[], help="extra denylist file (repeatable)")
     ap.add_argument("--category", action="append", choices=["cjk", "denylist", "ipv4", "secret", "secret_file"])
     ap.add_argument("--max-per-file", type=int, default=20, help="per-file lines printed in the text report")
+    ap.add_argument("--allowlist", default=str(DEFAULT_ALLOWLIST),
+                    help="verbatim attributions that stay (default tools/ci/public_allowlist.txt)")
+    ap.add_argument("--show-allowed", action="store_true", help="list the allowed findings too")
     ap.add_argument("--max-mb", type=float, default=0,
                     help="skip the contents of files (gz: compressed size) larger than this many MiB; their names are "
                          "still checked (0 = no limit; CI uses a limit, the full inventory none)")
@@ -373,7 +424,8 @@ def main():
     lists = [DEFAULT_DENYLIST] + [Path(x) for x in a.denylist] + \
             [Path(x) for x in os.environ.get("RO_PUBLIC_DENYLIST", "").split(":") if x]
     rules = load_denylists([p for p in lists if p.is_file()])
-    skip_self = {str(p.resolve()) for p in lists} | {str(HERE)}
+    allow_rules = load_allowlist(a.allowlist)
+    skip_self = {str(p.resolve()) for p in lists} | {str(HERE), str(Path(a.allowlist).resolve())}
     cats = set(a.category or ["cjk", "denylist", "ipv4", "secret", "secret_file"])
     scan = Scan(rules, cats, a.max_per_file, a.max_mb)
     files = tracked_files(root)
@@ -383,13 +435,15 @@ def main():
         if str((root / rel).resolve()) in skip_self:
             continue
         scan.scan_file(root, rel)
+    scan.findings, allowed = split_allowed(root, scan.findings, allow_rules)
     summ = summarize(scan.findings)
     rev = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     if a.json:
         Path(a.json).parent.mkdir(parents=True, exist_ok=True)
         Path(a.json).write_text(json.dumps({"rev": rev, "files_scanned": len(files), "skipped": dict(scan.skipped),
                                             "skipped_large": scan.skipped_large,
-                                            "summary": summ, "findings": scan.findings}, ensure_ascii=False,
+                                            "summary": summ, "findings": scan.findings,
+                                            "allowed": allowed}, ensure_ascii=False,
                                            indent=1))
     if not a.summary:
         by_file = defaultdict(list)
@@ -409,6 +463,11 @@ def main():
           + (f"; contents skipped: {dict(scan.skipped)}" if scan.skipped else ""))
     for c, n in summ["by_category"].items():
         print(f"  {c:12s} {n}")
+    if allowed:
+        print(f"  allowed      {len(allowed)} ({Path(a.allowlist).name}: verbatim attributions)")
+        if a.show_allowed:
+            for f in allowed:
+                print(f"    {f['file']}:{f['line']}: {f['category']}/{f['subtype']}")
     print("  by area (top 25):")
     for area, c in list(summ["by_area"].items())[:25]:
         print(f"    {area:40s} " + "  ".join(f"{k}={v}" for k, v in sorted(c.items())))
