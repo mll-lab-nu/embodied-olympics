@@ -36,7 +36,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ### Reviews
 - After every trial of yours the world freezes for up to 300 s.
 - Use the window to look back: why the trial of yours went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
-- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the trial of yours went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
+- Write the review yourself with `game ready --unit N "WHY" "PLAN"` (N: the trial of yours you review, `review_unit` in `game status` during the window; WHY: why the trial of yours went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score. A review whose window has closed is refused (it is never filed under a later trial of yours).
 - The world resumes when you have sent it, or at the deadline.
 
 ### End
