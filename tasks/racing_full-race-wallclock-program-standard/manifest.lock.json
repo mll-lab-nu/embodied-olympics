@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0e6c5253172fc9a6c85661039755e047cff89f7e23a7909b4fc58fb71edf1b52",
+   "digest": "sha256:7faf6ddcc883dd54c18c3878fa03ce5c0ee337f2c00dc4a0574544462f887da1",
    "in": "official_runtime",
    "ref": "eo-host@0.5.31"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ccdaf9573b43742f88d9b3a36797e103b17f5881407d2c43d15b7570ed7e4072",
+   "digest": "sha256:e5ae0fe7ca3e07f06950cdcc8047a1019d092330c869882afe00d5fe774ad68a",
    "in": "seat_runtime",
    "ref": "racing_full-practice@racing-full-5.1+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "racing_full-practice-player@racing-full-5.1+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:e41281afa2b18705f3b001b46f8293b89fd1b669a052e236ce954bcabaf1d7dd",
+   "digest": "sha256:63a1805a356bd7c659f74d8074cdec616820b6c5f7f9b2acb9a3f3d34066189a",
    "in": "official_runtime",
    "ref": "racing_full-practice-world@racing-full-5.1+core-0.5"
   },
@@ -44,7 +44,7 @@
    "ref": "racing-full-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:873d879eb275c82fe6ac53576e744c8cc16cb2ec2b266deb9f3b76e3197943f8",
+   "digest": "sha256:10d11bbfc17f74a3a327eecb03c4511406ee9b7aa9a0dccc9bddca1214d7cd35",
    "ref": "build:environment/seat"
   },
   "world_decl": {

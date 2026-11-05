@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:25d760da57b63d023e8c35d0a03e588becd0080cce36ca69700bd1f7b4709b88",
+   "digest": "sha256:a38253b5794750bc1d5ce265fb4c9ea9eb1808d69db2962c8a7a109949a0ce0a",
    "in": "official_runtime",
    "ref": "eo-host@0.5.31"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:179fe3cf4108f2d7a3d2481fba862e99f7bdbb1026fad34ec6c13a74105e30ed",
+   "digest": "sha256:54b92fd81d626e759f840eb4c079abe5579a7c3454997f91ac94a266507c9234",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
@@ -39,7 +39,7 @@
    "ref": "billiards-g1-eightball-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:610977bcf95b2aeefa9ee917e1faabf862c2a377e9190332b8010f542565600b",
+   "digest": "sha256:34c4a085adddc87dca09f3ae5af38fb0f9c4fd4f154e80e94de5e76b8f3b61f4",
    "ref": "build:environment"
   },
   "toolkit": {

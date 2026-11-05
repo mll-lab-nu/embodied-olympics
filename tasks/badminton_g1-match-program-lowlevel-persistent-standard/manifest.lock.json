@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0af2b7f8f2b077adc66ed29fbbf63824888343498225ebafee6fe755bfc046f9",
+   "digest": "sha256:7fa435f8ad9606d951a115bc2eee7abfb12e6b1fdd7ab71cdc5e0bac913e47b1",
    "in": "official_runtime",
    "ref": "eo-host@0.5.31"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:2457b5c8aa55384eb58634887520aa48ab1637986d23e40bd7c6845f06913848",
+   "digest": "sha256:39542b8c9666c8ca5ea3e5d498b8e989c42b2b2d56b36276fae171914b1588d6",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -24,7 +24,7 @@
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:aebe87336800682a09e2736b7af4f40a583b4eef8ca8337cb58d37c44e64f606",
+   "digest": "sha256:0a692b9ea29c0a1f94cac4e51a84d919f05f1e4ce71914363653f036629ca0ef",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-12+core-0.4"
   },
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:feed77b5662520a252b216a75bd9c609bd04a5422b536cef859c23e25338026a",
+   "digest": "sha256:4428ac88f4c5b89e3164ededb84f20b80060713e1ab5093aa5e37b20a3bbbe50",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "badminton_g1-toolkit@badminton-g1-12+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:b972c8d83248d90922d6d1e26de77f4d8d7b15ef831d4ece281a34de16b2a434",
+   "digest": "sha256:1d2496a31d8cb3925f0e35a5fd7de011b91ba9bfab95cbe81fbe38c6d22c04a9",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-12+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:a0773b33d77833a6512b460da6c1684dd6a2ec1d888d91c53e34fd790192f860",
+   "digest": "sha256:f2ad013c406568b40bea906c07bf760b6fd2d57d7c8ea6b85ceeb56df4d42c52",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-12+core-0.4"
   }
