@@ -1,4 +1,4 @@
-"""Core 0.5.27 (racing_full race, decided by the owner 11-04):
+"""Core 0.5.27 (a six-car race format, decided by the owner 11-04):
 
   - outcome.tiebreak_order: a format's own [formats.<f>] tiebreaks_order, else the sport's [tiebreaks] order (every
     sport that declares none: unchanged; framework/task rules.format_decl gives it to the format's texts, tested in
