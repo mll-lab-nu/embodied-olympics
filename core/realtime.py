@@ -1140,6 +1140,7 @@ class RealtimeService(Service):
                             if starting:
                                 self.mark_match_start()     # snapshot point (a); devworld gate (core 0.2.38)
                             else:
+                                self.team_space_resume()    # core 0.5.33: the team workspace's own copies again
                                 self.devgate("running")     # a resume
                             # X1RT 11-03: the run's steps count from after the gate's file write (it once took 70 ms
                             # at a beach-volleyball resume: the world started that far behind and caught it up)
@@ -1210,6 +1211,7 @@ class RealtimeService(Service):
                             for s in self.due():                   # core 0.4.0: the review diagnostics' base
                                 self.seats[s].count("reviews_due")
                             self.devgate("review")                 # devworld_access = preparation_review: it reopens
+                            self.team_space_window()               # core 0.5.33: /team shared again in the window
                             self.run_wall += time.monotonic() - self.segment_start
                             self.segment_start = None
                             self.ready_deadline = time.monotonic() + self.review_window(ph.reason)

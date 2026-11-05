@@ -692,12 +692,15 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                          "(`team_channel`) apply.")
         if f["team_space"]:
             p = f["team_space"]
-            setup.append(f"- Team workspace `{p}`: during preparation it is shared with your teammates (a file any "
-                         f"seat writes, changes or deletes there appears the same way in the others' `{p}` within "
-                         "about a second; when two seats change the same file, the newer change wins). When the "
-                         f"match starts each seat keeps its own read-only copy of `{p}` as it is at that moment; from "
-                         "then on nothing is shared between seats and the team channel is the only link to your "
-                         "teammates. Everything outside it (your other files, programs, GPU) is your seat's own.")
+            setup.append(f"- Team workspace `{p}`: while the world stands still (preparation and every review "
+                         f"window) it is shared with your teammates (a file any seat writes, changes or deletes there "
+                         f"appears the same way in the others' `{p}` within about a second; when two seats change "
+                         "the same file, the newer change wins). While the world runs each seat keeps its own "
+                         f"read-only copy of `{p}` as it was when play started or resumed; nothing is shared between "
+                         "seats then and the team channel is the only link to your teammates. A change still being "
+                         "copied when play resumes is not shared until the next review window. Programs may be "
+                         f"redeployed from `{p}` at any time. Everything outside it (your other files, programs, "
+                         "GPU) is your seat's own.")
     lv = platform and ((platform[0].get("controller") or {}).get("params") or {}).get("levels")
     setup.append("- `game spec` gives this match's details (your side and your robots"
                  + (", the opponent's level" if lv else "") + ").")

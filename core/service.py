@@ -417,7 +417,8 @@ class Service(Views, PhaseRules):
         self.acts = Acts(cfg.seats)
         self.deploys = deploys_mod.Deploys()     # D3: the deployment record (final.json `deploys`; record only)
         self.gate_path = self.ts.runtime.get("devgate") or None     # the development-world gate (Service.devgate)
-        # core 0.5.30 (TEAMHSL): the team workspace, synced between teammates' copies until the kick-off
+        # core 0.5.30 (TEAMHSL): the team workspace, synced between teammates' copies until the kick-off (core 0.5.33:
+        # and again in every review window)
         self.teamspace = teamspace_mod.from_env(cfg, self.data, self.ts.runtime.get("teamspace"),
                                                 self.ts.runtime.get("teamspace_uid"), log=self.diag)
         if self.teamspace is not None:
@@ -508,15 +509,16 @@ class Service(Views, PhaseRules):
             return code, out
 
     def team_space_final(self) -> dict:
-        """final.json `team_space` (core 0.5.30): frozen or not, and per side whether the copies were identical at
-        the kick-off (the manifests: <data>/team_space.json)."""
+        """final.json `team_space` (core 0.5.30; 0.5.33: review windows): frozen or not, and per side whether the copies
+        were identical when the sync last stopped (the manifests and every stop and window: <data>/team_space.json)."""
         ts = self.teamspace
-        if self.phase == "over":                 # a match that ends without a kick-off (no-show) stops the sync too;
-            ts.freeze()                          # once sealed, the folders can be removed again (non-root runtimes)
-            if ts.result is not None:
+        if self.phase == "over":                 # the match is over (also without a kick-off: a no-show): the sync
+            ts.end()                             # stops for good; once sealed, the folders can be removed again
+            if ts.done():                        # (non-root runtimes)
                 ts.release()
         res = ts.result or {}
         return {"frozen": ts.frozen.is_set(), "sealed": bool(res), "stats": dict(ts.stats),
+                "windows": ts.opens, "stops": ts.closes,
                 "identical": {side: v.get("identical") for side, v in (res.get("sides") or {}).items()}}
 
     def channel_freeze(self):
