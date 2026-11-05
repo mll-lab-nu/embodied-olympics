@@ -1,27 +1,27 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:25d760da57b63d023e8c35d0a03e588becd0080cce36ca69700bd1f7b4709b88",
+   "digest": "sha256:1a9514109b0d8faf18824d83a17993a12aee9dca0447d2425a827ff4b2eb2e6d",
    "in": "official_runtime",
    "ref": "eo-host@0.5.31"
   },
   "judge": {
-   "digest": "sha256:943e8551e1122ad141cfead5362bb5644fc034071b057b2d59dd413a1d5d9e67",
-   "ref": "billiards_g1-judge@billiards_g1-8"
+   "digest": "sha256:ec67e64acfab700cc81918e602c0379266b7b8398a5a821b2d01004c33aee300",
+   "ref": "billiards_g1-judge@billiards_g1-9"
   },
   "official_runtime": {
    "digest": "sha256:74f89e29e0fb684127661acc64e7c599963b704eea9b7fa5c7ed1a53db769242",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:179fe3cf4108f2d7a3d2481fba862e99f7bdbb1026fad34ec6c13a74105e30ed",
+   "digest": "sha256:4b1c6c90c1ebfbfdf99fb4b0c37a4fc8cae5f42b13737b997975036d57e8214c",
    "in": "seat_runtime",
-   "ref": "billiards_g1-practice@billiards_g1-8"
+   "ref": "billiards_g1-practice@billiards_g1-9"
   },
   "practice_player": {
-   "digest": "sha256:3777722c7e903502e5f2400e2bea953bde4a51207684ae43b97dda13d6317f8c",
+   "digest": "sha256:959b7558a42da8de7272b6f6cf1461abe8cc6e758ad48d73261eb6f779b4ab38",
    "in": "official_runtime",
-   "ref": "billiards_g1-practice-player@billiards_g1-8"
+   "ref": "billiards_g1-practice-player@billiards_g1-9"
   },
   "renderer": {
    "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
@@ -34,28 +34,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:35389cdcc20123d4dc0ad712ddad2a8315135336fc4f4d99f3f79996696df7da",
+   "digest": "sha256:9abd0396f4db50930a6f988616a2bade2892620879d13d6a1dbe680c80464ee0",
    "in": "seat_runtime",
    "ref": "billiards-g1-eightball-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:610977bcf95b2aeefa9ee917e1faabf862c2a377e9190332b8010f542565600b",
+   "digest": "sha256:a965e4cde799ce130985fab23fbaee711344965f9f8cde7e46f4a437b693bb82",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:0b4d3576361a230b10e0b7730b837bf20fa6e2419a4d0fd17aa09c047f00b75e",
+   "digest": "sha256:0b1b568150612ec5c5ae95174f46104d683585f1c5976b0d5bd38a380604a21d",
    "in": "seat_runtime",
-   "ref": "billiards_g1-toolkit@billiards_g1-8"
+   "ref": "billiards_g1-toolkit@billiards_g1-9"
   },
   "world_decl": {
-   "digest": "sha256:dc61e975d3b60df09ec0d94665ef112a69f75bd7e187c453dcb7580ef7bbd948",
+   "digest": "sha256:405fc8d6c721472cd9ca937541351bd7c86a44054549b3e25056f30978a1b1f2",
    "in": "official_runtime",
-   "ref": "billiards_g1-world-decl@billiards_g1-8"
+   "ref": "billiards_g1-world-decl@billiards_g1-9"
   },
   "world_plugin": {
-   "digest": "sha256:557b9cf4a76783c27c10a9a5a7bcae2a10532bd79b378eae91f5382d5abcf36e",
+   "digest": "sha256:f8ffd511549fdc0bb7f3afac320403307ddd0cb4393272efe395c359364dae0c",
    "in": "official_runtime",
-   "ref": "billiards_g1-world@billiards_g1-8"
+   "ref": "billiards_g1-world@billiards_g1-9"
   }
  },
  "compat": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:9407c83eb1c529d747f4ad3b5e687217d3bad9803b268be850c7ed0dd83ea5a4",
+  "digest": "sha256:210e45796947929185977f60882483908d52175b52b3045758efb015dad3bd2a",
   "path": "instruction.md"
  },
  "private": {
@@ -126,16 +126,16 @@
   },
   "legacy_task_id": "billiards_g1-eightball-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:14e9b51ac3ecaeac3940f49212b3552e70138f7897b1c735d3f3667eeed1935b",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:eca288578587fd5e05200b37bdc4f7439de9b2d01c066885edd6a0204cd7157f",
+   "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "billiards_g1-8"
+  "sport_revision": "billiards_g1-9"
  },
  "schema": "eo-task-lock/1",
  "task_key": "billiards-g1-eightball-engineer",
  "taskspec": {
-  "digest": "sha256:99291e1f66c6e3e67b0a5a0ff95631a4a20f82f488f3a483ed4e3c7f29cd6579",
+  "digest": "sha256:ebef7f03f8d1eb13785f2c13f6dd611b0369525fe31fca19e370403faf708f2d",
   "path": "taskspec.json"
  }
 }
