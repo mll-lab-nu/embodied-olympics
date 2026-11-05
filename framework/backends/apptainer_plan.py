@@ -462,7 +462,7 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
     for s, (spec, instruction) in (adapters or {}).items():
         files[f"seats/{s}/driver/spec.json"] = json.dumps(spec, indent=1, sort_keys=True)
         files[f"seats/{s}/driver/instruction.md"] = instruction
-        step(f"driver_{s}", "driver", s, [], 1, 2048, 256, "", _driver_script(site, s, sifs))
+        step(f"driver_{s}", "driver", s, [], 1, 2048, 256, "", _driver_script(site, s, sifs, spec.get("login_host_dir")))
         steps[-1]["needs"] = [f"x/{s.lower()}/exec.sock"]
 
     files["ctl/README"] = "the job controller and the containers' entries (framework/backends/apptainer_node)\n"
@@ -568,15 +568,17 @@ def _script(site, name: str, members: list, cont: dict, binds: dict, sifs: dict,
     return "\n".join(lines) + "\n"
 
 
-def _driver_script(site, seat: str, sifs: dict) -> str:
+def _driver_script(site, seat: str, sifs: dict, login: str | None = None) -> str:
     """A model seat's seat driver (framework/backends/seat_driver.py under the pinned Harbor fork) in its own step:
-    no network; the seat reached only through the exec channel; told to run by the platform's start (the gate)."""
+    no network; the seat reached only through the exec channel; told to run by the platform's start (the gate).
+    `login`: the user's subscription login directory on the node (players/credentials.py login_dir), bound read-only
+    at /eo/login for the adapter to copy into its seat (never into the Run's files)."""
     a = [site.apptainer, "exec", "--containall", "--cleanenv", "--net", "--network", "none",
          "--workdir", f"$NT/work/driver_{seat}", "--pwd", "/eo/repo",
          "--env", "PYTHONPATH=/eo/repo", "--env", "PYTHONUNBUFFERED=1", "--env", "PYTHONDONTWRITEBYTECODE=1",
          "-B", f"$R/repo:/eo/repo:ro", "-B", f"$NT/x/{seat.lower()}:/eo/x:ro", "-B", f"$R/gate/{seat}:/eo/gate:ro",
          "-B", f"$R/seats/{seat}/driver:/eo/status", "-B", f"$R/seats/{seat}/agent_host:/eo/logs",
-         sifs["driver"]]
+         *(["-B", f"{login}:/eo/login:ro"] if login else []), sifs["driver"]]
     run = (f"(while [ ! -e /eo/gate/go ] && [ ! -e /eo/gate/no ]; do sleep 0.5; done; "
            f"[ -e /eo/gate/go ] && echo run) | python3 -m framework.backends.seat_driver /eo/status/spec.json")
     return "\n".join(["#!/bin/bash", f"# step driver_{seat}: the seat driver of seat {seat}", "set -u",

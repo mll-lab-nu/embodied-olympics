@@ -36,7 +36,14 @@ DEFAULT_ALLOW = {"anthropic": ["api.anthropic.com:443"], "chatgpt": ["chatgpt.co
                  # the self-hosted models' routes (players/metering/think_proxy.py VENDOR_ROUTES): plain HTTP,
                  # tunnelled; the endpoints are the operator's: $EO_SELFHOST_ROUTES (selfhost_routes) or the site
                  # file's [egress.allow]
-                 "selfhost_glm": [], "selfhost_deepseek": []}
+                 "selfhost_glm": [], "selfhost_deepseek": [],
+                 # the native-harness vendor routes (players/metering/think_proxy.py VENDOR_ROUTES): the vendor's API,
+                 # and for a subscription route also the auth hosts its harness's OAuth refresh tunnels to
+                 "moonshot": ["api.moonshot.ai:443"], "xai": ["api.x.ai:443"], "deepseek": ["api.deepseek.com:443"],
+                 "meta": ["api.meta.ai:443"], "gemini": ["generativelanguage.googleapis.com:443"],
+                 "cloudcode": ["cloudcode-pa.googleapis.com:443", "oauth2.googleapis.com:443",
+                               "www.googleapis.com:443"],
+                 "kimi_code": ["api.kimi.com:443", "auth.kimi.com:443"]}
 SELFHOST_ENV = "EO_SELFHOST_ROUTES"
 
 

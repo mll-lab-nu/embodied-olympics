@@ -309,6 +309,18 @@ def credential_sources(seat: str, ev, env_file: str | None, explicit: list | Non
 # optional (a second account the legacy run scripts select, a failover pool).
 
 
+def account_kwargs(ev) -> dict:
+    """A native-harness seat's account kwargs (players/credentials.py, the user's own file: names and paths only):
+    auth_mode, and for a subscription whose login the harness reads itself (Antigravity, Kimi Code) login_dir and
+    login_files. The match's adapter needs them (HarborBackend passes them as --seat-kwarg, players.seat_args); the
+    install into an image never gets them (apptainer_harness.installed_image: no login in a committed image).
+    Empty for every other player."""
+    if not ev.player.get("vendor"):
+        return {}
+    from framework.run.entries import pl  # noqa: PLC0415
+    return dict(pl().vendor_kwargs(ev.player))
+
+
 def seat_route(ev) -> str:
     """The model API a seat's gateway calls: the Entry's gateway route (players.toml `route`); `default` is the
     provider's own API (the metering proxy routes Anthropic-style requests to Anthropic, the rest to OpenRouter)."""
