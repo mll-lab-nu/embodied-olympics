@@ -281,6 +281,43 @@ class Backends(unittest.TestCase):
         self.assertEqual(row["practice"], "$NT/work/practice_a/tmp/eo_practice/journal.jsonl")
         self.assertIn(f"{HOME}/.codex/auth.json", row["spec"]["deny_paths"])
 
+    def test_apptainer_node_step(self):
+        """jobctl.py's fullsave step on a fake node: the capture from the seat's bind directories and the practice
+        journal from its practice service's scratch, status/fullsave.json at the end."""
+        node = REPO / "framework" / "backends" / "apptainer_node"
+        with tempfile.TemporaryDirectory() as td:
+            R, NT = Path(td) / "R", Path(td) / "nt"
+            build_tree(Path(td) / "seat")
+            (R / "ctl").mkdir(parents=True)
+            (R / "status").mkdir()
+            for f in ("jobctl.py", "relay.py"):
+                shutil.copy2(node / f, R / "ctl" / f)
+            shutil.copy2(REPO / "framework" / "run" / "fscapture.py", R / "ctl" / "fscapture.py")
+            nt = NT / "eo-x"
+            (nt / "work" / "seat_a").mkdir(parents=True)
+            (R / "seats" / "A").mkdir(parents=True)
+            shutil.move(str(Path(td) / "seat" / "tmp"), str(nt / "work" / "seat_a" / "tmp"))      # the bind dirs
+            shutil.move(str(Path(td) / "seat" / "home" / "player"), str(R / "seats" / "A" / "home"))
+            (nt / "work" / "practice_a" / "tmp" / "eo_practice").mkdir(parents=True)
+            (nt / "work" / "practice_a" / "tmp" / "eo_practice" / "journal.jsonl").write_text('{"op": "start"}\n')
+            spec = fullsave.seat_spec(SimpleNamespace(save=fullsave.settings({"kind": "official"}, {}),
+                                                      snapshot_paths={}), "A", HOME)
+            job = {"slug": "x", "node_tmp": str(NT), "steps": [], "fullsave": {"seats": {"A": {
+                "spec": spec, "roots": [["/tmp", "$NT/work/seat_a/tmp"], [HOME, "$R/seats/A/home"]],
+                "practice": "$NT/work/practice_a/tmp/eo_practice/journal.jsonl"}}}}
+            (R / "job.json").write_text(json.dumps(job))
+            r = subprocess.run([sys.executable, "-c", "import sys; sys.argv = ['jobctl.py', sys.argv[1]]; "
+                                "sys.path.insert(0, sys.argv[1] + '/ctl'); import jobctl; jobctl.fullsave(wait=True)",
+                                str(R)], capture_output=True, text=True, timeout=300)
+            self.assertEqual(r.returncode, 0, r.stderr[-800:])
+            st = json.loads((R / "status" / "fullsave.json").read_text())
+            self.assertIn("fs_capture", st["seats"]["A"])
+            self.assertTrue((R / "fullsave" / "practice" / "practice_A.jsonl").is_file())
+            man = json.loads((R / "fullsave" / "fs" / "A" / "manifest.json").read_text())
+            got = members(str(R / "fullsave" / "fs" / "A" / man["tarball"]))
+            self.assertEqual([p for p in CREDS if p in got], [f"{HOME}/adapter/secret-login.txt"])   # no Entry here
+            self.assertEqual([p for p in KEEP if p not in got], [])
+
 
 if __name__ == "__main__":
     if not shutil.which("zstd"):
