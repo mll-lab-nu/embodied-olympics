@@ -402,7 +402,7 @@ class RaceMatch(MatchBase):
         return cls + [s for s in self.seats if s not in cls]
 
     def tiebreaks(self):
-        """sport.toml [formats.race] tiebreaks_order (decided by the owner 11-04; core 0.5.26 per-format order): a
+        """sport.toml [formats.race] tiebreaks_order (decided by the owner 11-04; core 0.5.27 per-format order): a
         race of six sides is decided by its classification (core/outcome.py: Match.ranking), and the names say how a
         series of races ranks (framework/competition/aggregate.py points_total+last_race@1): the points, then the last
         race's order, then count-back. Within one race all three come down to the classification: the most points

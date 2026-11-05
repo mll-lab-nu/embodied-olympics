@@ -73,10 +73,11 @@ MD_SPORT_MAX = 8000                    # stats.md: the sport statistics part (th
 # rate). The world records the video's frames live (core/spectator.StateLog, ~0.3 ms a frame) and, once the match is
 # graded, draws them in parallel processes on its own CPUs (core 0.5.25, RO_VIDEO_COMPLETE=1): every frame, the file
 # checked against the match (frame count, first and last step, no gap), up to VIDEO_ATTEMPTS attempts of at most
-# VIDEO_ATTEMPT_S each. The series waits for it in platform time: the seats' post-match window opens only when the
-# video is ready (its time starts then; until then every reply says the video is being prepared), the backend
-# reclaims the seats grace_s after that moment (not after the match end), and the line's next match starts only
-# when the previous match's video is complete in its Run (video_problems: the Runner refuses the fixture otherwise).
+# VIDEO_ATTEMPT_S each. Only the NEXT match needs it (Chi 11-04 design correction): the seats' post-match window
+# opens at the whistle and runs as before, the backend reclaims the seats grace_s after the match end, and the world
+# alone goes on until the video is ready; only then is the Run collected, so the line's next match (its feed, its
+# preparation, its seats' clocks) starts only once the previous match's video is complete and checked in its Run
+# (video_problems: the Runner refuses the fixture otherwise).
 # A video that cannot be drawn at all fails loudly: platform/series_video.json says why, the Runner logs it, and the
 # line's next match does not start without it.
 VIDEO = {"RO_VIDEO_FPS": "10", "RO_VIDEO_SIZE": "848x480", "RO_VIDEO_PROCS": "0", "RO_VIDEO_COMPLETE": "1"}

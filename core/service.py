@@ -35,7 +35,8 @@ from .seats import Seat, validity_fields
 from .spectator import Broadcast
 
 VIDEO_PENDING = ("pending", "drawing")      # core 0.5.25: the series video is not ready yet
-VIDEO_PENDING_NOTICE = ("The match is over and its result is final. The platform is drawing the broadcast video of "
+VIDEO_PENDING_NOTICE = (  # core 0.5.25 only; since 0.5.26 the post-match step never waits for the video (kept: name)
+    "The match is over and its result is final. The platform is drawing the broadcast video of "
                         "this match for your series; your post-match step opens when the video is ready, and its "
                         "time starts only then. Nothing to do until then: check again with `game status`.")
 from .sport import MatchBase
@@ -429,8 +430,9 @@ class Service(Views, PhaseRules):
                 st.stats.setdefault(k, 0)
         self.video_info: dict = {}
         # core 0.5.25: a persistent series' video must be complete (RO_VIDEO_COMPLETE=1); its state: pending (the
-        # match or its grading goes on), drawing, ready, failed; off without it. The post-match window opens at
-        # ready / failed (video_ready_at), never before.
+        # match or its grading goes on), drawing, ready, failed; off without it. Core 0.5.26 (Chi 11-04): only the
+        # NEXT match needs it, so the post-match window opens at the whistle as before and the video is drawn
+        # meanwhile; the backend keeps the world until it is ready (video_ready_epoch: when).
         self.video_required = self.setting("RCB_RENDER_VIDEO") == "1" and self.setting("RO_VIDEO_COMPLETE") == "1"
         self.video_state = "pending" if self.video_required else "off"
         self.video_ready_at = self.video_ready_epoch = None
@@ -639,12 +641,7 @@ class Service(Views, PhaseRules):
         if not isinstance(pm, dict) or not str(pm.get("text") or "").strip():
             return None
         window = float(pm.get("window_s") or 0.0)
-        if getattr(self, "video_required", False) and self.video_state in VIDEO_PENDING:
-            # core 0.5.25: the platform is still drawing the match's broadcast video: the window has not opened and
-            # its time does not run; no request yet (a harness adapter wakes a session only on the request's text)
-            return {"pending": "video", "notice": VIDEO_PENDING_NOTICE, "window_s": window, "left_s": round(window),
-                    "affects_result": False}
-        start = self.video_ready_at if getattr(self, "video_required", False) else getattr(self, "ended_at", None)
+        start = getattr(self, "ended_at", None)        # core 0.5.26: from the whistle, never after the video
         left = max(0.0, window - (time.monotonic() - start)) if start is not None else window
         out = {"text": str(pm["text"]), "file": pm.get("file"), "window_s": window, "left_s": round(left),
                "affects_result": False}
@@ -698,10 +695,11 @@ class Service(Views, PhaseRules):
         """core 0.5.25 (Chi 11-04): a persistent series' broadcast video, always complete. Up to RO_VIDEO_ATTEMPTS
         attempts of `python -m core.spectator` (each within RCB_VIDEO_TIMEOUT_S; after a failed render process the next
         attempt uses half the processes), until video.json says the whole match is drawn and checked. The match's
-        result is final already; only the post-match window waits (video_state drawing). Ready: the window opens now.
+        result is final already and (core 0.5.26) the post-match window runs meanwhile, from the whistle: only the
+        line's next match waits for the video (the backend keeps the world until video_state is ready or failed).
         Every attempt failed: video_state failed, video.json and final.json say why (the platform's runner then marks
-        the series step invalid and the line's next match does not start without the video), and the window opens
-        all the same. `run` (tests): fn(env) -> None, one attempt in place of the subprocess."""
+        the series step invalid and the line's next match does not start without the video). `run` (tests): fn(env)
+        -> None, one attempt in place of the subprocess."""
         attempts = max(1, int(self.setting("RO_VIDEO_ATTEMPTS") or 3))
         timeout = float(self.setting("RCB_VIDEO_TIMEOUT_S"))
         procs = None
@@ -863,7 +861,7 @@ class Service(Views, PhaseRules):
                  "video": bool(self.video_info.get("video")), "video_info": self.video_info,
                  # core 0.5.25: the series video's state and when the post-match window opened (epoch)
                  "video_state": getattr(self, "video_state", "off"),
-                 "post_match_opened": getattr(self, "video_ready_epoch", None),
+                 "video_ready": getattr(self, "video_ready_epoch", None),
                  "elapsed_s": round(time.monotonic() - self.t0, 1), **v, **self.extra_final(),
                  "continuous": cont, "seed_proof": self.seed_proof(),
                  "deploys": self.deploys.final(), "control_sources": self.deploys.sources(),

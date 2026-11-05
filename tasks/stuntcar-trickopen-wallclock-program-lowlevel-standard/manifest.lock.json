@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:58aadbcf2d05436e17d5029cebfc10db009ba72f37b25a6e6e762996a90c4e4b",
+   "digest": "sha256:3c902d13b6173f456f8cc801e4cced161cc05725d2697aebd23b393399a8cf87",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.26"
+   "ref": "eo-host@0.5.27"
   },
   "judge": {
-   "digest": "sha256:3b90ce659777e6e9bde2b17f493eb492dd5b9514c7ef0da483b69876f217227a",
+   "digest": "sha256:e555b7bcb6ea64168ae1dfe8b130536bb0189970814537b8e0a1eb5ea8c19efa",
    "ref": "stuntcar-judge@stuntcar-21+core-0.4"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e29a92c7e22fe42b3d39b3cd1244c20966994210a5c1f4d1facd8b401c31f104",
+   "digest": "sha256:e94afae6d7a3415050ca83cdd998281432dff55d5fa797d73211fc337a5ad366",
    "in": "seat_runtime",
    "ref": "stuntcar-practice@stuntcar-21+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:5423a7265289c0db93d2d483aec2f3647f2091e4efaa5c78b15f856dcb849c55",
+   "digest": "sha256:1bac29a12ac56f7d8d21edbed7c78689b39a0b76fee2448e66a208491a49ed11",
    "in": "official_runtime",
    "ref": "stuntcar-practice-world@stuntcar-21+core-0.4"
   },
   "renderer": {
-   "digest": "sha256:375967d65ff69020934f4f1f06d90f9eff7fe406427274636884953fe9d138d6",
+   "digest": "sha256:c8dc2f748f30412c1be6d9ae4e3c4313fe51f9792fa010d3bd308b5f00ca1eab",
    "in": "official_runtime",
-   "ref": "renderers@0.5.26"
+   "ref": "renderers@0.5.27"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "stuntcar-trickopen-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8fdcc1f6b589aba6909514e9c3a5f2fe605dcfa7d3b80fbb1f9b2088187eec8c",
+   "digest": "sha256:6e207ca87f19cc59a9b6e408130f6c39e7d80edee5a4fcffeb25db71d91ae7c7",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.26",
+  "core": "0.5.27",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",

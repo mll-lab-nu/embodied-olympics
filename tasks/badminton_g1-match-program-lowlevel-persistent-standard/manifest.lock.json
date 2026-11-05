@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e56984121169ba312f026e274e8073aba0829381c69242b1ee9bf305125de39e",
+   "digest": "sha256:635eaafb28baf652140811b28e00a9ee6591cfd0dd984c97dfea2753f0e8f862",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.26"
+   "ref": "eo-host@0.5.27"
   },
   "judge": {
-   "digest": "sha256:f14d5fb01821c8f1d6578c2988dbec42b5fe771fd1527e1c8be7edaa3da0b12c",
+   "digest": "sha256:48a84c91f5f5e807845a547e112a47a0971d98586b9c907d16bdfd92e72dc5d6",
    "ref": "badminton_g1-judge@badminton-g1-12+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:76c44854e9f230c553a9d5cf3cea70b2ddb60cc9025e0b6153fe9d11ea85f16d",
+   "digest": "sha256:4ee9ac7a3c1f0954133b4667f9c151872e6df2c17454000fae4f734a9b6f679b",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -24,14 +24,14 @@
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:63c20187e14123676a127573c01e20d3d572e4b2539e107348e8387d04e9bf7c",
+   "digest": "sha256:0ad4287f4cea5e1017738aa7b574d4a74337f5a5167259711eae071562ab0c94",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-12+core-0.4"
   },
   "renderer": {
-   "digest": "sha256:375967d65ff69020934f4f1f06d90f9eff7fe406427274636884953fe9d138d6",
+   "digest": "sha256:c8dc2f748f30412c1be6d9ae4e3c4313fe51f9792fa010d3bd308b5f00ca1eab",
    "in": "official_runtime",
-   "ref": "renderers@0.5.26"
+   "ref": "renderers@0.5.27"
   },
   "robot_assets": {
    "digest": "sha256:be7e12b045f665279e7151f9a531b3d8bfc6fd42e7f8cb83daebd9b4c716815d",
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:fe0eee860ead35ccdb64e3b001dc222a53ecf3e3d950d82a37e7c687f97f96cc",
+   "digest": "sha256:d1705c38f8d05187ff1e0d25cc9a8273d6d3d3515f52f8f3c491b2a6cd684ed4",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:a271152ec37de43512d486341372355e2d084ee2dc2b8725e6c78b9b8b8b75bf",
+  "digest": "sha256:e2078b5fc60d798282e2fd9890a6e16f8498b4ab0ffd89be25dc2e19ca21e6af",
   "path": "instruction.md"
  },
  "private": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.26",
+  "core": "0.5.27",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",

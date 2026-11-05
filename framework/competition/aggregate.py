@@ -854,8 +854,16 @@ def gait_tiebreak(task) -> bool:
 
 def aggregate(comp, state, tasks: dict, *, as_of: str | None = None, league_stats: dict | None = None) -> dict:
     """The competition's standings: one table per (equivalence class, seed group), the ladder summary for ladder@1,
-    and the primary table in the ledger's standings shape. league_stats: the league-stats file's content
-    (league_table@1: fouls, cards and gait records by run)."""
+    the primary table in the ledger's standings shape, and the competition's layered taxonomy (`taxonomy`: context,
+    continuity, format, structure, ranking; taxonomy.py) for boards and docs. league_stats: the league-stats file's
+    content (league_table@1: fouls, cards and gait records by run)."""
+    report = _aggregate(comp, state, tasks, as_of=as_of, league_stats=league_stats)
+    if hasattr(comp, "taxonomy"):
+        report["taxonomy"] = comp.taxonomy(tasks)
+    return report
+
+
+def _aggregate(comp, state, tasks: dict, *, as_of: str | None = None, league_stats: dict | None = None) -> dict:
     rule = (comp.aggregate.get("rule") or "")
     secondary = comp.aggregate.get("secondary")
     as_of = as_of or canon.utc_now()

@@ -277,7 +277,7 @@ def contract(sport: str, R: Report):
     fa = d.get("fairness", {})
     if multi or fa:
         g = fa.get("grid")
-        if g is not None:                             # core 0.5.26: grid formats are fair by lot (testkit.grid_decl)
+        if g is not None:                             # core 0.5.27: grid formats are fair by lot (testkit.grid_decl)
             fm = d.get("formats") or {}
             R.add(S, "[fairness.grid] formats with two or more sides, param, series >= 1",
                   isinstance(g, dict) and bool(g.get("formats")) and all(

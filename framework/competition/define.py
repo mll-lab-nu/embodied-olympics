@@ -6,12 +6,13 @@ choices, so that sixteen sports x two boards are not written by hand (EVALPREP, 
                    [--concurrency K] [--rule RULE] [--season S] [--title T] [--code CODE] [--unofficial]
                    [--out FILE] [--records FILE ...]
 
-Boards (the release formats, decided 10-28 / 11-02):
+Boards (the release formats, decided 10-28 / 11-02; taxonomy context, framework/competition/taxonomy.py: arena =
+open_arena, persistent = olympics_championship, also accepted as --board values, and championship):
     arena       Open Arena. A Task with two entrant sides: round_robin@1, every pair, each seed with the seats swapped
                 (--seat-orders both, A first; football: --seat-orders one --draws allowed, one match per pair with the
                 halves switching ends). A Task with one entrant side: open_board@1, the same seeds for every entrant.
-    persistent  Persistent Champion: one persistent line per entrant (a persistent Task). --format rr+ko (the
-                release's Persistent duel board, EVALOPS 11-03): round_robin_knockout_serial@1, a single round robin
+    persistent  Olympics Championship (was the Persistent Championship): one persistent line per entrant (a
+                persistent Task). --format rr+ko (the release's Persistent duel board, EVALOPS 11-03): round_robin_knockout_serial@1, a single round robin
                 in the circle method's rounds (6 entrants: 15 fixtures in 5 rounds), then semi-finals 1v4 and 2v3, a
                 final and a bronze match seeded by points_table@1 (19 fixtures); --seeds a pool of at least
                 2 x (entrants + 1) seeds. --format rr (default):
@@ -39,6 +40,9 @@ PERSISTENT_RULES = {"lines": "per_entrant", "carry": ["workspace", "home"],
                     "snapshot_at": "after_seat_stopped", "start_empty": True, "advance_on": "valid_verdict",
                     "no_result": "keep_last_commit_retire_seed", "between_fixtures": "no_compute",
                     "seeds_unique_per_line": True, "one_seat_per_side": True}
+
+
+BOARD_ALIASES = {"open_arena": "arena", "olympics_championship": "persistent", "championship": "persistent"}
 
 
 class DefineError(model.CompetitionError):
@@ -91,6 +95,7 @@ def define(*, board: str, task: model.TaskInfo, entrants: list, comp_id: str, se
            concurrency: int | None = None, rule: str | None = None, season: str | None = None,
            title: str | None = None, code: str | None = None, official: bool = True, fmt: str = "rr") -> dict:
     """The eo-competition/1 record. `entrants`: [model.EntryInfo] in order. fmt (persistent duels): rr or rr+ko."""
+    board = BOARD_ALIASES.get(board, board)
     if fmt not in ("rr", "rr+ko"):
         raise DefineError("--format: rr or rr+ko")
     if fmt == "rr+ko" and board != "persistent":
@@ -175,7 +180,7 @@ def define(*, board: str, task: model.TaskInfo, entrants: list, comp_id: str, se
     pri, sec = primary.get(rule, (rule.split("@")[0], None))
     per_round = (max(1, len(names) // 2) if sides == 2 else len(names)) if board == "persistent" else n_fixtures
     rec = {"schema": "eo-competition/1", "competition_id": comp_id, "official": official,
-           "title": title or f"{task.key} · {'Open Arena' if board == 'arena' else 'Persistent Champion'}",
+           "title": title or f"{task.key} · {'Open Arena' if board == 'arena' else 'Olympics Championship'}",
            "season": season,
            "tasks": [{"ref": dict(task.ref), "equivalence_class": task.equivalence_class or task.key}],
            "entrants": [{"entrant": e.entrant, "entry": dict(e.ref)} for e in entrants],

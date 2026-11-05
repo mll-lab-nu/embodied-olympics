@@ -9,6 +9,14 @@ description: "赛事配置：Task 和参赛者、fresh / persistent、排程策�
 type: object
 additionalProperties: false
 required: [schema, competition_id, title, season, official, tasks, entrants, aliasing, continuity, schedule, rerun, aggregate, entry_policy, backends]
+# 新写法（11-04 分层分类）：给 taxonomy 块时 schedule.strategy、aggregate.rule、continuity.mode 可以不写，由 taxonomy 推出
+# （framework/competition/taxonomy.py）；不给 taxonomy 时三者必填（旧写法）。
+if: {not: {required: [taxonomy]}}
+then:
+  properties:
+    continuity: {required: [mode]}
+    schedule: {required: [strategy]}
+    aggregate: {required: [rule]}
 properties:
   schema:
     const: "eo-competition/1"
@@ -64,10 +72,27 @@ properties:
       draw: {const: random_without_replacement, description: "从 1–999 里不放回随机抽，不由名字推出。"}
       stable_within: {const: competition, description: "同一个 Competition 内固定、跨场一致；换一个 Competition 重新抽。"}
       reveal: {enum: [after_competition, never], description: "代号和参赛者的对应什么时候公开。"}
+  taxonomy:
+    type: object
+    additionalProperties: false
+    description: "分层分类（11-04）：场景、连续性、对阵形式、赛程结构、排名方式；旧的版本化 id 是它的实现，两种写法排出同样的场次和名次。"
+    properties:
+      context: {enum: [open_arena, olympics_championship, arena, championship, persistent, persistent_championship], description: "哪个榜：Open Arena 或 Olympics Championship（原 Persistent Championship；arena / championship / persistent 是别名）。"}
+      continuity: {enum: [fresh, persistent], description: "座位状态是否跨场带入（同 continuity.mode）。"}
+      format: {enum: [solo, duel, team_duel, race], description: "一场里谁和谁比：单人、一对一、队对队、多方竞速。"}
+      control: {enum: [coach, distributed], description: "team_duel 的控制方式：coach 一个座位指挥全队机器人，distributed 每台机器人一个座位。"}
+      structure: {type: string, description: "赛程结构，多阶段用 + 连接：repeated_attempts、round_robin、round_robin+knockout、time_trial+heats_final、mass_start、ladder。"}
+      ranking: {type: string, description: "排名方式：mean_score、points_table、best_round、last_round、pairwise_bradley_terry、win_rate、points_total、points_total+last_race、league_table、classification、levels_cleared（也可写 名字@1）。"}
+      attempts:
+        type: object
+        additionalProperties: false
+        description: "每个参赛者的固定尝试次数和无成绩的计法（excluded 不计入，counts_zero 记 0）。"
+        properties:
+          n: {type: integer, minimum: 1}
+          no_result: {enum: [excluded, counts_zero]}
   continuity:
     type: object
     additionalProperties: false
-    required: [mode]
     description: "fresh 或 persistent；两种赛制只改带入状态和排程依赖，不改比赛内部的协议。"
     properties:
       mode: {enum: [fresh, persistent], description: fresh：每场从空工作区开始；persistent：带入本作品线上一场的有效快照。}
@@ -110,7 +135,7 @@ properties:
   schedule:
     type: object
     additionalProperties: false
-    required: [strategy, params, concurrency]
+    required: [params, concurrency]
     description: "排程策略（plan / advance）：版本化的策略实现 + 冻结参数。"
     properties:
       strategy:
@@ -130,7 +155,7 @@ properties:
   aggregate:
     type: object
     additionalProperties: false
-    required: [rule, primary, missing]
+    required: [primary, missing]
     description: "聚合规则（版本化）：Competition 只读判定，Elo、积分、奖牌都在这里算。"
     properties:
       rule: {type: string, pattern: "^[a-z_+]+@[0-9]+$", description: "规则名和版本。"}

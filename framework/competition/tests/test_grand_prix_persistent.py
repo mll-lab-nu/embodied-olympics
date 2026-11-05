@@ -16,7 +16,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from framework.competition import aggregate, dryrun, model, records, schedule, validate  # noqa: E402
+from framework.competition import aggregate, dryrun, model, records, schedule, taxonomy, validate  # noqa: E402
 from framework.competition.tests import helpers as H  # noqa: E402
 
 SIX = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"]
@@ -172,6 +172,53 @@ class Brief(unittest.TestCase):
         self.assertIn("The series: 3 official matches for each entrant", text)
         self.assertIn("the previous race's finishing order", text)
         self.assertIn("separated by their places in the last race", text)
+
+
+class Taxonomy(unittest.TestCase):
+    """The race series in the layered taxonomy (framework/competition/taxonomy.py, #680): olympics_championship,
+    persistent, race, mass_start (grand_prix@1), points_total+last_race (points_total@1 with ties by the last race);
+    written new-style it is the same definition: the same ids, check report and planned fixtures."""
+
+    def tasks_of(self, comp, cat):
+        return {r["key"]: cat.task(r) for r in comp.task_refs}
+
+    def test_describe(self):
+        cases = (("persistent", None, ("olympics_championship", "persistent", "points_total+last_race")),
+                 ("fresh", "points_total@1", ("open_arena", "fresh", "points_total")))
+        for mode, rule, want in cases:
+            _, cat, comp = _setup(mode=mode)
+            rec = dict(comp.rec)
+            if rule:
+                rec["aggregate"] = {**rec["aggregate"], "rule": rule}
+            tasks = self.tasks_of(comp, cat)
+            d = taxonomy.describe(rec, tasks)
+            self.assertEqual((d["context"], d["continuity"], d["ranking"]), want)
+            self.assertEqual((d["format"], d["control"], d["structure"], d["attempts"]),
+                             ("race", None, "mass_start", None))
+            self.assertEqual(taxonomy.check(taxonomy.new_style(rec, tasks), tasks), [])
+        self.assertEqual(taxonomy.RULE["points_total+last_race"], "points_total+last_race@1")
+        self.assertEqual(taxonomy.STRATEGY[("persistent", "mass_start")], "grand_prix@1")
+
+    def test_new_style_is_the_same_series(self):
+        _, cat, comp = _setup()
+        tasks = self.tasks_of(comp, cat)
+        new = taxonomy.new_style(comp.rec, tasks)
+        self.assertEqual(new["taxonomy"], {"context": "olympics_championship", "continuity": "persistent",
+                                           "format": "race", "structure": "mass_start",
+                                           "ranking": "points_total+last_race"})
+        self.assertNotIn("strategy", new["schedule"])
+        self.assertNotIn("rule", new["aggregate"])
+        back, problems = taxonomy.normalize(new)
+        self.assertEqual(problems, [])
+        self.assertEqual((back["schedule"]["strategy"], back["aggregate"]["rule"], back["continuity"]["mode"]),
+                         ("grand_prix@1", "points_total+last_race@1", "persistent"))
+        comp2 = model.Competition(back, source="test")
+        a, b = self.gp_plan(comp, cat), self.gp_plan(comp2, cat)
+        self.assertEqual([(r.fixture_id, r.seats, r.seed, r.lines) for r in a],
+                         [(r.fixture_id, r.seats, r.seed, r.lines) for r in b])
+
+    def gp_plan(self, comp, cat):
+        return schedule.get("grand_prix@1").plan(_ctx(comp, cat))
 
 
 class EndToEnd(unittest.TestCase):
