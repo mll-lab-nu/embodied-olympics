@@ -863,6 +863,43 @@ def test_practice_none_takes_the_other_team_off_the_field():
         assert ref._placing_team() is None
 
 
+def test_spectator_scene_numbers_only_for_spectators():
+    """Chi 11-05 (spectator_view.py): the replay video's scene is the match scene plus the robots' numbers (side
+    digits on each robot, a number tag above it as a mocap body): the same joints (the same qpos), every vision
+    pattern geom kept, nothing that collides or weighs; spectator_state is render_state's qpos plus one tag per robot
+    above its robot, under the floor while it is off the field; the players' scene (scene()) is unchanged."""
+    import spectator_view as SV
+
+    m, _layer = build("duel")
+    cfg = m.cfg
+    match = mujoco.MjModel.from_xml_string(P.SPORT.scene(cfg).xml)
+    spec = mujoco.MjModel.from_xml_string(P.SPORT.spectator_scene(cfg).xml)
+    assert spec.nq == match.nq and spec.njnt == match.njnt and spec.nmocap == len(m.w.ids) == 2 * P.N
+    assert [spec.joint(j).name for j in range(spec.njnt)] == [match.joint(j).name for j in range(match.njnt)]
+    names = lambda mdl: {mdl.geom(g).name for g in range(mdl.ngeom)}  # noqa: E731
+    pattern = {n for n in names(match) if "pattern" in n}
+    assert pattern and pattern <= names(spec)
+    extra = names(spec) - names(match)
+    assert extra and all("_num_" in n or "_tag" in n for n in extra), sorted(extra)[:5]
+    for g in range(spec.ngeom):
+        if spec.geom(g).name in extra:
+            assert spec.geom_contype[g] == 0 and spec.geom_conaffinity[g] == 0
+    assert "_num_" not in P.SPORT.scene(cfg).xml and "_tag" not in P.SPORT.scene(cfg).xml
+    st = m.spectator_state()
+    assert st["qpos"] == m.render_state()["qpos"]
+    mp = np.asarray(st["mocap_pos"]).reshape(-1, 3)
+    q = np.asarray(st["qpos"])
+    for i, (t, n) in enumerate(m.w.ids):
+        b = spec.body(f"{t}{n}_tag").id
+        assert spec.body_mocapid[b] == i
+        x, y = q[spec.joint(f"{t}{n}_x").qposadr[0]], q[spec.joint(f"{t}{n}_y").qposadr[0]]
+        assert np.allclose(mp[i], [x, y, SV.TAG_Z]), (t, n, mp[i])
+    rid = m.w.ids[3]
+    m.w.remove_robot(rid)
+    assert m.spectator_state()["mocap_pos"][3 * 3 + 2] == SV.TAG_HIDDEN_Z
+    assert SV.number_strokes(10, 0.0, SV.TAG_SIZE) and len(SV.number_strokes(8, 0.0, SV.TAG_SIZE)) == 7
+
+
 # ------------------------------------------------------------------------------------------------ runner
 if __name__ == "__main__":
     names = [n for n in sorted(globals()) if n.startswith("test_") and callable(globals()[n])]

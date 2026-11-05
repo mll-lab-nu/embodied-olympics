@@ -86,6 +86,7 @@
    "sports/soccer_ssl/sim/vision_proc.py",
    "sports/soccer_ssl/sim/world.py",
    "sports/soccer_ssl/skill_api.py",
+   "sports/soccer_ssl/spectator_view.py",
    "sports/soccer_ssl/sport.toml"
   ],
   "deny": [
