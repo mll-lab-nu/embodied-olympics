@@ -1,5 +1,5 @@
 """stuntcar's extra statistics for the previous-match feed of a persistent series (framework/run/series_feed.py;
-PERSIST4, Chi 11-03): the referee's result of each run of the trick show (run, practice or scored, points, the trick,
+PERSIST4, 11-03): the referee's result of each run of the trick show (run, practice or scored, points, the trick,
 turns, execution, why it failed, how it ended, what it hit, the air used and left) with each jump's measured flight
 (cleared, difficulty and execution, rotation, rise and airtime, peak g, touchdown sink and roll), the event's total
 and its success line, from the world's final.json. Cheap: no replay; the stunt car is alone on its course."""
@@ -48,7 +48,7 @@ TOP_PUBLIC = ("version", "format", "level", "results", "total", "skill_air_runs"
 
 
 def feed_fields(ctx: dict) -> dict:
-    """The part of final.json sport_fields the seat sees (SERIESFEED / LEAKAUDIT, Chi 11-04), an allow-list: the
+    """The part of final.json sport_fields the seat sees (SERIESFEED / LEAKAUDIT, 11-04), an allow-list: the
     trick show's results (each run: its air, its jumps as the judges measured them, its points) and the event's
     total; the stunt car is alone on its course, so every run is the seat's own. A new world field reaches no seat
     until it is listed here."""

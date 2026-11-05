@@ -1,4 +1,4 @@
-# The RoboOlympics ABB IRB 1100 on a two-axis gantry (bodies/README.md, docs: review-notes/abb_irb1100_zh.md): the
+# The Embodied Olympics ABB IRB 1100 on a two-axis gantry (bodies/README.md, docs: review-notes/abb_irb1100_zh.md): the
 # robot of Google DeepMind's table-tennis system ("a 6 DoF ABB 1100 arm mounted on top of two Festo linear gantries",
 # S2; the variant IRB 1100-4/0.58, S3). The model is an APPROXIMATION FROM PUBLIC SPECIFICATIONS (no licensed model
 # exists: tools/make_model.py): exact kinematics from ABB's product specification, simple solids, estimated masses.

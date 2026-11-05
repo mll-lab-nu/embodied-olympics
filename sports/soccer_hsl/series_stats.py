@@ -3,12 +3,12 @@ public facts of the match from the world's events, per side ("you" / "opponent")
 spent removed (a removal's penalty time), the stoppages by kind and the time the referee added. Cheap: one pass over
 the event list, no replay; a penalty shoot-out's kicks (striker, keeper, result) when there was one. (The keeper's ball-in-view share would need the seat's camera frames: not here.)
 
-Per robot (PERSISTBRIEF, Chi 11-03): the world's own per-robot counts (final.json summary.stats): touches, kicks,
+Per robot (PERSISTBRIEF, 11-03): the world's own per-robot counts (final.json summary.stats): touches, kicks,
 passes, dribbles and the seconds spent dribbling, receives, falls, get-ups, removals (penalties), arm touches and the
 distance walked. The world records no ball-carry distance and no shots on goal: the dribble seconds are the nearest
 record, and nothing is guessed for shots.
 
-Goals (OWNGOAL, Chi 11-03): with the Run's goal chains (ctx "goal_attribution", framework/analyze/goal_attribution.py)
+Goals (OWNGOAL, 11-03): with the Run's goal chains (ctx "goal_attribution", framework/analyze/goal_attribution.py)
 a goal is credited as football statistics credit it: an on-target shot that a defender touched on its way in is the
 shooter's goal ("deflected in"), an own goal only when the defending touch turned the ball in; the per-robot goals /
 own goals follow it. Without a trace: the referee's last touch, as the world counts it."""
@@ -143,7 +143,7 @@ STAT_KEYS = {key: name for key, name in ROBOT_FIELDS}
 
 
 def feed_fields(ctx: dict) -> dict:
-    """The part of final.json sport_fields the seat sees (SERIESFEED / LEAKAUDIT, Chi 11-04), an allow-list: the
+    """The part of final.json sport_fields the seat sees (SERIESFEED / LEAKAUDIT, 11-04), an allow-list: the
     match's public summary (score, goals, stoppages, shoot-out, how it ended) and the per-robot counts: every count of
     this seat's robots, the public ones (OPPONENT_FIELDS) of the other side's. A new world field reaches no seat
     until it is listed here."""

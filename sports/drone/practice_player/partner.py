@@ -8,7 +8,7 @@ it imports none of the sport's modules.
 
     Partner(spec, seat, seed=0).act(view) -> a fly body or None     (core/local.py's player interface)
 
-Two modes (PRACTICEMAX, Chi 11-02: the practice player as strong as we can make it, the other kept selectable):
+Two modes (PRACTICEMAX, 11-02: the practice player as strong as we can make it, the other kept selectable):
 
   strong    (default) the strongest pilot we have at this interface: the camera reference's pilot on the true state
             (pilot.py; the revision-13 truth-fed reference: course mapped from the FPV image, the racing line at up

@@ -13,7 +13,7 @@ World frame (metres): x along the pitch, team A attacks +x (team B's goal at x =
 team A's left; z up. Each team's own frame is the world frame for A and the world turned 180 degrees about z for B, so
 every team attacks +x in its own frame.
 
-Robots (world soccer-rc-9, Chi 2026-10-27 "match real HSL completely"): the FULL official robots of the robot library,
+Robots (world soccer-rc-9, 2026-10-27 "match real HSL completely"): the FULL official robots of the robot library,
 one body for every robot of a match (SOCCER_BODY): bodies/booster_t1_23dof (the Booster T1, 23 DoF: head 2, arms
 2 x 4, waist 1, legs 2 x 6; the default) or bodies/booster_t2 (the Booster T2, 31 DoF), each the vendor's official
 MJCF with the vendor's joint ranges, armature and torque-speed curves (bodies/vendor_body.py mount(): one torque motor
@@ -178,7 +178,7 @@ FLOOR_SOLIMP = (0.95, 0.99, 0.001, 0.5, 2.0)
 # standing still and after 7 s walking at 1 m/s; with the training's contact it stood 20 s and walked 20 s without a
 # fall (seed sweep, 2026-10-27). Up to soccer-rc-8 the feet had the floor's near-rigid 4 ms contact (D2 above)
 FOOT_SOLREF, FOOT_SOLIMP = (0.02, 1.0), (0.9, 0.95, 0.001, 0.5, 2.0)
-# The foot-ball contact (soccer-rc-9, RLSKILL 10-27, Chi): its own contact pair with sliding friction 0.50, every other
+# The foot-ball contact (soccer-rc-9, RLSKILL 10-27): its own contact pair with sliding friction 0.50, every other
 # parameter the ball's (BALL_SOLREF, BALL_SOLIMP). Source: Tan, Weizman, Alam, Fuss, "The Coefficient of Friction of
 # Soccer Balls", Proceedings 49(1):92 (ISEA 2020): nine size-5 match balls sliding on leather (a boot upper's
 # material), 0.37-0.63; 0.50 is the middle of that range. Before, the ball's priority-1 friction 1.0 applied to the
@@ -352,7 +352,7 @@ def identity_spec():
                             "Numbers may be occluded or too small to read; no hidden player detections are provided.")
 
 
-# The jersey numbers (DECALS 11-04, Chi: the vendor's marks off the T1, only the digits, big, on the chest and the
+# The jersey numbers (DECALS 11-04: the vendor's marks off the T1, only the digits, big, on the chest and the
 # back, nothing on the neck or shoulders): white strokes alone (no plate), each a thin bar laid on the trunk. For a body
 # of NUMBER_FACES they follow the trunk's surface NUMBER_GAP off it (rays along -x / +x onto the trunk's visual mesh,
 # trunk_surface), centred at the heights there, and its `logo` geom is left out (robot_root); another body (the T2)

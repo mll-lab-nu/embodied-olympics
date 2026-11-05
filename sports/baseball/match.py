@@ -434,7 +434,7 @@ class Baseball(MatchBase):
         return [t for t in (self.scripted, *self.extra) if t is not None]
 
     def link_for(self, side) -> parity.PlatformLink:
-        """A platform team's path to the world with the seat's timing (core 0.4.7, core/parity.py; Chi 10-24): its
+        """A platform team's path to the world with the seat's timing (core 0.4.7, core/parity.py; 10-24): its
         commands take effect D + L control steps after the state they answer (scripted.Team.submit), as a seat's acts
         (D + L = 0: at once, sport.toml [timing])."""
         return parity.PlatformLink(parity.seat_timing(self.cfg, DECL), side)

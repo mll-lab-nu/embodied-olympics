@@ -7,12 +7,12 @@
 
 [toolkit]
 id = "soccer_ssl-ssl_robot-low"
-version = "1.4.0"   # 1.4.0 (SSLS14, Chi 11-04, soccer_ssl-12): the match gives no own pose or velocity (own robots only through SSL-Vision, S14); the twin's docs say so: seen() has every robot of both teams through SSL-Vision (own ones included, as in the match), state() is the true state (a training tool's view the match does not give); code unchanged; 1.3.0 (TWINDEFAULT, Chi 11-03): SSLTwin, TwinWorld and OfficialWorld default to the match's 11 v 11 (were 1 v 0, 1 v 1 and 1 v 0); the robots per team can still be set; 1.2.0 (TWINRULE, Chi 11-03: the twin support principle, STANDARDS C4): SSLTwin (twin.py) replaces SSLTwinEnv and scripted.py: no episode length or auto-reset, no action mapping, no observation vector (numpy_obs too), no scripted opponents; RobotControl commands for both teams, the true state, SSL-Vision's output, placement, restarts and the score as events, frame mirroring; 1.1.0 (NOMETHOD, Chi 11-03): ssltwin without the PPO example, the trained-policy runner and the "score" drill (random starts, built-in rewards); the environment returns the score only; 1.0.0 (SSLTWIN, Chi 11-01): the radio command and the batched training twin of this world
+version = "1.4.0"   # 1.4.0 (SSLS14, 11-04, soccer_ssl-12): the match gives no own pose or velocity (own robots only through SSL-Vision, S14); the twin's docs say so: seen() has every robot of both teams through SSL-Vision (own ones included, as in the match), state() is the true state (a training tool's view the match does not give); code unchanged; 1.3.0 (TWINDEFAULT, 11-03): SSLTwin, TwinWorld and OfficialWorld default to the match's 11 v 11 (were 1 v 0, 1 v 1 and 1 v 0); the robots per team can still be set; 1.2.0 (TWINRULE, 11-03: the twin support principle, STANDARDS C4): SSLTwin (twin.py) replaces SSLTwinEnv and scripted.py: no episode length or auto-reset, no action mapping, no observation vector (numpy_obs too), no scripted opponents; RobotControl commands for both teams, the true state, SSL-Vision's output, placement, restarts and the score as events, frame mirroring; 1.1.0 (NOMETHOD, 11-03): ssltwin without the PPO example, the trained-policy runner and the "score" drill (random starts, built-in rewards); the environment returns the score only; 1.0.0 (SSLTWIN, 11-01): the radio command and the batched training twin of this world
 sport = "soccer_ssl"
 level = "low"
 configuration = "the SSL robot (bodies/ssl_robot: omni base under the firmware's setpoint generator and PD, kicker with flat and 45 deg chip, dribbler with the capped grip), Division A field (12 m x 9 m), 1 to 11 robots a team"
 definition = "Embodied Olympics Engineer track (open robot control, decided 2026-10-21): the robots' radio (the SSL simulation protocol's RobotControl) with the robot's real limits; the player's program drives every robot itself"
-decision = "Chi 2026-10-21: Engineer first for soccer_ssl; Chi 2026-11-01 (soccer_ssl-10): the command is the SSL simulation protocol's RobotControl; Chi 2026-11-01 (SSLTWIN): the batched training twin is a tool of the Engineer seat, listed here; the seat has no GPU by default (the twin runs on its CPU threads), the GPU-probe cells give it one per run"
+decision = "2026-10-21: Engineer first for soccer_ssl; 2026-11-01 (soccer_ssl-10): the command is the SSL simulation protocol's RobotControl; 2026-11-01 (SSLTWIN): the batched training twin is a tool of the Engineer seat, listed here; the seat has no GPU by default (the twin runs on its CPU threads), the GPU-probe cells give it one per run"
 optional = true                              # every tool but the radio command is optional
 
 [[tools]]
@@ -28,7 +28,7 @@ name = "ssl_twin"
 kind = "library"
 file = "/opt/robot/lib/ssltwin"
 source = "seat/ssltwin"
-sha256 = "715f30ed0c5be338af2a187eabd388e485623d069395a9b54ec4054bfafba328"
+sha256 = "cf00a4f11d5c2cc7ac79bc8cb29e088aaeef6ad68e8f7a1aead1981f1295e6a0"
 version = "1.3.0"
 module = "ssltwin"
 needs = ["/opt/train/bin/python (torch) for the twin; python3 (the match's MuJoCo 3.3.7) for ssltwin.official"]

@@ -1,4 +1,4 @@
-# The RoboOlympics SSL robot (bodies/ssl_robot/README.md): a RoboCup Small Size League robot after TIGERs Mannheim's
+# The Embodied Olympics SSL robot (bodies/ssl_robot/README.md): a RoboCup Small Size League robot after TIGERs Mannheim's
 # v2020 generation (the league's best documented robot, S1-S4), for the wheeled 5v5 soccer sport (sports/soccer_ssl).
 # The model is OUR OWN APPROXIMATION FROM PUBLISHED DIMENSIONS (body.py builds it; tools/make_model.py writes model.xml):
 # no team publishes a URDF / MJCF, TIGERs' CAD carries a non-commercial licence and ER-Force's CAD no licence, so
@@ -111,8 +111,8 @@ side_band_front_gap_deg = 15.0         # ESTIMATE: +-15 deg kept clear in front 
                                        # sports/soccer_ssl/sim/onboard.py)
 side_band_min_share = 0.20             # S12: at least 20 % of the side area (checked by the tests)
 # S12: one team bright, one dark, interchangeable, and NOT the vision pattern's / ball's colours: a dark navy for
-# blue, a pale cream for yellow (hue of the team, far from the pattern's saturated blue / yellow, matte). 代你决定
-# (the coordinator, 2026-10-11): "blue / yellow by team"; these shades are the rule-compatible reading of it.
+# blue, a pale cream for yellow (hue of the team, far from the pattern's saturated blue / yellow, matte). Decided on the
+# user's behalf (2026-10-11): "blue / yellow by team"; these shades are the rule-compatible reading of it.
 side_band_rgba = { blue = [0.04, 0.08, 0.30, 1.0], yellow = [1.0, 0.95, 0.60, 1.0] }
 
 [dribbler_model]                       # body.py mount(): the dribbler's contact model (README "Dribbler")

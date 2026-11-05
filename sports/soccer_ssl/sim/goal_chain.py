@@ -1,4 +1,4 @@
-"""The touch chain of every goal (OWNGOAL, Chi 11-03): data for the goal attribution of the analysis and the series
+"""The touch chain of every goal (OWNGOAL, 11-03): data for the goal attribution of the analysis and the series
 feed (framework/analyze/goal_attribution.py: an on-target shot that a defender touched on its way in is the shooter's
 goal; an own goal only when the defending touch turned the ball in). The referee's decisions, the score and the
 physics are unchanged: the world only reads the ball and the referee's touches after each control step.

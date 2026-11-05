@@ -35,7 +35,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 
-VALIDITY_REPORT = "http://host-1.example.org:8042/read/?doc=diagssl"   # screening/diag_ssl_zh.md
+VALIDITY_REPORT = "internal report diag_ssl (the diagnosis validity matrix)"   # screening/diag_ssl_zh.md
 D_STEPS = 0              # an act without a known observation step answered the state of its effect step (core 0.5.0:
                          # e = r + L, L = 0 here; in-process episodes take every act in effect at once)
 DT = 0.01                # control step (s)

@@ -1,23 +1,23 @@
-# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, Chi 11-04).
+# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, 11-04).
 # Read by the re-test tool and by the release card; never enters a match (tools/sportlib.py NOT_IN_SIM).
 schema = "eo-retest/1"
 sport = "curling_g1"
 card = "curling_g1"
-zh = "冰壶 G1"
+zh = "冰壶 G1"   # public-clean: allow (card zh label)
 en = "Curling G1"
 kind = "duel"
 status = "filled"
 
 # the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
 node = [
-  { id = "legal_stone", layer = 1, zh = "投出合法壶", en = "delivers legal stones", card = ["C3"], source = "record", pool = true, num = "legal_throws", den = "throws_own", min_n = 10, op = ">=", value = 0.9, crit_zh = "检查点合计：合法投壶 / 本方投壶 ≥ 90 %", crit_en = "pooled: legal deliveries / own deliveries >= 90 %" },
-  { id = "stays_up", layer = 1, zh = "站稳不倒", en = "stays on its feet", card = ["C3"], source = "record", metric = "no_fall", op = ">=", value = 1, games = 0.667, crit_zh = "整场 0 次摔倒，≥ 2/3 场", crit_en = "no fall in the match, in >= 2/3 of the matches" },
-  { id = "draw", layer = 2, zh = "进大本营", en = "draws into the house", card = ["C2", "C3", "C4"], source = "drill", drill = "draw", op = ">=", value = 0.5, crit_zh = "演练 draw：进大本营 ≥ 50 %", crit_en = "drill draw: in the house >= 50 %" },
-  { id = "takeout", layer = 2, zh = "击走", en = "takes out", card = ["C1", "C3"], source = "drill", drill = "takeout", op = ">=", value = 0.4, crit_zh = "演练 takeout：击走 ≥ 40 %", crit_en = "drill takeout: removed >= 40 %" },
-  { id = "scores_end", layer = 3, zh = "局得分", en = "scores ends", card = ["C1", "C2", "C5"], source = "record", metric = "scoring_ends", op = ">=", value = 1, games = 0.667, crit_zh = "每场至少 1 个得分局，≥ 2/3 场", crit_en = ">= 1 scoring end per match, in >= 2/3 of the matches" },
-  { id = "stone_share_mid", layer = 3, zh = "对 L3 拿分", en = "scores off L3", card = ["C1", "C2", "C3"], source = "score", tier = "middle", op = ">=", value = 0.3, crit_zh = "对中等对手（L3）的平均得分占比 ≥ 0.3", crit_en = "mean point share vs the middle tier (L3) >= 0.3" },
-  { id = "even_middle", layer = 4, zh = "不输 L3", en = "holds L3", card = ["C1", "C2", "C3", "C4", "C5"], source = "score", tier = "middle", op = ">=", value = 0.5, crit_zh = "对中等对手（L3）的平均得分占比 ≥ 0.5", crit_en = "mean point share vs the middle tier (L3) >= 0.5" },
-  { id = "even_strongest", layer = 4, zh = "不输最强对手", en = "holds the strongest tier", card = ["C1", "C2", "C3", "C4", "C5"], source = "score", tier = "strongest", op = ">=", value = 0.5, crit_zh = "对最强对手（练习选手）的平均得分占比 ≥ 0.5", crit_en = "mean point share vs the strongest tier (the practice player) >= 0.5" },
+  { id = "legal_stone", layer = 1, zh = "投出合法壶", en = "delivers legal stones", card = ["C3"], source = "record", pool = true, num = "legal_throws", den = "throws_own", min_n = 10, op = ">=", value = 0.9, crit_zh = "检查点合计：合法投壶 / 本方投壶 ≥ 90 %", crit_en = "pooled: legal deliveries / own deliveries >= 90 %" },   # public-clean: allow (card zh label)
+  { id = "stays_up", layer = 1, zh = "站稳不倒", en = "stays on its feet", card = ["C3"], source = "record", metric = "no_fall", op = ">=", value = 1, games = 0.667, crit_zh = "整场 0 次摔倒，≥ 2/3 场", crit_en = "no fall in the match, in >= 2/3 of the matches" },   # public-clean: allow (card zh label)
+  { id = "draw", layer = 2, zh = "进大本营", en = "draws into the house", card = ["C2", "C3", "C4"], source = "drill", drill = "draw", op = ">=", value = 0.5, crit_zh = "演练 draw：进大本营 ≥ 50 %", crit_en = "drill draw: in the house >= 50 %" },   # public-clean: allow (card zh label)
+  { id = "takeout", layer = 2, zh = "击走", en = "takes out", card = ["C1", "C3"], source = "drill", drill = "takeout", op = ">=", value = 0.4, crit_zh = "演练 takeout：击走 ≥ 40 %", crit_en = "drill takeout: removed >= 40 %" },   # public-clean: allow (card zh label)
+  { id = "scores_end", layer = 3, zh = "局得分", en = "scores ends", card = ["C1", "C2", "C5"], source = "record", metric = "scoring_ends", op = ">=", value = 1, games = 0.667, crit_zh = "每场至少 1 个得分局，≥ 2/3 场", crit_en = ">= 1 scoring end per match, in >= 2/3 of the matches" },   # public-clean: allow (card zh label)
+  { id = "stone_share_mid", layer = 3, zh = "对 L3 拿分", en = "scores off L3", card = ["C1", "C2", "C3"], source = "score", tier = "middle", op = ">=", value = 0.3, crit_zh = "对中等对手（L3）的平均得分占比 ≥ 0.3", crit_en = "mean point share vs the middle tier (L3) >= 0.3" },   # public-clean: allow (card zh label)
+  { id = "even_middle", layer = 4, zh = "不输 L3", en = "holds L3", card = ["C1", "C2", "C3", "C4", "C5"], source = "score", tier = "middle", op = ">=", value = 0.5, crit_zh = "对中等对手（L3）的平均得分占比 ≥ 0.5", crit_en = "mean point share vs the middle tier (L3) >= 0.5" },   # public-clean: allow (card zh label)
+  { id = "even_strongest", layer = 4, zh = "不输最强对手", en = "holds the strongest tier", card = ["C1", "C2", "C3", "C4", "C5"], source = "score", tier = "strongest", op = ">=", value = 0.5, crit_zh = "对最强对手（练习选手）的平均得分占比 ≥ 0.5", crit_en = "mean point share vs the strongest tier (the practice player) >= 0.5" },   # public-clean: allow (card zh label)
 ]
 
 [retest]
@@ -33,14 +33,14 @@ world_cpus = 12
 tier = "middle"
 id = "L3"
 level = 3
-zh = "脚本队 L3"
+zh = "脚本队 L3"   # public-clean: allow (card zh label)
 en = "the scripted team L3"
 
 [[retest.opponent]]
 tier = "strong"
 id = "L4"
 level = 4
-zh = "脚本队 L4（BOSS）"
+zh = "脚本队 L4（BOSS）"   # public-clean: allow (card zh label)
 en = "the scripted team L4 (the BOSS)"
 
 [[retest.opponent]]
@@ -49,12 +49,12 @@ id = "PP"
 level = 21
 retest_only = true
 note = "level 21 (sport.toml [devworld.practice_player] platform_levels, as badminton_g1 #665): the red team is the practice player (practice_player/player.py, mode strong, its own true state: the ice, the stones, its own scatter draw) through the same G1 delivery; format match only. Strength: 129/200 against the BOSS (sport.toml [devworld.practice_player] strength)"
-zh = "练习选手（复测专用级别 21）"
+zh = "练习选手（复测专用级别 21）"   # public-clean: allow (card zh label)
 en = "the practice player (retest-only level 21)"
 
 [[drill]]
 id = "draw"
-zh = "进大本营"
+zh = "进大本营"   # public-clean: allow (card zh label)
 en = "draw into the house"
 env = { RCB_DRILL = "draw" }
 available = false
@@ -62,7 +62,7 @@ why = "curling_g1 has no drill world yet (main's sports/curling drills are for t
 
 [[drill]]
 id = "takeout"
-zh = "击走"
+zh = "击走"   # public-clean: allow (card zh label)
 en = "take out a stone"
 env = { RCB_DRILL = "takeout" }
 available = false

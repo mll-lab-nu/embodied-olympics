@@ -97,7 +97,7 @@ INTERFERENCE_DIST = 0.5
 
 # the official auto-referee's definitions (TIGERs AutoReferee, Sumatra 496376d7, modules/moduli-autoreferee
 # engine/detector/*.java; the touch test: moduli-wp wp/util/BotLastTouchedBallCalculator.java), used where the
-# rulebook names a judgement without a measure (soccer_ssl-10, Chi 11-01: "follow RoboCup's rules exactly")
+# rulebook names a judgement without a measure (soccer_ssl-10, 11-01: "follow RoboCup's rules exactly")
 STOP_SPEED_MIN_S = 0.3  # BotStopSpeedDetector minViolationDuration: faster than 1.5 m/s for more than 0.3 s
 DEF_KICK_MARGIN = 0.02  # DefenderToKickPointDistanceDetector margin (20 mm): centre within 0.5 + R - 0.02 m of the kick point
 TOUCH_MARGIN = 0.01  # BotLastTouchedBallCalculator: a robot touches the ball within R + ball radius + 10 mm ...
@@ -1295,7 +1295,7 @@ class Referee:
         """BALL_PLACEMENT: the interference foul (§8.4.3.4), success and failure (§5.2)."""
         team = self.placement_team
         tx, ty = self.placement
-        # soccer_ssl-11 (Chi 11-02; the rulebook's NOTE to §8.4.3.4, "the human referee may punish obvious
+        # soccer_ssl-11 (11-02; the rulebook's NOTE to §8.4.3.4, "the human referee may punish obvious
         # interference"): the 2 s run over the whole non-placing team, from when any of its robots entered the
         # stadium until none is left in it, so that robots cannot take turns inside it; every robot inside once the
         # team's time has run out is called (each once per placement). Before: each robot's own 2 s (TIGERs
@@ -1366,7 +1366,7 @@ class Referee:
             self.dribble.clear()
             return
         if self.interference_punished:
-            # soccer_ssl-11 (Chi 11-02; the rulebook's NOTE to §8.4.3.4, "if a robot keeps interfering, the human
+            # soccer_ssl-11 (11-02; the rulebook's NOTE to §8.4.3.4, "if a robot keeps interfering, the human
             # referee may stop the placement and place the ball by hand"): once the other team is called for
             # interfering, the referee stops the placement and places the ball; it is no failure of the placing team
             # and the command that was to follow stays

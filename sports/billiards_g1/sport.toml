@@ -194,7 +194,7 @@ public = "lowlevel/cases/public.jsonl"     # the practice subset (the request, t
 practice_path = "/opt/robot/shoot_cases_public.jsonl"
 
 [seat.low]                            # the low level's toolkit (seat/toolkit.toml): the stroke stage, the robot library, the IK library
-policies = []                         # UPDATE v0.1 1.6 (Chi 10-31; the user 10-31): no preset platform policy in the seat
+policies = []                         # UPDATE v0.1 1.6 (10-31; the user 10-31): no preset platform policy in the seat
 files = { "/opt/robot/stroke_codec.py" = "stroke_codec.py", "/opt/robot/stage.py" = "stage.py", "/opt/robot/kit/grip.py" = "../_kit/grip.py", "/opt/robot/kit/__init__.py" = "../_kit/__init__.py", "/opt/robot/bodies/unitree_g1/model.xml" = "../../bodies/unitree_g1/model.xml", "/opt/robot/bodies/unitree_g1/body.py" = "../../bodies/unitree_g1/body.py", "/opt/robot/bodies/unitree_g1/body.toml" = "../../bodies/unitree_g1/body.toml", "/opt/robot/bodies/unitree_g1/__init__.py" = "../../bodies/unitree_g1/__init__.py", "/opt/robot/bodies/unitree_g1/LICENSE" = "../../bodies/unitree_g1/LICENSE", "/opt/robot/bodies/unitree_g1/meshes" = "../../bodies/unitree_g1/meshes", "/opt/robot/bodies/__init__.py" = "../../bodies/__init__.py", "/opt/robot/bodies/servo.py" = "../../bodies/servo.py", "/opt/robot/bodies/selfcollision.py" = "../../bodies/selfcollision.py", "/opt/robot/bodies/realism.py" = "../../bodies/realism.py", "/opt/robot/bodies/limits.py" = "../../bodies/limits.py", "/opt/robot/bodies/sources.py" = "../../bodies/sources.py", "/opt/robot/bodies/assembly.py" = "../../bodies/assembly.py", "/opt/robot/bodies/hands" = "../../bodies/hands", "/opt/robot/bodies/control/__init__.py" = "../../bodies/control/__init__.py", "/opt/robot/bodies/control/arbiter.py" = "../../bodies/control/arbiter.py", "/opt/robot/bodies/control/kinematics.py" = "../../bodies/control/kinematics.py", "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/g1_twin.xml" = "seat/g1_twin.xml", "/opt/robot/g1_chain.json" = "seat/g1_chain.json", "/opt/robot/shoot_cases_public.jsonl" = "lowlevel/cases/public.jsonl", "/opt/robot/stroke_gpu.py" = "seat/stroke_gpu.py", "/opt/robot/table_batch.py" = "seat/table_batch.py", "/opt/robot/eightball.py" = "seat/eightball.py", "/opt/robot/table_requirements.txt" = "../../tools/images/olympiad-billiards-g1/requirements.txt" }
 pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "PyOpenGL==3.1.10",
        "typing_extensions==4.16.0", "zipp==4.1.0"]   # = the sim image's MuJoCo and its closure
@@ -217,7 +217,7 @@ notes = ["The twin's rows command all 29 joints (legs, waist, arms; Unitree's or
          "Parity of the stroke twin with the match's stroke stage (seat/stroke_parity.py, the sport's GPU kit test: the same stroke commands from the same ready pose; 15 strokes of our reference on the public cases, 10 with the rest, 3 with the hand, 2 on the cloth, each in 8 worlds; an RTX PRO 6000, the kit 0.2.0): contact in all and the same foul in all; the contact time within 0.19 ms at the median and 2.6 ms at most; at contact V0 within 0.1 % (median) and 0.64 % (95th percentile), phi within 0.018 / 0.084 deg, theta within 0.006 / 0.085 deg, a and b within 0.013 / 0.065 ball radii, the bridge's load within 0.06 / 0.41 N; over the stroke (95th percentile) the joints within 0.014 rad, the pelvis within 1.9 mm, the tip's dome within 3.8 cm and the cue's axis within 2.4 deg (both the largest for one hand-bridge stroke while the cue settled into the V). Played on the table from the same game state, the shot's events agree in 93 % (112 of 120); the cue ball comes to rest 1.8 cm apart at the median. The disagreements are grazes and shots at a rule's edge: the cue ball just missing or just reaching a ball or a cushion.",
          "Parity with the match's MuJoCo 3.3.7 (the sport's GPU kit test, test_gpu_kit.py; the CPU chain steps the arbiter's plan bit for bit, with and without qd, tau, kp, kd; an RTX 4090, NVIDIA driver 595, the kit 0.2.0): up to the first impact (a foot set down again at 0.22 s) the joints within 1e-6 rad and the pelvis within 0.3 micrometres open and closed loop; with the pelvis held in the air the joints within 1e-6 rad over the whole 4 s. Over the whole 4 s free, where the robot falls on both sides alike (the pelvis drops 0.63-0.65 m on both), the joints differ by up to 0.33 rad and the pelvis by up to 2.4 cm: after impacts single trajectories drift apart; statistics agree."]
 
-[platform_seat]                       # STANDARDS A2 rule 1 (core/platform_seat.py TurnSeat, Chi's question 53 assumed
+[platform_seat]                       # STANDARDS A2 rule 1 (core/platform_seat.py TurnSeat, question 53 assumed
                                       # yes): the platform's opponent (levels 1-4) plays as a player seat in a process of
                                       # its own on the platform seat's CPUs (the track's seat size, 16), asked on its turn
                                       # (the world waits); formats: those with opponent = true (`eightball`)
@@ -489,7 +489,7 @@ format = "eightball"
 level = 3
 who = "Claude Opus 5.5 (Claude Code, entry opus@v2), preparation 2 h, a GPU seat"
 score = "won (20 shots, 8 potted, the called 8 last; level 3 had 1 ball left)"
-evidence = "docs/screening/billiards_g1/model_matches.md#camera-only-wins"
+evidence = "internal: screening record (billiards_g1, model matches, camera-only wins)"
 
 [check]
 stage_timeout_s = 57600               # 16 h: stage 2 in one container; its tests on one cluster core each (11-01): world_seed
@@ -542,7 +542,7 @@ b2 = 2                                # shot choice: position for the next shot 
 b3 = 0
 physics = ["collision", "spin_bounce", "friction_rolling"]
 
-# Platform parity (core 0.4.7, core/parity.py; Chi 10-24): the turn protocol, so the opponent acts on its turn as you do.
+# Platform parity (core 0.4.7, core/parity.py; 10-24): the turn protocol, so the opponent acts on its turn as you do.
 # Levels 1-3 see the table through the players' head camera and the state (no exception); only the BOSS has one.
 [[asymmetry]]
 id = "BP1"

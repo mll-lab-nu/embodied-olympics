@@ -1,4 +1,4 @@
-# The RoboOlympics legged humanoid: Unitree G1 (29-DOF, rev 1.0) from MuJoCo Menagerie, walking with Unitree's own
+# The Embodied Olympics legged humanoid: Unitree G1 (29-DOF, rev 1.0) from MuJoCo Menagerie, walking with Unitree's own
 # pretrained walking policy (unitree_rl_gym, BSD-3-Clause). For the sports where the feet matter (soccer, athletics);
 # the upper-body sports use bodies/wheeled_humanoid. Data only: body.py reads it.
 
@@ -250,7 +250,7 @@ parts.body = "pelvis|waist_(yaw|roll)_link|torso_link"
 parts.left_leg = "left_(hip_(pitch|roll|yaw)|knee|ankle_(pitch|roll))_link"
 parts.right_leg = "right_(hip_(pitch|roll|yaw)|knee|ankle_(pitch|roll))_link"
 rules = { arm_body = true, arm_arm = true, tool_own_arm = true, same_arm = false, leg_leg = true, same_leg = true }
-                                       # leg_leg / same_leg (audit, Changhe 2026-10-10): the walking policy's sidesteps
+                                       # leg_leg / same_leg (audit, 2026-10-10): the walking policy's sidesteps
                                        # crossed the legs by up to 52 mm; shin x foot of one leg (the ankle between)
 ignore_geoms = "(left|right)_foot_strike"   # the kick's strike boxes (contype 8): sensing volumes, not the shell
 warn_force_n = 20.0                    # a self-collision event above this peak normal force is a warning

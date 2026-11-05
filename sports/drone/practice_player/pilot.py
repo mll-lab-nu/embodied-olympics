@@ -1,7 +1,7 @@
 """Drone racing's practice player: the pilot module (sport.toml [devworld.practice_player]; practice_player/partner.py
 runs it).
 
-PRACTICEMAX (Chi 11-02: "the practice player is the agent's model to learn from"): the strongest pilot we have at the
+PRACTICEMAX (11-02: "the practice player is the agent's model to learn from"): the strongest pilot we have at the
 practice player's interface (the high level's fly: a world-frame velocity and a yaw rate, up to the fly limits). It is
 the camera reference's pilot (its gate perception and course map from the FPV image, its racing line and speed
 profile, its shared-airspace traffic rules), a copy made for the practice player (it imports none of the sport's

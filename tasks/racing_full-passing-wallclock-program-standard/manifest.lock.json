@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b7185c99189f3dc538f91578cb9a58b8d0089a3e65ec4581566bb9c72adebe6e",
+   "digest": "sha256:5b2d8a7990fc6a11027ff6e153485e58d553fca9e4dbaa4323a6b59ca67551db",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:546b2f232aa713b3ee460c3fa5447656a6bdca4ef4c6d0433cab2c1e5d532bd9",
+   "digest": "sha256:afe545418920129898a9fa6609f96d3a97533b9a7a6c0accd9f14b55d96f504d",
    "ref": "racing_full-judge@racing-full-5.1+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:860f9693c5da0278cd41e273823a2d9057b743a7f121d8baf0982185ae77716a",
+   "digest": "sha256:1b1892cd91bd5dd12fdb4f56147212551d4b98707c8ffd295a96ed5a597daaba",
    "in": "seat_runtime",
    "ref": "racing_full-practice@racing-full-5.1+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "racing_full-practice-player@racing-full-5.1+core-0.5"
   },
   "renderer": {
-   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
+   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
    "ref": "renderers@0.5.34"
   },
@@ -39,16 +39,16 @@
    "ref": "racing-full-passing-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f35720ee3cb8493e5cd9cf491c096d5feb89a89243f8e1c7232d75f7b5d2c48c",
+   "digest": "sha256:cd9220dfbd05a9ec58053e9974d53f9a21d4356a5ab650eb2efd2c24f3d2f17b",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:9ae2a67d75247e35d3087606def7856a3233ad25e4c8575bda3b0eec41b9f52f",
+   "digest": "sha256:bd01f586c360d99d7f20100df0d8fa9fb6399bd59c49b6cc5eae29cbac996854",
    "in": "official_runtime",
    "ref": "racing_full-world-decl@racing-full-5.1+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:05fcf99a24b40d8b182ef1c068cbdcb157a6ae18e4bf217df148098a760347a3",
+   "digest": "sha256:5b5d5ec9a25cc9ed17f1a7bf7768652a1a1733cbc1eda56205a5f0b6fca783db",
    "in": "official_runtime",
    "ref": "racing_full-world@racing-full-5.1+core-0.5"
   }
@@ -119,8 +119,8 @@
   },
   "legacy_task_id": "racing_full-passing-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:b6caf15eaa5706178089d0ab22fd63780bc8ccc3aff9c29aef2e4d7b12e5d0b9",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:fc33a8d633a18cfdb52f70acbb47e98595004e4e7ddf75b7a21910c376a6f165",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "racing-full-5.1+core-0.5"

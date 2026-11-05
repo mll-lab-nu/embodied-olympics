@@ -3,7 +3,7 @@
  "rows": [
   {
    "backend_certification": "eo-contract/apptainer/g4-standard-48/20261103",
-   "backend_id": "apptainer-gcp-chi1gpu-local",
+   "backend_id": "apptainer-gcp-1gpu-local",
    "code_note": "ec68935ee + #595 (players/harnesses/stub_agent.py only: the load seat's GPU burner)",
    "code_sha": "34642edd2",
    "gpus_per_seat": 1,
@@ -81,7 +81,7 @@
   },
   {
    "backend_certification": "eo-contract/apptainer/g4-standard-48/20261103",
-   "backend_id": "apptainer-gcp-chi1gpu-local",
+   "backend_id": "apptainer-gcp-1gpu-local",
    "code_note": "ec68935ee + #595 (players/harnesses/stub_agent.py only: the load seat's GPU burner)",
    "code_sha": "34642edd2",
    "gpus_per_seat": 1,
@@ -158,8 +158,8 @@
    "why": []
   },
   {
-   "backend_certification": "eo-contract/apptainer/g4-standard-192/20261104 (TEAMTEST, gpu-vm, whole machine: slot doms:0-11, site gcp_rtx6000pro7_whole.toml)",
-   "backend_id": "apptainer-gcp-gpu-vm-whole-local",
+   "backend_certification": "eo-contract/apptainer/g4-standard-192/20261104 (TEAMTEST, a 4-GPU cloud VM, whole machine: slot doms:0-11, a whole-machine site file)",
+   "backend_id": "apptainer-gcp-4gpu-whole-local",
    "code_note": "#687 at 414cbd43f (core 0.5.27, soccer-rc-27; the team world 24g / pids 1024); match 1 of a 2-match persistent stub-load line (match 2 carried all six snapshots in, stopped after the kick-off)",
    "code_sha": "414cbd43f",
    "gpus_per_seat": 1,
@@ -448,8 +448,8 @@
    "why": []
   },
   {
-   "backend_certification": "eo-contract/apptainer/g4-standard-96/20261104 (TEAMHSL, cloud-vm, whole machine: gcp_whole.sh)",
-   "backend_id": "apptainer-gcp-chi2gpu-local",
+   "backend_certification": "eo-contract/apptainer/g4-standard-96/20261104 (TEAMHSL, a 2-GPU cloud VM, whole machine)",
+   "backend_id": "apptainer-gcp-2gpu-local",
    "code_note": "#663 at 0a129fd23 (core 0.5.25, soccer-rc-24); c36946c39 after it changes only the practice note text",
    "code_sha": "0a129fd23",
    "gpus_per_seat": 1,

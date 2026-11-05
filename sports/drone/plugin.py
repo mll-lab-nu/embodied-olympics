@@ -115,7 +115,7 @@ def opponent_level_of(cfg) -> int:
     return int(cfg.level or 1)
 
 
-IN_FLIGHT_TIMING = "count"  # revision 18 (Chi 11-02, DRONEGATES): during a flight the observation carries the race's
+IN_FLIGHT_TIMING = "count"  # revision 18 (11-02, DRONEGATES): during a flight the observation carries the race's
                            # timing system at the start / finish gate (lap, lap_times: each pass of gate 1) and the
                            # referee's count of the gates passed in order (gates_passed) with the next gate's number
                            # (next_gate), so a program that misses a gate knows it; the gate times of the other gates

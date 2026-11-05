@@ -61,7 +61,7 @@ def _toml(p):
     return tomllib.loads(Path(p).read_text())
 
 
-WALKER_FILES = ("unitree_walk.toml", "falcon.toml", "agile.toml")            # the walkers' parameters (Chi 10-30: no policy data in body.toml)
+WALKER_FILES = ("unitree_walk.toml", "falcon.toml", "agile.toml")            # the walkers' parameters (10-30: no policy data in body.toml)
 
 
 def _merge(a: dict, b: dict) -> dict:

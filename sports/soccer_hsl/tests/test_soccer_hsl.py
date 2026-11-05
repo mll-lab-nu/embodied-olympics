@@ -633,7 +633,7 @@ def test_exploit_no_draw_shootout():
 
 
 def test_round_robin_draw_and_playoff_shootout():
-    """core 0.5.2 (Chi 10-28 / 10-30): the fixture decides. Draws allowed (MatchConfig.draws = the declared draw point,
+    """core 0.5.2 (10-28 / 10-30): the fixture decides. Draws allowed (MatchConfig.draws = the declared draw point,
     a Championship round-robin fixture): a level full time ends the world with no winner and the core calls it a draw
     (the observation's result: winner None, how draw); a decided full time keeps its winner. Not allowed (a playoff,
     the open board): the same level full time stops for the shoot-out (HSL Law 14)."""
@@ -1081,7 +1081,7 @@ def test_scripted_keeper_walks_off_the_post():
 def test_scripted_keeper_holds_its_line_at_a_penalty_kick():
     """HSL Law 14.1: the defending keeper has both feet on its goal line from the ready state and stays on it (and on
     its feet) until the striker's touch; else a goal for the kickers (the world: trunk within KEEPER_LINE_M = 0.30 m).
-    The L1-L3 keeper (coach.keep_line, Chi 10-29) holds its line by small corrective steps. B (L2) defends a penalty
+    The L1-L3 keeper (coach.keep_line, 10-29) holds its line by small corrective steps. B (L2) defends a penalty
     kick of A that nobody takes (A's robots do not play): ready 30 s, set 2 s, the kick's 60 s. Before keep_line the L2
     keeper left its line (a goal for A) from both start spots here on both bodies (it stood 0.15 m out and drifted
     off); with it it stays on its line for the whole kick. Each body in a fresh process (SOCCER_BODY)."""
@@ -1547,7 +1547,7 @@ def test_termination_bounds_follow_the_rules():
     while w.state == "ready":
         w.advance()
     assert abs((w.k - k0) * S.CONTROL_DT - S.READY_S) < 0.05 and abs(w.clock() - c0 - S.READY_S) < 0.05
-    m = P.SPORT.build(cfg("duel"))                    # reviews (Chi 2026-10-22): every stoppage but a shoot-out kick
+    m = P.SPORT.build(cfg("duel"))                    # reviews (2026-10-22): every stoppage but a shoot-out kick
     m.w.stopped = dict(kind="pso_kick")
     assert m.phase().state == "unit_over" and m.phase().review == ()
     m.w.stopped = dict(kind="goal")
@@ -1610,7 +1610,7 @@ def test_exploit_practice_offers_no_official_opponent():
     tr = P.SPORT.practice_truth(m, "A")["truth"]
     assert abs(tr["ball"][0] - 0.5) < 1e-3
     assert "truth" not in m.observe("A")
-    # opponent none: team B is off the field (Chi 10-30): out of the world, without contacts, in no state
+    # opponent none: team B is off the field (10-30): out of the world, without contacts, in no state
     assert m.w.absent == set(S.TEAM_ROBOTS["B"]) and all(m.w.on_bench(r) for r in S.TEAM_ROBOTS["B"])
     assert not any(k.startswith("them") for k in tr["robots"]) and len(tr["robots"]) == len(S.TEAM_ROBOTS["A"])
     for r in S.TEAM_ROBOTS["B"]:
@@ -1646,7 +1646,7 @@ def test_exploit_practice_offers_no_official_opponent():
 
 
 def test_practice_player_reads_the_true_state_declared():
-    """soccer-rc-14 (PRACTICEMAX, Chi 11-02; declared, sport.toml [devworld.practice_player] truth_state): in a practice
+    """soccer-rc-14 (PRACTICEMAX, 11-02; declared, sport.toml [devworld.practice_player] truth_state): in a practice
     world against the practice player its team (B) reads the true state (referee.practice_truth: the ball and every
     robot in its frame); the practising seat (A) never does, whatever its match seat; the mode (scene
     practice_player: strong by default, camera) reaches the practice player's /spec only; the strong practice player
@@ -1814,7 +1814,7 @@ def test_practice_player_tactic2_mode():
 
 
 def test_exploit_decentralized_observation_has_no_pose():
-    """E28 (Chi 2026-10-22, HSL Law 3.8): in the one-seat-per-robot formats (team, team_match; both tracks)
+    """E28 (2026-10-22, HSL Law 3.8): in the one-seat-per-robot formats (team, team_match; both tracks)
     a seat sees its own robot only, without the simulator's pose: no pose, velocity, heading, trunk velocity or truth,
     the attitude without its yaw, and a leg-odometry estimate that follows the robot's own motion with a small error
     and is blind to a referee's placement; the coach formats keep the exact pose (D14)."""
@@ -2638,7 +2638,7 @@ def test_reference_tiles_in_worker_processes():
 
 
 def test_engineer_worlds_need_no_skill_code():
-    """Chi 10-30: an Engineer seat holds nothing of the platform's skills its toolkit does not declare, so the worlds
+    """10-30: an Engineer seat holds nothing of the platform's skills its toolkit does not declare, so the worlds
     its practice sandbox builds (opponent none: team B off the field; self: both teams at the joint level) run with
     the skill library unimportable; only robots on the skill layer load skills."""
     real, real_mod = sys.modules.get("skills"), S._SKL
@@ -2723,7 +2723,7 @@ def test_traj_batch_check_equals_number_by_number():
 
 
 def test_joint_rows_beyond_the_ranges_are_clipped_not_refused():
-    """soccer-rc-28 (FIX705B, Chi 11-05, review1105soccer Q1 option A): a joints / traj row with values outside the
+    """soccer-rc-28 (FIX705B, 11-05, review1105soccer Q1 option A): a joints / traj row with values outside the
     joint ranges (the THS-F01 get-up rows: a shoulder at -3.4 rad) is taken and clipped to the ranges, as D13, the
     interface text, robot_sim and the GPU twin say (up to soccer-rc-27: HTTP 400 for |value| > 3.3); a non-finite value
     still refuses the whole command; the match's limiter, robot_sim.limit_row and the kit's CPU chain (the GPU twin's
@@ -2789,7 +2789,7 @@ def _down(w, name, x=-3.0, y=0.0):
 
 
 def test_removed_while_fallen_lies_at_its_spot():
-    """Fix A (Chi 11-02): a robot removed while fallen lies at its penalty spot supine along the touchline, the whole
+    """Fix A (11-02): a robot removed while fallen lies at its penalty spot supine along the touchline, the whole
     robot outside the field, spots BENCH_SPACING_M (1.6 m) apart; not held: the skill layer's get-up runs; standing
     UP_HOLD_S there it is held standing and released at its time; one that never gets up stays penalized past its time;
     a robot removed standing is placed standing as before; the joint level's rows act on its lying robot only."""
@@ -2869,7 +2869,7 @@ def test_removed_while_fallen_lies_at_its_spot():
 
 
 def test_handler_stands_up_a_robot_lying_past_its_penalty():
-    """soccer-rc-25 (Chi 11-04, option B; D10): a robot still lying at its penalty spot HANDLER_ASSIST_S (20 s) after
+    """soccer-rc-25 (11-04, option B; D10): a robot still lying at its penalty spot HANDLER_ASSIST_S (20 s) after
     its penalty time ran out is stood up there by its handler (event handler_assist) and serves HANDLER_EXTRA_S (30 s)
     more off the field, then re-enters as any removed robot (up to soccer-rc-22 it lay there until the half's end)."""
     dt = S.CONTROL_DT
@@ -2928,7 +2928,7 @@ def test_lying_robot_cleared_at_half_time():
 
 
 def test_quick_rise_and_fall_is_one_attempt():
-    """Fix C (Chi 11-02): a re-rise within ATTEMPT_MERGE_S of a sink-back is the same attempt; lying ATTEMPT_MERGE_S
+    """Fix C (11-02): a re-rise within ATTEMPT_MERGE_S of a sink-back is the same attempt; lying ATTEMPT_MERGE_S
     after it fails it."""
     w = _alone(x=-3.0)
     _down(w, "A1")
@@ -2976,7 +2976,7 @@ def test_fallen_robot_against_the_goal_is_not_leaving_the_field():
 
 
 def test_pushed_over_call_needs_contact_force():
-    """Chi 11-02: a pushed-over call needs PUSH_IMPULSE_NS (60 N s) of contact between the two in the last
+    """11-02: a pushed-over call needs PUSH_IMPULSE_NS (60 N s) of contact between the two in the last
     PUSH_WINDOW_S; the opponent's approach speed alone is not enough."""
     from collections import deque
     for imp, called in ((S.PUSH_IMPULSE_NS - 1.0, False), (S.PUSH_IMPULSE_NS + 1.0, True)):
@@ -3015,7 +3015,7 @@ def test_contact_impulse_is_measured():
 
 
 def test_no_review_after_a_dropped_ball():
-    """Chi 11-02: a dropped ball (global game stuck) gives no review (the play goes on at once); goals, half time and
+    """11-02: a dropped ball (global game stuck) gives no review (the play goes on at once); goals, half time and
     full time keep theirs."""
     m = P.SPORT.build(cfg("duel"))
     w = m.w

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:df75181dea28325ea0e2250aa757b142f765cbc716989a00c72b39a665ed1d6b",
+   "digest": "sha256:1c9668bf3dda2465ce9f534b230ef0a5636c0c5249d6650686a166e7a773d4c2",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:46dc040e383c95613008dcdb371413eb46d8a61e24a54a05a310667ec91bd986",
+   "digest": "sha256:57831d176547c115f2f361775713252f0872eccc8584b3cd7edb01c441305b20",
    "ref": "soccer_ssl-judge@soccer_ssl-13"
   },
   "official_runtime": {
@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:d6391d9b226e054d602ba08dcd8365a1abf02776df9cbf14d456b14bd58764d7",
+   "digest": "sha256:150aba9a2de0fae453d303f874e0b97dddd56c31e9507ce78154796028dadf99",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-13"
   },
   "practice_player": {
-   "digest": "sha256:4970300f463139302bdead7a990bab5bf9e1c08334206f89c65ef07337011a83",
+   "digest": "sha256:39dae95c91fffd18661d3c55e616438b7af57247bc64fead568a93369504de6f",
    "in": "practice_player_runtime",
    "ref": "soccer_ssl-practice-player@soccer_ssl-13"
   },
@@ -28,41 +28,41 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra"
   },
   "practice_world": {
-   "digest": "sha256:24073d540b3006a9918effdf7b97b23746fb5a03fe4f5c00590334266c0018bf",
+   "digest": "sha256:b02de59a7f7cce5d5d1ee11b8a49a20d7d35c5e2d1d04f8b6d3ad6c8c633b6bc",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-13"
   },
   "renderer": {
-   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
+   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
    "ref": "renderers@0.5.34"
   },
   "robot_assets": {
-   "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
+   "digest": "sha256:cfe7f9e221b480c4a7eb0a16e343e627b8c697c7a7403550798b8a3308c342cb",
    "in": "official_runtime",
    "ref": "ssl_robot"
   },
   "rules": {
-   "digest": "sha256:e28e3aa29db54f05c8b30c51d71417e67b479f75c6346fe2e63743d478cfaa9a",
+   "digest": "sha256:fdf090ed967c901d4d4d08553d51db193a97d854abd3c65a8e79e8423a26370b",
    "in": "seat_runtime",
    "ref": "soccer-ssl-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b36704d15c191ee775c4b744c66b6d49a7b7ec8d98a6258657052941b73614fc",
+   "digest": "sha256:59c6ac0a70f553da6234ecc768a5229565f49d20ccb74d6df7f8d21b36fb11d8",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:9c260f26728b5f535c9e2761ddbf37c39d17f96e036c9871827a3ddb34876c12",
+   "digest": "sha256:da876fdd7b2eda38feaadd53b2e65633cda4f211a0257184fe3383784beffeb2",
    "in": "seat_runtime",
    "ref": "soccer_ssl-toolkit@soccer_ssl-13"
   },
   "world_decl": {
-   "digest": "sha256:e785d4cb650ce8a11f8c3fa91a2921a8e12f08ccf6c0b35858b84d79186a76ec",
+   "digest": "sha256:e9ea60f5dd9324a78b77d31b28c98e2565ce25ef1c57f81f6a017d4c8612ed5d",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-13"
   },
   "world_plugin": {
-   "digest": "sha256:00b6b1b48acfcdd1198d440de0d2e0b94d34eb2a74679e1bb00fa9f421e38627",
+   "digest": "sha256:afdfa32903eeb03ded2445fb36349034d836aba7e6087ca0d14281199ad517d3",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-13"
   }
@@ -78,7 +78,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:29828131eac202f31e13502b42f612f2791654f946e8e9114fc96feb996340cf",
+   "digest": "sha256:075fa27278e5ef224ef855111ee915e08887e2021b9bb9bf6a39bf1a740cd0d0",
    "ref": "private://soccer_ssl/opponent"
   },
   "seed_pool": {
@@ -141,7 +141,7 @@
   },
   "legacy_task_id": "soccer_ssl-match-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:f8b054b8efb8ec431ba4159266d8c634e77e9d7a4337c048ace5a937843f3447",
+   "source": "sha256:b5ec14f4c4974dd10d64f93951fa5dfaa9773cd4eec7d016463bce5185e616fc",
    "stale": null
   },
   "resolver": "framework.task.lock",

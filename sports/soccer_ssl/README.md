@@ -4,7 +4,7 @@ Twenty-two SSL robots after TIGERs Mannheim's v2020 (`bodies/ssl_robot`) and an 
 Division A field, under the SSL rulebook of 2026-09-19 with the deviations S1-S21 of `sport.toml`. Two halves of 300 s
 of playing time, a shoot-out when level, an automatic referee, and the robots' own ball placement after every stoppage
 (Division A, §5.2). Two formats, `match` and `duel` (Division A 11 v 11, SSL-Vision, Athlete and Engineer tracks;
-Chi 10-29).
+10-29).
 
 **Archived preview formats.** The seven preview formats (`match_cam`, `duel_cam`: the overhead camera images;
 `match_b`, `duel_b`, `team_b`: Division B 5 v 5, the last one a seat per robot with the team channel; `match_onboard`,
@@ -20,7 +20,7 @@ rule tests (`tests/test_rules.py` and others) are written on its 9 x 6 m field.
 | `soccer_ssl-{match,duel}-wallclock-program-persistent-standard` | `match`, `duel` (A) | the Series releases (the seat carries over) |
 | `soccer_ssl-{match,duel}-wallclock-program-lowlevel[-persistent]-standard` | `match`, `duel` (A) | the Engineer track (action level `low`, `lowlevel_api.py`): the robots' radio in the SSL simulation protocol (RobotControl), no move skill; fresh and persistent |
 
-Perception (soccer_ssl-3, Chi 10-22): Division A's main formats (match, duel; Athlete and Engineer) give the players
+Perception (soccer_ssl-3, 10-22): Division A's main formats (match, duel; Athlete and Engineer) give the players
 what real SSL teams receive: SSL-Vision's detection packets (`sim/vision.py`: per camera and frame, ~66.7 Hz, 40 ms late,
 with the ER-Force simulator's RC2021 realism: noise, missed and false ball detections, occlusion, camera overlap), the
 automatic referee's tracker frame and the game controller's Referee message (deviation S2; `tests/test_vision.py`).
@@ -28,7 +28,7 @@ No player images (the renderer draws the replay video only).
 
 Practice world (`[devworld]`, core/practice.py): the match's world with public opponents only: `none` (the other
 team is off the field: its robots are not built; place your robots and the ball with /set), in the duels `self`, and `practice_player`: the black-box
-practice player (`[devworld.practice_player]`, since Chi 11-03 the default and only one): TIGERs Mannheim's Sumatra run unmodified as
+practice player (`[devworld.practice_player]`, since 11-03 the default and only one): TIGERs Mannheim's Sumatra run unmodified as
 a black box (`practice_player/champion.py`, its own container on the image ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra (tools/images/olympiad-ssl-sumatra: Sumatra's LICENSE, a NOTICE crediting TIGERs Mannheim and THIRD_PARTY.md inside), core/practice_player.py),
 commanding the other team of the duel's world from a player's observation (SSL-Vision, the game controller) at the Engineer level,
 ball placement and stop rules included; it runs no faster than real time and on the seat's vCPU (up to 8, about 2.3 on average
@@ -49,7 +49,7 @@ official and never offered. Package 1 (open): the import boundary holds (`[packa
 | `tests/test_rules.py`, `test_field_ball.py`, `test_smoke.py` | world | line B's rule tests and smoke matches (Division B positions; the shared referee logic) |
 | `builtin_players.py`, `opponents/` | built-in players | line D: the camera-only reference player; the scripted team `ScriptedTeam(level, team, rng)` |
 | `practice_player/champion.py` | practice player | the practice opponent `practice_player`: TIGERs Sumatra behind its own bridge (no official code), never in the sim or the seat; `screen/champion_practice.py`, `tests/test_champion.py` |
-| `practice_player/coach.py` | screening baseline | a camera-only coach of its own (no official code), never offered since Chi 11-03; `screen/practice_player_run.py` measures it, `tests/test_practice_player.py` |
+| `practice_player/coach.py` | screening baseline | a camera-only coach of its own (no official code), never offered since 11-03; `screen/practice_player_run.py` measures it, `tests/test_practice_player.py` |
 
 ## The interface in short
 

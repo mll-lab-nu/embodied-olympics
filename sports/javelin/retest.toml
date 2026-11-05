@@ -1,4 +1,4 @@
-# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, Chi 11-04), filled from
+# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, 11-04), filled from
 # sports/_retest_templates/javelin_g1.toml (#662). Read by the re-test tool and by the release card; never enters a
 # match (tools/sportlib.py NOT_IN_SIM). Solo: the frozen program's best mark as a ratio to the reference program's on
 # the same seed. No [[retest.opponent]] and no retest-only practice-player level (#661 / #665): the scripted field
@@ -7,7 +7,7 @@
 schema = "eo-retest/1"
 sport = "javelin"
 card = "javelin_g1"
-zh = "标枪"
+zh = "标枪"   # public-clean: allow (card zh label)
 en = "Javelin throw"
 kind = "solo"
 status = "filled"
@@ -15,14 +15,14 @@ status = "filled"
 # the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents).
 # The record metrics: sports/javelin/retest_metrics.py (the seat's own 6 trials of the final).
 node = [
-  { id = "stands", layer = 1, zh = "投完不摔", en = "stays standing", card = ["C1"], source = "record", pool = true, num = "standing", den = "trials", min_n = 6, op = ">=", value = 0.9, crit_zh = "全部场次合计：没被判摔倒的投 ≥ 90 %", crit_en = "trials pooled: not judged a fall >= 90 %" },
-  { id = "legal_release", layer = 1, zh = "合法出手", en = "legal release", card = ["C1", "C2"], source = "record", pool = true, num = "legal_release", den = "trials", min_n = 6, op = ">=", value = 0.8, crit_zh = "全部场次合计：60 s 内出手、过肩、顺着枪身、不背对投掷弧、不超功率的投 ≥ 80 %", crit_en = "trials pooled: released within 60 s, over the shoulder, along the axis, not facing away, under the power cap >= 80 %" },
-  { id = "valid_throws", layer = 2, zh = "有效投过半", en = "half the throws valid", card = ["C2"], source = "record", pool = true, num = "valid", den = "trials", min_n = 6, op = ">=", value = 0.5, crit_zh = "全部场次合计：有效投（枪头先落地、在扇区内、没犯规）≥ 50 %", crit_en = "trials pooled: valid (tip first, in the sector, no foul) >= 50 %" },
-  { id = "valid_mark", layer = 2, zh = "有有效成绩", en = "has a valid mark", card = ["C1", "C2"], source = "record", metric = "valid_mark", op = ">=", value = 1, games = 0.833, crit_zh = "六投至少一次有效，≥ 5/6 场", crit_en = ">= 1 valid mark of the 6 trials, in >= 5/6 of the finals" },
-  { id = "half_ref", layer = 3, zh = "达到参考一半", en = "half the reference", card = ["C1", "C2"], source = "score", op = ">=", value = 0.5, crit_zh = "最好成绩对参考程序的平均比值 ≥ 0.5", crit_en = "mean ratio of the best mark to the reference's >= 0.5" },
-  { id = "consistent", layer = 3, zh = "稳定", en = "consistent", card = ["C1", "C2"], source = "record", metric = "consistent", op = ">=", value = 1, games = 0.667, crit_zh = "有效投 ≥ 3 次且成绩变异系数 ≤ 15 %，≥ 4/6 场", crit_en = ">= 3 valid marks with a coefficient of variation <= 15 %, in >= 4/6 of the finals" },
-  { id = "reaches_reference", layer = 4, zh = "达到参考程序", en = "reaches the reference", card = ["C1", "C2"], source = "score", op = ">=", value = 1.0, crit_zh = "平均比值 ≥ 1.0", crit_en = "mean ratio >= 1.0" },
-  { id = "beats_reference", layer = 4, zh = "超过参考 20 %", en = "20 % above the reference", card = ["C1", "C2"], source = "score", op = ">=", value = 1.2, crit_zh = "平均比值 ≥ 1.2", crit_en = "mean ratio >= 1.2" },
+  { id = "stands", layer = 1, zh = "投完不摔", en = "stays standing", card = ["C1"], source = "record", pool = true, num = "standing", den = "trials", min_n = 6, op = ">=", value = 0.9, crit_zh = "全部场次合计：没被判摔倒的投 ≥ 90 %", crit_en = "trials pooled: not judged a fall >= 90 %" },   # public-clean: allow (card zh label)
+  { id = "legal_release", layer = 1, zh = "合法出手", en = "legal release", card = ["C1", "C2"], source = "record", pool = true, num = "legal_release", den = "trials", min_n = 6, op = ">=", value = 0.8, crit_zh = "全部场次合计：60 s 内出手、过肩、顺着枪身、不背对投掷弧、不超功率的投 ≥ 80 %", crit_en = "trials pooled: released within 60 s, over the shoulder, along the axis, not facing away, under the power cap >= 80 %" },   # public-clean: allow (card zh label)
+  { id = "valid_throws", layer = 2, zh = "有效投过半", en = "half the throws valid", card = ["C2"], source = "record", pool = true, num = "valid", den = "trials", min_n = 6, op = ">=", value = 0.5, crit_zh = "全部场次合计：有效投（枪头先落地、在扇区内、没犯规）≥ 50 %", crit_en = "trials pooled: valid (tip first, in the sector, no foul) >= 50 %" },   # public-clean: allow (card zh label)
+  { id = "valid_mark", layer = 2, zh = "有有效成绩", en = "has a valid mark", card = ["C1", "C2"], source = "record", metric = "valid_mark", op = ">=", value = 1, games = 0.833, crit_zh = "六投至少一次有效，≥ 5/6 场", crit_en = ">= 1 valid mark of the 6 trials, in >= 5/6 of the finals" },   # public-clean: allow (card zh label)
+  { id = "half_ref", layer = 3, zh = "达到参考一半", en = "half the reference", card = ["C1", "C2"], source = "score", op = ">=", value = 0.5, crit_zh = "最好成绩对参考程序的平均比值 ≥ 0.5", crit_en = "mean ratio of the best mark to the reference's >= 0.5" },   # public-clean: allow (card zh label)
+  { id = "consistent", layer = 3, zh = "稳定", en = "consistent", card = ["C1", "C2"], source = "record", metric = "consistent", op = ">=", value = 1, games = 0.667, crit_zh = "有效投 ≥ 3 次且成绩变异系数 ≤ 15 %，≥ 4/6 场", crit_en = ">= 3 valid marks with a coefficient of variation <= 15 %, in >= 4/6 of the finals" },   # public-clean: allow (card zh label)
+  { id = "reaches_reference", layer = 4, zh = "达到参考程序", en = "reaches the reference", card = ["C1", "C2"], source = "score", op = ">=", value = 1.0, crit_zh = "平均比值 ≥ 1.0", crit_en = "mean ratio >= 1.0" },   # public-clean: allow (card zh label)
+  { id = "beats_reference", layer = 4, zh = "超过参考 20 %", en = "20 % above the reference", card = ["C1", "C2"], source = "score", op = ">=", value = 1.2, crit_zh = "平均比值 ≥ 1.2", crit_en = "mean ratio >= 1.2" },   # public-clean: allow (card zh label)
 ]
 
 [retest]

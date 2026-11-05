@@ -296,7 +296,7 @@ kd_n_m_s_rad = 8.0                    # every motor's damping gain: tau = -kd qd
 
 [timing]
 slowdown = 1                          # real time (UPDATE v0.1 1.2: every official format at x1); up to g1-10: 5
-start_timeout_s = 7200               # 2 h of preparation (the Engineer standard, Chi 2026-10-29 / 10-30; the user 10-31); up to g1-10: 1800
+start_timeout_s = 7200               # 2 h of preparation (the Engineer standard, 2026-10-29 / 10-30; the user 10-31); up to g1-10: 1800
 ready_timeout_s = 120                 # each review between half-innings (the user's option C)
 replay_timeout_s = 7200               # the fresh-process replay: a 33k-step match of five G1s took 1052 s on a loaded
                                       # box (the default 600 voided it); nine G1s cost about twice that a step
@@ -366,7 +366,7 @@ merge = true                          # baseball's own (scene.merge_meshes): eac
                                       # as one mesh, the bodies fixed to the world as the world's (the fence's 36 pads, a
                                       # G1's torso parts, each wrist's two): pixel for pixel the same images, 392 -> 330
                                       # geoms. With the 320 x 180 heads and glove_mesh 6, the fielding side's frame on one
-                                      # cluster A Xeon 6230R core (1377 frames of a match, tiles one after another): drawing
+                                      # Xeon 6230R cluster core (1377 frames of a match, tiles one after another): drawing
                                       # p50 95.0 -> 80.6, p99 128.7 -> 110.0 ms; PNG 17.2 -> 13.0 ms
 broadcast_scale = 0.5                 # baseball's own (match.PLAYER_FIXED): the broadcast's two cameras in the players'
                                       # images and /spec at half their width and height (960 x 540 -> 480 x 270, 640 x 360
@@ -465,7 +465,7 @@ format = "match"
 level = 1
 who = "GPT-6.1 SOL on OpenRouter (Codex 0.158.0, reasoning medium, high level), seed 3"
 score = "3:1"
-evidence = "docs/screening/baseball.md#model-trial-runs"
+evidence = "internal: screening record (baseball, model trial runs)"
 
 [fairness]
 policy = "reference"
@@ -491,7 +491,7 @@ live_player_timeout_s = 21600
 
 [golden]
 episodes = "golden"
-case_timeout_s = 2700                 # one replay's cap (tools/golden.py; default 900): the 32k-step case took over 900 s on 4 cluster A cores (11-01)
+case_timeout_s = 2700                 # one replay's cap (tools/golden.py; default 900): the 32k-step case took over 900 s on 4 HPC cluster cores (11-01)
 
 [platform_seat]                       # core 0.5.6 (core/platform_seat.py; UPDATE v0.1 1.4): the official opponent plays as a
 formats = ["match"]                  # player seat: its program (scripted.Program: the same team, levels 1-3 the peers, 4 the
@@ -504,7 +504,7 @@ cpus = 2                              # the measured size (speed-up item 3, as b
                                       # soccer_ssl 538dd5f3f): the program is single-threaded and as fast on 1, 2 and 4 vCPU
                                       # of its own at every level (below); 2 = one whole core (the program on one thread,
                                       # the pipe and the system threads on the other); before, the track's 16
-measured = "SPEEDW 11-02 (_out/speed-world.md; cluster A Xeon, no SMT): the program (scripted.Program in core's platform-seat process) pinned to 1, 2 and 4 vCPU of its own, levels 1-4, two seeds each, 20 000 control steps against the reference program (no clock, the same 24 matches at every size: equal state digests): per observation p50 0.6-2.9 ms, p99 2.3-10.2 ms, max 93-132 ms at every size"
+measured = "SPEEDW 11-02 (_out/speed-world.md; Xeon cluster node, no SMT): the program (scripted.Program in core's platform-seat process) pinned to 1, 2 and 4 vCPU of its own, levels 1-4, two seeds each, 20 000 control steps against the reference program (no clock, the same 24 matches at every size: equal state digests): per observation p50 0.6-2.9 ms, p99 2.3-10.2 ms, max 93-132 ms at every size"
 
 [devworld]                            # the practice world (practice service, core/practice.py; devworld.py)
 opponents = ["none", "self", "practice_player"]   # none = the other side's robots placed and idle (nobody commands them; the pitching machine pitches while you bat); self = format duel only: both sides yours; practice_player = the black-box practice player ([devworld.practice_player]). The scripted team (format match's opponent, any level) is never offered (decided 10-21)
@@ -532,7 +532,7 @@ resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose pr
 truth_state = true                    # C3.3 (11-02): its own side's ground truth of the ball (plugin.py pp_truth: observation game.practice_truth, position, velocity, holder), in a practice world with opponent practice_player, to its seat only, never yours; its mode strong reads it, mode l1 does not
 realtime_images = false               # C3-rt (core 0.5.23, #644): in a realtime practice world mode strong gets its state only (it plays from the state and its declared truth; its seat's frames are not drawn)
 realtime_images_scene = { practice_player = ["l1"] }   # mode l1 reads its cameras: its frames are drawn
-strength = "measured 2026-11-04 on cluster A at 20 ms control steps and 2 ms physics under Little League's rules and field (baseball-g1-13: 18.288 m bases, the 5-run cap, extra innings). Mode strong (the default) against the official opponent's BOSS (level 4) directly: the practice player as seat A's low-level program in format match (its acts every control step, as every = 1 here; its own side's truth as in the practice world), seeds 1-40, each with either side batting first (80 matches): it won 76 and lost 4 (batting first 38/40, second 38/40; runs 19.69 : 19.81 a match, most halves at the cap); all 80 decided on hits (24.21 : 18.18 a match). The truth reference (seat A, bats first) against the practice player (seat B), format match, seeds 1-40, the practice player's side open as in a practice against an Engineer seat (with the reference at the high level the practice world is not open and the practice player's own legs would be refused): mode strong, the reference won 0 and lost 40 (runs 3.67 : 5.90 a match); mode l1 (scene practice_player = l1; the earlier, weaker version), the reference won 4 and lost 36 (runs 5.30 : 6.60 a match)."
+strength = "measured 2026-11-04 on an HPC cluster at 20 ms control steps and 2 ms physics under Little League's rules and field (baseball-g1-13: 18.288 m bases, the 5-run cap, extra innings). Mode strong (the default) against the official opponent's BOSS (level 4) directly: the practice player as seat A's low-level program in format match (its acts every control step, as every = 1 here; its own side's truth as in the practice world), seeds 1-40, each with either side batting first (80 matches): it won 76 and lost 4 (batting first 38/40, second 38/40; runs 19.69 : 19.81 a match, most halves at the cap); all 80 decided on hits (24.21 : 18.18 a match). The truth reference (seat A, bats first) against the practice player (seat B), format match, seeds 1-40, the practice player's side open as in a practice against an Engineer seat (with the reference at the high level the practice world is not open and the practice player's own legs would be refused): mode strong, the reference won 0 and lost 40 (runs 3.67 : 5.90 a match); mode l1 (scene practice_player = l1; the earlier, weaker version), the reference won 4 and lost 36 (runs 5.30 : 6.60 a match)."
 
 [options]                             # this sport's TaskSpec option defaults (core/taskspec.py)
 practice_package = "open"             # package 1, the fully open practice: the seat's sandbox ([package]) and /truth in practice; the official match has the cameras only
@@ -549,7 +549,7 @@ private_official = ["skills.py", "batting.py", "throwing.py", "fielding.py", "ta
                     "lowlevel/cases/hidden.jsonl", "runner", "catching.py", "catcher.npz",
                     "swings_2ms.json", "throws_2ms.json", "throws_peer_2ms.json", "throws_fielder_2ms.json", "throws_quick_2ms.json",
                     "catcher_2ms.npz", "swings_20ms.json", "bail_20ms.json", "throws_20ms.json", "throws_peer_20ms.json",
-                    "throws_fielder_20ms.json", "throws_quick_20ms.json", "catcher_20ms.npz"]   # the platform's skills (pitch, swing, bail, throw, glove, crouch, reach) and their tables, the scripted team (levels 1-3) and its catcher's planner (catching.py, catcher.npz), the reference players, the skill test's evaluator and hidden cases, the graders; runner/: the platform's fast legs-only running policy (runner.py, runner_g1.npz: for the official opponents' robots only, never a player's or the practice player's; byte-identical to beach volleyball's sports/beachvolleyball/runner copy until a shared private location exists, Chi question 7; tests/test_practice_player.py checks the digests)
+                    "throws_fielder_20ms.json", "throws_quick_20ms.json", "catcher_20ms.npz"]   # the platform's skills (pitch, swing, bail, throw, glove, crouch, reach) and their tables, the scripted team (levels 1-3) and its catcher's planner (catching.py, catcher.npz), the reference players, the skill test's evaluator and hidden cases, the graders; runner/: the platform's fast legs-only running policy (runner.py, runner_g1.npz: for the official opponents' robots only, never a player's or the practice player's; byte-identical to beach volleyball's sports/beachvolleyball/runner copy until a shared private location exists, question 7; tests/test_practice_player.py checks the digests)
 lazy_private = ["plugin.py:builtin_players", "plugin.py:skills", "plugin.py:scripted", "match.py:scripted", "world.py:fielding"]   # Sport.players() (the built-in players), the high level's layer (the skills), the platform seat's program (Sport.platform_program) and format match's scripted team, the platform's reach in the world (world.reacher: NoReach where fielding.py is withheld)
 skill_code = ["../../bodies/unitree_g1/unitree_walk.py", "../../bodies/unitree_g1/unitree_walk.toml", "../../bodies/unitree_g1/falcon.py", "../../bodies/unitree_g1/falcon.toml", "../../bodies/unitree_g1/agile.py", "../../bodies/unitree_g1/agile.toml", "../../bodies/unitree_g1/kick.py"]   # the robot library's walkers and kick (code and parameters; the world walks the official opponent's and the plain arbiter's robots on FALCON): the Engineer seat holds none of them (UPDATE v0.1: [seat.low] policies = [])
 
@@ -564,7 +564,7 @@ format = "duel"
 action_level = "low"
 agent_timeout_s = 14865    # the safety cap is 14826 s (1.05 x the 14120.2 s wall bound at x1, 2 h preparation, g1-12); g1-11: 10830; up to g1-10: 8460
 [[tasks]]
-track = "engineer"         # A4-persist (Chi 11-04): the Persistent Engineer task, the single one carried over a line of matches
+track = "engineer"         # A4-persist (11-04): the Persistent Engineer task, the single one carried over a line of matches
 id = "baseball-match-program-lowlevel-persistent-standard"
 format = "match"
 action_level = "low"
@@ -586,7 +586,7 @@ b2 = 2                                # pitch selection against the batter, the 
 b3 = 0
 physics = ["ballistics", "spin_bounce", "collision", "friction_rolling", "inertia_latency"]
 
-# Platform parity (core 0.4.7, core/parity.py; Chi 10-24): the official opponent's commands take effect D + L = 0
+# Platform parity (core 0.4.7, core/parity.py; 10-24): the official opponent's commands take effect D + L = 0
 # control steps after the state they answer, as yours (scripted.Team.submit); every difference in its favour in what
 # it knows is declared here (core/testkit t_parity).
 [[asymmetry]]
@@ -622,14 +622,14 @@ gpus = 1                              # half an RTX PRO 6000 per seat (defaults.
 split = { practice = "16g" }          # of the seat's 32g: a realtime practice world peaks at 3.44 GB (g4, task 44); max_worlds 4
                                       # do not fit the default 4g (cgroup OOM with 1 realtime + 1 stepped world)
 
-[machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
+[machine]                             # for outside users (10-31): the fewest world vCPU (one vCPU = one hardware
                                       # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
                                       # L = 2, CPU rendering on EPYC Turin) and the render config at that minimum
                                       # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
                                       # Informational, never the official setting: the official world container is the
                                       # platform's one cap for every sport (core/machine.py, 12 vCPU)
 min_world_vcpu = "VCPUMIN"            # not reached at any size measured (task 31, 2026-11-01; no EPYC Turin to hand): at x1
-                                      # on cluster A's Xeon 8592+ (tools/live.py, the reference program) the world ran at
+                                      # on an HPC cluster's Xeon 8592+ (tools/live.py, the reference program) the world ran at
                                       # 0.57 x real time (single L3, 12 vCPU) and 0.52 x (duel, 48 vCPU): its step p50
                                       # 17, p99 22 ms of a 10 ms control step; 91-99 % of the frames came later than L = 2 (a frame
                                       # 100-110 ms to draw); on a 7950X the step alone is p50 7.9, p99 11.6 ms (duel)

@@ -33,7 +33,7 @@ same field; the tasks are 3 v 3. Four tasks:
 | `nat_gait.py`, `rl/scripted/<body>/` | the scripted teams' gait (shared_physics + learned / skill_code since soccer-rc-14; private_official before) | `NatGait` (the GAITNAT P2M0 walking policy, `loco_nat.npz`, T1 only) under `NatSwitch` (the kick and the first 2 s after a get-up on the body's Loco): the walking skill of L1-L4 and of the strong practice player's team in the practice service's world; the world imports it only for those teams; never in an Engineer seat's sandbox (weights isolation) |
 | `practice_player/` | the practice player (its own container) | `team.py` `Practice`: the black-box practice team (high level), declared non-official in `[devworld.practice_player]`; mode tactic2 (default, soccer-rc-16: `tactic.py` with the league search's parameters `tactic2.json` on the gait `rl/scripted/<body>/loco_nat_pp2.npz`, PPTRAIN-HSL2 11-02), mode tactic (soccer-rc-15: `tactic.py` with the learned parameters `tactic.json`, PPTRAIN 11-02), mode strong (soccer-rc-14: `ref_plan.py`, the truth reference's plan as the camera references play it, a copy for the practice player, on its team's declared true state) or camera (`camera_team.py`, the camera-only team of before; scene `practice_player`); never in the sim, a seat or the practice sandbox |
 | `../../bodies/booster_t1_23dof/`, `../../bodies/booster_t2/` | world (robot library) | the full vendor model entries (`bodies/__init__.py` MODELS, `sport.toml [models] bodies`): the official MJCF, limits, armature and motor curves with their sources; mounted and driven through `bodies/vendor_body.py` (the generator copies them into the sim) |
-| `rl_joint.py`, `rl/joint/` | (disabled) | the joint-level RL opponent of soccer-rc-8 (a 12-joint lower-body gait; screening key `rlj`, was level 4 up to HSLL4): it cannot drive the full robots and is refused (Chi 10-27); level 4 is now the scripted L4 (coach.py) |
+| `rl_joint.py`, `rl/joint/` | (disabled) | the joint-level RL opponent of soccer-rc-8 (a 12-joint lower-body gait; screening key `rlj`, was level 4 up to HSLL4): it cannot drive the full robots and is refused (10-27); level 4 is now the scripted L4 (coach.py) |
 | `skill_walk.py` | the Engineer oracle's (private_official) | `SkillWalk` / `SkillGetup`: the platform's walking and get-up skills as joint rows of every joint; the Engineer oracle (`JointReference`, its files through `[modes.low] oracle_files` into `solution/`) and the tests use it; no seat holds it or its weights (soccer-rc-9a) |
 | `builtin_players.py` | built-in players | `Reference` (camera only), `Chase`, `StepReference`, `StepChase`, `Stand`, `Random` (the overhead players stay for soccer-2v2-11) |
 | `grade.py` | reward fields | `evaluate(final)` -> the legacy reward keys (below) |
@@ -43,7 +43,7 @@ same field; the tasks are 3 v 3. Four tasks:
 Run: `PYTHON=python3.12 RO_GOLDEN_DATA=<store> tools/check soccer` (all stages; stage 5 needs `--harbor` at x10, see
 below). Generate: `python3 tools/generate.py soccer_hsl` (publish = true: `tasks/soccer_hsl-*`).
 
-## Set plays nobody takes, returning robots, the handler's help (soccer-rc-25, HSLSTALL 11-04, Chi: "by the real rules")
+## Set plays nobody takes, returning robots, the handler's help (soccer-rc-25, HSLSTALL 11-04: "by the real rules")
 
 The 11-03 model test (HT1103 M1) needed 240 s of added time: all four of its global game stucks were set plays nobody
 took (two corner kicks, two kick-ins), and so were 11 of the 15 of the 11-02 / 11-03 model matches: the kicking team's
@@ -65,7 +65,7 @@ in the referee called global game stuck and dropped the ball on the centre mark.
   robot making a reasonable effort to return to the field of play following a standard penalty shall not be
   penalized for illegal position"; Law 13.3: robots in violation "must immediately make an effort to move away").
   `test_robot_back_from_a_penalty_gets_time_to_leave_the_free_kick_region`.
-- **The handler's help** (Chi 11-04, option B; D10): a robot still lying at its penalty spot `HANDLER_ASSIST_S` (20 s)
+- **The handler's help** (11-04, option B; D10): a robot still lying at its penalty spot `HANDLER_ASSIST_S` (20 s)
   after its penalty time ran out is stood up there by its handler and serves `HANDLER_EXTRA_S` (30 s) more off the
   field, then re-enters (event `handler_assist`: `lying_s`, `overdue_s`, `extra_s`). The rulebook has the handlers
   remove and place penalized robots (Law 12.2) and expects robots to recover by themselves; it has no help for one
@@ -91,7 +91,7 @@ yielding the ball to the team-mate nearer it (`yield_m`), a calm walk for a few 
 charging into opponents (`no_charge`), and the kick line-up tolerances. The search (kit `pptrain_soccer_hsl_1103_data/kit/loop`)
 is a cross-entropy search over the plan's parameters and the gait, each member playing a league (strong, L4, the
 current champion, earlier champions) in the official world; a challenger replaces the champion only when it wins head
-to head on fresh seeds (95 % interval of the goal difference above 0). On 20 fresh seeds (cluster A, 2 x 300 s) tactic2
+to head on fresh seeds (95 % interval of the goal difference above 0). On 20 fresh seeds (a Xeon cluster node, 2 x 300 s) tactic2
 beats tactic 12 / 20 (+0.50 a match, not significant) and 9 / 10 at full length (+2.80), strong 19 / 20, L4 19 / 20,
 L1-L3 and the truth reference 20 / 20. `scene practice_player` keeps tactic, strong, loco and camera selectable.
 
@@ -106,12 +106,12 @@ repulsion from opponents, and the walking caps of the nat gait (forward 0.97 m/s
 and numbers were learned from matches in the official world (in process, 2 x 300 s): a first round of 12 hand-made
 variants against the strong mode, L4 and L3 (360 matches), then two generations of a cross-entropy search over 23
 parameters (24 members x 36-40 matches each, a league of the strong mode, L4 and earlier tactic candidates);
-`tactic.json` is the mean of the six best members of the second generation. Evaluated on 20 fresh seeds (cluster A):
+`tactic.json` is the mean of the six best members of the second generation. Evaluated on 20 fresh seeds (a Xeon cluster node):
 tactic beats strong 17 / 20 (54:12), L4 17 / 20 (58:15; strong vs L4 6 / 20, 14:39), L1-L3 and the truth reference in
 every match; full length vs strong 10 / 10 (63:6). Carrying is the largest single gain; faster walking alone loses (more falls). `scene practice_player`
 keeps strong, loco and camera selectable. It reads no official module (test_practice_player_tactic_mode).
 
-## Get-up, pushing and reviews (soccer-rc-13, Chi 2026-11-02, review docs exploitsoccerhsl, hslview, hslfix)
+## Get-up, pushing and reviews (soccer-rc-13, 2026-11-02, review docs exploitsoccerhsl, hslview, hslfix)
 
 The exploit hunt (`review-notes/screening/exploit_soccer_hsl_1102_zh.md`) found that not getting up cost little (a
 removed robot was stood up: at most 20 s + one removal per fall, 0.55 goals vs L2) and that going limp when an opponent
@@ -145,10 +145,10 @@ walked into you got the opponent removed for pushing (+1.65 goals vs L2). World 
   out-of-range value refused the whole batch, 1435 refused acts, the team without new commands for 64.5 s). The
   documented interface keeps refusing values beyond +-3.3 rad (`/spec` schema; within it, rows are clipped to the
   joint ranges), so refusing that robot's act is what the interface says; clipping would have changed it.
-- Not changed: simulation (diving) has no caution yet (Chi: measure first; the detection study is in review doc
+- Not changed: simulation (diving) has no caution yet (decision: measure first; the detection study is in review doc
   hslfix).
 
-## The head moves (soccer-rc-11, Chi 2026-10-31, review doc headlook)
+## The head moves (soccer-rc-11, 2026-10-31, review doc headlook)
 
 Real HSL robots move their heads all the time; up to soccer-rc-10 the Athlete track's skill layer held the head at
 (yaw 0, pitch 0.30 rad) and the camera could not see a ball near the feet.
@@ -176,9 +176,9 @@ Real HSL robots move their heads all the time; up to soccer-rc-10 the Athlete tr
   from the frame step's state. Screening switches: REF_HEAD=hold, REF_CAM=hold, REF_DIAG_LOG, REF_TRUE_BALL with the
   world's SOCCER_DIAG_TRUE_BALL=1 (`screen/perception_diag.py`), SOCCER_HEAD_FF=off, SOCCER_HEAD_OBS=actual.
 
-## The full robots and HSL 2026's fallen-robot rules (soccer-rc-9, Chi 2026-10-27)
+## The full robots and HSL 2026's fallen-robot rules (soccer-rc-9, 2026-10-27)
 
-Chi's decision "match real HSL completely". World soccer-rc-9:
+the decision "match real HSL completely". World soccer-rc-9:
 - **The robots** are the robot library's full official entries, one body for every robot of a match (`SOCCER_BODY`):
   `bodies/booster_t1_23dof` (the Booster T1, 23 joints: head 2, arms 2 x 4, waist 1, legs 2 x 6; the default) or
   `bodies/booster_t2` (31 joints). They follow the body-realism rule A + B (`bodies/realism.py`):
@@ -255,14 +255,14 @@ Chi's decision "match real HSL completely". World soccer-rc-9:
 - **The Engineer's rows** are clipped to the joint ranges only. The soccer-rc-8 rate limit (the joint speed x 20 ms
   per row) clipped the learned walking skill's own targets on 94 % of control steps: the skill run through the joint
   interface fell where the skill layer walked. The realism rule A + B leaves rate limits out on legged bodies, and
-  the motor curves bound the speeds. Chi confirmed this on 10-27 for the leg joints; arm joints keep vendor
+  the motor curves bound the speeds. This was confirmed on 10-27 for the leg joints; arm joints keep vendor
   controller limits where a body declares them (none for the T1 / T2).
 - **Engineer toolkit 3.0.0** (`seat/toolkit.toml`; soccer-rc-9a, the Engineer standard task: nothing given, one GPU
   per seat, 2 h of preparation):
   - the robot-only models (`seat/<body>_robot_only.xml`, from `seat/make_robot_only.py`);
   - `seat/lib/robot_sim.py` (RobotSim: the match's execution chain with the library's JointPD);
   - `seat/lib/robot_sim_gpu.py` and the GPU training kit (`/opt/train`, `bodies/gpu`);
-  - since toolkit 3.1.0 (HSLTWIN, Chi 11-03) the soccer twin `seat/lib/soccer_twin_gpu.py` (SoccerTwin on the kit's
+  - since toolkit 3.1.0 (HSLTWIN, 11-03) the soccer twin `seat/lib/soccer_twin_gpu.py` (SoccerTwin on the kit's
     GpuTwin) with `seat/lib/soccer_twin_model.py`, `seat/<body>_soccer_twin.xml` and `seat/soccer_twin_rules.json`
     (from `seat/make_soccer_twin.py`: the match's own model and numbers): the ball, the goals and 1-3 robots per
     team, every robot under the seat's rows, rule events as data; no referee, no rewards. Parity with soccer.World:
@@ -271,7 +271,7 @@ Chi's decision "match real HSL completely". World soccer-rc-9:
 
   No learned skill is in the toolkit: no walking or get-up skill, no skill runtime, no weights (up to 2.1.0 the
   walking skill `skill_walk.py`, `skills.py` and the T1 / T2 loco and T1 get-up weights were optional tools).
-- **Opponents** (Chi 10-27): each event gets one qualified reference opponent (a Go-style anchor) and the Arena uses
+- **Opponents** (10-27): each event gets one qualified reference opponent (a Go-style anchor) and the Arena uses
   Elo; the per-sport L1-L3 fine calibration has stopped. On soccer-rc-9 L1-L3 keep their plans and walking caps
   (on the natural gait, below) and L4 (`rl_joint.py`) is refused. Once the skills are frozen, the next step is a qualified reference program for
   soccer-rc-9: it must beat the simple baselines and must not lose to model programs (soccer-rc-8's v2 did).
@@ -280,19 +280,19 @@ Chi's decision "match real HSL completely". World soccer-rc-9:
   their own goal walked into the posts and were removed for leaning on the goal (HSL Law 12.5). The plan now subtracts
   the drift, turns on the spot, and steps away from the goal frame (within 0.6 m) while it turns. In 12 L2 v L2 matches
   of 2 x 10 min, those removals fell from 73 to 21 on the T2, against 9 on the T1. The T1's plan is unchanged.
-- **L1-L3 walk on a natural gait** (L3GAIT 10-30, Chi; review doc l3gait): `nat_gait.NatGait`, the
+- **L1-L3 walk on a natural gait** (L3GAIT 10-30; review doc l3gait): `nat_gait.NatGait`, the
   GAITNAT P2M0 walking policy (written by an Opus 5.5 agent in the gait-only experiment; `loco_nat.npz` "source"), on
   the T1. Against the Athlete track's Loco in the same execution chain: tracking error 0.04 vs 0.18 m/s, standing drift
   0.005 vs 0.37 m in 10 s, foot slip 4.6 vs 46 mm per step, trunk roll 1.9 vs 5.3 deg, arm swing 42 deg in anti-phase,
   7 / 12 human-range gait items vs 5; slightly weaker under pushes (0.75 vs 0.63 falls/min in a push-heavy drill). The
   kick stays the learned kick over Loco, which takes the joints for the kick itself (walk-up stand kicks: 48 / 60, launch
   median 1.84 m/s, against 14 / 60 and 0.26 m/s on Loco), and for the first 2 s after a get-up. L1-L3 keep their own
-  head pose (CamView needs only the trunk). Their walking caps are unchanged (Chi 10-30): on the nat gait L1 / L2 / L3
+  head pose (CamView needs only the trunk). Their walking caps are unchanged (10-30): on the nat gait L1 / L2 / L3
   beat the truth reference 7-5 / 12-0 / 12-0 (on Loco 0-12 / 2-10 / 3-9); their strength is brought back by weaker
   decisions in the next recalibration. The practice player, the T2 (no nat gait yet), the truth reference and the
   screening levels keep Loco; `SOCCER_SCRIPTED_GAIT=v1` restores Loco for screening; `screen/ladder.py --gait-a /
   --gait-b` sets a team's gait.
-- **L4, the strongest scripted level** (HSLL4 11-01, Chi; review doc hsll4): `RCB_LEVEL=4`, a fair, declared
+- **L4, the strongest scripted level** (HSLL4 11-01; review doc hsll4): `RCB_LEVEL=4`, a fair, declared
   practice / evaluation opponent above L3 for the Engineer prep-time ladder's long cells (an Opus 2 h program beat L3
   7:0 in PREPTIME). It is a scripted level like L1-L3 in everything but its decisions: the same bodies, the scripted
   teams' nat gait and learned kick, L3's walking caps (0.8 / 0.4 m/s, 1.0 rad/s), the same commands (walk / stand /
@@ -307,7 +307,7 @@ Chi's decision "match real HSL completely". World soccer-rc-9:
   when near or blocked. World-level screen (screen/ladder.py, 2 x 10 min, seeds 4101-4116, L4 as team B): 4d beats L3
   16 / 16 (goals 99:8), the truth reference on Loco 16 / 16 (88:5), the dribbling truth reference 15 / 15 (73:13), and
   the truth reference on the nat gait (the strongest scripted play known, which beats L3 15 / 15, 98:9) 14 / 16 (52:23);
-  at x1 (the platform seat, world 16 + seat 8 vCPU, L = 2, cluster A) the Engineer reference JointCamCoach wins 0 / 20
+  at x1 (the platform seat, world 16 + seat 8 vCPU, L = 2, a Xeon cluster node) the Engineer reference JointCamCoach wins 0 / 20
   against L4 (goals 7:135; the same setup against L3: 5 / 13, HSLPREP step 1) and the Athlete camera reference 0 / 6
   (2:31); PREPTIME's Opus 2 h program, frozen, wins 3 / 4 against L3 (20:7) and 0 / 4 against L4 (5:22);
   the candidates 4a-4h stay as screening keys (`coach.L4_VARIANTS`; the review doc compares them). L4 is not an official
@@ -316,7 +316,7 @@ Chi's decision "match real HSL completely". World soccer-rc-9:
   dives before the striker's touch, the goal goes to the kicking team with no scorer (`robot` null, `own_goal` false,
   `penalty_kick` true, `why`). A touch from open play before the award no longer counts. Before, such a goal was
   booked as an own goal of the defender who last touched the ball before the foul (match hslgait-gpu-t2-noctl-766dc8).
-- **The scripted keeper holds its line at a penalty kick** (`coach.keep_line`, Chi 10-29; the rules unchanged): L1-L3's
+- **The scripted keeper holds its line at a penalty kick** (`coach.keep_line`, 10-29; the rules unchanged): L1-L3's
   keeper now aims its trunk 0.05 m in front of the line, from its last 0.6 m in the ready state until the striker's
   touch, and in the shoot-out. It corrects with small steps, back onto the line first, and does not dive. Before, it
   stood 0.15 m out through the general walking plan and drifted off. Over an untaken kick of 60 s (6 start spots x
@@ -327,7 +327,7 @@ Chi's decision "match real HSL completely". World soccer-rc-9:
 - **Not yet**: The goldens are re-recorded once the kick skill lands. The early loco checkpoint does
   not walk yet, so the gait-dependent tests pass vacuously meanwhile (`tests/test_soccer_hsl.py gait_ok`: E4, E5, b9).
 
-## Real-robot ball and kick (soccer-rc-8, Chi 2026-10-26)
+## Real-robot ball and kick (soccer-rc-8, 2026-10-26)
 
 World soccer-rc-7 (review doc `t1kickreal`: the real T1 and its peers against our skills):
 - **The ball rolls at 0.30 m/s^2** (`soccer.ROLL_DECEL`, a world parameter; `SOCCER_ROLL_DECEL` for screening):
@@ -345,7 +345,7 @@ World soccer-rc-7 (review doc `t1kickreal`: the real T1 and its peers against ou
   2026). The scripted fallback kick gets the same error. A body limit, listed in the game spec.
 - Tests: `test_ball_rolls_at_the_turf_deceleration`, `test_kick_speed_and_scatter`; E35 for v3.
 
-## The learned in-walk kick and the published torques (soccer-rc-7, Chi 2026-10-25)
+## The learned in-walk kick and the published torques (soccer-rc-7, 2026-10-25)
 
 World soccer-rc-6 (review doc `rlkick`):
 - **The in-walk kick (style `step`) is learned.** `rl_kick.py` with `rl/kick/v2/kick.npz` keeps the command and the
@@ -385,7 +385,7 @@ the comparisons: docs/screening/soccer_hsl.md, soccer-rc-7.
 
 ## Engineer track (joint level, 2026-10-21)
 
-Chi's decision of 2026-10-21 ("ENGINEER MODE FIRST"): the Engineer seat gets the joint interface of each T1 (the real
+the decision of 2026-10-21 ("ENGINEER MODE FIRST"): the Engineer seat gets the joint interface of each T1 (the real
 limits of bodies/booster_t1, self-collision on), no platform skill; the released walking policy is offered as a tool
 and the player is free to train its own gaits; the observation is the cameras, the own robots' state and the referee,
 **no ground truth** (sports/soccer's pilot switch `RCB_SOCCER_FULLSTATE` does not exist here; exploit E23).
@@ -399,7 +399,7 @@ and the player is free to train its own gaits; the observation is the cameras, t
 - **Interface** (`plugin.LOW_SCHEMA`, `soccer.World` joint level; soccer-rc-9): per robot `joints` (a target for
   every joint, 23 on the T1, 31 on the T2, for the next 20 ms control step), `traj` (up to 50 rows), `hold`; a batch
   takes effect at one step. Each row is clipped to the joint ranges. There is no per-step rate limit on the leg joints'
-  targets (Chi 10-27: no mainstream framework has one; smoothness comes from training's action-rate penalties; the
+  targets (10-27: no mainstream framework has one; smoothness comes from training's action-rate penalties; the
   motor curves' torque and speed limits and the vendor's safety stops stay). Arm joints would keep their vendor
   controller's limits (Franka / KUKA style) where a body declares them; the Booster T1 and T2 publish none for their
   arms, so none apply. Up to soccer-rc-8 a row moved at most the joint speed x 20 ms, which clipped the learned
@@ -436,7 +436,7 @@ and the player is free to train its own gaits; the observation is the cameras, t
 - **Termination and safe action** (`[termination]`, `[safe_action.*]`): at most 53 units, 951 s per unit, 2741 s of
   simulated time (derived from the rules: `test_termination_bounds_follow_the_rules`; soccer-rc-6: up to 5 min of added
   time a period, before 41 / 651 / 2141); wall bound 35 570 s (before 28 130 s) at x10 with
-  30 min of preparation and 120 s reviews (the Engineer match and duel with 2 h of preparation: 40 970 s, cap 43 019 s) (Chi 2026-10-22; the shoot-out's kicks have no review). On silence a robot holds its last row (a robot left alone may fall and is then removed after 20 s without an attempt to get up).
+  30 min of preparation and 120 s reviews (the Engineer match and duel with 2 h of preparation: 40 970 s, cap 43 019 s) (2026-10-22; the shoot-out's kicks have no review). On silence a robot holds its last row (a robot left alone may fall and is then removed after 20 s without an attempt to get up).
 
 ## The rules of soccer-rc-1 (HSL Rule Book 2026 v1.1.1)
 
@@ -485,7 +485,7 @@ sent most of it back).
 (-3.6, -1.6), team frame) or the penalty-kick spots and stands still in set; robot 1 keeps goal on its line between the
 ball and the goal centre and clears a ball in its penalty area when it is the nearest; every level kicks with the
 in-walk kick (soccer-2v2-9 did so at 2 v 2 only); level 3 sends both field robots to the ball. The calibration of the
-levels on soccer-rc-1 (screening step 4, World-level batches on cluster A) is under way: the numbers are pending.
+levels on soccer-rc-1 (screening step 4, World-level batches on an HPC cluster) is under way: the numbers are pending.
 
 ## What humanoid soccer tests (owner's decision, 2026-10-12)
 

@@ -4,7 +4,7 @@ format, the limits, the timing, the silence rule and the feedback of the low lev
 /spec shows describe() as `control_contract`, the tests check it against bodies/ssl_robot/body.toml. Standard library
 only (the plugin, the checks, the built-in players and a player's own program can all import it).
 
-THE RADIO COMMAND IS THE SSL SIMULATION PROTOCOL (Chi 11-01; soccer_ssl-10): an act is one `RobotControl` message of
+THE RADIO COMMAND IS THE SSL SIMULATION PROTOCOL (11-01; soccer_ssl-10): an act is one `RobotControl` message of
 github.com/RoboCup-SSL/ssl-simulation-protocol (proto/ssl_simulation_robot_control.proto, last changed in commit
 40a5648, the same on master 65ad614), the message the league's simulators (ER-Force, grSim) take from a team's
 software and TIGERs' Sumatra sends, in its protobuf JSON mapping (google.protobuf.json_format: MessageToDict /

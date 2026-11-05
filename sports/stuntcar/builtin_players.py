@@ -1548,7 +1548,7 @@ TRICKS = {     # the scripted tricks: hop height H (CG rise, m), climb speed, ro
     # heading loop catches the rotation before touchdown (in-process, a 1-step lead, trickopen L1-L3 x seeds 1-20: the
     # yaw jumps land 54/71, was 46/78; event mean 37.3, was 32.5; >= 19 in 18 / 19 / 18 of 20 events; H 9 m with 1.8 s
     # of the jet drifted out of the corridor at L1, H 8 m with a harder brake landed less)
-    # stuntcar-12 (Chi 11-02, the heading at touchdown judged; EXPLOIT-STUNT: the open-loop 2.0 s jet above landed 48 of
+    # stuntcar-12 (11-02, the heading at touchdown judged; EXPLOIT-STUNT: the open-loop 2.0 s jet above landed 48 of
     # 89 jumps more than 45 deg across): the turn tracked from lift-off to the course axis + 360 deg (FlatPilot
     # yaw_turn); "yaw360_open" keeps the old open-loop jet (measurement only)
     "yaw360": dict(H=9.0, v_up=13.0, roll=None, yaw=None, yaw_turn=("right", 1.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
@@ -1620,7 +1620,7 @@ class FlatReference:
         k = run - practice_runs
         flown = {self.flown.get(r.get("run")) for r in results if not r.get("practice") and not r.get("fail") and r.get("points", 0) > 0}
         if self.fmt == "trickopen" and self.HOLD_PLAN:
-            # stuntcar-17 (STUNTHOLD, Chi 11-03: a long hold is worth ~1-1.5 turns and a substantial hold is part of the
+            # stuntcar-17 (STUNTHOLD, 11-03: a long hold is worth ~1-1.5 turns and a substantial hold is part of the
             # trick in novelty): a left roll, the nose-up hold (hold80; full novelty against the roll), then the one that
             # did not land, else the yaw 360 (a third different trick; it counts if it scores more than one of the two)
             if k == 1:
@@ -1632,7 +1632,7 @@ class FlatReference:
             if "hold80" not in flown:
                 return "hold80"
             return "yaw360"
-        if self.fmt == "trickopen":                 # Chi 11-01 (FIS Big Air): 3 scored runs, the best two different
+        if self.fmt == "trickopen":                 # 11-01 (FIS Big Air): 3 scored runs, the best two different
             # tricks count (novelty: a roll and a yaw rotation are far apart; a left-right mirror is the same trick): a
             # left roll (it lands softer than the right one with the centre of mass right of the centreline), a yaw 360,
             # then a retry of the one that did not land (stuntcar-12: a yaw 360 that did not land is retried as a

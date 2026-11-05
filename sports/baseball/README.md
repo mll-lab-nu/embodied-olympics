@@ -43,7 +43,7 @@ the skill-necessity gate (fielders at their stations catch line drives passively
 not kept (0/3, 1/3, 0/3 levels).
 Stage 5's camera evidence is a registered model win (GPT-6.1 Sol, L1 3:1); the camera reference itself wins L1 2/5.
 
-## Not in the seats' files: the official opponent and the practice player (BLACKBOX, Chi 11-04)
+## Not in the seats' files: the official opponent and the practice player (BLACKBOX, 11-04)
 
 `sport.toml` is in every seat's practice tree, so it says only what the platform's players see, how they act and their level (D13, D14, `[spec] opponent`). How they decide is here (README.md is never in the sim, the seat image or the practice tree: tools/sportlib.py NOT_IN_SIM).
 

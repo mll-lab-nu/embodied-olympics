@@ -150,7 +150,7 @@ text = "If your program stops acting, nothing moves on the ice (no stone is thro
 request_max_kib = 256
 measured = "report 34-curling-card (11-03): the largest legal deliver act (300 rows, 300 tau rows, 17 kp and kd, full float precision, json.dumps default separators) is 215621 B = 210.6 KiB; turn-based, so no x1; a duel in which both seats send it on every throw: episode.jsonl 15.0 MB, its fresh-process replay peaks at 256 MB RSS (local)"
 
-[platform_seat]                       # STANDARDS v0.1 1.4 (our branch: core/platform_seat.py TurnSeat, Chi's question 53
+[platform_seat]                       # STANDARDS v0.1 1.4 (our branch: core/platform_seat.py TurnSeat, question 53
                                       # assumed yes): the scripted team (levels 1-4) plays as a player seat, its program
                                       # in a process of its own on the platform seat's CPUs (the track's seat size, 16),
                                       # asked on its turn (the world waits: the same plans as in the world's process);
@@ -214,7 +214,7 @@ public = "lowlevel/cases/public.jsonl"     # the practice subset (the requests a
 practice_path = "/opt/robot/throw_cases_public.jsonl"
 
 [seat.low]                           # the low level's toolkit (seat/toolkit.toml): the delivery model and its rehearsal, the robot model, MuJoCo, the robot library, the IK library
-policies = []                         # the Engineer seat's preset platform policies (bodies/policies.toml; Chi 10-31): none given
+policies = []                         # the Engineer seat's preset platform policies (bodies/policies.toml; 10-31): none given
 files = { "/opt/robot/delivery.xml" = "seat/delivery.xml", "/opt/robot/robot_only.xml" = "seat/robot_only.xml", "/opt/robot/slide.json" = "seat/slide.json", "/opt/robot/lib/slide.py" = "seat/lib/slide.py", "/opt/robot/lib/g1_hold.py" = "seat/lib/g1_hold.py", "/opt/robot/bodies/unitree_g1/model.xml" = "../../bodies/unitree_g1/model.xml", "/opt/robot/bodies/unitree_g1/body.py" = "../../bodies/unitree_g1/body.py", "/opt/robot/bodies/unitree_g1/body.toml" = "../../bodies/unitree_g1/body.toml", "/opt/robot/bodies/unitree_g1/__init__.py" = "../../bodies/unitree_g1/__init__.py", "/opt/robot/bodies/unitree_g1/LICENSE" = "../../bodies/unitree_g1/LICENSE", "/opt/robot/bodies/unitree_g1/meshes" = "../../bodies/unitree_g1/meshes", "/opt/robot/bodies/__init__.py" = "../../bodies/__init__.py", "/opt/robot/bodies/servo.py" = "../../bodies/servo.py", "/opt/robot/bodies/realism.py" = "../../bodies/realism.py", "/opt/robot/bodies/sensing.py" = "../../bodies/sensing.py", "/opt/robot/bodies/selfcollision.py" = "../../bodies/selfcollision.py", "/opt/robot/bodies/limits.py" = "../../bodies/limits.py", "/opt/robot/bodies/sources.py" = "../../bodies/sources.py", "/opt/robot/bodies/assembly.py" = "../../bodies/assembly.py", "/opt/robot/bodies/hands" = "../../bodies/hands", "/opt/robot/bodies/control/__init__.py" = "../../bodies/control/__init__.py", "/opt/robot/bodies/control/kinematics.py" = "../../bodies/control/kinematics.py", "/opt/robot/bodies/control/arbiter.py" = "../../bodies/control/arbiter.py", "/opt/robot/bodies/control/opencontrol.py" = "../../bodies/control/opencontrol.py", "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/g1_twin.xml" = "seat/g1_twin.xml", "/opt/robot/g1_chain.json" = "seat/g1_chain.json", "/opt/robot/curling_twin.xml" = "seat/curling_twin.xml", "/opt/robot/lib/curling_gpu.py" = "seat/lib/curling_gpu.py", "/opt/robot/lib/curling.py" = "curling.py", "/opt/robot/throw_cases_public.jsonl" = "lowlevel/cases/public.jsonl" }
 pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "PyOpenGL==3.1.10",
        "typing_extensions==4.16.0", "zipp==4.1.0"]   # = the sim image's MuJoCo and its closure (as discus)
@@ -262,7 +262,7 @@ typical_sim_s = 720                   # the cards' and briefs' "about N minutes"
                                       # deliveries, the scripted throws, the seat's thinking and its reviews); measured,
                                       # Opus 5.5 against L3 on g4: 8.6, 12.7, 8.8 min (11-04), 16.4 min (11-01)
 max_platform_s = 1400                 # match: the wall seconds of the platform's work while no chess clock runs. Measured
-                                      # on one cluster A CPU core (screen/platform_time.py, 2026-10-22: 96 matches, levels 1-4,
+                                      # on one HPC cluster CPU core (screen/platform_time.py, 2026-10-22: 96 matches, levels 1-4,
                                       # the reference and the random player, 1970 acts; and the low level's deliveries over
                                       # the push-off range): your act <= 8.8 s (the slowest legal delivery; the high level
                                       # <= 5.8 s), its reply image <= 2.1 s, a scripted throw <= 8.8 s (the BOSS <= 7.4 s),
@@ -284,7 +284,7 @@ frame_budget_ms = 1500                # curling_g1-11: house 600 x 1000 + head 6
 reply_images = "the reply to each of your throws shows the house camera (600 x 1000) right after your stone and every stone it moved came to rest, before the next stone (in the match format the scripted team's reply follows inside your action, so this is the only image of where your stone stopped if the reply moves it)"
 columns = 2                           # one row: house, head (curling_g1-11: the hack camera only in the replay videos)
 png_level = 1                         # speed-up list item 8 (the time doc's section 4 table): zlib level 1, the
-                                      # PNG of house + head 52 -> 20 ms p50 (137 -> 211 kB); cluster A 12 CPUs, 9 layouts x 3 rounds
+                                      # PNG of house + head 52 -> 20 ms p50 (137 -> 211 kB); 12 HPC cluster CPUs, 9 layouts x 3 rounds
 render_procs = 2                      # item 5: the two tiles drawn in 2 processes (RO_CAMERA_PROCS, core TilePool), pixel-identical
 see = "the head camera is the real G1's Intel RealSense D435i colour camera (69.4 x 42.5 deg), fixed on the trunk where the real robot has it, tilted 47.6 deg down on the trunk: the G1 has no neck; your robot stands ready in the hack whenever you observe, its trunk leaned back 0.52 rad at the waist so that the camera faces down the sheet (17.8 deg down): it shows the sheet from about 1.5 m ahead to the far end, the far house 38 m away as a thin band near the image's top (about 46 x 2 pixels); the house camera shows the far house from above"
 
@@ -422,7 +422,7 @@ gpus = 1                              # memory and pids are the track's (framewo
                                       # 8192 pids); the humanoid Engineer seat's GPU mode (UPDATE_v0.1 1.1: half an RTX PRO
                                       # 6000 a seat)
 
-[machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
+[machine]                             # for outside users (10-31): the fewest world vCPU (one vCPU = one hardware
                                       # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
                                       # L = 2, CPU rendering on EPYC Turin) and the render config at that minimum
                                       # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
@@ -464,13 +464,13 @@ level = "low"                         # it delivers with deliver commands, as th
 toolkit = true                        # its container gets the seat's toolkit (/srv/robot: lib/slide.py, slide.json, bodies/)
 files = ["curling.py"]                # the sport's public ice and rules (shared_physics)
 looks = 1                             # it asks for no extra view (the house camera is in every observation)
-timeout_s = 40                        # its act on a cluster A core: strong mean 4.4 s, at most 18.2 s; l1 mean 1.8 s, at most 9.8 s
+timeout_s = 40                        # its act on an HPC cluster core: strong mean 4.4 s, at most 18.2 s; l1 mean 1.8 s, at most 9.8 s
 resources = { cpus = 1, memory = "1g", pids = 64 }
 platform_levels = [21]                # retest-only level of format match (tools/sportlib.retest_levels; GROWTH, as
                                       # badminton_g1 #665): never offered to a seat (not in [formats.match] or
                                       # [official] levels); the platform's growth re-test sets it (RCB_LEVEL); the red
                                       # team is then this practice player in mode strong (plugin.RetestMatch)
-strength = "screen/practice_player_strength.py on cluster A CPU cores (2026-11-03, the low level). Mode strong (default: its own scatter's draw cancelled): it won 129 of 200 matches against the BOSS (level 4, seeds 1-200; 593:384 points) and 95 of 100 against level 3 (seeds 1-100; 516:129) in the match format (reading its truth there too), and the low tasks' oracle (the platform's reference program) won 5 of 100 against it in the practice world (practice seeds 1-100, each throwing first in end 1 in half of them; 149:441 points). Before (2026-11-02): without cancelling its draw it won 9 of 100 against the BOSS; cancelling it in an earlier version, 53 of 100. Mode l1 (2026-11-02, seeds 1-40): 26 of 40 against level 1 (168:134), 7 of 40 against level 2 (135:207), 15 of 40 against level 3 (148:166); the oracle won 32 of 40 against it (216:102). For comparison the oracle won 32 of 40 against level 1 (226:105), 25 of 40 against level 2 (141:104), 29 of 40 against level 3 (158:104) and 7 of 40 against the BOSS. Its act on a cluster A core: strong mean 4.4 s, at most 18.2 s; l1 mean 1.8 s, at most 9.8 s"
+strength = "screen/practice_player_strength.py on HPC cluster CPU cores (2026-11-03, the low level). Mode strong (default: its own scatter's draw cancelled): it won 129 of 200 matches against the BOSS (level 4, seeds 1-200; 593:384 points) and 95 of 100 against level 3 (seeds 1-100; 516:129) in the match format (reading its truth there too), and the low tasks' oracle (the platform's reference program) won 5 of 100 against it in the practice world (practice seeds 1-100, each throwing first in end 1 in half of them; 149:441 points). Before (2026-11-02): without cancelling its draw it won 9 of 100 against the BOSS; cancelling it in an earlier version, 53 of 100. Mode l1 (2026-11-02, seeds 1-40): 26 of 40 against level 1 (168:134), 7 of 40 against level 2 (135:207), 15 of 40 against level 3 (148:166); the oracle won 32 of 40 against it (216:102). For comparison the oracle won 32 of 40 against level 1 (226:105), 25 of 40 against level 2 (141:104), 29 of 40 against level 3 (158:104) and 7 of 40 against the BOSS. Its act on an HPC cluster core: strong mean 4.4 s, at most 18.2 s; l1 mean 1.8 s, at most 9.8 s"
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
 seed = 3
@@ -555,7 +555,7 @@ format = "match"
 action_level = "low"
 timing = { start_timeout_s = 7200 }   # the Engineer standard (the user 10-31): 2 h of preparation
 agent_timeout_s = 12811               # 7200 s preparation + 3600 s chess clock + 1400 s max_platform_s = 12200 s, x 1.05
-[[tasks]]                             # the match, persistent (STANDARDS A4-persist, Chi 11-04): a series of matches carrying
+[[tasks]]                             # the match, persistent (STANDARDS A4-persist, 11-04): a series of matches carrying
 track = "engineer"                    # the seat over (series_stats.py: each end, the faults; feed_fields: public fields)
 id = "curling_g1-match-program-lowlevel-persistent-standard"
 format = "match"

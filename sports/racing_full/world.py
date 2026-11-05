@@ -48,7 +48,7 @@ HALF_W = 0.955                                 # car half width (1.91 m)
 LIMIT_LAT = T.WIDTH / 2 + HALF_W               # all four wheels past the white line
 BARRIER_LAT = T.BARRIER - HALF_W               # the car's side touches the barrier
 LIMIT_REARM_S = 1.0
-CAP_LAPS = 5.0                                 # racing-full-3.2 (Kangrui 10-31: a failed attempt counts at the event's time cap):
+CAP_LAPS = 5.0                                 # racing-full-3.2 (10-31: a failed attempt counts at the event's time cap):
                                                # the time trial's lap time cap is CAP_LAPS x the reference lap; a match without a
                                                # valid lap counts as a lap at the cap, score 1 / CAP_LAPS = 0.2 (before: 0.25 x
                                                # the share of two laps covered). Every lap a run allows is faster than the cap

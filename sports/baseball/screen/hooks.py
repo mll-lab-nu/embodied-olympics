@@ -1,4 +1,4 @@
-"""baseball's model-free screening (tools/screen, docs/construction_zh.md "第四步：无模型验证"): the variants that
+"""baseball's model-free screening (tools/screen, docs/construction_zh.md, "step 4: model-free validation"): the variants that
 tools/screen/gates.py judges. The matches are played by screen/run_matches.py (true state, no images; the variants
 are documented there) and turned into gates.py's results by screen/to_results.py:
 
@@ -8,7 +8,7 @@ are documented there) and turned into gates.py's results by screen/to_results.py
     python3 sports/baseball/screen/necessity.py DIR
 
 Skill necessity: baseball scores without its core skills too (walks: the opponent's pitches outside the zone; nop,
-which does nothing, scores runs), a value-type sport (docs/construction_zh.md "技能在环"): no NECESSITY program; the
+which does nothing, scores runs), a value-type sport (docs/construction_zh.md, "skill in the loop"): no NECESSITY program; the
 reference without one skill (SKILLS: never_swing, never_pitch, never_field, the same decisions otherwise) is compared
 with the reference on the same seeds (screen/necessity.py)."""
 

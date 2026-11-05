@@ -11,7 +11,7 @@ version = "1.0.0"
 sport = "hello"
 level = "low"
 configuration = "ball launcher at (0, 0, 1) m (sport.toml [modes.low] machine)"
-definition = "RoboOlympics two-mode definition, 2026-10-08 (docs/framework_zh.md §6.3)"
+definition = "Embodied Olympics two-mode definition, 2026-10-08 (docs/framework_zh.md §6.3)"
 
 [[tools]]
 name = "throw_interface"

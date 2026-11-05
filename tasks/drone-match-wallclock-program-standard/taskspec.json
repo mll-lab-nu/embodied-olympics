@@ -133,7 +133,6 @@
  "scoring": {
   "continuous": {
    "label": "course progress",
-   "label_zh": "赛道进度",
    "name": "course_progress",
    "range": [
     0.0,

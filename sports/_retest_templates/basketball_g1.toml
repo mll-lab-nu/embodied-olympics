@@ -1,4 +1,4 @@
-# Growth re-test TEMPLATE for basketball_g1 (owner Changhe; framework/growth, GROWTH 11-04). Fill it in, then move it
+# Growth re-test TEMPLATE for basketball_g1 (framework/growth, GROWTH 11-04). Fill it in, then move it
 # to the sport's directory as sports/<sport>/retest.toml (status = "filled") with a retest_metrics.py next to it.
 # It lives here because the sport is not on main under this name: sports/basketball3x3 (main).
 # Capability ids: sport.toml [capabilities] a1-a4 / b1-b3 (2 = primary) until the sport's card has its C-contract;
@@ -9,19 +9,18 @@ sport = "basketball_g1"
 card = "basketball_g1"
 kind = "duel"
 status = "template"
-owner = "Changhe"
 where = "sports/basketball3x3 (main)"
 
 # the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
 node = [
-  { id = "stays_up", layer = 1, zh = "站稳", en = "stays up", card = ["a3"], source = "record", metric = "stays_up", crit_zh = "每人每场摔倒 ≤ 2，≥ 2/3 场", crit_en = "<= 2 falls per robot per match, in >= 2/3" },
-  { id = "dribbles", layer = 1, zh = "运球推进", en = "dribbles forward", card = ["a3", "a2"], source = "record", metric = "dribbles", crit_zh = "运球推进 ≥ 5 m / 回合", crit_en = ">= 5 m dribbled per possession" },
-  { id = "shoots", layer = 2, zh = "投篮命中", en = "makes shots", card = ["a2"], source = "record", metric = "shoots", crit_zh = "投篮命中率 ≥ 20 %", crit_en = "field-goal rate >= 20 %" },
-  { id = "passes", layer = 2, zh = "传球", en = "passes", card = ["b3"], source = "record", metric = "passes", crit_zh = "传球成功 ≥ 3 / 场", crit_en = ">= 3 completed passes per match" },
-  { id = "scores", layer = 3, zh = "得分", en = "scores", card = ["a2", "b2"], source = "score", tier = "middle", crit_zh = "对中等对手的平均得分占比 ≥ 0.3", crit_en = "mean point share vs the middle tier >= 0.3" },
-  { id = "defends", layer = 3, zh = "防守", en = "defends", card = ["b2", "a1"], source = "record", metric = "defends", crit_zh = "对方投篮命中率 ≤ 50 %", crit_en = "opponent field-goal rate <= 50 %" },
-  { id = "even_middle", layer = 4, zh = "不输中等对手", en = "holds the middle tier", card = ["a2", "b2"], source = "score", tier = "middle", crit_zh = "对中等对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the middle tier >= 0.5" },
-  { id = "even_strongest", layer = 4, zh = "不输最强对手", en = "holds the strongest tier", card = ["a2", "b2"], source = "score", tier = "strongest", crit_zh = "对最强对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the strongest tier >= 0.5" },
+  { id = "stays_up", layer = 1, zh = "站稳", en = "stays up", card = ["a3"], source = "record", metric = "stays_up", crit_zh = "每人每场摔倒 ≤ 2，≥ 2/3 场", crit_en = "<= 2 falls per robot per match, in >= 2/3" },   # public-clean: allow (card zh label)
+  { id = "dribbles", layer = 1, zh = "运球推进", en = "dribbles forward", card = ["a3", "a2"], source = "record", metric = "dribbles", crit_zh = "运球推进 ≥ 5 m / 回合", crit_en = ">= 5 m dribbled per possession" },   # public-clean: allow (card zh label)
+  { id = "shoots", layer = 2, zh = "投篮命中", en = "makes shots", card = ["a2"], source = "record", metric = "shoots", crit_zh = "投篮命中率 ≥ 20 %", crit_en = "field-goal rate >= 20 %" },   # public-clean: allow (card zh label)
+  { id = "passes", layer = 2, zh = "传球", en = "passes", card = ["b3"], source = "record", metric = "passes", crit_zh = "传球成功 ≥ 3 / 场", crit_en = ">= 3 completed passes per match" },   # public-clean: allow (card zh label)
+  { id = "scores", layer = 3, zh = "得分", en = "scores", card = ["a2", "b2"], source = "score", tier = "middle", crit_zh = "对中等对手的平均得分占比 ≥ 0.3", crit_en = "mean point share vs the middle tier >= 0.3" },   # public-clean: allow (card zh label)
+  { id = "defends", layer = 3, zh = "防守", en = "defends", card = ["b2", "a1"], source = "record", metric = "defends", crit_zh = "对方投篮命中率 ≤ 50 %", crit_en = "opponent field-goal rate <= 50 %" },   # public-clean: allow (card zh label)
+  { id = "even_middle", layer = 4, zh = "不输中等对手", en = "holds the middle tier", card = ["a2", "b2"], source = "score", tier = "middle", crit_zh = "对中等对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the middle tier >= 0.5" },   # public-clean: allow (card zh label)
+  { id = "even_strongest", layer = 4, zh = "不输最强对手", en = "holds the strongest tier", card = ["a2", "b2"], source = "score", tier = "strongest", crit_zh = "对最强对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the strongest tier >= 0.5" },   # public-clean: allow (card zh label)
 ]
 
 [retest]
@@ -36,13 +35,13 @@ world_cpus = 12
 [[retest.opponent]]
 tier = "middle"
 id = "REF"
-zh = "参考程序队（其他座位）"
+zh = "参考程序队（其他座位）"   # public-clean: allow (card zh label)
 en = "the reference team (the other seats)"
 
 [[retest.opponent]]
 tier = "strong"
 id = "-"
-zh = "（空：只有一档）"
+zh = "（空：只有一档）"   # public-clean: allow (card zh label)
 en = "(empty: one level)"
 available = false
 why = "the sport has no scripted ladder: reference only"
@@ -51,7 +50,7 @@ why = "the sport has no scripted ladder: reference only"
 tier = "strongest"
 id = "PP"
 retest_only = true
-zh = "练习选手（还没有）"
+zh = "练习选手（还没有）"   # public-clean: allow (card zh label)
 en = "the practice player (none yet)"
 available = false
 why = "no practice player; format team has 6 entrant seats and no platform seat, so the re-test plays the reference in the other seats (a plays_as list, to add)"
