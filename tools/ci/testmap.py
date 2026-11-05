@@ -65,10 +65,8 @@ UNIT_FILES = (
     "tools/test_rename_single_to_solo.py", "tools/test_site_config.py",
     # the run scripts' model lock (fake Harbor; was check-model-lock.sh in run_all.sh, 5 min of the static step)
     "tools/olympiad/test_model_lock.py",
-    "tools/olympiad/test_broadcast_airhockey.py", "tools/olympiad/test_broadcast_audience.py",
-    "tools/olympiad/test_broadcast_billiards.py", "tools/olympiad/test_broadcast_delivery.py",
+    "tools/olympiad/test_broadcast_audience.py", "tools/olympiad/test_broadcast_delivery.py",
     "tools/olympiad/test_broadcast_program.py", "tools/olympiad/test_broadcast_quality.py",
-    "tools/olympiad/test_broadcast_racing.py", "tools/olympiad/test_broadcast_soccer.py",
 )
 PER_TASK = "tools/olympiad/test_program_play.py"
 SKIP_DIRS = ("tasks/", "build/")               # generated: never a module a test imports
@@ -267,7 +265,7 @@ def file_facts(path: str) -> tuple[frozenset, frozenset]:
     def _visible(p: str) -> bool:
         """A module found only by its name: a sport's file only for a file of the same sport (sports never import
         each other: check-sport-isolation.sh) or sports/_kit/; a test reaching a sport otherwise names its directory
-        (ROOT / "sports" / "tabletennis", SPORTS / name), which counts above."""
+        (ROOT / "sports" / "badminton_g1", SPORTS / name), which counts above."""
         m = re.match(r"sports/([a-z0-9_]+)/", p)
         return m is None or m.group(1) == "_kit" or (own is not None and own.group(1) == m.group(1))
     stdlib = getattr(sys, "stdlib_module_names", frozenset())

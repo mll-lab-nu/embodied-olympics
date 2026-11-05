@@ -10,9 +10,10 @@ sp = importlib.util.spec_from_file_location("broadcast_program_test", p)
 b = importlib.util.module_from_spec(sp)
 sp.loader.exec_module(b)
 
-# a table-tennis duel log: hdr, run, one point (the ball flies to +y, is hit back at k=60, bounces at k=90), pause
-bm = b.BMatch(dict(job="r1-tabletennis-duel-x10-s1-opusA-lunaB-20261004T000000Z",
-                   proj="tabletennis-duel-wallclock-progr__testabc", host="local", sim="-"))
+# a synthetic table-tennis-style duel log: hdr, run, one point (the ball flies to +y, is hit back at k=60, bounces at
+# k=90), pause; the job name is a sport of this repository (live_board.parse_job reads the players from it)
+bm = b.BMatch(dict(job="r1-badminton_g1-duel-x10-s1-opusA-lunaB-20261004T000000Z",
+                   proj="badminton_g1-duel-program-standa__testabc", host="local", sim="-"))
 bm.simdir_ok = True
 lines = [dict(ev="hdr", every=2, sport="tabletennis", mode="duel", slowdown=10.0, dt=0.01), dict(ev="run", k=0)]
 
