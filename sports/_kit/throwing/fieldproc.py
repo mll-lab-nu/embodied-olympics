@@ -1,4 +1,4 @@
-"""The scripted athletes of the single format in a process of their own (opt-in by the match's builder: ThrowSport.build).
+"""The scripted athletes of the solo format in a process of their own (opt-in by the match's builder: ThrowSport.build).
 
 The world's process cannot wait for them: the core resumes a match after a review holding the world's lock, so a
 resume that waits for the field's next trials stops the Host's heartbeat (live, 10-23: seven level 2 trials took

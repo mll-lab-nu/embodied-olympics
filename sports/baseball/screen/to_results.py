@@ -11,7 +11,7 @@ for d in ins:
     for f in sorted(glob.glob(os.path.join(d, "*_L*_s*.json"))):
         r = json.load(open(f))
         a, b = r["scores"]["A"], r["scores"]["opponent"]
-        res = {"sport": "baseball", "variant": r["player"], "format": "single", "level": r["level"], "seed": r["seed"],
+        res = {"sport": "baseball", "variant": r["player"], "format": "match", "level": r["level"], "seed": r["seed"],
                "scores": {"A": a, "opponent": b}, "winner": r["winner"], "finished": True,
                "summary": {"won": r["winner"] == "A", "point_share": a / (a + b) if a + b else 0.0,
                            "pitches": r["pitches"]}}

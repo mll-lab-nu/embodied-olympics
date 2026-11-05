@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "beachvolleyball-match-athlete/873ced4b2a2a",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:224315f148183e4c0f35fe1fbd40d4069833a71910859f08847b409a9b62abda",
+  "lock": "sha256:773897e736e903ef62dd4140007df18b46bc4efd39a4ca459a93e346c95d7c74",
+  "taskspec": "sha256:560c8c0b669cb8d337b8f5d34d26be0eaf7033cb4563fb5d83d6808c145df611"
+ },
+ "release": "sha256:873ced4b2a2ab19a448b33233819a9f2b3cab913c662c4dbacc67a106a3c1afe",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "beachvolleyball-match-athlete"
+}

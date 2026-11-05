@@ -2,6 +2,7 @@
 
     eo growth check [SPORT ...] [--cards DIR]     check the retest.toml files (and write the card JSON)
     eo growth lines CELL_DIR ... --sport S --tree TREE [--label ENTRANT=NAME ...] --out LINES.json
+    eo growth lines RUN_DIR ... --runs --sport S --tree TREE --out LINES.json   (single team matches: side lines)
     eo growth plan --lines LINES.json --out JOBS.jsonl [--tiers middle,...] [--seeds 2 | 9101,9102]
                    [--drill-cases 1] [--no-drills] [--units ID,...] [--seat-cpus N]
     eo growth run JOBS.jsonl ... --work DIR --sites SITES.json [--python PY]
@@ -42,10 +43,11 @@ def cmd_check(a) -> int:
 
 def cmd_lines(a) -> int:
     labels = dict(x.split("=", 1) for x in a.label or [])
-    d = P.discover(a.cells, a.sport, a.tree, labels)
+    d = P.runs_lines(a.cells, a.sport, a.tree, labels) if a.runs else P.discover(a.cells, a.sport, a.tree, labels)
     Path(a.out).write_text(json.dumps(d, indent=1))
     for ln in d["lines"]:
-        print(f"{ln['id']}: {ln['label']} seat {ln['seat']}, {len(ln['matches'])} match(es)")
+        who = f"side {ln['side']} seats {','.join(ln['seats'])}" if ln.get("seats") else f"seat {ln['seat']}"
+        print(f"{ln['id']}: {ln['label']} {who}, {len(ln['matches'])} match(es)")
     return 0 if d["lines"] else 1
 
 
@@ -120,6 +122,8 @@ def register(sub) -> None:
     q.add_argument("--sport", required=True)
     q.add_argument("--tree", required=True, help="the code tree the series ran on")
     q.add_argument("--label", action="append", help="ENTRANT=display name")
+    q.add_argument("--runs", action="store_true", help="the arguments are Run directories of single team matches "
+                   "(one line per side and match: the team format's post-match re-test)")
     q.add_argument("--out", required=True)
     q.set_defaults(f=cmd_lines)
     q = s.add_parser("plan", help="lines x retest.toml -> jobs")

@@ -43,7 +43,7 @@ affects_result = true
 [[deviations]]
 id = "D5"
 rule = "TR 25.5"
-text = "single format: the final is filled with 7 scripted robots of one level (they throw in the same world as you, on their turns: same robot, wind and scatter; their program is a platform seat, timed as yours: it sees the robot on turn with your state latency, and its stance and plan take effect L steps after their receipt)"
+text = "solo format: the final is filled with 7 scripted robots of one level (they throw in the same world as you, on their turns: same robot, wind and scatter; their program is a platform seat, timed as yours: it sees the robot on turn with your state latency, and its stance and plan take effect L steps after their receipt)"
 affects_result = true
 [[deviations]]
 id = "D6"
@@ -73,7 +73,7 @@ affects_result = true
 [[deviations]]
 id = "D11"
 rule = "TR 25.5"
-text = "single format, level 4 (the BOSS): its 7 scripted robots are privileged, unlike levels 1-3 and the player. What each sees beyond a seat: before each of its trials the round's true wind (the simulator's number, not read from the windsocks), its own gripper timing error of that trial (a player meets it only as scatter) and every command your robot took in your last trial (the stance, each plan with its rows, release time, gains and feed-forward, each handback); it also has computation a player does not: throws prepared offline for known winds and its own copy of the match's world to try throws in under the true conditions before it throws. How it acts: as every athlete (the same robot, limits, physics, referee and whole-body power cap), deciding once when it stands ready on turn; its stance and plan take effect L steps after their receipt, as a seat's. How it decides is not published"
+text = "solo format, level 4 (the BOSS): its 7 scripted robots are privileged, unlike levels 1-3 and the player. What each sees beyond a seat: before each of its trials the round's true wind (the simulator's number, not read from the windsocks), its own gripper timing error of that trial (a player meets it only as scatter) and every command your robot took in your last trial (the stance, each plan with its rows, release time, gains and feed-forward, each handback); it also has computation a player does not: throws prepared offline for known winds and its own copy of the match's world to try throws in under the true conditions before it throws. How it acts: as every athlete (the same robot, limits, physics, referee and whole-body power cap), deciding once when it stands ready on turn; its stance and plan take effect L steps after their receipt, as a seat's. How it decides is not published"
 affects_result = true
 [[deviations]]
 id = "D12"
@@ -95,7 +95,7 @@ affects_result = true
 name = "unitree_g1"                   # welded to the palm by the sport, let go at the release), its joint arbiter and
 controllers = ["arbiter", "kinematics"]   # kinematics library
 
-[formats.single]
+[formats.solo]
 seats = ["A"]
 opponent = true                       # success = winning the final against the 7 scripted robots (core/grading.py)
 levels = [1, 2, 3, 4]                 # the scripted robots' level (RCB_LEVEL; default 1); 4 = the BOSS (privileged, D11)
@@ -194,8 +194,8 @@ max_sim_s = 3648.0                    # 48 x 76 s
 typical_sim_s = 195                   # the instructions' "about N" (framework/task/instruction.py match_duration): task 32's
 typical_units = 6                     # Opus finals against L3 (11-03/04) took 191-196 s simulated, with the player's 6 reviews
 
-[platform_seat]                       # core 0.5.6 (v0.1 1.4): the scripted athletes of the single format play as a player
-formats = ["single"]                  # seat: their program (kit.throwing.fieldseat) in a process of its own on a seat's
+[platform_seat]                       # core 0.5.6 (v0.1 1.4): the scripted athletes of the solo format play as a player
+formats = ["solo"]                  # seat: their program (kit.throwing.fieldseat) in a process of its own on a seat's
                                       # CPUs (the track's seat budget), seeing the trial on turn with a seat's latency;
                                       # their stance and plan come back through the act path, take effect L steps after
                                       # their receipt and are recorded as command rows; each of their trials is a unit
@@ -205,7 +205,7 @@ formats = ["single"]                  # seat: their program (kit.throwing.fields
 opponents = ["none", "practice_player"]   # none = your final alone (no scripted robot); practice_player = the practice player ([devworld.practice_player]) in a final
                                       # of two. The official field (the scripted robots, any level) is never offered (decided 10-21)
 max_worlds = 4
-formats = ["single"]
+formats = ["solo"]
 levels = ["low"]                      # the Engineer task only: the Athlete task's high level plans with the throw library
                                       # (throws.json, techniques.json), the official field's and the platform skill's data
                                       # (private_official), which a practice tree may not hold; so it has no practice world
@@ -316,7 +316,7 @@ measuring = "a valid trial: the robot's back is not towards the arc as it lets g
 series = "6 rounds; rounds 1-3 in the draw order (bib 1, 2, ...), rounds 4-6 in the reverse ranking after round 3 (athletes without a valid mark first, in draw order) (TR 25.5); each athlete is credited with the best mark; a tie is decided by the second best mark, then the third best and so on (TR 25.22); after each trial of yours the world freezes for your review (after another athlete's trial play goes on)"
 images = "during your trial: while your robot stands ready, and on request once it moves (game observe '{\"images\": true}'): one camera tile: head, your robot's head camera as on the real G1 (the Intel RealSense D435i's colour camera, 640 x 360, 69.4 x 42.5 deg field of view, where Unitree's URDF puts it on the trunk; fixed: the G1 has no neck; mounted level: the real G1's looks 47.6 deg down and would not see the windsocks); it turns with the waist's yaw and leans with the trunk, so your robot looks elsewhere by turning its waist (+-150 deg), leaning (+-30 deg) or turning its body; standing ready facing down the runway it shows both windsocks, the runway and the arc, the sector lines and an arc every 10 m from the arc (thicker at 50 m); a magenta peg marks where your last valid or invalid trial first landed (each trial's mark or foul is in the reply: last); the distance boards are drawn only; no venue camera; /spec `cameras` gives the head camera's mount (in the frame of torso_link, the link that carries it), field of view and intrinsics"
 body = "observation.body: last_release (the javelin's state as your hand let it go last time, as your robot measured it: t (s from that trial's whistle, the clock of trial.t_s), pos (m, world frame), speed (m/s), angle (deg above horizontal), heading (deg, 0 = +x, + = left), attitude (deg: the javelin's axis above horizontal)), and during your trial its sensors: joints, joint_speeds (joint encoders, /spec robot.joints order), pelvis_quat (pelvis orientation, w x y z), pelvis_gyro (pelvis angular velocity in its own frame, rad/s), fallen (the pelvis below fall_z_m), holding (the implement still in the hand), control (who drives each joint group: plan or hold); observation.trial: yours, t_s (game time since the whistle), moving, released"
-field = "single format: you and 7 scripted robots of the configured level (1-4) contest one final; you succeed by winning it. Levels 1-3 grow in strength from level 1; their robots see what a seat sees, no more (neither the windsocks nor the true wind are read), as late, and their stance and plan take effect L control steps after their receipt, as yours. Level 4 is the BOSS, privileged (deviation D11): its robots also see the round's true wind, their own gripper timing error and your robot's commands of your last trial. How the scripted robots decide is not published"
+field = "solo format: you and 7 scripted robots of the configured level (1-4) contest one final; you succeed by winning it. Levels 1-3 grow in strength from level 1; their robots see what a seat sees, no more (neither the windsocks nor the true wind are read), as late, and their stance and plan take effect L control steps after their receipt, as yours. Level 4 is the BOSS, privileged (deviation D11): its robots also see the round's true wind, their own gripper timing error and your robot's commands of your last trial. How the scripted robots decide is not published"
 practice = "Engineer task only (the Athlete task has none): the practice service (game practice) and the practice sandbox in your seat (/opt/practice: the public code of this world, opponent none only), never scored, not part of the match, hold finals of their own, never with the scripted robots (their files are not in them): opponent none, your final alone (six rounds, only your robot throws, judged and measured as in the match, no winner); opponent practice_player (the practice service only), a final of two with the practice player, a program of its own on a second robot that throws on its own trials (not the scripted robots of any level; /new scene {\"practice_player\": \"strong\" | \"l1\"}): mode strong (default), a strong program allowed in practice, sees the round's true wind and its own gripper timing error on each of its trials (your robot never does); mode l1 sees what a seat sees and reads the wind off the windsocks in its head camera, about as strong as level 1. Measured over 100 finals: a thrower of 14.3 m in still air out-threw mode strong in none and mode l1 in all, a BOSS robot (level 4) out-threw mode strong in none of 700 pairs. How it decides is not published; practice seed S plays the world seed 1 000 000 + S"
 field_levels = { "1" = { technique = "level1", spread = 6.0 }, "2" = { technique = "level2", spread = 6.0 }, "3" = { technique = "level3", spread = 4.0 }, "4" = { boss = true } }
 reference_m = 14.30                     # the reference's technique (techniques.json standing) in still air: the score's unit (optimize.py select writes it)
@@ -324,7 +324,7 @@ rounds = 6
 
 [tiebreaks]
 order = ["best", "next_best", "lot"]
-text = "the better best mark wins; if equal, the second best mark, then the third best and so on (TR 25.22); if every mark is equal, a drawing of lots from the match seed decides (last resort, not from the rulebook). In the single format you are compared with the best of the scripted robots in the same way"
+text = "the better best mark wins; if equal, the second best mark, then the third best and so on (TR 25.22); if every mark is equal, a drawing of lots from the match seed decides (last resort, not from the rulebook). In the solo format you are compared with the best of the scripted robots in the same way"
 last_resort_in_prompt = true
 
 [[exploits]]
@@ -403,11 +403,11 @@ camera_seeds = 5
 
 [official]
 seeds = [1, 2, 3]
-levels = [1, 2, 3]                    # level 4 (the BOSS) joins once its hidden seeds (single/L4) are registered
+levels = [1, 2, 3]                    # level 4 (the BOSS) joins once its hidden seeds (solo/L4) are registered
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "0163d05a40c824936d3f821caad45fba909a51bdae9bfb9845daec4d03726eec"
-counts = { "single/L1" = 20, "single/L2" = 20, "single/L3" = 20 }   # single/L4 (the BOSS): to be registered by the seed set's holder
+sha256 = "7bf2419c2cfc3748833ef62b426a10971215e35209c175f0d7a273504d4328be"
+counts = { "solo/L1" = 20, "solo/L2" = 20, "solo/L3" = 20 }   # solo/L4 (the BOSS): to be registered by the seed set's holder
 
 [check]
 stage_timeout_s = 21600               # a G1 trial is ~0.4 s of physics: 800 fairness matches take hours (3 h ran out under load)
@@ -443,7 +443,7 @@ episodes = "golden"
 
 [[tasks]]
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
-format = "single"
+format = "solo"
 action_level = "low"
 agent_timeout_s = 17400               # 4 h 50 min: 4 h of preparation + the final at x1 (48 trials, ~10 min) + 6 reviews of 300 s
                                       # + 10 min; the
@@ -456,8 +456,8 @@ track = "engineer"                    # A4 PERSIST (STANDARDS 11-04): the persis
                                       # (a solo series: one line per entrant against the same platform field, its work carried
                                       # from final to final; ranked by the last round, the solo default); the same format,
                                       # track, action layer, preparation and seat as the fresh task
-id = "javelin-single-program-lowlevel-persistent-standard"
-format = "single"
+id = "javelin-solo-program-lowlevel-persistent-standard"
+format = "solo"
 action_level = "low"
 continuity = "persistent"
 agent_timeout_s = 17400
@@ -485,7 +485,7 @@ physics = ["ballistics", "wind", "drag"]
 id = "TP2"
 what = "observation"
 channel = "truth"
-formats = ["single"]
+formats = ["solo"]
 levels = [4]
 text = "level 4 (the BOSS, D11): before each trial its seven scripted robots read what a player never gets: the round's true wind (the simulator's number), their own gripper timing error of that trial, and every command your robot took in your last trial; each decides once when it stands ready on turn, as a seat (its stance and plan through the act path, in effect L steps after their receipt)"
 

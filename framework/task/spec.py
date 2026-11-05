@@ -3,7 +3,8 @@ the sport's declarations (sport.toml), the generator's resolved options (tools/g
 does not declare yet, the plugin facts (framework/task/facts.py). fw_pattern_1020.md 3.0 ①, 3.2, 3.8.
 
     build(ctx) -> (taskspec, gaps)     ctx: the generator's task context (task_context in tools/generate.py)
-    derive_format(slots) -> preset     single | duel | team | multi, from the slot structure
+    derive_format(slots, fmt) -> preset  solo | match | duel | team | multi: duel / team / multi from the slot
+                                       structure; one entrant seat named by what the sport is (Chi 11-05)
     validate(ts) -> (errors, warnings) the cross-field rules the schema cannot state (fwspec check_examples.py)
     task_key(sport, fmt, track, ...)   the human-readable key: <sport>-<format>-<track>[-persistent], "_" -> "-"
 
@@ -55,8 +56,12 @@ def task_key(sport: str, fmt: str, track: str, continuity: str = "fresh", arm: s
     return key
 
 
-def derive_format(slots: dict) -> str:
-    """The format preset from the slot structure (fwspec check_examples.py derive_format)."""
+def derive_format(slots: dict, fmt: str | None = None) -> str:
+    """The format preset, a label (fwspec check_examples.py derive_format): multi / team / duel from the slot
+    structure; a task with one entrant seat is named by what the sport is (Chi 11-05): `solo` when the sport calls its
+    format solo (a scripted field may throw in turn, never against you) or no other side is on the field
+    (a time trial), `match` when it plays against an opponent (the sport's `match` formats, or a platform side:
+    a scripted or official opponent). `fmt` = the sport's own format name (world.params.format)."""
     sides = slots["sides"]
     entrants = [s for s in sides if s["kind"] == "entrant"]
     if len(sides) > 2:
@@ -65,7 +70,11 @@ def derive_format(slots: dict) -> str:
         return "team"
     if len(entrants) == 2:
         return "duel"
-    return "single"
+    if fmt == "solo":
+        return "solo"
+    if (fmt or "").startswith("match") or any(s["kind"] == "platform" for s in sides):
+        return "match"
+    return "solo"
 
 
 def _size(v) -> str:
@@ -227,11 +236,11 @@ def build(ctx: dict) -> tuple[dict, list]:
     if track not in TRACK_LAYER:
         raise ValueError(f"track {track!r}: every Task declares athlete or engineer (decided 10-21)")
     slots = slots_of(d, fmt, facts, gaps)
-    if ctx.get("team_space"):                    # core 0.5.30 (TEAMHSL): the sides with one seat per robot
-        for side in slots["sides"]:
+    if ctx.get("team_space"):                    # core 0.5.30 (TEAMHSL): the sides with one seat per robot; core
+        for side in slots["sides"]:              # 0.5.33 (Chi 11-05): shared again in every review window
             if side["kind"] == "entrant" and len(side["seats"]) > 1:
-                side["team_space"] = {"path": ctx["team_space"], "shared": "preparation",
-                                      "match": "own_copy_read_only"}
+                side["team_space"] = {"path": ctx["team_space"], "shared": "preparation_and_review_windows",
+                                      "match": "own_copy_read_only_while_the_world_runs"}
     if ctx.get("continuity") == "persistent":    # TEAMDUEL 11-04 (Chi): a persistent team format carries one line per
         for side in slots["sides"]:              # seat position of the entrant's side (the k-th seat continues line k)
             if side["kind"] == "entrant" and len(side["seats"]) > 1:
@@ -308,7 +317,7 @@ def build(ctx: dict) -> tuple[dict, list]:
         "title": f"{d['sport']['title']} · {format_title(slots)} · {track.capitalize()}",
         "sport": d["sport"]["name"],
         "world": {"params": {"format": fmt}},
-        "track": track, "action_layer": TRACK_LAYER[track], "format": derive_format(slots),
+        "track": track, "action_layer": TRACK_LAYER[track], "format": derive_format(slots, fmt),
         "protocol": proto, "seat_protocol": SEAT_PROTOCOL, "continuity": ctx.get("continuity", "fresh"),
         "slots": slots,
         "timing": {"control_dt_s": dt, "slowdown": slow, "period_s": period,
@@ -359,13 +368,10 @@ def build(ctx: dict) -> tuple[dict, list]:
                    "plan_max_chars": defaults.get("review.text_max_chars"),
                    "diagnostics": list(defaults.get("review.diagnostics")),
                    "wake": wake_settings(realtime)},
-        "integrity": {"tolerance": {**{k: defaults.get(f"integrity.{k}") for k in
-                                       ("world_lag_p99_s", "world_lag_max_s", "late_step_p99_s",
-                                        "render_miss_fraction", "render_miss_floor", "plan_miss_fraction",
-                                        "plan_miss_floor")},
-                                    "model_access_lost": {
-                                        "min_s": defaults.get("integrity.model_access_min_s"),
-                                        "match_fraction": defaults.get("integrity.model_access_match_fraction")}},
+        # Chi 11-05: a turn-based Task keeps only model access lost; its timing items are n/a (TIMING_TOLERANCES)
+        "integrity": {"tolerance": {**{k: (defaults.get(f"integrity.{k}") if realtime else turn_based_timing())
+                                       for k in TIMING_TOLERANCES},
+                                    "model_access_lost": model_access_tolerance()},
                       "on_exceed": "platform_fault", "abort": defaults.get("integrity.abort")},
         "validity": {**VALIDITY, "faults": dict(VALIDITY["faults"])},
         "scoring": {"result": result, "hook": "judge", "points": points,
@@ -376,7 +382,9 @@ def build(ctx: dict) -> tuple[dict, list]:
                     # a persistent solo series' ranking rule (sport.toml [[tasks]] series_rule, e.g. the stunt car's
                     # mean_round@1; absent: the competition's default, mean_round@1 since Chi 11-04 PM)
                     **({"series_rule": str(t["series_rule"])} if t.get("series_rule") else {}),
-                    "continuous": ({"name": str(sc["name"]), "range": [float(rng[0]), float(rng[1])]}
+                    "continuous": ({"name": str(sc["name"]), "range": [float(rng[0]), float(rng[1])],
+                                    # what pages call it (sport.toml [score] label / label_zh; only when declared)
+                                    **{k: str(sc[k]) for k in ("label", "label_zh") if sc.get(k)}}
                                    if sc and rng is not None else None)},
         "seeds": {"cell": ctx["seed_cell"], "official_pool": "seed_pool",
                   "dev": [int(x) for x in ((ctx.get("official") or {}).get("seeds") or [1, 2, 3])][:3] or [1]},
@@ -386,14 +394,19 @@ def build(ctx: dict) -> tuple[dict, list]:
         **({"machine": dict(ctx["machine"])} if ctx.get("machine") else {}),
     }
     fl = fullload_row(ctx.get("fullload"), ts)
-    if fl:                       # the sport's legal full-load test passed on the official machine class for this Task
+    if not realtime:             # Chi 11-05: the world waits for each act, no timing to calibrate under full load
+        gaps.append({"path": "integrity.tolerance", "declared": TURN_BASED_RULE,
+                     "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] "
+                               "turn_based_timing (Chi 11-05)"})
+    elif fl:                     # the sport's legal full-load test passed on the official machine class for this Task
         gaps.append({"path": "integrity.tolerance", "declared": "the decided defaults (FWSPEC-4, 10-21), held under "
                      "the legal full load of this Task on the official machine class",
                      "source": f"sports/{ts['sport']}/{FULLLOAD_FILE}: {fl.get('report')}"})
     else:
         gaps.append({"path": "integrity.tolerance", "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s "
                      "and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost "
-                     "max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet "
+                     "max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by "
+                     "the sport's legal full-load test yet "
                      f"(sports/{ts['sport']}/{FULLLOAD_FILE})"})
     # the seat's disk: a declared soft rule (Chi's decisions 9 and 14 of 10-21, confirmed for the release 11-02): the
     # size is declared and measured, not enforced while the match runs; a per-seat quota is post-release work
@@ -416,9 +429,33 @@ def build(ctx: dict) -> tuple[dict, list]:
 
 
 FULLLOAD_FILE = "fullload.json"
+# integrity.tolerance's timing items (world lag p99 and spike, late steps, render and plan misses with their floors):
+# a realtime Task's are the decided defaults (calibrated by the sport's full-load row), a turn-based Task's n/a
+TIMING_TOLERANCES = ("world_lag_p99_s", "world_lag_max_s", "late_step_p99_s", "render_miss_fraction",
+                     "render_miss_floor", "plan_miss_fraction", "plan_miss_floor")
+TURN_BASED_RULE = ("turn-based (Chi 11-05): only model access lost, the default rule max(300 s, 5 % of the session; "
+                   "the preparation give-back aside); world lag, late steps, late frames (render misses) and late acts "
+                   "(plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit "
+                   "stays as the sport's rules set it")
+
+
+def turn_based_timing() -> str:
+    """The recorded value of a turn-based Task's timing tolerances (defaults.toml [integrity] turn_based_timing)."""
+    return str(defaults.get("integrity.turn_based_timing"))
+
+
 DISK_RULE_PERSISTENT = ("soft cap: the carried paths are measured at the carry-out and nothing over the cap is "
                         "carried (defaults.toml [series]); no quota is enforced while the match runs")
 DISK_RULE_FRESH = "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs"
+
+
+def model_access_tolerance() -> dict:
+    """TaskSpec integrity.tolerance.model_access_lost (defaults.toml [integrity]): the floor and the session fraction
+    of the model access rule (10-21; floor 300 s Chi 11-05) and the preparation give-back cap (Chi 11-05, option C).
+    The runtime TaskSpec carries the same block (tools/generate.py taskspec: the world gives the time back)."""
+    return {"min_s": defaults.get("integrity.model_access_min_s"),
+            "match_fraction": defaults.get("integrity.model_access_match_fraction"),
+            "prep_giveback_max_s": defaults.get("integrity.model_access_prep_giveback_max_s")}
 
 
 def fullload_row(record: dict | None, ts: dict) -> dict | None:
@@ -733,8 +770,9 @@ def validate(ts: dict, gaps: list | None = None) -> tuple[list, list]:
         errs.append("seat ids repeat")
     if not set(sl["first"]["choices"]) <= {s["id"] for s in sl["sides"]}:
         errs.append("first.choices must be sides")
-    if derive_format(sl) != ts["format"]:
-        errs.append(f"format {ts['format']} but the slots give {derive_format(sl)}")
+    want = derive_format(sl, ((ts.get("world") or {}).get("params") or {}).get("format"))
+    if want != ts["format"]:
+        errs.append(f"format {ts['format']} but the slots and the sport's format give {want}")
     if TRACK_LAYER.get(ts["track"]) != ts["action_layer"]:
         errs.append(f"track {ts['track']} needs action_layer {TRACK_LAYER.get(ts['track'])}")
     t, a = ts["timing"], ts["action"]

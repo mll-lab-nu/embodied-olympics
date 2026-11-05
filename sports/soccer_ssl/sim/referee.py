@@ -238,6 +238,8 @@ class Referee:
         self.interference_team_t0 = None  # soccer_ssl-11: since when any robot of the other team has been inside
         self.interference_punished: set = set()
         self.robot_placed = False  # the ball rests where the robots put it (or where it lay: no placement needed)
+        self.placed_at = None  # soccer_ssl-13: where the robots left it (the check before the restart)
+        self.replacements = 0  # soccer_ssl-13: placements again in this stop because the ball moved off its spot
         self.quick_continue = False  # GC: the placing team's own free kick continues at once after the placement
         self.ball_left = False  # the stop came from the ball leaving the field (Division A: PLACEMENT_FAILED rule)
         self.first_kickoff = first_kickoff
@@ -377,6 +379,8 @@ class Referee:
             self.placement = tuple(float(v) for v in placement)
         self.placed = False
         self.robot_placed = False
+        self.placed_at = None
+        self.replacements = 0
         self.quick_continue = False
         self.placement_team = None
         self.placement_failed = []
@@ -1065,6 +1069,22 @@ class Referee:
             self.t - self.placed_t >= STOP_MAX_S and not too_many
         )
         if go:
+            if self.robot_placed and self._moved_off_spot(bx, by):
+                # soccer_ssl-13 (FIX705B 11-05; GC: before continuing from STOP the engine asks ballPlacementRequired):
+                # the ball the robots left (placed, or lying where no placement was needed) has moved off its spot by
+                # more than the tolerance or left the field during the stop (TSS-F02 1210-1229 s: a placing robot
+                # carried it away while leaving, it rolled over the goal line, the free kick still started and the
+                # ball was out at once). Once per stop the robots place it again (the same team first); after that
+                # the referee puts it on the placement point by hand (below). Before: only a ball the referee had
+                # placed was checked.
+                self.event("BALL_MOVED_AFTER_PLACEMENT", location=[round(bx, 3), round(by, 3)],
+                           placed_at=[round(v, 3) for v in self.placed_at])
+                self.robot_placed = False
+                if ROBOT_PLACEMENT and cmd in ("FREE_KICK", "FORCE_START") and self.replacements < 1:
+                    self.replacements += 1
+                    self.placed, self.ready_since = False, None
+                    self._start_robot_placement(bx, by)
+                    return
             if not self.robot_placed and math.hypot(bx - self.placement[0], by - self.placement[1]) > PLACEMENT_TOL:
                 self._place_ball(*self.placement)
                 bx, by = self.placement
@@ -1080,6 +1100,12 @@ class Referee:
             else:
                 self.event("FORCE_START")
                 self._begin_running()
+
+    def _moved_off_spot(self, bx, by) -> bool:
+        """soccer_ssl-13: the ball more than PLACEMENT_TOL from where the robots left it, or outside the field."""
+        if abs(bx) > F.HALF_L or abs(by) > F.HALF_W:
+            return True
+        return self.placed_at is not None and math.hypot(bx - self.placed_at[0], by - self.placed_at[1]) > PLACEMENT_TOL
 
     def _stop_speed(self):
         """§8.4.3.2 robot stop speed, judged as the TIGERs AutoReferee does (BotStopSpeedDetector, Sumatra 496376d7):
@@ -1244,6 +1270,7 @@ class Referee:
         self.boundary_watch = False
         if not self.placement_failed and not self._placement_needed(bx, by):
             self.placed, self.robot_placed, self.placed_t = True, True, self.t
+            self.placed_at = (float(bx), float(by))
             self.event("BALL_PLACEMENT_NOT_NEEDED", location=[round(bx, 3), round(by, 3)])
             return
         if self._ball_unreachable(bx, by):
@@ -1333,6 +1360,7 @@ class Referee:
                 self.next_cmd = ("FREE_KICK", team)  # GC: the other team may not place any more: the kick is ours
             self.set_state("STOP")
             self.placed, self.robot_placed, self.placed_t = True, True, self.t
+            self.placed_at = (float(self.ball[0]), float(self.ball[1]))
             self.quick_continue = self.next_cmd is not None and self.next_cmd[1] == team
             self.last_touch, self.prev_touch = None, set()
             self.dribble.clear()

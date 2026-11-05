@@ -37,7 +37,7 @@ PLUGIN = str(HERE / "plugin.py")
 MESHES = Path(bodies.__file__).resolve().parent / "unitree_g1" / "meshes"   # the robot library as the simulator has it
 SPORT = load_plugin(PLUGIN)
 S = load(PLUGIN)["spec"]
-SINGLE = MatchConfig(sport="javelin", format="single", seats=("A",), seed=1, first="A", action_level="low", level=1)
+SINGLE = MatchConfig(sport="javelin", format="solo", seats=("A",), seed=1, first="A", action_level="low", level=1)
 LOW = SPORT.action_layer("low")
 STANCE, PLAN = SPORT.ev.techniques["standing"].commands(SPORT.ev.robot)
 FORWARD = dict(hip_pitch=0.0, knee=0.0, ankle_pitch=-0.87, shoulder_pitch=-2.8)    # topples forward, stiff

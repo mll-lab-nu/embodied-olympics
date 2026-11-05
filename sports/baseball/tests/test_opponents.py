@@ -1,4 +1,4 @@
-"""baseball's official opponent (format single, sport.toml D13, D14; scripted.py): levels 1-3 the peers (PeerTeam),
+"""baseball's official opponent (format match, sport.toml D13, D14; scripted.py): levels 1-3 the peers (PeerTeam),
 level 4 the BOSS (Boss). Each level plays a short match; the peers get no truth (their only read of the ball's true state is their
 sight's; never your robots) and send every command through the players' interface on the open-control arbiter; the
 BOSS's privileges are wired (its scatter cancelled, your commands read) and declared. Run alone: PYTHONPATH=framework
@@ -25,7 +25,7 @@ TEAM_FILES = ("scripted.py", "catching.py", "tactics.py", "fielding.py", "skills
 
 
 def single(level, seed=1, first=None):
-    return SPORT.build(MatchConfig(sport="baseball", format="single", seats=("A",), seed=seed, level=level,
+    return SPORT.build(MatchConfig(sport="baseball", format="match", seats=("A",), seed=seed, level=level,
                                    action_level="low", **({"first": first} if first else {})))
 
 
@@ -206,9 +206,9 @@ def test_boss_plays_and_its_privileges_are_wired():
 
 
 def test_levels_and_boss_declared():
-    """sport.toml: official levels 1-4 offered by the single format, D13 (the peers) and D14 (the BOSS: every
+    """sport.toml: official levels 1-4 offered by the match format, D13 (the peers) and D14 (the BOSS: every
     privilege Boss has); the parameter table (README.md, not in the seats' files: BLACKBOX) matches the code."""
-    f = DECL["formats"]["single"]
+    f = DECL["formats"]["match"]
     assert f["levels"] == [1, 2, 3, 4] == DECL["official"]["levels"] and f["boss"] == 4
     devs = {d["id"]: d["text"] for d in DECL["deviations"]}
     for word in ("true state", "your commands", "scatter", "2.5 m/s", "open-control arbiter"):
@@ -216,7 +216,7 @@ def test_levels_and_boss_declared():
     for word in ("camera reference", "open-control arbiter", "runner", "never your robots"):
         assert word in devs["D13"], word
     md = (HERE / "README.md").read_text()
-    P = tomllib.loads(md.split("### The levels' parameters", 1)[1].split("```toml", 1)[1].split("```", 1)[0])["formats"]["single"]["level_params"]
+    P = tomllib.loads(md.split("### The levels' parameters", 1)[1].split("```toml", 1)[1].split("```", 1)[0])["formats"]["match"]["level_params"]
     for lv in (1, 2, 3):
         p, L = P[f"L{lv}"], scripted.LEVELS[lv]
         assert abs(p["sight_noise_px"] - scripted.SIGHT[lv] * scripted.SIGMA_PX) < 1e-9 and p["pitch_looks"] == scripted.NEED[lv]

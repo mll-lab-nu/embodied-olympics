@@ -154,12 +154,14 @@ for _k in ("walk", "stand", "kick", "receive", "dribble"):
 JOINT_ORDER = list(S.JOINT_NAMES)
 NJ = S.NJ
 LOW_SCHEMA = {
-    "joints": {"q": {"type": "vector", "len": NJ, "min": -3.3, "max": 3.3, "digits": 5, "unit": "rad",
+    "joints": {"q": {"type": "vector", "len": NJ, "digits": 5, "unit": "rad",
                      "doc": "the %d joint targets for the next control step (order: spec robot.joint_level.joints); "
-                            "clipped to the joint ranges" % NJ}},
+                            "clipped to the joint ranges (spec robot.joint_level.range_rad), never refused for "
+                            "being outside them; a non-finite value refuses the command" % NJ}},
     "traj": {"k0": {"type": "integer", "min": 0, "doc": "control step of the first row; when it is already past, the rows of the steps gone are skipped (the plan acts from its row for the current step)"},
              "q": {"type": "rows", "len": NJ, "max_rows": S.TRAJ_MAX,
-                   "doc": "row i = the %d joint targets of control step k0 + i (each limited like joints); after "
+                   "doc": "row i = the %d joint targets of control step k0 + i (each clipped like joints; a "
+                          "non-finite value refuses the command); after "
                           "the last row the robot holds it; a new joints / traj replaces the rest of the plan" % NJ}},
     "hold": {},
 }
@@ -731,8 +733,18 @@ class RobotLayer(SchemaLayer):
 
 NO_REVIEW_STOPS = ("pso_kick", "global_game_stuck", "ball_out")   # stoppages without a review (the play goes on at once;
                                                                   # ball_out stops only over the boards: a dropped ball)
-TRAJ_ABS = 3.3                      # |row value| a traj may carry (rad)
+# soccer-rc-28 (FIX705B 11-05, Chi: review1105soccer Q1 option A): a row value outside the joint ranges is clipped by
+# the world (soccer.World._joint_targets), as rule D13, the interface text, the seat's robot_sim.limit_row and the GPU
+# twin (bodies/gpu/twin.py limit) say; up to soccer-rc-27 |value| > 3.3 refused the whole command (HTTP 400: THS-F01
+# Terra's get-up rows, 72 474 refusals). Only a value that is not a finite number is refused.
 _PLAIN = frozenset((int, float))
+
+
+def _finite(x) -> bool:
+    try:
+        return math.isfinite(float(x))
+    except OverflowError:                                 # an int too large for a float
+        return False
 
 
 def _traj_rows_each(q):
@@ -742,8 +754,8 @@ def _traj_rows_each(q):
     for i, r in enumerate(q):
         row = []
         for j, x in enumerate(r):
-            if isinstance(x, bool) or not isinstance(x, (int, float)) or not np.isfinite(x) or abs(x) > TRAJ_ABS:
-                raise Refused(f"traj.q[{i}][{j}] must be a finite number in [-{TRAJ_ABS}, {TRAJ_ABS}]")
+            if isinstance(x, bool) or not isinstance(x, (int, float)) or not _finite(x):
+                raise Refused(f"traj.q[{i}][{j}] must be a finite number")
             row.append(round(float(x), 5))
         rows.append(row)
     return rows
@@ -760,7 +772,7 @@ def traj_rows(q):
         a = np.array(q, dtype=np.float64)
     except OverflowError:                                 # an int too large for a float: number by number
         return _traj_rows_each(q)
-    if not (np.isfinite(a).all() and float(np.abs(a).max()) <= TRAJ_ABS):
+    if not np.isfinite(a).all():
         return _traj_rows_each(q)                         # a refusal: the number-by-number path names the value
     return [[round(x, 5) for x in r] for r in a.tolist()]
 

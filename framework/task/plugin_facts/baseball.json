@@ -173,7 +173,7 @@
     }
    }
   },
-  "baseball-single-program-lowlevel-persistent-standard": {
+  "baseball-match-program-lowlevel-persistent-standard": {
    "camera_job": false,
    "control_dt": 0.02,
    "layer_delay_steps": 0,
@@ -249,7 +249,7 @@
     }
    }
   },
-  "baseball-single-program-lowlevel-standard": {
+  "baseball-match-program-lowlevel-standard": {
    "camera_job": false,
    "control_dt": 0.02,
    "layer_delay_steps": 0,

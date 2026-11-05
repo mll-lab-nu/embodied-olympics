@@ -167,7 +167,7 @@ def test_match_timeout_two_sides_is_a_platform_cut_off():
 
 def test_match_timeout_single_side_is_a_platform_cut_off():
     with env(PREPARE_TIMEOUT_S=10, MATCH_TIMEOUT_S=0.2):
-        svc, post = tc.service(["A"], fmt="single")
+        svc, post = tc.service(["A"], fmt="solo")
         threading.Thread(target=tc.play, args=(svc, post, "A"), daemon=True).start()
         fin = tc.finish(svc)
     check_wall_cap(svc, fin)

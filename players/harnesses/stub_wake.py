@@ -13,7 +13,9 @@ Kwargs (players.toml agent_kwargs or --seat-kwarg): load=1 (the legal full-load 
 CPU and the GPU busy from the kick-off on, see stub_agent.py; load_mem_fraction; seat_memory_mb: the seat's declared
 memory, which the backends pass in: framework/backends/model_seats.py adapter_kwargs), stay=1 (stays in session and answers every review itself: it must
 never be woken), slow_wake=N (the N-th wake hangs: the wake's wall budget must stop it), wake={...} (the wake
-settings, e.g. a small max_wakes to see the cap); practice=OPPONENT (practice_s, practice_n): from the start on, play
+settings, e.g. a small max_wakes to see the cap); prep_end=crash|blocked (the preparation wake, Chi 11-05: the
+first session ends abnormally in the preparation, by its exit code or by its stream only, see stub_agent.py
+STUB_PREP_END; the seat must be woken once and then deploy); practice=OPPONENT (practice_s, practice_n): from the start on, play
 practice worlds against that opponent (stub_agent.py STUB_PRACTICE; e.g. the champion practice player). The in-seat program is stub_agent.py, run as `eo-stub` (a link to
 the seat's python3; adapters.toml [stub] shell_markers), so its reviews count as the agent's own.
 """
@@ -43,14 +45,20 @@ def _on(v) -> bool:
 
 
 class StubWake(BaseAgent):
+    # how a session ended (session_end.py): the stub writes the Antigravity form (prep_end=blocked), appended
+    END_STREAM = ("/logs/agent/stub_stream.jsonl", "antigravity", True)
+
     def __init__(self, *args, solution_dir: str | None = None, stay=None, slow_wake=None, load=None,
                  load_mem_fraction=None, seat_memory_mb=None, practice=None, practice_s=None, practice_n=None,
-                 think_proxy_url: str | None = None, **kwargs):
+                 prep_end=None, think_proxy_url: str | None = None, **kwargs):
         self._wake = pop_wake(kwargs)
         self._carry = carry_kwargs(kwargs)
         self._solution_dir = solution_dir
         self._stay = _on(stay)
         self._slow_wake = int(slow_wake or 0)
+        self._prep_end = str(prep_end or "").strip().lower()
+        if self._prep_end not in ("", "crash", "blocked"):
+            raise ValueError(f"StubWake prep_end must be crash or blocked, not {prep_end!r}")
         self._load = _on(load)
         self._load_mem = load_mem_fraction
         self._seat_mem = int(float(seat_memory_mb)) if seat_memory_mb not in (None, "") else None
@@ -74,6 +82,8 @@ class StubWake(BaseAgent):
 
     def _env(self) -> dict:
         env = {"STUB_STAY": "1" if self._stay else "0", "STUB_SLOW_WAKE": str(self._slow_wake or "")}
+        if self._prep_end:                          # the preparation wake's test: an abnormal first end
+            env["STUB_PREP_END"] = self._prep_end
         if self._load:                              # the legal full-load test seat (tools/fullload.py)
             env["STUB_LOAD"] = "1"
             if self._load_mem is not None:

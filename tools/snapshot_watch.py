@@ -7,7 +7,7 @@ change. Nothing in the match changes: the watcher only reads the player containe
 and the sim's episode log, never calls the game, and writes only under its output directory. Snapshots are never
 part of a match record, a replay or a hash; offline evaluation (tools/offline_eval.py) reruns them.
 
-    snapshot_watch.py --job-dir JOBS/JOB [--runner-pid PID]          a Harbor job (run_single / run_duel / run_team):
+    snapshot_watch.py --job-dir JOBS/JOB [--runner-pid PID]          a Harbor job (run_solo / run_duel / run_team):
         the trial's containers <trial>__env-{sim,player,seat_<s>}-1; out = <trial>/snapshots/<seat>/
     snapshot_watch.py --container NAME --seat S --out DIR [--episode FILE | --sim-container NAME]
         one container (e.g. tools/live.py's), the seat's files under --roots

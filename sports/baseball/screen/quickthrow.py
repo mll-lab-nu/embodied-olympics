@@ -206,7 +206,7 @@ def trial(task: str, legs: str, seed: int, track: bool | None = None, low: float
 
 if __name__ == "__main__":
     task, legs, s0, s1, path = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
-    track = {"track": True, "single": False}.get(sys.argv[6]) if len(sys.argv) > 6 else None
+    track = {"track": True, "match": False}.get(sys.argv[6]) if len(sys.argv) > 6 else None
     low = float(sys.argv[7]) if len(sys.argv) > 7 else TH.HOP_Z[0]
     res = []
     for seed in range(s0, s1):

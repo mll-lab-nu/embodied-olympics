@@ -10,7 +10,7 @@ file passes them to that seat's proxy only), forwards to https://chatgpt.com and
 The proxy URL is the seat's `think_proxy_url` (task.toml [[seats]] agent_kwargs, e.g. http://sim:18090/v1; a trailing
 /v1 is dropped), else RCB_THINK_PROXY_URL. Through the run scripts:
 
-    tools/olympiad/run_single.sh --task curling-match-program-standard --agent astra-sub
+    tools/olympiad/run_solo.sh --task curling-match-program-standard --agent astra-sub
 """
 from __future__ import annotations
 
@@ -76,6 +76,9 @@ def placeholder_auth(now: float | None = None) -> dict:
 
 
 class CodexChatGPTThink(GuardedModelRequests, Codex):
+    # how a session ended (session_end.py; the preparation wake, Chi 11-05): `codex exec --json`, tee'd per run
+    END_STREAM = ("/logs/agent/codex.txt", "codex", False)
+
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):
         self._carry = carry_kwargs(kwargs)        # the persistent format's kwargs (HarborBackend)
         self._wake = pop_wake(kwargs)             # the re-wake settings (wake.py; the TaskSpec's review.wake)

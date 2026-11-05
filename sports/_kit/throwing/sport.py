@@ -40,7 +40,7 @@ of their own (fieldproc), as before core 0.5.6.
 Practice (core/practice.py, sport.toml [devworld]; ThrowSport.practice_config): no official opponent ever enters it.
 Opponent none = the player's final alone (cfg.params alone = true: one seat, no scripted athlete; its marks, no
 winner); the sport's practice player ([devworld.practice_player]) = a final of two seats, the player's and the practice player's (the players-only
-path). Without `alone` a single format is the official final, unchanged.
+path). Without `alone` a solo format is the official final, unchanged.
 """
 from __future__ import annotations
 
@@ -780,7 +780,7 @@ class ThrowSport:
         level."""
         from core import local
         from core.sport import MatchConfig
-        cfg = MatchConfig(sport=self.name, format="single", seats=("A",), seed=1, first="A", action_level="low",
+        cfg = MatchConfig(sport=self.name, format="solo", seats=("A",), seed=1, first="A", action_level="low",
                           level=1)
         return local.seat_spec(self, cfg, "A", plugin=os.path.join(self.here, "plugin.py"))
 

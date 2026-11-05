@@ -5,10 +5,10 @@ tasks/ and build/tasks/ (sorted by directory name, so the pick is stable for a g
     duel()      two entrant seats A and B on two sides, no platform side, at least three public dev seeds including 1,
                 a hidden seed cell; realtime, the seats pinned by the task's own pool, a practice sidecar per seat
     team()      four entrant seats A1 A2 B1 B2 on sides A and B
-    single()    one entrant seat against a scripted platform side
+    solo()      one entrant seat against a scripted platform side
     turn_duel() a two-seat turn-based duel (the backend contract tests: short matches), generated example tasks first
 
-$EO_TEST_DUEL, $EO_TEST_TEAM, $EO_TEST_SINGLE, $EO_TEST_TURN_DUEL name a task instead.
+$EO_TEST_DUEL, $EO_TEST_TEAM, $EO_TEST_SOLO, $EO_TEST_TURN_DUEL name a task instead.
 """
 from __future__ import annotations
 
@@ -84,8 +84,8 @@ def team() -> str:
 
 
 @lru_cache(maxsize=None)
-def single() -> str:
-    return _pick("EO_TEST_SINGLE", lambda tv: tv.seats == ["A"] and tv.platform_sides and tv.dev_seeds)
+def solo() -> str:
+    return _pick("EO_TEST_SOLO", lambda tv: tv.seats == ["A"] and tv.platform_sides and tv.dev_seeds)
 
 
 @lru_cache(maxsize=None)

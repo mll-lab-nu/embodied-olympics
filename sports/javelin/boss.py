@@ -1,4 +1,4 @@
-"""The javelin's BOSS: the strongest level of its single format (sport.toml [spec] field_levels "4" = {boss = true}),
+"""The javelin's BOSS: the strongest level of its solo format (sport.toml [spec] field_levels "4" = {boss = true}),
 seven scripted robots with privileges, each declared in sport.toml [[deviations]] (D11):
 
   information  before it throws, each knows the round's true wind (the simulator's number, not the windsocks) and its

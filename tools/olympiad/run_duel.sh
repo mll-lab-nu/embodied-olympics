@@ -1,9 +1,9 @@
 #!/bin/bash
 # Run one configuration of a two-player Olympiad task (default tasks/tabletennis-duel-wallclock-program-standard).
 #   run_duel.sh [--task NAME] --a ENTRANT --b ENTRANT [--slowdown S] [--seed N|hidden:I] [--first A|B] [--tag TAG]
-# A thin wrapper of the framework Runner (framework/run/legacy.py; IMPL-RUN 10-20), as run_single.sh: one Fixture run on
+# A thin wrapper of the framework Runner (framework/run/legacy.py; IMPL-RUN 10-20), as run_solo.sh: one Fixture run on
 # HarborBackend, its Run record and evidence under runs/<fixture>/run-<n>/, reruns of the same fixture by the Runner.
-# ENTRANT: any id of players/players.toml (as run_single.sh). sol: GPT-6.1 SOL on a second Azure resource,
+# ENTRANT: any id of players/players.toml (as run_solo.sh). sol: GPT-6.1 SOL on a second Azure resource,
 # AZURE_SOL_ENDPOINT / AZURE_SOL_API_KEY [/ AZURE_SOL_DEPLOYMENTS] read from $SOL_ENV_FILE (default .env.sol) and passed
 # to that seat's metering proxy only; *-sub: the ChatGPT subscription of $CODEX_ENV_FILE to its own seat's proxy only.
 # Prints `<job>: <reward.json>` last.
