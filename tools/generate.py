@@ -854,16 +854,20 @@ def seat_cpus(d, t) -> int:
     return fs["seat_vcpu"] if fs else n
 
 
-FORMAT_SIZE_KEYS = ("seat_vcpu", "world_vcpu", "decided")
+FORMAT_SIZE_KEYS = ("seat_vcpu", "world_vcpu", "decided", "seat_memory")   # seat_memory: optional (Chi 11-05, 28g)
+SEAT_MEMORY_MIN_GIB = 16
 
 
 def format_size(d, t) -> dict | None:
     """A format's own seat and world size (Chi 11-05: the six-car race, 8-vCPU seats and a 16-vCPU world on one
-    96-vCPU machine): sport.toml [machine.format_size.<format>] {seat_vcpu, world_vcpu, decided}; None when the format
-    declares none (every other task: the track's seat budget, [seat.cpus], and core/machine.py WORLD_VCPU,
-    unchanged). Only a format of more than [machine.multi] seats_over player seats (its own 96-vCPU machine) may
-    declare one; its seat is whole cores from the track's minimum stable seat ([seat.min_cpus]) up to the track's
-    budget, its world whole cores from WORLD_VCPU up to one L3 domain, and `decided` records who decided it."""
+    96-vCPU machine): sport.toml [machine.format_size.<format>] {seat_vcpu, world_vcpu, decided, seat_memory?}; None
+    when the format declares none (every other task: the track's seat budget, [seat.cpus], and core/machine.py
+    WORLD_VCPU, unchanged). Only a format of more than [machine.multi] seats_over player seats (its own 96-vCPU
+    machine) may declare one; its seat is whole cores from the track's minimum stable seat ([seat.min_cpus]) up to the
+    track's budget, its world whole cores from WORLD_VCPU up to one L3 domain, and `decided` records who decided it.
+    seat_memory (optional; Chi 11-05: the six-car race's 28 GiB seats, 6 x 28 + the world's 8 = 176 GiB of the
+    c4d-highcpu-96's 180): the seat pool's memory in whole GiB ("28g"), from SEAT_MEMORY_MIN_GIB up to the track's
+    framework seat ([seat.memory]); it replaces that seat memory for the format's tasks (seat_floor)."""
     fs = ((d.get("machine") or {}).get("format_size") or {}).get(t["format"])
     if fs is None:
         return None
@@ -875,14 +879,24 @@ def format_size(d, t) -> dict | None:
     def cores(v, a, b) -> bool:
         return isinstance(v, int) and not isinstance(v, bool) and a <= v <= b and v % 2 == 0
 
+    def gib(v, top) -> bool:                   # whole GiB from SEAT_MEMORY_MIN_GIB up to the track's seat memory
+        try:
+            m = pool_mib(v)
+        except (ValueError, TypeError, IndexError):
+            return False
+        return isinstance(v, str) and m % 1024 == 0 and SEAT_MEMORY_MIN_GIB * 1024 <= m <= top
+
+    mem, floor = fs.get("seat_memory"), track_seat(d, t)
+    top = pool_mib(floor["memory"]) if floor else pool_mib("32g")
     multi = len(d["formats"][t["format"]]["seats"]) > int(task_defaults.get("machine.multi")["seats_over"])
     if not multi or set(fs) - set(FORMAT_SIZE_KEYS) or not cores(s, lo, hi) or not cores(w, w_lo, w_hi) \
-            or not (isinstance(why, str) and why.strip()):
+            or not (isinstance(why, str) and why.strip()) or (mem is not None and not gib(mem, top)):
         raise ValueError(f"{d['sport']['name']}: [machine.format_size.{t['format']}] {fs!r}: only a format of more "
                          f"than {task_defaults.get('machine.multi')['seats_over']} player seats; keys "
                          f"{', '.join(FORMAT_SIZE_KEYS)}; seat_vcpu even, {lo} to {hi}; world_vcpu even, {w_lo} to "
-                         f"{w_hi}; decided: who decided it")
-    return {"seat_vcpu": s, "world_vcpu": w, "decided": why.strip()}
+                         f"{w_hi}; decided: who decided it; seat_memory (optional): whole GiB as \"<n>g\", "
+                         f"{SEAT_MEMORY_MIN_GIB} to {top // 1024}")
+    return {"seat_vcpu": s, "world_vcpu": w, "decided": why.strip(), **({"seat_memory": mem} if mem else {})}
 
 
 def world_vcpu(d, t=None) -> int:
@@ -1814,6 +1828,16 @@ def timing_env(d, t) -> dict:
 
 
 def seat_floor(d, t) -> dict | None:
+    """The task's framework seat size: the track's (track_seat), with the memory a multi-seat format declares in
+    [machine.format_size.<format>] seat_memory (Chi 11-05: the six-car race's 28 GiB seats) instead of the track's."""
+    floor = track_seat(d, t)
+    fs = format_size(d, t)
+    if floor is not None and fs and fs.get("seat_memory"):
+        floor = {**floor, "memory": str(fs["seat_memory"])}
+    return floor
+
+
+def track_seat(d, t) -> dict | None:
     """The track's framework seat size (Chi 11-01, SEATRES): {"memory": the seat pool's memory, "pids": the player
     container's pids limit} from framework/task/defaults.toml [seat.memory] / [seat.pids] (Engineer: 32g, 8192 for
     every sport), None for a track without one (Athlete: the sport's [pool], else the player container's own)."""
