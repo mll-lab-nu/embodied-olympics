@@ -29,7 +29,7 @@ simplified shape).
 | Rolling start from a staggered single file, at rest | S2, S3 | `green` when the first car crosses the timing line | `GRID_POLE_M` 100, `GRID_GAP_M` 20, `GRID_STAGGER_M` 1.5, `FORM_MAX_S` 45 |
 | Formation: speed limit, no passing | S2 (race control's maximum velocity is enforced) | `formation_speed`, `formation_overtake`, then `penalty` | `FORM_KMH` 80 + `FORM_TOL_KMH` 10, `FORM_DELAYED_M_S` 10 |
 | Race length and finish | S3 (20 laps of about 2.4 km), halved for x1 wall time | `chequered`; `finished` for each car at its next crossing | `RACE_LAPS` 10; grace max(30 s, 1.2 plan laps); limit min(1300 s, 45 s + 2 x laps x plan lap) |
-| Track limits | FIA practice (as in the time trial) | `track_limits`, `black_white_flag` (3rd), `track_limits_penalty` + `penalty` | `LIMIT_FREE` 3, `PEN_S` 5 |
+| Track limits | FIA practice (as in the time trial) | `track_limits`, `black_white_flag` (3rd), `track_limits_penalty` + `penalty`; a car still past the line when it crosses the timing line gets a new call (one a lap; 11-05) | `LIMIT_FREE` 3, `PEN_S` 5, `world.LIMIT_REARM_S` 1 |
 | Barrier | the time trial's rule | `retired` (why `barrier`) | `world.BARRIER_LAT` |
 | Stopped car | S3 (a car stopped mid-corner was hit) | `retired` (why `stopped`); the car leaves the circuit at once | `STOP_V`/`STOP_S` 1 m/s / 10 s; `SLOW_V`/`SLOW_S` 5 m/s / 5 s on the road |
 | Wrong way | S6 (App. L IV 4: driving against the race direction is forbidden) | `retired` (why `wrong way`); a lap counts only past the car's furthest progress | `WRONG_WAY_M` 30 |

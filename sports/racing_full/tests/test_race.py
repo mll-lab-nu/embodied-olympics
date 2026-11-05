@@ -258,6 +258,32 @@ def test_exploit_track_limits_strikes():
     assert w.st['A']['bw']
 
 
+def test_exploit_track_limits_judged_every_lap():
+    """E21 (Chi's review 11-05, item 2): a car that stays past the white line as it crosses the timing line gets a new
+    track-limit call (one a lap): driving outside lap after lap reaches the penalties as repeated cutting does."""
+    w = GP.RaceWorld(1, laps=5, field=('A',))
+    w.t_green, w.flag = 0.0, 'green'
+    L, n, ds = w.tr.length, w.tr.n, w.tr.ds
+    w.st['A']['limit_in_k'] = -10 ** 6                # (the rearm counts from the race start)
+
+    def at(m, prev, lat):                              # teleport m metres along the track, the progress continuous
+        place(w, 'A', int(round(m / ds)) % n, lat)
+        w.st['A']['prog'] = prev
+        return w.step()
+
+    ev, prev = at(-10.0, -10.0, 0.0), -10.0
+    w.st['A']['best'] = -10.0
+    for m in [6.0] + [100.0 * k for k in range(1, 200)]:
+        m = min(m, 4 * L + 6.0)
+        ev += at(m, prev, 0.0 if m < 100.0 else 9.0)   # outside the white line from 100 m on
+        prev = m
+        if m >= 4 * L + 6.0 or w.st['A']['status'] != 'running':
+            break
+    lim = [e for e in ev if e['type'] == 'track_limits']
+    assert [e['count'] for e in lim] == [1, 2, 3, 4, 5], lim   # going out, then at each of the 4 crossings
+    assert len(w.st['A']['lap_times']) == 4 and w.penalty_s('A') == 2 * GP.PEN_S, w.st['A']
+
+
 def test_barrier_retires():
     w = GP.RaceWorld(1, laps=1, field=('A',))
     w.t_green, w.flag = 0.0, 'green'

@@ -390,7 +390,8 @@ class World:
         # passes its furthest progress over the line, as format race (grandprix.py): crossing the line, turning back
         # over it and crossing it again gains no lap (it counted before: a 16.78 s 'lap', score 1.5)
         best = st['best']
-        if math.floor(prog / L) > math.floor(best / L) and prog > 0:
+        new_lap = math.floor(prog / L) > math.floor(best / L) and prog > 0
+        if new_lap:
             if st['lap_start'] is not None:
                 lt = round(t - st['lap_start'], 3)
                 st['lap_times'].append(dict(time_s=lt, valid=st['lap_valid'] and not st['yellow_viol']))
@@ -403,12 +404,18 @@ class World:
             ev.append(dict(type='wrong_way', car=s, t=t, behind_m=round(st['best'] - prog, 1)))
             if s == 'A': self.calls.append(ev[-1])
             return ev
-        # track limits (a call when all four wheels go past a white line, after LIMIT_REARM_S back inside)
+        # track limits: a call when all four wheels go past a white line (after LIMIT_REARM_S back inside), and again
+        # when the car is still past it as it crosses the timing line (the new lap's call). racing-full-5.2 (Chi's review
+        # 11-05, item 2): a lap with the car past the line at any step is deleted; before, only the call deleted it, so a
+        # car that stayed outside over the timing line kept its next lap valid
         out = abs(lat) > LIMIT_LAT
-        if out and not st['limit_out'] and self.unit_k - st['limit_in_k'] >= LIMIT_REARM_S / DT:
-            st['limits'] += 1; st['lap_valid'] = False; st['last_limit_k'] = self.unit_k
+        if out and ((not st['limit_out'] and self.unit_k - st['limit_in_k'] >= LIMIT_REARM_S / DT)
+                    or (st['limit_out'] and new_lap)):
+            st['limits'] += 1; st['last_limit_k'] = self.unit_k
             ev.append(dict(type='track_limits', car=s, t=t, count=st['limits']))
             if s == 'A': self.calls.append(ev[-1])
+        if out:
+            st['lap_valid'] = False
         if not out and st['limit_out']:
             st['limit_in_k'] = self.unit_k
         st['limit_out'] = out

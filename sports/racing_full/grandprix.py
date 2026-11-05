@@ -12,7 +12,8 @@ Race       RACE_LAPS laps for the leader; then the chequered flag: every other c
            the timing line. A finished car leaves the circuit (it is taken off the course at once). The race ends when
            no car is still running, max(30 s, 1.2 plan laps) after the chequered flag, or at the time limit
            min(MAX_RACE_S, FORM_MAX_S + 2 x laps x the plan lap).
-Calls      track limits (the time trial's call: all four wheels past a white line); LIMIT_FREE calls are free (the
+Calls      track limits (the time trial's call: all four wheels past a white line, and again at each crossing of the
+           timing line still past it); LIMIT_FREE calls are free (the
            LIMIT_FREE-th shows the black-and-white flag), each further call costs PEN_S; the barrier retires the car;
            a car below STOP_V for STOP_S, or on the road below SLOW_V for SLOW_S, is retired (stopped), and so is a car
            WRONG_WAY_M behind its own furthest progress (the wrong way); a lap counts only when the car passes its
@@ -311,7 +312,8 @@ class RaceWorld:
         c = self.cars[s]
         self.hist[s].append((prog, lat, v, float(c.brake)))
         best = st['best']
-        if math.floor(prog / L) > math.floor(best / L) and prog > 0:          # the timing line, past its furthest
+        crossed = math.floor(prog / L) > math.floor(best / L) and prog > 0
+        if crossed:                                                           # the timing line, past its furthest
             st['best'] = prog                                                 # progress (a reverse and back: no lap)
             ev += self._crossing(s, t)
             if st['status'] != 'running':
@@ -322,7 +324,11 @@ class RaceWorld:
         out = abs(lat) > WD.LIMIT_LAT
         if out:
             st['last_out_k'] = self.unit_k
-        if out and not st['limit_out'] and self.unit_k - st['limit_in_k'] >= WD.LIMIT_REARM_S / DT:
+        # a call when all four wheels go past a white line (after LIMIT_REARM_S back inside) and again when the car is
+        # still past it as it crosses the timing line (racing-full-5.2, Chi's review 11-05 item 2: one call a lap, so a
+        # car that stays outside lap after lap is called every lap, as the time trial deletes each such lap)
+        if out and ((not st['limit_out'] and self.unit_k - st['limit_in_k'] >= WD.LIMIT_REARM_S / DT)
+                    or (st['limit_out'] and crossed)):
             st['limits'] += 1
             e = self.call('track_limits', s, count=st['limits'])
             ev.append(e)
