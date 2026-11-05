@@ -277,11 +277,11 @@ class Stats(unittest.TestCase):
         self.assertEqual(sf.entry_name(4, {"B": "Opponent-7", "C": "Opponent-9"}), "04_Opponent-7+Opponent-9")
 
     def test_video_env(self):
-        """The complete video (core 0.5.25): every frame at 848x480, 10 frames per second, checked and retried; one
-        attempt's bound, never the post-match grace."""
+        """The complete video (core 0.5.25): every frame at 848x480, 25 frames per second (11-05), checked and
+        retried; one attempt's bound, never the post-match grace."""
         env = sf.video_env()
         self.assertEqual((env["RCB_RENDER_VIDEO"], env["RO_VIDEO_COMPLETE"]), ("1", "1"))
-        self.assertEqual((env["RO_VIDEO_SIZE"], env["RO_VIDEO_FPS"]), ("848x480", "10"))
+        self.assertEqual((env["RO_VIDEO_SIZE"], env["RO_VIDEO_FPS"]), ("848x480", "25"))
         self.assertEqual(int(env["RO_VIDEO_ATTEMPTS"]), sf.VIDEO_ATTEMPTS)
         self.assertEqual(float(env["RCB_VIDEO_TIMEOUT_S"]), sf.VIDEO_ATTEMPT_S)
         self.assertGreater(sf.video_wait_s(), sf.VIDEO_ATTEMPTS * sf.VIDEO_ATTEMPT_S)

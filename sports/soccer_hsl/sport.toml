@@ -661,6 +661,10 @@ pool = { memory = "36g", gpus = 1, split = { practice = "12g" } }   # RTCORE 11-
 [broadcast]                           # spectators: the broadcast log every 5 control steps, the replay video's camera
 every = 5
 camera = { name = "broadcast", pos = [0.0, -12.0, 8.5], lookat = [0.0, 0.0, 0.0], fovy_deg = 45, width = 640, height = 360 }
+render = { plane_grid = { floor = 0.5, hall_floor = 1.0 }, cull = true }   # the video drawn faster, same picture
+                                      # (core 0.5.32, VIDEO25 11-05): the floor grid of
+                                      # [observation.camera_lod]; 848x480, one process: 130 -> 81 ms
+                                      # a frame, mean pixel difference 0.009 / 255; multisampling kept
 
 [capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none. The release card's capability
                                       # contract (cards/soccer_hsl, v0.1): C1 locomotion & balance (A3, A2), C2 getting up after

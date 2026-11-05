@@ -1918,6 +1918,35 @@ def test_video_live_frames_parallel_and_budget():
         spectator.count_frames = count
 
 
+def test_video_default_fps_25_and_held_frames_drawn_once():
+    """core 0.5.32 (Chi 11-05): the video's (and the StateLog's) default frame rate is 25 (RO_VIDEO_FPS, else
+    sport.toml [broadcast] fps, else VIDEO_FPS); [broadcast] render passes only plane_grid and cull to the video's
+    renderer; a held frame (a turn's same state again) is drawn once and written as many times as it is held."""
+    import numpy as np
+    from core import spectator
+    assert spectator.VIDEO_FPS == 25 and spectator.video_fps({}, {}) == 25.0
+    assert spectator.video_fps({"broadcast": {"fps": 12}}, {}) == 12.0
+    assert spectator.video_fps({"broadcast": {"fps": 12}}, {"RO_VIDEO_FPS": "10"}) == 10.0
+    assert spectator.video_render_opts({"broadcast": {"render": {"plane_grid": {"floor": 0.5}, "cull": True, "msaa": 0}}}) \
+        == {"plane_grid": {"floor": 0.5}, "cull": True} and spectator.video_render_opts({}) == {}
+
+    class R:
+        n = 0
+
+        def render(self, st, cams):
+            R.n += 1
+            return [np.full((16, 16, 3), 40 * st["q"], np.uint8)]
+    a, b = {"q": 1}, {"q": 2}
+    out = Path(tempfile.mkdtemp(prefix="core-test-held-")) / "seg.mp4"
+    spectator._W.clear()
+    spectator._W.update(R=R(), cd=None, tag=None, fps=25)
+    try:
+        spectator._draw_segment((0, [a] * 25 + [b] * 25 + [dict(a)], out))
+    finally:
+        spectator._W.clear()
+    assert R.n == 3 and spectator.count_frames(out) == 51, R.n
+
+
 def test_video_render_processes_fit_the_pids_limit():
     """core 0.5.26 (TEST1104): the render processes fit the world's pids limit: llvmpipe's threads per process =
     CPUs / processes, ffmpeg found once before they start (IMAGEIO_FFMPEG_EXE), the processes capped by pids.max -
@@ -2435,7 +2464,7 @@ def test_sport_spectator_scene_and_state_draw_the_video_only():
         info = spectator.render_video(str(plugin), data)
         assert info["video"] and info["scene"] == "spectator" and info["label"] is None, info
         n = len(log.read_text().splitlines())         # one spectator state per drawn frame (held 1 s: turn protocol)
-        assert n > 0 and info["frames"] == n * 10, (info, n)
+        assert n > 0 and info["frames"] == n * spectator.VIDEO_FPS, (info, n)     # core 0.5.32: 25 a second
         rep = replay(sport, read_rows(data / "episode.jsonl"))
         assert rep["state_sha"] == r["digest"], (rep, r)
     finally:

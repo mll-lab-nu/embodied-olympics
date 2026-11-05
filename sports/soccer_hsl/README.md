@@ -645,7 +645,7 @@ stuck 10 -> 15 s (a kick now takes about 5 s). Kick tolerances of the coach: lev
   `FIRST_KICKOFF` and needs a one-line fix in a legacy-part PR);
   the slowdown is `RCB_SLOWDOWN` with the legacy default x10 (`[timing] slowdown`); `TEAM_CHANNEL=off` (the control condition) is gone.
 - **Records**: no `trajectory.json` / `.npz` (the episode holds every command); the replay video is the core's
-  spectator video (10 fps of the `[broadcast]` camera).
+  spectator video (25 fps of the `[broadcast]` camera).
 
 ## Reward keys
 
