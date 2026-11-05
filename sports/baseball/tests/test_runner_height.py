@@ -37,7 +37,7 @@ def test_a_placing_puts_the_runner_back_at_its_walking_height():
 
 
 def test_the_runner_takes_the_legs_back_at_its_walking_height():
-    m = SPORT.build(MatchConfig(sport="baseball", format="single", seats=("A",), seed=1, level=2,
+    m = SPORT.build(MatchConfig(sport="baseball", format="match", seats=("A",), seed=1, level=2,
                                 action_level="low", first="A"))
     team, role = m.scripted, "centre"
     assert team.side == m.fielding()

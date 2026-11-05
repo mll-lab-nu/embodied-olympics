@@ -12,7 +12,7 @@ spec = importlib.util.spec_from_file_location("dr_series_stats", Path(__file__).
 H = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(H)
 
-EVENT = {"kind": "single", "seats": ["A"], "over": True,
+EVENT = {"kind": "solo", "seats": ["A"], "over": True,
          "heats": [{"number": 1, "results": {"A": {"round": 1, "finished": True, "finish_time_s": 77.0519315,
                                                    "gates_passed": 19, "gates_total": 19, "laps_completed": 3,
                                                    "gate_times": [1.66358, 14.6462], "reason": "finished",
@@ -33,7 +33,7 @@ class Hook(unittest.TestCase):
         self.assertNotIn("finish_time_s", out["flights"]["you"][1])
         self.assertEqual(out["standing"], {"flights": 2, "finished": 1, "best_time_s": 77.052, "best_gates": 19})
         self.assertEqual(out["gate_times_s"], {"heat 1": [1.664, 14.646], "heat 2": [1.2]})
-        self.assertEqual(out["kind"], "single")
+        self.assertEqual(out["kind"], "solo")
 
     def test_score_label(self):
         """Chi 11-05: the racing score is shown as course progress, with the finished flights next to it; the

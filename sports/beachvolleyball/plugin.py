@@ -668,7 +668,7 @@ class VolleySport:
 
     # ------------------------------------------------------------------ the development world (D1, core/practice.py)
     def practice_config(self, cfg, seat, opponent, seed, scene=None):
-        """The practice world's config: the single format (opponent "none": your side A alone with the ball launcher,
+        """The practice world's config: the match format (opponent "none": your side A alone with the ball launcher,
         the other side's robots off the field, not built: robots_on_field; or the public scripted L1 as a black box),
         world seed PRACTICE_SEED0 + seed, the task's action level (the same robots, arbiters and walker as your
         match's); a duel seat practises as side A of a single world."""
@@ -677,9 +677,9 @@ class VolleySport:
             raise Refused(f"opponent must be one of {list(PRACTICE_OPPONENTS)}")
         if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < PRACTICE_SEED0:
             raise Refused(f"seed must be an integer in [0, {PRACTICE_SEED0})")
-        if cfg.format not in ("single", "duel"):
+        if cfg.format not in ("match", "duel"):
             raise Refused("practice worlds are for the single and duel formats")
-        return MatchConfig(sport=cfg.sport, format="single", seats=("A",), seed=PRACTICE_SEED0 + seed, first="A",
+        return MatchConfig(sport=cfg.sport, format="match", seats=("A",), seed=PRACTICE_SEED0 + seed, first="A",
                            slowdown=cfg.slowdown, level=PRACTICE_OPPONENTS[opponent], action_level=cfg.action_level,
                            play=cfg.play, params={**(cfg.params or {}), "practice": {"opponent": opponent}},
                            renderer=cfg.renderer)
@@ -823,12 +823,12 @@ class InLoopPlanLayer(PlanLayer):
 
 
 def inloop_skill_spec() -> dict:
-    """What every in-loop call of the player's hit receives as spec: the low level's seat spec of the single format,
+    """What every in-loop call of the player's hit receives as spec: the low level's seat spec of the match format,
     as the post-match evaluator's (lowlevel/evaluator.skill_spec)."""
     if "spec" not in _INLOOP:
         from core import local
         from core.sport import MatchConfig
-        cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1, first="A",
+        cfg = MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=1, first="A",
                           action_level="low", level=1)
         _INLOOP["spec"] = local.seat_spec(SPORT, cfg, "A", plugin=os.path.join(HERE, "plugin.py"))
     return _INLOOP["spec"]

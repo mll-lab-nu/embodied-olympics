@@ -118,7 +118,7 @@ def test_batters_bail_from_a_pitch_into_them():
     from core.sport import MatchConfig
     x0, y0 = F.BATTER_SPOT[:2]
     cases = ((y0 - 0.05, 0.6, True), (y0, 1.0, True), (0.0, 0.5, False), (-0.6, 0.5, False))   # y, z: bail
-    base = SPORT.build(MatchConfig(sport="baseball", format="single", seats=("A",), seed=1, level=2, first="opponent",
+    base = SPORT.build(MatchConfig(sport="baseball", format="match", seats=("A",), seed=1, level=2, first="opponent",
                                    action_level="low"))
     for y, z, want in cases:
         m = copy.deepcopy(base, copy_memo(base.W))
@@ -151,7 +151,7 @@ def test_platform_batters_call_at_the_plate_and_aim_the_barrel():
     import field as F
     import scripted
     from core.sport import MatchConfig
-    base = SPORT.build(MatchConfig(sport="baseball", format="single", seats=("A",), seed=1, level=4, first="opponent",
+    base = SPORT.build(MatchConfig(sport="baseball", format="match", seats=("A",), seed=1, level=4, first="opponent",
                                    action_level="low"))
     for y, z, near in ((-0.16, 0.70, False), (-0.24, 0.50, True), (-0.04, 0.33, True), (-0.06, 0.53, True)):
         p = np.array([F.PITCH - 0.5, 0.2, 1.4])     # high outside (the swings' reach ends there), outer edge, bottom,

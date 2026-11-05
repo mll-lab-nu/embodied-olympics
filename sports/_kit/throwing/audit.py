@@ -99,7 +99,7 @@ def audit(ev, rounds: int = MATCH_ROUNDS, n_random: int = N_RANDOM, seed: int = 
             if k == 0:
                 wind, jit = np.zeros(3), 0.0
             else:
-                c = MatchConfig(sport=ev.name, format="single", seats=("A",), seed=100 + k, first="A",
+                c = MatchConfig(sport=ev.name, format="solo", seats=("A",), seed=100 + k, first="A",
                                 action_level="low")
                 wind = windmod.draw(c, "round1", ev.wind_max)
                 jit = float(np.clip(stream(c, "jitter/1/round1").normal(0.0, ev.jitter_s), -3 * ev.jitter_s,

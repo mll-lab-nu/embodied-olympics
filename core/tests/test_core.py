@@ -580,7 +580,7 @@ def check_single_no_show(svc, fin):
 def test_no_show_single_player_valid_loss():
     """One side: the window opens at the service start; not started when it closes = a valid loss (no_show, success
     0). A session that ends before the window closes is the same valid loss, decided at the collect (core 0.2.7)."""
-    for make in (lambda: service(["A"], fmt="single"), lambda: turn_service(["A"], fmt="single")):
+    for make in (lambda: service(["A"], fmt="solo"), lambda: turn_service(["A"], fmt="solo")):
         with start_window(1):
             svc, post = make()
             fin = finish(svc)
@@ -597,7 +597,7 @@ def test_prestart_single_collect_is_an_event_then_no_show():
     """The single side's session ends inside the start window without a start: core 0.4.0 (fw_pattern §7 decision
     3) records it only; the side is a no_show when the window closes (a valid loss), not at the collect (cores
     0.2.7-0.3.0 decided it at once)."""
-    for make in (lambda: service(["A"], fmt="single"), lambda: turn_service(["A"], fmt="single")):
+    for make in (lambda: service(["A"], fmt="solo"), lambda: turn_service(["A"], fmt="solo")):
         with start_window(1.5):
             svc, post = make()
         time.sleep(0.3)
@@ -637,7 +637,7 @@ def test_prestart_no_show_check_accepts_a_forfeit_hook_that_ends_the_world():
     from core import testkit
     cfg = MatchConfig(sport="fixture_turn", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
     game = type(SPORT_TURN.build(cfg))
-    decl = {"formats": {"single": {"seats": ["A"]}, "duel": {"seats": ["A", "B"], "first": ["A", "B"]}},
+    decl = {"formats": {"solo": {"seats": ["A"]}, "duel": {"seats": ["A", "B"], "first": ["A", "B"]}},
             "modes": {"action_levels": ["low"]}}
     plain = testkit.t_prestart_no_show(SPORT_TURN, PLUGIN_TURN, decl)
     phase = game.phase
@@ -794,9 +794,9 @@ def test_grading_success_rules():
             "match_winner": None, "commands_sha": "c", "source_sha": "x", "steps": 5, "reason": "match_over",
             "valid_trial": True, "finalized": True, "errors": [], "meter_error": {}, "proxy_error": {}, "solo": True,
             "transient_api_errors": {}, "unrecovered_api_errors": {}, "player_modes": {"A": "oracle"},
-            "format": "single", "play": "program"}
+            "format": "solo", "play": "program"}
     rc = {"state_sha": "s", "scores": {"A": 31}, "winner": None, "commands_sha": "c", "source_sha": "x", "k": 5}
-    contract = {"formats": {"single": {"success": {"score_at_least": 30}}}}
+    contract = {"formats": {"solo": {"success": {"score_at_least": 30}}}}
     assert grade(base, rc, contract, lambda d: {})["success"] == 1
     low = dict(base, scores={"A": 20})
     assert grade(low, dict(rc, scores={"A": 20}), contract, lambda d: {})["success"] == 0
@@ -868,9 +868,9 @@ def test_api_errors_reach_the_grade():
         base = {"cfg": {"seats": ["A"]}, "sides": {"A": "A"}, "deterministic": True, "state_sha": "s",
                 "scores": {"A": 31}, "match_winner": None, "commands_sha": "c", "source_sha": "x", "steps": 5,
                 "reason": "match_over", "valid_trial": True, "finalized": True, "errors": [], "meter_error": {},
-                "solo": True, "player_modes": {"A": "model"}, "format": "single", "play": "program"}
+                "solo": True, "player_modes": {"A": "model"}, "format": "solo", "play": "program"}
         rc = {"state_sha": "s", "scores": {"A": 31}, "winner": None, "commands_sha": "c", "source_sha": "x", "k": 5}
-        contract = {"formats": {"single": {"success": {"score_at_least": 30}}}}
+        contract = {"formats": {"solo": {"success": {"score_at_least": 30}}}}
         for name, pattern, valid in (("ok", "oxoxoroxoxoxoo", True), ("bad", "ooxoxx", False)):
             usage = tmp / name / "think_usage_A.json"
             usage.parent.mkdir()
@@ -939,7 +939,7 @@ def test_spectator_scene_is_the_presentation_scene_and_players_keep_the_match_sc
         def scene(self, cfg):
             return Scene(xml=_ARM)
 
-    cfg = MatchConfig(sport="x", format="single", seats=("A",), seed=1)
+    cfg = MatchConfig(sport="x", format="solo", seats=("A",), seed=1)
     with tempfile.TemporaryDirectory() as tmp:
         plugin = Path(tmp) / "plugin.py"
         sc, what = spectator_scene(Sport(), str(plugin), cfg)          # no presentation/: the match scene
@@ -1036,7 +1036,7 @@ def test_players_scene_is_the_presentation_scene_only_when_declared():
         def scene(self, cfg):
             return Scene(xml=_ARM)
 
-    cfg = MatchConfig(sport="x", format="single", seats=("A",), seed=1)
+    cfg = MatchConfig(sport="x", format="solo", seats=("A",), seed=1)
     cam = CameraDef("c", pos=(1.2, -1.2, 0.8), lookat=(0, 0, 0.2), width=64, height=48).to_dict()
     with tempfile.TemporaryDirectory() as tmp:
         plugin = Path(tmp) / "plugin.py"
@@ -1070,10 +1070,10 @@ def test_players_scene_is_the_presentation_scene_only_when_declared():
 # ---- core 0.2.14: hidden official seeds (core/seeds.py) and the continuous score (core/score.py) ---------------
 def test_hidden_seed_commitments():
     from core import seeds
-    priv = seeds.new("fixture_turn", {"duel": 3, "single/L1": 2, "single/L2": 2}, avoid=[1, 2, 3])
+    priv = seeds.new("fixture_turn", {"duel": 3, "solo/L1": 2, "solo/L2": 2}, avoid=[1, 2, 3])
     pub = seeds.public(priv)
     flat = [e["seed"] for v in priv["cells"].values() for e in v]
-    assert pub["counts"] == {"duel": 3, "single/L1": 2, "single/L2": 2} and len(set(flat)) == 7   # no shared seeds
+    assert pub["counts"] == {"duel": 3, "solo/L1": 2, "solo/L2": 2} and len(set(flat)) == 7   # no shared seeds
     assert all(seeds.SEED_RANGE[0] <= x <= seeds.SEED_RANGE[1] for x in flat)
     assert not any(str(x) in json.dumps(pub) for x in flat)                         # the public part names no seed
     for cell, entries in priv["cells"].items():
@@ -1082,17 +1082,17 @@ def test_hidden_seed_commitments():
             c = seeds.commitment("fixture_turn", e["seed"], e["salt"])
             assert seeds.index("fixture_turn", fmt, int(lv) if lv else None, c, pub) == i
             assert seeds.resolve(priv, cell, i, pub) == (e["seed"], e["salt"])
-    e = priv["cells"]["single/L1"][0]
+    e = priv["cells"]["solo/L1"][0]
     c = seeds.commitment("fixture_turn", e["seed"], e["salt"])
-    assert seeds.index("fixture_turn", "single", 2, c, pub) is None                 # another cell (level)
+    assert seeds.index("fixture_turn", "solo", 2, c, pub) is None                 # another cell (level)
     assert seeds.index("fixture_turn", "duel", None, c, pub) is None                # another cell (format)
-    assert seeds.index("fixture_turn", "single", 1, seeds.commitment("fixture_turn", e["seed"], "0" * 32), pub) is None
-    assert seeds.index("fixture_turn", "single", 1, None, pub) is None              # no proof
+    assert seeds.index("fixture_turn", "solo", 1, seeds.commitment("fixture_turn", e["seed"], "0" * 32), pub) is None
+    assert seeds.index("fixture_turn", "solo", 1, None, pub) is None              # no proof
     assert seeds.cell_of("duel", 2, pub["cells"]) == "duel"                          # a fixed level the sim reports
     forged = dict(pub, cells=dict(pub["cells"], duel=pub["cells"]["duel"][:-1] + ["ab" * 32]))
     assert seeds.index("fixture_turn", "duel", None, "ab" * 32, forged) is None      # not the registered list
     try:
-        seeds.resolve(seeds.new("fixture_turn", {"duel": 3, "single/L1": 2, "single/L2": 2}), "duel", 0, pub)
+        seeds.resolve(seeds.new("fixture_turn", {"duel": 3, "solo/L1": 2, "solo/L2": 2}), "duel", 0, pub)
         raise AssertionError("a different private set resolved against the registration")
     except ValueError:
         pass
@@ -1126,7 +1126,7 @@ def hidden_turn_duel(seed, salt, index=None):
 def test_hidden_seed_official_only_when_registered():
     """The verifier counts a match as official only when its commitment is in the registered cell (core 0.2.14)."""
     from core import seeds
-    priv = seeds.new("fixture_turn", {"duel": 3, "single": 2})
+    priv = seeds.new("fixture_turn", {"duel": 3, "solo": 2})
     reg = seeds.public(priv)
     e = priv["cells"]["duel"][1]
     svc, fin = hidden_turn_duel(e["seed"], e["salt"], 1)
@@ -1141,11 +1141,11 @@ def test_hidden_seed_official_only_when_registered():
     bad = dict(fin, seed_proof={"commitment": seeds.commitment("fixture_turn", e["seed"], "0" * 32)})
     out = grade(bad, dict(rc, seed_commitment=bad["seed_proof"]["commitment"]), contract, lambda d: {})
     assert out["official_config"] == 0 and out["hidden_seed"] == 0 and out["hidden_seed_index"] == -1
-    out = grade(dict(fin, format="single"), rc, contract, lambda d: {})               # another cell
+    out = grade(dict(fin, format="solo"), rc, contract, lambda d: {})               # another cell
     assert out["hidden_seed"] == 0
     out = grade(dict(fin, seed_proof=None), rc, contract, lambda d: {})               # a public seed is not enough
     assert out["official_config"] == 0 and out["hidden_seed"] == 0
-    other = seeds.public(seeds.new("fixture_turn", {"duel": 3, "single": 2}))         # an unregistered set
+    other = seeds.public(seeds.new("fixture_turn", {"duel": 3, "solo": 2}))         # an unregistered set
     out = grade(fin, rc, dict(contract, official=dict(contract["official"], hidden_seeds=other)), lambda d: {})
     assert out["official_config"] == 0
     out = grade(fin, dict(rc, seed_commitment="ab" * 32), contract, lambda d: {})      # the replay must agree
@@ -1161,7 +1161,7 @@ def test_hidden_seeds_override_the_sports_official_rule():
     tests/sport_grade.py) cannot make a match official: only a registered hidden seed of the match's cell counts, and
     the sport's rule can only lower it."""
     from core import seeds
-    priv = seeds.new("fixture_turn", {"duel": 3, "single": 2})
+    priv = seeds.new("fixture_turn", {"duel": 3, "solo": 2})
     reg = seeds.public(priv)
     e = priv["cells"]["duel"][0]
     svc, fin = hidden_turn_duel(e["seed"], e["salt"], 0)
@@ -1177,7 +1177,7 @@ def test_hidden_seeds_override_the_sports_official_rule():
     rc2 = json.loads((svc2.data / "replay_check.json").read_text())
     assert pub["seed_proof"] is None
     assert grade(pub, rc2, contract, legacy)["official_config"] == 0
-    out = grade(dict(fin, format="single"), rc, contract, legacy)     # a commitment of another cell
+    out = grade(dict(fin, format="solo"), rc, contract, legacy)     # a commitment of another cell
     assert out["official_config"] == 0 and out["hidden_seed"] == 0
     assert grade(pub, rc2, {"sport": "fixture_turn", "official": {}}, legacy)["official_config"] == 1   # not frozen
 
@@ -1406,7 +1406,7 @@ def test_solo_quit_realtime_single_mid_match_plays_on():
     stays in the match, the world runs on (its reviews time out and play resumes) to the end by the rules; a valid
     match, never "abandoned"."""
     for when in ("running", "review"):
-        svc, post = service(["A"], fmt="single")
+        svc, post = service(["A"], fmt="solo")
         threading.Thread(target=post["start"], args=("A", {}), daemon=True).start()   # never reviews
         t = time.time()
         while svc.phase != when and time.time() - t < 10:
@@ -1425,7 +1425,7 @@ def test_solo_quit_turn_single_on_and_off_turn_plays_on():
         old = os.environ.get("CLOCK_S")
         os.environ["CLOCK_S"] = "1"
         try:
-            svc, post = turn_service(["A"], fmt="single")
+            svc, post = turn_service(["A"], fmt="solo")
         finally:
             os.environ["CLOCK_S"] = old if old is not None else "3600"
         post["start"]("A", {})

@@ -710,7 +710,7 @@ def read_eo(data: dict) -> dict:
     params = dict((data.get("world") or {}).get("params") or {})
     if "sport" in data:
         match["sport"] = data["sport"]
-    # the sport's own format name (world.params.format; `format` is only the preset single / duel / team / multi)
+    # the sport's own format name (world.params.format; `format` is only the preset solo / duel / team / multi)
     if params.get("format") or data.get("format"):
         match["format"] = params.get("format") or data["format"]
     # action_layer (skill | joint) and track are the task's declarations (TaskSpec.track / .action_layer); the

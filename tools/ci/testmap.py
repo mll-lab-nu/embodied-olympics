@@ -60,6 +60,7 @@ UNIT_FILES = (
     "tools/test_conformance.py", "tools/test_pool.py", "tools/olympiad/test_matchrun.py", "tools/test_collect.py",
     "players/harnesses/test_seat_session.py", "players/harnesses/test_stub_wake.py", "players/harnesses/test_minish.py",
     "players/harnesses/test_persistence.py", "players/harnesses/test_prep_wake.py",
+    "tools/test_rename_single_to_solo.py",
     # the run scripts' model lock (fake Harbor; was check-model-lock.sh in run_all.sh, 5 min of the static step)
     "tools/olympiad/test_model_lock.py",
     "tools/olympiad/test_broadcast_airhockey.py", "tools/olympiad/test_broadcast_audience.py",

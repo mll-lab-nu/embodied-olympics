@@ -17,7 +17,7 @@ DECL = {
     "formats": {
         "match": {"seats": ["A"], "opponent": True, "levels": [3, 1, 2]},
         "duel": {"seats": ["A", "B"], "first": ["A", "B"]},
-        "single": {"seats": ["A"], "success": {"score_at_least": 1}},
+        "solo": {"seats": ["A"], "success": {"score_at_least": 1}},
         "batting": {"seats": ["A"], "levels": [2, 1], "success": {"score_at_least": 1}},   # graded, no opponent
         "team": {"seats": ["A1", "A2"], "sides": {"A1": "A", "A2": "A"}, "opponent": True},
     },
@@ -45,7 +45,7 @@ class Formats(unittest.TestCase):
         self.assertTrue(check.scripted(DECL, "match"))
         self.assertTrue(check.scripted(DECL, "team"))         # two seats, one side, against the scripted opponent
         self.assertFalse(check.scripted(DECL, "duel"))
-        self.assertFalse(check.scripted(DECL, "single"))      # solo: the success line, unchanged
+        self.assertFalse(check.scripted(DECL, "solo"))      # solo: the success line, unchanged
         self.assertTrue(check.scripted(DECL, "batting"))      # graded levels without opponent = true (2026-10-11)
         self.assertEqual(check.opponent_levels(DECL, "batting"), [1, 2])
 

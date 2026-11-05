@@ -9,7 +9,7 @@ two sides and no scripted team, at the world seed 1 000 000 + S.
               practice_player  the practice player on the other side (sport.toml [devworld.practice_player]: a program of its own in
                        its own container; synchronous worlds only)
               An official opponent (the scripted team, any level) is never offered.
-  you         your task's seat (format single: side A); scene {first: you | opponent} (self: A | B): who bats first
+  you         your task's seat (format match: side A); scene {first: you | opponent} (self: A | B): who bats first
               (the visitors), default you (self: A)
   /set        between pitches (the stage `ready`): {situation?, pitch?}
               situation  {batting: you | opponent, inning: 1-2, outs: 0-2, balls: 0-3, strikes: 0-2,

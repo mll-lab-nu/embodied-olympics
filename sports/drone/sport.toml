@@ -31,7 +31,7 @@
 # time, the low level's oracle acts at every control step from a thread of its own while a camera thread decides,
 # a robust shutter fit, panel candidates with outlier views set aside and a last check off a panel's face, no guess of
 # a gate hidden behind a panel, 5 m/s near a gate seen only from afar, the map kept from one unit to the next, and in
-# the shared formats single-file starts with spaced hold points. The match's L1 and L2 (the same pilot) change with it.
+# the shared formats solo-file starts with spaced hold points. The match's L1 and L2 (the same pilot) change with it.
 # Revision 14 (2026-11-01, DRONEREAL; Chi's decisions: release the Engineer track, follow real autonomous racing): the
 # telemetry is a real flight controller's (race.IMU, race.AHRS): no position and no velocity; a 6-axis IMU (gyro and
 # accelerometer with datasheet noise, vibration and per-round biases, the last 32 samples), the flight controller's own

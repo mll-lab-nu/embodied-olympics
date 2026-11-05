@@ -37,8 +37,8 @@ properties:
     enum: [skill, joint]
     description: "动作层（代码名）：athlete 赛道用 skill，engineer 赛道用 joint。"
   format:
-    enum: [single, duel, team, multi]
-    description: "格式预设，按 slots 推出（single：只有一个参赛座位；duel：两个参赛方各一座；team：某方不止一座且不超过两方；multi：超过两方），只作标签。"
+    enum: [solo, match, duel, team, multi]
+    description: "格式预设，按 slots 和运动自己的格式名推出（solo：只有一个参赛座位、场上没有对手，或运动把格式叫作 solo；match：一个参赛座位对对手（脚本或官方对手）；duel：两个参赛方各一座；team：某方不止一座且不超过两方；multi：超过两方），只作标签。"
   protocol:
     enum: [realtime, turn]
     description: "时间协议：实时（世界按固定时钟走，不等任何人）或回合制（棋钟）。"

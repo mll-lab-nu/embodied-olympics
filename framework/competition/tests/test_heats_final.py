@@ -25,7 +25,7 @@ SIX = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"]
 def _tasks():
     side = dryrun._side
     specs = [
-        dryrun.demo_taskspec("trial-demo-athlete", fmt="single", track="athlete", sides=[side("A", "r1")],
+        dryrun.demo_taskspec("trial-demo-athlete", fmt="solo", track="athlete", sides=[side("A", "r1")],
                              first=["A"], cell="trial", result="score", units=3),
         dryrun.demo_taskspec("heat-demo-athlete", fmt="multi", track="athlete", result="ranking",
                              sides=[side(s, f"r{i}") for i, s in enumerate("ABC", 1)], first=list("ABC"),
@@ -290,7 +290,7 @@ def _persistent_setup(trial_seeds=("hidden-pool/trial/1",), heat_seeds=("hidden-
     """The three demo Tasks' persistent releases and a persistent heats_final@1 board over them (EVALOPS E2)."""
     side = dryrun._side
     specs = [
-        dryrun.demo_taskspec("trial-demo-engineer-persistent", fmt="single", sides=[side("A", "r1")], first=["A"],
+        dryrun.demo_taskspec("trial-demo-engineer-persistent", fmt="solo", sides=[side("A", "r1")], first=["A"],
                              cell="trial", result="score", units=3, continuity="persistent"),
         dryrun.demo_taskspec("heat-demo-engineer-persistent", fmt="multi", result="ranking",
                              sides=[side(s, f"r{i}") for i, s in enumerate("ABC", 1)], first=list("ABC"),
