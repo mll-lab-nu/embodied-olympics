@@ -4,7 +4,8 @@ The four groups of contract ② are kit.throwing.sport (world, actions, referee,
 the event from sport.toml [spec]: a 500 g javelin with the crossflow model of kit.aero.Slender (the centre of
 pressure behind the centre of mass turns the nose down), the runway with its 8 m arc and 28.96 deg sector, the
 Unitree G1 (bodies/unitree_g1) holding the javelin at its grip in its right fist, the rules that it is thrown over the
-shoulder and along its axis (kit.throwing.style), and the scripted athletes' techniques (techniques.json). The Engineer
+shoulder and along its axis (kit.throwing.style), and the reference's and the high level's techniques (techniques.json). The seat throws its
+trials alone (no [spec] field levels: ThrowEvent.levels empty; Chi 11-05, the review of #382). The Engineer
 track is open robot control with nothing given (sport.toml [modes.low], [seat.low] policies = []): the low level's /spec
 has no library of throws and no walking policy (ThrowEvent.walking False: the legs are always under a plan; the rig's
 walker is the kit's stand-in, kit/throwing/stand.py). A fall is the fall rule of our sports (D1, [spec] fall_rule); a
@@ -40,17 +41,10 @@ def rig(model):
 
 
 def techniques() -> dict:
-    """techniques.json (the field's and the high level's techniques: private_official, sport.toml [package]); a
-    practice tree has none (its worlds have no field, its low level no library): the field then refuses to start."""
+    """techniques.json (the reference's and the high level's techniques: private_official, sport.toml [package]); a
+    practice tree has none (its low level has no library)."""
     path = os.path.join(HERE, "techniques.json")
     return technique.load(path) if os.path.exists(path) else {}
-
-
-def make_boss(ev):
-    """Level 4, the BOSS (boss.py and its data, private_official: sport.toml [package], lazy_private): imported only
-    when the official sim's field builds it; a practice tree has neither (its worlds have no field)."""
-    from boss import Boss
-    return Boss(ev)
 
 
 EVENT = throwing.ThrowEvent(
@@ -64,7 +58,6 @@ EVENT = throwing.ThrowEvent(
     jitter_s=S["release_jitter_s"],
     rounds=S["rounds"],
     reference_m=S["reference_m"],
-    levels=S["field_levels"],
     techniques=techniques(),
     style=style.Rules((style.OverShoulder(robot.HAND, robot.SHOULDERS[1], S["release_arm_min_deg"]),   # D6
                        style.Aligned(S["release_axis_max_deg"]),                  # D10
@@ -74,12 +67,12 @@ EVENT = throwing.ThrowEvent(
     rig=rig,
     fall_rule=S["fall_rule"],                                                     # D1
     power_cap=S["power_cap_kw"],
-    power_foul=True,                  # a trial over the power cap is a foul, every athlete's (D13; 2026-10-31, the
+    power_foul=True,                  # a trial over the power cap is a foul (D13; 2026-10-31, the
                                       # coordinator's call for the user, revocable: False records it only)
     walking=False,                    # no walk command, no handback of the legs (v0.1: [seat.low] policies = [])
     free_after_release=True,          # let go, the robot cannot touch it again: a push after the release gave marks
                                       # its release speed cannot (2026-10-30, the user's decision)
-    boss=make_boss if os.path.exists(os.path.join(HERE, "boss.json")) else None)
+    )
 
 
 PP = "practice_player"            # sport.toml [devworld.practice_player]: its opponent name

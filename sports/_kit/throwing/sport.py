@@ -81,7 +81,8 @@ class Throws(MatchBase):
             self.W.power = PowerMeter(self.W.vadr)
         self.power_log: dict = {}                     # side -> its trials' power (the match record, not the digest)
         sides = cfg.side_list()
-        self.single = len(sides) == 1 and not (cfg.params or {}).get(ALONE)    # alone: practice, no field
+        self.single = len(sides) == 1 and bool(ev.levels) and not (cfg.params or {}).get(ALONE)    # no field: an event
+                                                      # without levels (the seat throws alone), or a practice final alone
         self.seated = self.single and bool(getattr(cfg, "platform_seat", None))  # the field plays as a platform seat
         self.field = None
         if self.single:

@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:a5b2175e823c82d3be082049c1b49a7b0e4d10c935d8e64a0e1711ec25195045",
+ "source": "sha256:33cfea778944bf657c9e248985e6e29593dd188bf9966c0747ee0f43bd79c693",
  "sport": "javelin",
  "tasks": {
   "javelin-single-program-lowlevel-persistent-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "javelin-23",
+   "revision": "javelin-24",
    "seats": {
     "A": {
      "actions": [
@@ -42,8 +42,6 @@
       "body",
       "cameras",
       "fall_rule",
-      "field",
-      "field_levels",
       "flight",
       "format",
       "gravity_m_s2",
@@ -92,7 +90,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "javelin-23",
+   "revision": "javelin-24",
    "seats": {
     "A": {
      "actions": [
@@ -123,8 +121,6 @@
       "body",
       "cameras",
       "fall_rule",
-      "field",
-      "field_levels",
       "flight",
       "format",
       "gravity_m_s2",

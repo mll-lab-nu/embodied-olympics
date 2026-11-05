@@ -56,8 +56,7 @@
    "vcpu": 6
   },
   "platform_seat": {
-   "basis": "the engineer track's seat size (not measured)",
-   "vcpu": 16
+   "vcpu": 0
   },
   "practice_players": {
    "count": 1,
@@ -72,7 +71,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 47,
+  "total_vcpu": 31,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -138,7 +137,7 @@
   },
   "hook": "judge",
   "points": null,
-  "result": "winner"
+  "result": "score"
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
@@ -195,16 +194,12 @@
    "choices": [
     "A"
    ],
-   "meaning": "the only entrant side: the match seed draws its bib (1-8) and the lot the order of rounds 1-3 (rounds 4-6 go in the reverse ranking, TR 25.5); the 7 scripted robots throw in the other places; there is no choice of who starts"
+   "meaning": "the only side: there is no choice of who starts"
   },
   "robots": [
    {
     "body": "unitree_g1",
     "id": "r1"
-   },
-   {
-    "body": "unitree_g1",
-    "id": "r2"
    }
   ],
   "sides": [
@@ -223,39 +218,20 @@
      }
     ],
     "team_channel": false
-   },
-   {
-    "controller": {
-     "kind": "scripted",
-     "params": {
-      "levels": [
-       "L1",
-       "L2",
-       "L3",
-       "L4"
-      ]
-     },
-     "ref": "opponent"
-    },
-    "id": "B",
-    "kind": "platform",
-    "robots": [
-     "r2"
-    ]
    }
   ]
  },
  "sport": "javelin",
  "task_key": "javelin-single-engineer-persistent",
  "termination": {
-  "max_sim_s": 3648.0,
+  "max_sim_s": 456.0,
   "max_unit_sim_s": 76.0,
-  "max_units": 48,
+  "max_units": 6,
   "rule": {
-   "ref": "javelin/single@javelin-23",
-   "text": "The winner: the better best mark wins; if equal, the second best mark, then the third best and so on (TR 25.22); if every mark is equal, a drawing of lots from the match seed decides (last resort, not from the rulebook). In the single format you are compared with the best of the scripted robots in the same way; there are no draws."
+   "ref": "javelin/single@javelin-24",
+   "text": "You play alone; your result is the best valid mark of your 6 trials; your score is that mark / reference_m (14.30 m), 0 without a valid mark; your objective is to score as high as possible: maximize your total score; there is no target to stop at."
   },
-  "wall_bound_s": 32448.2
+  "wall_bound_s": 9456.2
  },
  "timing": {
   "clock_s": null,
@@ -265,15 +241,15 @@
    "max_stall_s": 30
   },
   "period_s": 0.01,
-  "prepare_s": 14400.0,
+  "prepare_s": 7200.0,
   "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 34071.0
+  "wall_cap_s": 9930.0
  },
- "title": "Javelin throw · Fixed opponent · Engineer",
+ "title": "Javelin throw · Solo · Engineer",
  "tools": {
   "list_ref": "toolkit",
   "policies": [],

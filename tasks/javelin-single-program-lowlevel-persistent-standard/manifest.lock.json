@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:caaea709d668257dacd86b23c0f5e5f9ff25c350fdcc0491270dc13512f05378",
+   "digest": "sha256:5dee635b75d10052e3fe9c084944332f6beec163feac0cbc30ae96c78fa7eb18",
    "in": "official_runtime",
    "ref": "eo-host@0.5.31"
   },
   "judge": {
-   "digest": "sha256:b0a8ef85f8b40628e38fc644b361034272e43d140f6984a3fc9603486259bd78",
-   "ref": "javelin-judge@javelin-23"
+   "digest": "sha256:1a769fcc608feef039e06501e801a96c128fb188e246a001e7dda62110984c37",
+   "ref": "javelin-judge@javelin-24"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:cc84398b5110e764133c6602574640bbb5bbcf94f535f700f1768c7faaa96163",
+   "digest": "sha256:ea3c1e8246450418680cab7df435e71fcce4d6056f3420c7ae7441dd52a7195d",
    "in": "seat_runtime",
-   "ref": "javelin-practice@javelin-23"
+   "ref": "javelin-practice@javelin-24"
   },
   "practice_player": {
-   "digest": "sha256:6d42b73f57ad089b7f26a5d7481708cb987d295a475ce1bd53b1a93ddd4a8190",
+   "digest": "sha256:b2fe7f65c3e1a2e77022fdefc8cf818a7b967b85e63370b3690280a04dbae141",
    "in": "official_runtime",
-   "ref": "javelin-practice-player@javelin-23"
+   "ref": "javelin-practice-player@javelin-24"
   },
   "practice_world": {
-   "digest": "sha256:cf46e481714449fef34089e4afe54bb1e5d3edf33753adf1680bb7590167b287",
+   "digest": "sha256:7511c244745f4e8adaf98c108cbba14b452904360fd42dbc8269f626e5477ef4",
    "in": "official_runtime",
-   "ref": "javelin-practice-world@javelin-23"
+   "ref": "javelin-practice-world@javelin-24"
   },
   "renderer": {
    "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
@@ -39,28 +39,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:815b066ce69bd4797704b3722a65c84cee3d0060ce512566f8a1ce04056b0a6a",
+   "digest": "sha256:083c9cdbdcc753e69b0aa84e3411941468ba82cb89dcb5af707486bde1dd6df9",
    "in": "seat_runtime",
    "ref": "javelin-single-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d744d4169853ba6d4f414bac545574a83f121c616c1c7b68fa2d9427310f8690",
+   "digest": "sha256:de5ecd512182a369d0c09e0e43e64551bc5c99e359ae5cb48061da33b88bf49d",
    "ref": "build:environment"
   },
   "toolkit": {
    "digest": "sha256:d16969febaafb2aa026a452689e97d72c7e7a3af2464a44207e6ce1078bc656d",
    "in": "seat_runtime",
-   "ref": "javelin-toolkit@javelin-23"
+   "ref": "javelin-toolkit@javelin-24"
   },
   "world_decl": {
-   "digest": "sha256:5bc92cd4922765af4195eb553ab352d696bef9db5bf965563bfccda3300eec83",
+   "digest": "sha256:ab03303a76e211be0e339372e75b1ebca835c097348c1c7a659fff3c048aa892",
    "in": "official_runtime",
-   "ref": "javelin-world-decl@javelin-23"
+   "ref": "javelin-world-decl@javelin-24"
   },
   "world_plugin": {
-   "digest": "sha256:1f53d4836f7c99dd9246e1e1c6f5767d399618850a66f168c68bf35e4dee5d43",
+   "digest": "sha256:148cedc14d8efabd700555053d749da4062b403ac1261137917b273872e16beb",
    "in": "official_runtime",
-   "ref": "javelin-world@javelin-23"
+   "ref": "javelin-world@javelin-24"
   }
  },
  "compat": {
@@ -69,25 +69,10 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:ae422240f778f97ec5e8cbbb8a25ffae1ba9813d7c7646f8b16033040c6752f8",
+  "digest": "sha256:4b6ee4961737c3d0962962b770a993dff6ee9b768ec79c646cc31f1cdc3f3505",
   "path": "instruction.md"
  },
- "private": {
-  "opponent": {
-   "digest": "sha256:1336812c7d6b0a312d21be82aa5600f0f44ad15628ee1e1ea86674cc2c994317",
-   "ref": "private://javelin/opponent"
-  },
-  "seed_pool": {
-   "commitment": {
-    "cell": "single",
-    "count": 60,
-    "published": "sha256:fffe34ad2e7a04feb48e6353cdedb4a1bf6240694d14346631fc73a51aca1fce",
-    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
-   },
-   "digest": "sha256:0163d05a40c824936d3f821caad45fba909a51bdae9bfb9845daec4d03726eec",
-   "ref": "private://javelin/hidden-seeds"
-  }
- },
+ "private": {},
  "provenance": {
   "core": "0.5.31",
   "declared": [
@@ -109,8 +94,8 @@
   ],
   "gaps": [
    {
-    "path": "slots.sides[B].controller.level",
-    "why": "one task holds levels [1, 2, 3, 4] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
+    "path": "private.seed_pool",
+    "why": "the sport has no registered hidden seed set (tools/seeds.py)"
    }
   ],
   "generator": "gen-2",
@@ -125,16 +110,16 @@
   },
   "legacy_task_id": "javelin-single-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:a5b2175e823c82d3be082049c1b49a7b0e4d10c935d8e64a0e1711ec25195045",
+   "source": "sha256:33cfea778944bf657c9e248985e6e29593dd188bf9966c0747ee0f43bd79c693",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "javelin-23"
+  "sport_revision": "javelin-24"
  },
  "schema": "eo-task-lock/1",
  "task_key": "javelin-single-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:f344862524fa09ba95cab34d6d29a9ae102996d061df6e1d6a7b87e22ab56147",
+  "digest": "sha256:2d8e50b9111bfcc25271565de261a6284341194b4763c43ec32e885c1cf49738",
   "path": "taskspec.json"
  }
 }

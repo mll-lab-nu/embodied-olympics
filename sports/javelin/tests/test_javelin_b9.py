@@ -1,4 +1,4 @@
-"""javelin's own tests: the B9 bar ([modes] b9_test). Split from test_javelin_field.py so that each file stays under
+"""javelin's own tests: the B9 bar ([modes] b9_test). Split from the other test files so that each file stays under
 the CI runner's limit per file (tools/ci/runner/sport_tests.sh SPORT_TEST_TIMEOUT): on a loaded CI host it took 910 s
 of that file's 1197 s."""
 import sys

@@ -41,8 +41,7 @@ PLUGIN = str(HERE / "plugin.py")
 SPORT = load_plugin(PLUGIN)
 DECL = load(PLUGIN)
 PP_DIR = HERE / "practice_player"
-SINGLE = MatchConfig(sport="javelin", format="single", seats=("A",), seed=1, first="A", action_level="low", level=1,
-                     platform={"B": {"kind": "scripted", "ref": "opponent", "levels": ["L1", "L2", "L3"]}})
+SINGLE = MatchConfig(sport="javelin", format="single", seats=("A",), seed=1, first="A", action_level="low")
 with_pp = (pytest.mark.skipif(not PP_DIR.is_dir(), reason="the practice player's directory is not in the sim (NOT_IN_SIM)")
             if pytest else (lambda f: f))
 
@@ -84,9 +83,9 @@ def _pp_off():
     taskspec.reset()
 
 
-def test_exploit_official_field_never_in_practice():
-    """No scripted robot in any practice world: opponent none is the player's final alone (no field, no platform
-    side), practice_player a final of two seats; an official level is refused; the sport offers no official level."""
+def test_exploit_practice_opponents():
+    """A practice world: opponent none is the player's final alone (no platform side), practice_player a final of two
+    seats; any other opponent is refused."""
     alone = SPORT.practice_config(SINGLE, "A", "none", 3, None)
     m = SPORT.build(alone)
     assert alone.seats == ("A",) and alone.platform is None and alone.level is None
@@ -103,17 +102,13 @@ def test_exploit_official_field_never_in_practice():
         with _raises(Refused):
             practice.PracticeWorld(PLUGIN, SINGLE, "A", opp, 3)
     assert not any(str(x).startswith("L") for x in DECL["devworld"]["opponents"])
-    assert SPORT.build(SINGLE).field is not None                    # the official final keeps its field
-    # the practice trees hold none of the field's data (sport.toml [package] private_official): both practice worlds
-    # play without it, and a scripted level cannot start there
+    # the practice trees hold none of the platform's techniques (sport.toml [package] private_official): both practice
+    # worlds play without them
     private = set(DECL["package"]["private_official"])
-    assert {"techniques.json", "throws.json", "boss.py", "boss.json", "boss_techniques.json"} <= private
-    bare = dataclasses.replace(SPORT.ev, techniques={}, throws=(), boss=None)
+    assert {"techniques.json", "throws.json"} <= private
+    bare = dataclasses.replace(SPORT.ev, techniques={}, throws=())
     for cfg in (alone, two):
         assert SPORT.match(bare, cfg).who in ({1: "A"}, {1: "A", 2: "B"})
-    for lv in DECL["spec"]["field_levels"]:
-        with _raises(RuntimeError):
-            SPORT.match(bare, dataclasses.replace(SINGLE, level=int(lv)))
     w = practice.PracticeWorld(PLUGIN, SINGLE, "A", "none", 3)
     try:
         assert w.m.who == {1: "A"} and w.mine == ("A",)

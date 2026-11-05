@@ -211,7 +211,7 @@ digest = "sha256:2b9c376c960afb0fd40ea52cdd0955fc0c0ddc06acb405b377ffb6cca9db61e
 
 [[tasks]]
 name = "robot-coding-bench/javelin-single-program-lowlevel-standard"
-digest = "sha256:b159cd3e7e2cf5e3360c9a5d8c2a9b90a429c2ffc8bc3da80bad0cd71cd56580"
+digest = "sha256:ddd33a5f56a9e6ae4154c63b6fe64a79f5e374c88a52127bd8eef66ac1ffe3f9"
 
 [[tasks]]
 name = "robot-coding-bench/soccer-duel-wallclock-program-lowlevel-standard"
@@ -459,7 +459,7 @@ digest = "sha256:c16cbd4c32f4c128a562fa23204c89c042ff043ac54f642f88f1270e9cfe638
 
 [[tasks]]
 name = "robot-coding-bench/javelin-single-program-lowlevel-persistent-standard"
-digest = "sha256:633f8f47b1e44bd56e465359f895628273d3d587571cf2758e6e03b37485b2a3"
+digest = "sha256:600445b6eeac2c700d46429e5e0fb9199cfced900cfc562c34ae65a889232ae0"
 
 [[tasks]]
 name = "robot-coding-bench/racing_full-race-wallclock-program-persistent-standard"

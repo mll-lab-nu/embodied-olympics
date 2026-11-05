@@ -231,7 +231,7 @@ def reference_match(plugin: str, format: str = "single", level: int | None = Non
         best[t["bib"]] = max(best.get(t["bib"], 0.0), t["mark"] or 0.0)
     mine = [t for t in f["trials"] if t["bib"] == me]
     fouls = [t["foul"] for t in mine if t["foul"]]
-    return {"won": r.get("winner") == "A", "scores": [best.get(me, 0.0), max(v for b, v in best.items() if b != me)],
+    return {"won": r.get("winner") == "A", "scores": [best.get(me, 0.0), max((v for b, v in best.items() if b != me), default=0.0)],
             "report": {"valid trials": [len(mine) - len(fouls), len(mine)],
                        "falls": [sum("fell" in x for x in fouls), len(mine)]}}
 

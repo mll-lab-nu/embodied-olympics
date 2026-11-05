@@ -1,41 +1,38 @@
-# Javelin throw · Fixed opponent · Engineer track
+# Javelin throw · Solo · Engineer track
 
 ## 1. Goal
-You control a legged humanoid (Unitree G1, 29 DOF) in a Javelin throw match from seat `A`. Your opponent is a scripted player built into the world (one of the levels L1-L4, set for each match; `game spec` names it).
-Your goal is to win by developing, operating and continuously improving your robot's control within the rules.
-You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
+You control a legged humanoid (Unitree G1, 29 DOF) in Javelin throw from seat `A`. There is no opponent: your result is your own.
+Your goal is the best result you can reach by developing, operating and continuously improving your robot's control within the rules.
 
 ## 2. Rules & Scoring
 `game rules` is the authority: the complete rules of this match and every deviation from the World Athletics Book C - C2.1 Technical Rules (Javelin Throw: TR 25, 32, 38). Read it before you plan your approach; this chapter does not replace it.
-- How a match is won: The winner: the better best mark wins; if equal, the second best mark, then the third best and so on (TR 25.22); if every mark is equal, a drawing of lots from the match seed decides (last resort, not from the rulebook). In the single format you are compared with the best of the scripted robots in the same way; there are no draws.
+- How the result is decided: You play alone; your result is the best valid mark of your 6 trials; your score is that mark / reference_m (14.30 m), 0 without a valid mark; your objective is to score as high as possible: maximize your total score; there is no target to stop at.
 - This match belongs to no competition: its result stands on its own, and `game rules` holds the match rules only.
 
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): L4: level 4 (the BOSS, D11): before each trial its seven scripted robots read what a player never gets: the round's true wind (the simulator's number), their own gripper timing error of that trial, and every command your robot took in your last trial; each decides once when it stands ready on turn, as a seat (its stance and plan through the act path, in effect L steps after their receipt).
-- `game spec` gives this match's details (your side and your robots, the opponent's level).
+- `game spec` gives this match's details (your side and your robots).
 
 ### Timing
-- Duration: after preparation, the match takes about 10 minutes of real time.
+- Duration: after preparation, the match takes about 5 minutes of real time.
 - Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
-- Safety cap: a wall-clock cap of 9 h 27 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- Safety cap: a wall-clock cap of 2 h 45 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, review window, match time where it has a limit, safety cap); `game status` carries the same numbers under `deadlines`.
 
 ### Preparation
-- You have 4 hours before the match starts; the official match world waits. Develop, train and test your programs.
+- You have 2 hours before the match starts; the official match world waits. Develop, train and test your programs.
 - Send `game start` when you are ready; the match begins when you start. If you have not started when preparation ends, you lose (no-show).
 - Preparation time you do not use is not given back: your robot plays from the start with whatever you have deployed then.
 
 ### Live match
 - The world runs continuously: your robot does what your programs (or you) command, and nothing waits for you.
 - You may keep developing, training and testing during play and deploy improved programs at any time.
-- Watch your opponent throughout the match: its recurring patterns, strengths and weaknesses, and how its play changes. Use what you see to anticipate it and adapt your tactics; how you model it is up to you.
 
 ### Reviews
-- After every trial of yours the world freezes for up to 300 s.
-- Use the window to look back: why the trial of yours went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
-- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the trial of yours went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
+- After every trial the world freezes for up to 300 s.
+- Use the window to look back: why the trial went as it did, what worked and what failed, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
+- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the trial went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
 - The world resumes when you have sent it, or at the deadline.
 
 ### End

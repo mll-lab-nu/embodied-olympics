@@ -6,11 +6,11 @@ Two modes (MODES; /new scene {"practice_player": ...}, /spec practice_player.mod
            timing error of this trial (state body.practice_truth). It sends its release that much earlier (the gripper
            then opens at the technique's time) and throws the technique that adds most to its best mark in that wind
            (strong.json: its techniques' valid and mark by the wind along and across the runway, without timing error)
-  l1       (Windsock) about level 1: reads the wind off the windsocks in its head camera and throws far or safe
+  l1       (Windsock) reads the wind off the windsocks in its head camera and throws far or safe
            (technique.json), as below. Strong without its truth does the same with its own techniques
 
-A player program of its own, written for practice only: none of the official field's levels (the scripted robots of
-the single format) and not the reference player (builtin_players.py); it shares no code or data with either. It runs
+A player program of its own, written for practice only: not the reference player (builtin_players.py); it shares no
+code or data with it. It runs
 in its own container next to a seat's practice service (core/practice_player.py serves it) and throws for the second seat of a
 practice final (opponent "practice_player": a final of two, sports/_kit/throwing/sport.py practice_config) through the player's
 interface only: its seat's observation (the whitelisted state fields and the camera tiles) and /spec; it acts at the

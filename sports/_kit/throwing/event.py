@@ -95,7 +95,8 @@ class ThrowEvent:
     wind_max: float                   # m/s, the round's wind speed is uniform in [0, wind_max]
     jitter_s: float                   # 1 sigma of the gripper's release timing
     rounds: int = 6
-    levels: dict = field(default_factory=dict)       # scripted athletes of the single format: level -> technique, tempo
+    levels: dict = field(default_factory=dict)       # scripted athletes of the single format: level -> technique, tempo;
+                                                     # none: no scripted athlete, the seat throws its trials alone
     techniques: dict = field(default_factory=dict)   # name -> kit.throwing.technique.Technique
     style: object = None              # a rule on how it is thrown, judged during the trial (kit.throwing.style)
     throws: tuple = ()                # the high level's library (kit.throwing.library: throws.json)
