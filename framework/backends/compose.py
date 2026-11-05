@@ -374,6 +374,8 @@ class ComposeBackend(Backend):
     def _env(self, plan: Plan) -> dict:
         env = {"RCB_RENDER_VIDEO": "1" if self.video else "0", "RCB_BROADCAST": "1" if self.video else "0",
                "RCB_PLAYER_MODE": "oracle"}
+        from .base import host_env  # noqa: PLC0415
+        env.update(host_env())                        # the run host's operator settings (base.HOST_ENV)
         env.update(plan.world_env)
         for s, e in plan.seat_env.items():
             env.update(e)

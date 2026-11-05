@@ -215,6 +215,8 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
         raise PlanError("the task's compose has no `sim` service (the official world)")
     vars_ = {"RCB_RENDER_VIDEO": "1" if video else "0", "RCB_BROADCAST": "1" if video else "0",
              "RCB_PLAYER_MODE": "oracle"}
+    from .base import host_env  # noqa: PLC0415
+    vars_.update(host_env())      # the run host's operator settings (base.HOST_ENV): the world runs --cleanenv
     vars_.update({k: str(v) for k, v in plan.world_env.items()})
     for e in plan.seat_env.values():
         vars_.update({k: str(v) for k, v in e.items()})
