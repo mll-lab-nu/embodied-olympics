@@ -516,3 +516,11 @@ min_world_vcpu = { default = 4, race = 12 }   # race (racing-full-5.1, the cheap
                                       # 6338, no SMT) 4 cores stable, 3 cores with one render worker not (68 % late frames)
 min_render = { default = { workers = 2, procs = 1, threads = 1 }, race = { workers = 3, procs = 1, threads = 2 } }
                                       # the render config of those runs (race: the 12-vCPU runs of 11-04)
+
+[machine.format_size.race]            # the race's own seat and world size (decided by Chi 11-05; tools/generate.py
+seat_vcpu = 8                         # format_size): six 8-vCPU seats (the Engineer floor, [seat.min_cpus]; two seats
+world_vcpu = 16                       # share one L3 domain, each on whole cores of one domain) and a 16-vCPU world
+                                      # (one whole L3 domain) on one c4d-highcpu-96: 6 x 8 + 16 + 2 = 66 vCPU of 96
+                                      # (fits; with 16-vCPU seats it was 6 x 16 + 12 + 2 = 110 > 96). Full load on that
+                                      # machine: sports/racing_full/fullload.json (docs/screening/racing_full.md 13.9)
+decided = "Chi 11-05: the six-car race with 8-vCPU seats and a 16-vCPU world on one 96-vCPU machine (6 x 8 + 16 + 2 = 66)"
