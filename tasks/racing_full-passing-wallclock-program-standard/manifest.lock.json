@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:dc873e5251023c93d85815ed9e60b5d26f51603093b62a8f7b4323e59255e1b7",
+   "digest": "sha256:fba225f31ae395f2d41db46ed7ad592ac56f4728a414b456a2c7e393ef7d96b0",
    "in": "official_runtime",
    "ref": "eo-host@0.5.27"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:28a1fbd6c123552414f9aaf887668983b5b29bf097e5ee6f2f8a87500bb42e58",
+   "digest": "sha256:1a5ed86c696e7ffe3273a1cc9bee1e61b1d78e84a9ee60b7dd6ce2de1b38b56f",
    "in": "seat_runtime",
    "ref": "racing_full-practice@racing-full-5.1+core-0.5"
   },

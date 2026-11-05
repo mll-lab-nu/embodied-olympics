@@ -594,7 +594,7 @@ def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
         "review_window_s": review.get("window_s"), "review_chars": review.get("why_max_chars"),
         "review_submitter": review.get("submitter"), "wake_on": list((review.get("wake") or {}).get("on") or []),
         "unit": rules_mod.unit_noun(d) or "scoring unit",
-        # a realtime match of one unit (racing_full race: the whole race) has no review window inside it
+        # a realtime match of one unit (a race format: the whole race) has no review window inside it
         "one_unit": realtime and int((ts.get("termination") or {}).get("max_units") or 0) == 1,
         "layer_delay_steps": int(act.get("layer_delay_steps") or 0), "in_flight": act.get("in_flight_per_robot"),
         "cameras": [str(c["id"]) for c in cams], "camera_latency_steps": lat,
