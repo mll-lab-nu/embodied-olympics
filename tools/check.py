@@ -21,7 +21,9 @@
                sport also the converted legacy records of the golden-data store (--external or RO_GOLDEN_DATA)
   4 fairness   built-in players on every seat, both first orders, N seeds: the first-mover and the seat advantage
                with their 95% confidence intervals; FAIL if an interval lies entirely beyond +-5 pp, WARN if it is
-               wider than +-5 pp (too few matches); N is reported
+               wider than +-5 pp (too few matches); N is reported. Each format plays at the sport's first action
+               level unless none of its [[tasks]] plays there: then at the level its tasks play (fairness_levels); the
+               built-in players act every [fairness] every control steps when declared (opt-in, default 5)
   5 live       the generated tasks (tools/generate.py, into a temporary build dir) run offline (tools/live.py):
                nop on every seat scores 0; the reference player on every seat scores success = 1 in a duel (the
                match is playable) and a solo format (the success line), and plays a valid match to its end against a
@@ -488,6 +490,89 @@ def stage_testkit(sport, R: Report, cmd: str, stage: str, extra=()):
     for x in r.rows:
         R.add(stage, x["name"], x["ok"], x["detail"], warn=x.get("warn", False))
     return R.ok()
+
+
+def fairness_levels(d: dict) -> dict:
+    """{format: action level} for stage 4, every format of two or more seats: the sport's first action level
+    (`[modes] action_levels[0]`, core.testkit.fairness's own choice) when one of the format's [[tasks]] plays there or
+    no task names the format, else the first level, in action_levels order, that its tasks play (a task without
+    action_level plays "high", tools/generate.py). Athletics' 110 m hurdles duel exists only at the low level: at the
+    high level its built-in player is a placeholder that withdraws, so every meeting went to the seeded draw."""
+    levels = list((d.get("modes") or {}).get("action_levels", ["high"]))
+    out = {}
+    for fmt, f in (d.get("formats") or {}).items():
+        if len(f.get("seats") or []) < 2:
+            continue
+        used = {t.get("action_level", "high") for t in d.get("tasks") or [] if t.get("format") == fmt}
+        out[fmt] = levels[0] if not used or levels[0] in used else next((lv for lv in levels if lv in used), levels[0])
+    return out
+
+
+# Stage 4 for a format checked at another level than action_levels[0]: core.testkit.fairness on a declaration whose
+# action_levels start with that level and that holds only that format (testkit stays as it is: it is also in the
+# practice sandboxes of the tasks, whose releases would change). argv: ROOT PLUGIN OUT {format: level} [MATCHES]
+FAIRNESS_AT_LEVEL = r"""import json, sys
+root, plugin, out, levels = sys.argv[1], sys.argv[2], sys.argv[3], json.loads(sys.argv[4])
+matches = int(sys.argv[5]) if len(sys.argv) > 5 else None
+sys.path.insert(0, root)
+from core import testkit
+load = testkit.spec_mod.load
+rows = []
+for fmt, lv in levels.items():
+    def one(path, fmt=fmt, lv=lv):
+        d = load(path)
+        al = list((d.get("modes") or {}).get("action_levels", ["high"]))
+        return dict(d, modes=dict(d.get("modes") or {}, action_levels=[lv] + [x for x in al if x != lv]),
+                    formats={fmt: d["formats"][fmt]})
+    testkit.spec_mod.load = one
+    try:
+        got = testkit.fairness(plugin, matches)
+    finally:
+        testkit.spec_mod.load = load
+    for r in got:
+        r["detail"] += f" (level {lv}: the level its tasks play)"
+    rows += got
+with open(out, "w") as f:
+    json.dump(rows, f)
+"""
+
+
+# [fairness] every (opt-in, 2026-10-27; tools/sportlib.py local_every): the in-image script plays core.testkit.fairness
+# with every local.play at that cadence (core/testkit.py and core/local.py unchanged: core/ is in the tasks' practice
+# sandboxes, whose releases would change). Prepended to FAIRNESS_AT_LEVEL.
+PLAY_EVERY = r"""import sys
+sys.path.insert(0, "/srv")
+from core import local as _local
+_play = _local.play
+
+
+def _play_every(*a, **kw):
+    kw.setdefault("every", {every})
+    return _play(*a, **kw)
+
+
+_local.play = _play_every
+"""
+
+
+def stage_fairness(sport, R: Report, quick: bool):
+    """Stage 4: core.testkit fairness as before when every format plays at action_levels[0] (every sport whose duel
+    tasks include that level) and the sport declares no [fairness] every; the formats whose tasks play only another
+    level are checked there instead, and a declared cadence is played through the in-image script."""
+    d = sportlib.decl(sport)
+    first = list((d.get("modes") or {}).get("action_levels", ["high"]))[0]
+    levels = fairness_levels(d)
+    every = sportlib.local_every(d, default=None)
+    if every is None and all(lv == first for lv in levels.values()):
+        return stage_testkit(sport, R, "fairness", "4 fairness", ["--matches", "20"] if quick else [])
+    script = (PLAY_EVERY.replace("{every}", str(every)) if every is not None else "") + FAIRNESS_AT_LEVEL
+    r = in_image(sport, ["/srv", "/srv/sport/plugin.py", "/out/res.json", json.dumps(levels),
+                         *(["20"] if quick else [])], script=script)
+    if not r.rows:
+        return R.add("4 fairness", "core.testkit fairness ran", False, (r.stderr or r.stdout)[-800:])
+    for x in r.rows:
+        detail = x["detail"] + (f" (every {every} control steps: [fairness] every)" if every is not None else "")
+        R.add("4 fairness", x["name"], x["ok"], detail, warn=x.get("warn", False))
 
 
 def stage_stateless(sport, R: Report):
@@ -1017,7 +1102,7 @@ def main(argv):
         elif st == 3:
             stage_golden(a.sport, R, a.external)
         elif st == 4:
-            stage_testkit(a.sport, R, "fairness", "4 fairness", ["--matches", "20"] if a.quick else [])
+            stage_fairness(a.sport, R, a.quick)
         elif st == 5:
             stage_live(a.sport, R, a.all_tasks, a.harbor, a.jobs)
         elif st == 6:
