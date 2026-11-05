@@ -12,8 +12,8 @@ separately, never scored.
 
 ## low-17 (the maintainer 11-05: x1 at the 20 ms world step; agent BM)
 
-Revision `basketball3x3-low-17+core-0.5.31` (main merged on 11-05: aa35717a0, #693 with #686 / #629, #706, core
-0.5.30; then 1698a6757, #714, core 0.5.31; 0.5.27 before): no physics change (the throw data's world marker moved to low-17: the
+Revision `basketball3x3-low-17+core-0.5.34` (main merged on 11-05: aa35717a0, #693 with #686 / #629, #706, core
+0.5.30; 1698a6757, #714, core 0.5.31; 6b2006ac0, #724, core 0.5.34; 0.5.27 before): no physics change (the throw data's world marker moved to low-17: the
 low-12 table, walk-in data and B9 throws carry over).
 
 * **Real time x1** (`[timing] slowdown = 1`, `[official] slowdowns = { program = [1] }`; the x5 exception of low-14 to
@@ -403,7 +403,7 @@ version).
   `bodies/servo.py Actuators` writes each physics step's damping into a view of the model's `actuator_biasprm`; a
   deepcopy turns the view into an array of its own, so the copy's motors keep the damping of the moment of the copy
   (a swing at the torque limit crawls at ~4 rad/s). `screen/walkin_build.clone` re-points the view.
-* **Feasibility on low-12** (agent BM 2026-10-31; scripts and data `bb3rel_scratch/bb3rel/BM/`):
+* **Feasibility on low-12** (agent BM 2026-10-31; its scripts and data are not in the repository):
   - **The court's 16 spots at the 3.05 m ring: 15 of 16** (study C's rule; C's family U re-searched on this world,
     8016 evaluations from L's archive): under the ring 0.997, mid-range 0.985-0.994, the corners 0.948, the arc
     0.948 (0.92 under three other draws of the sensors), the 7.73 m spot fails (0.37); 6.95 m 0.95, 7.25 m 0.89.
@@ -424,7 +424,7 @@ version).
   cases (`lowlevel/cases/`, drawn from the table by `lowlevel/evaluator.py make-cases`) were redrawn from it: 76 of
   87 drawn table throws delivered within the tolerances (48 hidden, 28 public; low-11's: 76 of 76; its hidden case
   t1001-2 missed the release point by 0.062 m on low-12, the tolerance 0.05).
-* **The walk-in shot under the joint sensors' noise** (agent BM2; scripts and data `bb3rel_scratch/bb3rel/BM2/`).
+* **The walk-in shot under the joint sensors' noise** (agent BM2; its scripts and data are not in the repository).
   BM's first rebuild (R1's builder with every throw also checked under 2 other noise draws) validated 37 of 168
   placements (each its own noise draw): 89 misses by 0.2-1 m sideways, 37 no plan, 5 falls. Diagnosis (every
   validation placement re-run): the grid predicted the crossing to 4 / 3 cm (sd, lon / lat), the swing's own noise
@@ -459,8 +459,8 @@ version).
     lower: their walks round the defender's right end with the feet staggered 2.5-7 cm (the negative ones 1-2 cm; no
     design try of bin 0.175 ends squarer), so their throws need 0.1-0.27 rad of waist and plan at P 0.73-0.91 (the
     negative ones 0.84-0.94; the soft P is calibrated). For comparison: BM's first rebuild 37 / 168 (22 %), v4 (the
-    stance model, R1's sides) 137 / 224 (61 %). Data and scripts: `bb3rel_scratch/bb3rel/BM2/` (out/final: the 14
-    bins and `pack.txt`, embedded with `scripts/embed_walkin.py pack.txt basketball3x3-low-12`).
+    stance model, R1's sides) 137 / 224 (61 %). The 14 bins and their pack were embedded with agent BM2's
+    embed_walkin.py (`basketball3x3-low-12`; the builder in the repository: screen/walkin_build.py).
 
 ## The check ball beyond shooting range, 16 check balls in turn (low-11, the owner 2026-10-31)
 
@@ -527,7 +527,7 @@ The format (the owner's decisions of 2026-10-31 13:40 and 14:30 UTC, agent BF; t
   (`_RobotSeat`: CoachReference's loop, the seat's view in the coach's shape, no entity, the player's own reviews);
   the screening hooks give it images (`wants_images`).
 
-* **Sanity run** (agent BF, 2026-10-31; the screening path in the sport's image, `bb3rel_scratch/bb3rel/BF/`: the
+* **Sanity run** (agent BF, 2026-10-31; the screening path in the sport's image: the
   camera reference coach on seat A against L2 and L3, seeds 3-4 x both first check balls, 8 games; not the level
   table, measured once after the migration): every game played its 16 check balls in turn (128 counted, order as the
   schedule, 0 replays: no foul called, so no foul point; no contact between robots recorded, one fall: L3's shooter
@@ -544,7 +544,7 @@ The check ball and the reference (low-11, earlier the same day):
 
 * **The check ball 8.4-8.6 m from the ring** (`world.CHECK` holder_r; D5; low-10: 6.95-7.25 m, 0.2-0.5 m behind the
   arc, where a standing throw scored 0.95 and nothing made the holder move): chosen so that the holder walks in to
-  shoot. Evidence (2026-10-31, `bb3rel_scratch/cbtest/`): a standing throw needs at least 11.9 m/s from
+  shoot. Evidence (2026-10-31, the check-ball probe): a standing throw needs at least 11.9 m/s from
   8.5 m (12.2 m/s from 9 m; from any release height 0.78-1.35 m at least 11.44), above the upper-bound thrower's
   about 11.6 m/s (`RESULTS.md`); an upper-bound walk-in player (the true state, FALCON's walk to about 7.05 m, a
   closed-loop aim that re-plans after the walk and aims the throw's maximum-range release 6-10 cm long against the
@@ -575,7 +575,7 @@ The check ball and the reference (low-11, earlier the same day):
 * **The holder's defender in the walking path** (guard_ahead 1.1 m): the upper bound (the true state; a walk round the
   defender's true spot, 1 m off its line to the ring) with every robot at its check-ball placement and the others
   standing made 50/52 (96 %, Wilson 87-99 %; seeds 1-12 12/12), the two misses its planner's wall-clock budget under
-  load, not the defender; no contact with any robot, least distance 0.59 m (R1, `bb3rel_scratch/bb3rel/R1/`, step 1).
+  load, not the defender; no contact with any robot, least distance 0.59 m (agent R1, step 1).
   The reference's programs keep at least 0.55 m from the defender's nominal spot. The reference's press (L3, agent LV)
   backs off to 1.2 m from the ball and never stops the walk-in ("The scripted levels" below: 9 of 109 walk-ins
   touched a defender, 8 made); a defender that steps into the path is not measured.
@@ -586,10 +586,10 @@ The check ball and the reference (low-11, earlier the same day):
 
 ## The pushing call before the impact (agent BR's review and agent BX, 2026-11-01)
 
-BR's review of the format (`bb3rel_scratch/bb3rel/BR/REVIEW.md`) found the pushing call (D6) judged at the fall: a
+Agent BR's review of the format found the pushing call (D6) judged at the fall: a
 team could draw fouls from opponents that stood still, and in the new format each drawn foul replays its own check
-ball (or ends the opponent's) and from the opponent's 7th team foul scores a point. Fixed (agent BX,
-`bb3rel_scratch/bb3rel/BX/`; tests E37, E40, E41; agent BJ's fallen robot: E42):
+ball (or ends the opponent's) and from the opponent's 7th team foul scores a point. Fixed (agent BX;
+tests E37, E40, E41; agent BJ's fallen robot: E42):
 
 * **The approaches are measured before the impact** (`World.track`, `World._approach_before`; `PUSH_PRE_S` 0.1 s):
   each robot's mean pelvis velocity along the line to the other over the 0.1 s before the pair's contact. A pair's
@@ -598,7 +598,7 @@ ball (or ends the opponent's) and from the opponent's 7th team foul scores a poi
   impact of the chain, measured anew, so a sustained push keeps its first impact's approach and a charge after a first
   touch counts. A robot's motion within 0.5 s of its placement by the referee is no approach (`PUSH_SETTLE_S`: FALCON
   settling the placed robot reaches 0.17 m/s over 0.1 s; the check ball is not live then).
-* **A fallen robot comes towards nobody** (agent BJ, 2026-11-01, `bb3rel_scratch/bb3rel/BJ/`; `PUSH_FALLEN`, test
+* **A fallen robot comes towards nobody** (agent BJ, 2026-11-01; `PUSH_FALLEN`, test
   E42): a robot lying after its fall (limp, its commands refused, until the referee stands it up 3 s later) has the
   approach 0 at every impact, the chain's first or one measured anew: whatever moves its body (a robot walking over it,
   its own limp roll) is not its doing. In the release candidate a8c0fec77's baselines (5 x 10 games against L1, 82
@@ -664,7 +664,7 @@ ball (or ends the opponent's) and from the opponent's 7th team foul scores a poi
 
 The reflex baseline (every robot chases the ball) held L2, which makes 72 % of its walk-ins against the camera
 reference coach, to 0 of 122 shots in 20 games by contact with its holder; in 42 of the missed shots nobody fell and
-nothing was called (`bb3rel_scratch/bb3rel/BJ/`). The owner's rule:
+nothing was called (agent BJ). The owner's rule:
 
 * **The holder's contact is a foul, fall or not** (`World._holder_contacts`, judged with the step's falls in
   `World._pushing`; rule `contact`): an opponent that came towards the ball's holder faster than `PUSH_MOVING_V`
@@ -1098,8 +1098,8 @@ closed (low-10: the low-9 press walked into the shooter; with the whole-body thr
 shot and knocked held balls loose), its mates guard only within 2.5 m, else stay home 1.7 m from the ring; a ball high
 in the air (a shot) sends every robot to 1.4 m from the ring; a low ball near: chased. No passes.
 
-**Over HTTP: the coach seats' own live loop** (low-11, agent SC, 2026-10-31; `CoachReference.play`, `SeatStream`;
-`bb3rel_scratch/bb3rel/SC/`). Through the live path (tools/live.py: the match task's own sim in the sport's image, the
+**Over HTTP: the coach seats' own live loop** (low-11, agent SC, 2026-10-31; `CoachReference.play`,
+`SeatStream`). Through the live path (tools/live.py: the match task's own sim in the sport's image, the
 reference on seat A over HTTP in real time at x10, the scripted team at parity) the reference did not shoot at all
 (2 games against L2: 0 : 12 twice, 12 check balls, no throw), for two reasons:
 * its whole-body throw is one `joints` command of 270 rows of q, qd and tau, about 160 kB of JSON, and `core/http.py`
@@ -1200,7 +1200,7 @@ a preview); before, it played the generic loop and its throw was refused.
   L3's prediction 58 and 57/60; L1's coarse throw 10/60 and 8/60). Measured in the sport's image (the screening
   path, tools/screen/play.py with the hooks: the oracle's frames are 2 steps fresher than in the live service and
   its commands take effect at once), the camera reference coach on seat A, seeds 3-12 x both first possessions (20
-  games a cell; first-possession split in brackets; agent LV, `bb3rel_scratch/bb3rel/LV/`):
+  games a cell; first-possession split in brackets; agent LV):
 
   | opponent | oracle wins (A first / B first) | points a game oracle : level | FG oracle | FG level | pushing fouls called (oracle / level) | falls a game (oracle / level) | slips a game (oracle / level) |
   |---|---|---|---|---|---|---|---|
@@ -1224,7 +1224,7 @@ a preview); before, it played the generic loop and its throw was refused.
 
   The screening hooks' baselines against L1 (agent SC, 2026-10-31; as agent T's low-10 b1: the sport's image, the
   screening path, each baseline `CoachOf` on seat A with the ball's true position, seeds 3-12 with the first
-  possession alternating, 10 games each; `bb3rel_scratch/bb3rel/SC/`): no baseline scored a point in any of the 50
+  possession alternating, 10 games each; agent SC): no baseline scored a point in any of the 50
   games.
 
   | baseline | wins (of 10) | points a game baseline : L1 | FG baseline | FG L1 | pushing fouls called (baseline / L1) | L1's falls a game | how it plays the check ball |

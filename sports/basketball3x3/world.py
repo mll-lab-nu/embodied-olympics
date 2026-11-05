@@ -152,8 +152,8 @@ CHECK = dict(
     # upper-bound thrower's about 11.6 m/s (not a bound on every throw: the 4 h match of 2026-11-04 scored from the
     # spot, README "The check ball 8.4-8.6 m"); an upper-bound walk-in player (the true state,
     # FALCON's walk to about 7.05 m, a closed-loop aim under the 2 ms release jitter, the other robots on the
-    # sidelines) made 72 of 72 from 8.5 m (2026-10-31: the probe bb3rel_scratch/cbtest/RESULTS.md, the upper bound
-    # cbtest/ub/RESULTS_UB.md). low-10: ARC_R + 0.20 to + 0.50 (6.95-7.25 m, where a standing throw scored 0.95 and
+    # sidelines) made 72 of 72 from 8.5 m (2026-10-31: the check-ball probe and its upper bound, README "The check
+    # ball 8.4-8.6 m"). low-10: ARC_R + 0.20 to + 0.50 (6.95-7.25 m, where a standing throw scored 0.95 and
     # nothing made the holder move; low-9: 0.17-0.47 m behind its 2.53 m arc) ...
     holder_angle=0.6,  # ... within this angle (rad) of the top of the arc, both drawn by the seed
     holder_yaw=0.35,  # its facing: towards the ring +- this (rad)
