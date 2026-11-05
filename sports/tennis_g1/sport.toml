@@ -12,7 +12,7 @@ name = "tennis_g1"
 title = "Tennis (G1)"
 summary = "robot tennis by two Unitree G1 humanoids (29 joints within Unitree's URDF limits and the motors' torque-speed curves, physical self-collision, falls), each holding a racket on a wrist connector (the ATHLETE G1 tennis robot's racket), on an 11.0 x 5.5 m court (inside the size range of the ITF's red court, the Play and Stay court for players of the G1's size; the net 0.80 m, flat) with the yellow ITF ball, in a continuous world slowed by a factor S; Engineer track: your program drives every joint of your G1 itself (joint position targets at 100 Hz with your own PD gains, any non-negative values as the real robot's motor command takes them; nothing is given (no walking, stand, balance or get-up service): at each placement every joint holds the ready pose by plain joint PD at the interface's default gains until commanded, under which the robot falls within about 1.2 s, and the program must keep the robot up itself) and sees the ball only through two cameras of four frames each; one tie-break game to 7 points (lead by 2; level at 10:10: in format match the platform's level wins it, in format duel a draw where the fixture allows one, else a coin toss drawn from the seed); the robots serve by the drop serve of the ITF wheelchair rules (a toss device releases the ball from rest, it bounces once behind the baseline, then it is struck); format match: you against a G1 driven by the platform (levels 1-3, the same joint interface), format duel: two players"
 protocol = "realtime"
-revision = "tennis_g1-9+core-0.5.31"  # the revisions: README.md
+revision = "tennis_g1-10+core-0.5.31"  # the revisions: README.md
 physics = "MuJoCo 3.3.7, 1 ms implicitfast steps: two Unitree G1s of the robot library (bodies/unitree_g1 g1-7: MuJoCo Menagerie's model with Unitree's armature per motor, Unitree's motor torque-speed curves and URDF limits, self-collision pairs, the PD's damping integrated implicitly, the joint sensors' model of bodies/sensing.py seeded by the match) each with the ATHLETE G1 tennis robot's racket (seat/lib/rackets/tennis_racket_athlete.xml: 0.30 kg at the head centre, on a 3D-printed wrist connector; self-collision pairs planned by the library with the racket as the arm's tool) rigidly on the right wrist, a solid net and posts; each robot through bodies/control/opencontrol.py (OpenArbiter, gains capped: any non-negative kp / kd, kp within the simulator's stability bound) with FALCON as an optional walker for the opponent's robot only (the seat's robot: no walker; plain joint PD at the interface's default gains holds it at each placement); the ball integrated beside the physics at 1 ms (drag, Magnus lift, Cross's court bounce, the net cord), struck by a swept string-plane test with a two-body impact against the robot's effective mass at the contact point and the reaction impulse applied to the racket"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -108,7 +108,7 @@ affects_result = true
 [[deviations]]
 id = "G3"
 rule = "ITF Rule 29 (the server's and receiver's time between points)"
-text = "every point starts with both robots placed standing still in the ready pose at their spots (the server's pelvis 0.40 m behind its baseline and 0.45 m from the centre mark on the half of the point; the receiver's on its centre line 3.5 m from the net, 2.0 m inside its baseline: the court ladder's placement), whatever happened in the point before (a humanoid can fall, and a walk-back costs game time); your robot's every joint is held in the ready pose by plain joint PD (the default gains of game spec interface.pd: legs kp 100 100 100 150 40 40 / kd 2 2 2 4 2 2 (hip pitch, roll, yaw, knee, ankle pitch, roll: Unitree's deployment PD), waist kp 300 / kd 3, arms kp 100 100 50 50 20 20 20 / kd 2 2 2 2 1 1 1 (shoulder pitch, roll, yaw, elbow, wrist roll, pitch, yaw: the body's default gains, Unitree's walking deployment)) until your program commands it, with no walker, stand or balance service: under these gains alone it falls within about 1.2 s, so your program must hold it up from the placement on; the opponent's walker holds its robot until its program commands it. The receiver may move anywhere on its side before the serve (only the server's position is judged)"
+text = "every point starts with both robots placed standing still in the ready pose at their spots (the server's pelvis 0.40 m behind its baseline and 0.45 m from the centre mark on the half of the point; the receiver's 3.5 m from the net, 2.0 m inside its baseline, at the centre of the service court the serve must land in: 0.5 x the half width, 1.375 m, from its centre line towards that court (since tennis_g1-10, 2026-11-05; on the centre line before, where no G1 could reach a wide legal serve)), whatever happened in the point before (a humanoid can fall, and a walk-back costs game time); your robot's every joint is held in the ready pose by plain joint PD (the default gains of game spec interface.pd: legs kp 100 100 100 150 40 40 / kd 2 2 2 4 2 2 (hip pitch, roll, yaw, knee, ankle pitch, roll: Unitree's deployment PD), waist kp 300 / kd 3, arms kp 100 100 50 50 20 20 20 / kd 2 2 2 2 1 1 1 (shoulder pitch, roll, yaw, elbow, wrist roll, pitch, yaw: the body's default gains, Unitree's walking deployment)) until your program commands it, with no walker, stand or balance service: under these gains alone it falls within about 1.2 s, so your program must hold it up from the placement on; the opponent's walker holds its robot until its program commands it. The receiver may move anywhere on its side before the serve (only the server's position is judged)"
 affects_result = true
 
 [formats.match]                       # one seat against the platform's side (a G1 on the same joint interface)
@@ -149,9 +149,13 @@ layer_delay_steps = { joint = 0 }     # the joint layer plans nothing: an act ta
                                       # D = 0 with the move to core 0.5; the G1's action latency is 0, bodies/unitree_g1
                                       # body.toml [realism] action_latency_ms, Unitree's code has none)
 start_timeout_s = 1800
-ready_timeout_s = 300
-prepare_timeout_s = 14400             # the preparation, 4 h (the owner's D6, 11-02; 2 h since 2026-10-27; the match
-                                      # window = agent_timeout_s - this)
+ready_timeout_s = 180                 # the review window after each point (tennis_g1-10, 2026-11-05; 300 s before): the
+                                      # 4 h Opus 5.5 match of 11-04 (ADHOC-20261104T030913-57a1a7) used 19 reviews of
+                                      # 3.9-133.3 s (mean 24 s); 180 s keeps the idle seat's worst case inside the agent
+                                      # cap with 2 h of preparation ([termination], [[tasks]] agent_timeout_s)
+prepare_timeout_s = 7200              # the preparation, 2 h (tennis_g1-10: the maintainer, #598 2026-11-05, as every other
+                                      # humanoid Engineer sport; 4 h from the owner's D6 of 11-02 to tennis_g1-9; 2 h
+                                      # since 2026-10-27 before that; the match window = agent_timeout_s - this)
 failure_rule = "If your program stops sending commands, your robot keeps its last joint targets (a joints command's last row); every point starts with your robot's joints held in the ready pose by plain joint PD at the default gains, with no walker (alone it falls within about 1.2 s): your program must keep it up. Each serve you do not toss within 8 s is a fault, and your third such fault loses the match."
 video_timeout_s = 1200
 live_note = "Request limit: your seat may make at most 135 requests a second (every endpoint, and all your processes together; `game spec` request_limits); more are refused (HTTP 429). A loop that calls `status` and `wait` at every 10 ms control step needs about 200 a second and falls behind, and the client library paces each process on its own (to 90 % of the limit), so two processes together can still exceed it. Every reply carries the state: `wait` returns the state of the step it waited for, and an act sent with wait=True (`Seat.act(cmd)`) returns once it has taken effect, with the state after it. A `wait` and an act with wait=True every 2 control steps make 100 requests a second."   # D12 (the owner 11-03)
@@ -167,10 +171,12 @@ replay_timeout_s = 3600               # the fresh-process replay after the match
                                       # 20: 11:9 or level at 10:10; the bounds kept); the slowest measured decided point
                                       # averages 31 s and a replay (D9) lasts 88 s + placement. 21 x 31 s + 9-10 replays x 89 s
                                       # = about 1500 s; 60 units = 21 decided points + 39 replays (a let rate up to 65 %:
-                                      # measured 3-54 %). Wall at x1 (tennis_g1-7): agent_timeout_s 18 900 = prepare
-                                      # 14 400 s + 1500 s + 3000 s for the reviews (x10 with 2 h: 25 200); the framework's
-                                      # wall bound (framework/task/spec.py wall_bound: every review window of 300 s used
-                                      # in full) = 14 400 + 60 x 300 + 1500 = 33 900 s
+                                      # measured 3-54 %). Wall at x1 (tennis_g1-10): the framework's wall bound, an idle
+                                      # seat's worst case (framework/task/spec.py wall_bound, tools/wallcap.py: every
+                                      # review window of 180 s used in full) = 7200 + 0.2 (start lead) + 60 x 180 + 1500
+                                      # = 19 500.2 s; agent_timeout_s 22 500 ([[tasks]]: +15.4 %, within main's cap of
+                                      # 5 h + the preparation beyond 30 min = 23 400 s). tennis_g1-7..9: 4 h of
+                                      # preparation, agent_timeout_s 18 900, wall bound 33 900 s
 typical_sim_s = 240                   # the instructions' "about" (framework/task/instruction.py match_duration): a
 typical_units = 12                    # tie-break game of about 12 points of about 20 s of game time each, plus a
                                       # minute of review per point (tennis_g1-7, as the nothing-given tests)
@@ -475,8 +481,10 @@ id = "tennis_g1-match-wallclock-program-engineer-standard"
 format = "match"
 action_level = "low"
 play = "program"
-agent_timeout_s = 18900               # 14 400 s preparation (D6) + the D8 game at x1 (1500 s) + 3000 s margin (the
-                                      # reviews between points); main's cap: 5 h + the preparation beyond 30 min = 30 600
+agent_timeout_s = 22500               # tennis_g1-10: 7200 s preparation + the match window 15 300 s; an idle seat's worst
+                                      # case 19 500.2 s ([termination]: 7200 + 0.2 + 60 reviews x 180 s + the D8 game at
+                                      # x1, 1500 s) + 15.4 % (tools/wallcap.py: >= 15 %); main's cap: 5 h + the
+                                      # preparation beyond 30 min = 23 400 (tools/ci/check-task-fields.sh)
 pool = { gpus = 1 }                   # B5: one GPU per seat (the official seat GPU: one MIG 2g.48gb+gfx instance, half
                                       # an RTX PRO 6000; framework/task/defaults.toml), with the GPU training kit
 [[tasks]]
@@ -485,8 +493,10 @@ id = "tennis_g1-duel-wallclock-program-engineer-standard"
 format = "duel"
 action_level = "low"
 play = "program"
-agent_timeout_s = 18900               # 14 400 s preparation (D6) + the D8 game at x1 (1500 s) + 3000 s margin (the
-                                      # reviews between points); main's cap: 5 h + the preparation beyond 30 min = 30 600
+agent_timeout_s = 22500               # tennis_g1-10: 7200 s preparation + the match window 15 300 s; an idle seat's worst
+                                      # case 19 500.2 s ([termination]: 7200 + 0.2 + 60 reviews x 180 s + the D8 game at
+                                      # x1, 1500 s) + 15.4 % (tools/wallcap.py: >= 15 %); main's cap: 5 h + the
+                                      # preparation beyond 30 min = 23 400 (tools/ci/check-task-fields.sh)
 pool = { gpus = 1 }                   # B5: one GPU per seat (the official seat GPU: one MIG 2g.48gb+gfx instance, half
                                       # an RTX PRO 6000; framework/task/defaults.toml), with the GPU training kit
 [[tasks]]
@@ -496,7 +506,7 @@ format = "duel"                       # duel, persistent (a line of matches, eac
 action_level = "low"                  # the previous matches' feed: series_stats.py); everything else as the duel above
 play = "program"
 continuity = "persistent"
-agent_timeout_s = 18900               # as the duel
+agent_timeout_s = 22500               # as the duel
 pool = { gpus = 1 }                   # as the duel: one GPU per seat with the GPU training kit
 
 [broadcast]

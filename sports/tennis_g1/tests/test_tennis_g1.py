@@ -265,18 +265,25 @@ def test_default_venue_is_the_ladder_court():
     """Revision tennis_g1-2 (G0, D13, G3): the default venue is EXACTLY the court of the court ladder that the trained
     controller passed (eo/train/harness/sweep.sh "11.0x5.5_n080 5.5 2.75 0.80", g1game_drive.py set_venue), inside
     the red court's range of ITF Appendix VIII; the drop serve is on, and the device limits (D2) admit the trained
-    serve's drop (1.3 m high, 0.30 m ahead and 0.50 m right of the pelvis at the server's spot)."""
+    serve's drop (1.3 m high, 0.30 m ahead and 0.50 m right of the pelvis at the server's spot). The receiver
+    (tennis_g1-10, G3): 3.5 m from the net at the centre of the serve's service court, 0.5 x the half width (1.375 m)
+    from the centre line on the half of the point."""
     import court as CO
     import referee as RF
     v = CO.VENUES[CO.VENUE_ID]
     assert CO.VENUE_ID == "red_g1" and CO.BALL is CO.BALLS["yellow"]
     want = dict(court_x=2.75, court_y=5.5, service_y=round(6.40 / 11.885 * 5.5, 4), net_centre=0.80, net_post=0.80,
                 post_out=0.914, stick_r=0.0375, runback=3.0, runside=1.5, serve_spot=(0.45, 0.40),
-                receive_spot=(0.0, round(3.5 - 5.5, 3)), bounces=1, ball="yellow")
+                receive_spot=(1.375, round(3.5 - 5.5, 3)), bounces=1, ball="yellow")
     assert {k: v[k] for k in want} == want, {k: v[k] for k in want}
     assert 10.97 <= 2 * CO.COURT_Y <= 12.80 and 4.27 <= 2 * CO.COURT_X <= 6.10 and 0.800 <= CO.NET_H <= 0.838
     assert CO.net_top(0.0) == CO.net_top(CO.NET_POST) == 0.80                 # flat: the posts not raised (G0)
-    assert RF.DROP_SERVE is True and RF.RECEIVE_SPOT == (0.0, 3.5)            # the receiver 3.5 m from the net (G3)
+    assert RF.DROP_SERVE is True and RF.RECEIVE_SPOT == (1.375, 3.5)          # the receiver 3.5 m from the net (G3)
+    assert RF.RECEIVE_SPOT[0] == 0.5 * CO.COURT_X                             # ... at its service court's centre
+    for half, sign in (("right", 1.0), ("left", -1.0)):                       # the serve's service court: the server's
+        x, y = RF.spot("receiver", half)                                      # half "right" (x > 0 in its frame) is
+        assert (x, y) == (sign * 1.375, -3.5)                                 # the receiver's x > 0 too (diagonal)
+        assert CO.describe()["spots"]["receiver"] == [1.375, -3.5]
     pel = RF.spot("server", "right")
     for half in ("right", "left"):
         pel = RF.spot("server", half)
@@ -518,7 +525,7 @@ def test_same_inputs_same_digest_and_replay():
 
 def test_platform_levels_at_seat_parity():
     """The official opponents (sim/platform_side.py LEVELS = sport.toml levels): L1-L3 the trained rally networks F1,
-    F2b, F3 on the cameras, the BOSS (4) F3 on the true ball, all with the S1C2 drop serve; every command carries its
+    F2b, F3 on the cameras, the BOSS (4) c8 on the true ball (tennis_g1-10; F3 before), all with the S1C2 drop serve; every command carries its
     decision step and takes effect at decision + L + the level's own delay_steps (tennis_g1-6, option 1: 2 steps by
     design, the timing the networks were fine-tuned for; the seat's rule is r + L, L = 0: core 0.5.0, no D; without a
     wall clock the core receives it at the step the level hands it over); L1-L3 decide on camera frames exactly camera_latency_steps
@@ -529,7 +536,7 @@ def test_platform_levels_at_seat_parity():
     import platform_side as PS
     decl = tomllib.loads((SPORT / "sport.toml").read_text())
     assert sorted(PS.LEVELS) == decl["formats"]["match"]["levels"] == decl["official"]["levels"]
-    assert [PS.LEVELS[i]["rally"] for i in (1, 2, 3, 4)] == ["rally_f1", "rally_f2b", "rally_f3", "rally_f3"]
+    assert [PS.LEVELS[i]["rally"] for i in (1, 2, 3, 4)] == ["rally_f1", "rally_f2b", "rally_f3", "rally_c8"]
     assert all(PS.LEVELS[i]["ball"] == "camera" for i in (1, 2, 3)) and PS.LEVELS[4]["ball"] == "truth"
     # tennis_g1-8 (the 11-03 recalibration): the levels' style (no timing or information lever)
     style = {i: (PS.LEVELS[i].get("ball_noise_m", 0.0), PS.LEVELS[i].get("aim_corner_p", 0.0)) for i in (1, 2, 3, 4)}

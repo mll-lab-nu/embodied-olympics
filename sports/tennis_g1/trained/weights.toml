@@ -49,4 +49,10 @@ role = "level 2 (L2): rally network F2b, run R1's checkpoint at iteration 3200 (
 id = "rally_f3"
 file = "F3.npz"
 sha256 = "db833d28e3a981dc782b7249a608b44b6a566a3af24cd1f443566b42c2d240af"
-role = "level 3 (L3) and the BOSS: rally network F3, a fine-tune of rally_c3 (run F3, iteration 4502) with a random command delay of 0-3 extra rows and Unitree's per-motor armature (PR #403)"
+role = "level 3 (L3; and the BOSS until tennis_g1-9, the start of rally_c8): rally network F3, a fine-tune of rally_c3 (run F3, iteration 4502) with a random command delay of 0-3 extra rows and Unitree's per-motor armature (PR #403)"
+
+[[weights]]
+id = "rally_c8"
+file = "C8.npz"
+sha256 = "4e16590a299fa9c36b0af47d654254f5d883f93e3d0917aca2cd51b2607d8266"
+role = "level 4 (L4) and the practice player since tennis_g1-10 (the maintainer, 2026-11-05): rally network c8, a receive fine-tune of rally_f3 (run A_w275_p50, chunk 8, iteration 16702, 2026-11-05: its MLP head trained, the encoder frozen) in our MuJoCo Warp environment on the 5.5 m court with the receiver placed at the service court's centre and the home rule, against legal serves weighted towards fast, wide and low ones, the adversarial search's serves and S1C2's; the receive of the match world's judge sets: Opus's 10 serves 10/10, the search's best 19/28 and 25/27, the physics grid 138/150, S1C2 10/10 (F3: 3/10, 6/28, 0/27, 62/150, 10/10)"

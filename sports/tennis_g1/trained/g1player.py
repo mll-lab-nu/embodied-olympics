@@ -13,6 +13,9 @@ and its drop serve's toss {pos, height 0}.
 How it plays (the training harness's game driver, eo/train/harness/g1game_drive.py, on the seat's information):
   every point     at its placement the policy's frame is anchored on the robot (facing the net); the policies act
                   from the placement on (the first joints command takes the legs from the walker)
+  receive         (tennis_g1-10, the home rule) the receiver's policy home stays at its placement (the centre of the
+                  serve's service court, sim/court.py) until its return is struck ("going to the opponent"), then
+                  moves to the ready spot (the centre line, 3.5 m from the net), as the server's home after its serve
   serve           the drop-serve network (S1C2) from the placement; the drop 0.30 m ahead and 0.50 m right of the
                   pelvis, 1.3 m high, height 0, at least 0.0535 m behind the baseline (+-2 cm of the seeded jitter),
                   sent whenever the serve is open; after its strike the rally network with its home at the ready
@@ -88,6 +91,7 @@ class Player:
         self.style_rng = np.random.default_rng([int(seed), 7177]) if (self.aim_corner_p or self.ball_noise_m) else None
         self.flight = None                         # the incoming flight the style's target and bias belong to
         self.bias = None
+        self.receiving = False                     # the receiver of the point before its return (the home rule)
 
     # ------------------------------------------------------------------ the point's anchor and the phases
     def _anchor(self, st):
@@ -99,6 +103,7 @@ class Player:
         self.use_serve = self.server and self.serve_net is not None
         self.tossed = self.struck = False
         self.toss_k = None
+        self.receiving = not self.server
         if self.server:
             self._serve_target(st)
         else:
@@ -107,6 +112,14 @@ class Player:
     def _serve_target(self, st):
         half = (st.get("serve") or {}).get("half", "right")
         self.pol.set_target_w((-self.W / 2 if half == "right" else self.W / 2, self.S / 2))
+
+    def _recentre(self, st):
+        """The home rule (tennis_g1-10): the receiver's home, its placement, moves to the ready spot once its return
+        is on the way (the referee's ball state "going to the opponent": its return struck), as the server's moves
+        after its serve's strike (_phases)."""
+        if self.receiving and st.get("ball_state") == "going to the opponent":
+            self.receiving = False
+            self.p0[:2] = (0.0, -READY_FROM_NET)
 
     def _phases(self, st, cmds, k=0):
         sv = st.get("serve") or {}
@@ -188,6 +201,7 @@ class Player:
             self._anchor(st)
         cmds: list = []
         self._phases(st, cmds, int(k))
+        self._recentre(st)
         if rob.get("fallen") or rob.get("reflex"):
             return []                            # the referee refuses commands now
         est = None if truth_parked else self._ball(k, st, frames, truth, detections)

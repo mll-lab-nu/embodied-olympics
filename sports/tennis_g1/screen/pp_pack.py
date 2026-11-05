@@ -1,6 +1,7 @@
 """Packs the practice player's network file (tennis_g1-9; screen/: a development tool, never in a task's simulator):
 practice_player/strong_nets.npz and practice_player/strong.json from the trained controllers (trained/weights.toml:
-the BOSS's networks, rally_f3 + serve_s1c2, and ATHLETE's m14_11 metadata, trained/meta.json).
+the BOSS's networks, rally_c8 + serve_s1c2 (rally_f3 until tennis_g1-9), and ATHLETE's m14_11 metadata,
+trained/meta.json).
 
 The practice player is the same program as the official level 4 (the owner's decision of 2026-11-04, as soccer_ssl's
 practice player is TIGERs Sumatra, its level 4): the same rally and serve networks, but in a file of its own (the arrays
@@ -23,7 +24,7 @@ import numpy as np
 SPORT = Path(__file__).resolve().parents[1]
 TRAINED = SPORT / "trained"
 OUT = SPORT / "practice_player"
-NETS = {"rally": "rally_f3", "serve": "serve_s1c2"}      # the BOSS's (sim/platform_side.py LEVELS[4])
+NETS = {"rally": "rally_c8", "serve": "serve_s1c2"}      # the BOSS's (sim/platform_side.py LEVELS[4])
 
 
 def weights_file(wid: str) -> Path:

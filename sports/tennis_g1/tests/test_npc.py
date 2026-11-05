@@ -316,7 +316,7 @@ def test_strong_declared():
 
 
 def test_strong_net_file_is_its_own():
-    """practice_player/strong_nets.npz holds the BOSS's networks (trained/: rally_f3, serve_s1c2) value for value under
+    """practice_player/strong_nets.npz holds the BOSS's networks (trained/: rally_c8, serve_s1c2) value for value under
     keys of its own, in a file whose content is none of trained/'s (the framework's digest check); strong.json has
     ATHLETE's joint order, default pose, action scale and gains."""
     import hashlib
@@ -331,7 +331,7 @@ def test_strong_net_file_is_its_own():
     man = {w["id"]: w["file"] for w in tomllib.loads(open(os.path.join(tr, "weights.toml")).read())["weights"]}
     with np.load(os.path.join(pp, "strong_nets.npz")) as z:
         mine = {k: z[k] for k in z.files}
-    for role, wid in (("rally", "rally_f3"), ("serve", "serve_s1c2")):
+    for role, wid in (("rally", "rally_c8"), ("serve", "serve_s1c2")):
         with np.load(os.path.join(tr, man[wid])) as z:
             assert {f"{role}__{k}" for k in z.files} <= set(mine), role
             for k in z.files:
@@ -343,36 +343,31 @@ def test_strong_net_file_is_its_own():
     assert conf["kd"] == meta["joint_damping"]
 
 
-def test_strong_is_the_boss():
-    """The practice player decides as the BOSS does (trained/g1player.Player on the true ball, aim 0.1, its ball flown
-    on 2 steps; sim/platform_side.py LEVELS[4]): in a duel world of two trained players on the true ball, at every
-    decision of robot A for 1200 control steps, StrongPartner's brain, given A's state as its seat's view gives it
-    (JSON, with state.robot.practice_truth), returns the same commands, bit for bit; and the act it sends at step k is
-    the one it decided at k - 2."""
+def _strong_against_boss(first: str, seed: int, steps: int):
+    """A duel world of two trained players on the true ball (trained/g1player.Player as sim/platform_side.py LEVELS[4]
+    runs it), robot `first` serving first; at every decision of robot A, StrongPartner's brain, given A's state as its
+    seat's view gives it (JSON, with state.robot.practice_truth), must return the same commands, bit for bit, and the
+    act it sends at step k must be the one it decided at k - 2. Returns (the duel, A's two players, A's states at its
+    decisions, the decision records)."""
     for d in (os.path.join(SPORT_DIR, "trained"), os.path.join(SPORT_DIR, "seat", "lib")):
         if d not in sys.path:
             sys.path.insert(0, d)
     import g1player as GP
     import g1world as GW
     import mujoco as mj
-    import platform_side as PS
     import strong as ST
     import g1_robot_sim as RS
-    assert PS.LEVELS[4]["ball"] == "truth" and PS.LEVELS[4]["rally"] == "rally_f3"
-    assert PS.LEVELS[4]["serve"] == "serve_s1c2" and PS.LEVELS[4]["aim_corner_p"] == ST.StrongPartner.AIM_CORNER_P
-    assert PS.LEVELS[4]["delay_steps"] == ST.StrongPartner.HOLD_STEPS
-    assert PS.LEVELS[4]["ball_lead_steps"] == ST.StrongPartner.LEAD_STEPS
     sp = _sport()
-    cfg = dataclasses.replace(_cfg("duel", ("A", "B"), None), seed=5)
+    cfg = dataclasses.replace(_cfg("duel", ("A", "B"), None, first=first), seed=seed)
     m = sp.build(cfg)
     g = m.g
     pp_truth = type(m).observe.__globals__["pp_truth"]     # the plugin module of this sport instance
     spec = _spec(m, cfg, "A")
     kin = GP.Kin(mj.MjModel.from_xml_string(RS.robot_xml()))
-    boss = {s: GP.Player(spec, rally="rally_f3", serve="serve_s1c2", seed=11 + (s == "B"), kin=kin,
+    boss = {s: GP.Player(spec, rally="rally_c8", serve="serve_s1c2", seed=11 + (s == "B"), kin=kin,
                          ball_lead_steps=2, aim_corner_p=0.1) for s in "AB"}
     mine = ST.StrongPartner(spec, "A", 11)
-    rec = {}
+    rec, seen = {}, []
     orig = mine.brain.decide
 
     def spy(k, st, truth=None):
@@ -380,7 +375,7 @@ def test_strong_is_the_boss():
         return rec[k]
     mine.brain.decide = spy
     due, sent = [], []
-    while g.k < 1200 and not g.done:
+    while g.k < steps and not g.done:
         k = g.k
         if k % 2 == 0:
             for s in "AB":
@@ -395,6 +390,9 @@ def test_strong_is_the_boss():
                         st["robot"], practice_truth=pp_truth(g, "A"))))), "observation": {}}
                     body = mine.act(view)
                     assert json.dumps(rec[k]) == json.dumps(cmds), k          # the same commands, bit for bit
+                    assert np.array_equal(mine.brain.p0, boss["A"].p0), k    # the same home (the home rule)
+                    assert mine.brain.receiving == boss["A"].receiving, k
+                    seen.append((k, st, mine.brain.receiving, mine.brain.p0.copy()))
                     if body is not None:
                         sent.append((k, body))
                 for c in cmds:
@@ -416,6 +414,46 @@ def test_strong_is_the_boss():
         want = next((c for c in cmds if c["type"] == "toss"), None) or next(c for c in cmds if c["type"] == "joints")
         assert body == want, k
     assert mine.stats["ball_true"] > 0 and mine.stats["no_truth"] == 0, mine.stats
+    return m, boss["A"], mine, seen, rec
+
+
+def test_strong_is_the_boss():
+    """The practice player decides as the BOSS does (trained/g1player.Player on the true ball with the c8 rally network
+    (tennis_g1-10), aim 0.1, its ball flown on 2 steps; sim/platform_side.py LEVELS[4]): robot A serves the first point
+    of a duel of two such players (seed 5); for 1200 control steps StrongPartner's brain returns A's commands bit for
+    bit (_strong_against_boss)."""
+    import platform_side as PS
+    import strong as ST
+    assert PS.LEVELS[4]["ball"] == "truth" and PS.LEVELS[4]["rally"] == "rally_c8"
+    assert PS.LEVELS[4]["serve"] == "serve_s1c2" and PS.LEVELS[4]["aim_corner_p"] == ST.StrongPartner.AIM_CORNER_P
+    assert PS.LEVELS[4]["delay_steps"] == ST.StrongPartner.HOLD_STEPS
+    assert PS.LEVELS[4]["ball_lead_steps"] == ST.StrongPartner.LEAD_STEPS
+    _strong_against_boss("A", 5, 1200)
+
+
+def test_strong_is_the_boss_on_the_receive():
+    """The receive point (tennis_g1-10: the placement and the home rule): robot A receives the first point (B serves,
+    seed 5). A is placed at the centre of the serve's service court (sim/court.py: 0.5 x the half width from the centre
+    line, 3.5 m from the net), its home stays there while the serve comes, its return is struck, and from the next
+    decision its home is the ready spot on the centre line, in the BOSS (trained/g1player.py) and in the practice player
+    alike; all the while StrongPartner's brain returns A's commands bit for bit (_strong_against_boss)."""
+    import court as CO
+    m, boss, mine, seen, rec = _strong_against_boss("B", 5, 1200)
+    first = [x for x in seen if x[1].get("point") == seen[0][1].get("point")]
+    k0, st0, recv0, home0 = first[0]
+    assert st0["you_receive_serve"] and recv0                                   # A receives this point
+    half = (st0.get("serve") or {}).get("half")
+    sign = 1.0 if half == "right" else -1.0
+    assert abs(st0["pelvis"]["pos"][0] - sign * 0.5 * CO.COURT_X) < 0.05, st0["pelvis"]["pos"]   # the placement
+    assert abs(home0[0] - sign * 0.5 * CO.COURT_X) < 0.05 and abs(home0[1] + 3.5) < 0.05, home0
+    gone = [x for x in first if x[1].get("ball_state") == "going to the opponent"]
+    assert gone, "A's return of the serve was not struck"                     # its return on the way
+    kr = gone[0][0]
+    before = [x for x in first if x[0] < kr]
+    assert all(x[2] and np.array_equal(x[3][:2], home0[:2]) for x in before)    # its home at the placement till then
+    after = [x for x in first if x[0] >= kr]
+    assert all(not x[2] and tuple(x[3][:2]) == (0.0, -3.5) for x in after)     # then on the centre line, 3.5 m
+    assert not boss.receiving and tuple(boss.p0[:2]) == (0.0, -3.5)
 
 
 def test_strong_plays_practice_world():

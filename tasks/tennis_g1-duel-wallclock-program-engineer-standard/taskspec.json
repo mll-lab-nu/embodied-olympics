@@ -123,7 +123,7 @@
    ]
   },
   "why_max_chars": 2000,
-  "window_s": 300.0
+  "window_s": 180.0
  },
  "schema": "eo-taskspec/1",
  "scoring": {
@@ -259,10 +259,10 @@
   "max_unit_sim_s": 90,
   "max_units": 60,
   "rule": {
-   "ref": "tennis_g1/duel@tennis_g1-9+core-0.5.31",
+   "ref": "tennis_g1/duel@tennis_g1-10+core-0.5.31",
    "text": "First to 7 points with a lead of 2 wins (a standard tie-break game); the game ends level at 10:10 (each player has served 10 points) and at a level score when its bound ends it (60 points played or 1500 s of game time; when one player is ahead there, that player wins); in format match the platform's level wins a level game (D14: to beat a level you must win at least one point on its serve); if level, in a fixture that allows a draw (a round-robin match: game spec result.draws) the match is a draw, otherwise (format duel; last resort, not from the rulebook) a fair coin drawn from the match seed decides it."
   },
-  "wall_bound_s": 33900.2
+  "wall_bound_s": 19500.2
  },
  "timing": {
   "clock_s": null,
@@ -272,13 +272,13 @@
    "max_stall_s": 30
   },
   "period_s": 0.01,
-  "prepare_s": 14400.0,
+  "prepare_s": 7200.0,
   "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 35596.0
+  "wall_cap_s": 20476.0
  },
  "title": "Tennis (G1) · Duel · Engineer",
  "tools": {

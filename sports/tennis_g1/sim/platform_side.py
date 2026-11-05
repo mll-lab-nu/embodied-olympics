@@ -5,7 +5,8 @@ in a process of its own (core 0.4.1 Match.platform_commands; core 0.4.7 parity: 
     level 1 (L1)   rally network F1 + the S1C2 drop serve, the ball from its two cameras
     level 2 (L2)   rally network F2b + S1C2, cameras
     level 3 (L3)   rally network F3 + S1C2, cameras
-    level 4 (BOSS) rally network F3 + S1C2 on the ball's TRUE state (sport.toml [[asymmetry]]: information only)
+    level 4 (BOSS) rally network c8 (F3 fine-tuned on the receive, tennis_g1-10) + S1C2 on the ball's TRUE state
+                   (sport.toml [[asymmetry]]: information only)
 
 What it reads at each decision (every 2 control steps, 50 Hz), all at a seat's timing (core/parity.py):
   state    Match.observe of its robot (the seat's observation fields; state latency 0)
@@ -59,12 +60,16 @@ EVERY = 2                    # a decision every 2 control steps (50 Hz of game t
 # its information (the parity rule's action timing and observation ages). Chosen on the reference program in process
 # (stage 5's hook after lever 0, 20 seeds per candidate on the VM): L2 F2b + noise 0.02 (the reference won 0.75 of the
 # games), L3 F3 + aim 0.1 (0.50), the BOSS F3 on the true ball + aim 0.1 (0.10); L1 F1 as it was (1.00).
+# tennis_g1-10 (the maintainer, 2026-11-05): the receiver placed at the centre of the serve's service court with the
+# home rule (sim/court.py, trained/g1player.py), and the BOSS's rally network c8 (rally_c8: F3 fine-tuned on the
+# receive at that placement); L1-L3 keep their networks and styles. The levels recalibrated at the new placement
+# (README.md, screen/levels_record.json).
 LEVELS = {1: dict(rally="rally_f1", serve="serve_s1c2", ball="camera", name="L1", delay_steps=2, ball_lead_steps=2),
           2: dict(rally="rally_f2b", serve="serve_s1c2", ball="camera", name="L2", delay_steps=2, ball_lead_steps=2,
                   ball_noise_m=0.02),
           3: dict(rally="rally_f3", serve="serve_s1c2", ball="camera", name="L3", delay_steps=2, ball_lead_steps=2,
                   aim_corner_p=0.1),
-          4: dict(rally="rally_f3", serve="serve_s1c2", ball="truth", name="BOSS", delay_steps=2, ball_lead_steps=2,
+          4: dict(rally="rally_c8", serve="serve_s1c2", ball="truth", name="BOSS", delay_steps=2, ball_lead_steps=2,
                   aim_corner_p=0.1)}
 
 # tennis_g1-9 (GROWTH2, the #661 / #665 pattern): format match's retest-only levels (sport.toml [devworld.practice_player]

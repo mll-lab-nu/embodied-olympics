@@ -3,11 +3,12 @@ program, the same program as the official level 4 (the BOSS), packaged on its ow
 as soccer_ssl's practice player is TIGERs Sumatra, its level 4; standard C3.2 "the practice player is our strongest
 program"). A black box in its own container (core/practice_player.py); README.md, the practice player.
 
-The same networks: the F3 rally network and the S1C2 drop serve (practice_player/strong_nets.npz, packed by
-screen/pp_pack.py out of the trained controllers: the same values under keys of its own) with ATHLETE's joint order,
-default pose, action scale and gains (practice_player/strong.json); this file is its own implementation of their
-forward pass, of the ATHLETE student observation and of the player around them (the trained player's logic; no
-official module is imported), and gives the BOSS's commands bit for bit for the same state (tests/test_npc.py).
+The same networks: the c8 rally network (since tennis_g1-10: F3 fine-tuned on the receive) and the S1C2 drop
+serve (practice_player/strong_nets.npz, packed by screen/pp_pack.py out of the trained controllers: the same values
+under keys of its own) with ATHLETE's joint order, default pose, action scale and gains (practice_player/strong.json);
+this file is its own implementation of their forward pass, of the ATHLETE student observation and of the player
+around them (the trained player's logic; no official module is imported), and gives the BOSS's commands bit for
+bit for the same state (tests/test_npc.py).
 
 The same behaviour as the BOSS:
   what it reads   its robot's state as its seat's view gives it (joints, IMU, pelvis, racket, the referee's serve and
@@ -21,6 +22,9 @@ The same behaviour as the BOSS:
   serve           the drop-serve network from the placement, the drop 0.30 m ahead and 0.50 m right of the pelvis,
                   1.3 m high (+-2 cm from its seed); after the strike the rally network, its home on the centre line
                   3.5 m from the net
+  receive         the rally network from its placement (the centre of the serve's service court), its home there
+                  until its return is struck (its ball state "going to the opponent"), then on the centre line 3.5 m
+                  from the net (the home rule, tennis_g1-10)
   rally           the rally network, its landing target 2.5 m beyond the net on the centre line, or with probability
                   AIM_CORNER_P (0.1, the BOSS's) a corner of the opponent's court (0.65 of the half width, 0.75 of the
                   half length)
@@ -296,6 +300,7 @@ class Brain:
         self.R0 = _rotz(math.pi / 2)              # its own frame: facing the net (+y)
         self.fwd = self.R0[:, 0].copy()
         self.coming = None                        # the incoming flight its shot's target belongs to
+        self.receiving = False                    # the receiver of the point before its return (the home rule)
         self.stats = {"decisions": 0, "tosses": 0, "ball_true": 0, "ball_none": 0, "corner_shots": 0}
 
     def _anchor(self, st):
@@ -307,6 +312,7 @@ class Brain:
         self.use_serve = self.server
         self.tossed = self.struck = False
         self.toss_k = None
+        self.receiving = not self.server
         if self.server:
             self._serve_target(st)
         else:
@@ -368,6 +374,9 @@ class Brain:
             self._anchor(st)
         cmds: list = []
         self._serve_phases(st, cmds, int(k))
+        if self.receiving and st.get("ball_state") == "going to the opponent":
+            self.receiving = False                # its return struck: its home moves to the ready spot
+            self.p0[:2] = (0.0, -READY_FROM_NET)
         if rob.get("fallen") or rob.get("reflex"):
             return []
         est = None if truth is None else self.flight.fly(np.asarray(truth[0], float), np.asarray(truth[1], float),

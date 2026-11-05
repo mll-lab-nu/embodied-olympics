@@ -3,7 +3,7 @@
  "nets": {
   "rally": {
    "role": "rally",
-   "from": "rally_f3"
+   "from": "rally_c8"
   },
   "serve": {
    "role": "serve",

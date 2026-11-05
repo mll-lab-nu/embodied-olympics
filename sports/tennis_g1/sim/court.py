@@ -5,8 +5,11 @@ Wheelchair Tennis (a) (the two-bounce rule).
 
     VENUE_ID = "red_g1"   DEFAULT since revision tennis_g1-2 (the owner, 2026-10-27, option A): 11.0 x 5.5 m (inside
                           Appendix VIII's red-court range), the net 0.80 m flat (centre and posts), the yellow ball
-                          (Appendix I type 2), the receiver placed on the centre line 3.5 m from the net: EXACTLY the
-                          court of the court ladder that a G1 controller of ours passed (sport.toml G0, B9 record)
+                          (Appendix I type 2): EXACTLY the court of the court ladder that a G1 controller of ours
+                          passed (sport.toml G0, B9 record); the receiver placed 3.5 m from the net at the centre of
+                          the serve's service court, 0.5 x the half width (1.375 m) from the centre line (since
+                          tennis_g1-10, the maintainer 2026-11-05: from the centre line no G1 reaches a wide legal
+                          serve; from the box's centre every legal serve is reachable, README.md)
                "red"      ITF Play and Stay red court (Appendix VIII, the smallest), the stage 3 (red) ball (Appendix
                           I d): the default of revision tennis_g1-1
                "orange"   ITF orange court (Appendix VIII), the stage 2 (orange) ball
@@ -59,8 +62,12 @@ VENUES = {
         post_out=0.914,               # ESTIMATE: Rule 1's 3 ft outside the singles court
         stick_r=0.0375, runback=3.0, runside=1.5,     # run-back / side: ESTIMATE (no ITF guide for red courts)
         serve_spot=(0.45, 0.40),      # G3: the server's pelvis 0.40 m behind its baseline, 0.45 m from the centre mark
-        receive_spot=(0.0, -2.0),     # G3: the receiver on the centre line 2.0 m inside its baseline = 3.5 m from the
-                                      # net (the ladder's placement)
+        receive_spot=(0.5 * 5.5 / 2, -2.0),   # G3 (tennis_g1-10, the maintainer 2026-11-05): the receiver 2.0 m
+                                      # inside its baseline = 3.5 m from the net, 0.5 x the half width (1.375 m) from
+                                      # the centre line towards the serve's service court (referee.spot mirrors it by
+                                      # the half), i.e. at the centre of the service court the serve must land in;
+                                      # tennis_g1-1..9: on the centre line (the ladder's placement), where the wide
+                                      # legal serves were out of any G1's reach (README.md, the receive)
         bounces=1,                    # ITF Rule 24 b
         ball="yellow"),               # Appendix I type 2 (deviation G0)
     "red": dict(
