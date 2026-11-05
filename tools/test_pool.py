@@ -88,15 +88,18 @@ class Pool(unittest.TestCase):
             row = next((t for t in d.get("tasks") or [] if t.get("id") == tid), {})
             mem = (row.get("pool") or {}).get("memory") or (d.get("pool") or {}).get("memory")
             fs = ((d.get("machine") or {}).get("format_size") or {}).get(row.get("format")) or {}
-            return (int(str(mem).lower().rstrip("gib")) if mem else None), fs.get("seat_vcpu")
+            sm = fs.get("seat_memory")                  # a multi-seat format's own seat memory (racing_full 28g)
+            return ((int(str(mem).lower().rstrip("gib")) if mem else None), fs.get("seat_vcpu"),
+                    int(str(sm).lower().rstrip("gib")) if sm else 32)
         for f in sorted((TOOLS.parent / "tasks").glob("*/taskspec.json")):      # every written Engineer task
             ts = json.loads(f.read_text())
             if ts.get("track") == "engineer":
                 r = ts["seat_resources"]
-                # the framework's 32 GiB, or more where the task's [pool] raises it (e.g. 36g, #644); the track's
-                # 16 vCPUs unless the format declares its own size (tools/generate.py format_size, Chi 11-05)
-                gib, vcpu = declared(ts["sport"], f.parent.name)
-                want = (f"{max(32, gib or 0)}GiB", 8192, vcpu or 16)
+                # the framework's 32 GiB (or the format's own seat_memory, Chi 11-05), or more where the task's
+                # [pool] raises it (e.g. 36g, #644); the track's 16 vCPUs unless the format declares its own size
+                # (tools/generate.py format_size, Chi 11-05)
+                gib, vcpu, floor = declared(ts["sport"], f.parent.name)
+                want = (f"{max(floor, gib or 0)}GiB", 8192, vcpu or 16)
                 self.assertEqual((r["memory"], r["pids"], r["cpus"]), want, f.parent.name)
 
     def test_split_sums_to_pool(self):
@@ -205,6 +208,28 @@ class Pool(unittest.TestCase):
         for xid, x in duel:
             with self.assertRaises(ValueError, msg=xid):
                 g.seat_cpus({**d, "machine": {**(d.get("machine") or {}), "format_size": {x["format"]: size}}}, x)
+        # seat_memory (Chi 11-05: racing_full's six 28 GiB seats, 6 x 28 + 8 = 176 GiB of the 180 GiB machine): the
+        # format's seat pool memory replaces the track's 32g for its tasks only; whole GiB from 16 up to the track's
+        rf = sportlib.decl("racing_full")
+        race = [(tid, t) for tid, t in g.tasks_of("racing_full") if t["format"] == "race"]
+        self.assertTrue(race)
+        fs = rf["machine"]["format_size"]["race"]
+        self.assertEqual(fs["seat_memory"], "28g")
+        no = {**rf, "machine": {**rf["machine"], "format_size": {"race": {k: v for k, v in fs.items()
+                                                                         if k != "seat_memory"}}}}
+        for tid, t in race:
+            self.assertEqual(g.format_size(rf, t)["seat_memory"], "28g", tid)
+            self.assertEqual(g.seat_floor(rf, t), {**g.track_seat(rf, t), "memory": "28g"}, tid)
+            self.assertEqual(g.seat_floor(no, t), g.track_seat(rf, t), tid)            # not declared: the track's
+            self.assertEqual(g.track_seat(rf, t)["memory"], "32g", tid)
+        for tid, t in g.tasks_of("racing_full"):                                       # the duel formats: unchanged
+            if t["format"] != "race":
+                self.assertEqual(g.seat_floor(rf, t), g.track_seat(rf, t), tid)
+        tid, t = race[0]
+        for b in ("8g", "40g", "28.5g", 28, "28", "lots"):
+            with self.assertRaises(ValueError, msg=b):
+                g.format_size({**rf, "machine": {**rf["machine"], "format_size": {"race": {**fs, "seat_memory": b}}}},
+                              t)
 
     def test_eight_vcpu_seats_on_the_96_machine(self):
         """Chi 11-05: on the c4d-highcpu-96 (6 L3 domains of 8 cores, threads c and c + 48) the allocator gives a
