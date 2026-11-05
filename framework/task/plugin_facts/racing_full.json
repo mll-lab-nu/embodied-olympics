@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:7acef8f02a59d044c35a66a6053439a795eb440b63eec033e243733e8a9ebdfa",
+ "source": "sha256:2cbe45b18a66eb7eb1534bef82dea6e8152006c123db9214923c02b615280fd4",
  "sport": "racing_full",
  "tasks": {
   "racing_full-passing-wallclock-program-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "racing-full-2+core-0.2",
+   "revision": "racing-full-4.1+core-0.5",
    "seats": {
     "A": {
      "actions": [
@@ -29,6 +29,7 @@
      ],
      "entities": [],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action",
       "action_level",
@@ -39,6 +40,7 @@
       "config",
       "defender",
       "format",
+      "game_format",
       "geometry",
       "ins_noise_sd",
       "passing_format",
@@ -66,7 +68,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "racing-full-2+core-0.2",
+   "revision": "racing-full-4.1+core-0.5",
    "seats": {
     "A": {
      "actions": [
@@ -84,6 +86,7 @@
      ],
      "entities": [],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action",
       "action_level",
@@ -93,6 +96,7 @@
       "car",
       "config",
       "format",
+      "game_format",
       "geometry",
       "ins_noise_sd",
       "passing_format",

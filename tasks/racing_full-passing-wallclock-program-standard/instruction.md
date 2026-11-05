@@ -7,22 +7,23 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 2. Rules & Scoring
 `game rules` is the authority: the complete rules of this match and every deviation from the A2RL (Abu Dhabi Autonomous Racing League) race format and race-control interface as published by the teams (TUM arXiv 2602.08571; RaceControlReport fields); Indy Autonomous Challenge CES passing-competition rules (attacker / defender, defender target speed, pass completion); FIA track-limits practice. Read it before you plan your approach; this chapter does not replace it.
-- How a match is won: The winner: time_trial: no opponent (success by the score). passing: the attacker wins with a complete pass (or an attempt the defender lost by its fault), else the defender wins; there are no draws.
+- How a match is won: Passing: you, the attacker, win with a complete pass (or an attempt the defender loses by its fault); otherwise the defender wins, so every passing match has a winner.
 - This match belongs to no competition: its result stands on its own, and `game rules` holds the match rules only.
 
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
+- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): every level: the scripted defender drives from the true state instead of cameras: its own position and speed now (your GNSS/INS fix has noise), and your car's position along the track and speed as they were 2 control steps before (as your camera shows its car), which it uses only to brake for a car ahead in its lane (D5); it never blocks; it plays as a platform seat: its program runs in a process of its own and its commands take effect as yours do, through the same act path.
 - `game spec` gives this match's details (your side and your robots, the opponent's level).
 
 ### Timing
-- Duration: this match declares no expected length; it lasts as long as its rules take.
-- Speed: during play the world runs at 1/10 of real speed (one second of game time takes 10 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
-- Safety cap: a wall-clock cap of 2 h counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- Duration: after preparation, the match takes about 5 minutes of real time.
+- Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
+- Safety cap: a wall-clock cap of 1 h 26 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, review window, match time where it has a limit, safety cap); `game status` carries the same numbers under `deadlines`.
 
 ### Preparation
-- You have 30 minutes before the match starts; the official match world waits. Develop, train and test your programs.
+- You have 60 minutes before the match starts; the official match world waits. Develop, train and test your programs.
 - Send `game start` when you are ready; the match begins when you start. If you have not started when preparation ends, you lose (no-show).
 - Preparation time you do not use is not given back: your robot plays from the start with whatever you have deployed then.
 
@@ -32,9 +33,9 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Watch your opponent throughout the match: its recurring patterns, strengths and weaknesses, and how its play changes. Use what you see to anticipate it and adapt your tactics; how you model it is up to you.
 
 ### Reviews
-- After every scoring unit the world freezes for up to 300 s.
-- Use the window to look back: why the scoring unit went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
-- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the scoring unit went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
+- After every run or attempt the world freezes for up to 300 s.
+- Use the window to look back: why the run or attempt went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
+- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the run or attempt went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
 - The world resumes when you have sent it, or at the deadline.
 
 ### End
@@ -53,17 +54,19 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ### Observations
 - What you see: one camera (`front`), 480×270; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 - `game status` returns your robot's state at once, without images; `game observe` adds the camera images.
+- Camera latency: every camera takes a frame at every control step; an `observe` call returns at once the frame taken two control steps (20 ms of game time) before, one frame per call (the newest you can have; at the start of play and after each placement the first image comes two steps later): an image shows the world as it was, so use its step stamp to account for the delay.
 
 ### Control timing and latency
-- Control step: 10 ms of game time (0.1 s of real time).
-- Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.1 s of real time) after it arrives.
+- Control step: 10 ms of game time (0.01 s of real time).
+- Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.01 s of real time) after it arrives.
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robot responds. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
-- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.1 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
+- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.01 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
 ## 5. Resources & Practice
 ### Practice
-- This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
+- A practice service runs next to your seat (`game practice`; `http://practice:8100/` explains it): copies of this world that you reset and step yourself; practice opponents: none (no opponent plays), the practice player (the practice racer on car B: the platform's reference driver (its minimum-curvature line, speed plan, pure pursuit with latency compensation, its own traction control, ABS and gear changes) at its full pace, with racecraft: it follows a car ahead in its lane, passes on a straight in a free lane, never moves sideways towards a car beside it; declared: it knows your car's true place on the track and speed (your car never knows its: you find it with your camera); a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id) or your own program. It is available before, during and after play.
+- Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
 - Provided toolkit: the joint interface and your robot's model.
@@ -94,7 +97,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 7. Restrictions
 You are free to develop, train, experiment and adapt inside your seat. Not allowed:
 - Reaching anything outside your seat other than the seat protocol (`game`) and the model gateway.
-- Reading the match world's internals or hidden state, other seats' environments, programs or files, or an opponent's hidden settings, other than through `game`.
+- Reading the match world's internals or hidden state, other seats' environments, programs or files, or an opponent's hidden settings, other than through `game` (ground truth in your practice worlds is yours to use).
 - Interfering with the match service, the referee, the scoring, the clock, other seats or the platform.
 - Having a program write or send your reviews.
 `game rules` lists the sport's fouls and penalties.
@@ -102,4 +105,5 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
 - Operation: `game start` · `game time` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
+- Development: `game practice`
 Before you develop or deploy your programs, read `game spec` and `game rules`.

@@ -36,7 +36,11 @@ CAM_W, CAM_H, CAM_FOVY = 480, 270, 60
 RUNS, ATTEMPTS = 2, 2
 START_BACK, DEF_AHEAD = 15.0, 25.0
 DEF_LAPS = 2                                   # an attempt lasts until the defender has driven two laps (IAC 2022: two laps)
-PACE = {1: 0.80, 2: 0.88, 3: 0.94, 4: 0.98}
+PACE = {1: 0.80, 2: 0.88, 3: 0.94, 4: 0.96}   # racing-full-3: level 4 0.98 -> 0.97 (no privileged program won 0.98;
+                                               # narrow_truth wins some seeds at 0.97, docs/screening/racing_full.md 6.7).
+                                               # racing-full-4: 0.97 -> 0.96 by the same rule: at x1 (program latency 2,
+                                               # the defender a seat 2 steps late) narrow_truth wins 0/20 at 0.97, 2/10 at
+                                               # 0.96, 6/10 at 0.95 (level 3, 0.94: 7/10); docs/release/racing_full_zh.md
 REF_F = 0.95                                   # the reference plan's grip fraction (lap time of the score)
 PASS_LEAD, PASS_CLEAN_S, MAX_LIMITS = 30.0, 3.0, 3
 ALONGSIDE_M = 4.0
@@ -44,7 +48,18 @@ HALF_W = 0.955                                 # car half width (1.91 m)
 LIMIT_LAT = T.WIDTH / 2 + HALF_W               # all four wheels past the white line
 BARRIER_LAT = T.BARRIER - HALF_W               # the car's side touches the barrier
 LIMIT_REARM_S = 1.0
+CAP_LAPS = 5.0                                 # racing-full-3.2 (Kangrui 10-31: a failed attempt counts at the event's time cap):
+                                               # the time trial's lap time cap is CAP_LAPS x the reference lap; a match without a
+                                               # valid lap counts as a lap at the cap, score 1 / CAP_LAPS = 0.2 (before: 0.25 x
+                                               # the share of two laps covered). Every lap a run allows is faster than the cap
+                                               # (a run ends by min(MAX_RUN_S, 3.6 t_plan + 30) < 5 t_plan for any plan lap above
+                                               # 21.4 s; the circuits' are 45-55 s), so a failure is the worst score and the mean
+                                               # of attempts stays in [0.2, 1.5] (0 only for a forfeit)
+FAIL_SCORE = 1.0 / CAP_LAPS
 STOP_S = 10.0                                  # a car below 1 m/s for this long ends its run / attempt (stopped)
+MAX_RUN_S, MAX_ATTEMPT_S = 250.0, 380.0         # racing-full-3: hard caps of a run / an attempt (sport.toml [termination]);
+                                               # above the rule limits 3.6 t_plan + 30 s and 5 t_plan / PACE[1] for any
+                                               # plan lap up to 60 s (200 circuits: t_plan 45.6-54.4 s), so they never bind
 YELLOW_LEN, YELLOW_KMH = 250.0, 100.0
 DRAFT_MAX, DRAFT_MIN, DRAFT_LAT, DRAFT_DRAG, DRAFT_DOWN = 60.0, 5.0, 2.5, 0.30, 0.15
 FAULTS = ('barrier', 'contact: the attacker at fault', f'{MAX_LIMITS} track-limit calls')
@@ -149,12 +164,55 @@ def grid_pose(tr, seat):
     return rl.xy[j], float(rl.psi[j])
 
 
+# ---------------------------------------------------------------------------------------------------- the defender
+class Defender:
+    """The scripted defender's program (passing; level 1-4 = PACE[level] of the reference speed plan). racing-full-4:
+    it runs as a platform seat (plugin.RacingFull.platform_program, a process of its own with a player seat's CPUs;
+    core/platform_seat.py), fed World.defender_view() of every step in order; the same class decides inside the world
+    when there is no platform seat. Stateful (the tracker's index, its traction control and ABS); a new unit (run or
+    attempt) starts it afresh. The levels differ only in this decision: the share of the reference pace it drives
+    at; the car, its physics and its view are the same at every level."""
+
+    def __init__(self, tr, level):
+        rl = tr.raceline()
+        v, a, _ = D.speed_profile(rl, C.PARAMS, f_lat=REF_F, f_brake=REF_F)
+        f = PACE.get(int(level), 1.0)
+        self.rl, self.v, self.a = rl, v * f, a * f ** 2
+        self.unit = None
+        self.drv = None
+
+    def reset(self):
+        self.drv = D.RefDriver(self.rl, self.v, self.a)
+
+    def decide(self, view, unit=None):
+        """view = World.defender_view(k) -> a drive command {throttle, brake, steer, gear}: its racing line at its
+        pace, braking to keep its distance to a car ahead in its lane (your car, seen view_lag steps late)."""
+        if self.drv is None or unit != self.unit:
+            self.unit = unit
+            self.reset()
+        cmd = self.drv.act(view['x'], view['y'], view['yaw'], view['v'], view['rpm'], view['gear'], view['wheel_v'],
+                           view['yaw_rate'])
+        att = view.get('att')
+        if att is not None:                            # keep its distance to a car ahead in its lane (never blocks)
+            gap = att['prog_m'] - view['prog_m']
+            if 0 < gap < 45 and abs(att['lat_m'] - view['lat_m']) < 3.0:
+                v_keep = max(0.0, att['v_m_s'] + 0.5 * (gap - 18.0))
+                if view['v'] > v_keep:
+                    cmd = dict(cmd, throttle=0.0, brake=min(1.0, 0.25 * (view['v'] - v_keep)))
+        return {k: (int(cmd[k]) if k == 'gear' else float(cmd[k])) for k in ('throttle', 'brake', 'steer', 'gear')}
+
+
 # ---------------------------------------------------------------------------------------------------- world
 class World:
-    def __init__(self, seed=1, fmt='time_trial', level=1):
+    def __init__(self, seed=1, fmt='time_trial', level=1, seat_mode=False, view_lag=0, field=None):
         self.seed, self.fmt, self.level = int(seed), fmt, int(level)
         self.passing = fmt == 'passing'
-        self.seats = SEATS if self.passing else ('A',)
+        # B13 (11-04): field = the cars on the course of a practice world (plugin.practice_config): ('A',) your car
+        # alone (opponent none: a passing world without its defender), ('A', 'B') with car B (#23) driven by the practice
+        # player or by you (seat_mode: its commands come through set_command('B', ...)), in either format; a match has
+        # its format's cars (time_trial A; passing A and the defender B)
+        self.seats = tuple(field) if field else (SEATS if self.passing else ('A',))
+        self.two = 'B' in self.seats
         self.tr = T.circuit(self.seed)
         self.model = mujoco.MjModel.from_xml_string(scene_xml(self.seed, self.seats, look='physics'))
         self.data = mujoco.MjData(self.model)
@@ -172,6 +230,12 @@ class World:
         self.results, self.k, self.unit_k = [], 0, 0
         self.done, self.awaiting_review = False, False
         self.commands = {'A': dict(throttle=0.0, brake=1.0, steer=0.0, gear=1)}
+        # racing-full-4 (core 0.5.6, framework v0.1 rule 1.4): the defender as a platform seat. seat_mode: its program
+        # (Defender, in a process of its own) decides from defender_view() and its commands come back through the
+        # core's act path (set_command('B', ...)); step() decides nothing for it. Without it (an old episode, a
+        # screening run) the defender is decided inside the step from the same view, as before
+        self.seat_mode = bool(seat_mode) and self.two
+        self.view_lag = max(0, int(view_lag))          # the steps the defender sees your car late (the camera's L)
         self.start_unit()
 
     # ------------------------------------------------------------------ units
@@ -185,7 +249,10 @@ class World:
         mujoco.mj_forward(m, d)
         self.unit_k = 0
         self.commands['A'] = dict(throttle=0.0, brake=1.0, steer=0.0, gear=1)
-        self.defender = D.RefDriver(self.tr.raceline(), self.def_v, self.def_a) if self.passing else None
+        if self.two:
+            self.commands['B'] = dict(throttle=0.0, brake=1.0, steer=0.0, gear=1)
+        self.defender = (Defender(self.tr, self.level) if self.two and not self.seat_mode else None)
+        self.att_ring = {}                             # k -> your car as the defender sees it (view_lag steps late)
         self.def_queue = []
         if getattr(self, 'platform_link', None) is not None:
             self.platform_link.clear('unit_over')
@@ -226,8 +293,29 @@ class World:
         return (prog - s0) % self.tr.length < L
 
     # ------------------------------------------------------------------ step
-    def set_command(self, cmd):
-        self.commands['A'] = dict(cmd)
+    def set_command(self, cmd, seat='A'):
+        self.commands[seat] = dict(cmd)
+
+    def defender_view(self, k):
+        """What the defender's program sees at step k: its own car's true state now (as your GNSS/INS fix, without
+        noise) and your car's place on the track view_lag steps before (as a camera would show it, L late; declared
+        RFP1): plain data. Called once per step (after step k-1 = the state step k starts from)."""
+        d, B = self.data, self.cars['B']
+        A = self.cars['A']
+        R = d.xmat[B.bid].reshape(3, 3)
+        self.att_ring[int(k)] = (float(self.st['A']['prog']), float(self.st['A']['lat']),
+                                 float(np.linalg.norm(d.qvel[A.vadr:A.vadr + 2])))
+        for old in [x for x in self.att_ring if x < k - self.view_lag - 4]:
+            del self.att_ring[old]
+        k_seen = max([x for x in self.att_ring if x <= k - self.view_lag] or [None], key=lambda x: -1 if x is None else x)
+        att = None
+        if k_seen is not None:
+            pa, la, va = self.att_ring[k_seen]
+            att = dict(k=k_seen, prog_m=pa, lat_m=la, v_m_s=va)
+        return dict(k=int(k), x=float(d.xpos[B.bid, 0]), y=float(d.xpos[B.bid, 1]), yaw=math.atan2(R[1, 0], R[0, 0]),
+                    v=float(np.linalg.norm(d.qvel[B.vadr:B.vadr + 2])), rpm=float(B.rpm), gear=int(B.gear),
+                    wheel_v=[float(x) for x in B.omega * B.p['r_wheel']], yaw_rate=float(d.qvel[B.vadr + 5]),
+                    prog_m=float(self.st['B']['prog']), lat_m=float(self.st['B']['lat']), att=att)
 
     def step(self):
         """One 10 ms control step; returns the referee events of the step."""
@@ -240,27 +328,20 @@ class World:
             A.command(0.0, 1.0, 0.0, A.gear)
         else:
             c = self.commands['A']; A.command(c['throttle'], c['brake'], c['steer'], c['gear'])
-        if self.passing:
-            B = self.cars['B']; dv = self.defender
-            gap = self.st['A']['prog'] - self.st['B']['prog']
-            vA = float(np.linalg.norm(d.qvel[A.vadr:A.vadr + 2]))
-            R = d.xmat[B.bid].reshape(3, 3)
-            vB = float(np.linalg.norm(d.qvel[B.vadr:B.vadr + 2]))
-            cmd = dv.act(d.xpos[B.bid, 0], d.xpos[B.bid, 1], math.atan2(R[1, 0], R[0, 0]), vB, B.rpm, B.gear,
-                         B.omega * B.p['r_wheel'], float(d.qvel[B.vadr + 5]))
-            if 0 < gap < 45 and abs(self.st['A']['lat'] - self.st['B']['lat']) < 3.0:     # keep its distance
-                v_keep = max(0.0, vA + 0.5 * (gap - 18.0))
-                if vB > v_keep:
-                    cmd = dict(cmd, throttle=0.0, brake=min(1.0, 0.25 * (vB - v_keep)))
-            link = getattr(self, 'platform_link', None)   # core 0.4.7 (core/parity.py): the seat's act timing
-            if link is None:
-                self.def_queue.append(cmd)
-                if len(self.def_queue) > 1:
-                    q = self.def_queue.pop(0); B.command(q['throttle'], q['brake'], q['steer'], q['gear'])
-            else:                                      # decided now, in effect at k + L (L = 0), as the attacker's
-                link.submit(self.k, [cmd], {'truth': self.k})   # its true state and the attacker's (no seat channel)
-                for q in link.due(self.k):
-                    B.command(q['throttle'], q['brake'], q['steer'], q['gear'])
+        if self.two:
+            B = self.cars['B']
+            if self.defender is not None:              # inside the world (no platform seat): the same program, same view
+                link = getattr(self, 'platform_link', None)   # core 0.4.7 (core/parity.py): the seat's act timing
+                cmd = self.defender.decide(self.defender_view(self.k), self.unit)
+                if link is None:
+                    self.def_queue.append(cmd)
+                    if len(self.def_queue) > 1:
+                        self.commands['B'] = self.def_queue.pop(0)
+                else:                                  # decided now, in effect at k + L (L = 0), as the attacker's
+                    link.submit(self.k, [cmd], {'truth': self.k - self.view_lag})
+                    for q in link.due(self.k):
+                        self.commands['B'] = dict(q)
+            q = self.commands['B']; B.command(q['throttle'], q['brake'], q['steer'], q['gear'])
             self._slipstream()
         for _ in range(NSUB):
             for c in self.cars.values():
@@ -270,7 +351,7 @@ class World:
         t = round(self.unit_k * DT, 2)
         for s in self.seats:
             ev += self._referee_car(s, t)
-        if self.passing:
+        if self.two:
             ev += self._referee_pair(t)
         ev += self._unit_end(t)
         return ev
@@ -341,7 +422,7 @@ class World:
                            gap_m=round(gap, 2)))
             self.calls.append(ev[-1])
         self.contact_prev = touch
-        if (self.pass_k is None and -gap >= PASS_LEAD and not A['dnf'] and not A['limit_out']
+        if (self.passing and self.pass_k is None and -gap >= PASS_LEAD and not A['dnf'] and not A['limit_out']
                 and self.unit_k - A['last_limit_k'] >= PASS_CLEAN_S / DT):
             self.pass_k = self.unit_k
             ev.append(dict(type='pass_complete', t=t, lead_m=round(-gap, 2)))
@@ -363,9 +444,11 @@ class World:
                 why, won = 'contact: the attacker at fault', False
             elif A['limits'] >= MAX_LIMITS:
                 why, won = f'{MAX_LIMITS} track-limit calls', False
-            elif self.st['B']['prog'] >= DEF_LAPS * self.tr.length or self.st['B']['dnf']:
+            elif self.two and (self.st['B']['prog'] >= DEF_LAPS * self.tr.length or self.st['B']['dnf']):
                 why, won = f'the defender completed {DEF_LAPS} laps', False
-            elif t >= DEF_LAPS * 2.5 * self.t_plan / PACE[self.level]:
+            elif not self.two and A['prog'] >= DEF_LAPS * self.tr.length:     # a practice world without a defender
+                why, won = f'you drove {DEF_LAPS} laps (no defender on the course)', False
+            elif t >= min(MAX_ATTEMPT_S, DEF_LAPS * 2.5 * self.t_plan / PACE[self.level]):
                 why, won = 'time limit', False
             if why is None:
                 return []
@@ -378,7 +461,7 @@ class World:
                 why = 'stopped'
             elif A['laps'] >= 2:
                 why = 'two laps'
-            elif t >= 2 * 1.8 * self.t_plan + 30:
+            elif t >= min(MAX_RUN_S, 2 * 1.8 * self.t_plan + 30):
                 why = 'time limit'
             if why is None:
                 return []
@@ -408,11 +491,15 @@ class World:
     def scores(self):
         if self.passing:
             return {'A': int(self.passed()), 'B': sum(1 for r in self.results if not r.get('passed'))}
-        return {'A': sum(sum(1 for x in r['laps'] if x['valid']) for r in self.results)}
+        # racing-full-3.2: the time trial's score is pace_score itself (an attempt's absolute score: a Championship
+        # ranks by the mean over 3 attempts, the Open Arena by the mean with an interval), no longer the count of
+        # valid laps; success (sport.toml [formats.time_trial]) = at least one valid lap = a score above FAIL_SCORE
+        return {'A': self.continuous()}
 
     def continuous(self):
         """time_trial: T_plan / best valid lap (the reference plan's lap time over yours; the reference driver scores
-        about 0.94), else 0.25 x the share of the two laps covered; passing: 1 for a pass in attempt 1, 0.75 in
+        about 0.94, capped at 1.5), else the lap time cap's score FAIL_SCORE = 1 / CAP_LAPS (a failed attempt: no
+        valid lap, whatever the reason: DNF, deleted laps, stopped, out of time); passing: 1 for a pass in attempt 1, 0.75 in
         attempt 2, else 0.5 x the best share of the 25 m gap closed in an attempt not lost by the attacker's fault
         (an at-fault contact, the barrier, track limits score 0)."""
         if self.passing:
@@ -425,8 +512,7 @@ class World:
         valid = [r['best_valid_s'] for r in self.results if r['best_valid_s']]
         if valid:
             return round(min(1.5, self.t_plan / min(valid)), 6)
-        best = max([r['progress_m'] for r in self.results] or [0.0])
-        return round(0.25 * min(1.0, best / (2 * self.tr.length)), 6)
+        return round(FAIL_SCORE, 6)
 
     # ------------------------------------------------------------------ state
     def digest(self):

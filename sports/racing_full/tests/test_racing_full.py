@@ -123,13 +123,25 @@ def test_exploit_stalling_scores_zero():
         if m.w.awaiting_review:
             m.resume()
         m.apply("A", {"type": "none"}); m.step()
-    assert m.scores()["A"] == 0 and m.continuous_score()["A"] == 0.0
+    # racing-full-3.2: a time trial without a valid lap counts at the lap time cap (the worst score, as any failure)
+    assert m.scores()["A"] == WD.FAIL_SCORE and m.continuous_score()["A"] == WD.FAIL_SCORE
     m = SPORT.build(cfg("passing", level=1))
     while m.w.done is False:
         if m.w.awaiting_review:
             m.resume()
         m.apply("A", {"type": "none"}); m.step()
     assert m.scores()["A"] == 0 and m.continuous_score()["A"] == 0.0
+
+
+def test_a_failed_attempt_counts_at_the_lap_time_cap():
+    """racing-full-3.2 (attempts ranked by their mean; a failed attempt counts at the time cap): every lap a run allows
+    (its limit min(MAX_RUN_S, 3.6 t_plan + 30)) is faster than the cap CAP_LAPS x t_plan, so a match without a valid
+    lap scores FAIL_SCORE, below every valid lap; the score is pace_score itself."""
+    for t_plan in [x / 2 for x in range(60, 160)]:                  # 30-80 s (the circuits: 45-55 s)
+        slowest = min(WD.MAX_RUN_S, 2 * 1.8 * t_plan + 30)
+        assert slowest < WD.CAP_LAPS * t_plan and WD.FAIL_SCORE < t_plan / slowest, t_plan
+    m = SPORT.build(cfg("time_trial"))
+    assert 40 < m.w.t_plan < 60 and m.scores()["A"] == m.continuous_score()["A"]
 
 
 def test_exploit_world_state_hidden():
