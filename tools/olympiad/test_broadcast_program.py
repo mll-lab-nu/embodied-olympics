@@ -48,7 +48,7 @@ pr.clock = lambda: T[0]
 pr.last_t = T[0]
 pr.caps.card = lambda now: dict(id=bm.id, seats=[
     dict(seat="A", h_age=3, steps=[dict(k="思考", t="hidden"), dict(k="运行命令", t="cd /app && python3 /app/output/player.py")]),
-    dict(seat="B", h_age=1, steps=[dict(k="说", t="Using key sk-ABCDEFGHIJKLMNOPQRSTUV0123 now")])],
+    dict(seat="B", h_age=1, steps=[dict(k="说", t="Using key sk-ABCDEFGHIJKLMNOPQRSTUV0123 now")])],  # public-clean: allow (fake test value)
     events=[dict(t="10:00:00", c="rev", x="复盘 B（luna） WHY：it was short PLAN：add topspin", age=2)])
 pr.caps.update(time.time())
 low = pr.caps.lower(time.time(), pr.seats())
