@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:bb80ef4e2fae16a6c74263c3ec688e1e899e5d6385544c7959f1db1f44f702cf",
+   "digest": "sha256:053803a2de03913cee4807d994f64ff349d812524f500e40637839da21d130e9",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:bf454d3834c799b3fe2964752f4d582a0b2b42f9f96f68405582b906bd80c225",
+   "digest": "sha256:855841b4b7bcb05f37ac0b8b037c5086d53fba7e6ba0b88cd5025e2351d4c729",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
@@ -39,7 +39,7 @@
    "ref": "billiards-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:82181439d95483cdc2e240281e006d0305952ec48285a043561b97633d7cbd45",
+   "digest": "sha256:d6467b545a300d2727465c4d614aa619faec5bbccf907086e26efce77be731da",
    "ref": "build:environment/seat"
   },
   "toolkit": {

@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0a7413717b67db299135ffeee301b2b0e2188b90817b5021edb9b80dc7dd9fa1",
+   "digest": "sha256:99c3065838c2e9c7245ed6f5468194acd4bc7a57ab9e653528437e16d61f55f3",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:674e9b1be84fb4ebd83b3a0a6476eda4d2b088df0063b63f8e3a034512d49d6a",
+   "digest": "sha256:a1d51065a0ef22864bcab568c91b2115c8e5cb813cf3db690a556590f42dddf9",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-13+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "baseball-practice-player@baseball-g1-13+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:c8a10a090ebf0d7e6b57a4dca7567eae21203a0e357e7b22cd38a4d24ead5f7b",
+   "digest": "sha256:55a96ede7af1bd8c0a21127399d5283c78d9d1012a6612345cf495e880e04069",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-13+core-0.5"
   },
@@ -44,7 +44,7 @@
    "ref": "baseball-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f553cc9b27ababf43c10a1f0daa1200dd3989478e8dc6fd252f316c792fe8050",
+   "digest": "sha256:a7d206e79efea107cb493085f6a677e015112a23210ed5d58d5bb9b597375026",
    "ref": "build:environment"
   },
   "toolkit": {

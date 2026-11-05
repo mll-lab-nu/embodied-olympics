@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:35d6ca9c9c0a2e5351259e7c2a44e53e7eed302eb7f7f6928041ebc69eb89fff",
+   "digest": "sha256:4ff8b9b4ec8e56f62ecebe2ae84ad3b748d5e987e8c9946176e27f5c689bb29e",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:67e7591af19a1397b8b7a17aeabf017abf265609013dbf40f6a8c1387c1e551a",
+   "digest": "sha256:e6bfe735ec7f5bd14db22f81b597cdded1955f49f8a8294137bedc526404a467",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -24,7 +24,7 @@
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:2957b7c9a92366f1faec0416b7c69f5d06c532c0efb15d319f3ef2e740924edb",
+   "digest": "sha256:64789fcc199391da4e16ad7295237b4754b45c645ee660c76f45af7d7cf682ad",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-12+core-0.4"
   },
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f10267b1ff6834e138acc05a865a9187a57fc2f2dbd8bbf46e270d06793b9d5f",
+   "digest": "sha256:fa784bdf41034b3281e293a65585184974d9263b704f7fad9c74669fa09f6a0d",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "badminton_g1-toolkit@badminton-g1-12+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:e869c685c9a6c6a375b4f8970daaec3e10a292c298313cfe6cb09b6ad04ded9f",
+   "digest": "sha256:5a94abc63d6add6f3782f486c4941cfcffe468de3025d9ddbbd71940e9b89b85",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-12+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:a0773b33d77833a6512b460da6c1684dd6a2ec1d888d91c53e34fd790192f860",
+   "digest": "sha256:f2ad013c406568b40bea906c07bf760b6fd2d57d7c8ea6b85ceeb56df4d42c52",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-12+core-0.4"
   }
