@@ -130,11 +130,19 @@ class Account(unittest.TestCase):
         spec.loader.exec_module(tp)
         site = site_mod.Site(name="t", scheduler="slurm", workdir="/shared")
         for route, v in tp.VENDOR_ROUTES.items():
+            if v.get("selfhost"):          # the operator's endpoint ($EO_SELFHOST_ROUTES): checked below
+                continue
             host = v["upstream"].split("://", 1)[1].split("/", 1)[0]
             allow = site.allow(route)
             self.assertIn(f"{host}:443", allow, route)
             for t in v.get("tunnel_hosts", ()):
                 self.assertIn(t, allow, route)
+        selfhost = [r for r, v in tp.VENDOR_ROUTES.items() if v.get("selfhost")]
+        self.assertTrue(selfhost)
+        env = ",".join(f"{r}=http://192.0.2.{i + 1}:{8080 + i}" for i, r in enumerate(selfhost))
+        with mock.patch.dict(os.environ, {site_mod.SELFHOST_ENV: env}):
+            for i, r in enumerate(selfhost):
+                self.assertIn(f"192.0.2.{i + 1}:{8080 + i}", site.allow(r), r)
 
 
 if __name__ == "__main__":

@@ -16,7 +16,7 @@
                 `cloudcode` with the seat's own bearer; the OAuth refresh tunnels to the Google auth hosts only
                 (HTTPS_PROXY=<proxy>); verified 11-03 with a fake upstream: loadCodeAssist / listExperiments arrive at
                 the URL CLOUD_CODE_URL names
-  effort        gemini-4-argon: low | medium | high: `high` (players.toml, Chi 11-03; thinkingLevel HIGH; the proxy caps it too)
+  effort        gemini-4-argon: low | medium | high: `high` (players.toml, 11-03; thinkingLevel HIGH; the proxy caps it too)
   web           settings permissions deny read_url(*) and execute_url(*) (web pages, the browser subagent); the proxy
                 strips Search grounding / URL context from every request and refuses URL-fetched content
 Transcripts: Harbor's collection (brain/.../transcript_full.jsonl, the conversation db) into /logs/agent.

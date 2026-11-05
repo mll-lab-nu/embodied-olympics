@@ -311,9 +311,10 @@ def credential_sources(seat: str, ev, env_file: str | None, explicit: list | Non
 
 def account_kwargs(ev) -> dict:
     """A native-harness seat's account kwargs (players/credentials.py, the user's own file: names and paths only):
-    auth_mode, and for a subscription whose login the harness reads itself (Antigravity, Kimi Code) login_dir and
-    login_files. The match's adapter needs them (HarborBackend passes them as --seat-kwarg, players.seat_args); the
-    install into an image never gets them (apptainer_harness.installed_image: no login in a committed image).
+    auth_mode, and for a subscription whose login the harness reads itself (players/credentials.py at = "seat")
+    login_dir and login_files. The match's adapter needs them (HarborBackend passes them as --seat-kwarg,
+    players.seat_args); the install into an image never gets them (apptainer_harness.installed_image: no login in a
+    committed image).
     Empty for every other player."""
     if not ev.player.get("vendor"):
         return {}
@@ -349,7 +350,7 @@ def required_credentials(ev) -> list[str]:
 
 def seat_login_row(seat: str, ev) -> dict | None:
     """GEMVM 11-05: the pre-start row of a native-harness seat on a subscription whose login its harness reads itself
-    (players/credentials.py at = "seat": Antigravity, Kimi Code) when no credential file was given: the seat's gateway
+    (players/credentials.py at = "seat") when no credential file was given: the seat's gateway
     reads no secret on that route (players.py GATEWAY_CREDENTIALS empty), so no file is needed; the login dir the run's
     credentials file (EO_CREDENTIALS) names must hold the vendor's required login files (credentials.plan checks).
     None for every other seat (the file rules apply). Names and paths only."""
