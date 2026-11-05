@@ -59,7 +59,7 @@ def task_key(sport: str, fmt: str, track: str, continuity: str = "fresh", arm: s
 def derive_format(slots: dict, fmt: str | None = None) -> str:
     """The format preset, a label (fwspec check_examples.py derive_format): multi / team / duel from the slot
     structure; a task with one entrant seat is named by what the sport is (Chi 11-05): `solo` when the sport calls its
-    format solo (javelin, discus: a scripted field throws in turn, never against you) or no other side is on the field
+    format solo (a scripted field may throw in turn, never against you) or no other side is on the field
     (a time trial), `match` when it plays against an opponent (the sport's `match` formats, or a platform side:
     a scripted or official opponent). `fmt` = the sport's own format name (world.params.format)."""
     sides = slots["sides"]
