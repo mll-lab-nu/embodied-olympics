@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:f384a6f36ac1075dce9fec36d449d7fed2126f6d30ece8bef6ba4f2d3fd96b2c",
+   "digest": "sha256:1191ebf2ac2957ea4906c4f268e6db1a5736b022975a714e512c7c2c923a0f1e",
    "in": "official_runtime",
    "ref": "eo-host@0.5.30"
   },
   "judge": {
-   "digest": "sha256:467a3f5695e9545e0d0251403a4bac99bbb796ee6fd6bfbeeaacf4f77ed970d2",
+   "digest": "sha256:39f3c26ae8bc4f9a9b6b329699f84694d58922f4f540ea15d662f4584676b713",
    "ref": "soccer_ssl-judge@soccer_ssl-12"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:8142688068a44fe06534641d944510a258ce8be19c442bf2e47dbc0bab6a5e8b",
+   "digest": "sha256:19f426bad903117049aab6f3718b4ee0dbbb2728de8733378039e48be0b49ddb",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-12"
   },
@@ -28,7 +28,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra"
   },
   "practice_world": {
-   "digest": "sha256:cadf80247b89d12a47a2c3b8b6a8d9e7fa9529eb42f5991097ba7a2311ed770f",
+   "digest": "sha256:93417df731121470eea931102bef52b1e0a4b6cc99afdaed7c935077f0002679",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-12"
   },
@@ -48,7 +48,7 @@
    "ref": "soccer-ssl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b87933ed30a7fa585edff2d916202a8b9faed6bf7d0fd7bb74bceb81a6781786",
+   "digest": "sha256:9cb8b763bc74d68cc079a4d0f0c57d47c23c5f56c309e73c6316aa79d07be5b5",
    "ref": "build:environment/seat"
   },
   "toolkit": {

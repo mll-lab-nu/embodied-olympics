@@ -15,9 +15,9 @@ match ~2400 s, lost 279 s: threshold ~461 s, valid.
 was still open (VOIDHSL 11-04): a client that gave up on a stalled stream and sent the request again has moved on, the
 gateway's upstream leg of the abandoned call may stay open for minutes more (until the provider closes it or the
 gateway's own 600 s read timeout) and is not time the seat waited. E.g. THS-F01 11-04: stream stalled at 20:28:33,
-Codex sent it again at 20:33:33 (its 300 s idle timeout), the abandoned leg ended at 20:33:55 and the next call after
-that started at 20:34:11: lost 301.5 s, not 339.9 s. The Codex clients send one model request at a time (in the
-11-01..11-04 logs a Codex call overlaps a later one only when the client abandoned it; Claude Code's never overlap).
+the client sent it again at 20:33:33 (its 300 s idle timeout), the abandoned leg ended at 20:33:55 and the next call
+after that started at 20:34:11: lost 301.5 s, not 339.9 s. The harness clients send one model request at a time (in the
+11-01..11-04 logs a call overlaps a later one only when the client abandoned it; the other harness's never overlap).
 The fault is of the class whose own lost time is over the threshold (gateway: platform, provider: external, else
 undetermined); when only the causes together are over it, undetermined (mixed causes). An error that recovers at once
 costs only its own call; errors counted without time lost never void. The old separate gateway (30 s) and provider

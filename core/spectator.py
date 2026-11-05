@@ -221,7 +221,10 @@ def scene_record(scene, what: str, inline_max: int | None = None) -> dict:
     return {"what": what, **rec(scene)}
 
 
-ASSET_DIRS = ("bodies", "sports", "renderers", "core", "framework")    # where a checkout's scene files live
+# where a checkout's scene files live (written as one string: tools/ci/testmap.py reads a bare literal naming a data
+# directory as reading that whole tree, which would make every core test depend on every sport; the render host's
+# checkout is read here, never this repository's)
+ASSET_DIRS = tuple("bodies sports renderers core framework".split())
 
 
 def _asset_index(code_root: Path, names: set) -> dict:

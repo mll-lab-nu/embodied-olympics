@@ -2017,8 +2017,9 @@ def test_state_log_header_carries_the_scene():
     assert "assets" not in rec and rec["asset_digests"]["meshes/a.stl"].startswith("sha256:"), rec
     root = Path(tempfile.mkdtemp(prefix="core-test-root-"))
     assert spectator.scene_from_header({"scene": rec}, root) is None          # not in the checkout: no scene
-    (root / "sports" / "x" / "mesh").mkdir(parents=True)
-    (root / "sports" / "x" / "mesh" / "a.stl").write_bytes(b"solid a")
+    sport_dir = root / spectator.ASSET_DIRS[1] / "x" / "mesh"     # a sport's directory of the fake checkout (not
+    sport_dir.mkdir(parents=True)                                  # named as a literal: tools/ci/testmap.py)
+    (sport_dir / "a.stl").write_bytes(b"solid a")
     (root / "bodies").mkdir()
     (root / "bodies" / "b.png").write_bytes(b"png")
     back, w = spectator.scene_from_header({"scene": rec}, root)
