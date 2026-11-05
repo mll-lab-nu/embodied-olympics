@@ -711,7 +711,9 @@ class RacingFull:
 
           none            your car alone on the circuit (the other five are not on the course), from your grid slot
           practice_player the race's six-car world: you drive your seat's car, the practice racer (the platform's
-                          strongest race program, practice_player/racer.py, its own container) the other five
+                          reference race driver with racecraft, practice_player/racer.py, its own container) the
+                          other five. It drives conservatively: it follows, passes only on a straight in a free
+                          lane, gives way on blue flags and never moves towards a car beside it
           self            the race's six-car world, every car yours (acts {"A": [...], ..., "F": [...]})
 
         scene {"laps": 1-10 (default 10), "grid_slot": 1-6 (your car's slot; default your seat's, the seat order)}."""
@@ -745,9 +747,12 @@ class RacingFull:
           none            your car alone on the circuit: time_trial its two runs; passing two attempts without a
                           defender (an attempt ends after your two laps)
           practice_player your car and car B (#23, blue), which starts 25 m ahead on its line: the practice racer (the
-                          platform's strongest driving program, practice_player/racer.py, its own container) drives
-                          it at its full pace; passing: you attack it under the passing rules; time_trial: the run's
-                          rules for your car, car B a car on the circuit to follow (contacts are reported as calls)
+                          platform's reference driver with racecraft, practice_player/racer.py, its own container)
+                          drives it at its full pace; passing: you attack it under the passing rules (as the
+                          defender it is its strongest: harder to pass than the official level 4); time_trial: the
+                          run's rules for your car, car B a car on the circuit to follow (contacts are reported as
+                          calls); its pace there is the reference pace (score 0.940), below the best model run
+                          (Opus 5.5, 0.968)
           self            the same two-car world, both cars yours (acts {"A": [...], "B": [...]})
 
         No scene keys. The levels of the official defender are never offered (the practice racer is not it)."""

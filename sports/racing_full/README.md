@@ -14,7 +14,7 @@ Design, research and prototype: the review repository's `screening/f1full_zh.md`
 | `grandprix.py` | format `race`: six cars in one world, the grid and rolling start, the race referee (contact blame, track limits, stopped and wrong-way cars, blue flags, weaving, formation, time penalties) and the classification with F1 points |
 | `RULES_race.md` | format `race`: the A2RL / FIA sources, every rule mapped to its referee call and constants, the design decisions |
 | `series_stats.py` | the persistent series' previous-race feed (your result, lap times, the calls on your car, the classification) |
-| `practice_player/racer.py` | the practice racer of format `race` (the reference race driver fed the other cars' true positions; declared) |
+| `practice_player/racer.py` | the practice racer of every format's practice world (the reference driver with racecraft, fed the other cars' true positions; declared). Where it is strongest: as the passing defender it is harder to pass than the official level 4; in the time trial it drives the reference pace (0.940), below the best model run (Opus 5.5, 0.968); in the race it drives conservatively (follows, passes only on a straight in a free lane, gives way on blue flags, never moves towards a car beside it) |
 | `track.py` | seeded circuits (pieces + clothoid ramps, closure, spacing check) and the minimum-curvature line (numpy) |
 | `driver.py` | the scripted driver (speed planner + pure pursuit) of the defender and the tests |
 | `builtin_players.py` | the reference (camera + INS + /spec only; in `race` it finds the other cars in its camera and races them) and a random policy |
@@ -22,3 +22,9 @@ Design, research and prototype: the review repository's `screening/f1full_zh.md`
 | `assets/formula/` | the full-size formula look: `gen/full.py` warps racing-v4's procedural 1:10 formula body (the user's choice) to SF23 proportions; `formula_full_lo.npz` (MuJoCo), `tex/` numbers |
 
 Every vehicle number with its source or "est." is in `car.py` PARAMS and the design report §2.5.
+
+Machine of format `race` (both race tasks): one GCP c4d-highcpu-96 (96 vCPU, 180 GB). Six 8-vCPU seats and a 16-vCPU
+world (66 vCPU of 96); each seat has 28 GiB (player 23 + practice service 4 + practice racer 1), so 6 x 28 + the
+world's 8 = 176 GiB of 180 (`sport.toml [machine.format_size.race]`). The 11-05 full-load runs on that machine held
+each seat at a peak of about 14.5 GB (no OOM). The persistent series (three races, the seats' disks carried over)
+needs at least 200 GB of disk on the machine.

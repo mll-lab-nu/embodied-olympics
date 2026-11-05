@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:2ea7cdb9713608f84c24cf1b3fb0eacd6f6d938db62451429bdc7c63e29817b1",
+   "digest": "sha256:e88d90fd708cd0a08aed166da7573baa2dd4e6d88cdf7df85b6a5814f36e16e5",
    "in": "seat_runtime",
    "ref": "racing_full-practice@racing-full-5.2+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "racing_full-practice-player@racing-full-5.2+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:fef03a35c609fb82ea17c8a0b9b38c8a72cd17cb2b0a1ac8eab46b859ea73ffa",
+   "digest": "sha256:878600d400b0e51ebd4d2b0f09ec883d47cd99669d4a0611c097064fbbdb1b40",
    "in": "official_runtime",
    "ref": "racing_full-practice-world@racing-full-5.2+core-0.5"
   },
@@ -44,16 +44,16 @@
    "ref": "racing-full-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:27ceb69a5b60c1a8e123e3112becba9ea56a234a9bbd033e5b5d91a95bccf087",
+   "digest": "sha256:3f176706c7dd3ddd0b9cad45eb18443b3880bb9a62bf7c67678a3961a899a130",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:78a1e4f5749aa761a0e5647bd48de0fc5102c2d2643a00a4f2fda2321cceb79d",
+   "digest": "sha256:20ed65da9b4e263398cc9738352e50342749881b607d8259c23a7446a184614d",
    "in": "official_runtime",
    "ref": "racing_full-world-decl@racing-full-5.2+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:ad1600b07ec5020459ade34399d245d7956b564314dfd8ff76a0b3db9a9dc31d",
+   "digest": "sha256:9813d735b335a08287d451edd6a6ac91237fc06c5984a389bf3dd723e53136ab",
    "in": "official_runtime",
    "ref": "racing_full-world@racing-full-5.2+core-0.5"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:0e176afbe40f14903c03b61da4e1c9302c4a851156201aaeee72981349f6e0d4",
+  "digest": "sha256:b86a2dd9bf4b95406c1f382e846f6a56a5b75c65f8531f3e42c0a2e014806e7c",
   "path": "instruction.md"
  },
  "private": {
@@ -111,7 +111,7 @@
   },
   "legacy_task_id": "racing_full-race-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:47bf6c2d0d82500636001535fc17250325a090d26a0453658247cff880f4925f",
+   "source": "sha256:8715bfd3c808aadd03fcf0065a5d0d9da82ed9081e652e75c8cf4c9a59024020",
    "stale": null
   },
   "resolver": "framework.task.lock",
