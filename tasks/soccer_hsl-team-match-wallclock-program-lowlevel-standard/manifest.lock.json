@@ -1,0 +1,143 @@
+{
+ "artifacts": {
+  "host_runtime": {
+   "digest": "sha256:184b2fbfa9a5369250058f29c7042f254347d1950a2205e447063e18c014f9ba",
+   "in": "official_runtime",
+   "ref": "eo-host@0.5.31"
+  },
+  "judge": {
+   "digest": "sha256:c26b21c2ffbab67413742881c2902e4b1f0ebd4840076ffb0b5459ea8850c758",
+   "ref": "soccer_hsl-judge@soccer-rc-27+core-0.2"
+  },
+  "official_runtime": {
+   "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
+  },
+  "practice": {
+   "digest": "sha256:bb26e2c880170e98706a3b8cc63f31233842dbccbae91a6192a117be6be8c635",
+   "in": "seat_runtime",
+   "ref": "soccer_hsl-practice@soccer-rc-27+core-0.2"
+  },
+  "practice_player": {
+   "digest": "sha256:c1d44fefc02971235c39fd47ec2997d34684f8cf6df0ad56baad7b864dd7949e",
+   "in": "official_runtime",
+   "ref": "soccer_hsl-practice-player@soccer-rc-27+core-0.2"
+  },
+  "practice_world": {
+   "digest": "sha256:9fc7fd3f774986734a0b7f94b18ea57c9fb6a67dc538b0e006d8574992d2c07c",
+   "in": "official_runtime",
+   "ref": "soccer_hsl-practice-world@soccer-rc-27+core-0.2"
+  },
+  "renderer": {
+   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "in": "official_runtime",
+   "ref": "renderers@0.5.31"
+  },
+  "robot_assets": {
+   "digest": "sha256:32c604302341a41022c38a3a55902a06f7be356946926467533bdf4a4af887c4",
+   "in": "official_runtime",
+   "ref": "booster_t1_23dof"
+  },
+  "rules": {
+   "digest": "sha256:13326264f3669d41f6bcbb776556f87637bf4e4bfbbfec7ff249b8dc7d9fc574",
+   "in": "seat_runtime",
+   "ref": "soccer-hsl-team-match-engineer-rules"
+  },
+  "seat_runtime": {
+   "digest": "sha256:52611daa3361a535ac1d953290e46497082e6e34e415142fec7b6c85c47470e3",
+   "ref": "build:environment/seat"
+  },
+  "toolkit": {
+   "digest": "sha256:95bcdfb7d557c55a1d1cc23180ad488ecac18a1e39d4f08a55072b4d0b50953d",
+   "in": "seat_runtime",
+   "ref": "soccer_hsl-toolkit@soccer-rc-27+core-0.2"
+  },
+  "world_decl": {
+   "digest": "sha256:143ed1744e8fdebd860b004db509a2f05e2d1621d08615409bb7dee4acff01b4",
+   "in": "official_runtime",
+   "ref": "soccer_hsl-world-decl@soccer-rc-27+core-0.2"
+  },
+  "world_plugin": {
+   "digest": "sha256:85aaf3012c2c943ab4d02efeb1cb62667e9fc81ad3811a50be4e39f3bd62f5ca",
+   "in": "official_runtime",
+   "ref": "soccer_hsl-world@soccer-rc-27+core-0.2"
+  }
+ },
+ "compat": {
+  "seat_protocol": "eo-seat/1",
+  "snapshot_format": "eo-snapshot/1",
+  "world_interface": "eo-world/1"
+ },
+ "instruction": {
+  "digest": "sha256:e716e92c246852de13cb9957b6088826faf11aac1dc4485cbc652d030a3e139a",
+  "path": "instruction.md"
+ },
+ "private": {
+  "opponent": {
+   "digest": "sha256:43f2290fbe94c1a6d95a2f990901839636688e180fd46c7a461475e34277b094",
+   "ref": "private://soccer_hsl/opponent"
+  },
+  "seed_pool": {
+   "commitment": {
+    "cell": "team_match",
+    "count": 1,
+    "published": "sha256:eb1d77d1b3c331d32c8d6af1442427c509734cace6ef14f8b8ec6780803abed5",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:96c408655c7a9c407e954319cc454065b552d5f678205537bd75ee0eb0303cac",
+   "ref": "private://soccer_hsl/hidden-seeds"
+  }
+ },
+ "provenance": {
+  "core": "0.5.31",
+  "declared": [
+   {
+    "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
+    "path": "integrity.tolerance",
+    "source": "sports/soccer_hsl/fullload.json: ADHOC-20261104T142305-ac5b1d/run-1 on gcp g4-standard-96 (2 RTX PRO 6000 in 4 MIG 2g.48gb halves, 96 vCPU, AMD EPYC 9B45)"
+   },
+   {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   },
+   {
+    "declared": "split per container (player + practice), each cap enforced, their sum the seat's memory: never more than the declared memory in total",
+    "path": "seat_resources.memory",
+    "source": "sport.toml [pool] memory_mib; release rule 11-03"
+   }
+  ],
+  "gaps": [
+   {
+    "path": "slots.sides[B].controller.level",
+    "why": "one task holds levels [1, 2, 3, 4] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
+   },
+   {
+    "path": "slots.first.meaning",
+    "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
+   }
+  ],
+  "generator": "gen-2",
+  "images": {
+   "official_runtime": {
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad-soccer@sha256:b6fbfae73399a7daee9c623eb34cfe18de63b458349b5a2b9d122c00e9f1602b"
+    ],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0"
+   }
+  },
+  "legacy_task_id": "soccer_hsl-team-match-wallclock-program-lowlevel-standard",
+  "plugin_facts": {
+   "source": "sha256:8ea336fd9109fcf5ab3daf00ca3398dffc747511bb01d2c7d0bcc27bfbfc4278",
+   "stale": "the sport or the core changed since the probe"
+  },
+  "resolver": "framework.task.lock",
+  "sport_revision": "soccer-rc-27+core-0.2"
+ },
+ "schema": "eo-task-lock/1",
+ "task_key": "soccer-hsl-team-match-engineer",
+ "taskspec": {
+  "digest": "sha256:5dbce4927e7bf09ce6377a211ee31f875e64ffe20ce76ee44faf3012eacbe084",
+  "path": "taskspec.json"
+ }
+}

@@ -212,7 +212,7 @@ def practice_exposes(d: dict, ctx: dict) -> str:
     return practice_mod.PUBLIC_AND_PRACTICE_PLAYER if offers else practice_mod.PUBLIC_ONLY
 
 
-SERIES_RULES = ("last_round@1", "best_round@1")      # framework/competition/aggregate.py: persistent solo series
+SERIES_RULES = ("mean_round@1", "last_round@1", "best_round@1")      # framework/competition/aggregate.py: persistent solo series
 
 
 def build(ctx: dict) -> tuple[dict, list]:
@@ -227,6 +227,15 @@ def build(ctx: dict) -> tuple[dict, list]:
     if track not in TRACK_LAYER:
         raise ValueError(f"track {track!r}: every Task declares athlete or engineer (decided 10-21)")
     slots = slots_of(d, fmt, facts, gaps)
+    if ctx.get("team_space"):                    # core 0.5.30 (TEAMHSL): the sides with one seat per robot
+        for side in slots["sides"]:
+            if side["kind"] == "entrant" and len(side["seats"]) > 1:
+                side["team_space"] = {"path": ctx["team_space"], "shared": "preparation",
+                                      "match": "own_copy_read_only"}
+    if ctx.get("continuity") == "persistent":    # TEAMDUEL 11-04 (Chi): a persistent team format carries one line per
+        for side in slots["sides"]:              # seat position of the entrant's side (the k-th seat continues line k)
+            if side["kind"] == "entrant" and len(side["seats"]) > 1:
+                side["persistent_lines"] = "per_entrant_seat"
     dt = facts.get("control_dt") if realtime else None
     if realtime and not dt:
         gaps.append({"path": "timing.control_dt_s", "why": "no plugin facts (framework/task/facts.py probe)"})
@@ -251,7 +260,7 @@ def build(ctx: dict) -> tuple[dict, list]:
             "on_exit": defaults.get("safe_action.on_exit"),
             "text": fr or ("If you send nothing, your robot keeps its last command." if realtime else
                            "If you do not act, nothing moves; your chess clock runs on your turn.")}
-    declared = safe_action_of(d, track)
+    declared = safe_action_of(d, track, fmt)
     if declared is not None:                     # sport.toml [safe_action] (or [safe_action.<track>]): the sport's own
         safe = declared
     else:
@@ -364,8 +373,8 @@ def build(ctx: dict) -> tuple[dict, list]:
                     # match is decided; only written when declared, so other Tasks' records are unchanged)
                     **({"draws": {"after": str(draw_after), "allowed_by": "fixture"}}
                        if draw_after and result == "winner" else {}),
-                    # a persistent solo series' ranking rule (sport.toml [[tasks]] series_rule; Chi 11-04, the stunt
-                    # car: best_round@1; absent: the competition's default last_round@1, so other Tasks are unchanged)
+                    # a persistent solo series' ranking rule (sport.toml [[tasks]] series_rule, e.g. the stunt car's
+                    # mean_round@1; absent: the competition's default, mean_round@1 since Chi 11-04 PM)
                     **({"series_rule": str(t["series_rule"])} if t.get("series_rule") else {}),
                     "continuous": ({"name": str(sc["name"]), "range": [float(rng[0]), float(rng[1])]}
                                    if sc and rng is not None else None)},
@@ -508,11 +517,13 @@ SAFE_SILENCE = ("hold_last", "finish_then_ready", "brake_hold", "stop")   # fwsp
 SAFE_EXIT = ("park", "hold", "stop")
 
 
-def safe_action_of(d: dict, track: str) -> dict | None:
+def safe_action_of(d: dict, track: str, fmt: str | None = None) -> dict | None:
     """The sport's declared safe action for a track (sport.toml [safe_action]: on_silence, on_exit, text, or one such
-    table per track, [safe_action.athlete] / [safe_action.engineer]), checked against the schema's values; None when the
-    sport declares none (the defaults and a gap then)."""
-    sa = d.get("safe_action")
+    table per track, [safe_action.athlete] / [safe_action.engineer]; a format's own `[formats.<f>] safe_action` table,
+    flat or per track, replaces it for that format), checked against the schema's values; None when the sport declares
+    none (the defaults and a gap then)."""
+    own = ((d.get("formats") or {}).get(fmt) or {}).get("safe_action") if fmt else None
+    sa = own if isinstance(own, dict) else d.get("safe_action")
     if not isinstance(sa, dict):
         return None
     if isinstance(sa.get(track), dict):
@@ -667,7 +678,9 @@ def termination_text(d: dict, fmt: str, slots: dict) -> str:
     """The sentence of the instruction's Goal: how the match is won (the format's game line, else the tiebreaks). A solo
     format with `objective = "maximize"` states the open objective and never its success line (a pass mark the Judge
     records, not a target). A solo format's `result_text` (sport.toml [formats.<format>]) says what its score is; it
-    comes before the success line."""
+    comes before the success line. A format's own rule texts (rules.format_decl) replace the sport's."""
+    from .rules import format_decl  # noqa: PLC0415
+    d = format_decl(d, fmt)
     f = d["formats"][fmt]
     tb = (d.get("tiebreaks") or {}).get("text")
     entrants = [s for s in slots["sides"] if s["kind"] == "entrant"]

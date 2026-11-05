@@ -116,7 +116,10 @@ def _expected(ts, f) -> dict:
             out["speed"] = f"1/{tm['slowdown']:g} of real speed"
         if tm.get("control_dt_s"):
             out["step"] = f"Control step: {ins.ms(tm['control_dt_s'])} of game time"
-        out["review"] = f"freezes for up to {ts['review']['window_s']:g} s"
+        if f["one_unit"]:                          # a match of one unit: no review window inside it
+            out["review"] = "the world never freezes for a review during it"
+        else:
+            out["review"] = f"freezes for up to {ts['review']['window_s']:g} s"
         for r, w in sorted(((ts.get("review") or {}).get("windows_s") or {}).items()):
             out[f"review_{r}"] = f"at {str(r).replace('_', ' ')}, up to {float(w):g} s"
         if f["camera_latency_steps"] and tm.get("control_dt_s") and (ts.get("sensors") or {}).get("delivery") == "every_step":
@@ -131,7 +134,7 @@ def _expected(ts, f) -> dict:
         out["clock"] = f"your chess clock ({ins.minutes(tm['clock_s'])})"
     if tm.get("wall_cap_s"):
         out["cap"] = f"a wall-clock cap of {ins.hm(tm['wall_cap_s'])}"
-    if f["review_chars"]:
+    if f["review_chars"] and not f["one_unit"]:
         out["chars"] = f"up to {f['review_chars']} characters each"
     if f["gpus"]:
         out["gpus"] = f"{ins.plural(f['gpus'], 'GPU')}"
@@ -170,6 +173,9 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
     allowed = STATIC_NUMBERS | _numbers(_sources(ts, d, t, ctx, f, competition)) | _numbers(" ".join(_expected(ts, f).values()))
     allowed |= _numbers(" ".join(str(x) for x in (f["review_window_s"], f["cpus"], f["gpus"], f["warn_at_pct"],
                                                   f["snapshot_cap"], f["n_robots"], f["layer_delay_steps"] + 1)))
+    kib = ins.request_kib(d)                    # core 0.5.20 (REQLIMIT): a declared request limit's line
+    if kib is not None:
+        allowed |= _numbers(str(kib))
     tm = ts["timing"]
     if f["realtime"] and tm.get("control_dt_s") and tm.get("slowdown"):
         dt, S = tm["control_dt_s"], tm["slowdown"]
@@ -200,6 +206,8 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
     allowed_paths |= seat                     # every file the seat image carries (exp/preptime2: robot_sim*.py)
     if f["pkg_open"]:
         allowed_paths |= {"/opt/practice", "/opt/practice/README.md"}
+    if f.get("team_space"):                    # core 0.5.30: the team workspace (the seat's own mount, TaskSpec side)
+        allowed_paths.add(f["team_space"])
     if "This is a persistent series" in text:     # the previous match's feed (framework/run/series_feed.py)
         allowed_paths |= {"/app/series/prev/", "/app/series/library/"}
     for p in (ctx.get("toolkit_path"), ctx.get("robot_model")):
@@ -258,9 +266,9 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
         bad.append("no-internet line missing")
     if "Do not stop programs with `pkill -f` or `killall`" not in text:
         bad.append("pkill warning missing")
-    if f["realtime"] and f"why the {f['unit']} went as it did" not in text:
+    if f["realtime"] and not f["one_unit"] and f"why the {f['unit']} went as it did" not in text:
         bad.append("review wording 'why the <unit> went as it did' missing")
-    if "write the review yourself" not in text.lower():
+    if not f["one_unit"] and "write the review yourself" not in text.lower():
         bad.append("'write the review yourself' missing")
     gpu_line = "Make full use of your resources, including your GPU" in text
     if gpu_line != bool(f["gpus"]):

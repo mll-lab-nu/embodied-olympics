@@ -357,6 +357,7 @@ class SoccerMatch(MatchBase):
         # full time ends the match as a draw, no shoot-out (HSL Law 14's shoot-out stays for every other fixture)
         self.w.draws = bool(getattr(cfg, "draws", None))
         self.dt = S.CONTROL_DT
+        self._ev_n = len(self.w.events)                  # step()'s event cursor (REVSOC 11-05)
         # core 0.4.7 (Chi 10-24, core/parity.py): the scripted team plays under the seat's timing: its commands through
         # the seat's act timing (e = k + L; L = 0 here) and its camera model at the seat's camera latency (10
         # steps; it was 5, the screening's)
@@ -392,12 +393,16 @@ class SoccerMatch(MatchBase):
 
     # ---------------------------------------------------------------- world
     def step(self):
-        n = len(self.w.events)
+        # REVSOC 11-05: the events since the last step, also any an act raised between two steps (World.command runs
+        # in apply, before advance); before, only advance's events were returned (the same fix as flagfootball's,
+        # where the episode missed every snap and the fouls at the snap)
+        n = min(getattr(self, "_ev_n", 0), len(self.w.events))
         self.w.advance()
         if self.odo is not None:
             self.odo.update(self.w)
         if self.overhead:
             self._qhist.append(self.w.d.qpos.copy())
+        self._ev_n = len(self.w.events)
         return self.w.events[n:]
 
     def state_digest(self):
@@ -883,8 +888,9 @@ class Soccer:
 
     def practice_config(self, cfg, seat, opponent, seed, scene):
         import dataclasses
-        if cfg.format not in ("match", "duel"):
-            raise Refused(f"no practice worlds for the {cfg.format} format")
+        if cfg.format not in ("match", "duel", "team_match", "team"):  # TEAMHSL / TEAMDUEL 11-04: a seat of a format
+            raise Refused(f"no practice worlds for the {cfg.format} format")   # with one seat per robot gets all three
+                                                                               # robots of team A (its side's, in A's frame)
         seed = int(seed)
         if not 0 <= seed < self.PRACTICE_SEED_BASE:
             raise Refused(f"seed must be an integer in [0, {self.PRACTICE_SEED_BASE})")

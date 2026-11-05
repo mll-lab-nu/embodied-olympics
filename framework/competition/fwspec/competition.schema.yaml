@@ -82,7 +82,7 @@ properties:
       format: {enum: [solo, duel, team_duel, race], description: "一场里谁和谁比：单人、一对一、队对队、多方竞速。"}
       control: {enum: [coach, distributed], description: "team_duel 的控制方式：coach 一个座位指挥全队机器人，distributed 每台机器人一个座位。"}
       structure: {type: string, description: "赛程结构，多阶段用 + 连接：repeated_attempts、round_robin、round_robin+knockout、time_trial+heats_final、mass_start、ladder。"}
-      ranking: {type: string, description: "排名方式：mean_score、points_table、best_round、last_round、pairwise_bradley_terry、win_rate、points_total、league_table、classification、levels_cleared（也可写 名字@1）。"}
+      ranking: {type: string, description: "排名方式：mean_score、points_table、mean_round、best_round、last_round、pairwise_bradley_terry、win_rate、points_total、points_total+last_race、league_table、classification、levels_cleared（也可写 名字@1）。"}
       attempts:
         type: object
         additionalProperties: false
@@ -100,9 +100,9 @@ properties:
         type: object
         additionalProperties: false
         required: [lines, carry, disk, snapshot_at, start_empty, advance_on, no_result, between_fixtures, seeds_unique_per_line, one_seat_per_side]
-        description: "persistent 的规则（3.7 的不变量）；v1 只用于每方一个座位的项目（含一个座位控多台机器人的教练赛）。"
+        description: "persistent 的规则（3.7 的不变量）；每方一个座位的项目（含一个座位控多台机器人的教练赛）每个参赛者一条线，每方多个座位的项目每个座位位置一条线（TEAMDUEL 11-04）。"
         properties:
-          lines: {const: per_entrant, description: "每个参赛者一条作品线。"}
+          lines: {enum: [per_entrant, per_entrant_seat], description: "per_entrant：每个参赛者一条作品线（每方一个座位）；per_entrant_seat：每方多个座位的 Task（每个机器人一个座位，TEAMDUEL 11-04），参赛者在本方第 k 个座位上的作品是一条线 L-<参赛者>-<k>，换边不换线。"}
           carry: {type: array, items: {enum: [workspace, home]}, description: "带入的内容：工作区（作品延续）和 agent 的 home（会话延续）。"}
           disk:
             type: object
@@ -121,7 +121,7 @@ properties:
           no_result: {const: keep_last_commit_retire_seed, description: "重赛用完仍无成绩的场次：两条作品线都停在上一次提交，不占位置，这个种子对两条线都作废。"}
           between_fixtures: {const: no_compute, description: "场与场之间不给算力，只保留快照；平台和人都不改快照。"}
           seeds_unique_per_line: {const: true, description: "隐藏种子在一条作品线里不重复。"}
-          one_seat_per_side: {const: true, description: "只用于每方一个座位的 Task（一个座位可以控多台机器人）；每条作品线在一个场次里只占一个座位。"}
+          one_seat_per_side: {type: boolean, description: "true：只用于每方一个座位的 Task（一个座位可以控多台机器人），lines 为 per_entrant；false：每方多个座位，lines 必须为 per_entrant_seat（TEAMDUEL 11-04）。两种情况下每条作品线在一个场次里都只占一个座位。"}
       control:
         type: array
         description: "对照组赛事和角色：same_prep（准备时间相同的 fresh 赛事）、cumulative_prep（准备时间等于 persistent 累计准备时间的 fresh 赛事，要用另一个 Task release）。"

@@ -40,22 +40,68 @@
   }
  },
  "machine": {
-  "note": "not set (untuned): an Engineer team format with one seat per robot; no such match has been tuned, so it has no machine and no GPU yet (Chi 10-31). Team play today is the coach format (one seat per team)",
-  "status": "not_set"
+  "fits": true,
+  "gpu_halves": {
+   "machine": 8,
+   "needed": 6
+  },
+  "machine_class": "g4-standard-192",
+  "machine_rule": "Chi 11-02: formats with more than 2 player seats use one 96-vCPU machine (c4d-highcpu-96 class, 6 L3 domains x 16 vCPU; with GPU seats the g4-standard-96 class, 2 RTX PRO 6000 = 4 MIG halves, Chi 11-04; more than 4 GPU seats the g4-standard-192 class, 4 cards = 8 halves, TEAMDUEL 11-04); every seat keeps its 16 vCPU, the world its 12; duels and single-seat formats use the 48-vCPU machine",
+  "machine_vcpu": 192,
+  "min_seat": {
+   "source": "platform",
+   "vcpu": 8
+  },
+  "min_world": {
+   "render": null,
+   "status": "not_measured",
+   "vcpu": null
+  },
+  "platform_seat": {
+   "vcpu": 0
+  },
+  "practice_players": {
+   "count": 6,
+   "vcpu_each": 1
+  },
+  "seats": {
+   "count": 6,
+   "l3_domain": true,
+   "vcpu_each": 16
+  },
+  "status": "set",
+  "system": {
+   "vcpu": 2
+  },
+  "total_vcpu": 116,
+  "unit": "vCPU",
+  "unit_is": "one hardware thread (a logical CPU)",
+  "world": {
+   "physics_referee": 2,
+   "plan": 0,
+   "plan_vcpu_per_seat": 0,
+   "plan_workers_per_seat": 0,
+   "render": 10,
+   "vcpu": 12
+  }
  },
  "practice": {
   "access": "throughout",
-  "package": "api",
+  "package": "open",
   "sandbox": {
-   "in_seat": false,
-   "resettable_host": false,
-   "truth": false
+   "in_seat": true,
+   "resettable_host": true,
+   "truth": true
   },
   "sidecar": {
-   "exposes": "public_only",
-   "max_worlds": 0,
-   "opponents": [],
-   "realtime_rehearsal": false
+   "exposes": "public_and_practice_player",
+   "max_worlds": 2,
+   "opponents": [
+    "none",
+    "practice_player",
+    "self"
+   ],
+   "realtime_rehearsal": true
   }
  },
  "protocol": "realtime",
@@ -107,10 +153,15 @@
  "seat_resources": {
   "cpus": 16,
   "disk": "40GiB",
-  "gpu_class": null,
-  "gpu_slice": null,
-  "gpus": 0,
-  "memory": "32GiB",
+  "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
+  "gpu_slice": {
+   "equivalent": "about 1.1 × an RTX 4090",
+   "memory": "48GB",
+   "mig_profile": "2g.48gb+gfx",
+   "model": "NVIDIA RTX PRO 6000 Blackwell"
+  },
+  "gpus": 1,
+  "memory": "36GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
@@ -211,7 +262,12 @@
       ]
      }
     ],
-    "team_channel": true
+    "team_channel": true,
+    "team_space": {
+     "match": "own_copy_read_only",
+     "path": "/team",
+     "shared": "preparation"
+    }
    },
    {
     "id": "B",
@@ -241,7 +297,12 @@
       ]
      }
     ],
-    "team_channel": true
+    "team_channel": true,
+    "team_space": {
+     "match": "own_copy_read_only",
+     "path": "/team",
+     "shared": "preparation"
+    }
    }
   ]
  },
@@ -252,10 +313,10 @@
   "max_unit_sim_s": 951,
   "max_units": 53,
   "rule": {
-   "ref": "soccer_hsl/team@soccer-rc-26+core-0.2",
+   "ref": "soccer_hsl/team@soccer-rc-27+core-0.2",
    "text": "The winner: more goals after two halves wins (or a 10-goal lead at any time, the mercy rule); if level, in a fixture that allows a draw (a round-robin match: /spec result.draws) the match is a draw, otherwise a penalty shoot-out of 3 kicks each (the team that kicked off first shoots first); if still level, up to 3 sudden-death rounds, each won by the better kick category (goal, saved, post, wide, other, no kick); then (last resort, not from the rulebook) a coin toss drawn from the seed; a match ends as a draw only in a fixture that allows one (game spec result.draws); every other match is decided."
   },
-  "wall_bound_s": 36050.2
+  "wall_bound_s": 16781.2
  },
  "timing": {
   "clock_s": null,
@@ -264,14 +325,14 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.2,
-  "prepare_s": 1800.0,
-  "slowdown": 10.0,
+  "period_s": 0.02,
+  "prepare_s": 7200.0,
+  "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 37853.0
+  "wall_cap_s": 17621.0
  },
  "title": "Robot soccer 3 v 3 (RoboCup HSL) · Team (3 v 3) · Engineer",
  "tools": {

@@ -21,7 +21,7 @@ from kit.throwing.world import player_model, seat_world
 
 def models(ev) -> dict[str, str]:
     """{file name in seat/: its MJCF}."""
-    return {"robot_only.xml": player_model(ev.robot), "thrower.xml": seat_world(ev)}
+    return {"robot_only.xml": player_model(ev.robot, ev.robot_cameras), "thrower.xml": seat_world(ev)}
 
 
 def main(plugin: str) -> None:

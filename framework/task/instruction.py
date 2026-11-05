@@ -207,7 +207,9 @@ def match_duration(ts: dict, d: dict) -> str:
     typical_sim_s, a [termination.<format>] table overriding it) at the slowdown, plus a minute per review window it
     typically has; without that declaration, the TaskSpec's worst case ("up to ...")."""
     term = dict(d.get("termination") or {})
-    own = term.get(ts.get("format")) if isinstance(term.get(ts.get("format")), dict) else {}
+    ref = str((((ts.get("termination") or {}).get("rule") or {}).get("ref")) or "")   # "<sport>/<format>@<revision>"
+    fmt = ref.split("/", 1)[1].rsplit("@", 1)[0] if "/" in ref else ts.get("format")   # the sport's own format name
+    own = next((term[f] for f in (fmt, ts.get("format")) if isinstance(term.get(f), dict)), {})
     typ = (own or {}).get("typical_sim_s", term.get("typical_sim_s"))
     slow = float((ts.get("timing") or {}).get("slowdown") or 1.0)
     if typ is not None:
@@ -565,6 +567,7 @@ def kit_lines(kit: dict, gpus: int, practice: bool) -> list[str]:
 def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
     """Every value the instruction states, from the TaskSpec, the declaration, the robot library and the task
     context (prompt_lint.py checks the text against these)."""
+    d = rules_mod.format_decl(d, t["format"])       # a format's own rule texts (rules.format_decl)
     sides, entrants, platform = _sides(ts)
     my_side = entrants[0]
     seat0 = my_side["seats"][0]
@@ -581,6 +584,7 @@ def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
     return {
         "realtime": realtime, "persistent": ts["continuity"] == "persistent", "track": ts["track"],
         "n_robots": len(seat0["robots"]), "team": len(my_side["seats"]) > 1, "n_seats": len(seats),
+        "team_space": (my_side.get("team_space") or {}).get("path"),
         "teammates": len(my_side["seats"]) - 1, "seat": seat0["id"], "opponent": opponent_kind(ts),
         "platform": bool(platform), "bodies": bodies, "body": body, "body_text": ctx.get("body_text"),
         "joints": len(joint_names) or None, "joint_text": bodyfacts.joint_text(joint_names),
@@ -593,6 +597,8 @@ def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
         "review_window_s": review.get("window_s"), "review_chars": review.get("why_max_chars"),
         "review_submitter": review.get("submitter"), "wake_on": list((review.get("wake") or {}).get("on") or []),
         "unit": rules_mod.unit_noun(d) or "scoring unit",
+        # a realtime match of one unit (a race format: the whole race) has no review window inside it
+        "one_unit": realtime and int((ts.get("termination") or {}).get("max_units") or 0) == 1,
         "layer_delay_steps": int(act.get("layer_delay_steps") or 0), "in_flight": act.get("in_flight_per_robot"),
         "cameras": [str(c["id"]) for c in cams], "camera_latency_steps": lat,
         "cpus": res["cpus"], "memory": str(res["memory"]).replace("GiB", " GB").replace("MiB", " MB"),
@@ -613,6 +619,7 @@ def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
 
 # ------------------------------------------------------------------ the template
 def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
+    d = rules_mod.format_decl(d, t["format"])
     f = facts(ts, d, t, ctx)
     sides, entrants, platform = _sides(ts)
     realtime, persistent, team = f["realtime"], f["persistent"], f["team"]
@@ -682,6 +689,21 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                      "- Your opponent's pseudonym for this match is in `game spec`.")
     if team:
         setup.append("- Talk to your teammates with `game say` (read with `game team`); only your side can read it.")
+        tc = d.get("team_channel") or {}
+        if tc.get("freeze_min_interval_s") is not None:      # core 0.5.30: the frozen world's chat rule
+            setup.append(f"- While the world stands still (preparation and review windows) each seat may send one "
+                         f"message every {float(tc['freeze_min_interval_s']):g} s of real time, at most "
+                         f"{int(tc.get('freeze_max_messages', 600))} per seat in each such period, outside the "
+                         "match's message budget; during play the budget and limits in `game spec` "
+                         "(`team_channel`) apply.")
+        if f["team_space"]:
+            p = f["team_space"]
+            setup.append(f"- Team workspace `{p}`: during preparation it is shared with your teammates (a file any "
+                         f"seat writes, changes or deletes there appears the same way in the others' `{p}` within "
+                         "about a second; when two seats change the same file, the newer change wins). When the "
+                         f"match starts each seat keeps its own read-only copy of `{p}` as it is at that moment; from "
+                         "then on nothing is shared between seats and the team channel is the only link to your "
+                         "teammates. Everything outside it (your other files, programs, GPU) is your seat's own.")
     lv = platform and ((platform[0].get("controller") or {}).get("params") or {}).get("levels")
     setup.append("- `game spec` gives this match's details (your side and your robots"
                  + (", the opponent's level" if lv else "") + ").")
@@ -694,7 +716,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         if S:
             timing.append(f"- Speed: during play the world runs at 1/{S:g} of real speed (one second of game time "
                           f"takes {S:g} s of real time) and never waits for your computation; it stands still during "
-                          "preparation and in review windows.")
+                          + ("preparation." if f["one_unit"] else "preparation and in review windows."))
         else:
             timing.append("- During play the world runs on its own clock and never waits for your computation.")
     else:
@@ -702,11 +724,13 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                       "turn. Nothing moves while you think.")
     if tm.get("wall_cap_s"):
         timing.append(f"- Safety cap: a wall-clock cap of {hm(tm['wall_cap_s'])} counts from the start of "
-                      "preparation over the whole match (preparation, play and reviews). It only stops a match that "
+                      "preparation over the whole match (preparation" + (" and play" if f["one_unit"] else ", play and reviews")
+                      + "). It only stops a match that "
                       "hangs: reaching it voids the match with no result for either side. It never decides the winner "
                       "and is no extra time.")
     timing.append("- `game time` shows the current phase and the time left in it, in one line with the other clocks "
-                  "that count (" + ("preparation, review window, match time where it has a limit, safety cap"
+                  "that count (" + (("preparation, match time where it has a limit, safety cap" if f["one_unit"] else
+                                     "preparation, review window, match time where it has a limit, safety cap")
                                     if realtime else "preparation, your review window, both chess clocks, safety cap")
                   + "); `game status` carries the same numbers under `deadlines`"
                   + ("." if realtime else " (your chess clock as `clock_left_s`)."))
@@ -730,7 +754,10 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                     f"model {them} is up to you.")
     agent_only = f["review_submitter"] == "agent"
     chars = f["review_chars"]
-    if realtime:
+    if f["one_unit"]:
+        reviews = ["- The match is one unit: the world never freezes for a review during it, so there is no review "
+                   "window and no `game ready`."]
+    elif realtime:
         every = "you have" if one_seat else ("both seats have" if f["n_seats"] == 2 else "every seat has")
         by_reason = (ts.get("review") or {}).get("windows_s") or {}          # core 0.5.2: windows by reason
         other = "".join(f"; at {str(r).replace('_', ' ')}, up to {float(w):g} s" for r, w in sorted(by_reason.items()))
@@ -964,7 +991,12 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
            "- Do not stop programs with `pkill -f` or `killall`: the pattern can match your own shell and end your "
            "session."]
     wake_on = f["wake_on"]
-    if realtime:
+    if f["one_unit"]:
+        life = ["- Stay in your session until full time: your programs keep playing whether or not you watch."
+                + (" If your session ends before full time, the platform wakes it once at full time." if
+                   "full_time" in wake_on and f["post_match"] else ""),
+                "- Your seat and the programs you started in sessions of their own stay in the match either way."]
+    elif realtime:
         life = ["- Stay in your session until full time: only you can write a review"
                 + (" (a review sent by a program is refused)" if agent_only else "")
                 + ", and a review you do not send is recorded as missed."
@@ -989,7 +1021,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                   + (" (ground truth in your practice worlds is yours to use)." if ctx.get("pkg_open") or sc_opp
                      else "."),
                   f"- Interfering with the match service, the referee, the scoring, the clock, {other} or the platform."]
-    if agent_only:
+    if agent_only and not f["one_unit"]:
         notallowed.append("- Having a program write or send your reviews.")
     if team:
         notallowed.append("- Controlling a teammate's robot: each robot is controlled only by its own seat.")

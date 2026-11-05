@@ -10,17 +10,23 @@
 # soccer_hsl tests failed on main after #489 (implicit PD damping; a third until c7eb737f0) without any check turning
 # red (TESTFIX3).
 # A sport joins the list once its files pass on main and are cheap (soccer_hsl: test_soccer_hsl.py about 4 min on a
-# loaded CI host, test_gpu_kit.py 1 s: its GPU parity part skips itself without the GPU kit).
+# loaded CI host, test_gpu_kit.py 1 s: its GPU parity part skips itself without the GPU kit; racing_full, framework
+# v0.1: test_racing_full.py about 1 min, test_platform_seat.py about 30 s on 4 CPUs, test_race.py about 1 min).
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
 py="$(bash tools/ci/runner/venv.sh)"
 declare -A FILES=(
   [beachvolleyball]="tests/test_beachvolleyball.py tests/test_drill.py tests/test_gpu_kit.py tests/test_planner_speed.py tests/test_specleak.py tests/test_retest_level.py"
+  [curling_g1]="tests/test_curling_g1.py tests/test_delivery.py tests/test_feasibility.py tests/test_lowlevel.py tests/test_practice.py tests/test_gpu_kit.py tests/test_specleak.py tests/test_series_stats.py tests/test_retest_level.py"
+  [billiards_g1]="tests/test_billiards_g1.py tests/test_b9.py tests/test_headcam.py tests/test_lowlevel.py tests/test_practice.py tests/test_gpu_kit.py tests/test_specleak.py tests/test_series_stats.py tests/test_retest_level.py"
+  [javelin]="tests/test_javelin.py tests/test_javelin_field.py tests/test_javelin_b9.py tests/test_javelin_practice.py tests/test_gpu_kit.py tests/test_specleak.py tests/test_series_stats.py"
   [soccer_hsl]="tests/test_soccer_hsl.py tests/test_gpu_kit.py tests/test_specleak.py tests/test_pp_platform_level.py"
   [drone]="tests/test_specleak.py"
   [stuntcar]="tests/test_specleak.py"
   [soccer_ssl]="tests/test_specleak.py"
   [badminton_g1]="tests/test_specleak.py"
+  [racing_full]="tests/test_racing_full.py tests/test_platform_seat.py tests/test_specleak.py tests/test_practice.py tests/test_race.py"
+  [baseball]="tests/test_series_stats.py tests/test_retest_metrics.py tests/test_official_fielding.py tests/test_rules.py tests/test_base_path.py tests/test_batting.py tests/test_receiving.py tests/test_practice_player.py tests/test_opponents.py tests/test_baseball.py tests/test_gpu_kit.py tests/test_platform_seat.py tests/test_calibrate.py tests/test_end_pitch.py tests/test_one_move.py tests/test_exploits.py tests/test_repitch.py tests/test_open_repitch.py tests/test_reference_cover.py tests/test_runner_height.py tests/test_specleak.py"
 )
 # test_specleak.py (SPECLEAK 11-02, core 0.5.15): nothing a seat reads in play (/spec, the observation) follows a true
 # pose the observation contract withholds; a few hundred steps each, seconds
@@ -33,8 +39,11 @@ declare -A FILES=(
 # test_b9_receives_legal_services (beachvolleyball): not a failure, too long for a file's 1200 s: its 100 services take
 # over an hour; run it in the sport's image (python3 -m skilleval.runtest /srv/sport/plugin.py <test>; tools/check
 # stage 6 runs [modes] b9_test only for a legacy skill task), the CI its first 6 (test_b9_first_services_received).
+# billiards_g1 test_exploit_out_of_turn: slow, not failing: it plays a service match per configuration, about 22 min
+# alone on 4 CPUs of a cluster node, over the runner's 20 min a file (tools/check stage 2 runs it with the other exploit tests).
 declare -A SKIP=(
   [beachvolleyball:tests/test_beachvolleyball.py]="test_b9_receives_legal_services"
+  [billiards_g1:tests/test_billiards_g1.py]="test_exploit_out_of_turn"
   [soccer_hsl:tests/test_soccer_hsl.py]="test_scripted_keeper_holds_its_line_at_a_penalty_kick"
 )
 only=""

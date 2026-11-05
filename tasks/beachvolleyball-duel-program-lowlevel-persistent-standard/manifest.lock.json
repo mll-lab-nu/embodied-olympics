@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b27d3f721250bce53b7b85fa0e9204f0556429aa7ec42a87119f9c60579b69fe",
+   "digest": "sha256:f265007b96a9e472297bd5c334e5563ee7620a524bcb26f83ec02e9b7aa3114f",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.27"
+   "ref": "eo-host@0.5.31"
   },
   "judge": {
-   "digest": "sha256:f0d9b714e4b46bb23dedf706bab000e0b56344f32b987e71ec1d824aae03c6a1",
+   "digest": "sha256:9eb20a8bf0ba88bb545e7cd544de6b0372282a5c4a10807455aaefe25db41b4a",
    "ref": "beachvolleyball-judge@beachvolleyball-33"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e16a337d236d9a53bd4ab2deebe5abb4faa6cf6c275c509df0ac419e233bab16",
+   "digest": "sha256:6df27fee504511e0d9bb6bb09f2f322c2265fb5e9d85e25aef19a31c4c8100e8",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-33"
   },
@@ -24,14 +24,14 @@
    "ref": "beachvolleyball-practice-player@beachvolleyball-33"
   },
   "practice_world": {
-   "digest": "sha256:5666f30531a9d40d753ac85151623687983d6130ced48017cd6806399d37c991",
+   "digest": "sha256:9eb6d423f584b184c5c4e85def0e13652f65f7d4a4d8ca6ccc6a93122c8d47d8",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-33"
   },
   "renderer": {
-   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
+   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-   "ref": "renderers@0.5.27"
+   "ref": "renderers@0.5.31"
   },
   "robot_assets": {
    "digest": "sha256:04f3a7d4f572e7ddeb293b03237e8f2929f26cb1e070274a0bbb6bfba8ab6774",
@@ -44,7 +44,7 @@
    "ref": "beachvolleyball-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:abae6c86595966060bc0d9faed4f87e07418264c41801f68af4c79c310984ebe",
+   "digest": "sha256:0f1661da752975f14d2493a5feece04c2fff147080a70b02e7c0a3cacb6d1298",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.27",
+  "core": "0.5.31",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",

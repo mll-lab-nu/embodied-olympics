@@ -1,0 +1,1125 @@
+"""billiards_g1's built-in players: billiards' players (the same action interface as a model's program; core/client.py
+plays them over HTTP), plus the robot's reach. Every player plays only strokes the robot can play, by the reach table of
+/spec robot.bridges (bridge_for: the hand where it reaches, else the rest; the other balls by the table's boxes), with
+the speed within the bridge's cap; a stroke the service still refuses at the same shot is not tried again (REFUSED).
+
+  Reference  the camera-only planning player (billiards-3; the task's oracle, solution/): four looks a turn with the
+             G1's head camera (billiards_g1-3: the detector's LOOKS, observations with a look query), each image's pose
+             and intrinsics (the observation's `cameras`), the table geometry of /spec and the rules. No simulator, no
+             hidden state. decide_plan(): an analytic model of the table predicts each candidate stroke (pot strokes
+             with stun, follow and draw at three speeds, the aim corrected for throw; safeties at several cuts and
+             speeds), and it plays the pot with the best chance and leave, a safety that leaves the opponent the
+             hardest best pot, a run-out placement with ball in hand, and defends when the opponent is on the 8.
+  Greedy     the simple greedy player (billiards-2's reference, Season 1's eight_player.py): decide(): the easiest
+             direct pot, else a firm hit on the nearest ball called safety. A simple baseline of step 4.
+  NoSafety, BlindOpp  the reference with one capability weakened (step 4, capability sensitivity): never plays safe;
+             blind to the opponent's balls once the groups are set.
+  Random     random valid shots (the generic tests: no draw, whitelist, determinism, mirror symmetry; a baseline).
+  Fixed      the same stroke every time (a baseline).
+  TRUTH_PLAYERS  screening only (sports/billiards_g1/screen/hooks.py, refcheck.reference_match): the reference, the greedy player
+             and the capability-sensitivity variants on the true positions (view["truth"], which only the screening
+             tools put there; a task's service never does), for the large samples of step 4.
+  (refcheck.reference_match: tools/check stage 5's [reference] hook, in its own module: the reference imports no
+             framework.)
+
+perceive(): the table in the head camera's four looks (observations with a look query, made through the core's loop:
+observer()): the platform's detector, lowlevel/reference/perceive.py (detector(); the reference library's own file,
+the one the peers use too).
+decide(): break from just above the head string at the front ball; with ball in hand, a cue position for a straight
+pot (above the head string after a scratch on the break, where only balls on or below the head string may be hit first
+directly: WPA 6.11); then the
+easiest direct pot of a ball it may hit (ghost-ball geometry, no blocked path, no cue-ball path into a pocket), called
+as BALL:POCKET; with no pot, a firm full hit on the nearest such ball (a cushion is then reached), called safety.
+"""
+import math
+import os
+import sys
+
+import numpy as np
+
+W, L, R = 0.9906, 1.9812, 0.028575
+HEAD_SPOT = (W / 2, L / 4)
+HEAD_STRING_Y = L / 4             # "above the head string" is y < L/4, the line itself excluded
+KITCHEN_SPOT = (W / 2, HEAD_STRING_Y - 0.05)
+POCKET_XY = {"lb": (0.0, 0.0), "rb": (W, 0.0), "lt": (0.0, L), "rt": (W, L), "lc": (0.0, L / 2), "rc": (W, L / 2)}
+POCKET_R = {k: 0.07 for k in POCKET_XY}          # replaced by the pockets of `game spec` (set_table)
+POCKET_C = {k: np.array(v) for k, v in POCKET_XY.items()}
+POCKET_AIM = {}
+for _k, (_x, _y) in POCKET_XY.items():
+    if _k in ("lc", "rc"):
+        POCKET_AIM[_k] = np.array([_x + (-0.012 if _k == "lc" else 0.012), _y])
+    else:
+        _d = np.array([1.0 if _x == 0 else -1.0, 1.0 if _y == 0 else -1.0]) / math.sqrt(2)
+        POCKET_AIM[_k] = np.array([_x, _y]) + 0.02 * _d
+
+
+def set_table(spec_table: dict) -> None:
+    for k, p in spec_table["pockets"].items():
+        POCKET_R[k] = float(p["radius"]); POCKET_C[k] = np.array(p["centre_xy"], dtype=float)
+    detector().set_table(spec_table)
+
+
+# ----------------------------------------------------------------------------- the robot's reach (billiards_g1)
+ROBOT: dict = {}          # /spec robot.bridges: the reach table (where each bridge reaches) and the speed caps
+REFUSED: set = set()      # strokes (cell, direction) the service refused at this shot: not tried again
+
+
+def set_robot(spec: dict) -> None:
+    ROBOT.clear()
+    ROBOT.update((spec.get("robot") or {}).get("bridges") or {})
+    REFUSED.clear()
+
+
+def _stroke_bin(cue, phi: float) -> tuple:
+    r = ROBOT.get("reach")
+    if not r:                                     # no reach table: 5 cm cells and 5 degree directions
+        return round(cue[0] / 0.05), round(cue[1] / 0.05), int(round((phi % 360.0) / 5.0)) % 72
+    i = min(range(len(r["x_m"])), key=lambda k: abs(r["x_m"][k] - cue[0]))
+    j = min(range(len(r["y_m"])), key=lambda k: abs(r["y_m"][k] - cue[1]))
+    return i, j, int(round((phi % 360.0) / r["dir_deg"])) % len(r["dirs_deg"])
+
+
+def bridge_for(cue, phi: float, balls: dict) -> str | None:
+    """The bridge for a stroke from `cue` along `phi` (deg): the hand where the reach table says it reaches (it lands
+    nearly every stroke), else the rest; None if neither, if another ball lies in that bridge's boxes (the shot's frame:
+    the cue ball at the origin, x along the shot, y to its left) or if the service refused that stroke at this shot.
+    Without a reach table: the rest."""
+    if cue is None or not math.isfinite(phi):
+        return None
+    if _stroke_bin(cue, phi) in REFUSED:
+        return None
+    r = ROBOT.get("reach")
+    if not r:
+        return "rest"
+    i, j, d = _stroke_bin(cue, phi)
+    c, s = math.cos(math.radians(phi)), math.sin(math.radians(phi))
+    local = [((q[0] - cue[0]) * c + (q[1] - cue[1]) * s, -(q[0] - cue[0]) * s + (q[1] - cue[1]) * c)
+             for q in balls.values()]
+    for br in ("cloth", "hand", "rest"):
+        if r["feasible"][br][i][j][d] != "1":
+            continue
+        if any(x0 <= x <= x1 and y0 <= y <= y1 for _p, x0, x1, y0, y1 in r["ball_boxes"][br] for x, y in local):
+            continue
+        return br
+    return None
+
+
+def speed_cap(cue, phi: float, balls: dict) -> float:
+    """The fastest stroke the robot plays from `cue` along `phi`: its bridge's cap (/spec robot.bridges.speed_cap_m_s;
+    the slowest bridge's where none reaches). The planner plans with it, so its predictions match the stroke."""
+    caps = ROBOT.get("speed_cap_m_s") or {}
+    br = bridge_for(cue, phi, balls)
+    return float(caps.get(br, min(caps.values(), default=7.0)))
+
+
+def robot_shot(dec: dict, cue, balls: dict) -> dict:
+    """A decision the robot can play: its bridge, and the speed within that bridge's cap. A direction no bridge reaches
+    is turned to the nearest one that is reachable (a worse shot, but a stroke); a degenerate aim (not a number: the
+    planner's geometry at a coincidence) becomes the direction of the nearest ball, else up the table."""
+    if dec.get("plan") == "break" and ROBOT.get("break"):     # the break: its bridge at its cap
+        return dict(dec, speed=min(float(dec["speed"]), float(ROBOT["break"]["speed_cap_m_s"])),
+                    bridge=ROBOT["break"]["bridge"])
+    phi = float(dec["aim_deg"])
+    if not math.isfinite(phi):
+        near = min(balls.values(), key=lambda q: math.dist(q, cue), default=None) if cue is not None else None
+        phi = math.degrees(math.atan2(near[1] - cue[1], near[0] - cue[0])) if near is not None else 90.0
+        dec = dict(dec, aim_deg=phi)
+    br = bridge_for(cue, phi, balls)
+    step = ROBOT.get("reach", {}).get("dir_deg", 5.0)
+    k = 1
+    while br is None and k * step <= 180.0:
+        for cand in (phi + k * step, phi - k * step):
+            br = bridge_for(cue, cand, balls)
+            if br is not None:
+                phi = cand % 360.0
+                break
+        k += 1
+    br = br or "rest"
+    cap = float(ROBOT.get("speed_cap_m_s", {}).get(br, 7.0))
+    return dict(dec, aim_deg=phi, speed=min(float(dec["speed"]), cap), bridge=br)
+
+
+def placement_error(balls: dict, xy, kitchen: bool):
+    x, y = float(xy[0]), float(xy[1])
+    if not (R <= x <= W - R and R <= y <= L - R):
+        return "off the table"
+    if kitchen and y >= HEAD_STRING_Y:
+        return "not above the head string"
+    if any(math.hypot(x - q[0], y - q[1]) < 2 * R + 2e-3 for q in balls.values()):
+        return "overlaps a ball"
+    if any(math.hypot(x - c[0], y - c[1]) < POCKET_R[k] + R + 1e-3 for k, c in POCKET_C.items()):
+        return "in a pocket opening"
+    return None
+
+
+def free_spot(balls: dict, x: float, y: float, step: float = 0.03):
+    for k in range(80):
+        for sgn in ((1,) if k == 0 else (-1, 1)):
+            p = (x if k == 0 else W / 2, y + sgn * k * step)
+            if placement_error(balls, p, False) is None:
+                return p
+    return (W / 2, 0.1)
+
+
+def kitchen_spot(balls: dict):
+    """A free cue position above the head string."""
+    for dy in (0.0, -0.06, -0.12, -0.2):
+        for k in range(30):
+            for sgn in ((1,) if k == 0 else (-1, 1)):
+                p = (KITCHEN_SPOT[0] + sgn * k * 0.03, KITCHEN_SPOT[1] + dy)
+                if placement_error(balls, p, True) is None:
+                    return p
+    return (W / 2, 0.1)
+
+
+def _seg_dist(p, a, b) -> float:
+    ab = b - a
+    t = float(np.clip(np.dot(p - a, ab) / max(np.dot(ab, ab), 1e-12), 0.0, 1.0))
+    return float(np.linalg.norm(p - (a + t * ab)))
+
+
+def scratch_risk(ghost, d, u) -> bool:
+    """Does the cue ball, after contact, head for a pocket (tangent line and the bend towards rolling)?"""
+    t = d - np.dot(d, u) * u
+    dirs = [d] if np.linalg.norm(t) < 0.03 else [t / np.linalg.norm(t), (t / np.linalg.norm(t) + 0.5 * d)]
+    for e in dirs:
+        e = e / np.linalg.norm(e)
+        for c in POCKET_AIM.values():
+            w = c - ghost
+            along = float(np.dot(w, e))
+            if 0.0 < along < 1.3 and abs(float(e[0] * w[1] - e[1] * w[0])) < 0.07:
+                return True
+    return False
+
+
+def pot_options(cue, balls: dict, targets, margin: float = 0.006, avoid_scratch: bool = True) -> list:
+    """Direct ghost-ball pots of any target ball, easiest first; blocked paths removed."""
+    cue = np.asarray(cue, dtype=float)
+    obs = {k: np.asarray(v, dtype=float) for k, v in balls.items()}
+    opts = []
+    for bid in targets:
+        if bid not in obs:
+            continue
+        ob = obs[bid]
+        for pk, tgt in POCKET_AIM.items():
+            d2v = tgt - ob; d2 = float(np.linalg.norm(d2v)); u = d2v / d2
+            ghost = ob - 2 * R * u
+            d1v = ghost - cue; d1 = float(np.linalg.norm(d1v))
+            if d1 < 1e-6:
+                continue
+            cosc = float(np.dot(d1v / d1, u))
+            if cosc < math.cos(math.radians(70)):
+                continue
+            if pk in ("lc", "rc") and (abs(u[0]) < math.cos(math.radians(45)) or (u[0] > 0) != (pk == "rc")):
+                continue
+            if not (R < ghost[0] < W - R and R < ghost[1] < L - R):
+                continue
+            if any(_seg_dist(q, cue, ghost) < 2 * R + margin or _seg_dist(q, ob, tgt) < 2 * R + margin
+                   for oid, q in obs.items() if oid != bid):
+                continue
+            diff = (d1 + 1.6 * d2) / max(cosc, 0.2) ** 1.5
+            if avoid_scratch and scratch_risk(ghost, d1v / d1, u):
+                diff += 10.0
+            V = float(np.clip(0.9 + 0.55 * d1 + 0.9 * d2 / max(cosc, 0.35), 1.0, 4.5))
+            if bridge_for(cue, math.degrees(math.atan2(d1v[1], d1v[0])), balls) is None:
+                continue
+            V = min(V, speed_cap(cue, math.degrees(math.atan2(d1v[1], d1v[0])), balls))
+            opts.append({"ball": bid, "pocket": pk, "phi": math.degrees(math.atan2(d1v[1], d1v[0])) % 360.0, "V": V,
+                         "cut_deg": math.degrees(math.acos(min(1.0, cosc))), "difficulty": diff, "d1": d1, "d2": d2})
+    opts.sort(key=lambda o: o["difficulty"])
+    return opts
+
+
+def place_for_pot(balls: dict, targets, kitchen: bool = False):
+    """Ball in hand: a cue position for a straight pot of a target ball, (xy, option) or None."""
+    best = None
+    for bid in targets:
+        ob = np.asarray(balls[bid], dtype=float)
+        for pk, tgt in POCKET_AIM.items():
+            u = (tgt - ob) / np.linalg.norm(tgt - ob)
+            for back in (0.25, 0.4, 0.15, 0.6):
+                xy = ob - (2 * R + back) * u
+                if placement_error(balls, xy, kitchen):
+                    continue
+                opts = [o for o in pot_options(xy, balls, [bid]) if o["pocket"] == pk]
+                if opts and (best is None or opts[0]["difficulty"] < best[1]["difficulty"]):
+                    best = ((float(xy[0]), float(xy[1])), opts[0])
+                break
+    return best
+
+
+def safety(cue, balls: dict, targets) -> dict:
+    """No pot: a firm, full hit on the nearest target ball with a clear path (so that a cushion is reached)."""
+    cue = np.asarray(cue, dtype=float)
+    obs = {k: np.asarray(v, dtype=float) for k, v in balls.items()}
+    order = sorted((t for t in targets if t in obs), key=lambda t: float(np.linalg.norm(obs[t] - cue)))
+    pick = next((t for t in order if all(_seg_dist(q, cue, obs[t]) >= 2 * R + 0.002
+                                         for oid, q in obs.items() if oid != t)), order[0] if order else None)
+    if pick is None:
+        return {"phi": 90.0, "V": 2.0, "plan": "no target seen"}
+    d = obs[pick] - cue
+    return {"phi": math.degrees(math.atan2(d[1], d[0])) % 360.0, "V": 2.2, "plan": f"safety on {pick}"}
+
+
+def targets_for(table: dict, group: str) -> list:
+    """The balls I may hit first: group = 'open', 'solids', 'stripes' or '... (on the 8)'."""
+    kind = table["kind"]
+    if "on the 8" in group:
+        return [b for b, k in kind.items() if k == "eight"]
+    if group.startswith("solids"):
+        return [b for b, k in kind.items() if k == "solid"]
+    if group.startswith("stripes"):
+        return [b for b, k in kind.items() if k == "stripe"]
+    return [b for b, k in kind.items() if k in ("solid", "stripe")]
+
+
+BREAK_SPOT = (W / 2, 0.35)        # billiards_g1: the break with its bridge at its cap (/spec robot.bridges.break)
+
+
+def decide(table: dict, state: dict) -> dict:
+    """The next shot (the HTTP body of `act`) plus a `plan` text."""
+    balls = table["balls"]
+    targets = targets_for(table, state.get("your_group", "open"))
+    dec = {"type": "shoot", "spin_x": 0.0, "spin_y": 0.0}
+    cue = table["cue"]
+    if state.get("break_shot"):
+        apex = min(balls.values(), key=lambda p: p[1]) if balls else (W / 2, 3 * L / 4)
+        cue = BREAK_SPOT if placement_error(balls, BREAK_SPOT, True) is None else kitchen_spot(balls)
+        d = np.asarray(apex) - np.asarray(cue)
+        dec.update(cue_x=float(cue[0]), cue_y=float(cue[1]), aim_deg=math.degrees(math.atan2(d[1], d[0])) % 360.0,
+                   speed=6.0)
+        return dict(dec, plan="break")
+    bih = state.get("ball_in_hand")
+    kitchen = "head string" in str(bih or "")
+    if kitchen:          # WPA 6.11: from above the head string only balls on or below it may be hit first directly
+        reachable = [t for t in targets if balls[t][1] >= HEAD_STRING_Y]
+        if not reachable:                    # all my balls are above the head string: down the table and back
+            cue = kitchen_spot(balls)
+            dec.update(cue_x=float(cue[0]), cue_y=float(cue[1]), aim_deg=90.0, speed=2.6, call="safety")
+            return dict(dec, plan="cross the head string first, then come back")
+        targets = reachable
+    if bih:
+        pl = place_for_pot(balls, targets, kitchen=kitchen)
+        if pl is not None:
+            cue = pl[0]
+        elif cue is None or placement_error(balls, cue, kitchen):
+            cue = kitchen_spot(balls) if kitchen else free_spot(balls, *HEAD_SPOT)
+        dec.update(cue_x=float(cue[0]), cue_y=float(cue[1]))
+    if cue is None:
+        cue = free_spot(balls, *HEAD_SPOT)
+    opts = pot_options(cue, balls, targets)
+    if opts:
+        o = opts[0]
+        dec.update(aim_deg=o["phi"], speed=o["V"], spin_y=-0.2 if o["cut_deg"] < 12 else 0.0,
+                   call=f"{o['ball']}:{o['pocket']}")
+        return dict(dec, plan=f"pot {o['ball']} in {o['pocket']}")
+    sf = safety(cue, balls, targets)
+    dec.update(aim_deg=sf["phi"], speed=sf["V"], call="safety")
+    return dict(dec, plan=sf["plan"])
+
+
+# ----------------------------------------------------------------------------- the planning reference player
+# An analytic model of the table (the physics_model of /spec: sliding friction 0.2, rolling resistance 0.01, ball-ball
+# restitution 0.95, cushion restitution 0.85) predicts where a stroke leaves the balls: the cue strike (speed and spin
+# from the tip offset), sliding until the ball rolls, rolling to rest, frictionless ball-ball contacts (the cue ball
+# keeps its spin: follow and draw bend its path after contact; throw), cushion rebounds and the pockets; struck balls
+# move on and may strike others. Good to a few centimetres for soft strokes, decimetres for firm ones (checked against
+# the engine); enough to choose between strokes.
+MU_S, MU_R, E_BB, G = 0.2, 0.01, 0.95, 9.81
+# The rebound off a cushion: a fit to test shots on this table (a ball sent at a long rail at 0-75 degrees from the
+# normal, 0.3-4 m/s, rolling, stunned, with draw or follow): the outgoing velocity and spin, in the rail's frame
+# (n: normal, t: along the rail) and divided by the incoming speed s, as a quadratic in the incoming ones / s and s.
+CUSHION_FIT = [[-0.01518, 0.75147, -0.0357, 0.04281, -0.0361, 0.01353, 0.13545, -0.03193, 0.02595, -0.03745, 0.02595, -0.02628, -0.02871, 0.02705, 0.01204, -0.00057, 0.00126], [-0.14074, 0.33339, -1.33103, 0.39697, -0.33475, 0.12545, 1.25595, -0.29602, 0.24059, -0.34725, 0.24059, -0.24365, -0.26619, 0.25079, 0.11164, -0.00533, 0.01166], [-1.51467, 2.46681, -2.53006, 3.00779, -2.09747, -0.95342, 2.52475, -2.25746, 0.91212, 0.00794, 0.91212, 0.14598, -0.56124, 2.2176, -0.05609, 0.00076, -0.00124], [-1.02097, 1.66276, -1.7054, 1.35336, -0.4138, -0.64266, 1.70181, -1.52165, 0.61481, 0.00535, 0.61481, 0.0984, -0.37831, 1.49478, -0.03781, 0.00051, -0.00084]]
+MOUTH_CORNER, MOUTH_SIDE = 0.091, 0.0755   # where the cushion noses end at the pockets (metres, see _in_mouth)
+SIGMA_DEG = 0.12                   # the aim error the planner assumes: execution scatter and perception
+STROKES = ((1.0, 0.0), (0.7, 0.0), (1.4, 0.0), (1.0, -0.35), (1.0, 0.35), (1.4, -0.35), (0.7, 0.35))
+PLAN = {"pots": 3, "places": 4, "safety_balls": 3, "safety_cuts": (-0.9, -0.6, -0.3, 0.0, 0.3, 0.6, 0.9),
+        "safety_speeds": (0.6, 1.0, 1.6), "safety_robust": 6, "gamma": 0.7, "pot_min": 0.55, "pot_min_defend": 0.8}
+PERTURB = ((0.3, 0.95), (-0.3, 1.05))   # the neighbours of a stroke judge_robust looks at (degrees, speed factor)
+POCKET_TOL = {"lb": 0.028, "rb": 0.028, "lt": 0.028, "rt": 0.028, "lc": 0.022, "rc": 0.022}
+
+
+class _Ball:
+    __slots__ = ("x", "y", "vx", "vy", "ux", "uy")
+
+    def __init__(self, x, y, vx=0.0, vy=0.0, ux=0.0, uy=0.0):
+        self.x, self.y, self.vx, self.vy, self.ux, self.uy = x, y, vx, vy, ux, uy
+
+
+def _pocket_at(x, y, margin=0.0):
+    for k, c in POCKET_C.items():
+        if (x - c[0]) ** 2 + (y - c[1]) ** 2 < (POCKET_R[k] + margin) ** 2:
+            return k
+    return None
+
+
+def _in_mouth(x, y) -> bool:
+    """Past a cushion line inside a pocket's mouth: the long rails' noses run from MOUTH_CORNER to L/2 - MOUTH_SIDE and
+    from L/2 + MOUTH_SIDE to L - MOUTH_CORNER, the short rails' from MOUTH_CORNER to W - MOUTH_CORNER (the table of
+    /spec: corner openings about 11.7 cm, side openings about 13.5 cm, measured between the jaws)."""
+    if x < R or x > W - R:
+        if y < MOUTH_CORNER or y > L - MOUTH_CORNER or abs(y - L / 2) < MOUTH_SIDE:
+            return True
+    if y < R or y > L - R:
+        if x < MOUTH_CORNER or x > W - MOUTH_CORNER:
+            return True
+    return False
+
+
+def _rebound(vn, un, vt, ut):
+    """CUSHION_FIT: (vn, un, vt, ut) towards the rail (vn > 0) -> (vn', un', vt', ut') with n now away from it."""
+    sg = -1.0 if vt < 0 else 1.0
+    vt, ut = sg * vt, sg * ut
+    sp = math.hypot(vn, vt)
+    if sp < 1e-9:
+        return 0.0, 0.0, 0.0, 0.0
+    z = (vn / sp, un / sp, vt / sp, ut / sp)
+    f = [1.0, *z] + [z[i] * z[j] for i in range(4) for j in range(i, 4)] + [sp, sp * z[0]]
+    o = [sp * sum(c * x for c, x in zip(row, f)) for row in CUSHION_FIT]
+    return max(o[0], 0.0), o[1], sg * o[2], sg * o[3]
+
+
+def _cushion(b, nx: float, ny: float) -> None:
+    """Rebound of ball b off a cushion whose unit normal (nx, ny) points from the cushion towards the ball."""
+    tx, ty = -ny, nx
+    vn, vt = -(b.vx * nx + b.vy * ny), b.vx * tx + b.vy * ty
+    un, ut = -(b.ux * nx + b.uy * ny), b.ux * tx + b.uy * ty
+    vn2, un2, vt2, ut2 = _rebound(vn, un, vt, ut)
+    b.vx, b.vy = vn2 * nx + vt2 * tx, vn2 * ny + vt2 * ty
+    b.ux, b.uy = un2 * nx + ut2 * tx, un2 * ny + ut2 * ty
+
+
+# The pocket jaws (the table of /spec, 7-ft: the cushion noses end MOUTH_CORNER / MOUTH_SIDE from the corners and
+# the side pockets; from there an angled jaw face runs into each pocket, with a rounded nose where it meets the rail):
+# per pocket, its two jaw faces (segment end points) and its two noses (centre, radius).
+JAWS = {
+    "lb": ([((0.0222, -0.0508), (0.0776, -0.0048)), ((-0.0508, 0.0222), (-0.0048, 0.0776))],
+           [((0.091, -0.0209), 0.0209), ((-0.0209, 0.091), 0.0209)]),
+    "lt": ([((0.0222, 2.032), (0.0776, 1.986)), ((-0.0508, 1.959), (-0.0048, 1.9036))],
+           [((-0.0209, 1.8902), 0.0209), ((0.091, 2.0021), 0.0209)]),
+    "rt": ([((0.9684, 2.032), (0.913, 1.986)), ((1.0414, 1.959), (0.9954, 1.9036))],
+           [((0.8996, 2.0021), 0.0209), ((1.0115, 1.8902), 0.0209)]),
+    "rb": ([((1.0414, 0.0222), (0.9954, 0.0776)), ((0.9684, -0.0508), (0.913, -0.0048))],
+           [((1.0115, 0.091), 0.0209), ((0.8996, -0.0209), 0.0209)]),
+    "lc": ([((-0.0508, 1.0528), (-0.007, 1.0582)), ((-0.0508, 0.9284), (-0.007, 0.923))],
+           [((-0.008, 0.9151), 0.008), ((-0.008, 1.0661), 0.008)]),
+    "rc": ([((1.0414, 1.0528), (0.9976, 1.0582)), ((1.0414, 0.9284), (0.9976, 0.923))],
+           [((0.9986, 1.0661), 0.008), ((0.9986, 0.9151), 0.008)]),
+}
+
+
+def _jaws(b) -> int:
+    """Contacts of ball b with the jaws of the pocket it is near (pushed back out and rebounded): the count."""
+    n = 0
+    for k, c in POCKET_C.items():
+        if (b.x - c[0]) ** 2 + (b.y - c[1]) ** 2 > 0.18 ** 2:
+            continue
+        faces, noses = JAWS[k]
+        for (ax, ay), (bx, by) in faces:
+            ex, ey = bx - ax, by - ay
+            t = max(0.0, min(1.0, ((b.x - ax) * ex + (b.y - ay) * ey) / (ex * ex + ey * ey)))
+            px, py = ax + t * ex, ay + t * ey
+            d = math.hypot(b.x - px, b.y - py)
+            if 1e-9 < d < R:
+                nx, ny = (b.x - px) / d, (b.y - py) / d
+                if b.vx * nx + b.vy * ny < 0:
+                    b.x, b.y = px + R * nx, py + R * ny
+                    _cushion(b, nx, ny)
+                    n += 1
+        for (cx, cy), r in noses:
+            d = math.hypot(b.x - cx, b.y - cy)
+            if 1e-9 < d < R + r:
+                nx, ny = (b.x - cx) / d, (b.y - cy) / d
+                if b.vx * nx + b.vy * ny < 0:
+                    b.x, b.y = cx + (R + r) * nx, cy + (R + r) * ny
+                    _cushion(b, nx, ny)
+                    n += 1
+    return n
+
+
+def _advance(b, others, step=0.008, tmax=30.0):
+    """Move ball b until it stops, drops or touches one of `others` ({id: (x, y)}): (event, info, cushions)."""
+    cush, t = 0, 0.0
+    while t < tmax:
+        sx, sy = b.vx - b.ux, b.vy - b.uy
+        slip, sp = math.hypot(sx, sy), math.hypot(b.vx, b.vy)
+        if slip > 1e-6:
+            ax, ay = -MU_S * G * sx / slip, -MU_S * G * sy / slip
+            t_end = slip / (3.5 * MU_S * G)
+            dt, sliding = min(step / max(sp, 0.05), t_end), True
+        else:
+            if sp < 1e-4:
+                return "stop", None, cush
+            ax, ay = -MU_R * G * b.vx / sp, -MU_R * G * b.vy / sp
+            t_end = sp / (MU_R * G)
+            dt, sliding = min(step / max(sp, 0.02), t_end), False
+        nx, ny = b.x + b.vx * dt + 0.5 * ax * dt * dt, b.y + b.vy * dt + 0.5 * ay * dt * dt
+        hit, best = None, 2.0
+        ddx, ddy = nx - b.x, ny - b.y
+        a = ddx * ddx + ddy * ddy
+        for oid, (ox, oy) in others.items():
+            dx0, dy0 = b.x - ox, b.y - oy
+            c = dx0 * dx0 + dy0 * dy0 - 4 * R * R
+            if a < 1e-14 or c > a + 4 * R * math.sqrt(a) + 1e-9:
+                continue
+            bb = 2 * (dx0 * ddx + dy0 * ddy)
+            disc = bb * bb - 4 * a * c
+            if disc >= 0:
+                f = (-bb - math.sqrt(disc)) / (2 * a)
+                if 0.0 <= f <= 1.0 and f < best:
+                    best, hit = f, oid
+        if hit is not None:
+            tt = best * dt
+            b.x += best * ddx; b.y += best * ddy
+            b.vx += ax * tt; b.vy += ay * tt
+            if sliding:
+                b.ux -= 2.5 * ax * tt; b.uy -= 2.5 * ay * tt
+            else:
+                b.ux, b.uy = b.vx, b.vy
+            ox, oy = others[hit]
+            d = math.hypot(ox - b.x, oy - b.y)
+            return "hit", (hit, (ox - b.x) / d, (oy - b.y) / d), cush
+        b.x, b.y = nx, ny
+        b.vx += ax * dt; b.vy += ay * dt
+        if sliding:
+            b.ux -= 2.5 * ax * dt; b.uy -= 2.5 * ay * dt
+            if dt >= t_end - 1e-12:
+                b.ux, b.uy = b.vx, b.vy
+        else:
+            b.ux, b.uy = b.vx, b.vy
+            if dt >= t_end - 1e-12:
+                b.vx = b.vy = b.ux = b.uy = 0.0
+        t += dt
+        pk = _pocket_at(b.x, b.y)
+        if pk:
+            return "pocket", pk, cush
+        if not _in_mouth(b.x, b.y):
+            if b.x < R or b.x > W - R:
+                lo = b.x < R
+                b.x = 2 * R - b.x if lo else 2 * (W - R) - b.x
+                _cushion(b, 1.0 if lo else -1.0, 0.0)
+                cush += 1
+            if b.y < R or b.y > L - R:
+                lo = b.y < R
+                b.y = 2 * R - b.y if lo else 2 * (L - R) - b.y
+                _cushion(b, 0.0, 1.0 if lo else -1.0)
+                cush += 1
+        cush += _jaws(b)
+    return "stop", None, cush
+
+
+def _collide(st, ob):
+    """st (moving) strikes ob (at rest): normal impulse with restitution E_BB and the throw of Alciatore's friction
+    model (mu falling with the slip speed): the struck ball is pushed along the striker's sideways slip; the slip has
+    a sideways part (the cut) and an upright part (the striker's roll or draw). Returns the struck ball's start
+    direction in degrees."""
+    nx, ny = ob.x - st.x, ob.y - st.y
+    d = math.hypot(nx, ny)
+    nx, ny = nx / d, ny / d
+    vn = st.vx * nx + st.vy * ny
+    k = 0.5 * (1 + E_BB) * vn
+    tx, ty = st.vx - vn * nx, st.vy - vn * ny
+    vz = -(st.ux * nx + st.uy * ny)
+    v_rel = math.sqrt(tx * tx + ty * ty + vz * vz)
+    f = min((0.00995 + 0.108 * math.exp(-1.088 * v_rel)) * k / v_rel, 1.0 / 7.0) if v_rel > 1e-9 else 0.0
+    ob.vx, ob.vy = k * nx + f * tx, k * ny + f * ty
+    ob.ux = ob.uy = 0.0
+    st.vx -= k * nx + f * tx; st.vy -= k * ny + f * ty
+    return math.degrees(math.atan2(ob.vy, ob.vx))
+
+
+def predict(cue, balls: dict, phi_deg: float, V: float, b: float = 0.0, max_hits: int = 6) -> dict:
+    """The analytic model's outcome of a stroke: first_hit, pocketed {id: pocket}, positions, cushion_after_first,
+    ob_dir (the first ball's start direction). The moving balls are followed one at a time against the balls at rest
+    (a struck ball first, then the ball that struck it), up to max_hits contacts; after that the rest stop where
+    they are."""
+    v0 = 2.0 * V / (1.3 + 2.5 * b * b)            # the cue strike: centre hit 1.54 V; spin-equivalent 2.5 b v0
+    u0 = 2.5 * b * v0
+    c, s = math.cos(math.radians(phi_deg)), math.sin(math.radians(phi_deg))
+    rest = {k: (float(v[0]), float(v[1])) for k, v in balls.items()}
+    out = {"first_hit": None, "pocketed": {}, "cushion_after_first": False}
+    stack = [("cue", _Ball(float(cue[0]), float(cue[1]), v0 * c, v0 * s, u0 * c, u0 * s))]
+    hits = 0
+    while stack:
+        bid, bl = stack.pop()
+        if hits >= max_hits:
+            rest[bid] = (bl.x, bl.y)
+            continue
+        ev, info, cu = _advance(bl, rest)
+        if out["first_hit"] is not None and cu:
+            out["cushion_after_first"] = True
+        if ev == "pocket":
+            out["pocketed"][bid] = info
+            if out["first_hit"] is not None:
+                out["cushion_after_first"] = True
+        elif ev == "stop":
+            rest[bid] = (bl.x, bl.y)
+        else:
+            hid = info[0]
+            hits += 1
+            if bid == "cue" and out["first_hit"] is None:
+                out["first_hit"] = hid
+            hx, hy = rest.pop(hid)
+            hb = _Ball(hx, hy)
+            d = _collide(bl, hb)
+            if bid == "cue" and hid == out["first_hit"] and "ob_dir" not in out:
+                out["ob_dir"] = d
+            stack.append((bid, bl))                  # the striker continues after the struck ball has moved
+            stack.append((hid, hb))
+    out["positions"] = rest
+    return out
+
+
+def pot_prob(o: dict, sigma_deg: float = SIGMA_DEG) -> float:
+    """The chance of a direct pot from geometry: an aim error e turns the object ball by about e d1 / (2R cos(cut));
+    it must arrive within POCKET_TOL of the pocket's aim point after d2 (plus a floor for throw and speed)."""
+    cosc = max(math.cos(math.radians(o["cut_deg"])), 0.2)
+    s_ob = math.radians(sigma_deg) * o["d1"] / (2 * R * cosc) + 0.004
+    return float(math.erf(POCKET_TOL[o["pocket"]] / max(o["d2"], 0.05) / (math.sqrt(2.0) * s_ob)))
+
+
+def best_pot_prob(cue, balls: dict, targets) -> float:
+    if cue is None or not targets:
+        return 0.0
+    return max((pot_prob(o) for o in pot_options(cue, balls, targets)[:6]), default=0.0)
+
+
+def group_balls(table: dict, group: str) -> list:
+    """The balls of a group text of the observation ('open', 'solids', 'stripes (on the 8)', ...) that I may hit."""
+    return targets_for(table, group)
+
+
+class Planner:
+    """decide_plan(): position play, safeties and defence on the analytic model. The switches weaken one capability
+    each (the capability-sensitivity check), in two strengths where it makes sense: safety=False never plays safe,
+    pot_min=0.2 plays safe only when its best pot is very hard (default 0.55); blind_opp=True leaves the opponent's
+    balls out of its picture once the groups are set, read_opp=False sees them but ignores what a safety leaves the
+    opponent; position=False ignores where the cue ball stops, gamma=0.25 weighs it less (default 0.7)."""
+
+    def __init__(self, table: dict, state: dict, safety: bool = True, blind_opp: bool = False, position: bool = True,
+                 pot_min: float | None = None, read_opp: bool = True, gamma: float | None = None):
+        self.state, self.use_safety, self.position = state, safety, position
+        self.pot_min = PLAN["pot_min"] if pot_min is None else pot_min
+        self.read_opp = read_opp
+        self.gamma = PLAN["gamma"] if gamma is None else gamma
+        self.mine = state.get("your_group", "open")
+        self.theirs = state.get("opponent_group", "open")
+        balls = dict(table["balls"])
+        if blind_opp and not self.mine.startswith("open"):
+            own = "solid" if self.mine.startswith("solids") else "stripe"
+            balls = {b: p for b, p in balls.items() if table["kind"].get(b) in (own, "eight")}
+        self.table = dict(table, balls=balls, kind={b: table["kind"][b] for b in balls})
+        self.balls = balls
+
+    def next_targets(self, ball: str, newpos: dict):
+        if ball == "8":
+            return None
+        kind = self.table["kind"]
+        own = kind[ball] if self.mine.startswith("open") else ("solid" if self.mine.startswith("solids") else "stripe")
+        left = [b for b in newpos if kind.get(b) == own]
+        return left if left else (["8"] if "8" in newpos else [])
+
+    def opp_targets(self, newpos: dict) -> list:
+        t = {b: p for b, p in newpos.items() if b != "cue"}
+        return targets_for(dict(self.table, balls=t, kind={b: self.table["kind"][b] for b in t}), self.theirs)
+
+    def throw_aim(self, cue, o, V, b) -> float:
+        """The ghost-ball aim corrected for throw: two Newton steps on the object ball's start direction (the model's
+        ob_dir) towards the pocket's aim point; the object ball turns by about d1 / (2R cos(cut)) per unit of aim."""
+        ob = np.asarray(self.balls[o["ball"]], dtype=float)
+        tgt = POCKET_AIM[o["pocket"]] - ob
+        want = math.degrees(math.atan2(tgt[1], tgt[0]))
+        gain = o["d1"] / (2 * R * max(math.cos(math.radians(o["cut_deg"])), 0.3))
+        phi = o["phi"]
+        for _ in range(2):
+            out = predict(cue, self.balls, phi, V, b)
+            if out["first_hit"] != o["ball"] or "ob_dir" not in out:
+                return o["phi"]
+            err = (out["ob_dir"] - want + 180.0) % 360.0 - 180.0
+            if abs(err) < 0.05:
+                break
+            phi += err / gain
+        return phi % 360.0
+
+    def judge_robust(self, cue, o, V, b, p0) -> float:
+        """judge_pot over the stroke and two neighbours (aim +-PERTURB_DEG, speed -+5%): the model's error grows with
+        the speed, so a leave that only one of them reaches is not trusted; a scratch in any of them costs."""
+        vals = []
+        for da, dv in ((0.0, 1.0),) + PERTURB:
+            vals.append(self.judge_pot(o, predict(cue, self.balls, o["phi"] + da, V * dv, b), p0))
+            if vals[0] <= 0.1 * p0:
+                return vals[0]
+        if min(vals) < 0:
+            return min(vals) if vals[0] < 0 else 0.5 * p0 + 0.5 * min(vals)
+        return sum(vals) / len(vals)
+
+    def judge_pot(self, o, out, p0) -> float:
+        pk = out["pocketed"]
+        if "cue" in pk:
+            return -1.0
+        if out["first_hit"] != o["ball"]:
+            return 0.05 * p0
+        if "8" in pk and o["ball"] != "8":
+            return -1.0
+        if pk.get(o["ball"]) != o["pocket"]:
+            return 0.1 * p0
+        newpos = {k: v for k, v in out["positions"].items() if k != "cue"}
+        nxt = self.next_targets(o["ball"], newpos)
+        if nxt is None:
+            return 10.0 * p0
+        return p0 * (1.0 + self.gamma * best_pot_prob(out["positions"].get("cue"), newpos, nxt))
+
+    def pots(self, cue, targets, opts=None):
+        opts = opts if opts is not None else pot_options(cue, self.balls, targets)
+        opts = sorted(opts, key=lambda o: -pot_prob(o))[:PLAN["pots"]]
+        strokes = STROKES if self.position else STROKES[:1]
+        best = None
+        for o in opts:
+            p0 = pot_prob(o)
+            for vm, b in strokes:
+                if best is not None and p0 * (1.0 + self.gamma) <= best[0]:
+                    break
+                V = min(float(np.clip(o["V"] * vm, 0.5, 5.5)), speed_cap(cue, o["phi"], self.balls))
+                oc = dict(o, phi=self.throw_aim(cue, o, V, b))
+                u = self.judge_robust(cue, oc, V, b, p0) if self.position else p0
+                if best is None or u > best[0]:
+                    best = (u, p0, {"aim_deg": oc["phi"], "speed": V, "spin_y": b, "call": f"{o['ball']}:{o['pocket']}",
+                                    "plan": f"pot {o['ball']} in {o['pocket']}"})
+        return best
+
+    def placements(self, targets, kitchen: bool) -> list:
+        cands = []
+        for bid in targets:
+            ob = np.asarray(self.balls[bid], dtype=float)
+            for pk, tgt in POCKET_AIM.items():
+                u = (tgt - ob) / np.linalg.norm(tgt - ob)
+                best = None
+                for ang in (0.0, 20.0, -20.0):
+                    c, s_ = math.cos(math.radians(ang)), math.sin(math.radians(ang))
+                    w = np.array([c * u[0] - s_ * u[1], s_ * u[0] + c * u[1]])
+                    for back in (0.2, 0.35, 0.12):
+                        xy = ob - 2 * R * u - back * w
+                        if placement_error(self.balls, xy, kitchen):
+                            continue
+                        opts = [o for o in pot_options(xy, self.balls, [bid]) if o["pocket"] == pk]
+                        if opts and (best is None or pot_prob(opts[0]) > best[0] + 1e-9):
+                            best = (pot_prob(opts[0]), (float(xy[0]), float(xy[1])), opts[0])
+                if best is not None:
+                    cands.append(best)
+        cands.sort(key=lambda c: -c[0])
+        return cands
+
+    def safety_value(self, cue, t, phi, V):
+        """The value of a safety stroke in the model: 1 - the other player's best pot chance from the table it leaves;
+        None if the model says it is a foul (first ball not t, no cushion after it and nothing down, a scratch, the 8)."""
+        out = predict(cue, self.balls, phi, V, 0.0)
+        pk = out["pocketed"]
+        if out["first_hit"] != t or "cue" in pk or "8" in pk or not (pk or out["cushion_after_first"]):
+            return None
+        newpos = {k: v for k, v in out["positions"].items() if k != "cue"}
+        if not self.read_opp:
+            return 1.0
+        return 1.0 - best_pot_prob(out["positions"].get("cue"), newpos, self.opp_targets(newpos))
+
+    def safety(self, cue, targets):
+        """The safety that leaves the other player the hardest best pot: full and cut hits on the nearest target balls
+        with a clear path, soft to firm; the best few judged again with the aim off by +-PERTURB_DEG (the worst of the
+        three counts, a foul in any of them costs)."""
+        cue = np.asarray(cue, dtype=float)
+        obs = {k: np.asarray(v, dtype=float) for k, v in self.balls.items()}
+        order = sorted((t for t in targets if t in obs), key=lambda t: float(np.linalg.norm(obs[t] - cue)))
+        clear = [t for t in order if all(_seg_dist(q, cue, obs[t]) >= 2 * R + 0.002 for oid, q in obs.items() if oid != t)]
+        cands = []
+        for t in clear[:PLAN["safety_balls"]]:
+            d = obs[t] - cue
+            perp = np.array([-d[1], d[0]]) / np.linalg.norm(d)
+            for c in PLAN["safety_cuts"]:
+                aim = obs[t] + c * 2 * R * perp - cue
+                phi = math.degrees(math.atan2(aim[1], aim[0])) % 360.0
+                if bridge_for(cue, phi, self.balls) is None:
+                    continue
+                cap = speed_cap(cue, phi, self.balls)
+                for V in sorted({min(V, cap) for V in PLAN["safety_speeds"]}):
+                    v = self.safety_value(cue, t, phi, V)
+                    if v is not None:
+                        cands.append((v, t, phi, V))
+        best = None
+        for v, t, phi, V in sorted(cands, key=lambda c: -c[0])[:PLAN["safety_robust"]]:
+            vals = [v] + [self.safety_value(cue, t, phi + da, V * dv) for da, dv in PERTURB]
+            val = min(-0.5 if x is None else x for x in vals)
+            if best is None or val > best[0]:
+                best = (val, {"aim_deg": phi, "speed": V, "spin_y": 0.0, "call": "safety", "plan": f"safety on {t}"})
+        return best
+
+    def decide(self) -> dict:
+        st, balls = self.state, self.balls
+        if st.get("break_shot"):
+            return decide(self.table, st)
+        targets = targets_for(self.table, self.mine)
+        bih = st.get("ball_in_hand")
+        kitchen = "head string" in str(bih or "")
+        if kitchen:
+            targets = [t for t in targets if balls[t][1] >= HEAD_STRING_Y]
+            if not targets:
+                return decide(self.table, st)        # down the table and back (the simple player's shot)
+        dec = {"type": "shoot", "spin_x": 0.0, "spin_y": 0.0}
+        cue = self.table["cue"]
+        defend = "on the 8" in self.theirs and "on the 8" not in self.mine
+        pot_min = max(PLAN["pot_min_defend"], self.pot_min) if defend else self.pot_min
+        pot = None
+        if bih:
+            place = None
+            for q, xy, o in self.placements(targets, kitchen)[:PLAN["places"]]:
+                r = self.pots(xy, targets, opts=[o])
+                if r is not None and (pot is None or r[0] > pot[0]):
+                    pot, place = r, xy
+            if place is None:
+                place = cue if cue is not None and placement_error(balls, cue, kitchen) is None else (
+                    kitchen_spot(balls) if kitchen else free_spot(balls, *HEAD_SPOT))
+            cue = place
+            dec.update(cue_x=float(place[0]), cue_y=float(place[1]))
+        else:
+            if cue is None:
+                cue = free_spot(balls, *HEAD_SPOT)
+            pot = self.pots(cue, targets)
+        if pot is not None and pot[0] > 0 and (pot[1] >= pot_min or not self.use_safety):
+            return dict(dec, **pot[2])
+        sf = self.safety(cue, targets) if self.use_safety else None
+        if sf is not None and (pot is None or pot[0] <= 0 or sf[0] > pot[1]):
+            return dict(dec, **sf[1])
+        if pot is not None:
+            return dict(dec, **pot[2])
+        s0 = safety(cue, balls, targets)
+        if self.use_safety:
+            return dict(dec, aim_deg=s0["phi"], speed=s0["V"], call="safety", plan=s0["plan"])
+        b = min((t for t in targets if t in balls), key=lambda t: float(np.linalg.norm(np.asarray(balls[t]) - cue)),
+                default=None)               # no safety: still call the nearest ball into its nearest pocket
+        pk = min(POCKET_AIM, key=lambda k: float(np.linalg.norm(POCKET_AIM[k] - np.asarray(balls[b])))) if b else None
+        return dict(dec, aim_deg=s0["phi"], speed=s0["V"], call=f"{b}:{pk}" if b else "safety", plan=s0["plan"])
+
+
+def decide_plan(table: dict, state: dict, **kw) -> dict:
+    """The planning reference's next shot (the HTTP body of `act`) plus a `plan` text."""
+    return Planner(table, state, **kw).decide()
+
+
+_DETECTOR = []
+
+
+def detector():
+    """The platform's detector: perceive.py of our reference library (engineer_library's directory: a task's
+    solution/skill, the simulator's lowlevel/reference), loaded once."""
+    if not _DETECTOR:
+        import importlib.util
+        d = os.path.dirname(engineer_library_path())
+        spec = importlib.util.spec_from_file_location("billiards_g1_perceive", os.path.join(d, "perceive.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _DETECTOR.append(mod)
+    return _DETECTOR[0]
+
+
+def observer():
+    """How a built-in player asks for an observation with a query (a look) from inside its act(). WORKAROUND for a
+    missing core hook: the core's loops hand a player one observation per act (core/client.py play_turn: observe {};
+    core/local.py play: Views.view without a query) and no way to ask for another, so this finds the loop's own handle
+    in the calling frames: the HTTP client's seat (play_turn's `c`, core.client.Seat: POST observe {"query"}) or the
+    in-process views (play's `views` and `seat`, core.local.Views). None when neither is found. Remove once the core
+    hands players an observe(query) function."""
+    f = sys._getframe(1)
+    while f is not None:
+        loc = f.f_locals
+        c, v, seat = loc.get("c"), loc.get("views"), loc.get("seat")
+        if c is not None and callable(getattr(c, "call", None)) and isinstance(getattr(c, "seat", None), str):
+            return lambda q: c.call("observe", {"query": q}).get("observation") or {}
+        if v is not None and callable(getattr(v, "view", None)) and isinstance(seat, str):
+            return lambda q: v.view(seat, {}, query=q)["observation"]
+        f = f.f_back
+    return None
+
+
+def looks(view) -> list:
+    """The head camera's four looks of this turn (the detector's LOOKS), else (no observer) the view's own image."""
+    ask = observer()
+    if ask is None:
+        return [view["observation"]]
+    return [ask(dict(q)) for q in detector().LOOKS.values()]
+
+
+def perceive(view) -> dict:
+    """{"cue", "balls", "kind"}: the table in this turn's four looks, by the platform's detector."""
+    return detector().perceive(looks(view), view["state"].get("balls_on_table"))
+
+
+def _r6(x):
+    return round(float(x), 6)
+
+
+class Greedy:
+    """The simple greedy player (billiards-2's reference, Season 1's oracle): decide() on the balls perceived in the
+    head camera's four looks. A shot the service refused (over HTTP the client then asks again for the same shot
+    number) is simplified: first without the cue placement, then called safety."""
+    KW: dict = {}
+
+    def __init__(self, spec, seat, seed=0):
+        set_table(spec["table"])
+        set_robot(spec)
+        self.last, self.retry, self.plan, self.tried = None, 0, "", None
+
+    def choose(self, table, st):
+        return decide(table, st)
+
+    TRUTH = False                                 # screening only: the true positions instead of the image
+
+    seen_at = None                                # (shot number, the table perceived then): one perception a turn
+
+    def table(self, view) -> dict:
+        """The balls this player sees: perceived in this turn's four looks (once a turn: the same shot asked again
+        reuses it); a truth variant (TRUTH, screening only: tools/screen and refcheck.reference_match put the true
+        positions in view["truth"]) reads them instead."""
+        if self.TRUTH:
+            return truth_table(view["truth"])
+        n = view["state"].get("shot_number")
+        if self.seen_at is None or self.seen_at[0] != n:
+            self.seen_at = (n, perceive(view))
+        return self.seen_at[1]
+
+    def act(self, view):
+        st = view["state"]
+        n = st.get("shot_number")
+        self.retry = self.retry + 1 if n == self.last else 0
+        self.last = n
+        if self.retry == 0:
+            REFUSED.clear()
+        elif self.tried is not None:                 # the service refused the last stroke: not that one again
+            REFUSED.add(self.tried)
+        table = self.table(view)
+        dec = self.choose(table, st)
+        self.plan = dec.pop("plan")
+        if self.retry >= 3:
+            dec.pop("cue_x", None)
+            dec.pop("cue_y", None)
+        if self.retry >= 4 and "call" in dec:
+            dec["call"] = "safety"
+        dec = self.robot(dec, table)
+        return {k: (_r6(v) if isinstance(v, float) else v) for k, v in dec.items()}
+
+    def robot(self, dec: dict, table: dict) -> dict:
+        """The decision as the robot can play it (robot_shot), remembering the stroke for a refusal."""
+        cue = (dec["cue_x"], dec["cue_y"]) if "cue_x" in dec else table["cue"]
+        out = robot_shot(dec, cue, table["balls"])
+        self.tried = _stroke_bin(cue, out["aim_deg"]) if cue is not None else None
+        return out
+
+    def review(self, reply):
+        return "reference player: " + (self.plan or "shot recorded"), "reference player: easiest legal pot next"
+
+
+class Reference(Greedy):
+    """The reference player (billiards-3): decide_plan() on the balls perceived in the head camera's four looks:
+    position play, safeties, ball in hand and defence against the 8 on the analytic table model; same refusal handling
+    as Greedy."""
+
+    def choose(self, table, st):
+        return decide_plan(table, st, **self.KW)
+
+    def review(self, reply):
+        return "reference player: " + (self.plan or "shot recorded"), "reference player: planned pot or safety next"
+
+
+class Lowered:
+    """The low level for a built-in player (open robot control: the engineer-only sport's one action level): its
+    decision (a shot, the high level's act) lowered to one whole stroke command by our reference library from the
+    toolkit only (lowlevel/reference/engineer.py, a task's solution/skill: the platform's planning, copied, on the table
+    the player sees: perceived in its four looks, view["truth"] for a TRUTH variant, only its perceived cue ball
+    for Random and Fixed; the stroke rehearsed in the toolkit's stroke stage with its closed loop; sent as the rows and
+    the plan updates). A decision the library finds no stroke for, or whose command the service would refuse
+    (stage.check_plan), counts as refused (the player decides again, as after a refusal); after TRIES of them, or
+    after the service refused SENT commands at the shot, the shot is the hold (engineer.hold: the carry posture at a
+    legal stance, called safety, no placement: a shot-clock foul the rules accept), so a match never stalls.
+    lowered(cls) makes the class."""
+    TRIES = 12
+    SENT = 3                                         # commands the service may refuse at a shot before the hold
+    seen = None                                      # the table the player decided on (camera or truth players)
+    sent = (None, 0)                                 # (shot number, commands sent at it)
+
+    def __init__(self, spec, seat, seed=0, skill_dir=None):
+        super().__init__(spec, seat, seed)
+        self.spec = spec
+        self.eng = engineer_library(skill_dir)
+        self.SK = self.eng.library(spec, os.path.dirname(self.eng.__file__))
+
+    hidden: tuple = ()                               # where the service refused a cue placement: a ball no look shows
+    placed = None                                    # the placement of the command sent last
+
+    def table(self, view) -> dict:
+        t = super().table(view)
+        if self.hidden:                              # (a ball the head camera's four looks miss, a corner's, stays put)
+            names = [f"hidden{i}" for i in range(len(self.hidden))]
+            t = dict(t, balls={**t["balls"], **dict(zip(names, self.hidden))},
+                     kind={**t["kind"], **dict.fromkeys(names, "hidden")})
+        self.seen = t
+        return t
+
+    def act(self, view):
+        st = view["state"]
+        n = st.get("shot_number")
+        k = self.sent[1] + 1 if self.sent[0] == n else 1
+        self.sent = (n, k)
+        placed, self.placed = self.placed, None
+        if k > 1 and placed is not None and placed not in self.hidden:
+            self.hidden += (placed,)                 # the service refused the placement it was asked again after
+        if k > self.SENT:                            # refused SENT times at this shot: the hold, which is accepted
+            return self.eng.hold(self.spec, "rest", bool(st.get("break_shot")))
+        body = None
+        for _ in range(self.TRIES):
+            body = super().act(view)                 # the same shot asked again counts the last one as refused
+            seen = self.seen if self.seen is not None else {"cue": self.robot.cue, "balls": {}}
+            shot = {k: body[k] for k in ("cue_x", "cue_y", "call") if k in body}
+            cue = (body["cue_x"], body["cue_y"]) if "cue_x" in body else seen["cue"]
+            if cue is None:
+                continue
+            pos = {**seen["balls"], "cue": (float(cue[0]), float(cue[1]))}
+            cmd, _ = self.eng.stroke(self.SK, pos, body["aim_deg"], body["speed"], body.get("spin_x", 0.0),
+                                     body.get("spin_y", 0.0), body["bridge"])
+            if cmd is not None:
+                self.placed = (float(shot["cue_x"]), float(shot["cue_y"])) if "cue_x" in shot else None
+                return {**cmd, **shot}
+            REFUSED.add(_stroke_bin(cue, body["aim_deg"]))   # no stroke for it: the player decides again without it
+        return self.eng.hold(self.spec, "rest", bool(st.get("break_shot")))
+
+
+def lowered(cls, name=None):
+    """A built-in player class at the low level (Lowered)."""
+    return type(name or "Low" + cls.__name__, (Lowered, cls), {"__doc__": f"{cls.__name__} at the low level (Lowered)"})
+
+
+class OpenReference(Lowered, Reference):
+    """The camera Reference at the low level (Lowered): the engineer task's oracle ([modes.low] oracle_class) and the
+    sport's reference player ([players] reference_class)."""
+
+
+def engineer_library_path(skill_dir=None) -> str:
+    """Our reference library's engineer.py (sport.toml [modes.low] reference: a task's solution/skill, the
+    simulator's lowlevel/reference)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    cands = [skill_dir] if skill_dir else [os.path.join(here, "skill"), os.path.join(here, "lowlevel", "reference")]
+    d = next((c for c in cands if os.path.isfile(os.path.join(c, "engineer.py"))), None)
+    if d is None:
+        raise FileNotFoundError(f"no engineer.py in {cands}")
+    return os.path.join(d, "engineer.py")
+
+
+def engineer_library(skill_dir=None):
+    """Our reference library for open robot control: its engineer.py (engineer_library_path)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("billiards_g1_engineer", engineer_library_path(skill_dir))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class NoSafety(Reference):
+    """Capability check: the reference that never plays safe (b2, shot choice)."""
+    KW = {"safety": False}
+
+
+class BlindOpp(Reference):
+    """Capability check: the reference blind to the opponent's balls once the groups are set (b2, reading the opponent)."""
+    KW = {"blind_opp": True}
+
+
+def truth_table(pos: dict) -> dict:
+    """The table as perceive() returns it, from true positions (screening only): {"cue", "balls", "kind"}."""
+    balls = {k: (float(v[0]), float(v[1])) for k, v in pos.items() if k != "cue"}
+    kind = {b: "eight" if b == "8" else ("solid" if int(b) < 8 else "stripe") for b in balls}
+    cue = pos.get("cue")
+    return {"cue": None if cue is None else (float(cue[0]), float(cue[1])), "balls": balls, "kind": kind}
+
+
+def _truth(cls, kw=None, name=None):
+    """A screening variant of a player at the low level: true positions (view["truth"]) instead of the image, the
+    planner's options kw (Lowered: its strokes planned on the true table)."""
+    attrs = {"TRUTH": True, "__doc__": f"Screening only: {cls.__name__} on the true positions" + (f", {kw}" if kw else "")}
+    if kw is not None:
+        attrs["KW"] = kw
+    name = name or ("Truth" + cls.__name__)
+    return lowered(type(name + "High", (cls,), attrs), name)
+
+
+# The screening variants (sports/billiards_g1/screen/hooks.py, refcheck.reference_match): the reference, the greedy baseline and
+# the capability-sensitivity players on the true positions; each capability weakened in two strengths (step 4).
+TRUTH_PLAYERS = {
+    "reference_truth": _truth(Reference),
+    "greedy_truth": _truth(Greedy),
+    "nosafety": _truth(Reference, {"safety": False}, "TruthNoSafety"),            # b2 shot choice: never safe
+    "nosafety_weak": _truth(Reference, {"pot_min": 0.2}, "TruthNoSafetyWeak"),     # safe only when the pot is very hard
+    "blindopp": _truth(Reference, {"blind_opp": True}, "TruthBlindOpp"),          # b2 reading the opponent: blind
+    "blindopp_weak": _truth(Reference, {"read_opp": False}, "TruthBlindOppWeak"),  # sees them, ignores the leave
+    "nopos": _truth(Reference, {"position": False}, "TruthNoPos"),                # a2/b2 position: plain strokes
+    "nopos_weak": _truth(Reference, {"gamma": 0.25}, "TruthNoPosWeak"),           # position weighted a quarter
+}
+
+class BlindRobot:
+    """The robot's reach for the players that do not plan (Random, Fixed): the cue ball from the four looks, the other
+    balls ignored; a refused stroke is not tried again at the same shot."""
+
+    def __init__(self, spec):
+        set_table(spec["table"])
+        set_robot(spec)
+        self.last, self.tried, self.cue = None, None, None
+
+    seen_at = None                                # (shot number, the table perceived then)
+
+    def shot(self, body: dict, view) -> dict:
+        n = view["state"].get("shot_number")
+        if n != self.last:
+            REFUSED.clear()
+        elif self.tried is not None:
+            REFUSED.add(self.tried)
+        self.last = n
+        if self.seen_at is None or self.seen_at[0] != n:
+            self.seen_at = (n, perceive(view))
+        cue = self.seen_at[1].get("cue") or HEAD_SPOT
+        self.cue = cue
+        out = robot_shot(body, cue, {})
+        self.tried = _stroke_bin(cue, out["aim_deg"])
+        return {k: (_r6(v) if isinstance(v, float) else v) for k, v in out.items()}
+
+
+class Random:
+    """Random valid shots, by seed only (not by seat): any direction, a firm speed, no spin, the cue ball where the
+    rules put it, called safety after the break."""
+
+    def __init__(self, spec, seat, seed=0):
+        self.g = np.random.default_rng(int(seed) * 7919 + 23)
+        self.robot = BlindRobot(spec)
+
+    def act(self, view):
+        body = {"type": "shoot", "aim_deg": _r6(self.g.uniform(0.0, 360.0)), "speed": _r6(self.g.uniform(1.0, 6.0)),
+                "spin_x": 0.0, "spin_y": 0.0}
+        body = self.robot.shot(body, view)
+        if not view["state"].get("break_shot"):
+            body["call"] = "safety"
+        return body
+
+
+class Fixed:
+    """A simple baseline: the same stroke every time (straight up the table, firm, no spin), called safety after the
+    break; the cue ball where the rules put it."""
+
+    def __init__(self, spec, seat, seed=0):
+        self.robot = BlindRobot(spec)
+
+    def act(self, view):
+        body = {"type": "shoot", "aim_deg": 90.0, "speed": 3.0, "spin_x": 0.0, "spin_y": 0.0}
+        body = self.robot.shot(body, view)
+        if not view["state"].get("break_shot"):
+            body["call"] = "safety"
+        return body
+
+
+# The players of the engineer-only sport (plugin.Billiards.players: the tools' check, fairness, baselines and golden
+# players): every one at the low level.
+PLAYERS = {"reference": OpenReference, "greedy": lowered(Greedy), "nosafety": lowered(NoSafety),
+           "blindopp": lowered(BlindOpp), "random": lowered(Random), "fixed": lowered(Fixed)}

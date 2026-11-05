@@ -30,6 +30,9 @@ RULE_TEXT = {
                                         "Bradley-Terry rating fitted on all results ranks them"),
     "win_rate@1": "entrants are ranked by the share of their matches they win",
     "points_total@1": "each finishing position scores points, and entrants are ranked by their total",
+    "points_total+last_race@1": ("each finishing position scores points, and entrants are ranked by their total; "
+                                 "entrants level on points are separated by their places in the last race, then by "
+                                 "more wins, more second places and so on"),
     "mean_score@1": "entrants are ranked by their mean score over their matches",
     "ladder@1": "entrants climb the opponent levels; a level counts as cleared at the win rate `game rules` states",
     "heats_final@1": ("the final's places come first, then the heat places below the qualifying ones; the time "
@@ -42,6 +45,9 @@ RULE_TEXT = {
                      "separated by their best match of the series"),
     "best_round@1": ("entrants are ranked by their best match of the series; entrants level there are separated by "
                      "their second-best match"),
+    "mean_round@1": ("entrants are ranked by the mean of their results over all the matches of the series, a match "
+                     "without a valid result counting 0; entrants level there are separated by their best match of "
+                     "the series"),
 }
 SCHEDULE_TEXT = {
     "round_robin@1": "a round robin: every pair of entrants meets",
@@ -120,6 +126,8 @@ def series_length(comp: dict) -> int | None:
         return counts.pop() * cycles if len(counts) == 1 and 0 not in counts else None
     if strategy == "round_robin_knockout_serial@1":     # the round robin's matches; the knockout comes on top
         return rr_matches(comp)
+    if strategy == "grand_prix@1":                  # persistent: every entrant drives every race
+        return int(p.get("races", 1))
     if strategy == "open_board_serial@1":           # every line plays the whole seed list
         from . import seeds as seeds_mod  # noqa: PLC0415
         try:
@@ -181,12 +189,14 @@ def heats_sentence(n: int | None, advance: int) -> str:
 
 LAST_ROUND = "last_round@1"
 BEST_ROUND = "best_round@1"
+MEAN_ROUND = "mean_round@1"
 
 
 def series_sentence(n: int | None, solo: bool = False, rule: str | None = None) -> str:
     """Mechanism A: the series' length and how its matches count (goals, never technique), by the aggregation rule:
     last_round@1 ranks by the last match (the best match breaks a tie there); best_round@1 by the best match (the
-    second best breaks a tie there); every other rule counts every match the same. `solo`: a series with no agent opponent (a time trial, a trick show): nothing is won against anyone, a good
+    second best breaks a tie there); mean_round@1 by the mean over all the matches, a match without a valid result
+    counting 0 (the best match breaks a tie there); every other rule counts every match the same. `solo`: a series with no agent opponent (a time trial, a trick show): nothing is won against anyone, a good
     result is."""
     head = (f"The series has {n} official matches for you" if n else "The series has several official matches for "
             "you")
@@ -195,6 +205,11 @@ def series_sentence(n: int | None, solo: bool = False, rule: str | None = None) 
         return (head + "; `game spec` says which one this is. Your final ranking is your result in the last match of "
                 "the series, and your best match of the series breaks a tie there, so " + done + " before the last "
                 "does not finish your work: the last match decides.")
+    if rule == MEAN_ROUND:
+        return (head + "; `game spec` says which one this is. Your final ranking is the mean of your results over all "
+                "the matches of the series, a match without a valid result counting 0, and your best match breaks a "
+                "tie there, so " + done + " does not finish your work: every match counts as much as the others, the "
+                "next one still counts.")
     if rule == BEST_ROUND:
         return (head + "; `game spec` says which one this is. Your final ranking is your best match of the series, and "
                 "your second-best match breaks a tie there, so a weak match costs you nothing once a better one is in, "
@@ -301,11 +316,27 @@ def part_b(comp: dict, ts: dict) -> str:
             lines[-1] += ("; the ranking is your result in the last of them, your best one breaking a tie there."
                           if rule == LAST_ROUND else
                           "; the ranking is your best result among them, your second best breaking a tie there."
-                          if rule == BEST_ROUND else "; the ranking counts every one of them the same.")
+                          if rule == BEST_ROUND else
+                          "; the ranking is the mean of your results over all of them (a match without a valid result "
+                          "counts 0), your best one breaking a tie there."
+                          if rule == MEAN_ROUND else "; the ranking counts every one of them the same.")
+            if strategy == "grand_prix@1":
+                lines.append(grid_sentence(comp))
     else:
         lines.append("- Fresh: every match starts from a clean seat; nothing carries over between matches.")
     lines += ["", "A side that resigns or does not show loses the match."]
     return "\n".join(lines) + "\n"
+
+
+def grid_sentence(comp: dict) -> str:
+    """A persistent grand_prix@1 series: how each race's seats (the grid of a sport whose grid is the seat order) are
+    set."""
+    p = (comp.get("schedule") or {}).get("params") or {}
+    if p.get("grid", "previous_result") == "previous_result":
+        return ("- The races run one after another, every entrant in every race: the first race's seats are the "
+                "competition's seating; each later race seats the entrants in the previous race's finishing order "
+                "(its winner in the first seat).")
+    return "- The races run one after another, every entrant in every race, each in the competition's fixed seating."
 
 
 def listing_words(xs) -> str:

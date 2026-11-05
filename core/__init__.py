@@ -4,8 +4,59 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.27"  # 0.5.27 (CORE1104, task 57, 11-04): main b69bdc839 (its 0.5.26, TEST1104, below) merged into
-# the unified core 0.5.26-u (below): ours kept, main's added; no change of ours.
+VERSION = "0.5.31"  # 0.5.31 (a six-car race format's freeze, decided by the owner 11-04; 0.5.26 on PR #649 and
+# 0.5.27 on #694; renumbered after #693's 0.5.27-0.5.30): a format may declare its own tiebreaks, [formats.<f>]
+# tiebreaks_order (core/outcome.py tiebreak_order; testkit tiebreaks_declared, /spec result.tiebreaks and the format's
+# texts use it; the sport's one [tiebreaks] order stays every other format's: unchanged). Stage 4 of a grid format,
+# sport.toml [fairness.grid] {formats, param, series}: grid formats are fair by lot (F1 / A2RL), so each seat's share of
+# the points over series of races (race 1's grid by a seeded lot, every later one by the previous finish) is judged, the
+# grid slot reported as information (testkit grid_series / grid_verdict). [observation.camera_lod] cull (a geom wholly
+# outside a camera's view is not drawn: pixel-identical) and far_lod {distance_m, group} (a body's simplified look, a
+# hidden geom group, drawn beyond that distance) in renderers/mujoco. No match, replay or score changes for a sport that
+# declares none.
+# 0.5.30 (TEAMHSL 11-04, numbered 0.5.25 on #663 and 0.5.27 on #687, renumbered after #686's 0.5.27,
+# #688's 0.5.28 and #692's 0.5.29; Chi: the Engineer team format, one seat per robot): (1) the team channel reads from
+# per-side and per-reader indexes (TEAMFIX's #581, never merged: O(log n + returned) instead of a scan of the log under
+# the world lock; a 3v3 at x1 fell 230 s behind); (2) a frozen world's messages (preparation, reviews) follow the
+# sport's wall-clock rule when declared ([team_channel] freeze_min_interval_s, freeze_max_messages per seat and freeze),
+# outside the match's budget (before: one message per seat per freeze); (3) [team_channel] side_max_messages: a per-side
+# budget shared by its seats (HSL Law 3: 12 000 per team); (4) the team workspace (core/teamspace.py, RO_TEAM_SPACE):
+# each seat's own copy, synced with its teammates' by the world during the preparation, frozen (read-only, manifest in
+# /data/team_space.json, final.json team_space) at the kick-off; nothing shared during the match. No match, replay or
+# score changes.
+# 0.5.29 (REVIEWWIN 11-04, numbered after #686's 0.5.27 and #688's 0.5.28): an ro-taskspec/1 file
+# (the world's runtime TaskSpec, tools/generate.py taskspec) carries review.windows_s, the review windows by unit end
+# reason (sport.toml [timing.review_windows]); read_ro reads them, so a unit that ends for half_time gets its own window
+# (every sport that declares one: 600 s) as the instruction and the Task's TaskSpec state. Before, the
+# world held the half-time review to timing.review_s (120 s / 300 s) and the seats' spec showed no
+# review_timeout_by_reason_s. No other match, replay or score change.
+# 0.5.28 (LIVEPROD 11-04, numbered after #686's 0.5.27): the StateLog for a live channel.
+# Its header carries the spectator scene the video draws (`scene`: MJCF + assets inline up to 8 MiB, else digests),
+# the [broadcast] camera at the video's size (`camera`) and the renderer, so a render host draws the live frames
+# without the match's seed (a sport whose spectator scene is built from it) and without a replay
+# (spectator.scene_from_header); each key is left out when it cannot be made. RCB_RENDER_VIDEO=live records the
+# StateLog without the post-match video (every match can feed the channel; nothing is drawn after it). No match,
+# replay, score or video changes.
+# 0.5.27 (PLATFORM0527, 11-04, one platform PR before the sports freeze): main's 0.5.26
+# (TEST1104) plus two branches that both called themselves 0.5.27, neither changing the other's code: (a) LOCALBATCH
+# (PR #629: in-process play, core/local.py, realtime path) and (b) the unified core of the turn sports and x1 real
+# time (dev/pingyue-core-1104 d12ebdcc9: CORE1104 0.5.26-u, TURNCORE, X1RT 0.5.23-x1; core/local.py only on the turn
+# path), plus the GPU kit library's bodies/sources.py (KIT_LIB; PRs #516 / #522). Opt-in: (a) local_every_s and a
+# batch body; (b) [devworld] lend_world_cpus, [devworld.practice_player] toolkit / images_every, a turn sport's platform
+# seats. On for every realtime sport, timing and records only: (b)'s no full GC in the world during a match, a drawn
+# stream frame taken with its state in one lock section, frames passed out of band (JsonRaw), mid-match percentiles
+# over the last samples; a practice world draws with the sport's render_procs / png_level. Their notes follow.
+# (a) LOCALBATCH (11-03, first numbered 0.5.22 on its branch, renumbered after main's 0.5.26; the
+# owner's approval: a coach seat whose several robots walk on the program's own walker, each needing a command every
+# world step): in-process play (core/local.py) takes acts as the live service does: a player's batch body
+# {"acts": [act, ...]} (core/acts.py batch_of: each act names its entity, one act per entity; an act its layer refuses,
+# 400 / 409, refused alone as core 0.5.18's rule, the batch refused whole only when every act is; local.receive)
+# queued together and taking effect at one boundary; and a realtime player's own in-process cadence, its
+# `local_every_s` (game seconds, whole steps, at least 1; local.cadence), else the caller's `every`. Opt-in: a
+# player's `every_s` stays core/client.py's live-loop wait (honouring it in process would change the cadence of every
+# sport whose players declare one). Without local_every_s and with single acts local play is what it was
+# (core/tests/test_actionqueue.py; core/tests/test_local_batch.py). No match, replay or score changes.
+# (b) unified core:
 # 0.5.26-u (CORE1104, task 57; the user 11-04 09:4x: ours kept, main's added): main 0.5.25
 # (c21218810) merged with the local x1 core (X1RT 0.5.23 below: tasks 44 and 55) and the turn-based platform seat
 # and practice player. Where both did one thing, ours: a realtime practice world draws the practising seat only
@@ -36,8 +87,8 @@ VERSION = "0.5.27"  # 0.5.27 (CORE1104, task 57, 11-04): main b69bdc839 (its 0.5
 # holds a world vCPU. (11) A realtime practice world draws the every-step frames of the practising seat only
 # (stream_seats; the other side's, which nobody drives, were drawn every step for nobody). (12) A stepped practice
 # world stamps its kept frame with that frame's step (k - L, available at k: the match's stamps; 0.5.21 said k).
-# With task 43's PNG by ISA-L's deflate (observe.png; zlib when the sim image has no isal). No match, replay or
-# Main's 0.5.26 (TEST1104, 11-04): the series video's render processes stay within the world's pids
+# With task 43's PNG by ISA-L's deflate (observe.png; zlib when the sim image has no isal). No match, replay or score changes.
+# 0.5.26 (TEST1104, 11-04): the series video's render processes stay within the world's pids
 # limit (256): llvmpipe's threads per process LP_NUM_THREADS = CPUs / processes (its default, one per visible CPU,
 # times 8 processes ran the container out of tasks: "No ffmpeg exe could be found", broken pipes), one libx264 thread
 # per process, ffmpeg found once (IMAGEIO_FFMPEG_EXE) before the processes start, the processes capped by pids.max

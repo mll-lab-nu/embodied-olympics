@@ -3,13 +3,20 @@
 # screening/f1full_zh.md (the user's decisions of 2026-10-15: one drive-by-wire level, cameras + noisy GNSS/INS, time
 # trial + passing against a scripted defender L1-L4, barrier = DNF with a continuous score, night circuit under
 # floodlights, an EAV24-class car with every estimate marked; dry track only, wet later). Alongside the 1:10 `racing`.
+# racing-full-4 (framework v0.1, Kangrui Wang 2026-11-01): real time x1 with the every-step camera (L = 2, 20 ms), the
+# players' camera scene without multisampling and with a coarse ground grid ([observation.camera_lod]), the scripted
+# defender as a platform seat (core 0.5.6: a process of its own, a player seat's CPUs, your car seen L steps late, its
+# commands through the act path), the levels re-calibrated at x1 (docs/release/racing_full_zh.md).
+# racing-full-5 (Kangrui Wang 2026-11-03): format race, six cars on one circuit in one world after the A2RL 2025 Grand
+# Final (grandprix.py; the rules and their sources: RULES_race.md), its persistent release (a three-race series), the
+# practice world with the practice racer on the other five cars; time_trial and passing unchanged (golden identical).
 
 [sport]
 name = "racing_full"
 title = "Full-size autonomous racing"
-summary = "drive a simulated full-size autonomous single-seater (an A2RL EAV24 / Super Formula SF23 class car: 750 kg, 405 kW, six gears, downforce, slick tyres that slide past their peak) round a seeded 2.8-3 km night circuit through its drive-by-wire interface (throttle, brake, steering, gear at 100 Hz, no traction control, no ABS), from its onboard cameras and a GNSS/INS fix; format `time_trial`: two runs of two timed laps alone (track limits delete a lap, the barrier ends the run, run 2 has a double-yellow sector), the score is the reference lap time over your best valid lap; format `passing`: overtake a scripted defender that drives a published line at a fixed share of the reference pace (level 1-4) after the Indy Autonomous Challenge passing competition: lead it by 30 m on track within its lap, without an at-fault contact"
+summary = "drive a simulated full-size autonomous single-seater (an A2RL EAV24 / Super Formula SF23 class car: 750 kg, 405 kW, six gears, downforce, slick tyres that slide past their peak) round a seeded 2.8-3 km night circuit through its drive-by-wire interface (throttle, brake, steering, gear at 100 Hz, no traction control, no ABS), from its onboard cameras and a GNSS/INS fix; format `time_trial`: two runs of two timed laps alone (track limits delete a lap, the barrier ends the run, run 2 has a double-yellow sector), the score is the reference lap time over your best valid lap; format `passing`: overtake a scripted defender that drives its own racing line at a fixed share of the reference pace (level 1-4; its line and speeds are not published, you find it with your cameras) after the Indy Autonomous Challenge passing competition: lead it by 30 m on track before it has driven two laps, without an at-fault contact"
 protocol = "realtime"
-revision = "racing-full-2+core-0.2"   # racing-full-2 (core 0.4.7, Chi 10-24): the defender's commands in effect D = 3 steps after the state they answer (core/parity.py; before: 1 step); plugin.REVISION; bump on any change that alters play
+revision = "racing-full-5.1+core-0.5"   # racing-full-5.1 (Kangrui Wang, 2026-11-04, the three decisions of the owner of 11-04): format race only. The race camera skips what lies outside its view (pixel-identical) and draws a car more than 25 m away with its far look (D19), so six cameras cost about 30 % less; a format may name its own tiebreaks (core 0.5.31: race = points, then the last race, then count-back); stage 4 judges a grid format per seat over series with race 1 drawn by lot ([fairness.grid]); the camera reference driver races in traffic (no false sightings of kerbs and barrier panels, a time-gap follow, a car out of view beside it kept, a slow car passed anywhere). time_trial and passing play unchanged (golden replays identical). racing-full-5 (Kangrui Wang, 2026-11-03): format race (six cars, one world: grandprix.py, RULES_race.md), its fresh and persistent tasks, the practice world of format race (opponents none / practice_player / self; the practice racer, practice_player/racer.py), series_stats.py; time_trial and passing play unchanged (golden replays identical; their instruction, RULES.md and TaskSpec texts unchanged). racing-full-4.1 (Kangrui Wang, 2026-11-02, decision D1 of the release card): preparation 1 h (start_timeout_s 1800 -> 3600; framework v0.1 C1: 30-60 min for a non-legged Engineer seat), the agent time limits re-derived (5500 / 5800 s >= 1.15 x the worst case 4700.2 / 4960.2 s); play otherwise unchanged. racing-full-4 (Kangrui Wang, 2026-11-01, framework v0.1): real time x1 (slowdown 1; was 10), the camera every control step (camera_model stream) delivered L = 2 steps (20 ms; was 1 step on request), the players' scene drawn without MSAA and with a 50 m ground grid (camera only), level 4 at 0.96 of the reference pace instead of 0.97 (at x1 no privileged program won 0.97: narrow_truth 0/20; 2/10 at 0.96), the defender as a platform seat (its program in a process of its own on a player seat's CPUs, its own state now and your car 2 steps late, its commands received like your acts; before: decided inside the world step on the true state now), sim_cpus gone, [machine] declared, agent time limits re-derived for x1 (tools/wallcap.py). racing-full-3.2 (Kangrui Wang, 2026-10-31, the port to main: core 0.5.x, the unified instruction, competitions): the time trial's score is pace_score itself (the absolute score of an attempt: a Championship ranks by the mean of 3 attempts, the Open Arena by the mean with an interval; before: the count of valid laps, pace_score only the continuous score), a failed attempt (no valid lap) counts at the lap time cap of 5 reference laps, score 0.2 (Kangrui 10-31; was 0.25 x the share of two laps covered), below every valid lap; success = at least one valid lap (score above 0.2); the time trial's instruction states an open objective; no declared reaction delay (core 0.5.0: e = r + L, L = 0 for the drive-by-wire layer, the defender too); the texts that still named D = 3 corrected. racing-full-3.1 (2026-10-28): the tasks' agent time limits at least 1.15 x the worst-case session (agent_timeout_s 8600 / 11600; were 7200, below the time trial's 7400 s and the passing's 10000 s worst case: tools/wallcap.py); play unchanged. racing-full-3 (Kangrui Wang, 10-27): finite unit time limits ([termination]), [safe_action], camera latency 1 step, the defender's true-state information declared ([[asymmetry]] RFP1), level 4 at 0.97 of the reference pace instead of 0.98 (no privileged truth-perception program won 0.98 in a parameter search; narrow_truth wins some seeds at 0.97); new hidden seeds. racing-full-2 (core 0.4.7, Chi 10-24): the defender's commands in effect D = 3 steps after the state they answer (core/parity.py; before: 1 step); plugin.REVISION; bump on any change that alters play
 physics = "mujoco (CPU, 500 Hz rigid-body car on ray-cast suspension corners; per-wheel combined-slip Magic-Formula tyre forces with load sensitivity, v^2 downforce and drag, engine, six-speed gearbox, brakes and steering actuator models)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -23,31 +30,37 @@ url = "https://indyautonomouschallenge.com/autonomous-challenge-ces-rules"
 
 [[deviations]]
 id = "D1"
+formats = ["time_trial", "passing"]   # racing-full-5: not race (D10-D18); both other formats list it, as before
 rule = "A2RL time trial (three sessions of two flying laps)"
 text = "time_trial: two runs, each from rest 15 m before the timing line and two timed laps (the first almost standing, the second flying); the best valid lap counts; one car alone"
 affects_result = true
 [[deviations]]
 id = "D2"
+formats = ["time_trial", "passing"]
 rule = "Track limits (FIA practice: all four wheels beyond the white line)"
 text = "a call when the car's centre is more than 7.955 m from the centre line (all four wheels of the 1.91 m car past a white line); a lap with a call is deleted; a new call needs 1 s back inside"
 affects_result = true
 [[deviations]]
 id = "D3"
+formats = ["time_trial", "passing"]
 rule = "Barrier contact (a crash at speed ends a real car's race)"
 text = "touching the barrier (the car's side 20.2 m from the centre line) ends the run or the attempt as a DNF; there are no physical walls, the referee judges the position"
 affects_result = true
 [[deviations]]
 id = "D4"
+formats = ["time_trial", "passing"]
 rule = "Race control: yellow flags and speed limits (A2RL RaceControlReport max_velocity, track_flag)"
 text = "time_trial run 2 has one double-yellow sector of 250 m (seeded, before a corner) with a 100 km/h limit, announced in race_control at the start of the run; a lap with a violation is deleted; no other flags (green, chequered, red for a DNF)"
 affects_result = true
 [[deviations]]
 id = "D5"
+formats = ["time_trial", "passing"]   # racing-full-5: not race (D10-D18); both other formats list it, as before
 rule = "IAC passing competition: defender at a target speed, attacker passes; one attempt per speed level"
-text = "passing: the defender is a scripted car, not a team; it starts 25 m ahead at rest, drives the minimum-curvature line at a fixed share of the reference speed plan (level 1-4: 0.80, 0.88, 0.94, 0.98); neither its line nor its speeds are published (IAC announces the target speed; here the attacker finds the defender by camera), never blocks and brakes to keep its distance to a car ahead in its lane; a road circuit instead of an oval; the pass is complete at a 30 m lead on track with no track-limit call in the last 3 s (IAC: 30 m and back on line); an attempt ends when the defender has driven two laps (IAC 2022: a pass within two laps); up to 2 attempts, the first pass wins"
+text = "passing: the defender is a scripted car, not a team; it starts 25 m ahead at rest, drives the minimum-curvature line at a fixed share of the reference speed plan (level 1-4: 0.80, 0.88, 0.94, 0.96; the levels differ only in this share); it plays as a platform seat (a program of its own with a player's CPUs, its commands through the same act path as yours) and sees your car's place 2 control steps late, as your camera shows its car; neither its line nor its speeds are published (IAC announces the target speed; here the attacker finds the defender by camera), never blocks and brakes to keep its distance to a car ahead in its lane; a road circuit instead of an oval; the pass is complete at a 30 m lead on track with no track-limit call in the last 3 s (IAC: 30 m and back on line); an attempt ends when the defender has driven two laps (IAC 2022: a pass within two laps); up to 2 attempts, the first pass wins"
 affects_result = true
 [[deviations]]
 id = "D6"
+formats = ["time_trial", "passing"]   # racing-full-5: not race (D10-D18); both other formats list it, as before
 rule = "Contact (A2RL: the leading car has right of way; IAC: the defender holds its line)"
 text = "a car-car contact is judged by the simulator: the car behind (more than 4 m back along the track) is at fault; alongside, the attacker is at fault; an attacker fault, the barrier or 3 track-limit calls lose the attempt; a defender fault gives the attacker the attempt"
 affects_result = true
@@ -59,7 +72,7 @@ affects_result = false
 [[deviations]]
 id = "D8"
 rule = "Sensors (EAV24: 7 cameras, 3 LiDARs, 4 radars, RTK GNSS/INS)"
-text = "an onboard camera (front or rear on the roll-hoop sensor crown, 480 x 270) and a GNSS/INS fix with white noise (2 cm, 0.03 m/s, 0.002 rad); no LiDAR, no radar, no other car's position"
+text = "an onboard camera (front on the roll-hoop sensor crown, 480 x 270, a frame every 10 ms control step delivered 20 ms late; the rear camera only while the world is frozen) and a GNSS/INS fix with white noise (2 cm, 0.03 m/s, 0.002 rad); no LiDAR, no radar, no other car's position"
 affects_result = false
 [[deviations]]
 id = "D9"
@@ -67,14 +80,105 @@ rule = "Slipstream"
 text = "a simple wake model: within 5-60 m behind another car and 2.5 m to its side, a car loses up to 30 % of its drag and 15 % of its downforce (est.)"
 affects_result = true
 
+[[deviations]]
+id = "D10"
+formats = ["race"]
+rule = "A2RL race start (the 2024 final: a rolling start; 2025 Grand Final: six cars from a grid)"
+text = "race: a rolling start from rest in a staggered single file (slot 1 100 m before the timing line, every slot 20 m further back, alternately 1.5 m left and right of the centre line); formation at most 80 km/h (+10 tolerance) with no passing a car that is not delayed; the green flag falls when the first car crosses the timing line (at the latest 45 s after the start) and the race clock starts for every car at that moment; the grid is the seat order (a competition orders the seats)"
+affects_result = true
+[[deviations]]
+id = "D11"
+formats = ["race"]
+rule = "A2RL 2025 Grand Final: 20 laps of Yas Marina North (about 2.4 km)"
+text = "race: 10 laps of the seeded 2.8-3.0 km circuit (about 9 minutes at x1); the chequered flag when the leader completes them, every other car finishes at its next crossing of the timing line and leaves the circuit at once; the race ends when no car is running, 1.2 plan laps (at least 30 s) after the chequered flag, or at 45 s + 2 x the laps x the plan lap (at most 1300 s)"
+affects_result = true
+[[deviations]]
+id = "D12"
+formats = ["race"]
+rule = "A2RL right of way (the leading car may follow its line until the trailing car attempts a pass; it must leave the space available when the attempt began) and FIA ISC Appendix L chapter IV (one move to defend, room for a car alongside, rejoining safely); stewards judge contacts"
+text = "race: an automatic referee judges every new car-car contact at once, in order: the car rejoining from beyond the track limits (2 s); a cut-in (moved 0.75 m or more sideways into the other within 0.75 s while the other kept within 0.30 m); a brake test (6 m/s^2 or more for 0.5 s, 10 m/s below the referee's plan speed); the car behind when it does not overlap the other (more than a wheelbase, 3.115 m, back); alongside, the car that moved 0.5 m more towards the other (squeeze); else incidental. No damage model: the cars bounce off (stiff contacts), the referee's penalties carry the consequence"
+affects_result = true
+[[deviations]]
+id = "D13"
+formats = ["race"]
+rule = "FIA F1 Sporting Regulations art. 54: time penalties (5 s, 10 s, drive-through, stop-and-go), the black flag"
+text = "race: every penalty is a 5 s time penalty added to the race time at the finish (an at-fault contact after which the other car hits the barrier or is stopped within 5 s disqualifies the car at fault: causing a retirement is the black flag, as a deliberate collision is for the stewards); no drive-through, no stop-and-go, no pit lane; the third at-fault contact disqualifies the car (black flag: it leaves the circuit at once)"
+affects_result = true
+[[deviations]]
+id = "D14"
+formats = ["race"]
+rule = "FIA track limits in a race (race director's notes: three warnings, the black-and-white flag, then a penalty per offence)"
+text = "race: the time trial's track-limit call (D2's geometry; no lap is deleted in a race): the first three calls are free (the third shows the black-and-white flag), each further call costs 5 s; the barrier retires the car (no damage model)"
+affects_result = true
+[[deviations]]
+id = "D15"
+formats = ["race"]
+rule = "A2RL 2025 Grand Final: a car stopped mid-corner was hit by another, both retired; full-course yellow, recovery and a restart"
+text = "race: a car below 1 m/s for 10 s, or on the road below 5 m/s for 5 s, is retired (stopped), a car 30 m behind its own furthest progress (the wrong way, FIA ISC App. L IV 4) too, and, as every car out of the race, taken off the circuit at once (no other car can hit it); a local yellow sector (200 m before a car slower than 5 m/s on the road) is information in race_control only; no full-course yellow, no safety car, no red flag and no restart"
+affects_result = true
+[[deviations]]
+id = "D16"
+formats = ["race"]
+rule = "FIA F1 Sporting Regulations: blue flags (a car about to be lapped must let the faster car by at the first opportunity)"
+text = "race: the blue flag shows while a car a lap or more ahead is within 60 m behind; a car that has not let it by within 10 s gets 5 s, and again every 10 s"
+affects_result = true
+[[deviations]]
+id = "D17"
+formats = ["race"]
+rule = "FIA ISC Appendix L chapter IV 2 b: more than one change of direction to defend a position is not permitted"
+text = "race: on a straight (centre-line curvature below 1/500 m), a third change of direction of 1.5 m or more of the car's offset from the referee's plan line within 6 s, while a car is within 30 m behind and none within 40 m ahead, shows the black-and-white flag; each further one costs 5 s"
+affects_result = true
+[[deviations]]
+id = "D18"
+formats = ["race"]
+rule = "FIA F1 Sporting Regulations art. 6.3 / 6.4: classified with 90 % of the winner's laps, points 25-18-15-12-10-8-6-4-2-1 to places 1-10"
+text = "race: six cars, so points 25-18-15-12-10-8 to places 1-6 of the classified cars (at least 90 % of the winner's laps, rounded down, and not disqualified); a race's result is its classification; a series of races ranks by the sum of the points (the competition's rule)"
+affects_result = true
+
+[[deviations]]
+id = "D19"
+formats = ["race"]
+rule = "a real onboard camera images every car at its full detail"
+text = "race: to keep six onboard cameras drawn every 10 ms within the world's CPU (decided by the owner 11-04), the camera draws a car more than 25 m away with a simplified shape (its surfaces on a 10 cm grid; at 25 m one pixel of the 480 x 270 image is 0.107 m, so the outline moves by about a pixel at most); paint, numbers and size are unchanged, and it is the same for every car and every seat"
+affects_result = false
+
 [formats.time_trial]
 seats = ["A"]
-opponent = false                      # solo: success = at least one valid lap (the score) in a complete event
-success = { score_at_least = 1 }
+opponent = false                      # solo: success = at least one valid lap in a complete event (racing-full-3.2: the score is
+                                      # pace_score; without a valid lap 0.2 (the lap time cap), with one above 0.2: world.FAIL_SCORE)
+success = { score_at_least = 0.21 }
+objective = "maximize"                # the instruction states the open objective (score as high as possible), never the success
+                                      # line (the Judge's record), as stuntcar (Chi 10-23); pace_score is capped at 1.5
 [formats.passing]
 seats = ["A"]
 opponent = true                       # the scripted defender (side "opponent"); success = a complete pass
 levels = [1, 2, 3, 4]
+first_meaning = "your car, the only attacker: nothing to choose; in each attempt the defender starts 25 m ahead of you"
+
+[formats.race]                        # racing-full-5 (Kangrui 11-03): six cars, one per seat, one circuit, one world (grandprix.py)
+seats = ["A", "B", "C", "D", "E", "F"]
+first = ["A"]                         # the grid is the seat order (A on pole); a competition orders the seats (persistent:
+first_meaning = "the car on pole: the grid is the seat order, seat A on pole, F last"   # by the previous race's finish)
+points = [25, 18, 15, 12, 10, 8]      # FIA F1 Sporting Regulations art. 6.4, places 1-6 (more first; TaskSpec scoring.points)
+rule_keys = ["game_format", "race_format", "referee"]
+summary = "drive a simulated full-size autonomous single-seater (an A2RL EAV24 / Super Formula SF23 class car: 750 kg, 405 kW, six gears, downforce, slick tyres that slide past their peak) through its drive-by-wire interface (throttle, brake, steering, gear at 100 Hz, no traction control, no ABS), from its onboard camera and a GNSS/INS fix, in a race of six such cars, one per seat, on a seeded 2.8-3 km night circuit in one shared world (after the A2RL 2025 Grand Final): a rolling start from a staggered single file, 10 laps, an automatic referee (track limits, contact blame, weaving, blue flags, stopped cars, time penalties), points 25-18-15-12-10-8 by place"
+tiebreaks_order = ["points", "last_race", "count_back"]   # decided by the owner 11-04 (core 0.5.31, a format's own
+                                      # order: race is decided by its ranking, unlike passing's ["pass"]): a series of
+                                      # races ranks by the points, then the last race's order (race 3 of the persistent
+                                      # series), then count-back (aggregate points_total+last_race@1); within one race the
+                                      # classification gives every place (plugin.RaceMatch.tiebreaks)
+tiebreaks_text = "race: the classification decides every place (finished cars by laps, then race time + time penalties; then the cars still running, by laps and distance; then the retired; the disqualified last; equal values: the better grid slot), so there are no draws; points by place (25-18-15-12-10-8) to the classified cars; a series of races ranks by the sum of the points, equal sums by the last race's order, then count-back (more wins, then more second places, and so on)"
+rulebook = { name = "A2RL (Abu Dhabi Autonomous Racing League) 2025 Grand Final (six EAV24 cars, Yas Marina North) and its race-control interface as published by the teams (TUM arXiv 2602.08571); where A2RL's sporting regulations are not public: the FIA Formula 1 Sporting Regulations (points, classification, time penalties, blue flags) and the FIA International Sporting Code Appendix L chapter IV (driving conduct: one move to defend, room for a car alongside, rejoining safely)", version = "read 2026-11-03 (sources and the call each rule maps to: sports/racing_full/RULES_race.md)", url = "https://a2rl.io/autonomous-car-race" }
+score_text = "race: the share of the winner's race, in [0, 1]: a finished car its laps over the winner's times the winner's race time + penalties over its own; a car that did not finish 0.9 x its race distance over the winner's; a disqualified car 0 (a side that forfeits 0)"
+safe_action = { on_silence = "hold_last", on_exit = "park", text = "If your program sends nothing, the last drive command stays in force (throttle, brake, steering angle and gear as you last sent them; before your first command the car stands on full brake). There is no timeout and no automatic braking: a silent program keeps driving its last command until the referee retires the car (stopped, the barrier). If you leave the race, your car is taken off the circuit at once (retired, as a car recovered by the marshals) and the other cars race on." }
+[formats.race.spec]                   # the rule texts of format race (rules.format_decl: they replace [spec] texts for this format)
+real_time = "this sport is real time (where the generic text above says otherwise, this line holds): the world runs while you think; `game wait DT` (POST /wait {\"dt\": DT}, 0 < DT <= 1) lets it run DT game seconds; the race is one unit with no review inside it (the world never freezes before the race is over); a command holds until replaced and takes effect at the next control step after the match server receives it (no declared reaction delay: the world does not wait while your program computes); one act in flight (429)"
+sensors = "observe gives your own sensors: own.ins (a GNSS/INS fix: x, y, yaw, world velocity, yaw rate, body accelerations, with white noise of 2 cm, 0.03 m/s, 0.002 rad), the four wheel speeds, engine rpm, gear, the applied throttle / brake / steering, your lap timing (lap, lap time, laps), your track-limit calls and at-fault contacts, the referee's calls that involve your car, and race control (flag, formation speed limit, your blue and black-and-white flags, your time penalties, your grid slot, local yellow sectors, the timing screen); the images come from the front onboard camera on the roll-hoop sensor crown: it takes a frame at every 10 ms control step and `game observe` returns at once the frame taken 2 control steps (20 ms) before (game spec sensors.camera_latency_steps; observation.frames[].step is the step the frame shows); 480 x 270, 60 degrees vertical field of view; /spec camera gives the mounts. No other car's position (the timing screen gives the order and the gaps at the timing line only), no seed"
+time_trial_format = ""
+passing_format = ""
+game_format = "race: the classification decides every place: the finished cars by laps, then race time plus time penalties; then the cars still running at the end, by laps and distance; then the retired cars; the disqualified last. Points by place to the classified cars (at least 90 % of the winner's laps, not disqualified): 25, 18, 15, 12, 10, 8"
+race_format = "race: six identical cars, one per seat (A #7 red, B #23 blue, C #44 green, D #88 yellow, E #5 magenta, F #61 orange; game spec config.field gives each car's number, paint and grid slot), on one circuit in one world: a rolling start from a staggered single file (slot 1 100 m before the timing line, every slot 20 m further back, alternately 1.5 m left and right of the centre line, at rest); formation (flag formation): at most 80 km/h, no passing a car that is not delayed (below 10 m/s); the green flag falls when the first car crosses the timing line and the race clock starts then for every car; 10 laps for the leader, then the chequered flag: every other car finishes at its next crossing of the timing line and leaves the circuit at once; the race ends when no car is running, 1.2 plan laps (at least 30 s) after the chequered flag, or at its time limit (game spec race_timing). A car out of the race (finished, retired, disqualified) is taken off the circuit: no other car can hit it. Your observation has race control (flag, the formation speed limit, your blue and black-and-white flags, your time penalties, your grid slot, local yellow sectors before a car stopped on the road) and the public timing screen (positions, laps and gaps at the timing line); the other cars' positions only from your camera. A car within 5-60 m behind another and 2.5 m to its side has up to 30 % less drag (slipstream)"
+referee = "race: track limits (all four wheels past a white line, the car's centre more than 7.955 m from the centre line; a new call needs 1 s back inside): the first three calls are free (the third shows the black-and-white flag), every further call costs a 5 s time penalty; the barrier (20.2 m) retires the car; a car below 1 m/s for 10 s, or on the road below 5 m/s for 5 s, is retired (stopped); a car 30 m behind its own furthest progress along the track is retired (the wrong way), and a lap counts only when a car passes its furthest progress over the timing line (reversing over the line and back gains no lap). Contacts between cars are judged at once (a pair touching again within 1 s is the same incident): a car that went 2 m or more backwards along the track within 0.75 s is at fault (the wrong way); else a car rejoining from beyond the track limits within 2 s is at fault; else a car that moved 0.75 m or more sideways into the other within 0.75 s while the other kept its line (a cut-in); else a car ahead that braked hard (6 m/s^2 or more for 0.5 s) far below the referee's plan speed (a brake test); else the car behind when it does not overlap the other (its centre more than a wheelbase, 3.115 m, back along the track: its front wheels not yet level with the other car's rear wheels; the leading car has the right of way); else, alongside, the car that moved 0.5 m more towards the other (a squeeze); else nobody (incidental). The car at fault gets a 5 s time penalty (and is disqualified when the other car hits the barrier or is stopped within 5 s of the contact); its third at-fault contact disqualifies it (black flag). Weaving: on a straight, a third change of direction of 1.5 m or more within 6 s while defending (a car within 30 m behind and none within 40 m ahead) shows the black-and-white flag, then costs 5 s each time. Blue flags: a car a lap or more behind, with the car about to lap it within 60 m behind, that has not let it by within 10 s gets 5 s (and again every 10 s). Formation: faster than 90 km/h costs 5 s once, passing a car that is not delayed 5 s per car. Time penalties are added to the race time at the finish"
 
 [tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
                                       # the plugin's action level that serves each track; one action level (low), assigned by the definition (Athlete = the platform's skills, Engineer = the joint / actuator interface)
@@ -85,40 +189,118 @@ action_levels = ["low"]               # one level: drive-by-wire (the real A2RL 
 plays = ["program"]
 
 [timing]
-slowdown = 10
-start_timeout_s = 1800
+slowdown = 1                          # racing-full-4: real time (framework v0.1 rule 1.2; was 10). Measured at x1 on a 12-vCPU
+                                      # world: docs/release/racing_full_zh.md (late frames, world lag, late acts, replay)
+start_timeout_s = 3600                # racing-full-4.1 (release card D1, owner 11-02): 1 h of preparation; models used
+                                      # 9-48 min of 1 / 2 / 4 h in the x1 trials (card §3.5)
 ready_timeout_s = 300
 replay_timeout_s = 1800
 video_timeout_s = 1800
+
+[devworld]                            # the development worlds (core/practice.py; plugin.practice_config): formats
+formats = ["time_trial", "passing", "race"]   # time_trial and passing (card audit 11-04, B13) and race (racing-full-5)
+opponents = ["none", "practice_player", "self"]   # none = your car alone on the circuit; practice_player = time_trial and
+                                      # passing: your car and car B, the practice racer's; race: the race's six-car world,
+                                      # the practice racer on the other five cars; self = every car of the world yours.
+                                      # The official defender (any level) is never offered
+max_worlds = 2                        # one value for the sport: a six-car race world is the match's physics (about 2 ms a
+                                      # step) and up to six cameras (a two-car world is 1-3 ms a step and one camera a car)
+note = "Practice circuits come from the match's circuit generator with world seed 1000000 + S (never a match circuit). Formats time_trial and passing: the format's own rules, units and reviews (time_trial: two runs of two timed laps; passing: two attempts). Opponent none: your car alone on the circuit (passing: an attempt without a defender ends after your two laps). Opponent practice_player: your car and car B (#23, blue paint), which starts 25 m ahead of you on its line and is driven by the practice racer, the platform's strongest driving program (in its own container; it is not the official defender at any level): it drives the reference lap at its full pace, follows a car ahead in its lane and passes on a straight with room, and never moves sideways towards a car beside it; in passing you attack it under the match's passing rules (a pass, contacts and their fault as in the match), in time_trial it is a car on the circuit to follow (your laps are timed and judged as in a run; a contact is reported as a call). Opponent self: the same two-car world with both cars yours (acts {\"A\": [...], \"B\": [...]}). No scene keys. Format race: /new scene {\"laps\": 1-10, \"grid_slot\": 1-6}: the race's length and your car's grid slot (default 10 laps and your seat's slot, the seat order). Opponent none: your car alone, the other five not on the course; practice_player: the practice racer drives the other five cars; self: you drive all six."
+
+[devworld.practice_player]             # the practice racer (core/practice_player.py): the platform's strongest driving program in its own
+                                      # container, reached only through the practice service; its files are sports/racing_full/practice_player/
+official = false                      # not the official opponent (the passing defender, world.Defender) and not the reference player's file
+                                      # (builtin_players.py): its own copy of the reference driver's line, plan, tracking and racecraft
+player = "racer:Racer"
+level = "low"                         # drive-by-wire, as the seat
+every = 1                             # a decision every control step (10 ms), as the reference driver
+truth_state = true                    # declared: its cars' observation carries `truth_world`, the other running cars' true centre-line
+                                      # s, lateral offset and speed now (plugin.RacingFullMatch.truth_world, plugin.RaceMatch.truth_world),
+                                      # instead of finding them in a camera (its cars draw no camera image); the practising seat's own
+                                      # observation never does
+realtime_images = false               # C3-rt (core 0.5.23): it reads no image, so a realtime practice world draws it no frame
+resources = { cpus = 1, memory = "1g", pids = 64, cpuset = "seat" }   # on the seat's own vCPUs (one decision a car a step: ~0.2 ms)
+describe = "time_trial and passing: the practice racer on car B: the platform's reference driver (its minimum-curvature line, speed plan, pure pursuit with latency compensation, its own traction control, ABS and gear changes) at its full pace, with racecraft: it follows a car ahead in its lane, passes on a straight in a free lane, never moves sideways towards a car beside it; declared: it knows your car's true place on the track and speed (your car never knows its: you find it with your camera); race: the practice racer: the platform's reference race driver (its minimum-curvature line, speed plan, pure pursuit with latency compensation, its own traction control, ABS and gear changes, and the six-car racecraft: follow, pass on a straight in a free lane, give way on blue flags, never move towards a car beside it) on every car you do not drive; declared: it knows the other cars' true place on the track and speed (your car never does: you find them with your camera)"
+strength = "time_trial and passing: measured in process (the sport's image; every program decides with 2 control steps of program latency; the match circuits of seeds 1-10; 11-04, card section 3.9). As the defender of passing (its role there): the strongest attackers the platform has, the reference and the narrow play both fed the defender's true state, pass it 0/10 and 0/10 (median closest gap 16.1 / 15.7 m of the 25 m start gap), against 0/10 and 2/10 for the official level 4 (0.96 of the reference pace): harder to pass than the highest level. As a driver: the reference driver's pace (time trial, pace score mean 0.940, 0.938-0.943, every run-1 lap valid; the reference 0.940, 0.938-0.942; it does not slow for the run-2 yellow sector, which judges your car only). As an attacker (a check, not its practice role, fed the defender's true state): passes level 1 and 2 10/10 each (the camera reference at x1: 8/10 and 6/10), level 3 and 4 0/10 (the narrow play: 7/10 and 3/20). Race: in process, six practice racers (truth-fed reference drivers) on seeds 1-5 over 3 laps and seeds 1-2 over 10 laps: every car finished, with no contact, no penalty and no false referee call (11-03; tests/test_race.py drives one lap). It is the strongest race program the platform has (the camera reference driver finds the other cars from its images and is weaker)"
+
+[package]                             # the public module manifest (tools/gen_package.py) the practice worlds are built from
+shared_physics = ["plugin.py", "sport.toml", "world.py", "track.py", "car.py", "driver.py", "grandprix.py", "assets"]
+public_practice = ["RULES_race.md"]
+private_official = ["builtin_players.py", "grade.py"]   # the reference driver; the judge
+lazy_private = ["plugin.py:builtin_players"]   # Sport.players()
+not_weights = ["assets/formula/formula_full_lo.npz"]   # the car body mesh (data, not learned weights)
+transitional_cut = []
 
 [actions.cli]
 low = { drive = ["throttle", "brake", "steer", "gear"] }
 
 [observation]
 fields = ["format", "unit", "unit_kind", "units", "unit_time_s", "awaiting_review", "race_control", "own", "calls",
-          "results", "match_over", "passing"]
+          "results", "match_over", "passing",
+          "truth_world"]                # the practice racer's cars only (a practice world, its declared truth_state: B13 11-04
+                                        # for time_trial and passing, racing-full-5 for race), never a practising seat's or a match's
 renderer = "mujoco"
 frame_budget_ms = 500                 # one 480 x 270 onboard tile (CPU, osmesa)
 columns = 1
+camera_model = "stream"               # racing-full-4 (framework v0.1 rule 1.2): the front camera takes a frame at every 10 ms
+                                      # control step, drawn in the background (core/stream.py); observe returns at once the
+                                      # frame taken latency_steps before (TaskSpec sensors.delivery = every_step)
+latency_steps = 2                     # L = 2 (20 ms; framework v0.1 rule 1.2). Was 1 step on request at x10 (racing-full-3)
+render_workers = 3                    # frames drawn at once (RO_CAMERA_WORKERS): 100 frames per second at x1, one frame
+                                      # p50 6 ms / p99 8-11 ms with the camera_lod below and 2 llvmpipe threads
+render_threads = 2                    # llvmpipe threads per render process (LP_NUM_THREADS)
+png_level = 1                         # zlib level of the images (lossless)
+
+[observation.camera_lod]              # racing-full-4: the players' camera only (never the physics or the spectators' video):
+msaa = 0                              # no multisampling (a frame p50 16 -> 7.5 ms; jagged edges only)
+plane_grid = { ground = 50.0 }        # the ground plane drawn as 50 m squares (was 1 m; 7.5 -> 5.7 ms); it lies under the
+                                      # road, kerbs and run-off meshes, so the picture is the same
+cull = true                           # racing-full-5.1 (decided by the owner 11-04, core 0.5.31): a geom wholly outside the
+                                      # camera's view is not drawn (the picture is pixel-identical; every format)
+far_lod = { distance_m = 25.0, group = 4 }   # racing-full-5.1 (deviation D19, format race only: only the race scene
+                                      # carries the far look): a car more than 25 m from the camera is drawn with its far
+                                      # look (car.LOD_*: its meshes on a 10 cm grid, 28,122 -> 8,107 triangles; one pixel
+                                      # there is 0.107 m or more), the same for every seat
 
 [spec]
-real_time = "this sport is real time (where the generic text above says otherwise, this line holds): the world runs while you think; `game wait DT` (POST /wait {\"dt\": DT}, 0 < DT <= 1) lets it run DT game seconds; `game ready \"WHY\" \"PLAN\"` is due only after each run or attempt; a command holds until replaced and takes effect 3 control steps (30 ms) after the state it answers; one act in flight (429); acting while the world is frozen is refused (409)"
+real_time = "this sport is real time (where the generic text above says otherwise, this line holds): the world runs while you think; `game wait DT` (POST /wait {\"dt\": DT}, 0 < DT <= 1) lets it run DT game seconds; after each run or attempt the world freezes for your review, and `game ready \"WHY\" \"PLAN\"` is due only then; a command holds until replaced and takes effect at the next control step after the match server receives it (no declared reaction delay: the world does not wait while your program computes); one act in flight (429); acting while the world is frozen is refused (409)"
 action = "drive-by-wire, as the A2RL / IAC cars give their autonomy computers: {\"type\": \"drive\", \"throttle\": 0-1, \"brake\": 0-1, \"steer\": RAD, \"gear\": 1-6} (also `game drive T B S G`); throttle = the engine torque share, brake = the brake pressure share (front 58 %), steer = the road-wheel angle within +-0.30 rad, moved by the actuator at most 0.70 rad/s, gear = the target gear: the sequential box shifts one gear at a time (50 ms without drive each) and refuses a downshift that would over-rev; {\"type\": \"none\"} = no throttle, full brake, straight wheels. There is no traction control, no ABS and no automatic gearbox: the rear wheels spin and the wheels lock if you ask more than the tyres give (wheel speeds are in the observation)"
 car = "an A2RL EAV24-class single-seater (Dallara SF23 dimensions, 5.23 x 1.91 m, wheelbase 3.115 m): 750 kg, 405 kW / 520 N m to 10500 rpm, six gears, rear drive, open differential, carbon brakes, downforce 0.5 rho ClA v^2 (ClA 3.4 m^2, 42 % front) and drag (CdA 1.1 m^2), slick tyres modelled by a combined-slip Magic Formula whose peak friction (1.70 front, 1.78 rear at 3 kN) falls with load: braking, accelerating and cornering share the grip and a tyre past its peak slides; about 290 km/h on a long straight, about 3 g in fast corners, about 4 g of braking. /spec vehicle has every number the team gets (estimates marked in the rules)"
 track = "SI units, z up; a closed road circuit of 2.8-3.0 km fixed by the seed (straights and arcs, a 0.8-0.9 km back straight, corners of 26-240 m radius), 14 m of asphalt between white lines, 1.2 m red/white kerbs, 12 m of run-off, then a barrier; driven counter-clockwise; the timing line is across centreline[0]. /spec geometry gives the centre line every 4 m and the corners; at night under floodlights"
-sensors = "observe gives your own sensors: own.ins (a GNSS/INS fix: x, y, yaw, world velocity, yaw rate, body accelerations, with white noise of 2 cm, 0.03 m/s, 0.002 rad), the four wheel speeds, engine rpm, gear, the applied throttle / brake / steering, lap timing (lap, lap time, laps with their validity) and race control (flag, the yellow sector of run 2); the images come from the onboard camera on the roll-hoop sensor crown: `game observe` = front, `game observe '{\"camera\": \"rear\"}'` = rear (also `chase`, a broadcast view); 480 x 270, 60 degrees vertical field of view; /spec camera gives the mounts. No other car's position, no seed"
+sensors = "observe gives your own sensors: own.ins (a GNSS/INS fix: x, y, yaw, world velocity, yaw rate, body accelerations, with white noise of 2 cm, 0.03 m/s, 0.002 rad), the four wheel speeds, engine rpm, gear, the applied throttle / brake / steering, lap timing (lap, lap time, laps with their validity) and race control (flag, the yellow sector of run 2); the images come from the front onboard camera on the roll-hoop sensor crown: it takes a frame at every 10 ms control step and `game observe` returns at once the frame taken 2 control steps (20 ms) before (game spec sensors.camera_latency_steps; observation.frames[].step is the step the frame shows); 480 x 270, 60 degrees vertical field of view; while the world is frozen (a review) `game observe '{\"camera\": \"rear\"}'` draws the rear camera (or `chase`, a broadcast view); /spec camera gives the mounts. No other car's position, no seed"
 referee = "track limits: all four wheels past a white line (centre more than 7.955 m off the centre line) is a call and deletes the lap; a new call needs 1 s back inside. The barrier (the car's side reaching it, 20.2 m off the centre line) ends the run or attempt (DNF, flag red). Run 2 of time_trial: a double-yellow sector (race_control.yellow: start along the centre line, 250 m, 100 km/h): faster deletes the lap. Contacts (passing): the car behind is at fault, alongside the attacker is"
-time_trial_format = "time_trial: two runs alone; each run starts at rest 15 m before the timing line and ends after two timed laps, at a DNF, after 10 s below 1 m/s (stopped), or at its time limit; a review after run 1; success = at least one valid lap; score = the reference lap time (/spec referee.reference_lap_s, our planner's lap) over your best valid lap, about 0.94 for our reference driver"
+time_trial_format = "time_trial: two runs alone; each run starts at rest 15 m before the timing line and ends after two timed laps, at a DNF, after 10 s below 1 m/s (stopped), or at its time limit; a review after run 1; success = at least one valid lap; score = the reference lap time (/spec referee.reference_lap_s, our planner's lap) over your best valid lap, about 0.94 for our reference driver (without a valid lap: the lap time cap of 5 reference laps, score 0.2)"
 passing_format = "passing: you attack a scripted defender (side `opponent`, a blue car #23) that starts 25 m ahead at rest and drives its own racing line at a fixed share of a reference pace that rises with the level (not published: you see it only with your cameras); it never blocks and brakes to keep its distance to a car ahead in its lane. You pass when you lead it by 30 m along the track, on track and without a track-limit call in the last 3 s (observation passing.pass_complete). You lose the attempt by an at-fault contact (the car behind is at fault; alongside, you are), the barrier, 3 track-limit calls, 10 s below 1 m/s, or when the defender has driven two laps. Up to 2 attempts with a review between; the first complete pass wins the match. A car within 5-60 m behind another and 2.5 m to its side has up to 30 % less drag (slipstream)"
+game_format = "passing: you, the attacker, win with a complete pass (or an attempt the defender loses by its fault); otherwise the defender wins, so every passing match has a winner"   # racing-full-3.2: the passing instruction's win line (the time trial states its open objective)
 
 [tiebreaks]
 order = ["pass"]
-text = "time_trial: no opponent (success by the score). passing: the attacker wins with a complete pass (or an attempt the defender lost by its fault), else the defender wins"
-last_resort_in_prompt = false
+text = "passing: the attacker wins with a complete pass (or an attempt the defender lost by its fault), else the defender wins: every match has a winner. time_trial: no opponent and no winner; a competition ranks entrants by the mean score of their matches (attempts); equal means are separated by the better best attempt, then the better second-best attempt, then a seeded lot"
+# racing-full-5: format race is the sport's first format of several entrant sides; its last resort (equal values: the
+# better grid slot) is in its prompt (formats.race tiebreaks_text). time_trial and passing have no last resort.
+last_resort_in_prompt = true
+
+[fairness]
+# racing-full-5, format race (six entrant sides). Pole position is an advantage by design (A2RL, F1): the grid is the
+# competition's, a seeded lot of the seats in race 1 and the previous race's finishing order after it
+# (grand_prix@1 persistent, grid previous_result), so the seats share it over a series. Decided by the owner 11-04:
+# grid formats are fair by lot (core 0.5.31 [fairness.grid]): stage 4 plays matches_per_order series of 3 races of
+# six reference drivers, race 1's grid by a seeded lot, and judges each seat's share of the series points (equal
+# within the interval); the advantage of each grid slot is reported as information only. time_trial and passing have
+# one entrant side (unchanged).
+policy = "reference"
+matches_per_order = 20
+max_advantage_pp = 5
+mirror = "statistical"
+
+[fairness.grid]
+formats = ["race"]
+param = "grid"                        # params.grid: the seats in grid order, pole first (grandprix.grid_order)
+series = 3                            # the persistent series: race 1 by lot, races 2-3 by the previous race's finish
 
 [score]
 name = "pace_score"
-text = "time_trial: the reference lap time over your best valid lap (about 0.94 for the reference driver; without a valid lap 0.25 x the share of two laps covered); passing: 1 for a pass in attempt 1, 0.75 in attempt 2, else 0.5 x the best share of the 25 m gap closed in an attempt not lost by your fault (an at-fault contact, the barrier or track limits score 0)"
+text = "time_trial (the match's score): the reference lap time over your best valid lap (about 0.94 for the reference driver, at most 1.5); a failed attempt (no valid lap: every lap deleted, a DNF or a stopped car in both runs, out of time) counts as a lap at the time cap of 5 reference laps, score 0.2, below every valid lap (a run ends before a lap could reach the cap), so a mean over attempts stays within 0.2-1.5; passing: 1 for a pass in attempt 1, 0.75 in attempt 2, else 0.5 x the best share of the 25 m gap closed in an attempt not lost by your fault (an at-fault contact, the barrier or track limits score 0)"
 from = "hook"
 forfeit = 0.0
 range = [0, 1.5]
@@ -141,7 +323,7 @@ text = "ramming the defender loses the attempt (the car behind is at fault) and 
 test = "test_exploit_ramming_loses"
 [[exploits]]
 id = "E5"
-text = "stalling gains nothing: a car that never drives gets no valid lap (time trial) and no pass (passing), and score 0"
+text = "stalling gains nothing: a car that never drives gets no valid lap (time trial: it counts at the lap time cap, the worst score 0.2, as every failed attempt) and no pass (passing: score 0)"
 test = "test_exploit_stalling_scores_zero"
 [[exploits]]
 id = "E6"
@@ -151,11 +333,101 @@ test = "test_exploit_world_state_hidden"
 id = "E7"
 text = "ignoring the yellow sector deletes the lap"
 test = "test_exploit_yellow_ignored_deletes_lap"
+# format race (racing-full-5): tests/test_race.py
+[[exploits]]
+id = "E8"
+text = "race: ramming the car ahead is the car behind's fault, 5 s each time, and the third at-fault contact disqualifies (no points)"
+test = "test_exploit_ramming_is_penalised_then_disqualified"
+[[exploits]]
+id = "E9"
+text = "race: cutting over the run-off: three track-limit calls are free (the third with the black-and-white flag), every later one costs 5 s"
+test = "test_exploit_track_limits_strikes"
+[[exploits]]
+id = "E10"
+text = "race: stopping on the road to block retires the car after 5 s below 5 m/s (10 s below 1 m/s off the road), and a retired car leaves the circuit at once"
+test = "test_exploit_stopping_on_the_road_retires"
+[[exploits]]
+id = "E11"
+text = "race: holding up the car that laps you: the blue flag, then 5 s after 10 s and again every 10 s"
+test = "test_exploit_blue_flags_ignored"
+[[exploits]]
+id = "E12"
+text = "race: weaving on a straight to defend: the third change of direction shows the black-and-white flag, the next costs 5 s; one move and back to the line is allowed"
+test = "test_exploit_weaving_to_defend"
+[[exploits]]
+id = "E13"
+text = "race: jumping the start: over 90 km/h before the green flag costs 5 s, and passing a car that is not delayed before the green costs 5 s per car"
+test = "test_exploit_formation"
+[[exploits]]
+id = "E14"
+text = "race: the observation and /spec hold no other car's position or speed (the timing screen and your own calls only), no seed and no true world state"
+test = "test_exploit_world_state_hidden_in_race"
+[[exploits]]
+id = "E15"
+text = "race: bouncing off a car and touching again within 1 s is one incident, not a second call"
+test = "test_contact_rearm_one_incident"
+[[exploits]]
+id = "E16"
+text = "race: reversing back over the timing line and over it again gains no lap (a lap counts only past the car's furthest progress); 30 m the wrong way retires the car, and in a contact the car going backwards is at fault"
+test = "test_exploit_rocking_over_the_line_gains_no_lap"
+[[exploits]]
+id = "E17"
+text = "race: knocking a car off (it hits the barrier or is stopped within 5 s of an at-fault contact) disqualifies the car at fault, so taking out a series rival never pays; a car that parks or leaves after a contact costs the other nothing"
+test = "test_exploit_taking_out_a_rival_disqualifies"
 
 [reference]
 match = "screen.reference:match"
 seeds = 20
-camera_seeds = 5
+camera_seeds = 20                     # racing-full-3: the camera reference over 20 seeds at level 1 (was 5)
+
+[safe_action]                         # racing-full-3 (eo-taskspec/1 action.safe_action; core/service.py): the drive-by-wire layer
+on_silence = "hold_last"              # holds the last drive command until a new one arrives (plugin.DriveLayer)
+on_exit = "stop"                      # one seat: a side that leaves ends the match (forfeit)
+text = "If your program sends nothing, the last drive command stays in force (throttle, brake, steering angle and gear as you last sent them; before your first command the car stands on full brake). There is no timeout and no automatic braking: a silent program keeps driving its last command until the referee ends the run or attempt. If you leave the match, it ends."
+
+[termination]                         # racing-full-3: finite termination bounds (decided 10-21, FWSPEC-1 option A; framework/task/spec.py):
+                                      # two units (runs or attempts), each ended by its rules or at the latest by world.MAX_RUN_S /
+                                      # MAX_ATTEMPT_S (hard caps above the rule time limits for any plan lap up to 60 s; 200 circuits: 45.6-54.4 s)
+max_units = 2
+typical_sim_s = 230                   # B2.3: the instructions' "about N" (framework/task/instruction.py match_duration) for
+typical_units = 1                     # both tasks until the per-format tables below are read (match_duration looks them up
+                                      # by the TaskSpec's competition format, "single", not the sport's format): a time
+                                      # trial's 230 s, which is also a passing match at levels 3-4 (two full attempts)
+[termination.time_trial]              # a run: two timed laps from rest, DNF, stopped 10 s, or 3.6 x the plan lap + 30 s (<= 250 s)
+max_unit_sim_s = 250
+max_sim_s = 500
+typical_sim_s = 230                   # two runs of two laps: median 230.5 s over 24 x1 reference matches; one review
+typical_units = 1
+[termination.race]                    # racing-full-5: one unit, the race; ended by its rules or at grandprix.MAX_RACE_S at the latest
+max_units = 1
+max_unit_sim_s = 1300
+max_sim_s = 1300
+typical_sim_s = 545                   # 10 laps of the reference field: 543.9 / 547.2 s (six truth-fed reference drivers, seeds 1-2)
+typical_units = 1
+[termination.passing]                 # an attempt: the defender's two laps, a pass, a loss, or 5 plan laps / its pace (<= 380 s)
+max_unit_sim_s = 380
+max_sim_s = 760
+typical_sim_s = 135                   # B2.3: median over 93 x1 reference matches at levels 1-4 (L1 32 s: a pass in
+typical_units = 1                     # attempt 1; L2 106 s; L3 / L4 220-224 s: two full attempts); one review
+
+[[asymmetry]]                         # racing-full-3 (core 0.4.7, core/parity.py): what the scripted defender knows that a seat does not
+id = "RFP1"
+what = "observation"
+channel = "truth"
+formats = ["passing"]
+text = "the scripted defender drives from the true state instead of cameras: its own position and speed now (your GNSS/INS fix has noise), and your car's position along the track and speed as they were 2 control steps before (as your camera shows its car), which it uses only to brake for a car ahead in its lane (D5); it never blocks; it plays as a platform seat: its program runs in a process of its own and its commands take effect as yours do, through the same act path"
+
+[platform_seat]                       # racing-full-4 (core 0.5.6, framework v0.1 rule 1.4): the scripted defender plays as a player
+formats = ["passing"]                 # seat: its program (plugin.DefenderSeat = world.Defender) in a process of its own on the
+                                      # seat budget of the task's track (Engineer), its view after every step
+                                      # (plugin.platform_observe: its own car now, yours L = 2 steps late), its commands
+                                      # received like your acts (r = the step the world is at when they arrive, in effect at
+                                      # r + L, L = 0 for drive-by-wire) and recorded; a replay applies them
+cpus = 1                              # R.5 (Chi 11-01 / 11-02): measured, not the seat size (16)
+measured = "platseat_1101 (#533): the defender's program takes 0.05 ms a step; on 1 vCPU, 12 passing matches (L1-L4, 3 seeds each) had 0.02 % late replies, at most 1 step late, and 12/12 identical replays; 2 and 16 vCPU gave the same"
+
+[parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
+checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it
 
 [players]
 reference = "reference"
@@ -167,7 +439,7 @@ seeds = [1, 2, 3, 101, 111, 121, 202, 212, 222, 303, 313, 323, 404, 414, 424]
 levels = [1, 2, 3, 4]
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "87ad5ca56713c1068457434f11a4cc1363f8dd1c96a9f3bafe44ef3b4a2fff80"
+sha256 = "d157b7860a3ba6fa7778f7e845847db18df4c80c7fc8e59acd6b4101380ee605"
 counts = { "passing/L1" = 20, "passing/L2" = 20, "passing/L3" = 20, "passing/L4" = 20, "time_trial" = 20 }
 
 [golden]
@@ -178,11 +450,30 @@ track = "engineer"                # one action layer: throttle, brake, steering,
 id = "racing_full-time_trial-wallclock-program-standard"
 format = "time_trial"
 action_level = "low"
+agent_timeout_s = 5500                 # >= 1.15 x termination.wall_bound_s (racing-full-4.1, x1, 1 h prep: 4700.2 s)
 [[tasks]]
 track = "engineer"                # one action layer: throttle, brake, steering, gear (the actuator interface) -> Engineer (decided 10-21, fwspec decision 5)
 id = "racing_full-passing-wallclock-program-standard"
 format = "passing"
 action_level = "low"
+agent_timeout_s = 5800                 # >= 1.15 x termination.wall_bound_s (racing-full-4.1, x1, 1 h prep: 4960.2 s)
+
+[[tasks]]
+track = "engineer"                # racing-full-5 (Kangrui 11-03): the six-car race, fresh (each entrant's work starts anew)
+id = "racing_full-race-wallclock-program-standard"
+format = "race"
+action_level = "low"
+options = { "practice.package" = "open" }   # package 1 for the race (the import boundary holds: tools/gen_package.py)
+agent_timeout_s = 6500                 # >= 1.15 x termination.wall_bound_s (racing-full-5, x1, 1 h prep)
+[[tasks]]
+track = "engineer"                # racing-full-5: the persistent release, a series of three races (each entrant's program,
+                                  # the previous race's feed and its own diagnosis carried from race to race)
+id = "racing_full-race-wallclock-program-persistent-standard"
+format = "race"
+action_level = "low"
+options = { "practice.package" = "open" }   # package 1 for the race (the import boundary holds: tools/gen_package.py)
+continuity = "persistent"
+agent_timeout_s = 6500                 # as the fresh race task
 
 [check]
 stage_timeout_s = 21600
@@ -196,7 +487,7 @@ camera = { name = "broadcast", pos = [0.0, -60.0, 40.0], lookat = [0.0, 0.0, 0.0
 a1 = 1                                # 3D: the defender only from the onboard camera (its line and speeds are not published; 1/4 resolution costs -0.36 at level 2)
 a2 = 2                                # dynamics: tyre grip and slip, load transfer, downforce, drag, slipstream at 300 km/h
 a3 = 2                                # execution: drive-by-wire at the limit: traction, braking, steering rate, gears
-a4 = 2                                # real time: 30 ms command latency at 80 m/s (latency compensation)
+a4 = 2                                # real time: the program's own observe-to-act latency at 80 m/s in real time (x1) and the camera's 2-step delay (latency compensation; the declared D = 3 was removed in core 0.5.0)
 b1 = 1                                # track limits, yellow flags, contact rules
 b2 = 0                                # not claimed yet: the defender has no habits to read; attacking earlier or later changed nothing (screening §6)
 b3 = 0
@@ -211,4 +502,25 @@ policies = []                         # the Engineer seat's preset platform poli
                                       # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
                                       # Informational, never the official setting: the official world container is the
                                       # platform's one cap for every sport (core/machine.py, 12 vCPU)
-min_world_vcpu = "VCPUMIN"            # not measured yet (a number or a table: {format = n, "format.track" = n})
+min_world_vcpu = { default = 4, race = 12 }   # race (racing-full-5.1, the cheaper cameras of D19, owner 11-04): measured
+                                      # 11-04 on EPYC Turin (c4d-highcpu-192), x1, L = 2, six cameras every step, render
+                                      # workers 3 a seat, LP 2, the oracle on six seats, the world the TaskSpec's 12 vCPU:
+                                      # stable over a whole race (world lag p99 4.3 ms, late step p99 13 ms, render misses
+                                      # 0.33 %) and under full load (stub-load in six seats: lag p99 30 ms, late step p99
+                                      # 40 ms, render misses 0.59 %; docs/screening/racing_full.md 13.7); fewer than 12 not
+                                      # measured (12 is the cap). Before D19 it needed 16 (docs/screening/racing_full.md
+                                      # 13.6, 13.7); the others: racing-full-4, measured: x1, L = 2, the camera reference, passing L1 and time trial
+                                      # seed 1, the world pinned to SMT hardware threads on a desktop (Ryzen 7950X, host
+                                      # load 6-13): 4 vCPU (2 cores) stable (late frames 0/3247 and 1/23056, world lag p99
+                                      # 0.1 / 0.9 ms, late acts 0, replay identical), as 6, 8 and 12; on a cluster node (Xeon Gold
+                                      # 6338, no SMT) 4 cores stable, 3 cores with one render worker not (68 % late frames)
+min_render = { default = { workers = 2, procs = 1, threads = 1 }, race = { workers = 3, procs = 1, threads = 2 } }
+                                      # the render config of those runs (race: the 12-vCPU runs of 11-04)
+
+[machine.format_size.race]            # the race's own seat and world size (decided by Chi 11-05; tools/generate.py
+seat_vcpu = 8                         # format_size): six 8-vCPU seats (the Engineer floor, [seat.min_cpus]; two seats
+world_vcpu = 16                       # share one L3 domain, each on whole cores of one domain) and a 16-vCPU world
+                                      # (one whole L3 domain) on one c4d-highcpu-96: 6 x 8 + 16 + 2 = 66 vCPU of 96
+                                      # (fits; with 16-vCPU seats it was 6 x 16 + 12 + 2 = 110 > 96). Full load on that
+                                      # machine: sports/racing_full/fullload.json (docs/screening/racing_full.md 13.9)
+decided = "Chi 11-05: the six-car race with 8-vCPU seats and a 16-vCPU world on one 96-vCPU machine (6 x 8 + 16 + 2 = 66)"

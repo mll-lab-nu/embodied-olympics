@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "baseball-duel-engineer/c083a07a0190",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:768275676022616ffefef3fc92eca7f7b7180921bee08589da5ee2db4d2c81dc",
+  "lock": "sha256:8e49a4225428f2076dabafb34737aa6294076cff2c87fab725247336fd31c66f",
+  "taskspec": "sha256:bcdef54140becdc394d6ceba278ceaa973bb603c997750d43937a6ff5e30d362"
+ },
+ "release": "sha256:c083a07a01907306bbd575fae4f3ef58f45d28e659bc9b4e4145e661b9ad05e0",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "baseball-duel-engineer"
+}

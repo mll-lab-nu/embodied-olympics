@@ -1,0 +1,12 @@
+{
+ "expect": {
+  "state_sha": "72d60cdccb2edf45490ebd7623f73e7cc366140a9bbac98475c8f4df9cf2a0da",
+  "scores": {
+   "A": 14,
+   "B": 0
+  },
+  "winner": "A",
+  "k": 40
+ },
+ "source": "core/local.py, players {'A': 'reference', 'B': 'random'}, cfg {'sport': 'curling_g1', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 3, 'first': 'A', 'action_level': 'high', 'sides': None}"
+}

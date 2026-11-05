@@ -314,7 +314,7 @@ class World:
         j = (u @ self.point_jacobian(point)).reshape(1, -1)
         x = np.zeros_like(j)
         mujoco.mj_solveM(self.model, self.data, x, j)
-        return float(1.0 / max(1e-12, float(j @ x.T)))
+        return float(1.0 / max(1e-12, float((j @ x.T)[0, 0])))   # [0, 0]: NumPy >= 2.5 refuses float() of a 1x1 array
 
     def apply_impulse(self, point, impulse) -> None:
         """The shuttle's impulse on the racket (N s, world) at a point: qvel += M^-1 J' impulse."""

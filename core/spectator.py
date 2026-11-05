@@ -33,6 +33,13 @@ Live frames and parallel drawing (core 0.5.24): with the video on, Broadcast als
 (StateLog -> /data/spectator_states.pkl); render_video draws them without replaying the match, in RO_VIDEO_PROCS
 processes (render_video's docstring).
 
+The StateLog for a live channel (core 0.5.28, LIVEPROD): RCB_RENDER_VIDEO=live records the StateLog without the
+post-match video (nothing is drawn, the record stays in /data). The StateLog header carries what a render host needs
+to draw the frames without the match's seed or a replay: `scene` (the spectator scene the video would draw: its MJCF,
+its assets inline up to SCENE_INLINE_MAX bytes, else their sha256 digests, which scene_from_header resolves from a
+checkout of the same code), `camera` (the [broadcast] camera at the video's size) and `renderer`. Each key is left out
+when it cannot be made; the header is written once, before the match starts.
+
 Always the whole match (core 0.5.25, Chi 11-04): a video is every frame of the match at the set frame rate, checked
 against the match before it is kept, or there is none; never a part, never a lower rate. RO_VIDEO_COMPLETE=1 (a
 persistent series, whose next match shows it): no budget of its own; the service retries a failed attempt and opens
@@ -72,6 +79,8 @@ def frame_of(m) -> dict | None:
 
 STATES = "spectator_states.pkl"      # core 0.5.24: the video's frames recorded live (StateLog), read by render_video
 STATES_SCHEMA = "ro-spectator-states/1"
+STATELOG_ON = ("1", "live")         # RCB_RENDER_VIDEO values that record the StateLog (core 0.5.28: live = no video)
+SCENE_INLINE_MAX = 8 << 20           # core 0.5.28: a header scene's assets inline up to this many bytes, else digests
 
 
 def uses_spectator_state(sport, m, scene_what: str | None = None, environ=None) -> bool:
@@ -98,12 +107,14 @@ class StateLog:
     render_state(), arrays as float32) plus the sport's event frames, appended to /data/spectator_states.pkl (a pickle
     stream: a header, (k, kind, state) per frame, an end mark). render_video then draws the frames without replaying
     the match (a long match's replay alone took most of the post-match window). It costs the match about 0.05 ms per
-    recorded frame; any failure only switches it off (render_video then replays). Never read back by the match."""
+    recorded frame; any failure only switches it off (render_video then replays). Never read back by the match.
+    Core 0.5.28: also on with RCB_RENDER_VIDEO=live (no video); the header carries the spectator scene, the camera and
+    the renderer when `plugin` is given (header_scene: a render host draws the frames without the seed)."""
 
-    def __init__(self, sport, cfg, m, decl, environ=None):
+    def __init__(self, sport, cfg, m, decl, environ=None, plugin: str | None = None):
         from . import taskspec
         self.f, self.m, self.sport, self.n, self.last_k = None, m, sport, 0, None
-        if taskspec.setting("RCB_RENDER_VIDEO", environ=environ) != "1":
+        if taskspec.setting("RCB_RENDER_VIDEO", environ=environ) not in STATELOG_ON:
             return
         try:
             import pickle
@@ -115,8 +126,12 @@ class StateLog:
             path = Path(taskspec.setting("RCB_DATA", environ=environ)) / STATES
             self.f = open(path, "wb")
             self.dump = lambda x: pickle.dump(x, self.f, protocol=4)
-            self.dump({"schema": STATES_SCHEMA, "fps": fps, "every": self.every, "own": self.own,
-                       "protocol": sport.protocol})
+            head = {"schema": STATES_SCHEMA, "fps": fps, "every": self.every, "own": self.own,
+                    "protocol": sport.protocol}
+            if plugin is not None:
+                head.update(header_scene(sport, plugin, cfg, m, decl, environ))
+            self.dump(head)
+            self.f.flush()                       # the header at once (a live reader waits for it)
         except Exception:  # noqa: BLE001  (spectator output only)
             self.f = None
 
@@ -151,6 +166,115 @@ class StateLog:
         self.f = None
 
 
+def header_scene(sport, plugin: str, cfg, m, decl, environ=None) -> dict:
+    """The StateLog header's scene keys (core 0.5.28, LIVEPROD): {"scene": scene_record(...), "camera": the [broadcast]
+    camera at the video's size, "renderer": the video's renderer}, each left out when it cannot be made (no camera,
+    no scene, any failure). `cfg` is the world's (with the world seed): the scene is the one the video draws."""
+    out: dict = {}
+    try:
+        cam = video_camera(sport, cfg, m, decl)
+        if cam is None or not hasattr(sport, "scene"):
+            return out                           # no video for this sport: nothing to draw
+        vs = video_settings({**decl}, cam, environ)
+        out["camera"] = {**cam, "width": vs["width"], "height": vs["height"]}
+    except Exception:  # noqa: BLE001  (spectator output only)
+        return out
+    try:
+        from . import taskspec
+        import renderers
+        out["renderer"] = taskspec.setting("RO_VIDEO_RENDERER", environ=environ) or cfg.renderer or \
+            (decl.get("observation") or {}).get("renderer") or renderers.DEFAULT
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        scene, what = spectator_scene(sport, plugin, cfg)
+        out["scene"] = scene_record(scene, what)
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def _sha(b: bytes) -> str:
+    import hashlib
+    return "sha256:" + hashlib.sha256(b).hexdigest()
+
+
+def _scene_size(scene) -> int:
+    return 0 if scene is None else sum(len(v) for v in (scene.assets or {}).values()) + _scene_size(scene.match)
+
+
+def scene_record(scene, what: str, inline_max: int | None = None) -> dict:
+    """A renderers.base.Scene as plain data for the StateLog header (core 0.5.28): engine, xml, look, credits, players,
+    the match scene a presentation dresses (`match`, the same form), and the assets: inline ({path: bytes}) when all
+    of them together are at most `inline_max` bytes (default SCENE_INLINE_MAX), else `asset_digests` ({path: sha256})
+    for scene_from_header to find in a checkout. `what`: spectator_scene()'s second value."""
+    inline = _scene_size(scene) <= (SCENE_INLINE_MAX if inline_max is None else inline_max)
+
+    def rec(sc):
+        d = {"engine": sc.engine, "xml": sc.xml, "look": sc.look, "credits": list(sc.credits or ()),
+             "players": bool(sc.players), "match": rec(sc.match) if sc.match is not None else None}
+        if inline:
+            d["assets"] = {str(k): bytes(v) for k, v in (sc.assets or {}).items()}
+        else:
+            d["asset_digests"] = {str(k): _sha(bytes(v)) for k, v in (sc.assets or {}).items()}
+        return d
+    return {"what": what, **rec(scene)}
+
+
+# where a checkout's scene files live (written as one string: tools/ci/testmap.py reads a bare literal naming a data
+# directory as reading that whole tree, which would make every core test depend on every sport; the render host's
+# checkout is read here, never this repository's)
+ASSET_DIRS = tuple("bodies sports renderers core framework".split())
+
+
+def _asset_index(code_root: Path, names: set) -> dict:
+    """{sha256: path} of the checkout's files whose name is one of `names` (the assets a header asks for)."""
+    out: dict = {}
+    for top in ASSET_DIRS:
+        base = Path(code_root) / top
+        if not base.is_dir():
+            continue
+        for f in base.rglob("*"):
+            if f.name in names and f.is_file():
+                try:
+                    out.setdefault(_sha(f.read_bytes()), f)
+                except OSError:
+                    pass
+    return out
+
+
+def scene_from_header(header: dict, code_root=None):
+    """(Scene, what) from a StateLog header (core 0.5.28), or None when the header has no scene or an asset given
+    by digest is not found under `code_root` (a checkout of the code the match ran; matched by content, the file's
+    name and sha256). The render host's way to the exact spectator scene without the match's seed. The camera to
+    draw it with is header["camera"] (a renderers.base.CameraDef dict), the renderer header["renderer"]."""
+    rec = (header or {}).get("scene")
+    if not isinstance(rec, dict) or not rec.get("xml"):
+        return None
+    from renderers.base import Scene
+    want: dict = {}
+
+    def digests(r):
+        if r is None:
+            return
+        want.update({v: Path(k).name for k, v in (r.get("asset_digests") or {}).items()})
+        digests(r.get("match"))
+    digests(rec)
+    index = _asset_index(Path(code_root), set(want.values())) if want and code_root is not None else {}
+    if want and not all(d in index for d in want):
+        return None
+
+    def build(r):
+        if r is None:
+            return None
+        assets = dict(r.get("assets") or {})
+        assets.update({k: index[v].read_bytes() for k, v in (r.get("asset_digests") or {}).items()})
+        return Scene(engine=r.get("engine") or "mujoco", xml=r["xml"], assets=assets, look=r.get("look"),
+                     match=build(r.get("match")), credits=tuple(r.get("credits") or ()),
+                     players=bool(r.get("players")))
+    return build(rec), rec.get("what") or "match"
+
+
 def read_states(path: Path):
     """(header, [(k, kind, state)]) of a complete StateLog file, else None (absent, cut short, unreadable)."""
     import pickle
@@ -175,11 +299,12 @@ def video_fps(decl: dict, environ=None) -> float:
 
 
 class Broadcast:
-    def __init__(self, sport, cfg, m, decl, environ=None, **header):
+    def __init__(self, sport, cfg, m, decl, environ=None, plugin: str | None = None, **header):
         from . import taskspec                   # the one reader of the environment (core 0.4.0)
         self.m, self.log = m, None
         self.clean = lambda x: x                 # the service's scrub of a hidden seed (core/seeds.py)
-        self.states = StateLog(sport, cfg, m, decl, environ)    # core 0.5.24: the video's frames, recorded live
+        # core 0.5.24: the video's frames, recorded live; core 0.5.28: the scene in its header (plugin)
+        self.states = StateLog(sport, cfg, m, decl, environ, plugin=plugin)
         if taskspec.setting("RCB_BROADCAST", environ=environ) != "1" or not WRITER.exists():
             return
         try:

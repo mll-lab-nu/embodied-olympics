@@ -4,7 +4,7 @@
              of PART rows with their joint speeds (a request stays under the server's 64 KiB; a plan with the rows
              still to come before it, under 300), the first one LEAD steps ahead and each one at the control step
              where the one before ends (k0: they join exactly, whenever they arrive) (TECHNIQUE, key
-             poses found offline for this robot by sports/_kit/throwing/optimize.py; the same as techniques.json "standing"),
+             poses found offline for this robot by sports/_kit_offline/throwing/optimize.py; the same as techniques.json "standing"),
              and turns its stance by the heading of the release its robot measured last
              time (observation body.last_release), so the next one leaves towards the middle of the sector. A small
              personal variation of the tempo, drawn from the seed and its bib (never the seat), keeps two references
@@ -24,23 +24,23 @@ RATE = 100
 PART = 140                        # rows per plan
 LEAD = 10                         # the first plan starts this many control steps after the step it is sent at
 TEMPO_SPREAD = 0.02                # the reference's tempo: 1 to 1 + this times as slow, by seed
-TECHNIQUE = {"times": [0.9861, 1.3168, 1.5773, 1.9047, 2.9212], "release_s": 1.4735, "x": -1.748, "y": 0.0,
-             "facing": -18.743, "keys": [
-        [-0.1566, 0.1081, 0.0942, 0.5529, -0.3874, -0.0749, -0.2063, 0.11, 0.0898, 0.575, -0.3601, -0.072, -1.8399,
-         0.2692, -0.0113, -0.3149, 0.5019, 0.4712, 1.2608, 0, 0, 0, 1.1023, -1.4571, -0.6, 0.9373,
-         0.1599, 0.5361, 0.1001],
-        [-0.3976, -0.0375, -0.0457, 1.2397, -0.8411, 0.005, -0.3617, -0.0364, -0.0466, 1.2234, -0.8606, 0.0057, -1.4696,
-         0.1787, 0.4075, 1.1938, 0.0474, -0.0645, 1.1803, 0, 0, 0, 0.5149, -0.3584, -1.6576, 1.3932,
-         0.2494, 0.1428, -0.1514],
-        [-0.2094, -0.0401, -0.2306, 0.6438, -0.4368, -0.0549, -0.0695, -0.0155, -0.2319, 0.551, -0.4859, -0.0464, 2.5209,
-         -0.523, -0.3746, -0.413, 0.0609, 1.0033, 0.867, 0, 0, 0, 0.1769, -2.9873, -0.2961, 0.5438,
-         0.4581, 0.4911, -1.384],
-        [-0.2748, -0.3628, -0.5942, 0.5746, -0.1801, 0.0234, -0.0126, -0.2752, -0.642, 0.5418, -0.4008, 0.1043, 1.6159,
-         -0.03, -0.0255, -0.1578, 0.5392, 0.3518, 1.3536, 0, 0, 0, -0.1504, -1.4992, -2.1471, -0.6312,
-         0.6248, -0.2786, 0.5576],
-        [-0.2337, -0.0602, 0.1286, 0.622, -0.4006, 0.1189, -0.2981, -0.0523, 0.1325, 0.6359, -0.3497, 0.1195, 0.2276,
-         0.2165, -0.2105, 0.5113, 0.5425, -0.3229, 1.5917, 0, 0, 0, 1.0569, -1.3736, -0.4115, 0.4917,
-         -0.2197, -0.6592, -0.208]]}
+TECHNIQUE = {"times": [1.1219, 1.3991, 1.6148, 1.9208, 2.9212], "release_s": 1.5397, "x": -1.553, "y": 0.0,
+             "facing": -31.309, "keys": [
+        [-0.0504, 0.011, -0.0512, 0.3995, -0.35, -0.0229, -0.0156, 0.0125, -0.0507, 0.3679, -0.3533, -0.0225, -2.5622,
+         0.4225, 0.1514, -0.2134, 1.7688, -0.9165, 1.3054, 0, 0, 0, 2.1668, -0.9649, 0.0438, -0.0433,
+         1.8873, 0.7098, -0.5334],
+        [-0.4429, -0.5237, -0.3257, 1.0698, -0.4891, 0.2347, -0.2046, -0.4978, -0.404, 1.0209, -0.6436, 0.2977, -0.7215,
+         0.139, 0.2709, 1.1137, 1.4533, -0.1595, 1.5586, 0, 0, 0, 0.4513, -0.0234, -0.372, 0.844,
+         -0.2982, -0.9718, -0.2472],
+        [0.048, 0.0128, 0.0074, 0.3344, -0.3823, -0.0118, 0.042, 0.0128, 0.0074, 0.3414, -0.3832, -0.0118, 2.1584,
+         -0.7892, -0.0616, 2.11, -0.0237, 0.9358, 0.5467, 0, 0, 0, 0.6211, -3.2543, -0.6922, 1.2685,
+         1.174, 0.0515, -0.0748],
+        [-0.177, -0.0752, -0.2323, 0.5698, -0.3858, -0.0131, -0.0351, -0.051, -0.2384, 0.4703, -0.4296, -0.0031, 1.9986,
+         0.1162, 0.3619, 0.2783, 1.2497, 0.761, 1.4765, 0, 0, 0, 0.4662, -1.6568, -0.9143, -0.8822,
+         1.4367, -0.4522, 1.8946],
+        [-0.1992, -0.2026, -0.6075, 0.3041, -0.0597, -0.0581, 0.0383, -0.1149, -0.6254, 0.2742, -0.2718, 0.0092, -0.3577,
+         0.1237, -0.2799, -0.2527, 1.0547, 0.632, 0.8873, 0, 0, 0, 0.3672, -0.9953, -0.0599, 0.2553,
+         0.875, -0.5277, -0.4423]]}
 
 
 def curve(home, keys, times):
@@ -149,18 +149,6 @@ class Reference(Thrower):
 
     def review(self, reply):
         return "reference: trial recorded", "turn the stance by the measured release heading and throw again"
-
-
-class SkillReference:
-    """The low level's in-loop oracle (sport.toml [modes.low.inloop] reference_class; the skill in the loop): the
-    Reference's high-level decisions (its standing throw, turned by the heading it measured last) sent as throw calls,
-    which the simulator lowers with the seat's own throw.py (solution/skill = lowlevel/reference)."""
-
-    def __init__(self, spec, seat, seed=0):
-        self.ref = Reference(dict(spec, action_level="high"), seat, seed)
-
-    def act(self, view):
-        return self.ref.act(view)
 
 
 class Random(Thrower):
