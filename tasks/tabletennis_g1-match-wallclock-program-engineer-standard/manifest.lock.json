@@ -94,7 +94,7 @@
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
     "path": "integrity.tolerance",
-    "source": "sports/tabletennis_g1/fullload.json: ADHOC-20261104T151659-25d075/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 Blackwell, the whole card shared by the seats via the compose backend, no MIG; 48 vCPU AMD EPYC, 176 GB)"
+    "source": "sports/tabletennis_g1/fullload.json: ADHOC-20261105T095230-8b9041/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 Blackwell in 2 MIG 2g.48gb halves, one per GPU seat, compose backend (docker NVIDIA runtime device_ids, #679 probe); 48 vCPU AMD EPYC, 176 GB)"
    },
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -125,7 +125,7 @@
   },
   "legacy_task_id": "tabletennis_g1-match-wallclock-program-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:606966b48cdbffdbfeafcbbf8e7447c9a074403c4fdfa189da7527cfcba922f7",
+   "source": "sha256:322aed1ad6c61d32855014b305a3a7fb696008c1c549757f947939f0e3e38603",
    "stale": null
   },
   "resolver": "framework.task.lock",

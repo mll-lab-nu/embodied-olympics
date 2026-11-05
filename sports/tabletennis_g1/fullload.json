@@ -3,33 +3,33 @@
  "rows": [
   {
    "backend_id": "compose-kangrui-fl-tt",
-   "code_note": "the tasks as generated at 5cfef1be0 (g1tt-12); the VM's copy carried one local patch that is not in the branch: EO_GPU_SHARE (framework/backends/compose.py, framework/run/alloc.py), so that a duel's two GPU seats share the one card; the later commits change text only ([devworld.practice_player] strength, typical_sim_s)",
-   "code_sha": "5cfef1be0",
+   "code_note": "the branch head 6c1d0d1a1 as committed (no local patch); compose backend after #679: each GPU seat its own MIG 2g.48gb+gfx instance by its MIG UUID (docker NVIDIA runtime device_ids), the in-seat gpu_probe passed (each seat can compute only on its own instance)",
+   "code_sha": "6c1d0d1a1",
    "gpus_per_seat": 1,
    "integrity": {
-    "acts": 11186,
+    "acts": 9216,
     "late_acts": 0,
-    "late_step_max_s": 0.017997805999812044,
-    "late_step_p99_s": 0.007362064499989172,
+    "late_step_max_s": 0.02088863599999513,
+    "late_step_p99_s": 0.007730872079964684,
     "plan_miss_fraction": 0.0,
-    "render_miss_fraction": 0.000779,
-    "world_lag_max_s": 0.013,
-    "world_lag_p99_s": 0.001
+    "render_miss_fraction": 0.001485,
+    "world_lag_max_s": 0.0109,
+    "world_lag_p99_s": 0.0012
    },
-   "judged_at": "2026-11-04T15:35:55Z",
-   "limits": "the GPU: the whole card shared by the seats (no MIG halves on this machine); the match's own GPU use is none; memory exercised: the burners held half the player's 24g share in each seat",
+   "judged_at": "2026-11-05T10:31:19Z",
+   "limits": "the GPU: one MIG 2g.48gb+gfx half per GPU seat (the official seat GPU); the match's own GPU use is none; memory exercised: the burners held half the player's 24g share in each seat",
    "load": {
     "A": {
      "burners": 16,
-     "busy_cores": 14.54,
-     "cpu_s": 6695.1,
+     "busy_cores": 14.6,
+     "cpu_s": 6431.0,
      "gpu": {
-      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
-      "matmuls": 118749,
-      "wall_s": 460.12
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 117229,
+      "wall_s": 440.14
      },
-     "mem_rss_mb": 12454.8,
-     "mem_rss_peak_mb": 12454.8,
+     "mem_rss_mb": 12454.9,
+     "mem_rss_peak_mb": 12454.9,
      "plan": {
       "cpus": 16,
       "gpu": true,
@@ -45,7 +45,7 @@
       "memory_limit_mb": 24576
      },
      "seat_cgroup": {
-      "memory.current": 12832.1,
+      "memory.current": 12862.3,
       "memory.events": {
        "high": 0,
        "low": 0,
@@ -55,22 +55,22 @@
        "oom_kill": 0
       },
       "memory.max": 24576.0,
-      "memory.peak": 12891.9,
+      "memory.peak": 12923.2,
       "memory.swap.current": 0.0
      },
-     "wall_s": 460.3
+     "wall_s": 440.5
     },
     "B": {
      "burners": 16,
-     "busy_cores": 14.57,
-     "cpu_s": 6707.6,
+     "busy_cores": 14.61,
+     "cpu_s": 6432.6,
      "gpu": {
-      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
-      "matmuls": 118617,
-      "wall_s": 460.11
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 116906,
+      "wall_s": 440.11
      },
-     "mem_rss_mb": 12454.6,
-     "mem_rss_peak_mb": 12454.6,
+     "mem_rss_mb": 12454.4,
+     "mem_rss_peak_mb": 12454.4,
      "plan": {
       "cpus": 16,
       "gpu": true,
@@ -86,7 +86,7 @@
       "memory_limit_mb": 24576
      },
      "seat_cgroup": {
-      "memory.current": 12831.8,
+      "memory.current": 12831.2,
       "memory.events": {
        "high": 0,
        "low": 0,
@@ -96,17 +96,17 @@
        "oom_kill": 0
       },
       "memory.max": 24576.0,
-      "memory.peak": 12892.0,
+      "memory.peak": 12895.1,
       "memory.swap.current": 0.0
      },
-     "wall_s": 460.4
+     "wall_s": 440.4
     }
    },
-   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 Blackwell, the whole card shared by the seats via the compose backend, no MIG; 48 vCPU AMD EPYC, 176 GB)",
-   "release": "sha256:1e7ccc7c2828d0084ddc29f6e4011a3c3e68a0e3295a07e2dad24630cdac4345",
-   "report": "ADHOC-20261104T152533-71d760/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 Blackwell, the whole card shared by the seats via the compose backend, no MIG; 48 vCPU AMD EPYC, 176 GB)",
+   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 Blackwell in 2 MIG 2g.48gb halves, one per GPU seat, compose backend (docker NVIDIA runtime device_ids, #679 probe); 48 vCPU AMD EPYC, 176 GB)",
+   "release": "sha256:49f8f2207c4d781d62fa57015a75a988d120ef65c23098c6b20464e835ed3b94",
+   "report": "ADHOC-20261105T094000-108b96/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 Blackwell in 2 MIG 2g.48gb halves, one per GPU seat, compose backend (docker NVIDIA runtime device_ids, #679 probe); 48 vCPU AMD EPYC, 176 GB)",
    "result": "pass",
-   "run_id": "ADHOC-20261104T152533-71d760/run-1",
+   "run_id": "ADHOC-20261105T094000-108b96/run-1",
    "seats": 2,
    "slowdown": 1.0,
    "sport": "tabletennis_g1",
@@ -128,33 +128,33 @@
   },
   {
    "backend_id": "compose-kangrui-fl-tt",
-   "code_note": "the tasks as generated at 5cfef1be0 (g1tt-12); the VM's copy carried one local patch that is not in the branch: EO_GPU_SHARE (framework/backends/compose.py, framework/run/alloc.py), so that a duel's two GPU seats share the one card; the later commits change text only ([devworld.practice_player] strength, typical_sim_s)",
-   "code_sha": "5cfef1be0",
+   "code_note": "the branch head 6c1d0d1a1 as committed (no local patch); compose backend after #679: each GPU seat its own MIG 2g.48gb+gfx instance by its MIG UUID (docker NVIDIA runtime device_ids), the in-seat gpu_probe passed (each seat can compute only on its own instance)",
+   "code_sha": "6c1d0d1a1",
    "gpus_per_seat": 1,
    "integrity": {
-    "acts": 9386,
+    "acts": 8462,
     "late_acts": 0,
-    "late_step_max_s": 0.01800967999997738,
-    "late_step_p99_s": 0.0074597274801726475,
+    "late_step_max_s": 0.021081253000147626,
+    "late_step_p99_s": 0.00790018390006253,
     "plan_miss_fraction": 0.0,
-    "render_miss_fraction": 0.000829,
-    "world_lag_max_s": 0.008,
-    "world_lag_p99_s": 0.0011
+    "render_miss_fraction": 0.001714,
+    "world_lag_max_s": 0.0111,
+    "world_lag_p99_s": 0.0012
    },
-   "judged_at": "2026-11-04T16:06:47Z",
-   "limits": "the GPU: the whole card shared by the seats (no MIG halves on this machine); the match's own GPU use is none; memory exercised: the burners held half the player's 24g share in each seat",
+   "judged_at": "2026-11-05T10:31:19Z",
+   "limits": "the GPU: one MIG 2g.48gb+gfx half per GPU seat (the official seat GPU); the match's own GPU use is none; memory exercised: the burners held half the player's 24g share in each seat",
    "load": {
     "A": {
      "burners": 16,
-     "busy_cores": 14.74,
-     "cpu_s": 12104.5,
+     "busy_cores": 14.83,
+     "cpu_s": 11574.0,
      "gpu": {
-      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
-      "matmuls": 211232,
-      "wall_s": 820.14
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 207694,
+      "wall_s": 780.14
      },
-     "mem_rss_mb": 12455.4,
-     "mem_rss_peak_mb": 12455.4,
+     "mem_rss_mb": 12455.3,
+     "mem_rss_peak_mb": 12455.3,
      "plan": {
       "cpus": 16,
       "gpu": true,
@@ -170,7 +170,7 @@
       "memory_limit_mb": 24576
      },
      "seat_cgroup": {
-      "memory.current": 12831.7,
+      "memory.current": 12831.6,
       "memory.events": {
        "high": 0,
        "low": 0,
@@ -180,22 +180,22 @@
        "oom_kill": 0
       },
       "memory.max": 24576.0,
-      "memory.peak": 12901.0,
+      "memory.peak": 12899.1,
       "memory.swap.current": 0.0
      },
-     "wall_s": 821.0
+     "wall_s": 780.6
     },
     "B": {
      "burners": 16,
-     "busy_cores": 14.74,
-     "cpu_s": 12091.6,
+     "busy_cores": 14.83,
+     "cpu_s": 11576.2,
      "gpu": {
-      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
-      "matmuls": 211323,
-      "wall_s": 820.14
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 207222,
+      "wall_s": 780.14
      },
-     "mem_rss_mb": 12455.5,
-     "mem_rss_peak_mb": 12455.5,
+     "mem_rss_mb": 12455.0,
+     "mem_rss_peak_mb": 12455.0,
      "plan": {
       "cpus": 16,
       "gpu": true,
@@ -221,17 +221,17 @@
        "oom_kill": 0
       },
       "memory.max": 24576.0,
-      "memory.peak": 12905.1,
+      "memory.peak": 12899.4,
       "memory.swap.current": 0.0
      },
-     "wall_s": 820.6
+     "wall_s": 780.6
     }
    },
-   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 Blackwell, the whole card shared by the seats via the compose backend, no MIG; 48 vCPU AMD EPYC, 176 GB)",
-   "release": "sha256:5326cb01cd8d91d5a241d81b3088fa68e953a957a6eef60bda011a66fd9f85a7",
-   "report": "ADHOC-20261104T155023-836207/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 Blackwell, the whole card shared by the seats via the compose backend, no MIG; 48 vCPU AMD EPYC, 176 GB)",
+   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 Blackwell in 2 MIG 2g.48gb halves, one per GPU seat, compose backend (docker NVIDIA runtime device_ids, #679 probe); 48 vCPU AMD EPYC, 176 GB)",
+   "release": "sha256:01c6a6768362e97b215210299aa21e6181c795c35a441e600a7813dc7615513d",
+   "report": "ADHOC-20261105T100050-197d36/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 Blackwell in 2 MIG 2g.48gb halves, one per GPU seat, compose backend (docker NVIDIA runtime device_ids, #679 probe); 48 vCPU AMD EPYC, 176 GB)",
    "result": "pass",
-   "run_id": "ADHOC-20261104T155023-836207/run-1",
+   "run_id": "ADHOC-20261105T100050-197d36/run-1",
    "seats": 2,
    "slowdown": 1.0,
    "sport": "tabletennis_g1",
@@ -253,33 +253,33 @@
   },
   {
    "backend_id": "compose-kangrui-fl-tt",
-   "code_note": "the tasks as generated at 5cfef1be0 (g1tt-12); the VM's copy carried one local patch that is not in the branch: EO_GPU_SHARE (framework/backends/compose.py, framework/run/alloc.py), so that a duel's two GPU seats share the one card; the later commits change text only ([devworld.practice_player] strength, typical_sim_s)",
-   "code_sha": "5cfef1be0",
+   "code_note": "the branch head 6c1d0d1a1 as committed (no local patch); compose backend after #679: each GPU seat its own MIG 2g.48gb+gfx instance by its MIG UUID (docker NVIDIA runtime device_ids), the in-seat gpu_probe passed (each seat can compute only on its own instance)",
+   "code_sha": "6c1d0d1a1",
    "gpus_per_seat": 1,
    "integrity": {
-    "acts": 3418,
+    "acts": 3148,
     "late_acts": 0,
-    "late_step_max_s": 0.015033008000045811,
-    "late_step_p99_s": 0.006183456979945269,
+    "late_step_max_s": 0.019133993999730592,
+    "late_step_p99_s": 0.006455527549951514,
     "plan_miss_fraction": 0.0,
     "render_miss_fraction": 0.0,
-    "world_lag_max_s": 0.005,
+    "world_lag_max_s": 0.0092,
     "world_lag_p99_s": 0.0001
    },
-   "judged_at": "2026-11-04T15:35:55Z",
-   "limits": "the GPU: the whole card shared by the seats (no MIG halves on this machine); the match's own GPU use is none; memory exercised: the burners held half the player's 24g share in each seat",
+   "judged_at": "2026-11-05T10:31:19Z",
+   "limits": "the GPU: one MIG 2g.48gb+gfx half per GPU seat (the official seat GPU); the match's own GPU use is none; memory exercised: the burners held half the player's 24g share in each seat",
    "load": {
     "A": {
      "burners": 16,
-     "busy_cores": 14.74,
-     "cpu_s": 5898.6,
+     "busy_cores": 14.82,
+     "cpu_s": 5930.9,
      "gpu": {
-      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
-      "matmuls": 211816,
-      "wall_s": 400.12
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 118581,
+      "wall_s": 400.1
      },
-     "mem_rss_mb": 12454.7,
-     "mem_rss_peak_mb": 12454.7,
+     "mem_rss_mb": 12454.2,
+     "mem_rss_peak_mb": 12454.2,
      "plan": {
       "cpus": 16,
       "gpu": true,
@@ -295,7 +295,7 @@
       "memory_limit_mb": 24576
      },
      "seat_cgroup": {
-      "memory.current": 12858.3,
+      "memory.current": 12831.5,
       "memory.events": {
        "high": 0,
        "low": 0,
@@ -305,17 +305,17 @@
        "oom_kill": 0
       },
       "memory.max": 24576.0,
-      "memory.peak": 12918.0,
+      "memory.peak": 12888.4,
       "memory.swap.current": 0.0
      },
      "wall_s": 400.3
     }
    },
-   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 Blackwell, the whole card shared by the seats via the compose backend, no MIG; 48 vCPU AMD EPYC, 176 GB)",
-   "release": "sha256:81dd3782271e6006aa54c68d7f0d1a530b2b2d92551a388312ef9678204d8645",
-   "report": "ADHOC-20261104T151659-25d075/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 Blackwell, the whole card shared by the seats via the compose backend, no MIG; 48 vCPU AMD EPYC, 176 GB)",
+   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 Blackwell in 2 MIG 2g.48gb halves, one per GPU seat, compose backend (docker NVIDIA runtime device_ids, #679 probe); 48 vCPU AMD EPYC, 176 GB)",
+   "release": "sha256:612b8e1a196c75697e0a541e8936d6139c0282c45cdd1d069b21f6a3b46a991d",
+   "report": "ADHOC-20261105T095230-8b9041/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 Blackwell in 2 MIG 2g.48gb halves, one per GPU seat, compose backend (docker NVIDIA runtime device_ids, #679 probe); 48 vCPU AMD EPYC, 176 GB)",
    "result": "pass",
-   "run_id": "ADHOC-20261104T151659-25d075/run-1",
+   "run_id": "ADHOC-20261105T095230-8b9041/run-1",
    "seats": 1,
    "slowdown": 1.0,
    "sport": "tabletennis_g1",
@@ -337,33 +337,33 @@
   },
   {
    "backend_id": "compose-kangrui-fl-tt",
-   "code_note": "the tasks as generated at 5cfef1be0 (g1tt-12); the VM's copy carried one local patch that is not in the branch: EO_GPU_SHARE (framework/backends/compose.py, framework/run/alloc.py), so that a duel's two GPU seats share the one card; the later commits change text only ([devworld.practice_player] strength, typical_sim_s)",
-   "code_sha": "5cfef1be0",
+   "code_note": "the branch head 6c1d0d1a1 as committed (no local patch); compose backend after #679: each GPU seat its own MIG 2g.48gb+gfx instance by its MIG UUID (docker NVIDIA runtime device_ids), the in-seat gpu_probe passed (each seat can compute only on its own instance)",
+   "code_sha": "6c1d0d1a1",
    "gpus_per_seat": 1,
    "integrity": {
-    "acts": 2839,
+    "acts": 3316,
     "late_acts": 0,
-    "late_step_max_s": 0.012831427000037365,
-    "late_step_p99_s": 0.006040600139849629,
+    "late_step_max_s": 0.018167131000154768,
+    "late_step_p99_s": 0.006110363599746049,
     "plan_miss_fraction": 0.0,
-    "render_miss_fraction": 0.0,
-    "world_lag_max_s": 0.0083,
+    "render_miss_fraction": 0.000292,
+    "world_lag_max_s": 0.0082,
     "world_lag_p99_s": 0.0001
    },
-   "judged_at": "2026-11-04T15:50:30Z",
-   "limits": "the GPU: the whole card shared by the seats (no MIG halves on this machine); the match's own GPU use is none; memory exercised: the burners held half the player's 24g share in each seat",
+   "judged_at": "2026-11-05T10:31:19Z",
+   "limits": "the GPU: one MIG 2g.48gb+gfx half per GPU seat (the official seat GPU); the match's own GPU use is none; memory exercised: the burners held half the player's 24g share in each seat",
    "load": {
     "A": {
      "burners": 16,
-     "busy_cores": 14.9,
-     "cpu_s": 11329.1,
+     "busy_cores": 14.89,
+     "cpu_s": 11320.5,
      "gpu": {
-      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
-      "matmuls": 401841,
-      "wall_s": 760.1
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 225321,
+      "wall_s": 760.14
      },
-     "mem_rss_mb": 12454.2,
-     "mem_rss_peak_mb": 12454.2,
+     "mem_rss_mb": 12455.5,
+     "mem_rss_peak_mb": 12455.5,
      "plan": {
       "cpus": 16,
       "gpu": true,
@@ -379,7 +379,7 @@
       "memory_limit_mb": 24576
      },
      "seat_cgroup": {
-      "memory.current": 12833.1,
+      "memory.current": 12831.7,
       "memory.events": {
        "high": 0,
        "low": 0,
@@ -389,17 +389,17 @@
        "oom_kill": 0
       },
       "memory.max": 24576.0,
-      "memory.peak": 12897.6,
+      "memory.peak": 12899.5,
       "memory.swap.current": 0.0
      },
      "wall_s": 760.5
     }
    },
-   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 Blackwell, the whole card shared by the seats via the compose backend, no MIG; 48 vCPU AMD EPYC, 176 GB)",
-   "release": "sha256:08ea6abfd62de1feab81b75f98f86adc272a8c59dbf0d4ddf94c616dcd2d8f8b",
-   "report": "ADHOC-20261104T153544-445814/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 Blackwell, the whole card shared by the seats via the compose backend, no MIG; 48 vCPU AMD EPYC, 176 GB)",
+   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 Blackwell in 2 MIG 2g.48gb halves, one per GPU seat, compose backend (docker NVIDIA runtime device_ids, #679 probe); 48 vCPU AMD EPYC, 176 GB)",
+   "release": "sha256:19b7158c0392dd0f66d66d5f1448bca3bb30ca7c2ce8d6e456e707e8738de717",
+   "report": "ADHOC-20261105T101638-3b107f/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 Blackwell in 2 MIG 2g.48gb halves, one per GPU seat, compose backend (docker NVIDIA runtime device_ids, #679 probe); 48 vCPU AMD EPYC, 176 GB)",
    "result": "pass",
-   "run_id": "ADHOC-20261104T153544-445814/run-1",
+   "run_id": "ADHOC-20261105T101638-3b107f/run-1",
    "seats": 1,
    "slowdown": 1.0,
    "sport": "tabletennis_g1",
