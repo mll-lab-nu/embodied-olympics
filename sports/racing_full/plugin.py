@@ -63,7 +63,7 @@ def config_of(cfg) -> dict:
             raise ValueError(f"race laps 1-{GP.RACE_LAPS}")
         pr = params.get("practice") or {}            # a practice world (practice_config): who drives, which cars run
         field = tuple(pr.get("field") or GP.SEATS)
-        return dict(seed=int(cfg.seed), fmt=fmt, level=0, grid=GP.grid_order(params), laps=laps, field=field,
+        return dict(seed=int(cfg.seed), fmt=fmt, level=0, grid=race_grid(cfg), laps=laps, field=field,
                     practice=dict(pr) if pr else None)
     pr = ((getattr(cfg, "params", None) or {}).get("practice") or None) if fmt in ("time_trial", "passing") else None
     if pr:                                            # B13 (11-04): a practice world (practice_config): car A alone,
@@ -81,6 +81,32 @@ def config_of(cfg) -> dict:
         out["field"] = seats
         out["practice"] = dict(pr)
     return out
+
+
+def series_race() -> int:
+    """This race's place in a persistent series: the Runner's continuity (core.taskspec.fixture: each seat's carry_in
+    position, 1-based); 1 for race 1 of a series and for a fresh match."""
+    from core import taskspec
+    c = taskspec.fixture(GP.SEATS).get("continuity") or {}
+    if c.get("mode") != "persistent":
+        return 1
+    return max([int(x.get("position") or 1) for x in (c.get("carry_in") or {}).values() if isinstance(x, dict)] or [1])
+
+
+def race_grid(cfg) -> tuple:
+    """The race's grid, pole first (racing-full-5.2, Chi's review 11-05 item 5; before, the grid was the seat order
+    and the lot of race 1 was drawn only in the tests): params.grid when given (a practice world, stage 4's series);
+    else, in race 2 or later of a persistent series, the seat order (grand_prix@1 seats the previous race's finishing
+    order, the winner in seat A); else (a fresh race, race 1 of a series) a lot drawn from the match seed
+    (grandprix.grid_lot). The grid is written into the match configuration's params (the episode header), so a
+    replay builds the same grid without the Runner's continuity."""
+    params = cfg.params if isinstance(getattr(cfg, "params", None), dict) else {}
+    if params.get("grid"):
+        return GP.grid_order(params)
+    grid = GP.SEATS if series_race() > 1 else GP.grid_lot(cfg.seed)
+    if isinstance(getattr(cfg, "params", None), dict):
+        cfg.params["grid"] = list(grid)
+    return grid
 
 
 def camera_of(query) -> str:
@@ -626,8 +652,10 @@ class RacingFull:
                         field=[dict(seat=s, number=C.SEAT_NUMBERS[s], paint_rgba=WD.COLORS[s], grid_slot=w.st[s]["slot"])
                                for s in GP.SEATS]),
             race_timing=dict(control_dt=WD.DT, physics_dt=WD.PHYSICS_DT, laps=w.laps_total,
-                             start=dict(kind="rolling start from a staggered single file", grid="the seat order (A on "
-                                        "pole) unless the fixture gives another", pole_before_line_m=GP.GRID_POLE_M,
+                             start=dict(kind="rolling start from a staggered single file",
+                                        grid="drawn by lot from the match seed (race 1 of a series too); in a later "
+                                             "race of a persistent series the previous race's finishing order; "
+                                             "config.field gives every car's grid slot", pole_before_line_m=GP.GRID_POLE_M,
                                         gap_m=GP.GRID_GAP_M, stagger_m=GP.GRID_STAGGER_M,
                                         formation_max_kmh=GP.FORM_KMH, formation_tolerance_kmh=GP.FORM_TOL_KMH,
                                         green="when the first car crosses the timing line, at the latest %.0f s after "

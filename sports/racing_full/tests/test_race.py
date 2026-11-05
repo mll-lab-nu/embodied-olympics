@@ -472,6 +472,42 @@ def test_exploit_formation():
     assert not any(e['type'] == 'formation_overtake' for e in w3._formation())
 
 
+def test_race_grid_is_drawn_by_lot_in_the_match():
+    """E24 (Chi's review 11-05, item 5): a race match without a given grid draws it by lot from its seed (the lot was
+    drawn only in the tests; the scheduler's entry order was the grid), in the match itself: SPORT.build, the path the
+    match service takes, deterministic per seed, and written into the configuration (the episode header) so a replay
+    builds the same grid. Race 2 and later of a persistent series keep the seat order (the scheduler seats the previous
+    race's finishing order); race 1 of a series is drawn like a fresh race."""
+    import json
+    import os
+    from core import local
+    grids = {}
+    for seed in range(1, 7):
+        cfg = race_cfg(seed=seed)
+        m = SPORT.build(cfg)
+        grids[seed] = m.w.order
+        assert m.w.order == GP.grid_lot(seed) and sorted(m.w.order) == sorted(GP.SEATS)
+        assert [m.w.st[s]['slot'] for s in m.w.order] == [1, 2, 3, 4, 5, 6]
+        assert cfg.params['grid'] == list(m.w.order)          # the header's configuration carries it
+        again = SPORT.build(race_cfg(seed=seed))
+        assert again.w.order == m.w.order                      # deterministic per seed
+        field = local.seat_spec(SPORT, cfg, 'A', m=m, plugin=PLUGIN)['config']['field']
+        assert {f['seat']: f['grid_slot'] for f in field} == {s: i + 1 for i, s in enumerate(m.w.order)}
+    assert len(set(grids.values())) >= 5 and any(g != GP.SEATS for g in grids.values()), grids
+    assert SPORT.build(race_cfg(seed=1, grid=list('FEDCBA'))).w.order == tuple('FEDCBA')   # a given grid is kept
+    old = os.environ.get('RO_CONTINUITY')
+    try:
+        for position, want in ((1, GP.grid_lot(4)), (2, GP.SEATS), (3, GP.SEATS)):
+            os.environ['RO_CONTINUITY'] = json.dumps({'mode': 'persistent', 'seats': {
+                s: {'position': position, 'of': 3, 'carried': position > 1} for s in GP.SEATS}})
+            assert SPORT.build(race_cfg(seed=4)).w.order == want, position
+    finally:
+        if old is None:
+            os.environ.pop('RO_CONTINUITY', None)
+        else:
+            os.environ['RO_CONTINUITY'] = old
+
+
 def test_grid_is_staggered_single_file():
     w = GP.RaceWorld(3, laps=1, grid=('C', 'A', 'B', 'D', 'E', 'F'))
     L = w.tr.length

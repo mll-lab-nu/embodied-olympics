@@ -26,7 +26,7 @@ simplified shape).
 
 | Rule | Source | Referee call (`World.calls` `type`) | Numbers (grandprix.py) |
 |---|---|---|---|
-| Rolling start from a staggered single file, at rest | S2, S3 | `green` when the first car crosses the timing line | `GRID_POLE_M` 100, `GRID_GAP_M` 20, `GRID_STAGGER_M` 1.5, `FORM_MAX_S` 45 |
+| Rolling start from a staggered single file, at rest | S2, S3 | `green` when the first car crosses the timing line; the grid by lot from the seed (race 1), then the previous race's finishing order | `GRID_POLE_M` 100, `GRID_GAP_M` 20, `GRID_STAGGER_M` 1.5, `FORM_MAX_S` 45 |
 | Formation: speed limit, no passing | S2 (race control's maximum velocity is enforced) | `formation_speed`, `formation_overtake`, then `penalty` | `FORM_KMH` 80 + `FORM_TOL_KMH` 10, `FORM_DELAYED_M_S` 10 |
 | Race length and finish | S3 (20 laps of about 2.4 km), halved for x1 wall time | `chequered`; `finished` for each car at its next crossing | `RACE_LAPS` 10; grace max(30 s, 1.2 plan laps); limit min(1300 s, 45 s + 2 x laps x plan lap) |
 | Track limits | FIA practice (as in the time trial) | `track_limits`, `black_white_flag` (3rd), `track_limits_penalty` + `penalty`; a car still past the line when it crosses the timing line gets a new call (one a lap; 11-05) | `LIMIT_FREE` 3, `PEN_S` 5, `world.LIMIT_REARM_S` 1 |
@@ -56,8 +56,12 @@ simplified shape).
   race is the one every car drives with the most carried knowledge). Owner decision 11-04: format race names its own
   tiebreaks (`[formats.race] tiebreaks_order`: points, then the last race's order, then count-back, which the last
   race's order already settles); the other formats keep the sport's `[tiebreaks]`.
-- **Start order.** Race 1 starts in seat order, and the competition assigns the seats by a seeded lot. Races 2 and 3
-  start in the finishing order of the previous race (`grand_prix@1` persistent, `grid: previous_result`). As in a
+- **Start order.** Race 1's grid is drawn by lot from the match seed, in the match (`plugin.race_grid`,
+  `grandprix.grid_lot`; review 11-05: before, the grid was the seat order, the competition's entry order, and the lot
+  was drawn only in the tests). A fresh race draws the same way. Races 2 and 3 of the persistent series start in the
+  finishing order of the previous race (`grand_prix@1` persistent, `grid: previous_result`: the winner in seat A, and
+  the match keeps the seat order in a race after the first). The drawn grid is written into the match configuration,
+  so a replay builds the same grid. As in a
   sprint series, the result carries into the next grid, and a car that won from pole must defend again from pole.
   Owner decision 11-04: a grid format is fair by lot, as in F1 and A2RL. The check (stage 4) plays series of three
   races of six identical reference drivers, race 1's grid drawn by lot, and asks that every seat's share of the

@@ -2,8 +2,10 @@
 autonomous EAV cars on Yas Marina North). The rules and their sources: RULES_race.md (this directory); every number
 is a constant below, every call an automatic referee decision, and every call is a row of World.calls.
 
-Start      a rolling start from a staggered single file (A2RL 2024 final: a rolling start): the grid order is the seat
-           order (seat A on pole, F last; MatchConfig.params grid = [seats] may give another order), GRID_POLE_M before
+Start      a rolling start from a staggered single file (A2RL 2024 final: a rolling start): the grid order is drawn by
+           lot from the match seed (grid_lot; race 1 of a persistent series too), the seat order in races 2+ of a
+           persistent series (the scheduler seats the previous race's finishing order), or MatchConfig.params grid =
+           [seats] (plugin.race_grid), GRID_POLE_M before
            the timing line and GRID_GAP_M apart, alternately GRID_STAGGER_M left and right of the centre line, at
            rest. Formation (flag "formation"): at most FORM_KMH, no overtaking a car that is not delayed. The green
            flag falls when the first car crosses the timing line (or FORM_MAX_S after the start, whatever happened);
@@ -113,6 +115,14 @@ def grid_poses(tr, order):
         p = tr.xy[j] + tr.tangent[j] * (s - j * tr.ds) + tr.normal[j] * lat
         out[seat] = (p, float(tr.psi[j]))
     return out
+
+
+def grid_lot(seed, seats=SEATS):
+    """The grid by lot (racing-full-5.2, Chi's review 11-05 item 5: the lot was drawn only in the tests, the scheduler
+    used the entry order): the seats in an order drawn from the match seed, pole first; the same seed gives the same
+    grid (F1 / A2RL: the grid is the competition's; here a seeded lot)."""
+    rng = np.random.Generator(np.random.PCG64([int(seed), 0x6121D]))
+    return tuple(seats[i] for i in rng.permutation(len(seats)))
 
 
 def grid_order(cfg_params, seats=SEATS):
