@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:2a9735b45bf8dd7ce97d42a38733e8cf8d5d7e41eb4f4fb2611c90879c31250e",
+   "digest": "sha256:7a81e1183a59443a15a61adfbceda3ad3b83c6fc3b24049ca9283b952e03ba94",
    "in": "seat_runtime",
    "ref": "racing_full-practice@racing-full-5.1+core-0.5"
   },

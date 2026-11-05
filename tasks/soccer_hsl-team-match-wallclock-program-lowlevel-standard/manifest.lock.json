@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:2a24c79d9847e2f98c75216f31e89a5c2aaf728b65b41d9f33187ec4aa583ca0",
+   "digest": "sha256:0886f2e125706b1e3e12c6e07b3debd13e96b00ff25581187f3eaae811d47446",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-29+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-29+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:d2c58c3e44d5a64d2d476ec9c6f1ce38892c9459c13f317e84c8a7ac883eb242",
+   "digest": "sha256:28bf65f29c0ed6ee98474c23cf2ec3ccc71b5e0bcefd80699a1e8c2fa84ffab5",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-29+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-team-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:fe8268ad961b053b0ef4c23b92776814d7e7104e6fb66369c8d8cd931776df6f",
+   "digest": "sha256:1712d03832f6151641ec1f77488ac861ed3707b7622e5bc2c16eb4e10365e6ab",
    "ref": "build:environment/seat"
   },
   "toolkit": {

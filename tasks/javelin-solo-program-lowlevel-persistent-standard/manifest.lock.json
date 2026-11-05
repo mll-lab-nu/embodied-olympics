@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f4dcf08c0fae456743389a9aeea32ac0db7384f268cb89d4bca2399cd7630750",
+   "digest": "sha256:1e344bfbfa9b57020a300ef2abcdb62a0ee4c6b12fe5b2ce9d4cf65ede83e9b1",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-23"
   },
@@ -24,7 +24,7 @@
    "ref": "javelin-practice-player@javelin-23"
   },
   "practice_world": {
-   "digest": "sha256:e2fdff86b95b5df5370ef74c5f30ec6338a50d47bdd4d40628853d68e0c213a3",
+   "digest": "sha256:8168d399e31a9dd15cae96f078cfd79be799728a66ebf9f238a7edfa724d5192",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-23"
   },
@@ -44,7 +44,7 @@
    "ref": "javelin-solo-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f57cb3eb1c58dcfcfcfc7497b5cea92366cc53b18126ba0bbf222ae7ba91380b",
+   "digest": "sha256:de64c80eb9d4e142dbe49d2d9acbf4448d24e7f49a3baf16bfa80d9e8f2f481d",
    "ref": "build:environment"
   },
   "toolkit": {

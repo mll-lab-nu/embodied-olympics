@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:2590b85d802fa3637cb4bc7436335e11e9cdfb2dd71ae56ebab3e396761b6e89",
+   "digest": "sha256:01af6d1b75e45b1e7860b48c6e26ac289bf64d0d6a36fb4434560c6ab21740b7",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
