@@ -1,0 +1,184 @@
+{
+ "schema": "ro-throw-twin/1",
+ "event": "javelin",
+ "source": "sports/javelin/seat/make_twin.py: the plugin's ThrowEvent (sport.toml [spec]) and sports/_kit/throwing/world.py",
+ "implement": {
+  "body": "implement",
+  "first_parts": [
+   "tip"
+  ],
+  "spin": null,
+  "aero": {
+   "model": "Slender",
+   "length": 2.0,
+   "diameter": 0.022,
+   "cp_behind_cg_m": 0.196,
+   "k_lift": 0.03,
+   "k_cross": 0.7,
+   "k_axial": 0.15,
+   "k_damp": 0.6,
+   "axis": 0
+  },
+  "rho": 1.2
+ },
+ "grip": {
+  "equality": "grip",
+  "hand": "right_wrist_yaw_link"
+ },
+ "venue": {
+  "kind": "arc",
+  "radius": 8.0,
+  "sector_deg": 28.96,
+  "runway_width": 4.0,
+  "board": [],
+  "reach_m": 100.0,
+  "cage_m": 0.0,
+  "centre": [
+   -8.0,
+   0.0
+  ]
+ },
+ "style": [
+  {
+   "rule": "OverShoulder",
+   "hand": "right_wrist_yaw_link",
+   "shoulder": "right_shoulder_pitch_link",
+   "min_arm_deg": 45.0
+  },
+  {
+   "rule": "Aligned",
+   "max_deg": 15.0
+  },
+  {
+   "rule": "FacesThrow",
+   "torso": "torso_link",
+   "max_deg": 90.0
+  }
+ ],
+ "fall_rule": {
+  "load_n": 82.0,
+  "load_window_s": 0.1,
+  "tilt_deg": 60.0,
+  "pelvis_z_m": 0.45
+ },
+ "fall_torso": "torso_link",
+ "power_cap_kw": {
+  "peak_10ms": 2.7,
+  "sustained_1s": 1.0
+ },
+ "power_windows_s": {
+  "peak_10ms": 0.01,
+  "sustained_1s": 1.0
+ },
+ "power_foul": true,
+ "settle_s": 1.0,
+ "trial_cap_s": 60.0,
+ "flight_cap_s": 15.0,
+ "wind_max_m_s": 5.0,
+ "jitter_s": 0.002,
+ "jitter_clip_sigma": 3.0,
+ "ready": {
+  "joints": [
+   "left_hip_pitch_joint",
+   "left_hip_roll_joint",
+   "left_hip_yaw_joint",
+   "left_knee_joint",
+   "left_ankle_pitch_joint",
+   "left_ankle_roll_joint",
+   "right_hip_pitch_joint",
+   "right_hip_roll_joint",
+   "right_hip_yaw_joint",
+   "right_knee_joint",
+   "right_ankle_pitch_joint",
+   "right_ankle_roll_joint",
+   "waist_yaw_joint",
+   "waist_roll_joint",
+   "waist_pitch_joint",
+   "left_shoulder_pitch_joint",
+   "left_shoulder_roll_joint",
+   "left_shoulder_yaw_joint",
+   "left_elbow_joint",
+   "left_wrist_roll_joint",
+   "left_wrist_pitch_joint",
+   "left_wrist_yaw_joint",
+   "right_shoulder_pitch_joint",
+   "right_shoulder_roll_joint",
+   "right_shoulder_yaw_joint",
+   "right_elbow_joint",
+   "right_wrist_roll_joint",
+   "right_wrist_pitch_joint",
+   "right_wrist_yaw_joint"
+  ],
+  "q": [
+   -0.09976489927132573,
+   0.00022433536212278267,
+   -6.272114975395798e-05,
+   0.3026400968165955,
+   -0.21355346387481422,
+   -0.000205643550316728,
+   -0.0996500327613794,
+   -0.00029603893030827024,
+   8.190488775156317e-05,
+   0.3030621317945895,
+   -0.2141261629554252,
+   4.2985241246272067e-05,
+   2.948299981161409e-05,
+   0.0026480160082413776,
+   -0.00035887523472127343,
+   0.1974395316609181,
+   0.19445387767189648,
+   -0.0005675406010630122,
+   1.2800827291274557,
+   3.163042646630685e-07,
+   0.0006476872340159834,
+   -0.0007064148460405573,
+   0.16974145436224478,
+   -0.21627116165019902,
+   -0.026933121111682664,
+   1.238362094215199,
+   -0.003071201433278436,
+   -0.013273654001313048,
+   -0.009838717428531448
+  ],
+  "root": [
+   0.009112299353649456,
+   -0.0001492287061462276,
+   0.7831096063994905,
+   0.9999847410133692,
+   0.00011058661087954614,
+   0.005517054486561314,
+   0.00026004003245193086
+  ],
+  "row": [
+   -0.1,
+   0.0,
+   0.0,
+   0.3,
+   -0.2,
+   0.0,
+   -0.1,
+   0.0,
+   0.0,
+   0.3,
+   -0.2,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.2,
+   0.2,
+   0.0,
+   1.28,
+   0.0,
+   0.0,
+   0.0,
+   0.171,
+   -0.224,
+   -0.028,
+   1.237,
+   -0.003,
+   -0.017,
+   -0.011
+  ]
+ }
+}

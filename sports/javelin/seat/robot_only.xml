@@ -245,7 +245,7 @@
                           <geom class="g1_collision" mesh="g1_right_wrist_yaw_link" name="right_wrist_yaw_link_sc0" />
                           <geom pos="0.0415 -0.003 0" quat="1 0 0 0" class="g1_visual" mesh="g1_right_rubber_hand" />
                           <body name="right_mount" pos="0.08 -0.0030 0" quat="0.7071068 0 0.7071068 0" />
-                          <site name="grip" pos="0.1 0 0" quat="0.70711 0 0 0.70711" />
+                          <site name="grip" pos="0.1 0.02 0" quat="0.70711 0 -0.70711 0" />
                         </body>
                       </body>
                     </body>
@@ -253,8 +253,8 @@
                 </body>
               </body>
             </body>
-            <body name="head_cam" pos="0.08 0 0.39" quat="0.955336489125606 0.0 0.29552020666133955 0.0">
-              <camera name="head_left" pos="0 0.025 0" xyaxes="0 -1 0 0 0 1" fovy="58" />
+            <body name="head_cam" pos="0.0576235 0.01753 0.41987" quat="1.0 0.0 0.0 0.0">
+              <camera name="head_left" pos="0 0 0" xyaxes="0 -1 0 0 0 1" fovy="42.5" />
               <camera name="head_right" pos="0 -0.025 0" xyaxes="0 -1 0 0 0 1" fovy="58" />
               <site name="head_center" size="0.01" group="5" />
             </body>

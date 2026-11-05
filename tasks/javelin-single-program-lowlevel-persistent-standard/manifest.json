@@ -30,8 +30,13 @@
    "includes": [
     "practice",
     "rules",
-    "seat_client"
+    "seat_client",
+    "toolkit"
    ]
+  },
+  "toolkit": {
+   "entry": "[seat] files",
+   "from": "sport"
   },
   "world_plugin": {
    "entry": "plugin.py",
@@ -64,40 +69,43 @@
    "bodies/sources.py",
    "bodies/unitree_g1/LICENSE",
    "bodies/unitree_g1/__init__.py",
-   "bodies/unitree_g1/agile.py",
-   "bodies/unitree_g1/agile.toml",
    "bodies/unitree_g1/body.py",
    "bodies/unitree_g1/body.toml",
-   "bodies/unitree_g1/falcon.py",
-   "bodies/unitree_g1/falcon.toml",
-   "bodies/unitree_g1/kick.py",
    "bodies/unitree_g1/meshes",
    "bodies/unitree_g1/meshes_25k",
    "bodies/unitree_g1/model.xml",
-   "bodies/unitree_g1/policy/LICENSE.agile",
-   "bodies/unitree_g1/policy/LICENSE.falcon",
-   "bodies/unitree_g1/policy/LICENSE.unitree_rl_gym",
-   "bodies/unitree_g1/policy/agile_g1_velocity_height.npz",
-   "bodies/unitree_g1/policy/falcon_g1_29dof.npz",
-   "bodies/unitree_g1/policy/g1_deploy_mujoco.yaml",
-   "bodies/unitree_g1/policy/motion.npz",
-   "bodies/unitree_g1/unitree_walk.py",
-   "bodies/unitree_g1/unitree_walk.toml",
    "core/",
    "renderers/",
+   "sports/_kit/throwing/stand.py",
    "sports/javelin/lowlevel/cases/public.jsonl",
+   "sports/javelin/plugin.py",
+   "sports/javelin/seat/g1_chain.json",
+   "sports/javelin/seat/g1_javelin_twin.xml",
+   "sports/javelin/seat/g1_twin.xml",
+   "sports/javelin/seat/javelin_world.json",
+   "sports/javelin/seat/make_twin.py",
    "sports/javelin/seat/robot_only.xml",
+   "sports/javelin/seat/throw_gpu.py",
+   "sports/javelin/seat/throw_parity.py",
    "sports/javelin/seat/thrower.xml",
-   "sports/javelin/seat/toolkit.toml"
+   "sports/javelin/seat/toolkit.toml",
+   "sports/javelin/skill_api.py",
+   "sports/javelin/sport.toml"
   ],
   "deny": [
+   "sports/javelin/boss.json",
+   "sports/javelin/boss.py",
+   "sports/javelin/boss_techniques.json",
    "sports/javelin/builtin_players.py",
+   "sports/javelin/grade.py",
    "sports/javelin/lowlevel/boundary/throw.py",
    "sports/javelin/lowlevel/cases/hidden.jsonl",
    "sports/javelin/lowlevel/evaluator.py",
    "sports/javelin/lowlevel/reference/data.json",
    "sports/javelin/lowlevel/reference/throw.py",
-   "sports/javelin/lowlevel/reference_results.json"
+   "sports/javelin/lowlevel/reference_results.json",
+   "sports/javelin/techniques.json",
+   "sports/javelin/throws.json"
   ]
  },
  "schema": "eo-task-manifest/1",
@@ -118,6 +126,7 @@
     "name": "kit"
    }
   ],
+  "policies": [],
   "renderer": {
    "decl": "renderers/__init__.py",
    "name": "renderers"
@@ -131,5 +140,5 @@
   "instruction": "instruction.md",
   "spec": "taskspec.json"
  },
- "task_key": "javelin-single-athlete"
+ "task_key": "javelin-single-engineer-persistent"
 }
