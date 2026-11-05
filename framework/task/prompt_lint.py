@@ -65,8 +65,8 @@ def banned_words() -> set:
     except OSError:
         extra = []
     words |= {x.strip() for x in extra if x.strip() and not x.startswith("#")}
-    # parts of harness / model names that are ordinary words of the seat text ("build" of grok-build, "pro" of
-    # kimi-k3.1-pro: "RTX PRO 6000", "build a program"); the whole names stay banned
+    # parts of harness / model names that are ordinary words of the seat text ("build" of a "<name>-build" harness,
+    # "pro" of a "<model>-pro" model: "RTX PRO 6000", "build a program"); the whole names stay banned
     return {w.lower() for w in words if w.lower() not in ("code", "the", "build", "pro")}
 
 

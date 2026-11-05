@@ -55,8 +55,8 @@ def waived(r: dict) -> bool:
 
 
 RENDER_MISS_OK = 0.05      # a re-test world on CPU nodes renders a few camera frames late: up to 5 % is still measured
-#                            (the match rule is 1 %); retest.toml render_miss_ok per sport (drone: 0, a late camera
-#                            crashes a racer: the reference flew 0.3 instead of 1.6); the result keeps the fault
+#                            (the match rule is 1 %); retest.toml render_miss_ok per sport (0 where a late camera
+#                            crashes a racer: one reference flew 0.3 instead of 1.6); the result keeps the fault
 
 
 def _render_miss(note: str):

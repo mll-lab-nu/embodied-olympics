@@ -58,7 +58,10 @@ TEAMS = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
 TEAM_ROBOTS = {t: tuple(r for r in ROBOTS if r[0] == t) for t in "AB"}
 N = TEAM_SIZE
-REVISION = "soccer-rc-25"                   # soccer-rc-25 (HSLSTALL 11-04, Chi: "handle it by the real rules";
+REVISION = "soccer-rc-28"                   # the sport's revision (sport.toml; final.json world_revision, the twin's
+                                            # labels): soccer-rc-26 (decals) and -27 (TEAMDUEL) left it at rc-25
+                                            # (FIX705B 11-05, as flagfootball's rc-14 label fix); soccer-rc-28 (FIX705B):
+                                            # joint rows clipped, not refused (plugin); soccer-rc-25 (HSLSTALL 11-04, Chi: "handle it by the real rules";
                                             # numbered after #669 = soccer-rc-24, #657 = -23): no game stuck during a
                                             # set play (in_set_play; the autoreferee), a free kick nobody takes expires
                                             # after FREE_KICK_S and lifts its restrictions (Law 13.4 Failed Free Kick);

@@ -717,7 +717,7 @@ def test_open_robot_control():
     from g1team import Arbiter
     from g1team import OpenArbiter
     from g1team import OwnLegs
-    single = MatchConfig(sport="baseball", format="single", seats=("A",), seed=1, first="A", action_level="low",
+    single = MatchConfig(sport="baseball", format="match", seats=("A",), seed=1, first="A", action_level="low",
                          level=1)
     m = match(single)
     s = m.batter_slot()

@@ -118,7 +118,7 @@ def test_late_fixed_camera_has_its_pose():
 def test_public_spec_has_no_number_that_follows_the_robot():
     """The property itself: over 300 steps no number of /spec tracks the robot's true x (within 0.5 m and moving)."""
     m = Rig()
-    cfg = MatchConfig(sport="rig", format="single", seats=("A",), seed=1)
+    cfg = MatchConfig(sport="rig", format="solo", seats=("A",), seed=1)
     reads, xs = [], []
     for k in range(300):
         if k % 10 == 0:
@@ -147,7 +147,7 @@ def test_seat_spec_through_local():
         def build(cfg):
             return m
 
-    cfg = MatchConfig(sport="rig", format="single", seats=("A",), seed=1)
+    cfg = MatchConfig(sport="rig", format="solo", seats=("A",), seed=1)
     sp0 = local.seat_spec(S, cfg, "A", m)
     assert by_name(sp0["cameras"])["chase"]["pos"] == [-2.0, 0.0, 1.0]
     for _ in range(10):

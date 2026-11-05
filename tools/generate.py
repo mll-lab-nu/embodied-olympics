@@ -939,6 +939,9 @@ def taskspec(d, t, tid) -> dict:
                        "clock_s": sec(tm.get("clock_s", 3600)) if proto == "turn" else None},
             **({"review": {"windows_s": {r: sec(w["window_s"]) for r, w in sorted(windows.items())}}}
                if windows else {}),
+            # core 0.5.34 (Chi 11-05, option C): the model access rule's numbers, the same as the Task's TaskSpec
+            # integrity.tolerance.model_access_lost; the world gives lost preparation time back up to its cap
+            "integrity": {"tolerance": {"model_access_lost": task_spec.model_access_tolerance()}},
             "options": {k: jsonable(v) for k, v in opts.items()},
             # the post-match request the world shows after the final whistle (core 0.4.9; = the Task's TaskSpec)
             "deliverables": task_spec.deliverables(opts["final_program"], persistent=continuity(t) == "persistent"),
@@ -2227,7 +2230,8 @@ TEAM_SPACE_ROOT = "/teamspace"       # the world's mount of every seat's team wo
 def team_space(d, t) -> str | None:
     """The seat path of the team workspace (core 0.5.30, sport.toml [team_space] path, e.g. "/team") when the task's
     format gives a side more than one seat and the task's track is listed ([team_space] tracks), else None. Each seat
-    mounts its own volume there; the world syncs the copies of a side until the kick-off (core/teamspace.py)."""
+    mounts its own volume there; the world syncs the copies of a side until the kick-off and again in every review
+    window (core 0.5.33; core/teamspace.py)."""
     ts_decl = d.get("team_space")
     if not isinstance(ts_decl, dict) or not ts_decl.get("path"):
         return None

@@ -457,6 +457,7 @@ def render_env(procs: int) -> dict:
     """The render processes' environment (core 0.5.26): llvmpipe's threads LP_NUM_THREADS = this process's CPUs over
     the processes (at least 1; the parallelism is the processes'), and IMAGEIO_FFMPEG_EXE resolved once here, so no
     process has to find (run) ffmpeg on its own while its siblings start."""
+    from . import taskspec
     try:
         ncpu = len(os.sched_getaffinity(0))
     except (AttributeError, OSError):
@@ -464,7 +465,7 @@ def render_env(procs: int) -> dict:
     out = {"LP_NUM_THREADS": str(max(1, ncpu // max(1, procs)))}
     try:
         import imageio_ffmpeg
-        out["IMAGEIO_FFMPEG_EXE"] = os.environ.get("IMAGEIO_FFMPEG_EXE") or imageio_ffmpeg.get_ffmpeg_exe()
+        out["IMAGEIO_FFMPEG_EXE"] = taskspec.setting("IMAGEIO_FFMPEG_EXE") or imageio_ffmpeg.get_ffmpeg_exe()
     except Exception:  # noqa: BLE001  (the render then fails loudly, with the library's own message)
         pass
     return out
@@ -522,15 +523,12 @@ RENDER_ENV = ("LP_NUM_THREADS", "IMAGEIO_FFMPEG_EXE")
 
 def render_video(plugin: str, data: Path, fps: float | None = None, hold_s: float = 1.0, environ=None) -> dict:
     """_render_video with this process's render variables (render_env) put back afterwards."""
-    saved = {k: os.environ.get(k) for k in RENDER_ENV}
+    from . import taskspec
+    saved = taskspec.process_snapshot(RENDER_ENV)
     try:
         return _render_video(plugin, data, fps, hold_s, environ)
     finally:
-        for k, v in saved.items():
-            if v is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = v
+        taskspec.process_restore(saved)
 
 
 def _render_video(plugin: str, data: Path, fps: float | None = None, hold_s: float = 1.0, environ=None) -> dict:
@@ -619,7 +617,7 @@ def _render_video(plugin: str, data: Path, fps: float | None = None, hold_s: flo
     t_replay = time.monotonic() - t0
     from renderers.label import frame_label
     procs = max(1, min(vs["procs"], len(states) or 1))
-    os.environ.update(render_env(procs))             # before any renderer is built here or in a spawned process
+    taskspec.process_update(render_env(procs))       # before any renderer is built here or in a spawned process
     R = renderers.load(name)(scene)
     tag = frame_label(R, scene)                      # None: the default renderer on the match scene (no tag)
     R.close()

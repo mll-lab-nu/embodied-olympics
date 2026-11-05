@@ -578,7 +578,7 @@ def _rounds(job) -> list:
     for k in range(k0, k1):
         wind, jitter = np.zeros(3), 0.0
         if k >= 0:
-            c = MatchConfig(sport=ev.name, format="single", seats=("A",), seed=100 + k, first="A", action_level="low")
+            c = MatchConfig(sport=ev.name, format="solo", seats=("A",), seed=100 + k, first="A", action_level="low")
             jitter = float(np.clip(stream(c, "jitter/1/round1").normal(0.0, ev.jitter_s), -3 * ev.jitter_s,
                                    3 * ev.jitter_s))
             wind = windmod.draw(c, "round1", ev.wind_max)

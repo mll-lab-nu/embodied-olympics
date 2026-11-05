@@ -68,6 +68,8 @@ GATEWAY_CREDENTIALS = {
     "meta": ("META_API_KEY",), "gemini": ("GEMINI_API_KEY",),
     # subscriptions whose login the seat holds (auth=seat): the proxy needs no key
     "cloudcode": (), "kimi_code": (),
+    # the self-hosted models (SELFHOST 11-05): one shared key, Bearer, each route to its own host:port
+    "selfhost_glm": ("SELFHOST_API_KEY",), "selfhost_deepseek": ("SELFHOST_API_KEY",),
     "none": (),
 }
 SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{16,}|sk-ant-|ghp_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{20,}|/home/|/data/|/Users/)")

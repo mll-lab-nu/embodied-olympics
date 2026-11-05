@@ -10,7 +10,7 @@ Two modes (MODES; /new scene {"practice_player": ...}, /spec practice_player.mod
            (technique.json), as below. Strong without its truth does the same with its own techniques
 
 A player program of its own, written for practice only: none of the official field's levels (the scripted robots of
-the single format) and not the reference player (builtin_players.py); it shares no code or data with either. It runs
+the solo format) and not the reference player (builtin_players.py); it shares no code or data with either. It runs
 in its own container next to a seat's practice service (core/practice_player.py serves it) and throws for the second seat of a
 practice final (opponent "practice_player": a final of two, sports/_kit/throwing/sport.py practice_config) through the player's
 interface only: its seat's observation (the whitelisted state fields and the camera tiles) and /spec; it acts at the

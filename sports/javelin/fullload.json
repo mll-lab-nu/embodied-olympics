@@ -69,7 +69,7 @@
    "seats": 1,
    "slowdown": 1.0,
    "sport": "javelin",
-   "task_key": "javelin-single-engineer",
+   "task_key": "javelin-solo-engineer",
    "tolerance": {
     "late_step_p99_s": 0.05,
     "model_access_lost": {
@@ -153,7 +153,7 @@
    "seats": 1,
    "slowdown": 1.0,
    "sport": "javelin",
-   "task_key": "javelin-single-engineer-persistent",
+   "task_key": "javelin-solo-engineer-persistent",
    "tolerance": {
     "late_step_p99_s": 0.05,
     "model_access_lost": {

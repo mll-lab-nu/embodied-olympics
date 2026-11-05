@@ -1,6 +1,6 @@
 """tools/check stage 5's reference check (docs/screening/README.md "Reference check", sport.toml [reference]): one
 match of the built-in reference (builtin_players.Reference) on every seat, against the scripted team at `level` in
-format single. perception "camera": the player unchanged (the fixed cameras' images); "truth": the same player with
+format match. perception "camera": the player unchanged (the fixed cameras' images); "truth": the same player with
 its eye replaced by the ball's true position (screening only, no images drawn)."""
 from __future__ import annotations
 
@@ -48,9 +48,9 @@ def _counts(pitches: list, seat: str) -> dict:
 
 
 def reference_match(format: str, level, seed: int, perception: str) -> dict:
-    seats = ("A",) if format == "single" else ("A", "B")
+    seats = ("A",) if format == "match" else ("A", "B")
     kw = {"level": level} if level is not None else {}
-    if format != "single":                                  # a duel: both orders (single: you bat first, the format's)
+    if format != "match":                                  # a duel: both orders (single: you bat first, the format's)
         kw["first"] = seats[seed % 2]
     cfg = MatchConfig(sport=P.SPORT.name, format=format, seats=seats, seed=seed, action_level="high", **kw)
     sport = _Recorded(P.SPORT)
@@ -62,5 +62,5 @@ def reference_match(format: str, level, seed: int, perception: str) -> dict:
     if not r["finished"]:
         raise RuntimeError(f"the match did not finish: {r}")
     sc = r["scores"]
-    them = sc["opponent"] if format == "single" else sc["B"]
+    them = sc["opponent"] if format == "match" else sc["B"]
     return {"won": r["winner"] == "A", "scores": [sc["A"], them], "report": _counts(sport.match.pitches, "A")}

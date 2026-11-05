@@ -4,7 +4,7 @@
  "source": "sha256:a5b2175e823c82d3be082049c1b49a7b0e4d10c935d8e64a0e1711ec25195045",
  "sport": "javelin",
  "tasks": {
-  "javelin-single-program-lowlevel-persistent-standard": {
+  "javelin-solo-program-lowlevel-persistent-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
@@ -85,7 +85,7 @@
     }
    }
   },
-  "javelin-single-program-lowlevel-standard": {
+  "javelin-solo-program-lowlevel-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,

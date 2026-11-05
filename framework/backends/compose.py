@@ -39,7 +39,7 @@ from . import docker as dk
 from . import model_seats as ms
 from . import base
 from . import crash_files
-from .base import Backend, BackendError, EventLog, Plan
+from .base import Backend, BackendError, EventLog, Plan, giveback_extension_s
 
 FORBIDDEN_CLEAR = {"/", "/usr", "/bin", "/sbin", "/etc", "/lib", "/lib64", "/var", "/opt", "/srv", "/data", "/proc",
                    "/sys", "/dev", "/boot", "/tmp", "/app", "/home"}
@@ -660,9 +660,11 @@ class ComposeBackend(Backend):
                 h.ended = {"ended": "world_exited", "reason": None}
                 h.events.add("match_end", reason="world_exited")
                 break
-            cap = float(t0) + h.plan.wall_cap_s + WALL_CAP_MARGIN_S if t0 else deadline
+            ext = giveback_extension_s(fin)          # core 0.5.34: the preparation give-back moved the Host's cap
+            cap = float(t0) + h.plan.wall_cap_s + ext + WALL_CAP_MARGIN_S if t0 else deadline
             if time.time() > min(cap, deadline):
-                h.events.add("wall_cap", wall_cap_s=h.plan.wall_cap_s, t0=t0, fallback=True)
+                h.events.add("wall_cap", wall_cap_s=h.plan.wall_cap_s, t0=t0, fallback=True,
+                             **({"giveback_s": ext} if ext else {}))
                 try:
                     self.abort(h, reason="wall_cap_exceeded", where="runner")
                 except Exception as e:  # noqa: BLE001

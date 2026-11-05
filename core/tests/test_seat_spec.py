@@ -94,7 +94,7 @@ def test_spec_teammates_from_a_fixture_file_and_no_codes_left_empty():
 
 
 def test_spec_platform_opponent_by_category():
-    svc, post = tc.turn_service(["A"], fmt="single")
+    svc, post = tc.turn_service(["A"], fmt="solo")
     try:
         opp = svc.spec("A")[1]["slots"]["opponents"]
         assert [o["kind"] for o in opp] == (["platform"] if svc.m.tiebreaks() else []), opp

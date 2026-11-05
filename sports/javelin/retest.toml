@@ -26,13 +26,13 @@ node = [
 ]
 
 [retest]
-task = "javelin-single-program-lowlevel-standard"   # the official final: the seat and 7 scripted robots, 6 rounds
+task = "javelin-solo-program-lowlevel-standard"   # the official final: the seat and 7 scripted robots, 6 rounds
 plays_as = "A"
 score = "best mark (m): the World's score of the seat (final.json scores)"
 direction = "higher"
 dnf = 0.0                           # no valid mark in the final: 0
 reference = "oracle"                # the platform's reference program on the same seeds (about 14.4 m)
-level = 3                           # the release level's field (seeds cell single/L3); it does not change the mark
+level = 3                           # the release level's field (seeds cell solo/L3); it does not change the mark
 seeds = [9101, 9102, 9103, 9104, 9105, 9106]
 checkpoints = ["kickoff:1", "final:*"]
 seat = { cpus = 16, gpus = 1, memory_gb = 32 }   # the match's seat: a frozen program may search on its GPU in the final

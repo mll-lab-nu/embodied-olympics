@@ -44,7 +44,7 @@ def check(fmt, seats):
 
 
 def test_no_true_state_beyond_own_robots_single():
-    check("single", ("A",))
+    check("match", ("A",))
 
 
 def test_no_true_state_beyond_own_robots_duel():
@@ -52,7 +52,7 @@ def test_no_true_state_beyond_own_robots_duel():
 
 
 def test_spec_head_cameras_are_mounts():
-    cfg = MatchConfig(sport="baseball", format="single", seats=("A",), seed=1, first="A", action_level="high")
+    cfg = MatchConfig(sport="baseball", format="match", seats=("A",), seed=1, first="A", action_level="high")
     m = SPORT.build(cfg)
     cams = local.seat_spec(SPORT, cfg, "A", m, plugin=PLUGIN)["cameras"]
     heads = [c for c in cams if "mount" in c]

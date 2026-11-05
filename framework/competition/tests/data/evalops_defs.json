@@ -1609,7 +1609,7 @@
      "window_s": 600.0
     }
    },
-   "format": "single",
+   "format": "solo",
    "integrity": {
     "abort": "at_breach",
     "on_exceed": "platform_fault",
@@ -6290,7 +6290,7 @@
      "window_s": 600.0
     }
    },
-   "format": "single",
+   "format": "solo",
    "integrity": {
     "abort": "at_breach",
     "on_exceed": "platform_fault",
