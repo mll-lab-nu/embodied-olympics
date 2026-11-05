@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "drone-heat-athlete/9e9952bf973f",
+  "class": "drone-heat-athlete/55ca6eddc097",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
   "instruction": "sha256:f1c09e76d8e9ad3b5169d194cfdcd7ea1bd109a568a8c6936283104021618e66",
-  "lock": "sha256:c09fd93dfb57bfd2d7ebec90d9066b25025ea2211db9859514105a98b2030380",
+  "lock": "sha256:761eec2622924eb536d4e154f9128509a4e7b790219ead3049a72dc3daaba27d",
   "taskspec": "sha256:b47ad8f35337ace4c1255d7e66bc7285fe9a27af099b999c9d3cafc0764d5457"
  },
- "release": "sha256:9e9952bf973ff1051b58470401ca61e099f2ecfc3704d913da4b89eb87f98fff",
+ "release": "sha256:55ca6eddc0976df31400293df5be1e2e19e248a09cbf0ea778d3f59776c1fc1e",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,

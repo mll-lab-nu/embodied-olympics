@@ -9,7 +9,9 @@ RO_TASKSPEC names another file. Two schemas are read:
   "ro-taskspec/1" (gen-1)   {"schema", "id", "variant_of", "arm", "sport", "revision", "core", "generator", "track",
                              "format", "seats", "sides", "level", "protocol", "resource", "seed_cell",
                              "timing": {"prepare_s", "review_s", "match_s", "clock_s"},
-                             "options": {OPTION: value, ...}, "practice": {...}}
+                             "options": {OPTION: value, ...}, "practice": {...},
+                             "review": {"windows_s": {REASON: seconds}} (core 0.5.29: the sport's own review
+                             windows by unit end reason, e.g. half_time; the TaskSpec's review.windows_s)}
   "eo-taskspec/1" (fwspec)  review-notes/handoff/fwspec/taskspec.schema.yaml: slots, timing (control_dt_s, slowdown,
                              start_barrier, prepare_s, wall_cap_s, grace_s, clock_s), termination, action
                              (layer_delay_steps L, in_flight_per_robot K, limits, batch, safe_action; core 0.5.0:
@@ -631,8 +633,14 @@ def read_ro(data: dict) -> dict:
     if "sides" in data:
         match["sides"] = dict(data["sides"]) if data.get("sides") else None
     # the action level is not in a gen-1 file (RCB_ACTION_LEVEL gives it; its `track` is a separate declaration)
+    # core 0.5.29 (REVIEWWIN 11-04): the review windows by unit end reason (sport.toml [timing.review_windows], the
+    # TaskSpec's review.windows_s, e.g. a 600 s half time). Before, an ro-taskspec/1 file carried none, so the world
+    # held every review, half time included, to timing.review_s while the instruction stated the longer window.
+    windows = (data.get("review") or {}).get("windows_s") or {}
+    for reason, v in windows.items():
+        _seconds(f"review.windows_s.{reason}", v)
     return {"id": data.get("id"), "options": data.get("options") or {}, "timing": data.get("timing") or {},
-            "match": match, "action": {}, "review": {}, "slots": None,
+            "match": match, "action": {}, "review": {"windows_s": dict(windows)} if windows else {}, "slots": None,
             # core 0.5.5: a task whose own cameras differ from its sport's (a [[tasks]] entry's observation, e.g. one
             # track's every-step camera) carries the eo-taskspec/1 sensors group (delivery, cameras[].latency_steps)
             "sensors": data.get("sensors") if isinstance(data.get("sensors"), dict) else None, "termination": None,

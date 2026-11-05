@@ -4,7 +4,13 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.26"  # 0.5.26 (TEST1104, 11-04): the series video's render processes stay within the world's pids
+VERSION = "0.5.29"  # 0.5.29 (REVIEWWIN 11-04, numbered after #686/#687's 0.5.27 and #688's 0.5.28; renumber at
+# merge): an ro-taskspec/1 file (the world's runtime TaskSpec, tools/generate.py taskspec) carries review.windows_s,
+# the review windows by unit end reason (sport.toml [timing.review_windows]); read_ro reads them, so a unit that ends
+# for half_time gets its own window (soccer_hsl, soccer_ssl, flagfootball, sim3d: 600 s) as the instruction and the
+# Task's TaskSpec state. Before, the world held the half-time review to timing.review_s (120 s / 300 s) and the seats'
+# spec showed no review_timeout_by_reason_s. No other match, replay or score change.
+# 0.5.26 (TEST1104, 11-04): the series video's render processes stay within the world's pids
 # limit (256): llvmpipe's threads per process LP_NUM_THREADS = CPUs / processes (its default, one per visible CPU,
 # times 8 processes ran the container out of tasks: "No ffmpeg exe could be found", broken pipes), one libx264 thread
 # per process, ffmpeg found once (IMAGEIO_FFMPEG_EXE) before the processes start, the processes capped by pids.max

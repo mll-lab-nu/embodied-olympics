@@ -882,6 +882,10 @@ def taskspec(d, t, tid) -> dict:
 
     def sec(v):
         return None if v is None else jsonable(float(v))
+    # core 0.5.29 (REVIEWWIN 11-04): the review windows by unit end reason (sport.toml [timing.review_windows], e.g. a
+    # 600 s half time), the same values as the Task's TaskSpec review.windows_s; without them the world held every
+    # review to review_s
+    windows = task_spec.review_windows(d) if proto == "realtime" else {}
     return {"schema": core_taskspec().SCHEMA, "id": tid, "variant_of": t.get("_variant_of"),
             "arm": {k: jsonable(opts[k]) for k in sorted(var)},
             "sport": d["sport"]["name"], "revision": d["sport"]["revision"], "core": core_version(),
@@ -892,6 +896,8 @@ def taskspec(d, t, tid) -> dict:
                        "review_s": sec(tm.get("ready_timeout_s", 300)) if proto == "realtime" else None,
                        "match_s": sec(te.get("MATCH_TIMEOUT_S")),
                        "clock_s": sec(tm.get("clock_s", 3600)) if proto == "turn" else None},
+            **({"review": {"windows_s": {r: sec(w["window_s"]) for r, w in sorted(windows.items())}}}
+               if windows else {}),
             "options": {k: jsonable(v) for k, v in opts.items()},
             # the post-match request the world shows after the final whistle (core 0.4.9; = the Task's TaskSpec)
             "deliverables": task_spec.deliverables(opts["final_program"], persistent=continuity(t) == "persistent"),
