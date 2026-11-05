@@ -351,7 +351,13 @@ def fullsave(wait=False):
     if not spec.get("seats"):
         return
     if not SAVED:
-        t = threading.Thread(target=_fullsave_work, args=(spec,))
+        def work():
+            try:
+                _fullsave_work(spec)
+            except Exception as e:  # noqa: BLE001  (the submit side waits for status/fullsave.json)
+                event("fullsave_failed", error=repr(e)[:400])
+                write_json(os.path.join(STATUS, "fullsave.json"), {"t": now(), "error": repr(e)[:400]})
+        t = threading.Thread(target=work)
         t.daemon = True
         SAVED.append(t)
         t.start()

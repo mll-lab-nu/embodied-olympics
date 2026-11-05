@@ -591,7 +591,7 @@ class ApptainerBackend(Backend):
             if not h.reclaimed:
                 self._reclaim(h)
             base_poll(lambda: self.tr.exists(f"{h.rdir}/status/fullsave.json") or
-                      self.tr.exists(f"{h.rdir}/status/done.json"), 3600)
+                      self.tr.exists(f"{h.rdir}/status/done.json") or self.sched.state(h.jid) == "DONE", 3600)
         except Exception as e:  # noqa: BLE001
             h.events.add("fullsave_wait_failed", error=f"{type(e).__name__}: {e}"[:300])
         for s in h.plan.entries:
