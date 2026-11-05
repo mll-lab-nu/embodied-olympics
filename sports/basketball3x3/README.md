@@ -10,6 +10,51 @@ an IK library, a practice simulator), the GPU training kit and the twin, on half
 (`/app/output/skill/throw.py`) is optional: if present it is evaluated after the match as a diagnostic, reported
 separately, never scored.
 
+## low-17 (the maintainer 11-05: x1 at the 20 ms world step; agent BM)
+
+Revision `basketball3x3-low-17+core-0.5.27`: no physics change (the throw data's world marker moved to low-17: the
+low-12 table, walk-in data and B9 throws carry over).
+
+* **Real time x1** (`[timing] slowdown = 1`, `[official] slowdowns = { program = [1] }`; the x5 exception of low-14 to
+  low-16, D16, is withdrawn). What makes it hold:
+  * #703 (merged): the world step without the per-robot Python, bit for bit (BatchPD, one contact-key pass for the
+    self-collision monitors, the contact scan over `d.contact.geom`, the scripted walkers' FALCON without its arm
+    actor's MLP): goldens 3/3 identical, Match.step 19.1 -> 14.2 ms mean on a 7950X;
+  * #686 (merged): core 0.5.27 (our #629's LOCALBATCH, Pingyue's unified core: x1 real time, lent world vCPUs; the
+    KIT_LIB sources.py line);
+  * the camera of soccer_hsl as the maintainer ran x1 (TEST-ONLY tree basketball3x3-x1-test 17bcbccde):
+    `camera_model = "stream"` (a frame of every world step drawn in the background), `render_workers = 4`,
+    `render_procs = 3`, `render_threads = 2`, `png_level = 1`, `world_cpu = true`, `[observation.camera_lod] msaa = 0`.
+  * On a dedicated g4-standard-48 (the release machine class) the reference against L1 at 20 ms met every x1 line
+    twice (#703's body, run B): Match.step p50 / p99 13.5 / 15.2 ms, world lag p99 4.2-4.7 ms, 0 late frames, 0 late
+    acts, valid.
+* **The reference's acts at latency 0 at x1** (the maintainer 11-05: before stages 5 and 6 are rerun). In run B only
+  51-52 % of the low-16 reference's acts took effect at the step they answered (it decided after each state came in,
+  and its decision, about 4 ms, and both transports had to fit the 5-6 ms between a world step's end and the next
+  one's start); it lost 0:2 to L1. low-17's x1 loop (`CoachReference._play_ahead`, only live at a world step shorter
+  than `AHEAD_PERIOD_S`; in process and at x5 nothing changes):
+  * each world step's batch is decided one step ahead, while the previous act waits for its effect: on the state
+    carried one step ahead (the walking robots' step in the toolkit's practice simulator, `_SimAhead` from the x1 side
+    branch 769a91bc3, in a pool of three processes; the other robots' joints and attitude carried by their speeds,
+    `OwnLegs.ahead_state`; t + 0.02 s), and sent the moment that step's state comes in, on the loop's own kept-alive
+    connection (`_Conn`): the critical path is the two transports alone;
+  * the images are observed, decoded and searched in a process of their own (`_Eyes`): nothing of them holds the
+    loop's GIL;
+  * its decision is faster too, with the same numbers: `Gravity.upper` (the held waist and arms' gravity torques) on
+    one row (0.73 -> 0.20 ms a call, bit for bit: test_gravity_upper_is_the_former_upper), its own FALCON without the
+    unused arm actor (bit for bit: test_reference_falcon_skips_the_unused_arm_actor);
+  * tests: test_reference_live_ahead_loop_on_time (the fake live service: every act at latency 0, the walk-in throws
+    go in).
+  Numbers (in process and an offline timing model; the live share is measured on the release machine, stage 6):
+  RESULTS_PENDING.
+* **2 h of preparation** (D15; the maintainer 11-05: the standard 2 h, STANDARDS C1; the only 4 h real match, 11-04,
+  used 82 min of its 4 h): `[timing] start_timeout_s = 7200` (14400 from low-14 to low-16). The worst-case wall time
+  is 12600 s (D23: 7200 s preparation + 41 x 120 s reviews + 480 s x 1), the safety cap 13230 s, the agent's time
+  17400 s (2 h + the x1 worst case after 30 min of preparation, 7200 s, + 3000 s).
+* The scripted team's planning budget (coach.py LEAD_STEPS = 3 world steps) is 60 ms of wall at x1 (0.3 s at x5); the
+  maintainer's x1 runs had 0 late acts.
+* The persistent re-test (`retest.toml`): `wall_min` 10 at x1 (25 at x5).
+
 ## low-16 (the 11-04 standard: docs/STANDARDS_zh.md, agent BN)
 
 - Main 143fd0b09 with core 0.5.27 (#629 LOCALBATCH, renumbered from 0.5.22 after main's 0.5.26). No play
@@ -760,8 +805,9 @@ scene with its drag (1 ms steps, the robot held rigid), `tests` C1-C3; every con
   stoppages (reviews of 120 s); every later stoppage restarts at once inside its world step (its check ball, the
   schedule's team; events `stoppage`, `restart`; referee `reviews_left`); a match that has not ended after its 16th
   check ball (D2) ends at 480 s of world time (referee `world_time_left_s`): more points wins, if level the seeded coin
-  toss. Worst case 14,400 (D15) + 41 x 120 +
-  480 x 5 = 21,720 s of wall time (11,520 s at x10 with 30 min of preparation, up to low-13). Tests E20.
+  toss. Worst case 7,200 (D15, low-17: 2 h) + 41 x 120 +
+  480 x 1 = 12,600 s of wall time (low-17, x1; 21,720 s with 4 h at x5 from low-14 to low-16; 11,520 s at x10 with 30 min
+  of preparation, up to low-13). Tests E20.
 * **The safe action** (`[safe_action.engineer]`, `plugin.SILENCE_S`): a seat silent for 2 s of world time has each
   robot finish the rows of its legs and waist (a plan's or a joints command's) and then stand on the walker (walk 0;
   the waist and the arms hold their targets, the hands are kept); a side that leaves stands at once

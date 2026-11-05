@@ -75,7 +75,7 @@ LEVELS = {1: "coarse", 2: "shooter", 3: "reference"}
 # reference does clearly better against L2 than against L3 and still worse than against L1
 L2_COARSE_SHARE = 0.5
 EVERY = 5  # it decides every 5 world steps (0.1 s, the built-in players' tick in core/local.py)
-LEAD_STEPS = 3  # its planning budget = its reaction delay (world steps; 0.3 s of wall at the official x5, 0.6 s at low-13's x10: three renders, three players)
+LEAD_STEPS = 3  # its planning budget = its reaction delay (world steps; 60 ms of wall at the official x1 since low-17, 0.3 s at low-14..16's x5, 0.6 s at low-13's x10: three renders, three players)
 PROCESS = True  # the brain in its own process (False: a thread of the world's process; the same results)
 
 

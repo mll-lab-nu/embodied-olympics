@@ -2548,7 +2548,8 @@ def test_termination_bounds_follow_the_rules():
     assert tb["max_sim_s"] <= tb["max_units"] * tb["max_unit_sim_s"]
     wall = DECL["timing"]["start_timeout_s"] + 0.2 + tb["max_units"] * DECL["timing"]["ready_timeout_s"] \
         + tb["max_sim_s"] * DECL["timing"]["slowdown"]
-    assert abs(wall - 21720.2) < 1e-6, wall  # the owner's worst case (2026-10-22): 3.2 h at x10; low-14: x5, 4 h prep (D15)
+    assert abs(wall - 12600.2) < 1e-6, wall  # the owner's worst case (2026-10-22): 3.2 h at x10; low-14: x5, 4 h prep (D15);
+    # low-17: x1, 2 h prep (D15, the maintainer 11-05)
     assert all(t.get("agent_timeout_s", 0) > wall for t in DECL["tasks"]), [t.get("agent_timeout_s") for t in DECL["tasks"]]
     m = SPORT.build(TEAM)
     w = m.w

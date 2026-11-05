@@ -19,7 +19,7 @@ name = "basketball3x3"
 title = "Robot basketball 3x3"
 summary = "FIBA 3x3 basketball with six simulated Unitree G1 humanoids of the robot library (real joint, speed and motor limits) on FIBA's official 3x3 court (15 x 11 m, the 2-point arc at 6.75 m, the ring at 3.05 m) with a ball sized for the robot's hand (0.141 m, 134 g) and a 0.34 m ring; your program coaches a team of three robots, against the platform's scripted team (match, levels 1-3) or another program (duel): you get every joint of each robot, legs included (joint targets at 100 Hz with your own gains, any as the real robot's low-level command takes them, the joints read through their sensors), nothing else for your robots (no walking, balance, hold or get-up controller: at every check ball plain joint PD at the default gains holds each joint until you command it, and during live play nobody lifts a fallen robot), half an NVIDIA RTX PRO 6000 with the GPU training kit, the robot library, an IK library and a practice simulator, and develop standing, walking, throwing, catching and moving with the ball yourself; you see the game only through your robots' head cameras; 16 check balls, 8 for each team in turn (at most 480 s of world time); Engineer track only (no skill is given; a throw skill of your own is an optional, unscored diagnostic)"
 protocol = "realtime"
-revision = "basketball3x3-low-16+core-0.5.27"   # = plugin.REVISION; bump on any change that alters play or what a seat sees; what each revision changed: README.md "Revision history"
+revision = "basketball3x3-low-17+core-0.5.27"   # = plugin.REVISION; bump on any change that alters play or what a seat sees; what each revision changed: README.md "Revision history"
 physics = "MuJoCo 3.3.7 (1 ms physics steps, 10 ms control steps, 20 ms world steps; elliptic friction cones (isotropic friction: world.FRICTION_CONE); six Unitree G1 of the robot library (bodies/unitree_g1 g1-7, 29 DOF, Unitree's armature per motor; the Dex3-1's 0.71 kg in each hand: world.DEX3_LINK): every torque through the library's output stage (Unitree's motor torque-speed curves, the URDF effort), every joint through the library's open-control arbiter (bodies/control/opencontrol.py: joint targets saturated at the joint ranges and speed limits, plans refused beyond them, any gains >= 0 with a kp above the simulator's numerical-stability bound clipped, the PD's damping implicit, the PD on the joint sensors' reading: encoder quantum, position and velocity noise), FALCON's released policy (the library's, bodies/unitree_g1/falcon.py) the scripted team's walker on the legs (never a seat robot's: plain joint PD holds a placed seat robot); the ball with quadratic drag (Cd 0.54), Magnus force and rolling resistance, its contacts with the floor, the backboard, the ring and the robots calibrated to FIBA's ball and backboard tests and Cross 2002's bounce (court.py, layer C: tests C1-C3); the net (a ball through the ring is slowed in a cone under it: court.py NET_*); ring, backboard, floor, hand and robot x robot contacts (the hands' boxes included, low-11; the feet's boxes included, not with the floor); each robot's self-collision: the library's pairs, arm x body, arm x arm, leg x leg, the hands' boxes included)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -99,7 +99,7 @@ affects_result = false
 [[deviations]]
 id = "D23"
 rule = "Art. 6 (playing time), the stoppages (D2, D21)"
-text = "a finite evaluation bound (the owner, 2026-10-22): the first 40 stoppages of a match freeze the world for the reviews (D2); every later stoppage restarts at once, without freezing the world and without a review: its game rules still apply (the next check ball beyond the arc, its team the schedule's, D2, D5), the referee's events announce it (stoppage, restart) and the observation counts it (stoppages; referee reviews_left); a match that has not ended after its 16th check ball (D2) ends at 480 s of world time (every 20 ms world step, the check ball's 0.5 s before it is live included; referee world_time_left_s): more points wins, if level a draw or the seeded coin toss (as after the 16th). FIBA's game ends by its clock alone and has no limit on stoppages; without the caps the game clock (it runs only while the ball is live) and the stoppages (each one a review of up to 120 s) bound neither the world time nor the wall time of a match. Data: screening step 4 games had 31-39 stoppages and at most 308.7 s of world time, the random golden (team-random-s2-B, low-7) 99 stoppages in 410 s; the 16 check balls (2026-10-31: the camera reference coach against L2 and L3, 8 games) took 141-151 s of world time with 15 reviewed stoppages, a check ball 8.4-17.4 s; the worst case is now 14400 s of preparation (D15: 4 h) + 41 x 120 s of reviews + 480 s x 5 = 21720 s of wall time (6.0 h; with 30 min of preparation 9120 s at x5, 11520 s at x10 up to low-13)"
+text = "a finite evaluation bound (the owner, 2026-10-22): the first 40 stoppages of a match freeze the world for the reviews (D2); every later stoppage restarts at once, without freezing the world and without a review: its game rules still apply (the next check ball beyond the arc, its team the schedule's, D2, D5), the referee's events announce it (stoppage, restart) and the observation counts it (stoppages; referee reviews_left); a match that has not ended after its 16th check ball (D2) ends at 480 s of world time (every 20 ms world step, the check ball's 0.5 s before it is live included; referee world_time_left_s): more points wins, if level a draw or the seeded coin toss (as after the 16th). FIBA's game ends by its clock alone and has no limit on stoppages; without the caps the game clock (it runs only while the ball is live) and the stoppages (each one a review of up to 120 s) bound neither the world time nor the wall time of a match. Data: screening step 4 games had 31-39 stoppages and at most 308.7 s of world time, the random golden (team-random-s2-B, low-7) 99 stoppages in 410 s; the 16 check balls (2026-10-31: the camera reference coach against L2 and L3, 8 games) took 141-151 s of world time with 15 reviewed stoppages, a check ball 8.4-17.4 s; the worst case is now 7200 s of preparation (D15: 2 h) + 41 x 120 s of reviews + 480 s x 1 (real time, x1) = 12600 s of wall time (3.5 h; 21720 s with 4 h of preparation at x5 from low-14 to low-16, 11520 s with 30 min at x10 up to low-13)"
 affects_result = true
 
 
@@ -223,8 +223,12 @@ world = ["`/opt/ro/lib/basketball_twin_gpu.py` (BasketballTwin) is the match's b
 notes = ["The chain `/opt/ro/g1_basketball_chain.json` is the match's execution of a seat robot's joints command: rows of all 29 joints (legs, waist, arms in Unitree's order), one per 10 ms control step, saturated at the joint ranges and at each joint's speed from the previous row, your kp / kd up to the simulator's stability bound and feed-forward torques if you send them, the PD every 1 ms on the joint sensors' reading with its damping integrated implicitly, Unitree's torque-speed curves and URDF torques, no action delay; no walking policy. On the CPU it steps bit for bit like the match's arbiter (`bodies.gpu.chain.CpuChain`, the match's MuJoCo 3.3.7 under the system python3). A placed robot holds its placed pose by plain joint PD at the default gains until your rows take over."]
 
 [timing]
-slowdown = 5                          # low-14 (the owner 2026-11-03, D16): x5 (x10 up to low-13; the VM's ladder: x5 plays as x10, x2 and x1 not yet)
-start_timeout_s = 14400               # D15 (the owner 2026-11-03): 4 h of preparation for the Engineer tasks, as tennis (30 min up to low-14's first build)
+slowdown = 1                          # low-17 (the maintainer 11-05: x1 at the 20 ms world step, the x5 exception withdrawn;
+                                      # #703's world step + core 0.5.27 X1RT, every x1 line held on a g4-standard-48);
+                                      # x5 low-14 to low-16 (D16), x10 up to low-13; README "low-17"
+start_timeout_s = 7200                # D15 (the maintainer 11-05): the standard 2 h of preparation for the Engineer tasks
+                                      # (STANDARDS C1); the only 4 h real match (11-04) used 82 min of its 4 h; 4 h from
+                                      # low-14 to low-16 (the owner 2026-11-03), 30 min up to low-14's first build
 ready_timeout_s = 120                 # every review (the owner 2026-10-22: 300 -> 120 s; D23: at most 40 reviews a match)
 # core 0.5.0 (decided 10-28): no reaction delay D; an act takes effect
                                       # at e = r + L (r: the step at which the service admits it; L = 0 on the
@@ -249,6 +253,12 @@ text = "If your program sends no command, your robots keep the commands in force
 fields = ["team", "your_robot", "your_robots", "t", "step", "stoppages", "referee", "robot", "robots", "events", "stoppage", "result"]
 renderer = "mujoco"
 frame_budget_ms = 1500                # one head camera of 480 x 360 (team), three (match, duel: head1-head3)
+camera_model = "stream"               # low-17 (x1): soccer_hsl's every-step camera (core 0.5.4): a frame of every 20 ms
+render_workers = 4                    # world step drawn in the background; the settings the maintainer ran x1 with on the
+render_procs = 3                      # release machine (TEST-ONLY tree basketball3x3-x1-test 17bcbccde, #703's body: lag
+render_threads = 2                    # p99 4.2-4.7 ms, 0 late frames, 0 late acts, valid twice); soccer_hsl's numbers
+png_level = 1
+world_cpu = true                      # the world thread on its own CPU (core 0.5.10 RO_WORLD_CPU), as that run
 latency_steps = 2                     # the camera latency the Host keeps (core 0.4.0: the frame of step c is delivered at
                                       # c + 2, a later one is a render miss), the same for every seat and format: measured
                                       # 2026-10-26 with the oracle at x10 (tools/live.py offline, one container --cpus 4,
@@ -257,6 +267,9 @@ latency_steps = 2                     # the camera latency the Host keeps (core 
                                       # 14333), of a team seat's one tile p50 0, p99 0, max 1 (14352); L = ceil(p99) + 1
                                       # (soccer_hsl's rule) = 2, the larger (recalibrate on a dedicated pool)
 columns = 3                           # a coach seat's three tiles side by side (a robot seat has one)
+
+[observation.camera_lod]              # low-17 (x1): no multisampling for the players' images (soccer_hsl, badminton_g1; the
+msaa = 0                              # maintainer's x1 runs); the scene and its meshes as they are
 
 [spec]
 frame = "metres, seconds; the court's frame, the same for both teams (one basket): origin on the floor under the ring's centre, +x from the baseline into the court, +y to the left when facing +x, z up; yaw counter-clockwise from +x"
@@ -521,7 +534,7 @@ match = "screen.reference:match"      # (screen/reference.py, private; README)
 
 [official]                            # the freeze (the owner, 2026-10-15): 20 hidden seeds in the cell `team`,
 seeds = [1, 2, 3]                     # registered by the maintainer; these public seeds are for development
-slowdowns = { program = [5] }         # the slowdown screened in steps 4 and 5 (low-14: x5; x10 up to low-13)
+slowdowns = { program = [1] }         # the official slowdown (low-17: x1; x5 low-14 to low-16; x10 up to low-13)
 first_any = true
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
@@ -596,7 +609,7 @@ episodes = "golden"
 track = "engineer"
 format = "match"
 action_level = "low"
-agent_timeout_s = 26520           # D15 (2026-11-03): 4 h of preparation + 9120 s (the x5 worst case after 30 min of preparation: 1800 s + 41 x 120 s reviews + 480 s x 5) + 3000 s; the safety cap is 22807 s (the worst case 21720 s + 5 %); main's cap 30600 s (tools/ci/check-task-fields.sh: 5 h + the preparation beyond 30 min)
+agent_timeout_s = 17400           # low-17: 2 h of preparation (D15) + 7200 s (the x1 worst case after 30 min of preparation: 1800 s + 41 x 120 s reviews + 480 s x 1) + 3000 s; the safety cap is 13230 s (the worst case 12600 s + 5 %); main's cap 23400 s (tools/ci/check-task-fields.sh: 5 h + the preparation beyond 30 min); 26520 s at x5 with 4 h (low-14 to low-16)
 pool = { gpus = 1 }
 # the seat's controller of three robots, its camera perception and its own tools share it (soccer_hsl); the seat's vCPUs are the platform's (framework/task/defaults.toml [seat.cpus]: 16 since main's SEATCPU option B, merged into low-14; 8 at low-12 / 13; low-11 declared cpus = 6) (low-14: memory and pids are the platform's Engineer seat, 32g / 8192, framework/task/defaults.toml)
 [[tasks]]                         # the Series release of the coach match (decided 10-21: persistent only with one seat per side)
@@ -605,13 +618,13 @@ id = "basketball3x3-match-program-persistent-standard"
 format = "match"
 action_level = "low"
 continuity = "persistent"
-agent_timeout_s = 26520
+agent_timeout_s = 17400
 pool = { gpus = 1 }
 [[tasks]]                         # the official coach duel: seat A team A, seat B team B
 track = "engineer"
 format = "duel"
 action_level = "low"
-agent_timeout_s = 26520
+agent_timeout_s = 17400
 pool = { gpus = 1 }   # low-14 (the owner 2026-11-03): each seat half an RTX PRO 6000 (defaults.toml [seat.gpu]: MIG 2g.48gb+gfx)
 [[tasks]]                         # the Persistent Championship's duel (the maintainer's competition page, 10-28): one seat per side,
 track = "engineer"                # so persistent v1 allows it (decided 10-21); a pair's two legs swap the seats with the fixture's
@@ -619,7 +632,7 @@ id = "basketball3x3-duel-program-persistent-standard"   # first side fixed (A): 
 format = "duel"                   # in leg 2 (test_duel_legs_mirror_when_the_seats_swap)
 action_level = "low"
 continuity = "persistent"
-agent_timeout_s = 26520
+agent_timeout_s = 17400
 pool = { gpus = 1 }   # low-14: as the duel, half an RTX PRO 6000 per seat
 
 [broadcast]
@@ -632,7 +645,7 @@ camera = { name = "broadcast", pos = [17.0, -12.0, 10.0], lookat = [3.5, 0.5, 0.
 a1 = 1                                # the ball, the ring and the other robots only from the head camera
 a2 = 2                                # ballistics with drag to the ring, bounces, the release's physics
 a3 = 2                                # the robot's own skills: throwing, catching, dribbling, walking with joint control
-a4 = 1                                # real time (x5 since low-14): the world does not wait
+a4 = 1                                # real time (x1 since low-17; x5 low-14 to low-16): the world does not wait
 b1 = 1                                # clearing, shot clock, travelling, out of bounds, pushing
 b2 = 2                                # shot selection, defence, spacing
 b3 = 1                                # three robots, three players: passes, roles, the team channel

@@ -33,8 +33,8 @@ checkpoints = ["kickoff:1", "final:1", "final:3", "final:5", "final:last"]
 seat = { cpus = 8, gpus = 0, memory_gb = 16 }
 world_cpus = 12
 platform_cpus = 16                  # [platform_seat] declares no measured size: the track's seat size
-wall_min = 25                       # x5: 16 check balls in 141-151 s of world time (D23) = 12-13 min, a frozen program's
-                                    # reviews at once, plus setup
+wall_min = 10                       # x1 (low-17): 16 check balls in 141-151 s of world time (D23) = 2.4-2.5 min, a frozen
+                                    # program's reviews at once, plus setup (25 at low-16's x5: 12-13 min)
 
 [[retest.opponent]]
 tier = "middle"
