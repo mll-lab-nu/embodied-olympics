@@ -1,4 +1,4 @@
-# Growth re-test TEMPLATE for javelin_g1 (owner Pingyue; framework/growth, GROWTH 11-04). Fill it in, then move it
+# Growth re-test TEMPLATE for javelin_g1 (framework/growth, GROWTH 11-04). Fill it in, then move it
 # to the sport's directory as sports/<sport>/retest.toml (status = "filled") with a retest_metrics.py next to it.
 # It lives here because the sport is not on main under this name: sports/javelin (main).
 # Capability ids: sport.toml [capabilities] a1-a4 / b1-b3 (2 = primary) until the sport's card has its C-contract;
@@ -9,19 +9,18 @@ sport = "javelin_g1"
 card = "javelin_g1"
 kind = "solo"
 status = "template"
-owner = "Pingyue"
 where = "sports/javelin (main)"
 
 # the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
 node = [
-  { id = "runup", layer = 1, zh = "助跑不摔", en = "run-up without falling", card = ["a3"], source = "record", metric = "runup", crit_zh = "助跑不摔 ≥ 90 %", crit_en = "no fall in the run-up >= 90 %" },
-  { id = "release", layer = 1, zh = "合法出手", en = "legal release", card = ["a3"], source = "record", metric = "release", crit_zh = "合法出手 ≥ 80 %", crit_en = "legal releases >= 80 %" },
-  { id = "in_sector", layer = 2, zh = "落在有效区", en = "lands in the sector", card = ["a2"], source = "record", metric = "in_sector", crit_zh = "有效投 ≥ 50 %", crit_en = "valid throws >= 50 %" },
-  { id = "valid_mark", layer = 2, zh = "有有效成绩", en = "has a valid mark", card = ["a2", "a3"], source = "record", metric = "valid_mark", crit_zh = "六轮至少一次有效，≥ 5/6 场", crit_en = ">= 1 valid mark, in >= 5/6 of the events" },
-  { id = "half_ref", layer = 3, zh = "达到参考一半", en = "half the reference", card = ["a2"], source = "score", crit_zh = "平均比值 ≥ 0.5", crit_en = "mean ratio >= 0.5" },
-  { id = "consistent", layer = 3, zh = "稳定", en = "consistent", card = ["a3", "a4"], source = "record", metric = "consistent", crit_zh = "有效投成绩变异 ≤ 15 %", crit_en = "CV of valid marks <= 15 %" },
-  { id = "reaches_reference", layer = 4, zh = "达到参考成绩", en = "reaches the reference", card = ["a2", "a3"], source = "score", crit_zh = "平均比值 ≥ 1.0", crit_en = "mean ratio >= 1.0" },
-  { id = "beats_reference", layer = 4, zh = "超过参考 20 %", en = "20 % above the reference", card = ["a2", "a3"], source = "score", crit_zh = "平均比值 ≥ 1.2", crit_en = "mean ratio >= 1.2" },
+  { id = "runup", layer = 1, zh = "助跑不摔", en = "run-up without falling", card = ["a3"], source = "record", metric = "runup", crit_zh = "助跑不摔 ≥ 90 %", crit_en = "no fall in the run-up >= 90 %" },   # public-clean: allow (card zh label)
+  { id = "release", layer = 1, zh = "合法出手", en = "legal release", card = ["a3"], source = "record", metric = "release", crit_zh = "合法出手 ≥ 80 %", crit_en = "legal releases >= 80 %" },   # public-clean: allow (card zh label)
+  { id = "in_sector", layer = 2, zh = "落在有效区", en = "lands in the sector", card = ["a2"], source = "record", metric = "in_sector", crit_zh = "有效投 ≥ 50 %", crit_en = "valid throws >= 50 %" },   # public-clean: allow (card zh label)
+  { id = "valid_mark", layer = 2, zh = "有有效成绩", en = "has a valid mark", card = ["a2", "a3"], source = "record", metric = "valid_mark", crit_zh = "六轮至少一次有效，≥ 5/6 场", crit_en = ">= 1 valid mark, in >= 5/6 of the events" },   # public-clean: allow (card zh label)
+  { id = "half_ref", layer = 3, zh = "达到参考一半", en = "half the reference", card = ["a2"], source = "score", crit_zh = "平均比值 ≥ 0.5", crit_en = "mean ratio >= 0.5" },   # public-clean: allow (card zh label)
+  { id = "consistent", layer = 3, zh = "稳定", en = "consistent", card = ["a3", "a4"], source = "record", metric = "consistent", crit_zh = "有效投成绩变异 ≤ 15 %", crit_en = "CV of valid marks <= 15 %" },   # public-clean: allow (card zh label)
+  { id = "reaches_reference", layer = 4, zh = "达到参考成绩", en = "reaches the reference", card = ["a2", "a3"], source = "score", crit_zh = "平均比值 ≥ 1.0", crit_en = "mean ratio >= 1.0" },   # public-clean: allow (card zh label)
+  { id = "beats_reference", layer = 4, zh = "超过参考 20 %", en = "20 % above the reference", card = ["a2", "a3"], source = "score", crit_zh = "平均比值 ≥ 1.2", crit_en = "mean ratio >= 1.2" },   # public-clean: allow (card zh label)
 ]
 
 [retest]

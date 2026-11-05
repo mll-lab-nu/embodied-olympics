@@ -68,7 +68,7 @@ ankle_pitch = "T1_ankle_pitch"
 ankle_roll = "T1_ankle_roll"
 
 [limits.leg_published]                 # Booster's newer published leg torques (S5, S6; HSL 2026 team specs S7 agree): used by
-                                       # soccer_hsl from soccer-rc-7 (Chi 2026-10-25, review docs ceilgpu D1, rlkick); sports/soccer
+                                       # soccer_hsl from soccer-rc-7 (2026-10-25, review docs ceilgpu D1, rlkick); sports/soccer
                                        # (2 v 2) keeps [limits.leg]. About twice booster_gym's URDF (S1) for the hips and knees.
 speed_rad_s = [12.5, 10.9, 10.9, 11.7, 18.8, 12.4]   # unchanged from [limits.leg]
 torque_nm = [98.8, 68.0, 68.0, 130.5, 73.1, 17.2]

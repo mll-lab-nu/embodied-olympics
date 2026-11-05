@@ -1,5 +1,5 @@
 """drone's extra statistics for the previous-match feed of a persistent series (framework/run/series_feed.py; PERSIST4,
-Chi 11-03): the referee's result of each of the seat's flights (round, finished, finish time, gates passed of the
+11-03): the referee's result of each of the seat's flights (round, finished, finish time, gates passed of the
 total, laps, why it ended, what it hit, the split time at each gate) and its standing (flights, finished flights, best
 times, best gates), from the world's final.json event summary. Cheap: no replay. In a heat format the other drones'
 results are public (the referee's results of the heat); they are listed per side as "opponent"."""
@@ -51,11 +51,11 @@ def series_stats(ctx: dict) -> dict:
     return out
 
 
-SCORE_LABEL = {"label": "course progress", "label_zh": "赛道进度"}   # sport.toml [score] label / label_zh
+SCORE_LABEL = {"label": "course progress"}   # sport.toml [score] label
 
 
 def score_label(ctx: dict) -> dict | None:
-    """What the match's score is, for a page that shows it (Chi 11-05, PR #704 Q3): format racing scores the best
+    """What the match's score is, for a page that shows it (11-05, PR #704 Q3): format racing scores the best
     flight's course progress (a finish 1 + (180 s - time) / 180 s, else below 1), which orders flights but is no
     share or ratio, so it is shown as "course progress" with the finished flights next to it. None in the shared
     formats (their score counts heat wins or points)."""
@@ -66,7 +66,7 @@ def score_label(ctx: dict) -> dict | None:
     n, done = st.get("flights"), st.get("finished")
     if not isinstance(n, int) or not isinstance(done, int):
         return dict(SCORE_LABEL)
-    return {**SCORE_LABEL, "beside": f"finished flights {done} of {n}", "beside_zh": f"完成 {done}/{n} 轮"}
+    return {**SCORE_LABEL, "beside": f"finished flights {done} of {n}"}
 
 
 # the world events a seat reads after the match (framework/run/series_feed.py public_events): the referee's results
@@ -79,7 +79,7 @@ STANDING_PUBLIC = STANDING_FIELDS + ("times_s",)
 
 
 def feed_fields(ctx: dict) -> dict:
-    """The part of final.json sport_fields the seat sees (SERIESFEED / LEAKAUDIT, Chi 11-04), an allow-list: the
+    """The part of final.json sport_fields the seat sees (SERIESFEED / LEAKAUDIT, 11-04), an allow-list: the
     event's referee results of every drone (flights, times, gate splits, gates, why each flight ended, standings: a
     race's timing screen). A new world field reaches no seat until it is listed here."""
     sf = ((ctx.get("final") or {}).get("sport_fields")) or {}

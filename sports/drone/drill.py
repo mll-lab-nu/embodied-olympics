@@ -1,4 +1,4 @@
-"""Training-ground drills of the drone ("训练场测试", the user's decision of 2026-10-18; review-notes
+"""Training-ground drills of the drone ("training-ground tests", the user's decision of 2026-10-18; review-notes
 handoff/drills_spec.md §3.4): a capability diagnostic run with the agent's FINAL program (the one it played the match
 with), reported apart from the match result and never scored. Never part of a match.
 

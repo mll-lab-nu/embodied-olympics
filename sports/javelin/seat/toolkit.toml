@@ -10,11 +10,11 @@
 
 [toolkit]
 id = "javelin-g1-low"
-version = "2.1.0"   # 2.1.0 (2026-11-03, C4 layer 2): the twin with the javelin (throw_gpu.py: ThrowTwin, Flight, Conditions; g1_javelin_twin.xml, javelin_world.json from seat/make_twin.py): the grip and its release, the flight in the air model, the foul line, the fall and power rules, the release style, the sector and the mark as events; 2.0.1 (2026-11-03, standard C4, Chi 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only); 2.0.0 (2026-11-01, v0.1 1.6, the user 10-31): no walking policy ([seat.low] policies = []): none of the walkers' code, parameters or weights, no walk command; 1.0.1 (2026-10-30): the walkers' code and parameters in their own files (unitree_walk.py, *.toml), none in body.py / body.toml; was
+version = "2.1.0"   # 2.1.0 (2026-11-03, C4 layer 2): the twin with the javelin (throw_gpu.py: ThrowTwin, Flight, Conditions; g1_javelin_twin.xml, javelin_world.json from seat/make_twin.py): the grip and its release, the flight in the air model, the foul line, the fall and power rules, the release style, the sector and the mark as events; 2.0.1 (2026-11-03, standard C4, 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only); 2.0.0 (2026-11-01, v0.1 1.6, the user 10-31): no walking policy ([seat.low] policies = []): none of the walkers' code, parameters or weights, no walk command; 1.0.1 (2026-10-30): the walkers' code and parameters in their own files (unitree_walk.py, *.toml), none in body.py / body.toml; was
 sport = "javelin"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controllers arbiter, kinematics): the javelin held at the right palm by a weld the sport lets go at the release"
-definition = "RoboOlympics two-mode definition, adopted 2026-10-08 (docs/framework_zh.md §6.3); the low level's toolkit of the G1 sports: the robot library's G1 as the simulator has it (model, servo, arbiter, the IK library; no walking policy) and the event's own models (user, 2026-10-09)"
+definition = "Embodied Olympics two-mode definition, adopted 2026-10-08 (docs/framework_zh.md §6.3); the low level's toolkit of the G1 sports: the robot library's G1 as the simulator has it (model, servo, arbiter, the IK library; no walking policy) and the event's own models (user, 2026-10-09)"
 optional = true                              # every tool but the joint interface is optional
 
 [[tools]]

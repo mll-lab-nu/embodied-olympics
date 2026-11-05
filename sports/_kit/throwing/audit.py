@@ -1,4 +1,4 @@
-"""The physical-consistency audit of a throwing event (docs/construction_zh.md "物理真实性审计"): does the simulator let
+"""The physical-consistency audit of a throwing event (docs/construction_zh.md, "physical-realism audit"): does the simulator let
 the robot do what a real G1 cannot? Trials: every technique of the event (techniques.json) in still air, and each in
 MATCH_ROUNDS rounds of a match's conditions (wind, gripper timing error), from the technique's own stance.
 

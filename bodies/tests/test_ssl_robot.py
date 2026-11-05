@@ -1,4 +1,4 @@
-"""bodies/ssl_robot: the SSL robot's admission tests (bodies/README.md "准入"; the planar robot's equivalents of
+"""bodies/ssl_robot: the SSL robot's admission tests (bodies/README.md "admission"; the planar robot's equivalents of
 bodies/conformance.py, which is written for the arm robots' interface: see bodies/ssl_robot/README.md "Admission").
 
 Run: python bodies/tests/test_ssl_robot.py   (or pytest; needs mujoco + numpy)

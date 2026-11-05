@@ -1,4 +1,4 @@
-# Growth re-test TEMPLATE for sprint_g1 (owner Kangrui; framework/growth, GROWTH 11-04). Fill it in, then move it
+# Growth re-test TEMPLATE for sprint_g1 (framework/growth, GROWTH 11-04). Fill it in, then move it
 # to the sport's directory as sports/<sport>/retest.toml (status = "filled") with a retest_metrics.py next to it.
 # It lives here because the sport is not on main under this name: sports/athletics (100m) on origin/release/athletics-v0.1 (not on main).
 # Capability ids: sport.toml [capabilities] a1-a4 / b1-b3 (2 = primary) until the sport's card has its C-contract;
@@ -9,19 +9,18 @@ sport = "sprint_g1"
 card = "sprint_g1"
 kind = "solo"
 status = "template"
-owner = "Kangrui"
 where = "sports/athletics (100m) on origin/release/athletics-v0.1 (not on main)"
 
 # the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
 node = [
-  { id = "starts", layer = 1, zh = "起跑不摔", en = "starts without falling", card = ["a3"], source = "record", metric = "starts", crit_zh = "起跑 5 m 内不摔 ≥ 90 %", crit_en = "no fall in the first 5 m >= 90 %" },
-  { id = "upright", layer = 1, zh = "全程不摔", en = "stays upright", card = ["a3", "a2"], source = "record", metric = "upright", crit_zh = "全程不摔 ≥ 80 %", crit_en = "no fall over the race >= 80 %" },
-  { id = "finishes", layer = 2, zh = "跑完", en = "finishes", card = ["a2", "a1"], source = "record", metric = "finishes", crit_zh = "完赛 ≥ 80 %", crit_en = "finishes >= 80 %" },
-  { id = "no_foul", layer = 2, zh = "无犯规", en = "no foul", card = ["b1"], source = "record", metric = "no_foul", crit_zh = "无抢跑 / 出道 ≥ 90 %", crit_en = "no false start / lane foul >= 90 %" },
-  { id = "speed_12", layer = 3, zh = "成绩 ≤ 参考 1.2 倍", en = "within 1.2 x the reference", card = ["a2", "a4"], source = "score", crit_zh = "平均比值 ≥ 0.83", crit_en = "mean ratio >= 0.83" },
-  { id = "consistent", layer = 3, zh = "三次稳定", en = "consistent attempts", card = ["a4"], source = "record", metric = "consistent", crit_zh = "三次成绩变异 ≤ 5 %", crit_en = "CV of the 3 attempts <= 5 %" },
-  { id = "near_reference", layer = 4, zh = "接近参考程序", en = "near the reference", card = ["a2", "a3"], source = "score", crit_zh = "对参考程序的平均比值 ≥ 0.9", crit_en = "mean ratio to the reference >= 0.9" },
-  { id = "beats_reference", layer = 4, zh = "超过参考程序", en = "beats the reference", card = ["a2", "a3"], source = "score", crit_zh = "对参考程序的平均比值 ≥ 1.0", crit_en = "mean ratio to the reference >= 1.0" },
+  { id = "starts", layer = 1, zh = "起跑不摔", en = "starts without falling", card = ["a3"], source = "record", metric = "starts", crit_zh = "起跑 5 m 内不摔 ≥ 90 %", crit_en = "no fall in the first 5 m >= 90 %" },   # public-clean: allow (card zh label)
+  { id = "upright", layer = 1, zh = "全程不摔", en = "stays upright", card = ["a3", "a2"], source = "record", metric = "upright", crit_zh = "全程不摔 ≥ 80 %", crit_en = "no fall over the race >= 80 %" },   # public-clean: allow (card zh label)
+  { id = "finishes", layer = 2, zh = "跑完", en = "finishes", card = ["a2", "a1"], source = "record", metric = "finishes", crit_zh = "完赛 ≥ 80 %", crit_en = "finishes >= 80 %" },   # public-clean: allow (card zh label)
+  { id = "no_foul", layer = 2, zh = "无犯规", en = "no foul", card = ["b1"], source = "record", metric = "no_foul", crit_zh = "无抢跑 / 出道 ≥ 90 %", crit_en = "no false start / lane foul >= 90 %" },   # public-clean: allow (card zh label)
+  { id = "speed_12", layer = 3, zh = "成绩 ≤ 参考 1.2 倍", en = "within 1.2 x the reference", card = ["a2", "a4"], source = "score", crit_zh = "平均比值 ≥ 0.83", crit_en = "mean ratio >= 0.83" },   # public-clean: allow (card zh label)
+  { id = "consistent", layer = 3, zh = "三次稳定", en = "consistent attempts", card = ["a4"], source = "record", metric = "consistent", crit_zh = "三次成绩变异 ≤ 5 %", crit_en = "CV of the 3 attempts <= 5 %" },   # public-clean: allow (card zh label)
+  { id = "near_reference", layer = 4, zh = "接近参考程序", en = "near the reference", card = ["a2", "a3"], source = "score", crit_zh = "对参考程序的平均比值 ≥ 0.9", crit_en = "mean ratio to the reference >= 0.9" },   # public-clean: allow (card zh label)
+  { id = "beats_reference", layer = 4, zh = "超过参考程序", en = "beats the reference", card = ["a2", "a3"], source = "score", crit_zh = "对参考程序的平均比值 ≥ 1.0", crit_en = "mean ratio to the reference >= 1.0" },   # public-clean: allow (card zh label)
 ]
 
 [retest]

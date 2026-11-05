@@ -14,7 +14,7 @@ the match format the scripted team's throws inside it (each: its plan and its G1
     python3 sports/curling_g1/screen/platform_time.py summary rows.jsonl ...   the maxima and the bound
 
 The official world's own code (the Python stepping loop, never the screening speedup). Run on the host that is to be
-bounded (cluster A CPU: 2-4 times slower a core than the local host)."""
+bounded (HPC cluster CPU: 2-4 times slower a core than the local host)."""
 from __future__ import annotations
 
 import argparse

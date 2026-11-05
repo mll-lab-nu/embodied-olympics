@@ -1,4 +1,4 @@
-# Growth re-test TEMPLATE for tabletennis_g1 (owner Kangrui; framework/growth, GROWTH 11-04). Fill it in, then move it
+# Growth re-test TEMPLATE for tabletennis_g1 (framework/growth, GROWTH 11-04). Fill it in, then move it
 # to the sport's directory as sports/<sport>/retest.toml (status = "filled") with a retest_metrics.py next to it.
 # It lives here because the sport is not on main under this name: sports/tabletennis_g1 on origin/release/tabletennis_g1-v0.1 (main: sports/tabletennis is the Franka arm).
 # Capability ids: sport.toml [capabilities] a1-a4 / b1-b3 (2 = primary) until the sport's card has its C-contract;
@@ -9,19 +9,18 @@ sport = "tabletennis_g1"
 card = "tabletennis_g1"
 kind = "duel"
 status = "template"
-owner = "Kangrui"
 where = "sports/tabletennis_g1 on origin/release/tabletennis_g1-v0.1 (main: sports/tabletennis is the Franka arm)"
 
 # the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
 node = [
-  { id = "stays_up", layer = 1, zh = "站稳", en = "stays up", card = ["a3"], source = "record", metric = "stays_up", crit_zh = "整场不摔，≥ 2/3 场", crit_en = "no fall, in >= 2/3 of the matches" },
-  { id = "legal_serve", layer = 1, zh = "发球合法", en = "legal serves", card = ["a3"], source = "record", metric = "legal_serve", crit_zh = "本方发球合法 ≥ 80 %", crit_en = "own serves legal >= 80 %" },
-  { id = "touches", layer = 2, zh = "碰到来球", en = "touches the ball", card = ["a1", "a2"], source = "record", metric = "touches", crit_zh = "对方来球中本方碰到 ≥ 50 %", crit_en = ">= 50 % of incoming balls touched" },
-  { id = "returns", layer = 2, zh = "回上台", en = "returns onto the table", card = ["a2", "a4"], source = "record", metric = "returns", crit_zh = "合法回上台 ≥ 30 %", crit_en = "legal returns >= 30 %" },
-  { id = "receives", layer = 3, zh = "接发球", en = "receives the serve", card = ["a4", "a1"], source = "record", metric = "receives", crit_zh = "对方发球回上台 ≥ 30 %", crit_en = "serves returned >= 30 %" },
-  { id = "rallies", layer = 3, zh = "多拍", en = "rallies", card = ["a2", "b2"], source = "record", metric = "rallies", crit_zh = "≥ 3 拍的分 ≥ 20 %", crit_en = "points of >= 3 shots >= 20 %" },
-  { id = "even_middle", layer = 4, zh = "不输中等对手", en = "holds the middle tier", card = ["a1", "a2", "b2"], source = "score", tier = "middle", crit_zh = "对中等对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the middle tier >= 0.5" },
-  { id = "even_strongest", layer = 4, zh = "不输最强对手", en = "holds the strongest tier", card = ["a1", "a2", "b2"], source = "score", tier = "strongest", crit_zh = "对最强对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the strongest tier >= 0.5" },
+  { id = "stays_up", layer = 1, zh = "站稳", en = "stays up", card = ["a3"], source = "record", metric = "stays_up", crit_zh = "整场不摔，≥ 2/3 场", crit_en = "no fall, in >= 2/3 of the matches" },   # public-clean: allow (card zh label)
+  { id = "legal_serve", layer = 1, zh = "发球合法", en = "legal serves", card = ["a3"], source = "record", metric = "legal_serve", crit_zh = "本方发球合法 ≥ 80 %", crit_en = "own serves legal >= 80 %" },   # public-clean: allow (card zh label)
+  { id = "touches", layer = 2, zh = "碰到来球", en = "touches the ball", card = ["a1", "a2"], source = "record", metric = "touches", crit_zh = "对方来球中本方碰到 ≥ 50 %", crit_en = ">= 50 % of incoming balls touched" },   # public-clean: allow (card zh label)
+  { id = "returns", layer = 2, zh = "回上台", en = "returns onto the table", card = ["a2", "a4"], source = "record", metric = "returns", crit_zh = "合法回上台 ≥ 30 %", crit_en = "legal returns >= 30 %" },   # public-clean: allow (card zh label)
+  { id = "receives", layer = 3, zh = "接发球", en = "receives the serve", card = ["a4", "a1"], source = "record", metric = "receives", crit_zh = "对方发球回上台 ≥ 30 %", crit_en = "serves returned >= 30 %" },   # public-clean: allow (card zh label)
+  { id = "rallies", layer = 3, zh = "多拍", en = "rallies", card = ["a2", "b2"], source = "record", metric = "rallies", crit_zh = "≥ 3 拍的分 ≥ 20 %", crit_en = "points of >= 3 shots >= 20 %" },   # public-clean: allow (card zh label)
+  { id = "even_middle", layer = 4, zh = "不输中等对手", en = "holds the middle tier", card = ["a1", "a2", "b2"], source = "score", tier = "middle", crit_zh = "对中等对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the middle tier >= 0.5" },   # public-clean: allow (card zh label)
+  { id = "even_strongest", layer = 4, zh = "不输最强对手", en = "holds the strongest tier", card = ["a1", "a2", "b2"], source = "score", tier = "strongest", crit_zh = "对最强对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the strongest tier >= 0.5" },   # public-clean: allow (card zh label)
 ]
 
 [retest]
@@ -37,14 +36,14 @@ world_cpus = 12
 tier = "middle"
 id = "L2"
 level = 2
-zh = "脚本 L2"
+zh = "脚本 L2"   # public-clean: allow (card zh label)
 en = "scripted L2"
 
 [[retest.opponent]]
 tier = "strong"
 id = "L3"
 level = 3
-zh = "脚本 L3（最强官方级别）"
+zh = "脚本 L3（最强官方级别）"   # public-clean: allow (card zh label)
 en = "scripted L3 (the strongest official level)"
 
 [[retest.opponent]]
@@ -52,7 +51,7 @@ tier = "strongest"
 id = "PP"
 level = 21
 retest_only = true
-zh = "练习选手 partner:Partner（复测专用级别）"
+zh = "练习选手 partner:Partner（复测专用级别）"   # public-clean: allow (card zh label)
 en = "the practice player partner:Partner (retest-only level)"
 available = false
 why = "tabletennis_g1: a retest-only platform level that runs the practice player is a sports change by the owner (as for HSL / G1 / flag football)"

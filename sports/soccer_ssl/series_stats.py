@@ -1,5 +1,5 @@
 """soccer_ssl's hook for the previous-match feed of a persistent series (framework/run/series_feed.py; SERIESFEED,
-Chi 11-04). The generic feed already lists the referee's events (fouls, cards, placements, goals); feed_fields passes
+11-04). The generic feed already lists the referee's events (fouls, cards, placements, goals); feed_fields passes
 the world's public summary of the match (final.json sport_fields: score, fouls and cards per team, goals with their
 scorer, ball placements, how it ended), which the game controller shows both teams."""
 from __future__ import annotations

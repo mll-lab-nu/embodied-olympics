@@ -1,6 +1,6 @@
 """The platform's G1 walking policy for badminton_g1's Engineer reference (G1ENG 10-31): PPO (rsl_rl, mjlab's
 runner) on the official GPU twin (bodies/gpu/twin.py: the match robot with its racket, driven through the match's
-execution chain: seat/g1_badminton_chain.json). Not a seat file: the Engineer seat gets nothing of this (Chi 10-30,
+execution chain: seat/g1_badminton_chain.json). Not a seat file: the Engineer seat gets nothing of this (10-30,
 "nothing given"); the trained weights are the platform's (rl/g1_walk.npz, sport.toml [package] learned).
 
 The task (one policy step = 2 control steps = 20 ms, 50 Hz):
@@ -64,7 +64,7 @@ CMD_SCALE = (2.0, 2.0, 0.25)
 # the shipped policy (rl/g1_walk.npz) is run f2 (G1ENG 10-31): the defaults below; --variant heading is run f3 (stopped
 # at 930 iterations: no better): 60 % of the commands hold a heading, tighter yaw tracking, sideways to 1.0 m/s
 VARIANT = {"f2": {"vy": 0.8, "heading_p": 0.0, "ang": (1.5, 0.5)}, "heading": {"vy": 1.0, "heading_p": 0.6, "ang": (2.0, 0.25)},
-           # G1ENG round 2 (Chi 10-31 D3, D2-b): up to Unitree's published 2 m/s forward, +-1.0 m/s sideways (the
+           # G1ENG round 2 (10-31 D3, D2-b): up to Unitree's published 2 m/s forward, +-1.0 m/s sideways (the
            # command range of Unitree's own G1 config, rl_gym), a gait clock that quickens with speed, and a torso-lean
            # command (the waist pitch, 0-0.4 rad back, within its +-0.52 rad) so the head cameras can look up
            "fast": {"vy": 1.0, "vx": (-1.2, 2.0), "heading_p": 0.3, "ang": (1.5, 0.5), "lean": 0.4, "period_min": 0.55,

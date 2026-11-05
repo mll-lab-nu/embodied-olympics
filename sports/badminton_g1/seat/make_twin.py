@@ -5,7 +5,7 @@
                                      self-contained file (bodies/gpu/model.py: collision meshes inline, visual meshes
                                      dropped; the same physics, checked)
   seat/g1_badminton_chain.json       the match's execution chain of the Engineer track's joint layer (bodies/gpu/chain.py
-                                     from_arbiter on world.JointArbiter, Chi 10-30 "nothing given"): plan rows for all
+                                     from_arbiter on world.JointArbiter, 10-30 "nothing given"): plan rows for all
                                      29 joints (zero-order hold over the 10 ms step, saturated at the joint ranges and
                                      speed limits, the default gains, the drivers' gain caps, feed-forward), Unitree's
                                      torque-speed curves and URDF torques, no action delay (the G1's is 0: Unitree's

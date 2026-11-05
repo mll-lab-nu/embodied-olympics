@@ -1,5 +1,5 @@
 # Franka Research 3 (FR3): the Panda's successor (same kinematic chain and DH parameters, different joint ranges,
-# faster wrist joints, lower accelerations). No RoboOlympics scene uses it yet (every Franka sport's MJCF is the
+# faster wrist joints, lower accelerations). No Embodied Olympics scene uses it yet (every Franka sport's MJCF is the
 # Panda: bodies/franka_panda); kept for comparison and for a later FR3 model. Data only (bodies/limits.py).
 
 [body]

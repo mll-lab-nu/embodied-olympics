@@ -414,7 +414,7 @@ def test_exploit_no_draw_tiebreaks():
 
 
 def test_round_robin_draw_and_playoff_shootout():
-    """core 0.5.2 (Chi 10-28 / 10-30): the fixture decides. Draws allowed (MatchConfig.draws = the declared draw
+    """core 0.5.2 (10-28 / 10-30): the fixture decides. Draws allowed (MatchConfig.draws = the declared draw
     point, a round-robin fixture): a level full time ends the match, the core calls it a draw (no winner), the
     observation's result has winner None. Not allowed (a playoff, the open board): the same level full time starts
     the shoot-out."""
@@ -641,7 +641,7 @@ def _fouls(w, kinds=None):
 
 
 def test_move_default_is_full_speed():
-    """soccer_ssl-5 (Chi 10-25: play has no speed limit): a move without max_speed runs at the robot's full 3 m/s,
+    """soccer_ssl-5 (10-25: play has no speed limit): a move without max_speed runs at the robot's full 3 m/s,
     as the built-in teams do; in a stop that is the referee's BOT_TOO_FAST_IN_STOP (1.5 m/s after a 2 s grace,
     rulebook §8.4.3.2; tests/test_rules.py test_stop_speed), and the same move with max_speed 1.4 is legal."""
     assert not hasattr(K, "DEFAULT_SPEED")
@@ -806,7 +806,7 @@ def test_practice_first_with_every_opponent():
 
 
 def test_practice_none_takes_the_other_team_off_the_field():
-    """Practice opponent none (Chi 10-30): the other team is OFF THE FIELD: its robots are not built (not in the world,
+    """Practice opponent none (10-30): the other team is OFF THE FIELD: its robots are not built (not in the world,
     the MuJoCo model, the render scene, the SSL-Vision packets, the tracker or the truth), /set refuses "opponents"
     (409), the referee runs with one team (a goal, the other team's kick-off goes into play by its timeout, the other
     team never places the ball), and the match (both teams) is unchanged. A seat B of a duel keeps yellow only."""

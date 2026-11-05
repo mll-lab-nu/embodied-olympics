@@ -1,7 +1,7 @@
 """The scripted opponents of wheeled robot soccer (format `match`; interfaces §9, skill_api.py): Division A (11 v 11
 on the 12 x 9 m field, the main configuration) and the Division B preview (5 v 5, 9 x 6 m).
 
-A scripted team sees what a player of its team sees (Chi 10-22): in Division A's main formats SSL-Vision's packets
+A scripted team sees what a player of its team sees (10-22): in Division A's main formats SSL-Vision's packets
 (its own noise stream, the same realism as the player's: plugin.SSLMatch.opponent_view) and its own robots' sensors,
 read through BP.VisionTrack (ScriptedTeam.vision_view); in the preview formats (camera images, Division B) it reads the
 truth (World.truth_view(team): team frame, no images, no robot sensors). Either way it adds the reaction delay of its
@@ -191,7 +191,7 @@ class Scripted(BP.Reference):
         return super().update(v2)
 
     def short_handed(self):
-        """press_short (L3, soccer_ssl-11, Chi 11-02): the other team has fewer robots on the field than this one (a
+        """press_short (L3, soccer_ssl-11, 11-02): the other team has fewer robots on the field than this one (a
         robot sent off after a red card, or still off after a yellow): press it, so that a sending-off costs goals
         (exploit_soccer_ssl_1102_zh.md 3: ramming with the crash guard off cost nothing against L3)."""
         if not self.P.get("press_short"):
@@ -470,7 +470,7 @@ class Scripted(BP.Reference):
                 self._keeper_intercept(n, r, b, bv)
                 return
         if BP.own_da_dist(b) == 0.0 and sp < 0.8:
-            # a slow ball in the own area: clear it. soccer_ssl-11 (Chi 11-02; exploit_soccer_ssl_1102_zh.md: a ball
+            # a slow ball in the own area: clear it. soccer_ssl-11 (11-02; exploit_soccer_ssl_1102_zh.md: a ball
             # rolled softly into the area drew 7.9 KEEPER_HELD_BALL fouls a match from L2): whoever stands near, and
             # with a clearance's tolerance (0.15 rad; the shot's 0.02 rad left the keeper turning on the ball)
             t0 = self.da_rest_t0 = getattr(self, "da_rest_t0", None) or v_t(self)

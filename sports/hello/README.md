@@ -25,7 +25,7 @@ alternating (the first side throws yellow, the other blue); the higher total win
 Run everything: `PYTHON=python3.11 tools/check hello`. Generate its tasks: `python3 tools/generate.py hello`
 (into `build/tasks/`, since `publish = false`: the example is not part of the benchmark).
 
-## The two modes (the minimal example: docs/framework_zh.md §6.3, CONTRIBUTING.md "如何给一项运动加两档")
+## The two modes (the minimal example: docs/framework_zh.md §6.3, CONTRIBUTING.md "Add the two modes to a sport")
 
 | | high: Agent as Athlete | low: Agent as Robotics Engineer |
 |---|---|---|

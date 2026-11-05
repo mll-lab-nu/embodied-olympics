@@ -11,7 +11,7 @@ Coordinates: world frame of soccer_scene.py (team A attacks +x). A team's own fr
 turned by 180 degrees about z for B; every team attacks +x in its own frame. Functions with `tf` take/return team
 frame values.
 
-The robots (world soccer-rc-9, Chi 2026-10-27 "match real HSL completely"): the full official robots of the robot
+The robots (world soccer-rc-9, 2026-10-27 "match real HSL completely"): the full official robots of the robot
 library (bodies/booster_t1_23dof: 23 DoF; bodies/booster_t2: 31 DoF) under the body-realism rule A + B
 (bodies/realism.py): the vendor's model, joint ranges, armature and torque-speed curves, the platform's fixed PD from
 the armature (bodies/vendor_body.py JointPD: kp = J w^2, kd = 2 zeta J w) every 5 ms physics step behind a 20 ms action
@@ -61,26 +61,26 @@ N = TEAM_SIZE
 REVISION = "soccer-rc-28"                   # the sport's revision (sport.toml; final.json world_revision, the twin's
                                             # labels): soccer-rc-26 (decals) and -27 (TEAMDUEL) left it at rc-25
                                             # (FIX705B 11-05, as flagfootball's rc-14 label fix); soccer-rc-28 (FIX705B):
-                                            # joint rows clipped, not refused (plugin); soccer-rc-25 (HSLSTALL 11-04, Chi: "handle it by the real rules";
+                                            # joint rows clipped, not refused (plugin); soccer-rc-25 (HSLSTALL 11-04: "handle it by the real rules";
                                             # numbered after #669 = soccer-rc-24, #657 = -23): no game stuck during a
                                             # set play (in_set_play; the autoreferee), a free kick nobody takes expires
                                             # after FREE_KICK_S and lifts its restrictions (Law 13.4 Failed Free Kick);
                                             # a robot back from a penalty gets FK_LEAVE_S from its return to leave a free
                                             # kick's region (Law 12.5, 13.3); the handler stands up a robot lying at its
-                                            # spot HANDLER_ASSIST_S past its penalty, HANDLER_EXTRA_S more (Chi option B);
+                                            # spot HANDLER_ASSIST_S past its penalty, HANDLER_EXTRA_S more (option B);
                                             # soccer-rc-22 (OWNGOAL 11-03; numbered after the open PRs #640-#642 =
                                             # soccer-rc-19..21): every goal's touch chain recorded (goal_chain.py; data
                                             # only, play unchanged); soccer-rc-17 (GETUPFIX 11-03, review doc hslgetupfix): after a get-up the
-                                            # walking skill steps in place GETUP_STEP_S first; soccer-rc-13 (Chi 2026-11-02, review docs exploitsoccerhsl, hslview, hslfix):
+                                            # walking skill steps in place GETUP_STEP_S first; soccer-rc-13 (2026-11-02, review docs exploitsoccerhsl, hslview, hslfix):
                                             # a robot removed while fallen lies at its penalty spot (LYING_BENCH), spots
                                             # BENCH_SPACING_M apart, one get-up attempt across sink-backs within
                                             # ATTEMPT_MERGE_S, fallen robots not "against the goal", a pushed-over call
-                                            # needs PUSH_IMPULSE_NS of contact; soccer-rc-11 (Chi 2026-10-31): the head moves (look, HEAD_FF, HEAD_OBS); soccer-rc-9 (Chi 2026-10-27, "match real HSL completely"): the full official
+                                            # needs PUSH_IMPULSE_NS of contact; soccer-rc-11 (2026-10-31): the head moves (look, HEAD_FF, HEAD_OBS); soccer-rc-9 (2026-10-27, "match real HSL completely"): the full official
                                             # robots (bodies/booster_t1_23dof, bodies/booster_t2; SOCCER_BODY) under the
                                             # body-realism rule A + B (5 ms PD from the armature, vendor curves, 20 ms
                                             # latency), the learned skill layer (skills.py: loco, getup), the HSL 2026
                                             # fallen-robot rules (get up by itself: 20 s, 3 attempts; no referee lifting),
-                                            # playing with arms, the player-stance rule; soccer-rc-7 (Chi 2026-10-26): the
+                                            # playing with arms, the player-stance rule; soccer-rc-7 (2026-10-26): the
                                             # ball rolls at 0.30 m/s^2 (ROLL_DECEL), the in-walk kick at a target ball
                                             # speed, its direction scatter (KICK_AIM_SD); RoboCup HSL Rule Book 2026
                                             # v1.1.1, Large division, M-Field (any team size; 3 v 3 = the official
@@ -88,7 +88,7 @@ REVISION = "soccer-rc-28"                   # the sport's revision (sport.toml; 
 GOALKEEPER = 1 if N >= 3 else None           # HSL Law 3: at most one designated goalkeeper (robot 1; 5 v 5)
 HEAD_JOINTS = [j for j in JOINT_NAMES if "head" in j]          # (yaw, pitch): the head camera's joints
 ARM_LINK = {"left_arm", "right_arm"}        # the entry's self-collision parts that are arms (the arms rule)
-# The head (world soccer-rc-11, Chi 2026-10-31: the Athlete track moves the robot's head, as the real HSL robots do).
+# The head (world soccer-rc-11, 2026-10-31: the Athlete track moves the robot's head, as the real HSL robots do).
 # The skill layer keeps a head goal per robot: HEAD_HOLD (BODY_WORLD athlete_head; the camera 25 degrees below the
 # horizon, the pose the walking skill was trained with) until the program sends `look` (angles, or a field point the
 # head keeps pointing the camera at while the robot moves) or a body command's `head` field. The goal is clipped to the
@@ -156,12 +156,12 @@ UP_TILT, UP_HOLD_S = math.radians(25.0), 1.0
 ATTEMPT_RISE_M = round(0.22 * float(BODY.decl["rest"]["base_z_m"]), 3)   # T1 0.15 m, T2 0.21 m
 ATTEMPT_MAX_S = 12.0
 GETUP_START_S, GETUP_ATTEMPTS, GETUP_ATTEMPTS_DISTURBED = 20.0, 3, 4
-# soccer-rc-13 (Chi 11-02, fix C; review doc exploitsoccerhsl section 2): an attempt whose trunk sank back is failed
+# soccer-rc-13 (11-02, fix C; review doc exploitsoccerhsl section 2): an attempt whose trunk sank back is failed
 # only when the trunk has not risen ATTEMPT_RISE_M above the attempt's low again within ATTEMPT_MERGE_S: quick
 # rise-and-fall cycles are one attempt (up to soccer-rc-12 a thrashing robot logged an attempt about every second and
 # was removed after 3-4 s; a program could fail three times quickly to be removed, and stood up, sooner)
 ATTEMPT_MERGE_S = 2.0
-# soccer-rc-13 (Chi 11-02, fix A; HSL Law 12.2 / game.tex 431-437, robot_players.tex 79 "robots must recover from a
+# soccer-rc-13 (11-02, fix A; HSL Law 12.2 / game.tex 431-437, robot_players.tex 79 "robots must recover from a
 # fall"): a robot removed while it is fallen (incapable, or any other removal while down) is put down at its penalty
 # spot lying in one standard pose, supine with its body along the touchline (trunk on the spot, the whole robot outside
 # the field), not held; during the penalty it may get up by itself (a penalized robot "may only stand up or sit down"):
@@ -171,7 +171,7 @@ ATTEMPT_MERGE_S = 2.0
 # it as every penalty (the handlers place the robots). Up to soccer-rc-12 a removed robot was always stood up: a
 # program that never gets up lost at most 20 s + one removal per fall
 LYING_BENCH = True
-# soccer-rc-25 (Chi 11-04, option B; D10): a robot still lying at its penalty spot HANDLER_ASSIST_S after its penalty
+# soccer-rc-25 (11-04, option B; D10): a robot still lying at its penalty spot HANDLER_ASSIST_S after its penalty
 # time ran out is stood up there by its robot handler (HSL Law 12.2: the handlers remove and place penalized robots;
 # a robot that cannot recover is otherwise out for the rest of the half) and serves HANDLER_EXTRA_S more off the field
 # (event handler_assist), then re-enters as any removed robot; getting up by itself earlier returns it at once. Up to
@@ -210,7 +210,7 @@ FOOT_TOL_M = 0.15                           # a robot's feet reach about 0.15 m 
                                             # the goalkeeper's 10 s apply with a foot in its penalty area, world soccer-rc-4)
 PUSH_WINDOW_S, PUSH_MIN_V, PUSH_LONG_S = 0.5, 0.15, 5.0
 PUSH_GAP_S, PUSH_DISPLACE_M = 0.5, 0.6     # one contact survives gaps <= 0.5 s; pushing an opponent 0.6 m back is pushing
-# soccer-rc-13 (Chi 11-02; review doc exploitsoccerhsl section 4): a pushed-over call (_judge_push) needs the contact
+# soccer-rc-13 (11-02; review doc exploitsoccerhsl section 4): a pushed-over call (_judge_push) needs the contact
 # between the two robots to have carried at least PUSH_IMPULSE_NS in the last PUSH_WINDOW_S (the normal force of their
 # contacts at the end of each control step x 20 ms): the rulebook's "contact that makes the opponent lose balance"
 # (game.tex 579) read as a force. Up to soccer-rc-12 relative speed alone decided, and a robot that went limp when an
@@ -282,7 +282,7 @@ _SKL = None
 def skl_mod():
     """The platform's skill library (skills.py), imported on first use: only robots on the skill layer need it (the
     Athlete track, a scripted team, the practice player's team). An Engineer seat's practice tree holds no skill code
-    unless its toolkit gives it (Chi 10-30), so the world never imports it for joint-level or absent robots."""
+    unless its toolkit gives it (10-30), so the world never imports it for joint-level or absent robots."""
     global _SKL
     if _SKL is None:
         import skills as m
@@ -340,7 +340,7 @@ INTERIM_DOC = ("INTERIM (soccer-rc-9: the learned kick of the full-body robots i
                "about the foot's walking speed; `at` and `foot` are ignored" % (
                    INTERIM["aim_max"], INTERIM["run_frac"], INTERIM["run_min"], INTERIM["run_max"], INTERIM["max_m"],
                    INTERIM["max_s"], INTERIM["after_s"]))
-# The ball skills receive and dribble (soccer-rc-9, Chi 2026-10-27: Athlete commands of their own, additive): run only
+# The ball skills receive and dribble (soccer-rc-9, 2026-10-27: Athlete commands of their own, additive): run only
 # when the body's weights exist (skills.BALL_KINDS, rl/skills/<body>/receive.npz, dribble.npz, trained over the same
 # loco.npz); else the command is refused (World.ball_skill_missing). receive {}: the robot traps a rolling ball at its
 # control point ahead of the trunk; it hands back to the walking skill when the ball is under control (ok), escaped
@@ -394,12 +394,12 @@ STEP = dict(aim_max=0.6, aim_in_max=0.3, v_default=(0.3, 0.0, 0.0),
             line_m=0.16, stage_m=0.7, lat_tol=0.05, yaw_tol=0.15, approach_v=0.5,   # the scripted players' use of it
             strike_s=1.0, recover_s=0.6)
 STEP_DOC = SWING_DOC = INTERIM_DOC
-# the kick's ball speed (soccer-rc-8, Chi 2026-10-26, review doc t1kickreal): a pass at a continuous target
+# the kick's ball speed (soccer-rc-8, 2026-10-26, review doc t1kickreal): a pass at a continuous target
 # speed off the foot, 0.5-3.5 m/s (B-Human's T1 kick network: kickVelocityRange 500-3400 mm/s), or the strong kick
 # (soccer-rc-9: 6.0 m/s, the learned full-body kick's strong shot; 5.5 up to soccer-rc-8; B-Human rlKickStrong 5.4 m/s). The command's `speed` (m/s; above 3.5: the strong kick); else from `power`:
 # 0.5 + 3 power m/s, power 1 = the strong kick. KICK_AIM_SD: the execution scatter of the kick's direction (rad, sd;
 # real T1 kicks: direction cosine 0.94-0.99, UT Austin Villa ICRA 2026; off by 10 deg misses, Tsinghua 2026): 7 deg.
-# The speed is the launch speed (Chi 10-27, review doc rlskill 4.4): the ball's horizontal speed along the aim as it
+# The speed is the launch speed (10-27, review doc rlskill 4.4): the ball's horizontal speed along the aim as it
 # leaves the foot, measured as the largest component along the aim over the 0.4 s from the strike's first foot-ball
 # contact, every 5 ms physics step (off the foot the ball only slows: it skids, then rolls at 3/5 of the speed, a
 # thin-shell ball, so 0.4 s later it rolls at about 0.6-0.7 of the launch speed).
@@ -452,7 +452,7 @@ TRAJ_MAX = 50                               # rows in one plan (1 s)
 JOINT_SPEED = np.asarray(BODY.limits()["speed_rad_s"], float)   # (the curves' ends: game spec joint_limits)
 ROLL_DECEL = float(os.environ.get("SOCCER_ROLL_DECEL", "0.30"))
 # the ball's rolling deceleration on the turf (m/s^2; a world parameter, SOCCER_ROLL_DECEL for screening). soccer-rc-8
-# (Chi 2026-10-26, review doc t1kickreal): 0.30, B-Human's ball model for the T1 / K1 fields of HSL 2026
+# (2026-10-26, review doc t1kickreal): 0.30, B-Human's ball model for the T1 / K1 fields of HSL 2026
 # (BHumanCodeRelease coderelease2026 Config/Locations/Default/T1/ballSpecification.cfg: friction -0.3 m/s^2): the
 # RoboCup carpet is short and smooth; up to soccer-rc-7 0.52, the low end of the FIFA turf roll test (a ball off a 1 m
 # ramp, about 3.2 m/s, rolls 4-10 m: 0.51-1.28 m/s^2). A kicked ball first skids (the turf's friction, mu 1.0, spins
@@ -749,7 +749,7 @@ def load_skills(body=BODY_NAME, lo=None, hi=None):
     return out
 
 
-# The scripted teams' gait (soccer-rc-9, L3GAIT 10-30, Chi): the official levels L1-L3 (SCRIPTED_LEVELS; not the truth
+# The scripted teams' gait (soccer-rc-9, L3GAIT 10-30): the official levels L1-L3 (SCRIPTED_LEVELS; not the truth
 # reference and the screening levels; since soccer-rc-14 also the strong practice player's team in the practice world) walk on nat_gait.NatGait (rl/scripted/<body>/loco_nat.npz,
 # the GAITNAT P2M0 gait; review docs gaitnat, l3gait) under nat_gait.NatSwitch (public since soccer-rc-14, imported only
 # for those teams): their ball skills (the kick) stay on the body's learned Loco, which takes the joints for the kick

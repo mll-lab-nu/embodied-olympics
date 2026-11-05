@@ -714,7 +714,7 @@ def test_level_after_full_time_goes_to_shootout_and_penalty_goal():
 
 
 def test_level_full_time_is_a_draw_where_the_fixture_allows_one():
-    """core 0.5.2 (Chi 10-28 / 10-30): in a fixture that allows a draw (the Championship round robin) a level full time
+    """core 0.5.2 (10-28 / 10-30): in a fixture that allows a draw (the Championship round robin) a level full time
     ends the match as a draw (no shoot-out, no winner); a decided score keeps its winner; without the fixture's
     permission the same level score goes to the shoot-out (S5)."""
     for draws, score, stage, winner, how in ((True, (1, 1), "POST_GAME", None, "DRAW"),

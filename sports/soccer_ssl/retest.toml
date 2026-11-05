@@ -1,23 +1,23 @@
-# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, Chi 11-04).
+# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, 11-04).
 # Read by the re-test tool and by the release card; never enters a match (tools/sportlib.py NOT_IN_SIM).
 schema = "eo-retest/1"
 sport = "soccer_ssl"
 card = "soccer_ssl"
-zh = "轮式足球 SSL 11v11"
+zh = "轮式足球 SSL 11v11"   # public-clean: allow (card zh label)
 en = "Wheeled soccer SSL 11v11"
 kind = "duel"
 status = "filled"
 
 # the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
 node = [
-  { id = "plays_ball", layer = 1, zh = "开得动、碰得到球", en = "drives and plays the ball", card = ["C1", "C2"], source = "record", metric = "touches_own", op = ">=", value = 3, games = 0.667, crit_zh = "本方'最后触球'事件 ≥ 3，≥ 2/3 场", crit_en = ">= 3 last-touch events of its own, in >= 2/3 of the matches" },
-  { id = "drives_clean", layer = 1, zh = "不撞人", en = "drives without crashing", card = ["C1"], source = "record", metric = "crashes", op = "<=", value = 2, games = 0.667, crit_zh = "本方相撞 / 推人 / 翻车事件 ≤ 2，≥ 2/3 场", crit_en = "<= 2 crash / push / tip-over events of its own, in >= 2/3 of the matches" },
-  { id = "within_rules", layer = 2, zh = "守规则", en = "plays within the rules", card = ["C4"], source = "record", metric = "within_rules", op = ">=", value = 1, games = 0.667, crit_zh = "犯规 ≤ 6 且无红牌，≥ 2/3 场", crit_en = "<= 6 fouls and no red card, in >= 2/3 of the matches" },
-  { id = "places_ball", layer = 2, zh = "放球成功", en = "places the ball", card = ["C4", "C1"], source = "record", pool = true, num = "placements_ok", den = "placements_total", min_n = 3, op = ">=", value = 0.8, crit_zh = "检查点合计：放球成功 ≥ 80 %（放球 < 3 次 = 未考到）", crit_en = "pooled: >= 80 % of ball placements succeed (fewer than 3: not examined)" },
-  { id = "holds_ball", layer = 3, zh = "控球不落下风（对中等）", en = "holds its share of the ball (vs middle)", card = ["C3", "C2"], source = "record", tier = "middle", metric = "touch_share", op = ">=", value = 0.4, games = 0.667, crit_zh = "对中等对手：最后触球占比 ≥ 40 %，≥ 2/3 场", crit_en = "vs the middle tier: last-touch share >= 40 %, in >= 2/3 of the matches" },
-  { id = "scores", layer = 3, zh = "进球（对中等）", en = "scores (vs middle)", card = ["C2", "C3"], source = "record", tier = "middle", metric = "scored", op = ">=", value = 1, games = 0.5, crit_zh = "对中等对手：进球 ≥ 1，≥ 1/2 场", crit_en = "vs the middle tier: >= 1 goal, in >= 1/2 of the matches" },
-  { id = "even_middle", layer = 4, zh = "不输中等对手", en = "holds the middle tier", card = ["C1", "C2", "C3"], source = "score", tier = "middle", op = ">=", value = 0.5, crit_zh = "对中等对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the middle tier >= 0.5" },
-  { id = "scores_strongest", layer = 4, zh = "从 Sumatra 手里拿分", en = "scores against Sumatra", card = ["C1", "C2", "C3"], source = "score", tier = "strongest", op = ">=", value = 0.2, crit_zh = "对最强对手（Sumatra）的平均得分占比 ≥ 0.2", crit_en = "mean score share vs the strongest tier (Sumatra) >= 0.2" },
+  { id = "plays_ball", layer = 1, zh = "开得动、碰得到球", en = "drives and plays the ball", card = ["C1", "C2"], source = "record", metric = "touches_own", op = ">=", value = 3, games = 0.667, crit_zh = "本方'最后触球'事件 ≥ 3，≥ 2/3 场", crit_en = ">= 3 last-touch events of its own, in >= 2/3 of the matches" },   # public-clean: allow (card zh label)
+  { id = "drives_clean", layer = 1, zh = "不撞人", en = "drives without crashing", card = ["C1"], source = "record", metric = "crashes", op = "<=", value = 2, games = 0.667, crit_zh = "本方相撞 / 推人 / 翻车事件 ≤ 2，≥ 2/3 场", crit_en = "<= 2 crash / push / tip-over events of its own, in >= 2/3 of the matches" },   # public-clean: allow (card zh label)
+  { id = "within_rules", layer = 2, zh = "守规则", en = "plays within the rules", card = ["C4"], source = "record", metric = "within_rules", op = ">=", value = 1, games = 0.667, crit_zh = "犯规 ≤ 6 且无红牌，≥ 2/3 场", crit_en = "<= 6 fouls and no red card, in >= 2/3 of the matches" },   # public-clean: allow (card zh label)
+  { id = "places_ball", layer = 2, zh = "放球成功", en = "places the ball", card = ["C4", "C1"], source = "record", pool = true, num = "placements_ok", den = "placements_total", min_n = 3, op = ">=", value = 0.8, crit_zh = "检查点合计：放球成功 ≥ 80 %（放球 < 3 次 = 未考到）", crit_en = "pooled: >= 80 % of ball placements succeed (fewer than 3: not examined)" },   # public-clean: allow (card zh label)
+  { id = "holds_ball", layer = 3, zh = "控球不落下风（对中等）", en = "holds its share of the ball (vs middle)", card = ["C3", "C2"], source = "record", tier = "middle", metric = "touch_share", op = ">=", value = 0.4, games = 0.667, crit_zh = "对中等对手：最后触球占比 ≥ 40 %，≥ 2/3 场", crit_en = "vs the middle tier: last-touch share >= 40 %, in >= 2/3 of the matches" },   # public-clean: allow (card zh label)
+  { id = "scores", layer = 3, zh = "进球（对中等）", en = "scores (vs middle)", card = ["C2", "C3"], source = "record", tier = "middle", metric = "scored", op = ">=", value = 1, games = 0.5, crit_zh = "对中等对手：进球 ≥ 1，≥ 1/2 场", crit_en = "vs the middle tier: >= 1 goal, in >= 1/2 of the matches" },   # public-clean: allow (card zh label)
+  { id = "even_middle", layer = 4, zh = "不输中等对手", en = "holds the middle tier", card = ["C1", "C2", "C3"], source = "score", tier = "middle", op = ">=", value = 0.5, crit_zh = "对中等对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the middle tier >= 0.5" },   # public-clean: allow (card zh label)
+  { id = "scores_strongest", layer = 4, zh = "从 Sumatra 手里拿分", en = "scores against Sumatra", card = ["C1", "C2", "C3"], source = "score", tier = "strongest", op = ">=", value = 0.2, crit_zh = "对最强对手（Sumatra）的平均得分占比 ≥ 0.2", crit_en = "mean score share vs the strongest tier (Sumatra) >= 0.2" },   # public-clean: allow (card zh label)
 ]
 
 [retest]
@@ -36,14 +36,14 @@ note = "a duel line's seat-B (yellow) program is re-tested as blue: the commands
 tier = "middle"
 id = "L2"
 level = 2
-zh = "脚本队 L2（官方）"
+zh = "脚本队 L2（官方）"   # public-clean: allow (card zh label)
 en = "scripted team L2 (official)"
 
 [[retest.opponent]]
 tier = "strong"
 id = "L3"
 level = 3
-zh = "脚本队 L3（最强官方级别）"
+zh = "脚本队 L3（最强官方级别）"   # public-clean: allow (card zh label)
 en = "scripted team L3 (the strongest official level)"
 
 [[retest.opponent]]
@@ -52,7 +52,7 @@ id = "Sumatra"
 level = 4
 retest_only = true
 platform_cpus = 8
-zh = "TIGERs Sumatra（练习选手 = 冠军程序，平台座位级别 4，不进官方阶梯）"
+zh = "TIGERs Sumatra（练习选手 = 冠军程序，平台座位级别 4，不进官方阶梯）"   # public-clean: allow (card zh label)
 en = "TIGERs Sumatra (the practice player = the champion program; platform level 4, off the official ladder)"
 
 [capabilities]

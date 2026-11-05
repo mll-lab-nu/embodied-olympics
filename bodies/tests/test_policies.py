@@ -1,4 +1,4 @@
-"""bodies/policies.py (the preset policy catalog, Chi 10-31): the catalog is clean (every file exists with its sha256),
+"""bodies/policies.py (the preset policy catalog, 10-31): the catalog is clean (every file exists with its sha256),
 a sport's list is checked against it and the sport's bodies, licences are not counted when a seat's files are matched
 to policies, and the documents carry the table the catalog generates.
 
@@ -70,7 +70,7 @@ class Catalog(unittest.TestCase):
 
     def test_documents_carry_the_generated_table(self):
         want = P.table_md()
-        for doc in ("bodies/README.md", "docs/framework_zh.md"):
+        for doc in ("bodies/README.md",):         # the library's README (the design docs that also carried it moved out)
             got = P.table_in((REPO / doc).read_text())
             self.assertEqual(got, want, f"{doc}: regenerate the table with python3 -m bodies.policies table")
 

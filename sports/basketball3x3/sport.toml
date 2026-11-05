@@ -141,7 +141,7 @@ public = "lowlevel/cases/public.jsonl"     # the practice subset (request + our 
 practice_path = "/opt/ro/practice.jsonl"
 
 [seat.low]                            # the low level's toolkit in the player's image (= the manifest's tools)
-policies = ["falcon_lowerbody"]       # the Engineer seat's preset platform policies (bodies/policies.toml; Chi 10-31): today's seat, written as it is; the owner sets [] at handover and redoes the Engineer reference
+policies = ["falcon_lowerbody"]       # the Engineer seat's preset platform policies (bodies/policies.toml; 10-31): today's seat, written as it is; the owner sets [] at handover and redoes the Engineer reference
 files = { "/opt/ro/toolkit.toml" = "seat/toolkit.toml", "/opt/ro/g1_robot_only.xml" = "seat/g1_robot_only.xml", "/opt/ro/lib/g1_spec.json" = "seat/lib/g1_spec.json", "/opt/ro/lib/falcon_policy.py" = "seat/lib/falcon_policy.py", "/opt/ro/lib/falcon_g1_29dof.npz" = "seat/lib/falcon_g1_29dof.npz", "/opt/ro/lib/kinematics.py" = "seat/lib/kinematics.py", "/opt/ro/lib/g1_practice.py" = "seat/lib/g1_practice.py", "/opt/ro/meshes" = "seat/meshes", "/opt/ro/LICENSES" = "seat/LICENSES", "/opt/ro/practice.jsonl" = "lowlevel/cases/public.jsonl" }
 pip = ["mujoco==3.3.7"]                # numpy is the agent image's (2.5.3; the simulator has 2.2.6: the practice simulator agrees to floating-point precision, not bit for bit)
 
@@ -315,9 +315,9 @@ b3 = 1                                # three robots, three players: passes, rol
 physics = ["ballistics", "drag", "spin_bounce", "collision", "locomotion", "contact"]
 
 [isolation]                            # weights / skill isolation without a public package (tools/gen_package.py learned_paths)
-skill_code = ["../../bodies/unitree_g1/unitree_walk.py", "../../bodies/unitree_g1/unitree_walk.toml", "../../bodies/unitree_g1/falcon.py", "../../bodies/unitree_g1/falcon.toml", "../../bodies/unitree_g1/agile.py", "../../bodies/unitree_g1/agile.toml", "../../bodies/unitree_g1/kick.py"]   # the robot library's walkers and kick (code and parameters): an Engineer seat holds them only where its toolkit declares them (Chi 10-30; framework/task/practice.py kind "skills")
+skill_code = ["../../bodies/unitree_g1/unitree_walk.py", "../../bodies/unitree_g1/unitree_walk.toml", "../../bodies/unitree_g1/falcon.py", "../../bodies/unitree_g1/falcon.toml", "../../bodies/unitree_g1/agile.py", "../../bodies/unitree_g1/agile.toml", "../../bodies/unitree_g1/kick.py"]   # the robot library's walkers and kick (code and parameters): an Engineer seat holds them only where its toolkit declares them (10-30; framework/task/practice.py kind "skills")
 
-[machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
+[machine]                             # for outside users (10-31): the fewest world vCPU (one vCPU = one hardware
                                       # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
                                       # L = 2, CPU rendering on EPYC Turin) and the render config at that minimum
                                       # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).

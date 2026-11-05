@@ -1,5 +1,5 @@
-# The RoboOlympics Tianji Marvin Pro (bodies/README.md, docs: review-notes bodies_new/tianji_marvin_pro_zh.md): the
-# stationary dual-arm robot of Guangdong TianJi Intelligent Systems (天机智能): two 7-DOF Marvin M6 arms mounted
+# The Embodied Olympics Tianji Marvin Pro (bodies/README.md, docs: review-notes bodies_new/tianji_marvin_pro_zh.md): the
+# stationary dual-arm robot of Guangdong TianJi Intelligent Systems: two 7-DOF Marvin M6 arms mounted
 # sideways on a fixed stand (floor plate, column, chest, head camera), mains powered, no mobile base, no lift, no
 # waist. The model is the vendor's RoboTwin embodiment (KLMmotion/marvin_pro_robotwin, MIT), converted by
 # tools/make_model.py; every limit below is the manufacturer's where one is published (sources at the end), else

@@ -2997,7 +2997,7 @@ def vision_frames(packets, after_t):
 
 
 class VisionTrack:
-    """The scripted levels' perception since soccer_ssl-3 (Chi 10-22: L1-L3 are peers that see SSL-Vision as the
+    """The scripted levels' perception since soccer_ssl-3 (10-22: L1-L3 are peers that see SSL-Vision as the
     player does): the ball and the other team from SSL-Vision's packets, team frame. The ball: every new capture, the
     detection nearest to the track's prediction within a gate; a detection outside the gate (a kick, a deflection, or
     a false ball at a dribbler) counts only when the next capture confirms it; a detection at one of its own robots'

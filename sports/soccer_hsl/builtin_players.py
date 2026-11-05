@@ -105,7 +105,7 @@ LV = dict(vmax=0.8, vlat=0.4, wmax=1.0, pos_tol=0.05, yaw_tol=0.08, shoot_m=7.0)
 # starts ~0.55 m ahead), then send the kick walking in; the kick waits for the step that reaches the ball
 STEP_LINE, STEP_STAGE, STEP_LAT_TOL, STEP_YAW_TOL, STEP_V = 0.16, 0.7, 0.06, 0.15, 0.5
 TRUNK_TOP_Z = 0.85                            # overhead formats: the height at which a robot's shoulders are seen
-# soccer-rc-11 (Chi 2026-10-31): the camera references move the head. A robot tracks the team's ball estimate (the
+# soccer-rc-11 (2026-10-31): the camera references move the head. A robot tracks the team's ball estimate (the
 # predicted ball while the last sighting is at most HEAD_TRACK_S old; its last place up to HEAD_RECALL_S), which puts
 # the camera down at a ball near its feet; without one it scans: the waypoints HEAD_SCAN (yaw, pitch; far, then near)
 # at HEAD_SCAN_V rad/s, each robot starting at its own waypoint. A head request is sent when it moves by more than
@@ -1428,7 +1428,7 @@ class Reference:
         self.striker_robot = s
         return "striker" if r == s else "support"
 
-    # the one-seat-per-robot formats (team, team_match; Chi 2026-10-22): no pose from the simulator. The reference
+    # the one-seat-per-robot formats (team, team_match; 2026-10-22): no pose from the simulator. The reference
     # dead-reckons from its odometry, anchored at the placements the rules make known: each period's start on the own
     # touchline (robot n at x = -5.8 + 2.5 (n - 1), y = -4.5, facing the field; the handlers' 0.1 m jitter is not known)
     # and the bench spot after a removal penalty (x = -(HALF_L - PEN_MARK) + spacing (n - 1), y = -(HALF_W + 0.35), facing
@@ -1843,7 +1843,7 @@ class JointReference(Reference):
     call per control step; images, when the view carries them, are perceived first."""
 
     every_s = 0.02
-    # x1 control: one row per robot per batch, sent as soon as the reply's state is in (LATEACT 11-01, Chi: one row by
+    # x1 control: one row per robot per batch, sent as soon as the reply's state is in (LATEACT 11-01: one row by
     # default). REF_PLAN=N (screening only): a traj of N rows from the reply's step s on (k0 = s), each from the state
     # predicted for its step (skill_walk.SkillPlan, HEADLOOK 10-31): a step without a new batch runs the plan's row; with
     # the camera tiles off the GIL (tile_processes) both arrive on time and play alike at x1 (L1-L3 x 20 on quest14), the
@@ -2079,7 +2079,7 @@ class JointReference(Reference):
 
 
 # ------------------------------------------------------------------------------------------------ the truth reference's plan
-# soccer-rc-10 (Chi 2026-10-30, D4: improve the camera reference, never weaken the levels): the truth reference of the
+# soccer-rc-10 (2026-10-30, D4: improve the camera reference, never weaken the levels): the truth reference of the
 # reference check (coach.Coach level "reference": every field robot goes for the ball, the in-walk kick, the goalkeeper on
 # its line) ported from coach.py (plan_robot, Coach.roles, the press time; the branches the reference level takes; its
 # constants as of soccer-rc-9: coach.COACH_LEVELS["reference"], UNSTICK, STEP, SHOT_AIM_Y) and driven by the camera

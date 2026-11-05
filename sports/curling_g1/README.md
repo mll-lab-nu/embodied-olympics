@@ -1,7 +1,7 @@
 # curling_g1
 
 Curling with a Unitree G1 delivering every stone (revision curling_g1-13; design:
-`progress/reports/14-curling-g1-impl/design.md`; the v0.1 release card: `cards/curling_g1/card.md` in CHIGUI0/embodied-olympics-site). The game is `sports/curling` (curling-4, origin/main 73180bab0):
+`progress/reports/14-curling-g1-impl/design.md`; the v0.1 release card: `cards/curling_g1/card.md` in the release site's repository). The game is `sports/curling` (curling-4, origin/main 73180bab0):
 same rules, formats, ends, stones, scripted levels, scoring, timing, cameras, hidden ice kd and fairness. What changed
 is the delivery. Not published (`publish = false`); no hidden seeds yet.
 
@@ -47,7 +47,7 @@ The throw contract (`skill_api.py`, `lowlevel/`, `[modes.low]` deliverable and c
 | `builtin_players.py` | `Reference` (camera-only, learns kd; since 2026-10-21 it searches its shots on its own model of the sheet, valued by the match's win chance, in place of the original's `tactics()` below; ideal release: wins L1 100 % (seeds 1-100), L2 84.8 %, L3 65.5 % (seeds 1-400); the G1's deliveries (stage 5's path): L2 78.0 %, L3 66.0 % (seeds 1-400)), `Random`; at the low level they send the throw's deliver command without a plan (no spin); `OpenReference` (the low tasks' oracle) |
 | `grade.py`, `refcheck.py` | reward fields (with delivery faults); the reference check (high level) |
 | `screen/` | screening hooks (high level) and the C stepping loop; `platform_time.py`, the platform's wall time per act (`[termination] max_platform_s`) |
-| `golden/` | golden replays (stage 3; `tools/golden.py record`, host-2, curling_g1-3): high level `duel-s1-A`, `duel-s5-B`, `duel-random-s3-A`, `match-L1-s1`, `match-L2-s7212`, `match-L3-s7303`; low level (the built-in players' deliver command, no plan) `duel-low-s2-A`, `match-low-L3-s7313` |
+| `golden/` | golden replays (stage 3; `tools/golden.py record`, a lab workstation, curling_g1-3): high level `duel-s1-A`, `duel-s5-B`, `duel-random-s3-A`, `match-L1-s1`, `match-L2-s7212`, `match-L3-s7303`; low level (the built-in players' deliver command, no plan) `duel-low-s2-A`, `match-low-L3-s7313` |
 | `tests/test_curling_g1.py`, `tests/test_delivery.py`, `tests/test_feasibility.py`, `tests/test_lowlevel.py`, `tests/test_practice.py` | one test per exploit; the delivery and the skill; the B9 feasibility rate ([modes] b9_test); the low level (toolkit, cases, open robot control); the practice world and its practice player, the bounds and the failure rule (E22-E24) |
 
 Run: `PYTHON=python3.12 tools/check curling_g1`; alone: `python3 -m core.testkit tests sports/curling_g1/plugin.py`
@@ -122,7 +122,7 @@ BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of h
   program beat the old level 2), level 1 is a warm-up level (not official), the reference never takes out through a
   protected guard.
 
-The growth re-test (11-04, Chi's GROWTH; no revision change, the official levels and tasks play as before):
+The growth re-test (11-04, GROWTH; no revision change, the official levels and tasks play as before):
 `retest.toml` (the capability tree, the opponents L3, the BOSS and the practice player) and `retest_metrics.py`;
 `[devworld.practice_player] platform_levels = [21]`, a retest-only level of format match at which the red team is the
 practice player in mode strong (`plugin.RetestMatch`), so `practice_player/` is also in the official world's
@@ -171,17 +171,17 @@ The sections below describe the original sport (`sports/curling`) and its histor
     check is kept for the other stones: a double through stones near the target stays allowed). With the hammer and
     no stone of its own in the house it comes around an opposition centre guard instead of playing a corner guard.
   - *Calibration* (true stones, seeds 1-40, one match per seed with the D6 coin toss, research code with the C
-    stepping loop on cluster A; in brackets seeds 1-80): the reference 62.5% / 57.5% (52.5%) / 45% (46.2%) against levels
+    stepping loop on an HPC cluster; in brackets seeds 1-80): the reference 62.5% / 57.5% (52.5%) / 45% (46.2%) against levels
     1 / 2 / 3; takeout-only 75% / 40% (45%) / 37.5% (32.5%); curling-2's plan 62.5% / 45% (47.5%) / 32.5% (37.5%);
     takeout-only on the learnt ice 75% / 37.5% / 42.5%; one rule 45% / 5% / 5%; fixed draw 17.5% / 2.5% / 2.5%; the
     reference's throws of another seed 2.5% / 0% / 0%. Every simple baseline loses the majority at levels 2 and 3;
     the reference wins the majority of level 2 and its wins fall with the level. The margin at level 2 is small:
     over seeds 1-80 the reference is 7.5 points better than the takeout-only program, and on seeds 41-80 alone
     they are level (the reference is not much stronger than the simple programs at any level tried).
-  - *Fairness* (duel, the reference on both seats; the stage-4 matches in 16 seed shards on cluster A, the C stepping
+  - *Fairness* (duel, the reference on both seats; the stage-4 matches in 16 seed shards on an HPC cluster, the C stepping
     loop): N = 1600, first player -2.0 +- 2.45 pp, seat A 0.0 +- 2.45 pp: pass. Seeds 1-400 alone give -6.25 pp (the
     coin toss of those seeds), so `[fairness] matches_per_order` is 800.
-  - *Golden cases* (recorded on host-1, commit 7b5cd6d1): new `match-L2-s7212`; `duel-s1-A`, `duel-s5-B`,
+  - *Golden cases* (recorded on the official machine, commit 7b5cd6d1): new `match-L2-s7212`; `duel-s1-A`, `duel-s5-B`,
     `match-L1-s1`, `match-L3-s7303` re-recorded under curling-4; the laptop replays all six identically.
   - *Model trials* (step 5 on curling-4, 2026-10-13, all eight official seeds of levels 2 and 3, both hammer orders):
     GPT-6 Luna 0/8, GPT-6.1 SOL 7/8, GPT-6 Astra 8/8; SOL's and Astra's camera-only wins are registered in
@@ -258,7 +258,7 @@ The sections below describe the original sport (`sports/curling`) and its histor
     after the release (the stones run to rest inside the action), the delivery machine's scatter and nothing else,
     and the refusals (400 / 409 / 429); the full table is section 5 of `docs/screening/curling.md`.
   - *Official configurations* (curling-3; curling-4: levels 2 and 3): level 3 with seeds 7303, 7313, 7323, 7343. The golden cases were recorded on the
-    official machine (host-1, 2026-10-12) and replay identically on the laptop; `match-L3-s7303` (the reference
+    official machine (2026-10-12) and replay identically on the laptop; `match-L3-s7303` (the reference
     against level 3) was recorded with the research helper `research/rerun/curling_v3/code/golden_level.py`, since
     `tools/golden.py record` cannot set the scripted level. The golden cases were re-recorded (every
     match now has kd != 1).

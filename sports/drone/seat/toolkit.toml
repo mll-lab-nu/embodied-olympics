@@ -11,8 +11,8 @@ version = "1.2.0"
 sport = "drone"
 level = "low"
 configuration = "5-inch racing quad (0.752 kg, F9U class) with a Betaflight-like acro flight controller (sport.toml [modes.low] machine), revision drone-race-5"
-definition = "RoboOlympics two-mode definition (docs/construction_zh.md step 3): the machine's command interface + the machine's own model"
-decision = "2026-10-14 (the user, dronereal): the velocity interface is the high level, the acro interface (throttle + body rates) the low level; the vehicle's parameters are not hidden. 2026-10-18 (the user): the low level is open robot control - the player's program sends the acro commands at any time; a velocity skill of its own is optional (an on-board controller, a diagnostic); toolkit 1.1.0 (wording only, no tool changed). 2026-11-01 (Chi, DRONEREAL): the observation is a real flight controller's (no position or velocity: an IMU and the flight controller's attitude estimate); toolkit 1.2.0: the interface's observe line, Quad.from_state takes your own estimate (and the observation's gyro_rad_s / attitude_wxyz names)"
+definition = "Embodied Olympics two-mode definition (docs/construction_zh.md step 3): the machine's command interface + the machine's own model"
+decision = "2026-10-14 (the user, dronereal): the velocity interface is the high level, the acro interface (throttle + body rates) the low level; the vehicle's parameters are not hidden. 2026-10-18 (the user): the low level is open robot control - the player's program sends the acro commands at any time; a velocity skill of its own is optional (an on-board controller, a diagnostic); toolkit 1.1.0 (wording only, no tool changed). 2026-11-01 (DRONEREAL): the observation is a real flight controller's (no position or velocity: an IMU and the flight controller's attitude estimate); toolkit 1.2.0: the interface's observe line, Quad.from_state takes your own estimate (and the observation's gyro_rad_s / attitude_wxyz names)"
 
 [[tools]]
 name = "acro_interface"

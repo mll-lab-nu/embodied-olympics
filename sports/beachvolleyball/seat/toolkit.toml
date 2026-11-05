@@ -18,7 +18,7 @@ version = "2.0.1"   # 2.0.1 (2026-10-30): the walkers' code and parameters in th
 sport = "beachvolleyball"
 level = "low"
 configuration = "unitree_g1@g1-4 (no attachment: the rubber hands with the sport's palm boxes) + arbiter + opencontrol: OpenArbiter at the platform's fixed gains, no feed-forward; FALCON on the legs only (rig walker='falcon_legs'), an optional walking service (AGILE's and Unitree's files ship too)"
-definition = "RoboOlympics two-mode definition, 2026-10-09 (docs/framework_zh.md §6.3)"
+definition = "Embodied Olympics two-mode definition, 2026-10-09 (docs/framework_zh.md §6.3)"
 optional = true                              # every tool but the joint interface is optional
 
 [[tools]]
@@ -212,7 +212,7 @@ name = "g1_walker_params_unitree"
 kind = "data"
 file = "/opt/ro/bodies/unitree_g1/unitree_walk.toml"
 source = "../../bodies/unitree_g1/unitree_walk.toml"
-sha256 = "293bbf17bca90fce87c7ef4621167a090fa13b7d14c8e80613773dfae3280d57"
+sha256 = "6c2f89e36b3afb1493c6e741156b3fec2c1be1dd4d074b538d0ec3163aff39a4"
 api = ["Unitree's walking policy's parameters (stance, PD, observation scales), merged into body.toml [walk] by the body (10-30: out of body.toml)"]
 
 [[tools]]
@@ -220,7 +220,7 @@ name = "g1_walker_params_falcon"
 kind = "data"
 file = "/opt/ro/bodies/unitree_g1/falcon.toml"
 source = "../../bodies/unitree_g1/falcon.toml"
-sha256 = "b0ac7bd18c932eefb7273a31c4bce5600eafbdd93a697053cdc5ff8e74191b00"
+sha256 = "a955d23d980107302adcc4a2d77b205db9e490e3f84031cf16f70d2f7117e558"
 api = ["FALCON's parameters (stance, PD, observation scales), merged into body.toml [walk] by the body (10-30: out of body.toml)"]
 
 [[tools]]
@@ -228,7 +228,7 @@ name = "g1_walker_params_agile"
 kind = "data"
 file = "/opt/ro/bodies/unitree_g1/agile.toml"
 source = "../../bodies/unitree_g1/agile.toml"
-sha256 = "1a5ab76fa15027fa24e91e40dee1bae45efd8238e93938585f53f55f3a0e3b13"
+sha256 = "80798d5818eb449e13cefee389806138a2d384d5926a91345e025fb25839db81"
 api = ["AGILE's parameters (stance, PD, observation scales), merged into body.toml [walk] by the body (10-30: out of body.toml)"]
 [[tools]]
 name = "g1_declaration"

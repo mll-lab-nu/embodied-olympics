@@ -15,7 +15,7 @@
 
 [toolkit]
 id = "baseball-g1-low"
-version = "5.3.1"                            # 5.3.1 (2026-11-04): the robot library's arbiter.py, opencontrol.py, body.py and servo.py are main's again (the 20 ms walking cadence is baseball's own, g1team.Walk50; #514 not needed); 5.3.0 (2026-11-03, baseball-g1-13): Little League's field size (sim/field.py: bases 18.29 m, the fence 61 m, the backstop 7.62 m; robot_sim's places from it); 5.2.0 (2026-11-03, C4 layer 2): the field twin (field_gpu.py, umpire_gpu.py, g1_field_twin.xml: nine G1s, the ball, the bat and the field per world; the umpire's calls as events; ball_gpu.py, ball_numbers.json: the ball's air, the bat's hands and impact, the holds, a pitch sampler); 5.1.1 (2026-11-03, standard C4, Chi 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only); 5.1.0: the match's 2 ms physics step with the elliptic
+version = "5.3.1"                            # 5.3.1 (2026-11-04): the robot library's arbiter.py, opencontrol.py, body.py and servo.py are main's again (the 20 ms walking cadence is baseball's own, g1team.Walk50; #514 not needed); 5.3.0 (2026-11-03, baseball-g1-13): Little League's field size (sim/field.py: bases 18.29 m, the fence 61 m, the backstop 7.62 m; robot_sim's places from it); 5.2.0 (2026-11-03, C4 layer 2): the field twin (field_gpu.py, umpire_gpu.py, g1_field_twin.xml: nine G1s, the ball, the bat and the field per world; the umpire's calls as events; ball_gpu.py, ball_numbers.json: the ball's air, the bat's hands and impact, the holds, a pitch sampler); 5.1.1 (2026-11-03, standard C4, 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only); 5.1.0: the match's 2 ms physics step with the elliptic
                                              # cone (g1-11, the user's decision of 2026-11-01): the role
                                              # models, robot_sim (five physics steps per control step),
                                              # the twins and chains (kp_max a quarter of 1 ms's: 4 I / h^2);
@@ -41,7 +41,7 @@ version = "5.3.1"                            # 5.3.1 (2026-11-04): the robot lib
 sport = "baseball"
 level = "low"
 configuration = "unitree_g1@g1-4 (no attachment: the bat, the glove and the throwing hand are the sport's, robot_model.py) + arbiter + opencontrol: OpenArbiter with the player's gains (any non-negative, clipped at the simulator's stability bound) and feed-forward torques (gains='capped', feedforward=True); no walking policy (rig walker='none': the legs always yours) + kinematics"
-definition = "RoboOlympics two-mode definition, 2026-10-09 (docs/framework_zh.md §6.3); open robot control, 2026-10-18"
+definition = "Embodied Olympics two-mode definition, 2026-10-09 (docs/framework_zh.md §6.3); open robot control, 2026-10-18"
 optional = true                              # every tool but the joint interface is optional
 
 [[tools]]
