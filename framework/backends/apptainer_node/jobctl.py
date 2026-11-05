@@ -312,7 +312,7 @@ SAVED = []                                        # the fullsave step started (o
 
 
 def _fullsave_work(spec):
-    """Chi 11-05 "save everything" (framework/run/fullsave.py): each seat's filesystem capture (fscapture.py, from
+    """11-05 "save everything" (framework/run/fullsave.py): each seat's filesystem capture (fscapture.py, from
     its bind directories on this node: /tmp in the node's scratch, which the job removes at its end) into
     RUN_DIR/fullsave/fs/<seat>/, each seat's practice journal (its practice service's /tmp) into
     RUN_DIR/fullsave/practice/practice_<seat>.jsonl; status/fullsave.json when done."""

@@ -94,7 +94,7 @@ class Pool(unittest.TestCase):
             if ts.get("track") == "engineer":
                 r = ts["seat_resources"]
                 # the framework's 32 GiB, or more where the task's [pool] raises it (e.g. 36g, #644); the track's
-                # 16 vCPUs unless the format declares its own size (tools/generate.py format_size, Chi 11-05)
+                # 16 vCPUs unless the format declares its own size (tools/generate.py format_size, 11-05)
                 gib, vcpu = declared(ts["sport"], f.parent.name)
                 want = (f"{max(32, gib or 0)}GiB", 8192, vcpu or 16)
                 self.assertEqual((r["memory"], r["pids"], r["cpus"]), want, f.parent.name)

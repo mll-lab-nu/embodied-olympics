@@ -1,4 +1,4 @@
-"""Seat filesystem capture (Chi 11-05, "save everything"): at the end of every evaluation match (and of a void or
+"""Seat filesystem capture (11-05, "save everything"): at the end of every evaluation match (and of a void or
 aborted one, before its containers go) each seat's scratch space and home outside /app/output, as one compressed
 tarball under seats/<seat>/fs_capture/ with its manifest. Standard library only, Python >= 3.6: the node side of the
 apptainer backend runs this file with a cluster node's system Python (copied next to the job controller).
@@ -41,7 +41,7 @@ import tarfile
 import time
 
 FORMAT = "eo-fscapture/1"
-DEFAULT_CAP = 5 * 10 ** 9                 # bytes of the compressed tarball (Chi 11-05: 5 GB per seat)
+DEFAULT_CAP = 5 * 10 ** 9                 # bytes of the compressed tarball (11-05: 5 GB per seat)
 DEFAULT_LEVEL = 3                         # zstd level (fast; the archive does not recompress it)
 MIN_FREE = 20 * 10 ** 9                   # stop writing when the output disk has less than this left
 ROOTS = ("/tmp", "$HOME", "/var/log/ro_practice")

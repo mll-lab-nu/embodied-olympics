@@ -1,4 +1,4 @@
-"""Tests of think_proxy.py's raw traffic log (THINK_RAW_FILE; Chi 11-05 "save everything") against a FAKE upstream (no
+"""Tests of think_proxy.py's raw traffic log (THINK_RAW_FILE; 11-05 "save everything") against a FAKE upstream (no
 model API is called): every call's request body and whole response are logged, one compressed line per call linked to
 think_calls by seq and epoch; a streamed response is reassembled (Anthropic thinking + signature + redacted thinking +
 text + tool input; the Responses API's reasoning item with its encrypted_content as given; Chat Completions deltas;

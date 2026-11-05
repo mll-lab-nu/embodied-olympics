@@ -9,7 +9,7 @@ evidence_digest = sha256(JCS({"items", "missing"})); the verdict is added after 
 Run directory layout (relative paths in the items):
     world/      the official world's files: final.json, episode.jsonl, replay_check.json, server.log;
                 the per-seat gateway logs think_calls_<seat>.jsonl / think_usage_<seat>.json, the raw traffic
-                think_raw_<seat>.jsonl.zst and the practice journal practice_<seat>.jsonl (fullsave, Chi 11-05)
+                think_raw_<seat>.jsonl.zst and the practice journal practice_<seat>.jsonl (fullsave, 11-05)
     seats/<S>/  output/ (the seat's /app/output), agent/ (the harness's logs, e.g. oracle.txt), fs_capture/ (its /tmp
                 and home: framework/run/fscapture.py)
     platform/   events.jsonl (backend events), delivered.json (resources actually delivered), backend files

@@ -46,7 +46,7 @@ persistent series, whose next match shows it): no budget of its own; the service
 the post-match window only once the video is ready (core/service.py finalize).
 
 Frame rate and event frames (core 0.2.29): the video's frame rate is sport.toml [broadcast] fps (default
-VIDEO_FPS = 25 since core 0.5.35, Chi 11-05; 10 before; a realtime sport draws every round(1 / (fps x dt)) control
+VIDEO_FPS = 25 since core 0.5.35, 11-05; 10 before; a realtime sport draws every round(1 / (fps x dt)) control
 steps). A sport may define Match.spectator_frames(): called
 after every replayed step, it returns the extra states (each a render state like render_state()'s, in the scene the
 video draws) to draw before that step's regular frame, e.g. the physics step of a contact that falls between two
@@ -292,7 +292,7 @@ def read_states(path: Path):
         return None
 
 
-VIDEO_FPS = 25          # core 0.5.35 (Chi 11-05): the video's (and so the StateLog's) default frame rate; 10 before
+VIDEO_FPS = 25          # core 0.5.35 (11-05): the video's (and so the StateLog's) default frame rate; 10 before
 
 
 def video_fps(decl: dict, environ=None) -> float:

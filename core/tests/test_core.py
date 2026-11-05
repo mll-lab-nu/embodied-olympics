@@ -1919,7 +1919,7 @@ def test_video_live_frames_parallel_and_budget():
 
 
 def test_video_default_fps_25_and_held_frames_drawn_once():
-    """core 0.5.35 (Chi 11-05): the video's (and the StateLog's) default frame rate is 25 (RO_VIDEO_FPS, else
+    """core 0.5.35 (11-05): the video's (and the StateLog's) default frame rate is 25 (RO_VIDEO_FPS, else
     sport.toml [broadcast] fps, else VIDEO_FPS); [broadcast] render passes only plane_grid and cull to the video's
     renderer; a held frame (a turn's same state again) is drawn once and written as many times as it is held."""
     import numpy as np

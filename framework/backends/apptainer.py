@@ -556,7 +556,7 @@ class ApptainerBackend(Backend):
         b.job["carry_out"] = bool(plan.carry_out)
 
     def _fullsave_job(self, h: ApptainerHandle) -> None:
-        """job.json `fullsave` (Chi 11-05, framework/run/fullsave.py): per seat the capture spec and where each of its
+        """job.json `fullsave` (11-05, framework/run/fullsave.py): per seat the capture spec and where each of its
         roots is on the node (fs_capture), and where its practice service's journal is (practice_log); the controller
         writes them under RUN_DIR/fullsave/ once the seats are stopped (jobctl.py fullsave)."""
         from framework.run import fullsave  # noqa: PLC0415

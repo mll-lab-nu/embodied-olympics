@@ -522,11 +522,11 @@ continuity = "persistent"
 agent_timeout_s = 14400
 timing = { start_timeout_s = 3600 }    # PREP1H (11-03, D3): the Engineer track prepares 1 h (the Athlete tasks: [timing] 30 min)
 [broadcast]                           # spectators: the broadcast log every 5 control steps, the replay video's camera
-                                      # (Chi 11-05: the video's scene shows each robot's number: a team-coloured top
+                                      # (11-05: the video's scene shows each robot's number: a team-coloured top
                                       # cover with the number printed on it in place of the vision pattern, and side
                                       # digits: plugin.SSLSport.spectator_scene, spectator_view.py; spectators only,
                                       # no revision: play, observation, SSL-Vision and goldens unchanged). The video is
-                                      # 1280 x 720 (Chi 11-05: the 0.18 m tops' numbers are ~6 px at 848 x 480):
+                                      # 1280 x 720 (11-05: the 0.18 m tops' numbers are ~6 px at 848 x 480):
                                       # video_size, which the persistent series feed takes in place of its 848 x 480
                                       # (framework/run/series_feed.video_env), and the camera's own size (the video's
                                       # size where RO_VIDEO_SIZE is unset)

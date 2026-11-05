@@ -1,4 +1,4 @@
-"""Save everything (Chi 11-05): what a Run keeps beyond the match record, for every evaluation match.
+"""Save everything (11-05): what a Run keeps beyond the match record, for every evaluation match.
 
 Three additions, each its own switch in the Runner's options (save_everything = the default of all three: on for an
 official fixture, off for dev / CI runs; EO_SAVE_EVERYTHING=0|1 overrides it for a runner process):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of "save everything" (Chi 11-05; framework/run/fscapture.py, framework/run/fullsave.py) on FAKE seats (no docker,
+"""Tests of "save everything" (11-05; framework/run/fscapture.py, framework/run/fullsave.py) on FAKE seats (no docker,
 no model): the seat filesystem capture from a directory tree (the apptainer node) and from a `docker cp` tar stream (the
 docker backends) leaves every credential path out and records it, flags credential-looking names and key patterns,
 writes the tarball, listing and manifest (sha256 of the tarball); over the cap it skips the reproducible caches only;

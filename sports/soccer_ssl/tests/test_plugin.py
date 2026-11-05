@@ -864,7 +864,7 @@ def test_practice_none_takes_the_other_team_off_the_field():
 
 
 def test_spectator_scene_numbers_only_for_spectators():
-    """Chi 11-05 (spectator_view.py): the replay video's scene is the match scene with each robot's top pattern
+    """11-05 (spectator_view.py): the replay video's scene is the match scene with each robot's top pattern
     replaced by a team-coloured cover with its number printed on it (on the robot's body: it turns with the robot,
     within TOP_TEXT_R and behind the front chord) and its number on its sides: the same bodies and joints (the video
     draws render_state()), nothing that collides or weighs; the players' scene (scene()) keeps every vision pattern

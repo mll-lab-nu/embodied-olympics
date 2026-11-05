@@ -2,7 +2,7 @@
 match world that a seat plays synchronously, as fast as its program runs, to develop and test its program at any time
 (before ready, after ready, during the match). Not scored, never part of the match record.
 
-Journal (core 0.5.36, Chi 11-05 "save everything"): the service writes every operation (new, set, step batches, end,
+Journal (core 0.5.36, 11-05 "save everything"): the service writes every operation (new, set, step batches, end,
 refused calls; time, scene, opponent, a short result summary) to PRACTICE_JOURNAL in its own container, hash-chained
 (core/practicelog.py); the seat reaches the service over HTTP only, so it cannot edit it. The backends copy it to the
 Run's world/practice_<seat>.jsonl.

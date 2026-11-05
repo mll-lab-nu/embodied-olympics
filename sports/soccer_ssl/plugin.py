@@ -25,7 +25,7 @@ The four groups of contract ②:
   observation  Division A's main formats (perception vision, soccer_ssl-3): observe_vision(): SSL-Vision's detection
                packets (sim/vision.py), the tracker's frame, the GC's Referee message, the own robots' state, the
                referee in the team frame and the unit's events; no images, no truth (cameras() is empty); the
-               renderer draws only the replay video: spectator_scene() (Chi 11-05, spectator_view.py) = scene() (sim/
+               renderer draws only the replay video: spectator_scene() (11-05, spectator_view.py) = scene() (sim/
                camera.py's visual settings) with the robots' numbers on their tops and sides, drawn with
                render_state() (the same bodies and joints)
 """
@@ -968,7 +968,7 @@ def _robot_geometry(body) -> dict:
 
 
 def spectator_scene_xml(teams=TEAMS) -> str:
-    """The replay video's scene (spectators only, Chi 11-05; spectator_view.py): scene_xml's match scene with each
+    """The replay video's scene (spectators only, 11-05; spectator_view.py): scene_xml's match scene with each
     robot's top pattern replaced by a team-coloured cover with its number, and its number on its sides; the same
     bodies and joints (the same qpos: the video draws render_state())."""
     teams = tuple(t for t in TEAMS if t in teams)
@@ -1107,7 +1107,7 @@ class SSLSport:
         return Scene(xml=scene_xml(teams_of(cfg)))
 
     def spectator_scene(self, cfg):
-        """The replay video's scene (core 0.2.28; spectators only, Chi 11-05): the match scene with the robots'
+        """The replay video's scene (core 0.2.28; spectators only, 11-05): the match scene with the robots'
         numbers (spectator_scene_xml). The players get no images; their observation, the world and the twin never
         use it."""
         from renderers.base import Scene

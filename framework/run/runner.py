@@ -305,7 +305,7 @@ class Runner:
             world_env["RCB_RENDER_VIDEO"] = "live"
         world_env["RO_CONTINUITY"] = json.dumps(continuity_for_host(fixture, paths, cap), sort_keys=True,
                                                 separators=(",", ":"))
-        save = fullsave.settings(fixture, self.options)     # Chi 11-05 "save everything" (framework/run/fullsave.py)
+        save = fullsave.settings(fixture, self.options)     # 11-05 "save everything" (framework/run/fullsave.py)
         if save["think_raw"]:
             world_env["RO_THINK_RAW"] = "1"
         # a competition's fixture (option `competition`, its eo-competition/1 definition): the brief composed into

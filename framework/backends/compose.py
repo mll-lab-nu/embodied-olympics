@@ -389,7 +389,7 @@ class ComposeBackend(Backend):
         res = plan.reservation.get("env") or {}
         extra = {"sim": {"environment": {"RO_SEAT_CODES": plan.world_env.get("RO_SEAT_CODES", ""),
                                          "RO_CONTINUITY": plan.world_env.get("RO_CONTINUITY", "")}}}
-        if plan.world_env.get("RO_THINK_RAW"):         # Chi 11-05: the proxies' raw traffic log (core/launch.py)
+        if plan.world_env.get("RO_THINK_RAW"):         # 11-05: the proxies' raw traffic log (core/launch.py)
             extra["sim"]["environment"]["RO_THINK_RAW"] = plan.world_env["RO_THINK_RAW"]
         if not task.pool and res:
             if res.get("RCB_SIM_CPUS"):
@@ -797,7 +797,7 @@ class ComposeBackend(Backend):
                 "numeric": h.numeric, "seat_runtime": runtime, "crash_artifacts": crash_rows}
 
     def _fullsave(self, h: ComposeHandle, run_dir: Path) -> None:
-        """Chi 11-05 "save everything" (framework/run/fullsave.py): each seat's practice journal from its practice
+        """11-05 "save everything" (framework/run/fullsave.py): each seat's practice journal from its practice
         service and, when the Run asks, its filesystem capture (/tmp, home: never the credentials) from its seat
         container, running or stopped (collect runs before release on a void or aborted Run too)."""
         from framework.run import fullsave  # noqa: PLC0415

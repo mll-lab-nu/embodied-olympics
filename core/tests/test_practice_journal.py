@@ -1,4 +1,4 @@
-"""Core 0.5.36 (Chi 11-05, "save everything"): the practice service's operation journal (core/practicelog.py).
+"""Core 0.5.36 (11-05, "save everything"): the practice service's operation journal (core/practicelog.py).
 
 Unit part (standard library): new / set / step batches / end / refused records, the batch rules (another operation
 of the world, done, BATCH_S, BATCH_CALLS), the hash chain (verify(); a changed or dropped line breaks it), a restarted

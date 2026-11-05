@@ -1,13 +1,13 @@
-"""soccer_ssl's spectator scene (Chi 11-05): the match scene with each robot's number on it, for the replay video and the
+"""soccer_ssl's spectator scene (11-05): the match scene with each robot's number on it, for the replay video and the
 live feed only (SSLSport.spectator_scene, SSLMatch.spectator_state; core/spectator.py). The players never see images
 (they get SSL-Vision's detections), the world, SSL-Vision, the referee and the twin build their own models from
 sim/field.py: nothing here reaches a match, a replay or a grade.
 
-Each robot shows its number twice (Chi 11-05, after the stills: no floating plate, the number on the robot's top):
+Each robot shows its number twice (11-05, after the stills: no floating plate, the number on the robot's top):
   top number     the top's SSL-Vision pattern (centre blob, four id dots) is replaced by a team-coloured top cover
                  (blue or yellow, the robot's outline) with a large number printed on it (white on blue, black on
                  yellow), as large as the top allows (top_size: every stroke within TOP_TEXT_R of the centre and
-                 TOP_FRONT_GAP behind the front chord). Printed on the cover: it turns with the robot (Chi 11-05), its
+                 TOP_FRONT_GAP behind the front chord). Printed on the cover: it turns with the robot (11-05), its
                  top towards the robot's front (the dribbler), read upright from behind the robot
   side numbers   white digits on the dark hull below the team band, on the left, right and back (as teams print them
                  on their robots); legible in close views

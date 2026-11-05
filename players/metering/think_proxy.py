@@ -660,7 +660,7 @@ def log_call(rec: dict) -> None:
 
 
 # ---------------------------------------------------------------------------------------------- raw traffic log
-# THINK_RAW_FILE (Chi 11-05, "save everything"; core/launch.py sets it per seat when the Run asks: RO_THINK_RAW=1, on
+# THINK_RAW_FILE (11-05, "save everything"; core/launch.py sets it per seat when the Run asks: RO_THINK_RAW=1, on
 # for evaluation matches): every request this proxy answers, one JSON line per call, compressed as it is written:
 #   {"format": RAW_FORMAT, "seq", "epoch" (the think_calls record of the same call: same seq and epoch; a request
 #    refused before forwarding has seq null and its t0), "t0", "t1", "method", "path", "query" (secret-named
