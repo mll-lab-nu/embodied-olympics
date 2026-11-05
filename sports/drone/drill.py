@@ -118,7 +118,7 @@ class TrialEvent(R.Event):
     def __init__(self, circuit_seed, level, seats, scatter, case):
         self.scatter, self.case, self.rounds = int(scatter), int(case), ROUNDS
         self.heats_all = []
-        super().__init__(circuit_seed, level, seats, "single")
+        super().__init__(circuit_seed, level, seats, "solo")
 
     def _new_heat(self, number, restart_of=None, index=None):
         h = TrialHeat(self.seed, self.level, number, self.seats, self.scatter)
@@ -156,7 +156,7 @@ class TrialEvent(R.Event):
 def make_event(name: str, cfg, level: int, seats, kind: str):
     """plugin.Drone's event under RCB_DRILL (format racing only)."""
     check(name)
-    if kind != "single":
+    if kind != "solo":
         raise ValueError("drone drill trial: format racing only (one seat)")
     case = case_of(name)
     return TrialEvent(int(circuit(level, case)["seed"]), level, seats, int(cfg.seed), case)

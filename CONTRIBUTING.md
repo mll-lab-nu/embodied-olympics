@@ -60,7 +60,7 @@ matrix (JSON) the site uses.
 2. **Write the five required items**:
    - `sport.toml`, the declarations (data, not code): `[sport]` (protocol `turn` or `realtime`, revision, physics
      engine, simulator image), `[rulebook]` + every `[[deviations]]` entry (id, rule-book article, text,
-     `affects_result`), `[formats.*]` (seats, first orders; a solo single format has a `success` line),
+     `affects_result`), `[formats.*]` (seats, first orders; a solo format has a `success` line),
      `[modes]` (`low` is required), `[timing]` (a real-time sport: `layer_delay_steps`, below), `[observation]` (the **whitelist** of `observe()` fields, the players'
      renderer, the frame budget), `[spec]` (the rule constants, shown in `/spec` and the prompt), `[tiebreaks]`
      (order and text; the last rule always decides), `[[exploits]]`, `[players]`, `[fairness]`, `[[tasks]]`, and
@@ -80,7 +80,7 @@ matrix (JSON) the site uses.
      shared hook makes it two lines in `sports/<sport>/screen/reference.py` (`from reference_hook import hook`,
      `match = hook(...)`; docs/screening/README.md, "The shared hook"). Without a truth variant the camera reference
      stands in for the truth matches: a NOTE before the freeze, a FAIL once the sport is frozen.
-   Optional: a high-level plugin, scripted opponents (single format), the robot's own model (low level), a broadcast
+   Optional: a high-level plugin, scripted opponents (solo format), the robot's own model (low level), a broadcast
    adapter. Stage-0 hooks a sport may use (all optional, defaults in `core/sport.py`): several seats per side and
    `entities()` (one act in flight per entity), more than two sides with `ranking()` and `retire()`, `delay_steps`
    on an action layer, observation queries, a `[team_channel]`, reply images (`reply_views(seat, cmd, info)`: the
@@ -169,7 +169,7 @@ owner does three things, in the sport's own PR (docs/framework_zh.md §6.4 expla
 
    `tools/check` stage 1 checks the declaration (a sport with hidden seeds must have one); the generic test
    `continuous_score` checks the values (finite, within `range`, never below `forfeit`; a no-show gets `forfeit`).
-2. **Generate the hidden seed set.** The set is partitioned by **format x level**: one cell per level of a single format
+2. **Generate the hidden seed set.** The set is partitioned by **format x level**: one cell per level of a solo format
    with levels (`match/L1`, `match/L2`, ...) and one per other format (`duel`, `team`, ...), each with its own seeds.
    - **Where the private file lives**: only on the official run host, **host-1**, in a restricted directory, e.g.
      `/data/user/secrets/seeds/` (directory mode 0700, files 0600; set `RO_SEEDS_DIR` to it). **The user holds it and

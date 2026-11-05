@@ -899,6 +899,7 @@ def _trial_table(comp, state, tasks, table: dict) -> None:
     ctx = Context(comp=comp, tasks=tasks, entrants=state.entrants() or comp.entrant_names, state=state)
     scores = hf.trial_scores(ctx)
     n = hf.trial_matches(ctx)
+    label = getattr(hf._stage(ctx, "trial")[1], "score_label", None)   # e.g. "course progress" (Chi 11-05)
     rows = []
     for e, v in hf.trial_ranking(ctx):
         if v is None:
@@ -911,8 +912,9 @@ def _trial_table(comp, state, tasks, table: dict) -> None:
                              + (f", {s['pending']} to fly" if s["pending"] else "")})
     _ranks(rows, lambda r: (-r["points"],))
     table.update(rows=rows, matrix={}, pairwise=[], rule="heats_final@1", stage="trial", trial_matches=n,
-                 notes=[f"time-trial score = the mean over the {n} trial matches of each line; a match without a "
-                        "valid result counts 0"])
+                 **({"score_label": label} if label else {}),
+                 notes=[f"time-trial score = the mean {label + ' ' if label else ''}over the {n} trial matches of each "
+                        "line; a match without a valid result counts 0"])
 
 
 def gait_tiebreak(task) -> bool:

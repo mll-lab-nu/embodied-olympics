@@ -69,7 +69,7 @@ HIGH_SCHEMA = FLY.request_schema()             # the skill API fly(vx, vy, vz, y
 TIEBREAKS = ("disqualification", "heat_wins", "most_heat_wins", "best_results", "last_heat_winner", "points",
              "seeding", "last_heat_placing", "lot")   # seeding: format heat only (revision 20, F9U C.6.4)
 SEATS = ("A", "B", "C", "D")
-KINDS = {"racing": "single", "duel": "duel", "race": "race", "heat": "race", "match": "match"}
+KINDS = {"racing": "solo", "duel": "duel", "race": "race", "heat": "race", "match": "match"}
 HEAT_SEATS = SEATS[:3]                         # format heat: three drones, the race kind's rules
 # revision 17 (SPECLEAK 11-02): the FPV camera moves with the drone, so /spec gives where it sits on the drone and no
 # world pose (core 0.5.15 service.spec_cameras); before, /spec read Match.cameras() and gave the camera's true pose
@@ -82,7 +82,7 @@ def kind_of(cfg) -> str:
     pilot); a format named otherwise by its seats (one: single, two: duel, four: race)."""
     k = KINDS.get(getattr(cfg, "format", None) or "")
     if k is None:
-        k = {1: "single", 2: "duel", R.HEAT_SEATS: "race", R.RACE_SEATS: "race"}.get(len(cfg.seats))
+        k = {1: "solo", 2: "duel", R.HEAT_SEATS: "race", R.RACE_SEATS: "race"}.get(len(cfg.seats))
     if k is None:
         raise ValueError("drone: formats racing (A), duel (A, B), heat (A-C), race (A-D), match (A)")
     return k
@@ -132,14 +132,14 @@ class Drone(MatchBase):
     def __init__(self, cfg):
         self.cfg, self.seats = cfg, tuple(cfg.seats)
         self.kind = kind_of(cfg)
-        want = {"single": ("A",), "duel": ("A", "B"), "race": SEATS, "match": ("A",)}[self.kind]
+        want = {"solo": ("A",), "duel": ("A", "B"), "race": SEATS, "match": ("A",)}[self.kind]
         if self.kind == "race" and (getattr(cfg, "format", None) == "heat"
                                     or (cfg.format not in KINDS and len(self.seats) == R.HEAT_SEATS)):
             want = HEAT_SEATS
         if self.seats != want:
             raise ValueError(f"drone: format {cfg.format} has seats {', '.join(want)}")
         self.duel = self.kind == "duel"
-        self.shared = self.kind != "single"
+        self.shared = self.kind != "solo"
         self.level = level_of(cfg)
         pilot = None
         self.opponent_level = None
@@ -657,7 +657,7 @@ def _course_seed(cfg) -> int:
 def sides_of(cfg):
     """The drones of a shared format's scenes in body order (the seats, then the scripted pilot); None for racing."""
     k = kind_of(cfg)
-    if k == "single":
+    if k == "solo":
         return None
     return tuple(cfg.seats) + ((R.OPP,) if k == "match" else ())
 
@@ -779,7 +779,7 @@ class DroneSport:
                                    "every slot)", "heat_end": f"every flight over, or {R.RACE_GRACE_S:g} s after the "
                                    "first finish (the others placed by progress)", "airspace": shared_race}
         else:
-            out["event_format"] = {"kind": "single", "rounds": getattr(match.ev, "rounds", R.ROUNDS),
+            out["event_format"] = {"kind": "solo", "rounds": getattr(match.ev, "rounds", R.ROUNDS),
                                    "rule": "qualifying rounds: the best round ranks; second and third best split ties"}
         return out
 

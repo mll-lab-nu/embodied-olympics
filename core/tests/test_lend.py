@@ -152,7 +152,7 @@ def test_ask_back_checks_every_seat():
 
 def _service(urls: str, tag: str):
     from core.episode import load_plugin
-    cfg = MatchConfig(sport="fixture", format="single", seats=("A",), seed=7, slowdown=1.0, action_level="low")
+    cfg = MatchConfig(sport="fixture", format="solo", seats=("A",), seed=7, slowdown=1.0, action_level="low")
     os.environ["PLAYER_MODE_A"] = "oracle"
     os.environ["RO_LEND_PRACTICE"] = urls
     try:

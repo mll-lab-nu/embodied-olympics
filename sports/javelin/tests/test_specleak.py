@@ -42,7 +42,7 @@ def truth(m):
 
 
 def test_no_true_pose_in_spec_or_observation_single():
-    cfg = MatchConfig(sport="javelin", format="single", seats=("A",), seed=1, first="A", action_level="low", level=1)
+    cfg = MatchConfig(sport="javelin", format="solo", seats=("A",), seed=1, first="A", action_level="low", level=1)
     reads, truths = testkit.seat_reads(SPORT, cfg, truth, plugin=PLUGIN, names={"A": "reference"}, steps=4000,
                                        every=10)
     assert len(reads) >= 5 and {"javelin[0]", "robot.x"} & set(testkit.moved(truths, 1.0)), testkit.moved(truths, 0.1)

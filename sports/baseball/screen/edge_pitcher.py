@@ -1,7 +1,7 @@
 """The edge pitcher: the truth reference (builtin_players.Reference, the ball's true position) on seat A that pitches
 only where the official opponent's batters were found weakest (task 40's practice player against the BOSS, 2026-11-02:
 the zone's high outside corner taken for called strikes, its outside edge and its bottom swung at and missed), against
-the official opponent at LEVEL, format single (you bat first), played as tools/check stage 5 plays the truth
+the official opponent at LEVEL, format match (you bat first), played as tools/check stage 5 plays the truth
 reference. A test of the opponent's batting, not an opponent.
 
     python3 sports/baseball/screen/edge_pitcher.py match MODE LEVEL SEED OUT.json   # MODE: edges | normal
@@ -73,7 +73,7 @@ class EdgePitcher(BP.Reference):
 def play(mode: str, level: int, seed: int) -> dict:
     """One match as tools/check stage 5 plays the truth reference (reference_check.reference_match; the official
     opponent a platform seat), seat A the EdgePitcher (edges) or the reference itself (normal)."""
-    cfg = MatchConfig(sport="baseball", format="single", seats=("A",), seed=seed, action_level="high", level=level)
+    cfg = MatchConfig(sport="baseball", format="match", seats=("A",), seed=seed, action_level="high", level=level)
     sport = RC._Recorded(P.SPORT)
     spec = local.seat_spec(P.SPORT, cfg, "A", plugin=PLUGIN)
     eye = RC.TruthEye(lambda: sport.match.W.ball_pos())

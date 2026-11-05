@@ -20,6 +20,16 @@ Record: /logs/agent/harness_wakes.jsonl, one line per wake {"n", "why", "step", 
 "stopped", "review_sent", "prompt_chars", "events"}; the transcripts a re-run would overwrite (TRANSCRIPTS) are copied
 to <name>.before-wake-<n> first. framework/analyze joins the lines with the world's reviews (woken / in-session /
 missed) and the harness transcripts (tokens per wake).
+
+The preparation wake (Chi 11-05): a seat whose harness session ends ABNORMALLY while the match is still in its
+preparation (the harness failed, the provider refused or blocked a reply: session_end.py tells, per harness) is woken
+once more on its own session with prep_prompt (the same text for every harness), so it can go on preparing. A normal end
+(the model ended its turn) is never woken there, and nothing is woken this way after the kick-off (play has the wakes
+above). At most `prep_wakes` per match (default 1; 0 = off). The woken session is the seat's session again: it is held
+and reclaimed like the first one (seat_session.run_seat), with no call or wall budget of its own. Its record is a
+harness_wakes.jsonl line with why "prepare" (+ "reason": the abnormal end that woke it, "prepare_left_s", "exit": how
+the woken session ended), and every harness exit is a harness_exits.jsonl line ({"at", "status", "end": "normal" |
+"abnormal", "reason"}).
 """
 from __future__ import annotations
 
@@ -30,7 +40,9 @@ import time
 from pathlib import Path
 
 DEFAULTS = {"on": ["review", "full_time"], "max_wakes": 16, "max_calls": 24, "after_window_s": 120.0,
-            "max_wall_s": 600.0, "watch_s": 3000.0}
+            "max_wall_s": 600.0, "watch_s": 3000.0,
+            "prep_wakes": 1,            # Chi 11-05: abnormal session ends in the preparation woken at most this often
+            "prep_min_left_s": 10.0}    # ... while at least this much preparation is left (None left: no limit)
 WATCH_REMOTE = "/tmp/eo_wake/wake_watch.py"
 STATE = "/tmp/eo_wake/state.json"
 RECORD = "/logs/agent/harness_wakes.jsonl"
@@ -64,6 +76,39 @@ def settings(agent) -> dict | None:
     s["on"] = [x.strip() for x in on.split(",") if x.strip() not in ("", "off")] if isinstance(on, str) else \
         list(on or [])
     return s if s["on"] else None
+
+
+def prep_settings(agent) -> dict | None:
+    """The seat's preparation-wake settings (DEFAULTS updated by the adapter kwarg `wake`), None when it is off: waking
+    off altogether (`wake` false) or prep_wakes 0. Independent of `on` (a turn-based task has no review wakes, its
+    preparation is woken all the same)."""
+    own = getattr(agent, "_wake", None)
+    if own is False or own == "off":
+        return None
+    s = dict(DEFAULTS)
+    if isinstance(own, dict):
+        s.update(own)
+    try:
+        n = int(float(s.get("prep_wakes") or 0))
+    except (TypeError, ValueError):
+        n = 0
+    if n <= 0:
+        return None
+    s["prep_wakes"] = n
+    return s
+
+
+def prep_prompt(left_s) -> str:
+    """The preparation wake's prompt: the same text for every harness and every reason (module text)."""
+    if left_s is None:
+        left = "Preparation time remains (`game time` shows how much)."
+    else:
+        m = int(max(0.0, float(left_s)) // 60)
+        left = (f"About {m} minute{'s' if m != 1 else ''} of preparation remain" if m >= 1 else
+                "Less than a minute of preparation remains") + " (`game time` shows the exact time)."
+    return ("Your session ended unexpectedly during the preparation, before the match started. The platform has woken "
+            "you once, on the same session, so that you can continue. " + left + " Your files in /app/output are as "
+            "you left them and `game program status` shows what runs. Continue preparing where you left off.")
 
 
 def pop_kwargs(kwargs: dict):
@@ -112,13 +157,16 @@ def wake_prompt(w: dict, s: dict, kind: str = "review") -> str:
         text = pm.get("text") if isinstance(pm, dict) else pm
         return str(text or "").strip()              # #364: the world's post-match text is the whole prompt
     left = w.get("review_left_s")
+    unit = w.get("review_unit")                       # core 0.5.32: the unit this window reviews (`game ready --unit`)
+    cmd = f"game ready --unit {unit} \"WHY\" \"PLAN\"" if isinstance(unit, int) else "game ready \"WHY\" \"PLAN\""
     score = w.get("score")
     progs = w.get("programs") or {}
     run = "; ".join(" ".join(p) for p in (progs.get("running") or [])[:4]) or "none"
     new = "; ".join(" ".join(p) for p in (progs.get("new") or [])[:4]) or "none"
     return (f"Your session had ended; the platform woke you because a review is due from your seat. The match is "
             f"still running and frozen for this review"
-            + (f": {float(left):.0f} s left to send `game ready \"WHY\" \"PLAN\"`." if left is not None else ".")
+            + (f": {float(left):.0f} s left to send `{cmd}`." if left is not None else
+               (f"; send `{cmd}`." if isinstance(unit, int) else "."))
             + f" Score: {json.dumps(score) if score is not None else 'see game status'}"
             + (f" (game time {float(w['t_sim']):.0f} s)." if w.get("t_sim") is not None else ".")
             + f" Since your last session: {_summary(w.get('events') or [], int(w.get('events_total') or 0))}."
@@ -229,11 +277,12 @@ async def _one_wake(agent, environment, rerun, s: dict, n: int, w: dict, kind: s
     return rec
 
 
-async def after_exit(agent, environment, rerun, s: dict, deadline: float | None = None) -> str:
+async def after_exit(agent, environment, rerun, s: dict, deadline: float | None = None, n0: int = 0) -> str:
     """The harness has exited (ok) and the match runs: wake it at each review window due from its seat (at most
     max_wakes) and once at full time (a post-match request), until the match is over. Returns "over" (the match ended),
     "turn" (a turn-based world: no wakes) or "error" (no watch in this seat: the caller holds the seat as before).
-    `deadline` (monotonic): the latest time this may run (the adapter's own hold)."""
+    `deadline` (monotonic): the latest time this may run (the adapter's own hold). `n0`: the wakes this match had
+    before (the preparation wake): the numbering goes on from it, the cap counts the review wakes only."""
     await _install(agent, environment)
     n = 0
     while True:
@@ -253,11 +302,11 @@ async def after_exit(agent, environment, rerun, s: dict, deadline: float | None 
             if n >= int(s["max_wakes"]) or "review" not in s["on"]:
                 continue                                  # the cap: the window passes; the watch marks it seen
             n += 1
-            await _one_wake(agent, environment, rerun, s, n, w, "review")
+            await _one_wake(agent, environment, rerun, s, n0 + n, w, "review")
             continue
         if why == "over":
             pm = w.get("post_match")
             if "full_time" in s["on"] and pm and not (isinstance(pm, dict) and pm.get("pending") and not pm.get("text")):
                 n += 1
-                await _one_wake(agent, environment, rerun, s, n, w, "full_time")
+                await _one_wake(agent, environment, rerun, s, n0 + n, w, "full_time")
             return "over"

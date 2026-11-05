@@ -19,7 +19,7 @@ from core.sport import MatchConfig, Refused
 HERE = Path(__file__).resolve().parents[1]
 REPO = HERE.parents[1]
 PLUGIN = str(HERE / "plugin.py")
-SINGLE = MatchConfig(sport="baseball", format="single", seats=("A",), seed=1, level=1, action_level="low")
+SINGLE = MatchConfig(sport="baseball", format="match", seats=("A",), seed=1, level=1, action_level="low")
 DUEL = MatchConfig(sport="baseball", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
 DECL = tomllib.loads((HERE / "sport.toml").read_text())
 os.environ.setdefault("MUJOCO_GL", "egl")

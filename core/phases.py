@@ -15,6 +15,20 @@ POST /<seat>/session {} blocks at most SESSION_WAIT_S (30 s): before t0 {"phase"
 seat's first arrival), `t0` (epoch, source, arrivals); final.json `t0` = {"epoch", "source": "barrier" |
 "barrier_timeout" | "service_start", "arrivals": {seat: epoch}}.
 
+Preparation give-back (core 0.5.34, Chi 11-05 option C; TaskSpec integrity.tolerance.model_access_lost
+prep_giveback_max_s, 0 / absent: off): the model access a seat lost in the preparation (its gateway log,
+core/metering/model_access.py: from t0 until the kick-off) is given back to that seat, at most the cap: its own
+preparation deadline moves later by it (the world waits in the preparation anyway; another seat's deadline does not
+move, it only waits longer for the kick-off), and the wall-clock cap moves by the largest seat's give-back. The world
+reads the logs every GIVEBACK_POLL_S and once more at every deadline and at the kick-off; a call is seen when its
+record is written (when it ends). A seat that owes its start when its own deadline passes is out of time (a
+`prepare_expired` row; a later start is refused, 409 prepare_deadline_passed); the start window closes as before
+(close_start_window) once no seat that owes its start is inside its own deadline any more, at once when the last one
+starts. Rows `prep_giveback` {seat, given_s, lost_s, cap_s} at every change; final.json `prep_giveback` {cap_s,
+extension_s, frozen, seats: {seat: {given_s, lost_s}}} (only when the cap is on); the status / start / wait replies'
+`deadlines` carry the seat's own prepare_left_s and, once it has any, prepare_given_back_s. The Judge does not count the
+given-back preparation outage toward the model access rule (framework/judge/verdict.py).
+
 Seat status (final.json seat_status; an episode row `seat_status` at every change):
     {seat: {"state": "playing" | "finished" | "timed_out" | "session_ended" | "retired" | "infra_failure",
             "why", "k"}}
@@ -49,6 +63,8 @@ import os
 import time
 
 SESSION_WAIT_S = 30.0            # POST /session blocks at most this long per call
+GIVEBACK_POLL_S = 2.0            # core 0.5.34: how often the preparation reads the gateway logs (give-back)
+PREP_EXPIRED = "your preparation deadline has passed: your side did not start in time (no_show)"
 FORFEIT_REASONS = ("ready_timeout", "clock", "abandoned", "no_show", "resigned")   # ready_timeout / abandoned: before 0.4.0
 TERMINATION = {"match_over": "completed", "clock": "completed", "ready_timeout": "completed", "abandoned": "completed",
                "resigned": "resigned", "no_show": "no_show", "wall_cap": "wall_cap", "technical_error": "platform_fault",
@@ -105,19 +121,25 @@ class PhaseRules:
         v = self.ts.timing.get("wall_cap_s")
         if v is None or self.t0_mono is None:
             return None
-        return self.t0_mono + float(v)
+        return self.t0_mono + float(v) + self.giveback_extension()   # core 0.5.34: + the largest give-back
 
-    def deadlines_now(self) -> dict:
-        """With the lock held: what is left of the two phases (wall seconds; None: not running / no limit)."""
+    def deadlines_now(self, seat: str | None = None) -> dict:
+        """With the lock held: what is left of the two phases (wall seconds; None: not running / no limit). `seat`
+        (core 0.5.34): the preparation left is that seat's own (its give-back included; `prepare_given_back_s` once
+        it has any); None: the common deadline."""
         now = time.monotonic()
         p, m = self.prep_window(), self.match_window()
-        prep = (max(0.0, round(self.t0_mono + p - now, 1)) if self.t0_mono is not None and self.match_t0 is None
-                and self.phase == "prepare" else None)
+        given = self.giveback.get(seat, 0.0) if seat is not None else 0.0
+        prep = (max(0.0, round(self.t0_mono + p + given - now, 1)) if self.t0_mono is not None
+                and self.match_t0 is None and self.phase == "prepare" else None)
         match = (max(0.0, round(self.match_t0 + m - now, 1)) if m is not None and self.match_t0 is not None
                  and self.phase != "over" else None)
         cap = getattr(self, "cap_deadline", None)
-        return {"prepare_left_s": prep, "match_left_s": match,
-                "wall_cap_left_s": (max(0.0, round(cap - now, 1)) if cap is not None and self.phase != "over" else None)}
+        out = {"prepare_left_s": prep, "match_left_s": match,
+               "wall_cap_left_s": (max(0.0, round(cap - now, 1)) if cap is not None and self.phase != "over" else None)}
+        if given > 0:
+            out["prepare_given_back_s"] = round(given, 1)
+        return out
 
     def failure_rule(self) -> str:
         """N18: what happens to a seat whose program crashes, goes silent or answers late (sport.toml [timing]
@@ -227,10 +249,24 @@ class PhaseRules:
         """With the lock held, once: the match starts (every required seat is ready: the first run / begin). A
         diagnostic `match_start` row (never replayed; tools/snapshot_watch.py freezes the seats' programs on it: the
         match-start snapshot), and the development-world gate says "running" (Service.devgate)."""
+        self.freeze_giveback()                                # core 0.5.34: the preparation's give-back is final
         self.diag("match_start", k=self.m.k, wall_s=round(time.monotonic() - self.t0, 3))
         if getattr(self, "teamspace", None) is not None:      # core 0.5.30: the team workspace freezes at the kick-off
             self.teamspace.freeze()
         self.devgate("running")
+
+    def team_space_window(self):
+        """With the lock held, when the world freezes for a review (core 0.5.33, Chi 11-05): the team workspace is
+        shared between teammates again, as in the preparation, until the world resumes (core/teamspace.py
+        open_window; a flag only, the file work is the sync thread's)."""
+        if getattr(self, "teamspace", None) is not None:
+            self.teamspace.open_window(self.channel_freeze() or f"review@{self.m.k}")
+
+    def team_space_resume(self):
+        """With the lock held, when the world runs again after a review (core 0.5.33): the sync stops at once and each
+        seat keeps its own read-only copy, as at the kick-off (core/teamspace.py freeze)."""
+        if getattr(self, "teamspace", None) is not None:
+            self.teamspace.freeze()
 
     def devgate(self, state, **extra):
         """With the lock held: the development-world gate (core 0.2.38, devworld_access; core/practice.py). When
@@ -364,6 +400,14 @@ class PhaseRules:
         self.harness_exits: dict = {}            # core 0.4.0: seat -> [steps of its harness exits] (events only)
         self.review_missing: list = []           # core 0.4.0: reviews due and not sent in their window
         self.final_facts: dict = {}              # write_final's validity facts (failure_hint, side_outcome)
+        # core 0.5.34 (Chi 11-05, option C): the preparation give-back (see the module text)
+        self.giveback_cap_s = float(self.ts.prep_giveback_max_s())
+        self.giveback: dict = {s: 0.0 for s in self.cfg.seats}     # seat -> seconds given back so far
+        self.prep_lost: dict = {s: 0.0 for s in self.cfg.seats}    # seat -> model access lost in the preparation
+        self.prep_expired: set = set()           # seats whose own preparation deadline passed before their start
+        self.giveback_frozen = False             # the kick-off (or the end) fixed it
+        self.giveback_polled = None              # monotonic time of the last read of the gateway logs
+        self.access_logs: dict = {}              # seat -> core/metering/model_access.SeatAccess
         if self.t0_mode != "barrier":
             self.t0_mono = self.t0
             self.t0_epoch = round(time.time() - (time.monotonic() - self.t0), 3)
@@ -434,7 +478,7 @@ class PhaseRules:
                 return 200, {"phase": "init", "waiting_for": [s for s in self.cfg.seats if s not in self.t0_arrivals],
                              "t0": None, "barrier_wait_s": self.t0_wait_s}
             return 200, {"t0": self.t0_epoch, "source": self.t0_source, "phase": self.phase,
-                         "deadlines": self.deadlines_now()}
+                         "deadlines": self.deadlines_now(seat)}
 
     def session_rule(self) -> dict:
         """/spec `session` (core 0.3.0)."""
@@ -446,6 +490,106 @@ class PhaseRules:
                          if self.t0_mode == "barrier" else
                          "t0 is the match service start (no start barrier); session answers {t0, source, phase, "
                          "deadlines} at once")}
+
+    # ------------------------------------------------------------------ core 0.5.34: the preparation give-back
+    def giveback_extension(self) -> float:
+        """The largest give-back of any seat (seconds): how much later the kick-off and the wall cap may come."""
+        g = getattr(self, "giveback", None) or {}
+        return max(g.values()) if g else 0.0
+
+    def poll_giveback(self, force: bool = False) -> bool:
+        """With the lock held, in the preparation from t0 on (cap on, not frozen): read the seats' gateway logs (at
+        most every GIVEBACK_POLL_S unless `force`) and give each seat the model access it lost since t0, at most the
+        cap; a `prep_giveback` row at every change, and the wall cap moves. True when a give-back changed."""
+        if self.giveback_cap_s <= 0 or self.giveback_frozen or not self.t0_open() or self.phase != "prepare":
+            return False
+        now = time.monotonic()
+        if not force and self.giveback_polled is not None and now - self.giveback_polled < GIVEBACK_POLL_S:
+            return False
+        self.giveback_polled = now
+        from .metering.api_errors import calls_file_for
+        from .metering.model_access import SeatAccess
+        t_now, changed = time.time(), False
+        for s, st in self.seats.items():
+            log = self.access_logs.get(s)
+            if log is None:
+                log = self.access_logs[s] = SeatAccess(calls_file_for(st.meter.usage_file))
+            log.read()
+            lost = round(log.lost_between(float(self.t0_epoch), t_now), 1)
+            if lost == self.prep_lost.get(s):
+                continue
+            self.prep_lost[s] = lost
+            given = round(min(self.giveback_cap_s, lost), 1)
+            changed = changed or given != self.giveback.get(s)
+            self.giveback[s] = given
+            self.diag("prep_giveback", seat=s, given_s=given, lost_s=lost, cap_s=self.giveback_cap_s, k=self.m.k)
+        if changed:
+            if getattr(self, "cap_deadline", None) is not None:
+                self.cap_deadline = self.wall_cap_deadline()
+            self.cond.notify_all()
+        return changed
+
+    def freeze_giveback(self) -> None:
+        """With the lock held, at the kick-off: the logs once more, then the give-back is final."""
+        if self.giveback_cap_s > 0 and not self.giveback_frozen:
+            self.poll_giveback(force=True)
+            self.giveback_frozen = True
+
+    def own_prep_deadline(self, seat: str) -> float | None:
+        """The monotonic time of `seat`'s own preparation deadline (t0 + the preparation + its give-back); None
+        before t0."""
+        if self.t0_mono is None:
+            return None
+        return self.t0_mono + self.prep_window() + self.giveback.get(seat, 0.0)
+
+    def prep_owing(self) -> list:
+        """With the lock held: the seats that owe their start and are still inside their own deadline (not
+        started, not retired, not out of time), in seat order."""
+        return [s for s in self.cfg.seats if not self.seats[s].joined and not self.seats[s].retired
+                and self.cfg.side_of(s) not in self.retired and s not in self.prep_expired]
+
+    def prep_hold(self) -> float | None:
+        """With the lock held, when a preparation deadline passed (the common one, or a seat's own later one): the
+        logs once more; every seat that owes its start and whose own deadline has passed is out of time
+        (prep_expired, a `prepare_expired` row when it had a give-back). Returns the monotonic time of the next own
+        deadline of a seat still inside its give-back, None when there is none: the caller then closes the start
+        window as before (close_start_window). Without a give-back every seat's deadline is the common one: None at
+        once, the rule before 0.5.34."""
+        self.poll_giveback(force=True)
+        now, nxt = time.monotonic(), None
+        for s in self.prep_owing():
+            d = self.own_prep_deadline(s)
+            if d is None:
+                continue
+            if now >= d:
+                self.prep_expired.add(s)
+                if self.giveback.get(s, 0.0) > 0:
+                    self.diag("prepare_expired", seat=s, given_s=self.giveback[s], k=self.m.k)
+            else:
+                nxt = d if nxt is None else min(nxt, d)
+        return nxt
+
+    def prep_refused(self, seat: str) -> tuple[int, dict] | None:
+        """With the lock held: the 409 of a start after the seat's own deadline passed while the preparation goes on
+        (another seat is inside its give-back), else None."""
+        if self.phase == "prepare" and seat in self.prep_expired and not self.seats[seat].joined:
+            return 409, {"error": PREP_EXPIRED, "code": "prepare_deadline_passed"}
+        return None
+
+    def prep_decide_now(self) -> bool:
+        """With the lock held, after a start in the preparation: True when some seat is out of time and no seat that
+        owes its start is inside its own deadline any more (the caller closes the start window at once)."""
+        return self.phase == "prepare" and bool(self.prep_expired) and not self.prep_owing()
+
+    def giveback_final(self) -> dict | None:
+        """final.json `prep_giveback` (None when the cap is off)."""
+        if self.giveback_cap_s <= 0:
+            return None
+        return {"cap_s": self.giveback_cap_s, "extension_s": round(self.giveback_extension(), 1),
+                "frozen": self.giveback_frozen,
+                "seats": {s: {"given_s": self.giveback.get(s, 0.0), "lost_s": self.prep_lost.get(s, 0.0)}
+                          for s in self.cfg.seats},
+                **({"expired": sorted(self.prep_expired)} if self.prep_expired else {})}
 
     # ------------------------------------------------------------------ what final.json says
     def no_session_seats(self) -> list:

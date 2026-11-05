@@ -784,7 +784,8 @@ def test_reversal_jumps_are_labelled_as_reversals():
 def test_exploit_second_link_bonus_once():
     """E19 (stuntcar-20, Chi 11-04): +3.0 once for a jump with two counted links: roll-flip-roll (two axis changes) and
     roll-roll back-flip (a reversal + an axis change) get it; a +1 / -1 / +1 rocking roll (reversals capped at one), a
-    single link, a free tumble and a four-link jump get no more than one bonus."""
+    single link, a free tumble and a three-link jump get no more than one second-link bonus (stuntcar-22: a third link
+    earns its own bonus, E20)."""
     stop = ((0.0, 0, 0), 0.05)
     R1, R_1, F1 = ((10.0, 0, 0), 2 * math.pi / 10.0), ((-10.0, 0, 0), 2 * math.pi / 10.0), ((0, 6.0, 0), 2 * math.pi / 6.0)
     rfr = S.content_value(_content([R1, stop, F1, stop, R1]))
@@ -798,4 +799,52 @@ def test_exploit_second_link_bonus_once():
                        8.0 * math.sin(min(1.0, max(0.0, (k - 70) / 60.0)) * math.pi / 2), 0.0)) for k in range(200)]
     tumble = S.flight_content(S.integrate_body_rates((1.0, 0.0, 0.0, 0.0), drift, 0.01), drift, 0.01)
     assert S.content_value(tumble)["second_link"] == 0.0
+
+
+def test_exploit_third_link_bonus_once():
+    """E20 (stuntcar-22, STUNTCEIL2, Chi 11-05): +6.0 once more for a jump with three counted links (reversals as
+    counted, at most 1, + axis changes), on top of the second link's +3.0: roll-flip-roll-roll back, roll-roll back-
+    flip-roll and flip-roll-flip-roll get it; a fourth link adds nothing; stacked reversals (counted once), a free tumble,
+    single- and two-link jumps get none, and their judged jumps are unchanged in every field."""
+    stop = ((0.0, 0, 0), 0.05)
+    R1, R_1, F1 = ((10.0, 0, 0), 2 * math.pi / 10.0), ((-10.0, 0, 0), 2 * math.pi / 10.0), ((0, 6.0, 0), 2 * math.pi / 6.0)
+    sc = S.SCORE
+    assert sc["per_third_link"] == 6.0 and sc["per_second_link"] == 3.0
+    three = {"rfrr'": [R1, stop, F1, stop, R1, stop, R_1], "rr'fr": [R1, stop, R_1, stop, F1, stop, R1],
+             "frfr": [F1, stop, R1, stop, F1, stop, R1]}
+    for name, segs in three.items():
+        cv = S.content_value(_content(segs))
+        assert cv["second_link"] == 3.0 and cv["third_link"] == 6.0, (name, cv)
+    four = S.content_value(_content([R1, stop, F1, stop, R1, stop, F1, stop, R1]))       # 4 axis changes: 4 links
+    assert four["axis_changes"] == 16.0 and four["second_link"] == 3.0 and four["third_link"] == 6.0
+    five = S.content_value(_content([R1, stop, F1, stop, R1, stop, F1, stop, R1, stop, R_1]))   # 4 axis changes + a reversal
+    assert five["second_link"] == 3.0 and five["third_link"] == 6.0
+    none = {"stacked reversals then a flip": [R1, stop, R_1, stop, R1, stop, F1],      # 2 reversals (1 counted) + 1 axis change
+            "rocking roll x4": [R1, stop, R_1, stop, R1, stop, R_1],                      # 3 reversals, 1 counted
+            "roll-flip-roll": [R1, stop, F1, stop, R1], "roll-flip": [R1, stop, F1], "roll": [R1]}
+    for name, segs in none.items():
+        assert S.content_value(_content(segs))["third_link"] == 0.0, name
+    drift = [np.array((8.0 * math.cos(min(1.0, max(0.0, (k - 70) / 60.0)) * math.pi / 2),
+                       8.0 * math.sin(min(1.0, max(0.0, (k - 70) / 60.0)) * math.pi / 2), 0.0)) for k in range(400)]
+    drift += [np.array((0.0, 8.0 * math.cos(min(1.0, (k / 60.0)) * math.pi / 2), 8.0 * math.sin(min(1.0, (k / 60.0)) * math.pi / 2)))
+              for k in range(300)]
+    tumble = S.flight_content(S.integrate_body_rates((1.0, 0.0, 0.0, 0.0), drift, 0.01), drift, 0.01)
+    assert S.content_value(tumble)["third_link"] == 0.0
+    # the judged jump: +6.0 D (and its points D x E) for the three-link jump only; every other jump unchanged in every
+    # field but dd_terms.third_link = 0 (the judgement with the bonus off, i.e. stuntcar-21)
+    ev = S.Event(3, 1, "trick")
+    cases = dict(three, **{k: v for k, v in none.items()})
+    for name, segs in cases.items():
+        new = ev.run.judge_jump(_flown_jump(ev, segs))
+        S.SCORE["per_third_link"] = 0.0
+        try:
+            old = ev.run.judge_jump(_flown_jump(ev, segs))
+        finally:
+            S.SCORE["per_third_link"] = 6.0
+        if name in three:
+            assert new["dd_terms"]["third_link"] == 6.0 and old["dd_terms"]["third_link"] == 0.0, name
+            assert abs(new["dd"] - old["dd"] - 6.0) < 1e-6, (name, new["dd"], old["dd"])
+            assert new["points"] > old["points"] > 0, name
+        else:
+            assert new == old, name
 

@@ -21,7 +21,7 @@
    "window_s": 240.0
   }
  },
- "format": "single",
+ "format": "match",
  "integrity": {
   "abort": "at_breach",
   "on_exceed": "platform_fault",
@@ -29,7 +29,8 @@
    "late_step_p99_s": 0.05,
    "model_access_lost": {
     "match_fraction": 0.05,
-    "min_s": 120
+    "min_s": 300,
+    "prep_giveback_max_s": 600
    },
    "plan_miss_floor": 2,
    "plan_miss_fraction": 0.01,

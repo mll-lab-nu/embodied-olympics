@@ -1,16 +1,27 @@
 """Model-call errors of one seat, attributed by cause, and the time they cost it (fw_pattern_1020.md principle 6, D2;
 the brief of IMPL-JUDGE 10-20; the lead's decision 10-21, FWSPEC-4 ③).
 
-Model access rule (integrity/model_access_lost@1, decided 10-21): a model-service failure is judged only by the time a
-seat lost to it, never by how many errors there were. A seat's lost time is the union of the spans of its failed model
-calls (each from its start to the start of the seat's next call; the gateway's own 429 waits too: model_access) over
-the service-side causes, split by cause: the gateway's (platform: gateway_s), the provider's (external: provider_s),
-undetermined (unknown_s). Both the lost time and the threshold count the whole session, preparation and match (Chi
-10-21): the match is void when a seat lost more than max(min_s, match_fraction x the session's duration) (the TaskSpec's
-integrity.tolerance.model_access_lost; default max(120 s, 5 %); the duration: the actual one from the start of the
-preparation (t0) to the match end for the verdict, the Task's worst case (preparation + match: termination.wall_bound_s,
-else the safety cap wall_cap_s) for the Runner's abort at a certain breach). E.g. FWTEST2 r6: preparation 6808 s,
-match ~2400 s, lost 279 s: threshold ~461 s, valid.
+Model access rule (integrity/model_access_lost@2: decided 10-21, the preparation give-back and the 300 s floor Chi
+11-05, option C): a model-service failure is judged only by the time a seat lost to it, never by how many errors there
+were. A seat's lost time is the union of the spans of its failed model calls (each from its start to the start of the
+seat's next call; the gateway's own 429 waits too: model_access) over the service-side causes, split by cause: the
+gateway's (platform: gateway_s), the provider's (external: provider_s), undetermined (unknown_s). The threshold counts
+the whole session, preparation and match (Chi 10-21): the match is void when a seat's COUNTED lost time is more than
+max(min_s, match_fraction x the session's duration) (the TaskSpec's integrity.tolerance.model_access_lost; default
+max(300 s, 5 %); the duration: the actual one from the start of the preparation (t0) to the match end for the verdict,
+the Task's worst case (preparation + match: termination.wall_bound_s, else the safety cap wall_cap_s, + the give-back
+cap) for the Runner's abort at a certain breach). E.g. FWTEST2 r6: preparation 6808 s, match ~2400 s, lost 279 s:
+threshold ~461 s, valid.
+Preparation give-back (Chi 11-05, option C; tolerance prep_giveback_max_s, absent or 0: none): the lost time in the
+preparation (from t0 to the kick-off: the first match_start / run row) is given back to the seat, at most the cap: the
+world moved that seat's own preparation deadline later by it (core/phases.py, the same arithmetic on the live log:
+core/metering/model_access.py), and the given-back seconds do not count. The given-back part is the first seconds of
+the seat's preparation outage, in time order, up to the cap; the rest of the preparation outage, and every second lost
+in play and in the review windows, counts. A match that kicked off gives back the preparation outage of the sealed log
+(capped): every seat had started, so no deadline was missed for it; a match that never kicked off (a no-show, an
+incomplete start) gives back at most what the world itself gave live (final.json prep_giveback: an outage the world
+could not see before a deadline passed counts, so it can still void the match). E.g. the 11-04 HSL F01 evidence: a
+stall of 340 s in play (301.5 s by moved_on), session ~6540 s: 5 % = 327 s > 300 s.
 "The seat's next call" is the first call the seat started after the failed one started, also while the failed one
 was still open (VOIDHSL 11-04): a client that gave up on a stalled stream and sent the request again has moved on, the
 gateway's upstream leg of the abandoned call may stay open for minutes more (until the provider closes it or the
@@ -69,8 +80,9 @@ MAX_API_WAIT_FRACTION = 0.20
 MIN_API_WAIT_S = 60.0
 INTERIM_RULE = "api_errors/unrecovered_or_cap@2026-10-17"
 
-MODEL_ACCESS_RULE = "integrity/model_access_lost@1"           # decided 10-21 (FWSPEC-4 ③)
-MODEL_ACCESS_DEFAULT = {"min_s": 120.0, "match_fraction": 0.05}   # a TaskSpec without the tolerance gets these
+MODEL_ACCESS_RULE = "integrity/model_access_lost@2"           # decided 10-21 (FWSPEC-4 ③); @2: Chi 11-05, option C
+MODEL_ACCESS_DEFAULT = {"min_s": 300.0, "match_fraction": 0.05}   # a TaskSpec without the tolerance gets these (no
+#                                                                   give-back: the world gave none without the field)
 CAUSE_KEYS = {"platform": "gateway_s", "external": "provider_s", "undetermined": "unknown_s"}
 
 
@@ -135,6 +147,59 @@ def outage_summary(records: list, keep: set, end: float | None = None, moved_on:
     moved_on (the model access rule): a failed call's span ends at the start of the first call the seat started after
     it, also one that started while the failed call was still open (the client gave up on it); without, at the first
     start after the failed call ended (api_errors.py's arithmetic)."""
+    errors, transient, unrecovered, spans, first_t0, last_t1 = _failures(records, keep, end, moved_on)
+    lost = sum(b - a for a, b in _merge(spans))
+    session = (last_t1 - first_t0) if first_t0 is not None else 0.0
+    reason = None
+    if unrecovered > 0:
+        reason = "unrecovered"
+    elif transient > MAX_TRANSIENT_API_ERRORS:
+        reason = "transient_cap"
+    elif lost >= MIN_API_WAIT_S and lost > MAX_API_WAIT_FRACTION * session:
+        reason = "wait_cap"
+    return {"errors": errors, "transient": transient, "unrecovered": unrecovered, "wait_s": round(lost, 1),
+            "session_s": round(session, 1), "failure": reason is not None, "reason": reason}
+
+
+def _merge(spans: list) -> list:
+    """[(a, b)] merged in time order (overlaps and touching spans counted once)."""
+    out: list = []
+    for a, b in sorted(spans):
+        if not out or a > out[-1][1]:
+            out.append([a, b])
+        else:
+            out[-1][1] = max(out[-1][1], b)
+    return [(a, b) for a, b in out]
+
+
+def lost_spans(records: list, keep: set, end: float | None = None) -> list:
+    """The merged spans [(start, end)] of the model access rule's lost time (moved_on) over the cause classes in
+    `keep`, of the calls that started at or before `end`: their total is model_access's number."""
+    return _merge(_failures(records, keep, end, True)[3])
+
+
+def within(spans: list, lo: float | None, hi: float | None) -> float:
+    """Seconds of merged `spans` inside [lo, hi] (None: unbounded)."""
+    lo = float("-inf") if lo is None else lo
+    hi = float("inf") if hi is None else hi
+    return sum(max(0.0, min(b, hi) - max(a, lo)) for a, b in spans)
+
+
+def first_seconds(spans: list, lo: float, hi: float, amount: float) -> list:
+    """The first `amount` seconds of merged `spans` inside [lo, hi], as merged spans (the given-back part)."""
+    out, left = [], max(0.0, float(amount))
+    for a, b in spans:
+        a, b = max(a, lo), min(b, hi)
+        if b <= a or left <= 0:
+            continue
+        take = min(b - a, left)
+        out.append((a, a + take))
+        left -= take
+    return out
+
+
+def _failures(records: list, keep: set, end: float | None, moved_on: bool):
+    """(errors, transient, unrecovered, spans, first_t0, last_t1) of outage_summary (unmerged spans)."""
     calls = [r for r in records if isinstance(r, dict) and r.get("model_call")]
     starts, last_ok, first_t0, last_t1 = [], None, None, None
     errors, failed_spans, wait_spans = [], [], []
@@ -170,26 +235,7 @@ def outage_summary(records: list, keep: set, end: float | None = None, moved_on:
             if i < len(starts) and starts[i] < stop:
                 until = starts[i]                            # it sent another call while this one was still open
         spans.append((start, until))
-    lost, cur = 0.0, None
-    for a, b in sorted(spans):
-        if cur is None or a > cur[1]:
-            if cur is not None:
-                lost += cur[1] - cur[0]
-            cur = [a, b]
-        else:
-            cur[1] = max(cur[1], b)
-    if cur is not None:
-        lost += cur[1] - cur[0]
-    session = (last_t1 - first_t0) if first_t0 is not None else 0.0
-    reason = None
-    if unrecovered > 0:
-        reason = "unrecovered"
-    elif transient > MAX_TRANSIENT_API_ERRORS:
-        reason = "transient_cap"
-    elif lost >= MIN_API_WAIT_S and lost > MAX_API_WAIT_FRACTION * session:
-        reason = "wait_cap"
-    return {"errors": len(errors), "transient": transient, "unrecovered": unrecovered, "wait_s": round(lost, 1),
-            "session_s": round(session, 1), "failure": reason is not None, "reason": reason}
+    return len(errors), transient, unrecovered, spans, first_t0, last_t1
 
 
 def seat_report(records: list, usage: dict | None, match_end: float | None) -> dict:
@@ -239,6 +285,30 @@ def model_access(records: list, end: float | None = None) -> dict:
     for cls, key in CAUSE_KEYS.items():
         out[key] = outage_summary(records, {cls}, end, moved_on=True)["wait_s"]
     return out
+
+
+def giveback_cap(tolerance: dict | None) -> float:
+    """The TaskSpec's preparation give-back cap (model_access_lost prep_giveback_max_s), 0 without one."""
+    v = tolerance.get("prep_giveback_max_s") if isinstance(tolerance, dict) else None
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else 0.0
+
+
+def prep_giveback(records: list, end: float | None, prep_lo: float | None, prep_hi: float | None, cap: float,
+                  granted: float | None = None) -> dict:
+    """The preparation give-back of one seat (module text): {prep_outage_s: its lost time inside [prep_lo, prep_hi]
+    (t0 to the kick-off), given_back_s: min(cap, that, granted: the world's own give-back when the match never kicked
+    off; None: no limit but the cap), counted: model_access without the given-back part ({lost_s, gateway_s,
+    provider_s, unknown_s}), given_spans}. No t0 (prep_lo None) or no cap: nothing is given back."""
+    union = lost_spans(records, set(SERVICE_CLASSES), end)
+    prep = within(union, prep_lo, prep_hi) if prep_lo is not None else 0.0
+    amount = 0.0 if (prep_lo is None or cap <= 0) else min(cap, prep, float("inf") if granted is None else granted)
+    given = first_seconds(union, prep_lo, float("inf") if prep_hi is None else prep_hi, amount) if amount > 0 else []
+    counted = {"lost_s": round(sum(b - a for a, b in union) - sum(b - a for a, b in given), 1)}
+    for cls, key in CAUSE_KEYS.items():
+        spans = lost_spans(records, {cls}, end)
+        counted[key] = round(sum(b - a for a, b in spans) - sum(within(spans, a, b) for a, b in given), 1)
+    return {"prep_outage_s": round(prep, 1), "given_back_s": round(sum(b - a for a, b in given), 1),
+            "counted": counted, "given_spans": [[round(a, 3), round(b, 3)] for a, b in given]}
 
 
 def access_threshold(tolerance: dict | None, session_s: float | None) -> float:

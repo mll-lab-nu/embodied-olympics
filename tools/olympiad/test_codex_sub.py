@@ -50,7 +50,7 @@ def test_player_row_matches_the_runners():
         assert row(sub) == row(astra), key
     assert 'reasoning_effort = "high"' in sub and 'route = "chatgpt"' in sub
     seat = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink@"
-    single = (REPO / "tools" / "olympiad" / "run_single.sh").read_text()
+    single = (REPO / "tools" / "olympiad" / "run_solo.sh").read_text()
     duel = (REPO / "tools" / "olympiad" / "run_duel.sh").read_text()
     # IMPL-RUN: the runners are wrappers of the framework Runner, whose seat arguments are players.toml's (players.py
     # seat_args through framework/run/entries.py); the scripts keep the ChatGPT subscription's credentials

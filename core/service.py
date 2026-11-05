@@ -46,7 +46,8 @@ from .workers import ProcessWorker
 ROOT = Path(__file__).resolve().parent
 FINAL_SCHEMA = "ro-final/1"              # core 0.3.0: final.json's schema id
 # every seat's review counts in final.json `seats` (the lead 10-21; `review_counts` gives them per seat by name)
-REVIEW_COUNTS = ("reviews_due", "reviews_written", "reviews_missing", "reviews_refused_program")
+REVIEW_COUNTS = ("reviews_due", "reviews_written", "reviews_missing", "reviews_refused_program",
+                 "reviews_refused_unit")             # core 0.5.32: a ready naming a unit not open (REVIEWUNIT)
 CAMERA_KIND = "camera"           # the core's own render worker: the sport's cameras drawn by the task's renderer
 # final.json compatibility (the readers of Season 1: live_board, the site extractors, regrade_transient, broadcast):
 # every sport field (Match.final_fields(), also kept under "sport_fields") is lifted to the top level unless a core
@@ -417,7 +418,8 @@ class Service(Views, PhaseRules):
         self.acts = Acts(cfg.seats)
         self.deploys = deploys_mod.Deploys()     # D3: the deployment record (final.json `deploys`; record only)
         self.gate_path = self.ts.runtime.get("devgate") or None     # the development-world gate (Service.devgate)
-        # core 0.5.30 (TEAMHSL): the team workspace, synced between teammates' copies until the kick-off
+        # core 0.5.30 (TEAMHSL): the team workspace, synced between teammates' copies until the kick-off (core 0.5.33:
+        # and again in every review window)
         self.teamspace = teamspace_mod.from_env(cfg, self.data, self.ts.runtime.get("teamspace"),
                                                 self.ts.runtime.get("teamspace_uid"), log=self.diag)
         if self.teamspace is not None:
@@ -508,15 +510,16 @@ class Service(Views, PhaseRules):
             return code, out
 
     def team_space_final(self) -> dict:
-        """final.json `team_space` (core 0.5.30): frozen or not, and per side whether the copies were identical at
-        the kick-off (the manifests: <data>/team_space.json)."""
+        """final.json `team_space` (core 0.5.30; 0.5.33: review windows): frozen or not, and per side whether the copies
+        were identical when the sync last stopped (the manifests and every stop and window: <data>/team_space.json)."""
         ts = self.teamspace
-        if self.phase == "over":                 # a match that ends without a kick-off (no-show) stops the sync too;
-            ts.freeze()                          # once sealed, the folders can be removed again (non-root runtimes)
-            if ts.result is not None:
+        if self.phase == "over":                 # the match is over (also without a kick-off: a no-show): the sync
+            ts.end()                             # stops for good; once sealed, the folders can be removed again
+            if ts.done():                        # (non-root runtimes)
                 ts.release()
         res = ts.result or {}
         return {"frozen": ts.frozen.is_set(), "sealed": bool(res), "stats": dict(ts.stats),
+                "windows": ts.opens, "stops": ts.closes,
                 "identical": {side: v.get("identical") for side, v in (res.get("sides") or {}).items()}}
 
     def channel_freeze(self):
@@ -902,6 +905,8 @@ class Service(Views, PhaseRules):
                  # core 0.3.0 (fw-v1): the task's options, the start barrier, the derived limits, every seat's
                  # status, every side's result and the core's reading of a failure (core/phases.py)
                  "taskspec": self.ts.record(), "t0": self.t0_info(), "limits": getattr(self, "limits", None),
+                 # core 0.5.34 (Chi 11-05, option C): the preparation time given back for lost model access
+                 **({"prep_giveback": self.giveback_final()} if self.giveback_final() else {}),
                  "seat_status": self.seat_status(), "side_outcome": self.side_outcome(valid),
                  "failure_hint": self.failure_hint(self.final_facts),
                  # core 0.4.0 (impl/core; the world report's words, fwspec world-report.schema.yaml): how the
@@ -993,7 +998,8 @@ class Service(Views, PhaseRules):
         for s, st in self.seats.items():
             g = st.stats.get
             out[s] = {"due": g("reviews_due", 0), "written": g("reviews_written", 0), "missing": g("reviews_missing", 0),
-                      "refused_program": g("reviews_refused_program", 0), "mode": getattr(st, "mode", None)}
+                      "refused_program": g("reviews_refused_program", 0),
+                      "refused_unit": g("reviews_refused_unit", 0), "mode": getattr(st, "mode", None)}
         return out
 
     def plugin_fault(self, seat, exc):

@@ -95,7 +95,7 @@ def test_lifecycle_1_2_4_6_seats_same_t0_and_prompt_start_and_resume():
     for n in (1, 2, 4, 6):
         seats = [f"S{i}" for i in range(n)]
         with barrier():
-            svc, post = realtime(seats, fmt="team" if n > 1 else "single")
+            svc, post = realtime(seats, fmt="team" if n > 1 else "solo")
         srv, base = http_server(svc, seats)
         try:
             got = {}
@@ -797,7 +797,7 @@ def test_seat_status_and_side_outcome():
     assert [(x["side"], x["kind"], x["seat"]) for x in fin["exits"]] == [("B", "resigned", "B")], fin["exits"]
     assert post["resign"]("A", {"confirm": True})[0] == 409            # the match is over
     assert post["resign"]("A", {})[0] == 400                           # resign needs confirm
-    svc, post = realtime(["A"], fmt="single")                 # a single side's session ends in play: an event
+    svc, post = realtime(["A"], fmt="solo")                 # a single side's session ends in play: an event
     post["start"]("A", {})
     until(lambda: svc.phase == "running", 5)
     svc.collect()

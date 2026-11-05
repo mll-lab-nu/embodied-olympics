@@ -35,7 +35,7 @@ def run(level: int, seed: int, steps: int, off: bool = False) -> dict:
     if off:
         g1team.HANDOFF_TILT = g1team.HANDOFF_OMEGA = math.inf
         g1team.HANDOFF_STEPS = 0
-    cfg = MatchConfig(sport="baseball", format="single", seats=("A",), seed=seed, action_level="high", level=level)
+    cfg = MatchConfig(sport="baseball", format="match", seats=("A",), seed=seed, action_level="high", level=level)
     out = {"falls": [], "standing": [], "batter_runners": [], "level": level, "seed": seed, "off": off}
     rec = RC._Recorded(P.SPORT)
 

@@ -1,4 +1,4 @@
-"""The official opponent of the single format (sport.toml [formats.single] levels 1-4, D13, D14), part of the world (not
+"""The official opponent of the match format (sport.toml [formats.match] levels 1-4, D13, D14), part of the world (not
 logged, as every scripted opponent); make() builds it by level:
   Team      the platform's team: every role through the high level's skills (skills.lower -> Team.do -> match.do),
             knowing the world's true state through a few methods (ball, pitch_seen, ball_landed, ball_free_deep,
@@ -2413,7 +2413,7 @@ class Boss(Team):
 
 
 def make(match, side: str, level: int):
-    """The single format's official opponent at `level`: 1-3 the peers (PeerTeam), 4 the BOSS (Boss)."""
+    """The match format's official opponent at `level`: 1-3 the peers (PeerTeam), 4 the BOSS (Boss)."""
     return Boss(match, side, level) if level >= 4 else PeerTeam(match, side, level)
 
 

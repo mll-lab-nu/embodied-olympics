@@ -636,6 +636,16 @@ def summarize(m):
         else:
             main = (F.get("points_for"), F.get("points_against"))
             det.append(f"已完成 {F.get('n_ends_played', 0)} 局 · 已投 {F.get('throws', 0)} 壶")
+    elif sp == "drone" and not duel:
+        ev = F.get("event") if isinstance(F.get("event"), dict) else {}
+        if ev.get("kind") in (None, "solo"):             # the time trial (Chi 11-05): the score is course progress
+            unit = "赛道进度"
+            st = (ev.get("standings") or {}).get("A") or {}
+            sc = F.get("score") if isinstance(F.get("score"), dict) else {}
+            L, R = info["players"]["A"], "（越高越好；完成一轮 ≥ 1）"
+            main = (st.get("course_progress", sc.get("A")), None)
+            if isinstance(st.get("flights"), int):
+                det.append(f"完成 {st.get('finished', 0)}/{st['flights']} 轮")
     if not main or all(x is None for x in main):     # fallback: the latest event carrying a score
         for e in reversed(list(last.values())):
             if isinstance(e, dict) and "score" in e and isinstance(e["score"], (dict, list)):

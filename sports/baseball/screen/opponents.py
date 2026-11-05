@@ -7,7 +7,7 @@ matches of the reference (or a level) against each level, in process, as stage 5
 
 match: PLAYER truth (the reference with the ball's true position), camera (the camera-only reference: its fixed
 cameras drawn) or L1-L3 (that peer level playing your side, seat A, at the low level: the BOSS against a level) on
-seat A against the official opponent at LEVEL (format single, you bat first); OUT.json: won, scores, the stats per
+seat A against the official opponent at LEVEL (format match, you bat first); OUT.json: won, scores, the stats per
 side (runs, hits, outs by kind, walks, strikes), the opponent's record (its refused commands, the BOSS's reads), its
 per-step compute (the opponent's act, and the whole Match.step: p50 / p99 / max ms, steps over 50 ms), the power
 meter's peaks of the opponent's robots (final.json power) and the wall time. table: the strength table per (player,
@@ -127,7 +127,7 @@ def ms(xs) -> dict:
 def play_match(player: str, level: int, seed: int) -> dict:
     team = int(player[1:]) if player[:1] == "L" else None
     low = team is not None
-    cfg = MatchConfig(sport="baseball", format="single", seats=("A",), seed=seed, action_level="low" if low else "high",
+    cfg = MatchConfig(sport="baseball", format="match", seats=("A",), seed=seed, action_level="low" if low else "high",
                       level=level)
     sport = Timed(P.SPORT, team)
     if low:
@@ -229,7 +229,7 @@ def video(level: int, out: str, seed: int = 1, seconds: float = 400.0, keep: flo
     from PIL import Image, ImageDraw
 
     from core.observe import CameraWorker, players_scene
-    cfg = MatchConfig(sport="baseball", format="single", seats=("A",), seed=seed, action_level="high", level=level)
+    cfg = MatchConfig(sport="baseball", format="match", seats=("A",), seed=seed, action_level="high", level=level)
     m = P.SPORT.build(cfg)
     spec = local.seat_spec(P.SPORT, cfg, "A", plugin=PLUGIN)
     ref = BP.Reference(spec, "A", seed, eye=RC.TruthEye(lambda: m.W.ball_pos()))

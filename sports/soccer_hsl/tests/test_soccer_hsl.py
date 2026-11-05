@@ -2666,13 +2666,18 @@ def test_engineer_worlds_need_no_skill_code():
 
 
 def _traj_rows_before(q):
-    """plugin.JointLayer.parse's row check as it was up to 11-01 (verbatim): the reference of the equivalence test."""
+    """plugin.JointLayer.parse's row check number by number (up to 11-01 the only path; soccer-rc-28: a finite value is
+    taken whatever its size, the world clips it): the reference of the equivalence test."""
     rows = []
     for i, r in enumerate(q):
         row = []
         for j, x in enumerate(r):
-            if isinstance(x, bool) or not isinstance(x, (int, float)) or not np.isfinite(x) or abs(x) > 3.3:
-                raise Refused(f"traj.q[{i}][{j}] must be a finite number in [-3.3, 3.3]")
+            try:
+                ok = not isinstance(x, bool) and isinstance(x, (int, float)) and math.isfinite(float(x))
+            except OverflowError:
+                ok = False
+            if not ok:
+                raise Refused(f"traj.q[{i}][{j}] must be a finite number")
             row.append(round(float(x), 5))
         rows.append(row)
     return rows
@@ -2680,7 +2685,8 @@ def _traj_rows_before(q):
 
 def test_traj_batch_check_equals_number_by_number():
     """LATEACT 11-01: plugin.traj_rows checks a traj's rows as one array; on 20 000 random batches (valid values,
-    ints, values at and past +-3.3, NaN, inf, bools, None, strings, NumPy scalars, huge ints; 1-50 rows) it returns
+    ints, values at and past +-3.3 (taken since soccer-rc-28), NaN, inf, bools, None, strings, NumPy scalars, huge
+    ints; 1-50 rows) it returns
     the same rows (bit for bit, same types) or raises the same refusal as the number-by-number check it replaces, and
     JointLayer.parse gives the same command."""
     import random
@@ -2714,6 +2720,61 @@ def test_traj_batch_check_equals_number_by_number():
     q = [[round(rng.uniform(-3.3, 3.3), 7) for _ in range(S.NJ)] for _ in range(50)]
     got = layer.parse("A", {"type": "traj", "k0": 3, "q": q, "entity": "1"}, m, {})
     assert got == {"type": "traj", "k0": 3, "q": _traj_rows_before(q), "entity": "1"}
+
+
+def test_joint_rows_beyond_the_ranges_are_clipped_not_refused():
+    """soccer-rc-28 (FIX705B, Chi 11-05, review1105soccer Q1 option A): a joints / traj row with values outside the
+    joint ranges (the THS-F01 get-up rows: a shoulder at -3.4 rad) is taken and clipped to the ranges, as D13, the
+    interface text, robot_sim and the GPU twin say (up to soccer-rc-27: HTTP 400 for |value| > 3.3); a non-finite value
+    still refuses the whole command; the match's limiter, robot_sim.limit_row and the kit's CPU chain (the GPU twin's
+    reference, bodies/gpu/chain.py CpuChain.limit) give the same row."""
+    robot_sim, _ = _seat_lib()
+    if os.path.join(HERE, "seat") not in sys.path:
+        sys.path.insert(0, os.path.join(HERE, "seat"))
+    from bodies.gpu.chain import Chain, CpuChain
+    import make_robot_only as MRO
+    m = P.SPORT.build(jcfg("duel"))
+    jl = P.SPORT.action_layer("low")
+    w = m.w
+    lo, hi = w._jlo["A1"], w._jhi["A1"]
+    assert float(np.abs(np.r_[lo, hi]).max()) < 3.3          # the T1's ranges: inside the old +-3.3 gate
+    row = np.array(w.rest_q, float)
+    row[::3] = -3.4
+    row[1::5] = 7.5
+    row[2] = 1e6
+    cmd = jl.parse("A", dict(entity="1", type="joints", q=row.tolist()), m, {})
+    assert cmd["q"] == [round(float(x), 5) for x in row]
+    m.apply("A", cmd)
+    w.advance()
+    assert np.allclose(w.jrow["A1"], np.clip(row, lo, hi)) and m.refused.get("A", 0) == 0
+    tcmd = jl.parse("A", dict(entity="1", type="traj", k0=w.k, q=[row.tolist(), (-row).tolist()]), m, {})
+    m.apply("A", tcmd)
+    w.advance()
+    assert np.allclose(w.jrow["A1"], np.clip(row, lo, hi))
+    w.advance()
+    assert np.allclose(w.jrow["A1"], np.clip(-row, lo, hi))
+    for bad in (float("nan"), float("inf"), -float("inf")):
+        q = row.tolist()
+        q[4] = bad
+        refused(jl, m, "A", dict(entity="1", type="joints", q=q))
+        refused(jl, m, "A", dict(entity="1", type="traj", q=[row.tolist(), q]))
+    # one row limiter: the world's, robot_sim's and the CPU chain's (the GPU twin's numpy reference)
+    sim = robot_sim.RobotSim(S.BODY_NAME)
+    sim.reset()
+    cc = CpuChain(sim.m, Chain.from_json(MRO.chain_path(S.BODY_NAME)))
+    cc.reset()
+    prev = np.array(sim.row, float)
+    w.jrow["A1"] = prev.copy()
+    odd = row.copy()
+    odd[5], odd[9] = float("nan"), float("inf")
+    w.jplan["A1"] = (w.k, odd.reshape(1, -1))
+    got_world = w._joint_targets("A1")
+    got_sim = sim.limit_row(odd)
+    cc.row = prev.copy()
+    got_chain = cc.limit(odd)[0]
+    assert np.array_equal(got_world, got_sim), (got_world - got_sim)
+    assert np.array_equal(got_sim, got_chain), (got_sim - got_chain)
+    assert got_sim[5] == prev[5] and got_sim[9] == prev[9]
 
 
 # ------------------------------------------------------------------------------------------------ soccer-rc-13 (HSLFIX)

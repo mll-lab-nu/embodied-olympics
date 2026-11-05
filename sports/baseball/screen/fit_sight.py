@@ -73,7 +73,7 @@ def measure(seed: int, steps: int, out: str):
                          "truth": r4(m.W.ball_pos()), "vel": r4(m.W.ball_vel()), "held": None if h is None else list(h)})
             return best
 
-    cfg = MatchConfig(sport="baseball", format="single", seats=("A",), seed=seed, action_level="high", level=1)
+    cfg = MatchConfig(sport="baseball", format="match", seats=("A",), seed=seed, action_level="high", level=1)
     plugin = P.HERE + "/plugin.py"
     spec = local.seat_spec(P.SPORT, cfg, "A", plugin=plugin)
     t0 = time.time()

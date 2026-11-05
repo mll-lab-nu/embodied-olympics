@@ -21,7 +21,7 @@
    "window_s": 600.0
   }
  },
- "format": "single",
+ "format": "solo",
  "integrity": {
   "abort": "at_breach",
   "on_exceed": "platform_fault",
@@ -29,7 +29,8 @@
    "late_step_p99_s": 0.05,
    "model_access_lost": {
     "match_fraction": 0.05,
-    "min_s": 120
+    "min_s": 300,
+    "prep_giveback_max_s": 600
    },
    "plan_miss_floor": 2,
    "plan_miss_fraction": 0.01,
@@ -218,7 +219,7 @@
   "max_unit_sim_s": 30.0,
   "max_units": 5,
   "rule": {
-   "ref": "stuntcar/trickopen@stuntcar-21+core-0.4",
+   "ref": "stuntcar/trickopen@stuntcar-22+core-0.4",
    "text": "You play alone; your objective is to score as high as possible: maximize your total score; there is no target to stop at."
   },
   "wall_bound_s": 3450.2

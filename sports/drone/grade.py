@@ -11,7 +11,7 @@ tools/olympiad/test_run_plan.py checks the verifier with a minimal final.json th
 
 OFFICIAL_SEEDS = [1, 2, 3]
 OFFICIAL_LEVELS = [1, 2, 3]
-OFFICIAL_SLOWDOWNS = {"single": [1], "duel": [1], "race": [1], "match": [1]}   # the tasks' own (revision 12: real time)
+OFFICIAL_SLOWDOWNS = {"solo": [1], "duel": [1], "race": [1], "match": [1]}   # the tasks' own (revision 12: real time)
 FIXED_LEVEL = ("duel", "race")        # formats flown at their own fixed level (2): no level to check
 TIEBREAK = ("most_heat_wins", "best_results", "last_heat_winner", "lot")
 
@@ -26,7 +26,7 @@ def evaluate(d):
     heats = ev.get("heats") or []
     seats = (d.get("cfg") or {}).get("seats") or ["A"]
     fmt = d.get("format") or (d.get("cfg") or {}).get("format")
-    kind = ev.get("kind") or {"racing": "single"}.get(fmt, fmt) or ("single" if len(seats) == 1 else "duel")
+    kind = ev.get("kind") or {"racing": "solo"}.get(fmt, fmt) or ("solo" if len(seats) == 1 else "duel")
     seed = int(d.get("seed") or 0)
     stats = d.get("seats") or {}
     lag = d.get("sim_lag") or {}
@@ -50,7 +50,7 @@ def evaluate(d):
         out[s + "_meter_error"] = int(bool((d.get("meter_error") or {}).get(s)))
         out[s + "_proxy_error"] = int(bool((d.get("proxy_error") or {}).get(s)))
         out[s + "_mode_error"] = int((d.get("player_modes") or {}).get(s) not in ("model", "oracle"))
-    if kind == "single":                                      # format racing (the legacy single keys)
+    if kind == "solo":                                      # format racing (the legacy single keys)
         st = (ev.get("standings") or {}).get("A") or {}
         flights = [h["results"]["A"] for h in heats]
         out.update(started=int(bool((d.get("joined") or {}).get("A"))), rounds_flown=len(flights),

@@ -59,7 +59,7 @@ LOW = lowcmd.PlanLayer()
 
 
 def cfg(seed: int, level: str = "low", opponent: int = 1) -> MatchConfig:
-    return MatchConfig(sport="baseball", format="single", seats=("A",), seed=seed, first="A", action_level=level,
+    return MatchConfig(sport="baseball", format="match", seats=("A",), seed=seed, first="A", action_level=level,
                        level=opponent)
 
 

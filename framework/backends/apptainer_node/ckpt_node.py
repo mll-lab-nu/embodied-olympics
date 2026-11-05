@@ -9,7 +9,9 @@ Each seat is read where its writable directories are on the node (job.json `ckpt
 RUN_DIR/seats/<S>/..., EO_NT/work/<service>/tmp) and its processes in /proc (the PID namespace of its container,
 found by its entry's command line and its own mounts). It writes only RUN_DIR/ckpt/ (no container mounts it): the
 seats' index.jsonl and snap_NNN.json, the blobs in RUN_DIR/ckpt/store/; ApptainerBackend.collect copies them back.
-It stops on its own once the world's final.json says the match is over (each seat's `end` snapshot).
+It stops on its own once the world's final.json says the match is over (each seat's `end` snapshot). A seat with a
+team workspace copy (job.json `ckpt` seat `team`: [seat path, node path]) then gets that copy kept as well
+(ckpt_snap.team_copy: RUN_DIR/ckpt/<S>/team_copy.json, the files in the same store).
 
 Next to the snapshots, in a thread of its own, the seats' GPU use (framework/ckpt/gpu.py, copied as ckpt_gpu.py):
 every few seconds the processes holding a GPU context on this node, a seat's being those in the PID namespace (or the
@@ -213,6 +215,15 @@ def main():
             sn.end(why)
         except Exception as e:  # noqa: BLE001
             log("seat", sn.seat, "end failed:", repr(e))
+    for s, c in sorted((CK.get("seats") or {}).items()):
+        if not c.get("team"):
+            continue
+        tp, node = c["team"][0], expand(c["team"][1])
+        try:                                        # the seat's own team workspace copy as of the match end
+            rec = snap.team_copy(s, snap.LocalReader([(tp, node)], snap.Rules([tp])), store, OUT, tp, why=why)
+            log("seat", s, "team copy", tp, len(rec["files"]), "files", rec["bytes"], "bytes")
+        except Exception as e:  # noqa: BLE001
+            log("seat", s, "team copy failed:", repr(e))
     if meter is not None:
         try:
             meter.stop()

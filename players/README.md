@@ -33,7 +33,7 @@ another model. The lock is set **explicitly** (user decision 2026-10-08, P21 poi
   `openrouter/openai/gpt-6-luna` -> `gpt-6-luna`), plus the Azure `deployment` when it differs (sol:
   `gpt-6-sol,gpt-6.1-sol`). Built-in players (`oracle`, `nop`) have none.
 * **Set by the Runner**: every run goes through the framework Runner (`eo run`, and the run scripts
-  `run_single.sh`, `run_duel.sh`, `run_race.sh`, `run_team.sh` / `run_round.py`, which are its wrappers since
+  `run_solo.sh`, `run_duel.sh`, `run_race.sh`, `run_team.sh` / `run_round.py`, which are its wrappers since
   IMPL-RUN 10-20): `framework/run/entries.py seat_env` exports `THINK_MODEL_<seat>` (with the seat's shell markers,
   player mode, route and pinned ChatGPT model) for every seat it starts, from this file; the task's compose passes it
   to that seat's proxy only (`RO_SEAT_ENV_THINK_MODEL_<seat>`, `core/launch.py`). A model player without a lock (or an

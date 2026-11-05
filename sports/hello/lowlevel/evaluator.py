@@ -6,7 +6,7 @@ api_case(case, skill)         one hidden request: the skill's throw, checked aga
                               the simulator without execution scatter, measured at the first ground contact
 competition_match(skill, s)   our fixed reference strategy (builtin_players.Reference at the high level, unchanged;
                               its aims clipped to the request ranges) with its aims lowered by the skill
-                              (framework/skilleval/layer.py), single format, seed s
+                              (framework/skilleval/layer.py), solo format, seed s
 fallback(seat, match)         what a failed skill call throws in the competition test (the weakest throw: 0 points)
 
   python3 sports/hello/lowlevel/evaluator.py make-cases     (sport image, repo root) rebuild lowlevel/cases/
@@ -42,7 +42,7 @@ WEAKEST = {"type": "throw", "yaw": 0.0, "pitch": 0.0, "speed": 1.0}
 
 
 def cfg(seed: int, level: str) -> MatchConfig:
-    return MatchConfig(sport="hello", format="single", seats=("A",), seed=seed, first="A", action_level=level)
+    return MatchConfig(sport="hello", format="solo", seats=("A",), seed=seed, first="A", action_level=level)
 
 
 def skill_spec() -> dict:
@@ -118,7 +118,7 @@ def competition_match(skill, seed: int) -> dict:
     players = {s: Clipped(p) for s, p in local.make_players(P.SPORT, c, {"A": "reference"}, plugin=PLUGIN).items()}
     res = local.play(with_layer(P.SPORT, "high", layer), c, players, plugin=PLUGIN)
     score = int(res["scores"]["A"])
-    line = DECL["formats"]["single"]["success"]["score_at_least"]
+    line = DECL["formats"]["solo"]["success"]["score_at_least"]
     return {
         "seed": seed,
         "success": int(res["finished"] and score >= line),
