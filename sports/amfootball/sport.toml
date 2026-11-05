@@ -375,7 +375,7 @@ format = "duel"
 action_level = "low"
 agent_timeout_s = 18000
 timing = { start_timeout_s = 7200 }
-sim = { memory = "16g" }              # X1 11-05: the 8g default world was killed ~31 and ~34 min into both VM full-load runs (core.serve gone without a traceback, sim exit 1; 16 head cameras = 24 render processes + the match; a camera-on 8 v 8 self practice world alone peaks at 7.5 GB)
+sim = { memory = "16g", pids = 1024 }   # X1 11-05: the 8g default world was killed ~31 and ~34 min into both VM full-load runs (core.serve gone without a traceback, sim exit 1; 16 head cameras = 24 render processes + the match; a camera-on 8 v 8 self practice world alone peaks at 7.5 GB)
 pool = { memory = "40g", gpus = 1, split = { practice = "16g" } }   # WS5 11-05 practice_check --realtime (16 CPUs, 120 s): one 8 v 8 camera-on self world peaks at 7.5 GB (practice player 4.0, none 4.0): two self worlds at once fit 16g; the player keeps 24g (flagfootball: 36g / 12g)
 [[tasks]]                             # the Engineer duel's persistent release (the Olympics Championship carries each entrant's work)
 track = "engineer"
@@ -385,7 +385,7 @@ action_level = "low"
 continuity = "persistent"
 agent_timeout_s = 18000
 timing = { start_timeout_s = 7200 }
-sim = { memory = "16g" }              # as the fresh duel
+sim = { memory = "16g", pids = 1024 }   # as the fresh duel
 pool = { memory = "40g", gpus = 1, split = { practice = "16g" } }
 [[tasks]]                             # the coach match against the scripted levels L1-L3 (calibration, the growth re-test)
 track = "engineer"
@@ -394,7 +394,7 @@ format = "match"
 action_level = "low"
 agent_timeout_s = 18000
 timing = { start_timeout_s = 7200 }
-sim = { memory = "16g" }              # as the fresh duel
+sim = { memory = "16g", pids = 1024 }   # as the fresh duel
 pool = { memory = "40g", gpus = 1, split = { practice = "16g" } }
 
 [broadcast]
@@ -423,3 +423,13 @@ checked = true
 
 [machine]
 min_world_vcpu = "VCPUMIN"
+
+[machine.format_size.duel]            # X1 11-05 (Chi: amfootball in this release; step 1, no core change): 16 head cameras
+seat_vcpu = 12                        # at 50 Hz need ~2x the 12-vCPU world's render capacity (VM 11-05: render misses 0.19).
+world_vcpu = 20                       # 12 + 12 + 20 + 2 system + 2 practice players = 48 of the 48-vCPU machine
+decided = "Chi 11-05 (via the coordinator): amfootball must be in this release; x1 step 1 = more world CPU (seats 16 -> 12, world 12 -> 20)"
+
+[machine.format_size.match]           # one camera seat; the seat keeps its 16, the world as the duel's
+seat_vcpu = 16
+world_vcpu = 20
+decided = "Chi 11-05 (via the coordinator): amfootball must be in this release; x1 step 1 = more world CPU (world 12 -> 20)"

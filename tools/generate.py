@@ -861,25 +861,27 @@ def format_size(d, t) -> dict | None:
     """A format's own seat and world size (Chi 11-05: the six-car race, 8-vCPU seats and a 16-vCPU world on one
     96-vCPU machine): sport.toml [machine.format_size.<format>] {seat_vcpu, world_vcpu, decided}; None when the format
     declares none (every other task: the track's seat budget, [seat.cpus], and core/machine.py WORLD_VCPU,
-    unchanged). Only a format of more than [machine.multi] seats_over player seats (its own 96-vCPU machine) may
-    declare one; its seat is whole cores from the track's minimum stable seat ([seat.min_cpus]) up to the track's
-    budget, its world whole cores from WORLD_VCPU up to one L3 domain, and `decided` records who decided it."""
+    unchanged). Its seat is whole cores from the track's minimum stable seat ([seat.min_cpus]) up to the track's
+    budget, its world whole cores from WORLD_VCPU up to one L3 domain for a format of more than [machine.multi]
+    seats_over player seats (its own 96-vCPU machine), up to the official machine less the system's vCPUs for a duel
+    or a single-seat format (X1 11-05, amfootball: 12-vCPU seats and a 20-vCPU world on the 48-vCPU machine; machine()
+    checks that the whole match fits), and `decided` records who decided it."""
     fs = ((d.get("machine") or {}).get("format_size") or {}).get(t["format"])
     if fs is None:
         return None
     cm, tr = core_machine(), track(d, t)
     lo, hi = int(task_defaults.get(f"seat.min_cpus.{tr}")), int(task_defaults.get(f"seat.cpus.{tr}"))
-    w_lo, w_hi = int(cm.WORLD_VCPU), int(cm.VCPU_PER_L3_DOMAIN)
+    multi = len(d["formats"][t["format"]]["seats"]) > int(task_defaults.get("machine.multi")["seats_over"])
+    w_lo = int(cm.WORLD_VCPU)
+    w_hi = int(cm.VCPU_PER_L3_DOMAIN) if multi else int(cm.MACHINE_VCPU) - int(cm.SYSTEM_VCPU)
     s, w, why = fs.get("seat_vcpu"), fs.get("world_vcpu"), fs.get("decided")
 
     def cores(v, a, b) -> bool:
         return isinstance(v, int) and not isinstance(v, bool) and a <= v <= b and v % 2 == 0
 
-    multi = len(d["formats"][t["format"]]["seats"]) > int(task_defaults.get("machine.multi")["seats_over"])
-    if not multi or set(fs) - set(FORMAT_SIZE_KEYS) or not cores(s, lo, hi) or not cores(w, w_lo, w_hi) \
+    if set(fs) - set(FORMAT_SIZE_KEYS) or not cores(s, lo, hi) or not cores(w, w_lo, w_hi) \
             or not (isinstance(why, str) and why.strip()):
-        raise ValueError(f"{d['sport']['name']}: [machine.format_size.{t['format']}] {fs!r}: only a format of more "
-                         f"than {task_defaults.get('machine.multi')['seats_over']} player seats; keys "
+        raise ValueError(f"{d['sport']['name']}: [machine.format_size.{t['format']}] {fs!r}: keys "
                          f"{', '.join(FORMAT_SIZE_KEYS)}; seat_vcpu even, {lo} to {hi}; world_vcpu even, {w_lo} to "
                          f"{w_hi}; decided: who decided it")
     return {"seat_vcpu": s, "world_vcpu": w, "decided": why.strip()}
@@ -2178,6 +2180,8 @@ def machine(d, t) -> dict:
     m["total_vcpu"] = sum(task_spec.machine_parts(m).values())
     m["fits"] = cm.fits([m["seats"]["vcpu_each"]] * len(seats), m["platform_seat"]["vcpu"],
                         m["practice_players"]["count"] * m["practice_players"]["vcpu_each"])
+    if format_size(d, t):                          # X1 11-05: a format's own world size: the parts as they are
+        m["fits"] = m["total_vcpu"] <= m["machine_vcpu"]
     multi = task_defaults.get("machine.multi")
     if len(seats) > int(multi["seats_over"]):      # Chi 11-02: more than 2 player seats -> one 96-vCPU machine
         gpu = int(resource(d, t).get("gpus") or 0)
