@@ -1,0 +1,12 @@
+{
+ "expect": {
+  "state_sha": "6198731e43743583de6eb50694ba2661de85c4edcf07a2a735b7dd65fa47e153",
+  "scores": {
+   "A": 0,
+   "opponent": 7
+  },
+  "winner": "opponent",
+  "k": 38431
+ },
+ "source": "core/local.py, players {'A': 'stand'}, cfg {'sport': 'amfootball', 'format': 'match', 'seats': ['A'], 'seed': 202, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 2, 'params': {'half_time_s': 60}}"
+}

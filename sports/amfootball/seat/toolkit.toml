@@ -1,0 +1,348 @@
+# Toolkit manifest: amfootball (NFL tackle football 8 v 8, scaled 1/3) x the full Booster T1 (bodies/booster_t1_23dof;
+# copied from sports/flagfootball's toolkit 1.4.1 with the same robot files), LOW level ("Agent as Robotics Engineer", open robot control; schema:
+# framework/skilleval/toolkit.py). Everything an Engineer seat is given for its robots is listed here, the same for every
+# player; anything else (the Athlete track's skill layer inside the simulator and its ball skills, the simulator itself,
+# the ball's and the opponents' state) is not available. The seat has this file as /opt/robot/toolkit.toml; /spec
+# (toolkit) and the task's instructions name it. Changing it changes the task: bump [toolkit] version and sport.toml
+# [sport] revision, refresh the sha256 (python3 -m skilleval.toolkit check sports/amfootball/seat/toolkit.toml --fix).
+# tests/test_amfootball.py (test_exploit_toolkit_is_the_manifest) checks it. Since 3.0.0 (soccer-rc-9a) no learned
+# skill of the platform (skill code or weights) is in this toolkit: the Engineer seat builds its own.
+
+[toolkit]
+id = "amfootball-booster_t1-low"
+version = "1.0.0"   # 1.0.0 (amfootball-1, 11-05): flagfootball toolkit 1.4.1 for tackle football: the match world's twin (af_twin_gpu.py, af_twin_model.py, the twin model and the rules) at 8 v 8 on the 1/3-scale NFL field, no flags; the contact digest's readings as data (opp / head impulses and touch over every physics step, the forward-progress reading); a loose ball is live (picked up by the catch test, covered by a downed robot); the robot files unchanged
+sport = "amfootball"
+level = "low"
+configuration = "the full Booster T1 (bodies/booster_t1_23dof revision t1f-1: head 2, arms 2 x 4, waist 1, legs 2 x 6 joints) or Booster T2 (bodies/booster_t2: 31 joints), the vendor's official model, joint ranges, armature and torque-speed curves, the platform's PD from the armature at 5 ms with a 20 ms action latency (bodies/realism.py rule A + B); eight per team on the 1/3-scale NFL field, world revision amfootball-1"
+definition = "Embodied Olympics Engineer track (open robot control, decided 2026-10-18 / 2026-10-21): the joint interface of every joint of each robot with its real limits and self-collision, the robot-only models and simulators (CPU, GPU) and the GPU training kit in the seat (since 3.0.0); the player's program controls each robot through joint targets for every joint"
+decision = "Chi 2026-11-05: tackle American football 8 v 8 (D1-D7 of review doc amfootball), the Engineer track only; flag football (Chi 2026-11-02) and soccer_hsl (Chi 2026-10-21 / 10-27 / 10-29 / 10-30): the joint interface, real limits, self-collision on, no platform skills, robots get up by themselves, one GPU per seat and 2 h of preparation, the seat's texts say what the seat has and how the robots are controlled"
+optional = true                              # every tool but the joint interface is optional
+
+[[tools]]
+name = "joint_interface"
+kind = "interface"
+api = ["act joints {q: one target per joint (rad, the order of game spec robot.joint_level.joints: 23 for the T1, 31 for the T2), entity: robot number} for the next 20 ms control step",
+       "act traj {k0, q: rows} a plan of up to 50 rows from control step k0 (a new act replaces the rest)",
+       "act hold (keep the row in effect)",
+       "a batch {acts: [...]} (one act per robot) takes effect at one control step",
+       "status: per robot pose (exact self-localization, team frame), velocity, imu, trunk_height, joint_pos, joint_vel, trunk_quat, gyro, accelerometer, trunk_pos_z, trunk_vel, row, plan_rows_left, held_s, fallen, getting_up, penalized; the referee (game controller state, score, clock, penalties); no ball or opponent coordinates",
+       "observe: the same + one head-camera tile per robot (320 x 240, a frame every control step, 80 degree vertical field of view; the camera on the head link: the head joints aim it; game spec camera)"]
+rate = "50 Hz: one row per robot per 20 ms control step (af_world.World joint level)"
+checks = ["each row clipped to the joint ranges (not refused); no rate limit (the motors' curves bound the joint speeds)",
+          "a non-finite value keeps the previous row's", "a command for a penalized robot is refused (HTTP 409); a fallen robot takes rows (your program gets it up: HSL 2026)",
+          "<= 50 rows per traj, finite numbers in [-3.3, 3.3], an integer k0 >= 0"]
+servo = "the platform's fixed PD every 5 ms: kp = J (2 pi f)^2, kd = 2 zeta J (2 pi f) from each joint's armature J (the vendor's f, zeta), acting on the row of 20 ms before (the action latency), through the vendor's torque-speed curves and torque limits (bodies/vendor_body.py JointPD, bodies/servo.py Actuators); no thermal model, no bus cap (bodies/realism.py rule A + B)"
+
+
+[[tools]]
+name = "robot_model_t1"
+kind = "model"
+file = "/opt/robot/booster_t1_23dof_robot_only.xml"
+source = "seat/booster_t1_23dof_robot_only.xml"
+sha256 = "2a6b7ec43614ff5b0d46f7c440a74c8c7646b73f10a3c561e3843946b706d5f3"
+api = ["MJCF of one full Booster T1 (23 joints) on the turf, exactly the match robot (soccer_scene.robot_root: the vendor model through bodies/vendor_body.py mount, the self-collision pairs, the near-rigid feet, the head camera egocentric, the sensors torso_quat / torso_gyro / accelerometer, the sites left_foot / right_foot, one torque motor m_<joint> per joint) without its visual meshes; nothing of the world"]
+frame = "the robot's own: the trunk's free joint; place it where you like"
+license = "BSD-3-Clause (Booster Robotics booster_assets; bodies/booster_t1_23dof/LICENSE)"
+
+[[tools]]
+name = "robot_model_t2"
+kind = "model"
+file = "/opt/robot/booster_t2_robot_only.xml"
+source = "seat/booster_t2_robot_only.xml"
+sha256 = "bea1ace398a34c3b39d73e7f64d6b6bf388713b4e4214a7902d46a9cd7ae6085"
+api = ["MJCF of one full Booster T2 (31 joints) on the turf, as robot_model_t1 (its collision meshes inline)"]
+license = "BSD-3-Clause (Booster Robotics booster_assets; bodies/booster_t2/LICENSE)"
+
+[[tools]]
+name = "robot_sim"
+kind = "library"
+file = "/opt/robot/lib/robot_sim.py"
+source = "seat/lib/robot_sim.py"
+sha256 = "838766e6b4784d6ab073207728c9cbb9e96625693595acfe3745d6c5cc37a412"
+version = "2.0.0"
+api = ["RobotSim(body).reset(x, y, yaw, q=None, hold_s=1.0) -> state", "RobotSim.step(row, n=1) -> state (one 20 ms control step: the match's row limiter, the platform's PD at 5 ms behind the 20 ms latency, the motors)", "RobotSim.state() -> the joint level's observation fields of the robot", "RobotSim.limit_row(row)"]
+module = "robot_sim"
+class = "RobotSim"
+needs = ["numpy", "mujoco==3.3.7", "/opt/robot/lib/bodies (the robot library's PD and motor model)"]
+algorithm = "the match's execution chain on the robot-only model: row limiter, bodies/vendor_body.py JointPD (the entry's gains from the armature, the 20 ms action latency queue, servo.Actuators with the vendor's torque-speed curves), MuJoCo 3.3.7 implicit-fast at 5 ms; the referee's 1 s hold after a placement"
+deterministic = "float64 numpy and MuJoCo's integrator; no randomness, no threads"
+license = "the repository's"
+
+[[tools]]
+name = "platform_pd"
+kind = "library"
+file = "/opt/robot/lib/bodies/vendor_body.py"
+source = "../../bodies/vendor_body.py"
+sha256 = "4fe99610b4e7b6649feee0be032ce44da48d8bf0260730518efd7546a2c51ddc"
+version = "rc-9"
+api = ["VendorBody (load(dir)), JointPD: the platform's PD and action latency, imported by robot_sim.py"]
+module = "bodies.vendor_body"
+license = "the repository's"
+
+[[tools]]
+name = "body_realism"
+kind = "library"
+file = "/opt/robot/lib/bodies/realism.py"
+source = "../../bodies/realism.py"
+sha256 = "da4abac98489e7a25891237e2efbfde0584b039b9a6680bb98af2d3bce3fe3df"
+version = "rc-9"
+api = ["the body-realism rule's gains (pd_gains) and latency, imported by vendor_body.py"]
+module = "bodies.realism"
+license = "the repository's"
+
+[[tools]]
+name = "self_collision_plan"
+kind = "library"
+file = "/opt/robot/lib/bodies/selfcollision.py"
+source = "../../bodies/selfcollision.py"
+sha256 = "53a82c17936ff56912055702969cb7b12fbcfb506a9e292ca7f08a177b0e4b4a"
+version = "rc-9"
+api = ["imported by vendor_body.py"]
+module = "bodies.selfcollision"
+license = "the repository's"
+
+[[tools]]
+name = "motor_model"
+kind = "library"
+file = "/opt/robot/lib/bodies/servo.py"
+source = "../../bodies/servo.py"
+sha256 = "598f5c3cfe7e372eaf8dfde16ccaceb4da706b777f094112a1bb10b5470bf986"
+version = "rc-9"
+api = ["Actuators(model, actuator ids, dof ids, torque limits, dt, envelope=...).write(d, tau): the output stage (the vendor's torque-speed curves and torque limits)"]
+module = "bodies.servo"
+license = "the repository's"
+
+[[tools]]
+name = "motor_model_limits"
+kind = "library"
+file = "/opt/robot/lib/bodies/limits.py"
+source = "../../bodies/limits.py"
+sha256 = "3c1c255c17edcd97e2a9f817632073c72b5e2255b5c9cea92af51c2418ff4fe2"
+version = "rc-9"
+api = ["imported by bodies/servo.py"]
+module = "bodies.limits"
+license = "the repository's"
+
+[[tools]]
+name = "motor_model_sources"
+kind = "library"
+file = "/opt/robot/lib/bodies/sources.py"
+source = "../../bodies/sources.py"
+sha256 = "842931c9c5da7aa578bd6459baa8d3e16699226d8bdfb2e0f6f334f49670fa52"
+version = "rc-9"
+api = ["imported by bodies/servo.py"]
+module = "bodies.sources"
+license = "the repository's"
+
+[[tools]]
+name = "bodies_package"
+kind = "library"
+file = "/opt/robot/lib/bodies/__init__.py"
+source = "../../bodies/__init__.py"
+sha256 = "1d14ddf35f383b3cea6493cd15bb3567c45bfbfb8f92a412b84d432fc18b2906"
+version = "rc-9"
+api = ["the robot library's package file (bodies/)"]
+module = "bodies"
+license = "the repository's"
+
+[[tools]]
+name = "robot_limits_t1"
+kind = "data"
+file = "/opt/robot/lib/bodies/booster_t1_23dof/body.toml"
+source = "../../bodies/booster_t1_23dof/body.toml"
+sha256 = "8ce7bac30bb837d79db40607a254336625c9c294ab9b3edc59ac0ea2faeed971"
+api = ["the booster_t1_23dof entry: joint limits, motors (torque-speed curves, armature), the controller (PD frequency, damping ratio, physics and policy step), the action latency, the rest pose and stand height, the self-collision parts, with their sources (game spec robot.joint_limits shows the same)"]
+
+[[tools]]
+name = "robot_entry_t1"
+kind = "data"
+file = "/opt/robot/lib/bodies/booster_t1_23dof/model.xml"
+source = "../../bodies/booster_t1_23dof/model.xml"
+sha256 = "42e5b6e82075202aa97cbe476a52f2e13a86a7ce7d2727c815c972e70f8caf22"
+api = ["the booster_t1_23dof entry's vendor model (joint names and order; read by VendorBody; the meshes are not needed for that)"]
+license = "BSD-3-Clause (Booster Robotics booster_assets; bodies/booster_t1_23dof/LICENSE)"
+
+[[tools]]
+name = "robot_limits_t2"
+kind = "data"
+file = "/opt/robot/lib/bodies/booster_t2/body.toml"
+source = "../../bodies/booster_t2/body.toml"
+sha256 = "a9bc185bf88b27d3ce034094e58ca7266c929e10e8ecfe053903af243a6ed0c5"
+api = ["the booster_t2 entry: joint limits, motors (torque-speed curves, armature), the controller (PD frequency, damping ratio, physics and policy step), the action latency, the rest pose and stand height, the self-collision parts, with their sources (game spec robot.joint_limits shows the same)"]
+
+[[tools]]
+name = "robot_entry_t2"
+kind = "data"
+file = "/opt/robot/lib/bodies/booster_t2/model.xml"
+source = "../../bodies/booster_t2/model.xml"
+sha256 = "1f7e22139dfb987b060ecbbee2755e8fc09a47bad00309a6270c7c620bfc94c7"
+api = ["the booster_t2 entry's vendor model (joint names and order; read by VendorBody; the meshes are not needed for that)"]
+license = "BSD-3-Clause (Booster Robotics booster_assets; bodies/booster_t2/LICENSE)"
+
+[limits]
+source = "bodies/booster_t1_23dof/body.toml, bodies/booster_t2/body.toml (the vendor's joint ranges, speeds, torques, torque-speed curves and armature, with their sources)"
+enforced_by = "af_world.World joint level: the row limiter (ranges) and bodies/vendor_body.py JointPD with bodies/servo.py Actuators (the only writer of the motors)"
+
+[forbidden]
+skills = ["walk: the Athlete track's skill layer inside the simulator (velocity commands executed for you) and its learned walking skill - not given at this level, not even as weights",
+          "stand: the Athlete track's standing (the walking skill at a zero command)",
+          "get up: the Athlete track's automatic get-up and its learned get-up skill (your program gets its robots up)",
+          "throw: the Athlete track's throw (the platform's release on a ballistic solution): at this level the ball leaves with your hand's velocity at your release",
+          "tackle: the platform's tackle skill of the scripted levels and the practice player (approach and wrap; your rows tackle)",
+          "block: the platform's blocking walk with the arms up and its ball-carrier protection (stiff arm, tuck under contact; your rows block and carry)"]
+modules = ["builtin_players.py", "af_coach.py", "af_playbook.py", "skill_walk.py", "af_skills.py"]   # not in the seat image (af_world.py, the world, is in the practice sandbox)
+develop = "the robots' control in the match (open robot control): balance and walking under contact, getting up after a fall, blocking, tackling, carrying and protecting the ball, throwing (an arm swing and the release), getting to a catch point facing the ball, picking up a loose ball, perception of the ball and the robots from the head cameras, the play calling, routes, pursuit, the downs and the fourth-down choice under the rules"
+privileged = "no simulator handle, no ball or opponent state in play: the ball and the other robots only from the cameras (the ball's spot when it is dead is the referee's information)"
+
+[versions]
+mujoco = "3.3.7"
+numpy = "2.2.6"
+image = "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0"
+
+[boundary]
+none = "open robot control without a skill API test (sport.toml [modes.low] has no deliverable): the match result is the only score; the core-skill boundary is the [forbidden] list (the simulator refuses walk / stand / throw / tackle / block from the Engineer seat)"
+
+[[tools]]
+name = "robot_sim_gpu"
+kind = "library"
+file = "/opt/robot/lib/robot_sim_gpu.py"
+source = "seat/lib/robot_sim_gpu.py"
+sha256 = "6d31e12ca4b76a4d645e9d3486780f2209336493d80b5363461e4d8af0ff7955"
+version = "1.0.0"
+api = ["RobotBatch(body, num_envs=1024, device='cuda:0').reset(env_ids=None, x, y, yaw, q=None, hold_s=1.0) -> state (torch tensors, num_envs first)", "RobotBatch.step(rows, n=1) -> state (one 20 ms control step of every robot through the match's execution chain)", "RobotBatch.twin: the GPU training kit's GpuTwin (bodies/gpu/twin.py)", "fidelity(body): the kit's parity test against robot_sim"]
+module = "robot_sim_gpu"
+class = "RobotBatch"
+needs = ["/opt/train/bin/python (the GPU training kit)", "/opt/robot/lib/bodies/gpu", "/opt/robot/<body>_robot_only.xml", "/opt/robot/<body>_chain.json"]
+algorithm = "robot_sim batched on the GPU: MuJoCo Warp 3.11 (float32) on the same robot-only model, the chain read from bodies/vendor_body.py JointPD (row limiter: the joint ranges; the platform's PD at 5 ms behind the 20 ms latency; the vendor's torque-speed curves and torque limits); the referee's hold after a placement"
+deterministic = "no: GPU results are not bit-reproducible; parity with robot_sim is in the task's instructions"
+license = "the repository's"
+
+[[tools]]
+name = "af_twin_gpu"
+kind = "library"
+file = "/opt/robot/lib/af_twin_gpu.py"
+source = "seat/lib/af_twin_gpu.py"
+sha256 = "feaaf07fd51c8666efafc82c803b93e9c5af3b470d9a22944d131989d4d75791"
+version = "1.0.0"
+api = ["AmFootballTwin(body='booster_t1_23dof', team_a=8, team_b=8, num_envs=1024, device='cuda:0'): defaults to the match: 8 v 8; robots per team can be set (team_a, team_b 0-8, at least one robot)", "AmFootballTwin.reset(env_ids=None, offense='A') -> state (torch tensors: num_envs first, robots second): the match's formation with the offence at its own 25-yard line, the ball at its spot", "AmFootballTwin.place_robots(env_ids, robots, x, y, yaw, q=None, hold_s=1.0), AmFootballTwin.place_ball(env_ids, pos, vel=None, ang_vel=None, quat=None, in_flight=None, loose=False) -> state (world frame; loose: a live loose ball)", "AmFootballTwin.step(rows, n=1) -> state: rows (num_envs, robots, n_joints), one row per robot of both teams for one 20 ms control step through the match's execution chain; state['events']: ball_contact, ball_impulse, ball_ground, robot_impulse, head_impulse, touch, runner_contact, progress_m, progress_stopped, cover, down, fell, got_up, catch_zone, caught, fumble, fumble_hold, released, ball_zone_entered; state: holder, hold_side, hold_kind (af_twin_gpu.KINDS: one_arm, two_hands, tuck), in_flight, loose, thrower, grip, grip_opening", "AmFootballTwin.snap(env_ids, snapper, to), .handoff(env_ids, frm, to), .release(env_ids, robot) -> the worlds where it took effect (the act fields snap / handoff / release: the holding hand opens, the ball goes 0.05 s later); .grip_hands(env_ids, robot, left=None, right=None) ('close' | 'open': the act fields grip_left / grip_right); .give_ball(env_ids, robot, side='right') -> state; AmFootballTwin(..., jitter=True): the opening jitter (the twin's own seeded stream); .grip_force() -> the grip the hold takes now (N); .hold_kind() -> the hold's kind now", "AmFootballTwin.robots (A1.., B1..), AmFootballTwin.team, AmFootballTwin.catch_points(), AmFootballTwin.overflow(), throughput(twin), bench(): environment steps per second on this GPU"]
+module = "af_twin_gpu"
+class = "AmFootballTwin"
+needs = ["/opt/train/bin/python (the GPU training kit)", "/opt/robot/lib/bodies/gpu", "/opt/robot/lib/af_twin_model.py", "/opt/robot/booster_t1_23dof_af_twin.xml", "/opt/robot/booster_t1_23dof_chain.json", "/opt/robot/af_twin_rules.json"]
+algorithm = "the match world's model (af_scene.build_spec without its drawn-only parts: the turf, the ball, the robots fielded, their contact bits, self-collision pairs, hand sites and hold welds) on MuJoCo Warp 3.11 (float32) as the kit's GpuTwin with the robot's chain once per robot; every 5 ms physics step the ball's air drag (kit.aero.Ball, as af_world.World._physics_tick in flight or loose), the referee's hold of placed trunks and the contacts (no host sync): the normal impulse between robots, on each robot's head geoms by an opponent and which robots touch (af_contact.digest's opp_imp, head_imp, touch), a loose ball against a downed robot's trunk or forearms; after each control step the referee's readings as data (the fall state, runner down, in bounds, the catch test, the holder's forward progress while it touches an opponent, the ball's zone) and the catch; the match's grip per world (each hand open or closed; only closed arms catch, within 6 m/s of the hand; a loose ball is picked up the same way; the ball held by the match's hold welds, MuJoCo Warp's batched eq_data / eq_solref / eq_active: the soft weld where it is caught, turned along the forearm and settled onto its inner side; the slip from the weld's constraint force less what the forearm bears, averaged over each control step, against the limit of the hold's kind (tuck / two hands / one arm); the catch test after every physics step; the hand's opening latency at its physics step), the ball's contacts always on, the robots' visible shells as convex hulls (they touch only the ball); snap / handoff / release / grip as the act fields without the referee's line and fouls; no referee actions (no downs, kicks, fouls or separation of piles), no rewards"
+deterministic = "no: GPU results are not bit-reproducible; parity with the match world is in the task's instructions"
+license = "the repository's"
+
+[[tools]]
+name = "af_twin_model"
+kind = "library"
+file = "/opt/robot/lib/af_twin_model.py"
+source = "seat/lib/af_twin_model.py"
+sha256 = "1ba6d15671589b3d0731bdd8062d10fbfe66940053db3c1a4676fe44090c5e6f"
+version = "1.0.0"
+api = ["compose(body='booster_t1_23dof', team_a=8, team_b=8, offense='A') -> MJCF text of the twin's world (MuJoCo on the CPU or the GPU)", "chain_of(body, robots) -> the execution chain once per robot", "formation(offense), ball_spot(offense), robot_names(team_a, team_b), to_team(team, xy)", "RULES: the match's numbers (af_twin_rules.json)"]
+module = "af_twin_model"
+license = "the repository's"
+
+[[tools]]
+name = "af_twin_model_t1"
+kind = "model"
+file = "/opt/robot/booster_t1_23dof_af_twin.xml"
+source = "seat/booster_t1_23dof_af_twin.xml"
+sha256 = "65d0b931b63713fbfdf85a701922b786ef4abe1a76eae81b42690a15651c3700"
+api = ["MJCF of the match world with Booster T1 robots A1-A8 and B1-B8 (af_scene.build_spec, team size 8, the world of amfootball-1) without its drawn-only parts (field lines, yard marks, end zones, pylons, jersey numbers, the ball's stripes, lights, textures); the robots' visible shells (the visual meshes, which touch only the ball) as their convex hulls, one per mesh shared by the robots; the match's masses, inertias, joints, motors, collision geoms, contact parameters, pairs, sites and hold welds, written by seat/make_af_twin.py"]
+license = "BSD-3-Clause (Booster Robotics booster_assets) for the robots; the repository's for the rest"
+
+[[tools]]
+name = "af_twin_rules"
+kind = "data"
+file = "/opt/robot/af_twin_rules.json"
+source = "seat/af_twin_rules.json"
+sha256 = "86c051822ee107ff1809ad8de37443d6c83312a3ca0c03a3679bdc396264edb9"
+api = ["the match world's numbers the twin reads (af_world.py, af_scene.py, afconst.py): the field and its lines (the 25-yard kickoff spot, the field-goal range, the punt, the 2-point try), the ball (shape, mass, drag), the fall rule, the referee's hold after a placement, the head and covering links, the catch and the hold (AF-D9), the grip (slip, the hand's opening), the contact thresholds (AF-D5) and the forward-progress reading (AF-D4), the formations; written by seat/make_af_twin.py"]
+license = "the repository's"
+
+[[tools]]
+name = "execution_chain_t1"
+kind = "data"
+file = "/opt/robot/booster_t1_23dof_chain.json"
+source = "seat/booster_t1_23dof_chain.json"
+sha256 = "d02a4f95c1eb5f9d95054e0dc4b5837de65307ce49f43181cef3ea9f898051a4"
+api = ["the match's execution chain of the T1 as data (bodies/gpu/chain.py Chain, schema eo-gpu-chain/1): joints, actuators, control and physics steps, the latency, ranges, gains, torque limits, the torque-speed envelope; written by seat/make_robot_only.py from bodies/vendor_body.py JointPD"]
+license = "the repository's"
+
+[[tools]]
+name = "execution_chain_t2"
+kind = "data"
+file = "/opt/robot/booster_t2_chain.json"
+source = "seat/booster_t2_chain.json"
+sha256 = "f38f199dd2637b89b0db12a7c130b55d9dbcf516e484115595284c42c7a4f0e4"
+api = ["the T2's execution chain, as execution_chain_t1"]
+license = "the repository's"
+
+[[tools]]
+name = "gpu_twin"
+kind = "library"
+file = "/opt/robot/lib/bodies/gpu/twin.py"
+source = "../../bodies/gpu/twin.py"
+sha256 = "874cf8ea33308254f061765fd2d89d67687008c71899d4464fadbf30e50d2067"
+version = "0.1.0"
+api = ["GpuTwin(model, chain, num_envs, device).reset(env_ids, q, pos, yaw, quat, hold_root_s) / .step(rows, n, qd, tau, kp, kd) / .state() / .sensor(name) / .site_pos(name)", "throughput(twin)"]
+module = "bodies.gpu.twin"
+class = "GpuTwin"
+needs = ["/opt/train/bin/python"]
+algorithm = "the GPU training kit's official twin: MuJoCo Warp batch of the match robot, the chain (bodies/gpu/chain.py) applied in torch every physics step; the kit's import order (torch, torch._dynamo, then warp)"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_twin_chain"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/chain.py"
+source = "../../bodies/gpu/chain.py"
+sha256 = "3d6ec6be0e200a6f93341770aec789aa4b1265dc2b9505a8998585c913c4cfa7"
+api = ["Chain.from_json(path)", "CpuChain(model, chain): the same chain on MuJoCo C for one robot"]
+module = "bodies.gpu.chain"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_rl"
+kind = "library"
+version = "0.2.0"
+file = "/opt/robot/lib/bodies/gpu/rl.py"
+source = "../../bodies/gpu/rl.py"
+sha256 = "ca945ff4186a919c04d1e151c0e023776f26c4995a0d0fa0b94cd5655ec5d9e2"
+api = ["TwinEnv(twin) (rsl_rl VecEnv; no task: observations, rewards, terminations and resets are the caller's)", "runner(env, log_dir, iters)", "export(runner, env, path)"]
+module = "bodies.gpu.rl"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_mjlab"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/mjlab_compat.py"
+source = "../../bodies/gpu/mjlab_compat.py"
+sha256 = "7fc03d19879ec2a680534090be969e187946fdb64740a177968eee90ed1035cb"
+api = ["entity_cfg(model, chain)", "sim_cfg(model)", "floor_spec_fn(model)", "decimation(chain)", "ChainActuatorCfg(target_names_expr, chain)"]
+module = "bodies.gpu.mjlab_compat"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_parity"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/parity.py"
+source = "../../bodies/gpu/parity.py"
+sha256 = "3b033f9c05ccb9eb3929abf2810e520dcd621ed2230070e4d58ba401e9008cfa"
+api = ["run(model, chain, cpu='robot_sim:parity_reference', seconds=4.0) -> report", "check(report) -> failures"]
+module = "bodies.gpu.parity"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_training_env"
+kind = "library"
+file = "/opt/train/requirements.txt"
+source = "../../tools/images/train-kit/requirements.txt"
+sha256 = "ba6cc8f836ebc20c7561790b1106d8fc77085601205e026a1aee7f5b0915d4e8"
+version = "eai-train-kit 0.1.0"
+api = ["/opt/train/bin/python: PyTorch 2.14.1 (CUDA 12.6 build; the CPU without a GPU), NVIDIA Warp 1.17.0, MuJoCo 3.11.0, MuJoCo Warp 3.11.0, mjlab 1.6.0, rsl_rl 5.4.2 (the full pinned list is this file; licenses /opt/train/LICENSES.md)", "import torch and torch._dynamo before warp / mujoco_warp / mjlab"]
+license = "BSD-3-Clause (PyTorch, rsl_rl), Apache-2.0 (Warp, MuJoCo, MuJoCo Warp, mjlab); /opt/train/LICENSES.md"

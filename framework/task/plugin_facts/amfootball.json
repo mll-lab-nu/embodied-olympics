@@ -1,0 +1,591 @@
+{
+ "image": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
+ "schema": "eo-plugin-facts/1",
+ "source": "sha256:9d29c13c68da2c5238258277514c7057c58b83d95aacbaebd9e9032cac18244c",
+ "sport": "amfootball",
+ "tasks": {
+  "amfootball-duel-wallclock-program-lowlevel-persistent-standard": {
+   "camera_job": false,
+   "control_dt": 0.02,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "amfootball-1+core-0.2",
+   "seats": {
+    "A": {
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
+     "cameras": [
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot1",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot2",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot3",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot4",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot5",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot6",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot7",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot8",
+       "width": 320
+      }
+     ],
+     "entities": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8"
+     ],
+     "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "camera",
+      "cameras",
+      "dead_ball",
+      "downs",
+      "duel_format",
+      "field",
+      "format",
+      "frame",
+      "joint_level",
+      "kicks",
+      "match",
+      "match_format",
+      "observation",
+      "play",
+      "player_identity",
+      "protocol",
+      "revision",
+      "robot",
+      "robots",
+      "scoring",
+      "seat",
+      "side",
+      "simulator",
+      "stoppages",
+      "team",
+      "tiebreaks",
+      "your_robots"
+     ]
+    },
+    "B": {
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
+     "cameras": [
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot1",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot2",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot3",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot4",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot5",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot6",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot7",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot8",
+       "width": 320
+      }
+     ],
+     "entities": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8"
+     ],
+     "side": "B",
+     "skills_available": [],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "camera",
+      "cameras",
+      "dead_ball",
+      "downs",
+      "duel_format",
+      "field",
+      "format",
+      "frame",
+      "joint_level",
+      "kicks",
+      "match",
+      "match_format",
+      "observation",
+      "play",
+      "player_identity",
+      "protocol",
+      "revision",
+      "robot",
+      "robots",
+      "scoring",
+      "seat",
+      "side",
+      "simulator",
+      "stoppages",
+      "team",
+      "tiebreaks",
+      "your_robots"
+     ]
+    }
+   }
+  },
+  "amfootball-duel-wallclock-program-lowlevel-standard": {
+   "camera_job": false,
+   "control_dt": 0.02,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "amfootball-1+core-0.2",
+   "seats": {
+    "A": {
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
+     "cameras": [
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot1",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot2",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot3",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot4",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot5",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot6",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot7",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot8",
+       "width": 320
+      }
+     ],
+     "entities": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8"
+     ],
+     "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "camera",
+      "cameras",
+      "dead_ball",
+      "downs",
+      "duel_format",
+      "field",
+      "format",
+      "frame",
+      "joint_level",
+      "kicks",
+      "match",
+      "match_format",
+      "observation",
+      "play",
+      "player_identity",
+      "protocol",
+      "revision",
+      "robot",
+      "robots",
+      "scoring",
+      "seat",
+      "side",
+      "simulator",
+      "stoppages",
+      "team",
+      "tiebreaks",
+      "your_robots"
+     ]
+    },
+    "B": {
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
+     "cameras": [
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot1",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot2",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot3",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot4",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot5",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot6",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot7",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot8",
+       "width": 320
+      }
+     ],
+     "entities": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8"
+     ],
+     "side": "B",
+     "skills_available": [],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "camera",
+      "cameras",
+      "dead_ball",
+      "downs",
+      "duel_format",
+      "field",
+      "format",
+      "frame",
+      "joint_level",
+      "kicks",
+      "match",
+      "match_format",
+      "observation",
+      "play",
+      "player_identity",
+      "protocol",
+      "revision",
+      "robot",
+      "robots",
+      "scoring",
+      "seat",
+      "side",
+      "simulator",
+      "stoppages",
+      "team",
+      "tiebreaks",
+      "your_robots"
+     ]
+    }
+   }
+  },
+  "amfootball-match-wallclock-program-lowlevel-standard": {
+   "camera_job": false,
+   "control_dt": 0.02,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "amfootball-1+core-0.2",
+   "seats": {
+    "A": {
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
+     "cameras": [
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot1",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot2",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot3",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot4",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot5",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot6",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot7",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "robot8",
+       "width": 320
+      }
+     ],
+     "entities": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8"
+     ],
+     "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "camera",
+      "cameras",
+      "dead_ball",
+      "downs",
+      "duel_format",
+      "field",
+      "format",
+      "frame",
+      "joint_level",
+      "kicks",
+      "match",
+      "match_format",
+      "observation",
+      "play",
+      "player_identity",
+      "protocol",
+      "revision",
+      "robot",
+      "robots",
+      "scoring",
+      "seat",
+      "side",
+      "simulator",
+      "stoppages",
+      "team",
+      "tiebreaks",
+      "your_robots"
+     ]
+    }
+   }
+  }
+ }
+}

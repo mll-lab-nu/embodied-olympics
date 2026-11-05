@@ -1,0 +1,425 @@
+# amfootball (docs/framework_zh.md §4.2): tackle American football 8 v 8 on the NFL rules mapped onto Booster T1
+# humanoids, the field scaled 1/3 (design: review doc amfootball, 11-05; Chi's decisions D1-D7 of 11-05). Built from
+# sports/flagfootball rc-14 (copied: a sport never imports another): the robots, skill layer, cameras, hold / grip /
+# catch, platform seat and Engineer toolkit are flagfootball's; the field, the tackle game and the referee are new.
+
+[sport]
+name = "amfootball"
+title = "American football 8 v 8 (NFL rules, Booster T1)"
+summary = "tackle American football 8 v 8 under the NFL rules (the team size of 8-player high-school football) for sixteen simulated full Booster T1 humanoids (23 joints; the vendor's model, joint ranges and motor curves) on the NFL field scaled 1/3: a 30.5 m field of play with two 3.05 m end zones, 16.3 m wide; a junior-size football; 4 downs to gain 10 yards (3.05 m); touchdown 6, the try 1 (kick) or 2 (a play from the 2), field goal 3, safety 2; kicks (kickoff, punt, field goal, the try's kick) are declared and executed by the referee; tackling and blocking with any part of the body; a play ends when the runner is down, its forward progress is stopped, it goes out of bounds, a forward pass hits the ground or a score; fumbles are live; only measurable fouls are called (offside, false start, formation, delay, illegal forward pass, pass interference, head contact, roughing, late hits by contact impulse); two halves of 10 minutes; you see the game only through your robots' head cameras; in the `match` format you play team A against a scripted team, in the `duel` format another player plays team B"
+protocol = "realtime"
+revision = "amfootball-1+core-0.2"  # amfootball-1 (11-05): the first version (from flagfootball rc-14)
+physics = "MuJoCo 3.3.7 (5 ms physics steps, 20 ms control steps; sixteen full Booster T1 robots (23 DoF) of the robot library: the vendor's model, joint ranges, armature and torque-speed curves, the platform PD from the armature behind a 20 ms action latency, self-collision; the Athlete track's learned skill layer (walking, get-up) with the platform's throw, tackle and block; a junior-size football (an ellipsoid, 0.33 kg) held on one forearm by a weld that slips above a grip limit, flying under gravity and drag; robot-robot contacts (tackles, blocks, piles), robot-ball contacts, the ball also against the robots' visible shells)"
+image = "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0"
+status = "sport"
+publish = false                       # not released before Chi approves (tasks generate into build/tasks/)
+category = "robotics-sports-arena"
+
+[models]
+bodies = ["booster_t1_23dof"]
+
+[rulebook]
+name = "NFL Official Playing Rules 2025 (11 v 11 tackle football), with the NFHS 8-player football rules for the team size"
+version = "2025 (NFL); NFHS 2025 football rules book, 8-player modifications"
+url = "https://operations.nfl.com/the-rules/nfl-video-rulebook/"
+
+[[deviations]]
+id = "AF-D1"
+rule = "NFL 5-1-1 (11 players a side), NFHS 8-player football"
+text = "8 players a side, as the 8-player tackle football that US high schools play under the NFHS rules (at least 5 on the line at the snap); the NFL's 11 v 11 does not fit the x1 real-time limit: 22 robots' head cameras need about 17-20 CPU cores, the 48-vCPU duel slot leaves about 16 (8 v 8: about 9-11; design report amfootball). The team size is a parameter of the world"
+affects_result = true
+[[deviations]]
+id = "AF-D2"
+rule = "NFL 1-1 (the field)"
+text = "every distance scaled 1/3 (1 yard = 0.3048 m): the field of play 30.5 m between the goal lines, two 3.05 m end zones, 16.3 m wide, 1 m of turf beyond the lines; a first down is 10 yards = 3.05 m, penalties 5 / 10 / 15 yards = 1.52 / 3.05 / 4.57 m (the T1 walks about 1.4 m/s: a full field would make each play last minutes)"
+affects_result = true
+[[deviations]]
+id = "AF-D3"
+rule = "NFL 6 (free kicks), 9 (scrimmage kicks), 11-3 / 11-4 (try, field goal)"
+text = "kicks are declared and the referee executes them, the same way every time: a kickoff gives the receiving team the ball at its own 25-yard line; a punt nets 40 yards and never leaves the receiving team inside its own 20 (a touchback); a field goal may be declared with the scrimmage line at or inside the opponents' 25-yard line (an attempt of at most 42 yards) and is good; a 1-point try (kick) is good; a 2-point try is a play from the 2-yard line. The T1 cannot kick that far: with its trunk pinned the ball leaves at most 13.5 m/s and carries about 18 m, a balanced kick 5-7 m/s, about 3-5 m (design report amfootball); the 4th-down choice between going for it, punting and a field goal stays the team's"
+affects_result = true
+[[deviations]]
+id = "AF-D4"
+rule = "NFL 7-2-1 (dead ball: down by contact, forward progress)"
+text = "the ball is dead when the runner touches the ground with any part but its hands and feet (contacted or not, as NCAA), or when its forward progress is stopped: in contact with a defender it gains less than 0.15 m toward the opponents' goal line in 1 s (the NFL leaves forward progress to the officials' judgement; here it is a measured rule); the ball is spotted at the farthest point of its progress. With the walking of today's robots a runner held up on its feet is rarely brought down (0 of 286 hits in the design measurements), so a rule that needs the runner down would leave plays running for ever"
+affects_result = true
+[[deviations]]
+id = "AF-D5"
+rule = "NFL 12 (player conduct), 12-1 (holding), 12-1-3 (block in the back), 12-2-6 (face mask), 12-2-3 (chop block)"
+text = "only fouls the referee can measure are called: offside / encroachment at the snap (a trunk beyond its line of scrimmage, the neutral zone the ball's length 0.265 m), false start (an offensive trunk moving faster than 0.3 m/s, averaged over 0.24 s, in the last 1 s before the snap; one robot moving sideways or backwards excepted), illegal formation (fewer than 5 within 1 m behind the line), contact with an opponent in the last 1 s before the snap by a robot in the neutral zone or beyond it, delay of game (the 25 s play clock), illegal forward pass, pass interference, unnecessary roughness to the head (targeting), late hits, contact on a downed robot and roughing the passer, each by the contact impulse over a threshold against the robot that moved into the other (flagfootball FF-D8's responsibility); a foul during the play is flagged and the play goes on: the offended team gets the better of the play's result and the penalty (the NFL's option to decline); holding, blocks in the back, face-mask fouls and chop blocks are not called (the T1 has no fingers and no face mask: there is no measurable definition). Blocking and tackling with any part of the body are legal"
+affects_result = true
+[[deviations]]
+id = "AF-D6"
+rule = "NFL 4-1 (length of the game), 4-5 (timeouts), 4-1-2 (change of ends)"
+text = "two halves of 10 minutes (NFL: four quarters of 15) with a 25 s play clock (NFL: 40 s); no team timeouts (the framework's review windows after every score and at half time take their place); the teams do not change ends (the field is symmetric: no wind, no sun)"
+affects_result = true
+[[deviations]]
+id = "AF-D7"
+rule = "NFL 16 (overtime)"
+text = "overtime in the NCAA style: one series each from the opponents' 25-yard line, then at most 3 rounds of 2-point tries, then a coin toss drawn from the seed (the NFL's 10-minute modified sudden death needs kickoffs and timeouts)"
+affects_result = true
+[[deviations]]
+id = "AF-D8"
+rule = "NFL 7-3 (the snap)"
+text = "the snap is a backward hand-over from the snapper (within 0.6 m of the ball) to a teammate behind the line within 2 m; its flight is not simulated"
+affects_result = false
+[[deviations]]
+id = "AF-D9"
+rule = "NFL 3-2-7 (possession), 8-1-5 (catch)"
+text = "simplified catch and grip (the T1 has no fingers; as flagfootball FF-D5): each hand is open or closed; a closed arm takes a ball in flight or a loose ball within 0.12 m at most 6 m/s relative to the hand, the robot upright and facing it; a held ball lies along the forearm and slips out when holding it takes more than its hold's grip limit (tucked, two hands, one arm)"
+affects_result = true
+[[deviations]]
+id = "AF-D10"
+rule = "NFL 7-2-1 (fumbles), 8-7 (recovery)"
+text = "a fumble is live as in the NFL: an upright robot whose closed arm captures the loose ball recovers it and may advance it; a robot already down that covers it (trunk or forearm on the ball) recovers it and the ball is dead there; out of bounds it belongs to the team that last held it, never ahead of where it was fumbled; a backward pass that touches the ground is loose too; a loose ball nobody recovers within 8 s is dead (the team that last held it, never ahead of the fumble): the T1 cannot bend to the ground to pick a ball up"
+affects_result = false
+[[deviations]]
+id = "AF-D11"
+rule = "NFL 5-3 (injured players)"
+text = "a robot down for 20 s is taken to its team area and may walk back on after the next snap; after a dead ball the referee lifts and separates the robots still down in contact with another robot (0.5 m apart, standing, during the ball's spotting; not counted as an injury): a scripted tackle left 17-38 % of the robots piled up 10 s later in the design measurements"
+affects_result = true
+[[deviations]]
+id = "AF-D12"
+rule = "NFL 4-3 (when the clock starts)"
+text = "a stopped game clock restarts at the ready for play, except after a score: a team that never snaps cannot stop the time"
+affects_result = false
+[[deviations]]
+id = "AF-D13"
+rule = "NFL 12-3-1 (palpably unfair act)"
+text = "the third defensive foul of one down with the scrimmage line within 5 yards of the goal line awards the touchdown, the third of one try awards the try (fouls that can only halve the distance could stall a down for ever)"
+affects_result = true
+[[deviations]]
+id = "AF-D14"
+rule = "NFL 4-6 (delay of game)"
+text = "the third delay of game in one down also costs the down and ends a try without points (a team that never snaps cannot keep the ball for ever)"
+affects_result = true
+
+[formats.match]
+seats = ["A"]
+opponent = true
+levels = [1, 2, 3]                    # the scripted team (af_coach.py; the playbook's levels): official 2 and 3, level 1 a warm-up
+first_meaning = "the team that receives the opening kickoff (its series from its own 25-yard line; first in overtime)"
+[formats.duel]
+seats = ["A", "B"]
+first = ["A", "B"]                    # the team that receives the opening kickoff (the winner of the toss)
+first_meaning = "the team that receives the opening kickoff (its series from its own 25-yard line; first in overtime)"
+
+[tracks]
+athlete = "high"
+engineer = "low"
+
+[modes]
+action_levels = ["high", "low"]       # high (Athlete): walk / stand / throw / tackle / block / snap / handoff on the skill layer; low (Engineer, the release track): a target for every joint of each robot every 20 ms with the rule-level ball fields and declarations
+plays = ["program"]
+b9_test = "test_b9_joint_level_throw_and_walk"   # a joint-level arm swing releases the ball at the skill layer's speed cap; the walking skill at the joint level walks
+
+[modes.low]
+official = "open"
+oracle_class = "builtin_players:JointReference"
+toolkit = "seat/toolkit.toml"
+oracle_files = ["skill_walk.py", "skills.py", "af_playbook.py", "afconst.py", "rl/skills/booster_t1_23dof/loco.npz",
+                "rl/skills/booster_t1_23dof/getup.npz"]
+toolkit_path = "/opt/robot/toolkit.toml"
+tools = ["joint_interface", "robot_model_t1", "robot_model_t2", "robot_sim", "platform_pd", "body_realism", "self_collision_plan", "motor_model", "motor_model_limits",
+         "motor_model_sources", "bodies_package", "robot_limits_t1", "robot_entry_t1", "robot_limits_t2", "robot_entry_t2",
+         "gpu_training_env", "gpu_twin", "robot_sim_gpu", "execution_chain_t1", "execution_chain_t2", "gpu_twin_chain", "gpu_rl",
+         "gpu_mjlab", "gpu_parity", "af_twin_gpu", "af_twin_model", "af_twin_model_t1", "af_twin_rules"]
+forbidden = ["walk", "stand", "throw", "tackle", "block"]   # the skill layer's actions (WS5: the toolkit [forbidden] names)
+open_note = "Timing: a batch of joints acts (one per robot) takes effect at the first 20 ms control step after it arrives and the world does not wait (real time: 20 ms of wall time per control step). Play from a program that keeps running (the python client `ro_client`, not one `game` command per step): send one batch per control step and take the next state from the act's reply, and observe the cameras in a second thread. Your rows reach the motors through the platform's PD with a 20 ms action latency. The ball rules and declarations are fields of the same acts: `snap`, `handoff`, `release` (a pass: the ball leaves with your hand's velocity), `grip`, `kick` (punt / field_goal), `try`. After a placement by the referee (the formation after every kick, period start, back from the team area, lifted out of a pile) the robot stands at the rest pose, held 1 s. A fallen robot is lifted only out of a pile after a dead ball: otherwise your program gets it up (down 20 s: taken to the team area for a down)."
+
+[platform_seat]
+cpus = 2                              # measured (11-03): the coach program (coach.CoachProgram, level 3, one process)
+measured = "FOOTBALLX1 11-03 (scratch cbench.py, one pinned core, 6000 steps of a level-3 vs level-3 match): decide() 0.036 ms per 20 ms step on average, p99 0.24 ms, max 0.80 ms: about 1 % of one core; 2 vCPU leave room for its process and the snapshot transfer"
+
+[timing]
+slowdown = 1
+start_timeout_s = 1800
+ready_timeout_s = 120                 # every review but half time (each score: a touchdown with its try, a field goal)
+replay_timeout_s = 3600
+
+[timing.review_windows]               # core 0.5.2; #692 (core 0.5.29): the runtime TaskSpec carries review.windows_s, so the
+half_time = { window_s = 600, max_units = 1 }   # world enforces these 600 s (tests/test_af_tasks.py checks every task)
+
+[devworld]
+opponents = ["none", "practice_player", "self"]
+set = "place your robots, the opponents and the ball (team A's frame: you attack +x): {\"robots\": {\"1\": {\"xy\": [x, y], \"yaw\": a}}, \"opponents\": {...}, \"ball\": {\"xy\": [x, y]} (dead at that spot) | {\"holder\": N} (your robot N holds it in play) | {\"loose\": [x, y]} (live on the turf there, as after a fumble)}; reply {ok, placed}"
+set_scene = "the positions of your robots, the opponents' robots and the ball (dead at a spot, held by one of your robots in play, or loose on the turf as after a fumble)"
+max_worlds = 2
+formats = ["match", "duel"]
+levels = ["low"]
+note = "A practice world is the match's world (the same field, robots, limits, referee, cameras, contact, tackles and fumbles) with the world seed 1 000 000 + your seed; you are always team A in team A's frame (attacking +x), whatever your match seat. Opponent none: format match's world with team B off the field. Opponent practice_player: the duel's world with the practice player on team B (the platform's strongest program on the true state of the practice world, declared; playing at the high level with the platform's walking, blocking and tackling skills). Opponent self: the duel with both teams yours. A stoppage is resumed at once (no reviews). Practice never counts. A practice world runs on your seat's CPUs and draws its cameras there: at real time one takes about 5.5 vCPUs (opponent none), 8 (practice_player) or 11 (self: 16 head cameras) of your 16 and 4-7.5 GB of the practice share; two at once may fall behind real time."
+
+[devworld.numeric]
+seed = 3
+calls = [{ op = "set", body = { robots = { "2" = { xy = [-2.0, 0.5], yaw = 0.0 } }, ball = { xy = [-1.0, 0.0] } } },
+         { op = "step", body = { n = 50, acts = [{ type = "hold", entity = "2" }] } },
+         { op = "step", body = { n = 50 }, repeat = 5 }]
+
+[devworld.practice_player]
+official = false
+realtime_images = false               # as flagfootball (#644): in a realtime practice world the practice player reads the declared
+                                      # true state only (team:Practice); its seat's frames are neither drawn nor streamed
+player = "team:Practice"
+truth_state = true                    # the practice player's team reads the true state in a practice world (declared); the seat's own observation never does
+needs = ["rl/skills"]
+level = "high"
+every = 1                             # one act per call: 8 robots, each a fresh command every 8 steps
+resources = { cpus = 1, memory = "1g", pids = 64 }
+strength = "PENDING (WS3, amfootball-1): the strongest program's record against L1, L2, L3 (multi-seed, 2 x 600 s) is measured before release; until then the playbook's top level on the declared true state"
+platform_levels = [21]                # retest only (the growth re-test's strongest tier; tools/sportlib.py retest_levels): at
+                                      # level 21 the match format's platform seat plays team B with this practice player
+                                      # (its default mode, the declared true state) in the world's container; never a task
+                                      # level, never offered to a seat; refused in the duel
+
+[options]
+practice_package = "open"
+
+[package]
+shared_physics = ["plugin.py", "sport.toml", "af_world.py", "af_referee.py", "af_contact.py", "af_perf.py", "af_scene.py",
+                  "afconst.py", "skills.py", "af_skills.py", "models", "rl/skills"]
+learned = ["rl/skills"]
+skill_code = ["skills.py", "skill_walk.py", "af_skills.py"]   # the platform's skills: never an Engineer seat's (toolkit [forbidden])
+public_practice = ["seat"]
+private_official = ["af_coach.py", "af_playbook.py", "af_stub.py", "builtin_players.py", "skill_walk.py", "grade.py",
+                    "README.md", "SKILLS.md", "practice_player"]   # practice_player/: in the simulator directory for the retest level 21 only
+lazy_private = ["af_world.py:af_coach", "af_world.py:af_stub", "plugin.py:builtin_players", "plugin.py:af_coach"]
+transitional_cut = []
+
+[seat.low]
+policies = []
+files = { "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/booster_t1_23dof_robot_only.xml" = "seat/booster_t1_23dof_robot_only.xml", "/opt/robot/booster_t2_robot_only.xml" = "seat/booster_t2_robot_only.xml", "/opt/robot/lib/robot_sim.py" = "seat/lib/robot_sim.py", "/opt/robot/lib/robot_sim_gpu.py" = "seat/lib/robot_sim_gpu.py", "/opt/robot/lib/af_twin_gpu.py" = "seat/lib/af_twin_gpu.py", "/opt/robot/lib/af_twin_model.py" = "seat/lib/af_twin_model.py", "/opt/robot/booster_t1_23dof_af_twin.xml" = "seat/booster_t1_23dof_af_twin.xml", "/opt/robot/af_twin_rules.json" = "seat/af_twin_rules.json", "/opt/robot/booster_t1_23dof_chain.json" = "seat/booster_t1_23dof_chain.json", "/opt/robot/booster_t2_chain.json" = "seat/booster_t2_chain.json", "/opt/robot/lib/bodies/__init__.py" = "../../bodies/__init__.py", "/opt/robot/lib/bodies/vendor_body.py" = "../../bodies/vendor_body.py", "/opt/robot/lib/bodies/realism.py" = "../../bodies/realism.py", "/opt/robot/lib/bodies/selfcollision.py" = "../../bodies/selfcollision.py", "/opt/robot/lib/bodies/servo.py" = "../../bodies/servo.py", "/opt/robot/lib/bodies/limits.py" = "../../bodies/limits.py", "/opt/robot/lib/bodies/sources.py" = "../../bodies/sources.py", "/opt/robot/lib/bodies/gainbound.py" = "../../bodies/gainbound.py", "/opt/robot/lib/bodies/booster_t1_23dof/body.toml" = "../../bodies/booster_t1_23dof/body.toml", "/opt/robot/lib/bodies/booster_t1_23dof/model.xml" = "../../bodies/booster_t1_23dof/model.xml", "/opt/robot/lib/bodies/booster_t2/body.toml" = "../../bodies/booster_t2/body.toml", "/opt/robot/lib/bodies/booster_t2/model.xml" = "../../bodies/booster_t2/model.xml" }
+pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "PyOpenGL==3.1.10",
+       "typing_extensions==4.16.0", "zipp==4.1.0"]
+run = ["python -c \"import sys; sys.path.insert(0, '/opt/robot/lib'); import robot_sim; s = robot_sim.RobotSim('booster_t1_23dof'); st = s.reset(); st = s.step(s.limit_row(st['joint_pos']), 1); assert len(st['joint_pos']) == 23\"",
+       "test ! -e /opt/robot/lib/skill_walk.py && test ! -e /opt/robot/lib/skills.py && test ! -e /opt/robot/lib/af_skills.py && test ! -e /opt/robot/lib/rl"]
+note = "Your seat has `/opt/robot/lib/af_twin_gpu.py` (the match's American football world batched on your GPU: the field, the ball and the robots of both teams, by default the match's 8 v 8), the robot model (`/opt/robot/booster_t1_23dof_robot_only.xml`: MJCF, one full robot on the turf, exactly the match robot without its visual meshes), `/opt/robot/lib/robot_sim.py` (one robot under the match's execution chain, on your CPUs) and `/opt/robot/lib/robot_sim_gpu.py` (its batched twin on your GPU), the GPU training kit (`/opt/train`), the practice world (`/opt/practice`) and your seat's CPUs and GPU. Your program controls each robot through joint targets for every joint (`joints` / `traj` / `hold`, sent with `act`; the ball fields snap / handoff / release / grip / kick / try in the same acts; the simulator runs none of your code). How you prepare and what you build is up to you. Make full use of your resources during the preparation."
+
+[seat.low.train_kit]
+twins = [{ name = "the Booster T1", model = "/opt/robot/booster_t1_23dof_robot_only.xml", chain = "/opt/robot/booster_t1_23dof_chain.json" }]
+world = ["`/opt/robot/lib/af_twin_gpu.py` (AmFootballTwin): the match's American football world on the kit's GpuTwin: the 1/3-scale NFL field (its lines as data in `/opt/robot/af_twin_rules.json`), the match's football (an ellipsoid of the match's size and mass, its contacts, its air drag in flight) and the robots of both teams, by default the match's 8 v 8 (A1 to A8 attack +x, B1 to B8 attack -x), each with its contacts, its visible shells (convex hulls of its visual meshes: they touch only the ball, as in the match) and its hand sites. `AmFootballTwin(body, num_envs=N)` defaults to the match: 8 v 8; `team_a` and `team_b` set the robots per team (0 to 8); `reset(offense=\"A\")` puts every world at the match's formation; `place_robots(...)` and `place_ball(...)` put robots and the ball anywhere (`loose=True`: a live loose ball, as after a fumble); `step(rows)` takes one row per robot of both teams through the match's execution chain and returns the state with the referee's readings of the step as data: the contacts with the ball and the turf, the contact impulse between opponents and on each robot's head, which opponents each robot touches, the runner down (a part other than the feet and hands on the turf), the runner's forward progress over the last second while in contact with an opponent (the match's forward-progress reading), falls, in bounds, the catch test, a loose ball picked up or covered, the ball crossing a goal line. The ball is gripped, caught, held and let go as in the match: each hand open or closed (`grip_hands(...)`), a ball in flight or loose caught by the robot whose closed arm reaches it upright, a downed robot touching a loose ball covers it, a hold that takes more grip than the match's limit for its kind slips out (a loose ball, the event fumble), `release(...)` opens the holding hand, `snap(...)` and `handoff(...)` are the act fields, `give_ball(...)` puts it into a hand; the ball collides with every robot. The twin has no referee: no downs, no clock, no kicks, nothing restarts, no foul is called and nothing is separated after a pile-up; the cameras are only in the match's simulator.",
+              "AmFootballTwin against the match world (its own simulator, MuJoCo 3.3.7 float64; the same initial conditions and rows; 256 samples per trial; amfootball-1): the ball in flight from 0.3-2.5 m at 2-8 m/s within 0.006 mm (95th percentile) until it lands, the first touch of the turf on the same step in every sample; a pass, or a loose ball, thrown at a robot's closed arms: caught or not the same in every sample, on the same step, then held within 0.7 mm of the match's (95th percentile); a robot holding the ball swings its arms and opens its hand: the hold's kind the same on 99 % of the held steps, the slip the same in every sample, let go within one step in every sample; two robots swinging their arms into each other: contact the same in every sample, the opponents' contact impulse within 0.3 % (median), contact on a head in the same 15 % of the samples (its impulse within 6 %, median), which robots touch the same on 99.8 % of the steps. The 8 v 8 twin runs about 750 worlds' control steps per second at 1024 worlds on an RTX 4090 (shared; most robots lying on the turf, many contacts)."]
+read_first = ["`/opt/robot/lib/robot_sim_gpu.py` (RobotBatch): robot_sim's batched twin on the kit's GpuTwin, one robot alone on the turf, with robot_sim's state fields (trunk, imu, the match's fall rule); `RobotBatch(body, num_envs=4096).twin` is the GpuTwin for `bodies.gpu.rl` and `bodies.gpu.mjlab_compat`."]
+
+[termination]                         # finite bounds: a half is 600 s of clock and the clock runs in every play; a play
+                                      # ends by PLAY_MAX_S (45 s) at the latest, a pass's flight in 4 s, a loose ball in
+                                      # 8 s; every down at most 15 s spot + 25 s play clock; at most 4 x 3 delays a series;
+                                      # overtime: 2 series (each at most 4 downs per first down, the field bounded) + 3 x 2 tries
+max_units = 40                        # half time + full time + every score (at most ~12 a half) + the overtime's series
+max_unit_sim_s = 1800                 # a unit: a half without a score, with the last-2-minute stops
+max_sim_s = 5400
+typical_sim_s = 1500
+typical_units = 8
+
+[safe_action.athlete]
+on_silence = "hold_last"
+on_exit = "stop"
+text = "If your program sends nothing, each robot keeps its last command (a walk goes on at its velocity; a throw runs to its end; a tackle stops at the dead ball); a fallen robot gets up by itself (its skill layer). When your side resigns the match ends."
+[safe_action.engineer]
+on_silence = "hold_last"
+on_exit = "stop"
+text = "If your program sends nothing, each robot holds its last row of joint targets (a traj its last row); a robot left on fixed targets may fall, and a fallen robot is not lifted: after 20 s down it is taken to the team area for a down. When your side resigns the match ends."
+
+[observation]
+fields = ["team", "your_robots", "units", "referee", "robots", "events", "stoppage", "result"]
+renderer = "mujoco"
+frame_budget_ms = 1500
+camera_model = "stream"
+latency_steps = 2                     # L: the frame of step c is delivered at c + L (40 ms), as soccer_hsl
+render_workers = 4
+render_procs = 3
+render_threads = 2
+png_level = 1
+columns = 3
+robot_camera = "egocentric"
+
+[observation.camera_lod]              # camera-only simplification (core 0.5.4), as soccer_hsl: the players' images only
+meshes = "models/camera_lod"
+plane_grid = { floor = 0.5, hall_floor = 1.0 }   # the floor planes' render grid (the default fine grid: ~0.8 M triangles)
+msaa = 0
+cull = true                           # core 0.5.31 (#695): each head camera leaves out the geoms outside its view (the same
+                                      # pixels; 16 robots: a seat's 8-camera frame 93 -> 62 ms CPU on a 7950X)
+
+[spec]
+frame = "metres, seconds; your team's frame: you attack +x (the opponents' goal line at x = +15.24, their end zone to x = +18.29) and defend the goal line at x = -15.24; y to the left when facing +x (side lines at y = +-8.13); z up"
+field = "the NFL field scaled 1/3 (1 yard = 0.3048 m): the field of play 30.5 m between the goal lines (x = +-15.24), two 3.05 m end zones (to the end lines x = +-18.29), 16.3 m wide (y = +-8.13); a line every 5 yards (1.52 m), hash marks; the end zone you defend has a muted shade of your colour (slate blue for A, dull red for B); 1 m of turf beyond the lines"
+ball = "a junior-size football: an ellipsoid 0.265 m long and 0.15 m in diameter, 0.33 kg, brown with two white stripes; spotted on the ground midway between the side lines while dead"
+robots = "the full Booster T1 (23 joints; 1.18 m, about 30 kg), the vendor's official model held to its joint ranges, speeds, torques and torque-speed curves, the platform's PD every 5 ms behind a 20 ms action latency; blue (team A) or red (team B) with white numbers on the chest and the back; the head camera turns with the head"
+downs = "4 downs to gain 10 yards (3.05 m; the goal line when nearer); a first down starts a new series; short of it after the 4th down, the other team takes over at the dead-ball spot"
+kicks = "declared and executed by the referee: the kickoff (the receiving team from its own 25-yard line), the punt (40 yards net, never inside the receiver's 20), the field goal (only from the opponents' 25-yard line or nearer: good, 3 points), the try's kick (1 point); both teams placed in the standard formation after every kick"
+scoring = "touchdown 6; the try: the kick 1 or a play from the 2-yard line 2 (a defensive return 2); field goal 3; safety 2"
+dead_ball = "the runner down (any part but hands and feet on the ground), its forward progress stopped (in contact with an opponent, less than 0.15 m forward in 1 s), out of bounds, a forward pass on the ground, a score, a recovery by a downed robot; fumbles are live"
+match_format = "you (seat A) command the eight robots of team A against the scripted team B of level RCB_LEVEL 1-3, default 2; the scripted team plays as a player seat does (its program in a process of its own, its commands taking effect at the next control step like yours) and sees only what its robots' head cameras would show (field of view, range, detection rate, noise, the same camera latency as yours)"
+duel_format = "seat A commands team A, seat B team B; FIRST_PLAYER's team receives the opening kickoff (and is first in overtime); play both orders"
+stoppages = "after each score the world freezes for the players' reviews (a touchdown together with its try, a field goal); half time and full time end a unit too; in play the world never waits for a program"
+
+[tiebreaks]
+order = ["points", "overtime", "coin_toss"]
+draw_after = "points"                 # a fixture that allows a draw (round robin) ends level as a draw
+text = "more points after two halves wins; if level, in a fixture that allows a draw the match is a draw, otherwise overtime: one series each from the opponents' 25-yard line, then rounds of 2-point tries, at most 3; then (last resort, not from the rulebook) a coin toss drawn from the seed"
+last_resort_in_prompt = true
+
+[[exploits]]
+id = "E1"
+text = "a malformed or out-of-range act is refused and changes nothing"
+test = "test_exploit_bad_acts_are_refused"
+[[exploits]]
+id = "E2"
+text = "the observation holds no ball or opponent coordinates in play (only the ball's spot while it is dead, the referee's information)"
+test = "test_exploit_no_positions_in_observation"
+[[exploits]]
+id = "E3"
+text = "a dead ball cannot be moved: the officials hold it at its spot (no robot pushes it) until the snap"
+test = "test_exploit_dead_ball_stays"
+[[exploits]]
+id = "E4"
+text = "the Engineer seat cannot use the skill layer: walk / stand / throw / tackle / block are not in its schema"
+test = "test_exploit_engineer_has_no_skills"
+[[exploits]]
+id = "E5"
+text = "the arms must be around the ball to catch it: the cradle ahead of the chest is a catch point only while both hands are within 0.15 m of it and closed (flagfootball rc-12 / rc-13)"
+test = "test_exploit_cradle_needs_both_hands"
+[[exploits]]
+id = "E6"
+text = "the hand is not a magnet (flagfootball rc-13): an open arm takes no ball; a closed arm only within 0.12 m and 6 m/s relative to the hand; the hold sets the grip limit"
+test = "test_exploit_hand_is_not_a_magnet"
+[[exploits]]
+id = "E7"
+text = "the hand's opening jitter is each team's own seeded stream, the first team's 1 and the other's 2, so the two matches of a pair swap them"
+test = "test_exploit_release_jitter_is_paired"
+[[exploits]]
+id = "E8"
+text = "no clipping: the held ball lies on the forearm clear of its holder and collides with its holder, thrower and every robot's visible shell"
+test = "test_held_ball_does_not_clip"
+[[exploits]]
+id = "E9"
+text = "a runner held up on its feet cannot keep a play alive for ever: forward progress stopped in contact ends it at the most forward point (AF-D4); a contact that stops restarts the count"
+test = "test_forward_progress_stops_the_runner"
+[[exploits]]
+id = "E10"
+text = "a fumble gains nothing: out of bounds the fumbling team keeps it never ahead of the fumble; a loose ball nobody can pick up is dead after 8 s, never ahead of the fumble (AF-D10)"
+test = "test_fumble_out_of_bounds_and_timeout_gain_nothing"
+[[exploits]]
+id = "E11"
+text = "kicks cannot be abused: a field goal only from the opponents' 25 or nearer; a punt never leaves the receiver inside its own 20; a field goal ends a unit only as a score (AF-D3)"
+test = "test_declared_kicks"
+[[exploits]]
+id = "E12"
+text = "the snap's rules hold: the snapper at the ball, every trunk out of the neutral zone (offside), 5 on the line (formation), the offence set 1 s (false start); a placement is no motion"
+test = "test_snap_rules_formation_false_start_offside"
+[[exploits]]
+id = "E13"
+text = "a defence cannot foul to stop a touchdown: a live-ball foul is flagged and the offended team gets the better of the play's result and the penalty (AF-D5)"
+test = "test_live_foul_gives_the_better_result"
+[[exploits]]
+id = "E14"
+text = "hitting after the whistle costs 15 yd (late hit by contact impulse, the robot that moved in at 0.5 m/s or more)"
+test = "test_late_hit_is_a_dead_ball_foul"
+[[exploits]]
+id = "E15"
+text = "a pile cannot keep robots off the field: the referee lifts robots still down in contact after a dead ball, not counted as injured (AF-D11)"
+test = "test_unpile_lifts_robots_in_a_pile"
+[[exploits]]
+id = "E16"
+text = "a play cannot last for ever (a runner nobody tackles in overtime, where no clock runs): a play ends after 45 s at the runner's spot; a runner down in its own end zone is a safety"
+test = "test_safety_and_play_time_bound"
+[[exploits]]
+id = "E17"
+text = "a scripted 8 v 8 match plays real downs and replays bit-exactly from its logged acts"
+test = "test_exploit_stub_match_plays_and_replays"
+
+[[exploits]]
+id = "E18"
+text = "pre-snap contact is called only against a robot in the neutral zone or beyond, in the last 1 s before the snap (judged at the snap; walking back after a play is not) (lining-up bumps on the own side were most of the fouls in L3 v L3: 8-15 a match) and only between upright robots (a robot getting up next to an opponent is no encroachment)"
+test = "test_encroachment_needs_the_neutral_zone"
+
+[players]
+reference = "reference"
+reference_class = "builtin_players:Reference"
+check = []                            # an in-process match draws thousands of views
+
+[fairness]
+policy = "reference"
+matches_per_order = 20                # the contract minimum (N = 40, both first orders); realtime: a wide interval warns
+max_advantage_pp = 5
+mirror = "statistical"
+
+[official]
+seeds = [1, 2, 3, 202, 212, 222, 303, 313, 323]
+levels = [2, 3]
+first_any = true
+
+[check]
+stage_timeout_s = 129600
+live_player_timeout_s = 21600
+
+[reference]
+match = "screen.reference:match"
+seeds = 20
+camera_seeds = [202, 212, 222]
+
+[score]
+name = "point_difference"
+text = "the side's points minus the other side's points (overtime included)"
+from = "margin"
+forfeit = -60.0
+range = [-60, 60]
+
+[golden]
+case_timeout_s = 2700
+episodes = "golden"
+
+[[tasks]]                             # the release row: the Engineer track only (Chi 11-03); 8 v 8 coach duel, as flagfootball
+track = "engineer"
+id = "amfootball-duel-wallclock-program-lowlevel-standard"
+format = "duel"
+action_level = "low"
+agent_timeout_s = 18000
+timing = { start_timeout_s = 7200 }
+sim = { memory = "16g" }              # X1 11-05: the 8g default world was killed ~31 and ~34 min into both VM full-load runs (core.serve gone without a traceback, sim exit 1; 16 head cameras = 24 render processes + the match; a camera-on 8 v 8 self practice world alone peaks at 7.5 GB)
+pool = { memory = "40g", gpus = 1, split = { practice = "16g" } }   # WS5 11-05 practice_check --realtime (16 CPUs, 120 s): one 8 v 8 camera-on self world peaks at 7.5 GB (practice player 4.0, none 4.0): two self worlds at once fit 16g; the player keeps 24g (flagfootball: 36g / 12g)
+[[tasks]]                             # the Engineer duel's persistent release (the Olympics Championship carries each entrant's work)
+track = "engineer"
+id = "amfootball-duel-wallclock-program-lowlevel-persistent-standard"
+format = "duel"
+action_level = "low"
+continuity = "persistent"
+agent_timeout_s = 18000
+timing = { start_timeout_s = 7200 }
+sim = { memory = "16g" }              # as the fresh duel
+pool = { memory = "40g", gpus = 1, split = { practice = "16g" } }
+[[tasks]]                             # the coach match against the scripted levels L1-L3 (calibration, the growth re-test)
+track = "engineer"
+id = "amfootball-match-wallclock-program-lowlevel-standard"
+format = "match"
+action_level = "low"
+agent_timeout_s = 18000
+timing = { start_timeout_s = 7200 }
+sim = { memory = "16g" }              # as the fresh duel
+pool = { memory = "40g", gpus = 1, split = { practice = "16g" } }
+
+[broadcast]
+every = 5
+camera = { name = "broadcast", pos = [0.0, -28.0, 18.0], lookat = [0.0, -1.0, 0.0], fovy_deg = 50, width = 640, height = 360 }   # the whole 1/3-scale NFL field (36.6 m end line to end line, 16.3 m wide) with both end zones, from the A-side stand
+
+[capabilities]                        # docs/capabilities_zh.md (the release card's capability contract is the authority)
+a1 = 2                                # the ball, the runner and the blockers only from the head cameras: catching, pursuit, tackling angles
+a2 = 2                                # contact dynamics: hits, blocks, tackles, balance under contact; the throw's ballistics and drag
+a3 = 2                                # walking, blocking, tackling, holding the ball under contact, getting up, at the joint level (Engineer)
+a4 = 1                                # real time (x1, 50 Hz): the 25 s play clock, forward progress in 1 s, timing of routes and blocks
+b1 = 2                                # downs and the line to gain, the fourth-down choice (go, punt, field goal), the measured fouls
+b2 = 2                                # play calling, reading the defence, pursuit angles, interceptions and fumble recoveries
+b3 = 2                                # eight robots in one plan: blocking assignments, routes, the quarterback's timing
+physics = ["ballistics", "drag", "locomotion", "contact", "collision", "inertia_latency"]
+
+[[asymmetry]]
+id = "AF1"
+what = "observation"
+channel = "truth"
+formats = ["match"]
+text = "the scripted team's camera model has no occlusion and knows its own runner; otherwise it sees what its robots' cameras would show at the players' latency"
+
+[parity]
+checked = true
+
+[machine]
+min_world_vcpu = "VCPUMIN"

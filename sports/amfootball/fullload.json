@@ -1,0 +1,6 @@
+{
+ "about": "the legal full-load test per Task (tools/fullload.py): a match with every entrant seat at full load on one official machine slot of the class; a passing row closes integrity.tolerance",
+ "rows": [],
+ "schema": "eo-fullload/1",
+ "sport": "amfootball"
+}

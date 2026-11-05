@@ -1,0 +1,357 @@
+{
+ "schema": "eo-af-twin/1",
+ "world_revision": "amfootball-1",
+ "control_dt": 0.02,
+ "physics_dt": 0.005,
+ "field": {
+  "yd": 0.3048,
+  "half_l": 15.24,
+  "end_x": 18.288,
+  "end_d": 3.048,
+  "half_w": 8.128,
+  "to_gain": 3.048,
+  "kickoff_start": -7.62,
+  "fg_range": 7.62,
+  "punt_net": 12.192,
+  "try2": 0.6096,
+  "border": 1.0,
+  "play_x": 19.288,
+  "play_y": 9.128,
+  "line_w": 0.05,
+  "lines": {
+   "goal": [
+    -15.24,
+    15.24
+   ],
+   "end": [
+    -18.288,
+    18.288
+   ],
+   "side": [
+    -8.128,
+    8.128
+   ],
+   "middle": [
+    0.0
+   ],
+   "try2": [
+    -14.6304,
+    14.6304
+   ]
+  },
+  "note": "world frame: team A attacks +x (scores beyond x = +half_l), team B attacks -x; the field of play |x| <= half_l, the end zones half_l < |x| <= end_x, |y| <= half_w; the turf extends to play_x, play_y; distances in a team's own frame: the kickoff's spot kickoff_start (its own 25), a field goal from a scrimmage line at or beyond fg_range, a punt nets punt_net, the 2-point try from try2 before the goal line"
+ },
+ "ball": {
+  "semi_axes": [
+   0.075,
+   0.075,
+   0.1325
+  ],
+  "radius": 0.075,
+  "mass": 0.33,
+  "drag_cd": 0.12,
+  "drag_diameter": 0.15,
+  "air_density": 1.2,
+  "note": "an ellipsoid lying on its side at rest (centre radius above the turf); in flight the match applies quadratic drag 0.5 rho cd (pi d^2 / 4) |v| v (kit.aero.Ball) every physics step"
+ },
+ "robots": {
+  "team_size": 8,
+  "names": [
+   "A1",
+   "A2",
+   "A3",
+   "A4",
+   "A5",
+   "A6",
+   "A7",
+   "A8",
+   "B1",
+   "B2",
+   "B3",
+   "B4",
+   "B5",
+   "B6",
+   "B7",
+   "B8"
+  ],
+  "place_hold_s": 1.0,
+  "fall_tilt_deg": 60.0,
+  "up_tilt_deg": 25.0,
+  "up_hold_s": 1.0,
+  "robot_r": 0.2,
+  "hand_link": {
+   "left": "left_elbow_yaw_link",
+   "right": "right_elbow_yaw_link"
+  },
+  "head_links": [
+   "aahead_pitch_link",
+   "aahead_yaw_link",
+   "head_realsense_rgb_link"
+  ],
+  "cover_links": [
+   "left_elbow_yaw_link",
+   "right_elbow_yaw_link",
+   "trunk",
+   "waist_yaw_link"
+  ],
+  "note": "fall rule: the imu site below fall_z or the trunk tilted beyond fall_tilt_deg; up again after up_hold_s with the imu site at or above up_z and the tilt at most up_tilt_deg"
+ },
+ "catch": {
+  "radius": 0.12,
+  "cradle": [
+   0.36,
+   0.0,
+   0.03
+  ],
+  "cradle_hands_m": 0.15,
+  "facing_deg": 70.0,
+  "vrel_max": 6.0,
+  "settle_s": 0.2,
+  "soft_solref": 0.02,
+  "hold_solref": 0.004,
+  "hold_pos": {
+   "left": [
+    0.112,
+    0.15,
+    0.0
+   ],
+   "right": [
+    0.112,
+    -0.15,
+    0.0
+   ]
+  },
+  "hold_quat": [
+   0.7071067811865476,
+   0.0,
+   0.0,
+   0.7071067811865475
+  ],
+  "hold_off": 0.112,
+  "settle_swing_m": 0.1715,
+  "throw_exclude_s": 0.0,
+  "air_max_s": 4.0,
+  "every_physics_step": true,
+  "note": "as flagfootball FF-D5 rc-13: only a closed arm catches: a ball in flight or loose is caught by an upright, in-bounds robot (not its thrower) when it comes within radius of one of the catch points of its closed arms (the hand site, two points along the forearm from the elbow link to the hand site; the cradle in the trunk frame while both hands are closed and both hand sites are within cradle_hands_m of it), the robot faces it within facing_deg and the ball moves at most vrel_max relative to the catching point (a hand site's or a forearm point's velocity; the cradle: the two hand sites' mean; a point counts as at distance 0 while the ball touches a solid geom (shells included) of that point's hand link) (af_world.World._catch, _grip_points), tested after every physics step while the ball is in the air (every_physics_step) and at the referee's step; the nearest qualifying point's hand (the cradle: the hand nearer the ball) holds it: welded where it is, softly (soft_solref), its long axis turned onto the forearm's by half the settling while it swings out around the forearm to hold_off + (settle_swing_m - hold_off) x sin(turn), then in to hold_pos, hold_quat over settle_s, the weld stiffening to hold_solref (af_world.World._settle_step); the ball collides with every robot, its holder and its thrower too (throw_exclude_s 0)"
+ },
+ "grip": {
+  "limit_n": {
+   "tuck": 150.0,
+   "two_hands": 120.0,
+   "one_arm": 60.0
+  },
+  "tuck_gap": 0.02,
+  "twohand_gap": 0.03,
+  "slip_grace_s": 0.6,
+  "hand_open_s": 0.05,
+  "release_jitter_s": 0.005,
+  "note": "each hand open or closed (placed robots open); a snap or a hand-off closes the receiving right hand. At the start of each control step the hold is classified (af_world.World._hold_kind): tuck (the ball within tuck_gap of one of the holder's trunk or waist geoms: collision geoms and shells), else two_hands (the other hand closed and the ball within twohand_gap of that arm's forearm-link geoms), else one_arm. A settled hold (not while a catch settles, not slip_grace_s after a snap or hand-off) whose grip (the weld's translational force on the ball less what presses the ball onto the forearm: the hand link's +x axis; af_world.World.grip_force) averages more than limit_n[its kind] over the 4 physics steps of a control step lets the ball slip out: loose and live (a fumble), Opening the hand that holds the ball lets it go hand_open_s later (at a physics step; in a match plus N(0, release_jitter_s), each team its own seeded stream), the ball keeping the velocity the hand gave it; an empty hand opens at once (af_world.World._set_hand, _hand_events, _slip_test)"
+ },
+ "ball_rules": {
+  "snap_r": 0.6,
+  "snap_to_m": 2.0,
+  "handoff_m": 1.0,
+  "line_margin": 0.2,
+  "fumble_exclude_s": 0.3,
+  "loose_max_s": 8.0,
+  "note": "the act fields: a snap needs the snapper's trunk within snap_r of the ball and the receiver behind the ball within snap_to_m (af_world.World._snap); a hand-off the two trunks within handoff_m (_handoff); a release opens the holding hand (grip: the ball goes hand_open_s later with the velocity the hand gave it); the scrimmage line, the downs and the fouls are the referee's; a loose ball (a fumble) is picked up by an upright robot's closed arm (the catch test; the robot it slipped from after fumble_exclude_s) or covered by a downed robot's trunk, waist or forearm (cover_links); nobody's after loose_max_s: dead (af_referee._loose_step)"
+ },
+ "contact": {
+  "window_s": 0.5,
+  "head_ns": 60.0,
+  "pi_ns": 40.0,
+  "late_ns": 40.0,
+  "late_s": 0.5,
+  "note": "af_contact.digest every control step: opp_imp the normal impulse between two robots of different teams over the control step's physics steps, head_imp the impulse on a robot's head geoms (head_links) by an opponent, touch; the referee calls head contact, pass interference and late hits when the impulse over window_s reaches head_ns, pi_ns, late_ns (af_referee)"
+ },
+ "progress": {
+  "window_s": 1.0,
+  "min_m": 0.15,
+  "contact_gap_s": 0.2,
+  "note": "af_referee's carrier step: while the runner touches an opponent (a gap of at most contact_gap_s keeps it), the ball's x in its attacking direction over the last window_s; the most of it less its oldest below min_m ends the play at the best x (forward progress stopped)"
+ },
+ "formation": {
+  "A": {
+   "A1": [
+    -8.07,
+    0.0,
+    0.0
+   ],
+   "A2": [
+    -9.22,
+    0.0,
+    0.0
+   ],
+   "A3": [
+    -8.07,
+    0.7,
+    0.0
+   ],
+   "A4": [
+    -8.07,
+    -0.7,
+    0.0
+   ],
+   "A5": [
+    -8.07,
+    1.4,
+    0.0
+   ],
+   "A6": [
+    -8.07,
+    -1.4,
+    0.0
+   ],
+   "A7": [
+    -10.22,
+    0.0,
+    0.0
+   ],
+   "A8": [
+    -8.22,
+    5.2,
+    0.0
+   ],
+   "B1": [
+    -7.0200000000000005,
+    0.35,
+    3.141592653589793
+   ],
+   "B2": [
+    -7.0200000000000005,
+    -1.05,
+    3.141592653589793
+   ],
+   "B3": [
+    -7.0200000000000005,
+    1.75,
+    3.141592653589793
+   ],
+   "B4": [
+    -5.02,
+    0.0,
+    3.141592653589793
+   ],
+   "B5": [
+    -5.02,
+    2.6,
+    3.141592653589793
+   ],
+   "B6": [
+    -5.02,
+    -2.6,
+    3.141592653589793
+   ],
+   "B7": [
+    -3.8200000000000003,
+    5.2,
+    3.141592653589793
+   ],
+   "B8": [
+    -3.8200000000000003,
+    -5.2,
+    3.141592653589793
+   ]
+  },
+  "B": {
+   "A1": [
+    7.0200000000000005,
+    -0.35,
+    0.0
+   ],
+   "A2": [
+    7.0200000000000005,
+    1.05,
+    0.0
+   ],
+   "A3": [
+    7.0200000000000005,
+    -1.75,
+    0.0
+   ],
+   "A4": [
+    5.02,
+    -0.0,
+    0.0
+   ],
+   "A5": [
+    5.02,
+    -2.6,
+    0.0
+   ],
+   "A6": [
+    5.02,
+    2.6,
+    0.0
+   ],
+   "A7": [
+    3.8200000000000003,
+    -5.2,
+    0.0
+   ],
+   "A8": [
+    3.8200000000000003,
+    5.2,
+    0.0
+   ],
+   "B1": [
+    8.07,
+    -0.0,
+    -3.141592653589793
+   ],
+   "B2": [
+    9.22,
+    -0.0,
+    -3.141592653589793
+   ],
+   "B3": [
+    8.07,
+    -0.7,
+    -3.141592653589793
+   ],
+   "B4": [
+    8.07,
+    0.7,
+    -3.141592653589793
+   ],
+   "B5": [
+    8.07,
+    -1.4,
+    -3.141592653589793
+   ],
+   "B6": [
+    8.07,
+    1.4,
+    -3.141592653589793
+   ],
+   "B7": [
+    10.22,
+    -0.0,
+    -3.141592653589793
+   ],
+   "B8": [
+    8.22,
+    -5.2,
+    -3.141592653589793
+   ]
+  }
+ },
+ "formation_note": "af_world.World: the offence (key) in possession at its own 25-yard line after the kickoff, world frame (x, y, yaw)",
+ "ball_spot": {
+  "A": [
+   -7.62,
+   0.0
+  ],
+  "B": [
+   7.62,
+   0.0
+  ]
+ },
+ "body_rules": {
+  "booster_t1_23dof": {
+   "base_z": 0.679,
+   "fall_z": 0.401,
+   "up_z": 0.577
+  }
+ }
+}
