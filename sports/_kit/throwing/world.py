@@ -16,11 +16,12 @@ The model: venue (its only solid part: the shot put's stop board) + robot + impl
 head) (+ the visual-only dressing of scene.py), the implement welded to the hand. Collisions by the library's bits:
 the robot's body (contype 4) meets the ground, the stop board and the hammer's head; its feet (contype 1) meet them and
 the implement. The world only reports physical facts (the release state, the first contact, how far beyond the foul
-line the robot touched the ground and which part touched it there first, which part other than its feet touched the
-ground first, the body's sensors, what the event's rule on the throw watches: style.py; whether MuJoCo had to reset a
-blown-up model); the referee (venue.py, style.py) judges them. Every time limit, and the release's and the fall's time,
-runs on the trial's own clock (from the whistle, begin(); a stance does not reset it). A scripted athlete's trial and
-the offline search (optimize.py) run the same steps through throw().
+line the robot touched the ground and which part touched it there first, its fall: by the event's fall rule if it
+has one, FallWatch, else which part other than its feet touched the ground first; the body's sensors, what the event's
+rule on the throw watches: style.py; whether MuJoCo had to reset a blown-up model; the robot's whole-body power,
+PowerMeter, if on); the referee (venue.py, style.py) judges them. Every time limit, and the release's and the fall's
+time, runs on the trial's own clock (from the whistle, begin(); a stance does not reset it). A scripted athlete's
+trial and the offline search (optimize.py) run the same steps through throw().
 """
 from __future__ import annotations
 
@@ -55,13 +56,92 @@ READY_S = 6.0                     # the robot stands this long in its stand befo
                                   # then (every joint < 1e-4 rad/s), so a trial starts from rest whenever the plan comes
 HIDDEN = [0.0, 0.0, -50.0]
 BLOWUP = (mujoco.mjtWarning.mjWARN_BADQPOS, mujoco.mjtWarning.mjWARN_BADQVEL, mujoco.mjtWarning.mjWARN_BADQACC)
+BLOWUP_I = np.array([int(w) for w in BLOWUP])   # their rows of MjData.warning (one array read per step)
 HELD = "heldcol"                  # the held implement's contact pairs with the robot: <HELD>_<i> (held_pairs)
 GROUND = 'friction="0.8 0.02 0.002" conaffinity="7"'        # the robot's body (4), its feet and the implement (1)
+FREE = 2                          # the let-go implement's contype (ThrowEvent.free_after_release): the ground's alone
+OFF = 1e3                         # m: the gap of its pairs with the robot then: found, never pushing (MuJoCo includes
+                                  # a contact within margin - gap)
 # the visual scale: MuJoCo's near and far planes and the sun's shadow box are relative to <statistic extent> (20 m):
 # near 0.25 m, far 400 m, the sun's shadows within 60 m of the circle (a smaller box speckles them)
 # elliptic friction cones: the same trial in every direction (pyramidal ones favour the axes)
 OPTION = f'<option timestep="{DT}" integrator="implicitfast" cone="elliptic"/>'
 SEAT_MESHES = "bodies/unitree_g1/meshes"  # the seat's models load their meshes from its copy of the robot library
+POWER_CAP_KW = {"peak_10ms": 2.7, "sustained_1s": 1.0}   # the G1's whole-body power cap (2026-10-23, shared by our G1
+# sports: baseball, beach volleyball, javelin): PowerMeter's peak and sustained power. Estimates from the G1's battery
+# (13S, 46.8 V nominal, 421 Wh; an assumed high-rate pack gives about 4 kW electric, about 75 % of it mechanical), not
+# Unitree's specifications. The scripted athletes' and the BOSS's techniques keep under it (sports/_kit_offline/
+# throwing/optimize.py Guard, boss.py table); a player's power is audited and recorded only, never enforced
+POWER_WINDOWS_S = {"peak_10ms": 0.01, "sustained_1s": 1.0}
+FALL_RULE = {"load_n": 82.0, "load_window_s": 0.1, "tilt_deg": 60.0, "pelvis_z_m": R.FALL_Z}   # the fall rule our G1
+# sports (baseball, beach volleyball, javelin) share (2026-10-23; FallWatch), opt-in (a sport's ThrowEvent.fall_rule);
+# without it any part of the robot but its feet touching the ground is a fall
+
+
+class PowerMeter:
+    """The robot's whole-body mechanical power over a trial (recorded only, never enforced): every physics step the
+    positive power P+ = sum over its motor joints of max(tau * qdot, 0), tau = the joint's actuator force
+    (qfrc_actuator: the servo's torque) and qdot its speed after the step (implicitfast: the step's work is
+    tau . qvel_new * dt); regenerative (negative) power is not counted. summary(): the largest mean of P+ over
+    POWER_WINDOWS_S (any window of physics steps in the trial; a trial shorter than a window: its mean), in kW."""
+
+    def __init__(self, vadr):
+        self.vadr = np.asarray(vadr)
+        self.n = {k: max(1, round(s / DT)) for k, s in POWER_WINDOWS_S.items()}
+        self.reset()
+
+    def reset(self) -> None:
+        self.p: list[float] = []
+
+    def update(self, d) -> None:
+        p = d.qfrc_actuator[self.vadr] * d.qvel[self.vadr]
+        self.p.append(float(p[p > 0.0].sum()))
+
+    def summary(self) -> dict:
+        """{peak_10ms, sustained_1s: the largest window mean of P+ in kW (3 decimals)}; 0 for a trial of no step."""
+        x = np.asarray(self.p)
+        c = np.concatenate([[0.0], np.cumsum(x)])
+        out = {}
+        for k, n in self.n.items():
+            n = min(n, len(x))
+            out[k + "_kw"] = round(float(((c[n:] - c[:-n]) / n).max()) / 1e3, 3) if n else 0.0
+        return out
+
+
+class FallWatch:
+    """The fall rule (FALL_RULE; a sport's ThrowEvent.fall_rule), watched every physics step of a trial: the robot has
+    fallen when its parts other than its feet carry more than load_n of the ground's load (the normal force of their
+    contacts with the ground and the venue's solid parts) on average over load_window_s, when its torso (the z axis of
+    torso_link) tilts more than tilt_deg from vertical, or when its pelvis is lower than pelvis_z_m. A lighter touch is
+    no fall (a touch of the foul line or beyond it is judged apart, at any force: World.stepped)."""
+
+    def __init__(self, model, pelvis: int, rule: dict):
+        self.rule = rule
+        self.load = np.zeros(max(1, round(rule["load_window_s"] / DT)))
+        self.cos = math.cos(math.radians(rule["tilt_deg"]))
+        self.torso, self.pelvis = model.body("torso_link").id, pelvis
+        self.reset()
+
+    def reset(self) -> None:
+        self.load[:] = 0.0
+        self.i, self.part = 0, None
+
+    def __call__(self, d, load: float, part: str | None, t: float) -> dict | None:
+        """One step: the load on the parts other than the feet (N) and the part carrying most of it (None: none
+        touches). The fall (the part, the time, why), or None."""
+        r = self.rule
+        self.load[self.i % len(self.load)] = load
+        self.i += 1
+        self.part = part or self.part
+        if (mean := float(self.load.sum()) / self.load.size) > r["load_n"]:   # = mean() to the bit, less overhead
+            return {"part": self.part, "t": t, "why": f"its {self.part} and its other parts but the feet carried "
+                    f"{mean:.0f} N of the ground's load over {r['load_window_s']:g} s (more than {r['load_n']:g} N)"}
+        if (c := float(d.xmat[self.torso][8])) < self.cos:
+            return {"part": "torso_link", "t": t, "why": f"its torso tilted "
+                    f"{math.degrees(math.acos(max(-1.0, c))):.2f} deg from vertical (more than {r['tilt_deg']:g})"}
+        if (z := float(d.xpos[self.pelvis][2])) < r["pelvis_z_m"]:
+            return {"part": "pelvis", "t": t, "why": f"its pelvis was {z:.3f} m high (below {r['pelvis_z_m']:g} m)"}
+        return None
 
 
 # The ready stand's gains are the kit's own (a platform stance, unchanged since g1-5): bounded per group by these
@@ -107,8 +187,9 @@ SUN = ('<light directional="true" pos="0 0 30" dir="0.35 0.45 -1" diffuse="0.86 
 
 
 def world_xml(ev, dressing: tuple = ("", "", {})) -> str:
-    """The model; `dressing` = (asset XML, worldbody XML, texture files) of what the venue looks like (scene.dressing:
-    visual only; its asset XML has the sky and the grass, else PLAIN's; its worldbody its key light, else SUN)."""
+    """The model; `dressing` = (asset XML, worldbody XML, texture files[, touch-up]) of what the venue looks like
+    (scene.dressing: visual only; its asset XML has the sky and the grass, else PLAIN's; its worldbody its key light,
+    else SUN; the touch-up, called on the finished model, changes only how it looks)."""
     imp, board = ev.implement, rules.board_xml(ev.venue)
     root = ET.fromstring(f"""<mujoco model="{ev.name}">
   <compiler angle="radian" autolimits="true"/>
@@ -134,10 +215,13 @@ def world_xml(ev, dressing: tuple = ("", "", {})) -> str:
         if g.get("name") in imp.hits_robot:
             g.set("conaffinity", "5")                       # the hammer's head meets the robot's body
     BODY.mount(root, "", (0.0, 0.0, 0.0), 0.0, hand=None)
+    mount_cameras(root, ev.robot_cameras)
     r = ev.robot
     held_pairs(root, imp, r.hand)
     ET.SubElement(root, "equality").append(ET.fromstring(grip.weld_xml("grip", r.hand, "implement", r.grip_pos,
                                                                         r.grip_quat)))
+    if len(dressing) > 3 and dressing[3]:
+        dressing[3](root)
     return ET.tostring(root, encoding="unicode")
 
 
@@ -165,11 +249,31 @@ def held_pairs(root: ET.Element, imp, hand: str) -> SC.Plan:
     return plan
 
 
-def player_model(robot) -> str:
+def mount_cameras(root: ET.Element, cams) -> None:
+    """The robot cameras' optional mounts (ThrowEvent.robot_cameras: mount = {pos_m: where on the link its body is
+    fixed on, pitch_rad: down from the link's x axis, fovy_deg}): the camera's body moved there, the camera at its
+    origin with that field of view (e.g. the real G1's D435i colour camera for the library's head_left)."""
+    for c in cams:
+        mt = c.get("mount")
+        if not mt:
+            continue
+        cam = next(e for e in root.iter("camera") if e.get("name") == c["camera"])
+        body = next(b for b in root.iter("body") if any(e is cam for e in b))
+        p = float(mt.get("pitch_rad", 0.0))
+        body.set("pos", " ".join(repr(float(x)) for x in mt["pos_m"]))
+        body.set("quat", " ".join(repr(x) for x in (math.cos(p / 2), 0.0, math.sin(p / 2), 0.0)))
+        cam.set("pos", "0 0 0")
+        if "fovy_deg" in mt:
+            cam.set("fovy", repr(float(mt["fovy_deg"])))
+
+
+def player_model(robot, cams=()) -> str:
     """The robot alone, the model a low-level player gets (/spec robot.mjcf, the seat's robot_only.xml): the library's
     floating G1 without a hand (BODY.robot_only_xml; its mesh files from the seat's copy of the robot library,
-    SEAT_MESHES beside it) and a site `grip` where the implement is held."""
+    SEAT_MESHES beside it), its cameras' mounts (cams: ThrowEvent.robot_cameras) and a site `grip` where the implement
+    is held."""
     root = ET.fromstring(BODY.robot_only_xml(hand=None, fixed_base=False, meshdir=SEAT_MESHES))
+    mount_cameras(root, cams)
     hand = next(b for b in root.iter("body") if b.get("name") == robot.hand)
     ET.SubElement(hand, "site", name="grip", pos=" ".join(f"{x:g}" for x in robot.grip_pos),
                   quat=" ".join(f"{x:g}" for x in robot.grip_quat))
@@ -201,7 +305,7 @@ class World:
         self.data = mujoco.MjData(m)
         self.rig = ev.rig(m)                                       # the sport's rig of the library's G1
         self.arb = Arbiter(self.rig)
-        self.home = R.stand()
+        self.home = np.asarray(ev.robot.home, float)                # the stand (R.stand(), or the hold's own arm)
         self.qadr, self.vadr = self.arb.qadr, self.arb.vadr
         self.plans = {g: timeline.Plan(self.home[R.GROUPS[g]]) for g in GROUPS}   # each group's rows under way
         self.feed = {g: {"qd": None, "tau": None} for g in GROUPS}   # their speeds and torques, row for row
@@ -220,11 +324,31 @@ class World:
         self.robot_geoms = {g for g in range(m.ngeom) if m.body_rootid[m.geom_bodyid[g]] == self.pelvis
                             and (m.geom_contype[g] or m.geom_conaffinity[g])}
         self.feet = {g for g in self.robot_geoms if m.geom_contype[g] & 1}    # the feet's contact spheres
+        imp = {m.body_rootid[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, b)] for b in ("implement", ev.implement.flies)}
+        self.held = [g for g in range(m.ngeom) if m.body_rootid[m.geom_bodyid[g]] in imp
+                     and (m.geom_contype[g] or m.geom_conaffinity[g])]          # the implement's collision geoms
+        self.held_pairs = [i for i in range(m.npair) if SC.is_tag(mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_PAIR, i), HELD)]
+        self.held_as = (m.geom_contype[self.held].copy(), m.geom_conaffinity[self.held].copy(),
+                        m.pair_gap[self.held_pairs].copy())             # how it touches the robot while held
+        self.free = False
+        if ev.free_after_release:                                  # let go, it meets what it met but the robot
+            met = {g for g in range(m.ngeom) for h in self.held if m.body_rootid[m.geom_bodyid[g]] not in imp | {self.pelvis}
+                   and (m.geom_contype[g] & m.geom_conaffinity[h] or m.geom_contype[h] & m.geom_conaffinity[g])}
+            assert all(m.geom_conaffinity[g] & FREE for g in met), "a part of the venue misses FREE"
+            assert not any(m.geom_conaffinity[g] & FREE for g in self.robot_geoms), "the robot takes FREE"
+        self.falls = FallWatch(m, self.pelvis, ev.fall_rule) if ev.fall_rule else None   # the fall rule, if opt-in
+        self._f6 = np.zeros(6)
         self.on_step = None                                        # called after every physics step of a trial
+        self.power = None                                          # the robot's PowerMeter, if on (opt-in: a sport's
+                                                                   # ThrowEvent.power_cap; the offline search's guard)
+        if ev.power_cap and ev.power_foul:                         # the referee judges every trial's power
+            self.power = PowerMeter(self.vadr)
         warn = BODY.decl["self_collision"].get("warn_force_n")
         self.monitors = {"robot": self.rig.selfcol, "implement": SC.Monitor(m, HELD, warn)}   # recorded only
         self.ready = self.stand()
         self.out: dict = {}
+        self.sent: list = []                                       # the trial's commands taken (begin(): a new list)
+        self.react = 0                                             # throw(): steps from a part sent to its start
 
     # ---------------------------------------------------------------- the robot ready, holding the implement
     def stand(self) -> np.ndarray:
@@ -289,22 +413,41 @@ class World:
         """A new trial: the robot ready at `start`, the round's wind and gripper timing error; the trial's clock (control
         steps since the whistle, TRIAL_CAP_S) starts."""
         self.wind, self.jitter, self.steps, self.k = np.asarray(wind, float), jitter_s, 0, 0
+        self.sent = []
         self.place(start)
 
     def place(self, start) -> None:
         """Stand the robot ready at `start` (before it has moved in this trial; the trial's clock runs on)."""
+        self.sent.append((self.steps, "place", (start,)))
+        self.let_go(False)
         self.rest(start)
         self.ready_up()
-        for g in self.plans:                                       # the target in force
-            self._reset(g)
+        for g in self.plans:                                       # the target in force: the stand's (ready_up)
+            self.plans[g].reset(self.home[R.GROUPS[g]].copy())
+            self.feed[g] = {"qd": None, "tau": None}
         self.gains = (READY_GAINS[0].copy(), READY_GAINS[1].copy())
         for mon in self.monitors.values():                         # the trial's own self-collision record
             mon.reset()
+        if self.power is not None:                                 # and power record
+            self.power.reset()
+        if self.falls is not None:
+            self.falls.reset()
         self.moved = False
         self.release_k = self.landed_k = None                      # physics steps (self.k) from the whistle
         self.out = {"release": None, "landing": None, "overstep": -math.inf, "out": None, "fell": None,
                     "unstable": False, "end": None, "implement": None, "refused": [],
-                    "style": self.ev.style.facts() if self.style else None}
+                    "style": self.ev.style.facts() if self.style else None, "power": None}
+
+    def let_go(self, free: bool) -> None:
+        """How the implement touches the robot: free (let go, ThrowEvent.free_after_release) touches the venue alone,
+        through FREE, its pairs with the robot found but never pushing (the gap OFF; a negative margin does not stop a
+        mesh's) and not recorded (step: the implement's monitor rests); otherwise as held (the model's own)."""
+        m = self.model
+        ct, ca, gap = self.held_as
+        self.free = free
+        m.geom_contype[self.held] = FREE if free else ct
+        m.geom_conaffinity[self.held] = 0 if free else ca
+        m.pair_gap[self.held_pairs] = OFF if free else gap
 
     @property
     def moving(self) -> bool:
@@ -353,6 +496,7 @@ class World:
             return why
         self.gains[0][cols], self.gains[1][cols] = kp, kd
         self.moved = True
+        self.sent.append((self.steps, "set_plan", (rows, release_s, gains, delay, qd, tau, tuple(groups))))
         if release_s is not None and self.out["release"] is None:
             start = self.k + delay * SUBSTEPS
             self.release_k = max(self.k + 1, start + max(1, round((release_s + self.jitter) / DT)))
@@ -374,6 +518,7 @@ class World:
         if why is None:
             self._reset("legs")
             self.moved = True
+            self.sent.append((self.steps, "walk", (cmd,)))
         return why
 
     def handback(self, group: str) -> str | None:
@@ -382,6 +527,7 @@ class World:
         why = self.arb.release(self.data, group)
         if why is None:
             self._reset(group)
+            self.sent.append((self.steps, "handback", (group,)))
         return why
 
     def digest(self) -> dict:
@@ -418,14 +564,18 @@ class World:
                 if self.style:
                     self.style.release(d, out["style"])
                 grip.release(m, d, self.eq, ev.implement.spin)
+                self.let_go(ev.free_after_release)
             flying = out["release"] is not None and out["landing"] is None
             if flying:
                 aero.apply(m, d, self.body, ev.implement.aero, self.wind)
             mujoco.mj_step(m, d)
-            for mon in self.monitors.values():       # the Arbiter does not feed the rig's monitor (main 81922dd; once
-                mon.update(d)                        # PR #78 is in, it does: then only the implement's one here)
+            for k, mon in self.monitors.items():     # the Arbiter does not feed the rig's monitor (main 81922dd; once
+                if not (self.free and k == "implement"):   # PR #78 is in, it does: then only the implement's one here;
+                    mon.update(d)                          # let go free, the implement's records nothing)
+            if self.power is not None:
+                self.power.update(d)
             self.k += 1
-            if any(d.warning[w].number for w in BLOWUP):          # MuJoCo reset the blown-up model
+            if d.warning.number[BLOWUP_I].any():                  # MuJoCo reset the blown-up model
                 out["unstable"] = True
                 break
             self.watch(out)
@@ -440,6 +590,8 @@ class World:
             self.style.step(d, out["style"])
         self.steps += 1
         out["end"] = self.ended()
+        if out["end"] and self.power is not None:
+            out["power"] = self.power.summary()
         if out["end"]:
             out["self_collision"] = self.contacts()
         return out["end"]
@@ -467,42 +619,69 @@ class World:
     def throw(self, targets, release_s: float, start, wind, jitter_s: float = 0.0, gains=None, qd=None,
               lead: int = 10) -> dict:
         """A whole trial from its first control step (a scripted athlete, the offline search): the targets in parts of
-        at most MAX_ROWS rows, each sent `lead` steps before the one before runs out (as a player sends them)."""
+        at most MAX_ROWS rows, each sent `lead` steps before the one before runs out (as a player sends them); the
+        first part starts `react` steps after it is sent (the seat's D + L, core/parity.py: a platform side's commands
+        never take effect sooner than a player's). out["parts"]: each part's (step sent, step it takes effect)."""
         self.begin(start, wind, jitter_s)
         q = np.asarray(targets, float)
         qd = None if qd is None else np.asarray(qd, float)
         n = min(len(q), MAX_ROWS)
-        why = self.set_plan(q[:n], release_s, gains, qd=None if qd is None else qd[:n])
+        self.out["parts"] = [(self.steps, self.steps + self.react)]
+        why = self.set_plan(q[:n], release_s, gains, delay=self.react, qd=None if qd is None else qd[:n])
         if why:
             self.out["refused"].append((self.steps, why))
+        n += self.react
         while not self.step():
             k0 = n - lead
-            if n < len(q) and self.steps == k0:                 # the next part, from row n (lead steps ahead)
-                part = slice(n, min(len(q), n + MAX_ROWS - lead))
+            if n - self.react < len(q) and self.steps == k0:   # the next part, from row n (lead steps ahead)
+                part = slice(n - self.react, min(len(q), n - self.react + MAX_ROWS - lead))
+                self.out["parts"].append((self.steps, self.steps + lead))
                 why = self.set_plan(q[part], None, None, delay=lead, qd=None if qd is None else qd[part])
                 if why:
                     self.out["refused"].append((self.steps, why))
-                n = part.stop
+                n = part.stop + self.react
         return self.out
 
+    def replay(self, sent: list, wind, jitter_s: float = 0.0) -> dict:
+        """A trial again from the commands a world took in one (its `sent`: each placing, plan, walk and handback at
+        its control step), under this wind and gripper timing error: a BOSS's rehearsal of a player's trial."""
+        self.begin(sent[0][2][0], wind, jitter_s)
+        i = 1
+        while True:
+            while i < len(sent) and sent[i][0] <= self.steps:
+                _, how, args = sent[i]
+                getattr(self, how)(*args)
+                i += 1
+            if self.step():
+                return self.out
+
     def watch(self, out: dict) -> None:
-        """The robot's contacts with the ground this step: how far beyond the foul line (rules.overstep) and the first
-        part other than its feet; and a touch of the stop board's top (rules.on_board_top: as if on the line); the
-        first part to touch at or beyond the line."""
-        d = self.data
-        for i in range(d.ncon):
-            c = d.contact[i]
-            a, b = int(c.geom1), int(c.geom2)
+        """The robot's contacts with the ground this step: how far beyond the foul line (rules.overstep); a touch of
+        the stop board's top (rules.on_board_top: as if on the line); the first part to touch at or beyond the line;
+        a fall: by the event's fall rule (FallWatch), else the first part other than its feet to touch the ground."""
+        d, load, top = self.data, 0.0, (0.0, None)
+        n = d.ncon
+        if n:                                         # the contacts' arrays read once (a d.contact[i] struct per
+            geom, pos = d.contact.geom[:n].tolist(), d.contact.pos[:n]   # contact cost more than the rest)
+        for i in range(n):
+            a, b = geom[i]
             g, o = (a, b) if a in self.robot_geoms else (b, a)
             if g not in self.robot_geoms:
                 continue
-            if o in self.board and rules.on_board_top(self.ev.venue, c.pos):
+            if o in self.board and rules.on_board_top(self.ev.venue, pos[i]):
                 self.stepped(out, g, 0.0, "board")
+            if self.falls is not None and g not in self.feet and (o == self.ground_id or o in self.board):
+                mujoco.mj_contactForce(self.model, d, i, self._f6)
+                load += self._f6[0]
+                if self._f6[0] > top[0]:
+                    top = (float(self._f6[0]), g)
             if o != self.ground_id:
                 continue
-            self.stepped(out, g, rules.overstep(self.ev.venue, c.pos), "line")
-            if g not in self.feet and out["fell"] is None:
+            self.stepped(out, g, rules.overstep(self.ev.venue, pos[i]), "line")
+            if self.falls is None and g not in self.feet and out["fell"] is None:
                 out["fell"] = {"part": self.part(g), "t": round(self.k * DT, 4)}
+        if self.falls is not None and out["fell"] is None:
+            out["fell"] = self.falls(d, load, None if top[1] is None else self.part(top[1]), round(self.k * DT, 4))
 
     def stepped(self, out: dict, g: int, over: float, on: str) -> None:
         """A touch of robot geom g `over` m beyond the foul line (0: on it; `on`: "line" or "board", the stop board's
@@ -544,3 +723,24 @@ class World:
 
     def render_qpos(self) -> list[float]:
         return [float(x) for x in self.data.qpos]
+
+    def camera(self, name: str, frame: str | None = None) -> tuple:
+        """A camera of the model (the robot's own, e.g. the library's head_left) where the state drawn (render_qpos)
+        puts it: (position, rotation = MuJoCo's camera frame: x right, y up, looking along -z, vertical field of view
+        in deg), in the world's frame or in body `frame`'s; by the model's kinematics on a scratch MjData (the world's
+        own data is untouched)."""
+        m = self.model
+        if getattr(self, "_kin", None) is None:
+            self._kin = mujoco.MjData(m)
+        k = self._kin
+        k.qpos[:] = self.data.qpos
+        mujoco.mj_kinematics(m, k)
+        mujoco.mj_comPos(m, k)
+        mujoco.mj_camlight(m, k)
+        c = m.camera(name).id
+        pos, rot = k.cam_xpos[c].copy(), k.cam_xmat[c].reshape(3, 3).copy()
+        if frame is not None:
+            b = m.body(frame).id
+            Rb = k.xmat[b].reshape(3, 3)
+            pos, rot = Rb.T @ (pos - k.xpos[b]), Rb.T @ rot
+        return pos, rot, float(m.cam_fovy[c])

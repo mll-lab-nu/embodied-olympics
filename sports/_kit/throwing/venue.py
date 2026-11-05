@@ -101,9 +101,10 @@ def stepped_out(over: float) -> bool:
 
 
 def fell(fall) -> bool:
-    """[deviation D1] a part of the robot other than its feet touched the ground (`fall`: which and when, or None)
-    before it stood still after the throw (in place of TR 32.17: leaving the circle or the runway before the implement
-    lands, or not from behind)."""
+    """[deviation D1] the robot fell (`fall`: which part, when and why, or None) before it stood still after the throw
+    (in place of TR 32.17: leaving the circle or the runway before the implement lands, or not from behind): by the
+    event's fall rule (world.FallWatch: load on the parts but the feet, the torso's tilt, the pelvis's height), else a
+    part of the robot other than its feet touched the ground."""
     return fall is not None
 
 

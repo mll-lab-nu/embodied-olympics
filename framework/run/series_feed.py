@@ -561,7 +561,7 @@ def refusal_class(text: str) -> str:
 
 def refusal_reason(text: str) -> str:
     s = re.sub(r"\[\d+\]", "[i]", text)
-    return re.sub(r"\b(robot|player|entity|joint|car|drone|arm) \d+\b", r"\1 N", s)
+    return re.sub(r"\b(robot|player|entity|joint|car|[d]rone|arm) \d+\b", r"\1 N", s)
 
 
 def refusal_reasons(refused: list, t_of) -> dict:
