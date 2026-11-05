@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:930baa1d1a944bda71606f0752382c00c15494d561e1e203e7a698adc540c8f8",
+   "digest": "sha256:fd34eea757cf9bfe2c925f9e57025b2d488b0ec019c46b1a290fbe5f0a9603bf",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.31"
+   "ref": "eo-host@0.5.35"
   },
   "judge": {
-   "digest": "sha256:1e85d988303d19eba9c728d0cccfe18db1a8d187907099a9fa8cc24983f78ee6",
+   "digest": "sha256:c4e480dcb542840c3bc1420cb9bc3607c85baa70a11b02fa8d11c02b1ed492d9",
    "ref": "javelin-judge@javelin-23"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:66e5d14717b2ed99f5636da8a633159fa2e00d03181070f187f6024b80d23789",
+   "digest": "sha256:b3cdb01b677355c89a4cbede9787fbb76375eb98aa0e8de7c453d98a6f352b1f",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-23"
   },
@@ -24,14 +24,14 @@
    "ref": "javelin-practice-player@javelin-23"
   },
   "practice_world": {
-   "digest": "sha256:a7178544212011ed3b0638d1418fee006bc51cb0d2946acc77f9c8bb4e71ab88",
+   "digest": "sha256:220644a2dc30430628f953299f9203065dcbae01233726bccd6e333603d82e6f",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-23"
   },
   "renderer": {
    "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-   "ref": "renderers@0.5.31"
+   "ref": "renderers@0.5.35"
   },
   "robot_assets": {
    "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
@@ -44,7 +44,7 @@
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3a2d763b075aa61205e268d9f15ded837567ad3e7b1a1517f2a255de91585a2e",
+   "digest": "sha256:f3a4c2338984c099a24e66d21c834cd6648519ce38ff66f2bd93b2c02a49244f",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.31",
+  "core": "0.5.35",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",

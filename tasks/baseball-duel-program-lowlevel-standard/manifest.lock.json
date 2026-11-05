@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:3d73eb51bab415fd619dc9ad271834932258e16913b5a796f992c96047252490",
+   "digest": "sha256:06a856bb2677bc98deb3a409272db97a15e7d7783086d4430e6dae77169346f5",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.31"
+   "ref": "eo-host@0.5.35"
   },
   "judge": {
-   "digest": "sha256:bc4feedc02876eedf6a4d1821aa9295704b16501333b01104ea81366e7b5997b",
+   "digest": "sha256:1707ad7a38011f6316d460f35a220aa3ded90db2595e5fab1e47e53e70c1e4f1",
    "ref": "baseball-judge@baseball-g1-13+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:06d03f05f48937a4c650a521adb5a487cdfa9dcb4a385517f9b57df63430963b",
+   "digest": "sha256:79c08d8da655e662c5e6e18cd5dd6b925cf405da32059fc29818a408fa04467b",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-13+core-0.5"
   },
@@ -24,14 +24,14 @@
    "ref": "baseball-practice-player@baseball-g1-13+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:af4fb49216bacce24f412f578a22d8e743853861593e26dee77080a54d5d4d12",
+   "digest": "sha256:c805b6db8b1a9e2cb19b3e64235e4470ef13c8698a2b3404a15b5e7278c50ec3",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-13+core-0.5"
   },
   "renderer": {
    "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-   "ref": "renderers@0.5.31"
+   "ref": "renderers@0.5.35"
   },
   "robot_assets": {
    "digest": "sha256:5a527ec6b76b1f1936754e58498e6ea4d35cdbbc921b04e7e24ae7e4ff2e12df",
@@ -44,7 +44,7 @@
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4cd0df4eebc20df2a7262630227635528a87dae8e1e7a7671086c2bef753475c",
+   "digest": "sha256:f85687edebd44e6e2f2ed0a5d7d3c181df70ee897bd69ac2f8a039626d4e501a",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -74,7 +74,7 @@
  },
  "private": {},
  "provenance": {
-  "core": "0.5.31",
+  "core": "0.5.35",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
