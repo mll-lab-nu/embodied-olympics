@@ -379,7 +379,7 @@ VIDEO_RENDER_OPTS = ("plane_grid", "cull")   # core 0.5.35: the renderer options
 def video_render_opts(decl: dict) -> dict:
     """sport.toml [broadcast] render = {plane_grid, cull} (core 0.5.35, VIDEO25): the video's renderer options that
     leave its picture as it is and draw it faster (renderers/mujoco: a floor plane's render grid, e.g. the 0.05 m
-    default grid of a soccer field is ~0.8 M triangles a frame; geoms wholly outside the view not sent). Never the
+    default grid of a full-size pitch is ~0.8 M triangles a frame; geoms wholly outside the view not sent). Never the
     players' other camera-only simplifications (no multisampling, coarse meshes): the video is the competition
     picture; other keys are ignored."""
     r = (decl.get("broadcast") or {}).get("render") or {}
