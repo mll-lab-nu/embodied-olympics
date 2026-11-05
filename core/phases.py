@@ -232,6 +232,19 @@ class PhaseRules:
             self.teamspace.freeze()
         self.devgate("running")
 
+    def team_space_window(self):
+        """With the lock held, when the world freezes for a review (core 0.5.33, Chi 11-05): the team workspace is
+        shared between teammates again, as in the preparation, until the world resumes (core/teamspace.py
+        open_window; a flag only, the file work is the sync thread's)."""
+        if getattr(self, "teamspace", None) is not None:
+            self.teamspace.open_window(self.channel_freeze() or f"review@{self.m.k}")
+
+    def team_space_resume(self):
+        """With the lock held, when the world runs again after a review (core 0.5.33): the sync stops at once and each
+        seat keeps its own read-only copy, as at the kick-off (core/teamspace.py freeze)."""
+        if getattr(self, "teamspace", None) is not None:
+            self.teamspace.freeze()
+
     def devgate(self, state, **extra):
         """With the lock held: the development-world gate (core 0.2.38, devworld_access; core/practice.py). When
         RO_DEVWORLD_GATE names a file (the generator's compose, devworld_access != throughout: a volume shared with the

@@ -4,7 +4,16 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.32"  # 0.5.32 (REVIEWUNIT 11-05, Chi's OK on PR #704's Q1; numbered after #714's 0.5.31 at the
+VERSION = "0.5.33"  # 0.5.33 (TEAMSYNC 11-05, Chi; a placeholder after #694's 0.5.31 and #713's 0.5.32: renumber at
+# merge): the team workspace (core/teamspace.py) is shared between teammates again in every review window, as in the
+# preparation: when the world freezes for a review (realtime: a unit ended, e.g. a goal or half time; Service
+# team_space_window) the copies are given back to the seats' user, writable, and the sync runs again (newer change
+# wins, about 1 s); when the world resumes (team_space_resume, as at the kick-off) the sync stops at once (a copy
+# under way is abandoned: the old file stays), every copy is read-only again (now top-down, the copy's root first)
+# and a manifest row is written (/data/team_space.json `freezes`, `windows`; final.json team_space `windows`,
+# `stops`); the match's end stops it for good. The sync thread stays in the world (the sim sidecar), the verifier
+# mounts no team volume. No match, replay or score change.
+# 0.5.32 (REVIEWUNIT 11-05, Chi's OK on PR #704's Q1; numbered after #714's 0.5.31 at the
 # merge): `game ready --unit N` (ready body `unit`): a review names the unit it is for and is taken only while that
 # unit's review window is open; otherwise 409 review_wrong_unit (the open window's unit in the reply), counted
 # (reviews_refused_unit, final.json review_counts refused_unit) and logged (a ready_refused row, reason unit). While a

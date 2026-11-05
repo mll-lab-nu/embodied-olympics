@@ -227,11 +227,11 @@ def build(ctx: dict) -> tuple[dict, list]:
     if track not in TRACK_LAYER:
         raise ValueError(f"track {track!r}: every Task declares athlete or engineer (decided 10-21)")
     slots = slots_of(d, fmt, facts, gaps)
-    if ctx.get("team_space"):                    # core 0.5.30 (TEAMHSL): the sides with one seat per robot
-        for side in slots["sides"]:
+    if ctx.get("team_space"):                    # core 0.5.30 (TEAMHSL): the sides with one seat per robot; core
+        for side in slots["sides"]:              # 0.5.33 (Chi 11-05): shared again in every review window
             if side["kind"] == "entrant" and len(side["seats"]) > 1:
-                side["team_space"] = {"path": ctx["team_space"], "shared": "preparation",
-                                      "match": "own_copy_read_only"}
+                side["team_space"] = {"path": ctx["team_space"], "shared": "preparation_and_review_windows",
+                                      "match": "own_copy_read_only_while_the_world_runs"}
     if ctx.get("continuity") == "persistent":    # TEAMDUEL 11-04 (Chi): a persistent team format carries one line per
         for side in slots["sides"]:              # seat position of the entrant's side (the k-th seat continues line k)
             if side["kind"] == "entrant" and len(side["seats"]) > 1:

@@ -2862,5 +2862,189 @@ def test_team_space_syncs_until_the_kick_off_then_each_copy_is_its_own():
     assert not root.exists()
 
 
+
+def _ts_until(pred, timeout=10.0):
+    t = time.time()
+    while time.time() - t < timeout:
+        if pred():
+            return True
+        time.sleep(0.01)
+    raise AssertionError("timed out")
+
+
+def test_team_space_shared_again_in_review_windows_only():
+    """core 0.5.33 (Chi 11-05): the team workspace syncs in the preparation, stops at the kick-off (read-only; a change
+    made in a copy anyway stays its own while the world runs), syncs again in a review window (the copies writable,
+    the newer change wins), stops at the resume (read-only again, a manifest row); a window that closes in the middle
+    of a copy leaves the old file and no temporary, and the next window brings the new one; team_space.json records
+    every stop and window; the other side never."""
+    from core import teamspace
+    root = Path(tempfile.mkdtemp(prefix="core-test-tsw-"))
+    data = root / "data"
+    data.mkdir()
+    sides = {"A": ["A1", "A2", "A3"], "B": ["B1", "B2"]}
+    ts = teamspace.TeamSpace(root / "ts", sides, data=data, period_s=0.05).prepare()
+    a1, a2, a3, b1 = (root / "ts" / s for s in ("A1", "A2", "A3", "B1"))
+
+    def phase(d):
+        return json.loads((d / teamspace.STATUS_DIR / "status.json").read_text())["phase"]
+
+    def read_only(d):
+        return not (os.stat(d).st_mode & 0o222) and all(
+            not (os.lstat(os.path.join(dp, n)).st_mode & 0o222) for dp, dn, fn in os.walk(d) for n in dn + fn
+            if not os.path.islink(os.path.join(dp, n)))
+
+    # preparation: shared
+    (a1 / "plan.md").write_text("prep")
+    ts.sync_once()
+    assert (a2 / "plan.md").read_text() == "prep" == (a3 / "plan.md").read_text() and phase(a1) == "preparation"
+    assert not ts.open_window("review@0")                  # before the kick-off there is no window (the sync runs)
+    # kick-off: not shared, read-only
+    ts.freeze()
+    ts.sync_once()
+    assert phase(a1) == "play" and read_only(a1) and read_only(a2), oct(os.stat(a1).st_mode)
+    if os.geteuid() != 0:                                  # root ignores the bits (the world gives them to root)
+        try:
+            (a1 / "during_play.txt").write_text("x")
+            raise AssertionError("a copy is writable while the world runs")
+        except PermissionError:
+            pass
+    os.chmod(a1, 0o755)                                    # a change made anyway (the world's own user can)
+    (a1 / "during_play.txt").write_text("own")
+    ts.sync_once()
+    assert not (a2 / "during_play.txt").exists() and not (a3 / "during_play.txt").exists()
+    # a review window: shared again, writable
+    assert ts.open_window("review@500")
+    ts.sync_once()
+    assert phase(a2) == "review" and os.access(a2, os.W_OK) and os.stat(a2 / "plan.md").st_mode & 0o200
+    assert (a2 / "during_play.txt").read_text() == "own"   # whatever differs from the last pass is a change
+    (a2 / "gait.py").write_text("from A2")
+    (a3 / "gait.py").write_text("from A3, newer")
+    os.utime(a2 / "gait.py", ns=(1_000_000_000, 1_000_000_000))
+    os.utime(a3 / "gait.py", ns=(2_000_000_000, 2_000_000_000))
+    (a2 / "plan.md").write_text("plan B")                  # an edit of a synced file
+    ts.sync_once()
+    assert all((d / "gait.py").read_text() == "from A3, newer" for d in (a1, a2, a3)), "the newer change wins"
+    assert (a1 / "plan.md").read_text() == "plan B" == (a3 / "plan.md").read_text() and ts.stats["conflicts"] >= 1
+    assert not (b1 / "gait.py").exists() and not (b1 / "plan.md").exists()       # the other side never
+    old, new = os.urandom(96 * 1024), os.urandom(96 * 1024)
+    (a1 / "policy.bin").write_bytes(old)
+    ts.sync_once()
+    assert (a2 / "policy.bin").read_bytes() == old
+    time.sleep(0.01)
+    (a1 / "policy.bin").write_bytes(new)
+    # the window closes (the world resumes) in the middle of copying policy.bin
+    chunk, check, copy, n = teamspace.CHUNK, ts._check, ts._copy, {"copying": False, "chunks": 0}
+
+    def copying(*a, **k):
+        n["copying"] = True
+        return copy(*a, **k)
+
+    def checked():
+        if n["copying"]:
+            n["chunks"] += 1
+            if n["chunks"] == 4:
+                ts.freeze()
+        check()
+    teamspace.CHUNK, ts._check, ts._copy = 4096, checked, copying
+    try:
+        ts.sync_once()
+    finally:
+        teamspace.CHUNK, ts._check, ts._copy = chunk, check, copy
+    assert n["chunks"] == 4 and ts.frozen.is_set()
+    assert (a2 / "policy.bin").read_bytes() == old == (a3 / "policy.bin").read_bytes(), "the old file stays"
+    assert not [x for d in (a2, a3) for x in os.listdir(d) if x.startswith(teamspace.TMP_PREFIX)]
+    ts.sync_once()                                         # the seal of the resume
+    assert phase(a1) == "play" and read_only(a1) and read_only(a2) and read_only(a3)
+    doc = json.loads((data / "team_space.json").read_text())
+    assert [f["why"] for f in doc["freezes"]] == ["kick_off", "resume"], doc["freezes"]
+    assert doc["freezes"][1]["after"] == "review@500" and not doc["freezes"][1]["identical"]["A"]
+    w = doc["windows"]
+    assert len(w) == 1 and w[0]["label"] == "review@500" and w[0]["closed_at"] and w[0]["copied"] >= 5, w
+    assert w[0]["open_stats"]["copied"] == doc["freezes"][0]["stats"]["copied"]      # nothing copied in play
+    # the next window brings the new file; the end seals for good
+    assert ts.open_window("review@900")
+    ts.sync_once()
+    assert (a2 / "policy.bin").read_bytes() == new == (a3 / "policy.bin").read_bytes()
+    ts.end()
+    assert not ts.open_window("review@901")                # after the end: never again
+    ts.sync_once()
+    assert ts.done() and read_only(a2) and ts.result["sides"]["A"]["identical"], ts.result
+    doc = json.loads((data / "team_space.json").read_text())
+    assert [f["why"] for f in doc["freezes"]] == ["kick_off", "resume", "end"] and len(doc["windows"]) == 2
+    assert doc["freezes"][2]["identical"] == {"A": True, "B": True}
+    ts.release()
+    shutil.rmtree(root)
+
+
+def test_team_space_thread_follows_the_world_and_the_service_opens_windows_in_reviews():
+    """core 0.5.33: the sync thread seals every stop and reopens the copies for every window (a change of state
+    within a pass abandons it), and ends after the end; the realtime service opens a window in each review and
+    stops the sync at the kick-off and at every resume (final.json team_space counts them)."""
+    from core import taskspec, teamspace
+    root = Path(tempfile.mkdtemp(prefix="core-test-tst-"))
+    ts = teamspace.TeamSpace(root / "ts", {"A": ["A1", "A2"]}, period_s=0.05).start()
+    a1, a2 = root / "ts" / "A1", root / "ts" / "A2"
+    (a1 / "x.txt").write_text("1")
+    _ts_until(lambda: (a2 / "x.txt").exists())
+    ts.freeze()
+    ts.wait(5)
+    assert not (os.stat(a2 / "x.txt").st_mode & 0o222) and ts.result["sides"]["A"]["identical"]
+    assert ts.open_window("review@1")
+    _ts_until(lambda: os.stat(a2).st_mode & 0o200 and ts.unsealed == 1)
+    (a2 / "y.txt").write_text("2")
+    _ts_until(lambda: (a1 / "y.txt").exists())
+    ts.freeze()                                            # a resume, then at once the next window: sealed in order
+    assert ts.open_window("review@2")
+    _ts_until(lambda: ts.sealed == 2 and ts.unsealed == 2)
+    (a1 / "z.txt").write_text("3")
+    _ts_until(lambda: (a2 / "z.txt").exists())
+    ts.end()
+    ts.thread.join(5)
+    assert not ts.thread.is_alive() and ts.done() and not (os.stat(a1 / "z.txt").st_mode & 0o222)
+    whys = [f["why"] for f in ts.freezes]               # the quick resume + window: sealed once or twice
+    assert whys[0] == "kick_off" and whys[-1] == "end" and set(whys[1:-1]) == {"resume"}, ts.freezes
+    shutil.rmtree(root, ignore_errors=True)
+    # the service: one window per review, a stop at the kick-off and at every resume
+    sides = {"A1": "home", "A2": "home", "B1": "away", "B2": "away"}
+    space = Path(tempfile.mkdtemp(prefix="core-test-tss-"))
+    os.environ["RO_TEAM_SPACE"] = str(space)
+    taskspec.reset()
+    try:
+        svc, post = service(list(sides), sides)
+    finally:
+        os.environ.pop("RO_TEAM_SPACE", None)
+        taskspec.reset()
+    t = svc.teamspace
+    assert t is not None and sorted(t.sides) == ["away", "home"]
+    (space / "A1" / "prep.txt").write_text("p")
+    _ts_until(lambda: (space / "A2" / "prep.txt").exists())
+    for s in sides:
+        post["start"](s, {})
+    _ts_until(lambda: svc.phase == "review")
+    assert t.closes == 1 and t.opens == 1 and not t.frozen.is_set() and t.windows[0]["label"].startswith("review@")
+    _ts_until(lambda: t.unsealed == 1)
+    (space / "B2" / "review.txt").write_text("r")
+    _ts_until(lambda: (space / "B1" / "review.txt").exists())
+    assert not (space / "A1" / "review.txt").exists()
+    for s in sides:
+        post["ready"](s, {"why": "w", "plan": "p"})
+    _ts_until(lambda: svc.phase == "running")
+    assert t.frozen.is_set() and t.closes == 2
+    _ts_until(lambda: t.sealed == 2)
+    assert not (os.stat(space / "B1" / "review.txt").st_mode & 0o222)
+    stop = threading.Event()
+    th = [threading.Thread(target=play, args=(svc, post, s), daemon=True) for s in sides]
+    for x in th:
+        x.start()
+    fin = finish(svc)
+    stop.set()
+    tsf = fin["team_space"]
+    assert tsf["frozen"] and tsf["windows"] == t.opens >= 1 and tsf["stops"] >= 2, tsf
+    t.wait(5)
+    assert t.done()
+    shutil.rmtree(space, ignore_errors=True)
+
+
 if __name__ == "__main__":
     sys.exit(main())

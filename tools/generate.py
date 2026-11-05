@@ -2227,7 +2227,8 @@ TEAM_SPACE_ROOT = "/teamspace"       # the world's mount of every seat's team wo
 def team_space(d, t) -> str | None:
     """The seat path of the team workspace (core 0.5.30, sport.toml [team_space] path, e.g. "/team") when the task's
     format gives a side more than one seat and the task's track is listed ([team_space] tracks), else None. Each seat
-    mounts its own volume there; the world syncs the copies of a side until the kick-off (core/teamspace.py)."""
+    mounts its own volume there; the world syncs the copies of a side until the kick-off and again in every review
+    window (core 0.5.33; core/teamspace.py)."""
     ts_decl = d.get("team_space")
     if not isinstance(ts_decl, dict) or not ts_decl.get("path"):
         return None
