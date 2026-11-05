@@ -1685,10 +1685,10 @@ def resolve_task(a) -> Path:
         return Path(a.task).resolve()
     p = cases()[a.case]
     t = p["task"]
-    if "/" in t:                          # a directory relative to the repo (the soccer pilot's own generator)
+    if "/" in t:                          # a directory relative to the repo (a case with its own generator)
         d = (REPO / t)
         cands = [x for x in sorted(d.glob("*")) if (x / "task.toml").exists()] if d.is_dir() else []
-        cands = [x for x in cands if x.name.endswith("-cpu")] or cands     # soccer v5: the CPU tier by default
+        cands = [x for x in cands if x.name.endswith("-cpu")] or cands     # a CPU tier, when the generator writes tiers
         if len(cands) == 1:
             return cands[0]
         raise SystemExit(f"{a.case}: give --task (the case's task directory under {d}: {[c.name for c in cands]})")

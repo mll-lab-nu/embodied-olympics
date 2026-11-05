@@ -35,8 +35,8 @@ robot act in time.
 
 | Ability | Meaning | Typical sports | How it shows (metrics) |
 |---|---|---|---|
-| **A1 3D space** | recover 3D from camera images only: position, depth, orientation, camera geometry, occlusion, fusing several views; reason about angles, lines and slopes in 3D | table tennis (triangulation from two cameras), billiards (bank-shot lines), golf (slopes), foosball (occluding figures) | share of points lost to misperception; the gap of a perception ablation |
-| **A2 Physical dynamics** | predict how objects move: flight, drag, spin, bounce, friction, collision, wind; infer parameters from observation (how much friction this surface has, how strong the wind is) | table tennis and tennis (spin and bounce), badminton (high drag), curling and bowling (friction and collision chains), archery and disc golf (wind) | landing-point prediction error; stability of results when physical parameters vary |
+| **A1 3D space** | recover 3D from camera images only: position, depth, orientation, camera geometry, occlusion, fusing several views; reason about angles, lines and slopes in 3D | table tennis (triangulation from two cameras), billiards (bank-shot lines), soccer (occluding players) | share of points lost to misperception; the gap of a perception ablation |
+| **A2 Physical dynamics** | predict how objects move: flight, drag, spin, bounce, friction, collision, wind; infer parameters from observation (how much friction this surface has, how strong the wind is) | table tennis and tennis (spin and bounce), badminton (high drag), curling and billiards (friction and collision chains), javelin (flight and drag) | landing-point prediction error; stability of results when physical parameters vary |
 | **A3 Embodiment and execution** | know what the robot can do (reach, speed, torque) and turn intent into accurate action; on the Engineer track, also build the control stack: trajectories, inverse kinematics, tracking | every sport | hit rate and precision; "out of reach" losses; the steps of the scoring ladder |
 | **A4 Time and latency** | know how old an image is, how long thinking and the program take, how long the arm needs to follow, and compensate for what the world will be when the action takes effect | every real-time sport | timing error at contact; "too late" losses |
 
@@ -86,7 +86,7 @@ physics = ["spin_bounce"]
   previews only gets a warning).
 - `tools/check` stage 1 requires the section; `python3 tools/capabilities.py` prints the sport x capability matrix
   (JSON) of every sport, and `python3 tools/capabilities.py check` validates all declarations.
-- Comment each value with the reason, as `sports/tabletennis/sport.toml` does.
+- Comment each value with the reason, as `sports/badminton_g1/sport.toml` does.
 
 ## 3. Evaluation settings
 

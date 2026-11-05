@@ -158,15 +158,12 @@ official matches of a season, the sport owner does three things, in the sport's 
 
    | sport | what `scores()` counts | suggested `[score]` |
    |---|---|---|
-   | table tennis | points of the game (single: with `opponent`) | `share` (point share), `forfeit = 0`, `range = [0, 1]` |
-   | badminton | points | `share` |
+   | table tennis, badminton | points of the game (single: with `opponent`) | `share` (point share), `forfeit = 0`, `range = [0, 1]` |
    | tennis | points | `share` (a `hook` on points if `scores()` counts games or sets) |
-   | soccer | goals | `margin` (goal difference), a fixed `forfeit` floor (e.g. the rulebook's 0:3 forfeit score, -3) |
-   | darts | **legs** | `hook`: the mean score per dart, `forfeit = 0` |
-   | air hockey, foosball, fencing, curling | points / goals | `share` or `margin` |
+   | soccer, baseball | goals / runs | `margin` (goal or run difference), a fixed `forfeit` floor (e.g. the mercy rule's margin, -10) |
+   | curling | points | `share` or `margin` |
    | billiards | **balls left (lower is better)** | `hook` (e.g. the share of own balls pocketed); never `share` |
-   | archery, basketball | total score / makes (single) | `own` (or a `hook` per arrow / per shot) |
-   | golf putting, disc golf, bowling, baseball single, drone, racing | strokes and the like, not always higher-is-better | a `hook` that makes higher better (e.g. minus the strokes) |
+   | javelin, drone, racing | distances, times and the like, not always higher-is-better | a `hook` that makes higher better (e.g. minus the time) |
 
    `tools/check` stage 1 checks the declaration (a sport with hidden seeds must have one); the generic test
    `continuous_score` checks the values (finite, within `range`, never below `forfeit`; a no-show gets `forfeit`).
@@ -290,7 +287,7 @@ hooks' `DELAY` and `ACTION_LEVEL`, else delay 0 observing every 5 steps, the hig
 to read the score (`read=lambda result: {...}` over play.py's `result.json`, e.g. for racing, whose scores are
 per-side dicts). Without a truth variant the camera reference stands in for the truth matches and stage 5 prints a
 NOTE; once the sport is frozen a stand-in fails: add a truth variant before the freeze
-(`sports/foosball/screen/reference.py` is the example, about 30 lines). A sport that does not declare `[reference]
+(`sports/badminton_g1/screen/reference.py` is the example, about 30 lines). A sport that does not declare `[reference]
 match` gets a warning until it is frozen, then a failure.
 
 ## Add the two modes to a sport
@@ -311,7 +308,7 @@ test's number is a diagnostic). Each item has an automatic check:
 
 1. **Choose the robot**: one from `bodies/` (`sport.toml [body]`; a fixed-base arm uses `[arm] body`); the assembled
    configuration (robot + hand or tool + controller) gets a version hash from `bodies/assembly.py`. A sport without a
-   robot declares its own machine in `[modes.low] machine` (a launcher, a car, foosball rods). `declare.py` requires
+   robot declares its own machine in `[modes.low] machine` (a launcher, a car). `declare.py` requires
    exactly one of the two.
 2. **Real limits**: every robot command goes through the shared limit and servo modules (`bodies/servo.py`,
    `bodies/limits.py`); the platform's high-level skills and the player's low-level commands pass the same check;
@@ -341,7 +338,7 @@ test's number is a diagnostic). Each item has an automatic check:
    reference` (wins from the cameras only); low = `lowlevel/reference/`, implementing the skill with the manifest's
    tools only, API test >= `thresholds.reference_min`, deterministic.
 8. **Boundary baseline** (robot and mode rule 5): `lowlevel/boundary/` is the simplest implementation that uses only
-   the tools and develops no skill (table tennis: IK holds the paddle in the ball's path; hello: aim and a fixed
+   the tools and develops no skill (a racket sport: IK holds the racket in the ball's path; hello: aim and a fixed
    release speed); API test <= `thresholds.boundary_max` (= the manifest's `[boundary] threshold`). If that fails,
    tighten the contract's success condition; never remove tools.
 9. **Hidden requests**: sampled from our reference player's real matches, keeping only those feasible under real
@@ -372,7 +369,7 @@ test's number is a diagnostic). Each item has an automatic check:
     may give `state_of(seat, match, cmd)`), and `apply` accepts `noop`. `tools/generate.py` then gives every seat of
     the low-level tasks a skill container (no network, read-only, cannot see the simulator, the skill runs as nobody,
     its compute time counts as match time). A local live run: `python3 tools/live.py tasks/<low-level task> OUT
-    oracle` (one container). Table tennis is the example (`sports/tabletennis`).
+    oracle` (one container). Badminton is the example (`sports/badminton_g1`).
 
 The mode switch introduces no new abilities (`[capabilities]` is the same for both modes). A change to
 `framework/skilleval/` itself is a separate PR (every two-mode sport uses it; run stage 6 of each afterwards).

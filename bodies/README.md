@@ -469,7 +469,6 @@ bodies.policies table`):
 | `agile` | AGILE (G1 velocity-height walking) | unitree_g1 | `walk` | nvidia-isaac/WBC-AGILE @ `6830cf995`, Apache-2.0 | LICENSE.agile, agile.py, agile.toml, agile_g1_velocity_height.npz |
 | `unitree_walk` | Unitree RL walking (unitree_rl_gym) | unitree_g1, unitree_h1 | `walk` | unitreerobotics/unitree_rl_gym @ `276801e46`, BSD-3-Clause | LICENSE.unitree_rl_gym, g1_deploy_mujoco.yaml, h1_2_deploy_mujoco.yaml, motion.npz, unitree_walk.py, unitree_walk.toml |
 | `g1_kick` | G1 model-based kick | unitree_g1 | `kick` | platform code: model-based | kick.py |
-| `sai_t1_walk` | T1 lower-body walking (booster_soccer_models) | booster_t1 | `walk`, `stand` | SaiResearch/booster_soccer_models @ `c742ca866`, MIT | NOTICE.md, lower_t1.yaml, lower_t1_control.pt |
 | `hsl_loco` | T1 / T2 learned walking (RLSKILL loco) | booster_t1_23dof, booster_t2 | `walk`, `stand` | platform-trained: RLSKILL (handoff rlskill_1027.md) | loco.npz, skills.py |
 | `hsl_getup` | T1 / T2 learned get-up (RLSKILL getup) | booster_t1_23dof, booster_t2 | none | platform-trained: RLSKILL (handoff rlskill_1027.md) | getup.npz, skills.py |
 | `hsl_kick` | T1 / T2 learned kick (RLSKILL kick) | booster_t1_23dof, booster_t2 | `kick` | platform-trained: RLSKILL (handoff rlskill_1027.md) | kick.npz, skills.py |

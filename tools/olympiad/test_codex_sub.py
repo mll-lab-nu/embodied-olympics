@@ -81,7 +81,7 @@ def test_player_row_matches_the_runners():
 
 def test_generated_compose_passes_codex_per_seat_only():
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run([sys.executable, str(REPO / "tools" / "generate.py"), "--out", tmp, "curling"], check=True,
+        subprocess.run([sys.executable, str(REPO / "tools" / "generate.py"), "--out", tmp, "curling_g1"], check=True,
                        capture_output=True)
         composes = {p.parent.parent.name: p.read_text() for p in Path(tmp).glob("*/environment/docker-compose.yaml")}
     assert composes and any("duel" in t for t in composes), list(composes)

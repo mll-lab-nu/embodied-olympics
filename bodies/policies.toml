@@ -184,30 +184,6 @@ role = "code"
 sha256 = "c664f7b536ac81667426decde49f937f1068d775c5fb7605a812cc0e95d5e110"
 
 [[policy]]
-id = "sai_t1_walk"
-title = "T1 lower-body walking (booster_soccer_models)"
-bodies = ["booster_t1"]
-prompt = "The released Booster T1 lower-body walking policy (SaiResearch booster_soccer_models, MIT licence): its weights and configuration are in your toolkit; every 20 ms it maps a velocity command (vx, vy, wz) to the targets of the 12 leg joints."
-commands = { walk = "v = [vx, vy, wz] (m/s, m/s, rad/s), held until replaced", stand = "no fields: a zero walking command" }
-service = "the world runs it for the robots' legs (sports/soccer/soccer.py, 50 Hz policy, PD at 500 Hz)"
-source = { kind = "release", repo = "https://huggingface.co/SaiResearch/booster_soccer_models", commit = "c742ca8668fa88011035ee2505e043bd36488913", licence = "MIT", file = "robot/lower_t1_control.pt, config/lower_t1.yaml", note = "a third-party release (ArenaX Labs), not Booster Robotics' own walking policy; the repository has no Booster-released walking policy for the T1 or T2" }
-[[policy.files]]
-body = "booster_t1"
-path = "sports/soccer/models/robot/lower_t1_control.pt"
-role = "weights"
-sha256 = "697cac61dbed2e76f25519c97ceb686f244d065dabf7d5d7ca386573143d215b"
-[[policy.files]]
-body = "booster_t1"
-path = "sports/soccer/models/config/lower_t1.yaml"
-role = "config"
-sha256 = "44e439e62b7ace4213840b659dd05ab50d9f866f4bf4fca44e2476162088171b"
-[[policy.files]]
-body = "booster_t1"
-path = "sports/soccer/models/NOTICE.md"
-role = "licence"
-sha256 = "00d3b71cb562dd4704f6be94d781b15d2f049d31c5cafe58332b9bbcef973ace"
-
-[[policy]]
 id = "hsl_loco"
 title = "T1 / T2 learned walking (RLSKILL loco)"
 bodies = ["booster_t1_23dof", "booster_t2"]

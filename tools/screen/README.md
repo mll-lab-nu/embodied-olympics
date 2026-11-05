@@ -3,7 +3,7 @@
 The checks of step 4 of the construction and screening process (model-free verification;
 [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) §7) that need many matches: reference solution, skill necessity, simple baselines and capability
 sensitivity. They run only built-in programs (no model) in the sport's own image, on the same simulator directory a
-generated task gets. Table tennis is the first sport through them (`sports/tabletennis/screen/hooks.py`). B9 (the upper-bound feasibility test of step 2) stays the sport's own test
+generated task gets. Each sport's hooks are its `screen/hooks.py` (e.g. `sports/curling_g1/screen/hooks.py`). B9 (the upper-bound feasibility test of step 2) stays the sport's own test
 (`sport.toml [modes] b9_test`, `tools/check` stage 6); engineering and isolation checks are `tools/check` stages 1–6.
 
 ```

@@ -28,10 +28,8 @@ if [ -n "$shard" ] && [ ${#sports[@]} -gt 0 ]; then
   mapfile -t sports < <("$py" - "$shard" "${sports[@]}" <<'PY'
 import sys
 from pathlib import Path
-SECONDS_OF = {"soccer_ssl": 1223, "sim3d": 1025, "airhockey": 791, "beachvolleyball": 731, "basketball3x3": 638,
-              "soccer_hsl": 532, "billiards": 195, "discus": 176, "drone": 171, "javelin": 168, "racing": 94,
-              "tabletennis": 57, "badminton": 52, "curling": 52, "stuntcar": 32, "foosball": 24, "bowling": 21,
-              "tennis": 16, "racing_full": 13}
+SECONDS_OF = {"soccer_ssl": 1223, "beachvolleyball": 731, "basketball3x3": 638, "soccer_hsl": 532, "drone": 171,
+              "javelin": 168, "stuntcar": 32, "racing_full": 13}
 PRELOAD_LAST = 300
 i, n = (int(x) for x in sys.argv[1].split("/"))
 assert 0 <= i < n, sys.argv[1]

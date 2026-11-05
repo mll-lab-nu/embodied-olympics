@@ -10,7 +10,7 @@ file passes them to that seat's proxy only), forwards to https://chatgpt.com and
 The proxy URL is the seat's `think_proxy_url` (task.toml [[seats]] agent_kwargs, e.g. http://sim:18090/v1; a trailing
 /v1 is dropped), else RCB_THINK_PROXY_URL. Through the run scripts:
 
-    tools/olympiad/run_solo.sh --task curling-match-program-standard --agent astra-sub
+    tools/olympiad/run_solo.sh --task curling_g1-match-program-lowlevel-standard --agent astra-sub
 """
 from __future__ import annotations
 

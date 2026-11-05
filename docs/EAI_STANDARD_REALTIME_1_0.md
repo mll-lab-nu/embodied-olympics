@@ -2,8 +2,8 @@
 
 Status: **proposal** (2026-10-02), to be accepted through a protocol-change PR (the repository task protocol v1.0, D1; its rules are checked by
 `tools/ci/check-protocol-v1.py`).
-Reference implementation: table tennis, `tasks/tabletennis-match-wallclock-program-standard` (single player) and
-`tasks/tabletennis-duel-wallclock-program-standard` (two players).
+Reference implementation: badminton (Unitree G1), `tasks/badminton_g1-match-program-standard` (single player) and
+`tasks/badminton_g1-duel-program-standard` (two players).
 
 ## Why a separate protocol
 
@@ -81,7 +81,7 @@ The sections are Task, Time, Write a program, Interface, Rules, Geometry and phy
 
 ## Turn-based sports: `eai-standard-turn/1.0`
 
-Precision sports (darts, archery, bowling, golf putting, basketball shooting, billiards, curling) wait for the player,
+Precision sports (billiards, curling) wait for the player,
 so they need no real-time clock. They share everything above (sidecar, program play with a live metered model session,
 one action in flight, metering proxy, offline seat, run-time configuration, verifier fields, no twin) except:
 

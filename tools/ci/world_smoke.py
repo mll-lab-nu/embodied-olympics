@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """World-builds smoke of one sport (fw-ci.yml, job golden; tools/ci/runner/world_smoke.sh runs it per sport): cheap
 checks that the sport's world and its seat's toolkit build from what the generator copies, for the sports a change
-can affect (tools/ci/scope.py), soccer and soccer_hsl included although their golden replays run nightly.
+can affect (tools/ci/scope.py).
 
     python3 tools/ci/world_smoke.py SPORT
 

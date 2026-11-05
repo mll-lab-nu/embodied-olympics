@@ -48,7 +48,7 @@ Two shared libraries sit beside the parts:
 
 - **`bodies/`**: the robot library (models, actuator limits with their sources, the one servo / limit path every
   command goes through, optional control libraries). A sport either uses a robot from it or brings its own machine
-  (a car, a drone, foosball rods).
+  (a car, a drone).
 - **`renderers/`**: camera renderers (MuJoCo by default). A renderer never changes physics; it draws the same scene
   with the same camera poses. The physics engine is fixed per sport; the renderer is a task parameter, and a
   spectator video may be re-rendered with any renderer.
@@ -154,7 +154,7 @@ Each sport declares its formats in `sport.toml [formats.*]`:
 
 | Format | Who plays |
 |---|---|
-| solo | one seat alone, scored by its own result (archery, discus, a time trial) |
+| solo | one seat alone, scored by its own result (javelin, a time trial) |
 | match | one seat against the platform's scripted opponent, at graded levels L1 < L2 < L3 (a recognised champion program may be the top level); the opponent runs as a platform seat with the same timing and information rules as a player |
 | duel | two entrants, one side each; both first orders are played on the same seed, and execution scatter is drawn from independent per-seat streams that swap between the two games of a pair |
 | team | one seat per robot, a team channel per side (distributed control); a team sport may also be played with one seat commanding its whole side (coach control) |
@@ -314,7 +314,7 @@ your own model credentials, passed as files only.
 
 ```bash
 python3 tools/generate.py                                   # write every task package
-./eo run --task tabletennis-match-athlete --entry oracle    # one match with the built-in reference player
+./eo run --task badminton-g1-match-athlete --entry oracle   # one match with the built-in reference player
 ./eo show runs/<fixture>/run-1                              # the record, the verdict, the evidence check
 ./eo judge runs/<fixture>/run-1                             # judge again from the evidence
 ./eo comp dryrun OUT --check                                # six demo competitions, no model, no simulator

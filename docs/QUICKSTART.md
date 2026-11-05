@@ -40,16 +40,16 @@ bash tools/ci/run_all.sh                      # every static check (locks, proto
 `runs/<fixture>/run-<n>/` (`run.json`, `evidence.json`, `verdict.json`). A void Run is rerun with the same seed.
 
 ```bash
-./eo run --task tabletennis-match-athlete --entry oracle                      # ComposeBackend (default)
-./eo run --task tabletennis-duel-engineer --entry A=oracle --entry B=oracle --seed 2 --first B
-./eo run --task tabletennis-match-athlete --entry opus \
+./eo run --task badminton-g1-match-athlete --entry oracle                     # ComposeBackend (default)
+./eo run --task badminton-g1-duel-engineer --entry A=oracle --entry B=oracle --seed 2 --first B
+./eo run --task badminton-g1-match-athlete --entry opus \
          --credential A:CLAUDE_CODE_OAUTH_TOKEN=<file>[:<variable in the file>]   # a model on Compose
-./eo run --task tabletennis-match-athlete --entry opus --backend harbor --env-file <file>   # HarborBackend
+./eo run --task badminton-g1-match-athlete --entry opus --backend harbor --env-file <file>   # HarborBackend
 ./eo run --task drone-duel-engineer --entry oracle --backend apptainer --scheduler slurm --site SITE.toml  # below
 ./eo show runs/<fixture>/run-1                # the record, the verdict, the evidence check
 ```
 
-- TASK is a `taskspec.json` `task_key` (`tabletennis-match-athlete`) or the task directory name.
+- TASK is a `taskspec.json` `task_key` (`badminton-g1-match-athlete`) or the task directory name.
 - Entries are `players/players.toml` ids (`oracle`, `opus`, `astra`, `luna`, ...). The built-in `nop` never opens a
   session, so a Run with it is judged void (`platform/no_session`).
 - Every Run reserves whole cores in the pool ledger (`python3 tools/pool_alloc.py show`) and releases them; float mode

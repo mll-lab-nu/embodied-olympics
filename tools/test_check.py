@@ -497,7 +497,7 @@ class PracticePlayerInCheckSim(unittest.TestCase):
     def test_practice_player_only_with_the_tests(self):
         import gen_package
         import sportlib
-        for sport in ("soccer_hsl", "sim3d"):
+        for sport in ("soccer_hsl", "badminton_g1"):
             d = sportlib.decl(sport)
             nd = sportlib.practice_player_dir(d)
             self.assertEqual(nd, "practice_player")
@@ -588,7 +588,7 @@ class OpenControl(unittest.TestCase):
     def test_generated_open_task_has_no_skill_container(self):
         """A real open-control sport's low task as generated: the stage-6 legal-control and static isolation rows."""
         import generate
-        sport = "tabletennis"
+        sport = "badminton_g1"
         tid, t = next((i, x) for i, x in generate.tasks_of(sport) if x.get("action_level") == "low")
         with tempfile.TemporaryDirectory() as tmp:
             task = generate.write_task(sport, tid, t, Path(tmp))
