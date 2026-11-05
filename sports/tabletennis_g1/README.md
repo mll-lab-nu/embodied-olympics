@@ -50,6 +50,13 @@ the platform opponent's body controller (`refkit/g1tt_striker.npz` re-saved from
 Its decisions (perception, aim, serves) are the reference's, not any official level's. Strength: `sport.toml
 [devworld.practice_player] strength` (`screen/practice_player_hooks.py`).
 
+Re-test level 21 (11-04, Chi item 3, as badminton_g1 #665 / #661): `[devworld.practice_player] platform_levels = [21]`
+copies `practice_player/` into the simulator directory (`[package] private_official`, never a seat). At level 21 the
+world's opponent is `sim/opponent.py` `PartnerProgram`: RefPartner on robot B with its practice-world view (the
+whitelisted state plus `state.robot.practice_truth`, no images) and /spec, every 2 control steps, its act checked by the
+joint layer's `validate`, in the platform seat. Level 21 is used only by `retest.toml` (the strongest re-test tier); it
+is never a task level (`tests/test_tabletennis_g1.py` `test_retest_level_is_never_offered`).
+
 Variants: `partner:Partner` (up to g1tt-11: a camera-only program of its own with an earlier striker checkpoint,
 `partner_body.npz`; vs L1 1/10 at g1tt-10, too weak for C3-strong), kept selectable.
 

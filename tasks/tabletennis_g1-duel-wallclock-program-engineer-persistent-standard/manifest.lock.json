@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:13e6c05950e8d7fb6a2467b3cd54d903bca013507ea4072f405161bee828411b",
+   "digest": "sha256:a6a2e0ae62d7bad238d543a75df7f3751c1eb7baab89d60d388b736e40a7903e",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-12+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "tabletennis_g1-practice-player@g1tt-12+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:9aec9bb12e228963ca7c1ed7e47fc74b8f6849e62bc07ad20d99a1b9e60bc23e",
+   "digest": "sha256:42251add1743a062a9061b5d6b992e15fc0c9fea83431831439c31289175916f",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-world@g1tt-12+core-0.5"
   },
@@ -44,7 +44,7 @@
    "ref": "tabletennis-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:11b852ace33bf03558cc15cbd5f13ddff5d3b3a0b215eea157fd7b074bb6dfaa",
+   "digest": "sha256:1af61b7947bad49df1da51d4766562535e656e2a47037dfe104b3957e2da7229",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "tabletennis_g1-toolkit@g1tt-12+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:4d0071380d15a28444976c593ba47799719181dd8122a33bd71026b3d2eacc45",
+   "digest": "sha256:44863439fb5998f2c96a93c4eb71533a4c84a176c0bdce0afa623eb3817b9807",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world-decl@g1tt-12+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:707d6f06273382620fd4c41fd843ed99cdd66f7ce711d574e78826a393b512d3",
+   "digest": "sha256:59f256017dfa781a5e513ecbae950d735bbb39fe948b2e1d223ac809371d147f",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world@g1tt-12+core-0.5"
   }
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "tabletennis_g1-duel-wallclock-program-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:d8d6aff803ff70844084fed36999bcf73e462129388d91d215aacbba0dc73716",
+   "source": "sha256:606966b48cdbffdbfeafcbbf8e7447c9a074403c4fdfa189da7527cfcba922f7",
    "stale": null
   },
   "resolver": "framework.task.lock",

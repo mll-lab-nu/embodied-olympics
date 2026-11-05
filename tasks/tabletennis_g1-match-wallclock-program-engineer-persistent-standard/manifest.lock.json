@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:06fb6953cbaabdff85279031db93bc1d1339ceab9bb1ea3330dcced3f848105d",
+   "digest": "sha256:d93659b93aaae89749ca56548f730e3aa8baa2c5bcf2cd8233374ef3421d76e5",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-12+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "tabletennis_g1-practice-player@g1tt-12+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:ca2e28605f3794e7320979e28be59994fea8cde77d94bb676dbb401827370bf5",
+   "digest": "sha256:d7c5949424b7eb268d5455f8b0217564ecf02607a8f3471e8cc64d936ea852b4",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-world@g1tt-12+core-0.5"
   },
@@ -44,7 +44,7 @@
    "ref": "tabletennis-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:343edeb1b7723213798f22352ab3da237b2133197e55257da7650dbfc525be93",
+   "digest": "sha256:cf5653615458a651e22e104c8c6de5f9972d53c4f9f26da095de0ed63a988fb2",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "tabletennis_g1-toolkit@g1tt-12+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:32a3d7f5f7fa44b7f08b0dacc7d549e37d89cc78768d3078810dd404ac0ac6d4",
+   "digest": "sha256:c77a9f4abee624b124d15ca6da5970cfa3c6bc03cc89a825e2175e6461efbc06",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world-decl@g1tt-12+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:707d6f06273382620fd4c41fd843ed99cdd66f7ce711d574e78826a393b512d3",
+   "digest": "sha256:59f256017dfa781a5e513ecbae950d735bbb39fe948b2e1d223ac809371d147f",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world@g1tt-12+core-0.5"
   }
@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:80b235a4f1fbe70ac729cc3200b8822d5bf2fedd9fb37668accdf0d0eb203be2",
+   "digest": "sha256:a0ad56afbfbd15db8d8c5bf47fca14a7a109fe7bae2a754408ffd31fa7405557",
    "ref": "private://tabletennis_g1/opponent"
   },
   "seed_pool": {
@@ -125,7 +125,7 @@
   },
   "legacy_task_id": "tabletennis_g1-match-wallclock-program-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:d8d6aff803ff70844084fed36999bcf73e462129388d91d215aacbba0dc73716",
+   "source": "sha256:606966b48cdbffdbfeafcbbf8e7447c9a074403c4fdfa189da7527cfcba922f7",
    "stale": null
   },
   "resolver": "framework.task.lock",
