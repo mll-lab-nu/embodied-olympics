@@ -8,7 +8,9 @@ time, score: javelin, discus, sprints, a racing time trial), ranked by the mean 
     python3 tools/generate.py && python3 tools/generate.py check        # then regenerate the tasks
 
 Idempotent: a second run changes nothing (--check exits 1 if anything is left to rename). Meant for any branch based
-on a tree with the format `single`: rebase, run it, regenerate the tasks, review `git diff`, commit.
+on a tree with the format `single`: rebase, run it, regenerate the tasks, review `git diff`, commit. Before running,
+look for a format that is already called `solo` next to a `single` one (`git grep -n '"solo": {'`): both would
+become one key (tools/test_golden.py had both; its one-seat-against-a-scripted-opponent fixture is now `scripted`).
 
 What it renames (the format id and every name derived from it; the classification is in the PR / handoff
 review-notes/handoff/solorename.md):
