@@ -26,7 +26,7 @@ except ImportError:                        # loaded outside the package
     from seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
     from wake import pop_kwargs as pop_wake
 
-PLACEHOLDER_TOKEN = "sk-ant-oat01-rcb-think-proxy-placeholder-000000000000000000000000000000000000000000000000000"
+PLACEHOLDER_TOKEN = "sk-ant-oat01-rcb-think-proxy-placeholder-000000000000000000000000000000000000000000000000000"  # public-clean: allow (fake test value)
 PLACEHOLDER_API_KEY = "rcb-think-proxy-placeholder-not-a-key"     # gateway_auth = "api_key" (not a credential)
 
 
