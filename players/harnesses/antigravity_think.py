@@ -72,6 +72,12 @@ class AntigravityThink(SeatThink, AntigravityCli):
             raise ValueError(f"antigravity: no pinned release for version {self._version!r} "
                              f"(players/harnesses/antigravity_think.py RELEASES: {', '.join(RELEASES)})")
         url, sha512 = RELEASES[self._version]
+        # an installed seat image (apptainer_harness.installed_image) already holds the pinned binary in the seat
+        # user's home, and the match seat has no egress: keep it (GEMVM 11-05: the re-install failed "Could not
+        # resolve host" under --backend apptainer)
+        have = await self.exec_as_agent(environment, command=f"{AGY} --version 2>/dev/null || true")
+        if self._version in str(getattr(have, "stdout", "") or ""):
+            return
         await self.ensure_system_dependencies(environment, ("curl", "ca_certificates", "coreutils"))
         await self.exec_as_agent(environment, command=(
             "set -euo pipefail; d=$(mktemp -d); "

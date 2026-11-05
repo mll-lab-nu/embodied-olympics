@@ -41,6 +41,7 @@ Standard library only.
 """
 from __future__ import annotations
 
+import gzip
 import http.client
 import json
 import re
@@ -131,7 +132,7 @@ VENDOR_ROUTES = {
     # is this proxy. Model lock, effort cap, tool screen and metering are as for every route.
     # Antigravity CLI in account mode (a Google AI plan): the Code Assist API, CLOUD_CODE_URL=<proxy>. Its OAuth
     # refresh and user-info calls go through this proxy as CONNECT tunnels to the Google auth hosts only.
-    "cloudcode": {"upstream": "https://cloudcode-pa.googleapis.com", "key": "", "auth": "seat", "wire": "cloudcode",
+    "cloudcode": {"upstream": "https://daily-cloudcode-pa.googleapis.com", "key": "", "auth": "seat", "wire": "cloudcode",
                   "paths": set(), "tunnel_hosts": ("oauth2.googleapis.com:443", "www.googleapis.com:443")},
     # Kimi Code CLI logged in to a Kimi Code membership (`kimi login`): KIMI_CODE_BASE_URL=<proxy>/coding/v1.
     "kimi_code": {"upstream": "https://api.kimi.com", "key": "", "auth": "seat", "wire": "chat",
@@ -161,7 +162,10 @@ VENDOR_ROUTES = {
                           "strip_fields": ("dsh_session_log", "dsh_plugin_packages")},
 }
 CLOUDCODE_PATH = re.compile(r"^/v1internal:([A-Za-z]+)$")
+# Antigravity CLI 1.4.12 also calls fetchUserInfo and fetchAdminControls (its eligibility check: refused, the turn ends
+# with "Eligibility check failed") and retrieveUserQuotaSummary (plan usage) before every turn (GEMSUB, 11-05)
 CLOUDCODE_METHODS = {"loadCodeAssist", "onboardUser", "listExperiments", "fetchAvailableModels", "retrieveUserQuota",
+                     "retrieveUserQuotaSummary", "fetchUserInfo", "fetchAdminControls",
                      "streamGenerateContent", "generateContent", "countTokens", "recordCodeAssistMetrics"}
 VENDOR = VENDOR_ROUTES.get(ROUTE)
 SELFHOST_ENV = "EO_SELFHOST_ROUTES"
@@ -417,6 +421,19 @@ def side_pin(name) -> str | None:
     return None
 
 
+CLOUDCODE_TIER = re.compile(r"^(.+)-(minimal|low|medium|high|xhigh|max)$")
+
+
+def cloudcode_tiered(name) -> tuple[str, str] | None:
+    """Antigravity CLI 1.4.12 on the Code Assist API sends the effort in the model id ('gemini-4-argon-high', as
+    `agy models` lists them; GEMSUB 11-05): (model, effort) when the id has such a suffix and the model without it is
+    the seat's, else None."""
+    m = CLOUDCODE_TIER.match(bare_model(name))
+    if not m or not MODEL_LOCK or not any(m.group(1) == bare_model(x) for x in MODEL_LOCK):
+        return None
+    return m.group(1), m.group(2)
+
+
 def _level(x) -> int:
     x = str(x or "").strip().lower()
     return EFFORT_ORDER.index(x) if x in EFFORT_ORDER else -1
@@ -556,11 +573,23 @@ def screen(method: str, path: str, body: bytes | None, rec: dict) -> tuple[int, 
         return 400, "request body is not a JSON object", None
     model = payload.get("model") if "model" in payload else path_model(path)
     pinned = side_pin(model) if VENDOR is not None else None
+    suffixed = cloudcode_tiered(model) if VENDOR is not None and VENDOR["wire"] == "cloudcode" else None
+    if pinned and VENDOR["wire"] == "cloudcode":            # the Code Assist API names the effort in the model id
+        pinned = f"{pinned}-{EFFORT_PIN or 'high'}"
     if pinned:                                              # an auxiliary model: sent as the seat's model
         rec["model_alias"] = model
         if "model" in payload:
             payload["model"] = pinned
         model = pinned
+        suffixed = cloudcode_tiered(model) if VENDOR["wire"] == "cloudcode" else None
+    if suffixed:                                            # '<model>-<effort>': the lock checks <model>, the pin caps <effort>
+        base, asked = suffixed
+        sent = _capped(asked, EFFORT_PIN) if EFFORT_PIN else asked
+        rec["effort"] = sent
+        if sent != asked:
+            rec["effort_asked"] = asked
+            payload["model"] = f"{base}-{sent}"
+        model = base
     if not model_allowed(model):
         return 403, "model not allowed for this seat", None
     gone = strip_server_tools(payload)
@@ -582,6 +611,11 @@ def screen(method: str, path: str, body: bytes | None, rec: dict) -> tuple[int, 
         elif VENDOR["wire"] == "cloudcode":
             if isinstance(payload.get("request"), dict):
                 pin_effort(payload["request"], "gemini", EFFORT_PIN, rec)
+                if pinned:          # a side model's level the seat's model lacks (flash-lite MINIMAL; Argon: low and up)
+                    tc = (payload["request"].get("generationConfig") or {}).get("thinkingConfig")
+                    if isinstance(tc, dict) and str(tc.get("thinkingLevel", "")).lower() in ("none", "minimal"):
+                        rec.setdefault("effort_asked", tc["thinkingLevel"])
+                        tc["thinkingLevel"] = rec["effort"] = "LOW"
         else:
             pin_effort(payload, VENDOR["wire"], EFFORT_PIN, rec)
         if [g for g in gone if g.startswith("url:")]:      # content the provider would fetch from the web
@@ -1089,11 +1123,21 @@ def cloudcode_quota(path: str, status: int, body: bytes, rec: dict) -> None:
     if status >= 400:
         err = obj.get("error") if isinstance(obj, dict) else None
         rec["upstream_error"] = (json.dumps(err) if err else body[:500].decode(errors="replace"))[:500]
-    elif path.split("?")[0].endswith(":retrieveUserQuota") and isinstance(obj, dict):
-        rec["cloudcode_quota"] = obj
+    elif path.split("?")[0].endswith((":retrieveUserQuota", ":retrieveUserQuotaSummary")) and isinstance(obj, dict):
+        key = "cloudcode_quota" if path.split("?")[0].endswith(":retrieveUserQuota") else "cloudcode_quota_summary"
+        rec[key] = obj
         with LOCK:
-            USAGE["cloudcode_quota"] = {"at": round(time.time(), 3), **obj}
+            USAGE[key] = {"at": round(time.time(), 3), **obj}
             publish()
+    elif path.split("?")[0].endswith(":loadCodeAssist") and isinstance(obj, dict):
+        # the plan tier only (ids and names; no project or account fields)
+        tier = {k: {f: obj[k].get(f) for f in ("id", "name") if isinstance(obj[k], dict)}
+                for k in ("currentTier", "paidTier") if isinstance(obj.get(k), dict)}
+        if tier:
+            rec["cloudcode_tier"] = tier
+            with LOCK:
+                USAGE["cloudcode_tier"] = tier
+                publish()
 
 
 def open_tunnel(host: str, port: int, timeout: float = 30) -> socket.socket:
@@ -1173,8 +1217,30 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not _allowed_client(self.client_address[0]):
             self.send_error(403, "not your seat's proxy"); return
-        n = int(self.headers.get("Content-Length") or 0)
-        return self._forward(self.rfile.read(n) if n else b"")
+        return self._forward(self._body())
+
+    def _body(self) -> bytes:
+        """The request body: Content-Length, or chunked transfer coding (Antigravity CLI 1.4.12 streams its
+        streamGenerateContent requests chunked: read as Content-Length 0, the request went upstream empty and came
+        back 400 INVALID_ARGUMENT; GEMSUB 11-05). A gzip Content-Encoding is decoded so the screen sees JSON."""
+        if "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
+            parts = []
+            while True:
+                size = int(self.rfile.readline().split(b";", 1)[0].strip() or b"0", 16)
+                if size == 0:
+                    while self.rfile.readline() not in (b"\r\n", b"\n", b""):   # trailers
+                        pass
+                    break
+                parts.append(self.rfile.read(size))
+                self.rfile.readline()                                         # the chunk's CRLF
+            body = b"".join(parts)
+        else:
+            n = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(n) if n else b""
+        if body and (self.headers.get("Content-Encoding") or "").lower() == "gzip":
+            body = gzip.decompress(body)
+            del self.headers["Content-Encoding"]
+        return body
 
     def _forward(self, body: bytes | None) -> None:
         pre = {}
@@ -1342,6 +1408,7 @@ class Handler(BaseHTTPRequestHandler):
             raw = bytearray()
             self.raw_resp = {"headers": list(resp.headers.items()), "content_type": ctype, "raw": raw,
                              "streamed": streamed}
+        errhead = bytearray()
         read = getattr(resp, "read1", resp.read)
         rec["completed"] = False
         try:
@@ -1352,6 +1419,8 @@ class Handler(BaseHTTPRequestHandler):
                 rec.setdefault("upstream_first_byte_at", time.time())
                 if raw is not None:
                     raw.extend(chunk)
+                if resp.status >= 400 and len(errhead) < 4096:       # an error body, streamed or not (cloudcode_quota)
+                    errhead.extend(chunk[:4096 - len(errhead)])
                 self.wfile.write(chunk); self.wfile.flush()
                 rec.setdefault("downstream_first_byte_at", time.time())
                 if streamed:
@@ -1375,8 +1444,8 @@ class Handler(BaseHTTPRequestHandler):
                 except (ValueError, TypeError):
                     audit.failed = True
             rec["completed"] = bool(resp.status == 200 and audit.success and not audit.failed)
-            if VENDOR is not None and VENDOR["wire"] == "cloudcode" and not streamed:
-                cloudcode_quota(self.path, resp.status, bytes(whole), rec)
+            if VENDOR is not None and VENDOR["wire"] == "cloudcode" and (not streamed or resp.status >= 400):
+                cloudcode_quota(self.path, resp.status, bytes(errhead if resp.status >= 400 else whole), rec)
         finally:
             resp.close()
             rec["output_tokens"] = account(audit.usage) if audit.usage else 0

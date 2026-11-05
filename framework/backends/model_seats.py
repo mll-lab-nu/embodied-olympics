@@ -347,6 +347,28 @@ def required_credentials(ev) -> list[str]:
     return list(refs if need is None else need)
 
 
+def seat_login_row(seat: str, ev) -> dict | None:
+    """GEMVM 11-05: the pre-start row of a native-harness seat on a subscription whose login its harness reads itself
+    (players/credentials.py at = "seat": Antigravity, Kimi Code) when no credential file was given: the seat's gateway
+    reads no secret on that route (players.py GATEWAY_CREDENTIALS empty), so no file is needed; the login dir the run's
+    credentials file (EO_CREDENTIALS) names must hold the vendor's required login files (credentials.plan checks).
+    None for every other seat (the file rules apply). Names and paths only."""
+    if not ev.player.get("vendor"):
+        return None
+    from framework.run.entries import pl  # noqa: PLC0415
+    refs = list((ev.record.get("credentials") or {}).get("refs") or [])
+    name, need = f"credentials.{seat}", f"seat-scoped: {', '.join(refs) or 'none'}; required: none (login in the seat)"
+    try:
+        p = pl().vendor_plan(ev.player)
+    except (KeyError, ValueError) as e:
+        return {"name": name, "need": need, "offer": str(e)[:400], "ok": False}
+    if p.at != "seat" or required_credentials(ev):
+        return None
+    return {"name": name, "need": need, "ok": True,
+            "offer": f"{p.vendor} {p.mode} in the seat: login dir {p.login_dir} ({len(p.files)} login files); "
+                     "the gateway reads no secret"}
+
+
 def missing_credentials(seat: str, ev, rows: list, found: dict) -> list[str]:
     """The required variables of `seat` (required_credentials) that no source gave a non-empty value. `rows`: its
     credential_sources; `found`: {exported <VAR>_<seat>: bool} (docker.probe_secrets, the loader's report)."""
@@ -388,6 +410,8 @@ def credential_row(seat: str, ev, compose_text: str, rows: list) -> dict:
     need = f"seat-scoped: {', '.join(refs) or 'none'}"
     if not refs:
         return {"name": name, "need": need, "offer": "none declared", "ok": True}
+    if not rows and (lr := seat_login_row(seat, ev)) is not None:
+        return lr
     if not rows:
         return {"name": name, "need": need, "offer": "no credentials file for this seat (eo run --env-file FILE, or "
                 "--credential SEAT:VAR=FILE[:VARIABLE])", "ok": False}

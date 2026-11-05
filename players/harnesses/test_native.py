@@ -184,7 +184,7 @@ def test_players_rows_bind_no_account():
     os.environ["EO_CREDENTIALS"] = "/nonexistent/credentials.toml"
     args = pl.seat_args(rows["gemini"], "A")
     assert "A:auth_mode=api_key" in args and not any("login_dir" in x for x in args), args
-    assert pl.vendor_route(rows["gemini"]) == "gemini;effort=high;side=gemini-3.1-flash-lite-preview"
+    assert pl.vendor_route(rows["gemini"]) == "gemini;effort=high;side=gemini-3.1-flash-lite-preview|gemini-3.5-flash-lite"
     assert pl.think_model(rows["deepseek"]) == "deepseek-flash"
 
 

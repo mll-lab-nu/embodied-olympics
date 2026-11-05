@@ -63,6 +63,20 @@ class Account(unittest.TestCase):
         # the image install (apptainer_harness.installed_image) builds its kwargs without them: no login in an image
         self.assertNotIn("login_dir", ms.adapter_kwargs(g, {}, view().path, {}))
 
+    def test_seat_login_needs_no_credential_file(self):
+        """GEMVM 11-05: the pre-start check passes a subscription-in-the-seat seat with no credential file (its gateway
+        reads no secret); the api_key mode and a login dir without the token still need what they need."""
+        g = entries.resolve("gemini")
+        for row in (ms.credential_row("A", g, "", []), ms.seat_login_row("A", g)):
+            self.assertTrue(row["ok"], row)
+            self.assertIn(str(self.login), row["offer"])
+        (self.login / ".gemini/antigravity-cli/antigravity-oauth-token").unlink()
+        self.assertFalse(ms.credential_row("A", g, "", [])["ok"])          # no login: refused before the start
+        self.assertIsNone(ms.seat_login_row("A", entries.resolve("opus")))  # not a native vendor seat
+        with mock.patch.dict(os.environ, {"EO_CREDENTIALS": str(Path(self.tmp.name) / "none.toml")}):
+            self.assertIsNone(ms.seat_login_row("A", g))                   # api_key mode: the file rules apply
+            self.assertFalse(ms.credential_row("A", g, "", [])["ok"])
+
     def test_compose_install_passes_account(self):
         tv = view()
         g = entries.resolve("gemini")
