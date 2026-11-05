@@ -1451,6 +1451,8 @@ def _credential_row(seat: str, ev, compose_text: str, rows: list, tr: Transport)
     name, need = f"credentials.{seat}", f"seat-scoped: {', '.join(refs) or 'none'}"
     if not refs:
         return {"name": name, "need": need, "offer": "none declared", "ok": True}
+    if not rows and (lr := ms.seat_login_row(seat, ev)) is not None:     # a subscription login in the seat
+        return lr
     if not rows:
         return {"name": name, "need": need, "offer": "no credentials file for this seat (--env-file FILE, or "
                 "--credential SEAT:VAR=FILE[:VARIABLE]; FILE may be remote:PATH on the submit side)", "ok": False}
