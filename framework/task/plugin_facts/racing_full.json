@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:b6caf15eaa5706178089d0ab22fd63780bc8ccc3aff9c29aef2e4d7b12e5d0b9",
+ "source": "sha256:b365e3e82e855408b7b482750008c08b6eae30fe8a85b178562e16f7738ef806",
  "sport": "racing_full",
  "tasks": {
   "racing_full-passing-wallclock-program-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "racing-full-5.1+core-0.5",
+   "revision": "racing-full-5.2+core-0.5",
    "seats": {
     "A": {
      "actions": [
@@ -68,7 +68,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "racing-full-5.1+core-0.5",
+   "revision": "racing-full-5.2+core-0.5",
    "seats": {
     "A": {
      "actions": [
@@ -361,7 +361,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "racing-full-5.1+core-0.5",
+   "revision": "racing-full-5.2+core-0.5",
    "seats": {
     "A": {
      "actions": [
@@ -654,7 +654,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "racing-full-5.1+core-0.5",
+   "revision": "racing-full-5.2+core-0.5",
    "seats": {
     "A": {
      "actions": [
