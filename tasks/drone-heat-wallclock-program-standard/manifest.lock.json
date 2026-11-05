@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:fe6ac2ad5e145a6cdc97f93d9f9ecab128b7524125d094e4a9a56fe30e4787ba",
+   "digest": "sha256:bc1cbf6fc2bfc37855238aaf22bbbaa17757d96c8c16485f1741cbade2793276",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.27"
+   "ref": "eo-host@0.5.30"
   },
   "judge": {
-   "digest": "sha256:85dd09937af035a22ae0067b31a1b36a171870ba422e5a76e8f9c629714c5dc6",
+   "digest": "sha256:31440dab577ee2ec467f5be41962fb0e4d44e1cbca7141944c18b7de853b97d4",
    "ref": "drone-judge@drone-race-21b+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:efa0f8009a01b012838d01dedc3571f020d0746ca55a208dbbe4897671729fab",
+   "digest": "sha256:fa8947bfcdaa751a7d466769f5b48f5f567cb01942da730375bbb4c9a823d09b",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21b+core-0.2"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.27"
+   "ref": "renderers@0.5.30"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "drone-heat-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f28dfa6d68350dd10e1d2d9fa0ef105e4bed133764258c83028fe07d61d3c146",
+   "digest": "sha256:c3809cb048bce0e9f9827dba6d75ab11a65d358b11e68cff03c5b6900e58121e",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.27",
+  "core": "0.5.30",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
@@ -115,7 +115,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-heat-athlete",
  "taskspec": {
-  "digest": "sha256:b47ad8f35337ace4c1255d7e66bc7285fe9a27af099b999c9d3cafc0764d5457",
+  "digest": "sha256:4233a0152ebe0a024f14c32e7f08ede878377adba1ca5212c2abc54492558330",
   "path": "taskspec.json"
  }
 }
