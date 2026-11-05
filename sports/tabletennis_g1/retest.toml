@@ -1,0 +1,63 @@
+# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, Chi 11-04).
+# Read by the re-test tool and by the release card; never enters a match (tools/sportlib.py NOT_IN_SIM).
+# Capability ids: the card's C-contract (docs/release/tabletennis_g1_zh.md section 2).
+schema = "eo-retest/1"
+sport = "tabletennis_g1"
+card = "tabletennis_g1"
+zh = "乒乓球 G1"
+en = "Table tennis G1"
+kind = "duel"
+status = "filled"
+owner = "Kangrui"
+
+# the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
+node = [
+  { id = "stays_up", layer = 1, zh = "站稳不倒", en = "stays up", card = ["C3"], source = "record", metric = "no_fall", op = ">=", value = 1, games = 0.667, crit_zh = "整场 0 次摔倒，≥ 2/3 场", crit_en = "no fall in the match, in >= 2/3 of the matches" },
+  { id = "legal_serve", layer = 1, zh = "发球合法", en = "legal serves", card = ["C4"], source = "record", pool = true, num = "serves_legal", den = "serves", min_n = 10, op = ">=", value = 0.8, crit_zh = "检查点合计：本方发球合法 ≥ 80 %", crit_en = "pooled: own serves legal >= 80 %" },
+  { id = "touches", layer = 2, zh = "碰到来球", en = "touches the ball", card = ["C1", "C5"], source = "record", pool = true, num = "touches", den = "incoming", min_n = 10, op = ">=", value = 0.5, crit_zh = "检查点合计：对方合法来球中本方拍子碰到 ≥ 50 %", crit_en = "pooled: incoming balls the paddle touches >= 50 %" },
+  { id = "returns", layer = 2, zh = "回上台", en = "returns onto the table", card = ["C2", "C3"], source = "record", pool = true, num = "returns", den = "incoming", min_n = 10, op = ">=", value = 0.3, crit_zh = "检查点合计：对方合法来球中本方合法回上台 ≥ 30 %", crit_en = "pooled: incoming balls returned onto the table >= 30 %" },
+  { id = "receives", layer = 3, zh = "接发球", en = "receives the serve", card = ["C1", "C2"], source = "record", pool = true, num = "receives_ok", den = "receives", min_n = 5, op = ">=", value = 0.3, crit_zh = "检查点合计：对方合法发球中本方回上台 ≥ 30 %", crit_en = "pooled: legal opponent serves returned onto the table >= 30 %" },
+  { id = "rallies", layer = 3, zh = "多拍回合", en = "rallies", card = ["C2", "C3", "C5"], source = "record", pool = true, num = "rally3_points", den = "points_n", min_n = 10, op = ">=", value = 0.2, crit_zh = "检查点合计：≥ 3 拍的分 ≥ 20 %", crit_en = "pooled: points of >= 3 strokes >= 20 %" },
+  { id = "even_middle", layer = 4, zh = "不输中等对手", en = "holds the middle tier", card = ["C1", "C2", "C3", "C4", "C5"], source = "score", tier = "middle", op = ">=", value = 0.5, crit_zh = "对中等对手（L2）的平均得分占比 ≥ 0.5", crit_en = "mean point share vs the middle tier (L2) >= 0.5" },
+  { id = "even_strongest", layer = 4, zh = "不输最强对手", en = "holds the strongest tier", card = ["C1", "C2", "C3", "C4", "C5"], source = "score", tier = "strongest", op = ">=", value = 0.5, crit_zh = "对最强对手（练习选手，级别 21）的平均得分占比 ≥ 0.5", crit_en = "mean point share vs the strongest tier (the practice player, level 21) >= 0.5" },
+]
+
+[retest]
+task = "tabletennis_g1-match-wallclock-program-engineer-standard"   # the frozen program = A vs the platform's G1
+plays_as = "A"
+score = "points"                    # score share = own points / all points of the game to 11
+seeds = [9101, 9102, 9103, 9104]
+checkpoints = ["kickoff:1", "final:1", "final:3", "final:5", "final:last"]
+seat = { cpus = 8, gpus = 0, memory_gb = 16 }
+world_cpus = 12
+platform_cpus = 6                   # sport.toml [platform_seat] cpus
+wall_min = 20                       # a game to 11 at x1 is about 15 min of game time (the instruction's estimate)
+
+[[retest.opponent]]
+tier = "middle"
+id = "L2"
+level = 2
+zh = "平台 G1 L2（相机）"
+en = "the platform's G1, L2 (camera)"
+
+[[retest.opponent]]
+tier = "strong"
+id = "L3"
+level = 3
+zh = "平台 G1 L3（最强官方级别，读真值 TP1）"
+en = "the platform's G1, L3 (the strongest official level; truth TP1)"
+
+[[retest.opponent]]
+tier = "strongest"
+id = "PP"
+level = 21
+retest_only = true
+note = "level 21 (sport.toml [devworld.practice_player] platform_levels): the world's opponent runs practice_player/refpartner.py RefPartner (the reference with the ball's true position) on robot B through the joint layer, with its practice-world truth view, every 2 control steps, in the platform seat (sim/opponent.py PartnerProgram). Camera reference vs the practice player: 110 of 237 points, 46.4 % (13 in-process games, sport.toml strength)"
+zh = "练习选手：参考程序读真值（复测专用级别 21）"
+en = "the practice player: the reference with the ball's true position (retest-only level 21)"
+
+[capabilities]
+primary = ["C1", "C2", "C3", "C4", "C5"]
+secondary = []
+excluded = []
+uncovered = {}
