@@ -5,7 +5,7 @@ the event from sport.toml [spec]: a 500 g javelin with the crossflow model of ki
 pressure behind the centre of mass turns the nose down), the runway with its 8 m arc and 28.96 deg sector, the
 Unitree G1 (bodies/unitree_g1) holding the javelin at its grip in its right fist, the rules that it is thrown over the
 shoulder and along its axis (kit.throwing.style), and the reference's and the high level's techniques (techniques.json). The seat throws its
-trials alone (no [spec] field levels: ThrowEvent.levels empty; Chi 11-05, the review of #382). The Engineer
+trials alone (Final: the kit's final alone; Chi 11-05, the review of #382). The Engineer
 track is open robot control with nothing given (sport.toml [modes.low], [seat.low] policies = []): the low level's /spec
 has no library of throws and no walking policy (ThrowEvent.walking False: the legs are always under a plan; the rig's
 walker is the kit's stand-in, kit/throwing/stand.py). A fall is the fall rule of our sports (D1, [spec] fall_rule); a
@@ -86,6 +86,10 @@ def pp_side(cfg, seat) -> dict | None:
 
 
 class Final(throwing.sport.Throws):
+    def __init__(self, ev, cfg):
+        """The seat throws its trials alone (sport.toml [formats.single]): the kit's final alone, no field."""
+        super().__init__(ev, dataclasses.replace(cfg, params={**(cfg.params or {}), throwing.sport.ALONE: True}))
+
     def continuous_score(self):
         """sport.toml [score]: each side's best valid mark / the reference's mark in still air, 0 without one."""
         return self.mark_vs_reference()
@@ -139,9 +143,3 @@ class Javelin(throwing.sport.ThrowSport):
 SPORT = Javelin(HERE, EVENT, DECL)
 SPORT.match = Final
 HighLayer = throwing.sport.HighLayer   # the high level's implementation of the skill throw (sport.toml [modes.high])
-
-
-def reference_match(format="single", level=None, seed=1, perception="truth"):
-    """sport.toml [reference] match: one final of the reference (sports/_kit/throwing/validate.py reference_match)."""
-    from kit.throwing import validate
-    return validate.reference_match(os.path.join(HERE, "plugin.py"), format, level, seed, perception)

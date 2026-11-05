@@ -5,13 +5,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))     # as test_javelin_b9.py: the runner loads the tests
                                                              # without their directory on the path
-from test_javelin import PLUGIN, Refused, S, SINGLE, SPORT  # noqa: E402
-from kit.throwing import validate  # noqa: E402
+from core.local import play, seat_spec  # noqa: E402
+from test_javelin import PLUGIN, Refused, S, SINGLE, SPORT, players  # noqa: E402
 
 
 def test_kit_solo_and_practice_hooks():
-    """The kit's opt-in hooks: an event without levels is the seat alone (no field, no platform side, no tiebreak, no
-    field level on record), the official final as practice_config's opponent none; any other opponent is refused."""
+    """The official final and practice_config's opponent none are the kit's final alone (no field, no platform side,
+    no tiebreak, no field level on record); any other opponent is refused."""
     def fails(exc, fn, *args):
         try:
             fn(*args)
@@ -38,8 +38,10 @@ def test_final_alone_six_trials_no_winner():
     assert "platform_seat" not in SPORT.decl and "field_levels" not in S
 
 
-def test_reference_match_alone():
-    """sport.toml [reference] match plays a final alone: 6 trials of the reference, nobody to compare with, no winner."""
-    r = validate.reference_match(PLUGIN, "single", None, 1)
-    assert not r["won"] and r["scores"][1] == 0.0 and r["report"]["valid trials"][1] == 6
-    assert r["scores"][0] > 10.0
+def test_reference_plays_a_final_alone():
+    """A whole final: 6 trials of the reference, all its own, nobody to compare with, no winner."""
+    ref = players().Reference(seat_spec(SPORT, SINGLE, "A", plugin=PLUGIN), "A", 1)
+    r = play(SPORT, SINGLE, {"A": ref}, render=False, plugin=PLUGIN)
+    f = r["final_fields"]
+    assert r["winner"] is None and len(f["trials"]) == 6 and {t["bib"] for t in f["trials"]} == {f["bibs"]["A"]}
+    assert r["scores"]["A"] == max(t["mark"] or 0.0 for t in f["trials"]) > 10.0

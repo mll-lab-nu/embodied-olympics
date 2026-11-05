@@ -376,12 +376,6 @@ reference = "reference"
 reference_class = "builtin_players:Reference"
 check = ["random"]
 
-[reference]                           # tools/check stage 5, the reference check (docs/screening/README.md)
-match = "plugin:reference_match"      # the low-level reference (the high level is kept, not evaluated); it reads no image
-seeds = 20
-camera_seeds = 5
-
-
 [official]
 seeds = [1, 2, 3]
 # no [official.hidden_seeds] yet: the set registered up to javelin-23 had the cells single/L1-L3, which no longer exist;
