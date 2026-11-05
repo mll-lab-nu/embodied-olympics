@@ -10,7 +10,8 @@
 # soccer_hsl tests failed on main after #489 (implicit PD damping; a third until c7eb737f0) without any check turning
 # red (TESTFIX3).
 # A sport joins the list once its files pass on main and are cheap (soccer_hsl: test_soccer_hsl.py about 4 min on a
-# loaded CI host, test_gpu_kit.py 1 s: its GPU parity part skips itself without the GPU kit).
+# loaded CI host, test_gpu_kit.py 1 s: its GPU parity part skips itself without the GPU kit; racing_full, framework
+# v0.1: test_racing_full.py about 1 min, test_platform_seat.py about 30 s on 4 CPUs, test_race.py about 1 min).
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
 py="$(bash tools/ci/runner/venv.sh)"
@@ -23,6 +24,7 @@ declare -A FILES=(
   [stuntcar]="tests/test_specleak.py"
   [soccer_ssl]="tests/test_specleak.py"
   [badminton_g1]="tests/test_specleak.py"
+  [racing_full]="tests/test_racing_full.py tests/test_platform_seat.py tests/test_specleak.py tests/test_practice.py tests/test_race.py"
   [baseball]="tests/test_series_stats.py tests/test_retest_metrics.py tests/test_official_fielding.py tests/test_rules.py tests/test_base_path.py tests/test_batting.py tests/test_receiving.py tests/test_practice_player.py tests/test_opponents.py tests/test_baseball.py tests/test_gpu_kit.py tests/test_platform_seat.py tests/test_calibrate.py tests/test_end_pitch.py tests/test_one_move.py tests/test_exploits.py tests/test_repitch.py tests/test_open_repitch.py tests/test_reference_cover.py tests/test_runner_height.py tests/test_specleak.py"
   [tennis_g1]="tests/test_tennis_g1.py tests/test_nothing.py tests/test_npc.py tests/test_gpu_kit.py tests/test_series_stats.py"
 )

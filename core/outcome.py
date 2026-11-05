@@ -34,6 +34,19 @@ class DrawError(ValueError):
     """The fixture allows a draw but the sport declares no draw point (sport.toml [tiebreaks] draw_after)."""
 
 
+def tiebreak_order(decl: dict, fmt: str | None = None) -> list | None:
+    """The tiebreak names of format `fmt` (core 0.5.31, a race format's freeze 11-04): sport.toml [formats.<fmt>]
+    tiebreaks_order when the format declares its own (a format decided otherwise than the sport's others, e.g. a
+    six-car race ranked by points among two-side formats), else the sport's one [tiebreaks] order (every sport that
+    declares no per-format order: unchanged). None: no order declared."""
+    f = ((decl.get("formats") or {}).get(fmt) or {}) if fmt else {}
+    own = f.get("tiebreaks_order")
+    if own is not None:
+        return [str(x) for x in own]
+    order = (decl.get("tiebreaks") or {}).get("order")
+    return None if order is None else [str(x) for x in order]
+
+
 def draw_point(decl: dict) -> str | None:
     """sport.toml [tiebreaks] draw_after: the last tiebreak that applies when the fixture allows a draw (None: the
     sport's matches are always decided)."""

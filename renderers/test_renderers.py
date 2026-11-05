@@ -409,6 +409,50 @@ print(f'{s}: {len(scenes)} match scene(s) dressed ({", ".join(out)}), same kinem
 """
 
 
+LOD_SCENE = """<mujoco><visual><global offwidth="320" offheight="240"/></visual><worldbody>
+<light pos="0 0 10" dir="0 0 -1"/><geom name="floor" type="plane" size="50 50 1" rgba=".3 .3 .3 1"/>
+<geom type="box" pos="5 0 .5" size=".5 .5 .5" rgba="1 0 0 1"/>
+<geom type="box" pos="-5 0 .5" size=".5 .5 .5" rgba="0 1 0 1"/>
+<geom type="sphere" pos="0 6 .5" size=".5" rgba="0 0 1 1"/>
+<geom type="box" pos="4 1.2 .5" size=".3 .3 .3" rgba="1 1 0 1"/>
+<body name="car" pos="12 2.5 .5"><geom type="box" size=".5 .5 .5" rgba="1 0 1 1" group="2"/>
+<geom type="sphere" size=".6" rgba="0 1 1 1" group="4"/></body>
+</worldbody></mujoco>"""
+
+
+def _render_lod(opts, cam):
+    from renderers.mujoco import MujocoRenderer  # noqa: PLC0415
+    r = MujocoRenderer(Scene(xml=LOD_SCENE), **opts)
+    try:
+        return r.render({}, [cam])[0], r
+    finally:
+        r.close()
+
+
+def test_camera_lod_cull_is_pixel_identical_and_far_lod_switches():
+    """camera_lod `cull` (core 0.5.31, racing_full race 11-04): a geom wholly outside the camera's view is not drawn,
+    the same pixels as without it; `far_lod` {distance_m, group}: a body's far look (its geoms of that group, hidden by
+    default) only beyond the distance, its own geoms only within it."""
+    for look in ([1, 0, 0], [-1, 0, 0], [0, 1, 0], [0.7, 0.7, -0.1]):
+        cam = CameraDef(name="c", pos=[0, 0, 1], lookat=list(np.add([0, 0, 1], look)), up=[0, 0, 1], fovy_deg=60,
+                        width=160, height=120)
+        a, _ = _render_lod({}, cam)
+        b, r = _render_lod({"cull": True}, cam)
+        assert np.array_equal(a, b), look
+        assert int((r.m.geom_group == r.HIDDEN).sum()) == 0          # restored after the job
+    far = CameraDef(name="c", pos=[0, 0, 1], lookat=[1, 0, 1], up=[0, 0, 1], fovy_deg=60, width=160, height=120)
+    near = CameraDef(name="c", pos=[9, 0, 1], lookat=[10, 0, 1], up=[0, 0, 1], fovy_deg=60, width=160, height=120)
+    lod = {"far_lod": {"distance_m": 8.0, "group": 4}}
+    for cam, want in ((far, "far"), (near, "near")):
+        img, _ = _render_lod(lod, cam)
+        plain, _ = _render_lod({}, cam)
+        cyan = int(((img[..., 0] < 40) & (img[..., 1] > 150) & (img[..., 2] > 150)).sum())
+        if want == "far":                                            # 12 m away: the far look (cyan sphere)
+            assert cyan > 0 and not np.array_equal(img, plain)
+        else:                                                        # 3 m away: its own look, as without far_lod
+            assert cyan == 0 and np.array_equal(img, plain)
+
+
 def main():
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)]
     bad = 0

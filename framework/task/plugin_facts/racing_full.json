@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:7acef8f02a59d044c35a66a6053439a795eb440b63eec033e243733e8a9ebdfa",
+ "source": "sha256:b6caf15eaa5706178089d0ab22fd63780bc8ccc3aff9c29aef2e4d7b12e5d0b9",
  "sport": "racing_full",
  "tasks": {
   "racing_full-passing-wallclock-program-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "racing-full-2+core-0.2",
+   "revision": "racing-full-5.1+core-0.5",
    "seats": {
     "A": {
      "actions": [
@@ -29,6 +29,7 @@
      ],
      "entities": [],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action",
       "action_level",
@@ -39,6 +40,7 @@
       "config",
       "defender",
       "format",
+      "game_format",
       "geometry",
       "ins_noise_sd",
       "passing_format",
@@ -59,14 +61,14 @@
     }
    }
   },
-  "racing_full-time_trial-wallclock-program-standard": {
+  "racing_full-race-wallclock-program-persistent-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "racing-full-2+core-0.2",
+   "revision": "racing-full-5.1+core-0.5",
    "seats": {
     "A": {
      "actions": [
@@ -84,6 +86,7 @@
      ],
      "entities": [],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action",
       "action_level",
@@ -93,6 +96,593 @@
       "car",
       "config",
       "format",
+      "game_format",
+      "geometry",
+      "ins_noise_sd",
+      "passing_format",
+      "play",
+      "protocol",
+      "race_format",
+      "race_timing",
+      "real_time",
+      "referee",
+      "result",
+      "revision",
+      "seat",
+      "sensors",
+      "side",
+      "tiebreaks",
+      "time_trial_format",
+      "track",
+      "vehicle"
+     ]
+    },
+    "B": {
+     "actions": [
+      "drive",
+      "none"
+     ],
+     "cameras": [
+      {
+       "focal_px": 233.82685902179844,
+       "fovy_deg": 60,
+       "height": 270,
+       "name": "front",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "B",
+     "skills_available": [],
+     "spec_keys": [
+      "action",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "car",
+      "config",
+      "format",
+      "game_format",
+      "geometry",
+      "ins_noise_sd",
+      "passing_format",
+      "play",
+      "protocol",
+      "race_format",
+      "race_timing",
+      "real_time",
+      "referee",
+      "result",
+      "revision",
+      "seat",
+      "sensors",
+      "side",
+      "tiebreaks",
+      "time_trial_format",
+      "track",
+      "vehicle"
+     ]
+    },
+    "C": {
+     "actions": [
+      "drive",
+      "none"
+     ],
+     "cameras": [
+      {
+       "focal_px": 233.82685902179844,
+       "fovy_deg": 60,
+       "height": 270,
+       "name": "front",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "C",
+     "skills_available": [],
+     "spec_keys": [
+      "action",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "car",
+      "config",
+      "format",
+      "game_format",
+      "geometry",
+      "ins_noise_sd",
+      "passing_format",
+      "play",
+      "protocol",
+      "race_format",
+      "race_timing",
+      "real_time",
+      "referee",
+      "result",
+      "revision",
+      "seat",
+      "sensors",
+      "side",
+      "tiebreaks",
+      "time_trial_format",
+      "track",
+      "vehicle"
+     ]
+    },
+    "D": {
+     "actions": [
+      "drive",
+      "none"
+     ],
+     "cameras": [
+      {
+       "focal_px": 233.82685902179844,
+       "fovy_deg": 60,
+       "height": 270,
+       "name": "front",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "D",
+     "skills_available": [],
+     "spec_keys": [
+      "action",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "car",
+      "config",
+      "format",
+      "game_format",
+      "geometry",
+      "ins_noise_sd",
+      "passing_format",
+      "play",
+      "protocol",
+      "race_format",
+      "race_timing",
+      "real_time",
+      "referee",
+      "result",
+      "revision",
+      "seat",
+      "sensors",
+      "side",
+      "tiebreaks",
+      "time_trial_format",
+      "track",
+      "vehicle"
+     ]
+    },
+    "E": {
+     "actions": [
+      "drive",
+      "none"
+     ],
+     "cameras": [
+      {
+       "focal_px": 233.82685902179844,
+       "fovy_deg": 60,
+       "height": 270,
+       "name": "front",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "E",
+     "skills_available": [],
+     "spec_keys": [
+      "action",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "car",
+      "config",
+      "format",
+      "game_format",
+      "geometry",
+      "ins_noise_sd",
+      "passing_format",
+      "play",
+      "protocol",
+      "race_format",
+      "race_timing",
+      "real_time",
+      "referee",
+      "result",
+      "revision",
+      "seat",
+      "sensors",
+      "side",
+      "tiebreaks",
+      "time_trial_format",
+      "track",
+      "vehicle"
+     ]
+    },
+    "F": {
+     "actions": [
+      "drive",
+      "none"
+     ],
+     "cameras": [
+      {
+       "focal_px": 233.82685902179844,
+       "fovy_deg": 60,
+       "height": 270,
+       "name": "front",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "F",
+     "skills_available": [],
+     "spec_keys": [
+      "action",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "car",
+      "config",
+      "format",
+      "game_format",
+      "geometry",
+      "ins_noise_sd",
+      "passing_format",
+      "play",
+      "protocol",
+      "race_format",
+      "race_timing",
+      "real_time",
+      "referee",
+      "result",
+      "revision",
+      "seat",
+      "sensors",
+      "side",
+      "tiebreaks",
+      "time_trial_format",
+      "track",
+      "vehicle"
+     ]
+    }
+   }
+  },
+  "racing_full-race-wallclock-program-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "racing-full-5.1+core-0.5",
+   "seats": {
+    "A": {
+     "actions": [
+      "drive",
+      "none"
+     ],
+     "cameras": [
+      {
+       "focal_px": 233.82685902179844,
+       "fovy_deg": 60,
+       "height": 270,
+       "name": "front",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "action",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "car",
+      "config",
+      "format",
+      "game_format",
+      "geometry",
+      "ins_noise_sd",
+      "passing_format",
+      "play",
+      "protocol",
+      "race_format",
+      "race_timing",
+      "real_time",
+      "referee",
+      "result",
+      "revision",
+      "seat",
+      "sensors",
+      "side",
+      "tiebreaks",
+      "time_trial_format",
+      "track",
+      "vehicle"
+     ]
+    },
+    "B": {
+     "actions": [
+      "drive",
+      "none"
+     ],
+     "cameras": [
+      {
+       "focal_px": 233.82685902179844,
+       "fovy_deg": 60,
+       "height": 270,
+       "name": "front",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "B",
+     "skills_available": [],
+     "spec_keys": [
+      "action",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "car",
+      "config",
+      "format",
+      "game_format",
+      "geometry",
+      "ins_noise_sd",
+      "passing_format",
+      "play",
+      "protocol",
+      "race_format",
+      "race_timing",
+      "real_time",
+      "referee",
+      "result",
+      "revision",
+      "seat",
+      "sensors",
+      "side",
+      "tiebreaks",
+      "time_trial_format",
+      "track",
+      "vehicle"
+     ]
+    },
+    "C": {
+     "actions": [
+      "drive",
+      "none"
+     ],
+     "cameras": [
+      {
+       "focal_px": 233.82685902179844,
+       "fovy_deg": 60,
+       "height": 270,
+       "name": "front",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "C",
+     "skills_available": [],
+     "spec_keys": [
+      "action",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "car",
+      "config",
+      "format",
+      "game_format",
+      "geometry",
+      "ins_noise_sd",
+      "passing_format",
+      "play",
+      "protocol",
+      "race_format",
+      "race_timing",
+      "real_time",
+      "referee",
+      "result",
+      "revision",
+      "seat",
+      "sensors",
+      "side",
+      "tiebreaks",
+      "time_trial_format",
+      "track",
+      "vehicle"
+     ]
+    },
+    "D": {
+     "actions": [
+      "drive",
+      "none"
+     ],
+     "cameras": [
+      {
+       "focal_px": 233.82685902179844,
+       "fovy_deg": 60,
+       "height": 270,
+       "name": "front",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "D",
+     "skills_available": [],
+     "spec_keys": [
+      "action",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "car",
+      "config",
+      "format",
+      "game_format",
+      "geometry",
+      "ins_noise_sd",
+      "passing_format",
+      "play",
+      "protocol",
+      "race_format",
+      "race_timing",
+      "real_time",
+      "referee",
+      "result",
+      "revision",
+      "seat",
+      "sensors",
+      "side",
+      "tiebreaks",
+      "time_trial_format",
+      "track",
+      "vehicle"
+     ]
+    },
+    "E": {
+     "actions": [
+      "drive",
+      "none"
+     ],
+     "cameras": [
+      {
+       "focal_px": 233.82685902179844,
+       "fovy_deg": 60,
+       "height": 270,
+       "name": "front",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "E",
+     "skills_available": [],
+     "spec_keys": [
+      "action",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "car",
+      "config",
+      "format",
+      "game_format",
+      "geometry",
+      "ins_noise_sd",
+      "passing_format",
+      "play",
+      "protocol",
+      "race_format",
+      "race_timing",
+      "real_time",
+      "referee",
+      "result",
+      "revision",
+      "seat",
+      "sensors",
+      "side",
+      "tiebreaks",
+      "time_trial_format",
+      "track",
+      "vehicle"
+     ]
+    },
+    "F": {
+     "actions": [
+      "drive",
+      "none"
+     ],
+     "cameras": [
+      {
+       "focal_px": 233.82685902179844,
+       "fovy_deg": 60,
+       "height": 270,
+       "name": "front",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "F",
+     "skills_available": [],
+     "spec_keys": [
+      "action",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "car",
+      "config",
+      "format",
+      "game_format",
+      "geometry",
+      "ins_noise_sd",
+      "passing_format",
+      "play",
+      "protocol",
+      "race_format",
+      "race_timing",
+      "real_time",
+      "referee",
+      "result",
+      "revision",
+      "seat",
+      "sensors",
+      "side",
+      "tiebreaks",
+      "time_trial_format",
+      "track",
+      "vehicle"
+     ]
+    }
+   }
+  },
+  "racing_full-time_trial-wallclock-program-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "racing-full-5.1+core-0.5",
+   "seats": {
+    "A": {
+     "actions": [
+      "drive",
+      "none"
+     ],
+     "cameras": [
+      {
+       "focal_px": 233.82685902179844,
+       "fovy_deg": 60,
+       "height": 270,
+       "name": "front",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "action",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "car",
+      "config",
+      "format",
+      "game_format",
       "geometry",
       "ins_noise_sd",
       "passing_format",

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:57913da6a7fa69a3bd504304d8a6d8559eac3f3d76c31de5e92fb47fe6cedff4",
+   "digest": "sha256:71631d01484f0e2823371606067b950cc00ad84128afe0999160209f9c413d94",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.31"
   },
   "judge": {
-   "digest": "sha256:596b2516a22f4516e59c69babcd72482e03b97cb7673149cc48782a4b73124ca",
+   "digest": "sha256:5b0f01369266cdbb4f8a3cf3191e75029ede065333520812b61961ad766ca670",
    "ref": "soccer_ssl-judge@soccer_ssl-12"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:70f1fb3c5ab7099018e03cc53c11438ddd80bdcb7292f4c3399a334b4675025e",
+   "digest": "sha256:f7c5fb6f33f370c3ef224f0ba3d10799afc464a73d06a6a70a181cb7c0569b13",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-12"
   },
@@ -28,9 +28,9 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra"
   },
   "renderer": {
-   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
+   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.31"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -43,7 +43,7 @@
    "ref": "soccer-ssl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1a8f07f2df49ba85385929a956e8010a70e79a84a6a5eac6be8b16653348f065",
+   "digest": "sha256:a26c0e9b5c014e111e3a4972a9401fd6092a58ed5b3a066b1d79fed2f8fd709f",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -83,7 +83,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.31",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",
