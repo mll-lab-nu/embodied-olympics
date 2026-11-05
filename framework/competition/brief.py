@@ -30,6 +30,9 @@ RULE_TEXT = {
                                         "Bradley-Terry rating fitted on all results ranks them"),
     "win_rate@1": "entrants are ranked by the share of their matches they win",
     "points_total@1": "each finishing position scores points, and entrants are ranked by their total",
+    "points_total+last_race@1": ("each finishing position scores points, and entrants are ranked by their total; "
+                                 "entrants level on points are separated by their places in the last race, then by "
+                                 "more wins, more second places and so on"),
     "mean_score@1": "entrants are ranked by their mean score over their matches",
     "ladder@1": "entrants climb the opponent levels; a level counts as cleared at the win rate `game rules` states",
     "heats_final@1": ("the final's places come first, then the heat places below the qualifying ones; the time "
@@ -123,6 +126,8 @@ def series_length(comp: dict) -> int | None:
         return counts.pop() * cycles if len(counts) == 1 and 0 not in counts else None
     if strategy == "round_robin_knockout_serial@1":     # the round robin's matches; the knockout comes on top
         return rr_matches(comp)
+    if strategy == "grand_prix@1":                  # persistent: every entrant drives every race
+        return int(p.get("races", 1))
     if strategy == "open_board_serial@1":           # every line plays the whole seed list
         from . import seeds as seeds_mod  # noqa: PLC0415
         try:
@@ -315,10 +320,23 @@ def part_b(comp: dict, ts: dict) -> str:
                           "; the ranking is the mean of your results over all of them (a match without a valid result "
                           "counts 0), your best one breaking a tie there."
                           if rule == MEAN_ROUND else "; the ranking counts every one of them the same.")
+            if strategy == "grand_prix@1":
+                lines.append(grid_sentence(comp))
     else:
         lines.append("- Fresh: every match starts from a clean seat; nothing carries over between matches.")
     lines += ["", "A side that resigns or does not show loses the match."]
     return "\n".join(lines) + "\n"
+
+
+def grid_sentence(comp: dict) -> str:
+    """A persistent grand_prix@1 series: how each race's seats (the grid of a sport whose grid is the seat order) are
+    set."""
+    p = (comp.get("schedule") or {}).get("params") or {}
+    if p.get("grid", "previous_result") == "previous_result":
+        return ("- The races run one after another, every entrant in every race: the first race's seats are the "
+                "competition's seating; each later race seats the entrants in the previous race's finishing order "
+                "(its winner in the first seat).")
+    return "- The races run one after another, every entrant in every race, each in the competition's fixed seating."
 
 
 def listing_words(xs) -> str:

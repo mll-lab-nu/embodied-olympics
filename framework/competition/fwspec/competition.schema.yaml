@@ -82,7 +82,7 @@ properties:
       format: {enum: [solo, duel, team_duel, race], description: "一场里谁和谁比：单人、一对一、队对队、多方竞速。"}
       control: {enum: [coach, distributed], description: "team_duel 的控制方式：coach 一个座位指挥全队机器人，distributed 每台机器人一个座位。"}
       structure: {type: string, description: "赛程结构，多阶段用 + 连接：repeated_attempts、round_robin、round_robin+knockout、time_trial+heats_final、mass_start、ladder。"}
-      ranking: {type: string, description: "排名方式：mean_score、points_table、mean_round、best_round、last_round、pairwise_bradley_terry、win_rate、points_total、league_table、classification、levels_cleared（也可写 名字@1）。"}
+      ranking: {type: string, description: "排名方式：mean_score、points_table、mean_round、best_round、last_round、pairwise_bradley_terry、win_rate、points_total、points_total+last_race、league_table、classification、levels_cleared（也可写 名字@1）。"}
       attempts:
         type: object
         additionalProperties: false

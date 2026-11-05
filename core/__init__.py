@@ -4,7 +4,17 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.30"  # 0.5.30 (TEAMHSL 11-04, numbered 0.5.25 on #663 and 0.5.27 on #687, renumbered after #686's 0.5.27,
+VERSION = "0.5.31"  # 0.5.31 (a six-car race format's freeze, decided by the owner 11-04; 0.5.26 on PR #649 and
+# 0.5.27 on #694; renumbered after #693's 0.5.27-0.5.30): a format may declare its own tiebreaks, [formats.<f>]
+# tiebreaks_order (core/outcome.py tiebreak_order; testkit tiebreaks_declared, /spec result.tiebreaks and the format's
+# texts use it; the sport's one [tiebreaks] order stays every other format's: unchanged). Stage 4 of a grid format,
+# sport.toml [fairness.grid] {formats, param, series}: grid formats are fair by lot (F1 / A2RL), so each seat's share of
+# the points over series of races (race 1's grid by a seeded lot, every later one by the previous finish) is judged, the
+# grid slot reported as information (testkit grid_series / grid_verdict). [observation.camera_lod] cull (a geom wholly
+# outside a camera's view is not drawn: pixel-identical) and far_lod {distance_m, group} (a body's simplified look, a
+# hidden geom group, drawn beyond that distance) in renderers/mujoco. No match, replay or score changes for a sport that
+# declares none.
+# 0.5.30 (TEAMHSL 11-04, numbered 0.5.25 on #663 and 0.5.27 on #687, renumbered after #686's 0.5.27,
 # #688's 0.5.28 and #692's 0.5.29; Chi: the Engineer team format, one seat per robot): (1) the team channel reads from
 # per-side and per-reader indexes (TEAMFIX's #581, never merged: O(log n + returned) instead of a scan of the log under
 # the world lock; a 3v3 at x1 fell 230 s behind); (2) a frozen world's messages (preparation, reviews) follow the

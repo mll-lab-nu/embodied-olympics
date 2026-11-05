@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:3742cfb3f8df8b06b5e26e67b6f9a972f55bbae84c586644c9bed9adbdc531f4",
+   "digest": "sha256:930baa1d1a944bda71606f0752382c00c15494d561e1e203e7a698adc540c8f8",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.31"
   },
   "judge": {
-   "digest": "sha256:9a4cc53f570534b5667c6f3ba205a389023b13e27b03705f36a6355f3575dfee",
+   "digest": "sha256:1e85d988303d19eba9c728d0cccfe18db1a8d187907099a9fa8cc24983f78ee6",
    "ref": "javelin-judge@javelin-23"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:633dbaf9bb8e1b51ce4fccfb7ea44721bb761ff4ff21a3f974228de7427c96f1",
+   "digest": "sha256:66e5d14717b2ed99f5636da8a633159fa2e00d03181070f187f6024b80d23789",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-23"
   },
@@ -24,14 +24,14 @@
    "ref": "javelin-practice-player@javelin-23"
   },
   "practice_world": {
-   "digest": "sha256:690af9d02a49ec43fa787fb7cd01f6a45359cdb7968330921bd35c346052e31e",
+   "digest": "sha256:a7178544212011ed3b0638d1418fee006bc51cb0d2946acc77f9c8bb4e71ab88",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-23"
   },
   "renderer": {
-   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
+   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.31"
   },
   "robot_assets": {
    "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
@@ -44,7 +44,7 @@
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:22850390dd5c0ed67549fe9e5fdec6d776a8f5522647bb2c048921490f06cafd",
+   "digest": "sha256:3a2d763b075aa61205e268d9f15ded837567ad3e7b1a1517f2a255de91585a2e",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.31",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",

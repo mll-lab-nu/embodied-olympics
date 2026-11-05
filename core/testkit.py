@@ -3,6 +3,8 @@ loads the sport like the core does and plays in-process matches of the sport's b
 
     python3 -m core.testkit tests    PLUGIN [--json OUT]     stage 2: the generic tests + the sport's exploit tests
     python3 -m core.testkit fairness PLUGIN [--json OUT]     stage 4: first-order and seat advantage of built-ins
+                                                             (a grid format, [fairness.grid]: each seat over series
+                                                             of races with race 1's grid by lot; core 0.5.31)
     python3 -m core.testkit parity PLUGIN [--json OUT]       the parity rows of stage 2 only (core 0.4.7)
 
 Tests (each one result row {name, ok, detail}):
@@ -10,7 +12,7 @@ Tests (each one result row {name, ok, detail}):
                      (python -m core.episode) to the same digest, scores and winner, within replay_timeout(decl)
                      (core 0.2.17: sport.toml [timing] replay_timeout_s when it is above 1800 s, else 1800 s)
   no_draw            every finished match of every format with two or more sides has a winner; the tiebreak names
-                     are sport.toml [tiebreaks] order. One match per (format, action level, first side, check player)
+                     are the format's (core 0.5.31: [formats.<f>] tiebreaks_order, else sport.toml [tiebreaks] order). One match per (format, action level, first side, check player)
                      and seed: core 0.5.8, test_seeds() seeds of SEED_POOL per combination (realtime 1, turn 4,
                      sport.toml [check] test_seeds), the combinations' seeds going round the pool
   mirror_symmetry    sport.toml [fairness] mirror = "exact": swapping seats and the first order swaps the result and
@@ -182,7 +184,7 @@ def no_draw_configs(decl, sport):
 
 
 def t_no_draw_and_whitelist(sport, plugin, decl):
-    order = (decl.get("tiebreaks") or {}).get("order")
+    orders = {}                      # format -> its tiebreak names (core 0.5.31: a format may declare its own)
     bad, leaks, played, names_ok, cont = [], set(), 0, True, []
     checks = (decl.get("players") or {}).get("check", ["random"])
     for cfg in no_draw_configs(decl, sport):
@@ -198,12 +200,17 @@ def t_no_draw_and_whitelist(sport, plugin, decl):
             if not r["finished"]:
                 bad.append({"cfg": cfg.to_json(), "unfinished": True})
         m = sport.build(cfg)
-        if order is not None and len(cfg.side_list()) >= 2 and [x for x, _ in m.tiebreaks()] != order:
-            names_ok = False
+        order = outcome_mod.tiebreak_order(decl, cfg.format)
+        if len(cfg.side_list()) >= 2:
+            orders[cfg.format] = order
+            if order is None or [x for x, _ in m.tiebreaks()] != order:
+                names_ok = False
     out = [row("no_draw", not bad, bad[:3] or f"{played} matches, every one decided"),
-           row("tiebreaks_declared", names_ok and order is not None or not any(
+           row("tiebreaks_declared", names_ok and bool(orders) or not any(
                len(f["seats"]) > 1 for f in decl.get("formats", {}).values()),
-               f"sport.toml [tiebreaks] order = {order}"),
+               f"sport.toml [tiebreaks] order = {(decl.get('tiebreaks') or {}).get('order')}"
+               + "".join(f"; [formats.{k}] tiebreaks_order = {v}" for k, v in sorted(orders.items())
+                         if (decl.get("formats") or {}).get(k, {}).get("tiebreaks_order") is not None)),
            row("whitelist:no_leak", not leaks, sorted(leaks) or "every observation within the whitelist")]
     sd = score_mod.declaration(decl)
     if sd is not None:
@@ -949,6 +956,87 @@ def advantage(wins: int, games: int, fair: float, lim: float) -> dict:
             "fail": adv - h > lim or adv + h < -lim, "wide": h > lim}
 
 
+def grid_decl(decl: dict, fmt: str) -> dict | None:
+    """sport.toml [fairness.grid] (core 0.5.31; decided by the owner 11-04 for a race format): a grid format is fair by
+    lot, as in F1 and A2RL: the start order is an advantage by design, so stage 4 does not judge the grid slot but the
+    seats: `formats` (the grid formats), `param` (the match parameter that orders the grid: a list of the seats, pole
+    first), `series` (races per series: race 1's grid by a seeded lot, every later race's by the previous race's
+    finishing order). None: the format is judged by its first side and first seat (fairness())."""
+    g = (decl.get("fairness") or {}).get("grid") or {}
+    return g if fmt in (g.get("formats") or []) else None
+
+
+def grid_series(plugin, fmt: str, i: int, pol: str | None = None) -> dict:
+    """Series i of a grid format's stage 4 (grid_decl): identical built-in players on every seat; race 1's grid by
+    the lot of series i (seeded: sha256 of the sport, format and i), each later race's by the previous ranking;
+    -> {"i", "grid": [race 1's order], "points": {seat: series points}, "race1": {seat: points}, "winner1",
+    "races": [[ranking]...]}. One unit of work (tools/check can play the series side by side)."""
+    import hashlib  # noqa: PLC0415
+    import random  # noqa: PLC0415
+    sport, decl = load_plugin(plugin), spec_mod.load(plugin)
+    f, g = decl["formats"][fmt], grid_decl(decl, fmt) or {}
+    pol = pol or (decl.get("fairness") or {}).get("policy", "reference")
+    level = (decl.get("modes") or {}).get("action_levels", ["high"])[0]
+    seats = list(f["seats"])
+    order = list(seats)
+    random.Random(int(hashlib.sha256(f"{sport.name}:{fmt}:grid-lot:{i}".encode()).hexdigest()[:16], 16)).shuffle(order)
+    out = {"i": i, "grid": list(order), "points": {s: 0.0 for s in seats}, "races": []}
+    for r in range(1, int(g.get("series", 3)) + 1):
+        cfg = MatchConfig(sport=sport.name, format=fmt, seats=tuple(seats), seed=1000 * i + r,
+                          first=(f.get("first") or seats)[0], action_level=level, sides=f.get("sides"),
+                          params={str(g.get("param", "grid")): list(order)})
+        res = local.play(sport, cfg, local.make_players(sport, cfg, {s: pol for s in seats}, plugin=plugin),
+                         plugin=plugin)
+        for s in seats:
+            out["points"][s] += float(res["scores"].get(cfg.side_of(s), 0) or 0)
+        if r == 1:
+            out["race1"] = {s: float(res["scores"].get(cfg.side_of(s), 0) or 0) for s in seats}
+            out["winner1"] = res["winner"]
+        rank = [s for s in (res.get("ranking") or []) if s in seats]
+        out["races"].append(rank)
+        order = rank + [s for s in order if s not in rank]          # the next grid: this race's finishing order
+    return out
+
+
+def grid_verdict(fmt: str, series: list, lim: float, strict: bool = False) -> dict:
+    """The stage 4 row of a grid format from its series (grid_series): each seat's share of the series points, its
+    mean over the series against the fair share 1/k with a 95% interval (normal approximation of the mean): FAIL only
+    if a seat's whole interval lies beyond +-lim pp; WARN when an interval is wider than +-lim. The advantage of each
+    grid slot of race 1 (its share of race 1's points, its wins) is reported as information, never judged."""
+    seats = sorted(series[0]["points"]) if series else []
+    k, n = len(seats), len(series)
+    per = {}
+    for s in seats:
+        xs = []
+        for x in series:
+            tot = sum(x["points"].values())
+            xs.append(x["points"][s] / tot if tot > 0 else 1.0 / k)
+        mu = sum(xs) / n if n else 1.0 / k
+        sd = math.sqrt(sum((v - mu) ** 2 for v in xs) / (n - 1)) if n > 1 else 0.5
+        adv, h = 100.0 * (mu - 1.0 / k), 196.0 * sd / math.sqrt(max(n, 1))
+        per[s] = {"advantage_pp": round(adv, 2), "ci95_pp": round(h, 2), "fail": adv - h > lim or adv + h < -lim,
+                  "wide": h > lim, "mean_points": round(sum(x["points"][s] for x in series) / max(n, 1), 2)}
+    slots = []
+    for j in range(k):
+        pts = [x["race1"][x["grid"][j]] for x in series]
+        tot1 = [sum(x["race1"].values()) for x in series]
+        share = [p / t if t > 0 else 1.0 / k for p, t in zip(pts, tot1)]
+        slots.append({"slot": j + 1, "race1_share_pp": round(100.0 * (sum(share) / max(n, 1) - 1.0 / k), 2),
+                      "race1_wins": sum(x["winner1"] == x["grid"][j] for x in series),
+                      "race1_mean_points": round(sum(pts) / max(n, 1), 2)})
+    fail = any(v["fail"] for v in per.values())
+    wide = any(v["wide"] for v in per.values())
+    r = row(f"fairness:{fmt}", not (fail or (strict and wide)),
+            {"rule": "grid by lot", "series": n, "races": len(series[0]["races"]) if series else 0, "max_pp": lim,
+             "seat_pp": {s: [v["advantage_pp"], v["ci95_pp"]] for s, v in per.items()},
+             "slot_info_pp_wins": [[x["race1_share_pp"], x["race1_wins"]] for x in slots]})
+    r["seats"], r["grid_slots_info"] = per, slots
+    r["warn"] = wide and not fail and not strict
+    if r["warn"]:
+        r["detail"] += f" -- WARN: a 95% CI is wider than +-{lim} pp; play more series ([fairness] matches_per_order)"
+    return r
+
+
 def fairness(plugin, matches=None):
     """Built-in players on every seat, both first orders, N seeds each: the advantage of the side that starts and of the
     first seat, each with its 95% confidence interval (advantage()); the seeds are fixed, so the check is
@@ -964,6 +1052,10 @@ def fairness(plugin, matches=None):
     for fmt, f in decl.get("formats", {}).items():
         seats = f["seats"]
         if len(seats) < 2:
+            continue
+        if grid_decl(decl, fmt) is not None:          # core 0.5.31: a grid format, fair by lot (grid_verdict)
+            series = [grid_series(plugin, fmt, i, pol) for i in range(1, n + 1)]
+            out.append(grid_verdict(fmt, series, lim, strict=sport.protocol == "turn" and matches is None))
             continue
         level = (decl.get("modes") or {}).get("action_levels", ["high"])[0]
         firsts = f.get("first") or seats
