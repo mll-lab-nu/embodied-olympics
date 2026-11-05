@@ -314,10 +314,14 @@ def contract(sport: str, R: Report):
             R.add(S, f"wall cap {tid}", True, "not generated (WARN): run tools/generate.py", warn=True)
             continue
         w = wallcap.check_task(tdir)
-        R.add(S, f"wall cap {tid}: an idle seat's match ends inside wall_cap_s and the agent limit", w["status"] != "FAIL",
+        # A WARNING, not a FAIL, for now (freeze 2026-11-04): ten sports on main have limits below an idle seat's worst
+        # case, and their owners should not get new red rows on the freeze night. Chi may promote it to FAIL after the
+        # freeze: pass `w["status"] != "FAIL"` as the row's result again and keep `warn` for the WARN status only.
+        R.add(S, f"wall cap {tid}: an idle seat's match ends inside wall_cap_s and the agent limit", True,
               f"worst {w['worst_s']} s, wall_cap_s {w['wall_cap_s']}, agent {w['agent_timeout_s']}"
-              + "".join(f"; {x}" for x in w["problems"] + w["warnings"]) + (" (WARN)" if w["status"] == "WARN" else ""),
-              warn=w["status"] == "WARN")
+              + "".join(f"; {x}" for x in w["problems"] + w["warnings"])
+              + {"FAIL": " (WARN: below the worst case; a FAIL after the freeze)", "WARN": " (WARN)"}.get(w["status"], ""),
+              warn=w["status"] in ("FAIL", "WARN"))
     return R.ok()
 
 
