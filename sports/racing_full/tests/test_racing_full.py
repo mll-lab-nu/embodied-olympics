@@ -85,7 +85,7 @@ def _place(w, s, lat):
     mujoco.mj_forward(w.model, d)
     st = w.st["A"]
     st["prog"] = None
-    st["prog"] = w._project("A")
+    st["prog"] = st["best"] = w._project("A")        # a teleport, not a drive back: no wrong-way distance
 
 
 def test_exploit_cutting_is_penalised():
