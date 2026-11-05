@@ -4,7 +4,17 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.33"  # 0.5.33 (TEAMSYNC 11-05, Chi; a placeholder after #694's 0.5.31 and #713's 0.5.32: renumber at
+VERSION = "0.5.34"  # 0.5.34 (VOIDC 11-05, Chi's option C for model-access outages; numbered after #714's
+# 0.5.31, #713's 0.5.32 and #718's 0.5.33): the preparation give-back. The model access a seat lost
+# in the preparation (its gateway log, core/metering/model_access.py: the judge's arithmetic, service-side causes,
+# from t0 until the kick-off) is given back to that seat up to the Task's cap (TaskSpec integrity.tolerance.
+# model_access_lost prep_giveback_max_s; absent or 0: off, the rule before): its own preparation deadline moves later
+# by it, another seat's does not; the wall cap moves by the largest give-back. A seat whose own deadline passed while
+# another is inside its give-back is out of time (its start 409 prepare_deadline_passed); the start window closes as
+# before once nobody owes a start inside a deadline (at once when the last one starts). `deadlines` (status, start,
+# wait, session) carry the seat's own prepare_left_s and prepare_given_back_s; `game time` shows given_back=; rows
+# prep_giveback / prepare_expired; final.json prep_giveback. No match, replay or score changes.
+# 0.5.33 (TEAMSYNC 11-05, Chi; numbered after #714's 0.5.31 and #713's 0.5.32 at the
 # merge): the team workspace (core/teamspace.py) is shared between teammates again in every review window, as in the
 # preparation: when the world freezes for a review (realtime: a unit ended, e.g. a goal or half time; Service
 # team_space_window) the copies are given back to the seats' user, writable, and the sync runs again (newer change

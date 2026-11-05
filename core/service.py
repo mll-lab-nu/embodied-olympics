@@ -905,6 +905,8 @@ class Service(Views, PhaseRules):
                  # core 0.3.0 (fw-v1): the task's options, the start barrier, the derived limits, every seat's
                  # status, every side's result and the core's reading of a failure (core/phases.py)
                  "taskspec": self.ts.record(), "t0": self.t0_info(), "limits": getattr(self, "limits", None),
+                 # core 0.5.34 (Chi 11-05, option C): the preparation time given back for lost model access
+                 **({"prep_giveback": self.giveback_final()} if self.giveback_final() else {}),
                  "seat_status": self.seat_status(), "side_outcome": self.side_outcome(valid),
                  "failure_hint": self.failure_hint(self.final_facts),
                  # core 0.4.0 (impl/core; the world report's words, fwspec world-report.schema.yaml): how the

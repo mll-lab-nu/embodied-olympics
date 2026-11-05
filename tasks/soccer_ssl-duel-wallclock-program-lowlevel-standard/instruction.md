@@ -26,6 +26,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - You have 60 minutes before the match starts; the official match world waits. Develop, train and test your programs.
 - Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
 - Preparation time you do not use is not given back: your robots play from the start with whatever you have deployed then.
+- If your model service cannot be reached during preparation, the time you lost is added to your own preparation deadline, up to 10 minutes in all (the safety cap moves with it); `game time` then shows it as `given_back`.
 
 ### Live match
 - The world runs continuously: your robots do what your programs (or you) command, and nothing waits for you.

@@ -567,7 +567,7 @@ class RealtimeService(Service):
         the frozen wait / start replies give it; the instruction sends a seat to `game status` for it."""
         since = self.team_since(body)
         with self.cond:
-            out = {**self.state(seat, since=since), "deadlines": self.deadlines_now()}
+            out = {**self.state(seat, since=since), "deadlines": self.deadlines_now(seat)}
         disk = self.disk_view(seat)                  # persistent: the soft cap (`game status` adds the use)
         if disk:
             out = {**out, "disk": disk}
@@ -591,6 +591,9 @@ class RealtimeService(Service):
                 return 409, {"error": "not awaiting ready", "now": self.state(seat)}
             if st.retired:
                 return 409, {"error": "your side has retired"}
+            late = self.prep_refused(seat)                  # core 0.5.34: its own deadline passed (give-back)
+            if late:
+                return late[0], {**late[1], "now": self.state(seat)}
             if self.phase == "review" and seat not in self.due():
                 return 409, {"error": "no review is due from you now"}
             unit = self.m.unit()
@@ -604,7 +607,7 @@ class RealtimeService(Service):
             if self.phase == "review":                    # the lead 10-21: from the agent itself
                 refused = self.review_gate(seat, why, plan, {"unit": unit, "k": int(self.m.k)})
                 if refused:
-                    return refused[0], {**refused[1], "now": self.state(seat), "deadlines": self.deadlines_now()}
+                    return refused[0], {**refused[1], "now": self.state(seat), "deadlines": self.deadlines_now(seat)}
             st.joined = st.ready = True
             # ready barrier (core 0.2.38): the deadlines were set when the phase opened (prepare: the service start;
             # review: the freeze at the unit end); a ready never sets or moves them
@@ -622,13 +625,15 @@ class RealtimeService(Service):
             self.ep.write("ready", seat=seat, unit=unit, why=why, plan=plan, source=src,
                           **({"proc": proc} if proc else {}))
             self.barrier()
+            if self.prep_decide_now():                    # core 0.5.34: the last seat inside its give-back started
+                self.ready_deadline = time.monotonic()
             self.cond.notify_all()
             # D2: ready returns at once (it used to block until the next run); the world resumes when every seat
             # due is ready (barrier + BARRIER_LEAD_S): status / wait tell the seat
             return 200, {"accepted": "ready", "now": self.state(seat),
                          "resume": "when every required seat is ready",
                          "waiting_for": [s for s in self.due() if not self.seats[s].ready],
-                         "deadlines": self.deadlines_now()}
+                         "deadlines": self.deadlines_now(seat)}
 
     def wrong_unit(self, seat, named: int) -> dict:
         """With the lock held (core 0.5.32, REVIEWUNIT; TGB-F02: a late review was filed under the next unit): the
@@ -1084,15 +1089,15 @@ class RealtimeService(Service):
                 while (self.phase in ("prepare", "review") and not self.owes_ready(seat)
                        and time.monotonic() < end):
                     self.cond.wait(min(.5, max(.01, end - time.monotonic())))
-                return 200, {"now": self.state(seat, since=since), "deadlines": self.deadlines_now()}
+                return 200, {"now": self.state(seat, since=since), "deadlines": self.deadlines_now(seat)}
             target, unit = self.m.k + int(np.ceil(d / self.m.dt)), self.m.unit()
             while self.phase == "running" and self.m.unit() == unit and self.m.k < target:
                 self.cond.wait(.5)
             return 200, {"now": self.state(seat, since=since)}
 
-    def deadlines_now(self) -> dict:
+    def deadlines_now(self, seat: str | None = None) -> dict:
         """With the lock held: Service.deadlines_now + `review_left_s` in a review (from the freeze; core 0.2.38)."""
-        out = super().deadlines_now()
+        out = super().deadlines_now(seat)
         out["review_left_s"] = (max(0.0, round(self.ready_deadline - time.monotonic(), 1))
                                 if self.phase == "review" and self.ready_deadline is not None else None)
         return out
@@ -1130,6 +1135,10 @@ class RealtimeService(Service):
         the lead time, nobody loses; each missing review is recorded (a review_missing row, final.json
         review_missing; the Judge's diagnostics)."""
         if self.phase == "prepare":
+            nxt = self.prep_hold()              # core 0.5.34: a seat that owes its start may be inside its give-back
+            if nxt is not None:
+                self.ready_deadline = nxt       # the start window stays open for it; the others' time is up
+                return
             self.ready_deadline = None
             if self.close_start_window():
                 self.barrier()                  # the present seats have all started: run after the lead time
@@ -1164,6 +1173,8 @@ class RealtimeService(Service):
                     if self.phase in ("prepare", "review"):
                         if self.phase == "prepare" and not self.t0_open():
                             self.check_t0_wait()                    # core 0.3.0: the start barrier's own deadline
+                        elif self.phase == "prepare" and self.resume_at is None:
+                            self.poll_giveback()                    # core 0.5.34: the preparation give-back
                         if self.resume_at is not None and self.lend_back() and now >= self.resume_at and \
                                 self.streams_up():         # (lend_back: asked when the start is set, in its lead)
                             if self.m.phase().state == UNIT_OVER:

@@ -939,6 +939,9 @@ def taskspec(d, t, tid) -> dict:
                        "clock_s": sec(tm.get("clock_s", 3600)) if proto == "turn" else None},
             **({"review": {"windows_s": {r: sec(w["window_s"]) for r, w in sorted(windows.items())}}}
                if windows else {}),
+            # core 0.5.34 (Chi 11-05, option C): the model access rule's numbers, the same as the Task's TaskSpec
+            # integrity.tolerance.model_access_lost; the world gives lost preparation time back up to its cap
+            "integrity": {"tolerance": {"model_access_lost": task_spec.model_access_tolerance()}},
             "options": {k: jsonable(v) for k, v in opts.items()},
             # the post-match request the world shows after the final whistle (core 0.4.9; = the Task's TaskSpec)
             "deliverables": task_spec.deliverables(opts["final_program"], persistent=continuity(t) == "persistent"),

@@ -18,12 +18,17 @@ by its p99 and keeps the maximum as a spike bound. The draft in the review repos
 Local change (Chi 11-05, turn-based tolerance): each timing item of the TaskSpec's integrity tolerance (world lag p99
 and spike, late-step p99, render and plan miss fractions and floors) takes a number or `"n/a"`. A turn-based Task
 (protocol turn: the world waits for each act) writes `"n/a"` for all of them and keeps only `model_access_lost` (the
-default max(120 s, 5 % of the session)); the Judge and the Runner's monitor apply no timing threshold to it
-(framework/judge/checks.py timing_not_applicable), and its lock declares integrity.tolerance by that rule instead of a
-full-load row. The draft in the review repository does not have it yet.
+default max(300 s, 5 % of the session), the preparation give-back aside); the Judge and the Runner's monitor apply no
+timing threshold to it (framework/judge/checks.py timing_not_applicable), and its lock declares integrity.tolerance by
+that rule instead of a full-load row. The draft in the review repository does not have it yet.
 
 Local change (IMPL-COMPOSE-MODEL, 10-21, the persistent-mode spec): the Entry's `persistence` takes an optional
 `snapshot_skip` (what the harness reinstalls every match: its program, runtime and package caches, left out of every
 snapshot and reported apart as `reinstallable`), and the seat protocol's `continuity.carried` takes `harness_state`
 (the harness's own session history and memory, in state directories the Entry's adapter declares in
 `snapshot_include`). The draft in the review repository does not have them yet.
+
+Local change (VOIDC, Chi 11-05, option C): the TaskSpec's `integrity.tolerance.model_access_lost` takes an optional
+`prep_giveback_max_s`: the model access a seat lost in the preparation is given back to it, at most this long (its own
+preparation deadline moves later by it; the given-back time does not count toward the model access rule). The draft in
+the review repository does not have it yet.

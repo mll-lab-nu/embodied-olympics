@@ -712,9 +712,13 @@ def _declared(paths, patterns, home) -> list:
 
 def outer_bound_s(task, wall_cap_s: float) -> float:
     """Seconds from the start after which the Runner stops waiting whatever happens: the preparation, the start
-    barrier's wait and the wall cap (the Host's own cap counts from t0, the backend's fallback a margin after it),
-    plus the world's finalisation and the grace period."""
+    barrier's wait and the wall cap (the Host's own cap counts from t0, the backend's fallback a margin after it; the
+    preparation give-back may move both by up to its cap: Chi 11-05, option C), plus the world's finalisation and the
+    grace period."""
     timing = (task.taskspec or {}).get("timing") or {} if isinstance(getattr(task, "taskspec", None), dict) else {}
+    from framework.judge import gateway  # noqa: PLC0415
+    integ = (task.taskspec or {}).get("integrity") if isinstance(getattr(task, "taskspec", None), dict) else None
+    giveback = gateway.giveback_cap(((integ or {}).get("tolerance") or {}).get("model_access_lost"))
     t0_wait = ((timing.get("start_barrier") or {}).get("t0_wait_s")) or T0_WAIT_DEFAULT_S
     # WAIT_SLACK_S holds the default grace (300 s); a longer one (a persistent Task's post-match window) adds the rest
     extra = max(0.0, float(timing.get("grace_s") or 0) - GRACE_IN_SLACK_S)
@@ -722,7 +726,7 @@ def outer_bound_s(task, wall_cap_s: float) -> float:
     if isinstance(cont, (tuple, list)) and tuple(cont) == ("persistent",):   # the series video, after the grace
         from . import series_feed  # noqa: PLC0415
         extra += series_feed.video_wait_s()
-    return float(task.prepare_s or 0) + float(t0_wait) + float(wall_cap_s) + WAIT_SLACK_S + extra
+    return float(task.prepare_s or 0) + float(t0_wait) + float(wall_cap_s) + giveback + WAIT_SLACK_S + extra
 
 
 def continuity_for_host(fixture: dict, paths: dict, cap: int | None, warn_at: float | None = None) -> dict:
