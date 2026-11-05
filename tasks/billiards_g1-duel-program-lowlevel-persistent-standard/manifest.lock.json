@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:26a0d3dbf323eb30f172a9fb04bb3b4c56f68d394263fe3681b20449f24a3539",
+   "digest": "sha256:f042caea651c462c4eeafad6722f1df21a2962b622ed1206b910f07c9ca5e08d",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
@@ -48,12 +48,12 @@
    "ref": "billiards_g1-toolkit@billiards_g1-8"
   },
   "world_decl": {
-   "digest": "sha256:539698ebe04ac0e91ddbeb80bdd304b1f38d8157e334c2ce6d6538cb7864b351",
+   "digest": "sha256:48a56ad6a079ddd7dd9b589406362f1711347f0f9c469dd2972b31c8ed2fea7b",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-8"
   },
   "world_plugin": {
-   "digest": "sha256:263f31d0c86164d52d44a016ca6a33458e07cea8850ad3d8758d03d01472b0f7",
+   "digest": "sha256:84f17acff4e39f7c46e900fb10843e0781f48141a776ba7e315e389691911c51",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-8"
   }
@@ -118,7 +118,7 @@
   },
   "legacy_task_id": "billiards_g1-duel-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:d2b56743686513e5a9ba06b80525d60f5ce03eeaf827968662f7df196b0d4ed1",
+   "source": "sha256:14e9b51ac3ecaeac3940f49212b3552e70138f7897b1c735d3f3667eeed1935b",
    "stale": null
   },
   "resolver": "framework.task.lock",

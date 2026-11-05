@@ -242,9 +242,15 @@ max_platform_s = 3300                 # duel: the service's own work on the play
 [termination.eightball]
 typical_sim_s = 1080                  # the instructions' "about N" (framework/task/instruction.py match_duration):
                                       # the six Opus matches against level 3 of 11-03/11-04 took 9-31 min, mean 18 min
-                                      # (docs/screening/billiards_g1/model_matches.md); the duel has no measured match yet
+                                      # (docs/screening/billiards_g1/model_matches.md); the duel's: [termination.duel]
 max_platform_s = 5000                 # the platform's time in a match: the opponent's turns, the player's strokes and
                                       # images, at most 80 shots each (the measured budget: README.md)
+
+[termination.duel]
+typical_sim_s = 5300                  # a duel's length, as eightball's (the cards' "about N"): the reference program on
+                                      # both seats took 5310 s in stage 5 (tools/check live, 11-03, the whole run); under
+                                      # full load 7210 s, both chess clocks nearly used up (fullload.json); no model duel
+                                      # measured yet
 
 [timing]
 clock_s = 3600                        # each player's chess clock, running only on its own turn
