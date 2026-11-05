@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2c0b73baae2fde84c21731e73d243007b3171f92a8f01c58a14ac663cc5df0e4",
+   "digest": "sha256:c643c0b11fdc5f8eb02adb2332c0d544ff7ddf41794b562fa94aa7778e1158f0",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:48f628ed43b4c56bf8e161c65a868ec878cefff6a2ccc2a79f53c987f0ee6a34",
+   "digest": "sha256:9ddc6d74e49562f16a0b82add64135eedd4e90d797b0bf04853b810d92e24d96",
    "ref": "soccer_hsl-judge@soccer-rc-29+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:3faccdaa2c9cd7cd67c902cc6d5626408cd88229549850f40c78dc2a3c312179",
+   "digest": "sha256:136f90642d46707942b6751f144d73c23ff257874b17c14df8ebd89eb1c39728",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-29+core-0.2"
   },
@@ -24,12 +24,12 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-29+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:4b93c2c46f81e2c1b5db72be2c87509360b79ab32244f4ca2dd19643ed493953",
+   "digest": "sha256:030705d4a5236c58215336844608b707ed4eb5004cf1e71e209da37ea2b6d77e",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-29+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
    "ref": "renderers@0.5.34"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-team-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2e4e6a2ec239ae51fc0d64407f75afdeac6f0320ad1beedc4675b565bcfb9c13",
+   "digest": "sha256:19fe61528d8851a536d4411df857c5b30ea2fb0bd371dfc6bb825cc92c41adaf",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -124,7 +124,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:3a0eb9deaa810421e2746e67494005c96d77bc7224a2783e155177ed3b45eef2",
+  "digest": "sha256:ee06a29a7a684a11273f687140665e0a861fdad4d189655243a8a75917c70ebd",
   "path": "taskspec.json"
  }
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the RoboOlympics simulator images from tools/images/<name>/ (build context: the image directory):
+# Build the Embodied Olympics simulator images from tools/images/<name>/ (build context: the image directory):
 #   tools/images/olympiad/            -> eai-olympiad            (every sport's `sim` service except billiards)
 #   tools/images/olympiad-billiards/  -> eai-olympiad-billiards  (billiards)
 #   tools/images/olympiad-soccer/     -> eai-olympiad-soccer     (soccer)

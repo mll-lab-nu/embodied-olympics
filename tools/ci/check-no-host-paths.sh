@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tool rule 2 and player rule 4 (docs/framework_zh.md §9): no host paths, machine names or secrets in the v0.2 parts
+# Tool rule 2 and player rule 4 (docs/ARCHITECTURE.md §6): no host paths, machine names or secrets in the v0.2 parts
 # (core/, sports/, players/, renderers/, tools/, competitions/). Container paths (/srv, /data, /app, /tests, /solution) are
 # fine; a home directory, a user's data directory or a key-shaped string is not. Configuration of this machine lives
 # outside the repository (environment variables).

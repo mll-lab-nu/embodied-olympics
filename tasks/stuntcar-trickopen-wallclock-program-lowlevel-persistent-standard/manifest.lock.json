@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:23e3436d4c72497847e4e718c57196138d9dbf2dcf07003096ebfa0640cfd143",
+   "digest": "sha256:ed7fd708b0743f1c176683cafff3daed37ff6caeb2a22fb45d176a4f7df24b3e",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:7a05d794368c92a5cc3a3466af86863916da26da7a46b65d56c4b7e6f4a7fa00",
+   "digest": "sha256:5249cc4aaf34c9beaf384280ca11ff4603ada4cf1fe3031d41c566fd791af041",
    "ref": "stuntcar-judge@stuntcar-22+core-0.4"
   },
   "official_runtime": {
@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:5c3b45436a471e556b3f920a7d808695f300d3fc226e8b5f09ffcc113e2fd083",
+   "digest": "sha256:0547aa4f0c183f63f81e68634b86fbc0459d1f9ae7cca57163990d553a43755f",
    "in": "seat_runtime",
    "ref": "stuntcar-practice@stuntcar-22+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:bb8242e3c95ddf1382b5d5333c190fedd9dbe90924d5afb34500328169f941e7",
+   "digest": "sha256:04ac66907169489815510b23a6aacf798e40d4ef82460218c1a910fa17d3d893",
    "in": "official_runtime",
    "ref": "stuntcar-practice-world@stuntcar-22+core-0.4"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
    "ref": "renderers@0.5.34"
   },
@@ -39,7 +39,7 @@
    "ref": "stuntcar-trickopen-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2c5364870a912ce88e4afa55932f71cb489de5fcef134907a8e9729bf5397048",
+   "digest": "sha256:5a54ab16c2fed247671255c711823403c20ead2acef39ae20dd172bdc85642b7",
    "ref": "build:environment"
   },
   "toolkit": {

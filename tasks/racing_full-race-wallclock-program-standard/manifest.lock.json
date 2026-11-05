@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c1501ef73e2cabc8d6a6e14fe8b36b99e84e7d84ca35e817ee32e0f6f875155d",
+   "digest": "sha256:4558c5a425dcf406e0f8848c0c4d43a56572be861bdde222d4369c2a9bba5c78",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:e85908d2e7f419831fbc737e0be3872555a67a015a1f9b25d1329f7d8cccfebe",
+   "digest": "sha256:5b85baf3d19a74b96fcf2e5ec875f5c902278677cf7d5d1edbbb55bdd46fed8e",
    "ref": "racing_full-judge@racing-full-5.1+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:072b3c67009de088aa00e6c1a8a0bdcdd35489960edae368cb1a0d36f6980d97",
+   "digest": "sha256:1df3160ee140845b21de3d9752d932613681456f3492b2425ccf6be7bd3b6566",
    "in": "seat_runtime",
    "ref": "racing_full-practice@racing-full-5.1+core-0.5"
   },
@@ -24,12 +24,12 @@
    "ref": "racing_full-practice-player@racing-full-5.1+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:4a1889788735fc1e0c50300fc7fe6ac176a7d8188f1978d6c4e564c1f2e30acb",
+   "digest": "sha256:fdcf9f3bd0c63197da945c456a0cbc4f4222c090108c6ed5991b40499d95741f",
    "in": "official_runtime",
    "ref": "racing_full-practice-world@racing-full-5.1+core-0.5"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
    "ref": "renderers@0.5.34"
   },
@@ -44,7 +44,7 @@
    "ref": "racing-full-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:93b90a4acfb7524323723a9dfe38d1d423df08fe90b8092213ff05a1549491cc",
+   "digest": "sha256:9d746bbe41d62baba2e9747a2d2f423c7a8d01d34dcbeab7a85cc5e51e16ca74",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -120,7 +120,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-race-engineer",
  "taskspec": {
-  "digest": "sha256:463f30d2b12120061fda148421b3a01bc01ddcc8cdba007c417abe0ad4841861",
+  "digest": "sha256:d050ac8df7f6431910038e1b4ee523aa312b33797c3bfcc2402eac85ea7b20ad",
   "path": "taskspec.json"
  }
 }

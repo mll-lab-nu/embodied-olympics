@@ -1,5 +1,5 @@
 """How a harness session ended: normally (the model ended its turn, or stopped by itself) or abnormally (the harness
-process failed, the provider refused or blocked a reply, a fatal API error). Chi 11-05: a seat whose session ends
+process failed, the provider refused or blocked a reply, a fatal API error). A seat whose session ends
 abnormally during the preparation is woken once more (seat_session.run_seat, wake.prep_prompt); a normal end is never
 woken there.
 

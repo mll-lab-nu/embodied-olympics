@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:bd90c675d760e47519c5c99b7a2fb7dc1e069894ed67ff8ca9ad206474bef110",
+   "digest": "sha256:307977b7233d862d265e126e8be7a715a074eccb62224772c8054fe7d8632604",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:bd4940330556084ff4082a589888b85ea9a0d631c884c671aff8586bb8af01f4",
+   "digest": "sha256:e0c44bcd8f872a1ae414c1181c7b72b2b12a43986e28bc862c5252cbc7f0afa3",
    "ref": "drone-judge@drone-race-22+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:fe8eb427908cefa8eafad28131e3764354231ce9d00693bbb81ded10839131b4",
+   "digest": "sha256:e15e6a0a323e1634200b21f156c293a8f31ee67261d123cdac2bce68ee7a5b12",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-22+core-0.2"
   },
@@ -24,12 +24,12 @@
    "ref": "drone-practice-player@drone-race-22+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:357779df3a00f796346866f14814c546ae09750304d65ee8f53917c70e8f9037",
+   "digest": "sha256:12d46e710c2a485565386e4d513281f9c877c24234b6e57b0ab2eb6e39cd01e9",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-22+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
    "ref": "renderers@0.5.34"
   },
@@ -44,7 +44,7 @@
    "ref": "drone-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a5fad91288c6b378894575759712e7a1c27ccc26aee75708e67432569522aa80",
+   "digest": "sha256:bf1b5ad1628767fa9d7990fc8187711f5fa6076bd4333de1db30f38c35ec3757",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -125,7 +125,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-race-engineer",
  "taskspec": {
-  "digest": "sha256:2a08325fcaed9f76247c729d4697c90d9c4c4502b5823d8b9ac543f33fd60ff1",
+  "digest": "sha256:d1bf48e2fcb2644a649aceac7be6fa9ab17749816ce4dd1ba308e93d89b1aa05",
   "path": "taskspec.json"
  }
 }

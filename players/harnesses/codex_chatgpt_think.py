@@ -76,7 +76,7 @@ def placeholder_auth(now: float | None = None) -> dict:
 
 
 class CodexChatGPTThink(GuardedModelRequests, Codex):
-    # how a session ended (session_end.py; the preparation wake, Chi 11-05): `codex exec --json`, tee'd per run
+    # how a session ended (session_end.py; the preparation wake): `codex exec --json`, tee'd per run
     END_STREAM = ("/logs/agent/codex.txt", "codex", False)
 
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):

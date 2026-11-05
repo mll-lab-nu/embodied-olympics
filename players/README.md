@@ -2,9 +2,9 @@
 
 A **player** is a model + the harness it runs in + its play configuration (program play: writes and runs its own
 code; direct, no-code play was removed from main on 2026-10-10 and is kept on branch `archive/direct-play`). The design and the player rules are in
-[docs/framework_zh.md](../docs/framework_zh.md): §3 (the four parts, "选手的玩法配置"), §4.1 (the player protocol:
-the only channel to a match is the sim container's HTTP service, every model call goes through the metering
-channel) and §9 (选手规则 1–4). A player knows no sport and never sees match internals.
+[docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md): §2 (the parts, a player's play configuration), the player protocol (the
+only channel to a match is the sim container's HTTP service, every model call goes through the metering channel) and
+§6 (player rules 1-4). A player knows no sport and never sees match internals.
 
 ## Layout
 

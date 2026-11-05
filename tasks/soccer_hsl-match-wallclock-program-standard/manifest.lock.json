@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:f3362a4d51eaf36bfe8a631e38c736f66793b27418a18e2c0af5113574873fb1",
+   "digest": "sha256:c7b1b0fb2f2f4147da0a1b62e4af378214a6bb87a40965daea772cac7ad5998f",
    "in": "official_runtime",
    "ref": "eo-host@0.5.34"
   },
   "judge": {
-   "digest": "sha256:42a954b69ed0765fb4bf11fca6ebb1eb6bc6bd59b1d0f7dd48b303e120bc728c",
+   "digest": "sha256:6de94424039dd18361717352e126575ab8748ff4d5ae5481c01ed19df2d03994",
    "ref": "soccer_hsl-judge@soccer-rc-29+core-0.2"
   },
   "official_runtime": {
@@ -19,7 +19,7 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
    "ref": "renderers@0.5.34"
   },

@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""The framework conformance tests on a generated task's real compose stack (fw-v1; review-notes/handoff/
-fw_code_design_zh.md "测试计划", framework_arch_zh.md "框架一致性测试"; from tools/pilot_check.py, pilot plan 2026-10-18
-§三): the task's environment/docker-compose.yaml (sim, every seat, practice_<seat>; the seat images built locally; no
+"""The framework conformance tests on a generated task's real compose stack (fw-v1; from
+tools/pilot_check.py, pilot plan 2026-10-18 §3): the task's environment/docker-compose.yaml (sim, every seat, practice_<seat>; the seat images built locally; no
 Harbor, no model: every seat in PLAYER_MODE oracle, the task's solution/ as each seat's program, or the check's own
 synthetic program), one unique compose project per stack, always `docker compose down -v` by project name at the end.
 
     python3 tools/conformance.py --case P1 [--checks ready,barrier,...] [--out OUT] [--env K=V ...] [--seed N]
-        [--remote host-3.example.org] [--keep]
+        [--remote HOST] [--keep]
     python3 tools/conformance.py --task DIR --sport SPORT ...        (any generated task, options by flag)
     python3 tools/conformance.py --list                              (the cases of tools/conformance.toml)
 
@@ -84,6 +83,7 @@ sys.path.insert(0, str(REPO / "tools"))
 if str(REPO) not in sys.path:
     sys.path.append(str(REPO))
 import docker_limits  # noqa: E402
+import site_config  # noqa: E402
 import sportlib  # noqa: E402
 # the container execution layer shared with the framework's ComposeBackend (IMPL-RUN 10-20): compose calls, the
 # override, image tags, lean networks, up / down, exec / cp, cgroup readings
@@ -107,7 +107,10 @@ def cases() -> dict:
 
 
 PRACTICE_PORT = 8100
-REMOTE_ROOT = "/data/user/conformance-remote"
+# --remote HOST: where the repo copy and the outputs live on HOST ($EO_CONFORMANCE_REMOTE_ROOT, else the site config's
+# [conformance] remote_root, else eo-conformance-remote; a relative path is under the remote user's home)
+REMOTE_ROOT = (os.environ.get("EO_CONFORMANCE_REMOTE_ROOT") or site_config.setting("conformance", "remote_root")
+               or "eo-conformance-remote")
 
 # ------------------------------------------------------------------ the helper that runs inside a seat container
 SEAT_PY = r'''
@@ -1701,7 +1704,11 @@ def remote(a, argv) -> int:
     """rsync the repo (without .git / tasks / build) and the task to HOST:REMOTE_ROOT, run there, copy OUT back."""
     host = a.remote
     task = resolve_task(a)
-    rrepo = f"{REMOTE_ROOT}/{REPO.name}"
+    root = REMOTE_ROOT
+    if not root.startswith("/"):         # relative: under the remote user's home (the remote command cds elsewhere)
+        home = sh(["ssh", "-o", "BatchMode=yes", host, "pwd"], check=True, timeout=60).stdout.strip()
+        root = f"{home}/{root}"
+    rrepo = f"{root}/{REPO.name}"
     try:
         rel = task.relative_to(REPO)
     except ValueError:
@@ -1711,11 +1718,11 @@ def remote(a, argv) -> int:
     sh(["rsync", "-a", "--delete", "--exclude", ".git", "--exclude", "/tasks/", "--exclude", "/build/",
         "--exclude", "/runs/", "--exclude", "__pycache__", f"{REPO}/", f"{host}:{rrepo}/"], check=True, timeout=1200)
     sh(["rsync", "-a", "--delete", f"{task}/", f"{host}:{rtask}/"], check=True, timeout=1200)
-    rout = f"{REMOTE_ROOT}/out/{Path(a.out).name}"
+    rout = f"{root}/out/{Path(a.out).name}"
     skip = {"--remote", "--task", "--out", "--snapshot"}
     extra = ""
     if a.snapshot:
-        rsnap = f"{REMOTE_ROOT}/snap/{Path(a.out).name}"
+        rsnap = f"{root}/snap/{Path(a.out).name}"
         sh(["ssh", "-o", "BatchMode=yes", host, f"mkdir -p {rsnap}"], check=True, timeout=60)
         sh(["rsync", "-a", "--delete", f"{Path(a.snapshot).resolve()}/", f"{host}:{rsnap}/"], check=True, timeout=1200)
         extra = f" --snapshot {rsnap}"
@@ -1729,7 +1736,7 @@ def remote(a, argv) -> int:
           "[ -n \"$PY\" ] || PY=python3")
     g = git_info()
     gs = shlex.quote(f"{g['branch']} {g['commit']}")
-    pidf = f"{REMOTE_ROOT}/{Path(a.out).name}.pid"
+    pidf = f"{root}/{Path(a.out).name}.pid"
     cmd = (f"{py}; cd {rrepo} && echo $$ > {pidf} && CONFORMANCE_GIT={gs} "
            f"exec $PY tools/conformance.py {' '.join(map(shlex.quote, rest))} --task {rtask} "
            f"--out {rout}{extra}")
@@ -1790,7 +1797,7 @@ def main(argv):
     ap.add_argument("--drill-timeout", type=float, default=None)
     ap.add_argument("--golden-cpus", type=float, default=4)
     ap.add_argument("--keep", action="store_true", help="leave the stack up (debug)")
-    ap.add_argument("--remote", help="run on this host (ssh + rsync), e.g. host-3.example.org")
+    ap.add_argument("--remote", help="run on this host (ssh + rsync), e.g. gpu-host-2.example.org")
     a = ap.parse_args(argv)
     if a.list:
         for name, c in sorted(table.items()):

@@ -3,7 +3,7 @@
 # sport's simulator image (docker --network none, the sport's limits from tools/docker_limits.py); EO_GOLDEN_JOBS
 # sports at a time (default 4; a replay is one process, mostly one core).
 #     tools/ci/runner/golden.sh [--except a,b] [--only a,b] [--shard I/N]
-# --shard I/N (fw-ci.yml: the golden job is N parallel shards on whichever runners are free, Chi 10-31): of the sports
+# --shard I/N (fw-ci.yml: the golden job is N parallel shards on whichever runners are free): of the sports
 # left, only those of shard I (0-based): the sports sorted by their replay seconds (SECONDS_OF below: a full fw-ci run
 # on a CI host, 10-31; a sport not listed counts 30 s per case), heaviest first, each to the shard with the fewest
 # seconds so far (shard N-1 starts with PRELOAD_LAST seconds: the world smoke and the sport tests run there). The

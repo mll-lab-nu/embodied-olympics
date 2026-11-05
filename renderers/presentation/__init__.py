@@ -1,4 +1,4 @@
-"""Presentation scenes (docs/framework_zh.md §3.1, renderer rule 6): a sport may dress its match scene for spectators,
+"""Presentation scenes (docs/ARCHITECTURE.md §2, renderer rule 6): a sport may dress its match scene for spectators,
 e.g. draw its robot arms with a manufacturer-grade visual model instead of their collision meshes. A presentation
 scene is the match scene plus visual-only geoms on the SAME bodies; nothing that moves or collides changes
 (scene_check.same_kinematics, checked by every renderer before it draws one), so a recorded match replays and

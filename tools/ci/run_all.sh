@@ -26,7 +26,7 @@ if [ "${RO_MODEL_LOCK_IN_UNIT:-0}" != 1 ]; then
 fi
 python3 "$root/tools/ci/check-robot-limits.py" || rc=1            # robot library: limits with sources, one limit / servo path (bodies/README.md)
 python3 "$root/tools/ci/check-skilleval.py" || rc=1               # two modes: [modes.high] / [modes.low], toolkit sha256, hidden requests (framework/skilleval/README.md)
-# v0.2 framework (docs/framework_zh.md §9): core purity, sport isolation, one part per PR (needs RO_PR_BASE), no host
+# v0.2 framework (docs/ARCHITECTURE.md §6): core purity, sport isolation, one part per PR (needs RO_PR_BASE), no host
 # paths or secrets in the v0.2 parts, shared metering copies + the generator's check mode (tools/generate.py check:
 # tasks/ is what it writes) + the players list
 for c in check-core-purity check-sport-isolation check-pr-scope check-no-host-paths check-v02-shared check-hidden-seeds; do
