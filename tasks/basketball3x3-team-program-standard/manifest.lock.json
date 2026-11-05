@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:19b0240a4347603dc5bc18223f7d219ac0cfdd13ad33c961b85a811b49b688ee",
+   "digest": "sha256:7eff026c6b741e530ecc38be51d0d42c1aa22051542c1274372bb040563767f5",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.32"
   },
   "judge": {
-   "digest": "sha256:b8530b5343e97ec469ff34b01d0765ae3b4ee4edd46a2eddfbfd6868c3851463",
+   "digest": "sha256:a4d00c3c254e51816d5f83b3f69f5946bd7aedbab2b143b811e32bbfcaff8ba4",
    "ref": "basketball3x3-judge@basketball3x3-low-8+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.32"
   },
   "robot_assets": {
    "digest": "sha256:8e86e6d42072af69ead4fcdbda6a7385f0d7638d72167b7b015a247bf5bcfc59",
@@ -34,7 +34,7 @@
    "ref": "basketball3x3-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c9b3287393e629efc968cd031ee1aa241408f14b885065bb7eb71339b9cb08e6",
+   "digest": "sha256:8f89773117ffcee1717c2e067396caec0b49659e493e4d324bdf59c1c46832fc",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:5e5144e56539ab9bfc4f8880589b6b2f8640010537646446bea88cc31a1c03f7",
+  "digest": "sha256:f1f4bb191adbb87e15ecc4a272e5604b43b966a80752492232d70d717ca1e444",
   "path": "instruction.md"
  },
  "private": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.32",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

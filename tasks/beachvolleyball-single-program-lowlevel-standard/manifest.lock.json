@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:226d5a84b4a4e8690449aaea910e08f76d6341fc40b53d73310150b06528077c",
+   "digest": "sha256:b6a468a33652f9e5b9bf00d456a64c3cd4a4ae2645fc9bfecae89f1177f0c7ac",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.32"
   },
   "judge": {
-   "digest": "sha256:d1bafc37fe0d5d9b1a45645d45cfcef2d1cf03eb26d82504eb6e4c7cc44f4d1a",
+   "digest": "sha256:c049714d7691fc5168163430dfc5e47680bea242151a5f9bb26e2f4adac99dbd",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f441e6a726b827cd8a2596d9c6a6aa69295991226391b5bfbff4ab966f314e45",
+   "digest": "sha256:958b6fc55d277578df02252d4034f91b916b692f53374e15e4f12bb154925ba5",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "practice_world": {
-   "digest": "sha256:1e9b6ef16f156d11565d39a0cd2b7ff25769272eda28f88ddfda467cb962a5c7",
+   "digest": "sha256:5e6e7dbfb49a6f1f1c6b73f04d28e281b952ccc55aa4e6949031206b68d0333c",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-6"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.32"
   },
   "robot_assets": {
    "digest": "sha256:5a527ec6b76b1f1936754e58498e6ea4d35cdbbc921b04e7e24ae7e4ff2e12df",
@@ -39,7 +39,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d992cf17822ac957adcb22f4dd22e25070af452325ea8c2af720c65274a42db6",
+   "digest": "sha256:54b0f5f0ccdd0aba9696e121b212ebcff9f6d1645e25f8caa2881aed23ab4f8e",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:53097eb9935ed31997e7d74b3d14a6d08236a564a4edaa8a92ef5bb7826fee1b",
+  "digest": "sha256:f23becf53d2e5b63bfb9ac513964c6e84d192857c801590317d880d2ee9ff572",
   "path": "instruction.md"
  },
  "private": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.32",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

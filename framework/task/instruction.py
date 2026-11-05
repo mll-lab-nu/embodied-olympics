@@ -754,10 +754,12 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                    f"- Use the window to look back: why the {unit} went as it did, what worked and what failed"
                    + ("" if solo else f", what your {opp_word} did") + ", and what you will change. You may inspect "
                    "logs, train, test and redeploy programs during the window.",
-                   f"- Write the review yourself with `game ready \"WHY\" \"PLAN\"` (WHY: why the {unit} went as it "
-                   f"did; PLAN: what you will change{f'; up to {chars} characters each' if chars else ''}). "
+                   f"- Write the review yourself with `game ready --unit N \"WHY\" \"PLAN\"` (N: the {unit} you "
+                   f"review, `review_unit` in `game status` during the window; WHY: why the {unit} went as it did; "
+                   f"PLAN: what you will change{f'; up to {chars} characters each' if chars else ''}). "
                    + ("A review sent by a program is refused, and a" if agent_only else "A")
-                   + " review you do not send is recorded as missed; neither changes the score.",
+                   + " review you do not send is recorded as missed; neither changes the score. A review whose "
+                   f"window has closed is refused (it is never filed under a later {unit}).",
                    f"- The world resumes when {every} sent it, or at the deadline."]
     else:
         reviews = ["- After each of your actions, think about why it went as it did and write the review yourself with "

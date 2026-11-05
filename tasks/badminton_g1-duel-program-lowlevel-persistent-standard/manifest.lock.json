@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:11e655e430a0fdea38ee4769482d6a36db24bfac0fdf66ca93e808cb79b7ac46",
+   "digest": "sha256:86980dbac3e703044d1f42d22c83f82ce1cf92afab8f8234a75d82a5d5c51350",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.32"
   },
   "judge": {
-   "digest": "sha256:af862444168c8758f9a48c60fc36184dee6d75c134d74970540d119eb8b0e55b",
+   "digest": "sha256:d2a3f070e4b64b169354efc4cfaf4a5fb8e27d64897a61db5e0ff766d969b5d2",
    "ref": "badminton_g1-judge@badminton-g1-12+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:5538623bbdc692f5451b275f338c1b884db7b84bfa237f0845d74eb1c2d4ea36",
+   "digest": "sha256:13604fbb469717382a929403835c3ebfa3526a528e8d8eca32cafefe3ea95cea",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -24,14 +24,14 @@
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:9e56beadce97561c0abd512e88b1a2b6886dd2a28e4116a73a07a576a5d0ab94",
+   "digest": "sha256:9b76d822c799ac1157ab9299d3f6745c4f785bbfe0eaed9ebb8c539452341893",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-12+core-0.4"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.32"
   },
   "robot_assets": {
    "digest": "sha256:be7e12b045f665279e7151f9a531b3d8bfc6fd42e7f8cb83daebd9b4c716815d",
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c21655f61266b272e553a3e28dece3cbeac43d4a120cf20f3ce8e3101237938f",
+   "digest": "sha256:527f31b1c7fdd38f789dee6ad2bd723af1b95165fabc4a9dc5dc4a6e29f133ac",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:3865e61fa4c65c844d026e9eb55ecbde3746ad3ea971fe59b7b979591b0e6ef0",
+  "digest": "sha256:31f4d9343381b7a3846ca456e9866e7935e9d9507ce1c917bab7fd7af134bfb2",
   "path": "instruction.md"
  },
  "private": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.32",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",

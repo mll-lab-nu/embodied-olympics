@@ -112,13 +112,16 @@ def wake_prompt(w: dict, s: dict, kind: str = "review") -> str:
         text = pm.get("text") if isinstance(pm, dict) else pm
         return str(text or "").strip()              # #364: the world's post-match text is the whole prompt
     left = w.get("review_left_s")
+    unit = w.get("review_unit")                       # core 0.5.32: the unit this window reviews (`game ready --unit`)
+    cmd = f"game ready --unit {unit} \"WHY\" \"PLAN\"" if isinstance(unit, int) else "game ready \"WHY\" \"PLAN\""
     score = w.get("score")
     progs = w.get("programs") or {}
     run = "; ".join(" ".join(p) for p in (progs.get("running") or [])[:4]) or "none"
     new = "; ".join(" ".join(p) for p in (progs.get("new") or [])[:4]) or "none"
     return (f"Your session had ended; the platform woke you because a review is due from your seat. The match is "
             f"still running and frozen for this review"
-            + (f": {float(left):.0f} s left to send `game ready \"WHY\" \"PLAN\"`." if left is not None else ".")
+            + (f": {float(left):.0f} s left to send `{cmd}`." if left is not None else
+               (f"; send `{cmd}`." if isinstance(unit, int) else "."))
             + f" Score: {json.dumps(score) if score is not None else 'see game status'}"
             + (f" (game time {float(w['t_sim']):.0f} s)." if w.get("t_sim") is not None else ".")
             + f" Since your last session: {_summary(w.get('events') or [], int(w.get('events_total') or 0))}."

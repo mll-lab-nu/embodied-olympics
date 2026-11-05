@@ -1,37 +1,37 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:8f8d9a8f20fdce086cd3699247cf77863cbc7dee7be8616f3c2de5668c2c0e21",
+   "digest": "sha256:8d849ee7fe562d6633037ae9052c21b909892b5b32daa82a9f363245172155e2",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.32"
   },
   "judge": {
-   "digest": "sha256:716f674ff9df06bdd69bef97d1384b96bc5d2c5a23f13454b4a58d5d691bd730",
-   "ref": "drone-judge@drone-race-21b+core-0.2"
+   "digest": "sha256:e517eb6d4bbbf48d162220e007aab1ed03289c7bc51cebb1500f1e7d53703512",
+   "ref": "drone-judge@drone-race-22+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:113d358f2eaa081f34d66012ec44d5b4053ef2a6e0ff1dc2a5c7d9b724cd93c4",
+   "digest": "sha256:2a32818b1f460d7a343a664e6fd16c1c7b0093506c1c79f43b29badbc29fedef",
    "in": "seat_runtime",
-   "ref": "drone-practice@drone-race-21b+core-0.2"
+   "ref": "drone-practice@drone-race-22+core-0.2"
   },
   "practice_player": {
    "digest": "sha256:b88e712b8ec83dd201e8ed1923e9efb8b126c1fe279d5440469ba067d31eaedf",
    "in": "official_runtime",
-   "ref": "drone-practice-player@drone-race-21b+core-0.2"
+   "ref": "drone-practice-player@drone-race-22+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:77cdc28bd986c9cdb0485465a0c8f0b8aae7b9e9ee0ad20bc9b86bf7b7bee8f9",
+   "digest": "sha256:f75e973885b33c7fda1674a06cfff19d7d4e50154b0dee873abe55ebb0f49af0",
    "in": "official_runtime",
-   "ref": "drone-practice-world@drone-race-21b+core-0.2"
+   "ref": "drone-practice-world@drone-race-22+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.32"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,28 +39,28 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:2fe78283d69f6e983bd9918905f9cdb0c4a4384b656bc8612d1deeed0a928c8d",
+   "digest": "sha256:e2c65f3de633e1acb0093936a29c3623dae61227836273dc045f6ed19673e543",
    "in": "seat_runtime",
    "ref": "drone-heat-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1e31bc9d164b82a22637767c4ffe67bbb560ebae5ce1b9da86cc072fc623c4a2",
+   "digest": "sha256:d3e7431060aa2ae7a8f5451556f7074a53c6f234f9e894aaa4fb0b6397d93b70",
    "ref": "build:environment/seat"
   },
   "toolkit": {
    "digest": "sha256:521bf581f51cf85f1ad33c0c0c88db3f7c9be111f80de91d488c356df52bd043",
    "in": "seat_runtime",
-   "ref": "drone-toolkit@drone-race-21b+core-0.2"
+   "ref": "drone-toolkit@drone-race-22+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:090a1b1c4190c46613720bfc317556f14f427a88aad053b0337bd88c40cd88ad",
+   "digest": "sha256:4b90b9c3b3ddef59b1c588b7f2e17641f6e78d2895bd9f374855a9f2aea74d61",
    "in": "official_runtime",
-   "ref": "drone-world-decl@drone-race-21b+core-0.2"
+   "ref": "drone-world-decl@drone-race-22+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:3eacba4cfd11d1cef5cdee53a26f49dcaa562310e09dd9e39fb6866ae52e4f73",
+   "digest": "sha256:2b09779aab44c220254214d55519830d98838effd627d41c6838906a8404ebdb",
    "in": "official_runtime",
-   "ref": "drone-world@drone-race-21b+core-0.2"
+   "ref": "drone-world@drone-race-22+core-0.2"
   }
  },
  "compat": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:a50f0d23592e30d89adb87146e8f8856d73cda5ecab39e51600d047ee26bf067",
+  "digest": "sha256:a633987ae18e75f8c0bf63166f685d80e36d1b4ae6ea5e590b515a4e845bcbcd",
   "path": "instruction.md"
  },
  "private": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.32",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
@@ -116,16 +116,16 @@
   },
   "legacy_task_id": "drone-heat-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:075ef41adb11ac1c893188946c29fbdb35bb3def3aa8be8c8f356c7a204627ac",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:0fc27a937e5c842235b27c51d74d8ef7bb827f19f126c3a447cc689fca6bc2e6",
+   "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "drone-race-21b+core-0.2"
+  "sport_revision": "drone-race-22+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "drone-heat-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:a52172b92acbf4d8aa5364ad6bce960c41b32ea6d0c5a4ae04d365a6007f5531",
+  "digest": "sha256:e7f7617b25dad1555a09cea5c14240891f309c4644055b00a736ca0d45cd0ec9",
   "path": "taskspec.json"
  }
 }

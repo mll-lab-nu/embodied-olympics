@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:14c272c87fe864a581c2dba5afe26faccb4c29db66e972c40a7f8212190563a4",
+   "digest": "sha256:1d56249bd44ba02654a10b6e975b5eaf1c1e2dd43260abcc776078e3b86af2fa",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.32"
   },
   "judge": {
-   "digest": "sha256:5a1f5bc7da3fec178973ac53a721a5ac2fc19a971b5f95ed5f41a7ced824322d",
+   "digest": "sha256:7f06270b4462f587c9c6c7553f2a50eec83185c98bcc7483667a6c4011d95161",
    "ref": "stuntcar-judge@stuntcar-21+core-0.4"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:914adce830204999e2f69e7caecbe7f67b2897e4b2cdaac7e8724eef2cabf8e2",
+   "digest": "sha256:8c12113f631ba068319221ae2967f74013cfee68d2ecc966e72c75193dc52f16",
    "in": "seat_runtime",
    "ref": "stuntcar-practice@stuntcar-21+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:f309a882ed9ac58ca3881e9f880a36bdd04b567ba919a0a5c271f4eb7cc20d3c",
+   "digest": "sha256:7f67dfc5791e7e0b979f3a20a80d332e5eab0862280e1b41459c41c563f5a821",
    "in": "official_runtime",
    "ref": "stuntcar-practice-world@stuntcar-21+core-0.4"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.32"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "stuntcar-trickopen-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9309fb68bef2c641b3cfcf9bb760dde6846723d58ca7ccf3a996ccde23758be5",
+   "digest": "sha256:b37e9973899b739a9aae9e20710c09e71d6361cc527e783115f22674b7ca91ee",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:178c7530bf9a4aefef5cb0021ddd6cc8866bcd013d2bd0b7c158d9ac1cd7847a",
+  "digest": "sha256:8449ace6f367123bc7bcc4c8c88db22f73fc05c763dd1a7e622f68871bae5b14",
   "path": "instruction.md"
  },
  "private": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.32",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",

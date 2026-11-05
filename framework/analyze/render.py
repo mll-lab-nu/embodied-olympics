@@ -210,9 +210,13 @@ def markdown(a: dict) -> str:
     fs = a.get("final_scores") or {}
     if isinstance(fs, dict) and fs and all(v is None for v in fs.values()) and a.get("ranking"):
         fs = "名次 " + "、".join(str(r) for r in a["ranking"])
+    sn = a.get("score_name") or {}            # the sport's name for the score (e.g. 赛道进度) and what goes beside it
+    beside = sn.get("beside_zh") or {}
+    score = (f"{sn.get('label_zh') or '比分'} " + " : ".join(f"{k} {v}" + (f"（{beside[k]}）" if beside.get(k) else "")
+                                                             for k, v in fs.items()) if isinstance(fs, dict) else fs)
     L = [f"# 赛后分析：{a['run_id']}", "",
          f"{a.get('task') or a.get('taskspec')} · 种子 {a.get('seed')} · {a.get('continuity') or '?'} · {who} · "
-         f"{'比分 ' + ' : '.join(f'{k} {v}' for k, v in fs.items()) if isinstance(fs, dict) else fs} · "
+         f"{score} · "
          f"{'有效' if a['platform']['valid'] else '作废' if a['platform']['valid'] is False else '?'}"
          + (f" · 标签 {a['label']}" if a.get("label") else ""), "", "## 一句话发现", ""]
     L += [f"{i}. {f['text']}" for i, f in enumerate(a["findings"], 1)] or ["（没有足够的数据）"]

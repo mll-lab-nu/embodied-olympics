@@ -1,5 +1,15 @@
 # drone: drone racing (FAI F9U)
 
+Revision 22 (`drone-race-22+core-0.2`, 2026-11-05, DRONENAMES; Chi's OK on PR #704's Q3 and Q4): every collision name
+a flight's result reports (`hit`) carries the gate's own number, 1-based like `gates_passed`, `next_gate` and the number
+plate, and the part: `gate_3_left`, `gate_3_right`, `gate_3_top`, `gate_3_bottom` (left / right as seen flying through
+the gate), `gate_3_stand_left` / `_right`, `gate_3_tag`, `shutter_3`, `panel_1`. Before, the frames, stands and plates
+used a 0-based index (`gate_2_1` was gate 3's left post) while the shutters used the gate number. `[spec] flight_end`
+lists the names. The standing (observation `standing`, final.json `event.standings`) gains `course_progress`, the best
+flight's course progress (the racing score), next to `finished`; pages show the racing score as "course progress"
+(赛道进度, sport.toml `[score] label`) with the finished flights beside it (`series_stats.score_label`). Physics, rules
+of play, scores and actions unchanged.
+
 Revision 21 (`drone-race-21+core-0.2`, 2026-11-03, DRONEINT; Chi 11-03 D1-D3): the default practice player is the
 practice racer (`practice_player/racer.py` + `racer_v1.npz`, PPTRAIN: an RL racing policy, acro every 3 steps, on its
 declared truth: its own drone's true state, the true course and the other drones' true state; frozen weights, newer ones

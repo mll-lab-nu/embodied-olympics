@@ -838,6 +838,20 @@ def _iso(s: str) -> float:
     return datetime.fromisoformat(str(s).replace("Z", "+00:00")).timestamp()
 
 
+def _score_name(d: RunData) -> dict | None:
+    """The sport's name for the final score and what goes beside it per seat (Chi 11-05: a time trial's
+    "赛道进度" with its finished flights beside it; sports/<sport>/series_stats.py score_label), None without one."""
+    from framework.run import series_feed  # noqa: PLC0415
+    sides = series_feed.side_map(d.header.get("cfg") or {})
+    by = {s: series_feed.score_label(d.header.get("sport"), d.final, sides.get(s, s)) for s in d.seats}
+    first = next((v for v in by.values() if v), None)
+    if not first:
+        return None
+    return {"label": first.get("label"), "label_zh": first.get("label_zh") or first.get("label"),
+            "beside_zh": {s: v.get("beside_zh") or v.get("beside") for s, v in by.items()
+                          if v and (v.get("beside_zh") or v.get("beside"))}}
+
+
 def analyze(d: RunData) -> dict:
     from .findings import findings  # noqa: PLC0415
     clock = _Clock(d.rows)
@@ -866,6 +880,7 @@ def analyze(d: RunData) -> dict:
            "continuity": d.fixture.get("continuity"), "label": (d.fixture.get("labels") or {}).get("tag"),
            "started": (d.run.get("timeline") or {}).get("match_start"),
            "final_scores": finals, "ranking": d.verdict.get("ranking"), "score_source": score_src, "sim_dt_s": dt,
+           "score_name": _score_name(d),
            "goal_attribution": goal_attribution,
            "score_labels": {"map": sides.labels, "source": sides.source} if sides.labels else None,
            "seats": seats, "platform": _platform(d, clock),

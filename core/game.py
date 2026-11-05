@@ -24,9 +24,14 @@
   game act ACTION_JSON       one action, e.g. game act '{"type": "throw", ...}' (if the sport shows the result
                              in images, they are saved like observe's, as reply_*.png); a JSON list of actions, one
                              per robot (each with its "entity"), takes effect at the same control step
-  game ready "WHY" "PLAN"    your review (after each of your actions, turn-based; at each review, real time);
-                             returns at once: play goes on when every seat due is ready (`game status` / `game wait`),
-                             or when the review window ends (a missing review never loses; it is recorded)
+  game ready --unit N "WHY" "PLAN"
+                             your review of unit N (real time: N = `review_unit` of `game status`, the unit that
+                             just ended); refused (review_wrong_unit) when the review window open now is not N's: a
+                             review sent after its window closed is never filed under a later unit; returns at once:
+                             play goes on when every seat due is ready (`game status` / `game wait`), or when the
+                             review window ends (a missing review never loses; it is recorded)
+  game ready "WHY" "PLAN"    turn-based: your review after each of your actions (no --unit); real time: the review of
+                             whichever window is open when it arrives
   game resign                your side leaves the match: with two sides it loses (the match ends), with more it
                              retires and the others play on
   game rules                 the full rules of this task (RULES.md in your seat)
@@ -701,6 +706,31 @@ def program(a):
         return {"error": f"{type(exc).__name__}: {exc}"}
 
 
+def ready_args(rest):
+    """`game ready [--unit N] WHY PLAN` (--unit N or --unit=N, before or after the texts; core 0.5.32, REVIEWUNIT)
+    -> the request body, or None when the words do not form one."""
+    unit, texts, i = None, [], 0
+    while i < len(rest):
+        w = rest[i]
+        if w == "--unit" and i + 1 < len(rest) and unit is None:
+            unit, i = rest[i + 1], i + 2
+            continue
+        if w.startswith("--unit=") and unit is None:
+            unit, i = w[len("--unit="):], i + 1
+            continue
+        texts.append(w)
+        i += 1
+    if len(texts) != 2:
+        return None
+    body = {"why": texts[0], "plan": texts[1]}
+    if unit is not None:
+        try:
+            body["unit"] = int(unit)
+        except ValueError:
+            sys.exit(f"game ready: --unit takes the unit's number (`game status` review_unit), not {unit!r}")
+    return body
+
+
 def main(a):
     if a[:1] == ["program"]:
         o = program(a[1:])
@@ -738,8 +768,8 @@ def main(a):
     elif a[:1] == ["act"] and len(a) == 2:
         v = loads(a[1])                     # a JSON list: a batch, one act per entity (core 0.3.0)
         show(call("act", {"acts": v} if isinstance(v, list) else v))
-    elif a[:1] == ["ready"] and len(a) == 3:
-        show(call("ready", {"why": a[1], "plan": a[2]}))
+    elif a[:1] == ["ready"] and ready_args(a[1:]) is not None:
+        show(call("ready", ready_args(a[1:])))
     elif a == ["resign"]:
         show(call("resign", {"confirm": True}))
     elif a[:1] == ["say"] and len(a) == 2:

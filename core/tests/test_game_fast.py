@@ -228,7 +228,7 @@ def program_dir() -> Path:
     return d
 
 
-def run_cases(cmd: list, views: str) -> dict:
+def run_cases(cmd: list, views: str, cases: list | None = None) -> dict:
     stub, prog = Stub(), program_dir()
     rules = prog / "RULES.md"
     rules.write_text("# Rules\n\n- first to 5 goals — or 20 minutes\n")
@@ -238,7 +238,7 @@ def run_cases(cmd: list, views: str) -> dict:
         env.pop(k, None)
     out = {}
     try:
-        for name, argv, script in CASES:
+        for name, argv, script in (CASES if cases is None else cases):
             stub.run([(s, json.loads(json.dumps(r).replace("@PROG@", str(prog))) if isinstance(r, dict) else r)
                       for s, r in script])
             p = subprocess.run(cmd + argv, capture_output=True, text=True, timeout=120, env=env, cwd=prog)
@@ -384,6 +384,36 @@ def test_outputs_equal_the_golden_text_of_core_050():
     for n in bad:
         print(f"--- {n}\n want {json.dumps(want[n])[:1500]}\n got  {json.dumps(got.get(n))[:1500]}")
     assert not bad and set(got) == set(want), bad
+
+
+def test_ready_unit_flag():
+    """core 0.5.32 (REVIEWUNIT): `game ready --unit N WHY PLAN` (also --unit=N, or after the texts) sends unit N with
+    the texts; a refusal (409 review_wrong_unit) is shown; a unit that is not a number is refused by the
+    command itself, before any request. (A refusal prints the reply with its http_status, as every refused call.)"""
+    views = tempfile.mkdtemp(prefix="game-views-")
+    _, cmd = seat_new(views)
+    wrong = {"error": "the review window of point 15 has closed", "code": "review_wrong_unit", "review_unit": 16}
+    ok = (200, {"accepted": "ready"})
+    got = run_cases(cmd, views, [
+        ("unit_first", ["ready", "--unit", "15", "why", "plan"], [ok]),
+        ("unit_eq", ["ready", "--unit=7", "why", "plan"], [ok]),
+        ("unit_last", ["ready", "why", "plan", "--unit", "3"], [ok]),
+        ("no_unit", ["ready", "why", "plan"], [ok]),
+        ("refused", ["ready", "--unit", "15", "late", "text"], [(409, wrong)]),
+        ("not_a_number", ["ready", "--unit", "x", "why", "plan"], []),
+        ("three_texts", ["ready", "--unit", "1", "a", "b", "c"], []),
+    ])
+    bodies = {n: [r["body"] for r in g["requests"]] for n, g in got.items()}
+    assert bodies["unit_first"] == [{"why": "why", "plan": "plan", "unit": 15}], bodies
+    assert bodies["unit_eq"] == [{"why": "why", "plan": "plan", "unit": 7}], bodies
+    assert bodies["unit_last"] == [{"why": "why", "plan": "plan", "unit": 3}], bodies
+    assert bodies["no_unit"] == [{"why": "why", "plan": "plan"}], bodies
+    assert all(got[n]["code"] == 0 for n in ("unit_first", "unit_eq", "unit_last", "no_unit")), got
+    out = json.loads(got["refused"]["stdout"])
+    assert out["code"] == "review_wrong_unit" and out["http_status"] == 409, got["refused"]
+    assert got["not_a_number"]["code"] == 1 and bodies["not_a_number"] == [], got["not_a_number"]
+    assert "--unit takes the unit's number" in got["not_a_number"]["stderr"], got["not_a_number"]
+    assert got["three_texts"]["code"] == 1 and bodies["three_texts"] == [], got["three_texts"]
 
 
 def test_bare_429_and_drops_resend_the_same_act():

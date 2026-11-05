@@ -1669,7 +1669,7 @@ def compare_shapes(match_reply: dict, practice_reply: dict, allowed=None) -> lis
         out.append(f"now keys: only in match {sorted(set(a) - set(b))}, only in practice {sorted(set(b) - set(a))}")
     if allowed is not None:
         core = {"phase", "done", "reason", "ready", "world", "step", "t_sim", "retired", "seat", "turn", "your_turn",
-                "awaiting_review", "clock_left_s", "opponent_clock_left_s", "won", "winner", "place",
+                "awaiting_review", "review_unit", "clock_left_s", "opponent_clock_left_s", "won", "winner", "place",
                 "team_messages", "team_seq"}
         extra = sorted(k for k in b if k not in set(allowed) | core)
         if extra:

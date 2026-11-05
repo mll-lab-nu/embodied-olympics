@@ -512,6 +512,11 @@ class RealtimeService(Service):
                           **({"review_timeout_by_reason_s": {str(k): float(v) for k, v in
                                                              (self.ts.review.get("windows_s") or {}).items()}}
                              if self.ts.review.get("windows_s") else {}),
+                          "unit": "ready --unit N (body {\"unit\": N}): N = the unit your review is for, "
+                                  "`now.review_unit` while a review window is open (the unit that just ended); "
+                                  "refused (409 review_wrong_unit) when N is not the open window's unit: a review "
+                                  "sent after its window closed is never filed under a later unit (without unit "
+                                  "the ready goes to the window that is open when it arrives)",
                           "review_rule": "in a review every seat named by the referee sends ready WHY PLAN within "
                                          "review_timeout_s (review_timeout_by_reason_s[the unit's end reason] where "
                                          "given) of the freeze (the end of the unit, the same moment for "
@@ -546,6 +551,8 @@ class RealtimeService(Service):
                 "ready": {s: st.ready for s, st in self.seats.items()},
                 "world": "running" if self.phase == "running" else "frozen", "step": self.m.k,
                 "t_sim": self.m.k * self.m.dt}
+        if self.phase == "review":              # core 0.5.32 (REVIEWUNIT): the unit this review window is for
+            core["review_unit"] = int(self.m.unit())
         self.seen[seat] = self.m.k              # every reply's `now` is a world state the seat has seen
         if self.retired:
             core["retired"] = list(self.retired)
@@ -569,10 +576,17 @@ class RealtimeService(Service):
     def ready(self, seat, body):
         st = self.seats[seat]
         st.meter.settle()                                   # never under the world lock (may wait for a stream)
+        named = body.get("unit")                            # core 0.5.32 (REVIEWUNIT): the unit the review is for
+        if named is not None and (isinstance(named, bool) or not isinstance(named, int) or named < 0):
+            return 400, {"error": "unit must be a whole number: the number of the "
+                                  f"{self.review_unit} your review is for (`game status` review_unit)",
+                         "code": "bad_request"}
         with self.cond:
             early = self.before_t0(seat)                    # core 0.3.0: the start barrier
             if early:
                 return early
+            if named is not None and self.phase != "review":
+                return 409, self.wrong_unit(seat, named)
             if self.phase not in ("prepare", "review"):
                 return 409, {"error": "not awaiting ready", "now": self.state(seat)}
             if st.retired:
@@ -580,6 +594,8 @@ class RealtimeService(Service):
             if self.phase == "review" and seat not in self.due():
                 return 409, {"error": "no review is due from you now"}
             unit = self.m.unit()
+            if named is not None and named != unit:
+                return 409, self.wrong_unit(seat, named)
             if st.ready:
                 return 409, {"error": "ready already submitted"}
             why, plan = body.get("why", ""), body.get("plan", "")
@@ -613,6 +629,29 @@ class RealtimeService(Service):
                          "resume": "when every required seat is ready",
                          "waiting_for": [s for s in self.due() if not self.seats[s].ready],
                          "deadlines": self.deadlines_now()}
+
+    def wrong_unit(self, seat, named: int) -> dict:
+        """With the lock held (core 0.5.32, REVIEWUNIT; TGB-F02: a late review was filed under the next unit): the
+        refusal of a ready that names a unit whose review window is not the open one. The window of `named` has
+        closed (its review was recorded as missed, the world went on) or has not opened yet; nothing is recorded as
+        that unit's review. Counted (reviews_refused_unit) and logged (a ready_refused row, reason unit)."""
+        noun = self.review_unit
+        open_ = int(self.m.unit()) if self.phase == "review" else None
+        st = self.seats[seat]
+        st.count("reviews_refused_unit")
+        self.diag("ready_refused", seat=seat, reason="unit", named=int(named), open_unit=open_, k=int(self.m.k))
+        if open_ is None:
+            msg = (f"no review window is open now (phase {self.phase}): the window of {noun} {named} has closed or "
+                   f"has not opened; a review is taken only in its own window (`game status` review_unit)")
+        elif named < open_:
+            msg = (f"the review window of {noun} {named} has closed (a review not sent in its window is recorded as "
+                   f"missed); the open window is for {noun} {open_}: review {noun} {open_} with "
+                   f"`game ready --unit {open_} \"WHY\" \"PLAN\"`")
+        else:
+            msg = (f"{noun} {named} has not been played yet; the open window is for {noun} {open_}: review "
+                   f"{noun} {open_} with `game ready --unit {open_} \"WHY\" \"PLAN\"`")
+        return {"error": msg, "code": "review_wrong_unit", "named_unit": int(named), "review_unit": open_,
+                "now": self.state(seat), "deadlines": self.deadlines_now()}
 
     def barrier(self):
         if all(self.seats[s].ready for s in self.due()):

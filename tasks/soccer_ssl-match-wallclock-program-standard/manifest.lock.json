@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:57913da6a7fa69a3bd504304d8a6d8559eac3f3d76c31de5e92fb47fe6cedff4",
+   "digest": "sha256:621279278782c5fec0dd4befc85bca54f1b3065fd4d0a79a4db7e982e0a3c001",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.32"
   },
   "judge": {
-   "digest": "sha256:596b2516a22f4516e59c69babcd72482e03b97cb7673149cc48782a4b73124ca",
+   "digest": "sha256:12890c545c08fda9de92823f6800861306c6dbd734d80a1459aef2a261449339",
    "ref": "soccer_ssl-judge@soccer_ssl-12"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:12401c2223338ae4cfc4668b307fc483dd885d741d21082c52446921d1f3a0d5",
+   "digest": "sha256:3a964623c051a002bb784991bc626199106e9f43d2cb42ce5d23e6a995fb40cd",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-12"
   },
@@ -30,7 +30,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.32"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -43,7 +43,7 @@
    "ref": "soccer-ssl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:582c9286a7142cdb35f39420eb34641b3818f0bd6fcc734727fac94b4f3a4cdf",
+   "digest": "sha256:6c2350f20a07f69e98d9d648b1712fb7d5a864a0df6d2d0c16829c62a61fb1ad",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -63,7 +63,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:3056457fe4c8520c071466712bd476bacb5fd986518a66abfb8293c5d9e296ef",
+  "digest": "sha256:215ea8dce3b4d527e6bd02c4e3201f35c9e64758147386a6cbb280a5e3b6e6a4",
   "path": "instruction.md"
  },
  "private": {
@@ -83,7 +83,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.32",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",

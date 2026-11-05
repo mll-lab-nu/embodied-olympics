@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:6fdf6279567def867c63a4286a8be9a03a20cee8d1f8e0ae8c404b4144204aac",
+   "digest": "sha256:7e7cbc35c72e897142344bc97301359888b699ebe7023b966880ad25dea6b920",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.32"
   },
   "judge": {
-   "digest": "sha256:d2b87399335e57daedd42487084b829ccbdfd6e0f9dddef09de74d6f1a1bf51f",
+   "digest": "sha256:dbde34c8477f3a73690c336c8bd25e9672d5258ca980bfe78cdddbbf0fdb149e",
    "ref": "badminton_g1-judge@badminton-g1-12+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:bd15a653bb5865d3bb01d32ee5b47e26e06c67c4edb2fa30785b0eb0405274cb",
+   "digest": "sha256:47979a9a30520eb766adeee4647dc3ed79054010217bee6f4ce7dc9649784f9b",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -24,14 +24,14 @@
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:8612eb96e6e25ec92d2ffd6bd71443e3d3189504ebd791b352dcc36a53adeda9",
+   "digest": "sha256:02c8ab41ccb24df2163ff86d5faf634336facfbcfbaed30ee7550f3d30ad9035",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-12+core-0.4"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.32"
   },
   "robot_assets": {
    "digest": "sha256:be7e12b045f665279e7151f9a531b3d8bfc6fd42e7f8cb83daebd9b4c716815d",
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8bb587d28149e8a805531806cc0e0ccebfbce9380aa70cd85c67fafd9fd0ea99",
+   "digest": "sha256:18a660729e7a414bc59d76c6ab35081fcf9f12a563a932e0a089003446c38b46",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d02f7e5c725a05b656a9defd4e57fdd6d5c7ff727fb5939bc0c8a7daa2fb13bb",
+  "digest": "sha256:ae105704d63f90723f3f4b5fa684c11038e5902f889d1f88c9e19f3bc11c4956",
   "path": "instruction.md"
  },
  "private": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.32",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

@@ -256,6 +256,15 @@ class TrialScore(unittest.TestCase):
         tr = {x["entrant"]: x for x in rep["primary"]["trial_ranking"]}
         self.assertAlmostEqual(tr["alpha"]["trial"], 0.9)
         self.assertEqual(rep["primary"]["trial_matches"], 3)
+        self.assertNotIn("score_label", trial)
+        self.assertTrue(trial["notes"][0].startswith("time-trial score = the mean over the 3 trial matches"))
+        tasks = {r["key"]: self.cat.task(r) for r in self.comp.task_refs}   # Chi 11-05: a named score ([score] label)
+        tk = next(k for k in tasks if "trial-demo-athlete" in k)
+        ts = tasks[tk].taskspec
+        ts["scoring"]["continuous"] = {**(ts["scoring"].get("continuous") or {}), "label": "course progress"}
+        trial = [t for t in aggregate.aggregate(self.comp, st, tasks)["tables"] if "trial-demo-athlete" in t["tasks"]][0]
+        self.assertEqual(trial["score_label"], "course progress")
+        self.assertTrue(trial["notes"][0].startswith("time-trial score = the mean course progress over the 3 trial"))
 
 
 class EndToEnd(unittest.TestCase):
