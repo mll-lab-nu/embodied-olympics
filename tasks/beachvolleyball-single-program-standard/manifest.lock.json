@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:6940d9062bf5e68d050747a6c780a8fa4ada9c1c114aa33985ff356a15a918b6",
+   "digest": "sha256:1983d9a8e400d9ba51008ec1809e0e83e7521b3c1211923b960b60397a87c6fc",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.30"
+   "ref": "eo-host@0.5.33"
   },
   "judge": {
-   "digest": "sha256:7374b1fdffacffd9781a42167a77a48d55c19cee3c0ec8f75fb2593cbd068dc6",
+   "digest": "sha256:33caeb18dbe92f0f5bb4a69349ed61be3d9ca806bc16d6510e12c63e24112899",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.30"
+   "ref": "renderers@0.5.33"
   },
   "robot_assets": {
    "digest": "sha256:5a527ec6b76b1f1936754e58498e6ea4d35cdbbc921b04e7e24ae7e4ff2e12df",
@@ -74,7 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.30",
+  "core": "0.5.33",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
