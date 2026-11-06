@@ -1,7 +1,7 @@
 {
  "schema": "eo-athletics-twin/1",
  "revision": "athletics-7",
- "sport_revision": "athletics-10",
+ "sport_revision": "athletics-11",
  "source": "written by sports/athletics/seat/make_twin.py from track.py, plugin.py and sport.toml",
  "control_dt": 0.01,
  "physics_dt": 0.001,
@@ -1005,7 +1005,7 @@
     4,
     5
    ],
-   "preview": false
+   "preview": true
   },
   "110mh-duel": {
    "event": "110mh",
@@ -1013,7 +1013,7 @@
     4,
     5
    ],
-   "preview": false
+   "preview": true
   },
   "100m-practice": {
    "event": "100m",

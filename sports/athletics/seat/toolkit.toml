@@ -156,7 +156,7 @@ name = "track_twin_rules"
 kind = "data"
 file = "/opt/robot/track_twin.json"
 source = "seat/track_twin.json"
-sha256 = "cea33fcd86615eb5dbfc83b3ebc9db192785896b9d70006348182710fc50e9eb"
+sha256 = "1a8157e651409baa809dc8812a39189ffe417b3c06e28d90586c95cabca63ffe"
 api = ["the match world's numbers and MJCF pieces as data (schema eo-athletics-twin/1), written from the simulator's own code: the track and its lanes (the track, lane-line, start- and finish-line geoms, the floor), the hurdle (the match's hinged body as MJCF, its positions per event and lane, the knock-over force, the down angle), the starter's and the referee's constants, the robot's geoms the rules read and its stand, the formats' events and lanes"]
 license = "the repository's"
 
