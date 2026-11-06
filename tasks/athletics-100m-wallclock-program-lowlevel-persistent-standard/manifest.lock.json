@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:808ef6b10c0d34020755ebf7ab2e487ecd64ce10a340061f03ed106a5d4d7c10",
+   "digest": "sha256:add4c0c87574415e9740658db4e82d386912d64412edcc8f9bd443985faea96b",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.26"
+   "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:cf069f85be49ef3e617d381d9e0e3c37a9fa7649685db2dfc7e590b6c5228047",
+   "digest": "sha256:3a4db7a50464d69498860e74bfb6a7f5ea4420b0dc9b13073a43f9ce92b2f5b5",
    "ref": "athletics-judge@athletics-10"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:235dc078763ebce75e3f41a253489eafc6f72f2ae45d398a932a0325e9fcd160",
+   "digest": "sha256:810591b48b07faba10bbcc7fe91a7a341daafb03cf0ac5644f8bd116a4f454ad",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -24,17 +24,17 @@
    "ref": "athletics-practice-player@athletics-10"
   },
   "practice_world": {
-   "digest": "sha256:302b193e03546f81d98cb86618ada40c9a2378eb569b83c5b1ddf78312073a02",
+   "digest": "sha256:0a8f3499d0de8de024530ff38d45eb4e80d5025c438484e98c54631a7f8cc32e",
    "in": "official_runtime",
    "ref": "athletics-practice-world@athletics-10"
   },
   "renderer": {
-   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.26"
+   "ref": "renderers@0.5.37"
   },
   "robot_assets": {
-   "digest": "sha256:8e86e6d42072af69ead4fcdbda6a7385f0d7638d72167b7b015a247bf5bcfc59",
+   "digest": "sha256:fc9c18f92329cbb7b90ee6bde61111dfd5356b4eb1ec125db1ee666f8a320eae",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -44,11 +44,11 @@
    "ref": "athletics-100m-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ca55c4832d075fd5c729ef32708c6cd1943ac05913246dde9f08af79742d2e37",
+   "digest": "sha256:9285048163af7fa269689bc4895618e6fc1ba5f5cd5707158b85794d73a45d61",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:d0469267e028a4650fa2785bc19dbbceac8ff3cdd90fdd15ce505349ca13cc7a",
+   "digest": "sha256:15d012b5d98d7c61c8475efac64f0ad77960ab4738b54e62f9bf2d8e47ab6612",
    "in": "seat_runtime",
    "ref": "athletics-toolkit@athletics-10"
   },
@@ -58,7 +58,7 @@
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:5787c13620ec3a4e68276302056a7617874c4c9e13ef18dc9ecdf151f52f62c7",
+   "digest": "sha256:452f9cfb0176b9083cdcec1c6780d1826c237fdb6473e9405f8cafc0f8e56ff9",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:32cffd61744d51a306e2c23c84d458be3ccb71bd905be0934e054af8bf9cae0a",
+  "digest": "sha256:11a82d264963183dea3a8f47a5d6ba40bca14931ed898bae9fa715e5004fc4cf",
   "path": "instruction.md"
  },
  "private": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.26",
+  "core": "0.5.37",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "athletics-100m-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:f1309e86a59cfa00a6dcdcdf48a7559e613779f9aa777a8983551a8103e01754",
+   "source": "sha256:3ac1f58621e2c9a503bb2ac57a4d65166c0092498630479a37d75312559ea349",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -125,7 +125,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "athletics-100m-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:5165c6d599bf64056ea56c6f533cf447a79c93206012eb2217ba22804b84000d",
+  "digest": "sha256:606e93f6d80991a6f10906196427b85465f8e222601c43d7d321043fb2c9a9cf",
   "path": "taskspec.json"
  }
 }

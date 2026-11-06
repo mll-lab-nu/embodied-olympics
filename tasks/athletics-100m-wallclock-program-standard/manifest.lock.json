@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ad8939c293cface1517dddc3ec45d3a141b4378ed4f6a9310e23ecd6a3c17822",
+   "digest": "sha256:d2ea38d9fcd4bb5f6141f584d17058b86777ab9654ba9759ac9d015ab09e7d2d",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.26"
+   "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:137cf5bbf4126da4c5c57a675e46dfa31cc056620db01297ea623176a359ec71",
+   "digest": "sha256:78526c9a0412d3739e5f62b3f7256ff80920d375b2c230fb381e2eae67722b62",
    "ref": "athletics-judge@athletics-10"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:53a47fa3d65923ccb769ce037372f126d59fac62298d1ec79abf6677dd3f3c12",
+   "digest": "sha256:14ae805c486eb20a4fde938d90f3eada69204839a64e00e10a676b8cbe50c0fd",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -24,12 +24,12 @@
    "ref": "athletics-practice-player@athletics-10"
   },
   "renderer": {
-   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.26"
+   "ref": "renderers@0.5.37"
   },
   "robot_assets": {
-   "digest": "sha256:8e86e6d42072af69ead4fcdbda6a7385f0d7638d72167b7b015a247bf5bcfc59",
+   "digest": "sha256:fc9c18f92329cbb7b90ee6bde61111dfd5356b4eb1ec125db1ee666f8a320eae",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -39,7 +39,7 @@
    "ref": "athletics-100m-practice-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:62bea4d55dbd0894127017d6f056066910f9cf40092d13c9bb9e0e56dd8e6384",
+   "digest": "sha256:69e48a8dd17db9ba78ff140dbd8876b5688963dc23b852a5372348a6ec0e3ccc",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -48,7 +48,7 @@
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:5787c13620ec3a4e68276302056a7617874c4c9e13ef18dc9ecdf151f52f62c7",
+   "digest": "sha256:452f9cfb0176b9083cdcec1c6780d1826c237fdb6473e9405f8cafc0f8e56ff9",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:7c6e4c0e0cc6fdffdd7c0db23962551fe65b360fb82a0e418b8d37d5721670a2",
+  "digest": "sha256:dd24782e21c52f00cbebed7c6f0c997da6b3fe4fc47ebe8cc44a1bdd283f26ce",
   "path": "instruction.md"
  },
  "private": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.26",
+  "core": "0.5.37",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -90,7 +90,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/athletics/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/athletics/fullload.json)"
    },
    {
     "path": "seat_resources",
@@ -109,7 +109,7 @@
   },
   "legacy_task_id": "athletics-100m-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:f1309e86a59cfa00a6dcdcdf48a7559e613779f9aa777a8983551a8103e01754",
+   "source": "sha256:3ac1f58621e2c9a503bb2ac57a4d65166c0092498630479a37d75312559ea349",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -118,7 +118,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "athletics-100m-practice-athlete",
  "taskspec": {
-  "digest": "sha256:a0ad3e758ef1df5514eefc235adb8d0af076186870f1199bcdf76ba191c1b7cc",
+  "digest": "sha256:1b4fbee453e8789ca5ddcba1c4e492a97ae4e55b855b735cd3f8aa19d510f602",
   "path": "taskspec.json"
  }
 }
