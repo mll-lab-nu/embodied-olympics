@@ -66,7 +66,7 @@ def side_jobs(j: dict) -> list:
 
 def rows_of(jobs: list, work: Path, cfg: dict, events: bool = True) -> tuple[list, dict]:
     rows, excluded = [], defaultdict(list)
-    sport = cfg["sport"]
+    sport = C.dir_of(cfg)                   # the sport directory of its retest_metrics.py (config `dir`)
     ev_needed = events and record.needs_events(sport)
     jobs = [x for j in jobs for x in side_jobs(j)]
     for j in jobs:
