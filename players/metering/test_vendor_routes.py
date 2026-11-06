@@ -378,6 +378,36 @@ def test_gemini_antigravity():
     with_proxy("gemini;effort=medium;side=gemini-3.1-flash-lite-preview", "gemini-4-argon", "GEMINI_API_KEY", run)
 
 
+def test_antigravity_monitor_side_model():
+    """Antigravity 1.4.12's safety monitor (requestType agent_monitoring) also calls gemini-3.8-flash-tiered on a plan
+    (gemini-3.8-flash with an API key); with players.toml's side_models it is played as the seat's model (11-06
+    rehearsal: refused 403 before), metered like every call; a model outside the list stays refused."""
+    side = "side=gemini-3.1-flash-lite-preview|gemini-3.5-flash-lite|gemini-3.8-flash|gemini-3.8-flash-tiered"
+
+    def plan(px):
+        auth = {"Authorization": "Bearer seat-own"}
+        mon = {"model": "gemini-3.8-flash-tiered", "project": "p", "requestType": "agent_monitoring", "request": {
+            "contents": [{"role": "user", "parts": [{"text": "You are a safety and security rater"}]}],
+            "generationConfig": {"thinkingConfig": {"includeThoughts": True, "thinkingLevel": "LOW"}}}}
+        st, _ = px.call("POST", "/v1internal:streamGenerateContent?alt=sse", mon, headers=auth)
+        assert st == 200, st
+        sent = SEEN[-1]["body"]
+        assert sent["model"] == "gemini-4-argon-high", sent                 # the seat's model at the pin
+        assert sent["request"]["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "LOW", sent
+        rec = px.calls()[-1]
+        assert rec["model_alias"] == "gemini-3.8-flash-tiered" and rec["model"] == "gemini-4-argon-high", rec
+        assert px.usage()["model_calls_completed"] == 1
+        assert px.call("POST", "/v1internal:streamGenerateContent", {**mon, "model": "gemini-3.9-flash"})[0] == 403
+    with_proxy(f"cloudcode;effort=high;{side};auth=seat", "gemini-4-argon", "UNUSED_VAR", plan)
+
+    def api_key(px):
+        st, _ = px.call("POST", "/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse",
+                        {"contents": [], "generationConfig": {"thinkingConfig": {"thinkingLevel": "LOW"}}})
+        assert st == 200 and SEEN[-1]["path"].startswith("/v1beta/models/gemini-4-argon:"), SEEN[-1]["path"]
+        assert px.calls()[-1]["model_alias"] == "gemini-3.8-flash"
+    with_proxy(f"gemini;effort=high;{side}", "gemini-4-argon", "GEMINI_API_KEY", api_key)
+
+
 def test_cloudcode_subscription_seat_auth():
     """Antigravity on a Google AI plan: the seat's own bearer is forwarded unchanged (the proxy holds no key), the
     Code Assist wrapper is screened (model lock, effort, Search grounding), usage is read from {"response": ...}."""
