@@ -44,6 +44,24 @@ def tt_view():
     return tasks.view(TT)
 
 
+def pid_alive(pid: int) -> bool:
+    """A live process (a zombie counts as gone)."""
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            st = f.read()
+    except OSError:
+        return False
+    return st[st.rindex(")") + 2:].split()[0] != "Z"
+
+
+def user_scopes() -> bool:
+    try:
+        return subprocess.run(["systemd-run", "--user", "--scope", "--quiet", "--collect", "true"],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def wait_for(fn, timeout=20.0, every=0.1):
     t = time.time() + timeout
     while time.time() < t:
@@ -818,7 +836,8 @@ class Controller(unittest.TestCase):
     """jobctl.py with stand-in steps (shell scripts, no containers)."""
 
     def setup_run(self, scheduler: str, srun_mem: bool = True, cpuset: str = "", gpu: bool = False,
-                  world_loop: str = 'exec sleep 300\n'):
+                  world_loop: str = 'exec sleep 300\n', seat_body: str = 'exec sleep 300\n',
+                  local_limits: str = "none", slug: str = "t"):
         self.d = Path(tempfile.mkdtemp(prefix="eo-jobctl-"))
         r = self.d / "R"
         (r / "ctl").mkdir(parents=True)
@@ -834,9 +853,9 @@ class Controller(unittest.TestCase):
             'touch "$EO_NT/k/w.sock"\necho \'{"phase": "running"}\' > "$EO_R/world_data/final.json"\n' + world_loop)
         (r / "steps" / "seat_A.sh").write_text(
             f'#!/bin/bash\n{py} "$EO_R/ctl/stepinfo.py" > "$EO_R/status/res_seat_A.json"\n'
-            'touch "$EO_R/logs/seat/ready"\nexec sleep 300\n')
+            'touch "$EO_R/logs/seat/ready"\n' + seat_body)
         (r / "world.env").write_text("SECRET='1'\n")
-        job = {"schema": "eo-apptainer-job/1", "slug": "t", "scheduler": scheduler, "local_limits": "none",
+        job = {"schema": "eo-apptainer-job/1", "slug": slug, "scheduler": scheduler, "local_limits": local_limits,
                "node_tmp": str(self.d / "nt"), "apptainer": "true", "nt_dirs": ["k", "eg"], "egress": [],
                "prepare": ["echo prepared > $EO_R/prepared.txt"], "srun_mem": srun_mem, "cpu_bind": "cores",
                "steps": [{"name": "world", "kind": "world", "seat": None, "members": ["sim"], "cpus": 2,
@@ -866,6 +885,8 @@ class Controller(unittest.TestCase):
         if self.p.poll() is None:
             os.killpg(self.p.pid, 9)
         self.p.wait()
+        subprocess.run([sys.executable, str(NODE / "reap.py"), str(self.r)], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=120)       # a failed test's steps (reap.py's own case)
         shutil.rmtree(self.d, ignore_errors=True)
 
     def summary(self):
@@ -925,6 +946,125 @@ class Controller(unittest.TestCase):
         self.assertFalse((self.d / "srun.log").exists())                 # no srun locally
         self.cmd("stop")
         self.assertTrue(wait_for(lambda: (self.r / "status" / "done.json").is_file(), 60))
+
+    # a seat step whose script starts a member in the background that ignores SIGTERM (as a seat's practice
+    # container did, MIGLOAD 11-05), then execs its own process: stopping the step must end the member too
+    BG_IGNORING_TERM = ('( trap "" TERM; exec sleep 300 ) &\necho $! > "$EO_R/bg.pid"\n'
+                        'exec sleep 300\n')
+
+    def _bg_pid(self):
+        self.assertTrue(wait_for(lambda: (self.r / "bg.pid").is_file() and (self.r / "bg.pid").read_text().strip()))
+        return int((self.r / "bg.pid").read_text())
+
+    def _check_background_member_ends(self, local_limits, slug):
+        self.setup_run("local", seat_body=self.BG_IGNORING_TERM, local_limits=local_limits, slug=slug)
+        self.assertTrue(wait_for(lambda: self.summary().get("seats_ready", {}).get("A")))
+        bg = self._bg_pid()
+        try:
+            self.assertTrue(pid_alive(bg))
+            self.cmd("reclaim")                       # the seats stopped: the step's own process and its member
+            self.assertTrue(wait_for(lambda: any(e["ev"] == "seat_reclaimed" for e in self.events()), 90))
+            self.assertTrue(wait_for(lambda: not pid_alive(bg), 30))
+            ev = [e for e in self.events() if e["ev"] in ("step_lingering", "step_reaped")]
+            self.assertEqual([e["ev"] for e in ev], ["step_lingering", "step_reaped"])
+            self.assertEqual(ev[1]["step"], "seat_A")
+            self.assertFalse(ev[1]["left"])
+            self.cmd("stop")
+            self.assertTrue(wait_for(lambda: (self.r / "status" / "done.json").is_file(), 90))
+            self.assertFalse(self.summary()["steps"]["seat_A"]["lingering"])
+            if local_limits == "systemd":
+                rc = subprocess.run(["systemctl", "--user", "is-active", f"eo-{slug}-seat_A.scope"],
+                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True)
+                self.assertNotEqual(rc.stdout.strip(), "active")
+        finally:
+            if pid_alive(bg):
+                os.kill(bg, 9)
+
+    def test_local_stop_ends_background_members(self):
+        self._check_background_member_ends("none", "t")
+
+    @unittest.skipUnless(user_scopes(), "no systemd user scopes on this machine")
+    def test_local_systemd_scope_ends_with_the_step(self):
+        self._check_background_member_ends("systemd", f"t{os.getpid()}")
+
+
+class Reaper(unittest.TestCase):
+    """apptainer_node/reap.py: the backstop for a controller that never reached its end (SIGKILL)."""
+
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp(prefix="eo-reap-"))
+        self.r = self.d / "R"
+        (self.r / "status").mkdir(parents=True)
+        (self.r / "job.json").write_text(json.dumps({"slug": "rp", "local_limits": "none",
+                                                     "steps": [{"name": "seat_A"}, {"name": "seat_B"}]}))
+        self.procs = []
+
+    def tearDown(self):
+        for p in self.procs:
+            if p.poll() is None:
+                os.killpg(p.pid, 9)
+            p.wait()
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def group(self, env_r):
+        """A step's process group as jobctl starts it (its own session) with a member that ignores SIGTERM."""
+        p = subprocess.Popen(["bash", "-c", 'trap "" TERM; sleep 300 & wait'], start_new_session=True,
+                             env=dict(os.environ, EO_R=env_r), stdout=subprocess.DEVNULL)
+        self.procs.append(p)
+        return p
+
+    def test_reaps_its_own_groups_only(self):
+        mine = self.group(str(self.r))
+        other = self.group(str(self.d / "someone-else"))
+        with (self.r / "status" / "events.jsonl").open("w") as f:
+            f.write(json.dumps({"ev": "step_start", "step": "seat_A", "pid": mine.pid}) + "\n")
+            f.write(json.dumps({"ev": "step_start", "step": "seat_B", "pid": other.pid}) + "\n")
+        time.sleep(0.3)
+        out = subprocess.run([sys.executable, str(NODE / "reap.py"), str(self.r)], stdout=subprocess.PIPE,
+                             universal_newlines=True, timeout=120)
+        res = json.loads(out.stdout.strip().splitlines()[-1])
+        self.assertEqual(res, {"reaped": ["seat_A"], "left": []})
+        self.assertTrue(wait_for(lambda: mine.poll() is not None, 10))
+        self.assertIsNone(other.poll())              # not this run's: untouched
+
+    @unittest.skipUnless(user_scopes(), "no systemd user scopes on this machine")
+    def test_reaps_a_scope_left_by_a_killed_controller(self):
+        slug = f"rp{os.getpid()}"
+        (self.r / "job.json").write_text(json.dumps({"slug": slug, "local_limits": "systemd",
+                                                     "steps": [{"name": "seat_A"}]}))
+        p = subprocess.Popen(["systemd-run", "--user", "--scope", "--quiet", "--collect", "--unit",
+                              f"eo-{slug}-seat_A", "--", "bash", "-c", 'trap "" TERM; sleep 300 & wait'],
+                             start_new_session=True, stdout=subprocess.DEVNULL)
+        self.procs.append(p)
+        active = lambda: subprocess.run(["systemctl", "--user", "is-active", f"eo-{slug}-seat_A.scope"],  # noqa: E731
+                                        stdout=subprocess.PIPE, universal_newlines=True).stdout.strip() == "active"
+        self.assertTrue(wait_for(active, 10))
+        (self.r / "status" / "events.jsonl").write_text("")             # no pid recorded: the scope alone
+        out = subprocess.run([sys.executable, str(NODE / "reap.py"), str(self.r)], stdout=subprocess.PIPE,
+                             universal_newlines=True, timeout=120)
+        self.assertEqual(json.loads(out.stdout.strip().splitlines()[-1]), {"reaped": ["seat_A"], "left": []})
+        self.assertFalse(active())
+
+    def test_release_runs_it_on_the_node(self):
+        """ApptainerBackend._reap: the local scheduler runs reap.py in the run's directory; what it reaped is an
+        event, what it could not end stays a leftover; Slurm never runs it."""
+        be = ab.ApptainerBackend(site=site_mod.Site(name="t", scheduler="local", workdir=str(self.d / "site")),
+                                 log=lambda *_: None)
+        h = SimpleNamespace(rdir=str(self.r), events=base.EventLog(self.d / "events.jsonl"))
+        seen = []
+
+        def text(cmd, **kw):
+            seen.append(cmd)
+            return 'noise\n{"left": ["seat_B"], "reaped": ["seat_A"]}\n'
+        with mock.patch.object(be.tr, "text", text):
+            self.assertEqual(be._reap(h, ["job 7", "world"]), ["job 7", "seat_B"])
+        self.assertIn("ctl/reap.py", seen[0])
+        self.assertEqual([r["steps"] for r in h.events.rows if r["ev"] == "steps_reaped"], [["seat_A"]])
+        be = ab.ApptainerBackend(site=site_mod.Site(name="t", scheduler="slurm", workdir=str(self.d / "site")),
+                                 log=lambda *_: None)
+        with mock.patch.object(be.tr, "text", text):
+            self.assertEqual(be._reap(h, ["world"]), ["world"])
+        self.assertEqual(len(seen), 1)
 
 
 # a world that runs: its Host rewrites final.json five times a second (elapsed_s and the step count grow)
@@ -1084,6 +1224,7 @@ class RsyncRetry(unittest.TestCase):
         self.assertTrue(site_mod.rsync_link_dropped(255, "rsync: connection unexpectedly closed"))
         self.assertFalse(site_mod.rsync_link_dropped(255, "Permission denied (publickey)."))
         self.assertFalse(site_mod.rsync_link_dropped(23, "partial transfer"))
+
 
 class KeptRemote(unittest.TestCase):
     """A transfer of the collect that fails even after the retries (here: the carry-out copy of seat A breaks) keeps

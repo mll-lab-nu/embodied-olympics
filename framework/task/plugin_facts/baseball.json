@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:d7195cfaabf219adbf952bba63a76b652381f44a0af4f12f420b7a8bf9afc7cb",
+ "source": "sha256:118dd633212e0dbaeb182c1e3d0b8de54c09ee39c4497c23db585d12062eb761",
  "sport": "baseball",
  "tasks": {
   "baseball-duel-engineer-persistent-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "baseball-g1-13+core-0.5",
+   "revision": "baseball-g1-14+core-0.5",
    "seats": {
     "A": {
      "actions": [
@@ -180,7 +180,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "baseball-g1-13+core-0.5",
+   "revision": "baseball-g1-14+core-0.5",
    "seats": {
     "A": {
      "actions": [
@@ -349,7 +349,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "baseball-g1-13+core-0.5",
+   "revision": "baseball-g1-14+core-0.5",
    "seats": {
     "A": {
      "actions": [
@@ -425,7 +425,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "baseball-g1-13+core-0.5",
+   "revision": "baseball-g1-14+core-0.5",
    "seats": {
     "A": {
      "actions": [

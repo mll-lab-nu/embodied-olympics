@@ -1295,6 +1295,24 @@ class ApptainerBackend(Backend):
             crashes.note(local, rows, seat)
             crashes.note(local, crash_files.prune(local), seat)
 
+    def _reap(self, h: ApptainerHandle, left: list) -> list:
+        """Local scheduler, the job DONE: whatever its steps left on the machine ends (apptainer_node/reap.py: their
+        scopes and process groups, SIGTERM then SIGKILL), also when the controller never reached its end. A step still
+        alive after that stays a leftover (cleanup event, delivered.json)."""
+        if self.site.scheduler == "slurm":
+            return left
+        try:
+            text = self.tr.text(f"cd {shlex.quote(h.rdir)}\n{self.site.prelude()}\n{self.site.python} ctl/reap.py "
+                                f"{shlex.quote(h.rdir)}", login=bool(self.site.setup), timeout=180)
+            out = json.loads(text.strip().splitlines()[-1])
+        except (SiteError, ValueError, IndexError) as e:
+            h.events.add("reap_failed", error=str(e)[:200])
+            return left
+        if out.get("reaped"):
+            h.events.add("steps_reaped", steps=out["reaped"])
+        still = set(out.get("left") or [])
+        return [n for n in left if n.startswith("job ") or n in still] + sorted(still - set(left))
+
     def release(self, h: ApptainerHandle) -> dict:
         if h.released:
             return {}
@@ -1318,7 +1336,9 @@ class ApptainerBackend(Backend):
                 if self.sched.state(h.jid) != "DONE":
                     left.append(f"job {h.jid}")
                 self._poll(h, force=True)
-                left += [n for n, v in (h.summary.get("steps") or {}).items() if v.get("alive")]
+                left += [n for n, v in (h.summary.get("steps") or {}).items()
+                         if v.get("alive") or v.get("lingering")]
+                left = self._reap(h, left)
                 delivered = self._delivered(h)
             except Exception as e:  # noqa: BLE001
                 delivered["error"] = str(e)[:300]

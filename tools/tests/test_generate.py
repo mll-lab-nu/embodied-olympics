@@ -182,7 +182,11 @@ class TaskSpecFiles(unittest.TestCase):
                 g.main(["--task", BED_HIGH, "--variant", "practice.access=preparation", BED])
 
     def test_legacy_marked(self):
-        d = sportlib.decl("basketball3x3")                              # a skill-contract low task
+        # a skill-contract low task ([modes.low] official = "skill"): no sport declares one since basketball3x3
+        # moved to open robot control (low-15); its declaration keeps the throw's skill contract (deliverable, cases,
+        # evaluator), so its low task with the official mode set back to "skill" is one
+        d = sportlib.decl("basketball3x3")
+        d["modes"]["low"]["official"] = "skill"
         tid, t = next((i, x) for i, x in g.tasks_of("basketball3x3") if x.get("action_level") == "low")
         self.assertTrue(g.legacy(d, t))
         self.assertIn("legacy = true", g.task_toml(d, t, tid))

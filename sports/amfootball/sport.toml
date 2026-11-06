@@ -12,7 +12,7 @@ revision = "amfootball-1+core-0.2"  # amfootball-1 (11-05): the first version (f
 physics = "MuJoCo 3.3.7 (5 ms physics steps, 20 ms control steps; sixteen full Booster T1 robots (23 DoF) of the robot library: the vendor's model, joint ranges, armature and torque-speed curves, the platform PD from the armature behind a 20 ms action latency, self-collision; the Athlete track's learned skill layer (walking, get-up) with the platform's throw, tackle and block; a junior-size football (an ellipsoid, 0.33 kg) held on one forearm by a weld that slips above a grip limit, flying under gravity and drag; robot-robot contacts (tackles, blocks, piles), robot-ball contacts, the ball also against the robots' visible shells)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0"
 status = "sport"
-publish = false                       # not released before the sport is approved (tasks generate into build/tasks/)
+publish = true                        # released 11-05: Engineer duel, persistent duel and match (tasks generate into tasks/)
 category = "robotics-sports-arena"
 
 [models]

@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:07073f5029dcb91570ee052d48c37117b440d98309fd41d613264c5017569028",
+   "digest": "sha256:c2ae3c3d62c37e737aab8d6d81820399896e3781d2f394ad9dbc1be77d663894",
    "in": "official_runtime",
    "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:57195be250bd624fc203ea7f018a9cd62b9c371d31bc3170be049a547e087ff7",
-   "ref": "tennis_g1-judge@tennis_g1-10+core-0.5.34"
+   "digest": "sha256:01636d695bc65744c0060b676addc7e96dc1264ca977d314ecd7e6aa485dadf0",
+   "ref": "tennis_g1-judge@tennis_g1-10+core-0.5"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:669c78063eb4793166eef280af4d92ecd56c000d1cb12e7fe2c0a8903a0b8cef",
+   "digest": "sha256:41ab606415c54b62124d218cab6d16391c69e1fa0d8b8722c567048224dc555b",
    "in": "seat_runtime",
-   "ref": "tennis_g1-practice@tennis_g1-10+core-0.5.34"
+   "ref": "tennis_g1-practice@tennis_g1-10+core-0.5"
   },
   "practice_player": {
    "digest": "sha256:eaf62efc164fe0906a0b651e8f0ac3e64b9a11f68a3b9bf60ec2c1cbc9d3115e",
    "in": "official_runtime",
-   "ref": "tennis_g1-practice-player@tennis_g1-10+core-0.5.34"
+   "ref": "tennis_g1-practice-player@tennis_g1-10+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:e61190986f59fa0c4520db2bc3b7c590987c2cb03a6c0d459a756532082d4507",
+   "digest": "sha256:62a027c1589bb4d3146d111e11a87f2efb55c5b04eec79f263f48aac6e3940d4",
    "in": "official_runtime",
-   "ref": "tennis_g1-practice-world@tennis_g1-10+core-0.5.34"
+   "ref": "tennis_g1-practice-world@tennis_g1-10+core-0.5"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
@@ -39,28 +39,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:a9a9e48e7e386b40fb155b00bd22e6c847fd66a16c5398ad179f3d67741f105a",
+   "digest": "sha256:0211a7d3e529d061f2ea622b4f7793ae2f903c3c15d0bc5d5cfb408edd955baa",
    "in": "seat_runtime",
    "ref": "tennis-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2f6e2c76d30ecfe8791dbf6cb96a1a31466688823ea73aa949e8bec35e0fd748",
+   "digest": "sha256:ea9b4be335d8eb6556e593dd332d525c886e0a1ae5b85b2c32851a8ee0ffc5a3",
    "ref": "build:environment/seat"
   },
   "toolkit": {
    "digest": "sha256:cdaa4d989f37900989a45abdcf49ef3cb586f5e9086b8c27a0e03b9588163233",
    "in": "seat_runtime",
-   "ref": "tennis_g1-toolkit@tennis_g1-10+core-0.5.34"
+   "ref": "tennis_g1-toolkit@tennis_g1-10+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:a3674981ca92a028a03d87fb814ad63c870b806d98de9ca55c10b56538845f2c",
+   "digest": "sha256:19a8c7c65e8e01106db10ca595797e8ad261ff3d73d6e4b4d42bf6b08932f60a",
    "in": "official_runtime",
-   "ref": "tennis_g1-world-decl@tennis_g1-10+core-0.5.34"
+   "ref": "tennis_g1-world-decl@tennis_g1-10+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:7438f645b26658727352fb6ff2cb959472f3157ee2d80b9b50e6039f129946e8",
+   "digest": "sha256:66a6f487cac8f3c2db55fcf34b07aae66e7413eec13bf21ca491ce328764e837",
    "in": "official_runtime",
-   "ref": "tennis_g1-world@tennis_g1-10+core-0.5.34"
+   "ref": "tennis_g1-world@tennis_g1-10+core-0.5"
   }
  },
  "compat": {
@@ -109,16 +109,16 @@
   },
   "legacy_task_id": "tennis_g1-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:e8d45b2f52725b7a021cb6182903e5c3892b58183ee635f696ecff1540283ea4",
+   "source": "sha256:cbf80d73aec5444f82ea07c27a8dfb0f4eda9a5abaeaca50d62b9446e5109065",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "tennis_g1-10+core-0.5.34"
+  "sport_revision": "tennis_g1-10+core-0.5"
  },
  "schema": "eo-task-lock/1",
  "task_key": "tennis-g1-duel-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:4fd0deda9c5312a5b0cc52b8b0c57dd3d16c70e97716551610cc397caf2fbef9",
+  "digest": "sha256:25b6311d97e8ff4c66976e73fe4a64dc186b7f24afc49e56032789cbcf46ae51",
   "path": "taskspec.json"
  }
 }

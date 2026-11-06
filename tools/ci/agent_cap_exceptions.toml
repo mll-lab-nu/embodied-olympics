@@ -1,0 +1,13 @@
+# Exceptions to the Harbor agent limit's cap (tools/ci/agent_cap.py; checked by tools/ci/check-task-fields.sh).
+# The cap for every task: 5 h + the task's preparation beyond 30 min (taskspec.json timing.prepare_s). A sport listed
+# here gets its own cap instead, for its tasks only. Each entry needs a reason (what makes the sport's slowest legal
+# match longer, and who decided) and holds the smallest cap that sport needs: its tasks' worst case (tools/wallcap.py)
+# with the Runner's 5 % safety margin and the post-match window. Tests: tools/ci/test_agent_cap.py.
+#
+# [<sport>]
+# cap_s = <seconds, above the general cap>
+# reason = "<why, who decided, when>"
+
+[billiards_g1]
+cap_s = 26800
+reason = "per-shot 120 s x 60 shots (the user's decision, 11-05): each chess clock is 7200 s, so a duel's worst case is the preparation 7200 + 0.2 + 2 x 7200 + the platform's 3300 = 24900.2 s; 26800 = its safety cap 26146 + the persistent task's 600 s post-match window, rounded up"

@@ -580,6 +580,18 @@ def test_joint_practice_machine_world():
     assert ma.g.modes == ("falcon", "absent")
 
 
+def test_practice_player_gets_no_images_in_a_stepped_world():
+    """BDMPP 11-06: the practice player plays from its state and its declared truth in every practice world: images_every
+    = 0 for the stepped worlds (realtime_images = false for the realtime ones). Drawing its two head-camera tiles at every
+    control step (every = 1) took 85 % of a stepped world's wall time (0.46 x real time; 4.1 x without), and four
+    200 s games on seeds 1-4 (seat A a second TwinStrokePartner on the true state) were identical with and without the
+    images (scores, points, hits, every act)."""
+    from core import practice as PR
+    nd = PR.practice_player_decl(DECL)
+    assert nd["every"] == 1 and nd["images_every"] == 0 and nd["realtime_images"] is False and nd["truth_state"] is True
+    assert DECL["devworld"]["practice_player"]["resources"]["cpus"] == 1       # MIGLOAD 11-05: 0.03 core measured
+
+
 def test_planners_run_on_the_platform_seat_cpus():
     """Format match declares a platform seat of its measured size (sport.toml [platform_seat]
     cpus = 2); the reference G1's planning processes pin themselves to its CPUs (RO_PLATFORM_CPUS), which the world's

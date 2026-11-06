@@ -1,43 +1,51 @@
 # Toolkit manifest: basketball3x3 x the robot library's Unitree G1 (bodies/unitree_g1, no attachment; the hands are
-# the sport's Dex3-1 stand-in, sport.toml D18), LOW level ("Agent as Robotics Engineer", docs/ARCHITECTURE.md
-# §4, §6 robot and mode rules 3-5, 10; schema: framework/skilleval/toolkit.py). Everything the low-level seat gets is listed here,
-# the same for every player; the platform's throw is not given (there is none in the seat: the core skill). The seat
-# has this file as /opt/ro/toolkit.toml. Changing it changes the task: bump [toolkit] version and the sport's revision,
-# refresh the sha256 (python3 -m skilleval.toolkit check sports/basketball3x3/seat/toolkit.toml --fix) and re-run the
-# evaluations (tools/check basketball3x3 --stages 6).
+# the sport's Dex3-1 stand-in, sport.toml D18), the Engineer track (open robot control, [modes.low] official = "open";
+# schema: framework/skilleval/toolkit.py). Everything the seat gets is listed here, the same for every player: the robot's
+# model, the robot library's own code as the simulator runs it (the open-control arbiter, the servo path; no walking or
+# balance controller since 4.0.0), an IK library and a practice simulator of the robot alone with the ball and its hands.
+# No skill is given: the platform's throw is not in the seat. The seat has this file as /opt/ro/toolkit.toml. Changing
+# it changes the task: bump [toolkit] version and the sport's revision, refresh the sha256 (python3 -m
+# skilleval.toolkit check sports/basketball3x3/seat/toolkit.toml --fix) and re-run the evaluations (tools/check
+# basketball3x3 --stages 6).
 
 [toolkit]
 id = "basketball3x3-g1-low"
-version = "1.0.4"                            # 1.0.1: [boundary] worded as the platform's check, not a limit on the player's throw
+version = "4.1.0"                            # 1.0.1: [boundary] worded as the platform's check, not a limit on the player's throw
                                              # 1.0.2: the robot model with its collision meshes and self-collision pairs (as in the match), g1-4, the IK library with self-collision avoidance, the licences
                                              # 1.0.3: the hand's opening latency and a game's opening jitter (g1_spec.json hand, the practice simulator), catches up to 4 m/s
                                              # 1.0.4: g1_spec.json rebuilt: a game's opening jitter 2 ms as in the match (was 3 ms, a stale build)
+                                             # 2.0.0 (low-9): open robot control: the joints action (every joint, legs included, OpenArbiter), FALCON the robot library's (legs only, optional; its code and weights from bodies/), the robot library's code in the seat, the practice simulator rebuilt on it, g1_spec.json with open_control; the sport's own FALCON port removed
+                                             # 2.1.0 (low-10): the Dex3-1's 0.71 kg in each hand of the robot model (the wrist-yaw links' inertials, world.DEX3_LINK; g1_spec.json hand.mass), so the practice simulator's robot is the match's again; the elliptic friction cone of the match (world.FRICTION_CONE)
+                                             # 2.2.0 (layer C, agent X's basketball3x3-cfix of 2026-10-28, merged in low-12; not released alone): the ball's contacts of the match in g1_spec.json ball and the practice simulator (the floor's restitution to FIBA's 2024 drop test, solref -60000 -36; the friction rows' solreffriction 0.02 1; the ball against the robot -20000 -28, was MuJoCo's default; Cd 0.54)
+                                             # 3.0.0 (low-12, main's core 0.5 and robot library g1-7): no gain caps (#417: any kp / kd >= 0, a kp above the simulator's numerical-stability bound clipped; Unitree's deployment gains as the platform's default on the waist and arms), the PD's damping integrated implicitly, the joint sensors (bodies/sensing.py: the PD, the walker and the observed joints read them), Unitree's armature per motor (#403), no walking-command rate limit; the library's realism.py, sensing.py and FALCON's falcon.toml in the seat
+                                             # 3.0.1 (low-14, main's robot library merged): bodies/selfcollision.py and bodies/servo.py as main has them (the seat's copies' sha256)
+                                             # 4.0.0 (low-15, STANDARDS C4 of 2026-11-03): no walking or balance controller: FALCON's code, parameters, weights and licence removed (tools falcon_policy, falcon_params, falcon_weights, falcon_license); the practice simulator builds no walker and holds its placements by plain joint PD at the default gains as the match does; g1_spec.json: open_control walker none, placement_hold, falls_rule_d; walk and release refused
+                                             # 4.1.0 (the twin, agent BT's basketball-twin, merged in low-15; there 3.1.0): the match's basketball world for the GPU training kit (the court, the hoop, the ball, the six robots, the hands, the referee's events as data; basketball_twin_*), the kit's robot twin (g1_basketball_robot_only.xml, g1_basketball_chain.json)
 sport = "basketball3x3"
 level = "low"
-configuration = "unitree_g1@g1-4 (no attachment) + arbiter, FALCON on the legs and the waist; the hands: a massless Dex3-1-sized collision box per hand (sport.toml D18)"
-definition = "Embodied Olympics two-mode definition, 2026-10-08 (docs/ARCHITECTURE.md §4)"
+configuration = "unitree_g1@g1-7 (no attachment) + arbiter + opencontrol: OpenArbiter with capped gains (the player's own kp / kd, any >= 0 as Unitree's LowCmd takes them, a kp above the simulator's numerical-stability bound clipped; without them the platform's) and feed-forward torques allowed, the PD on the joint sensors' reading (bodies/sensing.py); no walking or balance controller (STANDARDS C4: the placement holds a placed robot by plain joint PD at the default gains until your commands); the hands: the Dex3-1's 0.71 kg in each wrist-yaw link and a massless Dex3-1-sized collision box per hand (sport.toml D18)"
+definition = "Embodied Olympics two-mode definition, 2026-10-08 (docs/ARCHITECTURE.md §4); open robot control (2026-10-18)"
 optional = true                              # every tool but the joint interface is optional
 
 [[tools]]
 name = "joint_interface"
 kind = "interface"
-api = ["act walk {v: [vx, vy, wz], waist: [yaw, 0, 0]}: FALCON's velocity command (legs and waist to FALCON)",
-       "act plan {groups, q: rows of joint targets (one per 10 ms control step, <= 300), qd, tau, kp, kd, grip: [[t_s, hand, open|close]]}: the library's arbiter (bodies/control/arbiter.py)",
-       "act release {group}: legs / waist back to FALCON (the legs through the handover), arms held",
+api = ["act joints {q: 29 joint targets (all: the legs become yours) or 17 (waist and arms), one row or rows (one per 10 ms control step, <= 300; the last row held), qd, tau, kp / kd (one number or one per column, >= 0; a kp above the stability bound clipped), grip: [[t_s, hand, open|close]]}: open robot control (bodies/control/opencontrol.py OpenArbiter.command): targets saturated at the ranges and at the speed limits from the previous step's target, counted",
+       "act plan {groups, q: rows of joint targets (one per 10 ms control step, <= 300), qd, tau, kp, kd, grip}: the library's checked plan (bodies/control/arbiter.py plan): refused beyond the real limits",
+       "act walk, a joints command's walk and act release are refused (400): no walking or balance controller is given",
        "act grip {left, right: open | close}: closing at once; an opening hand lets the ball go hand.open_latency_s later (in a game plus a seeded jitter, g1_spec.json hand)",
-       "observe: robot (pose, velocity, imu, joints q / dq / tau / target, owners, plans, walk, palms, hands, has_ball, fallen), referee, events (+ the head camera)"]
-rate = "commands take effect at the next 20 ms world step; plan rows every 10 ms; the PD at 1 kHz; one plan per 20 ms"
-checks = ["joint ranges (the model's)", "consecutive rows within the joint speed limits x 10 ms (bodies/unitree_g1 body.toml)",
-          "the first row within that of the group's current target (or of where its joints are, for a group taken from FALCON or a hold)",
-          "kp, kd >= 0 (kp above kp_max, the simulator's numerical-stability bound, clipped; kd no bound, the damping implicit); tau rows within the URDF effort; qd within the speed limits"]
-servo = "tau = kp (q_row - q) + kd (qd_row - qd) + tau_row (plans), the hold gains with gravity compensation (held groups), FALCON's gains (FALCON's groups); then Unitree's motor torque-speed curve and the URDF effort (bodies/servo.py Actuators)"
+       "observe: robot (pose, velocity, imu, joints q / dq as the joint sensors report them, tau / target, owners, plans, walk, walker {name: none, active: false, targets: null}, saturated, palms, hands, has_ball, fallen), referee, events (+ the head camera)"]
+rate = "commands take effect at the next 20 ms world step; rows every 10 ms; the PD at 1 kHz; one plan per 20 ms"
+checks = ["joints: targets saturated at the joint ranges and at the speed limits x 10 ms from the previous step's target (from where the joints are when a group is taken from the placement hold); qd at the speed limits; tau at the URDF effort; kp / kd >= 0 (negative refused; a kp above kp_max, the simulator's numerical-stability bound, clipped and counted; kd no bound: the damping implicit); malformed commands refused",
+          "plan: refused unless every row is inside the joint ranges, consecutive rows within the speed limits x 10 ms, the first row within that of the group's current target (or of where its joints are, for a group taken from the placement hold); kp, kd as a joints command's; tau within the URDF effort; qd within the speed limits"]
+servo = "tau = kp (q_target - q) + kd (qd_target - qd) + tau_ff at your gains (default: the platform's: the legs at Unitree's walking PD, the waist and arms at Unitree's walking-deployment gains, body.toml [lowlevel.default]), no gravity compensation on the joints you command; q and qd the joint sensors' reading (encoder quantum, position and velocity noise; bodies/sensing.py, body.toml [sensing]); the damping implicit; a placed robot's joints: plain joint PD at the default gains (no gravity compensation) until your commands replace it (g1_spec.json placement_hold); then Unitree's motor torque-speed curve and the URDF effort (bodies/servo.py Actuators)"
 
 [[tools]]
 name = "robot_model"
 kind = "model"
 file = "/opt/ro/g1_robot_only.xml"
 source = "seat/g1_robot_only.xml"           # toolkit_build.py: the library's G1 model without its visual meshes + the hands + the self-collision pairs
-sha256 = "c30ce388c8c83520bd639435a12bcf50c3aa7125085b0994df9467fac57a74c0"
+sha256 = "19dbb31486d9e62edabeb87ff9f1b3c5de869cba0be3fc3b7ebe4ddcc0ce188e"
 api = ["MJCF of the G1 alone (floating base, no world): the library's joints, inertias, armature, friction, feet; the hands' boxes and sites left_palm / right_palm; motors m_<joint> (the URDF effort as ctrlrange); the links' collision meshes (meshes/, beside it) and the match's self-collision pairs (selfcol_<i>: arm x body, arm x arm, leg x leg, the hands' boxes included); no visual meshes"]
 license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (/opt/ro/LICENSES/LICENSE.unitree_g1)"
 
@@ -55,36 +63,16 @@ name = "licenses"
 kind = "data"
 file = "/opt/ro/LICENSES"
 source = "seat/LICENSES"
-sha256 = "1f2a3870f1a03326336302b875e47e30d46cf860f306cdee6fc6821dcc354af3"
-api = ["LICENSE.unitree_g1 (BSD-3-Clause: the robot model and its meshes, from MuJoCo Menagerie unitree_g1)", "LICENSE.FALCON (MIT) and NOTICE.FALCON.md (the weights' source and conversion)"]
+sha256 = "0092c5e4cf8fcf9e38f9e592c1eb3aa828ad9fe545f19e21b3a3dd83ac423f06"
+api = ["LICENSE.unitree_g1 (BSD-3-Clause: the robot model and its meshes, from MuJoCo Menagerie unitree_g1)"]
 
 [[tools]]
 name = "robot_spec"
 kind = "data"
 file = "/opt/ro/lib/g1_spec.json"
 source = "seat/lib/g1_spec.json"
-sha256 = "b297bee2b4b4cf9a5931799ffcf1d5d3719363c767eceed4e04159b8a0fabac6"
-api = ["joints, groups, ranges, speed limits, torque limits, motor curves, hold gains, plan rules, the default gains and the simulator's numerical-stability bound, FALCON's gains and command limits, the handover, the hand, the ball, the carry pose (the same numbers as /spec robot)"]
-
-[[tools]]
-name = "falcon_policy"
-kind = "policy"
-file = "/opt/ro/lib/falcon_policy.py"
-source = "seat/lib/falcon_policy.py"
-sha256 = "7e742bca570fcd4a2df8fa456e34ad8169399b6c0b19c6da4b3b2c68c5b19dbe"
-version = "1.0.0"
-api = ["Policy(path) (obs (n, 575) -> actions (n, 29))", "Walker(policy).step(cmd, waist, q, qd, omega, R, arms_ref) -> 15 lower-body targets", "clip_command(cmd, cmd_max)", "KP, KD, DEFAULT, constants"]
-source_of = "FALCON (Zhang et al., arXiv 2505.06776), github.com/LeCAR-Lab/FALCON commit a967a6d, sim2real/models/falcon/g1_29dof.onnx, run unchanged in numpy; the same file the simulator runs (falcon.py)"
-license = "MIT (/opt/ro/LICENSES/LICENSE.FALCON)"
-
-[[tools]]
-name = "falcon_weights"
-kind = "data"
-file = "/opt/ro/lib/falcon_g1_29dof.npz"
-source = "seat/lib/falcon_g1_29dof.npz"
-sha256 = "f6ef24211ea092013f21f2404634535200b929d696ee436a647d9c438fe244d6"
-api = ["the released FALCON G1 weights (two MLPs 575 -> 512 -> 256 -> 128 -> 15 / 14), float32"]
-license = "MIT, Copyright (c) 2025 Yuanhang Zhang (/opt/ro/LICENSES/LICENSE.FALCON, NOTICE.FALCON.md)"
+sha256 = "75b99a4e44b901fa2a1537c3a159bbaedde58fe347e28d68c5314c70138096a4"
+api = ["joints, groups, ranges, speed limits, torque limits, motor curves, hold gains, plan rules, the default gains and the simulator's numerical-stability bound, open_control (OpenArbiter.spec(): the PD law, the platform's gains, the bound, the joint sensing; gains mode, feed-forward, walker none), the placement hold (placement_hold: its law and gains), the falls rule (falls_rule_d), the handover's stand gains, the hand, the ball, the carry pose (the same numbers as /spec robot)"]
 
 [[tools]]
 name = "ik_library"
@@ -102,24 +90,251 @@ name = "practice_simulator"
 kind = "library"
 file = "/opt/ro/lib/g1_practice.py"
 source = "seat/lib/g1_practice.py"
-sha256 = "1f6bfa1855abfad87c9cc96e7c0d8588f63646776612bcada5b343dd1b9a25e7"
-version = "1.0.0"
-api = ["Practice(jitter_seed=None): your G1 standing on a floor with the ball in its right hand (jitter_seed: a game's opening jitter of the hand)", "act(cmd): the match's commands (walk, plan, release, grip)", "step(n, each=None): n world steps of 20 ms", "state(): the robot's state as observed", "ball(): the ball's position and velocity (practice only)", "release: the last release", "grip_force()"]
-notes = "built only from this toolkit's files (the robot model, falcon_policy, robot_spec) and numpy + mujoco; it reproduces the match's robot alone (tests: the same release from the same commands); no court, hoop, other robots or referee"
+sha256 = "621236b3b2c5ab0dfd5ea40eb4ef52cc95b08383212de851dd9eb7e1d8968d40"
+version = "3.0.0"                            # 2.1.0 (low-11, layer C): the ball's solref against the robot and the floor's solreffriction from g1_spec.json; 3.0.0 (low-12): the joint sensors (Practice(sensing_seed=0)), the library's implicit damping and gains
+api = ["Practice(jitter_seed=None): your G1 standing on a floor with the ball in its right hand, placed as the match's referee places it (jitter_seed: a game's opening jitter of the hand)", "act(cmd): the match's commands (joints, plan, grip; walk and release refused as in the match)", "step(n, each=None): n world steps of 20 ms", "state(): the robot's state as observed", "sync(state): set to an observed state", "ball(): the ball's position and velocity (practice only)", "release: the last release", "grip_force()", "arb, rig, m, d: the arbiter (OpenArbiter), the rig, the MuJoCo model and data"]
+notes = "built only from this toolkit's files (the robot model, the robot library under /opt/ro/bodies, robot_spec) and numpy + mujoco: the match's own arbiter and servo code with this sport's hands and ball, no walker (the placement hold as in the match); it reproduces the match's robot alone (tests: the same release and the same pelvis from the same commands); no court, hoop, other robots or referee"
 license = "the repository's"
 
+[[tools]]
+name = "bodies_package"
+kind = "library"
+file = "/opt/ro/bodies/__init__.py"
+source = "../../bodies/__init__.py"
+sha256 = "b8cc350730b7a8c56fd73c8a7173035480c627ee989260ee5da2e46b919855db"
+version = "g1-7"
+api = ["load_body('unitree_g1'), assemble(...): the robot library"]
+
+[[tools]]
+name = "bodies_limits"
+kind = "library"
+file = "/opt/ro/bodies/limits.py"
+source = "../../bodies/limits.py"
+sha256 = "b4153166c303829ee814ae0eb3bc898db19fb4d9753502857aefa58b0d1f9deb"
+version = "g1-7"
+api = ["the library's limit checks"]
+
+[[tools]]
+name = "bodies_selfcollision"
+kind = "library"
+file = "/opt/ro/bodies/selfcollision.py"
+source = "../../bodies/selfcollision.py"
+sha256 = "241ece61b400ea9b5ad15a3b84b53557134e1ebe2b5183c554e74d76bcfa688b"
+version = "g1-7"
+api = ["the robot's self-collision (body.toml [self_collision]): its contact pairs, plan / add_pairs, the Monitor that records them"]
+
+[[tools]]
+name = "bodies_servo"
+kind = "library"
+file = "/opt/ro/bodies/servo.py"
+source = "../../bodies/servo.py"
+sha256 = "6144b642ed6bfa671c6eaca30846ab536b184ddd001c62f047835e6b05362125"
+version = "g1-7"
+api = ["the one trusted servo path: setpoint limits, Unitree's motor torque-speed curves, the URDF effort, the PD's implicit damping (Actuators)"]
+
+[[tools]]
+name = "bodies_realism"
+kind = "library"
+file = "/opt/ro/bodies/realism.py"
+source = "../../bodies/realism.py"
+sha256 = "2bbceec8ff50155b877555718a0999c85344ca8498078f7a491fb99d33622010"
+version = "g1-7"
+api = ["the body-realism rule (layers A + B): the vendor's armature per motor applied at mount (body.py)"]
+
+[[tools]]
+name = "bodies_sensing"
+kind = "library"
+file = "/opt/ro/bodies/sensing.py"
+source = "../../bodies/sensing.py"
+sha256 = "bc9a1f66cb89e89018a5bda510d01b79948078e06300c6aade543417792acde8"
+version = "g1-7"
+api = ["JointSensing(decl, keys, seed, stream): the joint sensors (encoder quantum, Gaussian position and velocity noise; body.toml [sensing]); the arbiter's PD and the observation read them (OpenArbiter(..., sensing=seed))"]
+
+[[tools]]
+name = "bodies_sources"
+kind = "library"
+file = "/opt/ro/bodies/sources.py"
+source = "../../bodies/sources.py"
+sha256 = "dcc5de439682c8c7454c27ebda7607e0946090635c1d2b8b4c79ea2ccabd7465"
+version = "g1-7"
+api = ["the sources of the library's numbers"]
+
+[[tools]]
+name = "bodies_assembly"
+kind = "library"
+file = "/opt/ro/bodies/assembly.py"
+source = "../../bodies/assembly.py"
+sha256 = "f9a780fc1f09988a28f56d7d6b49a6ef103fb16008ca754f3f77fcbed6ff77ee"
+version = "g1-7"
+api = ["the assembled configuration (robot + attachments + controllers) and its hash"]
+
+[[tools]]
+name = "bodies_hands"
+kind = "data"
+file = "/opt/ro/bodies/hands"
+source = "../../bodies/hands"
+sha256 = "ede3b7a652c3df8f6b93467edc81fb40b5830f5ed1b54523426b55c4c35b098a"
+api = ["the library's wrist attachments (none mounted here: the hands are this sport's Dex3-1 stand-in, D18)"]
+
+[[tools]]
+name = "bodies_control"
+kind = "library"
+file = "/opt/ro/bodies/control/__init__.py"
+source = "../../bodies/control/__init__.py"
+sha256 = "f3258ccb9d5239a1794787012b271f050136cbfa73c08dc244f1daf5bbbe43d3"
+version = "g1-7"
+api = ["the control libraries' package"]
+
+[[tools]]
+name = "arbiter"
+kind = "controller"
+file = "/opt/ro/bodies/control/arbiter.py"
+source = "../../bodies/control/arbiter.py"
+sha256 = "ee822d7295fcba6fd7fd9e77980b81a686cc22addf40ec87778b93c065c2dbbd"
+version = "g1-7"
+api = ["Arbiter(rig): joint groups (legs, waist, arms), walk, plan (the checks), release: the base of the match's joint interface"]
+
+[[tools]]
+name = "opencontrol"
+kind = "controller"
+file = "/opt/ro/bodies/control/opencontrol.py"
+source = "../../bodies/control/opencontrol.py"
+sha256 = "17dc0d151b35ab79c4a2f26ffc154be3b11a1e0800aca69219afd4932ae4f411"
+version = "g1-7"
+api = ["OpenArbiter(rig, gains='capped', feedforward=True): the match's joint interface itself (open robot control): command(d, q, walk, qd, tau, kp, kd), plan, walk, release (walk and release refused in the match: no walker is given); targets saturated, observe(), spec(), saturation()", "walker_usage(arb): the legs' owners over time"]
+
+[[tools]]
+name = "g1_package"
+kind = "library"
+file = "/opt/ro/bodies/unitree_g1/__init__.py"
+source = "../../bodies/unitree_g1/__init__.py"
+sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+version = "g1-7"
+api = ["the G1 package"]
+
+[[tools]]
+name = "g1_body"
+kind = "library"
+file = "/opt/ro/bodies/unitree_g1/body.py"
+source = "../../bodies/unitree_g1/body.py"
+sha256 = "9de5d133846a417c8446fe2ee64a93029adddcb0e0b42da26b58c6d5cbd8599a"
+version = "g1-7"
+api = ["G1Body: mount, rig, robot_only_xml; G1Rig: place"]
+
+[[tools]]
+name = "g1_declaration"
+kind = "data"
+file = "/opt/ro/bodies/unitree_g1/body.toml"
+source = "../../bodies/unitree_g1/body.toml"
+sha256 = "430a9d75b419b49aecc1b719277d2f7aad26d39235c9bc9c41231424c62e0852"
+api = ["the G1's limits, motors, controllers, the plan rules ([lowlevel]) and their sources"]
+
+
+
+
+
+[[tools]]
+name = "g1_model"
+kind = "model"
+file = "/opt/ro/bodies/unitree_g1/model.xml"
+source = "../../bodies/unitree_g1/model.xml"
+sha256 = "bb3c5cc2a8beee02d1d27d1274632b9c6997577bac7c91fe7ea062529570224e"
+api = ["the library's G1 MJCF (MuJoCo Menagerie unitree_g1)"]
+license = "BSD-3-Clause (/opt/ro/bodies/unitree_g1/LICENSE)"
+
+[[tools]]
+name = "g1_meshes"
+kind = "data"
+file = "/opt/ro/bodies/unitree_g1/meshes"
+source = "../../bodies/unitree_g1/meshes"
+sha256 = "70bb8e3a8c8c1ca5fb34db9fdb4edf3431fc24187ba887346d551fd908069124"
+api = ["the G1's meshes (collision and looks) of the library's model"]
+
+[[tools]]
+name = "g1_license"
+kind = "data"
+file = "/opt/ro/bodies/unitree_g1/LICENSE"
+source = "../../bodies/unitree_g1/LICENSE"
+sha256 = "98335465f43a20b5850e4651db6e74c4aa1e9fc8e8813d38f345178045c0da50"
+api = ["BSD-3-Clause: MuJoCo Menagerie unitree_g1"]
+
+[[tools]]
+name = "court_twin"
+kind = "library"
+file = "/opt/ro/lib/basketball_twin_gpu.py"
+source = "seat/lib/basketball_twin_gpu.py"
+sha256 = "b913ee31039be5dfd6bd1fbe9f7ef6ed1bfb674b51ecb5fdb26a5d62a107f773"
+version = "1.0.0"
+api = ["BasketballTwin(robots=None, num_envs, device='cuda:0', sensing=True, open_jitter=True, seed=0): num_envs copies of the match world in MuJoCo Warp on the GPU training kit (bodies/gpu/twin.py GpuTwin): the floor, the ring, the bracket, the backboard, the stanchion, the ball with its calibrated contacts, drag, Magnus force, rolling resistance and the net, and the robots (default all six, A1..A3, B1..B3, both teams in the same world, all their contacts), every robot under the match's chain; run it with /opt/train/bin/python",
+       "step(rows, grip=None, grip_at=None, qd=None, tau=None, kp=None, kd=None, n=1): one 20 ms world step; rows (num_envs, R, 29) for both 10 ms control steps or (num_envs, 2, R, 29); every robot's rows are the caller's, either team's; grip (num_envs, R, 2): -1 no change, 0 open, 1 close, timed by grip_at within the step; -> state() with events",
+       "the hands as the match executes them: a closed hand takes a loose ball within reach moving slowly enough relative to the palm and holds it by the match's point constraint; the held ball ignores its holder (and a releaser for 0.2 s); it slips out above 30 N; an opening hand lets go 50 ms later (+ the game's jitter); hand to hand; an opponent takes a dribbled ball",
+       "state(): joints (and the joint sensors' reading), rows, pelvis pose and velocity, the torso's tilt, palms, hands, falls, the ball's position, velocity and spin, its holder and hand, and the referee's data (possession, cleared, shot clock, live_in_s, last touch, dribble state, score, team fouls, stopped)",
+       "events (per world step, data only): the ball through the ring and a basket's points (1 / 2, by the shooter's spot at the release), releases (shot, pass, dribble, speed), catches, steals, slips, possession, the ring touched, out of bounds, violations (shot clock, travelling, not cleared, from below), held balls, fouls (holder, relative, contact, double; the fouler, the fouled robot, the approach), team-foul points, falls and getting up, ball and robot-robot contacts and each impact's approaches (D6); the twin restarts nothing: after a stoppage it goes on and calls nothing more until the next check ball",
+       "place_robots(env_ids, robots, x, y, yaw, q=None, z=None), place_ball(env_ids, pos, vel, ang_vel), place_ball_in_hand(env_ids, robot, hand), place_check_ball(env_ids, team, jitter): the match's check-ball formation, reset(env_ids), reset_referee(env_ids)",
+       "get_state(env_ids) / set_state(env_ids, state): every world's whole state (MuJoCo's, the chain's, the hands' and the referee's), read and written into any worlds",
+       "mirror_joints(x), mirror_pose(pos, quat, vel, ang_vel): the court's mirror y -> -y (left and right joints swapped, roll and yaw negated)",
+       "LayoutSampler(tw, x_range, y_range, yaw_range, min_sep, holders, hand, ball_pos, ball_vel, seed).apply(env_ids): legal states (robots standing inside the ranges, apart; the ball in a hand or free), uniform within the ranges given (default: the court's lines)",
+       "throughput(tw), bench(...): world steps per second on this GPU; overflow(): MuJoCo Warp's contact and constraint buffers in use"]
+notes = "the match world's own model and numbers (basketball_twin_model, basketball_twin.xml, basketball_twin_rules.json); float32 MuJoCo Warp 3.11 instead of the match's float64 MuJoCo 3.3.7: parity with the match world measured by the sport's parity test (tests/test_gpu_kit.py, seat/basketball_twin_parity.py); MuJoCo Warp makes at most one contact for a cylinder against a cylinder, a box or a mesh (MuJoCo C several); no cameras or images, no schedule of check balls or reviews"
+license = "the repository's"
+
+[[tools]]
+name = "court_twin_model"
+kind = "library"
+file = "/opt/ro/lib/basketball_twin_model.py"
+source = "seat/lib/basketball_twin_model.py"
+sha256 = "9df07455ec105f96ffcdbfec52261a891f70fe4c4e18f5e429eace3c46a0ab67"
+version = "1.0.0"
+api = ["compose(robots=None): the twin's MJCF text with these robots (the others' elements dropped)", "chain_of(robots, sensing): the seat robot's chain once per robot", "RULES: the match world's numbers", "is_two_point(x, y), in_court(x, y, margin), check_ball_spots(team, r0, a0, yaw_off, jitter_xy)", "MIRROR_PERM, MIRROR_SIGN, JOINTS"]
+notes = "numpy and the standard library (a CPU program may use the model with MuJoCo directly)"
+license = "the repository's"
+
+[[tools]]
+name = "court_twin_mjcf"
+kind = "model"
+file = "/opt/ro/basketball_twin.xml"
+source = "seat/basketball_twin.xml"
+sha256 = "80e6563d353e9c2a36ee1d04023ed8d7cfbfb919be67f48bd6f79a41ea41b623"
+api = ["the match world's model (world.scene_xml with the match's contact bits) without what only draws: the court's floor, the ring, the bracket, the backboard and the stanchion, the ball and its explicit contact pairs, the six G1s with the Dex3-1's mass and the stand-in's collision box and palm site per hand, the self-collision pairs, the grips' point constraints; collision meshes inline; its compiled physics steps as the match's (tests/test_gpu_kit.py)"]
+license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (/opt/ro/LICENSES/LICENSE.unitree_g1)"
+
+[[tools]]
+name = "robot_twin_mjcf"
+kind = "model"
+file = "/opt/ro/g1_basketball_robot_only.xml"
+source = "seat/g1_basketball_robot_only.xml"
+sha256 = "220bd6680d1b35143fce10bbedcc944240bc7d26e1974c6842fc856d4ec7ce35"
+api = ["one seat robot of the match (A1) alone on the match's floor at the origin: the kit's robot twin, GpuTwin(\"/opt/ro/g1_basketball_robot_only.xml\", \"/opt/ro/g1_basketball_chain.json\")"]
+license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (/opt/ro/LICENSES/LICENSE.unitree_g1)"
+
+[[tools]]
+name = "robot_chain"
+kind = "data"
+file = "/opt/ro/g1_basketball_chain.json"
+source = "seat/g1_basketball_chain.json"
+sha256 = "8af5958844c26f31ff31b09f89cde720dd0f9eae6b14fb67cf0e3155b68f4ac9"
+api = ["the match's execution chain of a seat robot (bodies/gpu/chain.py, schema eo-gpu-chain/1): rows of all 29 joints one per 10 ms control step, saturated at the joint ranges and speed limits, the interface's default gains, your kp / kd up to the simulator's stability bound, feed-forward, the PD at 1 ms on the joint sensors' reading with its damping implicit, Unitree's torque-speed curves and URDF torques, no action delay; no walking policy; bit for bit the match's arbiter on the CPU (bodies.gpu.chain.CpuChain)"]
+
+[[tools]]
+name = "court_twin_numbers"
+kind = "data"
+file = "/opt/ro/basketball_twin_rules.json"
+source = "seat/basketball_twin_rules.json"
+sha256 = "0f137409bc1970d1c7b4a7942ac50af72da0b275be61d263e42192fa6dcbe516"
+api = ["the match world's numbers the twin uses (court.py, world.py): the court's lines, the hoop and the net, the ball's mass, size, drag, Magnus and rolling coefficients, the hand (reach, catch speed, grip force, settle, opening latency and jitter, release window), the check ball's formation, the falls rule, the referee's times and speeds"]
+
 [limits]
-source = "bodies/unitree_g1/body.toml (g1-4): the joint ranges of the model, the URDF speed and torque limits, Unitree's motor torque-speed curves, the arbiter's plan rules and the simulator's numerical-stability bound on the gains ([lowlevel]), the real joystick range of the walking command ([limits.walk])"
-enforced_by = "bodies/control/arbiter.py (the plan checks) and bodies/servo.py (Actuators: the motor curves and the URDF effort; WalkCommand's limits through the arbiter): the shared limit / servo path of the robot library"
+source = "bodies/unitree_g1/body.toml (g1-7): the joint ranges of the model, the URDF speed and torque limits, Unitree's motor torque-speed curves, the simulator's numerical-stability bound on kp ([lowlevel.stability]; no gain caps: #417), the default gains ([lowlevel.default]), the joint sensors ([sensing]), the plan rules, the G1's joystick range of the walking command ([limits.walk])"
+enforced_by = "bodies/control/opencontrol.py (OpenArbiter: saturation at the ranges and speed limits, a kp clipped at the stability bound, the joint sensing; its plans refused beyond them, bodies/control/arbiter.py) and bodies/servo.py (Actuators: the motor curves and the URDF effort): the shared limit / servo path of the robot library"
 
 [forbidden]
-skills = ["throw: our implementation (lowlevel/reference: an underhand swing calibrated in the practice simulator) - the player implements throw itself"]
+skills = ["throw: our implementation (lowlevel/reference: an underhand swing calibrated in the practice simulator) - no skill is given at this level; a throw of your own is optional (an unscored diagnostic)"]
 modules = ["lowlevel/evaluator.py", "lowlevel/reference/throw.py"]
-develop = "throw(speed, elevation_deg, azimuth_deg): the robot releases the ball it holds with this velocity (speed, elevation above the horizontal, azimuth relative to its heading at the call) within 2.5 s, standing, without falling, the ball not slipping; and, for the match, whatever else the player needs (catching, dribbling, moving with the ball, defending) from the same interface"
+develop = "open robot control: everything the match needs (standing, walking, getting up; seeing the ball; throwing, catching, moving with the ball, defending) from the joint interface and these tools, decomposed as the player likes; optionally throw(speed, elevation_deg, azimuth_deg) for the post-match diagnostic"
 
 [boundary]
-# The platform's own check of this task, NOT a limit on your throw: the simplest use of these tools without developing
-# a skill (our baseline, not in your seat) must succeed on at most `threshold` of the API test's hidden requests, so
-# that the API test measures the skill you develop. Your throw should succeed on as many requests as it can.
-baseline = "lowlevel/boundary"        # our baseline: the IK carries the ball to where the release would be and opens the hand, no swing
+# The platform's own check of the optional throw diagnostic, NOT a limit on your throw: the simplest use of these tools
+# without developing a skill (our baseline, not in your seat) must succeed on at most `threshold` of the API test's
+# hidden requests, so that the diagnostic measures the skill you develop.
+baseline = "lowlevel/boundary"        # our baseline: the arm slewed straight along the elevation and the hand opened, no swing
 threshold = 0.05                      # the BASELINE's API-test success rate must stay at or below this (rule 5); yours has no ceiling

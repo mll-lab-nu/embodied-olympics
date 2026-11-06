@@ -97,7 +97,13 @@ def test_truth_modes_fixes():
     from core.episode import load_plugin
     from core.sport import Refused
     sp = load_plugin(PLUGIN)
-    assert sp.PP_THINK_S == (20, 600) and sp.PPOpponent.THINK_S == 600.0   # the retest-only level: its strongest
+    import importlib.util                                      # the plugin module's constants (load_plugin returns
+    spec = importlib.util.spec_from_file_location("bg1_plugin_consts", PLUGIN)   # its Sport, not the module)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.PP_THINK_S == (20, 600)                         # the practice option (scene think_s)
+    assert mod.PPOpponent.THINK_S == PP.MODES["strong"]["wall"] == 60.0  # the retest-only level thinks as in the
+                                                                         # matches (billiards_g1-10, 11-05; -9: 600 s)
     c = sp.practice_config(_cfg(), "A", "practice_player", 6, {"practice_player": "l1"})
     assert c.params["practice"]["mode"] == "l1", c
     c = sp.practice_config(_cfg(), "A", "practice_player", 6, {"think_s": 60})

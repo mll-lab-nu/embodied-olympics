@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:590eee09caf88d8acbba9105760a3ac5f6e2e62f1dcae7ca886e87c1905a72be",
+   "digest": "sha256:47b17d9b3737d052ce7af72572b712433cd5b545fb7f3bfc6485a4b800e5f0ca",
    "in": "official_runtime",
    "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:8b1a4166e25d28717a05135911ab181eca691235a6306afddc1318fda72fedd1",
-   "ref": "baseball-judge@baseball-g1-13+core-0.5"
+   "digest": "sha256:76ff3ce30a2d701a8f8fb399e2d6b8ea3d66a226ef3edf9c8e7e948f839c00b7",
+   "ref": "baseball-judge@baseball-g1-14+core-0.5"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:08e9581716ec2a910ad02fc9fd654932d68c565b1c1d25edc646a025086d9296",
+   "digest": "sha256:b103654c83d443afb9226b6be02ecebe03d3d953feba0d25797616cab94f1618",
    "in": "seat_runtime",
-   "ref": "baseball-practice@baseball-g1-13+core-0.5"
+   "ref": "baseball-practice@baseball-g1-14+core-0.5"
   },
   "practice_player": {
    "digest": "sha256:c3dc9a4ab0d37f09eaae56e46e739b32ba9847b081765ae1e0dffb04c02518bd",
    "in": "official_runtime",
-   "ref": "baseball-practice-player@baseball-g1-13+core-0.5"
+   "ref": "baseball-practice-player@baseball-g1-14+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:60905ed35c38bff4e376d7ae7dec8889ef812d2101534f75cdfc1bd0bb4b441e",
+   "digest": "sha256:ba50d68ec6571b4eceb7f7c29d3b790bc785b54f23136a08fc0295f5c66641e6",
    "in": "official_runtime",
-   "ref": "baseball-practice-world@baseball-g1-13+core-0.5"
+   "ref": "baseball-practice-world@baseball-g1-14+core-0.5"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
@@ -39,28 +39,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:c160df5b60dfe70272a8c2b9b57a07b845ecf7e3cc87c39e69d067569f160e80",
+   "digest": "sha256:31692c3de2dab545ed2780826d268f72d6efa9acde770bfbc8c59dee0dc0e648",
    "in": "seat_runtime",
    "ref": "baseball-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6c3ec9a8ec06a4e39c1ae511b00b677061774ec806635c73055f2560d7cbbe78",
+   "digest": "sha256:a65f7f493ad824168235ca400e64390eb5efc30559d94004e1b715ccffbf08cb",
    "ref": "build:environment"
   },
   "toolkit": {
    "digest": "sha256:daa119a462745fe4f074007c420417a560914c85df0d1c1f93af12e89cb4e505",
    "in": "seat_runtime",
-   "ref": "baseball-toolkit@baseball-g1-13+core-0.5"
+   "ref": "baseball-toolkit@baseball-g1-14+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:76728b9f644a616d73c3792eb0a82ffc169000bb352754a5f9743b60c5ef09ad",
+   "digest": "sha256:00a74aea931285802dc022b5a82fcfb0f99e7d8bc70d116db2fd7a6ec48f4d8a",
    "in": "official_runtime",
-   "ref": "baseball-world-decl@baseball-g1-13+core-0.5"
+   "ref": "baseball-world-decl@baseball-g1-14+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:b0d7be287c9d7472e877a61cfb8a9f282099db3b71b23f959794048266f589f0",
+   "digest": "sha256:0996c73427189d717840cee8a2791486ede933a839b7c7d6a33bb1c2ac9b68d9",
    "in": "official_runtime",
-   "ref": "baseball-world@baseball-g1-13+core-0.5"
+   "ref": "baseball-world@baseball-g1-14+core-0.5"
   }
  },
  "compat": {
@@ -119,16 +119,16 @@
   },
   "legacy_task_id": "baseball-match-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:d7195cfaabf219adbf952bba63a76b652381f44a0af4f12f420b7a8bf9afc7cb",
+   "source": "sha256:118dd633212e0dbaeb182c1e3d0b8de54c09ee39c4497c23db585d12062eb761",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "baseball-g1-13+core-0.5"
+  "sport_revision": "baseball-g1-14+core-0.5"
  },
  "schema": "eo-task-lock/1",
  "task_key": "baseball-match-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:a7c1ad6bbf6b4ca6b163e769e676396547a01aaf61e61af5e486c8c9253b3cda",
+  "digest": "sha256:a218b20b8ff3130bf8c3fec14b6a16f2c1fa00d3bf423af7bc228db6e379086b",
   "path": "taskspec.json"
  }
 }

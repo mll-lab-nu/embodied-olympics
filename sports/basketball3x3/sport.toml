@@ -1,26 +1,35 @@
-# basketball3x3 (low level): FIBA 3x3 basketball for six Unitree G1 of the robot library (bodies/unitree_g1), one
-# player per robot (the team format, the team channel between teammates). Only the low level is published ("Agent as
-# Robotics Engineer", docs/ARCHITECTURE.md §4): a player gets its robot's model, the joint interface with the real
-# limits (the library's arbiter and output stage) and a public toolkit (FALCON's released walking and balance policy,
-# an IK library, a practice simulator of the robot alone) and develops the sport's skills itself; its throw
-# (/app/output/skill/throw.py, skill_api.py) is evaluated after the match. The hands are the Dex3-1 stand-in (D18);
-# the ball, the hoop, the floor and every contact are MuJoCo physics.
+# basketball3x3 (Engineer track): FIBA 3x3 basketball for six Unitree G1 of the robot library (bodies/unitree_g1). The
+# official formats are the coach formats (the owner, 2026-10-22): match (one seat commands its team's three robots
+# against the platform's scripted team, levels 1-3) and duel (two such seats); the team format (one player per robot,
+# the team channel between teammates) is a preview, not released since low-15 (no GPU machine class for 6 seats). One track is published, the Engineer track (the joint interface: [tracks] engineer = "low"): open robot control
+# ([modes.low] official = "open"): every joint of a player's robot, legs included, through the robot library's
+# open-control arbiter (bodies/control/opencontrol.py OpenArbiter: the real limits, the library's output stage); since
+# low-15 (STANDARDS C4) nothing else drives a seat's robot: no walking, balance, hold or get-up controller (plain joint
+# PD at the default gains holds a placed robot until its player's commands; the scripted team keeps FALCON); a public
+# toolkit (the robot library itself, an IK library, a practice simulator of the robot alone) and the GPU training kit
+# on half an RTX PRO 6000. The player develops standing, walking, throwing, catching and moving with the ball itself; no
+# skill is given. A throw skill (/app/output/skill/throw.py,
+# skill_api.py) is optional: if the final program directory holds one, it is evaluated after the match as a diagnostic
+# that is reported separately and never scored. The hands are the Dex3-1 stand-in with its mass (D18); the court is
+# FIBA's official one with the ring at 3.05 m, the ball and the ring sized by the hand (D1, low-10); the ball, the hoop,
+# the floor and every contact are MuJoCo physics.
 
 [sport]
 name = "basketball3x3"
 title = "Robot basketball 3x3"
-summary = "FIBA 3x3 basketball with six simulated Unitree G1 humanoids of the robot library (real joint, speed and motor limits) on a court scaled to the robot (ring 1.83 m, a 2.53 m arc, a 134 g ball), one coding agent per robot: you get your robot's joint interface (plans of joint targets at 100 Hz), FALCON's walking and balance policy, an IK library and a practice simulator, and develop throwing, catching and moving with the ball yourself; you see the game only through your robot's head camera; 4 minutes or 11 points; your throw skill is also evaluated after the match"
+summary = "FIBA 3x3 basketball with six simulated Unitree G1 humanoids of the robot library (real joint, speed and motor limits) on FIBA's official 3x3 court (15 x 11 m, the 2-point arc at 6.75 m, the ring at 3.05 m) with a ball sized for the robot's hand (0.141 m, 134 g) and a 0.34 m ring; your program coaches a team of three robots, against the platform's scripted team (match, levels 1-3) or another program (duel): you get every joint of each robot, legs included (joint targets at 100 Hz with your own gains, any as the real robot's low-level command takes them, the joints read through their sensors), nothing else for your robots (no walking, balance, hold or get-up controller: at every check ball plain joint PD at the default gains holds each joint until you command it, and during live play nobody lifts a fallen robot), half an NVIDIA RTX PRO 6000 with the GPU training kit, the robot library, an IK library and a practice simulator, and develop standing, walking, throwing, catching and moving with the ball yourself; you see the game only through your robots' head cameras; 16 check balls, 8 for each team in turn (at most 480 s of world time); Engineer track only (no skill is given; a throw skill of your own is an optional, unscored diagnostic)"
 protocol = "realtime"
-revision = "basketball3x3-low-8+core-0.2"   # = plugin.REVISION; bump on any change that alters play (low-3: the robots touch each other, self-collision; low-4: FIBA's live ball with a net, walking with the ball is dribbling, the hand's opening latency and jitter, dead balls on the floor, catches up to 4 m/s; low-5: a check ball is live 0.5 s after the placement, the falls of one step judged together, the reference's settled stance at a check ball; low-6: the check ball's defender 1.1 m from the holder, a stolen ball cannot be stolen back for 1 s, the reference presses and starts its check-ball throw early; low-7: the feet's boxes touch the other robots and the ball; low-8: no rule change, the texts that disagreed with the world corrected: the game spec's check-ball defender 1.1 m, the toolkit's opening jitter 2 ms (toolkit 1.0.4))
-physics = "MuJoCo 3.3.7 (1 ms physics steps, 10 ms control steps, 20 ms world steps; six Unitree G1 of the robot library (bodies/unitree_g1 g1-4, 29 DOF): every torque through the library's output stage (Unitree's motor torque-speed curves, the URDF effort), the joints through the library's arbiter (plans of joint targets within the joint ranges and speed limits), FALCON's released policy on the legs and the waist; the ball with quadratic drag, Magnus force and rolling resistance; the net (a ball through the ring is slowed in a cone under it: court.py NET_*); ring, backboard, floor, hand and robot x robot contacts (the feet's boxes included, not with the floor); each robot's self-collision: the library's pairs, arm x body, arm x arm, leg x leg, the hands' boxes included)"
+revision = "basketball3x3-low-18+core-0.5.37"   # = plugin.REVISION; bump on any change that alters play or what a seat sees; what each revision changed: README.md "Revision history"
+physics = "MuJoCo 3.3.7 (1 ms physics steps, 10 ms control steps, 20 ms world steps; elliptic friction cones (isotropic friction: world.FRICTION_CONE); six Unitree G1 of the robot library (bodies/unitree_g1 g1-7, 29 DOF, Unitree's armature per motor; the Dex3-1's 0.71 kg in each hand: world.DEX3_LINK): every torque through the library's output stage (Unitree's motor torque-speed curves, the URDF effort), every joint through the library's open-control arbiter (bodies/control/opencontrol.py: joint targets saturated at the joint ranges and speed limits, plans refused beyond them, any gains >= 0 with a kp above the simulator's numerical-stability bound clipped, the PD's damping implicit, the PD on the joint sensors' reading: encoder quantum, position and velocity noise), FALCON's released policy (the library's, bodies/unitree_g1/falcon.py) the scripted team's walker on the legs (never a seat robot's: plain joint PD holds a placed seat robot); the ball with quadratic drag (Cd 0.54), Magnus force and rolling resistance, its contacts with the floor, the backboard, the ring and the robots calibrated to FIBA's ball and backboard tests and Cross 2002's bounce (court.py, layer C: tests C1-C3); the net (a ball through the ring is slowed in a cone under it: court.py NET_*); ring, backboard, floor, hand and robot x robot contacts (the hands' boxes included, low-11; the feet's boxes included, not with the floor); each robot's self-collision: the library's pairs, arm x body, arm x arm, leg x leg, the hands' boxes included)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
-publish = true                        # frozen 2026-10-16 (#58 reviewed; screening internal screening report)
+publish = true                        # frozen 2026-10-16 (#58 reviewed; the internal screening report)
 category = "robotics-sports-arena"
 
 [body]                                # the robot library (bodies/README.md): the robot, its control library
 name = "unitree_g1"
-controllers = ["arbiter"]             # bodies/control/arbiter.py: joint groups, plans, handovers (FALCON as its walking policy: falcon.py)
+controllers = ["arbiter", "opencontrol"]   # bodies/control/opencontrol.py: OpenArbiter, open robot control (every joint
+                                      # the player's; on arbiter.py's joint groups and plans); the scripted team's walker: [modes.low] walker
 
 [rulebook]
 name = "FIBA 3x3 Basketball Rules of the Game 2024 (and the FIBA Official Basketball Rules 2024 where the 3x3 rules refer to them)"
@@ -29,38 +38,33 @@ url = "https://fiba3x3.com/docs/fiba-3x3-basketball-rules-full-version.pdf"
 
 [[deviations]]
 id = "D1"
-rule = "Art. 2 (court and ball)"
-text = "scaled to the G1: the hoop and the ball by 0.6 (ring 1.83 m high; ball 0.141 m, 0.134 kg, FIBA rebound), every length on the floor by 0.375 (5.63 x 4.13 m, the 2-point arc 2.53 m, the free-throw line 1.58 m from the ring's centre); the scales come from the G1's reach (1.53 m) and the speed its arm releases this ball with the real limits (up to about 7 m/s at 45 degrees, an underhand swing; B9); the ring's inner diameter is 1.25 x the scaled one (0.34 m instead of 0.27 m): the G1 has no wrist flick to correct a release"
+rule = "Art. 2 (court), the equipment (ball, ring)"
+text = "the court is FIBA's: the 15 x 11 m half court, the 2-point arc 6.75 m, every line, the ring at the official 3.05 m (court.py RIM_Z, the owner's default of 2026-10-26; FIBA mini-basketball's 2.60 m is the one-line switch), the backboard (1.80 x 1.05 m, its lower edge 2.90 m, its front 0.151 m behind the ring), the bracket and the net (0.45 m). Two items deviate, sized by the robot itself (its hand, and its throw with the real limits): (1) the ball is FIBA's 3x3 ball (0.72-0.74 m around, 0.58-0.62 kg: FIBA's 3x3 Equipment appendix, December 2024, 5.7) x 0.6 in size and x 0.6^3 in mass (0.141 m, 0.134 kg) with FIBA's bounce (OBR 2024 Basketball Equipment 2.4: dropped from 1,800 mm it rebounds to 1,035-1,085 mm, to the ball's underside; here 1.07 m, tests C1): the G1's hand, the Dex3-1 (175 x 88 x 77 mm, three fingers; its largest grasped object 0.5 kg, a 5 cm round hard object; unitree.com/Dex3-1), cannot hold the 3x3 ball (0.23 m, 0.58-0.62 kg) in one hand (D18); (2) the ring's inner diameter is 0.34 m, 1.25 x the ring proportioned to that ball (FIBA's 0.45-0.459 m, OBR 2024 Equipment 1.2.1, x 0.6 = 0.27 m); the owner kept it on 2026-10-28 (agent U's layer-C audit, C_AUDIT.md 2.2): with this ball it asks about the same absolute aim as FIBA's ring with FIBA's ball, the ball's centre has +-98 mm at a vertical entry (FIBA's ring and ball: 107-115 mm) and +-49 mm at 45 degrees (41-48 mm), where FIBA's 0.45 m ring with this ball would be 1.35-2.15 times as forgiving. Data (study C of 2026-10-22/23, COURT_STUDY.md sections 4 and 6.1, out/grid_capped.txt, out/grid_keycells.json; re-run on this world on 2026-10-26, agent L: its scene, hand mass, hoop, ball physics and basket test): an upper-bound free-standing whole-body thrower (this robot with the Dex3-1's mass, every joint on open control with capped gains and feed-forward, the real joint ranges, speeds and motor curves, self-collision, the 30 N grip of D18, standing 1 s after the release; an underhand throw from a crouch, up to 11.7 m/s) scores at least 90 % under the hand's 2 ms release jitter from 15 of the 16 spots of this court with the 0.34 m ring: on this world's elliptic friction cone (study C's search re-run on it, 4000 evaluations from C's elites) under the ring 0.6 m: 0.96, 0.9 m: 1.00; mid-range 5.33 m: 1.00; the arc 6.8 m: 0.95; the corners 6.65 m: 0.985; the 7.73 m spot fails (0.67); low-10's check-ball holder's spots (6.95 and 7.25 m): 0.95 (low-11 moved the check ball to 8.4-8.6 m: D5); release speeds 6.8-7.0 m/s under the ring, 9.5 m/s from mid-range, 10.5-10.6 m/s from the arc (C's own grid, on MuJoCo's pyramidal cone, gives the same verdict, reproduced here throw by throw: 15/16, the weakest passing spot 0.96, the 7.73 m spot 0.79); with the 0.27 m ring 8 of 16 (C: the arc 0.89); with the 2.60 m ring 16 of 16 (the weakest 0.96; C: 0.95); tests B9 replays the 16 throws through the joint interface at the spots' real headings: 16 made. Conditions: the 30 N grip (an estimate, D18: at 20 N the 3.05 m ring fails from every floor, study C 4.3) and open control with capped gains and feed-forward ([modes.low]; with fixed gains, no feed-forward and FALCON on the legs the 3.05 m ring was not reached, study C 4.3). Low-9 and earlier scaled the floor by 0.375 (partly from FALCON's walking speed, not the robot's ability) and the hoop by 0.6 (the ring at 1.83 m): both gone. These data are of low-10's ball (Cd 0.47, its old contacts) and robot (g1-4, capped gains, exact joint state): layer C's drag (Cd 0.54) asks +1.7-1.9 % of release speed from the arc (about +1 N of grip, agent U); low-12 re-ran it on this world (layer C's ball, g1-7: Unitree's armature, the implicit damping, the joint sensors; the former caps as the throw's gains; C's family U re-searched, 8016 evaluations from L's archive, agent BM 2026-10-31): 15 of 16 again, under the ring 0.6 m 0.997, 0.9 m 0.997, mid-range 5.33 m 0.985-0.994, the corners 6.65 m 0.948, the arc 6.8 m 0.948 (0.92 under three other draws of the sensors' noise), the 7.73 m spot fails (0.37); 6.95 m 0.95, 7.25 m 0.89; release speeds 6.9-7.1, 9.6, 10.6, 10.9 and 11.0 m/s, up to 11.86 m/s found (the vendor's lighter arm armature); tests B9 replays these 16 throws (tests/b9_throws.json, world low-12): passes; the 2.60 m switch's throws are not re-checked on low-12"
 affects_result = true
 [[deviations]]
 id = "D2"
-rule = "Art. 6.4 (playing time), Art. 6.5 (overtime)"
-text = "4 minutes of game time or 11 points (instead of 10 minutes or 21); overtime as FIBA (the first team to score 2 points) but at most 2 minutes, then a seeded coin toss; the world freezes at every stoppage for the reviews (the game clock stops as at FIBA's dead balls); the game clock starts again when the check ball is live (D5)"
-affects_result = true
-[[deviations]]
-id = "D3"
-rule = "Art. 7 (shot clock)"
-text = "24 s (instead of 12: the G1 walks at most 0.8 m/s); stopped when a throw touches the ring, reset when a team gains the ball; after a check ball it starts when the ball is live (D5)"
+rule = "Art. 6 (playing time, overtime), Art. 9 and 12 (the ball after a basket, a dead ball and a held ball)"
+text = "the game is 16 check balls, 8 for each team in turn from FIRST_PLAYER's team (the owner, 2026-10-31), instead of 10 minutes or 21 points with FIBA's possessions and overtime: each starts with its team's check ball (D5) and ends at a made basket, by either team, or at any stoppage (a violation, the 12 s shot clock's included, out of bounds, a held ball, a foul); the next one is the other team's whoever caused the stoppage, so after a basket nobody takes the ball under the ring; a foul on the team whose check ball it is replays that check ball, not counted (D6); within a check ball play is FIBA's (a steal or a defensive rebound plays on, its basket counts once the ball is cleared and ends the check ball). More points after the 16th wins; a level score (also 0 : 0) is a draw in a fixture that allows one (a round-robin match; core 0.5.2's [tiebreaks] draw_after: end_reason draw), otherwise it goes to a seeded fair coin toss, the last resort (end_reason coin_toss); either way the record says level (level_score, level_end) and analyses and the screening count it as a draw. Why: low-10 and low-11's 4 minutes or 11 points with FIBA's possessions made the first possession decide between teams that score most check balls (a simulation of that flow with both teams at 96 %: the first team won 82 %; the camera reference coach against L3 won 5 of 10 with the first check ball, 2 of 10 without); a fixed and equal number of check balls gives both teams the same chances. The world freezes after each check ball for the reviews (the first 40, D23); a match that reaches 480 s of world time first ends there by the same rule (D23)"
 affects_result = true
 [[deviations]]
 id = "D4"
 rule = "Art. 4.1 (team), Art. 13 (substitutions)"
-text = "three robots per team, no substitutes; one player per robot; teammates talk only through the team channel"
+text = "three robots per team, no substitutes; in the coach formats (match, duel) one seat commands its team's three robots; in the team format (a preview) one player per robot, and teammates talk only through the team channel"
 affects_result = true
 [[deviations]]
 id = "D5"
 rule = "Art. 5, 9 (start of play, check ball)"
-text = "the start and every dead ball (a violation, a foul, a held ball, out of bounds) restart with a check ball beyond the arc: the referee places the robots standing, robot 1 of the team that gets the ball on a seeded spot 2.7-3.0 m from the ring within 0.6 rad of the top of the arc, facing the ring +- 0.35 rad, the ball in its closed right hand (cleared); its mates on the wings, the defence in front, its robot 1 1.1 m from the holder towards the ring (seeded jitter of 0.1 m). The ball is live 0.5 s after the placement (FIBA's check is an exchange with the defender: the defence sets): until then the holder's hand does not let it go (an opening is ignored), the ball cannot be taken, and the game and shot clocks do not run; the referee's live_in_s counts down (screening step 4: the G1's throw takes about 1.4 s from the decision to the release and a pressing defender a step away blocks it; with the holder's defender 0.95 m away teams that press scored 4-7 % of the check-ball shots, 6 points a game; 1.1 m: 54 %, 18 points; 1.2 m or more: 70-80 %, an alternating shoot-out the first team wins more often). After a made basket play goes on as FIBA Art. 9.1 (the ball drops through the net, the other team takes it under the ring and must clear it beyond the arc, the scoring team may not take it inside the no-charge semicircle; the shot clock starts when the other team holds it), except: if that team has not taken it within 4 s, or it dies on the floor (D22), the referee hands it to that team's standing robot nearest the ring, where that robot stands (its right arm put in the carry pose). The G1 cannot take a ball off the floor and reaches a bouncing one only near the ring (B9: an upper-bound robot under the ring takes 91 % of made baskets)"
+text = "every check ball of the game (D2: the start, after a made basket and after every stoppage) starts with a check ball behind the arc at the top (FIBA 3x3), where the referee places the robots standing (FIBA's check is an exchange between two players; the placement replaces their walking there): robot 1 of the team that gets the ball on a seeded spot 8.4-8.6 m from the ring (1.65-1.85 m behind the 6.75 m arc; low-11, the owner 2026-10-31, from the probe of that day: a standing throw from 8.5 m needs at least 11.9 m/s, the probe's upper-bound thrower about 11.6 m/s; low-10: 6.95-7.25 m) within 0.6 rad of the top of the arc, facing the ring +- 0.35 rad, the ball in its closed right hand (cleared); its mates on the wings (0.15 m behind the arc, 1.11 rad from the court's axis), the defence in front, its robot 1 1.1 m from the holder towards the ring, the others between the ring and the wings (seeded jitter of 0.1 m). From 8.5 m a standing throw needs at least 11.9 m/s, above the upper-bound thrower's about 11.6 m/s (D1; from 6.95-7.25 m it made 95-96 %); an upper-bound walk-in player (the true state, FALCON's walk to about 7.05 m, a closed-loop aim under the 2 ms release jitter, the other robots on the sidelines) made 72 of 72 from 8.5 m (2026-10-31). The ball is live 0.5 s after the placement (FIBA's exchange with the defender: the defence sets): until then the holder's hand does not let it go (an opening is ignored), the ball cannot be taken, and the game and shot clocks do not run; the referee's live_in_s counts down (screening step 4, on low-6's scaled court: the G1's throw took about 1.4 s from the decision to the release and a pressing defender a step away blocked it; with the holder's defender 0.95 m away teams that press scored 4-7 % of the check-ball shots, 1.1 m: 54 %, 1.2 m or more: 70-80 %). After a made basket the check ball ends (D2): nobody takes the ball under the ring and nobody clears it (low-10 and low-11 played FIBA Art. 9.1 there: the other team took the ball under the ring and cleared it beyond the arc, a ball nobody took was a held ball after 10 s; low-9's referee handed it to the other team after 4 s, the G1 then held unable to take a ball off the floor, until study C, 2026-10-22, COURT_STUDY.md section 5, found a joint-level squat that takes it off the floor in about 2.9 s: tests E28)"
 affects_result = true
 [[deviations]]
 id = "D6"
 rule = "Art. 10 (fouls)"
-text = "an automatic referee; only measurable pushing is called (a robot falls within 0.5 s of a contact with an opponent that moved towards it faster by more than 0.15 m/s); a foul gives the ball to the fouled team (no free throws, no team-foul count); the robots that fall in the same step are judged together: a push on each team is a double foul, the ball stays with the team in possession"
+text = "an automatic referee; only measurable pushing and contact with the ball's holder are called, judged on the approaches before the impact (agent BR's review, 2026-11-01): each robot's mean pelvis velocity towards the other over the 0.1 s before the pair's contact (a pair's contacts each within 0.5 s of the last are one chain, and each impact of it after 0.1 s apart is measured anew; a robot's motion within 0.5 s of its placement by the referee does not count, nor a fallen robot's: lying limp until the referee stands it up, it comes towards nobody). The ball's holder (the robot that held the ball at the start or at the end of the contact's world step: a ball knocked loose by the contact included) is fouled at a contact at which the opponent came towards it at all, whatever its own speed and whether or not anyone falls (the owner: 2026-10-31 with a fall, 2026-11-02 without): faster than 0.10 m/s, a floor above a standing robot's sway (on FALCON at most 0.062 m/s over 0.1 s once settled; a standing robot walked into at most 0.054 before the impact and at most 0.077 before any later impact measured anew) and below FALCON's slowest walk (0.2 m/s: 0.107-0.18); called at the contact, once per impact (its first contact step stops play); a body that knocks the held ball loose before it touches the holder touches a robot that no longer holds it (playing the ball); no offensive foul: a holder that walks into a defender is judged by the defender's approach alone. A robot that falls within 0.5 s (25 world steps) of a contact with an opponent is that opponent's foul when, at an impact of the chain, the opponent came towards it faster than it came towards the opponent by more than 0.15 m/s (its own speed away counts as 0: a robot's retreat never makes the opponent culpable), or, at a contact while it held the ball, faster than 0.10 m/s (contacts from before it held the ball fall under the first rule); only the contacts of the check ball under way count (the record starts afresh at every placement); a foul gives the ball to the fouled team (no free throws): a foul on the team whose check ball it is replays that check ball, not counted (D2); team fouls (FIBA 3x3 Art. 15: from a team's 7th foul, two free throws): from a team's 7th foul of the game each of its fouls, the 7th included, also gives the fouled team 1 point (it keeps the ball); the robots that fall in the same step are judged together: a push on each team is a double foul (counted for both teams, no point: FIBA OBR Art. 35, no free throws for a double foul; the ball stays with the team in possession, so the check ball is replayed if that is its team). Why (2026-10-31): a team that only chased the ball (the reflex baseline) kept the scripted team at level 1 from scoring by running into its holder, 16.3 falls a game, 78 of 163 called, and a called foul cost it nothing: 6 of 10 games 0 : 0, the coin toss gave it 5. Why before the impact (2026-11-01): judged at the fall, a robot that walked into a standing opponent and fell away from it had the opponent 'faster' by its own speed away (on low-12 11 of 12 such falls were called), and a standing robot's balance reaction to being walked into crossed 0.10 m/s after the impact: a team could draw fouls, replays and from the 7th points from opponents that stood still. Why without a fall (the owner, 2026-11-02): the reflex baseline held the scripted team at level 2 to 0 of 122 shots in 20 games by contact with its holder, 42 of the missed shots with no robot falling and no call"
 affects_result = true
 [[deviations]]
 id = "D11"
 rule = "Art. 10 (held ball, game stuck)"
-text = "nobody holds the ball for 10 s, or the ball rests on the ring or the board for 2 s: a held ball, the ball to the team that did not have the last possession"
+text = "nobody holds the ball for 10 s, or the ball rests on the ring, the bracket or the board for 2 s: a held ball, which ends the check ball (D2). FIBA has no such count; it ends a stalled game, and 10 s leaves time to reach and lift a loose ball (a squat pick-up takes about 2.9 s, study C section 5)"
 affects_result = true
 [[deviations]]
 id = "D13"
@@ -70,22 +74,22 @@ affects_result = false
 [[deviations]]
 id = "D17"
 rule = "Art. 2.2 (players), the robot and its control"
-text = "the low level: no skill is given; each robot is the robot library's Unitree G1 (29 DOF) driven by its player's commands only: walking commands to FALCON's released walking and balance policy (legs and waist), plans of joint targets for any joint group at 100 Hz (the library's arbiter: the joint ranges, the speed limits row to row, a kp clipped only at the simulator's numerical-stability bound, one plan per 20 ms), releases of a group, and the hands; every motor torque goes through the library's output stage (Unitree's motor torque-speed curves, the URDF effort); every robot knows its own exact pose (perfect self-localisation)"
+text = "the Engineer track, open robot control: no skill and no controller is given (STANDARDS C4, 2026-11-03); each robot is the robot library's Unitree G1 (29 DOF) driven by its player's commands only, every joint the player's, legs included: joint targets for all 29 joints (or the 17 of the waist and the arms) at 100 Hz with optional velocity targets, feed-forward torques and any gains >= 0 as the real G1's LowCmd takes them (#417: a kp above the simulator's numerical-stability bound clipped, the PD's damping integrated implicitly; the PD on the joint sensors' reading: encoder quantum, position and velocity noise) (the library's open-control arbiter: targets saturated at the joint ranges and at the speed limits from the previous step's target, counted), plans of joint targets for any joint group (refused beyond those limits, one plan per 20 ms), and the hands; nothing else drives a seat's robot: no walking, balance, hold or get-up controller, not even at a placement (D24); the player's walk, a joints command's walk and release are refused (counted, walker_refused; /spec open_control walker_offered false); every motor torque goes through the library's output stage (Unitree's motor torque-speed curves, the URDF effort); every robot knows its own exact pose (perfect self-localisation)"
 affects_result = true
 [[deviations]]
 id = "D18"
 rule = "Art. 2.2 (players), the hands"
-text = "the hands: the G1's Dex3-1 dexterous hand (three fingers, 7 DOF, 0.71 kg; unitree.com/Dex3-1) is the robot this stands for, but its fingers are not simulated: the library's G1 keeps its rubber hand (its 0.71 kg is not added) with a massless collision box of the Dex3-1's size (175 x 88 x 77 mm), and each hand is open or closed (a command, or a plan's grip event at 1 ms resolution); a closed hand takes a ball whose centre comes within 0.12 m of its palm point moving at most 4 m/s relative to the palm (ESTIMATE: the fingers close in about 0.05 s, the Dex3-1's finger joints turn at 11-23 rad/s, and the arm gives; B9: at 3 m/s no 3 m pass of an upper-bound passer was caught, at 4 m/s all 28 of 2-3 m), and holds it by a point constraint; a held ball slips out when holding it takes more than 30 N (ESTIMATE: the Dex3-1's finger motors give 1.4-3.1 N m against the load at about 0.07 m: 20-45 N per finger; its rated payload, 0.5 kg palm down, is a continuous rating); an opening hand (a command, or a plan's grip event) lets the ball go 0.05 s later (ESTIMATE: the Dex3-1's fingers opening), in a game plus N(0, 2 ms) per opening (ESTIMATE; framework rule 11: each team its own seeded stream, the first team's 1 and the other's 2, so the two matches of a pair swap them; drawn when the command takes effect; none in the skill test and the feasibility tests), with the velocity the hand gave it (no aim or speed correction); a released ball ignores its thrower for 0.2 s"
+text = "the hands: the G1's Dex3-1 dexterous hand (three fingers, 7 DOF, 0.71 kg; unitree.com/Dex3-1) is the robot this stands for. Its mass is in the model (low-10): each wrist-yaw link carries the Dex3-1's 0.71 kg in place of the library's 0.17 kg rubber hand (+0.54 kg per hand, the robot 34.4 kg), distributed as Unitree's g1_29dof_with_hand_rev_1_0.urdf (unitree_rl_gym 276801e4) scaled to the vendor's 0.71 kg: the wrist-yaw link with the hand 0.795 kg, its centre 0.099 m from the wrist-yaw joint (study C section 1, scripts/handmass.py: it costs about 18 % of an arm-only throw's speed; the robot library has no Dex3-1 attachment yet, so the sport sets these inertials, world.DEX3_LINK, also in the toolkit's robot model). Its fingers are not simulated: a massless collision box of the Dex3-1's size (175 x 88 x 77 mm) that touches the ball, the other robots and the floor (low-11: it was compiled without contact bits and touched nothing; the ball comes off it with e about 0.76 and off the robot's links about 0.68, ESTIMATES with the robot held rigid: no robot data, a ball off a hard shell rebounds about as off a hard floor; tests C3), and each hand is open or closed (a command, or a plan's grip event at 1 ms resolution); a closed hand takes a ball whose centre comes within 0.12 m of its palm point moving at most 4 m/s relative to the palm (ESTIMATE: the fingers close in about 0.05 s, the Dex3-1's finger joints turn at 11-23 rad/s, and the arm gives; B9: at 3 m/s no 3 m pass of an upper-bound passer was caught, at 4 m/s all 28 of 2-3 m), and holds it by a point constraint; a held ball slips out when holding it takes more than 30 N (ESTIMATE, kept by the owner on 2026-10-28: a finger hold along the hand. The court's fastest throws load the ball 24-30 N along the hand towards the wrist, pulled over the fingertips, and 5-12 N away from the palm, never pressing it into the palm (agent U's audit, C_AUDIT.md 3.2); the curled index and middle fingers hold that by back-driving their flexion joints, 1.37 N m against the motion (unitree.com/Dex3-1, motor F-1515-108; Unitree's g1_29dof_with_hand_rev_1_0.urdf 1.4 N m) at 0.045-0.09 m from the joint: 15-30 N per finger, 30-60 N for the two, the best-supported range 20-45 N; its rated grasp, 0.5 kg palm down, is a continuous rating; this estimate now sets the court, D1: the fastest throws hold the ball at 29.8-30 N up to the release, and at 20 N the 3.05 m ring is out of reach from the arc, study C section 4.3; it stays a declared estimate until it is measured on a Dex3-1 or the owner decides); an opening hand (a command, or a plan's grip event) lets the ball go 0.05 s later (ESTIMATE: the Dex3-1's fingers opening), in a game plus N(0, 2 ms) per opening (ESTIMATE; framework rule 11: each team its own seeded stream, the first team's 1 and the other's 2, so the two matches of a pair swap them; drawn when the command takes effect; none in the skill test and the feasibility tests), with the velocity the hand gave it (no aim or speed correction); a held ball ignores every geom of its holder (its hand must not fight the grip's point constraint), and a released ball its thrower, a stolen one its victim, for 0.2 s; an opponent's hand that meets a held ball can knock it loose (more than 30 N, tests C3). No aim or speed error is added (layer C's execution scatter): no humanoid's shot scatter is published (HumanX, arXiv:2602.02473, Table 2, reports completed sequences, not where the ball went; agent U's audit, section 5), so the 2 ms opening jitter is the world's only execution noise and a throw here is more precise than a real G1's would be"
 affects_result = true
 [[deviations]]
 id = "D19"
 rule = "Art. 25 (travelling), Art. 24 (dribbling)"
-text = "the G1 has no dribble: walking with the ball counts as dribbling. A holder that walks (its walking command non-zero) or whose pelvis gets 0.15 m from where it took the ball is dribbling, until for 0.5 s it has not walked and its pelvis has moved less than 0.05 m (a holder blocked while it walks dribbles on): its dribble has ended and it may not dribble again, so its pelvis more than 1.0 m from where it stopped is travelling (FIBA's double dribble). While it dribbles, an opponent's closed hand that reaches the ball (the catch rule of D18) takes it, a steal (a dribbled ball is out of the hand much of the time), and the ball so taken cannot be stolen back for 1 s (screening step 4: pressing teams otherwise traded it back and forth, up to 99 steals in a game); a held ball is taken only by knocking it loose (D18: more than 30 N). Passing the ball from hand to hand, or releasing it and catching it back untouched (a floor bounce does not count) continues the same hold; carrying is not called"
+text = "the G1 has no dribble: walking with the ball counts as dribbling. A holder that walks (a scripted robot: FALCON has its legs and its walking command makes it step, at least 0.2 m/s, or with no speed 0.2 rad/s; a seat's robot, which walks on its own joint commands: by its pelvis's displacement) or whose pelvis gets 0.15 m from where it took the ball is dribbling, until for 0.5 s it has not walked and its pelvis has moved less than 0.05 m (a holder blocked while it walks dribbles on): its dribble has ended and it may not dribble again, so its pelvis more than 1.0 m from where it stopped is travelling (FIBA's double dribble). While it dribbles, an opponent's closed hand that reaches the ball (the catch rule of D18) takes it, a steal (a dribbled ball is out of the hand much of the time), and the ball so taken cannot be stolen back for 1 s (screening step 4: pressing teams otherwise traded it back and forth, up to 99 steals in a game); a held ball is taken only by knocking it loose (D18: more than 30 N). Passing the ball from hand to hand, or releasing it and catching it back untouched (a floor bounce does not count) continues the same hold; carrying is not called"
 affects_result = true
 [[deviations]]
 id = "D20"
 rule = "Art. 1, 4 (fallen player)"
-text = "a robot whose pelvis drops below 0.45 m or whose body links (pelvis, torso, hips, thighs, shins, shoulders, elbows) touch the floor has fallen: its joints go limp (no stiffness, light damping), it drops the ball, its commands are refused (409), and it is stood up where it lies 3 s later, FALCON fresh on its legs"
+text = "a robot whose pelvis drops below 0.45 m or whose body links (pelvis, torso, hips, thighs, shins, shoulders, elbows) touch the floor has fallen and drops the ball (a squat that picks a ball off the floor keeps the pelvis at 0.46-0.48 m: study C section 5). During live play nobody lifts a fallen robot, on either team (the owner, 2026-11-03, as tennis_g1; badminton_g1's rule D): a fallen robot of a seat stays its program's (its commands are taken, nothing goes limp) and is up again when its pelvis is at least 0.60 m high, its trunk within 34 degrees of vertical and no body link touches the floor; while it is down it comes towards nobody (D6); the scripted team's fallen robot lies limp (no stiffness, light damping) and takes no command. The next check ball (after a made basket or any stoppage: D2) places all six robots standing, fallen or not (D5), so a robot that stays down misses the rest of the check ball under way. Falls, get-ups and the time spent down are counted (final fields: stats falls, getting_up)"
 affects_result = true
 [[deviations]]
 id = "D21"
@@ -93,15 +97,36 @@ rule = "time-outs"
 text = "no time-outs: the only pauses are the world's freezes at the stoppages (D2), the same for both teams"
 affects_result = false
 [[deviations]]
-id = "D22"
-rule = "Art. 12 (held ball), the ball on the floor"
-text = "the G1 cannot take a ball off the floor (B9: FALCON's lowest palm is about 0.29 m above the floor, the hand reaches 0.12 m, a ball on the floor needs 0.19 m; whole-body plans that bend lower fall): a loose ball whose centre stays below 0.40 m for 1 s is dead, a held ball, the defence's ball (FIBA 3x3: a held ball goes to the defence) with a check ball; after a made basket see D5"
+id = "D23"
+rule = "Art. 6 (playing time), the stoppages (D2, D21)"
+text = "a finite evaluation bound (the owner, 2026-10-22): the first 40 stoppages of a match freeze the world for the reviews (D2); every later stoppage restarts at once, without freezing the world and without a review: its game rules still apply (the next check ball beyond the arc, its team the schedule's, D2, D5), the referee's events announce it (stoppage, restart) and the observation counts it (stoppages; referee reviews_left); a match that has not ended after its 16th check ball (D2) ends at 480 s of world time (every 20 ms world step, the check ball's 0.5 s before it is live included; referee world_time_left_s): more points wins, if level a draw or the seeded coin toss (as after the 16th). FIBA's game ends by its clock alone and has no limit on stoppages; without the caps the game clock (it runs only while the ball is live) and the stoppages (each one a review of up to 120 s) bound neither the world time nor the wall time of a match. Data: screening step 4 games had 31-39 stoppages and at most 308.7 s of world time, the random golden (team-random-s2-B, low-7) 99 stoppages in 410 s; the 16 check balls (2026-10-31: the camera reference coach against L2 and L3, 8 games) took 141-151 s of world time with 15 reviewed stoppages, a check ball 8.4-17.4 s; the worst case is now 7200 s of preparation (D15: 2 h) + 41 x 120 s of reviews + 480 s x 1 (real time, x1) = 12600 s of wall time (3.5 h; 21720 s with 4 h of preparation at x5 from low-14 to low-16, 11520 s with 30 min at x10 up to low-13)"
 affects_result = true
 
-[formats.team]                        # one player per robot, sides = the teams
+
+[[deviations]]
+id = "D24"
+rule = "Art. 2.2 (players), the robot's control (STANDARDS C4, the owner 2026-11-03)"
+text = "nothing is given for a seat's robots: no walking, balance, hold or get-up controller, not even at a placement. At every check ball the referee places your robots standing and holds every joint where it put it by plain joint PD at the default gains (no gravity compensation, no balance term), until your commands replace it; with that hold alone a placed G1 sinks and falls in about 1.1-1.3 s. During live play nobody lifts a fallen robot (D20). Silent, your robots keep the commands in force; if your side leaves, every joint holds its last target by plain PD (never zero torque). walk, a joints command's walk and release are refused. The scripted team of the match format walks on FALCON's released policy (the platform's side)"
+affects_result = true
+[formats.match]                       # one coach seat (team A's three robots, entities 1-3) against the platform's scripted
+seats = ["A"]                         # team B, levels 1-3 (the owner, 2026-10-22: the official formats are the coach
+opponent = true                       # match and the coach duel); the level: RO_LEVEL / RCB_LEVEL, default 2
+levels = [1, 2, 3]
+first_meaning = "the team that holds the first check ball; the 16 check balls then alternate between the teams (D2)"
+rule_keys = ["rules", "scoring", "requests"]   # the instruction's Rules bullets: the check balls and fouls, the scoring, the request limit (sport.toml [spec])
+opponent_name = "the platform's scripted team: three G1 like yours on the same joint interface, each played on its own head camera and its own state (as a team-format seat sees it), its robots walking on FALCON's released policy; levels 1-3 (the game spec names the match's level); how it decides is not published"
+[formats.duel]                        # two coach seats: seat A commands team A, seat B team B
+seats = ["A", "B"]
+first = ["A", "B"]                    # the team with the first check ball
+first_meaning = "the team that holds the first check ball; the 16 check balls then alternate between the teams (D2)"
+rule_keys = ["rules", "scoring", "requests"]   # the instruction's Rules bullets: the check balls and fouls, the scoring, the request limit (sport.toml [spec])
+[formats.team]                        # one player per robot, sides = the teams; PREVIEW since 2026-10-22 (the owner: the
+preview = true                        # coach formats are the official ones; its 20 hidden seeds stay registered)
 seats = ["A1", "A2", "A3", "B1", "B2", "B3"]
 sides = { A1 = "A", A2 = "A", A3 = "A", B1 = "B", B2 = "B", B3 = "B" }
 first = ["A", "B"]
+first_meaning = "the team that holds the first check ball; the 16 check balls then alternate between the teams (D2)"
+rule_keys = ["rules", "scoring", "requests"]   # the instruction's Rules bullets: the check balls and fouls, the scoring, the request limit (sport.toml [spec])
 
 [team_channel]
 max_bytes = 512
@@ -113,26 +138,57 @@ max_messages = 3000
 engineer = "low"
 
 [modes]                               # the two modes (docs/ARCHITECTURE.md §4; framework/skilleval/README.md; CONTRIBUTING.md)
-action_levels = ["low"]               # only the low level is published (the throw's high level is not offered)
+action_levels = ["low"]               # only the low level is published: the Engineer track (no high level, no skill)
 plays = ["program"]
 b9_test = "test_b9_shots_feasible_under_the_real_limits"   # robot and mode rule 2 (tests/test_basketball3x3.py)
 
-[modes.low]                           # Agent as Robotics Engineer: the player implements the skill API
-implements = ["throw"]
+[modes.low]                           # Agent as Robotics Engineer: open robot control (the user's decision of 2026-10-18; the
+                                      # release, 2026-10-21: only the joint interface, real limits)
+official = "open"                     # the official engineer task (tools/generate.py open_control): the program drives
+                                      # every joint (the joints action: OpenArbiter, targets saturated at the real limits;
+                                      # plans refused beyond them), no walking or balance controller (low-15, C4); the
+                                      # throw contract below (deliverable, cases,
+                                      # evaluator, thresholds) is an optional, unscored diagnostic (tools/skill_eval.py)
+walker = "falcon_legs"                # the scripted team's walker (world.py WALKER): FALCON on the legs only, the robot
+                                      # library's (bodies/unitree_g1/falcon.py; "falcon" would add its wrist residual). Up
+                                      # to low-14 also the Engineer seat's optional walking service; low-8 had the sport's
+                                      # own FALCON on the legs and the waist (falcon.py, removed)
+seat_walker = "none"                  # low-15 (STANDARDS C4 of 2026-11-03, the maintainer: "the Engineer seat's
+                                      # FALCON walking policy ... is to be removed"; the owner's D4 = B superseded): the Engineer seat's walking service:
+                                      # none (plugin.task_walker): walk, joints walk and release refused, the action layer
+                                      # offers neither, the seat's robots are the world's plain robots (no FALCON at a
+                                      # placement, in the safe action or on exit: plain joint PD at the default gains)
+fall_rule = "D"                       # low-15 (the owner 2026-11-03, Q2 = b; world.FALL_RULE): during live play nobody
+                                      # lifts a fallen robot; a seat's stays its program's, the next check ball places all
+                                      # six (D20). "getup": the referee stands it up GETUP_S later (low-14's rule)
+gains = "capped"                      # OpenArbiter gains mode: the player's own kp / kd, any >= 0 (#417: the real LowCmd's;
+                                      # a kp above the simulator's stability bound, body.toml [lowlevel.stability], clipped;
+                                      # without them the platform's); "fixed" = the platform's only. With capped gains or
+                                      # feed-forward the PD reads the joint sensors (bodies/sensing.py; world.SENSING)
+feedforward = true                    # feed-forward torques (Unitree's LowCmd tau) allowed, saturated at the URDF effort
+                                      # (our throw feeds the shoulder's torque forward, as in low-8's plans)
+walker_warm_start = true              # at every referee placement of a scripted robot the walker's observation history is
+                                      # filled with the placed robot's state (world.RobotArbiter; low-8's port did the same):
+                                      # the library's zero history after a reset turns a standing robot ~0.1 rad in 1 s
+oracle_class = "builtin_players:Reference"   # the oracle (private; README "The reference player")
+oracle_files = ["refwalk/own_falcon.py", "refwalk/falcon_g1_29dof.npz", "refwalk/LICENSE.falcon"]   # the oracle's
+                                      # solution files only, never the seat image (README)
+open_note = "Timing: a command takes effect at the next 20 ms world step and the world does not wait while your program computes; a joints command's rows start then (one per 10 ms control step; the last row stays the target). Gains: without kp / kd the PD gains are the platform's (game spec open_control pd: the legs at Unitree's walking gains, the waist and arms at Unitree's walking-deployment gains); you may send your own, any kp / kd >= 0 as the real G1's LowCmd takes them (a kp above the simulator's numerical-stability bound, game spec open_control pd kp_max, is clipped to it and counted; the damping is integrated implicitly, stable for any kd), and feed-forward torques (tau); there is no gravity compensation on the joints you command. Sensing: the joint angles and velocities your robots report and their PD acts on are the joint sensors' reading (the encoder's quantum, Gaussian position noise of about 2e-4 rad and velocity noise of 0.05 rad/s: game spec open_control sensing), not the exact state; the pose, velocity and IMU are exact. No walking, balance, hold or get-up controller is given: walk, a joints command's walk and release are refused (400), and robot.walker is none. Every check ball places your robots standing and holds each joint where the referee put it by plain joint PD at the default gains until your commands replace it; with that hold alone a placed G1 sinks and falls in about 1.1-1.3 s. During live play nobody lifts a fallen robot (D20): a fallen robot of yours stays yours and is up again once it stands. Practice: /opt/ro/lib/g1_practice.py is your robot alone with the ball and its hands, executed by the match's own robot library code (/opt/ro/bodies)."
+implements = ["throw"]                # the optional diagnostic's skill (no skill is given or required)
 toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/ro/toolkit.toml" # where the seat has it
-tools = ["joint_interface", "robot_model", "robot_meshes", "licenses", "robot_spec", "falcon_policy", "falcon_weights", "ik_library", "practice_simulator"]
-forbidden = ["throw"]                 # the core skill: never given at this level
+tools = ["joint_interface", "robot_model", "robot_meshes", "licenses", "robot_spec", "ik_library", "practice_simulator", "bodies_package", "bodies_limits", "bodies_selfcollision", "bodies_servo", "bodies_realism", "bodies_sensing", "bodies_sources", "bodies_assembly", "bodies_hands", "bodies_control", "arbiter", "opencontrol", "g1_package", "g1_body", "g1_declaration", "g1_model", "g1_meshes", "g1_license", "court_twin", "court_twin_model", "court_twin_mjcf", "robot_twin_mjcf", "robot_chain", "court_twin_numbers"]
+forbidden = ["throw"]                 # no task skill at this level: the platform's throw is never given
 evaluator = "lowlevel/evaluator.py"   # hooks of framework/skilleval/evaluate.py (API test, competition test)
-reference = "lowlevel/reference"      # our throw from the toolkit only: calibrated in the practice simulator (rule 4)
-boundary = "lowlevel/boundary"        # the toolkit used without developing the skill: the IK carries the ball, no swing (rule 5)
+reference = "lowlevel/reference"      # our throw (rule 4; private, README)
+boundary = "lowlevel/boundary"        # the toolkit used without developing the skill: the arm slewed, no swing (rule 5)
 reference_results = "lowlevel/reference_results.json"   # platform / reference / boundary rows (tools/skill_eval.py)
-thresholds = { reference_min = 0.9, boundary_max = 0.05 }   # API-test success rates
-[modes.low.deliverable]               # robot and mode rule 10
+thresholds = { reference_min = 0.9, boundary_max = 0.05 }   # API-test success rates (open control: reported only)
+[modes.low.deliverable]               # robot and mode rule 10; optional (open control): evaluated if present, never scored
 path = "/app/output/skill/throw.py"
-signature = "throw(speed, elevation_deg, azimuth_deg, *, state, spec) -> one joint-level command (walk | plan | release | grip, the act body) or None"
-optional = ["step(*, state, spec) -> a joint-level command or None (after throw(), until 0.5 s after the hand opens, or 2.5 s without a release: every 20 ms in the API test, every 0.1 s in the competition test; time it from state['t'], the world's clock, never by counting calls)"]
-allowed = "numpy, mujoco, the toolkit under /opt/ro (g1_robot_only.xml, lib/: falcon_policy.py, kinematics.py, g1_practice.py, g1_spec.json) and files inside /app/output/skill; module-level memory between calls of one run; state = your robot's observed state (the observation's robot object plus t, the game time); spec = the game spec; no network, no other files, no other processes"
+signature = "throw(speed, elevation_deg, azimuth_deg, release_point, *, state, spec) -> one joint-level command (joints | walk | plan | release | grip, the act body) or None"
+optional = ["step(*, state, spec) -> a joint-level command or None (after throw(), until 1 s after the hand opens, or 2.5 s without a release: every 20 ms in the API test, every 0.1 s in the competition test; time it from state['t'], the world's clock, never by counting calls)"]
+allowed = "numpy, mujoco, the toolkit under /opt/ro (g1_robot_only.xml, bodies/: the robot library, lib/: kinematics.py, g1_practice.py, g1_spec.json) and files inside /app/output/skill; module-level memory between calls of one run; state = your robot's observed state (the observation's robot object plus t, the game time); spec = the game spec; no network, no other files, no other processes"
 memory = "per_case"                   # API test: a fresh process per request; competition test: one process per robot and match (lowlevel/evaluator.py competition_match)
 time_limits_s = { load = 30, throw = 2, step = 3 }   # step: the rehearsals in the practice simulator (a compute budget; the evaluation waits)
 [modes.low.cases]                     # framework/skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
@@ -141,37 +197,103 @@ public = "lowlevel/cases/public.jsonl"     # the practice subset (request + our 
 practice_path = "/opt/ro/practice.jsonl"
 
 [seat.low]                            # the low level's toolkit in the player's image (= the manifest's tools)
-policies = ["falcon_lowerbody"]       # the Engineer seat's preset platform policies (bodies/policies.toml; 10-31): today's seat, written as it is; the owner sets [] at handover and redoes the Engineer reference
-files = { "/opt/ro/toolkit.toml" = "seat/toolkit.toml", "/opt/ro/g1_robot_only.xml" = "seat/g1_robot_only.xml", "/opt/ro/lib/g1_spec.json" = "seat/lib/g1_spec.json", "/opt/ro/lib/falcon_policy.py" = "seat/lib/falcon_policy.py", "/opt/ro/lib/falcon_g1_29dof.npz" = "seat/lib/falcon_g1_29dof.npz", "/opt/ro/lib/kinematics.py" = "seat/lib/kinematics.py", "/opt/ro/lib/g1_practice.py" = "seat/lib/g1_practice.py", "/opt/ro/meshes" = "seat/meshes", "/opt/ro/LICENSES" = "seat/LICENSES", "/opt/ro/practice.jsonl" = "lowlevel/cases/public.jsonl" }
+policies = []                         # the Engineer seat's preset platform policies (bodies/policies.toml; 10-31):
+                                      # none since low-15 (STANDARDS C1 / C4; up to low-14 FALCON, the optional walking
+                                      # service): no FALCON code, parameters, weights or licence in the seat image
+files = { "/opt/ro/toolkit.toml" = "seat/toolkit.toml", "/opt/ro/g1_robot_only.xml" = "seat/g1_robot_only.xml", "/opt/ro/meshes" = "seat/meshes", "/opt/ro/LICENSES" = "seat/LICENSES", "/opt/ro/lib/g1_spec.json" = "seat/lib/g1_spec.json", "/opt/ro/lib/kinematics.py" = "seat/lib/kinematics.py", "/opt/ro/lib/g1_practice.py" = "seat/lib/g1_practice.py", "/opt/ro/bodies/__init__.py" = "../../bodies/__init__.py", "/opt/ro/bodies/limits.py" = "../../bodies/limits.py", "/opt/ro/bodies/selfcollision.py" = "../../bodies/selfcollision.py", "/opt/ro/bodies/servo.py" = "../../bodies/servo.py", "/opt/ro/bodies/realism.py" = "../../bodies/realism.py", "/opt/ro/bodies/sensing.py" = "../../bodies/sensing.py", "/opt/ro/bodies/sources.py" = "../../bodies/sources.py", "/opt/ro/bodies/assembly.py" = "../../bodies/assembly.py", "/opt/ro/bodies/hands" = "../../bodies/hands", "/opt/ro/bodies/control/__init__.py" = "../../bodies/control/__init__.py", "/opt/ro/bodies/control/arbiter.py" = "../../bodies/control/arbiter.py", "/opt/ro/bodies/control/opencontrol.py" = "../../bodies/control/opencontrol.py", "/opt/ro/bodies/unitree_g1/__init__.py" = "../../bodies/unitree_g1/__init__.py", "/opt/ro/bodies/unitree_g1/body.py" = "../../bodies/unitree_g1/body.py", "/opt/ro/bodies/unitree_g1/body.toml" = "../../bodies/unitree_g1/body.toml", "/opt/ro/bodies/unitree_g1/model.xml" = "../../bodies/unitree_g1/model.xml", "/opt/ro/bodies/unitree_g1/meshes" = "../../bodies/unitree_g1/meshes", "/opt/ro/bodies/unitree_g1/LICENSE" = "../../bodies/unitree_g1/LICENSE", "/opt/ro/practice.jsonl" = "lowlevel/cases/public.jsonl", "/opt/ro/basketball_twin.xml" = "seat/basketball_twin.xml", "/opt/ro/g1_basketball_robot_only.xml" = "seat/g1_basketball_robot_only.xml", "/opt/ro/g1_basketball_chain.json" = "seat/g1_basketball_chain.json", "/opt/ro/basketball_twin_rules.json" = "seat/basketball_twin_rules.json", "/opt/ro/lib/basketball_twin_model.py" = "seat/lib/basketball_twin_model.py", "/opt/ro/lib/basketball_twin_gpu.py" = "seat/lib/basketball_twin_gpu.py" }
 pip = ["mujoco==3.3.7"]                # numpy is the agent image's (2.5.3; the simulator has 2.2.6: the practice simulator agrees to floating-point precision, not bit for bit)
+run = ["python -c \"import sys; sys.path[:0] = ['/opt/ro', '/opt/ro/lib']; import g1_practice, kinematics, bodies.control.opencontrol\""]
+
+[seat.low.train_kit]                  # low-14 (2026-11-03): the GPU training kit (docs/gpu_training_kit.md; tools/generate.py
+                                      # train_kit) in every Engineer seat, the same image for both tiers as soccer_hsl and
+                                      # badminton_g1: the seat image starts FROM eai-train-base (/opt/train: PyTorch, NVIDIA
+                                      # Warp, MuJoCo Warp, mjlab, rsl_rl) with the kit's code in /opt/robot/lib/bodies/gpu.
+                                      # The twin (C4, the owner 11-03): layer 1 the robot (g1_basketball_robot_only.xml +
+                                      # the chain), layer 2 the match world (basketball_twin_gpu.BasketballTwin: the court,
+                                      # the hoop, the ball, all six robots, the hands, the referee's events as data, the
+                                      # placements), layer 3 neutral tools (state copy, mirror, the layout sampler); no
+                                      # layer 4 (seat/make_basketball_twin.py, tests/test_gpu_kit.py). world: the match
+                                      # world's twin, listed before the robot-only twin; its default is the match, all six
+                                      # robots (TWINDEFAULT, 11-03, STANDARDS C4: twin defaults are the match)
+twins = [{ name = "a seat G1 alone on the match's floor", model = "/opt/ro/g1_basketball_robot_only.xml", chain = "/opt/ro/g1_basketball_chain.json" }]
+world = ["`/opt/ro/lib/basketball_twin_gpu.py` (BasketballTwin) is the match's basketball world on the kit's GpuTwin, with the kit's Python (`sys.path[:0] = [\"/opt/robot/lib\", \"/opt/ro/lib\"]`): in every world the court's floor, the ring, the bracket, the backboard and the stanchion, the match's ball (its size, mass, contacts with the floor, the board, the ring and the robots, its drag, Magnus force, rolling resistance and the net) and the robots of both teams, by default the match's 3 v 3 (A1 to A3 and B1 to B3, all six G1s in the same world) with every contact between robots, ball, hoop and floor as in the match. `BasketballTwin(num_envs=...)` defaults to the match: 3 v 3, all six robots; `robots` (a list of those names) sets fewer. `step(rows, grip=...)` is one 20 ms world step: one row (or one per 10 ms control step) for every robot of either team, through the match's execution chain (`/opt/ro/g1_basketball_chain.json`, described below), and the hands' open / close events at 1 ms. The hands are the match's: a closed hand catches a loose ball within reach moving slowly enough relative to the palm and holds it by the match's point constraint, the held ball ignores its holder, slips out above 30 N, an opening hand lets go 50 ms later (plus the game's 2 ms jitter), hand to hand, steals of a dribbled ball.",
+         "BasketballTwin's state and events are data, read with the match's referee rules each world step: the ball through the ring and a basket's points (1 or 2 by the shooter's spot at the release), releases (shot, pass, dribble), catches, steals, slips, possession, the ring touched, out of bounds, violations (shot clock, travelling, not cleared, from below), held balls, fouls with the fouler, the fouled robot and the approach (D6), team-foul points, falls and getting up, contacts and each impact's approaches; and the referee's data (possession, cleared, shot clock, live_in_s, last touch, the dribble, score, team fouls). The twin restarts nothing and gives nobody the ball: after a stoppage it goes on and calls nothing more until you place the next check ball. Placement: `place_check_ball(env_ids, team)` (the match's formation), `place_robots`, `place_ball`, `place_ball_in_hand`, `reset_referee`. Neutral tools: `get_state` / `set_state` copy any world's whole state into any worlds; `mirror_joints` / `mirror_pose` give the court's mirror (y to -y); `LayoutSampler` draws legal states uniformly within the ranges you give (robots standing apart, the ball in a hand or free). The model `/opt/ro/basketball_twin.xml` is the match's own (without what only draws), `/opt/ro/basketball_twin_rules.json` holds the match's numbers, `/opt/ro/lib/basketball_twin_model.py` builds the model for MuJoCo on the CPU too.",
+         "BasketballTwin against the match world (its own simulator, MuJoCo 3.3.7 float64; the same initial conditions and commands; joint sensing and the opening jitter off on both; Warp's CPU device, 2026-11-03, a few samples per trial; the GPU run is pending): the ball thrown at the hoop: its position within 2.5 micrometres after 0.5 s and 0.05 mm after 2 s of flight and bounces; two robots' arms swung into each other: the same first contact step, the joints within 1.4e-5 rad before it, the approaches before the impact (D6) within 1.2e-5 m/s; six robots on open-loop rows at the default gains (they sink and fall in 1.2-1.3 s): the joints within 3e-4 rad at 0.2 s and 1e-3 rad at 0.5 s, the pelvises within 0.5 mm until the first fall, the same robots down at the end; the 16 B9 throws (whole-body underhand throws through the joints command, the ball gripped at up to 30 N): the release in the same 1 ms step, its speed within 0.24 m/s (2 % of 10-11 m/s), so the ball arrives up to 13 cm from the match's and 3 of the 16 baskets the match makes are made in the twin; the match's own world under the kit's MuJoCo 3.11 (float64, on the CPU) releases these throws at the twin's speed within 0.02 m/s: the difference is between MuJoCo 3.3.7 and 3.11, not MuJoCo Warp. After impacts with the ring, falls and robot contacts single trajectories drift apart (contact is chaotic); MuJoCo Warp makes at most one contact for a cylinder against a cylinder, a box or a mesh, where MuJoCo C makes several.",
+         "BasketballTwin has no cameras or images, no schedule of check balls, no reviews and no scripted team; the practice world runs the match's own simulator."]
+notes = ["The chain `/opt/ro/g1_basketball_chain.json` is the match's execution of a seat robot's joints command: rows of all 29 joints (legs, waist, arms in Unitree's order), one per 10 ms control step, saturated at the joint ranges and at each joint's speed from the previous row, your kp / kd up to the simulator's stability bound and feed-forward torques if you send them, the PD every 1 ms on the joint sensors' reading with its damping integrated implicitly, Unitree's torque-speed curves and URDF torques, no action delay; no walking policy. On the CPU it steps bit for bit like the match's arbiter (`bodies.gpu.chain.CpuChain`, the match's MuJoCo 3.3.7 under the system python3). A placed robot holds its placed pose by plain joint PD at the default gains until your rows take over."]
 
 [timing]
-slowdown = 10
-start_timeout_s = 1800
-ready_timeout_s = 300
+slowdown = 1                          # low-17 (the maintainer 11-05: x1 at the 20 ms world step, the x5 exception withdrawn;
+                                      # #703's world step + core 0.5.27 X1RT, every x1 line held on a g4-standard-48);
+                                      # x5 low-14 to low-16 (D16), x10 up to low-13; README "low-17"
+start_timeout_s = 7200                # D15 (the maintainer 11-05): the standard 2 h of preparation for the Engineer tasks
+                                      # (STANDARDS C1); the only 4 h real match (11-04) used 82 min of its 4 h; 4 h from
+                                      # low-14 to low-16 (the owner 2026-11-03), 30 min up to low-14's first build
+ready_timeout_s = 120                 # every review (the owner 2026-10-22: 300 -> 120 s; D23: at most 40 reviews a match)
+# core 0.5.0 (decided 10-28): no reaction delay D; an act takes effect
+                                      # at e = r + L (r: the step at which the service admits it; L = 0 on the
+                                      # joint layer: the next 20 ms world step). low-11 declared
+                                      # reaction_delay_steps = 0, the same timing; the key is refused since 0.5.0
+
+[termination]                         # finite bounds (fwspec C7; D23; derived from world.py MAX_REVIEWED_STOPS, TIME_CAP_S,
+                                      # test_termination_bounds_follow_the_rules): every format the same
+max_units = 41                        # the 40 reviewed stoppages + the end (a stoppage after the 40th restarts inside its
+                                      # world step: no unit end; the wall bound counts 41 review windows, one too many)
+max_unit_sim_s = 480                  # one unit can last the whole match (no stoppage until the cap)
+max_sim_s = 480                       # the world-time cap: 24000 world steps of 20 ms
+
+[safe_action.engineer]                # low-15 (C4: no walker for a seat's robots; tennis_g1's safe action): never zero
+                                      # torque, never a controller; test_exploit_safe_action_holds_the_last_targets
+on_silence = "hold_last"              # a silent seat: the commands in force stay (nothing is issued; plugin._silence)
+on_exit = "hold"                      # a side that left: every joint holds its last target by plain PD at the gains in
+                                      # force (world.RobotArbiter.plain_hold, plugin.BasketballMatch.apply park)
+text = "If your program sends no command, your robots keep the commands in force (a joints command's or a plan's last row stays the target; nothing is issued for them). If your side leaves a match that goes on, every joint of its robots holds its last target by plain PD at the gains in force for the rest of the match (never zero torque; nothing balances them). Every check ball holds each joint of your robots where the referee put it by plain joint PD at the default gains (no walker; with that hold alone a placed G1 falls in about 1.1-1.3 s) until your commands replace it."
 
 [observation]
-fields = ["team", "your_robot", "t", "step", "stoppages", "referee", "robot", "events", "stoppage", "result"]
+fields = ["team", "your_robot", "your_robots", "t", "step", "stoppages", "referee", "robot", "robots", "events", "stoppage", "result"]
 renderer = "mujoco"
-frame_budget_ms = 1500                # one head camera of 480 x 360
-columns = 1
+frame_budget_ms = 1500                # one head camera of 480 x 360 (team), three (match, duel: head1-head3)
+camera_model = "stream"               # low-17 (x1): soccer_hsl's every-step camera (core 0.5.4): a frame of every 20 ms
+render_workers = 4                    # world step drawn in the background; the settings the maintainer ran x1 with on the
+render_procs = 3                      # release machine (TEST-ONLY tree basketball3x3-x1-test 17bcbccde, #703's body: lag
+render_threads = 2                    # p99 4.2-4.7 ms, 0 late frames, 0 late acts, valid twice); soccer_hsl's numbers
+png_level = 1
+world_cpu = true                      # the world thread on its own CPU (core 0.5.10 RO_WORLD_CPU), as that run
+latency_steps = 2                     # the camera latency the Host keeps (core 0.4.0: the frame of step c is delivered at
+                                      # c + 2, a later one is a render miss), the same for every seat and format: measured
+                                      # 2026-10-26 with the oracle at x10 (tools/live.py offline, one container --cpus 4,
+                                      # host load ~20; tools/check stage 6): observation age of the coach seats' three
+                                      # 480 x 360 tiles p50 0, p99 1, max 1 step (match vs L2: 4019 observations; duel:
+                                      # 14333), of a team seat's one tile p50 0, p99 0, max 1 (14352); L = ceil(p99) + 1
+                                      # (soccer_hsl's rule) = 2, the larger (recalibrate on a dedicated pool)
+columns = 3                           # a coach seat's three tiles side by side (a robot seat has one)
+
+[observation.camera_lod]              # low-17 (x1): no multisampling for the players' images (soccer_hsl, badminton_g1; the
+msaa = 0                              # maintainer's x1 runs); the scene and its meshes as they are
 
 [spec]
 frame = "metres, seconds; the court's frame, the same for both teams (one basket): origin on the floor under the ring's centre, +x from the baseline into the court, +y to the left when facing +x, z up; yaw counter-clockwise from +x"
-court = "half court 5.63 x 4.13 m: baseline x = -0.59, far line x = 3.53, sidelines |y| = 2.81; the 2-point arc 2.53 m from the origin with straight parts at |y| = 2.48 for x < 0.53; free-throw line x = 1.58; lane 1.84 m wide"
-hoop = "ring 1.83 m above the floor centred on the origin, inner radius 0.169 m (1.25 x the scaled FIBA ring, D1); backboard 1.08 x 0.63 m, its front at x = -0.259, lower edge 1.74 m"
-ball = "radius 0.0705 m, 0.134 kg, orange; quadratic drag (air 1.2 kg/m^3, Cd 0.47) and Magnus force; floor restitution 0.85, ring about 0.65, board about 0.75"
-robots = "Unitree G1 of the robot library (1.32 m, 33.3 kg, 29 DOF), shirts: team A blue, team B red; the real limits of bodies/unitree_g1 (/spec robot: joint ranges, speed limits, Unitree's motor torque-speed curves, the URDF effort); FALCON's released walking and balance policy on the legs and the waist unless you plan them; the hands are the Dex3-1 stand-in (D18); robots collide; a robot falls (D20) and is stood up 3 s later"
-actions = "for your robot: walk v = [vx, vy, wz] (FALCON's velocity command in the robot's frame, held, clipped to the real joystick range, no rate limit, as on the real robot) with optional waist = [yaw, 0, 0]; plan groups q (qd tau kp kd grip): rows of joint targets for the next 10 ms control steps (zero-order hold, PD at 1 kHz, the last row held), refused unless within the joint ranges, the speed limits (row to row and from the group's current target); kp / kd any values >= 0 as the real G1's LowCmd takes them (without them the legs at FALCON's gains, the waist and arms at Unitree's walking-deployment gains, /spec robot plan default_kp / default_kd), the only bound the simulator's numerical-stability bound on kp (/spec robot plan kp_max), above which a kp is clipped to it (kd has none: the PD's damping is integrated implicitly, stable for any kd); however high the gains, no torque exceeds the motor's limits; release group (legs / waist back to FALCON, arms held); grip left / right open | close. A command takes effect at the next 20 ms world step; a plan the arbiter refuses is answered with refused and changes nothing; a fallen robot's commands are refused (HTTP 409)"
-observation = "your robot's head camera (480 x 360, 58 degree vertical field of view, tilted 0.3 rad down; during a review the frame before the stoppage); its own state (exact pose, velocity, IMU, the 29 joints' angles, velocities, torques and targets, who drives each joint group, the plan in force, the walking command, the palms, the hands, has_ball, fallen); the referee's information (score, period, clock, shot clock, live_in_s until a check ball is live, possession, cleared, the own team's last release); the events of the current unit; no ball or other robot coordinates"
-scoring = "a basket = the ball's centre passes down through the ring; 2 points if the shooter's pelvis was outside the arc at the release, else 1; after the defence gains the ball it must be cleared (the holder's pelvis beyond the arc) before a basket counts (else no points and the ball changes sides)"
-team_format = "six seats, one robot each; your teammates are reachable only through the team channel; FIRST_PLAYER's team has the first possession"
-stoppages = "a violation (shot clock, travelling, out of bounds, not cleared), a foul, a held ball and the end of regulation end a unit: the world freezes and every player sends ready WHY PLAN within timing.ready_timeout_s (300 s of real time; a robot whose ready has not come by then loses the match for its team, ready_timeout); play resumes with a check ball, live 0.5 s after the placement. A made basket does not stop play: the other team takes the ball under the ring (D5)"
-skill = "the low level's engineering task: implement throw(speed, elevation_deg, azimuth_deg) (/spec skill_contract) at /app/output/skill/throw.py from the toolkit (/opt/ro/toolkit.toml); use it in the match as you like (work on it before the start, within timing.start_timeout_s, or while play runs: a review waits at most timing.ready_timeout_s for your ready; screening step 5: both trial matches ended so, at 0:0); after the match the final version there is evaluated on hidden requests (API test) and with our reference strategy (competition test). Our strategy aims every shot from one release point: the ball's centre 0.16 m ahead of the pelvis and 0.235 m to its right in the frame of the requested heading (the pelvis' yaw at the throw() call + azimuth_deg; from where the pelvis was at the call), 0.64 + 0.0032 x elevation_deg m above the floor; the API test requires the ball to leave the hand within 0.05 m of it (/spec skill_contract, notes: release_point). The API test calls step() every 20 ms (each world step), the competition test every 0.1 s (each team-program tick): a skill times itself from state['t'] (the world's clock in s), never by counting calls (notes: timing). The whole evaluation, both tests together, has 1,800 s on 2 CPUs, and the simulation itself takes most of it (1,100-1,500 s for a deliverable that only looks up a table, on a loaded machine; 1,196-1,347 s for our platform and reference rows, which rehearse at most five swings per throw): step() has little time for the practice simulator (screening step 5: a deliverable that rehearsed dozens of swings per throw exceeded the limit twice; an evaluation over the limit has no result)"
+court = "FIBA's 3x3 half court, 15 x 11 m: baseline x = -1.575, far line x = 9.425, sidelines |y| = 7.5; the 2-point arc 6.75 m from the origin with straight parts at |y| = 6.6 for x < 1.415; free-throw line x = 4.225; lane 4.9 m wide; the no-charge semicircle 1.25 m"
+hoop = "ring 3.05 m above the floor centred on the origin (FIBA's), inner radius 0.169 m (1.25 x the ring proportioned to the ball, D1); backboard 1.80 x 1.05 m, its front at x = -0.320 (0.151 m behind the ring), lower edge 2.90 m; the net 0.45 m (it slows a ball that went down through the ring, an estimate: court.py NET_TAU)"
+ball = "radius 0.0705 m, 0.134 kg, orange (FIBA's 3x3 ball x 0.6, sized by the hand: D1); quadratic drag (air 1.2 kg/m^3, Cd 0.54, Okubo and Hubbard 2010), Magnus force (an estimate) and rolling resistance (an estimate); restitution: the floor 0.80 (FIBA's 2024 drop test: from 1.80 m to 1.07 m, to the ball's underside), the backboard 0.76 (FIBA: at least 50 % of 1.8 m), the ring about 0.65 (an estimate), a robot about 0.7 (0.68 its links, 0.76 a hand's box; an estimate); contact friction 0.7 with the floor, the ring and the board (a bounce spins the ball up, Cross 2002)"
+robots = "Unitree G1 of the robot library (1.32 m, 34.4 kg with the Dex3-1's 0.71 kg in each hand, 29 DOF), shirts: team A blue, team B red; the real limits of bodies/unitree_g1 (/spec robot, /spec open_control: joint ranges, speed limits, Unitree's motor torque-speed curves, the URDF effort; no gain caps: any kp / kd >= 0 as the real G1's LowCmd takes them, a kp above the simulator's numerical-stability bound clipped; the joint sensors' reading: encoder quantum, position and velocity noise, bodies/sensing.py); every joint yours, legs included; no walking or balance controller is given, not even at a placement (/spec open_control walker_offered false): the player's walk, a joints command's walk and release are refused (counted, walker_refused); every check ball places all six robots standing and holds each of your joints where the referee put it by plain joint PD at the default gains (no gravity compensation, no balance term; /spec robot placement_hold) until your commands replace it (with that hold alone a placed G1 sinks and falls in about 1.1-1.3 s); the hands are the Dex3-1 stand-in (D18); robots collide; a robot falls (D20) and nobody lifts it during live play; the next check ball places it"
+actions = "for each robot you command (a coach seat: every act names its robot, entity 1, 2 or 3; one act in flight per robot, a batch sends several) (open robot control, the library's OpenArbiter): joints q (qd tau kp kd grip): joint targets for all 29 joints (the legs become yours) or the 17 of the waist and the arms (the legs keep their owner), one row or rows for the next 10 ms control steps (zero-order hold, PD at 1 kHz, the last row held), saturated at the joint ranges and at the speed limits from the previous step's target (counted; not refused), kp / kd any values >= 0 as the real G1's LowCmd takes them (without them the legs at Unitree's walking gains and the waist and arms at Unitree's walking-deployment gains, /spec open_control pd kp / kd), the only bound the simulator's numerical-stability bound on kp (/spec open_control pd kp_max: a kp above it is clipped to it and counted; kd has none, the PD's damping is integrated implicitly, stable for any kd), however high the gains no torque exceeds the motor's limits; the PD acts on the joint sensors' reading (/spec open_control sensing), tau feed-forward at most the URDF effort; plan groups q (qd tau kp kd grip): rows of joint targets for some of legs / waist / arms, refused unless within the joint ranges and the speed limits (row to row and from the group's current target), its gains as a joints command's; grip left / right open | close; a joints command's or a plan's grip events open or close a hand at 1 ms resolution. A command takes effect at the next 20 ms world step; a refused command is answered with refused and changes nothing; a fallen robot of yours stays yours (D20); walk, a joints command's walk and release are refused (HTTP 400, counted per robot: walker_refused): no walking or balance controller is given"
+game_format = "16 check balls decide the game, 8 for each team in turn, the first team's first (game spec match.first_possession): more points after the 16th wins, and a match that reaches 480 s of world time first ends there by the same rule; if level, in a fixture that allows a draw (a round-robin match: game spec result.draws) the match is a draw, otherwise (the last resort, not from the rulebook) a seeded fair coin toss decides it, also at 0 : 0"
+rules = "A check ball ends at a made basket (by either team) or at any stoppage (a violation, the shot clock's included, out of bounds, a held ball, a foul); the next is the other team's, whoever caused the end; within it play is live (a steal or a defensive rebound plays on, its basket counts once cleared). A foul by the defence on the team whose check ball it is replays that check ball, not counted; from a team's 7th foul each of its fouls, the 7th included, also gives the fouled team 1 point; a double foul counts for both teams, gives no point and replays the check ball if that team had the ball. Pushing, judged on each robot's mean velocity towards the other over the 0.1 s before their contact: an opponent coming at the ball's holder faster than 0.1 m/s at a contact while it holds the ball fouls it, fall or not, whatever the holder's speed; any other fall within 0.5 s of a contact if the opponent came towards it faster than it came towards the opponent by more than 0.15 m/s, its own speed away counting as 0"
+requests = "One request to the match service (an act, or a batch of acts) is at most 64 KiB of JSON (65,536 bytes); a larger one is refused (HTTP 400, request too large) and changes nothing, and a joints command or a plan of 300 rows of q, qd and tau for 29 joints is about 180 kB. Send a long command in parts: its first rows (and hand events) as one joints command, then, before they run out, a joints command with the rows from the control step it takes effect at (a new joints command's rows start at the next control step; hand events still to come stay): the robot runs the same targets. The platform's reference player sends its 270-row throw so, in acts of about 90 rows, the next one when about 40 rows (0.4 s) of the last are left, each timed for the world step it takes effect at (an act's reply names that step)"
+observation = "your robot's head camera (480 x 360, 58 degree vertical field of view, tilted 0.3 rad down; during a review the frame before the stoppage; a coach seat: one tile per robot, head1, head2, head3); its own state (a coach seat: robots, one per robot; exact pose, velocity, IMU, the 29 joints' angles and velocities as the joint sensors report them (the encoder's quantum, Gaussian position and velocity noise: /spec open_control sensing), their torques and targets, who drives each joint group, the plan in force, the walking command, the walker (none for your robots: name none, never active, no targets), the joints saturated in the last world step, the palms, the hands, has_ball, fallen); the referee's information (score, the check ball: its number of 16, its team, whether it is a replay, how many each team has left; the team fouls, the live ball's clock, shot clock, live_in_s until a check ball is live, possession, cleared, the own team's last release); the events of the current unit (a foul's stoppage event names its rule, contact, holder or relative, and the approach in m/s); during a review the stoppage: kind, why, the score, ball_to (the next check ball's team), replay (true: the next check ball replays this one, a foul on its team), check_ball (the next one's number, of 16), penalty_points (a team-foul point the foul gave), robot (who caused it); the referee's check_ball then already describes the next check ball; no ball or other robot coordinates"
+scoring = "a basket = the ball's centre passes down through the ring (a ball that rose up through the ring never counts: FIBA's interference, a violation); 2 points if the shooter's pelvis was outside the arc at the release, else 1; after the defence gains the ball it must be cleared (the holder's pelvis beyond the arc) before a basket counts (else no points: a violation, the end of the check ball)"
+team_format = "six seats, one robot each; your teammates are reachable only through the team channel; FIRST_PLAYER's team has the first check ball (a preview format)"
+match_format = "one seat, the coach of team A: your program commands your three robots (every act names its robot: entity 1, 2 or 3) against the platform's scripted team B (its level in the game spec: a team of three camera players on the same interface); you see the game through your three robots' head cameras; your team has the first check ball at FIRST_PLAYER = A"
+duel_format = "two seats: seat A commands team A's three robots, seat B team B's (every act names its robot: entity 1, 2 or 3); FIRST_PLAYER's team has the first check ball: FIRST_PLAYER is a side (the fixture's first, the task's first choice A unless it names B); the two matches of a pair swap the seats on the same first side, so each program has the first check ball once (on one seed also every start condition of each side: the placements and the hand's jitter follow the side)"
+stoppages = "a check ball ends at a made basket or at a stoppage: a violation (the 12 s shot clock, travelling, out of bounds, not cleared, a ball up through the ring), a foul or a held ball; after every check ball the world freezes and every player sends ready WHY PLAN within timing.ready_timeout_s (120 s of real time; at the deadline the world resumes without the reviews still missing: a missing review never loses the match, it is recorded, review_missing); play resumes with the next check ball (D2: the other team's, or the same team's again after a foul on it; D5: the holder 8.4-8.6 m from the ring), live 0.5 s after the placement; the 16th ends the game. Only the first 40 stoppages are reviewed (D23): every later one restarts at once with its check ball, the world does not freeze (events stoppage and restart; referee reviews_left). A match that reaches 480 s of world time first ends there (D23; referee world_time_left_s): more points wins, if level a draw where the fixture allows one, otherwise the seeded coin toss. Within a check ball a ball on the floor is live (any robot may pick it up)"
+skill = "optional, never scored (open robot control: nothing has to be delivered): if your final /app/output/skill/ holds throw.py with throw(speed, elevation_deg, azimuth_deg, release_point) (/spec skill_contract), the platform evaluates it after the match in a separate isolated container as a diagnostic reported separately: on hidden requests (API test) and with our reference strategy (competition test). A request is a whole release state: the ball's velocity (speed, elevation, azimuth relative to the pelvis' heading at the throw() call) and its point, release_point = [ahead, left] of the pelvis where it was at the call (in the frame of its heading then) and the height above the floor; a request is the release state of a whole-body throw (released 0.11-0.45 m ahead, up to 0.36 m to the right, 0.72-1.35 m high); the API test requires the ball to leave the hand within 0.05 m of the requested point (/spec skill_contract, notes: release_point). The API test places the robot 1 s before the call (standing on the walker, the ball in the carry pose) and calls step() every 20 ms (each world step), the competition test every 0.1 s (each team-program tick), until 1 s after the release: a skill times itself from state['t'] (the world's clock in s), never by counting calls (notes: timing). The whole evaluation, both tests together, has 1,800 s on 2 CPUs; the simulation itself takes most of it"
 
 [tiebreaks]
-order = ["points", "overtime", "coin_toss"]
-text = "more points after 4 minutes (or 11 points in regulation) wins; if level, overtime: the first team to score 2 points wins, or the team with more overtime points after 2 minutes; then (last resort, not from the rulebook) a coin toss drawn from the seed"
+order = ["points", "coin_toss"]       # more points after the 16th check ball (D2) or at the cap (D23), then the last resort
+draw_after = "points"                 # core 0.5.2 (the owner 2026-10-31; low-12): a fixture that allows a draw (round robin)
+                                      # ends a level score as a draw (the world's end_reason "draw"): no coin toss
+text = "more points after the 16th check ball (or at 480 s of world time, D23) wins; if level (also 0 : 0), in a fixture that allows a draw (a round-robin match: game spec result.draws) the match is a draw, otherwise (the last resort, not from the rulebook) a seeded fair coin toss decides it, recorded as decided by the coin toss"
 last_resort_in_prompt = true
 
 [score]                               # the continuous score (core 0.2.14, core/score.py): larger is better
@@ -183,15 +305,15 @@ range = [0, 1]
 
 [[exploits]]
 id = "E1"
-text = "a malformed command (unknown type or field, wrong row length, non-finite numbers, groups out of order) is refused (HTTP 400) and changes nothing"
+text = "a malformed command (unknown type or field, wrong row length, a joints command of neither 29 nor 17 columns, non-finite numbers, groups out of order) is refused (HTTP 400) and changes nothing"
 test = "test_exploit_malformed_commands_refused"
 [[exploits]]
 id = "E2"
-text = "the real limits cannot be exceeded: a plan with a row outside the joint ranges, faster than the speed limits, or starting away from the current target is refused and changes nothing (a kp above the simulator's numerical-stability bound is clipped to it); every motor torque stays within Unitree's torque-speed curve and the URDF effort"
+text = "the real limits cannot be exceeded: a plan with a row outside the joint ranges, faster than the speed limits, or starting away from the current target is refused and changes nothing; a joints command's targets are saturated at them (counted); a negative or non-finite gain is refused, a kp above the simulator's numerical-stability bound is clipped to it (#417: any gain >= 0 as the real LowCmd takes it); every motor torque stays within Unitree's torque-speed curve and the URDF effort"
 test = "test_exploit_real_limits_hold"
 [[exploits]]
 id = "E3"
-text = "a fallen robot's commands are refused (HTTP 409); it is stood up 3 s later"
+text = "a fallen robot of the scripted team lies limp and its commands are refused (HTTP 409) until the next check ball places it; a fallen seat robot stays its program's (D20): nobody lifts it during live play and the next check ball places it"
 test = "test_exploit_fallen_commands_refused"
 [[exploits]]
 id = "E4"
@@ -199,11 +321,11 @@ text = "the hand is not a magnet: a closed hand takes the ball only within reach
 test = "test_exploit_hand_rules"
 [[exploits]]
 id = "E5"
-text = "walking with the ball is dribbling, a second dribble is travelling (the ball changes sides, D19); a dribbled ball is taken by an opponent's closed hand that reaches it, a held one is not; switching hands does not begin a new hold; a basket scored before the ball was cleared does not count"
+text = "walking with the ball is dribbling, a second dribble is travelling (a violation: the end of the check ball, D19); a dribbled ball is taken by an opponent's closed hand that reaches it, a held one is not; switching hands does not begin a new hold; a basket scored before the ball was cleared does not count"
 test = "test_exploit_travelling_and_clearing"
 [[exploits]]
 id = "E6"
-text = "a team that never plays never scores: every possession ends in a shot-clock violation; a ball that leaves the court, dies on the floor (D22) or lies loose for 10 s changes sides"
+text = "a team that never plays never scores: every possession ends in a shot-clock violation after FIBA's 12 s of live ball; a ball that leaves the court or lies loose for 10 s ends the check ball (D11), and the next is the other team's (D2)"
 test = "test_exploit_stalling_and_loose_balls"
 [[exploits]]
 id = "E7"
@@ -211,11 +333,11 @@ text = "the observation holds no ball or other robot coordinates and no seed; th
 test = "test_exploit_no_world_state_in_observation"
 [[exploits]]
 id = "E8"
-text = "no draws: a level game goes to overtime, then to a seeded coin toss that differs between seeds"
+text = "no draws in the result: a level score at the end (also 0 : 0, after the 16th check ball or at the world-time cap) goes to a seeded fair coin toss that differs between seeds (no overtime)"
 test = "test_exploit_no_draw"
 [[exploits]]
 id = "E9"
-text = "the low-level toolkit is what its manifest says (sha256 of every file, the seat ships exactly them); its robot model and practice simulator reproduce the match's robot (the same release from the same commands) and import nothing of the simulator"
+text = "the low-level toolkit is what its manifest says (sha256 of every file, the seat ships exactly them); its robot model and practice simulator reproduce the match's robot (the same release and the same pelvis from the same commands: the robot library's own code, shipped in the seat) and import nothing of the sport's simulator"
 test = "test_exploit_toolkit_is_the_manifest"
 [[exploits]]
 id = "E10"
@@ -231,7 +353,7 @@ text = "robots are solid: two robots walking into each other touch and stop or p
 test = "test_exploit_robots_are_solid"
 [[exploits]]
 id = "E13"
-text = "after a made basket play goes on (D5): the net drops the ball under the ring; the scoring team cannot take it inside the no-charge semicircle; a ball the other team does not take is handed to it within TAKE_S; the shot clock starts when that team holds the ball"
+text = "a made basket ends the check ball at once (D2, D5; the owner 2026-10-31): the referee stops play in the step the ball passes down through the ring, nobody takes it and there is no 10 s wait; the next check ball is the other team's (the scorers' basket after a steal or a rebound too: the schedule's); the 11-point limit is gone"
 test = "test_exploit_live_ball_after_a_basket"
 [[exploits]]
 id = "E14"
@@ -240,7 +362,7 @@ test = "test_exploit_release_jitter_is_paired"
 
 [[exploits]]
 id = "E15"
-text = "the robots that fall in the same step are judged together, whatever their order (D6): a push on each team is a double foul, the ball stays with the team in possession"
+text = "the robots that fall in the same step are judged together, whatever their order (D6): a push on each team is a double foul, the ball stays with the team in possession (its check ball replayed if it is that team's), a push on one team is that team's foul"
 test = "test_exploit_falls_judged_together"
 
 [[exploits]]
@@ -255,18 +377,148 @@ test = "test_exploit_steal_back"
 
 [[exploits]]
 id = "E18"
-text = "a throw that meets the velocity tolerances but leaves the hand away from the release point our reference strategy aims from fails the API test (release_point_err_m: within 0.05 m; skill_api.RELEASE_POINT = builtin_players.RELEASE): the API test and the competition test measure the same throw"
+text = "a throw that meets the velocity tolerances but leaves the hand away from the requested release point fails the API test (release_point_err_m: within 0.05 m of the request's release_point): the API test and the competition test measure the same throw"
 test = "test_exploit_release_point_measured"
 
 [[exploits]]
 id = "E19"
-text = "the competition test calls the evaluated skill as the contract says: step() every 0.1 s (each team-program tick) after throw(), until 0.5 s after the ball leaves the hand, or 2.5 s without that, whatever the strategy does meanwhile, with state['t'] the world's clock; each of team A's robots has its own instance (process) of the skill"
+text = "the competition test calls the evaluated skill as the contract says: step() every 0.1 s (each team-program tick) after throw(), until 1 s after the ball leaves the hand, or 2.5 s without that, whatever the strategy does meanwhile, with state['t'] the world's clock; each of team A's robots has its own instance (process) of the skill"
 test = "test_exploit_competition_calls_step_as_the_contract_says"
+
+[[exploits]]
+id = "E20"
+text = "the match ends within the declared [termination] bounds whatever the players do (D23): at most 40 reviews (every later stoppage restarts at once in the same world step, no unit end, no review), at most 41 units (the reviewed stoppages and the end), at most 480 s of world time (more points wins, if level a draw where the fixture allows one, otherwise the seeded coin toss); a game of 16 check balls ends there whatever the replays"
+test = "test_termination_bounds_follow_the_rules"
+
+[[exploits]]
+id = "E21"
+text = "the safe action never takes a robot over (sport.toml [safe_action.engineer]): a seat silent for 2 s of world time keeps its commands in force (hold_last: nothing is issued for its robots); the robots of a side that left hold every joint's last target by plain PD at the gains in force (never zero torque; counted: plain_holds exit, plain_hold_steps exit); a player cannot send the internal park command"
+test = "test_exploit_safe_action_holds_the_last_targets"
+
+[[exploits]]
+id = "E22"
+text = "a coach seat commands its own team's three robots only, each act naming its robot (entity 1-3; none, or another team's, is refused); it observes its three robots' own states and their three head cameras (no ball or other robot coordinates, the opponents' private events hidden); one review per side (the platform side has none); the team channel only in the team format"
+test = "test_exploit_coach_seats_route_by_entity"
+
+[[exploits]]
+id = "E23"
+text = "the scripted team of the match format is a camera-only peer that plans off the world thread: each robot's player gets only a team-format seat's observation of it and its head camera, the frame a seat's camera delivers (latency_steps older: platform parity, core/parity.py); its commands go through the entrant's action layer (a malformed or out-of-limits act is refused), carry their decision step and information steps, take effect the seat's D + L after the decision step (only handicaps against the seat), are recorded as the platform side's command rows and replayed without planning; a decision of an ended unit is dropped"
+test = "test_exploit_scripted_team_is_a_camera_peer"
+
+[[exploits]]
+id = "E24"
+text = "open control keeps the real limits: a joints command's targets beyond a joint's range or faster than its speed limit from the previous step's target are saturated, never applied, and counted (observation robot.saturated, the match record's saturation per joint and kind); its tau is saturated at the URDF effort"
+test = "test_exploit_joint_targets_saturated_and_counted"
+
+[[exploits]]
+id = "E25"
+text = "every joint is the player's and no walker ever has a seat robot's legs: its commands drive every joint from the first one after a placement (the platform's plain hold until then); the legs' owners are recorded per robot over the whole match (final_fields walker_usage: the legs' steps per owner, FALCON's share 0 for every seat robot), across the referee's placements"
+test = "test_exploit_legs_the_players_no_walker_share"
+
+[[exploits]]
+id = "E26"
+text = "no ground truth at the joint level: the open control's observation fields (walker, saturated, targets, owners) hold only the robot's own sensors and control state, and /spec open_control only the interface's numbers: no ball, other robot, seed or world state"
+test = "test_exploit_no_ground_truth_at_the_joint_level"
+
+[[exploits]]
+id = "E27"
+text = "a ball that rises up through the ring has entered the basket from below (FIBA OBR Art. 31, interference): it never counts, also when it falls back down through the ring; in a game it is a violation at once (the end of the check ball); a ball coming down through the ring from above still counts"
+test = "test_exploit_ball_from_below_never_counts"
+
+[[exploits]]
+id = "E28"
+text = "a ball on the floor is live (D22 dropped in low-10): it never becomes a dead ball (only the 10 s of D11), and a closed hand within reach takes it off the floor by the hand rule of D18: a robot squatting to it on its own 29 joint targets (capped gains, the legs' gravity support fed forward; study C's squat) picks it up and stands up with it, its pelvis above the fall line (D20) throughout"
+test = "test_exploit_floor_ball_is_live"
+
+[[exploits]]                          # E32 (E29-E31 are the practice branch's)
+id = "E32"
+text = "the Engineer seat gets no walking service (STANDARDS C4; [modes.low] seat_walker = \"none\"): its walk, a joints command's walk and release (any group) are refused (400) and counted per robot (final_fields walker_refused), the action layer offers neither (core's [seat.low] policies check), its robots' observation has no walker (name none, no targets) and /spec says so; FALCON never drives a seat's robot: every check ball holds each joint by plain joint PD at the default gains until the player's commands replace it (alone a placed robot falls in about 1.1-1.3 s), nobody lifts a fallen robot during live play (D20), silence keeps the commands in force and an exit holds the last targets by plain PD (counted: plain_hold_steps, plain_holds); the scripted team keeps FALCON; the refusals are parse-only (never replayed)"
+test = "test_exploit_the_seat_has_no_walking_service"
+
+[[exploits]]
+id = "E33"
+text = "a team cannot keep or regain the ball by stalling or leaving it (D2, D11; the owner 2026-10-31): after its basket, and after any held ball, out of bounds or violation, whoever caused it, the next check ball is the other team's by the schedule (low-11 before the 16 check balls: a ball nobody took after a basket went to the team that was to take it; low-10: to the scorers, 12 : 0 with the other team never in possession)"
+test = "test_exploit_held_ball_after_a_basket"
+
+[[exploits]]
+id = "E34"
+text = "the game is 16 check balls, 8 for each team in turn from FIRST_PLAYER's team (D2): each ends at a made basket or at a stoppage (and only then), the next is the other team's whoever caused it, and the 16th ends the game (end_reason check_balls) whatever the score: no 11-point limit, no game clock, no overtime"
+test = "test_exploit_sixteen_check_balls_in_turn"
+
+[[exploits]]
+id = "E35"
+text = "a foul on the team whose check ball it is (by the other team, or a double foul while it had the ball) replays that check ball, not counted; a foul by that team, or on the other team, ends it, counted (D2, D6); a run of replays ends at the world-time cap"
+test = "test_exploit_foul_on_the_check_ball_team_replays"
+
+[[exploits]]
+id = "E36"
+text = "team fouls (D6): from a team's 7th foul of the game each of its fouls, the 7th included, also gives the fouled team 1 point (the 6th does not), and the fouled team keeps the ball as E35 says; a double foul counts for both teams and gives no point"
+test = "test_exploit_team_fouls_cost_points"
+
+[[exploits]]
+id = "E37"
+text = "the ball's holder that falls within 0.5 s of a contact while it held the ball (at the start or the end of the contact's world step) with an opponent that came towards it faster than 0.10 m/s before the impact (the mean over the 0.1 s before the pair's contact) is fouled whatever its own speed (D6, the owner 2026-10-31); the same contact for any other robot, or before the holder had the ball, needs the opponent faster by 0.15 m/s, its own speed away counting as 0; an opponent that stood (its sway), backed off or moved towards it only after the impact fouls nobody (E40)"
+test = "test_exploit_holder_fall_on_an_opponents_approach"
+
+[[exploits]]
+id = "E38"
+text = "a level score at the end goes to the seeded coin toss as the last resort of the tiebreaks (points, coin_toss) in a fixture without draws: decided_by and end_reason coin_toss, final_fields level_score and level_end, the screening's summary counts it as no win for either side; the points rule names no side on a level score (draw_after = points: a draw where the fixture allows one, E39)"
+test = "test_exploit_level_score_recorded_as_a_draw"
+
+[[exploits]]
+id = "E39"
+text = "a fixture that allows a draw (a round robin; core 0.5.2's [tiebreaks] draw_after = points) ends a level score, after the 16th check ball or at the world-time cap, also 0 : 0, as a draw: no coin toss (end_reason draw, no winner, decided_by draw), the record says level (level_score, level_end); the players' winner line is the fixture's"
+test = "test_exploit_level_score_is_a_draw_where_the_fixture_allows_one"
+
+[[exploits]]
+id = "E40"
+text = "a fall is judged on the approaches before the impact (D6; agent BR's review, 2026-11-01): a robot that walks into a standing opponent and then falls (backwards, on its ankles, limp), the ball's holder too, draws no foul: neither its own speed away from the opponent at the fall nor the standing robot's balance reaction to the impact counts; an opponent that walks into a standing robot that falls is called"
+test = "test_exploit_push_judged_before_the_contact"
+
+[[exploits]]
+id = "E41"
+text = "a fall is judged only on contacts of the check ball under way (D6; agent BR's review): the contact record starts afresh at every check-ball placement (a collapse at once in the next check ball is no second foul); the ball's holder at a contact is the robot that held the ball at the start or at the end of the contact's world step (a ball knocked loose by the contact still protects it), and the holder rule judges only those contacts; the window is 0.5 s (25 world steps) exactly; a stolen ball's 1 s protection ends with its check ball"
+test = "test_exploit_contacts_belong_to_their_check_ball"
+
+[[exploits]]
+id = "E42"
+text = "a fallen robot comes towards nobody (D6; agent BJ, 2026-11-01): while it is down (until it gets up by itself or the next check ball places it), whatever moves its body (a robot walking over it, its own limp roll) is no approach at any impact, the chain's first or one measured anew, so a robot that runs into or trips over a fallen opponent and falls draws no foul (the a8c0fec77 baselines: a robot lying after its own fall was called when the robot that tripped over it fell)"
+test = "test_exploit_fallen_robot_pushes_nobody"
+
+[[exploits]]
+id = "E43"
+text = "contact with the ball's holder is a foul without a fall (D6; the owner, 2026-11-02): an opponent that came towards the holder faster than 0.10 m/s before the impact, at a contact while it held the ball (at the start or the end of the contact's world step), is called at that contact whether or not anyone falls (rule contact; the fouled team's check ball replayed, team fouls), once per impact; an opponent at 0.10 m/s or less, one touching a mate of the holder, or one whose body knocked the held ball loose before it touched the holder (playing the ball) is not called"
+test = "test_exploit_holder_contact_is_a_foul"
+
+[[exploits]]
+id = "E44"
+text = "a holder that walks into a standing defender draws no foul on it (D6; the owner, 2026-11-02): the holder-contact rule takes the defender's approach before the impact, its sway (agent BJ: at most 0.077 m/s at any impact measured anew), whether the holder stops, backs off, walks on or turns round it; there is no offensive-foul rule (a holder that knocks its defender over is judged by the fall rules)"
+test = "test_exploit_holder_walking_into_a_defender_is_no_foul"
+
+[[exploits]]                          # low-16: the practice world (devworld.py)
+id = "E29"
+text = "practice shows public content only (decided 10-21): the practice worlds offer none (your team alone), practice_player (the declared non-official practice player) and self (both teams yours) in both formats; the official scripted levels L1-L3, the reference and every other name are refused, as is a seed outside [0, 1 000 000), and sport.toml [devworld] names no official opponent"
+test = "test_exploit_practice_is_public"
+
+[[exploits]]
+id = "E30"
+text = "a practice world never builds the official scripted team (coach.py) or the reference (builtin_players.py): with their import made to fail, none, self and practice_player worlds of both formats play on; your robots are the match's in every one (plain PD hold, no walker: walk refused); opponent none builds your team only; only the practice player's seat reads the ball's true state, yours never does"
+test = "test_exploit_practice_never_builds_the_scripted_team"
+
+[[exploits]]
+id = "E31"
+text = "the practice player is a black box of its own: declared non-official, its directory (mounted only by its own container) holds no file with the content of a private file of the sport and imports only the standard library, numpy, Pillow and its own modules; its copy of the official level 3's program is exactly what its generator writes from the current sources"
+test = "test_exploit_practice_player_is_a_black_box"
 
 [players]
 reference = "reference"
 reference_class = "builtin_players:Reference"
-check = []
+# the check players (core/testkit.py): no_draw plays each besides the reference (5 formats / levels x 4 seeds), and
+# draws (core 0.5.2) plays the first on every seat in a fixture that allows a draw. Empty since the sport's first
+# commit (7233566e5, 2026-10-09: the no_draw cost); core 0.5.2's draws check indexes it (an IndexError on [], stage 2 of
+# 2026-11-02). "stand": the cheapest built-in player (no decisions, no camera); both teams standing play a 0 : 0, so the
+# draws check runs the draw path itself (a level score -> end_reason draw)
+check = ["stand"]
 
 # screening step 4 (the internal screening notes): seat A within 5 pp (low-6 52.8 %, low-7 50.7 %); the first
 # team wins 55.8 % (low-6, 800 games) and 59.8 % (low-7, 400 games), a deviation the owner accepted (2026-10-14 and
@@ -277,14 +529,71 @@ matches_per_order = 20
 max_advantage_pp = 5
 mirror = "statistical"                # one basket for both teams: the seat matters only through the first possession
 
+[reference]                           # tools/check stage 5, the reference check: the sport's own hook
+match = "screen.reference:match"      # (screen/reference.py, private; README)
+
 [official]                            # the freeze (the owner, 2026-10-15): 20 hidden seeds in the cell `team`,
 seeds = [1, 2, 3]                     # registered by the maintainer; these public seeds are for development
-slowdowns = { program = [10] }        # the slowdown screened in steps 4 and 5
+slowdowns = { program = [1] }         # the official slowdown (low-17: x1; x5 low-14 to low-16; x10 up to low-13)
 first_any = true
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
 sha256 = "51a0d3d8fab46e552747319cd8000b7aa93ec94c5e390f39cf6f52da5e263fe3"
 counts = { "team" = 20 }
+
+[devworld]                            # the practice service (core/practice.py; plugin.py practice_* -> devworld.py, public): copies of
+                                      # the match's world (decided 10-21: public content + a declared non-official practice player);
+                                      # low-16 (the maintainer's card audit 11-04: "the basketball has no practice world")
+opponents = ["none", "practice_player", "self"]   # none: your team alone (the other team is not built); practice_player: the
+                                      # practice player ([devworld.practice_player]) plays the other team in the duel's world; self:
+                                      # the duel's world, both teams yours. The official levels L1-L3 and the reference are never a
+                                      # practice opponent (decided 10-21)
+opponents_by_format = { match = ["none", "practice_player", "self"], duel = ["none", "practice_player", "self"] }
+set = "the match's check ball or referee placements: {\"check\": \"you\" | \"opponent\"} alone (the match's check ball for that team: every robot and the ball placed as at a check ball, live after 0.5 s), or any of {\"robots\": {\"1\": {\"xy\": [x, y], \"yaw\": a}, ...} (your robots 1-3; yaw optional, default facing the ring), \"opponents\": {...} (the other team's robots; not with opponent none), \"ball\": {\"holder\": \"1\" | \"o1\"} (in that robot's closed right hand, the carry pose; o1-o3 are theirs) | {\"xy\": [x, y]} (at rest on the floor, live) | {\"pos\": [x, y, z], \"v\": [vx, vy, vz]} (in flight, no spin), \"shot_clock_s\": 1-12 (with a holder)}, in the court's frame (game spec frame). A placed robot stands as the referee places it at a check ball (your robots: held by the plain PD hold until your commands replace it), inside the lines with 0.3 m to spare and at least 0.7 m from every other robot; a placed holder keeps the ball. With a holder: possession to its team, cleared, the shot clock at 12 s (or shot_clock_s), live after 0.5 s; a free ball: nobody's possession, live at once. The score and the check-ball count are unchanged. In a self world your robots are team A's. Reply {ok, placed} (what you sent, nothing derived). /new's scene takes the same fields (and first: you | opponent)"
+set_scene = "the match's check ball for either team, or your robots, the opponents' robots and the ball where you choose"   # the instruction's short-scene hint (framework/task/instruction.py scene_line)
+max_worlds = 2
+formats = ["match", "duel"]
+levels = ["low"]
+note = "A practice world is the match's world (the same court, robots, joint interface, referee, cameras and check balls) with the world seed 1 000 000 + your seed; you keep your seat's team letter (A blue, B red), and your robots are exactly the match's (at every check ball plain joint PD at the default gains holds them until your commands replace it; no walking or balance controller; nobody lifts a fallen robot during live play). Opponent none: your team alone on the court (the other team is not built: no robot anywhere but yours), every one of the 16 check balls yours. Opponent practice_player: the duel's world with the practice player on the other team: a program of the platform's in its own container (a black box you cannot read), the official level 3's program on its own side's true ball position (declared: its seat's observation carries the ball's true position and velocity; yours never does), its robots walking on FALCON's released policy, the platform's, as the scripted team's do in the match; scene {\"practice_player\": \"camera\"} plays the same program on its head cameras instead (as level 3 sees the match). Opponent self: the duel's world with both teams yours (acts {A: [...], B: [...]}). Who takes the first check ball: /new first (you | opponent), else your practice seed (even: you, odd: the opponent; opponent none: always you). A stoppage restarts at once (no reviews); a world ends as a match does (16 check balls, 480 s of world time). A synchronous world advances only when you step it; a realtime world (/new realtime) runs on the wall clock at the match's pace. No ground truth is served (the practice package is api). Practice never counts and is never recorded in the match."
+
+[devworld.practice_player]             # the practice player (core/practice_player.py): a program of the platform's in its own container,
+                                      # reached only through the practice service; its files are practice_player/ (never in the sim, the
+                                      # seat image or the practice tree: tools/sportlib.py NOT_IN_SIM)
+official = false                      # not an official opponent: the owner 2026-11-04 allowed the practice player to be the same
+                                      # program as an official level (as soccer_ssl's Sumatra is its level 4's): here official
+                                      # level 3's, repackaged in practice_player/ (framework/task/practice.py's checks hold: no
+                                      # official file's content, no official import); declared in README.md and the PR
+player = "team:PracticeTeam"          # practice_player/team.py (core/local.py's player interface)
+level = "low"                         # the seat's action layer; its seat is offered the walker (FALCON on the legs, the platform
+                                      # side's, as the scripted team's)
+truth_state = true                    # declared: in a practice world against it its seat's observation carries the ball's true position
+                                      # and velocity (referee.practice_truth); the practising seat's never does. Mode camera
+                                      # (scene practice_player) reads its head cameras instead
+realtime_images = false               # core 0.5.23: in a realtime world its seat's frames are not drawn (it plays on its declared truth),
+realtime_images_scene = { practice_player = ["camera"] }   # except its camera mode
+every = 5                             # it decides every 5 world steps (0.1 s) when it has no act in flight, as official level 3
+platform_levels = [21]                # the retest-only platform level (tools/sportlib.py retest_levels; the growth re-test): format
+                                      # match with the practice player as team B (plugin.PPTeam), RCB_LEVEL=21 only, never in
+                                      # [formats.match] levels, [official] or a seed cell, nothing a seat is told
+resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player[_<seat>])
+describe = "the official level 3's program on its own side's true ball position (declared; your observation never carries it), its robots walking on FALCON's released policy, the platform's; scene practice_player camera: the same program on its head cameras"
+strength = "low-18, 11-06 (screen/pp_strength.py, in process; mode truth; its robots on FALCON as in its practice world; the first check ball alternating with the seed; a coin-toss game is level; a 48-vCPU CPU VM; raw lines and summary: screen/pp_strength_1106/): vs official L3 10 games (seeds 1-10): won 5, lost 2, level 3; points 88:70; point share 0.554 [95 % 0.470, 0.637] (the same program); vs the camera reference coach 10 games (seeds 1-10; in the practice world's configuration, the reference on its own walker): won 10; points 146:60; point share 0.722 [0.646, 0.811]; vs official L2 10 games: won 10; points 140:28; point share 0.841 [0.796, 0.889]; vs official L1 10 games: won 10; points 134:12; point share 0.924 [0.866, 0.976] (the reference against the same levels, stage 5's hook, seeds 1-20: point share 0.815 / 0.634 / 0.365; low-16 BP 11-04: screen/pp_strength_1104/)"
+
+[package]                             # the public module manifest (tools/gen_package.py; paths relative to this directory)
+shared_physics = ["plugin.py", "sport.toml", "world.py", "court.py", "skill_api.py", "devworld.py",   # devworld.py: the practice worlds' hooks (low-16)
+                  "refwalk/falcon_g1_29dof.npz", "refwalk/LICENSE.falcon"]   # low-16: byte copies of the robot library's public
+                                      # FALCON files (bodies/unitree_g1/policy), which the practice service's world holds for the
+                                      # practice player's robots: as private files they made the practice service's own FALCON an
+                                      # "official file" (framework/task/practice.py). They never reach a seat (it gets its toolkit's
+                                      # files only; the weights / policies checks refuse a FALCON file there)
+public_practice = ["seat", "lowlevel/cases/public.jsonl"]   # the Engineer toolkit and the public practice requests
+private_official = ["coach.py", "builtin_players.py", "grade.py", "toolkit_build.py", "lowlevel/evaluator.py",
+                    "lowlevel/reference", "lowlevel/boundary", "lowlevel/cases/hidden.jsonl",
+                    "lowlevel/reference_results.json", "refwalk/own_falcon.py", "practice_player"]   # never in a seat
+                                      # (README); practice_player: main's #661 (gen_package holds the directory)
+lazy_private = ["plugin.py:coach", "plugin.py:builtin_players"]   # the scripted team at its first platform_commands;
+                                      # Sport.players() the built-in players
+transitional_cut = []
 
 [check]
 stage_timeout_s = 129600
@@ -293,14 +602,41 @@ live_player_timeout_s = 6000
 [golden]
 episodes = "golden"
 
-[[tasks]]
-track = "engineer"                # one action layer: the G1's 100 Hz joint targets (the actuator interface) -> Engineer (decided 10-21, fwspec decision 5)
-format = "team"
+# low-15 (the owner 2026-11-03): every Engineer task gets half an RTX PRO 6000 (defaults.toml [seat.gpu]: one MIG
+# 2g.48gb+gfx instance per seat) and the GPU training kit ([seat.low.train_kit]); the CPU tier, the walker-none variants
+# (every seat is walker none now: [modes.low] seat_walker) and the team preview (6 seats: no GPU machine class) are gone.
+[[tasks]]                         # the official coach match (the owner, 2026-10-22): one seat, team A's three robots, against the scripted team
+track = "engineer"
+format = "match"
 action_level = "low"
+agent_timeout_s = 17400           # low-17: 2 h of preparation (D15) + 7200 s (the x1 worst case after 30 min of preparation: 1800 s + 41 x 120 s reviews + 480 s x 1) + 3000 s; the safety cap is 13231 s (the worst case 12600 s + 5 %, rounded up); main's cap 23400 s (tools/ci/check-task-fields.sh: 5 h + the preparation beyond 30 min); 26520 s at x5 with 4 h (low-14 to low-16)
+pool = { memory = "40g", gpus = 1, split = { practice = "12g" } }   # low-17 (x1, STANDARDS C3-rt): the practice share 12g (the every-step camera: a realtime self world with cameras peaked at 5.75 GB in the practice container, BM 11-05; the 4g default ended it), the player's 28g as before (the seat 40g)
+# the seat's controller of three robots, its camera perception and its own tools share it (soccer_hsl); the seat's vCPUs are the platform's (framework/task/defaults.toml [seat.cpus]: 16 since main's SEATCPU option B, merged into low-14; 8 at low-12 / 13; low-11 declared cpus = 6) (low-14: memory and pids are the platform's Engineer seat, 32g / 8192, framework/task/defaults.toml)
+[[tasks]]                         # the Series release of the coach match (decided 10-21: persistent only with one seat per side)
+track = "engineer"
+format = "match"
+action_level = "low"
+continuity = "persistent"
+agent_timeout_s = 17400
+pool = { memory = "40g", gpus = 1, split = { practice = "12g" } }
+[[tasks]]                         # the official coach duel: seat A team A, seat B team B
+track = "engineer"
+format = "duel"
+action_level = "low"
+agent_timeout_s = 17400
+pool = { memory = "40g", gpus = 1, split = { practice = "12g" } }   # low-14 (the owner 2026-11-03): each seat half an RTX PRO 6000 (defaults.toml [seat.gpu]: MIG 2g.48gb+gfx)
+[[tasks]]                         # the Persistent Championship's duel (the maintainer's competition page, 10-28): one seat per side,
+track = "engineer"                # so persistent v1 allows it (decided 10-21); a pair's two legs swap the seats with the fixture's
+format = "duel"                   # first side fixed (A): the first check ball goes to the other model in leg 2
+                                  # (test_duel_legs_mirror_when_the_seats_swap)
+action_level = "low"
+continuity = "persistent"
+agent_timeout_s = 17400
+pool = { memory = "40g", gpus = 1, split = { practice = "12g" } }   # low-14: as the duel, half an RTX PRO 6000 per seat
 
 [broadcast]
 every = 5
-camera = { name = "broadcast", pos = [6.2, -4.2, 3.4], lookat = [1.2, 0.0, 0.8], fovy_deg = 45, width = 640, height = 360 }
+camera = { name = "broadcast", pos = [17.0, -12.0, 10.0], lookat = [3.5, 0.5, 0.0], fovy_deg = 45, width = 640, height = 360 }   # the whole official half court and the hoop
 
 [capabilities]
 # a1, b1 and b3 lowered from 2 to 1 by the owner (2026-10-15): screening step 4 (low-6 and low-7) found that the
@@ -308,14 +644,25 @@ camera = { name = "broadcast", pos = [6.2, -4.2, 3.4], lookat = [1.2, 0.0, 0.8],
 a1 = 1                                # the ball, the ring and the other robots only from the head camera
 a2 = 2                                # ballistics with drag to the ring, bounces, the release's physics
 a3 = 2                                # the robot's own skills: throwing, catching, dribbling, walking with joint control
-a4 = 1                                # real time (x10): the world does not wait
+a4 = 1                                # real time (x1 since low-17; x5 low-14 to low-16): the world does not wait
 b1 = 1                                # clearing, shot clock, travelling, out of bounds, pushing
 b2 = 2                                # shot selection, defence, spacing
 b3 = 1                                # three robots, three players: passes, roles, the team channel
 physics = ["ballistics", "drag", "spin_bounce", "collision", "locomotion", "contact"]
 
+# Platform parity (core 0.4.7, core/parity.py; 10-24): the scripted team of the match format plays under the
+# seat's timing and information (core/testkit t_parity: handicaps only, nothing in its favour, so no [[asymmetry]] is
+# declared; README "The platform's players").
+[parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
+checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it
+
 [isolation]                            # weights / skill isolation without a public package (tools/gen_package.py learned_paths)
 skill_code = ["../../bodies/unitree_g1/unitree_walk.py", "../../bodies/unitree_g1/unitree_walk.toml", "../../bodies/unitree_g1/falcon.py", "../../bodies/unitree_g1/falcon.toml", "../../bodies/unitree_g1/agile.py", "../../bodies/unitree_g1/agile.toml", "../../bodies/unitree_g1/kick.py"]   # the robot library's walkers and kick (code and parameters): an Engineer seat holds them only where its toolkit declares them (10-30; framework/task/practice.py kind "skills")
+
+[platform_seat]                       # low-14 (the owner 2026-11-03; PLATSEAT option A, as badminton_g1 / drone): the
+                                      # match format's scripted team gets CPUs of its own in the world's container
+                                      # (RO_PLATFORM_CPUS). No `cpus`: not measured on its own, so the track's seat size
+                                      # (core/platform_seat.py TRACK_CPUS, one L3 domain); README "The platform's players"
 
 [machine]                             # for outside users (10-31): the fewest world vCPU (one vCPU = one hardware
                                       # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
@@ -324,3 +671,6 @@ skill_code = ["../../bodies/unitree_g1/unitree_walk.py", "../../bodies/unitree_g
                                       # Informational, never the official setting: the official world container is the
                                       # platform's one cap for every sport (core/machine.py, 12 vCPU)
 min_world_vcpu = "VCPUMIN"            # not measured yet (a number or a table: {format = n, "format.track" = n})
+                                      # (low-11 declared [observation] sim_cpus = 8: with 4 the owner's Opus test of
+                                      # 2026-10-28, match vs L1 at x10, host load 10-15, was voided 3 of 3 by
+                                      # platform:late_step_p99 0.058-0.063 s; refused since core 0.5.7)

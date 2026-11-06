@@ -1,0 +1,2 @@
+L2 vs L1: L2 won 16, L1 won 0, level 4 of 20; L2's points 130:64, share 0.671 [0.617, 0.729]
+L3 vs L2: L3 won 19, L2 won 1, level 0 of 20; L3's points 264:134, share 0.673 [0.636, 0.712]

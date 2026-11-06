@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "amfootball-duel-engineer/90052601dcfb",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:556873aa6b921fb7182818eeb96737472e3fd2b2b58216baeee77e4e274e122e",
+  "lock": "sha256:c06776ef828ebe5ccc7de31bfb474309fead2e09fb49ead3ba6e21322152a956",
+  "taskspec": "sha256:79a54f9aeb45bd95cf832434acdf5df721711d505af699c7ee7b94cf17fda1b8"
+ },
+ "release": "sha256:90052601dcfb6690844c2cd0ba1ab815832515ed20204552924a6f5bf2a580c1",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "amfootball-duel-engineer"
+}
