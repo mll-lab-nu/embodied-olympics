@@ -1,4 +1,4 @@
-"""The scripted teams' gait (soccer-rc-9): the walking skill of the official levels L1-L4 and, since
+"""The scripted teams' gait (soccer-rc-9): the walking skill of the official levels L1-L3 and, since
 soccer-rc-14, of the strong practice player's team in the practice service's world (the world
 imports it only for those teams: soccer.World.use_nat_gait). A platform skill of the practice world (sport.toml
 [package] shared_physics, learned, skill_code), never in an Engineer seat's files (weights isolation). The Athlete

@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 
 ROBOTS = ("A1", "A2", "B1", "B2")                             # + every other robot in the record's stats (3 v 3: A3, B3)
-OFFICIAL_SEEDS = {2: [202, 212, 222], 3: [303, 313, 323]}     # match: per opponent level (level 1: a warm-up, soccer-2v2-6)
+OFFICIAL_SEEDS = {1: [101, 111, 121], 2: [202, 212, 222], 3: [303, 313, 323]}   # match: per opponent level (soccer-rc-30: L1-L3, no warm-up)
 OFFICIAL_SLOWDOWNS = [1, 2, 5, 10]                            # match
 DUEL_SLOWDOWNS = [1, 2, 10]                                   # duel (x1 since soccer-rc-10, x2 the fallback) and team (x10)
 SEAT_KEYS = ("attempts", "applied", "refused", "refused_robot", "dropped", "observations")

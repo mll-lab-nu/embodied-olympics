@@ -16,7 +16,7 @@ same field; the tasks are 3 v 3. Four tasks:
 
 | task | format | seats |
 |---|---|---|
-| `soccer_hsl-match-athlete-standard` | `match` | A (the three robots of team A) against the scripted team B of `soccer.Coach` (levels 1-4: 2 and 3 official, default 2; 1 a warm-up; 4 the strongest) |
+| `soccer_hsl-match-athlete-standard` | `match` | A (the three robots of team A) against the scripted team B of `coach.py` (levels 1-3, all official, default 1; L3 the strongest; soccer-rc-30, "Opponent levels" below) |
 | `soccer_hsl-duel-athlete-standard` | `duel` (format A) | A (team A) against B (team B) |
 | `soccer_hsl-team-athlete-standard` | `team` (format B, preview) | A1, A2, A3 (side A) against B1, B2, B3 (side B): one robot each, the team channel between teammates |
 | `soccer_hsl-team_match-athlete-standard` | `team_match` (preview) | A1, A2, A3 (one robot each, side A) against the scripted team B |
@@ -30,10 +30,10 @@ same field; the tasks are 3 v 3. Four tasks:
 | `soccer.py`, `soccer_scene.py`, `models/` | world (shared physics) | the world (the robots of the robot library through `bodies/vendor_body.py`: mount, JointPD), the skill layer, the referee and GameController; the scene, the soft nets and the head cameras; `models/ball_texture.png` (made by `models/make_ball_texture.py`) |
 | `skills.py`, `rl/skills/<body>/` | world (shared physics) | the Athlete track's learned skills in NumPy float64 (loco, getup; the ball skills kick / receive / dribble plug into the kick slot), trained in mjlab on the same body entries (the trainers are kept outside the repository) |
 | `coach.py` | the official fixed opponent (private_official) | the scripted coach split from soccer.py on 2026-10-21: the levels L1-L3 (`COACH_LEVELS`), `Coach`, `plan_robot`, the ready formations, the truth reference; the world imports it only for a scripted team, so the practice sandbox and the practice service build the world without it |
-| `nat_gait.py`, `rl/scripted/<body>/` | the scripted teams' gait (shared_physics + learned / skill_code since soccer-rc-14; private_official before) | `NatGait` (the natural-gait walking policy, `loco_nat.npz`, T1 only) under `NatSwitch` (the kick and the first 2 s after a get-up on the body's Loco): the walking skill of L1-L4 and of the strong practice player's team in the practice service's world; the world imports it only for those teams; never in an Engineer seat's sandbox (weights isolation) |
+| `nat_gait.py`, `rl/scripted/<body>/` | the scripted teams' gait (shared_physics + learned / skill_code since soccer-rc-14; private_official before) | `NatGait` (the natural-gait walking policy, `loco_nat.npz`, T1 only) under `NatSwitch` (the kick and the first 2 s after a get-up on the body's Loco): the walking skill of L1-L3 and of the strong practice player's team in the practice service's world; the world imports it only for those teams; never in an Engineer seat's sandbox (weights isolation) |
 | `practice_player/` | the practice player (its own container) | `team.py` `Practice`: the black-box practice team (high level), declared non-official in `[devworld.practice_player]`; mode tactic2 (default, soccer-rc-16: `tactic.py` with the league search's parameters `tactic2.json` on the gait `rl/scripted/<body>/loco_nat_pp2.npz`, PPTRAIN-HSL2 11-02), mode tactic (soccer-rc-15: `tactic.py` with the learned parameters `tactic.json`, PPTRAIN 11-02), mode strong (soccer-rc-14: `ref_plan.py`, the truth reference's plan as the camera references play it, a copy for the practice player, on its team's declared true state) or camera (`camera_team.py`, the camera-only team of before; scene `practice_player`); never in the sim, a seat or the practice sandbox |
 | `../../bodies/booster_t1_23dof/`, `../../bodies/booster_t2/` | world (robot library) | the full vendor model entries (`bodies/__init__.py` MODELS, `sport.toml [models] bodies`): the official MJCF, limits, armature and motor curves with their sources; mounted and driven through `bodies/vendor_body.py` (the generator copies them into the sim) |
-| `rl_joint.py`, `rl/joint/` | (disabled) | the joint-level RL opponent of soccer-rc-8 (a 12-joint lower-body gait; screening key `rlj`, was level 4 before the scripted L4): it cannot drive the full robots and is refused (10-27); level 4 is now the scripted L4 (coach.py) |
+| `rl_joint.py`, `rl/joint/` | (disabled) | the joint-level RL opponent of soccer-rc-8 (a 12-joint lower-body gait; screening key `rlj`, was level 4 before the scripted L4): it cannot drive the full robots and is refused (10-27); level 4 was then the scripted L4 (coach.py), the official L3 since soccer-rc-30 |
 | `skill_walk.py` | the Engineer oracle's (private_official) | `SkillWalk` / `SkillGetup`: the platform's walking and get-up skills as joint rows of every joint; the Engineer oracle (`JointReference`, its files through `[modes.low] oracle_files` into `solution/`) and the tests use it; no seat holds it or its weights (soccer-rc-9a) |
 | `builtin_players.py` | built-in players | `Reference` (camera only), `Chase`, `StepReference`, `StepChase`, `Stand`, `Random` (the overhead players stay for soccer-2v2-11) |
 | `grade.py` | reward fields | `evaluate(final)` -> the legacy reward keys (below) |
@@ -42,6 +42,64 @@ same field; the tasks are 3 v 3. Four tasks:
 
 Run: `PYTHON=python3.12 RO_GOLDEN_DATA=<store> tools/check soccer` (all stages; stage 5 needs `--harbor` at x10, see
 below). Generate: `python3 tools/generate.py soccer_hsl` (publish = true: `tasks/soccer_hsl-*`).
+
+## Opponent levels (soccer-rc-30, LEVELS-A 11-06: the unified level rule)
+
+Every sport with a platform opponent has exactly three official levels L1 < L2 < L3, no warm-up level; a sport with
+more drops one and keeps the hardest; L3 is never the practice player. soccer_hsl had four playable scripted levels
+(1 a warm-up, 2 and 3 official, 4 the strongest), so the warm-up level 1 is dropped and the other three are renumbered.
+The programs and parameters are unchanged (`coach.py` renumbers at the end of its level definitions; a renumbered level
+plays bit for bit the match its former number played):
+
+| level | was | what it is |
+|---|---|---|
+| L1 | L2 | reacts 3 s late, decides once a second, walks at most 0.65 m/s, loose kick line-up, shoots from within 3 m |
+| L2 | L3 | both field robots go for the ball, 2 s, twice a second, 0.8 m/s, tighter line-up, 4 m |
+| L3 | L4 | the tactical team (`coach.TacticalCoach`, screening key `4d`): L2's walking caps, 0.15 s reaction, a decision every step, time-to-ball striker, keeper on the ball-goal line, goal-side tackle, press, carry-or-shoot |
+| (dropped) | L1 | the warm-up: 3 s, once a second, 0.45 m/s, the loosest line-up, 2.5 m |
+
+The practice player (`[devworld.practice_player]`, mode tactic4) stays a separate, non-official tier (retest-only
+platform level 21). The public match seeds are 101.. (L1), 202.. (L2), 303.. (L3). The hidden match cells the level
+set needs are match/L1, match/L2, match/L3 (20 each); the registered match/L2 and match/L3 were drawn for the former
+levels 2 and 3.
+
+**Ladder** (fresh seeds never used before: 61201-61224, 61301-61324, 61101-61118; world level, `screen/ladder.py`,
+both teams scripted on the camera observation model at the players' latency, 2 x 10 min, a cloud CPU VM / a lab
+workstation; sides and kick-off alternated: the lower level is team A in every other game, kick-off A / B in pairs; share = wins / games with a Wilson 95 % interval, the
+shoot-out deciding a level match; margin = regulation goals, bootstrap 95 % interval):
+
+| pair (higher level first) | games | W-L | share (95 % CI) | goals | mean margin (95 % CI) |
+|---|---|---|---|---|---|
+| L2 v L1 (former 3 v 2) | 24 | 23-1 | 0.96 (0.80-0.99) | 95:27 | +2.83 (+2.12, +3.50) |
+| L3 v L2 (former 4 v 3) | 24 | 24-0 | 1.00 (0.86-1.00) | 145:23 | +5.08 (+4.17, +5.92) |
+| former 2 v former 1 (the dropped warm-up) | 18 | 9-9 | 0.50 (0.29-0.71) | 32:24 | +0.44 (-0.28, +1.22) |
+
+The dropped warm-up level is indistinguishable from the former L2 (now L1), as the release step 1 found at x1, so dropping
+it costs no step of the ladder.
+
+**Reference and practice player** (in process: `screen/joint_match.py --player JointCamCoach`, the Engineer camera
+reference, seeds 61401-61420, kick-off alternated; `screen/practice_player_strength.py --pp tactic4`, seeds
+61501-61520, kick-off by seed parity; 2 x 10 min):
+
+| player | vs | games | W-L | share (95 % CI) | goals | mean margin (95 % CI) |
+|---|---|---|---|---|---|---|
+| reference (JointCamCoach) | L1 | 20 | 10-10 | 0.50 (0.30-0.70) | 34:26 | +0.40 (-0.40, +1.25) |
+| reference (JointCamCoach) | L2 | 20 | 3-17 | 0.15 (0.05-0.36) | 21:59 | -1.90 (-2.80, -1.00) |
+| reference (JointCamCoach) | L3 | 20 | 0-20 | 0.00 (0.00-0.16) | 2:99 | -4.85 (-5.40, -4.35) |
+| practice player (tactic4) | L1 | 20 | 20-0 | 1.00 (0.84-1.00) | 197:0 | +9.85 (+9.60, +10.00) |
+| practice player (tactic4) | L2 | 20 | 20-0 | 1.00 (0.84-1.00) | 189:2 | +9.35 (+8.95, +9.70) |
+| practice player (tactic4) | L3 | 20 | 20-0 | 1.00 (0.84-1.00) | 128:9 | +5.95 (+5.15, +6.75) |
+
+The reference's win share falls with the level (0.50, 0.15, 0.00); the practice player beats every level (a 10-goal
+lead ends a match), so it stays a separate, stronger tier. The reference games ran on an HPC cluster in portable float
+mode, the rest on lab / cloud CPUs in native mode (each table row in one mode).
+
+Earlier evidence (former numbering in the sources): at x1 through the platform seat the Engineer reference won 14/20
+against the former L1, 28/40 against the former L2 (now L1), 6/20 against the former L3 (now L2) (release step 1,
+11-01) and 0/20 (7:135) against the former L4 (now L3) (HSLL4 11-01). Model programs, frozen, replayed offline: the
+prep-time Opus 2 h program won 3/4 against the former L3 (now L2) and 0/4 against the former L4 (now L3); 11-01 duel
+programs against the former L4 (now L3) at kick-off: Opus 1 h -6.2 goals per match (5 seeds), Opus 2 h +5.2 (4),
+Opus 4 h +3.6 (5), Astra 1 h -8.0 (1).
 
 ## Set plays nobody takes, returning robots, the handler's help (soccer-rc-25, HSLSTALL 11-04: "by the real rules")
 
@@ -292,7 +350,8 @@ the decision "match real HSL completely". World soccer-rc-9:
   decisions in the next recalibration. The practice player, the T2 (no nat gait yet), the truth reference and the
   screening levels keep Loco; `SOCCER_SCRIPTED_GAIT=v1` restores Loco for screening; `screen/ladder.py --gait-a /
   --gait-b` sets a team's gait.
-- **L4, the strongest scripted level** : `RCB_LEVEL=4`, a fair, declared
+- **L4, the strongest scripted level** (the official **L3** since soccer-rc-30, `RCB_LEVEL=3`; the level names in this
+  item are those of soccer-rc-11 to -29) : `RCB_LEVEL=4`, a fair, declared
   practice / evaluation opponent above L3 for the Engineer prep-time ladder's long cells (an Opus 2 h program beat L3
   7:0). It is a scripted level like L1-L3 in everything but its decisions: the same bodies, the scripted
   teams' nat gait and learned kick, L3's walking caps (0.8 / 0.4 m/s, 1.0 rad/s), the same commands (walk / stand /
@@ -310,8 +369,8 @@ the decision "match real HSL completely". World soccer-rc-9:
   at x1 (the platform seat, world 16 + seat 8 vCPU, L = 2, a Xeon cluster node) the Engineer reference JointCamCoach wins 0 / 20
   against L4 (goals 7:135; the same setup against L3: 5 / 13) and the Athlete camera reference 0 / 6
   (2:31); the prep-time Opus 2 h program, frozen, wins 3 / 4 against L3 (20:7) and 0 / 4 against L4 (5:22);
-  the candidates 4a-4h stay as screening keys (`coach.L4_VARIANTS`; the review doc compares them). L4 is not an official
-  calibration level (`[official] levels` stay 2 and 3).
+  the candidates 4a-4h stay as screening keys (`coach.L4_VARIANTS`; the review doc compares them). L4 was not an official
+  calibration level up to soccer-rc-29 (`[official] levels` 2 and 3); since soccer-rc-30 it is the official L3.
 - **Penalty kick goal for a keeper off its line** (HSL Law 14.1, HSLBUGS 10-29): when the keeper leaves its line or
   dives before the striker's touch, the goal goes to the kicking team with no scorer (`robot` null, `own_goal` false,
   `penalty_kick` true, `why`). A touch from open play before the award no longer counts. Before, such a goal was
@@ -673,6 +732,10 @@ a swing kick, soccer-2v2-4), `_kicks_cancelled` (swing kicks called off: robot o
 | `unfinished` | `reason` = collected and the match not over | the duel and team formats (a single session that ends mid-match is `abandoned` since core 0.2.6) |
 
 ## Golden replays
+
+soccer-rc-30: `match-L1-s101` is recorded again at the new L1 (the former L2), because its recorded opponent was the
+dropped warm-up level 1 (same seed 101, reference player, kick-off A; the reference wins 2:1, k 64789; `expected.json`
+keeps the old values under `re_recorded`). `duel-ref-s1-A` is unchanged. The history below is older.
 
 soccer-rc-1 changes the world (field, team size, rules): the match and duel cases are to be re-recorded on it; the
 history below is of the 2 v 2 world. soccer-2v2-8 (the ball's physics) changed the world again: the two match records were re-recorded with the built-in
