@@ -209,7 +209,7 @@ practice_package = "open"             # package 1, the fully open practice: the 
 shared_physics = ["plugin.py", "sport.toml", "sim/g1world.py", "sim/g1duel.py", "sim/serve.py", "sim/ballmodel.py",
                   "sim/scene", "camera_lod"]            # camera_lod: the cameras' simplified G1 meshes (g1tt-10)
 public_practice = ["sim/devworld.py", "seat"]
-private_official = ["builtin_players.py", "grade.py", "sim/opponent.py", "sim/opp_worker.py", "lowlevel/reference", "lowlevel/boundary", "screen", "practice_player"]
+private_official = ["builtin_players.py", "grade.py", "sim/opponent.py", "sim/opp_worker.py", "lowlevel/reference", "lowlevel/boundary", "practice_player"]
 lazy_private = ["plugin.py:builtin_players", "plugin.py:opponent", "sim/g1duel.py:opponent"]
 skill_code = ["../../bodies/unitree_g1/unitree_walk.py", "../../bodies/unitree_g1/unitree_walk.toml", "../../bodies/unitree_g1/falcon.py", "../../bodies/unitree_g1/falcon.toml", "../../bodies/unitree_g1/agile.py", "../../bodies/unitree_g1/agile.toml", "../../bodies/unitree_g1/kick.py"]   # the robot library's G1 walkers and kick (#467; v0.1 1.6): never in the seat (the world runs none of them: lib/g1_hold.py)
 
