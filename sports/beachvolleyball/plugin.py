@@ -1120,8 +1120,8 @@ class PPProgram:
     platform_levels; framework/growth's strongest tier): the practice player (practice_player/strong.py Strong, its
     default mode; in the simulator directory only when the levels are declared: tools/sportlib.py) plays the other
     side as it plays its seat in a practice world with opponent practice_player: its /spec that world's (seat B), its
-    view Volley.pp_view (its side's state and true ball and wind), one act a view (a joint-layer command for one robot,
-    the robots in turn), checked as a seat's act (Volley.apply). In real time a view that waited more than one control
+    view Volley.pp_view (its side's state and true ball and wind), its act a view (joint-layer commands: one robot's,
+    or a batch {"acts": [...]} of both), checked as a seat's acts (Volley.apply). In real time a view that waited more than one control
     step for it (its program still on an earlier one) is skipped: as in a practice world it decides on the newest
     state when nothing of its is in flight. Without a wall clock (core/local.py) it answers every view."""
 
@@ -1149,7 +1149,7 @@ class PPProgram:
             self.skipped += 1
             return {"commands": []}
         body = self.player.act(obs["view"])
-        return {"commands": [body] if body else []}
+        return {"commands": body["acts"] if isinstance(body, dict) and "acts" in body else [body] if body else []}
 
 
 def practice_truth_of(m, seat) -> dict:

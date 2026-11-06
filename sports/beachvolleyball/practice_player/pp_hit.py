@@ -69,6 +69,13 @@ def _kin():
     return _S["K"]
 
 
+def warm():
+    """The kinematics, the collision model and the stroke library loaded now (before play: else the first hit's
+    decision loads them, 40-90 ms)."""
+    _meshes(_kin())
+    _lib()
+
+
 def _base(K, state):
     """The pelvis's pose from the state (its x, y, quaternion; its height from the trunk's)."""
     q, quat, z = np.asarray(state["joints"], float), np.asarray(state["pelvis_quat"], float), 0.75

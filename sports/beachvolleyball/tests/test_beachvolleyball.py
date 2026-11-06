@@ -781,7 +781,8 @@ def test_practice_partner_is_a_program_of_its_own():
     library and its own modules (no repository code: it runs in its own container)."""
     import ast
     allowed = {"__future__", "base64", "importlib", "io", "itertools", "json", "math", "pathlib", "sys", "time", "numpy",
-               "PIL", "mujoco", "partner_body", "partner_eyes", "pp_kinematics", "pp_strokes"}
+               "PIL", "mujoco", "partner_body", "partner_eyes", "pp_kinematics", "pp_strokes",
+               "threading"}   # strong.py's decisions on a thread of their own in a realtime world (its 1x speed-up)
     for f in sorted((Path(PLUGIN).parent / "practice_player").glob("*.py")):
         for node in ast.walk(ast.parse(f.read_text())):
             names = ([a.name for a in node.names] if isinstance(node, ast.Import) else

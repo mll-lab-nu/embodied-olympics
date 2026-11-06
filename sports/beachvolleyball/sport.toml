@@ -480,8 +480,9 @@ note = "seed S runs world seed 1 000 000 + S at your task's level; scene {robots
 official = false                      # none of the scripted pair's levels (scripted.py) and not the reference player; framework/task/practice.py refuses a practice player that is official or holds an official file
 player = "strong:Strong"              # the strongest program we have at its interface (C3.2)
 truth_state = true                    # C3.3 (declared): it reads its side's true state; your observation never does
+realtime_images = false               # it reads its state only (truth_state; no camera images): in a realtime world its seat is not drawn for (core 0.5.23)
 level = "low"                         # it acts at the joint layer, as a duel's other seat
-every = 1                             # it observes every control step (it has no act in flight at L = 0) and commands one robot per call, the two in turn
+every = 2                             # it observes every second control step and commands both robots a call (a batch {"acts": [...]}): each robot a new command every 2 steps (its runner's 20 ms); its decisions every 4 steps on a thread of their own (task 61: at x1 on g4 its late decisions 4-5 % -> 1-8 a game, refused 1 in 5 games)
 files = ["seat/g1_robot_only.xml", "seat/g1_twin.xml"]   # the public robot models its own kinematics and self-collision checks read (/srv/seat/)
 resources = { cpus = 1, memory = "2g", pids = 64 }   # its container (compose practice_player[_<seat>]): its planning (NumPy, MuJoCo kinematics) at every control step, one thread (the duel machine budget: 48 vCPU with two of them)
 platform_levels = [21]                # a retest-only level of the match format (tools/sportlib.retest_levels; GROWTH, as
@@ -489,9 +490,10 @@ platform_levels = [21]                # a retest-only level of the match format 
                                       # [formats.match] or [official] levels); the platform's growth re-test sets it
                                       # (RCB_LEVEL); the platform seat then plays the other side with this practice player
                                       # (plugin.py PPProgram; README.md)
-strength = "measured in process (screen/pp_strength.py: side A against the scripted pair, the first server by the match's coin toss; 11-04, tasks 42 and 45, revision 32: level 1's second touch 0.05 m): it wins 48/48 games against level 1, 37/48 against level 2, 17/48 against level 3 and 147/560 (26 %) against the BOSS; the reference program with cameras only wins 0/40 against it"
+strength = "measured in process (screen/pp_strength.py: side A against the scripted pair, the first server by the match's coin toss, with the late acts the world showed at x1 on g4, PP_LATE_MODE=2; 11-06, task 61, after tasks 67-69: its own retrained receiving policy, its service 0.8 s after the whistle (0.7 s in a wind of 3 m/s or more) with no new command while it tosses, its spots after our service, their rally balls received with its second touch's policy): it wins 48/48 games against level 1, 48/48 against level 2, 44/48 against level 3 and 496/560 (88.6 %) against the BOSS (seeds 1001-1560; 479/560 on seeds 2001-2560, 497/560 on 3001-3560); the reference program with cameras only won 0/40 against task 45's weaker version (11-04)"
 
 [devworld.practice_player.variants.camera_partner]# C3.6: the weaker practice player of before
+realtime_images = true                # it reads its camera images
 player = "partner:Partner"
 every = 10                            # it observes every 10 control steps (100 ms) when it has no act in flight (three tiles of four G1s per view)
 describe = "the camera practice partner: a weak player program (weaker than level 1) that sees its side's camera images only, stands where placed and returns what it reaches; the default practice player is much stronger"

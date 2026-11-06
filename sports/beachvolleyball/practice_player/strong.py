@@ -54,6 +54,11 @@ LEAD = 20                                        # control steps from a hit to i
                                                  # meanwhile (up to 2 s of wall time, 0.2 s of the world's at the
                                                  # realtime slowdown of 10); the same swing however long that took
 HORIZON = 300                                    # rows (3 s)
+WALK_ROWS = 60                                   # rows (0.6 s): a walk's commands planned at a time (planned again
+                                                 # every WALK_EVERY while it walks; task 61: 300 rows cost about 10 ms a
+                                                 # robot, a decision with two walking over the 10 ms of a step at x1:
+                                                 # 11 % of our acts late on g4; 60: the same matches, 0.5 % of calls
+                                                 # over 10 ms)
 WRIST_COST = np.array([1.0, 1.0, 1.0, 1.0, 6.0, 6.0, 6.0])   # how much less the wrists move in a stroke
 MARGIN = 0.05                                    # rad: the IK keeps this far inside each joint's range
 COMFORT = 0.2                                    # the IK's drift towards READY in the null space (per step)
@@ -71,6 +76,8 @@ BLOCK_SPEED = 0.3                                # m/s: a slower hit of one palm
 ELBOW_STRAIGHT = 1.394                           # rad: the elbow of the longest arm (shoulder to wrist 0.292 m)
 AZ_REL = math.radians(30.0)                      # rad: a block's arm this far outwards of the robot's heading
 FACE_TRIES = 8                                   # normals tried (the best first) for a block keeping the heading
+LEAN_STEP = 0.005                                # rad: the trunk's lean a block plans on, in these steps (BLOCK_TABLE)
+BLOCK_TABLE = Path(__file__).with_name("pp_block_postures.npz")   # the block postures (screen/pp_block_table.py)
 LEAN = (0.0, 0.35)                               # rad: the trunk's lean a block of the open reference plans on
                                                  # (our runner stands leaning forward about 0.25 rad)
 FACE_AZ = np.radians(np.arange(-30.0, 90.1, 5.0))  # rad: a block's arm outwards of a heading the robot keeps
@@ -624,16 +631,79 @@ def block_posture(body: Body, side: str, n_trunk, arms_now, p=None, iters: int =
     return None if p is None else block_posture(body, side, n_trunk, arms_now, iters=iters)
 
 
-def ref_block_stance(body: Body, arm: str, n, stand_trunk: float, az_rel: float = AZ_REL, iters: int = 60,
-                 lean: float = 0.0):
-    """For a block along unit n by `arm`, its arm az_rel outwards of the robot's heading: (the heading, the palm's
-    centre from where the robot stands: its pelvis on the ground, the trunk upright (lean: pitched forward this
-    much, rad) stand_trunk above it, the unit vector along the palm's face towards its heel), or None."""
+def stance_frame(n, arm: str, az_rel: float, lean: float):
+    """ref_block_stance's (heading, trunk's rotation) for a block along n."""
     yaw = math.atan2(n[1], n[0]) + (az_rel if arm == "right" else -az_rel)
     c_, s_ = math.cos(lean), math.sin(lean)
-    R = rot_z(yaw) @ np.array([[c_, 0.0, s_], [0.0, 1.0, 0.0], [-s_, 0.0, c_]])
-    q = block_posture(body, arm, R.T @ np.asarray(n, float), np.r_[READY, np.array(READY) * body.mirror("right")],
-                      iters=iters)
+    return yaw, rot_z(yaw) @ np.array([[c_, 0.0, s_], [0.0, 1.0, 0.0], [-s_, 0.0, c_]])
+
+
+def face_normals(face: float, arm: str):
+    """ref_block_plan's normals keeping heading face (BLOCK_ELEV x FACE_AZ, rows), and each one's az_rel."""
+    el, a = np.meshgrid(BLOCK_ELEV, FACE_AZ)
+    az = face - a if arm == "right" else face + a
+    return np.c_[(np.cos(el) * np.cos(az)).ravel(), (np.cos(el) * np.sin(az)).ravel(), np.sin(el).ravel()], a.ravel()
+
+
+def stance_arms(body: Body):
+    """The arms a block's posture is looked for from first (block_posture's arms_now)."""
+    return np.r_[READY, np.array(READY) * body.mirror("right")]
+
+
+def body_key(body: Body) -> str:
+    """What a block's posture depends on in body (its arm chains, ranges, keep-outs), as canonical JSON."""
+    import json
+    return json.dumps([body.chain, body.lo.tolist(), body.hi.tolist(), [b.tolist() for b in body.keep_out]],
+                      sort_keys=True, default=str)
+
+
+_POSTURES: dict = {}                             # (body_key, arm, normal's row, lean's step) -> a block's arm angles or
+                                                 # None: BLOCK_TABLE's, else found when first needed
+
+
+def table_posture(body: Body, arm: str, row: int, il: int, n_trunk):
+    """The block posture of BLOCK_TABLE (build: screen/pp_block_table.py) for the normal of row `row` of face_normals
+    with the trunk's lean il x LEAN_STEP, found the first time when not in it (a body it was not built for)."""
+    bk = load_postures(body)
+    key = (bk, arm, row, il)
+    if key not in _POSTURES:
+        _POSTURES[key] = block_posture(body, arm, n_trunk, stance_arms(body))
+    q = _POSTURES[key]
+    return None if q is None else q.copy()
+
+
+def load_postures(body: Body) -> str:
+    """BLOCK_TABLE's postures for body into _POSTURES (once; OpenReference does it before play: about 0.3 s), its
+    body_key."""
+    bk = getattr(body, "_block_key", None) or body_key(body)
+    body._block_key = bk
+    if not _POSTURES.get(("loaded", bk)):
+        _POSTURES[("loaded", bk)] = True
+        if BLOCK_TABLE.exists():
+            z = np.load(BLOCK_TABLE)
+            import sys
+            print(f"block postures: {BLOCK_TABLE.name} " + ("loaded" if str(z["body"]) == bk else "built for another "
+                  "body: each found when first needed"), file=sys.stderr, flush=True)
+            if str(z["body"]) == bk:
+                qs, oks = z["q"], z["ok"]                    # (each z[...] reads its array again)
+                for ia, a in enumerate(("left", "right")):
+                    for (r, i), ok in np.ndenumerate(oks[ia]):
+                        _POSTURES[(bk, a, r, i)] = qs[ia, r, i] if ok else None
+    return bk
+
+
+def ref_block_stance(body: Body, arm: str, n, stand_trunk: float, az_rel: float = AZ_REL, iters: int = 60,
+                 lean: float = 0.0, row=None):
+    """For a block along unit n by `arm`, its arm az_rel outwards of the robot's heading: (the heading, the palm's
+    centre from where the robot stands: its pelvis on the ground, the trunk upright (lean: pitched forward this
+    much, rad) stand_trunk above it, the unit vector along the palm's face towards its heel), or None. row: n is
+    face_normals' row `row` and lean a multiple of LEAN_STEP: the posture BLOCK_TABLE's (table_posture)."""
+    yaw, R = stance_frame(n, arm, az_rel, lean)
+    il = int(round(lean / LEAN_STEP))
+    if row is not None and iters == 60 and abs(il * LEAN_STEP - lean) < 1e-9:
+        q = table_posture(body, arm, row, il, R.T @ np.asarray(n, float))
+    else:
+        q = block_posture(body, arm, R.T @ np.asarray(n, float), stance_arms(body), iters=iters)
     if q is None:
         return None
     c, nn, o, _ = body.fk(np.array([0.0, 0.0, stand_trunk]), R, arm, q)
@@ -652,29 +722,22 @@ def ref_block_plan(body: Body, flight, path, h: int, arm: str, target, court, st
     or None. swing: an active block's palm speed along the normal at the contact (m/s; block_push), its palm
     PUSH_SHORT short of the straight arm then. face: the robot keeps this heading (rad; the arm then FACE_AZ outwards
     of it, the normals of the grid with such an azimuth); lean: the trunk's (ref_block_stance)."""
-    normals = None
-    if face is not None:
-        el, a = np.meshgrid(BLOCK_ELEV, FACE_AZ)
-        az = face - a if arm == "right" else face + a
-        normals = np.c_[(np.cos(el) * np.cos(az)).ravel(), (np.cos(el) * np.sin(az)).ravel(), np.sin(el).ravel()]
+    normals = None if face is None else face_normals(face, arm)[0]
     for z in z0:
         for _ in range(6):
             got = flight.down_through(path, z)
             if got is None:
                 break
             t, p, v = got
-            left, pose = normals, None
-            for _ in range(FACE_TRIES if face is not None else 1):  # (keeping the heading: the next normal when
-                aim = flight.block_aim(p, v, h, target, court, rise, over=back, swing=swing, normals=left)
-                if aim is None:                                   # the arm cannot take one, a few times)
-                    break
-                if face is not None:                              # (the arm's azimuth that keeps the heading)
-                    az_n = math.atan2(aim[0][1], aim[0][0])
+            pose, aims = None, flight.block_aims(p, v, h, target, court, rise, over=back, swing=swing, normals=normals)
+            for _, aim in zip(range(FACE_TRIES if face is not None else 1), aims):   # (keeping the heading: the
+                if face is not None:                              # next normal when the arm cannot take one, a few
+                    az_n = math.atan2(aim[0][1], aim[0][0])       # times; the arm's azimuth that keeps the heading)
                     az_rel = ((face - az_n if arm == "right" else az_n - face) + math.pi) % (2 * math.pi) - math.pi
-                pose = ref_block_stance(body, arm, aim[0], stand_trunk, az_rel, iters, lean)
+                pose = ref_block_stance(body, arm, aim[0], stand_trunk, az_rel, iters, lean,
+                                        row=aim[3] if face is not None else None)
                 if pose is not None or face is None:
                     break
-                left = left[np.linalg.norm(left - aim[0], axis=1) > 1e-6]
             if pose is None:
                 break
             n, (yaw, c, heel) = aim[0], pose
@@ -837,8 +900,49 @@ class Flight:
         return n, float(v_in @ n + np.linalg.norm(d) * (m_eff + self.m) / ((1 + self.e) * m_eff))
 
 
+    def block_flights(self, B, v_in, normals=None, m_eff=None, v_s=None, swing=0.0):
+        """block_aims' normals (BLOCK_ELEV x BLOCK_AZ, or normals), the rows of those the ball comes off (towards the
+        palm) and the ball's velocities off them."""
+        el, az = np.meshgrid(BLOCK_ELEV, BLOCK_AZ)
+        N = np.c_[(np.cos(el) * np.cos(az)).ravel(), (np.cos(el) * np.sin(az)).ravel(), np.sin(el).ravel()] \
+            if normals is None else np.atleast_2d(np.asarray(normals, float))
+        v_in = np.asarray(v_in, float)
+        m_eff = (PUSH_MEFF if swing else BLOCK_MEFF) if m_eff is None else m_eff
+        un = N @ (v_in if v_s is None else v_in - np.asarray(v_s, float)) - PUSH_SPEED * swing
+        rows = np.flatnonzero(un < 0)
+        return N, rows, v_in - ((1 + self.e) * m_eff / (m_eff + self.m) * un[rows])[:, None] * N[rows]
+
+    def block_fly(self, B, V):
+        """fly(B, V, t_max=5.0), from the memo when prefetch_blocks flew them already."""
+        key = (np.asarray(B, float).tobytes(), V.tobytes())
+        got = self.memo.get(key) if hasattr(self, "memo") else None
+        return got if got is not None else self.fly(B, V, t_max=5.0)
+
+    def prefetch_blocks(self, B, v_in, specs):
+        """The block flights (block_flights) of each (normals, swing) of specs at B in one fly, into the memo that
+        block_fly reads (each flight's arithmetic is its own: the same as one by one); the memo before them gone."""
+        Vs = []
+        for normals, swing in specs:
+            V = self.block_flights(B, v_in, normals, swing=swing)[2]
+            if not any(V.shape == W.shape and np.array_equal(V, W) for W in Vs):
+                Vs.append(V)
+        self.memo = {}
+        if not Vs:
+            return
+        land, top, cross = self.fly(B, np.concatenate(Vs), t_max=5.0)
+        i, b = 0, np.asarray(B, float).tobytes()
+        for V in Vs:
+            self.memo[(b, V.tobytes())] = (land[i:i + len(V)], top[i:i + len(V)], cross[i:i + len(V)])
+            i += len(V)
+
     def block_aim(self, B, v_in, h: int, target, court, rise=0.8, over=False, m_eff=None, normals=None,
                   v_s=None, swing=0.0):
+        """block_aims' first answer (n, v_out, "pass" | "return"), or None."""
+        got = next(self.block_aims(B, v_in, h, target, court, rise, over, m_eff, normals, v_s, swing), None)
+        return None if got is None else got[:3]
+
+    def block_aims(self, B, v_in, h: int, target, court, rise=0.8, over=False, m_eff=None, normals=None,
+                   v_s=None, swing=0.0):
         """A block's normal (a still palm of effective mass m_eff) for a ball whose centre meets it at B coming in at
         v_in, defending half h of the court (half length, half width, the net's top, the antennae's y): of the normals
         (BLOCK_ELEV x BLOCK_AZ) whose ball rises at least `rise` and comes down in our half (0.3 m inside its lines,
@@ -847,17 +951,13 @@ class Flight:
         active block's at any rise, the clearest of the net up to RETURN_CLEAR, then nearest the half's middle); over:
         those over the net first; normals: these (unit, rows) in place of the grid; v_s: the palm's velocity (moving);
         swing: the palm's speed along each normal on top (m/s: an active block, plan.block_push; the palm then of
-        effective mass PUSH_MEFF, at PUSH_SPEED x swing, as measured). (n, v_out, "pass" | "return") or None."""
+        effective mass PUSH_MEFF, at PUSH_SPEED x swing, as measured). Yields (n, v_out, "pass" | "return", its row of
+        normals), then the same of the normals left once those within 1e-6 of it are taken out, and so on (each
+        flight's arithmetic is its own: as block_aim of the normals left, the flights computed once)."""
         half_l, half_w, net_top, ant_y = court
-        el, az = np.meshgrid(BLOCK_ELEV, BLOCK_AZ)
-        N = np.c_[(np.cos(el) * np.cos(az)).ravel(), (np.cos(el) * np.sin(az)).ravel(), np.sin(el).ravel()] \
-            if normals is None else np.atleast_2d(np.asarray(normals, float))
-        v_in = np.asarray(v_in, float)
-        m_eff = (PUSH_MEFF if swing else BLOCK_MEFF) if m_eff is None else m_eff
-        un = N @ (v_in if v_s is None else v_in - np.asarray(v_s, float)) - PUSH_SPEED * swing
-        N, un = N[un < 0], un[un < 0]
-        V = v_in - ((1 + self.e) * m_eff / (m_eff + self.m) * un)[:, None] * N
-        land, top, cross = self.fly(B, V, t_max=5.0)
+        N_all, rows, V = self.block_flights(B, v_in, normals, m_eff, v_s, swing)
+        N = N_all[rows]
+        land, top, cross = self.block_fly(B, V)
         up = top - B[2] >= rise
         x, y = land[:, 0] * h, land[:, 1]
         inside = np.abs(y) <= half_w - 0.3
@@ -869,11 +969,17 @@ class Flight:
         back = top if not swing else np.minimum(cross[:, 0] - self.r - net_top, RETURN_CLEAR) - \
             0.1 * np.hypot(land[:, 0] + h * half_l / 2, land[:, 1])     # (an active block's return: clear of the
                                                      # net by RETURN_CLEAR, then nearest the other half's middle)
-        for kind, ok, score in (("return", ret, back), ("pass", own, near))[::1 if over else -1]:
-            if ok.any():
-                j = int(np.argmax(np.where(ok, score, -np.inf)))
-                return N[j], V[j], kind
-        return None
+        alive = np.ones(len(N_all), bool)
+        while True:
+            for kind, ok, score in (("return", ret, back), ("pass", own, near))[::1 if over else -1]:
+                ok = ok & alive[rows]
+                if ok.any():
+                    j = int(np.argmax(np.where(ok, score, -np.inf)))
+                    break
+            else:
+                return
+            yield N[j], V[j], kind, int(rows[j])
+            alive &= np.linalg.norm(N_all - N[j], axis=1) > 1e-6
 
 
 def rotations(a):
@@ -1100,8 +1206,15 @@ TOSS = 1.15                                      # m: our toss
 SERVE_TURN = 0.7                                 # rad: the server turns at most this far off facing the net
 SERVE_WIND = 1.5                                 # m/s: how far off its reading of the wind a two-hand service is chosen
                                                  # to be legal still (a windsock's reading in a strong wind)
-SERVE_AT_S = 1.5                                 # s: low level, a two-hand service's rows this long after the
-                                                 # whistle (as its recipes were rehearsed: servefit.SETTLES)
+SERVE_AT_S = 0.8                                 # s: low level, a two-hand service's rows this long after the
+                                                 # whistle, FALCON's stance not yet settled (task 68; its recipes
+                                                 # were rehearsed at 1.5 s, servefit.SETTLES): the ball lands
+                                                 # shorter and steeper (1.8 m off the net, 2.5 m at 1.5 s), BOSS
+                                                 # returns 29 % of them (50 %); vs BOSS 398 of 560 games won (272;
+                                                 # 1.0 s 367, 0.6 s into the net)
+SERVE_STRONG = (0.7, 3.0)                        # (s, m/s): those rows this soon instead while the wind blows this
+                                                 # strong or stronger (task 68: vs BOSS in such winds, held-out
+                                                 # seeds, 208 of 366 games won vs 181 at SERVE_AT_S, paired z 2.21)
 SERVE_WAIT_S = 3.0                               # s: low level, a two-hand service with no view of a windsock yet
                                                  # waits for one, its rows at most this long after the whistle (its
                                                  # contact ~0.75 s later, inside 12.4.4's 5 s): live, the first
@@ -1248,7 +1361,7 @@ class Reference:
             if "caps" in cmd:                                  # (SECOND_CAPS: these walking limits at most)
                 w = {**w, **{k: min(w[k], v) for k, v in cmd["caps"].items() if k in w}}
             nav = Navigator(w, cmd["x"], cmd["y"], None, cmd["yaw"], hold_face=True, lag=self.nav_lag)
-            ch["walk"], ch["nav"] = (k, rows(nav, rob, HORIZON)), nav
+            ch["walk"], ch["nav"] = (k, rows(nav, rob, WALK_ROWS)), nav
         elif cmd["type"] == "toss":
             got, why = toss(self.body, rob, rob["arm_targets"], cmd["height"])
             if why:
@@ -1307,9 +1420,16 @@ class Reference:
         if path[-1][1][0] * h <= -0.5:                                 # it comes down on the other half
             if self.mode != "defend" and self.last_hitter is not None:
                 self.mode = "defend"
-                for e, y in zip(sorted(robots), (SPOT_Y, -SPOT_Y)):
-                    self.send(st, e, {"type": "move", "x": h * DEFEND_X, "y": y if len(robots) == 2 else SPOT_Y * self.zone[e],
+                x, y0 = DEFEND_AFTER if len(robots) == 2 else (DEFEND_X, SPOT_Y)
+                for e, y in zip(sorted(robots), (y0, -y0)):
+                    self.send(st, e, {"type": "move", "x": h * x, "y": y if len(robots) == 2 else SPOT_Y * self.zone[e],
                                       "yaw": yaw})
+            elif self.mode != "defend" and SERVED_DEFEND and st["serving"] and len(robots) == 2 and \
+                    all(int(round(t * RATE)) > getattr(self, "brace_until", {}).get(e, -1) for e in robots):
+                self.mode = "defend"                                   # our service on its way: both to SERVED_DEFEND
+                for e, y in zip(sorted(robots, key=lambda e: -robots[e]["y"]), (SERVED_DEFEND[1], -SERVED_DEFEND[1])):
+                    dx = SERVED_ROLE_DX if e == st.get("server") else -SERVED_ROLE_DX     # (our server further back)
+                    self.send(st, e, {"type": "move", "x": h * (SERVED_DEFEND[0] + dx), "y": y, "yaw": yaw})
             return
         steady = self.track.steady()
         land = path[-1][1]
@@ -1339,6 +1459,11 @@ class Reference:
         old = self.key if isinstance(self.key, tuple) and self.key[1] == nxt else None   # our block of this touch
         done, chase = None, None
         who0 = self.pick(robots, nxt, (0.0, 0.0)) if nxt > 1 else None      # (touch 2, 3: the one who takes it)
+        first = self.flight.down_through(path, 1.0)                         # (ref_block_plan's first round: both
+        if first is not None:                                                # arms' and swings' flights at once)
+            self.flight.prefetch_blocks(first[1], first[2], [
+                (face_normals(yaw, a)[0] if self.KEEP_FACE else None, sw) for a in ("right", "left")
+                for sw in [self.PUSH] * bool(self.PUSH) + [0.0]])
         for arm in ([old[3]] if old else []) + [a for a in ("right", "left") if not old or a != old[3]]:
             face, lean = (yaw, self.lean({who0: robots[who0]} if who0 in robots else robots)) if self.KEEP_FACE \
                 else (None, 0.0)
@@ -1490,7 +1615,8 @@ class Reference:
     @staticmethod
     def lean(robots) -> float:
         """How far our robots' trunks lean forward now (rad; their mean pitch, within LEAN)."""
-        return float(np.clip(np.mean([r.get("pitch", 0.0) for r in robots.values()]), *LEAN))
+        return round(float(np.clip(np.mean([r.get("pitch", 0.0) for r in robots.values()]), *LEAN)) / LEAN_STEP) * \
+            LEAN_STEP                                   # (in LEAN_STEP steps: the block postures of BLOCK_TABLE)
 
     def candidates(self, robots, nxt, stand):
         """Who may take hit nxt, in order: the first hit by whoever already has it, then the nearer robot."""
@@ -1519,8 +1645,8 @@ class Reference:
         wind read first; of the recipes whose ball our model sends in from where the server stands, facing as it does
         (recipe_aim: a turn on its feet would change how the stroke meets the ball), in its reading of the wind and in
         that reading SERVE_WIND off each way if any are, the most robust (the share of legal services in its
-        rehearsals), the nearest our aim of those; at SERVE_AT_S after the whistle (as rehearsed:
-        FALCON's stance settled) its rows as one arm plan, open loop (serve_rows: the left palm's toss, its velocity
+        rehearsals), the nearest our aim of those; at SERVE_AT_S after the whistle (FALCON's stance not yet
+        settled; SERVE_STRONG in a strong wind) its rows as one arm plan, open loop (serve_rows: the left palm's toss, its velocity
         made up for the wind's drift until the contact, while the right arm winds up and strikes); with no view of
         a windsock yet it waits for one, its rows as late as SERVE_WAIT_S after the whistle."""
         rob = st["robots"][e]
@@ -1552,8 +1678,9 @@ class Reference:
         if abs((rob["yaw"] - s["yaw"] + math.pi) % (2 * math.pi) - math.pi) > 0.03:
             self.key = None                                            # (it has turned since: chosen again)
             return
-        if clock > 5.0 - SERVE_AT_S + 0.005:
-            return                                                     # (its rows at SERVE_AT_S)
+        at_s = SERVE_STRONG[0] if math.hypot(*self.flight.wind[:2]) >= SERVE_STRONG[1] else SERVE_AT_S
+        if clock > 5.0 - at_s + 0.005:
+            return                                                     # (its rows at at_s)
         rec, R = self.serves[s["rec"]], rot_z(rob["yaw"])
         v, T = R @ np.array(rec["v_toss"]), (rec["k_c"] - rec["k_toss"]) / RATE - 0.1
         p0 = self.held(rob)[1] + [0.0, 0.0, 0.1]                       # (about where and when the ball leaves)
@@ -1564,7 +1691,8 @@ class Reference:
         if why:
             return
         self.key, self.aimed = "serve", (h, s["aim"], t + rec["k_c"] / RATE)
-        self.queue.append({"type": "plan", "entity": e, "groups": ["arms"], "q": np.round(Q, 4).tolist(),
+        self.queue.append({"type": "plan", "entity": e, "groups": ["arms"], "k_toss": rec["k_toss"],
+                           "q": np.round(Q, 4).tolist(),
                            "qd": np.round(QD, 3).tolist(),
                            **({"kp": OPEN_KP, "kd": OPEN_KD} if self.spec.get("open_control") else {})})
 
@@ -1704,6 +1832,7 @@ class OwnHit:
 
     def __init__(self, spec):
         self.mod, self.spec = fresh("pp_hit"), spec
+        self.mod.warm()
 
     def call(self, fn, *args, state):
         f = getattr(self.mod, fn, None)
@@ -1717,10 +1846,17 @@ BRACE = True                        # a server stands braced (its legs held at t
 BRACE_KP, BRACE_KD = 8.0, 3.0       # the braced legs' gains: the runner's x these (at the runner's own gains a still
                                     # stance falls within 1.3 s; x 8 stands)
 BRACE_AFTER = 0.4                   # s: a server stays braced this long after its stroke's contact
+TOSS_HOLD = 8                       # control steps: no new command to our server from its toss's first row
+                                    # until this many after it (the ball leaves at about 6), the toss's rows the last
+                                    # command's (ROWS of them): one reply late meanwhile repeated a row of the toss
+                                    # (vs BOSS, our service 1.0 s after the whistle, x1's late replies: 1 % of services
+                                    # touched before the stroke); None: every call
+LAND_SKIP = 3                       # control steps: no command once the ball lands within these (landing)
 ROWS = 16                           # rows per joints command (one per control step; the last holds if the next is late:
                                     # on the live service at x1 a command came every 8 steps, p90 13, with 4 rows the
                                     # arms stopped between them and the toss and the stroke went astray)
-DECIDE_EVERY = 5                    # control steps between two of the reference's decisions (local play: its act; the
+EVERY = 2                           # control steps between two calls (sport.toml [devworld.practice_player] every)
+DECIDE_EVERY = 4                    # control steps between two of the reference's decisions (local play: its act; the
                                     # live service: its camera thread's thinks, at most one per DECIDE_EVERY steps: a think
                                     # at every frame took the interpreter from the control thread, 11-20 ms of every 10)
 LOCAL_DELAY = 1                     # local play: steps from the state a command was made on to the step it takes
@@ -1728,10 +1864,19 @@ LOCAL_DELAY = 1                     # local play: steps from the state a command
 RX_POLICY = True                    # their service received by our copy of the receiving policy (lowlevel/reference/
                                     # receiver.py, task 42's: the coordinator's decision of 11-02, item 82), both
                                     # robots from their service's situation to our first touch, on our camera estimate
-RX_RALLY = False                    # their rally balls too (none of our touches since theirs, coming down on our half,
-                                    # seen while still on their side): the receiving policy until our first touch.
-                                    # Off: those are the decisions' (cluster, 11-03: vs the BOSS 19/112 off, 14/112 on)
-READY = True                        # their service: once the receiving policy has picked the receiver, its partner
+RX_RALLY = True                     # their rally balls too (none of our touches since theirs, coming down on our half,
+                                    # seen while still on their side): the receiving policy until our first touch (task
+                                    # 61, cluster, with DEFEND_AFTER and SERVED_DEFEND: our first touch of their rally
+                                    # balls a palm's 34 % -> 89 %; vs the BOSS 94 -> 109 of 224; off, with them, 82)
+DEFEND_AFTER = (2.4, 1.0)           # m (off the net, either side of the middle): where both wait for their attack once
+                                    # our ball is over (task 61, cluster vs the BOSS, 224 games: 2.8 m 106 won, 2.4 m 109)
+SERVED_DEFEND = (2.2, 0.3)          # m: the same once our service is on its way (it left them where they served from),
+SERVED_ROLE_DX = 0.6                # m: our server's spot this much further off the net, its partner's nearer: 2.8 and
+                                    # 1.6 m (task 69: the BOSS's ball after our service, its second touch's policy's,
+                                    # blind to where we stand, comes down at the palms 1.9 m off the net in the middle,
+                                    # 80 % within 0.9 m of it; vs the BOSS, 560 games: our service's points won
+                                    # 62.8 -> 65.6 %, untouched 12.1 -> 6.3 % of them; 2.4 m and 1.0 m apart before)
+PARTNER_READY = True                # their service: once the receiving policy has picked the receiver, its partner
                                     # leaves the policy and waits beside where the receiver meets the service, for the
                                     # second touch (the policy's pass comes down near its receiver: across 0.1 +- 0.9 m,
                                     # 0.5 m further off the net, about 1.0 s after the touch: no time to walk far)
@@ -1740,22 +1885,25 @@ READY_GAP, READY_BACK = 0.7, 0.3    # m: across from where the receiver meets th
 READY_X = (1.8, 3.4)                # m off the net: the partner's wait within these
 READY_Z = 0.9                       # m: where the receiver meets the service (its palms' height, coming down)
 SECOND_POLICY = True                # our pass after a receive played by our own second touch's policy (pp_second_g1.npz,
-                                    # task 42's pps3 final: trained on our runner from the passes of our matches; the Receiver
+                                    # task 61's pps6g at 6800: task 42's pps3 trained on from the passes of our matches with
+                                    # SECOND_SPOT 2.3, the good receives weighted 20; the Receiver
                                     # network, as the open reference's lowlevel/reference/second.npz): once
-                                    # the receiver is chosen the partner walks to SECOND_SPOT (READY off); from our first
+                                    # the receiver is chosen the partner walks to SECOND_SPOT (PARTNER_READY off); from our first
                                     # touch it is the policy's, on our true ball, until SECOND_AFTER s after the next
                                     # touch (at most SECOND_MAX s); the decisions wait meanwhile
-SECOND_SPOT = (1.3, 0.0)            # m (off the net, y): where the partner waits for the pass (the policy's start;
-                                    # cluster 11-03: 1.0 m 104/256 games won over the four levels, 1.3 m with RCV_BACK 108)
+SECOND_SPOT = (2.3, 0.0)            # m (off the net, y): where the partner waits for the pass (the policy's start;
+                                    # cluster 11-03: 1.0 m 104/256 games won over the four levels, 1.3 m with RCV_BACK 108;
+                                    # task 61, vs the BOSS 560 games: 1.3 m 147, 2.0 m 168, 2.3 m 172, 2.6 m 154)
 RCV_BACK = 1.4                      # m off the net: the receiver, handed over to the decisions while the second touch's
                                     # policy plays, walks back to it, its arms back where they were when the receiving
                                     # policy took over (else it ran on into the net with its arms out: 144 of our 155
                                     # net faults against the BOSS; 79 then)
 SECOND_CLEAR = 0.8                  # m: the spot moved along y this far from where the ball comes down, if nearer
 SECOND_AFTER, SECOND_MAX = 0.3, 3.0     # s
-SECOND_CAPS = {"vx_max_m_s": 0.8, "vx_back_max_m_s": 0.8, "vy_max_m_s": 0.5, "wz_max_rad_s": 1.0}
+SECOND_CAPS = {"vx_max_m_s": 0.8, "vx_back_max_m_s": 0.8, "vy_max_m_s": 0.8, "wz_max_rad_s": 1.0}
                                     # the partner's walk to SECOND_SPOT at most these (the opponents' limits:
-                                    # slower at the policy's takeover, fewer falls under it)
+                                    # slower at the policy's takeover, fewer falls under it; task 61: vy 0.5 -> 0.8,
+                                    # vs the BOSS 172 -> 173 of 560, its second touches 45 % -> 48 %)
 LATE = (0.3, 0.15)                  # s: a block planned at least this far ahead (touch 1; touches 2, 3: the arm
                                     # swing's own checks refuse what it cannot reach in time)
 TORSO_ON_PELVIS = (-0.0039635, 0.0, 0.044)   # m: torso_link's origin in waist_yaw_link (the pelvis turned by the waist's
@@ -1864,6 +2012,14 @@ class OpenReference(Reference):
 
     KEEP_FACE = True                    # (our runner turns and walks badly at once: a block met turning missed it)
     PUSH = 3.0                          # (a still palm sends a service dropping at 6-8 m/s up 0.2 m: e about 0.3)
+    RX_WEIGHTS = "pp_receiver_strong_g1.npz"    # its receiving policy's weights (pp_receiver.py; task 67, 11-06: the
+    # BOSS's c5 100 more iterations on the BOSS's balls in our matches (60 %, the rest serves_ref50; its rally balls 3
+    # times as often), on the true ball, without the pass's aim reward: its own file, not the official opponent's (the
+    # opponents are black boxes); vs the BOSS 329/560 won, 272 with c5 (paired z 4.12); new seeds 2001-2560 321/560,
+    # 299; L1-L3 47/48/37)
+    RX_RALLY_WEIGHTS = "pp_second_g1.npz"       # their rally balls (RX_RALLY) received with our second touch's
+    # policy instead (task 69: it plays our first touch of them mostly straight back over the net, 70 % of them, half of
+    # those won; the receiving policy's went out 25 % of the time, mostly over a sideline; vs the BOSS 479/560 won, 441)
 
     def __init__(self, spec, seat, seed=0):
         skill = OwnHit(spec)                                        # (its strokes: our hit's, as /spec strokes)
@@ -1871,6 +2027,7 @@ class OpenReference(Reference):
         robot = dict(spec["robot"], walking={**spec["robot"]["walking"], **self.run.WALKING})   # (our runner's)
         super().__init__(dict(spec, robot=robot, strokes=skill.mod.strokes_spec(), serves=skill.mod.serves_spec()),
                          seat, seed, skill=skill)
+        load_postures(self.body)                                    # (the block postures before play)
         self.nav_lag = self.run.LAG
         pd = (spec.get("open_control") or {}).get("pd") or {}
         n = len(spec["robot"]["joints"])
@@ -1895,6 +2052,7 @@ class OpenReference(Reference):
 
     def new_rally(self):
         super().new_rally()
+        self.toss_k = {}                                            # robot -> the step of its toss's first row
         if hasattr(self, "arms"):
             self.arms, self.brace_until = {}, {}
             self.rx, self.sp = None, None
@@ -1942,6 +2100,7 @@ class OpenReference(Reference):
                 if body:
                     self.plan(st, e, body, k + 1)
             elif item["type"] == "plan":                   # a two-hand service's rows (serve_two)
+                self.toss_k[e] = k + 1 + item.pop("k_toss")   # (the toss's first row: TOSS_HOLD)
                 self.plan(st, e, item, k + 1)
                 if self.aimed:
                     self.brace_until[e] = int(round((self.aimed[2] + BRACE_AFTER) * RATE))
@@ -1982,7 +2141,7 @@ class OpenReference(Reference):
             if nav.there and abs(wrap(nav.face - rob["yaw"])) <= nav.face_tol:
                 continue
             nav.via = detour(p, nav.goal, [(r["x"], r["y"]) for f, r in st["robots"].items() if f != e])
-            ch["walk"] = (k, rows(nav, rob, HORIZON))
+            ch["walk"] = (k, rows(nav, rob, WALK_ROWS))
 
     # ------------------------------------------------------------------ the control layer
     def placement(self, st) -> bool:
@@ -2000,6 +2159,8 @@ class OpenReference(Reference):
         if rob.get("fallen"):
             self.legs.pop(e, None)                     # (stood up again: afresh)
             return None
+        if TOSS_HOLD is not None and e in self.toss_k and -1 < k - self.toss_k[e] <= TOSS_HOLD:
+            return None                                # (TOSS_HOLD: braced, the last command's rows go on)
         lg = self.legs.get(e)
         if lg is None:
             lg = self.legs[e] = Legs(self.run)
@@ -2041,6 +2202,10 @@ class OpenReference(Reference):
         robots are our receiving policy's: its state then; None otherwise (handed over: the arms and the waist held
         where the policy left them, the decisions' plans from then on)."""
         sit = st.get("situation")
+        if isinstance(self.rx, dict) and self.rx.get("pt") != self.point_key(st):
+            for e in self.rx["out"]:                        # (a rally ball of theirs ended the point before our
+                self.legs.pop(e, None)                      # touch: the robots placed afresh, nothing handed over;
+            self.rx = None                                  # else our server's arms were the policy's: no service)
         if RX_RALLY and self.rx is not None and not isinstance(self.rx, dict) and self.incoming(st):
             self.rx = None                                  # (RX_RALLY: their rally ball, received as a service)
         if not RX_POLICY or self.rx is False:
@@ -2048,7 +2213,7 @@ class OpenReference(Reference):
         if self.rx is None:
             if (sit != "service" or st.get("serving")) and not (RX_RALLY and self.incoming(st)):
                 return None
-            self.rx = {"who": None, "out": {}, "t": {}}
+            self.rx = {"who": None, "out": {}, "t": {}, "pt": self.point_key(st), "rally": sit == "rally"}
             self.note("rx", sit=sit)
         if sit not in ("service", "rally") or st.get("your_hits", 0) > 0:
             tr = truth_of(st)
@@ -2187,6 +2352,12 @@ class OpenReference(Reference):
             cmd["tau"] = np.zeros((ROWS, len(kp))).tolist()
         return cmd
 
+    @staticmethod
+    def point_key(st):
+        """The score now (a receive state belongs to one point)."""
+        sc = st.get("score") or {}
+        return sc.get("you"), sc.get("opponent")
+
     def incoming(self, st) -> bool:
         """RX_RALLY: a rally ball of theirs (none of our touches since theirs) coming down on our half."""
         if st.get("situation") != "rally" or st.get("your_hits", 0) > 0 or not self.track.steady():
@@ -2216,10 +2387,10 @@ class OpenReference(Reference):
         return self.track.at(st["time_s"]) if e == rp["who"] else None
 
     def ready(self, st, rp, land):
-        """READY: the receiver's partner off the receiving policy (its arms and waist held where the policy left them),
+        """PARTNER_READY: the receiver's partner off the receiving policy (its arms and waist held where the policy left them),
         walking beside where the receiver meets the service (land: READY_Z up), facing the net."""
         free = [f for f in st["robots"] if f != rp["who"]]
-        if not READY or SECOND_POLICY or not free:
+        if not PARTNER_READY or SECOND_POLICY or not free:
             return
         e, h = free[0], st["half"]
         rp["free"] = e
@@ -2256,9 +2427,11 @@ class OpenReference(Reference):
     def rx_command(self, st, e, k, first, rp, lg):
         """Robot e's joints command while the receiving policy plays: a policy step every 2 control steps (its walking
         command to our runner, the waist and arms' two rows at its gains), the rows from `first`, the last held."""
-        pol = self.rx_pols.get(e)
+        key = (e, bool(rp.get("rally")))                     # (their rally balls: RX_RALLY_WEIGHTS)
+        pol = self.rx_pols.get(key)
         if pol is None:
-            pol = self.rx_pols[e] = shared("pp_receiver").Receiver()   # (pp_receiver_g1.npz)
+            pol = self.rx_pols[key] = shared("pp_receiver").Receiver(
+                HERE / (self.RX_RALLY_WEIGHTS if key[1] else self.RX_WEIGHTS))
         rob = st["robots"][e]
         if e not in rp["out"]:
             pol.reset(np.r_[lg.waist, rob["arm_targets"]])
@@ -2283,33 +2456,104 @@ class OpenReference(Reference):
 
 
     def act(self, view):
-        """Local play (a call every control step): the decisions every DECIDE_EVERY steps, then one robot's command,
-        the robots in turn; the delay to the live service's emulated (its rows from now, new targets from
-        LOCAL_DELAY steps on)."""
+        """A call every EVERY control steps (local play too: local_every_s): both robots' commands (a batch; in a
+        stepped practice world one robot's a call, in turn: batched), then
+        every DECIDE_EVERY steps the decisions. In a realtime world (realtime_thread) the decisions run on a thread
+        while the reply goes and the world steps: a call takes the commands' time only; the next one waits for them
+        to end, or sends nothing while they still run (a hit's planning, up to 0.2 s). The live service's delay is
+        emulated (the rows from now, new targets from LOCAL_DELAY steps on)."""
+        w = self.__dict__.get("_worker")
+        if w is not None and w.is_alive():           # (realtime: a decision still running - a hit's planning, up to
+            self.overran = getattr(self, "overran", 0) + 1    # 0.2 s - the loop not held: no command this call, the
+            if self.overran <= 20 or self.overran % 100 == 0:  # last one's rows go on)
+                import sys
+                print(f"practice player: a decision still running at {view['state'].get('time_s')} s: no command "
+                      f"this call ({self.overran})", file=sys.stderr, flush=True)
+            return None
+        self.settle()
         st = view["state"]
         if st.get("situation") == "between_rallies" or "robots" not in st:
-            self.think(view)
-            self.placement(st)
+            self.later(view, placement=True)
             return None
         if self.placement(st):
             self.legs, self.arms = {}, {}
         k = int(round(st["time_s"] * RATE))
-        if self.decided is None or k - self.decided >= DECIDE_EVERY or k < self.decided:
+        due = self.decided is None or k - self.decided >= DECIDE_EVERY or k < self.decided
+        if due:
             self.decided = k
-            self.think(view)
         ents = sorted(st["robots"])
-        for _ in ents:
-            e = ents[self.turn % len(ents)]
-            self.turn += 1
-            cmd = self.command(st, e, k, k)
-            if cmd is not None:
-                return cmd
-        return None
+        if len(ents) > 1 and not batched(view):         # a stepped practice world: one robot a call, in turn
+            self.turn_of = (getattr(self, "turn_of", -1) + 1) % len(ents)
+            ents = [ents[self.turn_of]]
+        cmds = [] if self.landing(st) else \
+            [c for c in (self.command(st, e, k, k) for e in ents) if c is not None]
+        if due:
+            self.later(view)
+        return None if not cmds else cmds[0] if len(cmds) == 1 else {"acts": cmds}
+
+    def landing(self, st) -> bool:
+        """The true ball comes down to the sand within LAND_SKIP control steps (the point ends: a command received
+        then is refused, the world no longer running; the last one's rows go on)."""
+        tr = truth_of(st)
+        if tr is None:
+            return False
+        z, vz, t = float(tr["ball"]["pos"][2]) - self.flight.r, float(tr["ball"]["vel"][2]), LAND_SKIP / RATE
+        return z + vz * t - 4.905 * t * t < 0
+
+    local_every_s = EVERY / RATE                       # core 0.5.27: local play calls it as the practice world does
+
+    def later(self, view, placement=False):
+        """The decisions on view (and with placement the placement's, as between rallies): now, or in a realtime
+        world (realtime_thread) on a thread of their own, joined by the first call after they end (settle)."""
+        def run():
+            self.think(view)
+            if placement:
+                self.placement(view["state"])
+        if not realtime_thread(view):
+            return run()
+        import sys
+        import threading
+        if not getattr(self, "_switch", False):            # (the reply's thread waits at most this for the GIL)
+            sys.setswitchinterval(2e-4)
+            self._switch = True
+
+        def guarded():
+            try:
+                run()
+            except BaseException as exc:  # noqa: BLE001  (raised again by the next call: a fault, as when synchronous)
+                self._worker_exc = exc
+        self._worker = threading.Thread(target=guarded, daemon=True)
+        self._worker.start()
+
+    def settle(self):
+        """The decisions still being made on their thread: waited for; their failure raised here."""
+        w = self.__dict__.pop("_worker", None)
+        if w is not None:
+            w.join()
+        exc = self.__dict__.pop("_worker_exc", None)
+        if exc is not None:
+            raise exc
 
 
 
+
+
+def batched(view) -> bool:
+    """Whether the world takes both robots' commands in one call (a batch {"acts": [...]}): local play and a realtime
+    world do (core 0.5.27: core/local.py receive, the live service); a stepped practice world (core/practice.py pp_step)
+    takes one act a call. Its observation is the one that carries an obs_id (local play's is empty, a realtime world's
+    state-only one has none)."""
+    return "obs_id" not in (view.get("observation") or {})
+
+
+def realtime_thread(view) -> bool:
+    """A realtime world's state-only observation (sport.toml [devworld.practice_player] realtime_images = false): the
+    world steps on while we compute, so the decisions go on a thread of their own (OpenReference.later)."""
+    ob = view.get("observation") or {}
+    return ob.get("frames") == [] and "note" in ob and "obs_id" not in ob
 
 
 class Strong(OpenReference):
     """The practice player's default mode (C3.2, the strongest program we have at its interface): the open reference's
     play on its own side's true ball and wind (C3.3: truth_of), its own hit, runner and receiver (pp_*.py)."""
+

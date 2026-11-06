@@ -1,7 +1,8 @@
-"""Our reference's copy of the beach volleyball receiver (receiver/receiver.py, task 42's; weights receiver.npz here, a
-copy of receiver/receiver_g1.npz): a 50 Hz policy that receives a service, pure numpy at run time (trained in mjlab:
-receiver/train/receiver_task.py). The open reference (builtin_players.OpenReference) receives their service with it
-on its own estimate of the ball (its cameras).
+"""Our reference's copy of the beach volleyball receiver (receiver/receiver.py, task 42's network; its own weights
+pp_receiver_strong_g1.npz here, task 67's: the BOSS's c5 (receiver/receiver_g1.npz) trained 100 more PPO iterations
+on the BOSS's balls in our matches, so no official opponent's or reference skill's file): a 50 Hz policy that
+receives a service, pure numpy at run time (trained in mjlab: receiver/train/receiver_task.py). The practice player
+receives their service with it on its own side's true ball.
 
 Every 20 ms it reads the robot and the ball and gives the platform's running policy a walking command (vx, vy, wz;
 robot frame) and the waist and arms 17 joint targets as two 10 ms rows (inside the joint ranges and speed limits, so a
@@ -28,7 +29,7 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-WEIGHTS = HERE / "pp_receiver_g1.npz"
+WEIGHTS = HERE / "pp_receiver_strong_g1.npz"
 
 
 def mlp(layers, x):
@@ -39,9 +40,21 @@ def mlp(layers, x):
     return x
 
 
+_LOADED: dict = {}
+
+
+def _weights(path) -> dict:
+    """The weights file's arrays, read once per process (the policies are made afresh every rally: task 61)."""
+    key = str(path)
+    if key not in _LOADED:
+        with np.load(path) as z:
+            _LOADED[key] = {k: z[k] for k in z.files}
+    return _LOADED[key]
+
+
 class Receiver:
     def __init__(self, weights=WEIGHTS):
-        z = np.load(weights)
+        z = _weights(weights)
         n = int(z["n_layers"])
         self.layers = [(z[f"w{k}"].astype(float), z[f"b{k}"].astype(float)) for k in range(n)]
         self.mean, self.std, self.eps = z["obs_mean"].astype(float), z["obs_std"].astype(float), float(z["obs_eps"])

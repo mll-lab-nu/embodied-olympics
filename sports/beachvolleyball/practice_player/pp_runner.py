@@ -83,12 +83,25 @@ def gravity_in(quat):
     return np.array([2 * (-z * x + w * y), -2 * (z * y + w * x), 1 - 2 * (w * w + z * z)])
 
 
+_LOADED: dict = {}
+
+
+def _weights(path) -> dict:
+    """The weights file's arrays, read once per process (a robot's legs are made afresh after every placement: 12 ms
+    a read, task 61)."""
+    key = str(path)
+    if key not in _LOADED:
+        with np.load(path) as z:
+            _LOADED[key] = {k: z[k] for k in z.files}
+    return _LOADED[key]
+
+
 class Runner:
     """The runner for one robot: the observation history and the last action; step() every 20 ms. For the rig and the
     arbiter like falcon.py's Falcon (default: the legs' stance, kp / kd: the legs' PD, reset, targets, state)."""
 
     def __init__(self, weights=WEIGHTS, cap=None):
-        z = np.load(weights)
+        z = _weights(weights)
         n = int(z["n_layers"])
         self.layers = [(z[f"w{k}"].astype(float), z[f"b{k}"].astype(float)) for k in range(n)]
         self.mean, self.std = z["obs_mean"].astype(float), z["obs_std"].astype(float)
@@ -100,9 +113,9 @@ class Runner:
         self.history_len = int(z["history"])
         self.cmd_lo, self.cmd_hi = z["command_min"].astype(float), z["command_max"].astype(float)   # training
         self.terms = (3, 3, len(self.cmd_lo), N_JOINT, N_JOINT, N_LEG)    # one frame of each term (docstring)
-        self.height_nominal = float(z["height_nominal"]) if "height_nominal" in z.files else None
+        self.height_nominal = float(z["height_nominal"]) if "height_nominal" in z else None
         self.height = self.height_nominal
-        self.fixture = (z["parity_obs"], z["parity_action"]) if "parity_obs" in z.files else None
+        self.fixture = (z["parity_obs"], z["parity_action"]) if "parity_obs" in z else None
         self.set_cap(cap)
         self.reset()
 

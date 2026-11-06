@@ -33,6 +33,88 @@ PINNED = bool(os.environ.get("PP_PIN"))        # PP_PIN=1: the practice player s
 
 PLUGIN = str(HERE / "plugin.py")
 
+LATE = [(int(d), float(w)) for d, w in (x.split(":") for x in os.environ["PP_LATE"].split(","))] \
+    if os.environ.get("PP_LATE") else None     # PP_LATE="0:0.889,1:0.097,...": each act of ours takes effect d control
+                                                # steps after the state it was made on, d drawn per act (1x: measured)
+
+
+class Late:
+    """Our player with each act held d steps (LATE; one act in flight meanwhile, as live: no new act); an act still
+    held when its point ends is dropped (as a unit's acts are)."""
+
+    def __init__(self, player, seed):
+        import random
+        self.p, self.held, self.rng = player, None, random.Random(7919 * seed + 1)
+        self.ds, self.ws = [d for d, _ in LATE], [w for _, w in LATE]
+        self.counts = {}
+
+    def __getattr__(self, k):
+        return getattr(self.p, k)
+
+    def act(self, view):
+        st = view.get("state") or {}
+        k = int(round(float(st.get("time_s", 0.0)) * 100))
+        key = (st.get("situation") == "between_rallies", str(st.get("score")))
+        if self.held is not None:
+            due, body, key0 = self.held
+            if key != key0:
+                self.held = None
+                self.counts["dropped"] = self.counts.get("dropped", 0) + 1
+            elif k < due:
+                return None
+            else:
+                self.held = None
+                return body
+        body = self.p.act(view)
+        if body is None:
+            return None
+        d = self.rng.choices(self.ds, self.ws)[0]
+        self.counts[d] = self.counts.get(d, 0) + 1
+        if d == 0:
+            return body
+        self.held = (k + d, body, key)
+        return None
+
+
+
+class Late2(Late):
+    """PP_LATE_MODE=2: our player called at its own cadence (local_every_s) as at x1, this wrapper at every step: each
+    reply (its batch's acts together) takes effect d steps late (LATE: the world's own delay of our acts at x1, effect
+    step - the step of the state it was made on); the next call at its own step, unless the reply is still held then
+    (the practice loop waits for its effect); one held when its point ends is dropped."""
+
+    local_every_s = 0.01
+
+    def __init__(self, player, seed):
+        super().__init__(player, seed)
+        self.every = max(1, int(round(float(getattr(player, "local_every_s", 0.01)) * 100)))
+
+    def act(self, view):
+        st = view.get("state") or {}
+        k = int(st.get("step", round(float(st.get("time_s", 0.0)) * 100)))
+        key = (st.get("situation") == "between_rallies", str(st.get("score")))
+        if self.held is not None:
+            due, body, key0 = self.held
+            if key != key0:
+                self.held = None
+                self.counts["dropped"] = self.counts.get("dropped", 0) + 1
+            elif k < due:
+                return None
+            else:
+                self.held = None
+                return body
+        if k % self.every:
+            return None
+        body = self.p.act(view)
+        if body is None:
+            return None
+        d = self.rng.choices(self.ds, self.ws)[0]
+        self.counts[d] = self.counts.get(d, 0) + 1
+        if d == 0:
+            return body
+        self.held = (k + d, body, key)
+        return None
+
 
 def pp_match(level=4, seed=1, cls=None) -> dict:
     t0 = time.monotonic()
@@ -116,10 +198,11 @@ def pp_match(level=4, seed=1, cls=None) -> dict:
     player = (cls or strong.Strong)(local.seat_spec(sport, cfg, "A", plugin=PLUGIN), "A", seed)
     if os.environ.get("PP_TRACE"):
         player.log = []
-    r = local.play(sport, cfg, {"A": player}, plugin=PLUGIN, render=False, every=1)
+    seat = (Late2 if os.environ.get("PP_LATE_MODE") == "2" else Late)(player, seed) if LATE else player
+    r = local.play(sport, cfg, {"A": seat}, plugin=PLUGIN, render=False, every=1)
     m = built[-1]
     return {"level": level, "seed": seed, "won": r["winner"] == "A", "first": m.order[0], "pinned": PINNED, "scores": [m.score["A"], m.score["scripted"]],
-            "falls": m.fall_count, "game_s": round(m.k / 100.0, 1), "wall_s": round(time.monotonic() - t0, 1),
+            "falls": m.fall_count, "late": seat.counts if LATE else None, "game_s": round(m.k / 100.0, 1), "wall_s": round(time.monotonic() - t0, 1),
             "report": {"legal returns": [count["returns"], count["hits"]], **RC.services(m)}, "rallies": RC.rallies(m),
             "receives": RC.receives(m), "fall_at": m.fall_at, "incoming": m.pp_incoming, "touches": m.pp_touches, "points": [[m.team[p["server"]] if p.get("server") is not None else None,
                                                     p["winner"], p["rule"], str(p["why"])[:60], p["t"]] for p in m.points],

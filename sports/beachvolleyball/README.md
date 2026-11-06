@@ -226,7 +226,7 @@ played (the user's decision of 2026-11-04, task 30) and registered in sport.toml
 
 | | |
 |---|---|
-| Match | `beachvolleyball-match-program-lowlevel-standard`, L1, seed 1, side A serves first, x1, harbor, a GCP g4-standard-48 (seat: 16 vCPU, 32 GiB, half an RTX PRO 6000), revision 33 at 6ffd7e4c7 |
+| Match | `beachvolleyball-match-engineer-standard`, L1, seed 1, side A serves first, x1, harbor, a GCP g4-standard-48 (seat: 16 vCPU, 32 GiB, half an RTX PRO 6000), revision 33 at 6ffd7e4c7 |
 | Player | Claude Opus 5.5 (`opus@v5`, a Claude Code subscription seat), the release configuration: nothing given, joints only, head cameras only |
 | Result | Opus 16:14, valid (`valid_trial` true, faults none, replay identical, 20890 acts all on time); run ADHOC-20261105T053948-dc5e3f |
 | Preparation | 1146 s of 3600 s; 84 model calls; the program changed 4 times during the match |
