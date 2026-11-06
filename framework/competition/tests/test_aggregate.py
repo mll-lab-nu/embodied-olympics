@@ -205,6 +205,40 @@ class FromVerdicts(unittest.TestCase):
             self.assertEqual((rows["beta"]["played"], rows["beta"]["won"]), (1, 0))
             self.assertEqual(rep["standings"]["matrix"]["alpha"], {"beta": "1-0"})
 
+    def test_a_no_show_is_a_forfeit_never_a_0_0(self):
+        """Rehearsal 11-05 (HSL duel): B never sent start; the Verdict: winner A, both scores 0, B's exit no_show.
+        The fixture's line said 'A 0:0 (opus)' and read as a draw: now 'no-show: B (beta) did not start; A (alpha)
+        wins by forfeit', the result says so, and the points table counts the win as one by forfeit."""
+        comp = H.comp(self.comps["demo-duel-rr"])
+        with tempfile.TemporaryDirectory() as tmp:
+            d = H.driver(tmp, comp, self.cat)
+            d.plan()
+            f1 = d.fixture("DRR-F01")
+            row = d.state.rows["DRR-F01"]
+            v = H.verdict(f1, self.duel, winner="A", scores={"A": 0.0, "B": 0.0})
+            v["termination"] = "no_show"
+            v["sides"]["B"].update(exit="no_show", status="retired")
+            res = agg.result_from_verdict(v, row, self.duel)
+            a, b = res["sides"]["A"], res["sides"]["B"]
+            self.assertEqual(res["forfeit"], {"side": "B", "entrant": b, "reason": "no_show"})
+            self.assertEqual(res["termination"], "no_show")
+            line = agg.summary_line(res, [])
+            self.assertEqual(line, f"no-show: B ({b}) did not start; A ({a}) wins by forfeit")
+            self.assertNotIn("0:0", line)
+            t = agg.rule_points_table([a, b], [res])
+            rows = {r["entrant"]: r for r in t["rows"]}
+            self.assertEqual((rows[a]["won"], rows[a]["points"]), (1, 3))           # still a win (no-show loses)
+            self.assertTrue(rows[a]["note"].endswith(", 1 won by forfeit"))
+            self.assertTrue(rows[b]["note"].endswith(", 1 no-show"))
+            self.assertTrue(any(n.startswith("1 result(s) by forfeit") for n in t["notes"]))
+            played = agg.result_from_verdict(H.verdict(f1, self.duel, winner="A"), row, self.duel)
+            self.assertNotIn("forfeit", played)                                    # a played match is unchanged
+            self.assertEqual(agg.summary_line(played, []), f"A 1:0 ({a})")
+            v = H.verdict(f1, self.duel, winner="A")                       # a forfeit after play keeps its score
+            v["sides"]["B"].update(exit="resigned")
+            res = agg.result_from_verdict(v, row, self.duel)
+            self.assertEqual(agg.summary_line(res, []), f"A 1:0 ({a}), B forfeited (resigned)")
+
     def test_summary_lines(self):
         res = agg.result_from_verdict(H.verdict(self.fx | {"fixture_id": "DGP-F01"}, self.field,
                                                 ranks={s: i + 1 for i, s in enumerate("ABCDEFS1S2"[:6])} |
