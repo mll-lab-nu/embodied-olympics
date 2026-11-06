@@ -79,15 +79,15 @@ digest = "sha256:705d8b06afaa532be87b231e6d2dbdc3c41b13c413cb93d429da4f19abefb94
 
 [[tasks]]
 name = "robot-coding-bench/billiards_g1-duel-engineer-persistent-standard"
-digest = "sha256:b277783c6bacd62db050a8f025cabf31f60ff2f85fd159b804c44013d12c2ba2"
+digest = "sha256:90a4c5d58c4d990453483b815bcd745681186c590b94ed306e2d352aad3d8ae3"
 
 [[tasks]]
 name = "robot-coding-bench/billiards_g1-duel-engineer-standard"
-digest = "sha256:83ac410bde1e6bd57b60b1e5c9fd17793f27f4e5e40504f0383ff5ed0e5e0a59"
+digest = "sha256:031f4121b46df576ce741d9ab088260c538c2959429f1b36bae7613d307f046d"
 
 [[tasks]]
 name = "robot-coding-bench/billiards_g1-eightball-engineer-standard"
-digest = "sha256:299c6fb080671393070d61ecd752c1b4019345a0aa46bd3b4f480d46930f77be"
+digest = "sha256:0fad0bca71091ffe4d5edb1ca72c80133604bbd258a55ff3852c6b32eb7ff74e"
 
 [[tasks]]
 name = "robot-coding-bench/curling_g1-duel-engineer-persistent-standard"

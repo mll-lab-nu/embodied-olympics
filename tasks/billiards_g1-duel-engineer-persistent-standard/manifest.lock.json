@@ -1,27 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:7e476089015a5d86133d245954fc547b186f6452a14da5e8232625dbb16afd23",
+   "digest": "sha256:1e1acdf65033cbf28aaefbed02d4f88c88614ad7af74c0d35ca7f8312253ce8f",
    "in": "official_runtime",
    "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:218c5468ab4624173c2d8e879d509f00f4185e3fc7ffefa34af37dff890df77d",
-   "ref": "billiards_g1-judge@billiards_g1-9"
+   "digest": "sha256:43e21e6b93fdb8d239fb0447b2bb05c209daadde0662e4c432ad3358270e61b5",
+   "ref": "billiards_g1-judge@billiards_g1-11"
   },
   "official_runtime": {
    "digest": "sha256:74f89e29e0fb684127661acc64e7c599963b704eea9b7fa5c7ed1a53db769242",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:7988773b6e50f1a694c53b96af265c62aa35e2d1fc7532d6c443580d4b8c1be3",
+   "digest": "sha256:8a0c3fd2ae156a60a46ea39df30678072d0227c822b29a82a276d2def1e74ed4",
    "in": "seat_runtime",
-   "ref": "billiards_g1-practice@billiards_g1-9"
+   "ref": "billiards_g1-practice@billiards_g1-11"
   },
   "practice_player": {
-   "digest": "sha256:39c28fbd5c0e8402217b494c9019d4525793a3587a8b2a9a71abf933706713c4",
+   "digest": "sha256:012469fb05b25bc6425d1bd9c78ab5eb7f46b7b74cb1fb573237f8b316a1da44",
    "in": "official_runtime",
-   "ref": "billiards_g1-practice-player@billiards_g1-9"
+   "ref": "billiards_g1-practice-player@billiards_g1-11"
+  },
+  "practice_world": {
+   "digest": "sha256:00dbdb15eb9ba0968ab155a98d9830ecb91cb7c0fd90f13d65588f7ec77a5777",
+   "in": "official_runtime",
+   "ref": "billiards_g1-practice-world@billiards_g1-11"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
@@ -34,28 +39,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:e2a404c97cb4050a747ed39fb5ccb625cc77a2735a895e5a32686c6a127642c2",
+   "digest": "sha256:5f48a8dd2dfcfc31dd478c37e75d114e2c20d9057d8a9997a38d72e4640cb60c",
    "in": "seat_runtime",
    "ref": "billiards-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d856ff31888d64c0992a5e138c4871ab5625508eb0475246808d25a843e7d6bd",
+   "digest": "sha256:db17a0856bfe5a2a0669ec8c8e5344c6babbeb634df39e6c16bcb5a44989763f",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:f4d410f5705a4813db2eb19247366d8e97be670b9d009ae727ec1633a1d9c172",
+   "digest": "sha256:b25c99da81521fcbaeb8960393f1f20f313e86bd259a0bbcc7cfd31a65a8999a",
    "in": "seat_runtime",
-   "ref": "billiards_g1-toolkit@billiards_g1-9"
+   "ref": "billiards_g1-toolkit@billiards_g1-11"
   },
   "world_decl": {
-   "digest": "sha256:e83828eee1a94126ac995f45ea3cbd63381732f457b94675675b79517841d960",
+   "digest": "sha256:38036bb0a474fa05dd64cb3f52453600f07abdf1b6792864ac7ce5dc579f80e2",
    "in": "official_runtime",
-   "ref": "billiards_g1-world-decl@billiards_g1-9"
+   "ref": "billiards_g1-world-decl@billiards_g1-11"
   },
   "world_plugin": {
-   "digest": "sha256:350c82371c632506645b6356f501b1fd2355cce9db0565bbb1a955a7cddeaaa9",
+   "digest": "sha256:27f2a3f3751e27719f01f835693cecbd9f5847704f159a7ed7b9f1082c5ae36b",
    "in": "official_runtime",
-   "ref": "billiards_g1-world@billiards_g1-9"
+   "ref": "billiards_g1-world@billiards_g1-11"
   }
  },
  "compat": {
@@ -64,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:4eed6421b828241d3c4fbf263e7986fe28586ee3ba3c4761bf3f6c219f943e73",
+  "digest": "sha256:ccfd722ff3d2816d3ecda07db4aba231af139acc4d0707c478e7c3fa29b76f4b",
   "path": "instruction.md"
  },
  "private": {
@@ -83,6 +88,11 @@
   "core": "0.5.37",
   "declared": [
    {
+    "declared": "per turn: one image of the world as it stands for each observation the seat asks for (the world waits for the seat's act, so no frame rate, no camera latency and no render miss apply)",
+    "path": "sensors.cameras[head].rate_hz",
+    "source": "sport.toml [observation] camera_rate = \"per_turn\"; [sport] protocol = turn"
+   },
+   {
     "declared": "turn-based: only model access lost, the default rule max(300 s, 5 % of the session; the preparation give-back aside); world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it",
     "path": "integrity.tolerance",
     "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] turn_based_timing"
@@ -98,16 +108,7 @@
     "source": "sport.toml [pool] memory_mib; release rule 11-03"
    }
   ],
-  "gaps": [
-   {
-    "path": "sensors.cameras[head].rate_hz",
-    "why": "turn-based: an image on request, no frame rate"
-   },
-   {
-    "path": "practice.package",
-    "why": "api (no sandbox in the seat): the sport's code is not split into public and private files yet"
-   }
-  ],
+  "gaps": [],
   "generator": "gen-2",
   "images": {
    "official_runtime": {
@@ -119,16 +120,16 @@
   },
   "legacy_task_id": "billiards_g1-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:0d79ccc1e81d6f89a1ec00199daade1aa8305691a0b610331729d04070d420b3",
+   "source": "sha256:fe52477c3a23b0fa4c967a2c49b22bdb2c06dd239900d836aa691210ecd8076b",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "billiards_g1-9"
+  "sport_revision": "billiards_g1-11"
  },
  "schema": "eo-task-lock/1",
  "task_key": "billiards-g1-duel-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:91e8722b6955347457b9b4038de4f3453836ae97851efa4d203764a700b1f55e",
+  "digest": "sha256:1e29482428148e9703167629d4c3eac3d3585f9a4e28d6828d8083eccdfa40ff",
   "path": "taskspec.json"
  }
 }

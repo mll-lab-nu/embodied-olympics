@@ -82,11 +82,11 @@
  },
  "practice": {
   "access": "throughout",
-  "package": "api",
+  "package": "open",
   "sandbox": {
-   "in_seat": false,
-   "resettable_host": false,
-   "truth": false
+   "in_seat": true,
+   "resettable_host": true,
+   "truth": true
   },
   "sidecar": {
    "exposes": "public_and_practice_player",
@@ -160,6 +160,7 @@
     "history": 1,
     "id": "head",
     "latency_steps": 0,
+    "rate": "per_turn",
     "rate_hz": null,
     "width": 1280
    }
@@ -234,7 +235,7 @@
   "max_unit_sim_s": 15,
   "max_units": 160,
   "rule": {
-   "ref": "billiards_g1/duel@billiards_g1-9",
+   "ref": "billiards_g1/duel@billiards_g1-11",
    "text": "The winner: the rack is won by potting the 8 legally in the called pocket after clearing your group and lost by an illegal 8 (before your group is cleared, in a pocket not called, on a foul, off the table); at the 60-shot limit the player with fewer balls left in its group wins (an open table counts as 7); if level, the player with more chess-clock time left (eightball: the scripted opponent's clock never runs, so a tie goes to it); if the clocks are equal too, (last resort, not from the rulebook) the player who did not break; there are no draws."
   },
   "wall_bound_s": 23100.2
