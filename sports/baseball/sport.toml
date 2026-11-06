@@ -571,7 +571,6 @@ continuity = "persistent"  # series_stats.py: the previous match's statistics an
 agent_timeout_s = 14865    # as the fresh single task
 [[tasks]]
 track = "engineer"         # the 11-05 review: the Engineer duel, persistent (the Championship's round robin carries each entrant's work); the duel's seed set
-id = "baseball-duel-program-lowlevel-persistent-standard"
 format = "duel"
 action_level = "low"
 continuity = "persistent"  # as the persistent match task

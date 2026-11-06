@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:306b188f9601def3d2700d2445be3ab09597dbdf483996e287dac3222ee4a40c",
+   "digest": "sha256:17b4b18297fed8b853d43cdfa0ccd84dd8de61c453f942095093f0d55a94e522",
    "in": "official_runtime",
    "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:c9cb7af105aa05028858ec91d495cf61aea5ad962b3b66f89ee9f54c9b9ff844",
+   "digest": "sha256:c3322fe54e91bdb6356845842ab46eb0a46eec4df91e1ed4ee49fa3a744aac38",
    "ref": "javelin-judge@javelin-24"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:774398d8a4dec76b0620ed5724dad5953084a11c455e3de7e0e535ed4c41da79",
+   "digest": "sha256:83dab819c39560c554bac963a202a719aa7b249dd2143fc4b12d9ce14fe08660",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-24"
   },
@@ -24,12 +24,12 @@
    "ref": "javelin-practice-player@javelin-24"
   },
   "practice_world": {
-   "digest": "sha256:a631544674c263687e75ad04e8209cea1a7c9c1bf6cc376f54f28e1c25845b33",
+   "digest": "sha256:5541e0976d39915fe591385f6ab40e5ba4d7ec748d8c56997616ce27f7e95e97",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-24"
   },
   "renderer": {
-   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
+   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
    "in": "official_runtime",
    "ref": "renderers@0.5.37"
   },
@@ -44,7 +44,7 @@
    "ref": "javelin-solo-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:24c271e103e38470c837097d643ef18daf69825b85045569126e3e4b047f79b6",
+   "digest": "sha256:a3e5077ff01b021f240cb9568b633348d83d3cce021e2876cad5f8b383071cb2",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "javelin-toolkit@javelin-24"
   },
   "world_decl": {
-   "digest": "sha256:0928a24101f1efe5ccc731aca89a4339a32e282bc778c6b0f942f0b0424a3b07",
+   "digest": "sha256:e2ea57368954ad77a5c7283655655dacc0b18917f50c32084aa25bc756d7f0de",
    "in": "official_runtime",
    "ref": "javelin-world-decl@javelin-24"
   },
   "world_plugin": {
-   "digest": "sha256:f3ebb42b819d0ced2064cd142db9aee2df781c109b0bbed87d347b19cfb86949",
+   "digest": "sha256:d64322f0b6a7d542031645c6a829c698c0a1231fb4a59613eeef1a85e0b2c9c6",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-24"
   }
@@ -77,7 +77,7 @@
   "core": "0.5.37",
   "declared": [
    {
-    "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
+    "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
     "path": "integrity.tolerance",
     "source": "sports/javelin/fullload.json: ADHOC-20261105T173945-0b28ea/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)"
    },
@@ -108,9 +108,9 @@
     "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
    }
   },
-  "legacy_task_id": "javelin-solo-program-lowlevel-standard",
+  "legacy_task_id": "javelin-solo-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:d3e14d3d0bd551a33404b00578d76eeac52ea359dc4907d04c8135aa3acfba4e",
+   "source": "sha256:ab252a9cc43ae237ea4fedbf15a561461eefcd55bb6bca85cf581a4053c7432b",
    "stale": null
   },
   "resolver": "framework.task.lock",

@@ -424,7 +424,6 @@ track = "engineer"                    # A4 PERSIST (STANDARDS 11-04): the persis
                                       # (a solo series: one line per entrant, its work carried from final to final; ranked by the
                                       # mean of its rounds, the solo default); the same format, track, action layer, preparation
                                       # and seat as the fresh task
-id = "javelin-solo-program-lowlevel-persistent-standard"
 format = "solo"
 action_level = "low"
 continuity = "persistent"

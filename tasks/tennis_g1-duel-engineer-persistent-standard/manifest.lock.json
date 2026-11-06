@@ -1,35 +1,35 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1ef9ed0484c30ff2c78f7ebd10086aae47ba09f7f92cebce9f936582f339eedd",
+   "digest": "sha256:07073f5029dcb91570ee052d48c37117b440d98309fd41d613264c5017569028",
    "in": "official_runtime",
    "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:eff12efd861717f3b0551ab0f9b16628662f59599e7d0393ec1496cb63ccc370",
-   "ref": "baseball-judge@baseball-g1-13+core-0.5"
+   "digest": "sha256:57195be250bd624fc203ea7f018a9cd62b9c371d31bc3170be049a547e087ff7",
+   "ref": "tennis_g1-judge@tennis_g1-10+core-0.5.34"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:158be0d4fe8d1f32f91c29184a120a1fe39f33b1b7c9450fd3a52f0b355ba140",
+   "digest": "sha256:669c78063eb4793166eef280af4d92ecd56c000d1cb12e7fe2c0a8903a0b8cef",
    "in": "seat_runtime",
-   "ref": "baseball-practice@baseball-g1-13+core-0.5"
+   "ref": "tennis_g1-practice@tennis_g1-10+core-0.5.34"
   },
   "practice_player": {
-   "digest": "sha256:c3dc9a4ab0d37f09eaae56e46e739b32ba9847b081765ae1e0dffb04c02518bd",
+   "digest": "sha256:eaf62efc164fe0906a0b651e8f0ac3e64b9a11f68a3b9bf60ec2c1cbc9d3115e",
    "in": "official_runtime",
-   "ref": "baseball-practice-player@baseball-g1-13+core-0.5"
+   "ref": "tennis_g1-practice-player@tennis_g1-10+core-0.5.34"
   },
   "practice_world": {
-   "digest": "sha256:a644d9643a1cc51f2550636b2abc4ec4e92eebef588d237bd94f43db662afef4",
+   "digest": "sha256:e61190986f59fa0c4520db2bc3b7c590987c2cb03a6c0d459a756532082d4507",
    "in": "official_runtime",
-   "ref": "baseball-practice-world@baseball-g1-13+core-0.5"
+   "ref": "tennis_g1-practice-world@tennis_g1-10+core-0.5.34"
   },
   "renderer": {
-   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
+   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
    "in": "official_runtime",
    "ref": "renderers@0.5.37"
   },
@@ -39,28 +39,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:2c85172f1e34828538deaee12f7ef03db8748cc1c84899b1ada8b99f5fe1ec55",
+   "digest": "sha256:a9a9e48e7e386b40fb155b00bd22e6c847fd66a16c5398ad179f3d67741f105a",
    "in": "seat_runtime",
-   "ref": "baseball-duel-engineer-persistent-rules"
+   "ref": "tennis-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:cac194db2646d79610d3a453299eb919490831e8daf3c15bd714e7f98c1cd0d1",
+   "digest": "sha256:2f6e2c76d30ecfe8791dbf6cb96a1a31466688823ea73aa949e8bec35e0fd748",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:18da203894348d2bb8a65f4c98cd100c1ab15bc16300248b0d412bfc05532dce",
+   "digest": "sha256:cdaa4d989f37900989a45abdcf49ef3cb586f5e9086b8c27a0e03b9588163233",
    "in": "seat_runtime",
-   "ref": "baseball-toolkit@baseball-g1-13+core-0.5"
+   "ref": "tennis_g1-toolkit@tennis_g1-10+core-0.5.34"
   },
   "world_decl": {
-   "digest": "sha256:0b02c52b6a2194259c221d4c066c731bf0965e0b0c6febad0f345a5a25bf702c",
+   "digest": "sha256:a3674981ca92a028a03d87fb814ad63c870b806d98de9ca55c10b56538845f2c",
    "in": "official_runtime",
-   "ref": "baseball-world-decl@baseball-g1-13+core-0.5"
+   "ref": "tennis_g1-world-decl@tennis_g1-10+core-0.5.34"
   },
   "world_plugin": {
-   "digest": "sha256:8297fd6109d4a75982eb6348a489e2a9756bdb8687f2d02296fd5e3b0ca57f6c",
+   "digest": "sha256:7438f645b26658727352fb6ff2cb959472f3157ee2d80b9b50e6039f129946e8",
    "in": "official_runtime",
-   "ref": "baseball-world@baseball-g1-13+core-0.5"
+   "ref": "tennis_g1-world@tennis_g1-10+core-0.5.34"
   }
  },
  "compat": {
@@ -69,18 +69,13 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:9d02e590f4a9202d815441bd36006bb60033aab1850fab87777c82c461e5f5ae",
+  "digest": "sha256:de00175c53b48a0b523d5a32bceeb2118c7c835c6526dacf6444d24ee14e431a",
   "path": "instruction.md"
  },
  "private": {},
  "provenance": {
   "core": "0.5.37",
   "declared": [
-   {
-    "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
-    "path": "integrity.tolerance",
-    "source": "sports/baseball/fullload.json: ADHOC-20261105T172731-a796e2/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)"
-   },
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
     "path": "seat_resources.disk",
@@ -93,6 +88,10 @@
    }
   ],
   "gaps": [
+   {
+    "path": "integrity.tolerance",
+    "why": "the default tolerances (framework/task/defaults.toml [integrity]: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/tennis_g1/fullload.json)"
+   },
    {
     "path": "private.seed_pool",
     "why": "the sport has no registered hidden seed set (tools/seeds.py)"
@@ -108,18 +107,18 @@
     "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
    }
   },
-  "legacy_task_id": "baseball-duel-program-lowlevel-persistent-standard",
+  "legacy_task_id": "tennis_g1-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:6c45f742c0d2d7752c425e7d32cf748aa662a3d3e3590653049613fcad109e2c",
+   "source": "sha256:e8d45b2f52725b7a021cb6182903e5c3892b58183ee635f696ecff1540283ea4",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "baseball-g1-13+core-0.5"
+  "sport_revision": "tennis_g1-10+core-0.5.34"
  },
  "schema": "eo-task-lock/1",
- "task_key": "baseball-duel-engineer-persistent",
+ "task_key": "tennis-g1-duel-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:bead8508daa24689cf4f3ee94d64b7f39620a51f664340c7b064b72284562e67",
+  "digest": "sha256:4fd0deda9c5312a5b0cc52b8b0c57dd3d16c70e97716551610cc397caf2fbef9",
   "path": "taskspec.json"
  }
 }

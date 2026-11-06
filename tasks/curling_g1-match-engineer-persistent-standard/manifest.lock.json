@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c88fff6ce523f04380735b1cfe5ce0df3345b020f0cd46d38a3a0fc3fd07ac3d",
+   "digest": "sha256:d37ae0619917bc7c232dc7ae970a41a1eece1b09890c70e885e4bac68a2fd971",
    "in": "official_runtime",
    "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:06651c1d10a53fbceb933625d01e96d518b1d689ad0c050e7e3a1b01a83b3f62",
+   "digest": "sha256:ef515a500b11f061fd6fea5c84af3c8c816f90a998ce8b116e67955c43f67171",
    "ref": "curling_g1-judge@curling_g1-13"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:2b177c2b77b4d7ead162abc13d15f6520839db968a3fe3214ec613cd0fc8a204",
+   "digest": "sha256:1f6e0b57c05551a5fdb76474d41dd116b570d8504d7816ebd00b80ff95ef3b5f",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-13"
   },
@@ -24,12 +24,12 @@
    "ref": "curling_g1-practice-player@curling_g1-13"
   },
   "practice_world": {
-   "digest": "sha256:83349065335ea2bd32f373a5b33107b6a6d72425fc7b49c0be4a80b934fbc058",
+   "digest": "sha256:6d532953d3afc950bb9891954ca5bad86fb423f5b49cade780f1765aed781d75",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-13"
   },
   "renderer": {
-   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
+   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
    "in": "official_runtime",
    "ref": "renderers@0.5.37"
   },
@@ -44,7 +44,7 @@
    "ref": "curling-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:06d73d61dc9e0193b3e0ea18fc61470acf886febe90b592fd0b8e1a4288e9288",
+   "digest": "sha256:e8975e2a5f689ad93d3782620b63a8e0012cedf446e4ed268e2934e7e73d42b0",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "curling_g1-toolkit@curling_g1-13"
   },
   "world_decl": {
-   "digest": "sha256:70e679f86f718c3b37238924e94edf8396d2840edcc57a0240fa0d77b30865f8",
+   "digest": "sha256:bb68eb9f78ce5f8144a606f96f9b2568f6c029316cb5594e0308521008423693",
    "in": "official_runtime",
    "ref": "curling_g1-world-decl@curling_g1-13"
   },
   "world_plugin": {
-   "digest": "sha256:5ee7445a4b9932f2f31672b90e33830ed4b22fd7fdcaaab2692ac1d8a996e2c2",
+   "digest": "sha256:ee72203ef22818bc7ba24d883882f0b0f84ed940e77985f4a111a808c0f59b19",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-13"
   }
@@ -131,9 +131,9 @@
     "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
    }
   },
-  "legacy_task_id": "curling_g1-match-program-lowlevel-persistent-standard",
+  "legacy_task_id": "curling_g1-match-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:236a5e2f7b10890a8808258e3ca89830d74866077c4cfdd2a422c2bbbadb3b80",
+   "source": "sha256:987313e19dc257b04bdc2d2a1c5d2f284251071277fa04086e532c62e8c407d0",
    "stale": null
   },
   "resolver": "framework.task.lock",

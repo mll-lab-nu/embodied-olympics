@@ -1,10 +1,10 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:5534af60fd9f2b5660568b5826eda2ad9ff6bcb3312cbae708f6bd3613c1c51c",
+ "source": "sha256:e8d45b2f52725b7a021cb6182903e5c3892b58183ee635f696ecff1540283ea4",
  "sport": "tennis_g1",
  "tasks": {
-  "tennis_g1-duel-wallclock-program-engineer-persistent-standard": {
+  "tennis_g1-duel-engineer-persistent-standard": {
    "camera_job": true,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
@@ -139,7 +139,7 @@
     ]
    }
   },
-  "tennis_g1-duel-wallclock-program-engineer-standard": {
+  "tennis_g1-duel-engineer-standard": {
    "camera_job": true,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
@@ -274,7 +274,7 @@
     ]
    }
   },
-  "tennis_g1-match-wallclock-program-engineer-standard": {
+  "tennis_g1-match-engineer-standard": {
    "camera_job": true,
    "control_dt": 0.01,
    "layer_delay_steps": 0,

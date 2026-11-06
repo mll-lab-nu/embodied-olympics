@@ -852,7 +852,7 @@ def test_level_texts_for_the_fixtures():
     module, tools/ci/check-sport-isolation.sh.)"""
     import tomllib
     decl = tomllib.loads((SPORT / "sport.toml").read_text())
-    instr = (SPORT.parent.parent / "tasks" / "tennis_g1-match-wallclock-program-engineer-standard" /
+    instr = (SPORT.parent.parent / "tasks" / "tennis_g1-match-engineer-standard" /
              "instruction.md").read_text()
     win = [x for x in instr.splitlines() if "10:10" in x and "coin" in x]
     assert win and any("there are no draws" in x for x in win), win

@@ -1,4 +1,4 @@
-# The growth re-test of the Persistent Championship (framework/growth; GROWTH, 11-04), filled from
+# The growth re-test of the Persistent Championship (framework/growth), filled from
 # the growth re-test template. Read by the re-test tool and by the release card; never
 # enters a match (tools/sportlib.py NOT_IN_SIM). Record metrics: retest_metrics.py (strokes from the referee's count).
 schema = "eo-retest/1"
@@ -25,7 +25,7 @@ node = [
 ]
 
 [retest]
-task = "tennis_g1-match-wallclock-program-engineer-standard"   # the frozen program = A vs the platform's G1
+task = "tennis_g1-match-engineer-standard"   # the frozen program = A vs the platform's G1
 plays_as = "A"
 score = "points"                    # point share = points won / points decided of the tie-break game
 seeds = [9101, 9102, 9103, 9104]

@@ -73,7 +73,7 @@ LEVELS = {1: dict(rally="rally_f1", serve="serve_s1c2", ball="camera", name="L1"
           4: dict(rally="rally_c8", serve="serve_s1c2", ball="truth", name="BOSS", delay_steps=2, ball_lead_steps=2,
                   aim_corner_p=0.1)}
 
-# tennis_g1-9 (GROWTH2, the #661 / #665 pattern): format match's retest-only levels (sport.toml [devworld.practice_player]
+# tennis_g1-9: format match's retest-only levels (sport.toml [devworld.practice_player]
 # platform_levels, tools/sportlib.retest_levels): never offered to a seat (not in [formats.match] or [official] levels);
 # the platform's own growth re-test sets them (RCB_LEVEL). Robot B is then the practice player (practice_player/, in
 # the simulator directory for them: [package] private_official) as its practice world runs it: its seat's view (the

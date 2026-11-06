@@ -22,7 +22,7 @@ and the handle's standard turn as 20 ms rows with their gravity torques, then th
 20 ms, and 17 upper-body joint targets per 20 ms with their gains and feed-forward torques. The episode
 keeps the deliver command; the execution noise acts on the push's speed and the angle. Each reply carries the robot's
 sensors up to `sensors_until_s` (the commanded release, before the grip opens, E7/E14). Tasks (Engineer only, 2026-10-22):
-`curling_g1-{match,duel}-program-lowlevel-standard` and `curling_g1-{match,duel}-program-lowlevel-persistent-standard` (low). The high level has no task in this release; its code stays
+`curling_g1-{match,duel}-engineer-standard` and `curling_g1-{match,duel}-engineer-persistent-standard` (low). The high level has no task in this release; its code stays
 (the reference, the scripted team's delivery, the fairness check, the golden cases), and its skill is private. Game
 clocks: 3600 s per side in both formats; core's watchdog enforces the task's wall-clock cap (D13). The low tasks are open robot control
 (`[modes.low] official = "open"`, curling_g1-5, E21): the player's program sends its own deliver commands on its turn
@@ -109,7 +109,7 @@ BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of h
   GPU training kit (seat/g1_twin.xml, seat/g1_chain.json: [seat.low.train_kit]); the Engineer seat gets no platform
   policy ([seat.low] policies = []), a GPU and 2 h of preparation.
 - 2026-11-05 (the pre-release review; no revision, the match does not change): the duel, persistent, for the Championship
-  (`curling_g1-duel-program-lowlevel-persistent-standard`, the duel's seed set); `[pool] gpus = 0`, a CPU sport on the
+  (`curling_g1-duel-engineer-persistent-standard`, the duel's seed set); `[pool] gpus = 0`, a CPU sport on the
   CPU pool (the training kit stays and runs on the CPU); D13 states the game clock and core's wall-clock watchdog; CP2
   names the two cameras.
 - 2026-10-26 (the user, via the coordinator): both formats keep [timing] clock_s = 3600 s, as main's turn sports do

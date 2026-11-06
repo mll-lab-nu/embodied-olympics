@@ -570,7 +570,6 @@ agent_timeout_s = 16276               # 7200 s preparation + 2 x 3600 s chess cl
 [[tasks]]                             # the duel, persistent (the pre-release review of 11-05: the Championship plays it;
                                       # the duel's seed set: hidden seeds are keyed by format)
 track = "engineer"
-id = "curling_g1-duel-program-lowlevel-persistent-standard"
 format = "duel"
 action_level = "low"
 continuity = "persistent"
