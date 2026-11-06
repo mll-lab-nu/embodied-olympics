@@ -830,6 +830,23 @@ class BallFlight:
         self.qpos, self.qvel = wp.to_torch(self.wd.qpos), wp.to_torch(self.wd.qvel)
         self.cont = _Contacts(self.wm, self.wd, m, cat, self.n, self.dev,
                               mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, "geom_table"), forces=False)
+        self.graph = None                                   # the physics step as one CUDA graph (as GpuTwin's)
+        wdev = wp.get_device(_wp_device(self.dev))
+        if wdev.is_cuda and wp.is_mempool_enabled(wdev):
+            import gc
+            was = gc.isenabled()
+            gc.disable()
+            try:
+                with wp.ScopedDevice(wdev):
+                    mjw.step(self.wm, self.wd)              # compile the kernels before the capture
+                    with wp.ScopedCapture() as cap:
+                        mjw.step(self.wm, self.wd)
+                    self.graph = cap.graph
+                    self.wd.qacc_warmstart.zero_()          # as a fresh data's
+                    self.wd.time.zero_()
+            finally:
+                if was:
+                    gc.enable()
 
     def fly(self, p, v, w=None, max_s: float = 1.5, events: int = 2) -> dict:
         """Up to `events` contact events of each ball (n, 3 each, world frame): kind (n, events; KINDS index, -1 none),
@@ -850,20 +867,24 @@ class BallFlight:
             cnt = torch.zeros(n, dtype=torch.long, device=dev)
             last = torch.full((n, len(KINDS)), -1e9, dtype=torch.float64, device=dev)
             dt = float(self.m.opt.timestep)
+            ar = torch.arange(n, device=dev)
             for i in range(int(round(max_s / dt))):
-                mjw.step(self.wm, self.wd)
+                if self.graph is not None:
+                    wp.capture_launch(self.graph)
+                else:
+                    mjw.step(self.wm, self.wd)
                 t = (i + 1) * dt
                 present, _, _ = self.cont.scan()
                 new = present & ((t - last) > GW.MERGE_GAP_S + 1e-9)
                 last = torch.where(present, t, last)
-                for kk in range(len(KINDS)):
+                q = self.qpos[:, 0:3].float()
+                for kk in range(len(KINDS)):                    # the referee's order; no host sync per step
                     m = new[:, kk] & (cnt < events)
-                    if bool(m.any()):
-                        ix = cnt.clamp(max=events - 1)
-                        kind[m, ix[m]] = kk
-                        pos[m, ix[m]] = self.qpos[m, 0:3].float()
-                        tt[m, ix[m]] = t
-                        cnt = cnt + m.long()
+                    ix = cnt.clamp(max=events - 1)
+                    kind[ar, ix] = torch.where(m, kk, kind[ar, ix])
+                    pos[ar, ix] = torch.where(m[:, None], q, pos[ar, ix])
+                    tt[ar, ix] = torch.where(m, t, tt[ar, ix])
+                    cnt = cnt + m.long()
                 if i % 50 == 49 and bool((cnt >= events).all()):
                     break
         return {"kind": kind, "pos": pos, "t": tt}

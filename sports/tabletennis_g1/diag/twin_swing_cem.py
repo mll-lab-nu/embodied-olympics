@@ -6,9 +6,11 @@ half: TableTwin.landed). It shows the loop, not a method: a player trains what i
 
     /opt/train/bin/python diag/twin_swing_cem.py --envs 2048 --iters 25 [--device cpu] [--out DIR]
 
-Every iteration: num_envs swings drawn from the current Gaussian over (waist 3, right arm 7: target offsets from the
-ready pose in rad; start step; duration in steps), one incoming shot per world, 120 control steps; the elite tenth by
-reward (1 for a return landed on the opponent's half, 0.3 for a valid hit only, -1 for a fall) sets the next Gaussian.
+The shots: a training pool of 2 x num_envs (ShotSampler.rally keeps about 2% of its draws in these narrow ranges, so
+the pool is drawn once) and a held-out pool of num_envs for the final swing. Every iteration: num_envs swings drawn
+from the current Gaussian over (waist 3, right arm 7: target offsets from the ready pose in rad; start step; duration
+in steps), one shot of the training pool per world, 120 control steps; the elite tenth by reward (1 for a return landed
+on the opponent's half, 0.3 for a valid hit only, -1 for a fall) sets the next Gaussian.
 The legs stand on one stiff row (kp 300, kd 6); the robot stands 0.35 m behind its home (at home in the ready pose its
 wrist rests on the table's end).
 """
@@ -80,10 +82,15 @@ def main(argv=None):
     sd = torch.tensor([0.4, 0.1, 0.1] + [0.4] * 7 + [12.0, 6.0], device=tw.dev)
     lo = torch.tensor([-1.0, -0.3, -0.3] + [-1.5] * 7 + [0.0, 3.0], device=tw.dev)
     hi = torch.tensor([1.0, 0.3, 0.3] + [1.5] * 7 + [80.0, 40.0], device=tw.dev)
-    hist = []
     t0 = time.time()
+    pool = sampler.rally(2 * a.envs, **SHOTS)
+    held = sampler.rally(a.envs, **SHOTS)
+    t_shots = round(time.time() - t0, 1)
+    print(json.dumps({"shots_s": t_shots}), flush=True)
+    hist = []
     for it in range(a.iters):
-        shots = sampler.rally(a.envs, **SHOTS)
+        pick = torch.randperm(2 * a.envs, device=tw.dev)[:a.envs]
+        shots = {k: x[pick] for k, x in pool.items()}
         theta = torch.maximum(torch.minimum(mu + sd * torch.randn(a.envs, 12, device=tw.dev), hi), lo)
         r = episode(tw, theta, shots, rest, kp, kd, home)
         ne = max(2, int(a.elite * a.envs))
@@ -95,12 +102,11 @@ def main(argv=None):
                "s": round(time.time() - t0, 1)}
         hist.append(row)
         print(json.dumps(row), flush=True)
-    # the mean swing on fresh shots
-    shots = sampler.rally(a.envs, **SHOTS)
-    r = episode(tw, mu.expand(a.envs, -1), shots, rest, kp, kd, home)
+    # the mean swing on the held-out shots
+    r = episode(tw, mu.expand(a.envs, -1), held, rest, kp, kd, home)
     final = {"mean_swing": [round(float(x), 4) for x in mu], "hit": float(r["hit"].float().mean()),
              "landed": float(r["landed"].float().mean()), "fallen": float(r["fallen"].float().mean()), "device": dev,
-             "envs": a.envs, "iters": a.iters, "seconds": round(time.time() - t0, 1)}
+             "envs": a.envs, "iters": a.iters, "shots_s": t_shots, "seconds": round(time.time() - t0, 1)}
     print(json.dumps(final), flush=True)
     if a.out:
         os.makedirs(a.out, exist_ok=True)
