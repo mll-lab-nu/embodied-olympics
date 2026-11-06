@@ -11,9 +11,17 @@
                        up to the simulator's stability bound, feed-forward torques, Unitree's torque-speed curves and
                        URDF torques); no action latency (the G1's is 0 since #417; core 0.5: an act takes effect at the
                        next control step)
+  seat/track_twin.json the match world's numbers the track twin (seat/lib/track_gpu.py, seat/lib/track_twin_model.py)
+                       builds and judges with, each read from the match's own modules (track.py, plugin.py, sport.toml):
+                       the track and its lanes (the match's track, lane-line, start- and finish-line geoms), the
+                       hurdle (the match's hinged body as MJCF, its positions per event, the knock-over force, the
+                       down angle), the starter and the referee's constants, the robot's geoms the rules read (the
+                       torso's hull points for the finish, the toes for the start line, the legs beside a hurdle, the
+                       forearms and hands for a hurdle touched by hand) and the start pose, the formats' events and lanes
 
 Run from the sport directory with the match's MuJoCo (the sport's image): python3 seat/make_twin.py
 """
+import json
 import os
 import sys
 import xml.etree.ElementTree as ET
@@ -29,6 +37,9 @@ import mujoco  # noqa: E402
 
 MODEL = os.path.join(HERE, "g1_twin.xml")
 CHAIN = os.path.join(HERE, "g1_chain.json")
+RULES = os.path.join(HERE, "track_twin.json")
+RULES_SCHEMA = "eo-athletics-twin/1"
+TRACK_GEOMS = ("track", "laneline_", "start_line", "finish_line")   # the match's track geoms the twin keeps (no boards)
 GROUPS = ("legs", "waist", "arms")
 
 
@@ -92,6 +103,92 @@ def chain_of(xml: str | None = None):
     return c
 
 
+def _r(x):
+    """A float as JSON keeps it (repr round trip)."""
+    return float(x)
+
+
+def _xml_of(el) -> str:
+    return ET.tostring(el, encoding="unicode")
+
+
+def track_rules() -> dict:
+    """The track twin's numbers and MJCF pieces, from the match's own modules (track.py, plugin.py, sport.toml)."""
+    import numpy as np
+    import plugin as P
+    import track as T
+    from bodies.unitree_g1 import body as G1B
+    # the hurdle: the match's own builder (track._hurdle) at x = y = 0, its body element as the match's MJCF text
+    # (track.scene_xml compiles the spec's to_xml(), which writes 6 significant digits: the hinge's range is 1.5708)
+    spec = mujoco.MjSpec()
+    spec.compiler.degree = False
+    T._hurdle(spec.worldbody, "H", 0.0, 0.0)
+    hb = ET.fromstring(spec.to_xml()).find("worldbody").find("body")
+    # per event: the match's track geoms (the surface and its lines) and every lane's hurdle positions as the match's
+    # track spec writes them
+    events = {}
+    lanes = tuple(range(1, T.N_LANES + 1))
+    for ev, e in T.EVENTS.items():
+        wb = ET.fromstring(T._track_spec(ev, lanes).to_xml()).find("worldbody")
+        geoms = [_xml_of(g) for g in wb.findall("geom") if (g.get("name") or "").startswith(TRACK_GEOMS)]
+        fl = wb.find("geom[@name='floor']")                # the event's floor plane (its size and place)
+        pos = {str(n): [wb.find(f"body[@name='H{n}_{i}']").get("pos") for i in range(len(e["hurdles"]))]
+               for n in lanes}
+        events[ev] = {"distance": _r(e["distance"]), "hurdles": [_r(x) for x in e["hurdles"]],
+                      "limit_s": _r(e["limit_s"]), "title": e["title"], "track_geoms": geoms, "hurdle_pos": pos,
+                      "floor": {k: fl.get(k) for k in ("pos", "size")}}
+    # the robot's geoms the rules read: track.Runner on the match model (lane 4), the lane prefix stripped
+    m = T.build_model("100m", (4,))
+    r = T.Runner(m, 4, None)
+    p = r.prefix
+    name = lambda g: m.geom(g).name[len(p):]  # noqa: E731
+    w = T.World("100m", {"A": 4}, 0, 1, [1.5])
+    a = w.runner("A").arb
+    nl = len(T.GROUPS["legs"])
+    assert a.owner == {"legs": "hold", "waist": "hold", "arms": "hold"}, a.owner     # the robot as placed
+    assert np.allclose(a.kp, np.r_[a.stand_kp, a.servo_kp[nl:]]) or a.step_i == 0
+    formats = {f: {"event": P.event_of(f), "lanes": [int(n) for n in P.SPEC["lanes"][:len(d.get("seats", ["A"]))]],
+                   "preview": bool(d.get("preview", False))}
+               for f, d in P.DECL["formats"].items()}
+    return {
+        "schema": RULES_SCHEMA, "revision": T.REVISION, "sport_revision": P.REVISION,
+        "source": "written by sports/athletics/seat/make_twin.py from track.py, plugin.py and sport.toml",
+        "control_dt": _r(T.CONTROL_DT), "physics_dt": _r(T.PHYS_DT), "substeps": int(T.SUB),
+        "track": {"n_lanes": int(T.N_LANES), "lane_w": _r(T.LANE_W), "line_w": _r(T.LINE_W),
+                  "start_w": _r(T.START_W), "toe_gap": _r(T.TOE_GAP),
+                  "lane_y": {str(n): _r(T.lane_y(n)) for n in range(1, T.N_LANES + 1)}},
+        "events": events,
+        "hurdle": {"height": _r(T.HURDLE_H), "bar": {k: _r(v) for k, v in T.BAR.items()},
+                   "upright": {k: _r(v) for k, v in T.UPRIGHT.items()}, "foot": {k: _r(v) for k, v in T.FOOT.items()},
+                   "topple_n": _r(T.TOPPLE_N), "toppling_force": _r(T.toppling_force()),
+                   "down_deg": _r(T.HURDLE_DOWN_DEG), "beside_m": _r(T.BESIDE_M), "hits": int(T.HURDLE_HITS),
+                   "body_mjcf": _xml_of(hb)},
+        "referee": {"set_at_s": _r(T.SET_AT_S), "gun_hold_s": [_r(x) for x in T.GUN_HOLD_S],
+                    "reaction_min_s": _r(T.REACTION_MIN_S), "start_move_m": _r(T.START_MOVE_M),
+                    "fall_z": _r(T.FALL_Z), "down_limit_s": _r(T.DOWN_LIMIT_S)},
+        "robot": {"stand_z": _r(G1B.STAND_Z), "stand_toe_offset": _r(w._stand_offset),
+                  "start_x": _r(-T.START_W - T.TOE_GAP - w._stand_offset),
+                  "torso_geom": name(r.torso_geom), "torso_points": np.asarray(r.torso_pts, float).tolist(),
+                  "toe_geoms": [name(g) for g in r.toe_geoms], "leg_geoms": [name(g) for g in r.legs],
+                  "arm_geoms": sorted(name(g) for g in r.hand), "robot_geoms": sorted(name(g) for g in r.geoms),
+                  "groups": {g: [int(i) for i in ix] for g, ix in T.GROUPS.items()},
+                  # before the first plan of a group the match holds it (track.hold_legs, the arbiter's hold): the
+                  # legs at the stand gains with the weight carried on both feet (Arbiter._support_ff), the waist and
+                  # arms at the servo gains with gravity compensation, all at the placed pose
+                  "stand": {"kp": [_r(v) for v in np.r_[a.stand_kp, a.servo_kp[nl:]]],
+                            "kd": [_r(v) for v in np.r_[a.stand_kd, a.servo_kd[nl:]]],
+                            "bias": [bool(v) for v in np.r_[np.zeros(nl, bool), np.ones(a.n - nl, bool)]],
+                            "support_ff": [bool(v) for v in np.r_[np.ones(nl, bool), np.zeros(a.n - nl, bool)]],
+                            "base_body": m.body(r.rig.base_body).name[len(p):],
+                            "foot_sites": {s_: m.site(a.foot_site[s_]).name[len(p):] for s_ in ("left", "right")}}},
+        "formats": formats,
+    }
+
+
+def rules_json() -> str:
+    return json.dumps(track_rules(), indent=1) + "\n"
+
+
 def main():
     xml = model_xml()
     with open(MODEL, "w") as fh:
@@ -99,7 +196,10 @@ def main():
     c = chain_of(xml)
     c.to_json(CHAIN)
     m = mujoco.MjModel.from_xml_path(MODEL)
-    print(f"wrote {MODEL} (nbody {m.nbody}, nu {m.nu}, timestep {m.opt.timestep}) and {CHAIN} ({c.summary()})")
+    with open(RULES, "w") as fh:
+        fh.write(rules_json())
+    print(f"wrote {MODEL} (nbody {m.nbody}, nu {m.nu}, timestep {m.opt.timestep}), {CHAIN} ({c.summary()}) and "
+          f"{RULES}")
 
 
 if __name__ == "__main__":

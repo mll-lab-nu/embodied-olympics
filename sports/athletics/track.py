@@ -125,6 +125,7 @@ TOPPLE_N = 17.41                              # the toppling force at the bar's 
 FOOT = dict(length=0.35, half_w=0.015, half_h=0.01)
 FOOT["mass"] = (TOPPLE_N * HURDLE_H / 9.81 - (BAR["mass"] + 2 * UPRIGHT["mass"]) * BAR["depth"] / 2) / FOOT["length"]
 HURDLE_DOWN_DEG = 45.0                        # a hurdle tilted more than this is down
+BESIDE_M = 0.10                               # TR 22.6.1: a leg geom within this of a hurdle's mark (along x) is passing it
 HURDLE_HITS = 4 | 8                           # contact bits the hurdles accept: the robot's collision meshes (4) and its
                                               # feet's strike boxes (8: the foot's sole is only four contact spheres)
 
@@ -794,7 +795,7 @@ class World:
                 continue
             for g in r.legs:
                 gx, gy, gz = (float(v) for v in d.geom_xpos[g])
-                if abs(gx - hx) < 0.10 and abs(gy - r.y0) > BAR["width"] / 2 and gz < HURDLE_H:
+                if abs(gx - hx) < BESIDE_M and abs(gy - r.y0) > BAR["width"] / 2 and gz < HURDLE_H:
                     self.disqualify(r, "TR22.6.1", f"leg beside hurdle {i + 1} below its top")
                     return
             if x > hx + BAR["depth"]:
