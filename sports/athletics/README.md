@@ -27,6 +27,40 @@ The skill API is one skill, **`run(vx, vy, wz)`** (`skill_api.py`: ranges 0 <= v
 | `athletics-100m-duel-wallclock-program-lowlevel-standard` | `100m-duel` | low |
 | `athletics-110mh-duel-wallclock-program-lowlevel-standard` | `110mh-duel` | low |
 
+### The track world on the GPU (C4-twin, 2026-11-06; no change to the game)
+
+The Engineer seat's GPU training kit has, besides the robot-only twin (`seat/g1_twin.xml` + `seat/g1_chain.json`),
+the match's track world: `seat/lib/track_gpu.py` `TrackTwin` (in the seat `/opt/robot/lib/track_gpu.py`), built from
+`seat/lib/track_twin_model.py` and the match's numbers in `seat/track_twin.json` (both written or checked from
+`track.py`, `plugin.py` and `sport.toml` by `seat/make_twin.py`). What it holds (the four layers of the twin standard):
+
+| layer | in TrackTwin |
+|---|---|
+| 1 body | the format's G1s under the match's execution chain (`g1_chain.json` once per robot), the match's stand before a group's first rows (stand gains, the legs' weight support, gravity compensation of the waist and arms) |
+| 2 what exists in the match | the track surface, lane lines, start and finish lines and the floor (the match's geoms); the hurdles of the race's lanes as the match's hinged bodies (`track._hurdle`, the knock-over force at the bar, the down angle, contact with the robots only); the duel's two robots in one world (between them the feet's contact spheres collide, as in the match); the starter (set, the seeded gun hold); the referee as data, every control step and every physics step in the match's order (false start TR 16.8, lane TR 17.3.1, down 10 s, TR 22.6.1-22.6.3, the finish by the torso's hull points, the time limit): `status`, `reason`, `time`, `cleared`, `knocked`, `progress` and the step's `events`; placement and reset (`place(ids, lanes, x, gun, q)`) |
+| 3 neutral utilities | cross-world state transfer (`snapshot`, `load(..., lanes, at_step=k)`; `track_twin_model.match_snapshot(world)` from a match world), readers (`torso_front`, `toes`, `own_hurdle_q`, `clock`, `phase`, `results`), the event log |
+| 4 methods | none |
+
+Defaults are the match: `TrackTwin()` is the 100 m with one robot in lane 4; `fmt` sets the 110 m hurdles and the
+duels (two robots, lanes 4 and 5). Tests (`tests/test_gpu_kit.py`): `test_track_twin_files_are_the_match` (the json
+is `make_twin.py`'s output now; every format's composed model equals `track.build_model`'s hurdles, track geoms,
+floor, robot collision geoms and pairs, exactly), `test_track_twin_defaults_are_the_match`,
+`test_track_race_between_worlds` (snapshot / load now and at a step, a duel's lanes swapped; match states through the
+twin's referee) and `test_track_parity` (`seat/track_parity.py`, long: `TRACK_PARITY_N`). Parity with the match world
+(MuJoCo 3.3.7 float64 against MuJoCo Warp float32, the same states and rows; the nine scenarios in turn, which raise
+every rule on the match side; tolerances `track_parity.TOL`):
+
+| trial | CPU (kit image), 72 episodes | RTX PRO 6000, 288 episodes | tolerance |
+|---|---|---|---|
+| referee on the match's states: the same events (kind, step, rule, hurdle, finish time within 0.5 ms) | 72 / 72 | 288 / 288 | all |
+| free physics: the same disqualifications and finishes | 72 / 72 | 288 / 288 | 90 % |
+| free physics: every event the same | 72 / 72 | 281 / 288 | 85 % |
+| free physics, standing until and through the gun: pelvis / joints | 0.017 mm / 3.0e-5 rad | 0.044 mm / 5.5e-5 rad | 0.5 mm / 0.001 rad |
+| knocked hurdles down or not (pushes of 0.9-1.5 x the knock-over force) / hinge angle | 5 / 5, 8.0e-7 rad | 5 / 5, 8.1e-7 rad | all / 0.02 rad |
+
+On the RTX PRO 6000 (CUDA graph) the twin steps 4096 worlds of the 100 m at 53 control steps per second (2160
+simulated seconds per second), the 110 m hurdles at 12 (506), 2048 worlds of the 110 m hurdles duel at 12 (252).
+
 ### The hurdle height from the G1's ability (2026-10-31, owner's decision; no change to the game: athletics-9)
 
 The owner asked to set the 110 m hurdles' height from what the G1 can really do (the official height scaled by the
@@ -228,7 +262,7 @@ Rows (`lowlevel/reference_results.json`): **platform** (our running policy throu
 | `skill_api.py` | skill API | the `run` contract (skilleval `SkillContract`) |
 | `run_policy.py`, `policy/` | high level | the running policy in numpy (shared by the world and the platform row) and its weights, licence, notice |
 | `track.py` | world | the track, the hinged hurdles, one library G1 per lane (mount, rig, arbiter, the run skill), the referee |
-| `seat/` | low level's toolkit | `toolkit.toml` (manifest, sha256-checked), `g1_robot.xml` (`python3 track.py seat`), licence; meshes from `bodies/unitree_g1/meshes`; the GPU training kit's twin `g1_twin.xml` + `g1_chain.json` (`python3 seat/make_twin.py`; `tests/test_gpu_kit.py`) |
+| `seat/` | low level's toolkit | `toolkit.toml` (manifest, sha256-checked), `g1_robot.xml` (`python3 track.py seat`), licence; meshes from `bodies/unitree_g1/meshes`; the GPU training kit's twin `g1_twin.xml` + `g1_chain.json` and the track world `lib/track_gpu.py`, `lib/track_twin_model.py`, `track_twin.json` (`python3 seat/make_twin.py`; `track_parity.py`; `tests/test_gpu_kit.py`) |
 | `lowlevel/` | evaluation | `evaluator.py` (skilleval hooks, `make-cases`), `cases/`, `boundary/`, `reference/`; `reference_110mh/` (the hurdle skill of the built-in `Reference`, not evaluated) |
 | `builtin_players.py` | built-in players | `Reference` (high: camera + IMU lane keeping at 4 m/s; low, 100 m: the same lane keeping drives the reference skill `lowlevel/reference`; low, 110 m hurdles: the hurdle skill `lowlevel/reference_110mh` at 2.5 m/s, the next hurdle's distance from the camera, `HurdleSight`), `Stand`, `Random` |
 | `reference_player.py` | the tasks' oracle | `builtin_players.py` with the reference skills packed in (`python3 builtin_players.py pack`; generated, checked by a test): the one file `tools/generate.py` copies into `solution/` |

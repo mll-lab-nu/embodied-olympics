@@ -16,7 +16,11 @@ the same initial conditions, many seeded episodes. Three trials:
 The episodes take the scenarios in turn (SCENARIOS, FORMAT): the 100 m and the 110 m hurdles alone, and the
 110 m hurdles duel (robot A in lane 5 touching a hurdle of lane 4, robot B standing in lane 4: both robots in each
 world, recorded and compared). Robot A takes the scenario's rows; a duel's robot B none (it stands, as in the match).
-The events are compared robot by robot; the tolerances are TOL.
+The events are compared robot by robot; the tolerances are TOL. Measured (11-06): 72 episodes on the CPU (the kit's
+image, no GPU) and 288 on an RTX PRO 6000: the referee the same events in every episode; run free, the same
+disqualifications and finishes in every episode, every event the same in 72 / 72 (CPU) and 281 / 288 (GPU), the
+standing pelvis within 0.017 / 0.044 mm, the joints within 3.0e-5 / 5.5e-5 rad; the hurdle 5 / 5 the same, the hinge
+within 8.1e-7 rad.
 
     /opt/train/bin/python seat/track_parity.py --n 48 --out report.json --device cpu   (RO_MATCH_PYTHON: the match's
                                                                                        python3 with MuJoCo 3.3.7)
@@ -47,7 +51,7 @@ SCENARIOS = ("start", "limp", "lane", "knock", "arm", "beside", "other_lane", "f
 FORMAT = {"start": "100m", "limp": "100m", "lane": "100m", "knock": "110mh", "arm": "110mh", "beside": "110mh",
           "other_lane": "110mh-duel", "finish": "110mh", "down": "100m"}
 TOL = {"referee_same_events": 1.0, "referee_finish_time_s": 0.0005,
-       "physics_stand_pelvis_mm": 2.0, "physics_stand_joint_rad": 0.01, "physics_same_events": 0.85,
+       "physics_stand_pelvis_mm": 0.5, "physics_stand_joint_rad": 0.001, "physics_same_events": 0.85,
        "physics_same_rules": 0.9, "physics_hurdle_down_agree": 0.9,
        "hurdle_down_agree": 1.0, "hurdle_angle_rad": 0.02}
 RULE_EVENTS = ("disqualified", "dnf", "finish", "hurdle_down", "hurdle_passed", "reaction", "down", "up")

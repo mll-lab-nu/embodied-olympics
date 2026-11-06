@@ -7,7 +7,7 @@
 
 [toolkit]
 id = "athletics-g1-low"
-version = "3.1.1"                     # 3.1.1 (C4, 11-03, #609): the GPU kit's rl.py with no training example or training script, gpu_rl lists the environment only; 3.1.0 (athletics-10, 11-01): the execution chain and the GPU kit on implicit PD damping (g1-7, #489: seat/make_twin.py re-run, bodies/gpu sha256s); 3.0.0 (athletics-9, 10-31): the GPU training kit (/opt/train, bodies/gpu, the G1's twin model and execution chain: sport.toml [seat.low.train_kit], 10-31 decision (a)); 2.2.0 (athletics-9): the robot model regenerated (g1-5: Unitree's armature per motor, #403), at /opt/robot/g1_robot_only.xml (the generator's robot-model name; was g1_robot.xml)
+version = "3.2.0"                     # 3.2.0 (C4-twin, 11-06): the match's track world on the GPU (track_twin_gpu, track_twin_model, track_twin_rules: the track, the hurdles, the starter, the referee and the format's robots); 3.1.1 (C4, 11-03, #609): the GPU kit's rl.py with no training example or training script, gpu_rl lists the environment only; 3.1.0 (athletics-10, 11-01): the execution chain and the GPU kit on implicit PD damping (g1-7, #489: seat/make_twin.py re-run, bodies/gpu sha256s); 3.0.0 (athletics-9, 10-31): the GPU training kit (/opt/train, bodies/gpu, the G1's twin model and execution chain: sport.toml [seat.low.train_kit], 10-31 decision (a)); 2.2.0 (athletics-9): the robot model regenerated (g1-5: Unitree's armature per motor, #403), at /opt/robot/g1_robot_only.xml (the generator's robot-model name; was g1_robot.xml)
 sport = "athletics"
 level = "low"
 configuration = "unitree_g1@g1-4+bare+arbiter (bodies/assembly.py: the library's G1, no hand, the joint-group arbiter)"
@@ -122,6 +122,42 @@ source = "../../bodies/gpu/parity.py"
 sha256 = "3b033f9c05ccb9eb3929abf2810e520dcd621ed2230070e4d58ba401e9008cfa"
 api = ["run(model, chain, cpu='chain', seconds=4.0) -> report", "check(report) -> failures"]
 module = "bodies.gpu.parity"
+license = "the repository's"
+
+[[tools]]
+name = "track_twin_gpu"
+kind = "library"
+file = "/opt/robot/lib/track_gpu.py"
+source = "seat/lib/track_gpu.py"
+sha256 = "23ec2c0d690750c3984267e57dfaae40197fb5726caa44801dedd0b1c3b330f4"
+version = "1.0.0"
+api = ["TrackTwin(fmt='100m', num_envs=1024, device='cuda:0', lanes=None, seed=0, log=False): the match's track world; defaults to the match: the 100m, one robot in lane 4; fmt '110mh', '100m-duel', '110mh-duel' (two robots in one world, lanes 4 and 5) can be set", "TrackTwin.place(ids=None, lanes=None, x=None, gun=None, q=None) -> state: the robots at the start (x None) or at pelvis x along their lanes (one lane per robot), the hurdles up, 'on your marks' now; gun None (a seeded hold), a hold in s, or 'now'; reset(ids) = place(ids)", "TrackTwin.step(rows, n=1, qd=None, tau=None, kp=None, kd=None) -> state: rows (num_envs, robots, 29) through the match's chain (NaN: keep the rows in force; a group without rows since the place holds the match's stand)", "state: the GpuTwin fields per robot (joint_pos, root_pos, ...: num_envs first, robots second), status (MARKS, RUNNING, FINISHED, DQ, DNF), reason (REASONS), time, reaction_s, cleared, knocked, hurdle_q, progress, front, lane, clock, phase, events (num_envs, robots, len(EVENTS): this step's rule events), ev_hurdle", "TrackTwin.snapshot(ids) / .load(ids, snap, lanes=None, at_step=None): cross-world state transfer (a world's race into other worlds, other lanes, at a world's control step)", "TrackTwin.done() / .race_over() / .results(ids) / .torso_front() / .toes() / .own_hurdle_q() / .info(); log=True: every event as the match's event entries in .log"]
+module = "track_gpu"
+class = "TrackTwin"
+needs = ["/opt/train/bin/python (the GPU training kit)", "/opt/robot/lib/bodies/gpu", "/opt/robot/lib/track_twin_model.py", "/opt/robot/track_twin.json", "/opt/robot/g1_twin.xml", "/opt/robot/g1_chain.json"]
+algorithm = "the robot-only twin model with the match's track geoms and hurdle bodies (track_twin_model.compose) and the format's robots, on MuJoCo Warp 3.11 (float32) as the kit's GpuTwin with the robot's chain once per robot; the match's stand before a group's first rows (stand gains, the legs' weight support, gravity compensation); every 1 ms physics step the match's hurdle-contact rules (TR 22.6.2, 22.6.3) and the finish line (no host sync); after each control step the starter and the referee in the match's order (track.World._referee)"
+deterministic = "no: GPU results are not bit-reproducible; parity with the match world is in the task's instructions"
+license = "the repository's"
+
+[[tools]]
+name = "track_twin_model"
+kind = "library"
+file = "/opt/robot/lib/track_twin_model.py"
+source = "seat/lib/track_twin_model.py"
+sha256 = "82866b5b6fb6f08341b6fa62bf899cf491e9201b129b021d9004211ce5d149f6"
+version = "1.0.0"
+api = ["rules() -> the match's numbers (track_twin.json): track, events, hurdle, referee, robot, formats", "compose(fmt='100m', lanes=None) -> MJCF text of the twin's world (MuJoCo on the CPU or the GPU)", "chain_of(fmt) -> the execution chain once per robot", "robot_names(fmt), robot_prefix(fmt, robot), lane_y(n), hurdle_name(lane, i), gun_hold_steps(hold_s)"]
+module = "track_twin_model"
+needs = ["numpy", "/opt/robot/g1_twin.xml", "/opt/robot/g1_chain.json", "/opt/robot/track_twin.json"]
+license = "the repository's"
+
+[[tools]]
+name = "track_twin_rules"
+kind = "data"
+file = "/opt/robot/track_twin.json"
+source = "seat/track_twin.json"
+sha256 = "cea33fcd86615eb5dbfc83b3ebc9db192785896b9d70006348182710fc50e9eb"
+api = ["the match world's numbers and MJCF pieces as data (schema eo-athletics-twin/1), written from the simulator's own code: the track and its lanes (the track, lane-line, start- and finish-line geoms, the floor), the hurdle (the match's hinged body as MJCF, its positions per event and lane, the knock-over force, the down angle), the starter's and the referee's constants, the robot's geoms the rules read and its stand, the formats' events and lanes"]
 license = "the repository's"
 
 [[tools]]
