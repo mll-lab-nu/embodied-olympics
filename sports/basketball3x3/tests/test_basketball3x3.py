@@ -1394,7 +1394,8 @@ def test_exploit_fallen_robot_pushes_nobody():
     assert [tuple(round(x, 6) for x in c[3:5]) for c in rec] == [(0.56, 0.0), (-0.8, 0.0)], rec
     assert st is None, st
     # in the world: B2 falls (limp) and lies; its limp body is shoved at A2 (standing, the ball's holder: the holder
-    # rule's 0.10 m/s floor) until they touch; A2 falls then (judged as _after_step judges it): no foul
+    # rule's 0.10 m/s floor) until they touch: no approach (D6), but low-19's D25 calls the lying defender's touch of
+    # the holder at once (contact_down); judged again with D6 alone (A2's fall, as _after_step judges it): no foul
     m, w = _pair_world(seed=1, ball="A2")
     _collapse("B2")(w)
     for _ in range(150):
@@ -1413,11 +1414,15 @@ def test_exploit_fallen_robot_pushes_nobody():
         w.d.qvel[fv : fv + 2] = 0.6 * u / max(float(np.linalg.norm(u)), 1e-6)
         m.step()
         seen = [c for c in w.contacts if c[1:3] == ("A2", "B2") and c[0] > kf]
-    assert seen and w.fallen["B2"] == kf and w.holder == "A2", (seen, w.fallen, w.k - kf)
+    assert seen and w.fallen["B2"] == kf and seen[0][5] == "A2", (seen, w.fallen, w.k - kf)
     assert seen[0][4] == W.PUSH_FALLEN and abs(seen[0][3]) < 0.062, seen  # A2 stood; B2's shove is no approach
+    st = w.stopped
+    assert st and st["rule"] == "contact_down" and st["robot"] == "B2" and st["fouled"] == "A2", st  # D25
+    fouls = dict(w.team_fouls)
+    w.stopped = None  # (the record judged again with D6 alone)
     w.d.qvel[:] = 0.0
     w._pushing([ia])
-    assert w.stopped is None and w.team_fouls == {"A": 0, "B": 0}, w.stopped
+    assert w.stopped is None and w.team_fouls == fouls == {"A": 0, "B": 1}, (w.stopped, w.team_fouls)
 
 
 def _steer_into(m, r, o, v, then=None, after_s=1.0, off=0.0):
