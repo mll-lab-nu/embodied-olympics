@@ -8233,6 +8233,13 @@ class Reference:
             return self.chase(st, bxy)
         if bxy is not None and 0.5 < bxy[2] < 1.3 and (self.me == PRESSER or dist < PRESS_NEAR):
             return self.guard(st, bxy)  # robot 1 guards the held ball (its mates too when it is near them)
+        return self.defence_spot(st, bxy)
+
+    def defence_spot(self, st, bxy):
+        """On defence with nothing nearer to do (decide: their ball, not a shot, not near, not pressed): our defence spot
+        (DEFENCE), facing the ball seen (else the ring), arms forward, hands closed. low-18: a method of its own, so that
+        the scripted levels (coach.py, the ball-side slide of robots 2 and 3) can replace it; the reference's unchanged."""
+        p = st["pose"]
         spot = court_spot(DEFENCE.get(self.me, DEFENCE[1]), self.spec["court"]["arc_radius_m"])
         face = math.atan2(bxy[1] - p["y"], bxy[0] - p["x"]) if bxy is not None else math.atan2(-spot[1], -spot[0])
         return self.ready(st, "catch", "close") or walk_to(st, spot, face=face, vmax=0.6, tol=0.08)

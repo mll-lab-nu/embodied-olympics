@@ -1183,8 +1183,9 @@ a preview); before, it played the generic loop and its throw was refused.
   programs start at phase 0 of their data):
   * L1 `coarse`: its facing's bin's program and that program's nominal throw (`coach.coarse_throw`: the builder's
     grid centre, solved for the bin's centre facing at 8.5 m, never re-aimed for the stance reached: the placement
-    moves the ring up to about 0.2 m sideways and 0.1 m in range); the others stand (no defence, no pick-up).
-  * L2 `shooter`: the reference's walk-in shot as it is; the others stand.
+    moves the ring up to about 0.2 m sideways and 0.1 m in range); the others play off the ball (low-18, below; up
+    to low-17 they stood where the referee placed them: no defence, no pick-up).
+  * L2 `shooter`: the reference's walk-in shot as it is; the others as L1's.
   * L3 `reference`: the reference team (the walk-in shot, pick-up, take, defence with the press) with surer throws:
     their joint rows start from its legs' state predicted to the step they take effect (`coach.Level3`: the joints'
     q + 3 steps x their velocity between its own last two decisions' measured angles, 0.1 s apart; low-11 used the
@@ -1194,6 +1195,15 @@ a preview); before, it played the generic loop and its throw was refused.
     first) and its press with the coach's arms (`coach.Level3.guard`: the coach's plan back to ARMS_READY, made
     while its plan to ARMS_CATCH still runs, arrives late and is refused, so its hands stay forward on the
     shooter-ring line; in low-12's level games it so blocked 15-19 % of the levels' shots).
+  * low-18 (the owner 2026-11-05: robots standing still look too bad; fouls are acceptable): what each level's robots
+    do off the ball is a row of `coach.LEVEL_STYLE` (the attack, L2's coarse share, LEAD_STEPS and EVERY unchanged).
+    L1 / L2: on offence the mates walk to the spacing spots beyond the arc; on defence robot 1 presses (1.2 m from
+    the ball between it and the ring, hands open, 0.15 m tolerance) and robots 2 and 3 slide to the ball's side
+    (`coach.OnTime.defence_spot`: 3.5 m from the ring on the ball's bearing +-0.75 rad, 0.6 m towards the ball on
+    its side, a 0.25 m dead-band, 0.21-0.5 m/s, from each robot's own ball estimate); no pick-up, chase or crash.
+    L3: the same slide instead of the reference's defence spots under the ring, and its presser's arms up (ARMS_UP).
+    Agent VB, in process (stage 5's match, seeds 1-3): on defence L1 / L2's robot 1 walks 18.5 m a minute (0.5 in
+    low-17), robots 2 and 3 10-14 (0.5); L3's 2 and 3 12-16, towards the ball (17-18 in low-17, back to the ring).
 
   The scripted team's 3-step reaction delay (a parity handicap) costs the open-loop walk-in throw: it is planned on a
   stance 60 ms old (the solo world, 60 seeded check balls each: without the delay 59/60, with it 43 and 45/60, with

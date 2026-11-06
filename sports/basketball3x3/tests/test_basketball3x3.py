@@ -2787,13 +2787,16 @@ def test_exploit_scripted_team_is_a_camera_peer():
         team.brain, team.jobs = Slow(), []
         to_grid()
         k0 = m.k
+        # (low-18: the off-ball robots of every level now send commands, so a decision collected after its step above,
+        # in to_grid's steps, may already count as late: only this slow decision's count is checked)
+        late0 = team.timing["late"]
         m.platform_commands(k0, wait=False)
         while m.k < k0 + m.lead_steps() + 2:
             m.step()
         assert m.platform_commands(m.k, wait=False) == []  # not ready: the world does not wait
         fut.set_result([(2, {"type": "walk", "v": [0.2, 0.0, 0.0]})])
         out = m.platform_commands(m.k, wait=False)
-        assert out and out[0][1]["entity"] == "2" and out[0][1]["late_steps"] == 2 and team.timing["late"] == 1
+        assert out and out[0][1]["entity"] == "2" and out[0][1]["late_steps"] == 2 and team.timing["late"] == late0 + 1
         assert out[0][1]["decided_step"] == k0 + coach.LEAD_STEPS and out[0][1]["info_steps"] == {"state": k0}
         assert m.apply(*out[0])["robot"] == 2 and m.w.arbs[m.w.idx["B2"]].cmd_req[0] > 0.19
         # parity: the frame its camera gets is the seat's, latency_steps older; the timing fields on every command
@@ -2922,7 +2925,9 @@ def test_levels_walk_in_from_the_check_ball():
     """The scripted levels (coach.py, low-11): with the first check ball (its holder 8.4-8.6 m from the ring) each level's
     holder walks in, its first walking command in effect exactly PLACE_S after the
     placement (the placement's decision grid: phase 0 of its programs' data), and shoots a two-point shot within the
-    shot clock; L1 and L2's other robots stand. L1 walks its facing's bin's program and throws that program's nominal
+    shot clock; low-18: every level's other robots walk to their spacing spots beyond the arc (coach.LEVEL_STYLE
+    offball; up to low-17 L1's and L2's stood where the referee placed them). L1 walks its facing's bin's program and
+    throws that program's nominal
     throw (coarse_throw: the builder's grid centre, never re-aimed); L2 and L3 the reference's walk-in shot (its
     program choice, its plan for the stance reached: planned P >= 0.9), and score it here (seed 1). (No renderer on the
     test host: the players play without images; the holder needs none.)"""
@@ -2962,12 +2967,15 @@ def test_levels_walk_in_from_the_check_ball():
                 assert abs(yc[plan["p"]] + bear) <= min(abs(y + bear) for y in yc) + 0.005, (plan, bear)
                 x, dl, n, _ = coach.coarse_throw(data, plan["p"], 0)
                 assert (plan["dl"], plan["ca"], plan["n"]) == (round(dl, 4), round(float(x[0]), 4), n), plan
-                assert all(np.hypot(*(w.xy(w.idx[r]) - xy)) < 0.1 for r, xy in mates0.items())
             else:
                 assert plan["P"] >= 0.9, (level, plan)
                 assert any(e["ev"] == "basket" and e["robot"] == "B1" for e in w.events), (level, plan)
-                if level == 2:
-                    assert all(np.hypot(*(w.xy(w.idx[r]) - xy)) < 0.1 for r, xy in mates0.items())
+            assert coach.LEVEL_STYLE[level]["offball"], level
+            for r, spot in (("B2", bp.SPACING[0]), ("B3", bp.SPACING[1])):  # (the holder is robot 1: 2 left, 3 right)
+                tgt = np.array(bp.court_spot(spot, W.C.ARC_R))
+                xy = w.xy(w.idx[r])
+                assert np.hypot(*(xy - mates0[r])) > 0.5, (level, r, xy, mates0[r])  # it walked, it did not stand
+                assert np.hypot(*(xy - tgt)) < coach.LEVEL_STYLE[level]["spacing_tol"] + 0.2, (level, r, xy, tgt)
             if hasattr(m, "close"):
                 m.close()
     finally:
@@ -2994,6 +3002,83 @@ def test_level2_coarse_on_a_seeded_share_of_its_check_balls():
     assert d2 == draws(2, 7) and d2 != draws(2, 8)
     assert abs(sum(d2) / len(d2) - coach.L2_COARSE_SHARE) < 0.1, sum(d2)
     assert all(draws(1, 7, 20)) and not any(draws(3, 7, 20))
+
+
+def test_level_press_gap_is_a_level_style_field():
+    """low-18 (the coordinator 11-06): the levels' press distance is their LEVEL_STYLE row's press_gap (1.2 m in every
+    row, the reference's builtin_players.PRESS_GAP, which the reference itself keeps): the presser walks to the spot
+    press_gap from the held ball on the ball's line to the ring (the ring at the origin)."""
+    import mujoco
+
+    import builtin_players as bp
+    import coach
+    from core import local
+
+    assert bp.PRESS_GAP == 1.2 and all(r["press_gap"] == bp.PRESS_GAP for r in coach.LEVEL_STYLE.values())
+    spec = local.seat_spec(SPORT, TEAM, "A1", plugin=PLUGIN)
+    w = W.World(seed=3, mode="solo")
+    w.place("A1", 3.6, 0.0, math.pi)  # facing the ring, 1.0 m from a held ball at x 4.6
+    mujoco.mj_forward(w.m, w.d)
+    st = w.self_state("A1")
+    ball = (4.6, 0.0, 0.9)
+
+    def press(gap):
+        p = coach.Level3(spec, "A1", 1, style={**coach.LEVEL_STYLE[3], "press_arms": "ready", "press_gap": gap})
+        p.arms, p.hands = "ready", p.style["press_hands"]  # (the arms and hands already as the press wants them)
+        return p.guard(st, ball)
+
+    near, far = press(0.9), press(1.2)  # spots at x 3.7 (0.1 m behind it) and x 3.4 (0.2 m ahead of it)
+    assert near["type"] == far["type"] == "walk" and near["v"][0] < 0.0 < far["v"][0], (near, far)
+    ref = bp.Reference(spec, "A1", 1)
+    ref.arms, ref.hands = "ready", "close"
+    assert ref.guard(st, ball) == far  # 1.2: the reference's own press
+
+
+def test_level_press_backs_off_after_a_foul():
+    """low-18 (the coordinator 11-06, the owner's option 2): with LEVEL_STYLE press_gap_after_foul set, once the referee
+    has called a foul on the level's team in a check ball its presser keeps that gap for the rest of that check ball
+    and its replays, and goes back to press_gap at the next check ball (the other team's, or a new one of its own); read
+    from what the level already sees (the referee's team fouls and check ball, the unit's foul stoppages). Off (None)
+    in every row: the levels play as before."""
+    import mujoco
+
+    import builtin_players as bp
+    import coach
+    from core import local
+
+    assert all(r["press_gap_after_foul"] is None for r in coach.LEVEL_STYLE.values())
+    spec = local.seat_spec(SPORT, TEAM, "A1", plugin=PLUGIN)
+    style = {**coach.LEVEL_STYLE[3], "press_arms": "ready", "press_gap": 1.05, "press_gap_after_foul": 1.2}
+    p = coach.Level3(spec, "A1", 1, style=style)
+
+    def ref(n, fouls, replay=False, events=()):
+        return {"referee": {"check_ball": {"n": n, "replay": replay}, "team_fouls": {"us": fouls, "them": 0}},
+                "events": list(events)}
+
+    gaps = []
+    for now in (ref(3, 0), ref(3, 0), ref(3, 1, replay=True), ref(3, 1, replay=True), ref(4, 1), ref(5, 1),
+                ref(5, 2), ref(6, 2), ref(7, 2, events=[{"ev": "stoppage", "kind": "foul", "robot": "us1",
+                                                         "check_ball": 7, "replay": True}])):
+        p.note_fouls(now)
+        gaps.append(p.press_gap_now())
+    # a foul replays check ball 3: 1.2 through its replay; 4, the next one: 1.05 again; a rise seen with check ball 5
+    # not a replay (the foul ended the one before): 5 keeps 1.05; a foul stoppage among the unit's events, check ball
+    # 7 replayed: 1.2
+    assert gaps == [1.05, 1.05, 1.2, 1.2, 1.05, 1.05, 1.05, 1.05, 1.2], gaps
+    off = coach.Level3(spec, "A1", 1, style={**style, "press_gap_after_foul": None})
+    off.note_fouls(ref(3, 1, replay=True))
+    off.note_fouls(ref(3, 2, replay=True))
+    assert off.press_gap_now() == 1.05
+    # the press's walk with the gap backed off is the one of a press at that gap
+    w = W.World(seed=3, mode="solo")
+    w.place("A1", 3.6, 0.0, math.pi)
+    mujoco.mj_forward(w.m, w.d)
+    st = w.self_state("A1")
+    p.note_fouls(ref(7, 3, replay=True))
+    p.arms, p.hands = "ready", "close"
+    q = coach.Level3(spec, "A1", 1, style={**style, "press_gap": 1.2, "press_gap_after_foul": None})
+    q.arms, q.hands = "ready", "close"
+    assert p.guard(st, (4.6, 0.0, 0.9)) == q.guard(st, (4.6, 0.0, 0.9)) == bp.Reference.guard(q, st, (4.6, 0.0, 0.9))
 
 
 def test_level3_predicts_its_legs_from_its_own_angles():
@@ -3111,7 +3196,8 @@ def test_level3_acts_as_the_camera_coach():
     finally:
         coach.PROCESS = saved
 
-    # L3's press with the coach's arms (coach.Level3.guard): a plan back to ARMS_READY while its plan to ARMS_CATCH
+    # L3's press with the coach's arms (coach.Level3.guard; a level style whose press arms are "ready", as L3's up to
+    # low-17): a plan back to ARMS_READY while its plan to ARMS_CATCH
     # still runs is not sent (the coach's is refused) and the arms count as ready; after that plan, the press's own
     import types
 
@@ -3123,7 +3209,8 @@ def test_level3_acts_as_the_camera_coach():
     mujoco.mj_forward(w.m, w.d)
     mm, layer = types.SimpleNamespace(w=w, robot=lambda seat: seat), SPORT.action_layer("low")
     ball = (4.6, 0.1, 0.9)  # a held ball 1.4 m ahead (the ring at the origin)
-    p = coach.Level3(spec, "A1", 1)
+    ready = {**coach.LEVEL_STYLE[3], "press_arms": "ready"}
+    p = coach.Level3(spec, "A1", 1, style=ready)
     p.arms, p.hands = "ready", "close"
     up = p.set_arms(w.self_state("A1"), bp.ARMS_CATCH, "catch")
     assert up is not None and w.command("A1", parse_action(layer, "A1", up, mm, {})) == {}
@@ -3136,10 +3223,23 @@ def test_level3_acts_as_the_camera_coach():
     for _ in range(40):
         w.advance()
     st = w.self_state("A1")
-    q = coach.Level3(spec, "A1", 1)
+    q = coach.Level3(spec, "A1", 1, style=ready)
     q.arms, q.hands = "catch", "close"
     c = q.guard(st, ball)
     assert q.arms == "ready" and c is not None and c.get("type") == "plan", c  # the plan up done: back to ARMS_READY
+    # low-18 (agent VB's screen): L3's own style presses with its arms up (LEVEL_STYLE[3] press_arms "up"): the plan
+    # goes to ARMS_UP; an "up" that did not take (its palms below UP_PALMS_MIN with no arm plan running: a refused
+    # plan) is sent again
+    assert coach.LEVEL_STYLE[3]["press_arms"] == "up"
+    r = coach.Level3(spec, "A1", 1)
+    r.arms, r.hands = "catch", "close"
+    c = r.guard(st, ball)
+    goal = bp.arm_plan(st, spec, coach.ARMS_UP)
+    assert r.arms == "up" and c is not None and c.get("type") == "plan" and c["q"][-1] == goal["q"][-1], c
+    assert max(st["palms"][h][2] for h in ("left", "right")) < coach.UP_PALMS_MIN and not (
+        0 < st["plans"]["arms"]["done"] < st["plans"]["arms"]["rows"])
+    c = r.guard(st, ball)  # (the plan was never applied: the arms are still low, no plan runs)
+    assert r.arms == "up" and c is not None and c.get("type") == "plan", c
 
 
 def test_exploit_floor_ball_is_live():
