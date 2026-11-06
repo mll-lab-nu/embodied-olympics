@@ -52,6 +52,7 @@ UNIT_FILES = (
     "@tasks",                                   # tools/olympiad/test_program_play.py tasks/<id>/, one per task
     "tools/olympiad/test_sol_route.py", "tools/olympiad/test_codex_sub.py", "tools/olympiad/test_harbor_guard.py",
     "tools/olympiad/test_run_plan.py", "tools/ci/test_robot_limits.py", "tools/ci/test_hidden_seeds.py",
+    "tools/ci/test_agent_cap.py",
     "tools/ci/test_scope.py", "tools/ci/test_testmap.py", "tools/ci/test_public_clean.py",
     "tools/ci/test_check_env_doc.py", "tools/tests/test_golden.py",
     "tools/tests/test_play_local.py",
