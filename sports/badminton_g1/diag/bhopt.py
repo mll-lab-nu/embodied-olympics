@@ -1,4 +1,4 @@
-"""G1ENG round 4: optimise a backhand-side swing on CPU (the match world, the G1 standing on the walking policy).
+"""Optimise a backhand-side swing on CPU (the match world, the G1 standing on the walking policy).
 
 The swing is an existing backhand of rl/g1_strokes_base.json (default bh1) plus an offset of the right arm's 7
 joints, piecewise linear over K keyframes spread from the stroke's start to its end; CMA-ES over those 7 * K
@@ -25,7 +25,7 @@ from multiprocessing import Pool
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPORT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(SPORT, "practice_player"))   # the Engineer reference (G1FIX 11-02)
+sys.path.insert(0, os.path.join(SPORT, "practice_player"))   # the Engineer reference
 ROOT = os.path.abspath(os.path.join(SPORT, "..", ".."))
 for p in (SPORT, ROOT, os.path.join(ROOT, "framework"), HERE):
     if p not in sys.path:

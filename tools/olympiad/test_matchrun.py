@@ -100,8 +100,8 @@ class MatchRun(unittest.TestCase):
         self.assertEqual(again["id"], mr["id"])               # the same match, the same id
 
     def test_seat_status_and_side_outcome_void_when_void(self):
-        """FWTEAM 10-20: each seat's status and Harbor exception, each side's result; a void match (here a no_session
-        no_show whose final.json predates the FWTEAM fix and still names a forfeit) has every side void."""
+        """Each seat's status and Harbor exception, each side's result; a void match (here a no_session
+        no_show whose final.json predates the fix and still names a forfeit) has every side void."""
         ss = {"A": {"state": "finished", "why": "no_show", "k": 0}, "B": {"state": "timed_out", "why": "no_show", "k": 0}}
         trial(self.job, final={"reason": "no_show", "seed": 5, "seat_status": ss, "winner": "A",
                                "side_outcome": {"A": {"result": "won", "place": 1, "why": "forfeit:no_show"},
@@ -122,7 +122,7 @@ class MatchRun(unittest.TestCase):
         self.assertEqual(mr["failure"]["class"], "infrastructure")
 
     def test_session_ended_early_is_recorded(self):
-        """FWTEAM 10-20: a seat whose Harbor execution ended 840 s before the episode's end row (a seat container
+        """A seat whose Harbor execution ended 840 s before the episode's end row (a seat container
         stopped in play) is recorded; one that ended with the match is not; the result stands."""
         tr = trial(self.job, final={"reason": "match_over", "winner": "B", "seed": 5},
                    reward={"valid_trial": 1}, verdict={"status": "decided", "valid_trial": True,

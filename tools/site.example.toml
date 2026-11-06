@@ -6,28 +6,8 @@
 [remote]
 # ssh user for the hosts named below; empty: your ~/.ssh/config decides
 ssh_user = ""
-# the other docker hosts the live tools watch (tools/olympiad/live_board.py, monitor.py, broadcast.py --hosts);
-# default: none (this host only)
+# other docker hosts (tools/conformance.py --remote HOST uses the ssh user above); default: none (this host only)
 hosts = ["gpu-host-2.example.org"]
-
-[olympiad]
-# where tools/olympiad/run_round.py writes its per-round results on every host (default: olympiad_results next
-# to the checkout, run_round.py --results)
-results = "~/olympiad_results"
-# where monitor.py mirrors the other hosts' results (default: olympiad_results_mirror next to the checkout)
-results_mirror = "~/olympiad_results_mirror"
-# links shown on the live pages (default: none, the link is left out)
-monitor_url = "http://localhost:8046/"
-site_url = ""
-broadcast_url = "http://localhost:8048"
-# hours added to UTC for the times shown on the live pages (default 0)
-utc_offset_hours = 0
-
-# the checkouts whose Harbor job directories live_board.py / broadcast.py scan, per host ("local" = this host);
-# default: the current checkout only
-[olympiad.trees]
-local = ["~/embodied-olympics", "~/embodied-olympics-run2"]
-"gpu-host-2.example.org" = ["~/embodied-olympics"]
 
 [conformance]
 # where tools/conformance.py --remote HOST copies the repo and runs (relative paths are under the remote home;

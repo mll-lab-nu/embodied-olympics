@@ -1,4 +1,4 @@
-"""G1TWIN (11-03): the serves of an official-world drill (diag/twin_receive_drill.py) replayed in the GPU twin with the
+"""The serves of an official-world drill (diag/twin_receive_drill.py) replayed in the GPU twin with the
 shuttle, the same policy (policy.npz), the same observation and rows (twin_receive_train.obs_actor / rows_of), the
 robot placed where it stood at each serve, the shuttle launched from the state the drill's policy first saw: per serve,
 does the twin give the same outcome as the official world (hit, good return)?

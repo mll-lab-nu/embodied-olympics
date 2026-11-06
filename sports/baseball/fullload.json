@@ -124,6 +124,128 @@
    "why": []
   },
   {
+   "backend_id": "compose-ro-bbq",
+   "gpus_per_seat": 1,
+   "integrity": {
+    "acts": 795,
+    "late_acts": 0,
+    "late_step_max_s": 0.0262800939999579,
+    "late_step_p99_s": 0.013211853249986229,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 6.7e-05,
+    "world_lag_max_s": 0.0127,
+    "world_lag_p99_s": 0.0026
+   },
+   "judged_at": "2026-11-05T18:18:01Z",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 14.79,
+     "cpu_s": 34328.6,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 621054,
+      "wall_s": 2320.28
+     },
+     "mem_rss_mb": 8360.4,
+     "mem_rss_peak_mb": 8360.4,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 8192,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 16384,
+       "declared_mb": 32768,
+       "mb": 16384,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 16384
+     },
+     "seat_cgroup": {
+      "memory.current": 8744.7,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 16384.0,
+      "memory.peak": 8849.8,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 2321.5
+    },
+    "B": {
+     "burners": 16,
+     "busy_cores": 14.79,
+     "cpu_s": 34323.4,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 620344,
+      "wall_s": 2320.28
+     },
+     "mem_rss_mb": 8360.6,
+     "mem_rss_peak_mb": 8360.6,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 8192,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 16384,
+       "declared_mb": 32768,
+       "mb": 16384,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 16384
+     },
+     "seat_cgroup": {
+      "memory.current": 8730.7,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 16384.0,
+      "memory.peak": 8826.7,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 2321.4
+    }
+   },
+   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:ba2cd25139b29c48a38535321543f5c5d69c01de29a54a09a6b55565867d2e5b",
+   "report": "ADHOC-20261105T172731-a796e2/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
+   "result": "pass",
+   "run_id": "ADHOC-20261105T172731-a796e2/run-1",
+   "seats": 2,
+   "slowdown": 1.0,
+   "sport": "baseball",
+   "task_key": "baseball-duel-engineer-persistent",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  },
+  {
    "backend_id": "compose-ro-bbn",
    "gpus_per_seat": 1,
    "integrity": {

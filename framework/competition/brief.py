@@ -105,7 +105,7 @@ def fixture_draws(comp: dict | None, ts: dict) -> bool:
 
 
 def series_length(comp: dict) -> int | None:
-    """The official matches of each entrant's line in a persistent competition (PERSISTIMPL 11-02, mechanism A), when
+    """The official matches of each entrant's line in a persistent competition (mechanism A), when
     every line has the same number; None otherwise (or in a fresh competition)."""
     comp = taxonomy.normalize(comp)[0]     # a new-style definition: its ids from its taxonomy block
     if _cont(comp) != "persistent":
@@ -250,7 +250,7 @@ def brief(comp: dict, ts: dict) -> dict:
         setup.append(knockout_sentence(series_length(comp)))
     elif persistent and strategy == "heats_final@1":
         setup.append(heats_sentence(*heats_counts(comp)))
-    elif persistent:                                # PERSISTIMPL 11-02, mechanism A: the tournament objective
+    elif persistent:                                # mechanism A: the tournament objective
         setup.append(series_sentence(series_length(comp), solo=not agents, rule=rule))
     if agents:
         setup.append("Your opponents are agents like you: they carry their state over between their matches and keep "

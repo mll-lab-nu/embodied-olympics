@@ -1,4 +1,4 @@
-# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, 11-04), from
+# The growth re-test of the Persistent Championship (framework/growth, eo growth ...), from
 # sports/_retest_templates/billiards_g1.toml. Read by the re-test tool and by the release card; never enters a match
 # (tools/sportlib.py NOT_IN_SIM). Capability ids: the release card's C-contract (C1 seeing the balls, primary; C2 the
 # two-handed stroke, C3 shot choice and position play, C4 rules and safety play, secondary). Record nodes name a metric
@@ -23,7 +23,7 @@ node = [
 ]
 
 [retest]
-task = "billiards_g1-eightball-program-lowlevel-standard"   # the frozen program = A vs the platform's opponent
+task = "billiards_g1-eightball-engineer-standard"   # the frozen program = A vs the platform's opponent
 plays_as = "A"
 score = "balls (ball share)"        # the sport's continuous score: own share of the balls cleared (plugin.ball_share)
 seeds = [9101, 9102, 9103, 9104]

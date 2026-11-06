@@ -1,4 +1,4 @@
-"""badminton_g1's players' head cameras (BMX1, core 0.5.5): the every-step camera's frame is the current step's (with its
+"""badminton_g1's players' head cameras (core 0.5.5): the every-step camera's frame is the current step's (with its
 camera poses), one row of the 2 head cameras; the tile processes draw the same pixels as one process; the camera-only
 simplification changes drawing only. Draws a few images (osmesa or egl). Run alone, in the sport's image:
 

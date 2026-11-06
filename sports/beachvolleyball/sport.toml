@@ -467,7 +467,7 @@ test = "test_exploit_blocking_the_service_with_the_body"
 
 [devworld]                            # D1 (core/practice.py): the practice service of the low tasks
 opponents = ["none", "practice_player", "camera_partner", "self"]   # none: your side alone with a ball launcher (the other side's robots off the field: not built); practice_player: the practice partner (the black-box practice player, [devworld.practice_player]: the strongest, on its side's truth); camera_partner: its weaker camera-only variant (C3.6); self: format duel only, both sides yours. The official scripted pairs (any level) are never offered (decided 10-21)
-opponents_by_format = { single = ["none", "practice_player", "camera_partner"], duel = ["none", "practice_player", "camera_partner", "self"] }
+opponents_by_format = { match = ["none", "practice_player", "camera_partner"], duel = ["none", "practice_player", "camera_partner", "self"] }
 set = "opponent none: the ball launcher: launch {p, v} (a ball in flight from the opponents' side at v, |v| <= 25 m/s, within the boards; no serve: a legal service is yours to work out from /spec flight); the reply carries no world quantities"
 set_scene = "a ball launched from the opponents' side"   # the instruction's short-scene hint (framework/task/instruction.py scene_line; 11-02)
 set_opponents = ["none"]               # the practice opponents /set works with (the ball launcher of opponent none)
@@ -583,7 +583,7 @@ action_level = "low"
 agent_timeout_s = 10400
 [[tasks]]                             # STANDARDS A4-persist (11-04): the persistent Engineer duel, as the fresh one (the same
 track = "engineer"                    # format, track, action layer and preparation); the match format has none (one task
-id = "beachvolleyball-duel-program-lowlevel-persistent-standard"   # holds levels 1-3, a design gap of its own)
+                                      # holds levels 1-3, a design gap of its own); directory beachvolleyball-duel-engineer-persistent-standard
 format = "duel"
 action_level = "low"
 continuity = "persistent"
@@ -610,7 +610,7 @@ physics = ["ballistics", "wind", "drag", "collision", "locomotion"]
                                       # RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
                                       # Informational, never the official setting: the official world container is the
                                       # platform's one cap for every sport (core/machine.py, 12 vCPU)
-min_world_vcpu = { single = 6, duel = 10, default = "VCPUMIN" }   # VCPUMIN on g4 (2026-11-03: GCP g4-standard-48,
+min_world_vcpu = { match = 6, duel = 10, default = "VCPUMIN" }   # VCPUMIN on g4 (2026-11-03: GCP g4-standard-48,
                                       # AMD EPYC 9B45, SMT on, N vCPU = N/2 whole cores, pinned; revision 30, the
                                       # reference program, x1, L = 2, CPU rendering, eo + harbor, one match per
                                       # machine): single vs L3 at 6 vCPU, seeds 1-2: late observations 0/2572,
@@ -619,4 +619,4 @@ min_world_vcpu = { single = 6, duel = 10, default = "VCPUMIN" }   # VCPUMIN on g
                                       # lag p99 1.4-1.5 ms, late acts 0, replays identical (12, the cap, passes too).
                                       # Fewer not measured on g4 (Xeon 8592+, SMT off, 2026-11-02: single at 4 CPU
                                       # 0.6-77 % late camera frames, duel at 8 CPU 0.10-0.48 %). team not measured
-min_render = { single = { workers = 2, procs = 2, threads = 1 }, duel = { workers = 3, procs = 2, threads = 1 } }
+min_render = { match = { workers = 2, procs = 2, threads = 1 }, duel = { workers = 3, procs = 2, threads = 1 } }

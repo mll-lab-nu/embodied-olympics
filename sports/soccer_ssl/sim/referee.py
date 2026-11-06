@@ -106,7 +106,7 @@ TOUCH_FWD_MAX, TOUCH_BWD_MAX, TOUCH_VEL_S = 0.1, 0.01, 0.05  # ... of a segment 
 MAX_ROBOT_HEIGHT = 0.15  # RuleConstraints maxRobotHeight: a ball higher than this touches no robot
 PLACEMENT_EMA_ALPHA = 0.97  # BallPlacementSucceededDetector ballMovingFilterAlpha (one update per control step: ESTIMATE
 PLACEMENT_STILL_DIST = 0.005  # of the AutoReferee's frame rate); the ball is still when its filtered position is < 5 mm away
-# referee options (Referee.rules; plugin: RCB_SSL_REFEREE_RULES): the two judgements under study (SSLREAL, 11-01)
+# referee options (Referee.rules; plugin: RCB_SSL_REFEREE_RULES): the two judgements under study
 CRASH_DIST_FACTOR = 1.1  # BotCollisionDetector minDistanceFactor: pairs with centres within 2 R x 1.1
 CRASH_BRAKE_LOOKAHEAD_S = 0.1  # BotCollisionDetector botBrakeLookahead: each speed less accMax x 0.1 s ...
 CRASH_ACC_MAX = 3.0  # ... accMax of the bot parameters (botParamsDatabase.json "Simulation" / "Unknown": 3 m/s^2; ESTIMATE)
@@ -121,7 +121,7 @@ EF_MAX_ROBOT_R = 0.09  # base/constants maxRobotRadius: a collision within 2 x 0
 # (Collision:init with a world injection): "colliding robots are closer together than physically possible" only in the
 # tracked state, so on the truth the distance is 2 x 0.09 + 0.02 m and no speed is reduced (assumedBreakSpeedDiff 0;
 # the tracked-world setting, 0.18 m and 0.3 m/s, missed a robot driven at full speed into a standing one: inelastic
-# contact stops it before the centres come within 0.18 m; soccer_ssl-10a, SSLREAL 11-01)
+# contact stops it before the centres come within 0.18 m; soccer_ssl-10a)
 EF_TRUE_EXTRA = 0.02
 EF_BRAKE = 0.0
 EF_CRASH_IGNORE_S = 3.0  # rules/collision: a robot in a crash is ignored for 3 s
@@ -132,7 +132,7 @@ GC_SIMILAR_LOC = 0.5  # similarLocationTolerance
 GC_AUTOREFS = 2  # TIGERs and ER-Force: a majority needs both
 RULE_OPTIONS = {"crash": ("platform", "autoref", "gc"), "pushing": ("platform", "autoref", "off", "gc"),
                 "ball_holding": ("on", "off")}
-RULE_DEFAULTS = {"crash": "gc", "pushing": "gc", "ball_holding": "on"}   # soccer_ssl-10a (SSLREAL 11-01): crash and
+RULE_DEFAULTS = {"crash": "gc", "pushing": "gc", "ball_holding": "on"}   # soccer_ssl-10a: crash and
 # pushing as real matches judge them (the game controller's majority of the two auto-referees; RoboCup 2025 Division A:
 # 0 pushing and 0 drawn-crash calls in 17 matches); with the platform's own definitions (S1) TIGERs Sumatra against
 # itself drew 12.7 crash calls per team and 10 min of play, with gc 4.2 (TIGERs in 2025: 1.7, the other teams 8.3)
@@ -1070,9 +1070,9 @@ class Referee:
         )
         if go:
             if self.robot_placed and self._moved_off_spot(bx, by):
-                # soccer_ssl-13 (FIX705B 11-05; GC: before continuing from STOP the engine asks ballPlacementRequired):
+                # soccer_ssl-13 (GC: before continuing from STOP the engine asks ballPlacementRequired):
                 # the ball the robots left (placed, or lying where no placement was needed) has moved off its spot by
-                # more than the tolerance or left the field during the stop (TSS-F02 1210-1229 s: a placing robot
+                # more than the tolerance or left the field during the stop (seen in a match: a placing robot
                 # carried it away while leaving, it rolled over the goal line, the free kick still started and the
                 # ball was out at once). Once per stop the robots place it again (the same team first); after that
                 # the referee puts it on the placement point by hand (below). Before: only a ball the referee had

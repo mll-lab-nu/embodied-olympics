@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "badminton-g1-match-engineer-persistent/d79ab6cb381d",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:d90de90773833d7a772e2766bf92bc3d188d664d253405ab5574110dc7c29817",
+  "lock": "sha256:ee62f42c8579d0beec29cc5c8a49cea348031ed6e8cdf3027daeaed516718ce3",
+  "taskspec": "sha256:1362c9d18fc63d9676638f9df3c74e4313dc4c7122d08dc4b814c27d835735a1"
+ },
+ "release": "sha256:d79ab6cb381d37abfe5cd9271f97b69546be892e44143dd7a29a3b6d942c37d6",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "badminton-g1-match-engineer-persistent"
+}

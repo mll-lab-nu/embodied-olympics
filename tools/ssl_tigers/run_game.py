@@ -40,8 +40,8 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 SUMATRA = os.environ.get("SUMATRA_HOME", "/opt/ssl/sumatra")
-TASK = {"match": "soccer_ssl-match-wallclock-program-lowlevel-standard",
-        "duel": "soccer_ssl-duel-wallclock-program-lowlevel-standard"}
+TASK = {"match": "soccer_ssl-match-engineer-standard",
+        "duel": "soccer_ssl-duel-engineer-standard"}
 
 SPORT = os.path.join(REPO, "sports", "soccer_ssl")
 sys.path.insert(0, SPORT)

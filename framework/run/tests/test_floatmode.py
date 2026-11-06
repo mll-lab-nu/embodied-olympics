@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Runner's float mode (a run setting, default portable; FWINT2 10-20, rlopp_l5check_1020.md D4): the world
+"""The Runner's float mode (a run setting, default portable): the world
 environment it adds, how the fingerprint reads it back, the Runner option and $EO_FLOAT_MODE, and the generated
 compose that passes it through to the world and the practice services. No docker, no model.
 

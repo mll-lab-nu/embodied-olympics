@@ -75,7 +75,7 @@ def _json(path: Path):
 
 
 # the fields of a command row the judge reads (its kind, time, seat and step; review.py, verdict.py): a long realtime
-# match has 400 000-700 000 command rows of ~1.4 kB, which held whole took GBs of the Judge's memory (REPLAYOOM 11-02)
+# match has 400 000-700 000 command rows of ~1.4 kB, which held whole took GBs of the Judge's memory
 CMD_FIELDS = ("ev", "ts", "wall", "src", "trust", "seat", "k")
 
 
@@ -233,7 +233,7 @@ def load_verifier(data: Path, tests: Path) -> Evidence:
         ev.items.append({"name": "task.taskspec", "path": "tests/taskspec.json", "digest": canon.bytes_digest(raw),
                          "bytes": len(raw), "producer": "runner", "trust": "observed"})
     ident = tests / "task"
-    if (ident / "taskspec.json").is_file():                 # the Task's identity (IMPL-TASK gen-2 tasks)
+    if (ident / "taskspec.json").is_file():                 # the Task's identity (gen-2 tasks)
         v1 = task_files(ident)
         v1.pop("sport_hook", None)
         task.update({k: v for k, v in v1.items() if k != "contract" or v is not None})

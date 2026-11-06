@@ -4,7 +4,7 @@ The Runner needs from a Task: its release digest (the formal identity), whether 
 structure (entrant seats, sides, platform opponents, first-mover choices), the public dev seeds, the seat resources and
 time caps (the capability contract), the images to check at the start, and the package directory a backend runs.
 
-Release resolution belongs to the Task package (IMPL-TASK). Until it lands this module computes the release itself,
+Release resolution belongs to the Task package (framework/task). Until it lands this module computes the release itself,
 by the rule of task-release.schema.yaml:
     d_spec = sha256(JCS(taskspec.json)), d_inst = sha256(instruction.md bytes), d_lock = sha256(JCS(lock - provenance))
     release = sha256(JCS({"schema": "eo-task-release/1", "taskspec": d_spec, "instruction": d_inst, "lock": d_lock}))
@@ -382,14 +382,14 @@ def disk_warn_at() -> float:
 def snapshot_quota_of(spec: dict) -> int:
     """The snapshot cap of a persistent Task: its TaskSpec's seat_resources.disk (the workspace and home a seat may
     carry; 20GiB in the persistent TaskSpecs; 10-20 decision), else the Task package's default. A fresh TaskSpec's
-    disk (40GiB, no quota) is not a snapshot cap: the default then (FWINT2 10-20)."""
+    disk (40GiB, no quota) is not a snapshot cap: the default then."""
     spec = spec or {}
     q = size_bytes((spec.get("seat_resources") or {}).get("disk")) if spec.get("continuity") == "persistent" else None
     return int(q) if q else series_cap_default()
 
 
 def _task_package():
-    """framework.task's release and verify modules (IMPL-TASK), or (None, None) before it is merged."""
+    """framework.task's release and verify modules, or (None, None) before it is merged."""
     try:
         from framework.task import release as trel, verify as tver  # type: ignore  # noqa: PLC0415
         return trel, tver

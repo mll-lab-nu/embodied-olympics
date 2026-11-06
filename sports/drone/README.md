@@ -10,14 +10,14 @@ flight's course progress (the racing score), next to `finished`; pages show the 
 (sport.toml `[score] label`) with the finished flights beside it (`series_stats.score_label`). Physics, rules
 of play, scores and actions unchanged.
 
-Revision 21 (`drone-race-21+core-0.2`, 2026-11-03, DRONEINT; 11-03 D1-D3): the default practice player is the
-practice racer (`practice_player/racer.py` + `racer_v1.npz`, PPTRAIN: an RL racing policy, acro every 3 steps, on its
+Revision 21 (`drone-race-21+core-0.2`, 2026-11-03): the default practice player is the
+practice racer (`practice_player/racer.py` + `racer_v1.npz`: an RL racing policy, acro every 3 steps, on its
 declared truth: its own drone's true state, the true course and the other drones' true state; frozen weights, newer ones
 only as a new revision); it flies every other drone in duel, match, heat and race practice worlds; the scripted pilot of
 revision 19 is the variant `practice_pilot` (scene `practice_player` strong / fair / moderate). Practice only.
 
-Revision 20 (`drone-race-20+core-0.2`, 2026-11-02, DRONEMULTI2; numbered after PRACTICEMAX's 19; decision: this release
-ships the multi-drone races): format `heat` (three drones; DRONEMULTI's revision-14 work, PR #520) and the final (`race`)
+Revision 20 (`drone-race-20+core-0.2`, 2026-11-02; numbered after revision 19; decision: this release
+ships the multi-drone races): format `heat` (three drones; the multi-drone work of PR #520) and the final (`race`)
 release-ready. The event (time trial -> snake-seeded heats of three -> four-drone final; heat thirds 5th / 6th) is
 `framework/competition` `heats_final@1`; it seats each heat in seeding order and format heat breaks a points tie by
 the seat order (F9U C.6.4). Rules (`race.Race.blame`, `_obstruction`; F9U C.7.2, C.7.3, C.9.1): a contact knocks both
@@ -32,7 +32,7 @@ D1). The reference (and the match's L1, L2) pass a slower drone beside it away f
 gates and panels (`Reference._overtake`); in heats and finals its copies leave 3 s apart (`MULTI_GAP_S`, 1 s before:
 most mid-air contacts were in the queue at the first shutter gate). Practice: heat and race worlds against practice players on every other drone.
 
-Revision 18 (`drone-race-18+core-0.2`, 2026-11-02, DRONEGATES; numbered after SPECLEAK's revision 17; decision: a program
+Revision 18 (`drone-race-18+core-0.2`, 2026-11-02; numbered after revision 17; decision: a program
 that misses a gate should not fly blind): in flight the observation carries the referee's count of the gates passed in
 order, `gates_passed` (a gate missed, passed out of order or backwards is not counted, so the count stays until the
 missed gate is passed), and the number of the gate to pass next, `next_gate` (`plugin.IN_FLIGHT_TIMING = "count"`).
@@ -41,19 +41,19 @@ reported in flight: the other gates' times (`gate_times`, after the flight), any
 The camera reference (and the match's L1 and L2, the same program) use the referee's count instead of their own
 (`PassCounter`, kept as the fallback when an observation has no count). World, rules, score and interface unchanged.
 
-Revision 16 (`drone-race-16+core-0.2`, 2026-11-02, DRONESCORE; decision: keep the difficulty, rank the flights that do not
+Revision 16 (`drone-race-16+core-0.2`, 2026-11-02; decision: keep the difficulty, rank the flights that do not
 finish): the racing score is the best round's course progress (`race.course_progress`, F9U C.6.3 Option 1): a finished
 round 1 + (180 s - its time) / 180 s as before, an unfinished one (its gate crossings in order + 0.5 x (180 s - the time
 at the last of them) / 180 s) / (3 N + 1), below 1; it was the number of finished rounds. The success line (a score of
 at least 1), the world, the referee's placing, the observation and the interface are those of revision 15.
 
-Revision 15 (`drone-race-15+core-0.2`, 2026-11-01, DRONEREAL round 2): only the platform's camera reference
+Revision 15 (`drone-race-15+core-0.2`, 2026-11-01): only the platform's camera reference
 (`builtin_players.py`) changes, and with it the match's L1 and L2 (the same program): velocity from the tracked ceiling
 lights (`CeilingVO`), the heading from the light tubes' direction, gate-edge tracking, the lap-1 map's drift spread
 over its gates at the loop closure, guarded gate-pass counting (`PassCounter`) and slower gate passages in wind. The
 world, the rules, the observation and the interface are those of revision 14.
 
-Revision 14 (`drone-race-14+core-0.2`, 2026-11-01, DRONEREAL; decision: release the Engineer track, follow real autonomous
+Revision 14 (`drone-race-14+core-0.2`, 2026-11-01; decision: release the Engineer track, follow real autonomous
 racing): the telemetry is a real flight controller's (`race.IMU`, `race.AHRS`, /spec `sensors_onboard`): no position
 and no velocity; a 6-axis IMU (gyro and accelerometer, one 10 ms sample per control step with datasheet noise,
 vibration and per-round biases; the last 32 samples in each observation), the flight controller's own Mahony attitude
@@ -99,11 +99,11 @@ flight controller (PI rate loop at 500 Hz, airmode). MuJoCo on the CPU, 500 Hz p
 
 | Format (task) | Seats | Unit | Result |
 |---|---|---|---|
-| `racing` (`drone-racing-wallclock-program-standard`, `...-lowlevel-standard`) | A, alone, level 1-3 (`RCB_LEVEL`) | a qualifying round (3) | the score: the best round's course progress (`race.course_progress`, revision 16): a finish 1 + (180 s - time) / 180 s, an unfinished round (gates in order + 0.5 x (180 s - time at the last) / 180 s) / (3 N + 1) < 1; success: a score >= 1 (a finished round) in a complete event |
-| `duel` (`drone-duel-wallclock-program-standard`, `...-lowlevel-standard`) | A, B, level 2 | a heat (both drones in one world, start slots swapped between heats) | first to 2 heat wins; at most 5 heats, then the tiebreak chain (no draws); a third warning loses |
-| `race` (`drone-race-wallclock-program-standard`, `...-lowlevel-standard`) | A-D, level 2 | a heat (four drones in one world, start slots rotated) | the four-drone final of a multi-drone event: 4 heats, F9U C.6.5.3 points 1-2-3-4 per place (fewer first), `Match.ranking()`; retirement (`Match.retire`) |
-| `heat` (`drone-heat-wallclock-program-standard`, `...-lowlevel-standard`; revision 14) | A-C, level 2 | a heat (three drones, start slots rotated) | a qualifying heat of a multi-drone event (time trial -> two snake-seeded heats of three -> the four-drone final, `framework/competition` `heats_final@1`): 3 heats, points 1-2-3 per place, the race kind's rules |
-| `match` (`drone-match-wallclock-program-standard`, `...-lowlevel-standard`) | A against the peer pilot (`opponent_pilot.PeerPilot`, side `opponent`), L1-L3 (L1: the camera reference, slow, level-1 circuit; L2: the reference with the true course, level-3 circuit; L3: the RL pilot, level-3 circuit) | a heat (one world) | first to 2 heat wins (success = winning the match) |
+| `racing` (`drone-racing-athlete-standard`, `drone-racing-engineer-standard`) | A, alone, level 1-3 (`RCB_LEVEL`) | a qualifying round (3) | the score: the best round's course progress (`race.course_progress`, revision 16): a finish 1 + (180 s - time) / 180 s, an unfinished round (gates in order + 0.5 x (180 s - time at the last) / 180 s) / (3 N + 1) < 1; success: a score >= 1 (a finished round) in a complete event |
+| `duel` (`drone-duel-athlete-standard`, `drone-duel-engineer-standard`) | A, B, level 2 | a heat (both drones in one world, start slots swapped between heats) | first to 2 heat wins; at most 5 heats, then the tiebreak chain (no draws); a third warning loses |
+| `race` (`drone-race-athlete-standard`, `drone-race-engineer-standard`) | A-D, level 2 | a heat (four drones in one world, start slots rotated) | the four-drone final of a multi-drone event: 4 heats, F9U C.6.5.3 points 1-2-3-4 per place (fewer first), `Match.ranking()`; retirement (`Match.retire`) |
+| `heat` (`drone-heat-athlete-standard`, `drone-heat-engineer-standard`; revision 14) | A-C, level 2 | a heat (three drones, start slots rotated) | a qualifying heat of a multi-drone event (time trial -> two snake-seeded heats of three -> the four-drone final, `framework/competition` `heats_final@1`): 3 heats, points 1-2-3 per place, the race kind's rules |
+| `match` (`drone-match-athlete-standard`, `drone-match-engineer-standard`) | A against the peer pilot (`opponent_pilot.PeerPilot`, side `opponent`), L1-L3 (L1: the camera reference, slow, level-1 circuit; L2: the reference with the true course, level-3 circuit; L3: the RL pilot, level-3 circuit) | a heat (one world) | first to 2 heat wins (success = winning the match) |
 
 | File | Part of contract ② | What it is |
 |---|---|---|

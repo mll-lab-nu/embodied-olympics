@@ -59,8 +59,8 @@ OTHER = {"A": "B", "B": "A"}
 TEAM_ROBOTS = {t: tuple(r for r in ROBOTS if r[0] == t) for t in "AB"}
 N = TEAM_SIZE
 REVISION = "soccer-rc-28"                   # the sport's revision (sport.toml; final.json world_revision, the twin's
-                                            # labels): soccer-rc-26 (decals) and -27 (TEAMDUEL) left it at rc-25
-                                            # (FIX705B 11-05, as flagfootball's rc-14 label fix); soccer-rc-28 (FIX705B):
+                                            # labels): soccer-rc-26 (decals) and -27 (team duel) left it at rc-25
+                                            # (as flagfootball's rc-14 label fix); soccer-rc-28:
                                             # joint rows clipped, not refused (plugin); soccer-rc-25 (HSLSTALL 11-04: "handle it by the real rules";
                                             # numbered after #669 = soccer-rc-24, #657 = -23): no game stuck during a
                                             # set play (in_set_play; the autoreferee), a free kick nobody takes expires
@@ -102,7 +102,7 @@ ARM_LINK = {"left_arm", "right_arm"}        # the entry's self-collision parts t
 # looks where the goal says. HEAD_OBS: what the learned skills (walking, kick, receive, dribble) read of the head
 # joints: "hold" (default) the head as they were trained with it (HEAD_OBS_POSE = BODY_WORLD skill_head_obs, at rest),
 # whatever the head does; "actual" the real angles and speeds (screening: the T1's walking skill falls with the head
-# held where it should be, HEADLOOK 10-31).
+# held where it should be).
 HEAD_HOLD = tuple(float(x) for x in BW["athlete_head"])
 HEAD_FF = os.environ.get("SOCCER_HEAD_FF", "on") != "off"
 HEAD_FF_MAX = 0.6
@@ -113,7 +113,7 @@ HEAD_OBS_POSE = tuple(float(x) for x in os.environ["SOCCER_HEAD_OBS_POSE"].split
     if os.environ.get("SOCCER_HEAD_OBS_POSE") else tuple(BW["skill_head_obs"])
 HEAD_SPEED_MAX = [float(BODY.limits()["speed_rad_s"][JOINT_NAMES.index(j)]) for j in HEAD_JOINTS]
 LOOK_AT_Z = BALL_R                          # a `look` field point is at the ball centre's height
-# Diagnosis only (HEADLOOK 10-31, never in a task: tools/generate.py sets no SOCCER_ variable): every robot's state
+# Diagnosis only (never in a task: tools/generate.py sets no SOCCER_ variable): every robot's state
 # carries the true ball (team frame) of its step as diag_ball, for the "camera program + true ball" control of the
 # perception diagnosis (screen/perception_diag.py)
 DIAG_TRUE_BALL = os.environ.get("SOCCER_DIAG_TRUE_BALL", "") == "1"
@@ -351,7 +351,7 @@ INTERIM_DOC = ("INTERIM (soccer-rc-9: the learned kick of the full-body robots i
 DRIBBLE_V = (0.3, 1.2)
 # The learned stand kick (a kick.npz with kick_stand = 1: trained from a standstill, the ball still 0.15-0.35 m ahead of
 # one foot, at most 0.08 m to its side, the heading within 0.6 rad of the aim). A kick command first brings the robot
-# there with the walking skill (the approach, soccer-rc-9 RLSKILL 10-28): the trunk's spot puts the kicking foot (the
+# there with the walking skill (the approach, soccer-rc-9): the trunk's spot puts the kicking foot (the
 # command's foot, else the one nearer the aim line) pre_m behind the ball on the aim line; the trunk's place is low-passed
 # (filt_s: it sways +-0.1 m with every step), the command never drops below v_min (the walking skill sways in place for
 # a command of a few cm/s), slows to v_near within near_m, faces the spot when far and the aim when near, and goes
@@ -749,9 +749,9 @@ def load_skills(body=BODY_NAME, lo=None, hi=None):
     return out
 
 
-# The scripted teams' gait (soccer-rc-9, L3GAIT 10-30): the official levels L1-L3 (SCRIPTED_LEVELS; not the truth
+# The scripted teams' gait (soccer-rc-9): the official levels L1-L3 (SCRIPTED_LEVELS; not the truth
 # reference and the screening levels; since soccer-rc-14 also the strong practice player's team in the practice world) walk on nat_gait.NatGait (rl/scripted/<body>/loco_nat.npz,
-# the GAITNAT P2M0 gait; review docs gaitnat, l3gait) under nat_gait.NatSwitch (public since soccer-rc-14, imported only
+# the natural gait) under nat_gait.NatSwitch (public since soccer-rc-14, imported only
 # for those teams): their ball skills (the kick) stay on the body's learned Loco, which takes the joints for the kick
 # itself and for NAT_GETUP_V1_S after a get-up (stepping in place its first GETUP_STEP_S, soccer-rc-17). The head: L1-L3 "own" (the nat gait's own head, its rest pose; their
 # camera model CamView needs only the trunk's pose); "camera" (the Athlete head hold) stays available for a team whose
@@ -797,7 +797,7 @@ class World:
         (ABSENT_XY, 5 km away: beyond every camera's far plane), invisible, without contacts, held still, on no
         referee count and in no state; nat_gait: {team: head} teams that walk on the scripted teams' gait
         (SCRIPTED_GAIT; None: the teams of the official levels SCRIPTED_LEVELS, head "own"; the truth reference and the
-        screening levels keep Loco); remote (core 0.5.6, SCRIPTSEAT 10-31): scripted teams whose coach decides in a
+        screening levels keep Loco); remote (core 0.5.6): scripted teams whose coach decides in a
         platform seat's process (plugin.py platform_seats, coach.CoachProgram) from coach.snapshot(): the world builds
         their coach as before (its level's gait and joint flags) but never asks it (World.advance), and counts the
         coach resets (coach_resets) for the snapshot."""
@@ -1694,7 +1694,7 @@ class World:
 
     def _stand_approach(self, name, p):
         """one control step of the stand kick's approach: the walking skill's command (m/s, m/s, rad/s); it starts
-        the kick (phase "kick") or calls it off (kick_cancelled). soccer-rc-9 (RLSKILL 10-28): the kicking foot's own
+        the kick (phase "kick") or calls it off (kick_cancelled). soccer-rc-9: the kicking foot's own
         place (its sole site, not the rest pose's offset) is steered to pre_m behind the ball on the aim line; the
         command never drops below v_min while the foot is off its spot (the walking skill does not step for commands
         of a few cm/s, it sways); the robot stands settle_s at a zero command (the kick was trained after 0.5-1.2 s of
@@ -3135,4 +3135,4 @@ class World:
 # ---------------------------------------------------------------------------------------------- the scripted levels
 # The scripted coach (the official fixed opponent L1-L3 and the truth reference) is coach.py (private_official, split
 # 2026-10-21); the world only knows which levels exist (plugin.py validates RCB_LEVEL against them).
-SCRIPTED_LEVELS = (1, 2, 3, 4)            # L4: HSLL4 11-01 (coach.py "level 4 (HSLL4)")
+SCRIPTED_LEVELS = (1, 2, 3, 4)            # L4: coach.py "level 4"

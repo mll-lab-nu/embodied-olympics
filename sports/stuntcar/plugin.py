@@ -59,7 +59,7 @@ def _modes_low():
         return ((tomllib.load(f).get("modes") or {}).get("low")) or {}
 def _revision():
     """sport.toml [sport] revision: the one place it is bumped (stuntcar-12: final.json and the episode header carried
-    a hard-coded "stuntcar-1+core-0.2" since revision 2; VIDREVIEW 11-02)."""
+    a hard-coded "stuntcar-1+core-0.2" since revision 2)."""
     import tomllib
     with open(os.path.join(HERE, "sport.toml"), "rb") as f:
         return tomllib.load(f)["sport"]["revision"]
@@ -73,7 +73,7 @@ def _revision():
 ONBOARD = dict(x=-0.35, y=0.37, z=0.67, hfov_deg=90.0, width=320, height=240)
 ONBOARD["fovy_deg"] = round(math.degrees(2 * math.atan(math.tan(math.radians(ONBOARD["hfov_deg"] / 2))
                                                           * ONBOARD["height"] / ONBOARD["width"])), 3)
-# stuntcar-11 (SPECLEAK 11-02): /spec gives the camera's mount, no world pose (core 0.5.15)
+# stuntcar-11: /spec gives the camera's mount, no world pose (core 0.5.15)
 MOUNT = {"body": "the car body (rigid: it turns with the car in roll, pitch and yaw; no stabilisation)",
          "position_in_body_m": [ONBOARD["x"], ONBOARD["y"], ONBOARD["z"]],
          "position_frame": "the body frame (origin: the car's reference point, 0.48 m above the floor at rest; x forward, y left, z up): the driver's eye, left "

@@ -767,7 +767,7 @@ class PracticeWorld(Views):
 
 
 def pp_realtime_images(nd: dict, scene) -> bool:
-    """core 0.5.23 (RTVAL 11-04): does the practice player get its seat's camera images in a realtime world?
+    """core 0.5.23: does the practice player get its seat's camera images in a realtime world?
     [devworld.practice_player] (or a variant's) realtime_images = false: no (it reads its state only: its seat gets
     no render worker, no every-step frames, no drawing per decision), unless the world's /new scene names one of
     realtime_images_scene = {KEY = [VALUE, ...]} (a mode of the player that does read images); default true.
@@ -806,7 +806,7 @@ def pp_begin_seats(pp, world, seats, seed, spec_of, name, timeout=None):
 
 
 class RTPracticePlayer:
-    """core 0.5.23 (RTCORE 11-04): the practice player in a realtime practice world. Its program runs in its own
+    """core 0.5.23: the practice player in a realtime practice world. Its program runs in its own
     container, as in the synchronous worlds; here one thread per practice player seat relays for it through the
     world's own seat routes (the observe and act handlers the seat's HTTP requests reach, core/realtime.py), so it
     plays under the seat's rules while the world runs on the wall clock: at a step k at or after its next decision
@@ -957,8 +957,8 @@ def rt_speed(body: dict, cfg) -> dict:
 
 def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first, speed=None):
     """A realtime practice world's process: a RealtimeService on the practice config behind core.http on a loopback
-    port (the rate limits, act timing and images are the match's code), reviews answered at once. Core 0.5.23 (RTCORE
-    11-04): opponent "self" (every seat yours: each seat's API, one caller may drive them all) and the practice player
+    port (the rate limits, act timing and images are the match's code), reviews answered at once. Core 0.5.23:
+    opponent "self" (every seat yours: each seat's API, one caller may drive them all) and the practice player
     (its container as in the synchronous worlds, playing its seats through the world's seat routes at its own action
     level: RTPracticePlayer, RealtimeService seat_levels)."""
     import tempfile
@@ -1875,7 +1875,7 @@ def cgroup_peak() -> int | None:
 
 
 def rt_check(opponent="practice_player", seed=0, seconds=20.0, slowdown=None, cameras=True, observe=False) -> dict:
-    """core 0.5.23 (RTCORE): a realtime practice world of the task against `opponent` (the practice player and its
+    """core 0.5.23: a realtime practice world of the task against `opponent` (the practice player and its
     variants, self or none), run as the practice service runs it (python3 -m core.practice --rt-check OPPONENT [SEED]
     [--seconds N] [--slowdown S] [--no-cameras]; tools/practice_check.py --realtime): your seats start and act nothing
     for `seconds` of wall time; -> its pace (control steps per wall second against the period's), the world's lag, the

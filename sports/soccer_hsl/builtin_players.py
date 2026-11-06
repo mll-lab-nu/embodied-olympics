@@ -111,7 +111,7 @@ TRUNK_TOP_Z = 0.85                            # overhead formats: the height at 
 # at HEAD_SCAN_V rad/s, each robot starting at its own waypoint. A head request is sent when it moves by more than
 # HEAD_SEND_RAD. REF_HEAD=hold (screening: the head held as up to soccer-rc-10, no look commands)
 HEAD_TRACK_S, HEAD_RECALL_S, HEAD_SEND_RAD, HEAD_SCAN_V = 0.5, 1.5, 0.04, 2.5
-# the robust fusion of the robots' ball detections (Reference.fuse, HEADLOOK 10-31; REF_FUSE=mean: the plain mean of
+# the robust fusion of the robots' ball detections (Reference.fuse; REF_FUSE=mean: the plain mean of
 # every detection, as up to then): track gate radius (m) + growth per second of track age (the strong kick's 6 m/s),
 # the track age beyond which any detection is taken, the group radius, the range weight's d0 (m^2); a first version
 # (0.7 m + 2 m/s, 1.0 s) rejected the re-sighted ball after kicks (Athlete vs L1 7 / 18 wins against 16 / 20)
@@ -119,7 +119,7 @@ FUSE_ON = __import__("os").environ.get("REF_FUSE", "robust") != "mean"
 FUSE_GATE_M, FUSE_GATE_V, FUSE_REACQUIRE_S, FUSE_GROUP_M, FUSE_D0 = 1.0, 6.0, 0.5, 0.6, 0.5
 HEAD_SCAN = ((1.0, 0.15), (-1.0, 0.15), (-1.0, 0.7), (1.0, 0.7))
 HEAD_OBS_POSE = {"booster_t1_23dof": (0.0, 0.64), "booster_t2": (0.0, 0.325)}   # soccer_scene BODY_WORLD skill_head_obs
-# soccer-rc-16 (TEAMFIX 11-02): the team formats (one robot per seat). A teammate's reported pose counts for MATE_RECENT_S
+# soccer-rc-16: the team formats (one robot per seat). A teammate's reported pose counts for MATE_RECENT_S
 # after its message; its ball sighting replaces the seat's own only when the own one is MATE_BALL_STALE_S old (the own
 # sighting is in the robot's own frame: right relative to the robot even while its pose estimate drifts); a detection
 # within SELF_BODY_M of the robot's own trunk is its own body (arms, hands, feet with the head pitched down: every one of
@@ -1075,7 +1075,7 @@ class Reference:
         return bool(est)
 
     def fuse(self, est, t_frame):
-        """The ball from the robots' detections [(ground point, robot position)] of one frame (HEADLOOK 10-31, robust
+        """The ball from the robots' detections [(ground point, robot position)] of one frame (robust
         fusion; up to then the plain mean, which a false blob pulled off in 20 % of frames): (1) two or more detections
         within FUSE_GROUP_M of one of them: that group; (2) else single detections gated against the track (the last
         estimate carried to the frame by its velocity; radius FUSE_GATE_M + FUSE_GATE_V x its age, the strong kick's
@@ -1249,7 +1249,7 @@ class Reference:
                 if r not in self.robots and now["t_sim"] - m.get("t", -9) <= MATE_RECENT_S and not m.get("f")}
 
     def say_async(self, c, text):
-        """soccer-rc-24 (TEAMHSL 11-04): the team message from a thread of its own with its own client of the seat, so
+        """soccer-rc-24: the team message from a thread of its own with its own client of the seat, so
         that the control loop never waits for `say` (a synchronous say every 0.2 s put about one batch in ten a control
         step late at x1: the joint gait falls on late rows); the newest text replaces one not sent yet."""
         import threading
@@ -1637,7 +1637,7 @@ class Reference:
         self.hist = OrderedDict()
         cpus = len(os.sched_getaffinity(0))
         n = max(1, min(len(self.robots), cpus - 1))
-        # soccer-rc-16 (TEAMFIX): a worker process also for a seat with one robot (the team formats; up to soccer-rc-15
+        # soccer-rc-16: a worker process also for a seat with one robot (the team formats; up to soccer-rc-15
         # only from two robots on): its tile in the camera thread held the GIL against the control thread, which then
         # sent a batch about every third control step (team 3 v 3 at x1: 31 000 acts per robot in 95 000 steps) and
         # the robots fell within a second of every release
@@ -1845,7 +1845,7 @@ class JointReference(Reference):
     every_s = 0.02
     # x1 control: one row per robot per batch, sent as soon as the reply's state is in (LATEACT 11-01: one row by
     # default). REF_PLAN=N (screening only): a traj of N rows from the reply's step s on (k0 = s), each from the state
-    # predicted for its step (skill_walk.SkillPlan, HEADLOOK 10-31): a step without a new batch runs the plan's row; with
+    # predicted for its step (skill_walk.SkillPlan): a step without a new batch runs the plan's row; with
     # the camera tiles off the GIL (tile_processes) both arrive on time and play alike at x1 (L1-L3 x 20 on quest14), the
     # plan costs twice the planning CPU.
     PLAN_N = 0
@@ -1865,7 +1865,7 @@ class JointReference(Reference):
         body = rob.get("body_id", "booster_t1_23dof")
         ranges = (spec.get("joint_level") or {}).get("range_rad")
         obs_head = HEAD_OBS_POSE.get(body) if self.head_on else None    # soccer-rc-11: the head moves
-        self.plan_n = int(os.environ.get("REF_PLAN", str(self.PLAN_N)))   # HEADLOOK 10-31: rows planned per batch
+        self.plan_n = int(os.environ.get("REF_PLAN", str(self.PLAN_N)))   # rows planned per batch
         cls = skill_walk.SkillPlan if self.plan_n > 0 else skill_walk.SkillWalk
         self.walk = {r: cls(body, ranges, obs_head=obs_head) for r in self.robots}
         self.hgoal, self.hoff = {}, {}                  # the head controller: goal (after the slew), offset (I term)
@@ -1995,7 +1995,7 @@ class JointReference(Reference):
 
     HEAD_I, HEAD_OFF_MAX, HEAD_V = 0.02, 0.8, 8.0     # the Engineer's head controller: integral gain per step, offset
                                                        # bound (rad), the goal's top speed (rad/s); 0.12 oscillated
-                                                       # (pitch sd 0.35 rad walking; 0.02: 0.13, HEADLOOK 10-31)
+                                                       # (pitch sd 0.35 rad walking; 0.02: 0.13)
 
     def head_row(self, r, st, now):
         """The head joints' targets of this control step (Engineer): the goal moves toward head_target at most its

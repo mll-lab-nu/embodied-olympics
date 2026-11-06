@@ -301,7 +301,7 @@ def test_harness_gives_the_agent_placeholders_only():
         assert cfg["model_provider"] == "chatgpt_think" and "openai_base_url" not in cfg
         assert cfg["model_providers"]["chatgpt_think"]["base_url"] == "http://sim:18091/backend-api/codex"
         assert cfg["model_providers"]["chatgpt_think"]["requires_openai_auth"] is True
-        assert cfg["model_providers"]["chatgpt_think"]["stream_idle_timeout_ms"] == 150000   # VOIDHSL: not 300 s
+        assert cfg["model_providers"]["chatgpt_think"]["stream_idle_timeout_ms"] == 150000   # not 300 s
         assert cfg["web_search"] == "disabled" and cfg["features"]["apps"] is False
         os.environ["RCB_CODEX_STREAM_IDLE_S"] = "0"                      # 0: Codex's own default (no key)
         assert "stream_idle_timeout_ms" not in agent._build_effective_config(None)["model_providers"]["chatgpt_think"]
@@ -319,7 +319,7 @@ def test_harness_gives_the_agent_placeholders_only():
 
 
 def test_azure_harness_cuts_stalled_streams_too():
-    """VOIDHSL 11-04: the metered Azure Codex adapter (codex_azure_think.py) gets the same 150 s stream idle timeout."""
+    """The metered Azure Codex adapter (codex_azure_think.py) gets the same 150 s stream idle timeout."""
     harness_module()                                     # Harbor stubbed when it is not installed (CI)
     mc = sys.modules["harbor.agents.model_connection"]
     if not hasattr(mc, "ModelConnectionSpec"):

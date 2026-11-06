@@ -106,7 +106,7 @@ def test_environment_only():
 
 
 def test_defaults_are_the_match():
-    """TWINDEFAULT (11-03, STANDARDS C4): SSLTwin, TwinWorld and OfficialWorld default to the match's team sizes
+    """SSLTwin, TwinWorld and OfficialWorld default to the match's team sizes
     (the division's: 11 v 11 in Division A); fewer robots stay a parameter"""
     import ast  # noqa: PLC0415
     pkg = os.path.join(SPORT, "seat", "ssltwin")

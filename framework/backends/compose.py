@@ -329,7 +329,7 @@ class ComposeBackend(Backend):
 
     def _gpu_check(self, h: ComposeHandle) -> dict:
         """Each GPU seat's probe (apptainer_node/gpu_probe.py, run inside the seat container before anything of the
-        entrant, GPUISO 11-04): nvidia-smi, the driver, PyTorch, and every GPU / MIG instance the seat can create a
+        entrant): nvidia-smi, the driver, PyTorch, and every GPU / MIG instance the seat can create a
         CUDA context on (`usable`). The NVIDIA runtime gives the container only the device(s) of its compose
         device_ids (RCB_POOL_GPU_<seat>, a MIG UUID on a MIG card); a seat that can compute on more than it was given
         could use another seat's GPU: the Run's provisioning failed (BackendError). platform/gpu.json keeps it."""

@@ -263,7 +263,7 @@ class Credentials(unittest.TestCase):
             self.assertTrue(set(ms.required_credentials(ev)) <= set(refs), p)
 
     def test_a_mistyped_source_is_refused_naming_seat_and_variable(self):
-        """GPUPROMPT 10-29: --credential A:CLAUDE_CODE_OAUTH_TOKEN=FILE:<a variable the file lacks>, while the optional
+        """--credential A:CLAUDE_CODE_OAUTH_TOKEN=FILE:<a variable the file lacks>, while the optional
         second account came from the env file: the old check (any one declared variable found) let the match start."""
         f = Path(self.tmp.name) / "accounts.env"
         f.write_text(f"CLAUDE_TOKEN_REAL={SECRET}\nCLAUDE_CODE_OAUTH_TOKEN_2={SECRET}-2\nCLAUDE_TOKEN_EMPTY=\n")
@@ -639,7 +639,7 @@ class CompetitionRules(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp) / "task"
             (t / "environment" / "seat").mkdir(parents=True)
-            src = repo / "tasks" / "badminton_g1-duel-program-lowlevel-standard"
+            src = repo / "tasks" / "badminton_g1-duel-engineer-standard"
             (t / "taskspec.json").write_text((src / "taskspec.json").read_text())
             (t / "instruction.md").write_text((src / "instruction.md").read_text())
             (t / "environment" / "seat" / "RULES.md").write_text("# Part A: the match rules\n\nx\n")
@@ -664,7 +664,7 @@ class CompetitionRules(unittest.TestCase):
 
 
 class ComposeGpuCheck(unittest.TestCase):
-    """GPUISO (11-04): a GPU seat of the compose backend runs the GPU probe inside its container before anything of
+    """A GPU seat of the compose backend runs the GPU probe inside its container before anything of
     the entrant; a seat that can compute on more devices than its device_ids gave it fails the Run."""
 
     def test_foreign_device_refused(self):

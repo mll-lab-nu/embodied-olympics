@@ -138,7 +138,7 @@ VENDOR_ROUTES = {
     "kimi_code": {"upstream": "https://api.kimi.com", "key": "", "auth": "seat", "wire": "chat",
                   "paths": {("POST", "/coding/v1/chat/completions"), ("GET", "/coding/v1/models")},
                   "tunnel_hosts": ("auth.kimi.com:443",)},
-    # Self-hosted open-weight models (SELFHOST 11-05): GLM-5.3 Flash (SGLang) and DeepSeek V4.1 Flash (vLLM), each
+    # Self-hosted open-weight models: GLM-5.3 Flash (SGLang) and DeepSeek V4.1 Flash (vLLM), each
     # behind an Anthropic-Messages front that takes the shared key as Bearer only. The upstream of each route is the
     # operator's: $EO_SELFHOST_ROUTES (comma-separated ROUTE=URL, the variable the framework's egress allow-list reads,
     # framework/backends/apptainer_site.py) or THINK_<ROUTE>_UPSTREAM; a route without one refuses to start. Plain HTTP

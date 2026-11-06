@@ -1,0 +1,116 @@
+{
+ "artifacts": {
+  "host_runtime": {
+   "digest": "sha256:85cf4b1a6842e52209bc26b039287fd08ccba0e9a308ae644e87c0617d1dd0e9",
+   "in": "official_runtime",
+   "ref": "eo-host@0.5.37"
+  },
+  "judge": {
+   "digest": "sha256:5bdbec5a68f1aa9539cedb57131781f60e93277e63e56de9bb92531366448eff",
+   "ref": "drone-judge@drone-race-22+core-0.2"
+  },
+  "official_runtime": {
+   "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
+  },
+  "practice": {
+   "digest": "sha256:13ef0c927fe37857e9c2c3d0a2999bc15943166176083c4608f1f6ba13207f13",
+   "in": "seat_runtime",
+   "ref": "drone-practice@drone-race-22+core-0.2"
+  },
+  "renderer": {
+   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "in": "official_runtime",
+   "ref": "renderers@0.5.37"
+  },
+  "robot_assets": {
+   "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
+   "in": "official_runtime",
+   "ref": "drone-robot"
+  },
+  "rules": {
+   "digest": "sha256:2a10f33b37f2be27892e5910988640d143a43e51cca3b49e2dd16f76cb31f5ec",
+   "in": "seat_runtime",
+   "ref": "drone-racing-athlete-rules"
+  },
+  "seat_runtime": {
+   "digest": "sha256:dd65b4a8e7aac815b4d7f826ab674d1dc8d5dcc9234a0a8feb5cc5320e2671b6",
+   "ref": "build:environment"
+  },
+  "world_decl": {
+   "digest": "sha256:4b1803376a13c49592c46cdef08ebb386ab84bd89c927680e89f996669be08b1",
+   "in": "official_runtime",
+   "ref": "drone-world-decl@drone-race-22+core-0.2"
+  },
+  "world_plugin": {
+   "digest": "sha256:744d6d380cc66f6a9cd95b593805de79a3cd6aa30f5e3ed17790d5b7f2c92f78",
+   "in": "official_runtime",
+   "ref": "drone-world@drone-race-22+core-0.2"
+  }
+ },
+ "compat": {
+  "seat_protocol": "eo-seat/1",
+  "snapshot_format": "eo-snapshot/1",
+  "world_interface": "eo-world/1"
+ },
+ "instruction": {
+  "digest": "sha256:16a1da3ecd24031927a71b56a65643f0eae81dcdcd84252f6fd94e8772f48d1d",
+  "path": "instruction.md"
+ },
+ "private": {
+  "seed_pool": {
+   "commitment": {
+    "cell": "racing/L2",
+    "count": 20,
+    "published": "sha256:f0d2173bd396d8619db4143a20e049240085f20128e70e172a071ca540f5b9e0",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:4c1b644ab4f011a171fa5dc61c4b3da49fd5ca79deb3e9d37ad2bee0d1c2fe9d",
+   "ref": "private://drone/hidden-seeds"
+  }
+ },
+ "provenance": {
+  "core": "0.5.37",
+  "declared": [
+   {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   },
+   {
+    "declared": "split per container (player + practice), each cap enforced, their sum the seat's memory: never more than the declared memory in total",
+    "path": "seat_resources.memory",
+    "source": "sport.toml [pool] memory_mib; release rule 11-03"
+   }
+  ],
+  "gaps": [
+   {
+    "path": "integrity.tolerance",
+    "why": "the default tolerances (framework/task/defaults.toml [integrity]: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/drone/fullload.json)"
+   }
+  ],
+  "generator": "gen-2",
+  "images": {
+   "official_runtime": {
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7",
+     "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
+    ],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+   }
+  },
+  "legacy_task_id": "drone-racing-athlete-standard",
+  "plugin_facts": {
+   "source": "sha256:8d99217ccba7e9e6cb802dc96302b551491e32437bf650994b60f6aabb350dbc",
+   "stale": null
+  },
+  "resolver": "framework.task.lock",
+  "sport_revision": "drone-race-22+core-0.2"
+ },
+ "schema": "eo-task-lock/1",
+ "task_key": "drone-racing-athlete",
+ "taskspec": {
+  "digest": "sha256:ea4074709e022e726301ed86c3746267a2242e62de2741f6770ae8d400ea022d",
+  "path": "taskspec.json"
+ }
+}

@@ -16,7 +16,7 @@ Per harness (the stream's terminal events, checked on the pinned versions' real 
                {"type": "error", "message": "Reconnecting... n/5 ..."} lines of a retried stream are not an end
   antigravity  agy --output-format stream-json, the run's {"event": "result"}: a status other than SUCCESS, or a SUCCESS
                whose whole response is the provider's block notice ("This request was blocked by Gemini's filters";
-               GEMRERUN 11-05: agy ends its session on it with exit code 0, so only the stream tells)
+               agy ends its session on it with exit code 0, so only the stream tells)
   dsh          DeepSeek Harness --json: the run's last {"type": "status", "phase": "turn_end"} with a reason kind other
                than "completed" (dsh exits 1 then too), or a {"type": "error"} line
 Where no stream is declared (Kimi Code, Grok Build, Muse Code, the stub seats without a stream) only the exit counts: an
@@ -29,7 +29,7 @@ import re
 
 TAIL_BYTES = 262144                 # the end of the stream holds the terminal event; a long line is cut, never parsed
 REASON_CHARS = 200
-# a provider's block notice that agy prints as its whole answer (GEMRERUN 11-05, Antigravity CLI 1.4.12 on Gemini)
+# a provider's block notice that agy prints as its whole answer (Antigravity CLI 1.4.12 on Gemini)
 BLOCK_NOTICES = (re.compile(r"^\s*This request was blocked by Gemini'?s filters", re.I),)
 
 

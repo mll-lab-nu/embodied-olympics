@@ -87,7 +87,7 @@ FC = dict(
     tpa_floor=0.25,                                           # duty linearisation floor
     loop_hz=500,
 )
-# Revision 14 (DRONEREAL, 11-01: a real racer has no position or velocity; it localizes itself): the flight
+# Revision 14 (a real racer has no position or velocity; it localizes itself): the flight
 # controller's own sensors, as A2RL's and Swift's racers have them (a camera + a 6-axis MEMS IMU) and as a Betaflight
 # flight controller reports them (gyro, accelerometer, its own attitude estimate; no position, no velocity).
 IMU = dict(
@@ -116,7 +116,7 @@ AHRS = dict(
     start="armed on the start line: level, the heading of the start (world +x) = 0",
     rate_hz=100,
 )
-# A fallback left open for a later decision (DRONEREAL, not on in any task): an optical-flow + range module of the kind real FPV
+# A fallback left open for a later decision (not on in any task): an optical-flow + range module of the kind real FPV
 # flight controllers carry (MATEK 3901-L0X: PMW3901 flow, VL53L1X time-of-flight range to 4 m). Off unless
 # RCB_DRONE_FLOW=1 (screening only); with it the telemetry adds flow_m_s (the body-frame horizontal velocity over the
 # floor, noise 0.05 m/s + 5 %) and range_m (the distance to the floor along the body's -z, 1 % + 1 cm), both null above
@@ -517,7 +517,7 @@ def spectator_scene_xml(gates, panels=(), shutters=(), seats=("A",)):
     return xml.replace("</worldbody>", "".join(bodies) + "\n  </worldbody>", 1)
 
 
-# The players' FPV images are drawn every control step on the CPU (revision 12, DRONEX1 2026-10-31: real time x1,
+# The players' FPV images are drawn every control step on the CPU (revision 12: real time x1,
 # camera_model "stream", L = 2): their scene drops what costs most to draw and carries no information the course
 # needs: the shadow of the centre light, the offscreen multisampling (MSAA), the fine render grid of the floor and the
 # net walls (a plane is drawn as squares of its third size), and MuJoCo's tessellation of the built-in shapes

@@ -48,7 +48,7 @@ def main(argv=None):
                     help="the scripted teams' camera latency in steps (default: the players', sport.toml [observation] "
                          "latency_steps, as core/parity.py gives it in a match; soccer-rc-10: 2)")
     ap.add_argument("--remote-b", action="store_true",
-                    help="core 0.5.6 (SCRIPTSEAT): team B decides as a platform seat does: coach.CoachProgram fed "
+                    help="core 0.5.6: team B decides as a platform seat does: coach.CoachProgram fed "
                          "coach.snapshot() after every step (the world does not ask its coach), its commands applied "
                          "at the next boundary (or --seat-latency steps later); with latency 0 the match is the inline "
                          "one bit for bit")

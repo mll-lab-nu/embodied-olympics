@@ -1,10 +1,10 @@
 {
  "image": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:92815a70f3f85ecc624a682c873799d39952d15260e72ab9a62b51e5d270a2d8",
+ "source": "sha256:a1b72c8055630cb927cb402cdf432745a85ff2deeec5d5580bbabcb3dfe7f661",
  "sport": "amfootball",
  "tasks": {
-  "amfootball-duel-wallclock-program-lowlevel-persistent-standard": {
+  "amfootball-duel-engineer-persistent-standard": {
    "camera_job": false,
    "control_dt": 0.02,
    "layer_delay_steps": 0,
@@ -235,7 +235,7 @@
     }
    }
   },
-  "amfootball-duel-wallclock-program-lowlevel-standard": {
+  "amfootball-duel-engineer-standard": {
    "camera_job": false,
    "control_dt": 0.02,
    "layer_delay_steps": 0,
@@ -466,7 +466,7 @@
     }
    }
   },
-  "amfootball-match-wallclock-program-lowlevel-standard": {
+  "amfootball-match-engineer-standard": {
    "camera_job": false,
    "control_dt": 0.02,
    "layer_delay_steps": 0,

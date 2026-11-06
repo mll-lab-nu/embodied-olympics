@@ -2,7 +2,8 @@
 a seat: player `deepseek`. Harbor has no DSH agent, so this adapter is a whole Harbor installed agent.
 
   install   Node 22 (nvm, as Harbor's Node agents) and `npm install -g @deepseek-ai/dsh@<version>` (pinned; npm checks
-            the registry's sha512 integrity of every package)
+            the registry's sha512 integrity of every package); skipped when `dsh --version` already gives the pinned
+            version (an apptainer seat: the installed seat image holds it, and the match seat has no network)
   run       `dsh --patch <seat overlay> --profile headless --json [--session-id <id>] <task>`: one task, run to the end,
             JSON events on stdout (tee'd to /logs/agent/dsh.jsonl), the answer in the closing `final` event
   model     DEEPSEEK_BASE_URL=<proxy> (Anthropic Messages: the CLI appends /v1/messages), DEEPSEEK_API_KEY=<placeholder>;
@@ -71,7 +72,7 @@ class DshThink(SeatThink, BaseInstalledAgent):
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):
         kwargs = self._seat_init(kwargs, think_proxy_url)
         self._default_model_row = bool(kwargs.pop("pin_default_model", False))
-        # the model's real context window and the automatic-compaction point (overlay_yaml; SELFHOST 11-05)
+        # the model's real context window and the automatic-compaction point (overlay_yaml; self-hosted models)
         self._context_window = int(kwargs.pop("context_window", 0) or 0) or None
         self._compact_at = int(kwargs.pop("auto_compact_window", 0) or 0) or None
         super().__init__(*args, **kwargs)
@@ -87,7 +88,18 @@ class DshThink(SeatThink, BaseInstalledAgent):
         lines = [x.strip() for x in stdout.splitlines() if x.strip()]
         return lines[-1] if lines else ""
 
+    def _has_pinned(self, stdout: str) -> bool:
+        """`dsh --version` output names the pinned version (the last line, a leading `dsh` / `v` allowed)."""
+        last = self.parse_version(stdout or "").split()
+        return bool(self._version) and bool(last) and last[-1].lstrip("v") == self._version
+
     async def install(self, environment) -> None:
+        # an installed seat image (apptainer_harness.installed_image) already holds Node (nvm) and DSH at the pinned
+        # version in the seat user's home, and the match seat has no network: keep it (REH1106 11-05: the
+        # re-install failed "curl: (6) Could not resolve host: raw.githubusercontent.com" under --backend apptainer)
+        have = await self.exec_as_agent(environment, command=f"{PATH_SETUP}dsh --version 2>/dev/null || true")
+        if self._has_pinned(str(getattr(have, "stdout", "") or "")):
+            return
         await self.ensure_system_dependencies(environment, ("curl", "bash", "ca_certificates"))
         spec = f"{PACKAGE}@{self._version}" if self._version else f"{PACKAGE}@latest"
         await self.exec_as_agent(environment, command=(

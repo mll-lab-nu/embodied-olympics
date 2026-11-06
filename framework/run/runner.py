@@ -125,14 +125,14 @@ class Runner:
         """Does a persistent Run here draw (and its next match need) the complete broadcast video? Only a real series
         match: the series feed on (Runner option series_feed, default on), a backend that delivers the feed (not
         Harbor's), and a fixture that is not one of the platform's own checks (NOT_SERIES: the post-match playable
-        check and the controller re-tests play a one-match line of their own; TEST1104: such a check was held to the
+        check and the controller re-tests play a one-match line of their own; such a check was once held to the
         video rule and sealed void)."""
         if self.options.get("series_feed", "on") == "off" or not getattr(self.backend, "delivers_series_feed", True):
             return False
         return ((fixture or {}).get("created") or {}).get("by") not in NOT_SERIES
 
     def statelog_on(self) -> bool:
-        """Does a match without the series video record its StateLog (RCB_RENDER_VIDEO=live, LIVEPROD 11-04)? Yes
+        """Does a match without the series video record its StateLog (RCB_RENDER_VIDEO=live)? Yes
         unless the Runner option statelog is off or the backend draws every match's video anyway (its `video`
         option: RCB_RENDER_VIDEO=1, which records the StateLog as well)."""
         if self.options.get("statelog", "on") == "off":
@@ -287,7 +287,7 @@ class Runner:
         video_wait = 0.0
         grace_s = float(self.options.get("grace_s") if self.options.get("grace_s") is not None else task.grace_s)
         if persistent and self.series_video_on(fixture):
-            # PERSISTFEED / SERIESFEED: each seat's earlier matches as a spectator and a
+            # the series feed: each seat's earlier matches as a spectator and a
             # referee saw them plus its own record (framework/run/series_feed.py); written under the Run's series/
             # and sealed with its evidence. This match's broadcast video for the next one: drawn whole by the world
             # after the match while the seats' post-match window runs; the Run (and so the line's next match) waits
@@ -299,7 +299,7 @@ class Runner:
             world_env.update(series_feed.video_env((task.taskspec or {}).get("sport")))   # a sport's own size
             video_wait = series_feed.video_wait_s()
         elif self.statelog_on():
-            # LIVEPROD (11-04): every other match records its spectator states live too (core 0.5.28 StateLog,
+            # every other match records its spectator states live too (core 0.5.28 StateLog,
             # /data/spectator_states.pkl, ~0.05 ms a frame), with no post-match video, so the live channel can draw
             # it; a core before 0.5.28 reads "live" as no video and no StateLog
             world_env["RCB_RENDER_VIDEO"] = "live"
@@ -422,6 +422,8 @@ class Runner:
         self._record(rec, fixture, task, ents, plan, collected, delivered)
         if plan is not None and plan.video_wait_s and _provisioned(rec):
             self._series_video(rec)
+        if plan is not None and _provisioned(rec):
+            self._video_record(rec, plan)
         rec.to("sealing")
         ev = evidence.seal(run_dir, rec.run_id, fixture["fixture_id"], fixture["task"]["release"],
                            missing=collected.get("missing"), seats=list(ents), carry=persistent)
@@ -459,6 +461,27 @@ class Runner:
             self.log(f"{rec.run_id}: ERROR: SERIES VIDEO MISSING: {c['why']}. The series step is invalid: the line's "
                      "next match will not start until this match's complete video is in world/ (platform/"
                      "series_video.json)")
+
+    def _video_record(self, rec: RunRecord, plan) -> None:
+        """platform/video.json (framework/run/video.py, sealed with the Run): the match's video, or why it has none and
+        the render job that draws it (a fresh match: by design only the StateLog, no video on the match machine).
+        Never fails the Run."""
+        from . import video  # noqa: PLC0415
+        try:
+            v = video.record(rec.dir, persistent=plan.fixture.get("continuity") == "persistent",
+                             series_video=bool(plan.video_wait_s),
+                             statelog=plan.world_env.get("RCB_RENDER_VIDEO") == "live", task_dir=plan.task.path,
+                             sport=(plan.task.taskspec or {}).get("sport") or plan.task.sport,
+                             run=rec.data, fixture=plan.fixture)
+        except Exception as e:  # noqa: BLE001
+            self.log(f"{rec.run_id}: video record failed: {type(e).__name__}: {e}")
+            return
+        if v.get("video") == "recorded" and v.get("complete"):
+            return
+        self.log(f"{rec.run_id}: video: none ({v.get('reason') or v.get('why')}), "
+                 + ("render job available (platform/video.json; python3 -m framework.run.video "
+                    f"{rec.dir} --command docker --out DIR)" if v.get("render_job") else "NO render job: "
+                    + str(v.get("why"))))
 
     def _post_match(self, rec: RunRecord, task, ents) -> None:
         """The post-match step's check (framework/ckpt/postmatch.py, decided 10-24), after the verdict: each model
@@ -525,7 +548,7 @@ class Runner:
                                list(ents), extra_numeric=collected.get("numeric"), overrides=overrides)
         if built:
             fp["images_built"] = built                       # the seat image built from the locked context
-        if getattr(task, "verified", None):                  # the Task package's check at the start, whole (IMPL-TASK)
+        if getattr(task, "verified", None):                  # the Task package's check at the start, whole
             fp["task_package"] = task.verified
         if collected.get("seat_runtime"):                    # what ran each seat: adapter, harness version, install
             fp["seat_runtime"] = collected["seat_runtime"]   # egress cut, credential names (ComposeBackend)

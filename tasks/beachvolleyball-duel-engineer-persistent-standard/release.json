@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "beachvolleyball-duel-engineer-persistent/433c6431bdb0",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:46012a626b2ffc8dd8fdc908a280df1ccb465ccbde1462e0165611fd9baa2b3c",
+  "lock": "sha256:d625fbe1719065ee8f5e83ce4d9a6d435150d75f860344aaecfbe424d0f89cfb",
+  "taskspec": "sha256:eccbf0fb5a8bbf7e3dd64a4c4fed4b5c66e02235493574f9dfd96d1f77b113ce"
+ },
+ "release": "sha256:433c6431bdb0d0402edd592e1ca909c73770344d5e161d466a3274c9e89497d6",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "beachvolleyball-duel-engineer-persistent"
+}

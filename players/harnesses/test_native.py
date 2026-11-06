@@ -83,6 +83,50 @@ def test_kimi_api_key():
     assert "--continue" in run(a, FakeEnv())
 
 
+def test_kimi_keeps_installed():
+    """An apptainer seat (installed seat image, no network) keeps the Kimi Code it was installed with; only a seat
+    without the pinned version runs Harbor's network install (nvm + npm)."""
+    from players.harnesses.kimi_think import KimiThink
+
+    class VersionEnv(FakeEnv):
+        def __init__(self, version_out):
+            super().__init__()
+            self.version_out = version_out
+
+        async def exec(self, command, user=None, env=None, cwd=None, timeout_sec=None):
+            if "kimi --version" in command and "npm install" not in command:
+                self.cmds.append((command, dict(env or {})))
+                return R(self.version_out)
+            return await super().exec(command, user=user, env=env, cwd=cwd, timeout_sec=timeout_sec)
+
+    for out, net in (("2.4.1\n", False), ("kimi 2.4.1\n", False), ("v2.4.1", False), ("2.4.0\n", True),
+                     ("2.4.10\n", True), ("", True)):
+        a = make(KimiThink, "moonshot/kimi-31-pro-nuvora", version="2.4.1", reasoning_effort="high")
+        env = VersionEnv(out)
+        asyncio.run(a.install(env))
+        t = env.text()
+        assert ("raw.githubusercontent.com/nvm-sh" in t) == net, (out, t[:300])
+        assert ("npm install --global" in t) == net and ("@moonshot-ai/kimi-code@2.4.1" in t) == net, (out, t[:300])
+
+
+def test_kimi_release_row():
+    """players.toml `kimi`: the Moonshot API model kimi-31-pro-nuvora at effort high on the route `moonshot`, its key
+    at the proxy only (the seat gets the placeholder), the harness pinned."""
+    from players import players as pl
+    from players.harnesses.kimi_think import KimiThink
+    row = next(p for p in pl.load() if p["id"] == "kimi")
+    assert row["model"] == "moonshot/kimi-31-pro-nuvora" and row["harness_version"] == "2.4.1", row
+    assert row["agent_kwargs"]["version"] == "2.4.1" and row["agent_kwargs"]["reasoning_effort"] == "high", row
+    assert pl.think_model(row) == "kimi-31-pro-nuvora", pl.think_model(row)
+    os.environ["EO_CREDENTIALS"] = "/nonexistent/credentials.toml"
+    assert pl.vendor_route(row) == "moonshot;effort=high", pl.vendor_route(row)
+    a = make(KimiThink, row["model"], **row["agent_kwargs"])
+    t = run(a, FakeEnv())
+    no_secret(t)
+    assert "KIMI_MODEL_NAME=kimi-31-pro-nuvora" in t and "KIMI_MODEL_THINKING_EFFORT=high" in t, t
+    assert "MOONSHOT_API_KEY" not in t
+
+
 def test_grok_api_key():
     from players.harnesses.grok_think import GrokThink
     a = make(GrokThink, "xai/grok-4.7", reasoning_effort="medium")
@@ -105,6 +149,32 @@ def test_deepseek_harness():
     assert "--profile headless --json" in t and "sid=; " in t
     a._resume = True
     assert "sid=$(cat $HOME/.dsh-seat-session" in run(a, FakeEnv())
+
+
+def test_deepseek_harness_keeps_installed():
+    """REH1106 11-05: an apptainer seat (installed seat image, no network) keeps the DSH it was installed with; only
+    a seat without the pinned version runs the network install (nvm + npm)."""
+    from players.harnesses.dsh_think import DshThink
+
+    class VersionEnv(FakeEnv):
+        def __init__(self, version_out):
+            super().__init__()
+            self.version_out = version_out
+
+        async def exec(self, command, user=None, env=None, cwd=None, timeout_sec=None):
+            if "dsh --version" in command and "npm install" not in command:
+                self.cmds.append((command, dict(env or {})))
+                return R(self.version_out)
+            return await super().exec(command, user=user, env=env, cwd=cwd, timeout_sec=timeout_sec)
+
+    for out, net in (("0.2.1-rc.5\n", False), ("dsh 0.2.1-rc.5\n", False), ("v0.2.1-rc.5", False),
+                     ("0.2.1-rc.4\n", True), ("0.2.1-rc.55\n", True), ("", True)):
+        a = make(DshThink, "selfhost/deepseek-v4.1-flash", version="0.2.1-rc.5", reasoning_effort="high")
+        env = VersionEnv(out)
+        asyncio.run(a.install(env))
+        t = env.text()
+        assert ("raw.githubusercontent.com/nvm-sh" in t) == net, (out, t[:300])
+        assert ("npm install --global" in t) == net, (out, t[:300])
 
 
 def test_antigravity_api_key():
@@ -220,7 +290,7 @@ def test_every_player_asks_for_high_effort():
 
 
 def test_selfhost_context_and_compaction():
-    """SELFHOST 11-05: both self-hosted entrants know the real 1,048,576-token window and compact by 700k."""
+    """Both self-hosted entrants know the real 1,048,576-token window and compact by 700k."""
     from players import players as pl
     from players.harnesses.claude_think import ClaudeThink
     from players.harnesses.dsh_think import overlay_yaml

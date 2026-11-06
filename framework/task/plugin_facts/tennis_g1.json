@@ -1,0 +1,357 @@
+{
+ "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+ "schema": "eo-plugin-facts/1",
+ "source": "sha256:e8d45b2f52725b7a021cb6182903e5c3892b58183ee635f696ecff1540283ea4",
+ "sport": "tennis_g1",
+ "tasks": {
+  "tennis_g1-duel-engineer-persistent-standard": {
+   "camera_job": true,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "tennis_g1-10+core-0.5.34",
+   "seats": {
+    "A": {
+     "actions": [
+      "joints",
+      "toss"
+     ],
+     "cameras": [
+      {
+       "focal_px": 579.4,
+       "fovy_deg": 45.0,
+       "image_right": "forward x up",
+       "name": "behind"
+      },
+      {
+       "focal_px": 579.4,
+       "fovy_deg": 45.0,
+       "image_right": "forward x up",
+       "name": "side"
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "action_level",
+      "action_low",
+      "actions",
+      "ball",
+      "calls",
+      "cameras",
+      "court",
+      "duel",
+      "format",
+      "frame",
+      "game_format",
+      "image_layout",
+      "interface",
+      "joints",
+      "match",
+      "observation",
+      "opponent",
+      "play",
+      "protocol",
+      "racket",
+      "ready_pose",
+      "real_time",
+      "revision",
+      "robot",
+      "rules",
+      "scatter_and_seed",
+      "seat",
+      "serve",
+      "side",
+      "tiebreaks",
+      "world"
+     ]
+    },
+    "B": {
+     "actions": [
+      "joints",
+      "toss"
+     ],
+     "cameras": [
+      {
+       "focal_px": 579.4,
+       "fovy_deg": 45.0,
+       "image_right": "forward x up",
+       "name": "behind"
+      },
+      {
+       "focal_px": 579.4,
+       "fovy_deg": 45.0,
+       "image_right": "forward x up",
+       "name": "side"
+      }
+     ],
+     "entities": [],
+     "side": "B",
+     "skills_available": [],
+     "spec_keys": [
+      "action_level",
+      "action_low",
+      "actions",
+      "ball",
+      "calls",
+      "cameras",
+      "court",
+      "duel",
+      "format",
+      "frame",
+      "game_format",
+      "image_layout",
+      "interface",
+      "joints",
+      "match",
+      "observation",
+      "opponent",
+      "play",
+      "protocol",
+      "racket",
+      "ready_pose",
+      "real_time",
+      "revision",
+      "robot",
+      "rules",
+      "scatter_and_seed",
+      "seat",
+      "serve",
+      "side",
+      "tiebreaks",
+      "world"
+     ]
+    }
+   },
+   "view": {
+    "image_px": [
+     2560,
+     960
+    ],
+    "view_steps": [
+     48,
+     52,
+     56,
+     60
+    ]
+   }
+  },
+  "tennis_g1-duel-engineer-standard": {
+   "camera_job": true,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "tennis_g1-10+core-0.5.34",
+   "seats": {
+    "A": {
+     "actions": [
+      "joints",
+      "toss"
+     ],
+     "cameras": [
+      {
+       "focal_px": 579.4,
+       "fovy_deg": 45.0,
+       "image_right": "forward x up",
+       "name": "behind"
+      },
+      {
+       "focal_px": 579.4,
+       "fovy_deg": 45.0,
+       "image_right": "forward x up",
+       "name": "side"
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "action_level",
+      "action_low",
+      "actions",
+      "ball",
+      "calls",
+      "cameras",
+      "court",
+      "duel",
+      "format",
+      "frame",
+      "game_format",
+      "image_layout",
+      "interface",
+      "joints",
+      "match",
+      "observation",
+      "opponent",
+      "play",
+      "protocol",
+      "racket",
+      "ready_pose",
+      "real_time",
+      "revision",
+      "robot",
+      "rules",
+      "scatter_and_seed",
+      "seat",
+      "serve",
+      "side",
+      "tiebreaks",
+      "world"
+     ]
+    },
+    "B": {
+     "actions": [
+      "joints",
+      "toss"
+     ],
+     "cameras": [
+      {
+       "focal_px": 579.4,
+       "fovy_deg": 45.0,
+       "image_right": "forward x up",
+       "name": "behind"
+      },
+      {
+       "focal_px": 579.4,
+       "fovy_deg": 45.0,
+       "image_right": "forward x up",
+       "name": "side"
+      }
+     ],
+     "entities": [],
+     "side": "B",
+     "skills_available": [],
+     "spec_keys": [
+      "action_level",
+      "action_low",
+      "actions",
+      "ball",
+      "calls",
+      "cameras",
+      "court",
+      "duel",
+      "format",
+      "frame",
+      "game_format",
+      "image_layout",
+      "interface",
+      "joints",
+      "match",
+      "observation",
+      "opponent",
+      "play",
+      "protocol",
+      "racket",
+      "ready_pose",
+      "real_time",
+      "revision",
+      "robot",
+      "rules",
+      "scatter_and_seed",
+      "seat",
+      "serve",
+      "side",
+      "tiebreaks",
+      "world"
+     ]
+    }
+   },
+   "view": {
+    "image_px": [
+     2560,
+     960
+    ],
+    "view_steps": [
+     48,
+     52,
+     56,
+     60
+    ]
+   }
+  },
+  "tennis_g1-match-engineer-standard": {
+   "camera_job": true,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "tennis_g1-10+core-0.5.34",
+   "seats": {
+    "A": {
+     "actions": [
+      "joints",
+      "toss"
+     ],
+     "cameras": [
+      {
+       "focal_px": 579.4,
+       "fovy_deg": 45.0,
+       "image_right": "forward x up",
+       "name": "behind"
+      },
+      {
+       "focal_px": 579.4,
+       "fovy_deg": 45.0,
+       "image_right": "forward x up",
+       "name": "side"
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "action_level",
+      "action_low",
+      "actions",
+      "ball",
+      "calls",
+      "cameras",
+      "court",
+      "duel",
+      "format",
+      "frame",
+      "game_format",
+      "image_layout",
+      "interface",
+      "joints",
+      "match",
+      "observation",
+      "opponent",
+      "play",
+      "protocol",
+      "racket",
+      "ready_pose",
+      "real_time",
+      "revision",
+      "robot",
+      "rules",
+      "scatter_and_seed",
+      "seat",
+      "serve",
+      "side",
+      "tiebreaks",
+      "world"
+     ]
+    }
+   },
+   "view": {
+    "image_px": [
+     2560,
+     960
+    ],
+    "view_steps": [
+     48,
+     52,
+     56,
+     60
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,149 @@
+{
+ "artifacts": {
+  "host_runtime": {
+   "digest": "sha256:9656cc9d3a769261e357fe37e50fd842c050c5f97c877b1893755be784fc16a4",
+   "in": "official_runtime",
+   "ref": "eo-host@0.5.37"
+  },
+  "judge": {
+   "digest": "sha256:024fb5c18021868d94627abd6c92b0662695ea24ea87ee5793066e192efc4d86",
+   "ref": "soccer_ssl-judge@soccer_ssl-13"
+  },
+  "official_runtime": {
+   "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
+  },
+  "practice": {
+   "digest": "sha256:a7a7d6a5f4ecb9697def569ada08d944941bdec5be4aa92c8f23bd551b9cbbb1",
+   "in": "seat_runtime",
+   "ref": "soccer_ssl-practice@soccer_ssl-13"
+  },
+  "practice_player": {
+   "digest": "sha256:f23e070c815ed0cfdcdf0a3c1835c36bbfb3f8e723f4f5bf8e46a1d44584878f",
+   "in": "practice_player_runtime",
+   "ref": "soccer_ssl-practice-player@soccer_ssl-13"
+  },
+  "practice_player_runtime": {
+   "digest": "sha256:a02410150949b4ad199f5f5c6cfc08ab809f1537e680ad12f0f4fd061dfc7512",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra"
+  },
+  "renderer": {
+   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "in": "official_runtime",
+   "ref": "renderers@0.5.37"
+  },
+  "robot_assets": {
+   "digest": "sha256:4710a7ce0abd4d7f09e86a808b5ad9935e7eef11125f5b8485ef826a5ee821be",
+   "in": "official_runtime",
+   "ref": "ssl_robot"
+  },
+  "rules": {
+   "digest": "sha256:9e3046c00b89cc59effe39dcce0b5f60898f5ae8c1a2d72c644ae4a3a990fba1",
+   "in": "seat_runtime",
+   "ref": "soccer-ssl-match-athlete-rules"
+  },
+  "seat_runtime": {
+   "digest": "sha256:e0601b7e280fdc8c0cd4860b9d0de9e85da00eb853abf0161da2aa52a6c3369e",
+   "ref": "build:environment"
+  },
+  "world_decl": {
+   "digest": "sha256:9e73232be0ebf0de01a2eb7c16fe5d654c8bf98185a701939476011ed0586cd5",
+   "in": "official_runtime",
+   "ref": "soccer_ssl-world-decl@soccer_ssl-13"
+  },
+  "world_plugin": {
+   "digest": "sha256:ac831bf263abdd0d7b5ed671ad75c6f0a27d159aa23a3d6b9833e7fbc8d91fb2",
+   "in": "official_runtime",
+   "ref": "soccer_ssl-world@soccer_ssl-13"
+  }
+ },
+ "compat": {
+  "seat_protocol": "eo-seat/1",
+  "snapshot_format": "eo-snapshot/1",
+  "world_interface": "eo-world/1"
+ },
+ "instruction": {
+  "digest": "sha256:38e8164033e3b23b17faa5b17415350b497895b9e3be4aa1d22caabb93fd0a01",
+  "path": "instruction.md"
+ },
+ "private": {
+  "opponent": {
+   "digest": "sha256:d6dc42f1dfa1c4e4283cdaf4a25c87dc16da74ab9f7f0e4668c38e6e84c223e5",
+   "ref": "private://soccer_ssl/opponent"
+  },
+  "seed_pool": {
+   "commitment": {
+    "cell": "match",
+    "count": 40,
+    "published": "sha256:a350c0f3c8925ea18c16428d5e4349e33171292cb0e62722af1be232ac792883",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:f640c6456f6752083813db175ecfd8ee909ed169429cca74e3558cff52119471",
+   "ref": "private://soccer_ssl/hidden-seeds"
+  }
+ },
+ "provenance": {
+  "core": "0.5.37",
+  "declared": [
+   {
+    "declared": "no seat camera: the format's perception is 'vision'",
+    "path": "sensors.cameras",
+    "source": "sport.toml [formats.<format>] perception"
+   },
+   {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   }
+  ],
+  "gaps": [
+   {
+    "path": "slots.sides[B].controller.level",
+    "why": "one task holds levels [1, 2, 3] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
+   },
+   {
+    "path": "slots.first.meaning",
+    "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
+   },
+   {
+    "path": "action.layer_delay_steps",
+    "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
+   },
+   {
+    "path": "integrity.tolerance",
+    "why": "the default tolerances (framework/task/defaults.toml [integrity]: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/soccer_ssl/fullload.json)"
+   },
+   {
+    "path": "seat_resources",
+    "why": "no seat pool ([pool]): the player container's own limits"
+   }
+  ],
+  "generator": "gen-2",
+  "images": {
+   "official_runtime": {
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7",
+     "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
+    ],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+   },
+   "practice_player_runtime": {
+    "repo_digests": [],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0"
+   }
+  },
+  "legacy_task_id": "soccer_ssl-match-athlete-standard",
+  "plugin_facts": {
+   "source": "sha256:19f7b5da2386152d1c6a9e14f9ffa6792757d5718063cde7fa305c0616684133",
+   "stale": null
+  },
+  "resolver": "framework.task.lock",
+  "sport_revision": "soccer_ssl-13"
+ },
+ "schema": "eo-task-lock/1",
+ "task_key": "soccer-ssl-match-athlete",
+ "taskspec": {
+  "digest": "sha256:fc4db006bf1b1635bd7dc9a2249c1fbd3155170cb280da1cdd166cbc2e44a2c2",
+  "path": "taskspec.json"
+ }
+}

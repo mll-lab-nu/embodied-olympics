@@ -1,4 +1,4 @@
-"""G1TWIN (11-03), platform diagnostics (not a seat file): the receive policy of the G1TWIN report, trained with PPO on
+"""Platform diagnostics (not a seat file): a receive policy trained with PPO on
 the GPU twin with the shuttle (seat/shuttle_gpu.ShuttleTwin), to show that a policy trained in the twin keeps its
 receive rate in the official world (diag/twin_receive_drill.py, diag/twin_receive_replay.py).
 

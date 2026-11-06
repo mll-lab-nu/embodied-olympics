@@ -138,7 +138,7 @@ def test_unreachable_target_gives_502():
 
 
 def test_codex_stream_idle_setting():
-    """VOIDHSL 11-04: the Codex adapters cut a stream that stalled after its first byte at 150 s (Codex: 300 s)."""
+    """The Codex adapters cut a stream that stalled after its first byte at 150 s (Codex: 300 s)."""
     assert mg.codex_stream_settings({}) == {"stream_idle_timeout_ms": 150000}
     assert mg.codex_stream_settings({"RCB_CODEX_STREAM_IDLE_S": "200"}) == {"stream_idle_timeout_ms": 200000}
     assert mg.codex_stream_settings({"RCB_CODEX_STREAM_IDLE_S": "0"}) == {}          # 0: Codex's own default

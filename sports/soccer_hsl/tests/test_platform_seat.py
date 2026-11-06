@@ -1,4 +1,4 @@
-"""soccer_hsl's scripted levels as player seats (core 0.5.6, SCRIPTSEAT 10-31; core/platform_seat.py, coach.snapshot /
+"""soccer_hsl's scripted levels as player seats (core 0.5.6; core/platform_seat.py, coach.snapshot /
 WorldView / CoachProgram, plugin.py platform_seats / platform_observe / platform_program):
 
   - world level (screen/ladder.py --remote-b): the coach fed the world's snapshot after every step, its commands applied

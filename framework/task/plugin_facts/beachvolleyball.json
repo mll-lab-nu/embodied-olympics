@@ -1,10 +1,10 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:61b7d77a8e7f2ebefa4a84e69f3fe12fbc090ee663ebbd8c2ff0fc656116c647",
+ "source": "sha256:96609ac871434aefdf25bb3076c35ced09f6484cd8418a3818d18234bd0304aa",
  "sport": "beachvolleyball",
  "tasks": {
-  "beachvolleyball-duel-program-lowlevel-persistent-standard": {
+  "beachvolleyball-duel-engineer-persistent-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
@@ -171,7 +171,7 @@
     }
    }
   },
-  "beachvolleyball-duel-program-lowlevel-standard": {
+  "beachvolleyball-duel-engineer-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
@@ -338,7 +338,7 @@
     }
    }
   },
-  "beachvolleyball-match-program-lowlevel-standard": {
+  "beachvolleyball-match-engineer-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,

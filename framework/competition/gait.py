@@ -2,9 +2,9 @@
 
 Only the Engineer track's legged events use it (framework/task/season.py: gait_tiebreak), and only as the last
 tiebreak before lots in the round-robin standings (framework/competition/league.py). It never decides a match and is
-never shown to a seat beyond the rules text of `game rules`. The twelve items are the GAITNAT measure (screening report
-`gaitnat`, 10-29) frozen here; the items stay observations everywhere else (analysis, video), with no ranking of
-their own.
+never shown to a seat beyond the rules text of `game rules`. The twelve items are a gait-naturalness measure from an
+earlier screening study, frozen here; the items stay observations everywhere else (analysis, video), with no ranking
+of their own.
 
 The measure, frozen (a change is a new version, never an edit):
 
@@ -15,8 +15,8 @@ The measure, frozen (a change is a new version, never an edit):
                     >= 0.20 m/s, a sideways speed <= 0.20 m/s and a yaw rate <= 0.50 rad/s in magnitude.
     Segment         a run of consecutive walking samples lasting >= 3.0 s; its first 1.0 s is left out (settling), so
                     every segment gives >= 2.0 s of analysed samples.
-    Items           the twelve items of HUMAN below, each computed per segment exactly as GAITNAT computed it per
-                    forward-walking window (gaitnat model-runs tools/metrics.py); an item a segment cannot give (fewer
+    Items           the twelve items of HUMAN below, each computed per segment exactly as that study computed it per
+                    forward-walking window; an item a segment cannot give (fewer
                     than 4 touchdowns for step length and cadence, less than 0.5 m walked for the cost of transport,
                     no touchdowns on both feet for the asymmetry, no arm joints for the two arm items) is left out of
                     that segment.
@@ -28,7 +28,7 @@ The measure, frozen (a change is a new version, never an edit):
                     from; a match without a gait record counts 0), a fraction from 0 to 12, higher is better.
 
 Leg length L (the Froude scaling of the human step length and cadence): LEG_LENGTH_M for a body in the table (the
-Booster T1: 0.60 m, its hip height with straight legs, GAITNAT), else the trace's own estimate (the median vertical
+Booster T1: 0.60 m, its hip height with straight legs), else the trace's own estimate (the median vertical
 distance from the hip pitch joint to the foot over the usable samples), recorded with its source.
 
 Pure numpy: runs in a sport's simulator image (framework/competition/gait_replay.py) and on the host (tests, tools).
@@ -51,10 +51,10 @@ SEGMENT_MIN_S = 3.0             # a run of walking samples at least this long
 SETTLE_S = 1.0                  # left out at the start of each segment
 MEASURABLE_MIN_S = 5.0          # a side's analysed walking per match below this: no measurable walking (count 0)
 
-LEG_LENGTH_M = {"booster_t1": 0.60, "booster_t1_23dof": 0.60}   # the T1's hip height with straight legs (GAITNAT; rest
+LEG_LENGTH_M = {"booster_t1": 0.60, "booster_t1_23dof": 0.60}   # the T1's hip height with straight legs (rest
                                                                  # crouch 0.56 m): the lower body and the full body
 
-# ---- the twelve items and their human ranges (GAITNAT, frozen) ------------------------------------------------------
+# ---- the twelve items and their human ranges (frozen) ---------------------------------------------------------------
 HUMAN = {   # item: ((lo, hi), source)
     "duty": ((0.58, 0.70), "Perry & Burnfield 2010: stance ~60-62 % of the cycle at self-selected speed, more when slower"),
     "double_support": ((0.16, 0.40), "= 2 x duty - 1 for the duty range above (Perry & Burnfield 2010: ~20-24 % at normal speed)"),

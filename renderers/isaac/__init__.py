@@ -1,5 +1,5 @@
 """NVIDIA Isaac Sim 4.5 RTX path tracing (offline, for re-rendering): the export of renderers/export.py rendered by
-tools/olympiad/showcase/isaac/isaac_render.py in nvcr.io/nvidia/isaac-sim:4.5.0 (as root, as rerender.py runs it;
+tools/olympiad/showcase/isaac/isaac_render.py in nvcr.io/nvidia/isaac-sim:4.5.0 (as root;
 shader caches in SHOWCASE_ISAAC_CACHE, the first start compiles shaders for ~10 min)."""
 from __future__ import annotations
 

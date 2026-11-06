@@ -1,4 +1,4 @@
-"""The Engineer reference's own helpers (G1FIX 11-02: the Engineer reference plays as the practice player, 11-02,
+"""The Engineer reference's own helpers (the Engineer reference plays as the practice player,
 so it carries what it needs and imports no official module): the court from /spec, the shuttle's drag, the canned
 forehand (rows, contact row, head table, serve rows), the cameras' rays and tiles, the stiff stand, the toss timing.
 Values as builtin_players (the platform's reference player) had them."""

@@ -1,4 +1,4 @@
-"""SPECLEAK (11-02, core 0.5.15): nothing seat A reads during play gives the shuttle's true position or the other G1's
+"""Spec leak check (core 0.5.15): nothing seat A reads during play gives the shuttle's true position or the other G1's
 beyond what the observation grants (its own robot's pose and racket). badminton_g1 draws its own images (camera_job:
 the head cameras' poses in the image metadata are the own robot's, from its granted pose), so the core's camera path
 never served a pose in /spec; this test keeps it so. A few hundred steps of the reference in the duel; every number of

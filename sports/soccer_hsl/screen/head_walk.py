@@ -1,4 +1,4 @@
-"""Screening (HEADLOOK 10-31, soccer-rc-11): does the skill layer keep its balance and walk well while the head moves?
+"""Screening (soccer-rc-11): does the skill layer keep its balance and walk well while the head moves?
 One robot (A2) on the field, every other robot absent, the referee's ready state held (no set), put back at the
 centre at a segment's start when it walked near the field's edge or off the carpet (penalty time not measured), a seeded
 schedule of walk commands (segments of SEG_S s: speeds over the walking skill's range) and one head pattern:

@@ -1,5 +1,5 @@
-"""The scripted teams' gait (soccer-rc-9, L3GAIT 10-30): the walking skill of the official levels L1-L4 and, since
-soccer-rc-14 (PRACTICEMAX 11-02), of the strong practice player's team in the practice service's world (the world
+"""The scripted teams' gait (soccer-rc-9): the walking skill of the official levels L1-L4 and, since
+soccer-rc-14, of the strong practice player's team in the practice service's world (the world
 imports it only for those teams: soccer.World.use_nat_gait). A platform skill of the practice world (sport.toml
 [package] shared_physics, learned, skill_code), never in an Engineer seat's files (weights isolation). The Athlete
 track's skill layer (skills.py) is unchanged.
@@ -14,9 +14,9 @@ import numpy as np
 from skills import CMD_ACC, CTRL_DT, gravity_body
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# # soccer-rc-9 (L3GAIT 10-30): the scripted levels L1-L3 walk on a more natural gait than the
-# platform's learned loco (v1: short fast steps, 46 mm foot slip per step, 5.3 deg trunk roll; review docs gaitnat,
-# l3gait). The gait is the GAITNAT P2M0 controller (rl/scripted/<body>/loco_nat.npz, its "source" field): a velocity
+# # soccer-rc-9: the scripted levels L1-L3 walk on a more natural gait than the
+# platform's learned loco (v1: short fast steps, 46 mm foot slip per step, 5.3 deg trunk roll).
+# The gait is the natural-gait controller (rl/scripted/<body>/loco_nat.npz, its "source" field): a velocity
 # policy over all 23 joints, trained with PPO in the match's execution chain. Observation (its trainer's): 0.25 w_b,
 # g_b, the trunk's linear velocity in the trunk frame, (vx, vy, 0.5 wz), q - rest, 0.05 qd, the last action, the clock
 # (sin, cos of a 0.72 s period; zero, the clock held, when |cmd| <= 0.08); target = rest + scale * clip(a, -4, 4) (head

@@ -785,7 +785,7 @@ def test_practice_worlds_call_fouls_and_cards():
 
 
 def test_practice_first_with_every_opponent():
-    """REVSOC 11-05: a practice world's "first" (you / opponent / A / B) decides the kick-off with opponent self and
+    """A practice world's "first" (you / opponent / A / B) decides the kick-off with opponent self and
     none too (it was dropped there: seat B's "first": "you" gave blue the kick-off); none refuses the absent team."""
     f = DECL["formats"][FORMAT_OF["duel"]]
     cfg = MatchConfig(sport="soccer_ssl", format=FORMAT_OF["duel"], seats=tuple(f["seats"]), seed=3, first="A",

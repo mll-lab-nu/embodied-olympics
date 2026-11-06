@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "badminton-g1-duel-engineer/ed24ef9d0450",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:eec4fe9b0463fdf45350227a56bae74114233012005ddd31087a9e2e9a8651d7",
+  "lock": "sha256:418f31d0127557c216baa2126613909ea0749edfc280f99c89fd1b9179f3e6d1",
+  "taskspec": "sha256:111b6fd31626d974a6b3d1cc34e86162256c816fc7d12030f2cf96baeb640d13"
+ },
+ "release": "sha256:ed24ef9d0450e3f38ca233083f7c4d696e66a01238e8e0367018c2c84b0a2919",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "badminton-g1-duel-engineer"
+}

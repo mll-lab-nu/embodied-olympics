@@ -2,7 +2,7 @@
 high level (the practice player's own level).
 
   pp_strong       the practice player, mode strong (practice_player/partner.py: the reference's pilot on the true state)
-  pp_moderate     the practice player, mode moderate (practice_player/moderate.py: the partner up to PRACTICEMAX)
+  pp_moderate     the practice player, mode moderate (practice_player/moderate.py: the older partner)
   practice_player = pp_strong
   tref            the camera reference on the true state (the truth-fed reference: the same pilot as pp_strong, but
                   with the reference's duel pace variation)

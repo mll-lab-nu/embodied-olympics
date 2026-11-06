@@ -108,7 +108,7 @@ def register(rec: dict, registry: Path = None) -> Path:
 
 
 def bounds_problem(ts: dict) -> str | None:
-    """Why a TaskSpec cannot be frozen for its time bounds (the lead 10-21, FWSPEC-1 option A), else None: the sport
+    """Why a TaskSpec cannot be frozen for its time bounds (decided 10-21), else None: the sport
     must declare finite termination bounds (termination.wall_bound_s, the worst-case legal duration) and the safety
     cap must be at least that + 5 % (timing.wall_cap_s = ceil(1.05 x wall_bound_s))."""
     import math  # noqa: PLC0415
@@ -130,7 +130,7 @@ def freeze(task: Path, equivalence: dict | None = None, registry: Path = None, a
     ts, inst, lock = read_task(task)
     rel, pre = release_digest(ts, inst, lock)
     unbounded = bounds_problem(ts)
-    if unbounded and not allow_gaps:  # decided 10-21 (FWSPEC-1 A): never frozen without a finite worst case (a
+    if unbounded and not allow_gaps:  # decided 10-21: never frozen without a finite worst case (a
         raise ReleaseError(f"{ts['task_key']}: {unbounded}")      # rehearsal registry with --allow-gaps aside)
     gaps = (lock.get("provenance") or {}).get("gaps") or []
     if gaps and not allow_gaps:

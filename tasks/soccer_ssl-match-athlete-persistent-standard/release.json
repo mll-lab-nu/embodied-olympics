@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "soccer-ssl-match-athlete-persistent/f62bbd794650",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:91b2676999c90e0bb5c0494630ef758cc3f08dc120b66ebfd4ec0f0b71aaeff2",
+  "lock": "sha256:814773fbb9cbfa9ba63ffbf3edef50b0457e14c815812c025fd55584dd36ac09",
+  "taskspec": "sha256:9c8a9cf203aed1aedc3ed678ef1f98164826ef52b7aab16bc63cf3fa2f8a1646"
+ },
+ "release": "sha256:f62bbd7946507459f74ae553f38f4c5e71f1ff21c91aafd6d1b1bb1e8a87277c",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "soccer-ssl-match-athlete-persistent"
+}

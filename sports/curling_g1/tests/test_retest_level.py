@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""curling_g1's retest-only level 21 (GROWTH, as badminton_g1 #665): in format match the red team is the practice
+"""curling_g1's retest-only level 21 (as badminton_g1 #665): in format match the red team is the practice
 player (plugin.RetestMatch: practice_player/ Player, mode strong, its own true state); never a level a seat is offered;
 refused in the duel. python3 sports/curling_g1/tests/test_retest_level.py"""
 from __future__ import annotations
@@ -12,7 +12,6 @@ HERE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(HERE.parents[1]), str(HERE)]
 
 import plugin as P  # noqa: E402
-import retest_metrics as RM  # noqa: E402
 from core.sport import MatchConfig  # noqa: E402
 
 DECL = tomllib.loads((HERE / "sport.toml").read_text())
@@ -32,6 +31,7 @@ def test_declared_and_never_offered():
 
 
 def test_the_practice_player_throws_for_red():
+    import retest_metrics as RM   # here, not at import: the simulator's sport tree (stage 2) has no retest_metrics.py
     m = P.CurlingMatch(cfg(9101))               # seed 9101: the player has the hammer, so red throws first
     assert isinstance(m.g, P.RetestMatch)
     assert m.hammer1 == 0

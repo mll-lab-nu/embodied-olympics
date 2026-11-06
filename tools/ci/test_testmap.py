@@ -48,11 +48,11 @@ class Lists(unittest.TestCase):
     def test_list_select_keeps_order(self):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "s.json"
-            want = ["tools/test_golden.py", "framework/task/tests/test_task.py"]
+            want = ["tools/tests/test_golden.py", "framework/task/tests/test_task.py"]
             f.write_text(json.dumps(want))
             out = subprocess.run([sys.executable, str(testmap.ROOT / "tools/ci/testmap.py"), "list", "unit",
                                   "--select", str(f)], capture_output=True, text=True, check=True).stdout.splitlines()
-            self.assertEqual(out, ["framework/task/tests/test_task.py", "tools/test_golden.py"])
+            self.assertEqual(out, ["framework/task/tests/test_task.py", "tools/tests/test_golden.py"])
             f.write_text('"all"')
             out = subprocess.run([sys.executable, str(testmap.ROOT / "tools/ci/testmap.py"), "list", "unit",
                                   "--select", str(f)], capture_output=True, text=True, check=True).stdout.splitlines()
@@ -77,7 +77,7 @@ class SelectUnit(unittest.TestCase):
         self.assertNotIn(task_of("badminton_g1"), got)
         self.assertNotIn(task_of("soccer_ssl"), got)
         self.assertIn("framework/task/tests/test_task.py", got)        # it reads every sport (sportlib)
-        self.assertIn("tools/test_generate.py", got)
+        self.assertIn("tools/tests/test_generate.py", got)
         # soccer_hsl and soccer_ssl are different sports: tasks/soccer_hsl-* only for soccer_hsl
         got = sel("unit", "sports/soccer_hsl/plugin.py")
         self.assertIn(task_of("soccer_hsl"), got)
@@ -98,10 +98,10 @@ class SelectUnit(unittest.TestCase):
         got = sel("unit", "tools/olympiad/run_duel.sh")                 # named in test_model_lock.py's RUNNERS
         self.assertIn("tools/olympiad/test_model_lock.py", got)
         self.assertNotIn("framework/task/tests/test_task.py", got)
-        self.assertIn("tools/test_check.py", sel("unit", "tools/check.py"))
+        self.assertIn("tools/tests/test_check.py", sel("unit", "tools/check.py"))
 
     def test_a_test_runs_itself(self):
-        self.assertIn("tools/test_golden.py", sel("unit", "tools/test_golden.py"))
+        self.assertIn("tools/tests/test_golden.py", sel("unit", "tools/tests/test_golden.py"))
 
 
 class SelectCore(unittest.TestCase):

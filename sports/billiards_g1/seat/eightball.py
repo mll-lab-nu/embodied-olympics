@@ -54,7 +54,10 @@ for _k in POCKETS:
 
 EXEC_SIGMA = {"phi_deg": 0.06, "speed_rel": 0.02, "spin": 0.01}     # every shot, both players
 BRIDGE_LOAD_MIN_N = 0.5              # D21: at contact the bridge bears on the table (stage.run bridge_load_n), N
-SHOT_CLOCK_S = 60.0                  # D22: a shot (from the shooter's previous one) takes at most this, s
+SHOT_CLOCK_S = 120.0                 # D22: a shot (from the shooter's previous one; its review inside) takes at most this, s
+TABLE_V_MAX = 7.0                    # D17: the table clips the cue's speed at contact at this, m/s (V_RANGE's top is the
+                                     # platform's strokes' only: a seat's own plan is limited by the robot, not by it)
+MAX_VOID_SHOTS = 20                  # D10: a player's void shots a game; the next one is a counted foul (max_units is finite)
 V_RANGE = (0.3, 7.0)                 # billiards_g1: plugin.py lowers the top to the robot's fastest stroke (skill.speed_cap)
 BREAK_CUE_Y = 0.35                   # billiards_g1: the scripted opponent breaks from (W/2, 0.35) with the closed bridge
                                      # on the cloth at its break cap (1.75 m/s, skill.BREAK_V; nearer the rail only the hand)
@@ -265,6 +268,7 @@ class Game:
         self.break_done = False
         self.k = 0
         self.n_shots = {0: 0, 1: 0}
+        self.voids = {0: 0, 1: 0}                      # D10: each player's void shots
         self.shots: list[dict] = []
         self.decisions: list[dict] = []
         self.done = False
@@ -402,7 +406,7 @@ class Game:
             dphi, dv, da, db = scatter(self.seed, self.k)                    # the scatter at contact (EXEC_SIGMA)
             miscue = math.hypot(st["a"], st["b"]) > SPIN_MAX                 # D13: clipped to the miscue limit
             ap = (st["phi"] + dphi) % 360.0
-            aV = float(np.clip(st["V0"] * (1.0 + dv), 0.01, V_RANGE[1]))
+            aV = float(np.clip(st["V0"] * (1.0 + dv), 0.01, TABLE_V_MAX))
             aa, ab = st["a"] + da, st["b"] + db
             th = float(st["theta"])
             r = math.hypot(aa, ab)
@@ -410,9 +414,13 @@ class Game:
                 aa, ab = aa * SPIN_MAX / r, ab * SPIN_MAX / r
             s, out, retry = simulate_guarded(self.pos, ap, aV, float(aa), float(ab), th,
                                              continuous=self.keep_systems, head_check=from_kitchen)
-            if s is None:
+            if s is None and self.voids[p] < MAX_VOID_SHOTS:
                 self.__dict__.update(snap)
                 return self.void_shot(p, dec, f"the physics engine could not resolve the shot: {out}")
+            if s is None:                                                # D10: no void shots left
+                stroke_foul = (f"engine: the physics engine could not resolve the shot and your {MAX_VOID_SHOTS} void "
+                               "shots are used (D10)")
+                out = still(self.pos)
         if self.keep_systems:
             self.systems.append((self.k, p, pos0, s))
         off = [x for x in out["pocketed"] if x != "cue" and out["pocket_of"][x] == "off_table"]
@@ -503,9 +511,11 @@ class Game:
         """Deviation D10: a shot the physics engine cannot resolve even with the aim nudged (plugin.guard_engine) is
         void: nothing moves (a requested cue placement is undone too), no foul, the same player shoots again with
         the same ball in hand. The shot number advances (the next attempt gets a new execution draw, so the same
-        command is not the same shot), the player's shot count does not. Deterministic: the replay voids it too."""
+        command is not the same shot), the player's shot count does not; a player has MAX_VOID_SHOTS of these (shoot:
+        the next one is a counted foul). Deterministic: the replay voids it too."""
         err = self.check(p, dec)
         assert err is None, err
+        self.voids[p] += 1
         self.decisions.append(dict(logged(dec), player=p, void=True))
         c = None if not self.break_done else parse_call(dec.get("call"))
         rec = {"k": self.k, "player": p, "break": not self.break_done, "void": why,

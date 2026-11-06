@@ -55,7 +55,7 @@ snapshot_include = ["/app/output", "$HOME", "/logs/agent/sessions", "/tmp/codex-
 snapshot_exclude = ["$HOME/.codex/auth.json"]
 snapshot_skip = ["$HOME/.nvm", "$HOME/.npm", "$HOME/.codex/tmp", "$HOME/.cache/pip"]
 
-[minish]                                # the minimal shell agent (FWTEST2 test branch; players/harnesses/minish.py)
+[minish]                                # the minimal shell agent (a test harness; players/harnesses/minish.py)
 shell_markers = ["minish"]              # the agent runs as .../bin/minish (a link to the seat's python3): its argv[0]
 adapters = ["players.harnesses.minish:Minish"]
 persistent_start = "new_session_with_memory"   # a new loop reads the carried files (resume_session: its session file)

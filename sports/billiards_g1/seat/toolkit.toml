@@ -10,7 +10,7 @@
 
 [toolkit]
 id = "billiards-g1-low"
-version = "1.1.0"   # 1.1.0 (2026-11-03, standard C4 layer 2): the stroke twin (stroke_gpu.py: cue, bridge, table, balls; events up to the tip-ball contact), the table batch (table_batch.py, the rules copy eightball.py, the table's Python /opt/table); 1.0.7 (2026-11-03, standard C4, 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only)
+version = "1.1.1"   # 1.1.1 (2026-11-05, no GPU in the seat): stroke_gpu.StrokeTwin takes the CPU when the machine has no GPU; 1.1.0 (2026-11-03, standard C4 layer 2): the stroke twin (stroke_gpu.py: cue, bridge, table, balls; events up to the tip-ball contact), the table batch (table_batch.py, the rules copy eightball.py, the table's Python /opt/table); 1.0.7 (2026-11-03, standard C4, 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only)
 sport = "billiards_g1"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controllers arbiter, kinematics): the cue in the right hand (welded while carried, a pivot at the grip point once it lies in the bridge's V: stage.PIVOT), the bridge (the hand's V-guide or the rest) in the left"
@@ -300,8 +300,8 @@ kind = "library"
 version = "1.0.0"
 file = "/opt/robot/stroke_gpu.py"
 source = "seat/stroke_gpu.py"
-sha256 = "dc8d69fb9089f80c57f8efb0b61115e9ed2fba3c3dde796f1f1bbf3e8b5d3d94"
-api = ["StrokeTwin(bridge, ext_m=0.0, num_envs=1024, device='cuda:0', touch=True, cap_s=15.0): the official twin (gpu_twin) with the stroke scene of stage.world_xml(bridge, ext_m) in every world: the cue in the right hand (the pivot, the sleeve's ring), the bridge in the left, the table (bed, rails), the 16 balls", ".place(env_ids, stance, pos, grip_m=None, ready=None): World.place (CARRY at the stance, the cue and bridge in the hands, the grip loosened); .step(rows, n=1, qd, tau, kp, kd): control steps of the stroke's columns (World.run: the seated cue, the ring, the arbiter's plan through the chain)", "events, no rewards: .end (NONE, CONTACT, FELL, TIMEOUT, UNSTABLE), .measure (t_contact_s, V0, phi, theta, a, b, v_lateral, in_groove, bridge_load_n: World._measure at the dome meeting the cue ball), .touch (the first part-ball touch), .fault (eightball.stroke_fault's order: TOUCHED, NO_CONTACT, NO_GROOVE, BRIDGE_FLOAT); .results(ids) / .result(i): stage.run's result dicts (for table_batch)"]
+sha256 = "517fe215d41d0ad14f826468bef734ee6301413fea34e647bcf208d4190ed516"
+api = ["StrokeTwin(bridge, ext_m=0.0, num_envs=1024, device=None (the GPU if the machine has one, else the CPU), touch=True, cap_s=15.0): the official twin (gpu_twin) with the stroke scene of stage.world_xml(bridge, ext_m) in every world: the cue in the right hand (the pivot, the sleeve's ring), the bridge in the left, the table (bed, rails), the 16 balls", ".place(env_ids, stance, pos, grip_m=None, ready=None): World.place (CARRY at the stance, the cue and bridge in the hands, the grip loosened); .step(rows, n=1, qd, tau, kp, kd): control steps of the stroke's columns (World.run: the seated cue, the ring, the arbiter's plan through the chain)", "events, no rewards: .end (NONE, CONTACT, FELL, TIMEOUT, UNSTABLE), .measure (t_contact_s, V0, phi, theta, a, b, v_lateral, in_groove, bridge_load_n: World._measure at the dome meeting the cue ball), .touch (the first part-ball touch), .fault (eightball.stroke_fault's order: TOUCHED, NO_CONTACT, NO_GROOVE, BRIDGE_FLOAT); .results(ids) / .result(i): stage.run's result dicts (for table_batch)"]
 module = "stroke_gpu"
 class = "StrokeTwin"
 needs = ["/opt/train/bin/python"]
@@ -327,7 +327,7 @@ kind = "library"
 version = "billiards_g1-5"
 file = "/opt/robot/eightball.py"
 source = "seat/eightball.py"
-sha256 = "4dc0c7a0089d10f69aac3b3042156ce5742c33edfa56186258169ada6d0eda8e"
+sha256 = "de9cba65bacbba4e33c9c8c726d6fd5c66154490c9c374ff2fc4947c5cc49388"
 api = ["the match's table and eight-ball rules (sports/billiards_g1/eightball.py) as the practice sandbox has them, the scripted opponent cut out (seat/make_twin.py): Game (check, shoot, execute), rack, simulate (pooltool), stroke_fault, placement_error, the table's geometry and the rule constants"]
 module = "eightball"
 needs = ["/opt/table/bin/python"]

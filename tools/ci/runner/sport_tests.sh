@@ -30,8 +30,12 @@ declare -A FILES=(
   [badminton_g1]="tests/test_specleak.py"
   [racing_full]="tests/test_racing_full.py tests/test_platform_seat.py tests/test_specleak.py tests/test_practice.py tests/test_race.py"
   [baseball]="tests/test_series_stats.py tests/test_retest_metrics.py tests/test_official_fielding.py tests/test_rules.py tests/test_base_path.py tests/test_batting.py tests/test_receiving.py tests/test_practice_player.py tests/test_opponents.py tests/test_baseball.py tests/test_gpu_kit.py tests/test_platform_seat.py tests/test_calibrate.py tests/test_end_pitch.py tests/test_one_move.py tests/test_exploits.py tests/test_repitch.py tests/test_open_repitch.py tests/test_reference_cover.py tests/test_runner_height.py tests/test_specleak.py"
+  [tennis_g1]="tests/test_tennis_g1.py tests/test_nothing.py tests/test_npc.py tests/test_gpu_kit.py tests/test_series_stats.py"
 )
-# test_specleak.py (SPECLEAK 11-02, core 0.5.15): nothing a seat reads in play (/spec, the observation) follows a true
+# tennis_g1 (STANDARDS E1.1, 11-04): every file of tests/ (in the image: test_tennis_g1 about 100 s, test_nothing about
+# 110 s, test_npc about 60 s, test_gpu_kit and test_series_stats seconds; the GPU kit's twin tests skip themselves
+# without the kit's Python)
+# test_specleak.py (core 0.5.15): nothing a seat reads in play (/spec, the observation) follows a true
 # pose the observation contract withholds; a few hundred steps each, seconds
 # Known failures left out until their fix lands (SKIP[sport:file], each with why; the runner fails when a name is
 # no longer in the file):
@@ -55,7 +59,7 @@ while [ $# -gt 0 ]; do
 done
 tag="${RO_CI_TAG:+$RO_CI_TAG-}"
 fail=0 n=0
-# The client's `timeout` alone leaves the container running when this script is killed (TKHANG 11-01: two tools/check
+# The client's `timeout` alone leaves the container running when this script is killed (once two tools/check
 # containers ran on 22 h / 36 h after their parent was gone): the test also runs under the container's own `timeout`
 # (+ 60 s), and the current container is removed on exit, SIGTERM or SIGINT.
 limit="${SPORT_TEST_TIMEOUT:-1200}"

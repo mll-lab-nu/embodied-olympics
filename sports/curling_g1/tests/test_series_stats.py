@@ -8,9 +8,15 @@ import importlib.util
 import sys
 from pathlib import Path
 
-spec = importlib.util.spec_from_file_location("cu_series_stats", Path(__file__).resolve().parents[1] / "series_stats.py")
-H = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(H)
+
+def hooks():
+    """series_stats.py, loaded when a test runs and not at import: stage 2 imports every tests/test_*.py inside the
+    simulator container, and series_stats.py is not in it."""
+    spec = importlib.util.spec_from_file_location("cu_series_stats", Path(__file__).resolve().parents[1] / "series_stats.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
 
 # trimmed from a GPU Opus match against L3 (11-03, seed 1): end 1 scored by you, end 2 blank, end 3 by the opponent
 MATCH = {"ends": [{"end": 0, "team": 0, "points": 1, "score": [1, 0],
@@ -29,7 +35,7 @@ DUEL = {"ends": [{"end": 0, "team": 1, "points": 1, "score": [0, 1], "stones": [
 
 
 def test_match_ends_from_the_seat():
-    out = H.series_stats({"you": "A", "you_side": "A", "final": {"sport_fields": MATCH}})
+    out = hooks().series_stats({"you": "A", "you_side": "A", "final": {"sport_fields": MATCH}})
     assert out["ends"] == [
         {"end": 1, "scored": "you", "points": 1, "score_you_opp": [1, 0], "in_house_you_opp": [1, 0]},
         {"end": 2, "scored": None, "points": 0, "score_you_opp": [1, 0], "in_house_you_opp": [0, 0]},
@@ -38,7 +44,7 @@ def test_match_ends_from_the_seat():
 
 
 def test_duel_seat_b():
-    out = H.series_stats({"you": "B", "you_side": "B", "final": {"sport_fields": DUEL}})
+    out = hooks().series_stats({"you": "B", "you_side": "B", "final": {"sport_fields": DUEL}})
     assert out["ends"] == [{"end": 1, "scored": "you", "points": 1, "score_you_opp": [1, 0],
                             "in_house_you_opp": [1, 0]}], out
     assert out["delivery_faults_you_opp"] == [0, 2]
@@ -46,15 +52,15 @@ def test_duel_seat_b():
 
 def test_feed_fields_allow_list():
     for sf in (MATCH, DUEL):
-        out = H.feed_fields({"you": "A", "final": {"sport_fields": sf}})
+        out = hooks().feed_fields({"you": "A", "final": {"sport_fields": sf}})
         assert not {"log", "decisions", "ice_kd"} & set(out), sorted(out)
         assert out["ends"] == sf["ends"]
-    assert H.PUBLIC_EVENTS == frozenset()
+    assert hooks().PUBLIC_EVENTS == frozenset()
 
 
 def test_empty():
-    assert H.series_stats({"you": "A", "final": {}}) == {"ends": []}
-    assert H.feed_fields({"you": "A", "final": {}}) == {}
+    assert hooks().series_stats({"you": "A", "final": {}}) == {"ends": []}
+    assert hooks().feed_fields({"you": "A", "final": {}}) == {}
 
 
 if __name__ == "__main__":

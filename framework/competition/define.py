@@ -1,5 +1,5 @@
 """`eo comp define`: the eo-competition/1 definition of one board for one Task, from the Task, the roster and a few
-choices, so that sixteen sports x two boards are not written by hand (EVALPREP, release boards of 11-02).
+choices, so that sixteen sports x two boards are not written by hand.
 
     eo comp define --board arena|persistent --task KEY|DIR --entrant ENTRY [--entrant ENTRY ...] --id ID
                    [--seeds SPEC] [--matches N] [--seat-orders both|one] [--draws allowed|decided] [--reruns 1]
@@ -20,7 +20,7 @@ open_arena, persistent = olympics_championship, also accepted as --board values,
                 --matches N rounds of disjoint pairs from the circle method (balanced_cycle: each pair once with the
                 first seat balanced, then swapped), M/2 fixtures per round at once; a seed per fixture that neither
                 line has played (the strategy assigns them from the pool). A Task with one entrant side (a time
-                trial, a trick show; PERSIST4 11-03): open_board_serial@1, each line plays --matches N runs on the
+                trial, a trick show): open_board_serial@1, each line plays --matches N runs on the
                 first N seeds of --seeds, the same for every entrant, every line at once (concurrency = entrants),
                 ranked by mean_round@1 (the mean of the N rounds, a round without a valid result counted 0, ties by
                 the best round), or by the series rule the Task declares (TaskSpec scoring.series_rule:
@@ -149,7 +149,7 @@ def define(*, board: str, task: model.TaskInfo, entrants: list, comp_id: str, se
             order = rounds(names, matches)
             params.update(cycles=1, cycle_order=order, materialize="on_predecessors_resolved", seeds=sd, draws=draws)
             n_fixtures = len(order)
-        elif sides == 1:                            # PERSIST4: the solo series, the same seeds for all
+        elif sides == 1:                            # the solo series, the same seeds for all
             strategy = "open_board_serial@1"
             pool = model_seeds(sd, task)
             if len(pool) < matches:
@@ -165,7 +165,7 @@ def define(*, board: str, task: model.TaskInfo, entrants: list, comp_id: str, se
         disk = ((task.taskspec or {}).get("seat_resources") or {}).get("disk") or "20GiB"
         cont = {"mode": "persistent", "persistent": {**PERSISTENT_RULES,
                                                      "disk": {**PERSISTENT_RULES["disk"], "cap": disk}}}
-        if schedule.multi_seat(task):                # TEAMDUEL 11-04: a team format, one line per seat position
+        if schedule.multi_seat(task):                # a team format: one line per seat position
             cont["persistent"].update(lines="per_entrant_seat", one_seat_per_side=False)
     else:
         raise DefineError("--board: arena or persistent")

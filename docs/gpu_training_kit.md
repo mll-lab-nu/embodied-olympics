@@ -50,8 +50,8 @@ GPU 0: NVIDIA RTX PRO 6000 Blackwell Server Edition (UUID: GPU-343b8ac5-...)
   runtime) and apptainer's `NVIDIA_VISIBLE_DEVICES` (`--nvccli`, `[gpu] isolation = "nvccli"`) take it as they take
   an index. Either way nvidia-container-cli puts only that instance's device and MIG capability nodes into the
   container: the other half (in a duel, the opponent's) cannot be reached, whatever the seat sets
-  `CUDA_VISIBLE_DEVICES` to (with apptainer `--nv` it could: every capability node is in the container; GPUISO
-  11-04). The seat's GPU probe records every device it can create a CUDA context on (`platform/gpu.json` `usable`)
+  `CUDA_VISIBLE_DEVICES` to (with apptainer `--nv` it could: every capability node is in the container). The
+  seat's GPU probe records every device it can create a CUDA context on (`platform/gpu.json` `usable`)
   and fails the Run when that is more than the seat was given. The seat's player and practice containers share
   the unit; the world's container (physics, referee, rendering) never gets a GPU.
 - The pre-start check counts instances (`max_per_match`) and names each one "<GPU name> MIG <profile>". The listing
@@ -145,7 +145,7 @@ and actions become rows. It holds no task: a subclass defines `observations()`, 
 PPO configuration; `export(run, env, path)` writes the actor as numpy arrays for a match program without torch.
 
 Seat kits ship environments and general libraries only: no task, reward function, curriculum, drill
-preset, training example or trained example policy (docs/STANDARDS.en.md C4).
+preset, training example or trained example policy (docs/STANDARDS.md C4).
 
 **mjlab** (`bodies/gpu/mjlab_compat.py`). Use it to build your own `ManagerBasedRlEnv` (terrain, commands,
 curriculum, domain randomization) with the match robot and chain:
@@ -269,7 +269,7 @@ counts). The MJCF had no blocker in any sport. What remains is the Python physic
 | Sport (branch checked) | MJCF under MuJoCo Warp | Verdict | What needs work |
 |---|---|---|---|
 | Table tennis G1 (#421) | runs; the ball's fluid drag and Magnus match C (bounce 0.2466 m both) | needs work | the G1 chain (kit), referee contact scans, serve writes |
-| Badminton G1 (#415) | runs | **works** (with the kit's G1 chain and `seat/shuttle_gpu.py`, G1TWIN 11-03) | the shuttle's flight, net, floor, body touch and the racket impact (`J qvel`, `solve_m`) are batched; no referee or opponent robot |
+| Badminton G1 (#415) | runs | **works** (with the kit's G1 chain and `seat/shuttle_gpu.py`) | the shuttle's flight, net, floor, body touch and the racket impact (`J qvel`, `solve_m`) are batched; no referee or opponent robot |
 | Tennis (no G1 world yet; H1-2 audited) | runs | needs work | build the G1 world; the ball is all Python (drag, Magnus, bounce, racket test) |
 | RoboCup HSL 3v3 T1/T2 (#408) | runs from the reset state | needs work (adopted for the robot) | ball rolling resistance (`xfrc_applied`), referee writes |
 | Beach volleyball G1 (#386) | runs | needs work (largest) | the ball is a mocap body with Python flight; ball–robot impulses in Python; FALCON |

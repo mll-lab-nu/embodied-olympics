@@ -669,7 +669,7 @@ MISSING = "missing_upstream_credentials"
 
 
 class CredentialFailures(Base):
-    """A seat whose gateway cannot authenticate (GPUPROMPT 10-29: the credential variable was not set in the sidecar;
+    """A seat whose gateway cannot authenticate (once: the credential variable was not set in the sidecar;
     every call answered 500 "not set in the sidecar", the match ran 34 min until voided by hand): the Runner stops it
     after more than monitor.CREDENTIAL_ABORT max_consecutive such failures at the seat's start, voids it with
     where credentials.<seat>, and does not rerun it. Transient errors never count."""
@@ -924,7 +924,7 @@ class LinkLossIsNoStall(unittest.TestCase):
 
 
 class HeartbeatAndSafeguards(Base):
-    """The world-progress heartbeat and the three safeguards (decided 10-21, FWSPEC-1 option A)."""
+    """The world-progress heartbeat and the three safeguards (decided 10-21)."""
 
     def setUp(self):
         super().setUp()

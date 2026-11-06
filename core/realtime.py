@@ -239,7 +239,7 @@ def plan_workers_report(raw: dict) -> dict:
 
 
 class Lane:
-    """core 0.5.23 (RTCORE 11-04): the action path of the seats of one action level other than the task's (a realtime
+    """core 0.5.23: the action path of the seats of one action level other than the task's (a realtime
     practice world's practice player at its own level): its own action layer instance, planning budget L, effect delay,
     in-flight cap K and ActionQueue (core/acts.py), as the synchronous practice world's practice player has them."""
     __slots__ = ("level", "layer", "plan", "delay", "k_cap", "sched", "seats")
@@ -700,7 +700,7 @@ class RealtimeService(Service):
                         self.refused_invalid(seat, exc)
                 if many is None or isinstance(exc, PluginFault) or exc.code not in (400, 409):
                     raise
-                # core 0.5.18 (HSLFIX 11-02): a batch's act that its layer refuses (a malformed act, 400: code
+                # core 0.5.18: a batch's act that its layer refuses (a malformed act, 400: code
                 # invalid; an entity that cannot act now, e.g. a penalized robot, 409: code refused) is refused alone,
                 # its result carries the error; the other entities' acts go on. Before, one out-of-range value refused
                 # the whole batch: every robot of the seat kept its old command (a model match: 1435 refused acts, a
@@ -771,7 +771,7 @@ class RealtimeService(Service):
             k_cap = self.kcap_of(seat)
             for entity in ents:
                 if len(fl.get(entity, ())) >= k_cap:
-                    st.count("act_busy")            # FWTEST 10-19: an act refused for the in-flight limit, counted
+                    st.count("act_busy")            # an act refused for the in-flight limit, counted
                     return 429, {"error": f"{'robot ' + entity if entity else 'your robot'} has {k_cap} act(s) "
                                           "received and not yet in effect (in_flight_per_robot)" +
                                           (": the whole batch is refused" if batch else ""),
@@ -1040,7 +1040,7 @@ class RealtimeService(Service):
         since = self.team_since(body)
         if not st.view_lock.acquire(False):
             with self.cond:
-                st.count("observe_busy")            # FWTEST 10-19: counted
+                st.count("observe_busy")            # counted
             return 429, {"error": "one observation per seat may be in flight"}
         try:
             with self.cond:
@@ -1204,7 +1204,7 @@ class RealtimeService(Service):
                             for st in self.seats.values():
                                 st.meter.begin_segment(epoch)
                                 st.ready = False
-                            # the development-world gate says "running" BEFORE the world runs (FWTEST 10-19: it was
+                            # the development-world gate says "running" BEFORE the world runs (it was
                             # written after the phase switch, so practice calls in that window still went through)
                             starting = self.match_t0 is None
                             if starting:

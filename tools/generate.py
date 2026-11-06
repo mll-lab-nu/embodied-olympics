@@ -2,8 +2,8 @@
 """The generator (gen-2; docs/ARCHITECTURE.md §3, §5): a sport's declarations
 (sports/<sport>/sport.toml [[tasks]]) x the core -> Task directories. Only this writes generated task directories.
 
-gen-2 (IMPL-TASK 10-20): every task directory holds the Task's own files - taskspec.json (TaskSpec v1, eo-taskspec/1),
-instruction.md (the 9-section instruction of instruction_design_1020.md, from the TaskSpec), manifest.json (the source
+gen-2: every task directory holds the Task's own files - taskspec.json (TaskSpec v1, eo-taskspec/1),
+instruction.md (the 9-section instruction, from the TaskSpec), manifest.json (the source
 manifest), manifest.lock.json (the lock: every evaluation dependency by content digest, the official image by its
 pinned digest, the private resources by commitment) and release.json (the candidate release: the release digest over
 the three files) - next to the Harbor package the backend runs (task.toml, environment/, tests/, solution/; the
@@ -168,7 +168,7 @@ SEAT_USER, SEAT_UID = task_defaults.get("seat.user"), task_defaults.get("seat.ui
 CONTINUITIES = ("fresh", "persistent")
 # What environment/sim/taskspec.json (= tests/taskspec.json) holds, the file the core reads at /srv: the runtime
 # options file ro-taskspec/1 (core 0.3.0 reads only it), or the Task's TaskSpec v1 itself once the core reads that
-# (IMPL-CORE, core 0.4.0 reads both): set "eo-taskspec/1" then, and the Task has one TaskSpec.
+# (core 0.4.0 reads both): set "eo-taskspec/1" then, and the Task has one TaskSpec.
 RUNTIME_TASKSPEC = "ro-taskspec/1"
 TASK_FILES = ("taskspec.json", "instruction.md", "manifest.json", "manifest.lock.json", "release.json")
 
@@ -383,11 +383,13 @@ def robot_name(d) -> str:
 
 
 def task_id(d, t) -> str:
-    """The task directory name: [[tasks]] id when given (a migrated sport keeps its legacy task name), else derived."""
+    """The task directory name: <sport>-<format>-<track>[-persistent]-standard, the parts of the task key (TaskSpec
+    task_key) with the sport's and the format's names as written (the key spells `_` as `-`), and the task protocol's
+    mode suffix (-standard). A [[tasks]] entry names no directory of its own."""
     if t.get("id"):
-        return t["id"]
-    low = t.get("action_level", "high") == "low" and "high" in d.get("modes", {}).get("action_levels", ["high"])
-    return f"{d['sport']['name']}-{t['format']}-{t.get('play', 'program')}{'-lowlevel' if low else ''}-standard"
+        raise ValueError(f"{d['sport']['name']}: [[tasks]] id = {t['id']!r}: the task directory is derived "
+                         f"(<sport>-<format>-<track>[-persistent]-standard); remove the id")
+    return task_spec.task_dir(d["sport"]["name"], t["format"], track(d, t), continuity(t))
 
 
 def task_decl(d, t) -> dict:
@@ -432,7 +434,7 @@ def one_side(d, fmt) -> bool:
 
 
 def many_sides(d, fmt) -> bool:
-    """More than two sides (a race: one car or drone per seat, every seat its own side; FWRACE 10-20): a side that
+    """More than two sides (a race: one car or drone per seat, every seat its own side): a side that
     misses a deadline is retired (a DNF, Match.retire) and the others play on, so the prompt says so."""
     f = d["formats"][fmt]
     return len(set((f.get("sides") or {s: s for s in f["seats"]}).values())) > 2
@@ -533,7 +535,7 @@ def readme_machine(d, t) -> str:
     gpu = f"; seat GPU: {resource(d, t)['gpus']} x `{task_defaults.get('seat.gpu.class')}`" if resource(d, t)["gpus"] else ""
     low = (f"{mw['vcpu']} vCPU" + (f" with render workers {mw['render']['workers']}, render procs "
                                    f"{mw['render']['procs']}, render threads {mw['render']['threads']}"
-                                   if mw["render"] else "") + " (VCPUMIN measurement)"
+                                   if mw["render"] else "") + " (the minimum stable world measurement)"
            if mw["vcpu"] else "not measured yet")
     return (f"## Compute\nOfficial machine (vCPU = one hardware thread): {machine_line(m).split(';')[0]}{gpu}. The world "
             f"container is the platform's one cap ({w['vcpu']} vCPU: physics + referee {w['physics_referee']}, "
@@ -808,7 +810,7 @@ VARIANT_SEP = "__"                                   # TID__arm (Harbor-legal; n
 
 def variant_id(tid: str, variant: dict) -> str:
     """TID__<tag>-<value>[__...]: the experiment arm's task id, its parts in the order of the option keys. The separator
-    is "__" (FWTEST 10-19; it was a tilde): Harbor's task name (task.toml name, "org/name") allows only letters,
+    is "__" (it was a tilde): Harbor's task name (task.toml name, "org/name") allows only letters,
     digits, "-", "_" and ".", and refused every tilde variant, so no experiment arm could run."""
     parts = []
     for k in sorted(variant):
@@ -823,7 +825,7 @@ def blas_threads_line(d, t) -> str:
     """The player image's numerical thread defaults: the seat's CPUs (TaskSpec `resource`). Without them numpy's
     OpenBLAS starts one thread per HOST CPU (32 on the 4090s) inside a container held to 2 CPUs by a CFS quota (no
     cpuset, so the affinity it reads is the whole host); its spinning threads then starve each other and a 1.5 s solve
-    takes hours (FWREGEN 10-20: the full-size F1 reference player never reached `start` in 30 min; 1.5 s with the cap).
+    takes hours (the full-size F1 reference player never reached `start` in 30 min; 1.5 s with the cap).
     A program may set its own values; the simulator already runs with 1 (sim_env)."""
     n = resource(d, t)["cpus"]
     return f"ENV OMP_NUM_THREADS={n} OPENBLAS_NUM_THREADS={n} MKL_NUM_THREADS={n}\n"
@@ -856,18 +858,22 @@ def seat_cpus(d, t) -> int:
     return fs["seat_vcpu"] if fs else n
 
 
-FORMAT_SIZE_KEYS = ("seat_vcpu", "world_vcpu", "decided")
+FORMAT_SIZE_KEYS = ("seat_vcpu", "world_vcpu", "decided", "seat_memory")   # seat_memory: optional (11-05, 28g)
+SEAT_MEMORY_MIN_GIB = 16
 
 
 def format_size(d, t) -> dict | None:
     """A format's own seat and world size (the six-car race, 8-vCPU seats and a 16-vCPU world on one
-    96-vCPU machine): sport.toml [machine.format_size.<format>] {seat_vcpu, world_vcpu, decided}; None when the format
-    declares none (every other task: the track's seat budget, [seat.cpus], and core/machine.py WORLD_VCPU,
-    unchanged). Its seat is whole cores from the track's minimum stable seat ([seat.min_cpus]) up to the track's
-    budget, its world whole cores from WORLD_VCPU up to one L3 domain for a format of more than [machine.multi]
+    96-vCPU machine): sport.toml [machine.format_size.<format>] {seat_vcpu, world_vcpu, decided, seat_memory?}; None
+    when the format declares none (every other task: the track's seat budget, [seat.cpus], and core/machine.py
+    WORLD_VCPU, unchanged). Its seat is whole cores from the track's minimum stable seat ([seat.min_cpus]) up to the
+    track's budget, its world whole cores from WORLD_VCPU up to one L3 domain for a format of more than [machine.multi]
     seats_over player seats (its own 96-vCPU machine), up to the official machine less the system's vCPUs for a duel
     or a single-seat format (X1 11-05, amfootball: 12-vCPU seats and a 20-vCPU world on the 48-vCPU machine; machine()
-    checks that the whole match fits), and `decided` records who decided it."""
+    checks that the whole match fits), and `decided` records who decided it. seat_memory (optional; 11-05: the six-car
+    race's 28 GiB seats, 6 x 28 + the world's 8 = 176 GiB of the c4d-highcpu-96's 180): the seat pool's memory in whole
+    GiB ("28g"), from SEAT_MEMORY_MIN_GIB up to the track's framework seat ([seat.memory]); it replaces that seat memory
+    for the format's tasks (seat_floor)."""
     fs = ((d.get("machine") or {}).get("format_size") or {}).get(t["format"])
     if fs is None:
         return None
@@ -881,12 +887,22 @@ def format_size(d, t) -> dict | None:
     def cores(v, a, b) -> bool:
         return isinstance(v, int) and not isinstance(v, bool) and a <= v <= b and v % 2 == 0
 
+    def gib(v, top) -> bool:                   # whole GiB from SEAT_MEMORY_MIN_GIB up to the track's seat memory
+        try:
+            m = pool_mib(v)
+        except (ValueError, TypeError, IndexError):
+            return False
+        return isinstance(v, str) and m % 1024 == 0 and SEAT_MEMORY_MIN_GIB * 1024 <= m <= top
+
+    mem, floor = fs.get("seat_memory"), track_seat(d, t)
+    top = pool_mib(floor["memory"]) if floor else pool_mib("32g")
     if set(fs) - set(FORMAT_SIZE_KEYS) or not cores(s, lo, hi) or not cores(w, w_lo, w_hi) \
-            or not (isinstance(why, str) and why.strip()):
+            or not (isinstance(why, str) and why.strip()) or (mem is not None and not gib(mem, top)):
         raise ValueError(f"{d['sport']['name']}: [machine.format_size.{t['format']}] {fs!r}: keys "
                          f"{', '.join(FORMAT_SIZE_KEYS)}; seat_vcpu even, {lo} to {hi}; world_vcpu even, {w_lo} to "
-                         f"{w_hi}; decided: who decided it")
-    return {"seat_vcpu": s, "world_vcpu": w, "decided": why.strip()}
+                         f"{w_hi}; decided: who decided it; seat_memory (optional): whole GiB as \"<n>g\", "
+                         f"{SEAT_MEMORY_MIN_GIB} to {top // 1024}")
+    return {"seat_vcpu": s, "world_vcpu": w, "decided": why.strip(), **({"seat_memory": mem} if mem else {})}
 
 
 def world_vcpu(d, t=None) -> int:
@@ -927,7 +943,7 @@ def taskspec(d, t, tid) -> dict:
 
     def sec(v):
         return None if v is None else jsonable(float(v))
-    # core 0.5.29 (REVIEWWIN 11-04): the review windows by unit end reason (sport.toml [timing.review_windows], e.g. a
+    # core 0.5.29: the review windows by unit end reason (sport.toml [timing.review_windows], e.g. a
     # 600 s half time), the same values as the Task's TaskSpec review.windows_s; without them the world held every
     # review to review_s
     windows = task_spec.review_windows(d) if proto == "realtime" else {}
@@ -1019,7 +1035,7 @@ def continuity(t) -> str:
 def persistent_seating(d, t) -> None:
     """Decided 10-21 (fwspec decision 13): persistent v1 only for formats with one seat per side (a coach match, one
     seat commanding all of its side's robots, is one seat). A persistent task of another format fails the generation,
-    unless its [[tasks]] entry declares `persistent_team = true` (TEAMDUEL 11-04: the HSL team duel; each seat of
+    unless its [[tasks]] entry declares `persistent_team = true` (e.g. the HSL team duel; each seat of
     a side is its own persistent line, framework/competition/schedule.py seat_lines)."""
     if continuity(t) != "persistent":
         return
@@ -1029,7 +1045,7 @@ def persistent_seating(d, t) -> None:
     for seat in f["seats"]:
         count[side_of.get(seat, seat)] = count.get(side_of.get(seat, seat), 0) + 1
     multi = sorted(side for side, n in count.items() if n > 1)
-    if multi and t.get("persistent_team"):        # TEAMDUEL 11-04: declared per task: one line per seat position
+    if multi and t.get("persistent_team"):        # declared per task: one line per seat position
         return
     if multi:
         raise ValueError(f"{d['sport']['name']} {t.get('id') or t['format']}: persistent v1 is only for formats with "
@@ -1492,7 +1508,7 @@ def task_seal(out: Path, state: dict) -> dict:
 #   line C (D4 per-seat resource pool): pool, pool_lines
 
 
-# The Runner's float mode (rlopp_l5check_1020.md D4, FWINT2 10-20): passed through from the backend's environment to
+# The Runner's float mode: passed through from the backend's environment to
 # the world and the practice services (compose `KEY: null`: set when the Runner sets it, absent otherwise). portable =
 # numpy's AVX-512 kernels off, OpenBLAS pinned to Haswell, MKL's conditional bitwise reproducibility COMPATIBLE: the
 # same image then plays and replays bit-identically across CPU vendors and generations; native = none of them set.
@@ -1618,7 +1634,7 @@ def sandbox_opponents(d, t, dw) -> list[str]:
     """The opponents the seat's sandbox builds itself (RO_SANDBOX_OPPONENTS; core/sandbox.py: "none", and "self" in a
     duel task): the legacy [devworld.sandbox] opponents, default ["none"]. When the task's practice world does not
     offer "none" (sport.toml [devworld] opponents_by_format, e.g. the high-level table-tennis duel: only "self"), the
-    sandbox builds the duel's "self" instead (FWREGEN 10-20: the default ["none"] made the image's build-time smoke
+    sandbox builds the duel's "self" instead (before, the default ["none"] made the image's build-time smoke
     test - and every sandbox world - refused, so the task's seat image did not build)."""
     sb = (d.get("devworld") or {}).get("sandbox") or {}
     opp = [str(x) for x in sb.get("opponents", ["none"])]
@@ -1818,6 +1834,16 @@ def timing_env(d, t) -> dict:
 
 
 def seat_floor(d, t) -> dict | None:
+    """The task's framework seat size: the track's (track_seat), with the memory a multi-seat format declares in
+    [machine.format_size.<format>] seat_memory (11-05: the six-car race's 28 GiB seats) instead of the track's."""
+    floor = track_seat(d, t)
+    fs = format_size(d, t)
+    if floor is not None and fs and fs.get("seat_memory"):
+        floor = {**floor, "memory": str(fs["seat_memory"])}
+    return floor
+
+
+def track_seat(d, t) -> dict | None:
     """The track's framework seat size (SEATRES): {"memory": the seat pool's memory, "pids": the player
     container's pids limit} from framework/task/defaults.toml [seat.memory] / [seat.pids] (Engineer: 32g, 8192 for
     every sport), None for a track without one (Athlete: the sport's [pool], else the player container's own)."""
@@ -2007,8 +2033,8 @@ def pool_lines(d, t, role: str, seat: str, default: list[str], lend: int = 0) ->
 
     if role == "sim":
         return [*default, f'    cpuset: "{sim_cpuset(d, t)}"']
-    if p is None:                                  # no [pool]: the old per-container limits, pinned the same way (FWINT2
-        return [*default, f'    cpuset: "{seat_cpuset(d, t, seat)}"']   # 10-20: HarborBackend runs the compose as it is)
+    if p is None:                                  # no [pool]: the old per-container limits, pinned the same way
+        return [*default, f'    cpuset: "{seat_cpuset(d, t, seat)}"']   # (HarborBackend runs the compose as it is)
     if role not in p["roles"]:
         raise ValueError(f"pool_lines: role {role!r} is not in this task's pool {p['roles']}")
     m = p["memory_mib"][role]
@@ -2064,7 +2090,7 @@ def sim_cpus(d, t=None) -> int:
 
 
 def sim_memory(d, t) -> str:
-    """The world container's memory: 8g, or the task's own `sim = { memory = ... }` (TEAMTEST 11-04: the 6-seat HSL
+    """The world container's memory: 8g, or the task's own `sim = { memory = ... }` (the 6-seat HSL
     team world was OOM-killed at 8 GB within 15 s of the start: ~100 processes, per seat its relays, camera and
     observation workers)."""
     return str((t.get("sim") or {}).get("memory") or "8g")
@@ -2080,9 +2106,10 @@ def world_size_problem(d) -> None:
     name = d["sport"]["name"]
     srcs = [("[observation]", d.get("observation") or {})] + \
            [(f"[formats.{f}]", v) for f, v in (d.get("formats") or {}).items() if isinstance(v, dict)] + \
-           [(f"[[tasks]] {x.get('id')}", x) for x in d.get("tasks") or [] if isinstance(x, dict)] + \
-           [(f"[[tasks]] {x.get('id')} observation", x.get("observation") or {}) for x in d.get("tasks") or []
-            if isinstance(x, dict)]
+           [(f"[[tasks]] {x.get('format')} {x.get('track')}", x) for x in d.get("tasks") or []
+            if isinstance(x, dict)] + \
+           [(f"[[tasks]] {x.get('format')} {x.get('track')} observation", x.get("observation") or {})
+            for x in d.get("tasks") or [] if isinstance(x, dict)]
     for where, src in srcs:
         for key in ("sim_cpus", "plan_cpus"):
             if isinstance(src, dict) and src.get(key) is not None:
@@ -2104,9 +2131,10 @@ def _by_task(v, d, t):
 
 def min_world(d, t) -> dict:
     """The task's declared minimum stable world (informational, for outside users, never the official
-    setting): sport.toml [machine] min_world_vcpu (the VCPUMIN measurement's fewest vCPU; "VCPUMIN" = not measured)
-    and min_render ({workers, procs, threads}: RO_CAMERA_WORKERS, RO_CAMERA_PROCS, LP_NUM_THREADS at that minimum;
-    absent for a world without player cameras). {"vcpu": n | None, "render": {...} | None, "status"}."""
+    setting): sport.toml [machine] min_world_vcpu (the minimum stable world measurement's fewest vCPU;
+    "VCPUMIN" = not measured) and min_render ({workers, procs, threads}: RO_CAMERA_WORKERS, RO_CAMERA_PROCS,
+    LP_NUM_THREADS at that minimum; absent for a world without player cameras).
+    {"vcpu": n | None, "render": {...} | None, "status"}."""
     m = d.get("machine")
     name = d["sport"]["name"]
     if not isinstance(m, dict) or "min_world_vcpu" not in m:
@@ -2133,7 +2161,7 @@ def min_world(d, t) -> dict:
 
 
 def min_seat(d, t) -> dict:
-    """The task's declared minimum stable seat (SEATCPU; informational, for outside users, never the
+    """The task's declared minimum stable seat (informational, for outside users, never the
     official seat): sport.toml [machine] min_seat_vcpu ("<format>.<track>", "<track>" or default in a table), else
     framework/task/defaults.toml [seat.min_cpus] for the track. {"vcpu", "source"}."""
     tr = track(d, t)
@@ -2192,9 +2220,9 @@ def machine(d, t) -> dict:
         gpu = int(resource(d, t).get("gpus") or 0)
         m.update(machine_vcpu=int(multi["vcpu"]), machine_class=str(multi["gpu_class" if gpu else "class"]),
                  machine_rule=MACHINE_MULTI_RULE, fits=m["total_vcpu"] <= int(multi["vcpu"]))
-        if gpu:                                    # TEAMHSL 11-04: one GPU half per seat on a 2-card machine
+        if gpu:                                    # one GPU half per seat on a 2-card machine
             halves = int(multi["gpu_halves"])
-            if gpu * len(seats) > halves and multi.get("gpu_class_large"):   # TEAMDUEL 11-04: the six seats
+            if gpu * len(seats) > halves and multi.get("gpu_class_large"):   # the six seats
                 halves = int(multi["gpu_halves_large"])                     # of the team duel: a 4-card machine
                 m.update(machine_vcpu=int(multi["vcpu_large"]), machine_class=str(multi["gpu_class_large"]),
                          fits=m["total_vcpu"] <= int(multi["vcpu_large"]))
@@ -2205,8 +2233,8 @@ def machine(d, t) -> dict:
 
 MACHINE_MULTI_RULE = ("formats with more than 2 player seats use one 96-vCPU machine (c4d-highcpu-96 class, "
                       "6 L3 domains x 16 vCPU; with GPU seats the g4-standard-96 class, 2 RTX PRO 6000 = 4 MIG "
-                      "halves; more than 4 GPU seats the g4-standard-192 class, 4 cards = 8 halves, "
-                      "TEAMDUEL 11-04); every seat keeps its 16 vCPU, the world its 12; duels and single-seat "
+                      "halves; more than 4 GPU seats the g4-standard-192 class, 4 cards = 8 halves); "
+                      "every seat keeps its 16 vCPU, the world its 12; duels and single-seat "
                       "formats use the 48-vCPU machine")
 
 
@@ -2217,7 +2245,7 @@ MACHINE_NOT_SET = ("not set (untuned): an Engineer team format with one seat per
 
 def untuned_team(d, t) -> bool:
     """A per-robot Engineer team task whose machine is still left blank: every per-robot team task but one
-    whose [[tasks]] entry declares `per_robot_machine = true` (TEAMHSL 11-04: the Engineer team_match, three
+    whose [[tasks]] entry declares `per_robot_machine = true` (the Engineer team_match: three
     seats with one GPU half each on one 96-vCPU two-card machine)."""
     return per_robot_team(d, t) and not t.get("per_robot_machine")
 
@@ -2515,7 +2543,7 @@ memory_mb = 1024
 """
 
 
-# core 0.5.3 (CLIFAST 10-30): the seat's `game` command is a short launcher of ro_game (core/game.py with the task's
+# core 0.5.3: the seat's `game` command is a short launcher of ro_game (core/game.py with the task's
 # shortcuts and the seat settings' defaults filled in), and the client modules are compiled once in the image (the seat
 # user cannot write site-packages: before, every call compiled game, ro_client and ro_taskspec again). The launcher
 # runs the image's interpreter with -S (no site: ~3-5 ms of a call) and adds the client modules' directory itself.
@@ -2694,7 +2722,7 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
                                                                                  "builtin_players:Reference")
     mod = ref.split(":")[0]
     ppd = sportlib.practice_player_dir(d)          # an oracle that is also the sport's practice player lives in its
-    msrc = src / f"{mod}.py"                       # directory (badminton_g1 since G1FIX 11-02): its files are copied
+    msrc = src / f"{mod}.py"                       # directory (e.g. badminton_g1): its files are copied
     if not msrc.exists() and ppd and (src / ppd / f"{mod}.py").exists():   # beside the oracle module, flat
         msrc = src / ppd / f"{mod}.py"
     shutil.copy2(msrc, sol / f"{mod}.py")
@@ -2888,7 +2916,7 @@ def machine_table(names) -> int:
                   f"{m['total_vcpu']:>5} {m['machine_vcpu']:>3} {'yes' if m['fits'] else 'NO':>4}  {low}")
     print("vCPU = one hardware thread; of = the machine's vCPUs (48; more than 2 player seats: 96, "
           "framework/task/defaults.toml [machine.multi]); world = the official cap (core/machine.py), split "
-          "physics+referee / render / plan; min world = the sport's declared fewest stable world vCPU (VCPUMIN; '-' = not measured), "
+          "physics+referee / render / plan; min world = the sport's declared fewest stable world vCPU ('-' = not measured), "
           "informational")
     return 0
 

@@ -24,7 +24,7 @@ node = [
 ]
 
 [retest]
-task = "beachvolleyball-match-program-lowlevel-standard"   # the frozen program = A (both robots) vs the other side
+task = "beachvolleyball-match-engineer-standard"   # the frozen program = A (both robots) vs the other side
 plays_as = "A"
 score = "points"                    # score share = own points / all points of the set to 15 (the other side's counted)
 seeds = [9101, 9102, 9103, 9104]

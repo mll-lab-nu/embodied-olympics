@@ -1,5 +1,5 @@
-"""G1 badminton's practice player since G1FIX 11-02 (decision: "the practice player is the agent's model to learn
-from"): the platform's strongest program, the Engineer reference (engref.EngReference: the joint layer, the trained
+"""G1 badminton's practice player (the practice player is the agent's model to learn
+from): the platform's strongest program, the Engineer reference (engref.EngReference: the joint layer, the trained
 walking policy, the canned stroke library, the receive planned from the other's toss, a random legal serve each
 point), playing robot B of a practice world. A black box to the seat: its own container and CPUs (sport.toml
 [devworld.practice_player]), the player's interface only (the robot's observation: whitelisted state and the head
@@ -23,8 +23,8 @@ if HERE not in sys.path:
 import engref as E  # noqa: E402
 
 
-# G1FIX round 3: as practice player the reference receives without the toss anticipation (D-g1fix-e B) and without
-# the 0.6 / 0.7 x strokes (C): with them its returns of the 13 match serve types fell from 46.9 % to 38.2 % in the
+# As practice player the reference receives without the toss anticipation and without
+# the 0.6 / 0.7 x strokes: with them its returns of the 13 match serve types fell from 46.9 % to 38.2 % in the
 # practice drill (called every 2 steps; GPU-cluster runs rp1 vs rp6); the environment can still switch them on.
 if "ENGREF_ANTICIPATE" not in os.environ:
     E.Eye.ANTICIPATE = False

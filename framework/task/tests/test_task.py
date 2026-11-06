@@ -25,8 +25,8 @@ import sportlib  # noqa: E402
 from framework.task import canon, defaults, images, instruction, prompt_lint, release, rules, secretset, spec, verify  # noqa: E402
 
 BED = "badminton_g1"                     # the framework's test bed: a realtime racket sport, duel + match, both tracks
-BED_LOW = "badminton_g1-duel-program-lowlevel-standard"
-BED_HIGH = "badminton_g1-match-program-standard"
+BED_LOW = "badminton_g1-duel-engineer-standard"
+BED_HIGH = "badminton_g1-match-athlete-standard"
 
 
 def bed(tid=BED_LOW):
@@ -130,7 +130,7 @@ class TaskSpec(unittest.TestCase):
         self.assertEqual(ts["action"]["safe_action"], spec.safe_action_of(sportlib.decl(BED), "engineer"))
 
     def test_common_gaps_first_meaning_disk_fullload(self):
-        """EVALPREP 11-02: slots.first.meaning comes from sport.toml [formats.<f>] first_meaning (else the generic
+        """slots.first.meaning comes from sport.toml [formats.<f>] first_meaning (else the generic
         sentence and a gap; a lone entrant side has nothing to choose); seat_resources.disk is the declared soft rule
         (provenance.declared, never a gap); integrity.tolerance is closed by the sport's passing full-load row for the
         Task (sports/<sport>/fullload.json), else a gap."""
@@ -155,11 +155,11 @@ class TaskSpec(unittest.TestCase):
         failed = dict(ctx, fullload={"schema": "eo-fullload/1", "rows": [
             {"task_key": ts["task_key"], "result": "fail", "report": "test"}]})
         self.assertIn("integrity.tolerance", paths(spec.build(failed)[1]))
-        _, _, _, solo, sgaps = built("drone-racing-wallclock-program-lowlevel-standard", "drone")
+        _, _, _, solo, sgaps = built("drone-racing-engineer-standard", "drone")
         self.assertNotIn("slots.first.meaning", paths(sgaps))               # one entrant side, no platform side
         self.assertEqual(solo["slots"]["first"]["choices"], ["A"])
         # 11-03: the per-container memory split is a declaration; a vision format (SSL) has no camera gap
-        _, _, _, _, ssl = built("soccer_ssl-duel-wallclock-program-lowlevel-standard", "soccer_ssl")
+        _, _, _, _, ssl = built("soccer_ssl-duel-engineer-standard", "soccer_ssl")
         self.assertNotIn("sensors.cameras", paths(ssl))
         self.assertNotIn("seat_resources.memory", paths(ssl))
         self.assertIn("seat_resources.memory", [x["path"] for x in spec.gap_list(ssl)[1]])
@@ -183,14 +183,14 @@ class TaskSpec(unittest.TestCase):
         self.assertIn("maximize your total score; there is no target to stop at", txt)
 
     def test_official_level_seed_cell(self):
-        """DRONELOCK 11-03: a format with several levels declares the level its official board plays (sport.toml
+        """A format with several levels declares the level its official board plays (sport.toml
         [formats.<f>] official_level): the Task's seed cell is that level's sub-cell (its hidden references carry the
         level to the Run) and the lock commits to that sub-cell's count; without it the whole cell; a level the
         format does not have is refused."""
         from framework.task import lock  # noqa: PLC0415
         d = copy.deepcopy(sportlib.decl("drone"))
         d["formats"]["racing"].pop("official_level", None)       # the sport's own declaration aside
-        tid = "drone-racing-wallclock-program-lowlevel-standard"
+        tid = "drone-racing-engineer-standard"
         t = dict(dict(g.tasks_of("drone"))[tid])
         self.assertEqual(g.seed_cell(d, t), "racing")
         d2 = copy.deepcopy(d)
@@ -206,12 +206,12 @@ class TaskSpec(unittest.TestCase):
                 g.seed_cell(d2, t)
 
     def test_ranking_points_declared(self):
-        """DRONELOCK 11-03: a ranking Task's scoring.points is the sport's points table per place (sport.toml
+        """A ranking Task's scoring.points is the sport's points table per place (sport.toml
         [formats.<f>] points); without one it is null and a gap; a table of the wrong length, not monotonic or constant
         is refused; validate() refuses points on a non-ranking Task."""
         def paths(gs):
             return [x["path"] for x in spec.gap_list(gs)[0]]
-        _, _, ctx, _, _ = built("drone-heat-wallclock-program-standard", "drone")      # three sides: a ranking
+        _, _, ctx, _, _ = built("drone-heat-athlete-standard", "drone")      # three sides: a ranking
         d = ctx["decl"]
         undeclared = {k: v for k, v in d["formats"]["heat"].items() if k != "points"}
         ts0, gaps0 = spec.build(dict(ctx, decl=dict(d, formats={**d["formats"], "heat": undeclared})))
@@ -228,7 +228,7 @@ class TaskSpec(unittest.TestCase):
                 spec.build(dict(ctx, decl=dict(d, formats={**d["formats"], "heat": {**undeclared, "points": bad}})))
         self.assertEqual(spec.points_of(dict(d, formats={"race": {"points": [25, 18, 15, 12]}}), "race", 4),
                          [25, 18, 15, 12])                              # descending: more points first
-        _, _, _, duel, dgaps = built("drone-duel-wallclock-program-standard", "drone")
+        _, _, _, duel, dgaps = built("drone-duel-athlete-standard", "drone")
         self.assertIsNone(duel["scoring"]["points"])                    # a winner Task has no points table
         wrong = copy.deepcopy(duel)
         wrong["scoring"]["points"] = [1, 2]
@@ -252,14 +252,14 @@ class TaskSpec(unittest.TestCase):
         self.assertEqual([(s["id"], s["kind"]) for s in sides], [("A", "entrant"), ("B", "platform")])
         self.assertEqual(sides[1]["controller"], {"ref": "opponent", "kind": "scripted", "level": "L1"})  # one level
         self.assertEqual((ts["format"], ts["scoring"]["result"]), ("match", "winner"))
-        _, _, _, ts, _ = built("curling_g1-match-program-lowlevel-standard", "curling_g1")         # a level ladder
+        _, _, _, ts, _ = built("curling_g1-match-engineer-standard", "curling_g1")         # a level ladder
         self.assertEqual(ts["slots"]["sides"][1]["controller"]["params"]["levels"], ["L1", "L2", "L3", "L4"])
-        _, _, _, ts, _ = built("soccer_hsl-team-wallclock-program-standard", "soccer_hsl")
+        _, _, _, ts, _ = built("soccer_hsl-team-athlete-standard", "soccer_hsl")
         self.assertEqual(ts["format"], "team")
         self.assertEqual([len(s["robots"]) for s in ts["slots"]["sides"]], [3, 3])
-        _, _, _, ts, _ = built("beachvolleyball-duel-program-lowlevel-standard", "beachvolleyball")
+        _, _, _, ts, _ = built("beachvolleyball-duel-engineer-standard", "beachvolleyball")
         self.assertEqual([[len(x["robots"]) for x in s["seats"]] for s in ts["slots"]["sides"]], [[2], [2]])
-        _, _, _, ts, gaps = built("racing_full-race-wallclock-program-standard", "racing_full")
+        _, _, _, ts, gaps = built("racing_full-race-engineer-standard", "racing_full")
         self.assertEqual((ts["format"], ts["scoring"]["result"], len(ts["slots"]["sides"])), ("multi", "ranking", 6))
         self.assertEqual(spec.validate(ts, gaps)[0], [])
 
@@ -304,7 +304,7 @@ class TaskSpec(unittest.TestCase):
                          "badminton-g1-duel-engineer-persistent")
 
     def test_turn_based(self):
-        _, _, _, ts, gaps = built("curling_g1-duel-program-lowlevel-standard", "curling_g1")
+        _, _, _, ts, gaps = built("curling_g1-duel-engineer-standard", "curling_g1")
         self.assertEqual((ts["timing"]["control_dt_s"], ts["timing"]["clock_s"], ts["action"]["batch"]),
                          (None, 3600.0, False))
         self.assertEqual(spec.validate(ts, gaps)[0], [])
@@ -313,7 +313,7 @@ class TaskSpec(unittest.TestCase):
         """A turn-based Task keeps only model access lost (the default max(300 s, 5 %)); its timing items
         are recorded as n/a (never blank) and integrity.tolerance is declared by that rule, with or without a
         full-load row (a failed one included); a realtime Task keeps the numbers and the gap until its row passes."""
-        _, _, ctx, ts, gaps = built("curling_g1-duel-program-lowlevel-standard", "curling_g1")
+        _, _, ctx, ts, gaps = built("curling_g1-duel-engineer-standard", "curling_g1")
         tol = ts["integrity"]["tolerance"]
         self.assertEqual({k: tol[k] for k in spec.TIMING_TOLERANCES}, {k: "n/a" for k in spec.TIMING_TOLERANCES})
         self.assertEqual(tol["model_access_lost"], {"min_s": 300, "match_fraction": 0.05,
@@ -348,7 +348,7 @@ class Instruction(unittest.TestCase):
         for s in ("low-level", "high-level", "Claude", "Codex", "/tests/", "natural", "gait", "NPC"):
             self.assertNotIn(s, text)
         self.assertEqual(prompt_lint.lint(text, ts, d, t, ctx), [])
-        d, t, ctx, ts, _ = built("badminton_g1-duel-program-standard")         # the Athlete duel: slowed down, no GPU
+        d, t, ctx, ts, _ = built("badminton_g1-duel-athlete-standard")         # the Athlete duel: slowed down, no GPU
         text = instruction.render(ts, d, t, ctx)
         for s in ("1/20 of real speed", "Control step: 10 ms of game time (0.2 s of real time)",
                   "16 GB of memory and no GPU"):
@@ -376,11 +376,11 @@ class Instruction(unittest.TestCase):
         self.assertIn("starts from a clean seat", fresh)
         self.assertIn("This is a persistent series", pers)
         self.assertIn("up to 20 GB", pers)
-        # mechanism C (PERSISTIMPL 11-02): from match 2, what the seat has and what is asked; never how
+        # mechanism C: from match 2, what the seat has and what is asked; never how
         self.assertIn("From your second match on, you start with your earlier matches of the series: the previous "
                       "one in `/app/series/prev/` and every one in `/app/series/library/`", pers)
         self.assertIn("a broadcast video of the whole match from the spectators' camera (`video.mp4`), the referee's "
-                      "event log (`events.jsonl`)", pers)                      # SERIESFEED 11-04: no recording
+                      "event log (`events.jsonl`)", pers)                      # no recording
         self.assertNotIn("replay", pers)
         self.assertIn("the `DIAGNOSIS.md` you wrote at the end of the previous match and the code, weights and notes "
                       "you carried over", pers)
@@ -440,9 +440,9 @@ class Instruction(unittest.TestCase):
     def test_opponent_categories(self):
         _, _, _, ts, _ = built(BED_HIGH)
         self.assertTrue(instruction.opponent_kind(ts).startswith("a scripted player built into the world"))
-        _, _, _, ts, _ = built("drone-racing-wallclock-program-standard", "drone")       # alone on the course
+        _, _, _, ts, _ = built("drone-racing-athlete-standard", "drone")       # alone on the course
         self.assertIsNone(instruction.opponent_kind(ts))
-        _, _, _, ts, _ = built("soccer_hsl-team-wallclock-program-standard", "soccer_hsl")  # a team format: one seat
+        _, _, _, ts, _ = built("soccer_hsl-team-athlete-standard", "soccer_hsl")  # a team format: one seat
         self.assertEqual(instruction.opponent_kind(ts), "a team of three AI agents, one per robot")    # per player
 
     def test_seat_gpu_and_cpu_text(self):
@@ -453,6 +453,20 @@ class Instruction(unittest.TestCase):
                          "instance with 48 GB of GPU memory, about 1.1 × an RTX 4090.")
         self.assertEqual(instruction.cpu_text(4), "4 vCPUs (hardware threads)")
         self.assertEqual(instruction.cpu_text(16, True), "16 vCPUs (hardware threads) in one L3 cache domain")
+
+    def test_live_note_is_rendered_and_linted(self):
+        """A sport's [timing] live_note (a realtime task's facts line on the live loop, e.g. the seat's request limit)
+        is one bullet of the control chapter, and the lint takes its numbers as the Task's own: the line lints clean,
+        a number changed in it does not."""
+        d, t, ctx, ts, _ = built()
+        dd = copy.deepcopy(d)
+        note = "Request limit: your seat may make at most 135 requests a second; more are refused (HTTP 429)."
+        dd.setdefault("timing", {})["live_note"] = note
+        text = instruction.render(ts, dd, t, ctx)
+        self.assertIn("- " + note, text)
+        self.assertNotIn(note, instruction.render(ts, d, t, ctx))
+        self.assertEqual(prompt_lint.lint(text, ts, dd, t, ctx), [])
+        self.assertTrue(prompt_lint.lint(text.replace("at most 135", "at most 136"), ts, dd, t, ctx))
 
     def test_lint_catches(self):
         """The lint fails a stale number, a wrong command or path, a model name, gait wording, a GPU
@@ -585,7 +599,7 @@ class Followups1030(unittest.TestCase):
         self.assertNotIn("batch", line)                 # one robot
         self.assertIn(f"one call takes about {defaults.get('seat.game_call_ms'):g} ms of real time, and a shell loop "
                       f"of `game` calls reaches about {defaults.get('seat.game_loop_calls_per_s'):g} calls per second",
-                      line)                         # CLIFAST's figures (#471) from config
+                      line)                         # the measured figures (#471) from config
         old = instruction.GAME_CALL_MS
         try:
             instruction.GAME_CALL_MS = 123.0              # a measured figure from config
@@ -595,7 +609,7 @@ class Followups1030(unittest.TestCase):
             self.assertTrue(prompt_lint.lint(text2.replace("about 123 ms", "about 12 ms"), ts, d, t, ctx))
         finally:
             instruction.GAME_CALL_MS = old
-        d, t, ctx, ts, _ = built("curling_g1-duel-program-lowlevel-standard", "curling_g1")
+        d, t, ctx, ts, _ = built("curling_g1-duel-engineer-standard", "curling_g1")
         self.assertNotIn("High-frequency control", instruction.render(ts, d, t, ctx))   # turn-based
 
     def test_toolkit_categories(self):
@@ -684,7 +698,7 @@ class Release(unittest.TestCase):
             self.assertEqual(release.lookup(rec["release"], reg)["frozen_at"], "2026-10-20T00:00:00Z")
 
     def test_safety_cap_is_the_worst_case_plus_5_percent(self):
-        """FWSPEC-1 option A: sport.toml [termination] bounds give the worst-case legal duration
+        """sport.toml [termination] bounds give the worst-case legal duration
         (preparation + lead + every unit's review window + the simulated time at the slowdown) and the safety cap
         ceil(1.05 x it); without bounds the cap stays the agent time limit, a gap, and the Task cannot freeze."""
         from framework.task import spec
@@ -893,7 +907,7 @@ class PracticePublicOnly(unittest.TestCase):
             self.assertTrue(hits and "practice player" in hits[0]["what"], hits)
 
     def test_practice_player_own_image(self):
-        """[devworld.practice_player] image (SSLCHAMP 11-03): the practice player container runs that pinned image (by
+        """[devworld.practice_player] image: the practice player container runs that pinned image (by
         digest) and the lock pins it as practice_player_runtime; an unpinned tag or a variant's own image is refused;
         without the key it runs the official image."""
         from framework.task import images, practice
@@ -934,7 +948,7 @@ class PracticePublicOnly(unittest.TestCase):
 
     def test_public_task_passes(self):
         from framework.task import practice
-        tid = "drone-racing-wallclock-program-standard"                # a practice service with public opponents only
+        tid = "drone-racing-athlete-standard"                # a practice service with public opponents only
         t = dict(dict(g.tasks_of("drone"))[tid])
         with tempfile.TemporaryDirectory() as tmp:
             out = g.write_task("drone", tid, t, Path(tmp))

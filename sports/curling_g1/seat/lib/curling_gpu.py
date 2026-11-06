@@ -8,7 +8,7 @@ Run it with the kit's Python (/opt/train/bin/python):
 
     import sys; sys.path.insert(0, "/opt/robot/lib")
     import curling_gpu as CG                      # torch first (the kit's import-order rule), then warp
-    tw = CG.CurlingTwin(num_envs=4096)            # /opt/robot/curling_twin.xml, /opt/robot/g1_chain.json, cuda:0
+    tw = CG.CurlingTwin(num_envs=4096)            # /opt/robot/curling_twin.xml, /opt/robot/g1_chain.json, the device below
     lay = CG.LayoutSampler(device=tw.dev, seed=0).sample(4096, red=(0, 5))     # stones at rest on the sheet
     tw.sheet.place(None, lay["x"], lay["y"], lay["team"], lay["alive"])
     tw.reset(accel=CG.push_rows(2.8), angle=0.5, release_s=3.1, k0=0)          # one delivery per world
@@ -400,6 +400,11 @@ def _sheet_kernel(go: wp.array(dtype=wp.int32), n: wp.array(dtype=wp.int32), new
     n[i] = cnt
 
 
+def default_device() -> str:
+    """The device when none is named: the GPU if the machine has one, else the CPU (Warp's CPU device, much slower)."""
+    return "cuda:0" if torch.cuda.is_available() else "cpu"
+
+
 def _wp_device(dev: torch.device) -> str:
     return "cpu" if dev.type == "cpu" else f"cuda:{dev.index or 0}"
 
@@ -415,9 +420,9 @@ class Sheet:
     the mask go: ev after it holds collisions, removed (num_envs, CAP) by stone id (REMOVED codes; this throw's),
     struck (the stone touched another), fgz_violation, t (s to rest), thrown (go). score() is curling.score_end."""
 
-    def __init__(self, num_envs: int, device="cuda:0", stream=None):
+    def __init__(self, num_envs: int, device=None, stream=None):
         self.N = N = int(num_envs)
-        self.dev = dev = torch.device(device)
+        self.dev = dev = torch.device(device or default_device())
         self.stream = stream
         f64, i32 = torch.float64, torch.int32
         z = lambda dt=f64: torch.zeros(N, CAP, dtype=dt, device=dev)  # noqa: E731
@@ -683,11 +688,11 @@ class CurlingTwin(T.GpuTwin):
     0 without spin), fault (FAULTS code), fell, fell_t, touched, touched_t, done (the delivery is over: after_s after the
     release, or a fault before it), done_now. sheet.ev / sheet.score() after a delivery that went onto the sheet."""
 
-    def __init__(self, model=MODEL, chain=CHAIN, num_envs: int = 1024, device: str = "cuda:0", sheet: bool = True,
+    def __init__(self, model=MODEL, chain=CHAIN, num_envs: int = 1024, device: str | None = None, sheet: bool = True,
                  seed: int = 0, **kw):
         self._ready = False
         m = T.load_model(model)
-        super().__init__(m, chain, num_envs=num_envs, device=device, seed=seed, **kw)
+        super().__init__(m, chain, num_envs=num_envs, device=device or default_device(), seed=seed, **kw)
         m, dev, N = self.m, self.dev, self.n_envs
         L, f32 = torch.long, torch.float32
         bid = lambda n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n)  # noqa: E731

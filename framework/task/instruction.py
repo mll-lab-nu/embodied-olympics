@@ -31,8 +31,8 @@ from . import rules as rules_mod
 
 NUMBERS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine",
            10: "ten"}
-# High-frequency control (10-30): the measured wall time of one `game` call (a new process each time; CLIFAST's
-# figure; 0 = not measured yet, the instruction then states no number) and where the client library is documented.
+# High-frequency control (10-30): the measured wall time of one `game` call (a new process each time;
+# 0 = not measured yet, the instruction then states no number) and where the client library is documented.
 GAME_CALL_MS = float(defaults.get("seat.game_call_ms") or 0)
 GAME_LOOP_RATE = float(defaults.get("seat.game_loop_calls_per_s") or 0)
 CLIENT_DOC = str(defaults.get("seat.client_doc"))
@@ -287,7 +287,7 @@ def _practice_opponents(sandbox: list, sidecar: list, pp: str | None = None, var
 
 
 def verify_where(ctx, realtime: bool) -> str:
-    """Where a persistent seat can check an improvement before fielding it (mechanism C, PERSISTIMPL 11-02): the tools
+    """Where a persistent seat can check an improvement before fielding it (mechanism C): the tools
     this Task has, named only (practice worlds, short scenes it sets up, its own programs as the opponent); never how
     to use them."""
     sb, sc = ctx.get("sandbox_opponents") or [], ctx.get("sidecar_opponents") or []
@@ -378,7 +378,7 @@ def camera_line(ts, f, ctx) -> str | None:
     robot cameras are (sport.toml [observation] robot_camera, or the format's [formats.<f>] robot_camera), the match
     has cameras, and actuated joints of the seat's robot model move that camera (bodyfacts.camera_joints). The
     Athlete: only when the sport names the skill that aims the robot camera (sport.toml [observation] camera_skill, or
-    the format's) and that skill is available in the match (HEADLOOK 10-31: e.g. a `look` skill); else its skills hold
+    the format's) and that skill is available in the match (e.g. a `look` skill); else its skills hold
     the camera and nothing is said."""
     if not (ts.get("sensors") or {}).get("cameras"):
         return None
@@ -933,6 +933,9 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                    f"late your {robot_s} {v('respond')}. A command taking effect does not mean the motion is done: the "
                    "robot's motors and dynamics decide that.")
         ctl.append(fast_line(f, tm, act, n_robots))
+        note = (d.get("timing") or {}).get("live_note")    # a sport's own facts line on the live loop (sport.toml
+        if note:                                            # [timing] live_note, e.g. the seat's request limit)
+            ctl.append(f"- {str(note).strip()}")
     else:
         ctl.append("- Control: one action at a time, on your turn.")
     ctl.append("- Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.")

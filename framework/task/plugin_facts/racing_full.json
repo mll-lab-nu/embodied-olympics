@@ -1,17 +1,17 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:638cbc91cc1b2f25a6bad239599e5cafba47f851a10f50a9b914b53adb3816c5",
+ "source": "sha256:5ea8178ffc696a2a6a3ff186bfa78d3d140023a78361ce1f1cae8c63e2d1f87f",
  "sport": "racing_full",
  "tasks": {
-  "racing_full-passing-wallclock-program-standard": {
+  "racing_full-passing-engineer-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "racing-full-5.1+core-0.5",
+   "revision": "racing-full-5.2+core-0.5",
    "seats": {
     "A": {
      "actions": [
@@ -61,14 +61,14 @@
     }
    }
   },
-  "racing_full-race-wallclock-program-persistent-standard": {
+  "racing_full-race-engineer-persistent-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "racing-full-5.1+core-0.5",
+   "revision": "racing-full-5.2+core-0.5",
    "seats": {
     "A": {
      "actions": [
@@ -354,14 +354,14 @@
     }
    }
   },
-  "racing_full-race-wallclock-program-standard": {
+  "racing_full-race-engineer-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "racing-full-5.1+core-0.5",
+   "revision": "racing-full-5.2+core-0.5",
    "seats": {
     "A": {
      "actions": [
@@ -647,14 +647,14 @@
     }
    }
   },
-  "racing_full-time_trial-wallclock-program-standard": {
+  "racing_full-time_trial-engineer-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "racing-full-5.1+core-0.5",
+   "revision": "racing-full-5.2+core-0.5",
    "seats": {
     "A": {
      "actions": [

@@ -27,7 +27,7 @@ if SPORT not in sys.path:
 
 
 class ServiceLatency:
-    """LATENCY (2026-10-13): the timing a program meets in the official match service (core/realtime.py), measured with
+    """The timing a program meets in the official match service (core/realtime.py), measured with
     the camera reference through the service at slowdown x10 (internal review): an act takes
     effect `effect()` control steps after the step of the observation it answers (the snapshot), and the program
     observes again `wait()` steps after the effect (core/client.py: act, then wait 0.05 s, then observe). Steps are
@@ -124,7 +124,7 @@ class AgentSide:
         self.kick_scatter = float(spec.get("kick_scatter", 1.0))
         self.team.debug = bool(os.environ.get("SSL_DEBUG"))
         self.delay = max(1, int(spec.get("delay", hooks.DELAY)))
-        self.lat = ServiceLatency.from_env(seed, team)   # LATENCY: an explicit service timing from the environment
+        self.lat = ServiceLatency.from_env(seed, team)   # an explicit service timing from the environment
         if self.lat is None and not os.environ.get("SSL_LAT_OLD"):
             # the default (10-13): max(1, hooks.DELAY) (the declared reaction delay D it mirrored is removed, core
             # 0.5.0): an act takes effect that many steps after its observation; the program observes again

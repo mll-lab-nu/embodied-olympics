@@ -1,4 +1,4 @@
-"""SPECLEAK (11-02, core 0.5.15): nothing seat A reads during play gives a true pose the observation withholds. The
+"""Spec leak check (core 0.5.15): nothing seat A reads during play gives a true pose the observation withholds. The
 javelin seat is granted its own robot's sensors while it is on turn (observe.body: joint encoders, the pelvis IMU, no
 position) and the head camera's frames; the robot's position on the runway and the javelin's in flight are not given.
 /spec `cameras` gives the head camera's mount on torso_link and its intrinsics (kit.throwing.sport.robot_camera_spec,
@@ -42,7 +42,7 @@ def truth(m):
 
 
 def test_no_true_pose_in_spec_or_observation_single():
-    cfg = MatchConfig(sport="javelin", format="solo", seats=("A",), seed=1, first="A", action_level="low", level=1)
+    cfg = MatchConfig(sport="javelin", format="solo", seats=("A",), seed=1, first="A", action_level="low")
     reads, truths = testkit.seat_reads(SPORT, cfg, truth, plugin=PLUGIN, names={"A": "reference"}, steps=4000,
                                        every=10)
     assert len(reads) >= 5 and {"javelin[0]", "robot.x"} & set(testkit.moved(truths, 1.0)), testkit.moved(truths, 0.1)

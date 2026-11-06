@@ -6,8 +6,8 @@ levels L1-L4 (coach.py) and imports none of the sport's files.
 
     Practice(spec, seat, seed).act(view) -> {"type": ..., "entity": "N", ...} | None
 
-Seven modes (PRACTICEMAX, 11-02: the practice player as strong as we can make it, the others kept selectable;
-PPTRAIN 11-02, soccer-rc-15: mode tactic, learned in the official world; PPTRAIN-HSL2 11-02, soccer-rc-16: tactic2,
+Seven modes (the practice player as strong as we can make it, the others kept selectable; soccer-rc-15: mode
+tactic, learned in the official world; soccer-rc-16: tactic2,
 from the continual league search, is the default):
 
   tactic4 (default) tactic3's plan with line B's champion of the same search (tactic4.json; PPTRAIN-HSL3 11-04, soccer-rc-23:
@@ -30,7 +30,7 @@ from the continual league search, is the default):
           perceives with the camera reference's detector instead.
   loco    the same plan with its robots on the skill layer's Loco gait (the Athlete track's walking skill; about the truth
           reference): /new scene {"practice_player": "loco"} (the practice world gives the gait; the program is the same)
-  camera  the camera-only practice team up to PRACTICEMAX (camera_team.py, about level 1): /new scene
+  camera  the camera-only practice team up to soccer-rc-14 (camera_team.py, about level 1): /new scene
           {"practice_player": "camera"} (the spec's practice_player.mode).
 Deterministic: no randomness.
 """

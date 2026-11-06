@@ -96,7 +96,7 @@ The framework packages:
    records model calls) and one **seat** per entrant: the harness's container (plus, when the sport has one, a
    practice service). A seat reaches the world only through `game` and its model only through the gateway; it never
    sees the simulator, the seeds or another seat. CPUs, memory, pids and GPUs per seat come from
-   `framework/task/defaults.toml` and the sport's declarations ([STANDARDS.en.md](STANDARDS.en.md), section R).
+   `framework/task/defaults.toml` and the sport's declarations ([STANDARDS.md](STANDARDS.md), section R).
 3. **Match.** Four phases:
    - *Preparation*: the world is frozen; the agent reads `game spec` and `game rules`, writes its program, may use the
      practice world. The match starts when every seat has run `game start` (a side that never starts loses by
@@ -123,7 +123,10 @@ that must reproduce bit for bit.
 
 **Seeds.** Public dev seeds are for development. Official matches use a hidden seed set: only its salted commitments
 are in the repository (`sports/<sport>/seed_commitments.json`, `[official.hidden_seeds]`); no record ever carries a
-hidden seed. A sport is *frozen* once its hidden seeds are registered (`python3 tools/frozen.py`).
+hidden seed. A sport is *frozen* once its hidden seeds are registered (`python3 tools/frozen.py`). After an
+evaluation's results are published its hidden seeds and salts are revealed, so anyone can check them against the
+commitments and replay the official matches; each later evaluation uses a fresh set. The three kinds of seeds
+(public, hidden official, calibration), the commands and the reproduction steps: [SEEDS.md](SEEDS.md).
 
 **Continuous score.** Besides win / loss each side gets one number, higher is better, declared in `sport.toml
 [score]` (`share`, `margin`, `own` or a `hook`), with a fixed worst value for a side that forfeits.
@@ -136,8 +139,9 @@ hidden seed. A sport is *frozen* once its hidden seeds are registered (`python3 
 | **Engineer** | the robot model, joint / actuator interfaces with real limits, proprioception, physics and generic engineering tools (IK / FK, optimisers, planners, general RL libraries); no task motor skills | the robot's control itself, from joint commands up |
 
 - The two tracks answer different research questions; they are not two difficulty levels of one.
-- In `sport.toml` the tracks are the action levels of `[modes]` (`high` = Athlete, `low` = Engineer); task
-  directories of the Engineer track carry `-lowlevel-`, and `taskspec.json` names the `track`.
+- In `sport.toml` the tracks are the action levels of `[modes]` (`high` = Athlete, `low` = Engineer); a task
+  directory is named `<sport>-<format>-<track>[-persistent]-standard` (the task key's parts, sport and format as
+  written; the key itself, `taskspec.json` `task_key`, spells `_` as `-`), and `taskspec.json` names the `track`.
 - Engineer principles: no pretrained task skills and no prescribed set of skills to implement; a resource such as a
   walking policy exists only when the task declares it; compute tiers (CPU / GPU) restrict resources, never methods;
   the official score is the match result. A GPU tier is set for a sport only when evidence shows GPU training helps
@@ -181,7 +185,7 @@ only (`hidden-pool/<cell>/<index>`). The commands and the state layout: [competi
 ## 6. Rules
 
 The rules are grouped by where they are checked. Code comments cite them as "<group> rule N" (e.g. "sport rule 6").
-The commands that check each one, and the shared resource settings: [STANDARDS.en.md](STANDARDS.en.md).
+The commands that check each one, and the shared resource settings: [STANDARDS.md](STANDARDS.md).
 
 **Sport rules** (checked by `tools/check <sport>`)
 1. The observation holds only camera images, the seat's own body and the referee's information, listed as a whitelist

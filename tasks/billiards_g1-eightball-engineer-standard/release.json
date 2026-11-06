@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "billiards-g1-eightball-engineer/b773c24e50b4",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:3245f606303887377031d6021f682a26ddd81573506957922b1a97ffdbf48b37",
+  "lock": "sha256:9c76557e1b37605f58c15a755e5007dfb6a5a7d6216d86efcc385460de9336b1",
+  "taskspec": "sha256:0a8675924d32d33f8c17d306010b8321a6f41c4e8006498ed1dbdfaed49e4173"
+ },
+ "release": "sha256:b773c24e50b4e4df697ce740a08c93d7bc072805743446640eee3363f735298e",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "billiards-g1-eightball-engineer"
+}

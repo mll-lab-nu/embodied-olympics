@@ -1,4 +1,4 @@
-"""SPECLEAK (11-02, core 0.5.15): nothing a seat reads during play gives a ball's true position (sport.toml: the
+"""Spec leak check (core 0.5.15): nothing a seat reads during play gives a ball's true position (sport.toml: the
 observation never holds a ball's coordinates; only the head camera's image shows the table). billiards_g1 draws its
 own images (Match.camera_job) and has no Match.cameras(), so the core's camera path never served a pose in /spec: its
 `cameras` is the head camera's mount on the G1's trunk (Sport.spec), never a world pose; this test keeps it so. Six
