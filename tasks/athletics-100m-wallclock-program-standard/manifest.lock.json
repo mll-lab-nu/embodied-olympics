@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:31bcb602ae18540fa315187d4696081c2673873447fbbad86ea68cec3447bdfc",
+   "digest": "sha256:7c67c8ff80cae0ff8d6dd7aa2208f34dbdcc23a30afc0fe56942eb5294d8defa",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -39,16 +39,16 @@
    "ref": "athletics-100m-practice-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ad31d80849a3f0fd035b64848c4dda996c6de1111f1e7379dfa7fcb829f65f58",
+   "digest": "sha256:4580253691b09bea1b218683078a0c52dec28cfdb28174091f5bdb551e9e1d65",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:245dc1a0afb2decaed0e84f6ab147d464db20f4ac2505b5f0af2e52f85d085cc",
+   "digest": "sha256:1495140e02ab31cab03446ee5bb337d49c7b56208934eddc203f7d7965477047",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:1969504e540168293cca05eb82481a9360313e3609ecc8dcafce732b458c25ca",
+   "digest": "sha256:0f2df16f769fce917031239719a18a9ea25afa0708985606a390cab4e636267a",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -109,7 +109,7 @@
   },
   "legacy_task_id": "athletics-100m-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:ae50c71f3bd4fd5630f0f5ce8f04c61083e11528aa816f29ecdf0448f5ecfab4",
+   "source": "sha256:28dadf95d61eb463ab069b01d4454f7dd9ff2838d2d83c0ee510066d8e329bab",
    "stale": null
   },
   "resolver": "framework.task.lock",

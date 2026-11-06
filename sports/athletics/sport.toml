@@ -386,18 +386,6 @@ typical_units = 2
 # 3073.1 s); the Runner's safety cap is ceil(1.05 x that). A player that joins and never moves (every race to its time
 # limit, every review window in full) ends with a valid result of every attempt at its time limit (tools/wallcap.py
 # checks every task). Up to athletics-9 at x20 with 30 min of preparation: 10158.2 s / 11958.2 s, agent limits 11700 / 13800 s
-[[tasks]]
-track = "athlete"
-id = "athletics-100m-wallclock-program-standard"
-format = "100m-practice"            # practice (preview), not official; the Athlete track is not in the v0.1 release
-action_level = "high"
-agent_timeout_s = 3600
-[[tasks]]
-track = "athlete"
-id = "athletics-100m-duel-wallclock-program-standard"
-format = "100m-duel-practice"            # practice (preview), not official
-action_level = "high"
-agent_timeout_s = 3600
 [[tasks]]                             # the Engineer track (framework v0.1): nothing given ([seat.low] policies = []), GPU mode
 track = "engineer"
 id = "athletics-100m-wallclock-program-lowlevel-standard"
@@ -450,6 +438,20 @@ action_level = "low"
 agent_timeout_s = 10000
 timing = { start_timeout_s = 7200 }
 pool = { gpus = 1 }
+# The Athlete track's practice tasks come after the Engineer tasks: the run tools plan a sport's first task of each kind
+# (tools/olympiad/plan.py task), and these are previews, never scheduled
+[[tasks]]
+track = "athlete"
+id = "athletics-100m-wallclock-program-standard"
+format = "100m-practice"            # practice (preview), not official; the Athlete track is not in the v0.1 release
+action_level = "high"
+agent_timeout_s = 3600
+[[tasks]]
+track = "athlete"
+id = "athletics-100m-duel-wallclock-program-standard"
+format = "100m-duel-practice"            # practice (preview), not official
+action_level = "high"
+agent_timeout_s = 3600
 
 [options]                             # this sport's TaskSpec option defaults (core/taskspec.py)
 practice_package = "open"             # package 1, the fully open practice (the import boundary holds: [package]); an Engineer

@@ -279,33 +279,33 @@ digest = "sha256:20a2b19bcd985f1312413d91d05b2833155cbef5712fe365653e3f74822e2fd
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-duel-wallclock-program-lowlevel-standard"
-digest = "sha256:b7382633219be4ce4de1d013eaeabb11002a5d0cefc7e24dd6d8e438d691e06f"
+digest = "sha256:a27373f4f5167e25e1f3924e0bc743416b9681bc6b3116abaf300342e535dd9e"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-duel-wallclock-program-standard"
-digest = "sha256:d32ce28f5adca46f6a45714fa67cec36d3aed5d830130a44df3d54e4b904032e"
+digest = "sha256:4fb23668a9f5c6fe14a99b6ab9c9458209219f81cdd6d160fed25fc26fc01c67"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-wallclock-program-lowlevel-persistent-standard"
-digest = "sha256:d5981e6508fe98054714df8c728bbfee530f83578e832281cd777adf8a995ce7"
+digest = "sha256:13e74799b897801c7dad6b38ff93f9f3bdb9062afbedc82b2ad20d4ec2b7fe25"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-wallclock-program-lowlevel-standard"
-digest = "sha256:0d509a9f83af2ac18cd620e7edc8b2fdd7579a4203abde0045c8f749a269d40a"
+digest = "sha256:8d3e73c04fa80c37c839136eb3a73c7def81d68bc822da16fbbb62c35dd7602f"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-wallclock-program-standard"
-digest = "sha256:27fd1bb8a44a427f8bcb7a162025e04dba90ea0212ca19e59e32473d1a251988"
+digest = "sha256:ddabb404e17bc110d40cf23e3cb35cdc7b6264de852755e2810e0222b838289e"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-110mh-duel-wallclock-program-lowlevel-standard"
-digest = "sha256:2324cd893d409a4feea9897723241e9034f9675bc8bf75f20f46b7b5f4d808c4"
+digest = "sha256:12fd886098c5555ce81d0c9500a414ab7148bfa83142f32b5c5af6c38bac7741"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-110mh-wallclock-program-lowlevel-persistent-standard"
-digest = "sha256:9e49f022d50d77df6a439e5d24a64227a397b7316988ab9fd119e94bb4fe9ac1"
+digest = "sha256:3be05d4e75b19367ed8d7f21ca91204408d9bbc7b4bfc963f88d62ec6a7bfd3e"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-110mh-wallclock-program-lowlevel-standard"
-digest = "sha256:9f9ddc31b6b9378afc64b8f73ea2a238db6100d94a5c426814b1912b698542e3"
+digest = "sha256:ceb16d605be9e4adf55e61bd171efa7f3529a565fa4a97e554d340a975d9ffd6"
 
