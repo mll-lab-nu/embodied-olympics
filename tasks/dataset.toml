@@ -159,11 +159,11 @@ digest = "sha256:331fff563b8dddc97b8d836a34ac497c45bdf348b1e3370e942962391c4fbb7
 
 [[tasks]]
 name = "robot-coding-bench/javelin-solo-engineer-persistent-standard"
-digest = "sha256:ef16955eef41480bc428efca6f3dfd050d42f2a466c887187f900145722af3a9"
+digest = "sha256:c56fb56b07dcd826fda1fb15606f49298e823bf7e1dd96d6afd30901ba7383a1"
 
 [[tasks]]
 name = "robot-coding-bench/javelin-solo-engineer-standard"
-digest = "sha256:f7ebe9e14ce3b4f0db51177ef1284fb7a4e9e8cc8e202a773a7740fc56e628e3"
+digest = "sha256:5f215014103b26ae01cc9be7bff2d155723914f4994abd86b5d5ac18274c6433"
 
 [[tasks]]
 name = "robot-coding-bench/racing_full-passing-engineer-standard"
@@ -279,35 +279,35 @@ digest = "sha256:45175d9fbe463f52ff08632dfed615792f66be7240444d7f269aee9b0395298
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-duel-engineer-standard"
-digest = "sha256:15aff92ea838292404466d7edad454ba5fe2911eee09433f0048aa3a6061090e"
+digest = "sha256:989937c5993464b0f332d1ada18ee2101a4596bb6d975a42da06f4c50b5ab853"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-duel-practice-athlete-standard"
-digest = "sha256:eed34d6c33feee050b729c0df081c50939824b35485dd0514e207db1d39fc9d1"
+digest = "sha256:f7b2c90048c85e4387876a4375386a1160cf3642b11a4cd93c475f35199553bd"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-engineer-persistent-standard"
-digest = "sha256:a34b11ec79c1cae86d58f6e9efc2597f90f41744a78f0d32d280b150b57d4ecb"
+digest = "sha256:5457d011c6f3091463a377cd0723fe8b7a5f7188061107d7a1f7773a6972d73d"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-engineer-standard"
-digest = "sha256:17269106affec19faf89eafe66c5116e31c1ce62fe12d6a387ba06f30a12365a"
+digest = "sha256:6827ddb7cd76019672ef29f345f51a5fbc4a9b2a6d14b5c6405d0cd5bef79c1a"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-practice-athlete-standard"
-digest = "sha256:f793c9bc1bf58439e90cae2b3c6588e791f25dc6c538fe594633f806273f851a"
+digest = "sha256:c10f2eae989251010fd6a31dd9a5840778dd2e6e91cb264db94f14c5545d445c"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-110mh-duel-engineer-standard"
-digest = "sha256:84f1ab2a4fe2851df3aa77ff93037aefc45a721670f573c64f1e5653224cc5fd"
+digest = "sha256:ac2e81c2e42ce9fce62443d5e1775dfdcf220f0fda29e5fe9124436f0256231e"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-110mh-engineer-persistent-standard"
-digest = "sha256:56a25a55c31f276c93e4d0f05406f5e72219b173f3d46710d7c8e5ec7e0553c2"
+digest = "sha256:6754d5e95895ff00553949a468bf10871c36e8fe39f346c52d7e544b699c60a1"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-110mh-engineer-standard"
-digest = "sha256:f1d6b39887b359660dc3d1ceb85d66ea28319980a4909e97d9bf25425991400a"
+digest = "sha256:8d673a1cbea5bc1323dac3657f61ccb3f23894e9003f9b942ed5c523707eecea"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis_g1-duel-engineer-persistent-standard"

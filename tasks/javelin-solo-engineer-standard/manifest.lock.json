@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:17b4b18297fed8b853d43cdfa0ccd84dd8de61c453f942095093f0d55a94e522",
+   "digest": "sha256:526b863983d61cf30cab5edf7f1e50369721aafc8dc95f5d06cdb64793d5c469",
    "in": "official_runtime",
    "ref": "eo-host@0.5.37"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:83dab819c39560c554bac963a202a719aa7b249dd2143fc4b12d9ce14fe08660",
+   "digest": "sha256:016aa76075f3b3f0d3e79f4b45e4ad4a798f672b4b8292e50c5ed32d1a861566",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-24"
   },
@@ -24,7 +24,7 @@
    "ref": "javelin-practice-player@javelin-24"
   },
   "practice_world": {
-   "digest": "sha256:5541e0976d39915fe591385f6ab40e5ba4d7ec748d8c56997616ce27f7e95e97",
+   "digest": "sha256:1c755ff2dbf1a60da13733d30b0c702e3990b798c1988d485f83b0c781519388",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-24"
   },
@@ -44,7 +44,7 @@
    "ref": "javelin-solo-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a3e5077ff01b021f240cb9568b633348d83d3cce021e2876cad5f8b383071cb2",
+   "digest": "sha256:c225c109040e6d89f9501965a7c0f6c0b00e8e83ae5de3efe7effc9804aa3530",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "javelin-toolkit@javelin-24"
   },
   "world_decl": {
-   "digest": "sha256:e2ea57368954ad77a5c7283655655dacc0b18917f50c32084aa25bc756d7f0de",
+   "digest": "sha256:3f97605a356de4eac2cf6e23b4eb3944c999bf8690bbeeb52044d299debc3007",
    "in": "official_runtime",
    "ref": "javelin-world-decl@javelin-24"
   },
   "world_plugin": {
-   "digest": "sha256:d64322f0b6a7d542031645c6a829c698c0a1231fb4a59613eeef1a85e0b2c9c6",
+   "digest": "sha256:bf1ddf320c32c042f186730b844278425f687cf4ad5b9427a4e19e4375d1dc71",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-24"
   }
@@ -111,7 +111,7 @@
   "legacy_task_id": "javelin-solo-engineer-standard",
   "plugin_facts": {
    "source": "sha256:ab252a9cc43ae237ea4fedbf15a561461eefcd55bb6bca85cf581a4053c7432b",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "javelin-24"
@@ -119,7 +119,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "javelin-solo-engineer",
  "taskspec": {
-  "digest": "sha256:e14eaf6b7f2a429139afb969d6b530aac9ca06a98f59a747e5e5d2bfd8e72547",
+  "digest": "sha256:76406300c53f4f5c8cb926beed8f1b66fc8446a3a861583ce85c851e25265944",
   "path": "taskspec.json"
  }
 }

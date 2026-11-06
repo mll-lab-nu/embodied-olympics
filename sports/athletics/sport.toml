@@ -470,7 +470,8 @@ truth_state = true                    # declared: its robot's observation carrie
                                       # plugin.practice_truth) in place of the head camera; the practising seat's never does
 realtime_images = false               # it reads no image: in a realtime practice world its lane is not drawn for (core 0.5.23)
 every = 1                             # it observes every control step; it plans (two rows) when its last plan is done: every 20 ms
-resources = { cpus = 1, memory = "1g", pids = 64 }
+resources = { cpus = 1, memory = "1g", pids = 64, cpuset = "seat" }   # inside its seat's vCPUs (SOLOCARD 11-06):
+                                      # a solo adds nothing to the machine and fits one MIG half's slot
 describe = "the practice runner in the next lane: our strongest program of the event and level (low level: the trained running policy of our reference skill, run faster than the reference over the hurdles; high level: the platform's running policy at the fastest command that holds); it keeps its lane and finds the hurdles from its own robot's true place (declared: your robot never reads it) and reads no image"
 strength = "PPSTR 11-04 (screen/pp_hooks.py with tools/screen/batch.py, in process, seeds 1-20, the event's three races each; the practice player = practice_player/runner.py with its declared truth, --every 1; the reference = builtin_players.Reference with the true lane offset in place of the camera, hooks.py reference_truth, --every 2). 100 m low level, 3.0 m/s: 60/60 races finished, 35.39-35.48 s, score mean 2.823 (the reference: 2.823, 35.37-35.46 s, seeds 1-5). 110 m hurdles low level, 3.0 m/s: 57/60 finished (3 lane DQs), 42.78-43.63 s, score mean 2.380, median 2.553 (the reference at its 2.5 m/s: 58/60, 47.60-48.95 s, mean 2.187; the practice player at 2.5 m/s: 58/60, mean 2.185). 100 m high level, 4.0 m/s: 60/60, 27.09-27.32 s, score mean 3.680. Faster commands do not hold (5 seeds): 100 m low 3.5 and 4.0 m/s leave the lane; 110 m hurdles 2.75 m/s 14/15 at about 45.7 s (slower than 3.0). So it is at least the reference in every event and level, and stronger over the hurdles. A practice race in a realtime world at x1 takes the race's game time (about 39 s on the 100 m, 47 s over the hurdles, the start included)"
 
@@ -505,6 +506,14 @@ min_world_vcpu = { "100m" = 4, "110mh" = 4, default = "VCPUMIN" }   # 11-01, ath
                                       # (0.050 %), lag max 4.8 ms. 6 and 12 the same or better. The duels and the
                                       # Athlete practice tasks not measured. the release card
 min_render = { "100m" = { workers = 3, procs = 1, threads = 2 }, "110mh" = { workers = 3, procs = 1, threads = 2 } }
+[machine.format_size.100m]            # SOLOCARD 11-06: two solos on one card, one MIG half each (the half's slot: 24 =
+seat_vcpu = 16                        # seat 16 + world 6 + system 2); the seat keeps its 16 vCPU and its GPU half
+world_vcpu = 6
+decided = "11-06 (SOLOCARD): two solos per card, one MIG half each; the two-solo full-load rows on one g4-standard-48 card: fullload.json"
+[machine.format_size.110mh]
+seat_vcpu = 16
+world_vcpu = 6
+decided = "11-06 (SOLOCARD): two solos per card, one MIG half each; the two-solo full-load rows on one g4-standard-48 card: fullload.json"
 [broadcast]                           # spectators: the broadcast log every 5 control steps, the replay video's camera
 every = 5
 camera = { name = "broadcast", pos = [-3.0, -6.5, 2.2], lookat = [3.0, 0.0, 0.6], fovy_deg = 50, width = 640, height = 360 }

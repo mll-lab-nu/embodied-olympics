@@ -881,6 +881,10 @@ def format_size(d, t) -> dict | None:
     lo, hi = int(task_defaults.get(f"seat.min_cpus.{tr}")), int(task_defaults.get(f"seat.cpus.{tr}"))
     multi = len(d["formats"][t["format"]]["seats"]) > int(task_defaults.get("machine.multi")["seats_over"])
     w_lo = int(cm.WORLD_VCPU)
+    if len(d["formats"][t["format"]]["seats"]) == 1:   # SOLOCARD 11-06: a single-seat format may run its
+        mw = min_world(d, t)["vcpu"]                    # world below the cap, never below its measured minimum stable
+        if mw:                                          # world (sport.toml [machine] min_world_vcpu), so that it fits
+            w_lo = mw + mw % 2                          # one MIG half's slot (half_slot_vcpu)
     w_hi = int(cm.VCPU_PER_L3_DOMAIN) if multi else int(cm.MACHINE_VCPU) - int(cm.SYSTEM_VCPU)
     s, w, why = fs.get("seat_vcpu"), fs.get("world_vcpu"), fs.get("decided")
 
@@ -2215,6 +2219,9 @@ def machine(d, t) -> dict:
                         m["practice_players"]["count"] * m["practice_players"]["vcpu_each"])
     if format_size(d, t):                          # X1 11-05: a format's own world size: the parts as they are
         m["fits"] = m["total_vcpu"] <= m["machine_vcpu"]
+    if format_size(d, t) and len(seats) == 1 and int(resource(d, t).get("gpus") or 0):   # SOLOCARD 11-06
+        half = half_slot_vcpu()
+        m["mig_half_slot"] = {"vcpu": half, "fits": m["total_vcpu"] <= half, "rule": MACHINE_HALF_RULE}
     multi = task_defaults.get("machine.multi")
     if len(seats) > int(multi["seats_over"]):      # more than 2 player seats -> one 96-vCPU machine
         gpu = int(resource(d, t).get("gpus") or 0)
@@ -2236,6 +2243,20 @@ MACHINE_MULTI_RULE = ("formats with more than 2 player seats use one 96-vCPU mac
                       "halves; more than 4 GPU seats the g4-standard-192 class, 4 cards = 8 halves); "
                       "every seat keeps its 16 vCPU, the world its 12; duels and single-seat "
                       "formats use the 48-vCPU machine")
+
+
+def half_slot_vcpu() -> int:
+    """SOLOCARD 11-06: one MIG half's slot on the official machine (24 vCPU): the seat one whole L3 domain, the world
+    and the system half of the card's third domain (its cores split in two), so two single-seat matches share a card
+    (core/machine.py: MACHINE_VCPU = 2 slots). Kept here, not in core/machine.py: the core's files are in every Task's
+    runtime, the slot is the scheduler's (the evalops xcell half:K.J slot)."""
+    cm = core_machine()
+    return int(cm.VCPU_PER_L3_DOMAIN) + int(cm.VCPU_PER_L3_DOMAIN) // 2
+
+
+MACHINE_HALF_RULE = ("a single-seat GPU format whose own size fits 24 vCPU runs on one MIG half's slot: its seat one "
+                     "whole L3 domain of the card and that half, its world and the system half of the card's third "
+                     "domain; two such matches share one card (g4-standard-48: 2, -96: 4, -192: 8)")
 
 
 MACHINE_NOT_SET = ("not set (untuned): an Engineer team format with one seat per robot; no such match has been tuned, "
@@ -2310,7 +2331,10 @@ def machine_line(m: dict) -> str:
            if mw["vcpu"] else "min world not measured")
     return (" + ".join(parts) + f" = {m['total_vcpu']} vCPU of {m['machine_vcpu']}"
             + (f" ({m['machine_class']}, more than 2 player seats)" if m.get("machine_class") else "")
-            + ("" if m["fits"] else " (DOES NOT FIT)") + f"; {low}; min seat {m['min_seat']['vcpu']}")
+            + ("" if m["fits"] else " (DOES NOT FIT)")
+            + (f"; one MIG half's slot {m['mig_half_slot']['vcpu']}: "
+               + ("fits" if m["mig_half_slot"]["fits"] else "DOES NOT FIT") if m.get("mig_half_slot") else "")
+            + f"; {low}; min seat {m['min_seat']['vcpu']}")
 
 
 def _task_obs(d, t, key):

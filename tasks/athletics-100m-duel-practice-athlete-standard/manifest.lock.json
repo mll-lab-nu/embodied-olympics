@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2addc2a8928a3fc1390ced3d50c490f196d96dd01c9b5696cb013558d6cb5bff",
+   "digest": "sha256:f062e355fca9832255f39d2b2dd10abddcab73ba917dce30629e6c183196f7b7",
    "in": "official_runtime",
    "ref": "eo-host@0.5.37"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:96fded5510178790840f3a5b746b7bd9fc23cb75431020ecf36bf8f9e08443fa",
+   "digest": "sha256:876a92f05ba1b40d7d97fc9b91b7f801b8987f3ff267bac1ecf2059eaf93d0f2",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -39,16 +39,16 @@
    "ref": "athletics-100m-duel-practice-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e15e9bab4ef76c0939ad126a115f27960e0cb141730a9b053d56f923d2310892",
+   "digest": "sha256:e22e70e6730d9f99f806dcadbd32006f3c55c5c9ce447035f97d29b14d6ff6be",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:27b32c838f833fbd665e5eae703495692e06ff2f4755d31e50ca2395c3872c61",
+   "digest": "sha256:b051f1aad75be52877bc844e6b84b3f28ac9f69a97bd301bc67449b1380c6046",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:d3b342b97162de65b21e5bacc528b2e1439b725dde49d0146f48121f55a175e0",
+   "digest": "sha256:5bfc5c4ffe21c7237e864833771f65bf85a74a0fd61f24f0b924242137f37c63",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -110,7 +110,7 @@
   "legacy_task_id": "athletics-100m-duel-practice-athlete-standard",
   "plugin_facts": {
    "source": "sha256:aaf5c6fd74db0b86a4c933a322d3b010956352aba18315b4e6e653e48890e550",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "athletics-10"
@@ -118,7 +118,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "athletics-100m-duel-practice-athlete",
  "taskspec": {
-  "digest": "sha256:1de306b643be98b48979ff8ab57abc468a32235334726e513ace8ffddf023240",
+  "digest": "sha256:85a0fb55b2e796ee05ed34c5ae9fdb3337525e9d2dfc31ba711ee18e26b0942c",
   "path": "taskspec.json"
  }
 }

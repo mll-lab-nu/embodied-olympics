@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:8fe9c2d7347c9cfc09eeb709e0f0aff2bc9c939f68a7f3325c4e25341ca0d14d",
+   "digest": "sha256:1014434577349ec51890879780c81d19b89854e90ea098665fb39e9220af7e24",
    "in": "official_runtime",
    "ref": "eo-host@0.5.37"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ac3750e3229d73a5e4cc48442e5dff53303277d660c97d4a4da4c36096fda2e5",
+   "digest": "sha256:f0ddf55e1b30d77e39cd0151828037cbcf374f9ecbbeb26ef87b367cb19cc5d5",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -24,7 +24,7 @@
    "ref": "athletics-practice-player@athletics-10"
   },
   "practice_world": {
-   "digest": "sha256:9acf8e31764082fbdc231cca97d2e174de085049eb4666f2de7e00b91053b894",
+   "digest": "sha256:d044cbd764b87013f4e5e5dd6cb218d06704cb586fdf57bcaef3dc7b6ef0f20d",
    "in": "official_runtime",
    "ref": "athletics-practice-world@athletics-10"
   },
@@ -44,7 +44,7 @@
    "ref": "athletics-100m-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a6d76f1f5e7fee1476cabadc602b6c3cf01bf6127b16ab81d339f9f6a7eb3945",
+   "digest": "sha256:f27be93646b733551a2a0d5a2b22841e1967ede87c1c94aa12ad280b940e578e",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "athletics-toolkit@athletics-10"
   },
   "world_decl": {
-   "digest": "sha256:503782f48cabe4df6f6d4832b9eacdf18a6ca677dda1ab261075fd1d08ef30c0",
+   "digest": "sha256:9fa0167203cd1dce2c8a60347f324199028a71c70a05ed4e1e493fb5d6448e65",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:d3b342b97162de65b21e5bacc528b2e1439b725dde49d0146f48121f55a175e0",
+   "digest": "sha256:5bfc5c4ffe21c7237e864833771f65bf85a74a0fd61f24f0b924242137f37c63",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -117,7 +117,7 @@
   "legacy_task_id": "athletics-100m-duel-engineer-standard",
   "plugin_facts": {
    "source": "sha256:aaf5c6fd74db0b86a4c933a322d3b010956352aba18315b4e6e653e48890e550",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "athletics-10"
@@ -125,7 +125,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "athletics-100m-duel-engineer",
  "taskspec": {
-  "digest": "sha256:eea5a1043b5651f1790b6b9183c3ede49920cd5a007e384cfea634643aedfb1a",
+  "digest": "sha256:7143ac8b1584d3433d7d1af79c92f3450d3daea499dc3dc4e6c0233bbd9a099b",
   "path": "taskspec.json"
  }
 }
