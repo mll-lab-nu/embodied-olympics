@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:19f7b5da2386152d1c6a9e14f9ffa6792757d5718063cde7fa305c0616684133",
+ "source": "sha256:6f9c45e889123c5a29e42d6da50bee0d6640a2b40e9571dfc6c450ef2849831a",
  "sport": "soccer_ssl",
  "tasks": {
   "soccer_ssl-duel-athlete-persistent-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-13",
+   "revision": "soccer_ssl-14",
    "seats": {
     "A": {
      "actions": [
@@ -158,7 +158,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-13",
+   "revision": "soccer_ssl-14",
    "seats": {
     "A": {
      "actions": [
@@ -305,7 +305,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-13",
+   "revision": "soccer_ssl-14",
    "seats": {
     "A": {
      "actions": [
@@ -446,7 +446,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-13",
+   "revision": "soccer_ssl-14",
    "seats": {
     "A": {
      "actions": [
@@ -587,7 +587,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-13",
+   "revision": "soccer_ssl-14",
    "seats": {
     "A": {
      "actions": [
@@ -666,7 +666,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-13",
+   "revision": "soccer_ssl-14",
    "seats": {
     "A": {
      "actions": [
@@ -745,7 +745,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-13",
+   "revision": "soccer_ssl-14",
    "seats": {
     "A": {
      "actions": [
@@ -821,7 +821,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-13",
+   "revision": "soccer_ssl-14",
    "seats": {
     "A": {
      "actions": [
