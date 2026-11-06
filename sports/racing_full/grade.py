@@ -4,7 +4,7 @@ records as seed = -1 (core 0.2.14; core/grading.py then requires the seed's regi
 official level."""
 
 OFFICIAL_SEEDS = {1, 2, 3, 101, 111, 121, 202, 212, 222, 303, 313, 323, 404, 414, 424}   # sport.toml [official] seeds
-OFFICIAL_LEVELS = {1, 2, 3, 4}
+OFFICIAL_LEVELS = {1, 2, 3}
 
 
 def evaluate(d):

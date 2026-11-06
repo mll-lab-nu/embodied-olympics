@@ -1,0 +1,522 @@
+{
+ "sport": "racing_full",
+ "revision": "racing-full-5.3",
+ "rule": "the user's unified level rule, 11-06: exactly three official levels L1 < L2 < L3, the hardest kept, the practice player never official, no BOSS name",
+ "levels": {
+  "1": "defender at 0.80 of the reference pace (5.2's L1)",
+  "2": "0.94 (5.2's L3)",
+  "3": "0.96 (5.2's L4)",
+  "removed": "0.88 (5.2's L2): not separable from L1 by any attacker"
+ },
+ "setup": "format passing, in process (tools/screen/play.py, the sport's image eo-ci-pin/eai-olympiad:e863659cf719, host-1), code origin/main 7f6f092e1 (levels 1-4 measured before the renumbering), seeds 601-640 (never used for tuning), program latency 2 control steps (x1-like); attackers = screening hooks: reference_truth (the reference fed the defender's true state), narrow_truth (aimed at the defender's habits, truth-fed), reference (camera only, seeds 601-620); practice racer as defender: ppdef.py in a passing practice world (world seed 1 000 000 + S, opponent practice_player), both programs at latency 2",
+ "attackers_vs_levels": [
+  {
+   "attacker": "narrow_truth",
+   "won": 29,
+   "n": 40,
+   "ci": [
+    0.572,
+    0.839
+   ],
+   "point_share": 0.7188,
+   "pace": 0.8,
+   "level_5_2": 1,
+   "level": 1
+  },
+  {
+   "attacker": "narrow_truth",
+   "won": 35,
+   "n": 40,
+   "ci": [
+    0.739,
+    0.945
+   ],
+   "point_share": 0.875,
+   "pace": 0.88,
+   "level_5_2": 2,
+   "level": null
+  },
+  {
+   "attacker": "narrow_truth",
+   "won": 34,
+   "n": 40,
+   "ci": [
+    0.709,
+    0.929
+   ],
+   "point_share": 0.858,
+   "pace": 0.94,
+   "level_5_2": 3,
+   "level": 2
+  },
+  {
+   "attacker": "narrow_truth",
+   "won": 7,
+   "n": 40,
+   "ci": [
+    0.087,
+    0.32
+   ],
+   "point_share": 0.4299,
+   "pace": 0.96,
+   "level_5_2": 4,
+   "level": 3
+  },
+  {
+   "attacker": "reference",
+   "won": 13,
+   "n": 20,
+   "ci": [
+    0.433,
+    0.819
+   ],
+   "point_share": 0.65,
+   "pace": 0.8,
+   "level_5_2": 1,
+   "level": 1
+  },
+  {
+   "attacker": "reference",
+   "won": 11,
+   "n": 20,
+   "ci": [
+    0.342,
+    0.742
+   ],
+   "point_share": 0.575,
+   "pace": 0.88,
+   "level_5_2": 2,
+   "level": null
+  },
+  {
+   "attacker": "reference",
+   "won": 0,
+   "n": 20,
+   "ci": [
+    0.0,
+    0.161
+   ],
+   "point_share": 0.0385,
+   "pace": 0.94,
+   "level_5_2": 3,
+   "level": 2
+  },
+  {
+   "attacker": "reference",
+   "won": 0,
+   "n": 20,
+   "ci": [
+    0.0,
+    0.161
+   ],
+   "point_share": 0.0466,
+   "pace": 0.96,
+   "level_5_2": 4,
+   "level": 3
+  },
+  {
+   "attacker": "reference_truth",
+   "won": 23,
+   "n": 40,
+   "ci": [
+    0.422,
+    0.715
+   ],
+   "point_share": 0.575,
+   "pace": 0.8,
+   "level_5_2": 1,
+   "level": 1
+  },
+  {
+   "attacker": "reference_truth",
+   "won": 24,
+   "n": 40,
+   "ci": [
+    0.446,
+    0.737
+   ],
+   "point_share": 0.5813,
+   "pace": 0.88,
+   "level_5_2": 2,
+   "level": null
+  },
+  {
+   "attacker": "reference_truth",
+   "won": 0,
+   "n": 40,
+   "ci": [
+    0.0,
+    0.088
+   ],
+   "point_share": 0.1888,
+   "pace": 0.94,
+   "level_5_2": 3,
+   "level": 2
+  },
+  {
+   "attacker": "reference_truth",
+   "won": 0,
+   "n": 40,
+   "ci": [
+    0.0,
+    0.088
+   ],
+   "point_share": 0.14,
+   "pace": 0.96,
+   "level_5_2": 4,
+   "level": 3
+  }
+ ],
+ "paired_level_differences": [
+  {
+   "attacker": "narrow_truth",
+   "n": 40,
+   "win_diff": [
+    -0.15,
+    -0.325,
+    0.0
+   ],
+   "share_diff": [
+    -0.1562,
+    -0.325,
+    0.0
+   ],
+   "lower_5_2": 1,
+   "higher_5_2": 2,
+   "lower": 1,
+   "higher": null
+  },
+  {
+   "attacker": "narrow_truth",
+   "n": 40,
+   "win_diff": [
+    -0.125,
+    -0.325,
+    0.075
+   ],
+   "share_diff": [
+    -0.1393,
+    -0.3264,
+    0.0572
+   ],
+   "lower_5_2": 1,
+   "higher_5_2": 3,
+   "lower": 1,
+   "higher": 2
+  },
+  {
+   "attacker": "narrow_truth",
+   "n": 40,
+   "win_diff": [
+    0.55,
+    0.35,
+    0.75
+   ],
+   "share_diff": [
+    0.2889,
+    0.1024,
+    0.4628
+   ],
+   "lower_5_2": 1,
+   "higher_5_2": 4,
+   "lower": 1,
+   "higher": 3
+  },
+  {
+   "attacker": "narrow_truth",
+   "n": 40,
+   "win_diff": [
+    0.025,
+    -0.125,
+    0.2
+   ],
+   "share_diff": [
+    0.017,
+    -0.1393,
+    0.171
+   ],
+   "lower_5_2": 2,
+   "higher_5_2": 3,
+   "lower": null,
+   "higher": 2
+  },
+  {
+   "attacker": "narrow_truth",
+   "n": 40,
+   "win_diff": [
+    0.7,
+    0.55,
+    0.85
+   ],
+   "share_diff": [
+    0.4451,
+    0.3043,
+    0.5787
+   ],
+   "lower_5_2": 2,
+   "higher_5_2": 4,
+   "lower": null,
+   "higher": 3
+  },
+  {
+   "attacker": "narrow_truth",
+   "n": 40,
+   "win_diff": [
+    0.675,
+    0.5,
+    0.825
+   ],
+   "share_diff": [
+    0.4282,
+    0.294,
+    0.5492
+   ],
+   "lower_5_2": 3,
+   "higher_5_2": 4,
+   "lower": 2,
+   "higher": 3
+  },
+  {
+   "attacker": "reference",
+   "n": 20,
+   "win_diff": [
+    0.1,
+    0.0,
+    0.25
+   ],
+   "share_diff": [
+    0.075,
+    0.0,
+    0.2
+   ],
+   "lower_5_2": 1,
+   "higher_5_2": 2,
+   "lower": 1,
+   "higher": null
+  },
+  {
+   "attacker": "reference",
+   "n": 20,
+   "win_diff": [
+    0.65,
+    0.45,
+    0.85
+   ],
+   "share_diff": [
+    0.6115,
+    0.412,
+    0.809
+   ],
+   "lower_5_2": 1,
+   "higher_5_2": 3,
+   "lower": 1,
+   "higher": 2
+  },
+  {
+   "attacker": "reference",
+   "n": 20,
+   "win_diff": [
+    0.65,
+    0.45,
+    0.85
+   ],
+   "share_diff": [
+    0.6034,
+    0.4039,
+    0.7931
+   ],
+   "lower_5_2": 1,
+   "higher_5_2": 4,
+   "lower": 1,
+   "higher": 3
+  },
+  {
+   "attacker": "reference",
+   "n": 20,
+   "win_diff": [
+    0.55,
+    0.35,
+    0.75
+   ],
+   "share_diff": [
+    0.5365,
+    0.334,
+    0.7383
+   ],
+   "lower_5_2": 2,
+   "higher_5_2": 3,
+   "lower": null,
+   "higher": 2
+  },
+  {
+   "attacker": "reference",
+   "n": 20,
+   "win_diff": [
+    0.55,
+    0.35,
+    0.75
+   ],
+   "share_diff": [
+    0.5284,
+    0.3306,
+    0.7248
+   ],
+   "lower_5_2": 2,
+   "higher_5_2": 4,
+   "lower": null,
+   "higher": 3
+  },
+  {
+   "attacker": "reference",
+   "n": 20,
+   "win_diff": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "share_diff": [
+    -0.0081,
+    -0.0463,
+    0.0243
+   ],
+   "lower_5_2": 3,
+   "higher_5_2": 4,
+   "lower": 2,
+   "higher": 3
+  },
+  {
+   "attacker": "reference_truth",
+   "n": 40,
+   "win_diff": [
+    -0.025,
+    -0.125,
+    0.05
+   ],
+   "share_diff": [
+    -0.0063,
+    -0.075,
+    0.0688
+   ],
+   "lower_5_2": 1,
+   "higher_5_2": 2,
+   "lower": 1,
+   "higher": null
+  },
+  {
+   "attacker": "reference_truth",
+   "n": 40,
+   "win_diff": [
+    0.575,
+    0.425,
+    0.725
+   ],
+   "share_diff": [
+    0.3862,
+    0.2342,
+    0.5412
+   ],
+   "lower_5_2": 1,
+   "higher_5_2": 3,
+   "lower": 1,
+   "higher": 2
+  },
+  {
+   "attacker": "reference_truth",
+   "n": 40,
+   "win_diff": [
+    0.575,
+    0.425,
+    0.725
+   ],
+   "share_diff": [
+    0.435,
+    0.2826,
+    0.5885
+   ],
+   "lower_5_2": 1,
+   "higher_5_2": 4,
+   "lower": 1,
+   "higher": 3
+  },
+  {
+   "attacker": "reference_truth",
+   "n": 40,
+   "win_diff": [
+    0.6,
+    0.45,
+    0.75
+   ],
+   "share_diff": [
+    0.3924,
+    0.244,
+    0.5363
+   ],
+   "lower_5_2": 2,
+   "higher_5_2": 3,
+   "lower": null,
+   "higher": 2
+  },
+  {
+   "attacker": "reference_truth",
+   "n": 40,
+   "win_diff": [
+    0.6,
+    0.45,
+    0.75
+   ],
+   "share_diff": [
+    0.4412,
+    0.2875,
+    0.5914
+   ],
+   "lower_5_2": 2,
+   "higher_5_2": 4,
+   "lower": null,
+   "higher": 3
+  },
+  {
+   "attacker": "reference_truth",
+   "n": 40,
+   "win_diff": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "share_diff": [
+    0.0488,
+    0.0322,
+    0.0671
+   ],
+   "lower_5_2": 3,
+   "higher_5_2": 4,
+   "lower": 2,
+   "higher": 3
+  }
+ ],
+ "practice_player_as_defender": [
+  {
+   "attacker": "reference_truth",
+   "defender": "practice_player",
+   "passes": 0,
+   "n": 40,
+   "ci": [
+    0,
+    0.088
+   ],
+   "point_share": 0.0123
+  },
+  {
+   "attacker": "narrow_truth",
+   "defender": "practice_player",
+   "passes": 0,
+   "n": 40,
+   "ci": [
+    0,
+    0.088
+   ],
+   "point_share": 0.1157
+  }
+ ],
+ "practice_player_as_attacker": "11-04 (card 3.9, n = 10 per level, 5.2 numbering): levels 1, 2 10/10 each; levels 3, 4 (now 2, 3) 0/10",
+ "model_evidence": "10-17 step 5 (racing-full-1, defender 0.80/0.88/0.94/0.98): Astra lost at L1; Opus lost at L2 (0.88) and L4. No model passing match since; passing is not in the 11-09 release boards"
+}
