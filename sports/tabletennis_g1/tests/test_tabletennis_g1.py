@@ -251,7 +251,7 @@ def test_exploit_practice_public_only():
 
 
 def test_practice_none_takes_the_other_side_off_the_field():
-    """Opponent none (Chi 10-30): robot B is not built (not a standing dummy) in either format: the model, the render
+    """Opponent none (10-30): robot B is not built (not a standing dummy) in either format: the model, the render
     scene and the render worker hold robot A, the ball, the table and the net only; the ball machine's balls are
     played and judged as before; the practice player's and the match's worlds keep both robots."""
     import mujoco as mj

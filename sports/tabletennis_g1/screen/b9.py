@@ -1,5 +1,5 @@
 """B9 for tabletennis_g1 (the feasibility gate: an upper-bound receiver under the real limits must return >= 90 % of
-the legal serves): the upper-bound receiver of the G1 study (review-notes/screening/g1_tt_zh.md) replayed in THIS
+the legal serves): the upper-bound receiver of the G1 study replayed in THIS
 sport's world and joint interface.
 
 The receiver knows the serve's true flight (the tip state 30 ms after the server's strike) and holds the robust stroke

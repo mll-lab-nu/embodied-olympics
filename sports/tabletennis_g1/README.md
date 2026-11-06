@@ -16,12 +16,10 @@ feasibility gate needed).
 | Practice | `sim/devworld.py`: the ball machine (opponent `none`: the other side is off the field, robot B is not built), the practice player (opponent `practice_player`, below), self-play in the duel (`self`); never the official opponent |
 | Feasibility | `screen/b9.py` (the strict B9 in this world and interface) and its record `tests/b9_record.json`; `screen/serve_cal.py` (the G1 serve repertoire), `screen/levels.py` (the level matrix and the mirror matches) |
 
-The handoff with every number: `review-notes/handoff/g1tt_v2_1021.md`.
-
 ## The opponent's decisions (not published to seats)
 
 `sport.toml` is in every seat's practice tree, and `[spec] opponent` (in /spec, RULES.md and the instructions) is the
-seats' whole description of the opponent: what it sees, how it acts, its level (BLACKBOX, Chi 11-04). How it decides
+seats' whole description of the opponent: what it sees, how it acts, its level (BLACKBOX, 11-04). How it decides
 is recorded here, for the platform only (`sim/opponent.py LEVELS`):
 
 | level | perception | decision after your contact | re-plans | aim (from the net, off the centre line) | serves |
@@ -39,7 +37,7 @@ it perceives and decides, never its robot or controller.
 
 ## The practice player
 
-`[devworld.practice_player] player = "refpartner:RefPartner"` (g1tt-12, C3-strong, Chi 11-04: "the practice player is
+`[devworld.practice_player] player = "refpartner:RefPartner"` (g1tt-12, C3-strong, 11-04: "the practice player is
 our strongest program"): our reference program playing the other G1, with the ball's true position (declared
 `truth_state`: its own seat in a practice world reads `state.robot.practice_truth`, the positions at the steps its
 cameras' frames would show, latency 2 steps, while a ball comes to it; `realtime_images = false`). Its code is its own
@@ -50,7 +48,7 @@ the platform opponent's body controller (`refkit/g1tt_striker.npz` re-saved from
 Its decisions (perception, aim, serves) are the reference's, not any official level's. Strength: `sport.toml
 [devworld.practice_player] strength` (`screen/practice_player_hooks.py`).
 
-Re-test level 21 (11-04, Chi item 3, as badminton_g1 #665 / #661): `[devworld.practice_player] platform_levels = [21]`
+Re-test level 21 (11-04, item 3, as badminton_g1 #665 / #661): `[devworld.practice_player] platform_levels = [21]`
 copies `practice_player/` into the simulator directory (`[package] private_official`, never a seat). At level 21 the
 world's opponent is `sim/opponent.py` `PartnerProgram`: RefPartner on robot B with its practice-world view (the
 whitelisted state plus `state.robot.practice_truth`, no images) and /spec, every 2 control steps, its act checked by the
@@ -65,7 +63,7 @@ Variants: `partner:Partner` (up to g1tt-11: a camera-only program of its own wit
 What each `sport.toml` revision changed (moved here from sport.toml's comments on 11-04, BLACKBOX: the seats' practice
 trees carry sport.toml, so it names no detail of the platform's players).
 
-- g1tt-12 (2026-11-04, Chi 11-04): one game to 11 (from 10:10 a lead of 2, at 14:14 the next point wins; at most 29
+- g1tt-12 (2026-11-04): one game to 11 (from 10:10 a lead of 2, at 14:14 the next point wins; at most 29
   points scored), the guard 32 points with lets (D8; was 16), [termination] 32 units / 985.92 s, the agent time limit
   20 460 s; the practice player is our reference program reading the ball's true position (refpartner.RefPartner;
   was partner.Partner); the opponent described to seats by what it sees, how it acts and its level only (sport.toml, plugin.py, the toolkit

@@ -3,7 +3,7 @@
 # sport, sports/tabletennis, stays as a test bed). Body and venue are one unit: the venue keeps the ITTF table, net, ball
 # and Laws except the deviations below; two of them (D13, D14) are what the G1's feasibility gate needed (B9: an
 # upper-bound receiver under the real limits returns >= 90 % of the legal services; screen/b9.py). Ported from the G1
-# preview (archive/20261020/g1-ttplay) and the G1 study (archive/20261020/g1-tt, review-notes/screening/g1_tt_zh.md)
+# preview (archive/20261020/g1-ttplay) and the G1 study (archive/20261020/g1-tt)
 # onto the new framework: both robots are G1s in the world, the opponent is a peer (the same body and joint interface).
 
 [sport]
@@ -13,7 +13,7 @@ summary = "robot table tennis by two Unitree G1 humanoids (29 joints within Unit
 protocol = "realtime"
 revision = "g1tt-12+core-0.5"        # bump on any change that alters play; what each revision changed: README.md
                                       # "Revision history" (this file is in every seat's practice tree, so it names no
-                                      # detail of the platform's players: BLACKBOX, Chi 11-04)
+                                      # detail of the platform's players: BLACKBOX, 11-04)
 physics = "MuJoCo 3.3.7, 1 ms implicitfast steps: the DeepMind ball and table (system-identified; ITTF restitution), two Unitree G1s of the robot library (bodies/unitree_g1 g1-7 (implicit PD damping): MuJoCo Menagerie's model, Unitree's armature per motor, Unitree's motor torque-speed curves and URDF limits, self-collision pairs, the joint sensors' noise of body.toml [sensing], action latency 0) with the library's paddle re-weighed to a real racket; each robot through bodies/control/opencontrol.py (OpenArbiter, gains 'capped': any non-negative kp / kd, clipped at the simulator's stability bound); no walking policy (the legs are the program's from every point's start)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -156,7 +156,7 @@ tools = ["joint_interface", "robot_model", "robot_sim", "hold_walker", "bodies_p
 forbidden = ["hit"]                   # no task skill: no stroke, no striker, no planner is given
 
 [timing]
-slowdown = 1                          # real time (framework v0.1, docs/UPDATE_v0.1.md 1.2; g1tt-10). Up to g1tt-9: 10
+slowdown = 1                          # real time (framework v0.1, docs/UPDATE_v0.1.en.md 1.2; g1tt-10). Up to g1tt-9: 10
 layer_delay_steps = { joint = 0 }     # the joint layer plans nothing: an act takes effect at the step it is received (core 0.5.0: e = r + L; the reaction delay D = 1 of g1tt-1 to g1tt-8 was removed)
 start_timeout_s = 7200                # g1tt-11: 2 h (C1); up to g1tt-10 1800
 ready_timeout_s = 300
@@ -228,7 +228,7 @@ run = ["python -c \"import sys; sys.path[:0] = ['/opt/ro', '/opt/ro/lib']; impor
 
 
 [seat.low.train_kit]                  # the GPU training kit (docs/gpu_training_kit.md; tools/generate.py train_kit): /opt/train and
-                                      # bodies/gpu in every Engineer seat, both tiers (Kangrui 10-31 decision (a): the same kit
+                                      # bodies/gpu in every Engineer seat, both tiers (10-31 decision (a): the same kit
                                       # image in the CPU and the GPU tier; the robot twin only, as badminton_g1). seat/make_twin.py
 twins = [{ name = "your G1 with its paddle", model = "/opt/ro/g1_tt_twin.xml", chain = "/opt/ro/g1_tt_chain.json" }]
 notes = ["The twin's rows command all 29 joints (Unitree's order) through the robot library's open-control arbiter as the match's `joints` act does: one row per 10 ms held over the 1 ms physics steps, saturated at the joint ranges and speed limits, your kp / kd clipped at the simulator's stability bound (without them the platform's gains: the legs the walking deployment's, the waist and arms Unitree's), no feed-forward, Unitree's torque-speed curves and URDF torques, the PD on the joint sensors' noisy reading, no action delay. FALCON (the optional walker of the legs) is not in the twin.",
@@ -273,7 +273,7 @@ formats = ["match"]                   # (plugin.OpponentProgram) in a
                                       # seat's latencies (Match.platform_observe), its commands received like a seat's acts
 cpus = 6                              # R.5: the measured size (core/platform_seat.py: a real-time match refuses to start when
                                       # pinned to fewer)
-measured = "PLATSEAT 11-01 (review-notes/screening/platseat_1101_zh.md): the opponent's process pinned to 1, 2, 4, 8 and 16 vCPU of its own (every level, 8-12 matches per size, x1, release/tabletennis_g1-v0.1 7e0b8c573): at 1 and 2 vCPU its replies came late and were dropped; from 4 vCPU its replies p99 3-7 steps late at every size (knee 4, + 2 headroom)"
+measured = "PLATSEAT 11-01: the opponent's process pinned to 1, 2, 4, 8 and 16 vCPU of its own (every level, 8-12 matches per size, x1, release/tabletennis_g1-v0.1 7e0b8c573): at 1 and 2 vCPU its replies came late and were dropped; from 4 vCPU its replies p99 3-7 steps late at every size (knee 4, + 2 headroom)"
 
 [machine]                             # for outside users (v0.1 1.1): the fewest world vCPU at which the matches run stably
 min_world_vcpu = "VCPUMIN"            # (x1, L = 2, CPU rendering) and the render config there; never the official setting

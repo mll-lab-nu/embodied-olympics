@@ -74,7 +74,7 @@ CAM_EVERY = 1                       # g1tt-10: a camera sample every frame (the 
 SETTLE_S = 1.8                      # serve: s at the serve stance before the toss
 RECEIVE = (-0.15, -1.80)            # the receiver's stance (own frame): x offset from home, pelvis y (g1tt-7: from home,
                                     # 0.15 m behind the end line, a low long service ran into the robot before it could
-                                    # step back; GPT-6 Sol's service hit B's body at every level, docs/screening §7)
+                                    # step back; GPT-6 Sol's service hit B's body at every level, screening section 7)
 STRIKER = REF / "g1tt_striker.npz"
 CAPNET = REF / "g1tt_capnet.npz"   # the striker's capability (network form of its table: rallyplan.Planner)
 _PLANNERS: dict = {}                # per process (the world's, the planner's): the capability planner, the ball model
@@ -83,7 +83,7 @@ _AIMS2 = [(x, y) for y in (0.80, 1.05) for x in (-0.50, -0.25, 0.0, 0.25, 0.50)]
 LEVELS = {
     # levels 1-2: at parity (the seat's camera channel, latency 2, with the level's error); mix: a seeded mixed choice
     # among the options within `mix` of the best; serve_mix: each serve drawn from the seed (calibration 2026-10-27,
-    # docs/screening/tabletennis_g1.md)
+    # the sport's screening notes)
     # level 1 (g1tt-4, the simple-baseline gate): re-plans up to 4 times, every 0.06 s, over the full aim and speed
     # sets. g1tt-3's 2 plans over central aims never returned the low long service GPT-6 Astra found (its service
     # alone won 9/20 matches; screen/hooks.py astra_serve; screening report §6.1)

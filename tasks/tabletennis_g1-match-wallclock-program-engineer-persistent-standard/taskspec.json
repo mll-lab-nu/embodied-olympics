@@ -21,7 +21,7 @@
    "window_s": 600.0
   }
  },
- "format": "single",
+ "format": "match",
  "integrity": {
   "abort": "at_breach",
   "on_exceed": "platform_fault",
@@ -29,7 +29,8 @@
    "late_step_p99_s": 0.05,
    "model_access_lost": {
     "match_fraction": 0.05,
-    "min_s": 120
+    "min_s": 300,
+    "prep_giveback_max_s": 600
    },
    "plan_miss_floor": 2,
    "plan_miss_fraction": 0.01,
@@ -52,7 +53,7 @@
    "vcpu": null
   },
   "platform_seat": {
-   "basis": "measured: PLATSEAT 11-01 (review-notes/screening/platseat_1101_zh.md): the opponent's process pinned to 1, 2, 4, 8 and 16 vCPU of its own (every level, 8-12 matches per size, x1, release/tabletennis_g1-v0.1 7e0b8c573): at 1 and 2 vCPU its replies came late and were dropped; from 4 vCPU its replies p99 3-7 steps late at every size (knee 4, + 2 headroom)",
+   "basis": "measured: PLATSEAT 11-01: the opponent's process pinned to 1, 2, 4, 8 and 16 vCPU of its own (every level, 8-12 matches per size, x1, release/tabletennis_g1-v0.1 7e0b8c573): at 1 and 2 vCPU its replies came late and were dropped; from 4 vCPU its replies p99 3-7 steps late at every size (knee 4, + 2 headroom)",
    "vcpu": 6
   },
   "practice_players": {

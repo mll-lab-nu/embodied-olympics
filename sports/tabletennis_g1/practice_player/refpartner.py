@@ -1,4 +1,4 @@
-"""tabletennis_g1's practice player since g1tt-12 (C3-strong, Chi 11-04: "the practice player is our strongest
+"""tabletennis_g1's practice player since g1tt-12 (C3-strong, 11-04: "the practice player is our strongest
 program"): our reference program (refplayer.OpenReference, the practice player's own copy of
 builtin_players.OpenReference with its library, screen/make_refpartner.py) playing the other G1 of a practice world,
 with the ball's true position in place of its camera triangulation (declared: sport.toml [devworld.practice_player]

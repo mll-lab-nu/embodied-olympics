@@ -214,10 +214,10 @@ SERVE_VZ_OUT = (-2.0, -1.5, -1.0, -0.6, -0.3, 0.0, 0.3, 0.6, 1.0, 1.4, 1.8, 2.2)
 END_Y = -1.37
 G1_SERVES = {   # contact (x, y, z) of the falling toss, the receiver's bounce b2 the plan aims at, the blade speed cap,
                 # the toss point's height above the contact (the toss rises 0.30 m). From the G1 preview's serve study
-                # (review-notes/screening/g1ttplay_zh.md), recalibrated in tabletennis_g1's world (the striker through
+                # (the preview's screening), recalibrated in tabletennis_g1's world (the striker through
                 # the joint interface, D13 0.3 m, the service zone |x| <= 0.6 m): the delivered bounce lands short of b2,
                 # so b2 and the blade cap are the variants whose delivered bounce is 0.57-0.63 m from the net with
-                # neighbours that are legal too (screening: 64 variants, review-notes/handoff/g1tt_v2_1021.md)
+                # neighbours that are legal too (screening: 64 variants)
     "wide_bh": dict(contact=(-0.20, -1.45, 0.28), b2=(-0.4, 0.6), vp_max=1.5, toss_dz=0.18),     # delivered (-0.34, 0.57)
     "wide_fh": dict(contact=(0.10, -1.45, 0.28), b2=(0.4, 0.75), vp_max=1.8),                     # (0.42, 0.59)
     "wide_bh_high": dict(contact=(-0.20, -1.45, 0.35), b2=(-0.4, 0.9), vp_max=1.8),               # (-0.38, 0.60)

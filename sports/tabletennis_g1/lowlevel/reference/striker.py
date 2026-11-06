@@ -1,6 +1,6 @@
 """The learned whole-body striking controller (HITTER's interface, Su et al. 2025, arXiv 2508.21043, reproduced in our
-MuJoCo stack: review-notes/screening/g1_tt_zh.md; trained with PPO on MJX, branch g1-tt checkpoint p1_last, about
-113 cluster B GPU-h in all): an MLP (512-256-128, elu) at 50 Hz that maps the robot's proprioception and a racket command
+MuJoCo stack; trained with PPO on MJX, checkpoint p1_last, about
+113 GPU-h in all): an MLP (512-256-128, elu) at 50 Hz that maps the robot's proprioception and a racket command
 to 29 joint position targets, played at its own PD gains through the robot's joint interface (a peer of any player:
 the same joint command, the same limits). Pure numpy: the opponent (sim/opponent.py) and the reference player
 (lowlevel/reference, the task's solution/skill) run this same file.

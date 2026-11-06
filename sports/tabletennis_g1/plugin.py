@@ -699,7 +699,7 @@ SOLO = ("A",)                           # the robots of a ball machine's world (
 
 
 def scene_sides(cfg) -> tuple:
-    """The robots a world of cfg builds: both, or robot A alone in a practice world with opponent none (Chi 10-30:
+    """The robots a world of cfg builds: both, or robot A alone in a practice world with opponent none (10-30:
     the other side is off the field, never a standing dummy)."""
     pr = (getattr(cfg, "params", None) or {}).get("practice") or {}
     return SOLO if pr.get("opponent") == "none" else GW.SIDES

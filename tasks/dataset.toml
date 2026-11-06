@@ -257,3 +257,18 @@ digest = "sha256:58a4ba6139c2fe4d3c9ff5396db02d150d467a77bde6670195d0e66f858bb7d
 name = "robot-coding-bench/racing_full-race-wallclock-program-standard"
 digest = "sha256:6228ac87f7134c0b30f22df6e2f35132b0a8c6682703a3a49d066d89ef01dba8"
 
+[[tasks]]
+name = "robot-coding-bench/tabletennis_g1-duel-wallclock-program-engineer-persistent-standard"
+digest = "sha256:3636833e6f0db6be83e2a0236cc46392706ec3703ebac6daf56f5590ffd47167"
+
+[[tasks]]
+name = "robot-coding-bench/tabletennis_g1-duel-wallclock-program-engineer-standard"
+digest = "sha256:a3747661aaa53e74a87ddd3de080832fa8f3778591577e7825357f99920810a9"
+
+[[tasks]]
+name = "robot-coding-bench/tabletennis_g1-match-wallclock-program-engineer-persistent-standard"
+digest = "sha256:e29194dd28f90e111b10dd069fd7a44079ff016cac18c92b048d29cffd06d800"
+
+[[tasks]]
+name = "robot-coding-bench/tabletennis_g1-match-wallclock-program-engineer-standard"
+digest = "sha256:d4851582adbaf7714933d595a2b62837dbef251beb2aecaf2b4cc2b8559e9c6d"
