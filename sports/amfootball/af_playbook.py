@@ -21,7 +21,8 @@ it (the `block` command, slowly, facing the defender), and the defender has to w
 by a tackle (the `tackle` command: approach + wrap; dead by down or forward progress) or by being walled in.
 
 Plays: runs (dive, power, sweep, QB sneak; draw in the book) with blocking assignments; passes (concepts of short
-routes, all catch spots within REACH_M of the quarterback; a progression of reads, the quarterback stepping away from
+routes, all catch spots within REACH_M of the quarterback (REACH_FRAC of the 42-degree range at THROW_VMAX); a
+progression of reads, the quarterback stepping away from
 pressure, a throw away rather than a sack; screen and play-action in the book). Kicks are declared (D3): punt / field
 goal on 4th down, the try's points after a touchdown.
 
@@ -111,7 +112,11 @@ LEVELS = {
     4: dict(_L3, p4=True, concepts=("quick",), pass_base=0.6, throw_away=False),
 }
 FORWARD_M = 0.3                      # a pass lands at least this far ahead of the passer (a lateral is a live ball)
-REACH_M = 2.45                       # the quarterback throws within this (the throw's longest arc at THROW_VMAX ~2.5 m)
+REACH_FRAC = 0.92                    # every level throws within this share of the skill throw's 42-degree range at
+                                     # THROW_VMAX (REACH_M, set below from the ball's flight; amfootball-2: 6.0 m/s ->
+                                     # about 3.5 m; up to amfootball-1 a fixed 2.45 m for 4.7 m/s). One rule for all
+                                     # levels: they differ in decisions (which reads, the lead, the throw-away), not in
+                                     # the arm (the skill layer's throw is the same for every team)
 CRADLE_AHEAD = 0.36                  # the receiving arms' cradle ahead of the trunk
 AVOID_M = 0.75                       # walk_cmd: the robots this near are pushed away from
 SIDE_M = 0.6                         # the receivers keep this far inside the side lines
@@ -137,6 +142,24 @@ QB_DEPTH = 1.4                      # the quarterback's depth behind the line (s
 BALL_K = 0.5 * 1.204 * 0.12 * math.pi * 0.075 ** 2 / 0.33   # the ball's drag per metre (/spec ball: cd 0.12, the
                                      # junior ball's 0.15 m diameter, 0.33 kg)
 RELEASE_Z = 0.88                     # the wound-up hand's ball height at the release (drills 11-06: 0.85-0.90 m)
+
+
+def _arc_range(v, th_deg=42.0, h0=RELEASE_Z):
+    """the horizontal distance a ball released at v m/s, th_deg up, from h0 flies before it comes down to CATCH_Z (the
+    drag of /spec's ball, 5 ms steps; Playbook._arc)"""
+    x, z, vx, vz = 0.0, float(h0), v * math.cos(math.radians(th_deg)), v * math.sin(math.radians(th_deg))
+    for _ in range(2000):
+        sp = math.hypot(vx, vz)
+        vx -= BALL_K * sp * vx * 0.005
+        vz -= (9.81 + BALL_K * sp * vz) * 0.005
+        x += vx * 0.005
+        z += vz * 0.005
+        if vz < 0 and z <= CATCH_Z:
+            break
+    return x
+
+
+REACH_M = REACH_FRAC * _arc_range(THROW_VMAX)   # the quarterback throws within this (all levels; 6.0 m/s: 3.48 m)
 LANE_Z = 1.35                        # a ball below this height is blocked by a robot under it (T1 1.2 m + arms)
 LANE_R = 0.42                        # ... within this of the robot's trunk axis
 Q4_SPOT = (-1.8, 0.9)                # the quarterback's throwing spot (dx, dy in units of s): a drop to the strong
@@ -1409,9 +1432,10 @@ class Playbook:
         return out
 
     def _q4_reach(self):
-        """the longest pass the quick game throws: 92 % of the arc's range at THROW_VMAX (42 degrees)"""
+        """the longest pass the quick game throws: REACH_FRAC of the arc's range at THROW_VMAX (42 degrees), as REACH_M
+        (computed here again: a test may set THROW_VMAX)"""
         if getattr(self, "_reach4", None) is None or self._reach4[0] != THROW_VMAX:
-            self._reach4 = (THROW_VMAX, 0.92 * self._arc(THROW_VMAX, math.radians(42.0))[-1][0])
+            self._reach4 = (THROW_VMAX, REACH_FRAC * self._arc(THROW_VMAX, math.radians(42.0))[-1][0])
         return self._reach4[1]
 
     def _throw_arc(self, R):
