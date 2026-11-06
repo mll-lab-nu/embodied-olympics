@@ -360,6 +360,10 @@ truth_state = true                     # its own seat (never yours), in a practi
 realtime_images = false                # in a realtime practice world it gets its state only (it plays from the state and
                                        # its declared truth; its seat's frames are not drawn: core 0.5.23)
 every = 1                              # a call every control step (10 ms); one call p99 about 2 ms on a CPU
+images_every = 0                       # its camera images in a stepped practice world: never (BDMPP 11-06). It plays from
+                                       # its state and its declared truth, as in a realtime world (realtime_images = false);
+                                       # drawing its two head-camera tiles at every control step took 85 % of a stepped
+                                       # world's wall time (18 ms of 21.6 ms a step: 0.46 x real time, 4.1 x without)
 files = ["contact.py"]                 # the public impact law it imports
 resources = { cpus = 1, memory = "2g", pids = 64 }   # its own CPU (MIGLOAD 11-05: 0.03 core each under full load on
                                        # g4-standard-48, a call p99 about 2 ms; 1 vCPU each puts the duel's machine
