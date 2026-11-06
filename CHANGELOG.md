@@ -6,6 +6,18 @@ versioned separately by the `revision` in its `sport.toml`; match results record
 or score changes" means a match plays, replays and scores exactly as before. Some version numbers were never released
 and are missing.
 
+## 0.5.39
+- Stepped (synchronous) practice worlds honour the practice player's `realtime_images` / `realtime_images_scene`
+  declaration, as realtime worlds already did: a practice player that reads no images in the world's mode gets none
+  (its `images_every` defaults to 0, and no every-step frames are kept for its seats); a mode named in
+  `realtime_images_scene` still gets its images; an explicit `images_every` still decides. Its play is unchanged (it
+  never read them); stepped practice worlds of tennis, American football, baseball, table tennis, athletics,
+  basketball and soccer run 1.5-10x faster.
+- The practice player's seats due at one control step are asked in one call (`POST /act_many` of its container,
+  answered in seat order, each from its own view): a world with several practice player seats (racing's race, the
+  drone heats) makes one round trip a step instead of one a seat. A seat whose answer fails is that seat's fault only.
+- Practice only; no match, replay or score changes.
+
 ## 0.5.38
 - Renderers draw a render state's optional `markers`: visual-only shapes a sport adds to every picture of the state
   (players' cameras, practice and match videos), each a capsule `{type, from, to, radius, rgba}` in world coordinates,

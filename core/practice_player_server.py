@@ -46,6 +46,16 @@ class Local:
         p = self.players.get((world, seat))
         return {"act": None if p is None else p.act(view)}
 
+    def act_many(self, world, items):
+        """core 0.5.39: several seats' /act in one call, in order; a seat that fails answers {"error": ...}."""
+        out = []
+        for it in items:
+            try:
+                out.append(self.act(world, it["seat"], it["view"]))
+            except Exception as exc:  # noqa: BLE001  (that seat's fault only)
+                out.append({"error": f"{type(exc).__name__}: {exc}", "trace": traceback.format_exc()[-600:]})
+        return {"acts": out}
+
     def end(self, world):
         for k in [k for k in self.players if k[0] == world]:
             p = self.players.pop(k, None)
@@ -102,10 +112,12 @@ def serve(port: int = PORT, player: str | None = None) -> None:
                                        body.get("player"))
                     elif self.path == "/act":
                         out = pp.act(body["world"], body["seat"], body["view"])
+                    elif self.path == "/act_many":
+                        out = pp.act_many(body["world"], body["acts"])
                     elif self.path == "/end":
                         out = pp.end(body["world"])
                     else:
-                        return self._reply(404, {"error": "POST /begin, /act or /end"})
+                        return self._reply(404, {"error": "POST /begin, /act, /act_many or /end"})
                 self._reply(200, out)
             except Exception as exc:  # noqa: BLE001  (a fault of the practice player: the practice service acts nothing)
                 self._reply(500, {"error": f"{type(exc).__name__}: {exc}", "trace": traceback.format_exc()[-600:]})
