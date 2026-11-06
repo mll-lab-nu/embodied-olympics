@@ -100,7 +100,7 @@ PROCESS = True  # the brain in its own process (False: a thread of the world's p
 #   press_tol     m: the presser's position tolerance (the reference's 0.08)
 #   press_gap     m: how far from the held ball the presser stands, on the ball's line to the ring (the reference's
 #                 builtin_players.PRESS_GAP 1.2: low-10 found that at 0.8 m with the arms forward the defender's hands
-#                 stopped every shot and knocked held balls loose; 1.2 in every row, as up to low-18)
+#                 stopped every shot and knocked held balls loose; L1 / L2 1.2, as up to low-17; L3 1.075, below)
 #   press_gap_after_foul   m or None (off): once the referee has called a foul on this level's team in a check ball,
 #                 the presser keeps this gap instead of press_gap for the rest of that check ball and its replays (a
 #                 closer press can push the holder again and again: a foul loop); back to press_gap at the next check
@@ -119,7 +119,7 @@ LEVEL_STYLE = {
             press_tol=0.15, press_gap=1.2, press_gap_after_foul=None, slide=True, slide_arms="ready",
             slide_hands="open", spacing_tol=0.18),
     3: dict(offball=True, pickup=True, chase=True, crash=True, press_arms="up", press_hands="close",
-            press_tol=0.08, press_gap=1.2, press_gap_after_foul=None, slide=True, slide_arms="catch",
+            press_tol=0.08, press_gap=1.075, press_gap_after_foul=1.2, slide=True, slide_arms="catch",
             slide_hands="close", spacing_tol=0.18),
 }
 # L3's press with its arms up (agent VB's screen, the coordinator's rule: adopt it if the reference's made per check ball
@@ -127,6 +127,12 @@ LEVEL_STYLE = {
 # (0.77) with the arms ready, 33/48 (0.69) with them up (-0.08); blocks by L3's presser 4 -> 11; fouls on L3 0 -> 0
 # (2 on the reference's holder walking into the raised arms); L3's palms above 1.3 m 83 % of the time it guards. L1 / L2
 # keep "ready" (not screened)
+# L3's press distance (agent VB's screens of the press gap and the back-off, in process, seeds 1-6, the reference
+# against L3, 48 of its check balls each): gap 1.2: the reference's made per check ball 0.69, point share 0.429; 1.05:
+# 0.46, with up to 4 fouls by L3 in one check ball (each foul replays it: a foul loop); 1.05 backing off to 1.2 after a
+# foul: 0.40; 1.075 backing off to 1.2 (the owner's choice, 11-06): 0.54, share 0.400, blocks and knocked-loose balls
+# 0.33 per check ball, fouls by L3 0.17 per check ball, at most 1 in a check ball. L1 / L2 keep 1.2 with no back-off
+# (L2 at 1.0 fouled a standing shooter into a win; at 1.1 it showed no defence)
 # the ball-side slide (robots 2 and 3 on defence, agent VB 11-05): its spot SLIDE_R from the ring's centre on the
 # ball's bearing turned SLIDE_THETA towards the robot's own side (robot 2 the +y side, robot 3 the -y side, as the
 # referee places them), moved SLIDE_HELP towards the ball when the ball is on that side (its bearing beyond SLIDE_SIDE);

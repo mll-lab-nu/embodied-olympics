@@ -3005,16 +3005,16 @@ def test_level2_coarse_on_a_seeded_share_of_its_check_balls():
 
 
 def test_level_press_gap_is_a_level_style_field():
-    """low-18 (the coordinator 11-06): the levels' press distance is their LEVEL_STYLE row's press_gap (1.2 m in every
-    row, the reference's builtin_players.PRESS_GAP, which the reference itself keeps): the presser walks to the spot
-    press_gap from the held ball on the ball's line to the ring (the ring at the origin)."""
+    """low-18 (the coordinator 11-06): the levels' press distance is their LEVEL_STYLE row's press_gap (L1 / L2 1.2 m,
+    the reference's builtin_players.PRESS_GAP, which the reference itself keeps; L3 1.075 m, the owner 11-06): the
+    presser walks to the spot press_gap from the held ball on the ball's line to the ring (the ring at the origin)."""
     import mujoco
 
     import builtin_players as bp
     import coach
     from core import local
 
-    assert bp.PRESS_GAP == 1.2 and all(r["press_gap"] == bp.PRESS_GAP for r in coach.LEVEL_STYLE.values())
+    assert bp.PRESS_GAP == 1.2 and [coach.LEVEL_STYLE[k]["press_gap"] for k in (1, 2, 3)] == [1.2, 1.2, 1.075]
     spec = local.seat_spec(SPORT, TEAM, "A1", plugin=PLUGIN)
     w = W.World(seed=3, mode="solo")
     w.place("A1", 3.6, 0.0, math.pi)  # facing the ring, 1.0 m from a held ball at x 4.6
@@ -3039,14 +3039,14 @@ def test_level_press_backs_off_after_a_foul():
     has called a foul on the level's team in a check ball its presser keeps that gap for the rest of that check ball
     and its replays, and goes back to press_gap at the next check ball (the other team's, or a new one of its own); read
     from what the level already sees (the referee's team fouls and check ball, the unit's foul stoppages). Off (None)
-    in every row: the levels play as before."""
+    for L1 / L2; L3 backs off from 1.075 to 1.2 (the owner 11-06)."""
     import mujoco
 
     import builtin_players as bp
     import coach
     from core import local
 
-    assert all(r["press_gap_after_foul"] is None for r in coach.LEVEL_STYLE.values())
+    assert [coach.LEVEL_STYLE[k]["press_gap_after_foul"] for k in (1, 2, 3)] == [None, None, 1.2]
     spec = local.seat_spec(SPORT, TEAM, "A1", plugin=PLUGIN)
     style = {**coach.LEVEL_STYLE[3], "press_arms": "ready", "press_gap": 1.05, "press_gap_after_foul": 1.2}
     p = coach.Level3(spec, "A1", 1, style=style)
