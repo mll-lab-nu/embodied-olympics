@@ -65,7 +65,7 @@ RETEST_LEVELS = tuple(int(x) for x in ((spec_mod.load(HERE).get("devworld") or {
                       .get("platform_levels") or ())   # format match's retest-only levels (tools/sportlib.retest_levels;
                                         # as PR #665 does): never offered to a seat; the red team is then the
                                         # practice player (RetestMatch)
-REVISION = "curling_g1-13"              # v0.2 sport revision (1: clone of curling-4; 2: the G1's delivery, two action
+REVISION = "curling_g1-15"              # v0.2 sport revision (1: clone of curling-4; 2: the G1's delivery, two action
                                         # levels; 3: the held stone solid to the robot, toolkit 1.1.0; 4: the low tasks
                                         # with the skill in the loop, toolkit 1.1.1; 5: the low tasks are open robot
                                         # control, no skill in the loop; 6: the BOSS (level 4), the rules
@@ -80,6 +80,7 @@ REVISION = "curling_g1-13"              # v0.2 sport revision (1: clone of curli
                                         # in their decisions, joint sensing (the sensor log's joints: its reading),
                                         # gains above the stability bound clipped, a release > 3.35 m/s a fault, the
                                         # seat's GPU training kit (seat/g1_twin.xml, g1_chain.json);
+                                        # 15: the cameras declared per turn (TaskSpec only; play unchanged);
                                         # curling: 2 noise streams, 3 hidden ice kd, 4 the levels
                                         # revised; how the levels decide: README.md "Revision history")
 STREAM_SPORT = "curling"                # core.rng hashes cfg.sport into every stream: the ice and the coin toss are drawn

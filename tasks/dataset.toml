@@ -91,19 +91,19 @@ digest = "sha256:299c6fb080671393070d61ecd752c1b4019345a0aa46bd3b4f480d46930f77b
 
 [[tasks]]
 name = "robot-coding-bench/curling_g1-duel-engineer-persistent-standard"
-digest = "sha256:b7240ece793a2d947d48df5a268210aeae6bcf1493ba0ed9778d54213c01a4fa"
+digest = "sha256:10862faeae0b9a6bde0de7a3143ba232924d64d0088bfbafdafa853b2d289d82"
 
 [[tasks]]
 name = "robot-coding-bench/curling_g1-duel-engineer-standard"
-digest = "sha256:cb8fb09ce6670224ab2bfdb824bc2b206961939b9db770200f3dd793661c3470"
+digest = "sha256:fdffe7ec48f4c65162d5317f8ba4a5de88038548f028b4fe2558bd5031fd9c31"
 
 [[tasks]]
 name = "robot-coding-bench/curling_g1-match-engineer-persistent-standard"
-digest = "sha256:51d979f42b59a0e4601c091bae382a23dca66c4260bbe29b25ed3d41e5a6cacb"
+digest = "sha256:37a1d7c8cf013f724d201aef01fa2b05ec0fe10b30e72dbb4e6847ea571f1216"
 
 [[tasks]]
 name = "robot-coding-bench/curling_g1-match-engineer-standard"
-digest = "sha256:f1fe107403e7ae08bed5300ba8512ccb42a37273ae75409c3b12ecbcb7084d6a"
+digest = "sha256:e324528b262650c97967cd93a28d7904a15a286b902e7a2c9067e1243d995ac6"
 
 [[tasks]]
 name = "robot-coding-bench/drone-duel-athlete-standard"

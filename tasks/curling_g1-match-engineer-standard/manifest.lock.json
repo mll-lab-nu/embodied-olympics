@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:8b0792c7259e8cda3642baca50a6aea2cb5406980a2c9b3b20d49500f39c9ef2",
+   "digest": "sha256:c3cbb4313786a8242b6bd5eec4444d6e3740db0b0ea88887a3db6d34f1ce87e6",
    "in": "official_runtime",
    "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:176690548cb3c120107082bb548f2df163c84de59debfae9d19225b1e3aeb805",
-   "ref": "curling_g1-judge@curling_g1-13"
+   "digest": "sha256:90719741eab8acd2539e5739d1301162445e959784c2c2a0d3f6f6e876eb41e4",
+   "ref": "curling_g1-judge@curling_g1-15"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:54f10d1de21dffb8f0fea50ae31f6f0ef16da59f3d3688c1d1c8e55fd7b3e1e8",
+   "digest": "sha256:d7474a6711191a1fa1ce068e783bcbf3349c85709f1daac29c947d763925b9ec",
    "in": "seat_runtime",
-   "ref": "curling_g1-practice@curling_g1-13"
+   "ref": "curling_g1-practice@curling_g1-15"
   },
   "practice_player": {
    "digest": "sha256:999f5e43f4339325e0b30eaf2997ceda8652a731ffda691bf9c460b49d356e94",
    "in": "official_runtime",
-   "ref": "curling_g1-practice-player@curling_g1-13"
+   "ref": "curling_g1-practice-player@curling_g1-15"
   },
   "practice_world": {
-   "digest": "sha256:38d2f0caa9eb227cad83bdf4b2b4a1c49acbddbedb64daa1a6a578fd8d0fbf03",
+   "digest": "sha256:7c14ea8d7cd1d4348d4373034bf1a1d45de14ce9ccb9b301a71bdc5ed6fa51bc",
    "in": "official_runtime",
-   "ref": "curling_g1-practice-world@curling_g1-13"
+   "ref": "curling_g1-practice-world@curling_g1-15"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
@@ -39,28 +39,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:5f16527665f3e6af6e1215b74da4a3a8b56020502fca957f58144cc1be54f67d",
+   "digest": "sha256:d12edb328f7f1f0df5d048f1855c05484e5f954058eeb0f4eff63b4b99a65e21",
    "in": "seat_runtime",
    "ref": "curling-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b1cdedb1890ddb5ec94dd898e4092afde7fffdacd4c4dd8b472534b820597536",
+   "digest": "sha256:c351ab5ceaae5aeee9ccab87973cb41bccdf0fefc5171dd2fe1a346f582f0a6d",
    "ref": "build:environment"
   },
   "toolkit": {
    "digest": "sha256:edcd876a92335df7c82366478133b2e3d111efba6ecf87d89537d0bcc0cdc95d",
    "in": "seat_runtime",
-   "ref": "curling_g1-toolkit@curling_g1-13"
+   "ref": "curling_g1-toolkit@curling_g1-15"
   },
   "world_decl": {
-   "digest": "sha256:bb68eb9f78ce5f8144a606f96f9b2568f6c029316cb5594e0308521008423693",
+   "digest": "sha256:410656f9a9cfadb2d6353f83c25d793bf2722164093cd6ffffb56ba0503f2b38",
    "in": "official_runtime",
-   "ref": "curling_g1-world-decl@curling_g1-13"
+   "ref": "curling_g1-world-decl@curling_g1-15"
   },
   "world_plugin": {
-   "digest": "sha256:ee72203ef22818bc7ba24d883882f0b0f84ed940e77985f4a111a808c0f59b19",
+   "digest": "sha256:eea9e510d7b1f8b4b1927cc37b09918a45b042a0e71253e25a8c379951a72ecf",
    "in": "official_runtime",
-   "ref": "curling_g1-world@curling_g1-13"
+   "ref": "curling_g1-world@curling_g1-15"
   }
  },
  "compat": {
@@ -92,6 +92,16 @@
   "core": "0.5.37",
   "declared": [
    {
+    "declared": "per turn: one image of the world as it stands for each observation the seat asks for (the world waits for the seat's act, so no frame rate, no camera latency and no render miss apply)",
+    "path": "sensors.cameras[house].rate_hz",
+    "source": "sport.toml [observation] camera_rate = \"per_turn\"; [sport] protocol = turn"
+   },
+   {
+    "declared": "per turn: one image of the world as it stands for each observation the seat asks for (the world waits for the seat's act, so no frame rate, no camera latency and no render miss apply)",
+    "path": "sensors.cameras[head].rate_hz",
+    "source": "sport.toml [observation] camera_rate = \"per_turn\"; [sport] protocol = turn"
+   },
+   {
     "declared": "turn-based: only model access lost, the default rule max(300 s, 5 % of the session; the preparation give-back aside); world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it",
     "path": "integrity.tolerance",
     "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] turn_based_timing"
@@ -111,14 +121,6 @@
    {
     "path": "slots.sides[B].controller.level",
     "why": "one task holds levels [1, 2, 3, 4] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
-   },
-   {
-    "path": "sensors.cameras[house].rate_hz",
-    "why": "turn-based: an image on request, no frame rate"
-   },
-   {
-    "path": "sensors.cameras[head].rate_hz",
-    "why": "turn-based: an image on request, no frame rate"
    }
   ],
   "generator": "gen-2",
@@ -133,16 +135,16 @@
   },
   "legacy_task_id": "curling_g1-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:987313e19dc257b04bdc2d2a1c5d2f284251071277fa04086e532c62e8c407d0",
+   "source": "sha256:e9a53f8c3d817e1adbd0465edeca8fa60e04c0e5aa965c44ad17988118262886",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "curling_g1-13"
+  "sport_revision": "curling_g1-15"
  },
  "schema": "eo-task-lock/1",
  "task_key": "curling-g1-match-engineer",
  "taskspec": {
-  "digest": "sha256:e101d44757005224a60c908f1f754b149b4c7fad9bba6c99f0fba77b376042bb",
+  "digest": "sha256:c93f9dd1293294a9a457ec6037e8b5d46c32d6f018c3605b1e8872f408bb9f32",
   "path": "taskspec.json"
  }
 }
