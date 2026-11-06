@@ -18,10 +18,11 @@ RO_SEAT_LOST_S (default 300) counts as over, and so does a match past RO_SEAT_HO
 Re-wake (wake.py, decided 10-24): an adapter that passes `rerun` (its harness again, on its own session, with a
 prompt) has an exited harness woken at each review window due from its seat and once at full time, event-driven (the
 seat's watch blocks on the world), within the wake settings (the adapter's `_wake`; off: the plain lifecycle).
-Preparation wake: a harness that ends ABNORMALLY while the world is still in its preparation
-(session_end.py: the exit, else the adapter's END_STREAM) is run once more on its session with wake.prep_prompt, as the
-seat's session (held, reclaimed, its exit noted like the first one's); a normal end, or any end after the kick-off, is
-not.
+Preparation wake: a harness session that ends while the world is still in its preparation is run again on its
+session with wake.prep_prompt, as the seat's session (held, reclaimed, its exit noted like the first one's): after an
+abnormal end (session_end.py: the exit, else the adapter's END_STREAM; a provider's content / safety block included),
+and after a normal end while the seat has not sent `game start` (the world's own view), within the wake settings'
+limits (wake.py: prep_wakes, prep_min_gap_s, prep_min_left_s); any end after the kick-off is not.
 
 carry_in(): the persistent format on HarborBackend (framework/backends/harbor.py): before the
 harness is installed, the seat's include paths are emptied and the carry-in snapshot is unpacked into them (as root),
@@ -54,6 +55,11 @@ except ImportError:                        # loaded outside the package (the tes
 SESSION_COMMAND = "python3 -m ro_client --session"
 SESSION_TIMEOUT_S = 960          # > T0_WAIT_S (600 s) + the client's connect wait; RO_SESSION_WAIT_S bounds the client
 STATUS_COMMAND = "game status 2>/dev/null"          # the whole reply: its top-level phase / done come first
+# the seat's own name (the realtime status' `ready` is per seat): its client settings, as wake_watch.py reads them
+SEAT_COMMAND = ("python3 -c 'import json, ro_client; print(json.dumps({\"seat\": ro_client.settings()[\"seat\"]}))' "
+                "2>/dev/null; true")
+NOT_STARTED, STARTED = "start", "waiting for the opponent to start"   # a turn-based seat's `turn` in the preparation
+NORMAL_BEFORE_START = "normal end before start"     # a preparation wake's reason after a normal end
 OVER_PHASES = ("over", "finished")
 RECLAIM_COMMAND = "kill -TERM -1 2>/dev/null; sleep 5; kill -KILL -1 2>/dev/null; true"   # the seat user's processes
 RECLAIM_WAIT_S = 30.0            # after the reclaim, how long the adapter waits for its cancelled harness to return
@@ -83,13 +89,14 @@ async def open_seat_session(agent, environment) -> bool:
     return ok
 
 
-def status_view(text: str) -> dict:
-    """`game status`'s output -> {"answered", "over", "phase", "prepare_left_s"}: the match state's own `phase` /
-    `done`, where the reply keeps it: at the top (a realtime reply is the state), under `now` (earlier cores) or under
-    `state` (a turn-based reply: {"state", "deadlines"}); the reply's own `deadlines` (core 0.5.14). Deeper fields of the
-    same names (a sport's observation, the seat's finished requests) never count, and a reply that does not parse is no
-    answer."""
-    out = {"answered": False, "over": False, "phase": None, "prepare_left_s": None}
+def status_view(text: str, seat: str | None = None) -> dict:
+    """`game status`'s output -> {"answered", "over", "phase", "prepare_left_s", "started"}: the match state's own
+    `phase` / `done`, where the reply keeps it: at the top (a realtime reply is the state), under `now` (earlier cores)
+    or under `state` (a turn-based reply: {"state", "deadlines"}); the reply's own `deadlines` (core 0.5.14). Deeper
+    fields of the same names (a sport's observation, the seat's finished requests) never count, and a reply that does
+    not parse is no answer. started: this seat has sent `game start` (a turn-based state's own `turn`; a realtime
+    state's `ready` of `seat`, which is the start in the preparation), None when the reply does not tell."""
+    out = {"answered": False, "over": False, "phase": None, "prepare_left_s": None, "started": None}
     t = text or ""
     i = t.find("{")
     if i < 0:
@@ -107,6 +114,11 @@ def status_view(text: str) -> dict:
         return out
     out["phase"] = str(n.get("phase") or "") or None
     out["over"] = n.get("done") is True or str(n.get("phase") or "") in OVER_PHASES
+    ready = n.get("ready")
+    if n.get("turn") in (NOT_STARTED, STARTED) and (seat is None or n.get("seat") in (None, seat)):
+        out["started"] = n["turn"] == STARTED
+    elif seat is not None and isinstance(ready, dict) and isinstance(ready.get(seat), bool):
+        out["started"] = ready[seat] if out["phase"] == "prepare" else True
     dl = d.get("deadlines") if isinstance(d.get("deadlines"), dict) else {}
     try:
         out["prepare_left_s"] = float(dl["prepare_left_s"]) if dl.get("prepare_left_s") is not None else None
@@ -158,13 +170,18 @@ async def _over_now(agent, environment) -> bool:
     return match_over(str(getattr(r, "stdout", "") or ""))
 
 
-async def _note_exit(agent, environment, status: str, reason: str | None = None, woken: str | None = None) -> None:
-    rec = {"at": time.time(), "status": status, "end": "abnormal" if reason else "normal", "reason": reason,
-           **({"woken": woken} if woken else {})}
+async def _note_exit(agent, environment, status: str, reason: str | None = None, woken: str | None = None,
+                     at: float | None = None, blocks: list | None = None, view: dict | None = None) -> None:
+    rec = {"at": time.time() if at is None else at, "status": status, "end": "abnormal" if reason else "normal",
+           "reason": reason, **({"woken": woken} if woken else {})}
+    if view and view.get("answered"):                # where the match stood (the preparation wake's evidence)
+        rec.update(phase=view.get("phase"), started=view.get("started"))
+    if blocks:                                       # the provider's block notices in this session
+        rec["provider_blocks"] = blocks
     log = getattr(agent, "logger", None)
     if log:
         log.info("harness exited (%s, %s%s)%s", status, rec["end"], f": {reason}" if reason else "",
-                 ": woken once to continue its preparation" if woken else
+                 ": woken again to continue its preparation" if woken else
                  ": the seat stays in the match until it is over")
     try:
         await agent.exec_as_agent(environment, command="mkdir -p /logs/agent && printf %s "
@@ -187,44 +204,103 @@ async def _stream_offset(agent, environment) -> int:
         return 0
 
 
-async def _end_reason(agent, environment, exc, offset: int = 0) -> str | None:
-    """Why the harness session ended abnormally (session_end.py), None for a normal end: its exception, else its
-    stream's terminal event (since `offset` for an appended stream). Never raises."""
-    r = session_end.from_exit(exc)
-    if r:
-        return r
+async def _end_info(agent, environment, exc, offset: int = 0) -> tuple:
+    """(reason, blocks): why the harness session ended abnormally (session_end.py), None for a normal end: its
+    exception, else its stream's terminal event (since `offset` for an appended stream); the provider block notices
+    its stream shows in this run (with their wall times where the adapter declares STEP_TIMES). Never raises."""
+    reason = session_end.from_exit(exc)
     st = session_end.stream_of(agent)
     if st is None:
-        return None
+        return reason, []
     try:
         out = await agent.exec_as_agent(environment, command=session_end.tail_command(st[0], offset if st[2] else 0),
                                         timeout_sec=60)
-        return session_end.classify(st[1], str(getattr(out, "stdout", "") or ""))
+        text = str(getattr(out, "stdout", "") or "")
     except Exception:  # noqa: BLE001  (an unreadable stream: no evidence, a normal end)
-        return None
+        return reason, []
+    blocks = session_end.blocks(st[1], text)
+    tm = session_end.times_of(agent) if blocks else None
+    if tm is not None:
+        try:
+            r = await agent.exec_as_agent(environment, command=session_end.times_command(tm[0]), timeout_sec=60)
+            blocks = session_end.blocks(st[1], text, session_end.step_times(tm[1], str(getattr(r, "stdout", "") or "")))
+        except Exception:  # noqa: BLE001
+            pass
+    return reason or session_end.classify(st[1], text), blocks
 
 
-async def _prep_due(agent, environment, ps: dict | None, used: int) -> dict | None:
-    """The world's view when a preparation wake is due now (the match still in its preparation, enough of it left, the
-    per-match count not spent), else None."""
-    if ps is None or used >= int(ps["prep_wakes"]):
+async def _own_seat(agent, environment) -> str | None:
+    """This seat's name (SEAT_COMMAND, kept on the adapter once read), None when the seat does not tell."""
+    name = getattr(agent, "_eo_seat_name", None)
+    if name:
+        return name
+    try:
+        r = await agent.exec_as_agent(environment, command=SEAT_COMMAND, timeout_sec=60)
+        d = wake_mod._last_json(str(getattr(r, "stdout", "") or "")) or {}
+    except Exception:  # noqa: BLE001
         return None
+    name = d.get("seat") if isinstance(d.get("seat"), str) and d.get("seat") else None
+    if name:
+        try:
+            agent._eo_seat_name = name
+        except AttributeError:
+            pass
+    return name
+
+
+async def _prep_view(agent, environment) -> dict | None:
+    """The world's view for the preparation wake (status_view with this seat's start), None when unreadable."""
+    seat = await _own_seat(agent, environment)
     try:
         r = await agent.exec_as_agent(environment, command=STATUS_COMMAND, timeout_sec=60)
     except Exception:  # noqa: BLE001
         return None
-    v = status_view(str(getattr(r, "stdout", "") or ""))
-    if not v["answered"] or v["over"] or v["phase"] != "prepare":
-        return None
+    return status_view(str(getattr(r, "stdout", "") or ""), seat)
+
+
+def _prep_ok(ps: dict, used: int, reason: str | None, v: dict | None) -> bool:
+    """A preparation wake is due on this view: still in the preparation, enough of it left, the per-match count not
+    spent, and an abnormal end or a seat that has not started (a seat whose start is not known counts as not started:
+    the nudge then says "if")."""
+    if v is None or not v["answered"] or v["over"] or v["phase"] != "prepare" or used >= int(ps["prep_wakes"]):
+        return False
     left = v["prepare_left_s"]
     if left is not None and left < float(ps.get("prep_min_left_s") or 0):
-        return None
-    return v
+        return False
+    return bool(reason) or v["started"] is not True
 
 
-async def _prep_wake(agent, environment, rerun, n: int, reason: str, view: dict):
+async def _prep_due(agent, environment, ps: dict | None, used: int, reason: str | None = None,
+                    since: float | None = None, watch=None) -> tuple:
+    """(due, view): whether a preparation wake is due now (_prep_ok), and the world's view (None: not read). A session
+    that ended less than prep_min_gap_s after it started (`since`, monotonic) waits for the rest of the gap first (the
+    match's end, `watch`, ends the wait: no wake), and the view is read again after it."""
+    if ps is None:
+        return False, None
+    v = await _prep_view(agent, environment)
+    if not _prep_ok(ps, used, reason, v):
+        return False, v
+    wait = (since + float(ps.get("prep_min_gap_s") or 0) - time.monotonic()) if since is not None else 0.0
+    if wait > 0:
+        log = getattr(agent, "logger", None)
+        if log:
+            log.info("preparation wake due: waiting %.0f s (the minimum gap between sessions)", wait)
+        if watch is not None:
+            await asyncio.wait({watch}, timeout=wait)
+            if watch.done():
+                return False, v
+        else:
+            await asyncio.sleep(wait)
+        v = await _prep_view(agent, environment)
+        if not _prep_ok(ps, used, reason, v):
+            return False, v
+    return True, v
+
+
+async def _prep_wake(agent, environment, rerun, n: int, reason: str | None, view: dict):
     """Start the preparation wake n: the transcripts kept (as before a review wake), the harness run again on its
     session with wake.prep_prompt. Returns (its task, its record so far)."""
+    reason = reason or NORMAL_BEFORE_START
     keep = "; ".join(f"[ -f /logs/agent/{f} ] && cp -f /logs/agent/{f} /logs/agent/{f}.before-wake-{n}"
                      for f in wake_mod.TRANSCRIPTS)
     try:
@@ -232,14 +308,14 @@ async def _prep_wake(agent, environment, rerun, n: int, reason: str, view: dict)
     except Exception:  # noqa: BLE001
         pass
     base = await wake_mod._calls(agent, environment)
-    prompt = wake_mod.prep_prompt(view.get("prepare_left_s"))
+    prompt = wake_mod.prep_prompt(view.get("prepare_left_s"), view.get("started"))
     log = getattr(agent, "logger", None)
     if log:
-        log.info("seat woken (%d, prepare) after an abnormal end (%s); %s s of preparation left", n, reason,
+        log.info("seat woken (%d, prepare) after its session ended (%s); %s s of preparation left", n, reason,
                  view.get("prepare_left_s"))
     rec = {"n": n, "why": "prepare", "step": None, "t_sim": None, "start": round(time.time(), 3), "reason": reason,
-           "prepare_left_s": view.get("prepare_left_s"), "prompt_chars": len(prompt), "events": 0, "usage": None,
-           "review_sent": None, "_base": base}
+           "started": view.get("started"), "prepare_left_s": view.get("prepare_left_s"), "prompt_chars": len(prompt),
+           "events": 0, "usage": None, "review_sent": None, "_base": base}
     return asyncio.ensure_future(rerun(prompt)), rec
 
 
@@ -285,23 +361,26 @@ async def run_seat(agent, environment, harness, rerun=None) -> None:
     ps = wake_mod.prep_settings(agent) if rerun is not None else None     # the preparation wake
     offset = await _stream_offset(agent, environment)
     first = task = asyncio.ensure_future(harness)
+    since = time.monotonic()                     # the current session's start (the preparation wake's gap)
     watch = asyncio.ensure_future(wait_match_over(agent, environment))
     prep, preps = None, 0                        # the running preparation wake's record; how many this match had
     try:
         while True:
             done, _ = await asyncio.wait({task, watch}, return_when=asyncio.FIRST_COMPLETED)
             if task in done:
+                at = time.time()
                 exc = task.exception()
-                reason = await _end_reason(agent, environment, exc, offset)
-                view = await _prep_due(agent, environment, ps, preps) if reason else None
+                reason, blocks = await _end_info(agent, environment, exc, offset)
+                due, view = await _prep_due(agent, environment, ps, preps, reason, since, watch)
                 await _note_exit(agent, environment, "ok" if exc is None else type(exc).__name__, reason,
-                                 "prepare" if view is not None else None)
+                                 "prepare" if due else None, at=at, blocks=blocks, view=view)
                 if prep is not None:
                     await _end_prep_wake(agent, environment, prep, None, reason)
                     prep = None
-                if view is not None:                     # abnormal, in the preparation: once more, on its session
+                if due:                                  # in the preparation: again, on its session
                     preps += 1
                     offset = await _stream_offset(agent, environment)
+                    since = time.monotonic()
                     task, prep = await _prep_wake(agent, environment, rerun, preps, reason, view)
                     continue
                 ws = wake_mod.settings(agent) if rerun is not None else None   # an error exit is woken too
@@ -422,28 +501,33 @@ async def harness_only(agent, environment, harness, rerun=None) -> None:
     place: the backend, which reads the match end from the world's own report)."""
     ps = wake_mod.prep_settings(agent) if rerun is not None else None     # the preparation wake
     offset = await _stream_offset(agent, environment)
+    since = time.monotonic()
     failed = None
     try:
         await harness
     except Exception as exc:  # noqa: BLE001  (a harness that ended in an error is woken too; its error is kept)
         failed = exc
-    reason = await _end_reason(agent, environment, failed, offset)
-    view = await _prep_due(agent, environment, ps, 0) if reason else None
-    await _note_exit(agent, environment, "ok" if failed is None else type(failed).__name__, reason,
-                     "prepare" if view is not None else None)
-    preps = 0
-    if view is not None:                  # abnormal, in the preparation: once more, on its session (the backend
-        preps = 1                         # reclaims it at match end + grace, as the first one)
+    exc, prep, preps = failed, None, 0
+    while True:                           # in the preparation: again, on its session (the backend reclaims a woken
+        at = time.time()                  # session at match end + grace, as the first one)
+        reason, blocks = await _end_info(agent, environment, exc, offset)
+        due, view = await _prep_due(agent, environment, ps, preps, reason, since)
+        await _note_exit(agent, environment, "ok" if exc is None else type(exc).__name__, reason,
+                         "prepare" if due else None, at=at, blocks=blocks, view=view)
+        if prep is not None:
+            await _end_prep_wake(agent, environment, prep, None, reason)
+            prep = None
+        if not due:
+            break
+        preps += 1
         offset = await _stream_offset(agent, environment)
+        since = time.monotonic()
         task, prep = await _prep_wake(agent, environment, rerun, preps, reason, view)
-        again = None
+        exc = None
         try:
             await task
-        except Exception as exc:  # noqa: BLE001
-            again = exc
-        end = await _end_reason(agent, environment, again, offset)
-        await _note_exit(agent, environment, "ok" if again is None else type(again).__name__, end)
-        await _end_prep_wake(agent, environment, prep, None, end)
+        except Exception as e:  # noqa: BLE001
+            exc = e
     ws = wake_mod.settings(agent) if rerun is not None else None
     if ws is not None and await _over_now(agent, environment):
         ws = None                         # the session stayed until full time: never woken (nor at full time)

@@ -21,15 +21,22 @@ Record: /logs/agent/harness_wakes.jsonl, one line per wake {"n", "why", "step", 
 to <name>.before-wake-<n> first. framework/analyze joins the lines with the world's reviews (woken / in-session /
 missed) and the harness transcripts (tokens per wake).
 
-The preparation wake: a seat whose harness session ends ABNORMALLY while the match is still in its
-preparation (the harness failed, the provider refused or blocked a reply: session_end.py tells, per harness) is woken
-once more on its own session with prep_prompt (the same text for every harness), so it can go on preparing. A normal end
-(the model ended its turn) is never woken there, and nothing is woken this way after the kick-off (play has the wakes
-above). At most `prep_wakes` per match (default 1; 0 = off). The woken session is the seat's session again: it is held
+The preparation wake: a seat whose harness session ends while the match is still in its preparation is woken again on
+its own session with prep_prompt (the same text for every harness and every reason), so it can go on preparing:
+  * after a normal end (the model ended its turn) while its seat has not sent `game start` (the world's own view:
+    `ready` of a realtime match, `turn` of a turn-based one); a seat that has started is not woken after a normal end;
+  * after an abnormal end (the harness failed, the provider refused or blocked a reply: a content / safety block that
+    ends the turn is retryable; session_end.py tells, per harness), started or not.
+Limits (the same settings as above, per task): at most `prep_wakes` per match (0 = off), each at least
+`prep_min_gap_s` after the previous session started (a session that ends sooner waits for the rest of the gap; the
+seat's status is read again after it), never with less than `prep_min_left_s` of the preparation left. Nothing is
+woken this way after the kick-off (play has the wakes above). The woken session is the seat's session again: it is held
 and reclaimed like the first one (seat_session.run_seat), with no call or wall budget of its own. Its record is a
-harness_wakes.jsonl line with why "prepare" (+ "reason": the abnormal end that woke it, "prepare_left_s", "exit": how
-the woken session ended), and every harness exit is a harness_exits.jsonl line ({"at", "status", "end": "normal" |
-"abnormal", "reason"}).
+harness_wakes.jsonl line with why "prepare" (+ "reason": the abnormal end that woke it, or "normal end before start",
+"started", "prepare_left_s", "exit": how the woken session ended), and every harness exit is a harness_exits.jsonl
+line ({"at", "status", "end": "normal" | "abnormal", "reason", "phase", "started", "provider_blocks": [{"step",
+"at"}]}: the provider's block notices in that session, with their wall time where the harness keeps one).
+The nudge states the time left and the start rule only: never how to play.
 """
 from __future__ import annotations
 
@@ -41,8 +48,9 @@ from pathlib import Path
 
 DEFAULTS = {"on": ["review", "full_time"], "max_wakes": 16, "max_calls": 24, "after_window_s": 120.0,
             "max_wall_s": 600.0, "watch_s": 3000.0,
-            "prep_wakes": 1,            # abnormal session ends in the preparation woken at most this often
-            "prep_min_left_s": 10.0}    # ... while at least this much preparation is left (None left: no limit)
+            "prep_wakes": 8,            # session ends in the preparation woken at most this often per match
+            "prep_min_gap_s": 60.0,     # ... each at least this long after the previous session started
+            "prep_min_left_s": 60.0}    # ... while at least this much preparation is left (None left: no limit)
 WATCH_REMOTE = "/tmp/eo_wake/wake_watch.py"
 STATE = "/tmp/eo_wake/state.json"
 RECORD = "/logs/agent/harness_wakes.jsonl"
@@ -81,7 +89,7 @@ def settings(agent) -> dict | None:
 def prep_settings(agent) -> dict | None:
     """The seat's preparation-wake settings (DEFAULTS updated by the adapter kwarg `wake`), None when it is off: waking
     off altogether (`wake` false) or prep_wakes 0. Independent of `on` (a turn-based task has no review wakes, its
-    preparation is woken all the same)."""
+    preparation is woken all the same). prep_min_gap_s / prep_min_left_s: numbers (a bad value: the default)."""
     own = getattr(agent, "_wake", None)
     if own is False or own == "off":
         return None
@@ -95,20 +103,33 @@ def prep_settings(agent) -> dict | None:
     if n <= 0:
         return None
     s["prep_wakes"] = n
+    for k in ("prep_min_gap_s", "prep_min_left_s"):
+        try:
+            s[k] = max(0.0, float(s.get(k) if s.get(k) is not None else DEFAULTS[k]))
+        except (TypeError, ValueError):
+            s[k] = DEFAULTS[k]
     return s
 
 
-def prep_prompt(left_s) -> str:
-    """The preparation wake's prompt: the same text for every harness and every reason (module text)."""
+def prep_prompt(left_s, started: bool | None = None) -> str:
+    """The preparation wake's prompt: the same text for every harness and every reason (module text); `started`: the
+    seat has sent `game start` (None: not known)."""
     if left_s is None:
         left = "Preparation time remains (`game time` shows how much)."
     else:
         m = int(max(0.0, float(left_s)) // 60)
         left = (f"About {m} minute{'s' if m != 1 else ''} of preparation remain" if m >= 1 else
                 "Less than a minute of preparation remains") + " (`game time` shows the exact time)."
-    return ("Your session ended unexpectedly during the preparation, before the match started. The platform has woken "
-            "you once, on the same session, so that you can continue. " + left + " Your files in /app/output are as "
-            "you left them and `game program status` shows what runs. Continue preparing where you left off.")
+    rule = "deploy your program and send `game start` before the preparation ends, or your side loses (no-show)."
+    if started is True:
+        start = "Your seat has already sent `game start`; the match begins when every seat has started."
+    elif started is False:
+        start = "Your seat has not sent `game start` yet: " + rule
+    else:
+        start = "If your seat has not sent `game start` yet, " + rule
+    return ("Your session ended during the preparation, before the match started. The platform has woken you on the "
+            "same session so that you can continue. " + left + " " + start + " Your files in /app/output are as you "
+            "left them and `game program status` shows what runs. Continue preparing where you left off.")
 
 
 def pop_kwargs(kwargs: dict):

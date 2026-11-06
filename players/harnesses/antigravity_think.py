@@ -61,6 +61,9 @@ class AntigravityThink(SeatThink, AntigravityCli):
     # how a session ended (session_end.py; the preparation wake): agy exits 0 when Gemini's filter blocks a
     # reply, so its stream's `result` event tells; appended over the runs (`tee -a`)
     END_STREAM = ("/logs/agent/antigravity.jsonl", "antigravity", True)
+    # the steps' wall times (session_end.py: when each provider block happened): agy's own transcript, which the
+    # adapter collects after every run (_build_collect_trajectory_command)
+    STEP_TIMES = ("/logs/agent/antigravity-cli.trajectory.jsonl", "antigravity")
 
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):
         kwargs = self._seat_init(kwargs, think_proxy_url)

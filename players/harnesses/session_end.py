@@ -1,7 +1,10 @@
 """How a harness session ended: normally (the model ended its turn, or stopped by itself) or abnormally (the harness
-process failed, the provider refused or blocked a reply, a fatal API error). A seat whose session ends
-abnormally during the preparation is woken once more (seat_session.run_seat, wake.prep_prompt); a normal end is never
-woken there.
+process failed, the provider refused or blocked a reply, a fatal API error). A seat whose session ends during the
+preparation is woken again (seat_session.run_seat, wake.prep_prompt): after an abnormal end always, after a normal end
+while its seat has not sent `game start`; the reason found here is recorded with the exit. A provider's content / safety
+block that ends the turn is an abnormal end (retryable), and every block notice the run's stream shows is counted
+(blocks(): the step, and its wall time where the adapter declares STEP_TIMES, a file of the harness's own with the
+steps' times).
 
 Two kinds of evidence, the same for every adapter:
   * the exit: the adapter's harness coroutine raised (Harbor's exec raises on a non-zero exit code:
@@ -15,8 +18,10 @@ Per harness (the stream's terminal events, checked on the pinned versions' real 
   codex        `codex exec --json`: the last turn's {"type": "turn.failed"} (Codex then also exits 1); the
                {"type": "error", "message": "Reconnecting... n/5 ..."} lines of a retried stream are not an end
   antigravity  agy --output-format stream-json, the run's {"event": "result"}: a status other than SUCCESS, or a SUCCESS
-               whose whole response is the provider's block notice ("This request was blocked by Gemini's filters";
-               agy ends its session on it with exit code 0, so only the stream tells)
+               whose last answer is the provider's block notice ("This request was blocked by Gemini's filters": the
+               last agent_response step's text, or the result's last line; agy ends its session on it with exit
+               code 0 and joins the session's answers into one response, so only the stream tells); blocks: every
+               agent_response step whose text is the notice
   dsh          DeepSeek Harness --json: the run's last {"type": "status", "phase": "turn_end"} with a reason kind other
                than "completed" (dsh exits 1 then too), or a {"type": "error"} line
 Where no stream is declared (Kimi Code, Grok Build, Muse Code, the stub seats without a stream) only the exit counts: an
@@ -26,6 +31,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 
 TAIL_BYTES = 262144                 # the end of the stream holds the terminal event; a long line is cut, never parsed
 REASON_CHARS = 200
@@ -85,9 +91,53 @@ def antigravity(text: str) -> str | None:
     if status and status != "SUCCESS":
         return f"antigravity result {status}: {_cut(last.get('error') or last.get('finished_reason'))}".rstrip(": ")
     resp = str(last.get("response") or "")
-    if any(p.search(resp) for p in BLOCK_NOTICES):
-        return f"antigravity provider block: {_cut(resp)}"
+    tail = [x for x in resp.splitlines() if x.strip()]
+    steps = _agy_answers(text)
+    final = steps[-1]["text"] if steps else ""
+    for cand in (final, tail[-1] if tail else ""):
+        if _is_block(cand):
+            return f"antigravity provider block: {_cut(cand)}"
     return None
+
+
+def _is_block(text: str) -> bool:
+    return any(p.search(text or "") for p in BLOCK_NOTICES)
+
+
+def _agy_answers(text: str) -> list:
+    """The run's agent_response steps with text, in order: [{"step", "text"}]."""
+    steps: dict = {}
+    order: list = []
+    for d in _events(text):
+        if d.get("event") != "step_update" or not isinstance(d.get("step_update"), dict):
+            continue
+        u = d["step_update"]
+        i = u.get("step_index")
+        if i not in steps:
+            steps[i] = {"step": i, "type": u.get("step_type"), "text": ""}
+            order.append(i)
+        if isinstance(u.get("text_delta"), str):
+            steps[i]["text"] += u["text_delta"]
+    return [steps[i] for i in order if steps[i]["type"] == "agent_response" and steps[i]["text"].strip()]
+
+
+def antigravity_blocks(text: str) -> list:
+    return [a["step"] for a in _agy_answers(text) if _is_block(a["text"])]
+
+
+def antigravity_times(text: str) -> dict:
+    """agy's trajectory (antigravity-cli.trajectory.jsonl, collected after every run): {step_index: epoch} of the
+    lines given (the block notices' lines, times_command)."""
+    from datetime import datetime  # noqa: PLC0415
+    out = {}
+    for d in _events(text):
+        i, at = d.get("step_index"), d.get("created_at")
+        if isinstance(i, int) and isinstance(at, str):
+            try:
+                out[i] = round(datetime.fromisoformat(at.replace("Z", "+00:00")).timestamp(), 3)
+            except ValueError:
+                continue
+    return out
 
 
 def dsh(text: str) -> str | None:
@@ -110,12 +160,47 @@ def dsh(text: str) -> str | None:
 
 
 STREAMS = {"claude-code": claude_code, "codex": codex, "antigravity": antigravity, "dsh": dsh}
+# the streams whose provider block notices are known (the steps that show one); the others report none
+BLOCKS = {"antigravity": antigravity_blocks}
+# where a harness keeps the steps' wall times (an adapter's STEP_TIMES: (seat path, kind)): when each block happened
+TIMES = {"antigravity": antigravity_times}
+NOTICE_GREP = "This request was blocked"        # the lines of a STEP_TIMES file that times_command reads
 
 
 def classify(kind: str, text: str) -> str | None:
     """The abnormal-end reason a stream of `kind` shows, None for a normal end (or a stream with no terminal event)."""
     f = STREAMS.get(kind)
     return f(text) if f else None
+
+
+def blocks(kind: str, text: str, times: dict | None = None) -> list:
+    """The provider block notices a stream of `kind` shows in this run: [{"step", "at"}] (at: the epoch the adapter's
+    STEP_TIMES gives for that step, else None); [] for a kind with no known notice."""
+    f = BLOCKS.get(kind)
+    try:
+        return [{"step": i, "at": (times or {}).get(i)} for i in (f(text) if f else [])]
+    except Exception:  # noqa: BLE001  (evidence only: never fails the seat)
+        return []
+
+
+def times_of(agent) -> tuple | None:
+    """The adapter's STEP_TIMES (seat path, kind), None when it declares none (or a kind not known here)."""
+    s = getattr(agent, "STEP_TIMES", None)
+    if not isinstance(s, (tuple, list)) or len(s) < 2 or s[1] not in TIMES:
+        return None
+    return (str(s[0]), str(s[1]))
+
+
+def times_command(path: str) -> str:
+    return f"grep -F {shlex.quote(NOTICE_GREP)} {path} 2>/dev/null | tail -c {TAIL_BYTES}; true"
+
+
+def step_times(kind: str, text: str) -> dict:
+    f = TIMES.get(kind)
+    try:
+        return f(text) if f else {}
+    except Exception:  # noqa: BLE001
+        return {}
 
 
 def from_exit(exc: BaseException | None) -> str | None:

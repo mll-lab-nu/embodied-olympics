@@ -8,10 +8,10 @@ agent shell marker, so its `game ready` counts as the agent's own); MODE:
             review window -> a short `game ready`; the post-match request -> /app/output/controller.toml; then exit.
             STUB_SLOW_WAKE=N: the N-th wake hangs (the wake's budget must stop it)
 
-STUB_PREP_END=crash|blocked (the preparation wake): the first `start` ends abnormally before it deploys,
-while the match is in its preparation: crash = exit code 3; blocked = exit code 0 after an Antigravity-form `result`
-event holding Gemini's block notice in STUB_STREAM (the exit-0 end only the stream tells, session_end.py). A `wake` in
-the preparation then does what `start` does (deploy, wait for the kick-off, exit).
+STUB_PREP_END=crash|blocked|idle (the preparation wake): the first `start` ends before it deploys, while the match is
+in its preparation: crash = exit code 3; blocked = exit code 0 after an Antigravity-form `result` event holding Gemini's
+block notice in STUB_STREAM (the exit-0 end only the stream tells, session_end.py); idle = a normal end (exit code 0, no
+`game start` sent). A `wake` in the preparation then does what `start` does (deploy, wait for the kick-off, exit).
 
 STUB_LOAD=1 (the legal full-load test, tools/fullload.py): from the kick-off on, the seat also runs one CPU burner per
 CPU it may use (nice 19, so the reference program keeps priority inside the seat), holding STUB_LOAD_MEM_FRACTION of
@@ -432,15 +432,17 @@ def main(argv) -> int:
     st = load(path)
     turn = {"mode": mode, "at": round(time.time(), 3)}
     end = os.environ.get("STUB_PREP_END", "")
-    if mode == "start" and end in ("crash", "blocked") and not st["turns"] and state().get("phase") == "prepare":
-        turn["did"] = f"ended abnormally in the preparation ({end})"
+    if (mode == "start" and end in ("crash", "blocked", "idle") and not st["turns"]
+            and state().get("phase") == "prepare"):
+        turn["did"] = (f"ended normally in the preparation before its start ({end})" if end == "idle" else
+                       f"ended abnormally in the preparation ({end})")
         st["turns"].append(turn)
         save(path, st)
         if end == "blocked":
             with open(STREAM, "a") as f:
                 f.write(json.dumps(BLOCKED) + "\n")
             return 0
-        return 3
+        return 0 if end == "idle" else 3
     if mode == "wake" and state().get("phase") == "prepare":   # the preparation wake: go on preparing
         prompt = open(argv[2]).read() if len(argv) > 2 else ""
         st["wakes"] = int(st.get("wakes") or 0) + 1
