@@ -1,6 +1,6 @@
 #!/bin/bash
-# Run one configuration of a one-agent-per-robot team task: the four-seat beach volleyball `team` task (A1, A2 vs
-# B1, B2) or a task whose B side is the scripted team (--task soccer_hsl-team-match-wallclock-program-standard --level L).
+# Run one configuration of a one-agent-per-robot team task: the six-seat soccer_hsl `team` task (A1-A3 vs B1-B3)
+# or a task whose B side is the scripted team (--task soccer_hsl-team-match-wallclock-program-standard --level L).
 #   run_team.sh [--task NAME] --a ENTRANT [--b ENTRANT] [--level L] [--slowdown S] [--seed N|hidden:I] [--first A|B] [--tag TAG]
 #   run_team.sh [--task NAME] --players A1=P,A2=Q[,B1=R,B2=S] [...]      (any player per seat: a mixed team)
 # Side A's seats are played by entrant --a, side B's by --b (a side = one entrant); a task without B seats plays side A
@@ -8,7 +8,7 @@
 # player instead (FWTEST 494f2342, on the Runner wrapper: routes, model locks and markers come from players.toml).
 # A thin wrapper of the framework Runner (framework/run/legacy.py; IMPL-RUN 10-20), as run_duel.sh.
 set -euo pipefail
-task=beachvolleyball-team-program-standard a= b= level= slowdown= seed=1 first=A tag=team players=
+task=soccer_hsl-team-wallclock-program-standard a= b= level= slowdown= seed=1 first=A tag=team players=
 while [ $# -gt 0 ]; do
   case $1 in
     --task) task=$2; shift 2;; --a) a=$2; shift 2;; --b) b=$2; shift 2;; --level) level=$2; shift 2;; --slowdown) slowdown=$2; shift 2;; --seed) seed=$2; shift 2;;

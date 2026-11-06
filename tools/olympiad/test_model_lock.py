@@ -266,13 +266,14 @@ def main() -> int:
         return n
 
     def run_team_sets_the_lock():
-        n = 0
+        n, seats = 0, []
         for a, b in itertools.product(RACE_TEAM_PLAYERS + ("oracle",), repeat=2):
             rc, calls = run(tmp, repo, "run_team.sh", "--a", a, "--b", b)
             assert rc == 0 and len(calls) == 1, (a, b, rc, calls)
-            check_call(calls[0], {"A1": a, "A2": a, "B1": b, "B2": b}, toml)
+            seats = list(seats_of(calls[0]["argv"]))                 # the default team task's seats (A1.. vs B1..)
+            check_call(calls[0], {s: a if s[0] == "A" else b for s in seats}, toml)
             n += 1
-        mixed = dict(zip(("A1", "A2", "B1", "B2"), (RACE_TEAM_PLAYERS + ("oracle",) * 4)[:4]))   # --players: a mixed team
+        mixed = dict(zip(seats, (RACE_TEAM_PLAYERS + ("oracle",) * len(seats))[:len(seats)]))   # --players: a mixed team
         rc, calls = run(tmp, repo, "run_team.sh", "--players", ",".join(f"{s}={p}" for s, p in mixed.items()))
         assert rc == 0 and len(calls) == 1, (mixed, rc, calls)
         check_call(calls[0], mixed, toml)
