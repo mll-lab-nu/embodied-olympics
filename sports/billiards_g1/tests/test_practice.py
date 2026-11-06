@@ -30,7 +30,7 @@ def cut_names() -> list:
 
 def test_exploit_practice_world_public_only():
     """E13: the practice world offers public content only (decided 10-21): opponents none, self and our own practice
-    player on the practice seed (its own rack); never a scripted level or the BOSS (refused). A practice world runs without the private files
+    player on the practice seed (its own rack); never a scripted level (refused). A practice world runs without the private files
     (a fresh process with eightball.py's cut names removed, as in the sandbox: skill.py, builtin_players.py and the
     scripted opponent never used); /set replies {ok} only and no reply or observation holds a ball coordinate. The
     platform skill's public facts (robot_facts.json) are its current ones."""
@@ -46,7 +46,7 @@ def test_exploit_practice_world_public_only():
         assert f in pk["private_official"] and f not in pk["shared_physics"] + pk["public_practice"], f
     assert pk["transitional_cut"] == [] and cut_names() == []          # billiards_g1-11: the opponent's own module
     import eightball_opponent as EO                          # (the plugin's directory is on sys.path now)
-    assert {"LEVELS", "opponent_decision", "boss_decision"} <= set(vars(EO))
+    assert {"LEVELS", "opponent_decision", "trial_decision"} <= set(vars(EO))
     facts = {"bridges": list(skill.BRIDGES), "speed_cap_m_s": {b: skill.speed_cap(b) for b in skill.BRIDGES},
              "break": {"bridge": "cloth", "speed_cap_m_s": skill.BREAK_V}, "reach": skill.reach_table()}
     assert json.loads(json.dumps(facts)) == json.loads((HERE / "robot_facts.json").read_text()), \
@@ -77,7 +77,7 @@ def test_exploit_practice_world_public_only():
             "from core.episode import load_plugin\nfrom core.sport import MatchConfig\n"
             "S = load_plugin(%r)\n"
             "c = MatchConfig(sport='billiards_g1', format='eightball', seats=('A',), seed=4021, first='A', "
-            "action_level='low', level=4)\n"
+            "action_level='low', level=3)\n"
             "out = {}\n"
             "for opp, first in (('none', None), ('self', 'B')):\n"
             "    m = S.build(S.practice_config(c, 'A', opp, 9, None, first=first))\n"

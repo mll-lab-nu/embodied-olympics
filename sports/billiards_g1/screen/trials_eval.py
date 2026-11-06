@@ -1,12 +1,13 @@
-"""The BOSS (eightball_opponent.LEVELS[4]: candidate trials, eightball_opponent.boss_decision) measured.
+"""Level 3's trials (eightball_opponent.LEVELS[3]: candidate trials, eightball_opponent.trial_decision) measured
+(before billiards_g1-12: screen/boss_eval.py, level 4).
 
-    python3 screen/boss_eval.py cost N OUT.json [0] # in the sport's image: N positions from play (racks broken and
+    python3 screen/trials_eval.py cost N OUT.json [0] # in the sport's image: N positions from play (racks broken and
                                                     # played a few shots by the level-2 planner on the cue machine);
-                                                    # the BOSS's decision there with its trials (plugin.py's stroke):
+                                                    # level 3's decision there with its trials (plugin.py's stroke):
                                                     # seconds per shot, candidates tried, how often a trial changes
                                                     # the planner's pick, the trial values (0: without the
                                                     # rehearsal correction)
-    python3 screen/boss_eval.py summary DIR...      # tools/screen/batch.py data dirs: each reference variant's wins
+    python3 screen/trials_eval.py summary DIR...      # tools/screen/batch.py data dirs: each reference variant's wins
                                                     # against each level (Wilson 95 % CI)
 """
 from __future__ import annotations
@@ -42,8 +43,8 @@ def cost(n: int, out: str, rehearse: bool = True) -> None:
     import eightball as E8
     import eightball_opponent as EO
     m = sport.build(MatchConfig(sport="billiards_g1", format="eightball", seats=("A",), seed=1, first="A",
-                                action_level="low", level=4))
-    lv = dict(EO.LEVELS[4], rehearse=rehearse)
+                                action_level="low", level=3))
+    lv = dict(EO.LEVELS[3], rehearse=rehearse)
     rows, seed = [], 0
     while len(rows) < n:
         seed += 1
@@ -54,8 +55,8 @@ def cost(n: int, out: str, rehearse: bool = True) -> None:
             g.shoot(g.turn, EO.opponent_decision(g, g.turn, 2, np.random.default_rng([seed, 5, g.k])))
         if g.done or not g.break_done:
             continue
-        g.execute = m.execute                           # the BOSS's turn: its trials with the platform's stroke
-        cands = EO.boss_candidates(g, g.turn, lv, np.random.default_rng([seed, 104729, g.k]))[:lv["trials"]]
+        g.execute = m.execute                           # level 3's turn: its trials with the platform's stroke
+        cands = EO.trial_candidates(g, g.turn, lv, np.random.default_rng([seed, 104729, g.k]))[:lv["trials"]]
         t0 = time.perf_counter()
         vals = [EO.trial_value(g, g.turn, d, lv) for d in cands]
         dt = time.perf_counter() - t0

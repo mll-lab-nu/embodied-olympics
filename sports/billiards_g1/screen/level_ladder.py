@@ -64,7 +64,7 @@ def decide(g, p: int, level: int, seed: int, read, playable) -> dict:
     import numpy as np
     import eightball_opponent as O
     lv = O.LEVELS[level]
-    privileged = bool(lv.get("boss"))
+    privileged = bool(lv.get("privileged"))
     view = O.view_of(g, level)
     rng = np.random.default_rng([seed, 104729, g.k])
     O.REFUSED.clear()
@@ -115,7 +115,7 @@ def duel(la: int, lb: int, seed: int, breaker: int) -> dict:
     g = E8.Game(seed, breaker)
     g.execute = prog.execute
     levels = {0: la, 1: lb}
-    reads = {p: ([] if O.LEVELS[levels[p]].get("boss") else None) for p in (0, 1)}
+    reads = {p: ([] if O.LEVELS[levels[p]].get("privileged") else None) for p in (0, 1)}
     t = {0: 0.0, 1: 0.0}
     while not g.done:
         p = g.turn

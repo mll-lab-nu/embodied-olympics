@@ -210,7 +210,7 @@ class Player:
         """The candidates in order, each rehearsed (pp_stroke.plan_shot). Its own scatter known (truth.scatter, mode
         strong): each rehearsed stroke is played out as the table will play it (pp_plan.exact), up to TRIAL_K that do
         what they were chosen for are kept and the best outcome is sent (a pot that leaves a next pot at once), as
-        the BOSS tries its best few; the break from the next place while it does not break this rack legally
+        level 3 tries its best few; the break from the next place while it does not break this rack legally
         (pp_plan.break_legal), from the first if none does. Else the first confirmed one (pp_plan.confirm, at the aim
         errors). Its act body, or None (self.legal: the first rehearsed one legal in every draw though not
         confirmed)."""

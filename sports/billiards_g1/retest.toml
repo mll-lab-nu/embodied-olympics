@@ -32,26 +32,26 @@ seat = { cpus = 8, gpus = 0, memory_gb = 16 }
 world_cpus = 12
 platform_cpus = 16                  # the opponent's platform seat (sport.toml [platform_seat]: the track's seat size)
 wall_min = 70                       # the practice player thinks 104 s a turn on average: a rack against it about an hour
-                                    # (11-03, sport.toml [devworld.practice_player] strength); L2 and the BOSS are quicker
+                                    # (11-03, sport.toml [devworld.practice_player] strength); L2 and L3 are quicker
 
 [[retest.opponent]]
 tier = "middle"
 id = "L2"
 level = 2
-en = "scripted L2"
+en = "scripted L2"          # billiards_g1-12: the former level 3 (the former level 2 is dropped)
 
 [[retest.opponent]]
 tier = "strong"
-id = "L4"
-level = 4
-en = "L4 BOSS"
+id = "L3"
+level = 3
+en = "scripted L3 (privileged)"   # billiards_g1-12: the former level 4
 
 [[retest.opponent]]
 tier = "strongest"
 id = "PP"
 level = 21
 retest_only = true
-note = "level 21 (sport.toml [devworld.practice_player] platform_levels): the world's opponent is the practice player, mode strong (plugin.py PPOpponent: its own true table and its coming shot's scatter, whole strokes of joint rows as a low-level seat), in its platform seat's process. Its strength in practice-world duels (11-03, seeds 1-40 / 1-100): the reference beats it 5 of 40; it beats L3 34 of 40 and the BOSS 54 of 100. A level-21 match against the reference: not measured yet"
+note = "level 21 (sport.toml [devworld.practice_player] platform_levels): the world's opponent is the practice player, mode strong (plugin.py PPOpponent: its own true table and its coming shot's scatter, whole strokes of joint rows as a low-level seat), in its platform seat's process. Its strength in practice-world duels (11-03, seeds 1-40 / 1-100): the reference beats it 5 of 40; it beats L2 (then numbered level 3) 34 of 40 and L3 (then level 4) 54 of 100. A level-21 match against the reference: not measured yet"
 en = "the practice player (retest-only level 21)"
 
 [capabilities]
