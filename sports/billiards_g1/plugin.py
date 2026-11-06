@@ -69,6 +69,39 @@ def _writable_dirs() -> None:
 
 
 _writable_dirs()
+
+# PRACFIX 11-06: a full break and a slow single-ball shot compile every numba kernel a practice shot runs (cushion,
+# ball-ball and pocket events; no result is kept)
+WARM_SHOTS = ("import eightball as E; E.simulate(E.rack(1), 90.0, 7.0, 0.0, 0.0, continuous=True, head_check=True); "
+              "E.simulate({'cue': (0.3, 0.3), '1': (0.5, 0.9)}, 80.0, 2.0, 0.1, -0.2, theta=5.0)")
+
+
+def _warm_table() -> None:
+    """PRACFIX 11-06: pooltool's numba kernels compile on a table's first shot (about 20-60 s on one core): the cache the
+    image carries does not match every host CPU, and a non-root process caches under the temp directory
+    (_writable_dirs). In the practice service's own process (python3 -m core.practice, PRACTICE_PORT set; never a
+    world process, a check, a match or a replay) one background process plays WARM_SHOTS once at the service's
+    start, so the cache is written before the seat's first practice world shoots (every later process of the
+    container reads it). Never changes a result: the kernels are the same, compiled earlier."""
+    import multiprocessing
+    main = sys.modules.get("__main__")
+    spec = getattr(main, "__spec__", None)
+    if (not os.environ.get("PRACTICE_PORT") or multiprocessing.parent_process() is not None
+            or getattr(spec, "name", None) != "core.practice" or any(a.startswith("--") for a in sys.argv[1:])):
+        return
+    import subprocess
+    import threading
+    try:
+        p = subprocess.Popen([sys.executable, "-c", f"import sys; sys.path.insert(0, {HERE_DIR!r}); {WARM_SHOTS}"],
+                             cwd=HERE_DIR, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        return
+    threading.Thread(target=p.wait, daemon=True).start()     # reaped when it ends
+
+
+HERE_DIR = os.path.dirname(os.path.abspath(__file__))
+_warm_table()
 import duel_core as D  # noqa: E402
 import numpy as np  # noqa: E402
 import eightball as E8  # noqa: E402
@@ -90,7 +123,7 @@ PLATFORM_REPLY_S = 900.0                # one decision of the scripted opponent 
                                         # the internal screening notes
 E8.PERCEIVE = lambda pos: perceived(pos)             # levels 1-3 (peers) plan on the table their camera shows
 E8.REACH = lambda *a: reachable(*a)                  # the scripted opponent plans only strokes the robot can play
-REVISION = "billiards_g1-10"            # -10: the chess clock 7200 s (60 shots x 120 s), the retest-only level thinks 60 s a turn; -9: the 120 s shot time (D22), a seat's cue speed limited only by the robot (D17: the table's clip 7 m/s), at most 20 void shots a player (D10), a CPU seat; -8: two-handed strokes (D21), the 60 s shot time (D22), no policies in the seat, the GPU training kit in the seat; -7: the head camera as the real G1's (headcam.MOUNT, 42.5 deg); -6: the hand bridge too in a player's stance (the rest keeps the walking stance); the break at 1.75 m/s with the cloth bridge; -5: the closed bridge on the cloth (bridge cloth: a player's stance, a pendulum stroke); -4: the cue hand a loose pivot once the cue lies in the bridge (D19), the rest's grips behind the balance point; -3: the players see only the G1's head camera (looks; the peers' four looks); -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
+REVISION = "billiards_g1-10a"           # -10a: the practice service warms the table's numba kernels at its start (practice only); -10: the chess clock 7200 s (60 shots x 120 s), the retest-only level thinks 60 s a turn; -9: the 120 s shot time (D22), a seat's cue speed limited only by the robot (D17: the table's clip 7 m/s), at most 20 void shots a player (D10), a CPU seat; -8: two-handed strokes (D21), the 60 s shot time (D22), no policies in the seat, the GPU training kit in the seat; -7: the head camera as the real G1's (headcam.MOUNT, 42.5 deg); -6: the hand bridge too in a player's stance (the rest keeps the walking stance); the break at 1.75 m/s with the cloth bridge; -5: the closed bridge on the cloth (bridge cloth: a player's stance, a pendulum stroke); -4: the cue hand a loose pivot once the cue lies in the bridge (D19), the rest's grips behind the balance point; -3: the players see only the G1's head camera (looks; the peers' four looks); -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
                                         # eightball-turn-2, eightball-duel-turn-2); billiards-2: a seeded coin toss decides
                                         # (duel); billiards-3: the planning opponent (levels 1-3; its strokes checked
                                         # by the rules, a kick search when snookered), the toss in eightball too, the
