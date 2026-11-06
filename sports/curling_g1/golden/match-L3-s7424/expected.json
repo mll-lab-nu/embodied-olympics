@@ -1,0 +1,12 @@
+{
+ "expect": {
+  "state_sha": "8ceead7b4932ddf8fde1cd3132e98619c049b0cf8dfdf9ab118e33e8280b2506",
+  "scores": {
+   "A": 1,
+   "opponent": 7
+  },
+  "winner": "opponent",
+  "k": 20
+ },
+ "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'curling_g1', 'format': 'match', 'seats': ['A'], 'seed': 7424, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 3}"
+}

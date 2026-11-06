@@ -14,8 +14,8 @@ node = [
   { id = "draw", layer = 2, en = "draws into the house", card = ["C2", "C3", "C4"], source = "drill", drill = "draw", op = ">=", value = 0.5, crit_en = "drill draw: in the house >= 50 %" },
   { id = "takeout", layer = 2, en = "takes out", card = ["C1", "C3"], source = "drill", drill = "takeout", op = ">=", value = 0.4, crit_en = "drill takeout: removed >= 40 %" },
   { id = "scores_end", layer = 3, en = "scores ends", card = ["C1", "C2", "C5"], source = "record", metric = "scoring_ends", op = ">=", value = 1, games = 0.667, crit_en = ">= 1 scoring end per match, in >= 2/3 of the matches" },
-  { id = "stone_share_mid", layer = 3, en = "scores off L3", card = ["C1", "C2", "C3"], source = "score", tier = "middle", op = ">=", value = 0.3, crit_en = "mean point share vs the middle tier (L3) >= 0.3" },
-  { id = "even_middle", layer = 4, en = "holds L3", card = ["C1", "C2", "C3", "C4", "C5"], source = "score", tier = "middle", op = ">=", value = 0.5, crit_en = "mean point share vs the middle tier (L3) >= 0.5" },
+  { id = "stone_share_mid", layer = 3, en = "scores off L2", card = ["C1", "C2", "C3"], source = "score", tier = "middle", op = ">=", value = 0.3, crit_en = "mean point share vs the middle tier (L2) >= 0.3" },
+  { id = "even_middle", layer = 4, en = "holds L2", card = ["C1", "C2", "C3", "C4", "C5"], source = "score", tier = "middle", op = ">=", value = 0.5, crit_en = "mean point share vs the middle tier (L2) >= 0.5" },
   { id = "even_strongest", layer = 4, en = "holds the strongest tier", card = ["C1", "C2", "C3", "C4", "C5"], source = "score", tier = "strongest", op = ">=", value = 0.5, crit_en = "mean point share vs the strongest tier (the practice player) >= 0.5" },
 ]
 
@@ -30,22 +30,22 @@ world_cpus = 12
 
 [[retest.opponent]]
 tier = "middle"
-id = "L3"
-level = 3
-en = "the scripted team L3"
+id = "L2"
+level = 2
+en = "the scripted team L2"
 
 [[retest.opponent]]
 tier = "strong"
-id = "L4"
-level = 4
-en = "the scripted team L4 (the BOSS)"
+id = "L3"
+level = 3
+en = "the scripted team L3 (the strongest official level)"
 
 [[retest.opponent]]
 tier = "strongest"
 id = "PP"
 level = 21
 retest_only = true
-note = "level 21 (sport.toml [devworld.practice_player] platform_levels, as badminton_g1 #665): the red team is the practice player (practice_player/player.py, mode strong, its own true state: the ice, the stones, its own scatter draw) through the same G1 delivery; format match only. Strength: 129/200 against the BOSS (sport.toml [devworld.practice_player] strength)"
+note = "level 21 (sport.toml [devworld.practice_player] platform_levels, as badminton_g1 #665): the red team is the practice player (practice_player/player.py, mode strong, its own true state: the ice, the stones, its own scatter draw) through the same G1 delivery; format match only. Strength: 129/200 against L3 (sport.toml [devworld.practice_player] strength)"
 en = "the practice player (retest-only level 21)"
 
 [[drill]]

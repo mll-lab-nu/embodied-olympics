@@ -13,7 +13,7 @@ api_case(case, skill)         one hidden request: the skill's command through th
 competition_match(skill, s)   our fixed reference strategy (builtin_players.Reference at the high level, its perception
                               the true stones as tools/check stage 5 runs it: refcheck.Truth), each throw lowered by the
                               skill (CompetitionLayer: skilleval.layer.SkillLayer, the command checked by the low
-                              level's parse), the match format against the scripted level 3, seed s
+                              level's parse), the match format against the scripted level 2, seed s
 fallback(seat, match)         what a failed skill call delivers in the competition test (no push-off: the stone never
                               moves; it stops still held and leaves play)
 
@@ -59,10 +59,11 @@ DECL = load(PLUGIN)
 SEAT = "A"
 CTX_KEYS = ("clock_left_s",)          # core facts the action layers copy into a command (the chess clocks)
 CLOCK_S = 3600.0
-COMPETITION_LEVEL = 3
-COMPETITION_SEEDS = [7303, 7313, 7323, 7343]   # the official level-3 match seeds (the hammer in end 1 balanced)
+COMPETITION_LEVEL = 2                 # curling_g1-16: level 2 (level 3 until curling_g1-15: the same program)
+COMPETITION_SEEDS = [7303, 7313, 7323, 7343]   # the official level-2 match seeds (73xx: level 3's until curling_g1-15; the hammer in end 1 balanced)
 CASE_SEEDS = range(1001, 1011)        # the matches (the reference player against the scripted team) the API-test requests
-CASE_LEVELS = (2, 3)                  # come from, one per (scripted level, seed)
+CASE_LEVELS = (1, 2)                  # come from, one per (scripted level, seed); the stored ids say l2 / l3: these
+                                      # two levels' numbers until curling_g1-15 (the same programs)
 SPEED_BANDS = ((0.0, 2.0), (2.0, 2.3), (2.3, 2.8), (2.8, 9.9))   # m/s at the release: short guards, guards and draws,
 PAIRS = 60                            # light takeouts and peels, hard takeouts; a throw and its mirror = 2 cases, so
                                       # 60 pairs = 120 cases, evenly over the bands (a band with fewer gives what it has,

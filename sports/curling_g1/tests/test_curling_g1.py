@@ -151,7 +151,7 @@ def test_exploit_tie_rules():
     for seed in off["seeds"]:
         if seed > 1000:
             cfg = MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=seed, first="A",
-                              action_level="high", level=seed // 100 - 70)
+                              action_level="high", level=seed // 100 - 71)   # 72xx level 1 .. 74xx level 3
             m = SPORT.build(cfg)
             assert m.g.hammer == g["match_hammer"](cfg) == m.hammer1
             per.setdefault(cfg.level, []).append(m.hammer1)
@@ -248,7 +248,7 @@ def test_exploit_hidden_ice():
     allowed = {"end", "throw", "by", "spin", "collisions_heard", "stones_removed", "removed_why",
                "free_guard_zone_violation", "your_command", "end_finished", "pass"}
     for cfg in (DUEL, MATCH, MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=7303, first="A",
-                                         action_level="high", level=3)):
+                                         action_level="high", level=2)):
         m = SPORT.build(cfg)
         kd = m.g.kd
         text = [json.dumps(seat_spec(SPORT, cfg, s, m, PLUGIN), default=float) for s in cfg.seats]
@@ -851,41 +851,42 @@ def test_replay_videos_show_the_delivery_and_change_nothing():
     assert m.state_digest() == d0 and sum(f["qpos"] != render.READY_QPOS for f in first) > 30
 
 
-def test_boss_reads_the_players_commands():
-    """The BOSS reads the player's issued commands before it plans (curling_g1-9, D11): each command replayed once
-    without the scatter (Match.player_spins), and after min_reads of the player's stones it answers its candidates
-    only with replies of a spin the player has used; levels 1-3 read none."""
-    import boss
+def test_level_3_reads_the_players_commands():
+    """Level 3 reads the player's issued commands before it plans (curling_g1-9, D11; level 4 until curling_g1-15):
+    each command replayed once without the scatter (Match.player_spins), and after min_reads of the player's stones it
+    answers its candidates only with replies of a spin the player has used; levels 1 and 2 read none."""
+    import deep
     import builtin_players as B
-    m = C.Match(4, 1.0)
+    m = C.Match(3, 1.0)
     m.L["seed"], m.hammer = 11, 1                              # the player throws the first stone
     assert m.context()["player_spins"] == []
     m.player_throw({"type": "throw", "speed": 2.13, "angle": 0.4, "spin": "ccw"})
     assert m.context()["player_spins"] == ["ccw"]
     replies = B.shots([(0.0, 38.4, 0)], 1, False, False, 1.0, "reply")
     assert {s[2] for _, s in replies} == {"ccw", "cw"}
-    assert boss.thrown(replies, ["ccw"] * 4, 5) == replies     # fewer than min_reads stones: every reply
-    kept = boss.thrown(replies, ["ccw"] * 5, 5)
+    assert deep.thrown(replies, ["ccw"] * 4, 5) == replies     # fewer than min_reads stones: every reply
+    kept = deep.thrown(replies, ["ccw"] * 5, 5)
     assert kept and all(s[2] == "ccw" for _, s in kept)
-    assert boss.thrown(replies, ["ccw", "cw"] * 3, 5) == replies
-    assert "player_spins" not in C.Match(3, 1.0).context()
+    assert deep.thrown(replies, ["ccw", "cw"] * 3, 5) == replies
+    assert "player_spins" not in C.Match(2, 1.0).context()
 
 
-def test_scripted_levels_and_the_boss():
-    """The scripted team's levels are curling_opponent.LEVELS 1-4 (the plugin refuses any other). Levels 1-3 differ
-    only in their decisions (UPDATE_v0.1 section 2): no level has an execution error of its own, every scripted throw
-    draws at the player's sizes. Levels 2 and 3 open an end without the hammer with a centre guard. Level 4, the BOSS (boss.py, deviation D11), on the ideal release: its
-    scatter is drawn from its own stream (stream 2, at the player's sizes) and cancelled (the delivery gets none, the
-    record keeps the draw), the player's scatter and level 3's are not; its play is deterministic and each of its
-    plans takes well under 10 s."""
+def test_scripted_levels():
+    """The scripted team's levels are curling_opponent.LEVELS 1-3 (curling_g1-16: three official levels, no warm-up;
+    the plugin refuses any other, 4 too). No level has an execution error of its own, every
+    scripted throw draws at the player's sizes; levels 1 and 2 have no privilege. Levels 1 and 2 open an end without
+    the hammer with a centre guard. Level 3 (deep.py, deviation D11), on the ideal release: its scatter is drawn from
+    its own stream (stream 2, at the player's sizes) and cancelled (the delivery gets none, the record keeps the draw),
+    the player's scatter and level 2's are not; its play is deterministic and each of its plans takes well under 10 s."""
     import time
     import numpy as np
     import curling_opponent as O
-    assert sorted(O.LEVELS) == [1, 2, 3, 4]
-    for lv in (1, 2, 3):                                         # no privilege: level 3 is the BOSS's search without
-        assert not {"speed", "angle_deg"} & set(O.LEVELS[lv]), lv     # them (curling_g1-13)
-        assert not O.LEVELS[lv].get("cancels_noise") and not O.LEVELS[lv].get("reads_commands"), lv
-    for bad in (-1, 5):
+    assert sorted(O.LEVELS) == [1, 2, 3]
+    for lv in (1, 2, 3):
+        assert not {"speed", "angle_deg"} & set(O.LEVELS[lv]), lv
+    for lv in (1, 2):                                            # no privilege: level 2 is level 3's search without
+        assert not O.LEVELS[lv].get("cancels_noise") and not O.LEVELS[lv].get("reads_commands"), lv   # them
+    for bad in (-1, 4, 5):
         try:
             SPORT.build(MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=1, first="A",
                                     action_level="high", level=bad))
@@ -893,7 +894,7 @@ def test_scripted_levels_and_the_boss():
             continue
         raise AssertionError(f"level {bad} accepted")
     ctx = {"d": 0, "end": 0, "hammer": 0, "k": 0, "left_me": 5, "left_opp": 5}
-    for lv in (2, 3):
+    for lv in (1, 2):
         assert O.opponent_plan(C.Sheet(1.0), lv, False, 5, fgz=True, ctx=ctx)["kind"] == "guard", lv
 
     def play(level):
@@ -908,21 +909,21 @@ def test_scripted_levels_and_the_boss():
                 m.player_throw({"type": "throw", "speed": 2.13, "angle": 0.4 * (m.k % 3 - 1), "spin": "ccw"})
         return m, slow
 
-    m, slow = play(4)
+    m, slow = play(3)
     assert slow < 10.0, slow
-    n_boss = 0
+    n_top = 0
     for r in m.log:
         n = r["sid"] - 5 * r["team"]
         z = np.random.default_rng([11, r["end"], r["team"] + 1, n]).standard_normal(2)
         drawn = [float(z[0] * C.PLAYER_NOISE["speed"]), float(z[1] * C.PLAYER_NOISE["angle_deg"])]
         if r["team"] == 1:
             assert r["noise"] == [0.0, 0.0] and r["noise_cancelled"] == drawn, r
-            n_boss += 1
+            n_top += 1
         else:
             assert r["noise"] == drawn and "noise_cancelled" not in r, r
-    assert n_boss == 10
-    assert play(4)[0].state_sha() == m.state_sha()             # deterministic
-    for lv in (1, 2, 3):                                       # every level's scatter: the player's sizes
+    assert n_top == 10
+    assert play(3)[0].state_sha() == m.state_sha()             # deterministic
+    for lv in (1, 2):                                          # every other level's scatter: the player's sizes
         ml, _ = play(lv)
         for r in ml.log:
             z = np.random.default_rng([11, r["end"], r["team"] + 1, r["sid"] - 5 * r["team"]]).standard_normal(2)
@@ -958,12 +959,12 @@ def test_a_stone_without_spin_curls_a_random_way():
 def test_scripted_team_plays_as_a_platform_seat():
     """STANDARDS v0.1 1.4 (our branch: core/platform_seat.py TurnSeat; question 53 assumed yes): with
     cfg.platform_seat (sport.toml [platform_seat], format `match`) the scripted team plans in a process of its own and
-    the match is the in-process one (same digest, levels 1 and 4); a copy of the match (a clone) plans in-process."""
+    the match is the in-process one (same digest, levels 1 and 3); a copy of the match (a clone) plans in-process."""
     import copy
     from dataclasses import replace
     from core import platform_seat
     assert platform_seat.config(DUEL, SPORT.decl()).platform_seat is None          # the duel has no platform side
-    for level in (1, 4):
+    for level in (1, 3):
         cfg = platform_seat.config(replace(MATCH, level=level), SPORT.decl())
         assert cfg.platform_seat == {"cpus": 16, "mode": "process"}, cfg.platform_seat
         a, b = SPORT.build(cfg), SPORT.build(replace(MATCH, level=level))

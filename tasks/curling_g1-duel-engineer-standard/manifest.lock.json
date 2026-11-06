@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:338836ac2a841a503e3d7a92fb94cf15738614ee16cd8ec054af7a63dcf169e0",
+   "digest": "sha256:93954f0aaa2b072ecca6194fc3d9c2e8936b38f6ac12d7c14d5bd25b7a3b8064",
    "in": "official_runtime",
    "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:3b64fe5c6a627fdf31a4cf5e40832965add50a397b69900ac2b4da9fd7fb2497",
-   "ref": "curling_g1-judge@curling_g1-14"
+   "digest": "sha256:b2590e01534af3e3c57c131a9d00e063384cc09f7d533fd4c3971e6d6b91de3c",
+   "ref": "curling_g1-judge@curling_g1-16"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ab97810fd11eb3d9882f792324f3eb583bf1f03ba036aa0a79fce174663ab0e1",
+   "digest": "sha256:3b1f39f912513f55554b396f9a451eb0a87d4fe5961a439e4a737fc96066b051",
    "in": "seat_runtime",
-   "ref": "curling_g1-practice@curling_g1-14"
+   "ref": "curling_g1-practice@curling_g1-16"
   },
   "practice_player": {
-   "digest": "sha256:999f5e43f4339325e0b30eaf2997ceda8652a731ffda691bf9c460b49d356e94",
+   "digest": "sha256:80b943b93d80f393e1e20592f7b7c301d6d7e96643d6d302b144914bf65d0d25",
    "in": "official_runtime",
-   "ref": "curling_g1-practice-player@curling_g1-14"
+   "ref": "curling_g1-practice-player@curling_g1-16"
   },
   "practice_world": {
-   "digest": "sha256:882c0383e01b5c27f67effe0c6b35c206a610106dcfa4dfeb9b7363563ec9d3c",
+   "digest": "sha256:21c481721f609c948184f6048b093743a20c45ce4ff10b189f36bbb5b64fc918",
    "in": "official_runtime",
-   "ref": "curling_g1-practice-world@curling_g1-14"
+   "ref": "curling_g1-practice-world@curling_g1-16"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
@@ -39,28 +39,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:d9280ce5bf4470456f73ec586d9634adbc3267bb7be577d0c32fc9497312bf8c",
+   "digest": "sha256:e2e10884cbd13a4705beae35479f364034ffa5fc5e429e8cc9e732bf99b1bd92",
    "in": "seat_runtime",
    "ref": "curling-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:bb5e3e1809c985fab5ef8d6b8032989fe605c400bcded96edd505f96445ddeab",
+   "digest": "sha256:4b6e5b5a5f62a08bf5bfaf3edf3f3080578f5da4b9073106bcc5c2db6cdf9fd8",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:caafe4a923d6d4edcbe7bd5cf0d691404234da8306cc5e947fd2483509f6f1d1",
+   "digest": "sha256:b7cfc28d9c03de9176236279006bc6fad9076b413d17a3ca88a8cbd89371ebee",
    "in": "seat_runtime",
-   "ref": "curling_g1-toolkit@curling_g1-14"
+   "ref": "curling_g1-toolkit@curling_g1-16"
   },
   "world_decl": {
-   "digest": "sha256:e7124fcf75ad825f620c5ae38133d76cc188bd4c5eda1a14869012843544aaa1",
+   "digest": "sha256:addf6cb2be504978644c9a2ef106e24cbe8166e6c0e3c72b649310186998a040",
    "in": "official_runtime",
-   "ref": "curling_g1-world-decl@curling_g1-14"
+   "ref": "curling_g1-world-decl@curling_g1-16"
   },
   "world_plugin": {
-   "digest": "sha256:10b371f111d3ff44f346f3c0ae6d16e286d15d541ddb7373edc5b4942f4b382b",
+   "digest": "sha256:5026f872e8c0ff02494286f6fed69655b6adfc7af852de076b0c86681d4428e0",
    "in": "official_runtime",
-   "ref": "curling_g1-world@curling_g1-14"
+   "ref": "curling_g1-world@curling_g1-16"
   }
  },
  "compat": {
@@ -125,16 +125,16 @@
   },
   "legacy_task_id": "curling_g1-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:4195a124882e6167fbcfea81d24ac1b15124e74f44b4b962ef17517cdd4cf31c",
+   "source": "sha256:54c2993a28b174c1ecef0924ea03728bbe07959f882a496e299beed2dfe66a85",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "curling_g1-14"
+  "sport_revision": "curling_g1-16"
  },
  "schema": "eo-task-lock/1",
  "task_key": "curling-g1-duel-engineer",
  "taskspec": {
-  "digest": "sha256:e376bb653dc0cb5ac10f72173cdf8ff54ba9e5be8cd1995e1286ff00529d7523",
+  "digest": "sha256:96eb74d8973f0f3f043386aac9fb4b49433afc3d754c3c0881b040597c830d5e",
   "path": "taskspec.json"
  }
 }

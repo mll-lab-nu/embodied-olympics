@@ -1,7 +1,7 @@
 # Curling (G1) · Fixed opponent · Engineer track
 
 ## 1. Goal
-You control a legged humanoid (Unitree G1, 29 DOF) in a Curling (G1) match from seat `A`. Your opponent is a scripted player built into the world (one of the levels L1-L4, set for each match; `game spec` names it).
+You control a legged humanoid (Unitree G1, 29 DOF) in a Curling (G1) match from seat `A`. Your opponent is a scripted player built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
 Your goal is to win by developing, operating and continuously improving your robot's control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
@@ -13,7 +13,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- The platform runs your opponent under your information: it acts on its turn and sees the world only through what your seat gets. Declared exceptions, which concern information only (`game spec` names those of your level): every level: the scripted team (every level) acts only on its own turn of the turn protocol and its throw takes effect at once, as your deliver does on yours (no action delay or latency for either side); it decides one throw from the stones at rest and that throw runs through the same G1 delivery as yours, so there is no timing to compare; L1, L2, L3, L4: the scripted team (levels 1-4) reads the true stone positions and the true ice scale kd (D8): you get the two cameras (house, head) and the house image after each of your throws, and learn the ice from your own throws; a difficulty lever of the levels, as a home team knows its own ice; L4: the BOSS (level 4) also reads its own execution scatter's draw before each of its throws and cancels it, and the deliver commands you sent in this match (the spins you use) (D11); you never see its scatter, its commands or its program.
+- The platform runs your opponent under your information: it acts on its turn and sees the world only through what your seat gets. Declared exceptions, which concern information only (`game spec` names those of your level): every level: the scripted team (every level) acts only on its own turn of the turn protocol and its throw takes effect at once, as your deliver does on yours (no action delay or latency for either side); it decides one throw from the stones at rest and that throw runs through the same G1 delivery as yours, so there is no timing to compare; L1, L2, L3: the scripted team (levels 1-3) reads the true stone positions and the true ice scale kd (D8): you get the two cameras (house, head) and the house image after each of your throws, and learn the ice from your own throws; a difficulty lever of the levels, as a home team knows its own ice; L3: level 3 also reads its own execution scatter's draw before each of its throws and cancels it, and the deliver commands you sent in this match (the spins you use) (D11); you never see its scatter, its commands or its program.
 - `game spec` gives this match's details (your side and your robots, the opponent's level).
 
 ### Timing
