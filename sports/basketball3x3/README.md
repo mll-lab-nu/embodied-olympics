@@ -37,6 +37,21 @@ low-18.
   at 0.3-1.0 m/s, the lying body below 0.001 m/s into the holder; a falling defender's body hits the held ball at 1.0-1.8 m/s), nor a loose or flying ball that hits a lying robot,
   a lying robot that touches nobody or the holder's own lying mate. Tests: E45, E46 (`test_exploit_down_defender_*`),
   E42 (a lying defender shoved into the holder at 0.6 m/s is called).
+* **Verification** (the dev host, in process, 11-06; stage 5's matches with an event recorder):
+  - Stage 5 unchanged: the reference against L1, L2 and L3, truth perception, seeds 1-20. On the first version of D25
+    (any touch by a down defender) all 60 games were bit-identical to low-18's run (state digest, scores, steps) and
+    D25 never fired; on the final D25 (the impact speed) L3 seeds 1-20 again: 20 of 20 identical. The final rule calls a
+    subset of what the first could, so L1 and L2 hold too. No recalibration: low-18's tables stand.
+  - Goldens: `tools/golden.py replay basketball3x3` 3/3 identical (none re-recorded; D25 never fires in them).
+  - A team that sends nothing, seeds 1-10 each: on the final D25, L3 against it (format match) won 10 of 10, 305 : 0,
+    and the reference against it (format duel) 10 of 10, 367 : 0; on the first version L1 won 10 of 10, 380 : 0, and L2
+    10 of 10, 374 : 0. Every point is a penalty point: the idle defender falls onto the held ball every time, the
+    check ball is replayed and the team fouls give the points from the 7th (D6), so nobody plays basketball against a
+    collapsing team, but it can no longer win (low-18: the levels and the reference made 0 baskets and the idle seat
+    won 7 of 10 matches on the coin toss).
+  - Naive baselines against the reference (format duel, seeds 1-10): shoot on sight 10 / 0 / 0, 134 : 2, identical
+    game by game to low-18; the standing shooter 10 / 0 / 0, 140 : 62 (low-18: 9 / 0 / 1, 140 : 60; the shooter's
+    program is timing-dependent and does not repeat a game even on the same code); no foul of any kind in these games.
 * **Not in the GPU twin** (`seat/lib/basketball_twin_gpu.py`): its referee calls D6 only; a seat that trains on the twin
   does not see D25 (a falling or lying defender on the holder) called.
 
