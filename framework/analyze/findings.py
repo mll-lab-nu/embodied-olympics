@@ -127,6 +127,13 @@ def _seat_candidates(a: dict, seat: str, x: dict, multi: bool) -> list:
     ex = (a["platform"]["harness_exits"] or {}).get(seat)
     if ex and ex["vs_match_end_s"] is not None and ex["vs_match_end_s"] < -30:
         add(76, "early_exit", f"the agent process exited {_s(-ex['vs_match_end_s'])} s before the match ended; the program played on")
+    ses = (a["platform"].get("sessions") or {}).get(seat) or {}
+    if ses.get("provider_blocks"):
+        at = [f"{t / 60:.0f}" for t in ses.get("block_t_s") or [] if t is not None]
+        add(77, "provider_block", f"the model provider blocked {ses['provider_blocks']} replies "
+            "(content / safety filter)"
+            + (f" at minute {', '.join(at)} after t0" if at else "")
+            + (f"; the seat was woken again {ses['woken']} time(s)" if ses.get("woken") else ""))
     cr = [c for c in a["platform"].get("crash_artifacts") or [] if c.get("seat") == seat]
     if cr:
         gb = sum(c.get("bytes") or 0 for c in cr) / 1e9

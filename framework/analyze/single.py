@@ -716,7 +716,7 @@ def _wake_summary(d: RunData, seat, wakes: list) -> dict:
                     "tokens": tok, **({"reason": w["reason"]} if w.get("reason") else {})})
     return {"count": len(wakes), "review": sum(1 for w in wakes if w.get("why") == "review"),
             "full_time": sum(1 for w in wakes if w.get("why") == "full_time"),
-            "prepare": sum(1 for w in wakes if w.get("why") == "prepare"),   # after an abnormal end
+            "prepare": sum(1 for w in wakes if w.get("why") == "prepare"),   # after a session end in the preparation
             "review_sent": sum(1 for w in wakes if w.get("review_sent")), "per_wake": per}
 
 
@@ -811,6 +811,7 @@ def _platform(d: RunData, clock: _Clock) -> dict:
             exits[s] = {"at": ex[-1]["at"], "code": ex[-1].get("code"),
                         "vs_match_end_s": _r((first if first is not None else _iso(ex[-1]["at"])) - end)}
     return {"valid": v.get("valid"), "termination": v.get("termination"), "winner": v.get("winner"),
+            "sessions": {s: _sessions(d.exits.get(s) or [], clock) for s in sorted(d.exits) if d.exits.get(s)},
             "faults": [f"{f.get('class')}:{f.get('code')}" for f in v.get("faults") or []],
             "rerun": v.get("rerun"), "state": d.run.get("state"), "outcome": d.run.get("outcome"),
             "attempts": d.attempts, "voids_before": sum(1 for a in d.attempts if a.get("before") and
@@ -820,6 +821,20 @@ def _platform(d: RunData, clock: _Clock) -> dict:
             "crash_artifacts": [{k: c.get(k) for k in ("seat", "path", "bytes", "kind")} for c in d.crashes],
             "paused_in_reviews_s": _r(clock.paused_s()),
             "match_wall_s": _r((clock.end - clock.start) if clock.end and clock.start else None)}
+
+
+def _sessions(exits: list, clock: _Clock) -> dict:
+    """The seat's harness session ends as its adapter noted them (harness_exits.jsonl, players/harnesses/
+    seat_session.py): how many, how many in the preparation, how many before its start, how many woke the seat
+    again; the provider's content / safety block notices with their time since t0 (s; None where the harness keeps no
+    step times)."""
+    blocks = [b for e in exits for b in (e.get("provider_blocks") or []) if isinstance(b, dict)]
+    return {"ended": len(exits), "abnormal": sum(1 for e in exits if e.get("end") == "abnormal"),
+            "in_prepare": sum(1 for e in exits if e.get("phase") == "prepare"),
+            "before_start": sum(1 for e in exits if e.get("phase") == "prepare" and e.get("started") is False),
+            "woken": sum(1 for e in exits if e.get("woken")),
+            "provider_blocks": len(blocks),
+            "block_t_s": [_r(clock.rel(b["at"])) if isinstance(b.get("at"), (int, float)) else None for b in blocks]}
 
 
 def _world_exit(d: RunData, seat) -> float | None:

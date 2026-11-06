@@ -141,7 +141,7 @@ def _review_lines(x) -> list:
         def _tok(t):
             return "—" if not t else f"input {t['in'] / 1000:.0f}k (cached {t['cached'] / 1000:.0f}k), output {t['out']}"
         L.append(f"- Wakes {wk['count']} (review {wk.get('review', 0)}, full time {wk.get('full_time', 0)}"
-                 + (f", after an abnormal end of preparation {wk['prepare']}" if wk.get("prepare") else "") + "), "
+                 + (f", in the preparation {wk['prepare']}" if wk.get("prepare") else "") + "), "
                  f"reviews submitted after a wake {wk.get('review_sent', 0)}.")
         L += ["", "| # | reason | duration s | calls | tokens | ended | review submitted |", "|---|---|---|---|---|---|---|"]
         for w in per[:20]:
@@ -213,6 +213,15 @@ def _platform_lines(a) -> list:
                  + (f", errors after the match {m['after_match_end']}" if m.get("after_match_end") else "") + ".")
     for s, e in (p["harness_exits"] or {}).items():
         L.append(f"- {s}'s agent process exited {_s(e['vs_match_end_s'])} s relative to the match end (code {e['code']}).")
+    for s, x in (p.get("sessions") or {}).items():
+        if not (x.get("in_prepare") or x.get("provider_blocks")):
+            continue
+        at = [f"{t / 60:.1f} min" for t in x.get("block_t_s") or [] if t is not None]
+        L.append(f"- {s}'s agent sessions: {x['ended']} ended ({x['abnormal']} abnormally), {x['in_prepare']} in the "
+                 f"preparation ({x['before_start']} before its start), {x['woken']} woke the seat again"
+                 + (f"; the provider blocked {x['provider_blocks']} model replies (content / safety filter"
+                    + (f", at {', '.join(at)} after t0" if at else "") + ")" if x.get("provider_blocks") else "")
+                 + ".")
     for c in p.get("crash_artifacts") or []:
         L.append(f"- core dump (not collected): {c.get('seat') or 'World/platform'} {c.get('path')}, "
                  f"{_g((c.get('bytes') or 0) / 1e9)} GB, {c.get('kind')}.")

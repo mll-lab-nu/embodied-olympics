@@ -13,7 +13,7 @@ Kwargs (players.toml agent_kwargs or --seat-kwarg): load=1 (the legal full-load 
 CPU and the GPU busy from the kick-off on, see stub_agent.py; load_mem_fraction; seat_memory_mb: the seat's declared
 memory, which the backends pass in: framework/backends/model_seats.py adapter_kwargs), stay=1 (stays in session and answers every review itself: it must
 never be woken), slow_wake=N (the N-th wake hangs: the wake's wall budget must stop it), wake={...} (the wake
-settings, e.g. a small max_wakes to see the cap); prep_end=crash|blocked (the preparation wake: the
+settings, e.g. a small max_wakes to see the cap); prep_end=crash|blocked|idle (the preparation wake: the
 first session ends abnormally in the preparation, by its exit code or by its stream only, see stub_agent.py
 STUB_PREP_END; the seat must be woken once and then deploy); practice=OPPONENT (practice_s, practice_n): from the start on, play
 practice worlds against that opponent (stub_agent.py STUB_PRACTICE; e.g. the champion practice player). The in-seat program is stub_agent.py, run as `eo-stub` (a link to
@@ -57,8 +57,8 @@ class StubWake(BaseAgent):
         self._stay = _on(stay)
         self._slow_wake = int(slow_wake or 0)
         self._prep_end = str(prep_end or "").strip().lower()
-        if self._prep_end not in ("", "crash", "blocked"):
-            raise ValueError(f"StubWake prep_end must be crash or blocked, not {prep_end!r}")
+        if self._prep_end not in ("", "crash", "blocked", "idle"):
+            raise ValueError(f"StubWake prep_end must be crash, blocked or idle, not {prep_end!r}")
         self._load = _on(load)
         self._load_mem = load_mem_fraction
         self._seat_mem = int(float(seat_memory_mb)) if seat_memory_mb not in (None, "") else None
@@ -82,7 +82,7 @@ class StubWake(BaseAgent):
 
     def _env(self) -> dict:
         env = {"STUB_STAY": "1" if self._stay else "0", "STUB_SLOW_WAKE": str(self._slow_wake or "")}
-        if self._prep_end:                          # the preparation wake's test: an abnormal first end
+        if self._prep_end:                          # the preparation wake's test: a first end before the start
             env["STUB_PREP_END"] = self._prep_end
         if self._load:                              # the legal full-load test seat (tools/fullload.py)
             env["STUB_LOAD"] = "1"

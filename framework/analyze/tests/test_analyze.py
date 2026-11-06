@@ -189,6 +189,39 @@ class Analyze(unittest.TestCase):
         self.assertAlmostEqual(a["platform"]["harness_exits"]["A"]["vs_match_end_s"], exit_at - end, places=0)
         self.assertIn("after a wake 1", render.markdown(a))
 
+    def test_session_ends_in_the_preparation_and_provider_blocks(self):
+        """The adapter's exit notes (players/harnesses/seat_session.py): session ends in the preparation, before the
+        seat's start, the ones that woke it, and the provider's block notices with their time since t0."""
+        r = Run(self.tmp, "FX-B")
+        r.start(prep_s=1800)
+        r.point("you", "goal", [1, 0])
+        d = r.finish({"A": 1, "OPPONENT": 0}, winner="A")
+        ag = d / "seats" / "A" / "agent"
+        ag.mkdir(parents=True)
+        exits = [{"at": T0 + 1680, "status": "ok", "end": "abnormal", "reason": "antigravity provider block: ...",
+                  "woken": "prepare", "phase": "prepare", "started": False,
+                  "provider_blocks": [{"step": 169, "at": T0 + 1464.0}, {"step": 171, "at": T0 + 1650.0}]},
+                 {"at": T0 + 1790, "status": "ok", "end": "normal", "reason": None, "phase": "prepare",
+                  "started": True}]
+        (ag / "harness_exits.jsonl").write_text("".join(json.dumps(e) + "\n" for e in exits))
+        (ag / "harness_wakes.jsonl").write_text(json.dumps(
+            {"n": 1, "why": "prepare", "start": T0 + 1681, "end": T0 + 1790, "calls": 9, "stopped": None,
+             "reason": "antigravity provider block: ...", "review_sent": None}) + "\n")
+        a = single.analyze(load.load(d))
+        ses = a["platform"]["sessions"]["A"]
+        self.assertEqual({k: ses[k] for k in ("ended", "abnormal", "in_prepare", "before_start", "woken",
+                                              "provider_blocks")},
+                         {"ended": 2, "abnormal": 1, "in_prepare": 2, "before_start": 1, "woken": 1,
+                          "provider_blocks": 2})
+        self.assertEqual(ses["block_t_s"], [1464.0, 1650.0])
+        self.assertEqual(a["seats"]["A"]["reviews"]["wakes"]["prepare"], 1)
+        md = render.markdown(a)
+        self.assertIn("the provider blocked 2 model replies (content / safety filter, at 24.4 min, 27.5 min after t0)",
+                      md)
+        self.assertIn("Wakes 1 (review 0, full time 0, in the preparation 1)", md)
+        self.assertTrue(any(f["kind"] == "provider_block" and "minute 24, 28 after t0" in f["text"]
+                            for f in a["findings"]), a["findings"])
+
     def test_program_reviews_short_prep_own_faults(self):
         r = Run(self.tmp)
         r.fixture["continuity"] = "persistent"
