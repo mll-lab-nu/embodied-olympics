@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2bac3ee0ca14da8830ff3024f193620532a206cbcf3869e778000b1b3acb33d7",
+   "digest": "sha256:a3b109b02de9bb8d4e94fd26482e127ea98b0c0d7ab68c6bd49c73bde86c91a3",
    "in": "official_runtime",
    "ref": "eo-host@0.5.37"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f7acc37d840a7bf32dc7bc139d77886cc4bd22d5bcf7be51404cfac977d351d4",
+   "digest": "sha256:6462173d6923f9424bf90a3267d266bcd2da3a283b9e79ad5d9f678fbebd59c4",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -24,7 +24,7 @@
    "ref": "athletics-practice-player@athletics-10"
   },
   "practice_world": {
-   "digest": "sha256:2f961e5893dfe896b7c27b29601b9d1365018370c634ef719dfecccd6b178dca",
+   "digest": "sha256:2e8a01631dfdf58fe322c44149a8eb3c821499cf92f52362f0a85f43a68ea517",
    "in": "official_runtime",
    "ref": "athletics-practice-world@athletics-10"
   },
@@ -44,7 +44,7 @@
    "ref": "athletics-110mh-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1b383eda2fdef6f97a4a80ea6fc0d993f634374102ccb4bf35e7f8bf72e36ff6",
+   "digest": "sha256:64e8b825834cd086b3403138b0b33fa23366acaa8c61979d2b025b9d92b8a1ca",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "athletics-toolkit@athletics-10"
   },
   "world_decl": {
-   "digest": "sha256:9f57178274b93e35d36e6cf28132347831f2e83d93e8e96a2ff157373d399155",
+   "digest": "sha256:6ee025a30e41e7f74bf22c69ca9841df774fd840814ce649e6bfa64ebcd0c2b0",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:d3b342b97162de65b21e5bacc528b2e1439b725dde49d0146f48121f55a175e0",
+   "digest": "sha256:5bfc5c4ffe21c7237e864833771f65bf85a74a0fd61f24f0b924242137f37c63",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -117,7 +117,7 @@
   "legacy_task_id": "athletics-110mh-engineer-persistent-standard",
   "plugin_facts": {
    "source": "sha256:aaf5c6fd74db0b86a4c933a322d3b010956352aba18315b4e6e653e48890e550",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "athletics-10"
@@ -125,7 +125,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "athletics-110mh-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:e177bd2b391ce5462ed0d3f0de16af35cb416eb722c6bf9e2057762c4393aea0",
+  "digest": "sha256:dae54256155b8c1d05c9edfe0bcda5faa74e21b3e3e0282b67a1dbd65498e8e3",
   "path": "taskspec.json"
  }
 }
