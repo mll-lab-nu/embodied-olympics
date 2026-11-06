@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "drone-heat-engineer-persistent/eae7fb01ecab",
+  "class": "drone-heat-engineer-persistent/7b09cc2904f1",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
   "instruction": "sha256:573bbe68cedd25ebc306ffe1b24de100da94c24c0e0dcaef782a277a3cf1832c",
-  "lock": "sha256:4ed021423effe2f1459a6ba7f72009f8d852ff18168e3d4b102432d624741686",
+  "lock": "sha256:27eb5d808adeb3f1fe3723792bd8d44e3a25c72b2ecf54e74c64829a4a6e40eb",
   "taskspec": "sha256:140feba6bf95de78a2c5040f2883d1f6962c16861200d83ae9d7a9c6cba2474b"
  },
- "release": "sha256:eae7fb01ecabfee29fb2eed48c7a0fb6c6e87196eb104803025685b88a722d75",
+ "release": "sha256:7b09cc2904f190c670775afd3f05e3b70c4f9f614c29215a6a0a8475ea8c09dc",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,

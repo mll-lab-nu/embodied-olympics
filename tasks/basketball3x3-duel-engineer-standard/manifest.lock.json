@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:018a30527639aba8bd6c1c186aa795a2d5eb092949dfd9170bdaf244ac9c70a5",
+   "digest": "sha256:12dd4d96ce1b0e92523c7a256fd14ca04f7cd64db1680bb56504c2dec893cda0",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.38"
+   "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:f3f624ea77126a7717fd54e8b4bb650988bd5c3bb4fa7e02cc892373776e9818",
+   "digest": "sha256:f526bea677caa5c479e18ea07e5e66815fc32243907c3a73e08c6a32fcb0a823",
    "ref": "basketball3x3-judge@basketball3x3-low-18+core-0.5.37"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6c9f351e98f4cf93572f058448fece967be885b3ae04454d12ce99bd3c1cdfe3",
+   "digest": "sha256:d7bd39a68738223d89c99baa6ea1d3eef00b679dc4528171def42ae8f61c35d5",
    "in": "seat_runtime",
    "ref": "basketball3x3-practice@basketball3x3-low-18+core-0.5.37"
   },
   "practice_player": {
-   "digest": "sha256:63369b8cf1640a885e05beddaa0433b7eaef8660e4b3382a9a0de06950f271d2",
+   "digest": "sha256:9cc8415273d2a32b140a1668bbc4322ae4b80d731e617935a29e811a72d51068",
    "in": "official_runtime",
    "ref": "basketball3x3-practice-player@basketball3x3-low-18+core-0.5.37"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.38"
+   "ref": "renderers@0.5.39"
   },
   "robot_assets": {
    "digest": "sha256:b96f2ba1183eaa46de3837f1720945c96acb91ab45ca0d4003d42a220cc97291",
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.38",
+  "core": "0.5.39",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

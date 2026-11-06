@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:9f24827c9dbbd63641c44be5c5e5b328c5e8688887df66a69ffe9ba3abf69476",
+   "digest": "sha256:737dabd3f9b6900551ae92fb656f70ea4c85e1c8511abb01d10b598c0c73f289",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.38"
+   "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:1e3597021d99d471284b1450408ed21639759dfc4ff642e3d7212c31102af320",
+   "digest": "sha256:28636044cd5cefacd488e971c45b2395505e3e1da223dc183ed745419110dfd3",
    "ref": "curling_g1-judge@curling_g1-15"
   },
   "official_runtime": {
@@ -14,24 +14,24 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:860c616c674f39bce67f07a56cac901449c2383136b5f47cfc8fcd8e55978886",
+   "digest": "sha256:6524acd4ea39c54c15de9a993e53d564397f802a0b120683c6dc46f92e7cefb2",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-15"
   },
   "practice_player": {
-   "digest": "sha256:6f10fa301721425a8fe9b044f5425cac013dd9e2368aeb5f8da2613ef8cf8466",
+   "digest": "sha256:d7be5d8a403369f674a47c50ff6843d9948de0755a876f96eea183e2acbcc0b6",
    "in": "official_runtime",
    "ref": "curling_g1-practice-player@curling_g1-15"
   },
   "practice_world": {
-   "digest": "sha256:9eb14a0d63f83968b665f965369f58ca86260e914c0d89590a72ae8ba4e50a0e",
+   "digest": "sha256:e6addb0f6e73627b2982b64496a42cbcea49f458bd15d217488e222601d8547a",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-15"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.38"
+   "ref": "renderers@0.5.39"
   },
   "robot_assets": {
    "digest": "sha256:b96f2ba1183eaa46de3837f1720945c96acb91ab45ca0d4003d42a220cc97291",
@@ -44,7 +44,7 @@
    "ref": "curling-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:734c732d01bf6fe01d7d9723dfcab0abf0cf8fdc7514411d4b23be7f14b2a1e5",
+   "digest": "sha256:f20e5a73f7a8f0f861b0fb82e25f2b86852bcebd890b7bbe122abef90fe6cc3d",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.38",
+  "core": "0.5.39",
   "declared": [
    {
     "declared": "per turn: one image of the world as it stands for each observation the seat asks for (the world waits for the seat's act, so no frame rate, no camera latency and no render miss apply)",

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:6d8976eca28d54b72c6c1a3de5eec49fe950393ecca0fffad7f04f77249539fe",
+   "digest": "sha256:f55db3fb65676e57414358cfd232aae8ab3869bea108b8df893cb9355cb7b59c",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.38"
+   "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:1dcb1560a8ec8fa41f14b1d6b3e64f47a08cca273fa6f2c577fa055aa4f0a946",
+   "digest": "sha256:d53377b22ea6d3d7c1d8e1399a9b816445a4c47668cd21c5e93300002a783fb5",
    "ref": "tabletennis_g1-judge@g1tt-12+core-0.5"
   },
   "official_runtime": {
@@ -14,24 +14,24 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:a0d6e2b7fa20c68fb050f28e717f88fe4ffbe30ede8b84ac92c5ce2ba7279d76",
+   "digest": "sha256:d3b514a58a50457164460bc11151fed3a3380f60986747a6a209213e15ecc3cf",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-12+core-0.5"
   },
   "practice_player": {
-   "digest": "sha256:0b2ccdb2328068c8d0eadc95a485003995a47e1f742b843b353bfb9241a0f3e0",
+   "digest": "sha256:61a18ca6d198600db3a2b46e4048786ba43f42474e076880585f032fd143fb86",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-player@g1tt-12+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:e5833f21717d3227fdbbf6fb3a9be87bd9e55263e42d3669dc0a6165d87904a8",
+   "digest": "sha256:46d5f8cbd37d770dab4f7ebfc90cf9f4aa13aac87006e4cc73e29de5259380fb",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-world@g1tt-12+core-0.5"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.38"
+   "ref": "renderers@0.5.39"
   },
   "robot_assets": {
    "digest": "sha256:aba4cf3236f29edc09d09cb425fcf37e83c220bd3a41ff4916235ed9bf786e83",
@@ -44,7 +44,7 @@
    "ref": "tabletennis-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:42f30d27b11d4f20f422d992f755a8c6d32916e6a0adc51cb76fb2e3df3555e8",
+   "digest": "sha256:a6e013dd4770b3a5130237708104ee8419f2af07d84da753a24fcfefc18f2587",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.38",
+  "core": "0.5.39",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

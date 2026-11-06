@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:3f0bcf43b0542209b05ddd824a06f3df830a870d786d771048d4efea6bf6b34a",
+   "digest": "sha256:09ba1866a8f60c459709e650475bc96dcd2fd088fc2222b023fddc24dc41f1ae",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.38"
+   "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:66793d6062a786e69e9c79aec0fa57046c00a92e37e83f08a77cdc746e017ae0",
+   "digest": "sha256:4c9e32be5be92683929ae0f4973fcd32bd30407676290a85a5bcf946668936d0",
    "ref": "soccer_ssl-judge@soccer_ssl-13"
   },
   "official_runtime": {
@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:c8094b915a81b51823e1d9d0931bdcb6c5359f162c5bf8e3c33493b1a7ecf39d",
+   "digest": "sha256:66e4865e4a43ec2a8a73457cb44958abc3224101d53a09621e06aa10593aabe3",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-13"
   },
   "practice_player": {
-   "digest": "sha256:f23e070c815ed0cfdcdf0a3c1835c36bbfb3f8e723f4f5bf8e46a1d44584878f",
+   "digest": "sha256:f6e2ea6e005ae52564299295595f602520a23c4f96356e88624d124aedf56498",
    "in": "practice_player_runtime",
    "ref": "soccer_ssl-practice-player@soccer_ssl-13"
   },
@@ -30,7 +30,7 @@
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.38"
+   "ref": "renderers@0.5.39"
   },
   "robot_assets": {
    "digest": "sha256:4710a7ce0abd4d7f09e86a808b5ad9935e7eef11125f5b8485ef826a5ee821be",
@@ -43,7 +43,7 @@
    "ref": "soccer-ssl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:60a562447a225bc123c013895b2463fd62de2aa50b48c4353a3fde5f6b1b5209",
+   "digest": "sha256:c7f9d6abd8c8ccd58c0d09572d3dc72c5c558bbe28285ac0012a6697968db616",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.38",
+  "core": "0.5.39",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:3847234bdd3a1399b62b3ba0409fd1dc8a9002dc9ed57a4cac940c31e74a110f",
+   "digest": "sha256:6813cecab3289ea976d8956e8eb1487acea6604d941856f6bc2cc997f12f6e2a",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.38"
+   "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:40ec74ad541e3542b731358cfba69d04b944ae4f93348bee161d698b1979e484",
+   "digest": "sha256:8ff81f387959b9e009943f24c6fcd8d84a190419bf69e06b1d842074a38a64b7",
    "ref": "badminton_g1-judge@badminton-g1-12+core-0.4"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:be54e4d4b7162aa1506b128f8a5227a605744c4fc723d703ed1ac3656b4b87d8",
+   "digest": "sha256:d0a1c4ccba11f9bd4e5ea63b9b8cce36fe9e2ab511b83c836b440c3a0c83d327",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
   "practice_player": {
-   "digest": "sha256:ef953561de07209189bac5c069f3ca9e92dbfaf6f712688726a71cb937cb2d20",
+   "digest": "sha256:c5c64b951f184a9ed81f81b7aa40a52276ff067f99e64819bf08993f93100641",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.38"
+   "ref": "renderers@0.5.39"
   },
   "robot_assets": {
    "digest": "sha256:b96f2ba1183eaa46de3837f1720945c96acb91ab45ca0d4003d42a220cc97291",
@@ -39,7 +39,7 @@
    "ref": "badminton-g1-match-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e31f8a872bb6fb7a434d4793fe7d03fa3e5e8241fffb0c8fb3f92c77033412cd",
+   "digest": "sha256:1cc31006cf6222dfb33dae5a13a548ddc5549f6f650d023371e4f645c4af761a",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.38",
+  "core": "0.5.39",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",

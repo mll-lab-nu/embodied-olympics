@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:68bb5cef10b08995f6524e81b6c2ad13f90f4195a2cb866957934c11fe71dfd2",
+   "digest": "sha256:ae59f9c7565b55d09b95bf43e226e7a343701c3d990d94f0b3d3e5c6c0e0343c",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.38"
+   "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:b135f717785439445fb7aad836be7331cf729c00fbad0bbed09eb0b3a7a61ff8",
+   "digest": "sha256:df21e0a0cbf4021bdf60d5ceb3dc3ff008bd80a29e0cdccf964133ba51ba874a",
    "ref": "soccer_ssl-judge@soccer_ssl-13"
   },
   "official_runtime": {
@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:87d0290f1533c094ff982ce397c23c3aafb51d6ecf033bf1d8b32b98a215fcd6",
+   "digest": "sha256:93abe32c6eb7402e3d773a7c7ca1152ab7f97ece48c4b71d7717af916c636889",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-13"
   },
   "practice_player": {
-   "digest": "sha256:f23e070c815ed0cfdcdf0a3c1835c36bbfb3f8e723f4f5bf8e46a1d44584878f",
+   "digest": "sha256:f6e2ea6e005ae52564299295595f602520a23c4f96356e88624d124aedf56498",
    "in": "practice_player_runtime",
    "ref": "soccer_ssl-practice-player@soccer_ssl-13"
   },
@@ -30,7 +30,7 @@
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.38"
+   "ref": "renderers@0.5.39"
   },
   "robot_assets": {
    "digest": "sha256:4710a7ce0abd4d7f09e86a808b5ad9935e7eef11125f5b8485ef826a5ee821be",
@@ -43,7 +43,7 @@
    "ref": "soccer-ssl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:84f39ce25e1583358611485e4f77281cad24829873900c3d6246e950ea5d6b81",
+   "digest": "sha256:1e5e2d1a2f8cbaebfcdf82ccbad93bef8948b575cf0a3f4ef00ce6b7ad7a165a",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.38",
+  "core": "0.5.39",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",

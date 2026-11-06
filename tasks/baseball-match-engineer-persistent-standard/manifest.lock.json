@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c7c3d1141649f4ef36b6bd7feee4d11d063cf35ef21ba1e9f2b0a70e6f158cb0",
+   "digest": "sha256:e3b1b57b280df475a866a25d39ae66d67b1591fbf7cb70873a73d0f72c86a516",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.38"
+   "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:52f179ee7b1e6dacb144086b7262f38b491b9956bef0aba0b64049559d02e4d8",
+   "digest": "sha256:c16639dd0962037e25e9e057af5f18141d8b44219ce2e1a75904ac49028825e1",
    "ref": "baseball-judge@baseball-g1-14+core-0.5"
   },
   "official_runtime": {
@@ -14,24 +14,24 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:2aa17bd3f40bd9587d657559aba25a12cb5e50d6f18abffb973983828dfb6d11",
+   "digest": "sha256:54d10229b47fdb3588cc5c53ec4cd2a02b0175a96389fb50e3fe38fedc06cc9a",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-14+core-0.5"
   },
   "practice_player": {
-   "digest": "sha256:c3dc9a4ab0d37f09eaae56e46e739b32ba9847b081765ae1e0dffb04c02518bd",
+   "digest": "sha256:5a70f09065a914ac4dd0abb562f75d0ef88401f0a15f017f3d1375de97142f16",
    "in": "official_runtime",
    "ref": "baseball-practice-player@baseball-g1-14+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:1e79647d08adea68fef58e457fe7873ad0a6d19e72f1af18e16060518c65a0ba",
+   "digest": "sha256:6b0209a2a4fd306ce456692954142fe08fa0830777c6c425635361589743d910",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-14+core-0.5"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.38"
+   "ref": "renderers@0.5.39"
   },
   "robot_assets": {
    "digest": "sha256:36ca12eb9c9afca10e64748cc2f544978fb95b5fa7ff91af9a3bfe82014e9446",
@@ -44,7 +44,7 @@
    "ref": "baseball-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:172bdc94cfae63249e1366f392fb01eb44cf6e41d5af62ef3fc381d3c093d4ad",
+   "digest": "sha256:353e7ed51c306c7e5ba6e9c6ca2fb1becec9b46e3fba8679ec7989dfec44bdb3",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.38",
+  "core": "0.5.39",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

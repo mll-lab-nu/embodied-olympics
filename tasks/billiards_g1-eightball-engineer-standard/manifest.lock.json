@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:42e65411c65e5105ed5e0bf4b791457983dfbba8404e0dc94c65e3f95c5495c4",
+   "digest": "sha256:7c900826af21c5e748d054f1a2fc28ab56f56f4903c16996ad4ef4826cf2bb40",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.38"
+   "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:91ce03cb4fe4ef2e5572ed76dbbc0f76c829788a0b8c2dcb1c30d0f79c036a6d",
+   "digest": "sha256:1aa5f5156232342e6473872ea9a72668fab165d88ef9f30d16fb591eef4eb48e",
    "ref": "billiards_g1-judge@billiards_g1-11"
   },
   "official_runtime": {
@@ -14,24 +14,24 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:4bc5153414e1e4e10a1fc8cb533c344aeb27fd5f0b7aaf707ce115307dd3b935",
+   "digest": "sha256:83169d24d42f3e6312246c05406407e170417c5ac6bef2df139ca3ba8c11965e",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-11"
   },
   "practice_player": {
-   "digest": "sha256:030ee768ad91e40547d0189d4dd57a847e6ecda4efd02de935d4928a986c3e82",
+   "digest": "sha256:c9fb0536dbc9a1cd92f14a968a9d8e48914c8f506ee3a6e1cfa7b1b3a11db4a5",
    "in": "official_runtime",
    "ref": "billiards_g1-practice-player@billiards_g1-11"
   },
   "practice_world": {
-   "digest": "sha256:657e4d9b249b37a3787a164ebcc1096f84d5741c01ed4e8eef7d7c9544435afc",
+   "digest": "sha256:e5b87c36dd5bfcbe9e7983a96d9743280fe8e3d022c38c3587ad84aeb1e8bcbe",
    "in": "official_runtime",
    "ref": "billiards_g1-practice-world@billiards_g1-11"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.38"
+   "ref": "renderers@0.5.39"
   },
   "robot_assets": {
    "digest": "sha256:4230da5e618206432f3bee66284a0698ebfb20176aa9152fe68abdba1d0915dc",
@@ -44,7 +44,7 @@
    "ref": "billiards-g1-eightball-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6d5948e888ec43aa200cdc3fea087e437cd274dcbe6f8c1c1ed64b2f57c8d5da",
+   "digest": "sha256:d53cead5074c9b3fffafddb66cce48198f4dbe400d6dc9d425a3bd4ab497746b",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "billiards_g1-world-decl@billiards_g1-11"
   },
   "world_plugin": {
-   "digest": "sha256:2068d532194a18125284b5dea20fc36717555c05218393fff5cd272e79b2244d",
+   "digest": "sha256:a55099789f32ca97fd3b1f0b82f59f745a103380164c94f3a05cbeae0868f858",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-11"
   }
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.38",
+  "core": "0.5.39",
   "declared": [
    {
     "declared": "per turn: one image of the world as it stands for each observation the seat asks for (the world waits for the seat's act, so no frame rate, no camera latency and no render miss apply)",
@@ -129,7 +129,7 @@
   },
   "legacy_task_id": "billiards_g1-eightball-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:0e23d21e79f9981aa1eabae5c5f24f4d645ffae483003fbb9f4899c012b38973",
+   "source": "sha256:f682e3acb63bdc0440e9695b01e41a35aaf436a10817ff875fb2bf16390a87ce",
    "stale": null
   },
   "resolver": "framework.task.lock",

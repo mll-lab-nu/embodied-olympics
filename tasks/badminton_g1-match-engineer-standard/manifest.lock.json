@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:4baf43495fd7a8ccc6b2853f8c2d80b346ab9538bf6f93ef9a6622e5058dec26",
+   "digest": "sha256:03926c3006692973a603480ebcc708fe950cd4a97e826fdc1ac1eab38c30186d",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.38"
+   "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:192ea4cb2bc933d59af982ae1dbb4c949c33856a6884d3d10f1f7b40d31f6622",
+   "digest": "sha256:de3ab84181651564bf54fdb9ea72899865e7eb7631b65218fab58872cff7de85",
    "ref": "badminton_g1-judge@badminton-g1-12+core-0.4"
   },
   "official_runtime": {
@@ -14,24 +14,24 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f831a170ba615cc79a9ec47751f671d519b79d0a14da257cbc7cff2265ffdfc9",
+   "digest": "sha256:701a68aa538321c451482500b1a252514db14938b21d2547f02a0dd95ffd6bac",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
   "practice_player": {
-   "digest": "sha256:ef953561de07209189bac5c069f3ca9e92dbfaf6f712688726a71cb937cb2d20",
+   "digest": "sha256:c5c64b951f184a9ed81f81b7aa40a52276ff067f99e64819bf08993f93100641",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:ab7ecb60ba3648a821823934ee5593fbbd89734ebd374bb2119896234cdc096b",
+   "digest": "sha256:7ef94ac6429029a1848ecc7aee12435a950573e3eb3d1c1b40d43ee3d5d9752b",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-12+core-0.4"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.38"
+   "ref": "renderers@0.5.39"
   },
   "robot_assets": {
    "digest": "sha256:b96f2ba1183eaa46de3837f1720945c96acb91ab45ca0d4003d42a220cc97291",
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d0835121daa49c632b33e79417ae4f2ad25aa385a6bd2cd8c35ee444df70bd60",
+   "digest": "sha256:99901de9a2a8df584802e861b7354ef9d10fc953f910cf88706f75cde0472800",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.38",
+  "core": "0.5.39",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b9956f3d83881ada6a8cd4f71b4fc02f90d4a86fd071e75b80f814f83054f763",
+   "digest": "sha256:9e1b05960ec0ae49402a4aa320614c5c1ce9ae73ebdd3784b19f3e6d5a1cbeab",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.38"
+   "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:f76807dbc7ca6689cd1c26075be0f2b90f1253eb1cd4faf472e837515ff4975d",
+   "digest": "sha256:42824f48ad214569ba0a113530a553a72d300a9908c49a27b3b08fecdcd8351b",
    "ref": "athletics-judge@athletics-12"
   },
   "official_runtime": {
@@ -14,24 +14,24 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:1841db0323a0d850793d5388cab9a1095b22e1a5af89ee9b21f0cd37689ab197",
+   "digest": "sha256:5ecb71862553f227673deea62da8c5edb89821dedb62a4d09bfe930773c1fed6",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-12"
   },
   "practice_player": {
-   "digest": "sha256:bbf6e31537865618376f74364c09390f4da9f1e8aff791c3d3d679b763b30efc",
+   "digest": "sha256:0de1e94dbedea298408425e73b35b9628a86d7f9897e8b970a05c35cb19bb447",
    "in": "official_runtime",
    "ref": "athletics-practice-player@athletics-12"
   },
   "practice_world": {
-   "digest": "sha256:c4afac96c89d83f57e4e0fe197fd62a1abb99261c7b4ca09ad8f159dc7cfe8b4",
+   "digest": "sha256:926007ff0a1deb0883723735c16e27481e26c4f803e709310c696caa84e15e35",
    "in": "official_runtime",
    "ref": "athletics-practice-world@athletics-12"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.38"
+   "ref": "renderers@0.5.39"
   },
   "robot_assets": {
    "digest": "sha256:bad7f7c27478a18c40338f164720073dfcb487e58254e95b6aee04bda0c2ecf9",
@@ -44,7 +44,7 @@
    "ref": "athletics-110mh-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1b5141d1718a3e8f5ef8fbe2008c8ba33daf3dd8be4bb8de8492f6c969e1856b",
+   "digest": "sha256:60d957dff4a81a5789fde3fb59b03cdf4372545aa5f6c1c27ba367b6964b50f0",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.38",
+  "core": "0.5.39",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "athletics-110mh-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:2d15975902e0d954d02f752e972dc2248db5a8b8e42934f99e9aaab1c0088509",
+   "source": "sha256:33fec32e7b8e2375ca20a8675a6ebdc31b8174f3cb4a3a67c540e68093e16b2e",
    "stale": null
   },
   "resolver": "framework.task.lock",

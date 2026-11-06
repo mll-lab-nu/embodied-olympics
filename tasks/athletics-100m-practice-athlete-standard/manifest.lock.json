@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:d3f32569330238b936906137ed3093f0154e9fdb5301afecf3d91b103bd34817",
+   "digest": "sha256:072f96a53443f07b80c1b01819c50008b40c43d8ba85fbca50b5ee925b8e753a",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.38"
+   "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:c62a2ed52cd1ed657c40756c9dd0f5876abd201b8bf2811f654f07b6e78596b3",
+   "digest": "sha256:d2f9e3f6d661eecb675cef365bb8a6bd367affe4969737d2c60de9dab61e0f9b",
    "ref": "athletics-judge@athletics-12"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:af9618eb4ce4db15dd7f460a1d55fa70af006f2f66fcaec85c69ed3983b8a1f4",
+   "digest": "sha256:ec487bde711229c96248713d912858b632154fc4e76575d0217f70a739337a40",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-12"
   },
   "practice_player": {
-   "digest": "sha256:bbf6e31537865618376f74364c09390f4da9f1e8aff791c3d3d679b763b30efc",
+   "digest": "sha256:0de1e94dbedea298408425e73b35b9628a86d7f9897e8b970a05c35cb19bb447",
    "in": "official_runtime",
    "ref": "athletics-practice-player@athletics-12"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.38"
+   "ref": "renderers@0.5.39"
   },
   "robot_assets": {
    "digest": "sha256:bad7f7c27478a18c40338f164720073dfcb487e58254e95b6aee04bda0c2ecf9",
@@ -39,7 +39,7 @@
    "ref": "athletics-100m-practice-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5145d806098ce34a799645f4572a4131d9415685f9170f6a5e942a2703fa3e70",
+   "digest": "sha256:b375b16a1ea8cb37c911fe6c7d7073edd3bad49594682b1b86092ba7c6df7325",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.38",
+  "core": "0.5.39",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -109,7 +109,7 @@
   },
   "legacy_task_id": "athletics-100m-practice-athlete-standard",
   "plugin_facts": {
-   "source": "sha256:2d15975902e0d954d02f752e972dc2248db5a8b8e42934f99e9aaab1c0088509",
+   "source": "sha256:33fec32e7b8e2375ca20a8675a6ebdc31b8174f3cb4a3a67c540e68093e16b2e",
    "stale": null
   },
   "resolver": "framework.task.lock",

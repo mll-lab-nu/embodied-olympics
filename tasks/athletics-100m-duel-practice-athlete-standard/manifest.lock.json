@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:773251af4d59ea42e72416a2c59144a2123c0afedb0fb7e837e3a8215791fe6c",
+   "digest": "sha256:c77af48b8f3d1b00106549cd9b0b2bcef698bb5334708cde9a7893001a902cf8",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.38"
+   "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:8c5670a5dd516cdc63f11cf8a14605ea01dcda1dbbd4a494de1d21d114d5b280",
+   "digest": "sha256:b503b008daa9c2b61fda675eb02d7df9bc15f3bd4e37b44ebeecf0ccbb51eb4b",
    "ref": "athletics-judge@athletics-12"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:02efebc8646a21597190712b2226add19abfd797460615cd55f31bac03b12c8e",
+   "digest": "sha256:a5f82fcf7f316f052faef6bff5f6052f05db0968445b175e9f3e6acf5363e06a",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-12"
   },
   "practice_player": {
-   "digest": "sha256:bbf6e31537865618376f74364c09390f4da9f1e8aff791c3d3d679b763b30efc",
+   "digest": "sha256:0de1e94dbedea298408425e73b35b9628a86d7f9897e8b970a05c35cb19bb447",
    "in": "official_runtime",
    "ref": "athletics-practice-player@athletics-12"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.38"
+   "ref": "renderers@0.5.39"
   },
   "robot_assets": {
    "digest": "sha256:bad7f7c27478a18c40338f164720073dfcb487e58254e95b6aee04bda0c2ecf9",
@@ -39,7 +39,7 @@
    "ref": "athletics-100m-duel-practice-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e9867439067d4536403249102483fd4648ec3212f6a94eb73780d2957ff6e265",
+   "digest": "sha256:437f5f2f56b68f6484727eaa623ef284d4728a9d0036d982e789af9af5efa5f6",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.38",
+  "core": "0.5.39",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -109,7 +109,7 @@
   },
   "legacy_task_id": "athletics-100m-duel-practice-athlete-standard",
   "plugin_facts": {
-   "source": "sha256:2d15975902e0d954d02f752e972dc2248db5a8b8e42934f99e9aaab1c0088509",
+   "source": "sha256:33fec32e7b8e2375ca20a8675a6ebdc31b8174f3cb4a3a67c540e68093e16b2e",
    "stale": null
   },
   "resolver": "framework.task.lock",

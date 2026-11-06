@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a7574de5f33040cf7f0874afedd183d047a29f533bb7b15c8ed31ec2d43bab00",
+   "digest": "sha256:a6599513b278b31addcd9cc2d62e8aa0aa54d2f0444dea1e7635db72d977250b",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.38"
+   "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:7d10bd89c520346ce91d537f694e2d61eb45895630828aa95771b0dbbafd8061",
+   "digest": "sha256:62892ca3dcf4f239128e8fcca8eeb420491038042cc99dfe246f919810fde599",
    "ref": "billiards_g1-judge@billiards_g1-11"
   },
   "official_runtime": {
@@ -14,24 +14,24 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:0b4692ec780f8a00ba6f1484da0602eea6dbbbcbf9b39bdf713f3b2b18a545ce",
+   "digest": "sha256:9187398d396264fa9c9220babe341219e745bcdf76d5775ef7c57e9e1c5c5aa5",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-11"
   },
   "practice_player": {
-   "digest": "sha256:030ee768ad91e40547d0189d4dd57a847e6ecda4efd02de935d4928a986c3e82",
+   "digest": "sha256:c9fb0536dbc9a1cd92f14a968a9d8e48914c8f506ee3a6e1cfa7b1b3a11db4a5",
    "in": "official_runtime",
    "ref": "billiards_g1-practice-player@billiards_g1-11"
   },
   "practice_world": {
-   "digest": "sha256:5c1550548f4964e172f2056c30971ad03b0610bb3084ba24a9b863202856e9a1",
+   "digest": "sha256:4231456aaa6ae8988d522f03118d1c028588437fcb2779059d3b7b989187a597",
    "in": "official_runtime",
    "ref": "billiards_g1-practice-world@billiards_g1-11"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.38"
+   "ref": "renderers@0.5.39"
   },
   "robot_assets": {
    "digest": "sha256:4230da5e618206432f3bee66284a0698ebfb20176aa9152fe68abdba1d0915dc",
@@ -44,7 +44,7 @@
    "ref": "billiards-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:0d642fc717cd51c37ad452114fabab26b17c2f10f27a79f6c2b9366d0462c34e",
+   "digest": "sha256:2eea9f93b454e8d41c586ebcde97bf0c785f7544701f8a32b099db94f5ff5c0f",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "billiards_g1-world-decl@billiards_g1-11"
   },
   "world_plugin": {
-   "digest": "sha256:2068d532194a18125284b5dea20fc36717555c05218393fff5cd272e79b2244d",
+   "digest": "sha256:a55099789f32ca97fd3b1f0b82f59f745a103380164c94f3a05cbeae0868f858",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-11"
   }
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.38",
+  "core": "0.5.39",
   "declared": [
    {
     "declared": "per turn: one image of the world as it stands for each observation the seat asks for (the world waits for the seat's act, so no frame rate, no camera latency and no render miss apply)",
@@ -120,7 +120,7 @@
   },
   "legacy_task_id": "billiards_g1-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:0e23d21e79f9981aa1eabae5c5f24f4d645ffae483003fbb9f4899c012b38973",
+   "source": "sha256:f682e3acb63bdc0440e9695b01e41a35aaf436a10817ff875fb2bf16390a87ce",
    "stale": null
   },
   "resolver": "framework.task.lock",

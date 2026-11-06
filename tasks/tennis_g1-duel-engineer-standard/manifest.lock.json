@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2cef4b647525b7937f83b55bd75ec006a42068ac5ec5984a2d8c7e8d7ed43edf",
+   "digest": "sha256:59461035668b34c0c4cbdaa86e0a7fc1b3a7dc0a511fd1da399da4ec0890d3a3",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.38"
+   "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:12e08adf42cc4be24ef325826becc8f0f98ff6dfa1371646c1c35c9021ab3675",
+   "digest": "sha256:28b93e3131ba85860864e2f534fb3f73643bb95aaa025fb7b32c9317a5a4c1f4",
    "ref": "tennis_g1-judge@tennis_g1-10+core-0.5"
   },
   "official_runtime": {
@@ -14,24 +14,24 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:71419744fa206d4236237318a4c31719ae4db902a160824fb173e11dfb000bb8",
+   "digest": "sha256:07869ecbb8503f7e3a65bff3507a21c0dc97b7cc8b54bc4e6258fa83ed926f63",
    "in": "seat_runtime",
    "ref": "tennis_g1-practice@tennis_g1-10+core-0.5"
   },
   "practice_player": {
-   "digest": "sha256:eaf62efc164fe0906a0b651e8f0ac3e64b9a11f68a3b9bf60ec2c1cbc9d3115e",
+   "digest": "sha256:64f6eefa27d0ad7cc60dbc0b715261e96845217c124eb94f7283a6954ccbbfcf",
    "in": "official_runtime",
    "ref": "tennis_g1-practice-player@tennis_g1-10+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:43ce3a8a62ad0577229fd1c94dc21dd9092018f1b81d889af23529e877508894",
+   "digest": "sha256:1105bed6f9ff6beb9725185077ace249dad134e9323f1de07966b5143da80888",
    "in": "official_runtime",
    "ref": "tennis_g1-practice-world@tennis_g1-10+core-0.5"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.38"
+   "ref": "renderers@0.5.39"
   },
   "robot_assets": {
    "digest": "sha256:36ca12eb9c9afca10e64748cc2f544978fb95b5fa7ff91af9a3bfe82014e9446",
@@ -44,7 +44,7 @@
    "ref": "tennis-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:897004b102ac21fa82eddf1cce5588a6ce5845b4437ebec7bf96da77f8e137ca",
+   "digest": "sha256:80af00ce31ab63ef28ca793b3c6f57196aac82ce6600b446dd1f422037dcafb7",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -74,7 +74,7 @@
  },
  "private": {},
  "provenance": {
-  "core": "0.5.38",
+  "core": "0.5.39",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

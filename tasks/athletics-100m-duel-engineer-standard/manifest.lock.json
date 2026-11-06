@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:805700de1d417aca23338952dfd10a34fca75fdb3f0a228c6842b9832e25be04",
+   "digest": "sha256:68d45159f7dc540238994a72d3f3b58d775b08c9bc1a2a4c495f207ceb99cc5c",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.38"
+   "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:cccd1b76ad3314c925796dee117b966a4be3094454077474d979a584fcdb839f",
+   "digest": "sha256:7f2093579bb1c2424e9f746e7a2950054b8a985aa6d2c30578216206b6d3ee75",
    "ref": "athletics-judge@athletics-12"
   },
   "official_runtime": {
@@ -14,24 +14,24 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:757a9709f5e5e6ecce800f3398d731b61c6ec5e331465af096f41bfa47036989",
+   "digest": "sha256:8557eea4c07530b4d326338eba95c0148cec5e745a99029df2a69be2efc3900e",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-12"
   },
   "practice_player": {
-   "digest": "sha256:bbf6e31537865618376f74364c09390f4da9f1e8aff791c3d3d679b763b30efc",
+   "digest": "sha256:0de1e94dbedea298408425e73b35b9628a86d7f9897e8b970a05c35cb19bb447",
    "in": "official_runtime",
    "ref": "athletics-practice-player@athletics-12"
   },
   "practice_world": {
-   "digest": "sha256:208670ee93d49d5906de8a942fbdadaf05b6f293a0d2b713a17863c541b67e97",
+   "digest": "sha256:e283a40737fcb5b0f7f829416859feb295a7fe8cbdbe6895c557cc046e214d80",
    "in": "official_runtime",
    "ref": "athletics-practice-world@athletics-12"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.38"
+   "ref": "renderers@0.5.39"
   },
   "robot_assets": {
    "digest": "sha256:bad7f7c27478a18c40338f164720073dfcb487e58254e95b6aee04bda0c2ecf9",
@@ -44,7 +44,7 @@
    "ref": "athletics-100m-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2a565da500d2f75c0998b1e4509e34eb86ba7b9bf01f777516b36913552de996",
+   "digest": "sha256:17fe98236efdff9e457480618b77d902c0e36ce13a148a22010fe1b7d7dfea40",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.38",
+  "core": "0.5.39",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "athletics-100m-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:2d15975902e0d954d02f752e972dc2248db5a8b8e42934f99e9aaab1c0088509",
+   "source": "sha256:33fec32e7b8e2375ca20a8675a6ebdc31b8174f3cb4a3a67c540e68093e16b2e",
    "stale": null
   },
   "resolver": "framework.task.lock",

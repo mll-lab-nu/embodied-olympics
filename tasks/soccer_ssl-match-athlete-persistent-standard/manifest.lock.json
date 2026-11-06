@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:8804e28220d3db6e304d7a380576434c73efaa55bad8de568e25e2d82527e8b2",
+   "digest": "sha256:c456f8608eaf59b95fe6ef1404f251477fa95c283a4c1b30f47042a81de92ced",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.38"
+   "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:02e7822602aed7b533b093b7f0ecff4e5448a939a3635a07e2846fd81b66d0e0",
+   "digest": "sha256:b11cb3ed7b3aa3741a522d903294de4fc3e4add55b2fd72434c89404ba14c325",
    "ref": "soccer_ssl-judge@soccer_ssl-13"
   },
   "official_runtime": {
@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6a0be55f51df4b40dc7769b7a008cedcfb0ad32f6bee3e8239e388126d9f9a3b",
+   "digest": "sha256:3ea2214ffed744d36ef5bb449a3b8a2ae4d0ae79bdff1ccf7ee87773a8c2c6bb",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-13"
   },
   "practice_player": {
-   "digest": "sha256:f23e070c815ed0cfdcdf0a3c1835c36bbfb3f8e723f4f5bf8e46a1d44584878f",
+   "digest": "sha256:f6e2ea6e005ae52564299295595f602520a23c4f96356e88624d124aedf56498",
    "in": "practice_player_runtime",
    "ref": "soccer_ssl-practice-player@soccer_ssl-13"
   },
@@ -30,7 +30,7 @@
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.38"
+   "ref": "renderers@0.5.39"
   },
   "robot_assets": {
    "digest": "sha256:4710a7ce0abd4d7f09e86a808b5ad9935e7eef11125f5b8485ef826a5ee821be",
@@ -43,7 +43,7 @@
    "ref": "soccer-ssl-match-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:871ffe403da1f31d735757cef17ad97ed99cb93df5fea016d609276a0734717f",
+   "digest": "sha256:1e8e6f042dedb1297e468a512aa444934b3bca37fa7ddecbbef7f867f96d26cc",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -83,7 +83,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.38",
+  "core": "0.5.39",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",
