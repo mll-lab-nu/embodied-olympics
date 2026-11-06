@@ -7,7 +7,7 @@
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
-   "text": "If your program stops sending commands, each robot keeps its last command: a walk velocity stays in force, a finished joint plan holds its last row, a walk_plan or goal ends standing; robots are reset before each rally, and a server that does not serve within 5 s commits a service fault."
+   "text": "If your program sends nothing, each robot keeps its last command: the last row of a joints command or a plan stays the target (at the gains it set; a joint no command took is held by the body's servo; the legs are held where they stood at the placement until you command them); nothing else moves the robots (a fallen robot not up within 3 s is stood up where it lies, its plan dropped). Robots are placed before each rally, a server that does not serve within 5 s of the whistle commits a service fault, and a rally lasts at most 15 s from the whistle. A side that does not send game ready within 25 s after a rally has a missing review recorded and play resumes; a side that leaves forfeits: the match ends."
   }
  },
  "action_layer": "joint",
@@ -48,16 +48,21 @@
    "vcpu": 8
   },
   "min_world": {
-   "render": null,
-   "status": "not_measured",
-   "vcpu": null
+   "render": {
+    "procs": 2,
+    "threads": 1,
+    "workers": 2
+   },
+   "status": "measured",
+   "vcpu": 6
   },
   "platform_seat": {
-   "vcpu": 0
+   "basis": "the engineer track's seat size (not measured)",
+   "vcpu": 16
   },
   "practice_players": {
-   "count": 0,
-   "vcpu_each": 0
+   "count": 1,
+   "vcpu_each": 1
   },
   "seats": {
    "count": 1,
@@ -68,7 +73,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 30,
+  "total_vcpu": 47,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -89,10 +94,12 @@
    "truth": true
   },
   "sidecar": {
-   "exposes": "public_only",
+   "exposes": "public_and_practice_player",
    "max_worlds": 4,
    "opponents": [
-    "none"
+    "none",
+    "practice_player",
+    "camera_partner"
    ],
    "realtime_rehearsal": true
   }
@@ -120,7 +127,7 @@
    ]
   },
   "why_max_chars": 2000,
-  "window_s": 300.0
+  "window_s": 25.0
  },
  "schema": "eo-taskspec/1",
  "scoring": {
@@ -139,9 +146,14 @@
  "seat_resources": {
   "cpus": 16,
   "disk": "40GiB",
-  "gpu_class": null,
-  "gpu_slice": null,
-  "gpus": 0,
+  "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
+  "gpu_slice": {
+   "equivalent": "about 1.1 × an RTX 4090",
+   "memory": "48GB",
+   "mig_profile": "2g.48gb+gfx",
+   "model": "NVIDIA RTX PRO 6000 Blackwell"
+  },
+  "gpus": 1,
   "memory": "32GiB",
   "network": {
    "install": "egress",
@@ -162,30 +174,23 @@
  "sensors": {
   "cameras": [
    {
-    "height": 270,
+    "height": 240,
     "history": 1,
     "id": "head1",
-    "latency_steps": 0,
+    "latency_steps": 2,
     "rate_hz": 100.0,
-    "width": 360
+    "width": 424
    },
    {
-    "height": 270,
+    "height": 240,
     "history": 1,
     "id": "head2",
-    "latency_steps": 0,
+    "latency_steps": 2,
     "rate_hz": 100.0,
-    "width": 360
-   },
-   {
-    "height": 270,
-    "history": 1,
-    "id": "sideline",
-    "latency_steps": 0,
-    "rate_hz": 100.0,
-    "width": 480
+    "width": 424
    }
   ],
+  "delivery": "every_step",
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -200,7 +205,7 @@
    "choices": [
     "A"
    ],
-   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+   "meaning": "your side, named first: it serves first when the seed's coin toss falls 0, else the scripted pair serves first (FIVB 7.1: the toss's winner takes the service)"
   },
   "robots": [
    {
@@ -263,14 +268,14 @@
  "sport": "beachvolleyball",
  "task_key": "beachvolleyball-match-engineer",
  "termination": {
-  "max_sim_s": null,
-  "max_unit_sim_s": null,
-  "max_units": null,
+  "max_sim_s": 495.66,
+  "max_unit_sim_s": 15.02,
+  "max_units": 33,
   "rule": {
-   "ref": "beachvolleyball/match@beachvolleyball-6",
-   "text": "The winner: rally scoring: the side that wins a rally scores; the set goes to 15 with a 2-point lead, and at 21-all the next point wins, so every match has a winner; there are no draws."
+   "ref": "beachvolleyball/match@beachvolleyball-34",
+   "text": "The winner: rally scoring: the side that wins a rally scores; the set goes to 15 with a 2-point lead, and at 16-all the next point wins, so every match has a winner; there are no draws."
   },
-  "wall_bound_s": null
+  "wall_bound_s": 8520.9
  },
  "timing": {
   "clock_s": null,
@@ -279,23 +284,19 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.2,
-  "prepare_s": 1800.0,
-  "slowdown": 20.0,
+  "period_s": 0.01,
+  "prepare_s": 7200.0,
+  "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 7200.0
+  "wall_cap_s": 8947.0
  },
  "title": "Beach volleyball 2 v 2 · Fixed opponent · Engineer",
  "tools": {
   "list_ref": "toolkit",
-  "policies": [
-   "falcon",
-   "agile",
-   "unitree_walk"
-  ],
+  "policies": [],
   "tier": "toolkit"
  },
  "track": "engineer",

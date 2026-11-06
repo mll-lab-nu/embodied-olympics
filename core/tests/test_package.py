@@ -177,17 +177,14 @@ def test_sandbox_cut():
             raise AssertionError(f"accepted {bad!r}")
         except ValueError:
             pass
-    n = 0
-    for sport_dir, decl in packaged():                 # every transitional cut of the repository's sports
-        for f in gp.load_manifest(sport_dir, decl)["cut"]:
-            text = (sport_dir / f).read_text()
+    for sport_dir, decl in packaged():                 # every transitional cut of the repository's sports (none
+        for f in gp.load_manifest(sport_dir, decl)["cut"]:   # since the last one was split out of its module; the
+            text = (sport_dir / f).read_text()        # mechanism stays, checked on the fixture above)
             out = gp.sandbox_cut(text)
             compile(out, f, "exec")                   # still a module: the cut leaves stand-ins
             kept = {x.strip() for x in out.splitlines()}
             gone = [x for x in gp.cut_lines(text) if len(x) >= 16 and x not in kept]
             assert gone and len(gone) > len(gp.cut_lines(text)) // 2, (f, len(gone))
-            n += 1
-    assert n >= 1
 
 
 # ---------------------------------------------------------------------------------------------- the sandbox tree
@@ -382,6 +379,25 @@ def test_leakcheck_config_from_the_manifest():
     bad = dict(ok, sandbox_leaks={"withheld_present": ["sport/grade.py"]}, private_importable={"grade": "/opt/x"},
                other_seat_status=200, srv_entries=["sport"])
     assert len(lk.problems(bad)) == 4, lk.problems(bad)
+
+
+def test_leakcheck_practice_player_files_less_the_public_ones():
+    """The practice player's files the leak check looks for in the seat leave out a file the seat holds by design
+    (environment/seat_files, environment/practice_sandbox): badminton (G1)'s practice player carries the public
+    contact.py the seat's /opt/ro/lib holds too (fw-nightly P0 11-06)."""
+    import hashlib
+    import pkg1_leakcheck as lk
+    with tempfile.TemporaryDirectory() as tmp:
+        env = Path(tmp) / "task" / "environment"
+        shared = "def contact(a, b):\n    return a - b  # the public contact model, " + "x" * 40 + "\n"
+        private = "def plan(state):\n    return state['ball']  # the practice player's own planner " + "y" * 40 + "\n"
+        write(env / "practice_player", {"contact.py": shared, "planner.py": private,
+                                        "practice_player_server.py": "# the shared server " + "z" * 60 + "\n"})
+        write(env / "seat_files" / "opt" / "ro" / "lib", {"contact.py": shared})
+        write(env / "practice_sandbox" / "sport", {"contact.py": shared})
+        got = lk.practice_player_sha(env.parent)
+        sha = lambda t: hashlib.sha256(t.encode()).hexdigest()  # noqa: E731
+        assert got == [sha(private)], got
 
 
 def main():

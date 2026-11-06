@@ -8,7 +8,8 @@ RACE_FIELDS = ("lane", "status", "time", "reason", "progress_m", "hurdles_down",
 # final.json sport_fields the seat may see (feed_fields): the referee's public results; owner_switches (who drove each
 # joint group, the arbiter's record) only the seat's own robot's
 PUBLIC = ("event", "action_level", "rounds", "results", "lane_plan", "race_wins", "best_time", "best_progress_m",
-          "attempt_times_s", "mean_time_s", "countback_s", "world_revision", "forfeit")
+          "attempt_times_s", "mean_time_s", "countback_s", "attempt_progress_m", "countback_progress_m", "world_revision",
+          "forfeit")
 OWN = ("owner_switches",)
 
 
@@ -38,7 +39,7 @@ def series_stats(ctx: dict) -> dict:
     for k in ("event", "action_level"):
         if _plain(sf.get(k)) and sf.get(k) is not None:
             out[k] = sf[k]
-    for k in ("best_time", "best_progress_m", "mean_time_s", "attempt_times_s", "race_wins"):
+    for k in ("best_time", "best_progress_m", "mean_time_s", "attempt_times_s", "attempt_progress_m", "race_wins"):
         v = sf.get(k)
         if isinstance(v, dict) and you in v:
             out[k] = v[you]

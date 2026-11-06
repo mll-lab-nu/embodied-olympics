@@ -6,7 +6,10 @@ copy of the model.
               a presentation scene (renderers/presentation.py, spectators only) also carries `match`, the match scene
               it dresses: same kinematics, extra visual-only geoms (scene_check.same_kinematics)
     cameras = [CameraDef(name, pos, lookat, up, fovy_deg, width, height), ...]     (what Match.cameras(seat) returns)
-    state   = {"qpos": [...], optional "mocap_pos": [...], "mocap_quat": [...]}
+    state   = {"qpos": [...], optional "mocap_pos": [...], "mocap_quat": [...], optional "markers": [...]}
+              markers: visual-only shapes a sport adds to every picture of the state (e.g. thruster plumes), each
+              {"type": "capsule", "from": [x, y, z], "to": [x, y, z], "radius": r, "rgba": [r, g, b, a]} in world
+              coordinates; a renderer that draws them adds them to the scene it built (mujoco: add_markers)
     images  = Renderer(scene).render(state, cameras)      -> one H x W x 3 uint8 array per camera
 
 The camera model is a pinhole that every renderer must reproduce (CameraDef.project): pixel (u, v) from the image's

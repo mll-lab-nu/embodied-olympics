@@ -9,8 +9,9 @@
                 prompt's "your programs running" leaves it out (its command line holds the task text, /app/output)
   api_key       settings modelProvider = "gemini", GEMINI_API_KEY=<placeholder>, GOOGLE_GEMINI_BASE_URL=<proxy>: the
                 native Gemini API (POST /v1beta/models/<m>:streamGenerateContent); the proxy's route `gemini` adds the
-                user's GEMINI_API_KEY. agy's side model (gemini-3.1-flash-lite-preview: titles, checkpoints) is sent
-                as the seat's model by the proxy (route option side=...)
+                user's GEMINI_API_KEY. agy's side models (gemini-3.1-flash-lite-preview: titles, checkpoints; its safety
+                monitor's gemini-3.8-flash, on a plan gemini-3.5-flash-lite and gemini-3.8-flash-tiered) are sent as
+                the seat's model by the proxy (route option side=...; players.toml side_models)
   subscription  the user's account login (a Google AI plan; tools/eo_login.py google) copied into the seat, owner-only;
                 CLOUD_CODE_URL=<proxy>: the Code Assist API (POST /v1internal:*), forwarded by the proxy's route
                 `cloudcode` with the seat's own bearer; the OAuth refresh tunnels to the Google auth hosts only

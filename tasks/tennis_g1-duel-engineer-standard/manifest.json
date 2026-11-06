@@ -43,7 +43,13 @@
    "from": "sport"
   }
  },
- "private": {},
+ "private": {
+  "seed_pool": {
+   "cell": "duel",
+   "kind": "seed_pool",
+   "ref": "private://tennis_g1/hidden-seeds"
+  }
+ },
  "public_closure": {
   "allow": [
    "core/",

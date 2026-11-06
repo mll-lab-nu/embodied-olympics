@@ -511,7 +511,7 @@ first_any = true
 # overhead cells); team and team_match are previews without hidden seeds
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "3187038d725984052c979dbee2e4add9b5957fad83f05d0abc7774d44177f5fc"
+sha256 = "d561ff6222967e8267dbdf625c465e66f90d1c69f38053a3874c04a351c433bb"
 counts = { "duel" = 20, "match/L2" = 20, "match/L3" = 20, "team" = 20 }
 
 [check]                               # tools/check limits: an in-process soccer match takes 8-25 CPU minutes

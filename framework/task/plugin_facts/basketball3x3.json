@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:371baea302ba673942f36b019de779c8c8868595780f817c3828e436aeb7e9a2",
+ "source": "sha256:6da34c6ab54c622f932ef95c35244566b79818259a18d4d749a8ec9d60263cb4",
  "sport": "basketball3x3",
  "tasks": {
   "basketball3x3-duel-engineer-persistent-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-19+core-0.5.37",
+   "revision": "basketball3x3-low-18+core-0.5.37",
    "seats": {
     "A": {
      "actions": [
@@ -176,7 +176,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-19+core-0.5.37",
+   "revision": "basketball3x3-low-18+core-0.5.37",
    "seats": {
     "A": {
      "actions": [
@@ -341,7 +341,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-19+core-0.5.37",
+   "revision": "basketball3x3-low-18+core-0.5.37",
    "seats": {
     "A": {
      "actions": [
@@ -429,7 +429,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-19+core-0.5.37",
+   "revision": "basketball3x3-low-18+core-0.5.37",
    "seats": {
     "A": {
      "actions": [

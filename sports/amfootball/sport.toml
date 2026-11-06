@@ -6,9 +6,9 @@
 [sport]
 name = "amfootball"
 title = "American football 8 v 8 (NFL rules, Booster T1)"
-summary = "tackle American football 8 v 8 under the NFL rules (the team size of 8-player high-school football) for sixteen simulated full Booster T1 humanoids (23 joints; the vendor's model, joint ranges and motor curves) on the NFL field scaled 1/3: a 30.5 m field of play with two 3.05 m end zones, 16.3 m wide; a junior-size football; 4 downs to gain 10 yards (3.05 m); touchdown 6, the try 1 (kick) or 2 (a play from the 2), field goal 3, safety 2; kicks (kickoff, punt, field goal, the try's kick) are declared and executed by the referee; tackling and blocking with any part of the body; a play ends when the runner is down, its forward progress is stopped, it goes out of bounds, a forward pass hits the ground or a score; fumbles are live; only measurable fouls are called (offside, false start, formation, delay, illegal forward pass, pass interference, head contact, roughing, late hits by contact impulse); two halves of 10 minutes; you see the game only through your robots' head cameras; in the `match` format you play team A against a scripted team, in the `duel` format another player plays team B"
+summary = "tackle American football 8 v 8 under the NFL rules (the team size of 8-player high-school football) for sixteen simulated full Booster T1 humanoids (23 joints; the vendor's model, joint ranges and motor curves) on the NFL field scaled 1/3: a 30.5 m field of play with two 3.05 m end zones, 16.3 m wide; a junior-size football; 4 downs to gain 10 yards (3.05 m); touchdown 6, the try 1 (kick) or 2 (a play from the 2), field goal 3, safety 2; kicks (kickoff, punt, field goal, the try's kick) are declared and executed by the referee; tackling and blocking with any part of the body; a play ends when the runner is down, its forward progress is stopped, it goes out of bounds, a forward pass hits the ground or a score; fumbles are live; only measurable fouls are called (offside, false start, formation, delay, illegal forward pass, pass interference, late hits by contact impulse; no safety fouls: robots run no injury risk); two halves of 10 minutes; you see the game only through your robots' head cameras; in the `match` format you play team A against a scripted team, in the `duel` format another player plays team B"
 protocol = "realtime"
-revision = "amfootball-1+core-0.2"  # amfootball-1 (11-05): the first version (from flagfootball rc-14)
+revision = "amfootball-3+core-0.2"  # amfootball-1 (11-05): the first version (from flagfootball rc-14); amfootball-2 (11-06): no safety fouls, pass interference by the real rule, the late hit recalibrated, the dead ball rolls out of play then is spotted between the hash marks, the throw cap 6.0 m/s; amfootball-3 (11-06): refusal to play (12 delays of game in a row without a snap) forfeits (README.md, Revisions)
 physics = "MuJoCo 3.3.7 (5 ms physics steps, 20 ms control steps; sixteen full Booster T1 robots (23 DoF) of the robot library: the vendor's model, joint ranges, armature and torque-speed curves, the platform PD from the armature behind a 20 ms action latency, self-collision; the Athlete track's learned skill layer (walking, get-up) with the platform's throw, tackle and block; a junior-size football (an ellipsoid, 0.33 kg) held on one forearm by a weld that slips above a grip limit, flying under gravity and drag; robot-robot contacts (tackles, blocks, piles), robot-ball contacts, the ball also against the robots' visible shells)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0"
 status = "sport"
@@ -41,12 +41,12 @@ affects_result = true
 [[deviations]]
 id = "AF-D4"
 rule = "NFL 7-2-1 (dead ball: down by contact, forward progress)"
-text = "the ball is dead when the runner touches the ground with any part but its hands and feet (contacted or not, as NCAA), or when its forward progress is stopped: in contact with a defender it gains less than 0.15 m toward the opponents' goal line in 1 s (the NFL leaves forward progress to the officials' judgement; here it is a measured rule); the ball is spotted at the farthest point of its progress. With the walking of today's robots a runner held up on its feet is rarely brought down (0 of 286 hits in the design measurements), so a rule that needs the runner down would leave plays running for ever"
+text = "the ball is dead when the runner touches the ground with any part but its hands and feet (contacted or not, as NCAA), or when its forward progress is stopped: in contact with a defender it gains less than 0.15 m toward the opponents' goal line in 1 s (the NFL leaves forward progress to the officials' judgement; here it is a measured rule); the ball is spotted at the farthest point of its progress. A dead ball keeps rolling 2 s out of play (it touches no robot), then the officials spot it, between the hash marks as in the NFL (NFL officials pick the dead ball up; the roll keeps the play's end natural to watch and to the cameras while nobody can play it; the next snap's timing counts from the dead moment). With the walking of today's robots a runner held up on its feet is rarely brought down (0 of 286 hits in the design measurements), so a rule that needs the runner down would leave plays running for ever"
 affects_result = true
 [[deviations]]
 id = "AF-D5"
 rule = "NFL 12 (player conduct), 12-1 (holding), 12-1-3 (block in the back), 12-2-6 (face mask), 12-2-3 (chop block)"
-text = "only fouls the referee can measure are called: offside / encroachment at the snap (a trunk beyond its line of scrimmage, the neutral zone the ball's length 0.265 m), false start (an offensive trunk moving faster than 0.3 m/s, averaged over 0.24 s, in the last 1 s before the snap; one robot moving sideways or backwards excepted), illegal formation (fewer than 5 within 1 m behind the line), contact with an opponent in the last 1 s before the snap by a robot in the neutral zone or beyond it, delay of game (the 25 s play clock), illegal forward pass, pass interference, unnecessary roughness to the head (targeting), late hits, contact on a downed robot and roughing the passer, each by the contact impulse over a threshold against the robot that moved into the other (flagfootball FF-D8's responsibility); a foul during the play is flagged and the play goes on: the offended team gets the better of the play's result and the penalty (the NFL's option to decline); holding, blocks in the back, face-mask fouls and chop blocks are not called (the T1 has no fingers and no face mask: there is no measurable definition). Blocking and tackling with any part of the body are legal"
+text = "only fouls the referee can measure are called: offside / encroachment at the snap (a trunk beyond its line of scrimmage, the neutral zone the ball's length 0.265 m), false start (an offensive trunk moving faster than 0.3 m/s, averaged over 0.24 s, in the last 1 s before the snap; one robot moving sideways or backwards excepted), illegal formation (fewer than 5 within 1 m behind the line), contact with an opponent in the last 1 s before the snap by a robot in the neutral zone or beyond it, delay of game (the 25 s play clock), illegal forward pass, pass interference (NFL 8-5: from the release of a forward pass until the ball is touched, contact between the pass's target beyond the line and an opponent by the robot that moved into the other while not playing the ball: no nearer to where the pass comes down than the other robot within 0.2 m, or not going for that point; the defence's only on a pass not completed) and late hits (a new contact after the ball is dead, between opponents not touching at the dead moment, begun by a robot on its feet moving into the other, that knocks the other down; contact continuing from the play and with a robot already down is not called: it cannot be told from a pile), each by the contact impulse over a threshold against the robot that moved into the other (flagfootball FF-D8's responsibility). The safety fouls (NFL 12-2: unnecessary roughness, roughing the passer, the use of the helmet, hits on a defenceless or downed player) are not called: they protect players from injury and the robots run none (amfootball-2); a foul during the play is flagged and the play goes on: the offended team gets the better of the play's result and the penalty (the NFL's option to decline); holding, blocks in the back, face-mask fouls and chop blocks are not called (the T1 has no fingers and no face mask: there is no measurable definition). Blocking and tackling with any part of the body are legal"
 affects_result = true
 [[deviations]]
 id = "AF-D6"
@@ -94,10 +94,22 @@ rule = "NFL 4-6 (delay of game)"
 text = "the third delay of game in one down also costs the down and ends a try without points (a team that never snaps cannot keep the ball for ever)"
 affects_result = true
 
+[[deviations]]
+id = "AF-D16"
+rule = "NFL 17-1 (a team refusing to play forfeits)"
+text = "refusal to play is measured: 12 delays of game in a row by one team's offence without a snap (a whole series of 4 downs lost on delays, about 6 minutes of game time) end the match; that team forfeits and loses by 60 points, the task's forfeit score (the NFL records a forfeit 2-0); the count resets when that team snaps (amfootball-3: a program that never snaps would otherwise drag a match through both halves and overtime, about 46 minutes of real time)"
+affects_result = true
+[[deviations]]
+id = "AF-D15"
+rule = "(physics) the ball in flight"
+text = "the ball's angular speed is held to 70 rad/s in every state (in flight, loose, held, rolling dead; the GPU twin too): with 5 ms physics steps the simulated ellipsoid's end-over-end tumble grows without bound under MuJoCo's implicitfast integrator (45 rad/s grows to 600 within 8 s, 120 explodes within 2 s) and the simulator then resets the whole world; a thrown spiral spins about 600 rpm (63 rad/s; Rae 2003), so real throws are below the hold (amfootball-2)"
+affects_result = false
+
 [formats.match]
 seats = ["A"]
 opponent = true
 levels = [1, 2, 3]                    # the scripted team (af_coach.py; the playbook's levels): official 2 and 3, level 1 a warm-up
+                                      # calibrated 11-06 (README Calibration): L2 v L1 18-2, L3 v L2 28-12, L3 v L1 20-0
 first_meaning = "the team that receives the opening kickoff (its series from its own 25-yard line; first in overtime)"
 [formats.duel]
 seats = ["A", "B"]
@@ -163,9 +175,11 @@ player = "team:Practice"
 truth_state = true                    # the practice player's team reads the true state in a practice world (declared); the seat's own observation never does
 needs = ["rl/skills"]
 level = "high"
-every = 1                             # one act per call: 8 robots, each a fresh command every 8 steps
+every = 5                             # amfootball-2: one batch per call (every robot whose command changed), every 5
+                                      # control steps as the scripted levels decide (was: one act per call, every step:
+                                      # each robot a fresh command only every 8 steps)
 resources = { cpus = 1, memory = "1g", pids = 64 }
-strength = "PENDING (WS3, amfootball-1): the strongest program's record against L1, L2, L3 (multi-seed, 2 x 600 s) is measured before release; until then the playbook's top level on the declared true state"
+strength = "amfootball-2 (11-06, a cluster CPU node, 2 x 600 s, seat order alternated; README Calibration): level 4 on the true state v L1 18-0 (margin +29.2), v L2 14-5 (+8.7 [+3.6, +13.7]), v L3 22-18 (win rate 0.55 [0.40, 0.69], margin 0.0 [-3.2, +3.3]); v the amfootball-1 practice player 27-13 (+5.6 [+1.7, +9.5]); about 5 forward passes a match, 4 caught, 0.2 intercepted"
 platform_levels = [21]                # retest only (the growth re-test's strongest tier; tools/sportlib.py retest_levels): at
                                       # level 21 the match format's platform seat plays team B with this practice player
                                       # (its default mode, the declared true state) in the world's container; never a task
@@ -244,12 +258,12 @@ cull = true                           # core 0.5.31 (#695): each head camera lea
 [spec]
 frame = "metres, seconds; your team's frame: you attack +x (the opponents' goal line at x = +15.24, their end zone to x = +18.29) and defend the goal line at x = -15.24; y to the left when facing +x (side lines at y = +-8.13); z up"
 field = "the NFL field scaled 1/3 (1 yard = 0.3048 m): the field of play 30.5 m between the goal lines (x = +-15.24), two 3.05 m end zones (to the end lines x = +-18.29), 16.3 m wide (y = +-8.13); a line every 5 yards (1.52 m), hash marks; the end zone you defend has a muted shade of your colour (slate blue for A, dull red for B); 1 m of turf beyond the lines"
-ball = "a junior-size football: an ellipsoid 0.265 m long and 0.15 m in diameter, 0.33 kg, brown with two white stripes; spotted on the ground midway between the side lines while dead"
+ball = "a junior-size football: an ellipsoid 0.265 m long and 0.15 m in diameter, 0.33 kg, brown with two white stripes; a dead ball rolls on 2 s out of play (it touches no robot), then it is spotted on the ground at the scrimmage line: laterally where it died between the hash marks (y = +-0.94), else on the nearer hash mark; an incomplete pass back at the previous spot"
 robots = "the full Booster T1 (23 joints; 1.18 m, about 30 kg), the vendor's official model held to its joint ranges, speeds, torques and torque-speed curves, the platform's PD every 5 ms behind a 20 ms action latency; blue (team A) or red (team B) with white numbers on the chest and the back; the head camera turns with the head"
 downs = "4 downs to gain 10 yards (3.05 m; the goal line when nearer); a first down starts a new series; short of it after the 4th down, the other team takes over at the dead-ball spot"
 kicks = "declared and executed by the referee: the kickoff (the receiving team from its own 25-yard line), the punt (40 yards net, never inside the receiver's 20), the field goal (only from the opponents' 25-yard line or nearer: good, 3 points), the try's kick (1 point); both teams placed in the standard formation after every kick"
 scoring = "touchdown 6; the try: the kick 1 or a play from the 2-yard line 2 (a defensive return 2); field goal 3; safety 2"
-dead_ball = "the runner down (any part but hands and feet on the ground), its forward progress stopped (in contact with an opponent, less than 0.15 m forward in 1 s), out of bounds, a forward pass on the ground, a score, a recovery by a downed robot; fumbles are live"
+dead_ball = "the runner down (any part but hands and feet on the ground), its forward progress stopped (in contact with an opponent, less than 0.15 m forward in 1 s), out of bounds, a forward pass on the ground, a score, a recovery by a downed robot; fumbles are live; the dead ball rolls on 2 s out of play, then the officials spot it"
 match_format = "you (seat A) command the eight robots of team A against the scripted team B of level RCB_LEVEL 1-3, default 2; the scripted team plays as a player seat does (its program in a process of its own, its commands taking effect at the next control step like yours) and sees only what its robots' head cameras would show (field of view, range, detection rate, noise, the same camera latency as yours)"
 duel_format = "seat A commands team A, seat B team B; FIRST_PLAYER's team receives the opening kickoff (and is first in overtime); play both orders"
 stoppages = "after each score the world freezes for the players' reviews (a touchdown together with its try, a field goal); half time and full time end a unit too; in play the world never waits for a program"
@@ -257,7 +271,7 @@ stoppages = "after each score the world freezes for the players' reviews (a touc
 [tiebreaks]
 order = ["points", "overtime", "coin_toss"]
 draw_after = "points"                 # a fixture that allows a draw (round robin) ends level as a draw
-text = "more points after two halves wins; if level, in a fixture that allows a draw the match is a draw, otherwise overtime: one series each from the opponents' 25-yard line, then rounds of 2-point tries, at most 3; then (last resort, not from the rulebook) a coin toss drawn from the seed"
+text = "more points after two halves wins; if level, in a fixture that allows a draw the match is a draw, otherwise overtime: one series each from the opponents' 25-yard line, then rounds of 2-point tries, at most 3; then (last resort, not from the rulebook) a coin toss drawn from the seed. The offence must snap within the 25 s play clock: each delay of game costs 5 yards and the third in one down also costs the down; 12 delays of game in a row by one team's offence without a snap are a refusal to play: that team forfeits and loses by 60 points"
 last_resort_in_prompt = true
 
 [[exploits]]
@@ -270,7 +284,7 @@ text = "the observation holds no ball or opponent coordinates in play (only the 
 test = "test_exploit_no_positions_in_observation"
 [[exploits]]
 id = "E3"
-text = "a dead ball cannot be moved: the officials hold it at its spot (no robot pushes it) until the snap"
+text = "a dead ball cannot be moved: the officials hold it at its spot (no robot pushes it) until the snap; while it still rolls after the play (2 s) it is out of play: it touches no robot (E19)"
 test = "test_exploit_dead_ball_stays"
 [[exploits]]
 id = "E4"
@@ -314,8 +328,8 @@ text = "a defence cannot foul to stop a touchdown: a live-ball foul is flagged a
 test = "test_live_foul_gives_the_better_result"
 [[exploits]]
 id = "E14"
-text = "hitting after the whistle costs 15 yd (late hit by contact impulse, the robot that moved in at 0.5 m/s or more)"
-test = "test_late_hit_is_a_dead_ball_foul"
+text = "knocking an opponent down after the whistle costs 15 yd (late hit: a new contact begun after the dead ball by the robot on its feet that moved in at 0.5 m/s or more, the opponent down within 2 s); contact continuing from the play (piles, lining up) is not; hits during the play (the head, a downed robot, the passer) are no foul (amfootball-2)"
+test = "test_late_tackle_after_the_whistle_is_flagged"
 [[exploits]]
 id = "E15"
 text = "a pile cannot keep robots off the field: the referee lifts robots still down in contact after a dead ball, not counted as injured (AF-D11)"
@@ -333,6 +347,18 @@ test = "test_exploit_stub_match_plays_and_replays"
 id = "E18"
 text = "pre-snap contact is called only against a robot in the neutral zone or beyond, in the last 1 s before the snap (judged at the snap; walking back after a play is not) (lining-up bumps on the own side were most of the fouls in L3 v L3: 8-15 a match) and only between upright robots (a robot getting up next to an opponent is no encroachment)"
 test = "test_encroachment_needs_the_neutral_zone"
+[[exploits]]
+id = "E21"
+text = "a team cannot stall the match by never snapping: 12 delays of game in a row without a snap are a refusal to play (AF-D16): the match ends at once and that team loses by 60 points; a snap resets the count"
+test = "test_refusal_to_play_forfeits"
+[[exploits]]
+id = "E19"
+text = "a dead ball cannot be played: while it rolls on after the play it passes through every robot (nobody kicks, carries or catches it after the whistle), then the officials spot it at the next scrimmage line between the hash marks; the next snap's timing is unchanged"
+test = "test_dead_ball_rolls_out_of_play_then_spotted"
+[[exploits]]
+id = "E20"
+text = "a defence cannot stop a pass by running into the receiver: from the release until the ball is touched the defender that moves into the target while not playing the ball is flagged on a pass not completed (the offence at the spot of the foul with a first down); a defender playing the ball side by side is not, nor any contact once the ball is touched; a receiver pushing through a defender is the offence's foul"
+test = "test_pass_interference_real_rule"
 
 [players]
 reference = "reference"
@@ -349,6 +375,10 @@ mirror = "statistical"
 seeds = [1, 2, 3, 202, 212, 222, 303, 313, 323]
 levels = [2, 3]
 first_any = true
+
+[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
+sha256 = "bf61a1e9f14a566fdabd706d978cf9206ac290876a6017ada38b6f8cda5a9fe8"
+counts = { "duel" = 20, "match/L2" = 20, "match/L3" = 20 }
 
 [check]
 stage_timeout_s = 129600

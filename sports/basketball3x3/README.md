@@ -12,7 +12,9 @@ separately, never scored.
 
 ## low-19 (a down defender's contact with the holder is a foul, D25; decided 11-06)
 
-Revision `basketball3x3-low-19+core-0.5.37`: one referee rule (D25, below); no physics change (the throw data's world
+Revision `basketball3x3-low-19+core-0.5.40` (main 6386cbf8cb merged: core 0.5.40, whose changes since 0.5.37 are the
+practice worlds' and an optional renderer marker hook this sport does not use; the official hidden seeds of the
+match and the duel; the full-load record): one referee rule (D25, below); no physics change (the throw data's world
 marker moved to low-19: the low-12 table, walk-in data and B9 throws carry over), the levels and the reference as in
 low-18.
 

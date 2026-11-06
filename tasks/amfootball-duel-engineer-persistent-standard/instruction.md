@@ -7,7 +7,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 2. Rules & Scoring
 `game rules` is the authority: the complete rules of this match and every deviation from the NFL Official Playing Rules 2025 (11 v 11 tackle football), with the NFHS 8-player football rules for the team size. Read it before you plan your approach; this chapter does not replace it.
-- How a match is won: The winner: more points after two halves wins; if level, overtime: one series each from the opponents' 25-yard line, then rounds of 2-point tries, at most 3; then (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws.
+- How a match is won: The winner: more points after two halves wins; if level, overtime: one series each from the opponents' 25-yard line, then rounds of 2-point tries, at most 3; then (last resort, not from the rulebook) a coin toss drawn from the seed. The offence must snap within the 25 s play clock: each delay of game costs 5 yards and the third in one down also costs the down; 12 delays of game in a row by one team's offence without a snap are a refusal to play: that team forfeits and loses by 60 points; there are no draws.
 - This match belongs to no competition: its result stands on its own, and `game rules` holds the match rules only.
 
 ## 3. Match Setup & Procedure

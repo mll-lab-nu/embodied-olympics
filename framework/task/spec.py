@@ -175,15 +175,39 @@ def slots_of(d: dict, fmt: str, facts: dict, gaps: list) -> dict:
     return {"robots": robots, "sides": sides, "first": first}
 
 
+# a turn-based sport's camera (sport.toml [observation] camera_rate = "per_turn"): its TaskSpec row has rate "per_turn"
+# and rate_hz null; the lock declares it (provenance.declared) instead of a gap
+PER_TURN = "per_turn"
+CAMERA_RATES = (PER_TURN,)
+PER_TURN_RULE = ("per turn: one image of the world as it stands for each observation the seat asks for (the world "
+                 "waits for the seat's act, so no frame rate, no camera latency and no render miss apply)")
+
+
+def camera_rate_of(d: dict) -> str | None:
+    """sport.toml [observation] camera_rate: "per_turn" (a turn-based sport only) or absent."""
+    v = (d.get("observation") or {}).get("camera_rate")
+    if v is None:
+        return None
+    if v not in CAMERA_RATES:
+        raise ValueError(f"sport.toml [observation] camera_rate must be one of {CAMERA_RATES}, not {v!r}")
+    if (d.get("sport") or {}).get("protocol") != "turn":
+        raise ValueError('sport.toml [observation] camera_rate = "per_turn" is for a turn-based sport '
+                         "([sport] protocol = turn) only")
+    return v
+
+
 def cameras_of(facts: dict, seat: str, dt, realtime: bool, gaps: list, latency=None, stream: bool = False,
-               no_camera: str | None = None, period: int = 1) -> list:
+               no_camera: str | None = None, period: int = 1, per_turn: bool = False) -> list:
     """The seat's cameras. latency_steps: sport.toml [observation] latency_steps (the frame of step c is delivered at
     step c + L; the Host holds it until then and counts a later frame as a render miss), measured per sport; not
     declared: 0, a gap (the Host then delivers at once and nearly every realtime frame is late). stream (the
     every-step camera, core 0.5.4/0.5.5): one frame per control step and per observation (rate 1 / dt, history 1),
     whatever the probe's on-request view showed (a sport that draws its own images keeps its request-path history
     there; its tile size is the same); period (core 0.5.37, sport.toml [observation] frame_every_steps > 1): a frame
-    every `period` control steps (rate 1 / (period dt), period_steps)."""
+    every `period` control steps (rate 1 / (period dt), period_steps). per_turn (a turn-based sport's declared camera,
+    sport.toml [observation] camera_rate = "per_turn"): one image of the world as it stands for each observation,
+    the world waiting for the seat's act: no frame rate (rate_hz null, rate "per_turn"), delivered with the
+    observation (latency_steps 0), declared instead of a gap."""
     sf = (facts.get("seats") or {}).get(seat) or {}
     cams = sf.get("cameras") or []
     view = facts.get("view") or {}
@@ -202,16 +226,21 @@ def cameras_of(facts: dict, seat: str, dt, realtime: bool, gaps: list, latency=N
             rate = round(1.0 / ((vs[1] - vs[0]) * dt), 6)
         elif realtime and dt:
             rate = round(1.0 / dt, 6)                         # a fresh image at any control step, on request
+        turn = per_turn and not realtime and rate is None
         row = {"id": name, "rate_hz": rate, "width": int(w) if w else None, "height": int(h) if h else None,
-               "latency_steps": int(latency or 0), "history": 1 if stream or not vs else len(vs),
-               **({"period_steps": int(period)} if stream and int(period or 1) > 1 else {})}
+               "latency_steps": 0 if turn else int(latency or 0), "history": 1 if stream or not vs else len(vs),
+               **({"period_steps": int(period)} if stream and int(period or 1) > 1 else {}),
+               **({"rate": PER_TURN} if turn else {})}
         for k in ("width", "height"):
             if row[k] is None:
                 gaps.append({"path": f"sensors.cameras[{name}].{k}", "why": "not declared, not visible to the probe"})
         if realtime and latency is None:
             gaps.append({"path": f"sensors.cameras[{name}].latency_steps", "why": "not declared (sport.toml "
                          "[observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"})
-        if rate is None:
+        if turn:
+            gaps.append({"path": f"sensors.cameras[{name}].rate_hz", "declared": PER_TURN_RULE,
+                         "source": 'sport.toml [observation] camera_rate = "per_turn"; [sport] protocol = turn'})
+        elif rate is None:
             gaps.append({"path": f"sensors.cameras[{name}].rate_hz",
                          "why": "turn-based: an image on request, no frame rate" if not realtime else "no control step"})
         out.append(row)
@@ -347,7 +376,8 @@ def build(ctx: dict) -> tuple[dict, list]:
                     "cameras": cameras_of(facts, first_seat, dt, realtime, gaps, obs.get("latency_steps"),
                                           stream=realtime and obs.get("camera_model") == "stream",
                                           no_camera="vision" if (d["formats"][fmt].get("perception") == "vision")
-                                          else None, period=int(obs.get("frame_every_steps") or 1)),
+                                          else None, period=int(obs.get("frame_every_steps") or 1),
+                                          per_turn=camera_rate_of(d) == PER_TURN),
                     **({"delivery": "every_step"} if realtime and obs.get("camera_model") == "stream" else {}),
                     "state": {"fields_ref": "observation.fields", "latency_steps": 0},
                     "reply_views": ({"enabled": True, "latency_steps": 0} if (facts.get("reply_views") or
@@ -809,6 +839,17 @@ def validate(ts: dict, gaps: list | None = None) -> tuple[list, list]:
             errs.append("a turn-based task needs clock_s")
         if a["batch"]:
             errs.append("turn-based tasks take no batch")
+    for c in (ts.get("sensors") or {}).get("cameras") or []:
+        cid = c.get("id")
+        if c.get("rate") == PER_TURN:
+            if rt:
+                errs.append(f"camera {cid}: rate per_turn is for a turn-based task only")
+            if c.get("rate_hz") is not None or c.get("latency_steps"):
+                errs.append(f"camera {cid}: a per_turn camera has rate_hz null and latency_steps 0")
+        elif c.get("rate") is not None:
+            errs.append(f"camera {cid}: rate {c['rate']!r}: one of {', '.join(CAMERA_RATES)}")
+        elif c.get("rate_hz") is None and f"sensors.cameras[{cid}].rate_hz" not in gap_paths:
+            errs.append(f"camera {cid}: no rate_hz (a turn-based sport declares camera_rate = \"per_turn\")")
     want = a["layer_delay_steps"] + 1
     if "reaction_delay_steps" in a:
         errs.append("action.reaction_delay_steps was removed in core 0.5.0 (e = r + L)")

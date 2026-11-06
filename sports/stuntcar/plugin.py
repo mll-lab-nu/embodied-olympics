@@ -217,8 +217,12 @@ class Stunt(MatchBase):
                  "fovy_deg": ONBOARD["fovy_deg"], "width": ONBOARD["width"], "height": ONBOARD["height"], "mount": MOUNT}]
 
     def render_state(self):
-        pos, quat = self.ev.run.render_pose()
-        return {"qpos": [], "mocap_pos": np.round(pos, 5).ravel().tolist(), "mocap_quat": np.round(quat, 6).ravel().tolist()}
+        run = self.ev.run
+        pos, quat = run.render_pose()
+        # stuntcar-24: every picture shows the thrust plumes (renderers' "markers"); "thrust" = each nozzle's thrust
+        # fraction, in the order of stunt.NOZZLES
+        return {"qpos": [], "mocap_pos": np.round(pos, 5).ravel().tolist(), "mocap_quat": np.round(quat, 6).ravel().tolist(),
+                "thrust": run.thrust_fractions(), "markers": run.plume_markers()}
 
     def broadcast_frame(self):
         r = self.ev.run

@@ -929,7 +929,12 @@ def _seat_group(task, seat: str) -> list[str]:
     s = seat.lower()
     out = [svc]
     comp = task.path / "environment" / "docker-compose.yaml"
-    names = re.findall(r"^  ([a-z0-9_]+):\s*$", comp.read_text(), re.M) if comp.is_file() else []
+    names, inside = [], False          # the `services:` keys only (a practice player's network is no service)
+    for line in (comp.read_text().splitlines() if comp.is_file() else []):
+        if line and not line[0].isspace() and not line.startswith("#"):
+            inside = line.rstrip() == "services:"
+        elif inside and (m := re.match(r"^  ([a-z0-9_]+):\s*$", line)):
+            names.append(m.group(1))
     single = len(task.seats) == 1
     for n in names:
         if n == svc:

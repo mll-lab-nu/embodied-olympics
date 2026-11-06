@@ -608,6 +608,51 @@ def test_exploit_hard_landing_is_a_crash():
     assert "landing_g" not in S.Event(7, 2, "bigair").run.judge_jump(S.Jump(0, 1.0))
 
 
+def test_plumes_in_every_picture():
+    """stuntcar-24: the render state (every picture: the driver's camera, the practice and match videos) carries each
+    nozzle's thrust fraction (5 % steps) and the plumes as markers: none while the valves are closed, three nested
+    capsules per firing nozzle from its exit along its nominal exhaust axis, longer with more thrust; reading it
+    changes nothing (the state digest), and the players' and the spectators' pictures both draw them."""
+    import renderers
+    from renderers.base import CameraDef
+    cfg = MatchConfig(sport="stuntcar", format="trickopen", seats=("A",), seed=3, first="A", action_level="low", level=1)
+    m = SPORT.build(cfg)
+    run = m.ev.run
+    st = m.render_state()
+    assert st["thrust"] == [0.0] * 10 and st["markers"] == []
+    m.apply("A", {"type": "thrust", "nozzles": [0.0] * 4 + [0.5, 0.5, 1.0, 1.0] + [0.0, 0.0], "wheels": [0.0] * 4,
+                  "duration": 0.3})
+    for _ in range(8):
+        m.step()
+    dig = m.state_digest()
+    st = m.render_state()
+    assert m.state_digest() == dig
+    f = st["thrust"]
+    assert all(abs(v / 0.05 - round(v / 0.05)) < 1e-9 for v in f) and f[:4] == [0.0] * 4 and f[8:] == [0.0, 0.0]
+    assert 0.3 < f[4] < f[6] <= 1.0 and len(st["markers"]) == 3 * 4
+    R = S.quat_mat(run.d.xquat[run.bid])
+    o = np.array(run.d.xpos[run.bid])
+    lens = []
+    for k in range(4, 8):                                            # outer capsule of each corner jet: down from its exit
+        mk = st["markers"][3 * (k - 4)]
+        assert np.allclose(mk["from"], o + R @ S.NOZ_POS[k], atol=1e-3)
+        d = np.array(mk["to"]) - np.array(mk["from"])
+        assert d[2] < -0.5 and abs(d[0]) < 0.2 * abs(d[2])
+        lens.append(float(np.linalg.norm(d)))
+    assert lens[2] > lens[0] and lens[3] > lens[1]                   # the rear pair at 100 %, the front at 50 %
+    for scene, cams in ((SPORT.scene(cfg), m.cameras("A")), (SPORT.spectator_scene(cfg), [dict(
+            name="side", pos=(o + [0.0, -9.0, 1.0]).tolist(), lookat=o.tolist(), up=[0, 0, 1], fovy_deg=40, width=320,
+            height=240)])):
+        r = renderers.load("mujoco")(scene, size=(320, 240))
+        cd = CameraDef.from_dict(cams[0])
+        a = r.render(dict(st, markers=[]), [cd])[0]
+        b = r.render(st, [cd])[0]
+        r.close()
+        if cd.name == "side":                                        # the spectators' side view sees all four plumes
+            assert int((np.abs(a.astype(int) - b.astype(int)).sum(2) > 12).sum()) > 500
+    assert m.state_digest() == dig
+
+
 def test_exploit_safe_state_after_silence():
     """E8: a command that runs out leaves the valves closed, the motors off and the brakes on."""
     m = SPORT.build(MatchConfig(sport="stuntcar", format="trick", seats=("A",), seed=5, first="A", action_level="low", level=1))

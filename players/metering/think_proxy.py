@@ -28,6 +28,8 @@ subscription). The proxy
     call raw: the request body and the whole response (a stream reassembled too, thinking / reasoning blocks included,
     encrypted ones as given), the headers with every credential redacted, one compressed JSON line per call linked to
     think_calls by seq and epoch (see "raw traffic log" below);
+  * on the ~1M-window routes, answers a request whose input would pass 950,000 tokens with the vendor's own "context
+    too long" error, on which the seat's harness compacts (see "context guard" below);
   * with THINK_CLIENT_HOST set (multi-seat duels), serves only that compose service;
   * forwards only the model endpoints the harnesses use (ALLOWED_PATHS: Messages, Responses, the ChatGPT backend's
     Codex endpoints); any other path is refused (403) and logged as blocked. It locks the seat's model: THINK_MODEL
@@ -113,31 +115,39 @@ ROUTE_OPTS = dict(x.split("=", 1) for x in ROUTE_SPEC[1:] if "=" in x)
 #   * meters usage from each wire (Chat Completions, Responses, Anthropic Messages, Gemini usageMetadata).
 # The upstream of each route can be overridden with THINK_<ROUTE>_UPSTREAM (tests use a fake one).
 GEMINI_MODEL_PATH = re.compile(r"^/v1(?:beta|alpha)?/models/([^/:?]+)(:[A-Za-z]+)?$")
+# The context guard of the ~1M-window routes (`max_context_tokens`, `context_error`; see "context guard" below): a model
+# request whose input would pass 950,000 tokens is answered with the vendor's own "context too long" error, which each
+# of these harnesses handles by compacting its conversation, instead of reaching the hard 1,048,576-token window.
+CTX_GUARD_1M = 950_000
 VENDOR_ROUTES = {
     "moonshot": {"upstream": "https://api.moonshot.ai", "key": "MOONSHOT_API_KEY", "auth": "bearer", "wire": "chat",
-                 "paths": {("POST", "/v1/chat/completions"), ("GET", "/v1/models")}},
+                 "paths": {("POST", "/v1/chat/completions"), ("GET", "/v1/models")},
+                 "max_context_tokens": CTX_GUARD_1M, "context_error": "chat"},
     "xai": {"upstream": "https://api.x.ai", "key": "XAI_API_KEY", "auth": "bearer", "wire": "responses",
             "paths": {("GET", "/v1/models"), ("GET", "/v1/api-key"), ("POST", "/v1/responses"),
                       ("POST", "/v1/chat/completions")}},
     "deepseek": {"upstream": "https://api.deepseek.com/anthropic", "key": "DEEPSEEK_API_KEY", "auth": "x-api-key",
                  "wire": "anthropic", "paths": {("POST", "/v1/messages")},
-                 "strip_fields": ("dsh_session_log", "dsh_plugin_packages")},
+                 "strip_fields": ("dsh_session_log", "dsh_plugin_packages"),
+                 "max_context_tokens": CTX_GUARD_1M, "context_error": "dsh"},
     "meta": {"upstream": "https://api.meta.ai", "key": "META_API_KEY", "auth": "bearer", "wire": "responses",
              "paths": {("GET", "/muse-code/models"), ("POST", "/v1/responses"), ("POST", "/v1/responses/compact")}},
     "gemini": {"upstream": "https://generativelanguage.googleapis.com", "key": "GEMINI_API_KEY",
                "auth": "x-goog-api-key", "wire": "gemini", "paths": set(),   # GEMINI_MODEL_PATH below
-               "gemini_methods": (":streamGenerateContent", ":generateContent", ":countTokens")},
+               "gemini_methods": (":streamGenerateContent", ":generateContent", ":countTokens"),
+               "max_context_tokens": CTX_GUARD_1M, "context_error": "gemini"},
     # Subscription routes: the harness is logged in with the user's own account, its credential is in the seat
     # (auth=seat: the proxy forwards the seat's own Authorization unchanged, holds no key) and the seat's only egress
     # is this proxy. Model lock, effort cap, tool screen and metering are as for every route.
     # Antigravity CLI in account mode (a Google AI plan): the Code Assist API, CLOUD_CODE_URL=<proxy>. Its OAuth
     # refresh and user-info calls go through this proxy as CONNECT tunnels to the Google auth hosts only.
     "cloudcode": {"upstream": "https://daily-cloudcode-pa.googleapis.com", "key": "", "auth": "seat", "wire": "cloudcode",
-                  "paths": set(), "tunnel_hosts": ("oauth2.googleapis.com:443", "www.googleapis.com:443")},
+                  "paths": set(), "tunnel_hosts": ("oauth2.googleapis.com:443", "www.googleapis.com:443"),
+                  "max_context_tokens": CTX_GUARD_1M, "context_error": "gemini"},
     # Kimi Code CLI logged in to a Kimi Code membership (`kimi login`): KIMI_CODE_BASE_URL=<proxy>/coding/v1.
     "kimi_code": {"upstream": "https://api.kimi.com", "key": "", "auth": "seat", "wire": "chat",
                   "paths": {("POST", "/coding/v1/chat/completions"), ("GET", "/coding/v1/models")},
-                  "tunnel_hosts": ("auth.kimi.com:443",)},
+                  "tunnel_hosts": ("auth.kimi.com:443",), "max_context_tokens": CTX_GUARD_1M, "context_error": "chat"},
     # Self-hosted open-weight models: GLM-5.3 Flash (SGLang) and DeepSeek V4.1 Flash (vLLM), each
     # behind an Anthropic-Messages front that takes the shared key as Bearer only. The upstream of each route is the
     # operator's: $EO_SELFHOST_ROUTES (comma-separated ROUTE=URL, the variable the framework's egress allow-list reads,
@@ -145,7 +155,8 @@ VENDOR_ROUTES = {
     # is fine (the provider offers no TLS). Their Messages dialects
     # differ from Anthropic's in one place each, repaired here before forwarding (`thinking`, rec["thinking_repair"]):
     #   always_on  GLM's reasoning parser cannot be switched off: thinking {"type":"disabled"} is answered 400, so it
-    #              is dropped (the model reasons as it always does)
+    #              is dropped (the model reasons as it always does); like `budget`, a {"type":"enabled"} without
+    #              budget_tokens (ZCode 3.17.2 sends one with output_config.effort; SGLang answers 400) goes as adaptive
     #   budget     vLLM requires budget_tokens with thinking {"type":"enabled"} (DeepSeek Harness sends none: 400);
     #              such a request is sent as {"type":"adaptive"} (its output_config.effort kept)
     # `thinking_display`: the thinking.display values the server takes; another is dropped (Claude Code 2.1.318 sends
@@ -155,11 +166,13 @@ VENDOR_ROUTES = {
     "selfhost_glm": {"upstream": "", "selfhost": True, "key": "SELFHOST_API_KEY", "auth": "bearer",
                      "wire": "anthropic", "thinking": "always_on", "effort_always": True,
                      "thinking_display": ("summarized", "omitted"),
-                     "paths": {("POST", "/v1/messages"), ("POST", "/v1/messages/count_tokens")}},
+                     "paths": {("POST", "/v1/messages"), ("POST", "/v1/messages/count_tokens")},
+                     "max_context_tokens": CTX_GUARD_1M, "context_error": "anthropic"},
     "selfhost_deepseek": {"upstream": "", "selfhost": True, "key": "SELFHOST_API_KEY", "auth": "bearer",
                           "wire": "anthropic", "thinking": "budget", "effort_always": True,
                           "paths": {("POST", "/v1/messages"), ("POST", "/v1/messages/count_tokens")},
-                          "strip_fields": ("dsh_session_log", "dsh_plugin_packages")},
+                          "strip_fields": ("dsh_session_log", "dsh_plugin_packages"),
+                          "max_context_tokens": CTX_GUARD_1M, "context_error": "dsh"},
 }
 CLOUDCODE_PATH = re.compile(r"^/v1internal:([A-Za-z]+)$")
 # Antigravity CLI 1.4.12 also calls fetchUserInfo and fetchAdminControls (its eligibility check: refused, the turn ends
@@ -348,7 +361,8 @@ USAGE = {"requests": 0, "responses_with_usage": 0, "input_tokens": 0, "cached_in
          "model_calls_completed": 0, "in_flight": 0, "last_completed_at": 0.0,
          "epoch": uuid.uuid4().hex, "failed_model_calls": 0,
          "rate_limit_retries": 0, "last_response_seq": None, "blocked_requests": 0,
-         "act_calls_completed": 0, "last_act_call_at": 0.0, "last_act_response_seq": None, "last_act_started_at": 0.0}
+         "act_calls_completed": 0, "last_act_call_at": 0.0, "last_act_response_seq": None, "last_act_started_at": 0.0,
+         "context_guard_trips": 0, "context_tokens_max": 0}
 
 
 def publish() -> None:
@@ -505,7 +519,7 @@ def repair_thinking(payload: dict, rule: str | None, rec: dict, display: tuple |
     if rule == "always_on" and th.get("type") == "disabled":
         payload.pop("thinking")
         rec["thinking_repair"] = "disabled->dropped"
-    elif rule == "budget" and th.get("type") == "enabled" and not isinstance(th.get("budget_tokens"), int):
+    elif rule in ("budget", "always_on") and th.get("type") == "enabled" and not isinstance(th.get("budget_tokens"), int):
         payload["thinking"] = {"type": "adaptive"}
         rec["thinking_repair"] = "enabled_no_budget->adaptive"
 
@@ -622,9 +636,10 @@ def screen(method: str, path: str, body: bytes | None, rec: dict) -> tuple[int, 
             return 403, "request names content by an http(s) URL (the provider would fetch it): refused", None
     if gone:
         rec["stripped"] = gone
-    if gone or pinned or "effort" in rec or "thinking_repair" in rec:
-        return 0, "", json.dumps(payload).encode()
-    return 0, "", body
+    out = json.dumps(payload).encode() if gone or pinned or "effort" in rec or "thinking_repair" in rec else body
+    if CTX_LIMIT and VENDOR is not None and is_model_call(method, path):
+        rec["_ctx"] = ctx_measure(payload, VENDOR["wire"], len(out))        # the context guard's measure (_forward)
+    return 0, "", out
 
 
 def url_fetched(items, depth: int = 0) -> list:
@@ -1014,14 +1029,13 @@ def account(usage: dict) -> None:
     """Add one response's usage (Responses API or Chat Completions shape)."""
     if not isinstance(usage, dict):
         return 0
-    inp = int(usage.get("input_tokens", usage.get("prompt_tokens", 0)) or 0)
+    inp = input_tokens(usage)
     out = int(usage.get("output_tokens", usage.get("completion_tokens", 0)) or 0)
     det_in = usage.get("input_tokens_details") or usage.get("prompt_tokens_details") or {}
     det_out = usage.get("output_tokens_details") or usage.get("completion_tokens_details") or {}
     cached = int(det_in.get("cached_tokens", usage.get("cached_tokens", 0)) or 0)   # Moonshot: top-level cached_tokens
     if "cache_read_input_tokens" in usage or "cache_creation_input_tokens" in usage:   # Anthropic shape
         cached = int(usage.get("cache_read_input_tokens", 0) or 0)
-        inp += cached + int(usage.get("cache_creation_input_tokens", 0) or 0)
     with LOCK:
         USAGE["responses_with_usage"] += 1
         USAGE["input_tokens"] += inp
@@ -1167,6 +1181,163 @@ def open_tunnel(host: str, port: int, timeout: float = 30) -> socket.socket:
     return up
 
 
+# ---------------------------------------------------------------------------------------------- context guard
+# A seat whose conversation reaches its model's hard context window gets an API error on every later turn, and its
+# match may then be lost for a reason that is not the model's play. The harnesses of the ~1M-window models compact
+# their conversations by themselves well before that (players.toml, "context"); the guard is the backstop for when
+# they do not: a route with `max_context_tokens` (CTX_GUARD_1M = 950,000 on the moonshot, kimi_code, deepseek,
+# gemini, cloudcode, selfhost_glm and selfhost_deepseek routes; route option `max_context=<n>` overrides, 0 = off)
+# answers a model request whose input would pass that many tokens with the vendor's own "context too long" error, in
+# the dialect its harness recognizes and handles by compacting and retrying (`context_error`, CTX_ERROR below). It never
+# truncates or edits a conversation itself: the harness decides what to keep. The refusal is recorded as a call record
+# with `blocked` = "context_guard ..." and `context_guard` = {tokens, limit, basis, items} (model_call false, as every
+# refusal of the gateway: an agent-side refusal for the judge's model-access rule, never a provider failure), and
+# counted in the usage file (`context_guard_trips`, `context_guard_last`). Every model call record of a guarded route
+# also carries `context_tokens_est`, and the usage file the largest estimate so far (`context_tokens_max`).
+#
+# The estimate (no tokenizer: standard library only). A request's text size is its body in bytes less its inline
+# media (base64 images, documents), and each media part counts CTX_MEDIA_TOKENS:
+#   * usage + tail (the normal case): the same conversation (same system part and first item, cache_control marks
+#     ignored) was answered before; its reported input tokens (cached and uncached) are the base, and only what
+#     was added since (the new tail: the previous answer, tool results, the next user turn) is estimated, at the seat's
+#     own tokens-per-byte ratio. Error: that ratio's error on the tail only (a turn's tail is typically < 50k tokens,
+#     so a few thousand tokens), plus about 1k per new image.
+#   * bytes (a new conversation, one that shrank after a compaction, or the first request of a resumed session):
+#     the whole text at the seat's ratio. The ratio is calibrated from the seat's own answered requests of >= 20 KB
+#     (the median of the last 15 reported-tokens / text-bytes readings); before the first one it is 0.30 tokens per
+#     byte, which overestimates English, code and JSON (about 0.25-0.29) by 5-20 %, and is within about 10 % for UTF-8
+#     CJK text; media at 1,500 tokens each (a large screenshot on Anthropic-style vision, several Gemini tiles).
+CTX_LIMIT = int(ROUTE_OPTS.get("max_context") or 0) if "max_context" in ROUTE_OPTS else int(
+    (VENDOR or {}).get("max_context_tokens") or 0)
+CTX_DIALECT = ROUTE_OPTS.get("context_error") or (VENDOR or {}).get("context_error", "")
+CTX_MEDIA_TOKENS = 1500
+CTX_RATIO_DEFAULT = 0.30
+CTX_RATIO_MIN_BYTES = 20_000
+CTX_RATIOS: list = []                                   # the latest tokens-per-text-byte readings
+CTX_ANCHORS: dict = {}                                  # conversation key -> (items, text bytes, media, input tokens)
+CTX_ANCHORS_MAX = 64
+CTX_B64 = re.compile(r"[A-Za-z0-9+/=_-]{64}")
+
+
+def input_tokens(usage) -> int:
+    """A response's input tokens, cached ones included (Responses, Chat Completions, Anthropic, Gemini as metered)."""
+    if not isinstance(usage, dict):
+        return 0
+    inp = int(usage.get("input_tokens", usage.get("prompt_tokens", 0)) or 0)
+    if "cache_read_input_tokens" in usage or "cache_creation_input_tokens" in usage:   # Anthropic shape
+        inp += int(usage.get("cache_read_input_tokens", 0) or 0) + int(usage.get("cache_creation_input_tokens", 0) or 0)
+    return inp
+
+
+def ctx_items(payload: dict, wire: str) -> tuple[list, object]:
+    """(the conversation's items, its system part) of a model request."""
+    if wire == "cloudcode":
+        payload = payload.get("request") if isinstance(payload.get("request"), dict) else {}
+    if wire in ("gemini", "cloudcode"):
+        return (list(payload.get("contents") or []),
+                payload.get("systemInstruction") or payload.get("system_instruction"))
+    for items, system in (("messages", "system"), ("input", "instructions")):
+        if isinstance(payload.get(items), list):
+            return payload[items], payload.get(system)
+    return [], payload.get("system") or payload.get("instructions")
+
+
+def ctx_media(obj) -> tuple[int, int]:
+    """(inline media parts, their characters): base64 `data` fields (Anthropic image / document sources, Gemini
+    inlineData) and data: URLs (OpenAI-style image_url, input_image)."""
+    n = size = 0
+    stack = [obj]
+    while stack:
+        o = stack.pop()
+        for k, v in (o.items() if isinstance(o, dict) else enumerate(o)):
+            if isinstance(v, (dict, list)):
+                stack.append(v)
+            elif isinstance(v, str) and len(v) > 256 and (
+                    v.startswith("data:") or (k in ("data", "bytes", "file_data") and CTX_B64.match(v))):
+                n += 1
+                size += len(v)
+    return n, size
+
+
+def _no_cache_marks(x):
+    if isinstance(x, dict):
+        return {k: _no_cache_marks(v) for k, v in x.items() if k != "cache_control"}
+    if isinstance(x, list):
+        return [_no_cache_marks(v) for v in x]
+    return x
+
+
+def ctx_measure(payload: dict, wire: str, body_len: int) -> dict:
+    """What the estimate needs of one request: its conversation key, item count, text bytes and media parts."""
+    import hashlib
+    items, system = ctx_items(payload, wire)
+    media, media_chars = ctx_media(payload)
+    first = []                                          # the leading system items and the first item after them
+    for it in items:
+        first.append(it)
+        if not (isinstance(it, dict) and it.get("role") in ("system", "developer")):
+            break
+    head = json.dumps([_no_cache_marks(system), _no_cache_marks(first)], sort_keys=True, default=str)
+    return {"key": hashlib.sha1(head.encode()).hexdigest()[:16], "items": len(items),
+            "text": max(0, body_len - media_chars), "media": media}
+
+
+def ctx_ratio() -> float:
+    with LOCK:
+        r = sorted(CTX_RATIOS)
+    return r[len(r) // 2] if r else CTX_RATIO_DEFAULT
+
+
+def ctx_estimate(m: dict) -> tuple[int, str]:
+    """(estimated input tokens, basis "usage+tail" | "bytes") of a measured request (ctx_measure)."""
+    r = ctx_ratio()
+    with LOCK:
+        a = CTX_ANCHORS.get(m["key"])
+    if a and m["items"] >= a[0] and m["text"] >= a[1]:
+        return int(a[3] + r * (m["text"] - a[1]) + CTX_MEDIA_TOKENS * max(0, m["media"] - a[2])), "usage+tail"
+    return int(r * m["text"] + CTX_MEDIA_TOKENS * m["media"]), "bytes"
+
+
+def ctx_learn(m: dict, usage) -> None:
+    """An answered request's reported input tokens: the base of its conversation's next estimate, and (a request of at
+    least CTX_RATIO_MIN_BYTES) a reading of the seat's tokens per text byte."""
+    tokens = input_tokens(usage)
+    if tokens <= 0:
+        return
+    with LOCK:
+        CTX_ANCHORS.pop(m["key"], None)
+        CTX_ANCHORS[m["key"]] = (m["items"], m["text"], m["media"], tokens)
+        while len(CTX_ANCHORS) > CTX_ANCHORS_MAX:
+            CTX_ANCHORS.pop(next(iter(CTX_ANCHORS)))
+        if m["text"] >= CTX_RATIO_MIN_BYTES:
+            r = (tokens - CTX_MEDIA_TOKENS * m["media"]) / m["text"]
+            if 0.05 <= r <= 1.5:
+                CTX_RATIOS.append(r)
+                del CTX_RATIOS[:-15]
+
+
+def ctx_error(dialect: str, tokens: int, limit: int) -> dict:
+    """The vendor-style "context too long" answer (HTTP 400) each harness recognizes and handles by compacting:
+      anthropic  Claude Code (selfhost_glm): Anthropic's own message, from which it also reads how many tokens to drop
+                 ("prompt is too long: N tokens > M maximum", reactive compaction)
+      dsh        DeepSeek Harness: the same, with "maximum context length" (its overflow classifier,
+                 @deepseek-ai/dsh-llm isContextWindowExceededError, does not know Anthropic's wording)
+      chat       Kimi Code CLI (OpenAI-compatible Moonshot API): Moonshot's wording plus "maximum context length"
+                 (CONTEXT_OVERFLOW_MESSAGE_PATTERNS -> APIContextOverflowError -> recoverFromContextOverflow)
+      gemini     Antigravity CLI (Gemini API and Code Assist API): Gemini's INVALID_ARGUMENT token-count message"""
+    if dialect in ("anthropic", "dsh"):
+        msg = f"prompt is too long: {tokens} tokens > {limit} maximum"
+        if dialect == "dsh":
+            msg += f" (this model's maximum context length is {limit} tokens)"
+        return {"type": "error", "error": {"type": "invalid_request_error", "message": msg}}
+    if dialect == "gemini":
+        return {"error": {"code": 400, "status": "INVALID_ARGUMENT", "message":
+                          f"The input token count ({tokens}) exceeds the maximum number of tokens allowed ({limit})."}}
+    return {"error": {"type": "invalid_request_error", "code": "context_length_exceeded", "message":
+                      f"Invalid request: Your request exceeded model token limit: {limit} (requested: {tokens}); "
+                      f"this model's maximum context length is {limit} tokens"}}
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -1265,6 +1436,14 @@ class Handler(BaseHTTPRequestHandler):
                 log_raw({**rec, "_query": raw_query(self.path)}, self.headers.items(), received, None,
                         {"headers": [], "content_type": "application/json", "raw": json.dumps(reply).encode()})
             return self._json(code, reply)
+        self.ctx = pre.pop("_ctx", None)
+        if self.ctx is not None:                               # the context guard (before any credential is touched)
+            est, basis = ctx_estimate(self.ctx)
+            pre["context_tokens_est"] = est
+            with LOCK:
+                USAGE["context_tokens_max"] = max(USAGE.get("context_tokens_max", 0), est)
+            if est > CTX_LIMIT:
+                return self._context_refusal(received, est, basis)
         self.upath = self.path
         if VENDOR is not None and pre.get("model_alias") and VENDOR["wire"] == "gemini":   # the pinned model's URL
             self.upath = self.path.replace(f"/models/{pre['model_alias']}:", f"/models/{side_pin(pre['model_alias'])}:", 1)
@@ -1334,6 +1513,29 @@ class Handler(BaseHTTPRequestHandler):
             if RAW is not None:
                 log_raw({**rec, "_query": raw_query(self.path)}, self.headers.items(), received, body,
                         getattr(self, "raw_resp", None))
+
+    def _context_refusal(self, received, est: int, basis: str) -> None:
+        """A request past the route's context limit: the vendor-style "context too long" answer (ctx_error), recorded
+        as a refusal with its estimate; nothing is forwarded."""
+        now = round(time.time(), 3)
+        guard = {"tokens": est, "limit": CTX_LIMIT, "basis": basis, "items": self.ctx["items"],
+                 "media": self.ctx["media"]}
+        rec = {"t0": now, "client": self.client_address[0], "method": self.command,
+               "path": self.path.split("?")[0][:200], "user_agent": self.headers.get("User-Agent", ""),
+               "route": ROUTE, "model_call": False, "status": 400,
+               "blocked": f"context_guard: about {est} input tokens > {CTX_LIMIT}", "context_guard": guard,
+               "context_tokens_est": est, "t1": now}
+        with LOCK:
+            USAGE["context_guard_trips"] = USAGE.get("context_guard_trips", 0) + 1
+            USAGE["context_guard_last"] = {"at": now, **guard}
+            rec["epoch"] = USAGE["epoch"]
+            publish()
+        log_call(rec)
+        reply = ctx_error(CTX_DIALECT, est, CTX_LIMIT)
+        if RAW is not None:
+            log_raw({**rec, "_query": raw_query(self.path)}, self.headers.items(), received, None,
+                    {"headers": [], "content_type": "application/json", "raw": json.dumps(reply).encode()})
+        return self._json(400, reply)
 
     def _forward_upstream(self, body, chatgpt: bool, anthropic: bool, key: str, rec: dict, azure: bool = False) -> None:
         headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP_BY_HOP}
@@ -1449,6 +1651,8 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             resp.close()
             rec["output_tokens"] = account(audit.usage) if audit.usage else 0
+            if getattr(self, "ctx", None) is not None and resp.status == 200 and audit.usage:
+                ctx_learn(self.ctx, audit.usage)                 # the next estimate's base (context guard)
             rec["excerpt"] = audit.excerpt.text()
             rec["response_id"] = audit.response_id
             rec["tool_calls"] = audit.tools

@@ -16,7 +16,8 @@ above 10 g) is a crash that scores 0 and ends the run (revision 23). A vehicle o
 flew over it (revision 12, internal design notes). A rotation's turns are the attitude's net turn about its
 axis, so a wobble inside a spin adds none (revision 14). The distance flight (`distanceflight`), `trick` and the ramp formats (bigair, precision,
 slopestyle, standard) stay playable as previews without a task. Design, sources and estimates: reader doc `stuntcar`
-(internal design notes); release: internal design notes.
+(internal design notes); release: internal design notes. Every picture (the driver's camera, the practice and match videos) draws the thrust plumes, sized by
+each nozzle's thrust (revision 24).
 
 | file | what |
 |---|---|

@@ -1,0 +1,102 @@
+{
+ "schema": "beachvolleyball-court/1",
+ "source": "sports/beachvolleyball: court.py, referee.py, plugin.py (Volley.setup, end_rally, resume, falls), world.py, robot.py, sport.toml [spec]; written by seat/make_twin.py",
+ "robots": 4,
+ "teams": [
+  [
+   0,
+   1
+  ],
+  [
+   2,
+   3
+  ]
+ ],
+ "first_half": -1,
+ "steps": {
+  "control_dt": 0.01,
+  "physics_dt": 0.002,
+  "ball_dt": 0.001,
+  "physics_per_control": 5,
+  "ball_per_physics": 2
+ },
+ "placement": {
+  "stand_z": 0.793,
+  "server_x_beyond_end_line": 0.6,
+  "server_y": 0.0,
+  "mate": [
+   1.68,
+   0.84
+  ],
+  "receivers_x": 2.52,
+  "receivers_y": [
+   -1.0499999999999998,
+   1.0499999999999998
+  ],
+  "yaw_half_minus": 0.0,
+  "yaw_half_plus": 3.141592653589793,
+  "server_arms": [
+   -0.3523,
+   0.6679,
+   -0.5621,
+   -0.063,
+   0.8149,
+   -0.4026,
+   -0.0088,
+   0.2,
+   -0.2,
+   0.0,
+   1.28,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "arm_rest": [
+   0.2,
+   0.2,
+   0.0,
+   1.28,
+   0.0,
+   0.0,
+   0.0,
+   0.2,
+   -0.2,
+   0.0,
+   1.28,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "arm_joints": "the 14 arm joints in the chain's order (joints 15..28: left arm, then right)"
+ },
+ "court": {
+  "half_l": 4.2,
+  "half_w": 2.1,
+  "net_top": 1.56
+ },
+ "referee": {
+  "near_net": 1.0,
+  "interfere_m": 1.0,
+  "one_action_s": 0.08,
+  "hold_s": 0.2,
+  "serve_s": 5.0
+ },
+ "rules": {
+  "rally_cap_s": 15.0,
+  "set_points": 15,
+  "cap_points": 16,
+  "switch_every": 5,
+  "serves_per_turn": 2
+ },
+ "falls": {
+  "fall_z": 0.45,
+  "fall_tilt_rad": 1.0471975511965976,
+  "fall_load_n": 82.0,
+  "fall_load_s": 0.1,
+  "upright_z": 0.6,
+  "upright_tilt_rad": 0.5235987755982988,
+  "up_within_s": 3.0,
+  "stand_up_net_m": 0.5,
+  "stand_up_apart_m": 0.7
+ }
+}

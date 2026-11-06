@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:38e3a1bcb3874a86b5b11d3645ab4a499ae8ede1cd91c06b9c9e178b88949811",
+   "digest": "sha256:b64f78c7eeb11893e75c74d65e1f511a60f523d44bac198206eb7139ff6388f8",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:4a63cd77f71522529f82319f161bae44533bbb12170972d82072f062feef9cd4",
+   "digest": "sha256:4178a5fa8c53ac7dcf57cc445aa25c3b3478d7d328ca1999e38665925894306d",
    "ref": "drone-judge@drone-race-22+core-0.2"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:8bc7136dc1d42a9a407c9905318a6db0151a760ae4a0c191d3ba23d5749cb85e",
+   "digest": "sha256:bd4b3b69ce7a30bd2ba61eece145950a6b17445a48de64346ba0174737e8a030",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-22+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:3faf52a0991d94abfad4c265a29249d9e9a59556fbcd8f888bb57ba80fd94114",
+   "digest": "sha256:d9b29f4bd3759a827b4c9556fd81feedaf0f87f9f76f155067800a702a292092",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-22+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "drone-racing-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:88d923bb8eaf68059066d6b5930f44553b71b6b21a3951cee1681b6b6f031cb9",
+   "digest": "sha256:6a3dcc1e449b4a85f7d00f103f40d94bfff820e2ea29965cccbe9cba37950cc4",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "drone-toolkit@drone-race-22+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:875443a0baca51cb5d66264dd658a786383908b6e60ba2374659652f8a0dd846",
+   "digest": "sha256:0cf278c67aac850d82f4b85f70c928e4c5a18002bc56b34d131a307e1f66bbef",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-22+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:744d6d380cc66f6a9cd95b593805de79a3cd6aa30f5e3ed17790d5b7f2c92f78",
+   "digest": "sha256:ffb893913455392361431291a068a128330f518da087b32bfd5a7c97e849680a",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-22+core-0.2"
   }
@@ -72,15 +72,15 @@
    "commitment": {
     "cell": "racing/L2",
     "count": 20,
-    "published": "sha256:f0d2173bd396d8619db4143a20e049240085f20128e70e172a071ca540f5b9e0",
+    "published": "sha256:5164e679eb1179e30a4ecf792f78db00fd9f6ac9b893c58681f5e71d33f5767a",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:4c1b644ab4f011a171fa5dc61c4b3da49fd5ca79deb3e9d37ad2bee0d1c2fe9d",
+   "digest": "sha256:8fb2c40d29b73404f19637eb6e9e2c1508076f03dbafd8f9939ca924a0b9ee01",
    "ref": "private://drone/hidden-seeds"
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
@@ -111,7 +111,7 @@
   },
   "legacy_task_id": "drone-racing-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:8d99217ccba7e9e6cb802dc96302b551491e32437bf650994b60f6aabb350dbc",
+   "source": "sha256:0326df8455e0d22b965aee045395748a44e650653bee0d51e69001d1d8c16a58",
    "stale": null
   },
   "resolver": "framework.task.lock",

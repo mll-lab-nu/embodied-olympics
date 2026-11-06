@@ -1,12 +1,13 @@
-# fw nightly on the self-hosted runners labelled eo-ci (as fw-ci): the conformance cases P0 P1 P3 P4 P5
-# (tools/conformance.py on real compose stacks, no models; every sport's golden replays run in fw-ci). GitHub starts
-# `schedule` only from the default branch; until this file is on main the nightly run is started by
-# tools/ci/runner/nightly.sh (a crontab line on a runner host), which points the branch ci/fw-nightly at fw-v2's head:
-# that push starts this workflow with fw-v2's code.
+# fw nightly: the conformance cases P0 P1 P3 P4 P5 (tools/conformance.py on real compose stacks, no models; every
+# sport's golden replays run in fw-ci). Runner: the label eo-gcp, the 90-vCPU runner host. The cases are sized for the
+# official 48-vCPU machine (a duel: world 12 + 2 seats x 16 = 44 logical CPUs; a match with a platform seat: 12 + 16 +
+# 16), so they never fit on a 32-thread host; on a host too small or too busy a case reports "skipped: no capacity"
+# (tools/ci/runner/conformance.sh: a warning) in place of a failure.
+# Start: that runner host is stopped when idle, so there is no `schedule` trigger (a queued job would wait 24 h for a
+# runner and be cancelled). The operator's scheduler starts the host, waits for its runners, then
+# `gh workflow run fw-nightly --ref main`; a manual run (workflow_dispatch) works the same way.
 name: fw-nightly
 on:
-  schedule:
-    - cron: "0 8 * * *"            # 08:00 UTC, when the hosts are quiet
   push:
     branches: [ci/fw-nightly]
   workflow_dispatch:
@@ -21,11 +22,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   conformance:
-    runs-on: [self-hosted, eo-ci]
+    runs-on: [self-hosted, eo-gcp]
     timeout-minutes: 600
     steps:
       - uses: actions/checkout@v4
-      - name: "Conformance cases (each waits for a 1-minute load < 40; every stack is limited by its compose file)"
+      - name: "Conformance cases (each waits for a low 1-minute load; every stack is limited by its compose file)"
         env:
           OUT: _conformance
         run: bash tools/ci/runner/conformance.sh ${{ github.event.inputs.cases || 'P0 P1 P3 P4 P5' }}

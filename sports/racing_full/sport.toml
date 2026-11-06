@@ -477,8 +477,8 @@ seeds = [1, 2, 3, 101, 111, 121, 202, 212, 222, 303, 313, 323, 404, 414, 424]
 levels = [1, 2, 3, 4]
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "d157b7860a3ba6fa7778f7e845847db18df4c80c7fc8e59acd6b4101380ee605"
-counts = { "passing/L1" = 20, "passing/L2" = 20, "passing/L3" = 20, "passing/L4" = 20, "time_trial" = 20 }
+sha256 = "fc6772fbb3b1e78b250c35a10bace56729291d3b4b76991a57f447bb069bd7a6"
+counts = { "passing/L1" = 20, "passing/L2" = 20, "passing/L3" = 20, "passing/L4" = 20, "race" = 20, "time_trial" = 20 }
 
 [golden]
 episodes = "golden"

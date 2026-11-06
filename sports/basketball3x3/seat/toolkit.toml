@@ -128,7 +128,7 @@ name = "bodies_servo"
 kind = "library"
 file = "/opt/ro/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "6144b642ed6bfa671c6eaca30846ab536b184ddd001c62f047835e6b05362125"
+sha256 = "4cf60343e295469bf2d32ea7e5e17cada88846e2007c35ddb4fb9422140d3e0e"
 version = "g1-7"
 api = ["the one trusted servo path: setpoint limits, Unitree's motor torque-speed curves, the URDF effort, the PD's implicit damping (Actuators)"]
 
@@ -294,7 +294,7 @@ name = "court_twin_mjcf"
 kind = "model"
 file = "/opt/ro/basketball_twin.xml"
 source = "seat/basketball_twin.xml"
-sha256 = "7558474252be391fa5bf154b5cf083613dd27b55c13b6432403caa1bcbe41bed"
+sha256 = "9ec3da6ba7ca1f500bceea069a4cd820fef707159042fd6ff791b2018c26646b"
 api = ["the match world's model (world.scene_xml with the match's contact bits) without what only draws: the court's floor, the ring, the bracket, the backboard and the stanchion, the ball and its explicit contact pairs, the six G1s with the Dex3-1's mass and the stand-in's collision box and palm site per hand, the self-collision pairs, the grips' point constraints; collision meshes inline; its compiled physics steps as the match's (tests/test_gpu_kit.py)"]
 license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (/opt/ro/LICENSES/LICENSE.unitree_g1)"
 
@@ -320,7 +320,7 @@ name = "court_twin_numbers"
 kind = "data"
 file = "/opt/ro/basketball_twin_rules.json"
 source = "seat/basketball_twin_rules.json"
-sha256 = "d4766c09b0418574a4ee34f362b4a0641a4fa1810f11e053b2482496673d5880"
+sha256 = "59a4ea1dd050978e530b0ecd0c6e050e4753308ce1512afdeaccc740fdda97e0"
 api = ["the match world's numbers the twin uses (court.py, world.py): the court's lines, the hoop and the net, the ball's mass, size, drag, Magnus and rolling coefficients, the hand (reach, catch speed, grip force, settle, opening latency and jitter, release window), the check ball's formation, the falls rule, the referee's times and speeds"]
 
 [limits]

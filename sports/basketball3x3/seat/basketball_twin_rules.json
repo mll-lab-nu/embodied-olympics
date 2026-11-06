@@ -1,6 +1,6 @@
 {
  "schema": "eo-basketball-twin/1",
- "world_revision": "basketball3x3-low-19+core-0.5.37",
+ "world_revision": "basketball3x3-low-19+core-0.5.40",
  "physics_dt": 0.001,
  "control_dt": 0.01,
  "world_dt": 0.02,

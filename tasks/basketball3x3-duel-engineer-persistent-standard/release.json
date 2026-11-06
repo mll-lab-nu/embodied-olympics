@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "basketball3x3-duel-engineer-persistent/234d59e0b21b",
+  "class": "basketball3x3-duel-engineer-persistent/301f15ed16c1",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
-  "instruction": "sha256:17968bb4a2e9aeabec118ba638beef9ffa1cc60555cfd97790ab08b77baa8b2d",
-  "lock": "sha256:6127757f327babcab29febef0bf555714e01b0ba5ad99e756d4298b2dfd38bad",
-  "taskspec": "sha256:b24a1d542c84d384b55aafbc7e74cbb8de13aac61d2c5eba28fa80cd958375bb"
+  "instruction": "sha256:29df94cab0bedc6bb93e7fbb4e236ef98b8fd6328e2d8b1db4b2627e50ada622",
+  "lock": "sha256:6433f77f5f820e4788139f49de63d848e03060d48b2a97c60cc07b9f3eb1bdf5",
+  "taskspec": "sha256:f214dfca6d59fe8d2e8934117e1a981ca3a81db4fd0c299e20653d5e9ce7df88"
  },
- "release": "sha256:234d59e0b21b14d6d4fe08633c198b11b5858f57ab16109e60afd0d27d216129",
+ "release": "sha256:301f15ed16c15b22373f1c267371f9ec6ef375537e806d3ab7ed10abc27ae047",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,

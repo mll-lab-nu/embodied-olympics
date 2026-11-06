@@ -22,7 +22,8 @@ The four groups of contract ②:
   actions      PlanLayer (low) / RunLayer (high); one act in flight per seat; applied at the next control step
   referee      phase(): each race's end is a unit end reviewed by every seat; resume() places the runners for the next
                race; tiebreaks(): races won -> best time -> best progress -> seeded draw (duel); solo: the mean
-               time of the three attempts (a race without a valid finish counts its time limit)
+               time of the three attempts (a race without a valid finish counts its time limit); a meeting without
+               any valid finish: the mean distance covered over the time limit
   observation  observe(): own robot's sensors (joint encoders, motor torques, two IMUs, the joint targets and who
                controls each joint group; no position or linear velocity), the starter's commands, the race clock, own
                referee calls, results of finished races; cameras(): the head camera of the own robot
@@ -287,10 +288,28 @@ class AthleticsMatch(MatchBase):
         ts = self.attempt_times(side)
         return round(sum(ts) / len(ts), 6)
 
+    def attempt_progress(self, side):
+        """Each race's distance covered in m, in race order (athletics-12, the user 2026-11-06): the race distance for a
+        valid finish, else the referee's progress_m (the farthest the torso's front got while running; a disqualified
+        robot keeps what it covered up to the foul, a false start about nothing), 0 for a race not run."""
+        dist = float(T.EVENTS[self.event]["distance"])
+        out = [dist if r[side]["status"] == "finished" else min(float(r[side].get("progress_m") or 0.0), dist)
+               for r in self.w.results]
+        return out + [0.0] * (len(self.rounds) - len(out))
+
+    def mean_progress(self, side):
+        ps = self.attempt_progress(side)
+        return round(sum(ps) / len(ps), 6)
+
     def scores(self):
         if len(self.sides) == 1:               # alone: distance / the mean time of the three attempts (m/s, larger is
-            s = self.sides[0]                  # better; the same order as the mean time, finite: a race without a valid
-            return {s: round(T.EVENTS[self.event]["distance"] / self.mean_time(s), 6)}   # finish counts its limit)
+            s = self.sides[0]                  # better; finite: a race without a valid finish counts its limit)
+            ev = T.EVENTS[self.event]
+            if self.best_time(s) is not None:
+                return {s: round(ev["distance"] / self.mean_time(s), 6)}
+            # no valid finish in the meeting: the mean distance covered over the race's time limit, below every
+            # finisher's score (a finisher scores at least distance / limit, a non-finisher less than that)
+            return {s: round(self.mean_progress(s) / float(ev["limit_s"]), 6)}
         return dict(self.w.race_wins())
 
     def continuous_score(self):
@@ -414,6 +433,10 @@ class AthleticsMatch(MatchBase):
                 "mean_time_s": ({s: self.mean_time(s) for s in self.sides} if len(self.sides) == 1 else None),
                 "countback_s": ({s: sorted(self.attempt_times(s)) for s in self.sides}     # equal means: the better
                                 if len(self.sides) == 1 else None),                         # best, then second-best
+                "attempt_progress_m": ({s: self.attempt_progress(s) for s in self.sides}   # no finish: the mean of
+                                       if len(self.sides) == 1 else None),                # these over the limit
+                "countback_progress_m": ({s: sorted(self.attempt_progress(s), reverse=True) for s in self.sides}
+                                         if len(self.sides) == 1 else None),
                 "world_revision": T.REVISION,
                 "owner_switches": {r.side: r.arb.switches() for r in w.runners.values()},
                 "forfeit": None if not self.forfeited else {"seat": self.forfeited[0], "why": self.forfeited[1]}}

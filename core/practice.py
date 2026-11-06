@@ -100,6 +100,7 @@ from . import lend as lend_mod
 from . import practice_player as pp_mod
 from . import practicelog
 from .diaglog import view_steps
+from .local import receive
 from .service import Views
 from .sport import FINISHED, UNIT_OVER, Refused, check_body, parse_action
 
@@ -121,6 +122,7 @@ CLOSED_MSG = ("the development world is closed: this task's development access w
 
 
 PRACTICE_PLAYER = "practice_player"       # the practice player's opponent name, the same in every sport
+FAULT = object()                          # a practice player seat's failed answer (PracticeWorld.pp_ask_all)
 ALL_SEATS_OPS = ("act", "start", "status")   # core 0.5.23: a "self" realtime world's all-seats calls (/rt/<id>/<op>)
 
 
@@ -211,6 +213,7 @@ class PracticeWorld(Views):
         from .service import Service
         from .turn import TurnService
         self.plugin = plugin
+        scene0 = json.loads(json.dumps(scene)) if scene else None     # /new's scene as sent (a hook may consume it)
         self.decl = spec_mod.load(plugin)
         self.allowed = spec_mod.whitelist(self.decl)
         self.cfg, _, self.sport = self.practice_cfg(plugin, cfg, seat, opponent, seed, scene, first)
@@ -239,8 +242,12 @@ class PracticeWorld(Views):
             self.pp_every = int(nd["every"])
             # X1RT 11-03: the control steps between the images it is given (images_every; default: at every
             # observation; 0: never): an observation without them draws nothing (a stepped practice world waits
-            # for each drawing: a 9-robot sport's practice ran at 0.4x real time, 87 % of it drawing)
-            self.pp_images_every = max(0, int(nd.get("images_every", self.pp_every)))
+            # for each drawing: a 9-robot sport's practice ran at 0.4x real time, 87 % of it drawing).
+            # core 0.5.39 (PRACFIX 11-06): the default follows realtime_images / realtime_images_scene, as a realtime
+            # world's (pp_realtime_images): a practice player that reads no images in this world's mode gets none
+            # here either (0); an explicit images_every still decides
+            self.pp_images = pp_realtime_images(nd, scene0)
+            self.pp_images_every = max(0, int(nd.get("images_every", self.pp_every if self.pp_images else 0)))
             self.pp_level = str(nd.get("level") or self.cfg.action_level)
             self.pp_looks = int(nd["looks"])
             self.pp_info = {"name": nd["name"], "seats": list(self.pp_seats), "acts": 0, "refused": 0,
@@ -288,7 +295,8 @@ class PracticeWorld(Views):
             self.cam_period = camera_period(ts, self.decl)     # core 0.5.37: a frame every N steps, as the match
             n = max(1, int(self.obs_latency or 0) // self.cam_period + 2) if self.cam_period > 1 else \
                 max(1, int(self.obs_latency or 0) + 1)
-            self.stream_jobs = {s: deque(maxlen=n) for s in self.mine + self.pp_seats}
+            drawn = self.pp_seats if getattr(self, "pp_images_every", 0) > 0 else ()   # core 0.5.39: no frames for a
+            self.stream_jobs = {s: deque(maxlen=n) for s in self.mine + drawn}   # practice player given no images
             self.keep_frames()
         if self.pp is not None:
             self.pp_begin(seed)
@@ -608,34 +616,36 @@ class PracticeWorld(Views):
     def pp_step(self):
         """At a boundary: every pp_every steps each practice player seat with nothing in flight observes and may act (its act
         queued with the match's timing, planned synchronously as the seat's are); its acts due take effect before it
-        observes (an act whose effect step is this boundary is no longer in flight) and after (L = 0)."""
+        observes (an act whose effect step is this boundary is no longer in flight) and after (L = 0). Core 0.5.40: its
+        answer is one act or a batch {"acts": [...]} of one act per entity, taken as in-process play takes it (receive)."""
         self.pp_sched.apply_due(self.m, tick=False)
         if self.m.k % self.pp_every == 0 and self.m.phase().state == "playing":
-            for s in self.pp_seats:
-                if self.pp_sched.waiting(s):
-                    continue
-                try:
-                    images = self.pp_images_every > 0 and self.m.k % self.pp_images_every == 0
-                    body = self.pp.act(self.pp_world, s, self.pp_view(s, images)).get("act")
-                except Exception:  # noqa: BLE001  (the practice player failed or timed out: it acts nothing this time)
+            images = self.pp_images_every > 0 and self.m.k % self.pp_images_every == 0
+            ready = [s for s in self.pp_seats if not self.pp_sched.waiting(s)]
+            for s, body in zip(ready, self.pp_ask_all(ready, images)):
+                if body is FAULT:          # the practice player failed or timed out: it acts nothing this time
                     self.pp_info["faults"] += 1
                     continue
                 if body is None:
                     continue
-                try:
-                    cmd = parse_action(self.pp_layer, s, body, self.m, {})
+                try:                            # core 0.5.40: one act or a batch, as in-process play (receive)
+                    cmds, bad = receive(self.pp_layer, s, body, self.m)
                 except Refused:
                     self.pp_info["refused"] += 1
                     continue
-                job = self.pp_layer.snapshot(s, cmd, self.m, self.pp_info["acts"] + 1)
-                prepared = None
-                if job is not None:
-                    prepared = (self.workers["plan", s].call(job, wait=True) if self.pp_layer.worker
-                                else self.pp_layer.prepare(job))
-                self.pp_info["acts"] += 1
-                self.pp_sched.submit([{"seat": s, "entity": cmd.get("entity"), "cmd": cmd, "prepared": prepared,
-                                        "unit": self.m.unit(), "arrived": time.monotonic(), "entry": {},
-                                        "seen": self.m.k, "now": False, "received": self.m.k}])
+                self.pp_info["refused"] += len(bad)     # a batch's acts the layer refuses alone
+                items = []
+                for cmd in cmds:
+                    job = self.pp_layer.snapshot(s, cmd, self.m, self.pp_info["acts"] + 1)
+                    prepared = None
+                    if job is not None:
+                        prepared = (self.workers["plan", s].call(job, wait=True) if self.pp_layer.worker
+                                    else self.pp_layer.prepare(job))
+                    self.pp_info["acts"] += 1
+                    items.append({"seat": s, "entity": cmd.get("entity"), "cmd": cmd, "prepared": prepared,
+                                  "unit": self.m.unit(), "arrived": time.monotonic(), "entry": {},
+                                  "seen": self.m.k, "now": False, "received": self.m.k})
+                self.pp_sched.submit(items)     # a batch's acts together, as the match queues them
         lay_tick = getattr(self.pp_layer, "tick", None)
         if lay_tick is not None:
             for s in self.pp_seats:
@@ -643,6 +653,24 @@ class PracticeWorld(Views):
                 if low is not None:
                     self.apply_low(s, low, None, "tick")
         self.pp_sched.apply_due(self.m, tick=False)
+
+    def pp_ask_all(self, seats, images):
+        """core 0.5.39 (PRACFIX 11-06): the acts of the practice player's seats due at this boundary, in seat order: one
+        call for them all (core/practice_player.py act_many; one /act for a single seat), each answered from its own
+        view (pp_view, built before any of them acts: the acts take effect only after the boundary's last one). A seat
+        whose answer failed gets FAULT (a failed call: every seat of it)."""
+        if not seats:
+            return []
+        try:
+            if len(seats) == 1:
+                return [self.pp.act(self.pp_world, seats[0], self.pp_view(seats[0], images)).get("act")]
+            out = self.pp.act_many(self.pp_world, [(s, self.pp_view(s, images)) for s in seats])
+        except Exception:  # noqa: BLE001
+            return [FAULT] * len(seats)
+        acts = out.get("acts") if isinstance(out, dict) else None
+        if not isinstance(acts, list) or len(acts) != len(seats):
+            return [FAULT] * len(seats)
+        return [a.get("act") if isinstance(a, dict) and "error" not in a else FAULT for a in acts]
 
     def apply_low(self, seat, low, item, when):
         """The scheduler's apply: a lowered command on the practice world (nothing is recorded in practice)."""
@@ -771,7 +799,7 @@ def pp_realtime_images(nd: dict, scene) -> bool:
     [devworld.practice_player] (or a variant's) realtime_images = false: no (it reads its state only: its seat gets
     no render worker, no every-step frames, no drawing per decision), unless the world's /new scene names one of
     realtime_images_scene = {KEY = [VALUE, ...]} (a mode of the player that does read images); default true.
-    Synchronous worlds are not affected."""
+    core 0.5.39: synchronous worlds follow it too (PracticeWorld: images_every defaults to 0 when it is false)."""
     if nd.get("realtime_images", True) is not False:
         return True
     for key, vals in (nd.get("realtime_images_scene") or {}).items():

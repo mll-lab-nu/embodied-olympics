@@ -347,6 +347,8 @@ player = "racer:Racer"                # practice_player/racer.py + racer_v1.npz:
                                       # files; weights frozen (11-03 D3: newer weights only as a new revision)
 level = "low"                         # acro commands (throttle, body rates, 0.05 s), whatever the task's level
 every = 3                             # a decision every 3 control steps (30 ms), taking effect at once (L = 0), as it was trained
+realtime_images = false               # PRACFIX 11-06: it reads no image (racer.py plays from its declared truth): no FPV frame is
+                                      # drawn for its drones, in a realtime and (core >= 0.5.39) a stepped practice world
 resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player[_<seat>])
 describe = "the practice racer: a racing policy trained with reinforcement learning (PPO on progress through the gates, the Swift method) in a GPU copy of this world, flying acro commands every 3 control steps; declared: it reads its own drone's true state and the per-gate calls, the true course (gates, panels, each heat's shutter timing) and the other drones' true position and velocity (your drone never gets any of these)"
 strength = "screen/pptrain_hooks.py (tools/screen/play.py, in process, low level, every pilot at its own cadence; PPTRAIN 11-02, an AMD EPYC node and an HPC cluster; racer_v1 = run s8 it 200: run s4 it 600 + self-play): alone 60/60, 60/60, 58/60 rounds at L1 / L2 / L3, best round median 15.6 / 16.1 / 19.1 s (the practice pilot strong 58/60, 57/60, 39/60 and 49.4 / 50.6 / 75.8 s; the official L3 policy 15.7 / 16.5 / 20.2 s; seeds 1-20); duels (seeds 1-40, level-2 / level-3 circuit) against the practice pilot strong 40/40, 40/40, the camera + IMU reference 40/40, 39/40, the official L3 policy 40/40, 40/40; format match against L1 20/20, L2 19/19, L3 (the RL pilot) 40/40 (the practice pilot strong 5/40); racer against racer 0 collisions in 233 heats; internal report. DRONEINT 11-03 (a lab workstation, level-2 circuit, seeds 1-10, every drone the same pilot): format heat 82 of 90 flights finished (median 17.2 s), 4 mid-air contacts in 30 heats; format race 108 of 160 (17.3 s), 23 contacts in 40 heats (the practice pilot strong: heat 29 of 90, race 44 of 160, median 66-68 s, 28 and 44 contacts); with the camera + IMU reference on seat A (6 heat / 5 race events): the racers finish 81 % / 62 % of their flights; most contacts with a slow drone are the racer closing on it from behind when lapping it (incidental in heat and race, both drones down)"
@@ -356,6 +358,7 @@ player = "partner:Partner"            # module:class with core/local.py's player
                                       # scene practice_player: strong (default), fair, moderate (partner.py, pilot.py, moderate.py)
 level = "high"                        # its action level: its acts go through the high level's layer (fly), whatever the task's level
 every = 10                            # it observes every 10 control steps (0.1 s, the reference's cadence) when it has no act in flight
+realtime_images = true                # it maps the course from its FPV image (pilot.py, moderate.py): its frames are drawn
 describe = "the practice pilot: the scripted pilot of the camera reference flown with the high level's fly commands; declared: it reads its own drone's true state and the per-gate calls (your drone never does); scene practice_player strong (default), fair (on the telemetry you get, as the match's L1 / L2) or moderate (a slow partner)"
 strength = "screen/practice_player_hooks.py (tools/screen/play.py, in process, high level; PRACTICEMAX 11-02, an HPC cluster, seeds 1-10): mode strong alone finishes 30/30, 30/30, 25/30 rounds at L1 / L2 / L3 (the camera + IMU reference 29/30, 25/30, 5/30; mode moderate 3/30, 2/30, 0/30); duels (level 2) against the camera + IMU reference 7/10 won (moderate 0/10), against the truth-fed reference 6/10 (moderate 0/10); format match against L2 4/10, against L3 (the RL pilot) 1/10 (the reference 0/10, moderate 0/10). Mode fair flies as the camera + IMU reference"
                                       # internal report; 10-22 (the moderate partner, measured at the former
@@ -536,7 +539,7 @@ seeds = [1, 2, 3]
 levels = [1, 2, 3]
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "4c1b644ab4f011a171fa5dc61c4b3da49fd5ca79deb3e9d37ad2bee0d1c2fe9d"
+sha256 = "8fb2c40d29b73404f19637eb6e9e2c1508076f03dbafd8f9939ca924a0b9ee01"
 counts = { "duel" = 20, "heat" = 20, "match/L1" = 20, "match/L2" = 20, "match/L3" = 20, "race" = 20, "racing/L1" = 20, "racing/L2" = 20, "racing/L3" = 20 }
 
 [golden]

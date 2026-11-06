@@ -1,6 +1,6 @@
 # curling_g1
 
-Curling with a Unitree G1 delivering every stone (revision curling_g1-14; design:
+Curling with a Unitree G1 delivering every stone (revision curling_g1-15; design:
 `progress/reports/14-curling-g1-impl/design.md`; the v0.1 release card: `cards/curling_g1/card.md` in the release site's repository). The game is `sports/curling` (curling-4, origin/main 73180bab0):
 same rules, formats, ends, stones, scripted levels, scoring, timing, cameras, hidden ice kd and fairness. What changed
 is the delivery. Not published (`publish = false`); no hidden seeds yet.
@@ -115,6 +115,10 @@ BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of h
   set); D13 states the game clock and core's wall-clock watchdog; CP2 names the two cameras.
 - 2026-10-26 (the user, via the coordinator): both formats keep [timing] clock_s = 3600 s, as main's turn sports do
   (no per-format clock).
+- curling_g1-15 (2026-11-06, after curling_g1-14): the cameras declared per turn (`[observation] camera_rate =
+  "per_turn"`): the TaskSpec's house and head cameras carry `rate = "per_turn"` (`rate_hz` null, latency 0) and
+  the lock lists them as declared, not as gaps, so the Tasks freeze. The match, the instruction and the golden
+  cases are unchanged.
 - 2026-10-22 (the user, via the coordinator): the duel's chess clock is 2400 s (D13); an Engineer-only release (no
   Athlete task; the platform's throw skill, skill.py with its tables, is private: never in a seat or a practice tree).
 - Design: progress/reports/14-curling-g1-impl/design.md.
