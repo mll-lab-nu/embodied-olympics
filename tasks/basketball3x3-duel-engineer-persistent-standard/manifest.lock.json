@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e51f024c1aaa2ca575f7a3306b77f78997f902f507c652df19724f2afea7c14f",
+   "digest": "sha256:17dfa7f99203451d7e45f7e80e037b2afc7c18c9534277df8ea5362508fc10e4",
    "in": "seat_runtime",
    "ref": "basketball3x3-practice@basketball3x3-low-17+core-0.5.34"
   },
@@ -39,11 +39,11 @@
    "ref": "basketball3x3-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b77a940fc08b083cb50c640cb0e124629804e034199986c8b62d77f761fc647f",
+   "digest": "sha256:9f4fd3792604e8bc8d086aa42a234e2ccc31dfd1cae0e41b0d919a42ef3ed8f0",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:8a6c45c4a129531470598999c409360f0090c52893756409e74d20d53b52e1ee",
+   "digest": "sha256:b71132b291b487300c4af3b0b3c21e0fc8a94244933d788ba72973511eeb5bd9",
    "in": "seat_runtime",
    "ref": "basketball3x3-toolkit@basketball3x3-low-17+core-0.5.34"
   },
@@ -53,7 +53,7 @@
    "ref": "basketball3x3-world-decl@basketball3x3-low-17+core-0.5.34"
   },
   "world_plugin": {
-   "digest": "sha256:02123c18626dc7931d9daa6426cee4413809470f0965d8d4aed292d2d95f7e61",
+   "digest": "sha256:db7ec3ec95ef36cb04d157150d661d64e809b285e4663a4867294117238b9c6b",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-17+core-0.5.34"
   }
@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "basketball3x3-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:a0b82c73a1a1011e558571a1afbd812d6a2dc8569b76cdc9bd4c476859c9c47d",
+   "source": "sha256:64800cd30d9e93c734c122f26ab8f393ea27732889d10b6f75d355a2a77a29cc",
    "stale": null
   },
   "resolver": "framework.task.lock",
