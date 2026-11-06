@@ -10,7 +10,7 @@ no model. Standard library only:
   * the wake loop (seat_session.run_seat + wake.after_exit) on a local "seat": one wake per review window, the review
     inside the window, the hung wake stopped by its wall budget, the cap on wakes, every wake recorded;
   * the preparation wake: STUB_PREP_END=crash|blocked ends the first session abnormally in the
-    preparation; run_seat wakes it once and the woken stub deploys.
+    preparation, idle normally before its start; run_seat wakes it and the woken stub deploys.
 """
 import asyncio
 import importlib.util
@@ -164,6 +164,8 @@ class LocalSeat:
             import shlex
             self.records.append(json.loads(shlex.split(command.split("printf '%s\\n' ", 1)[1].split(" >> ")[0])[0]))
             return type("R", (), {"stdout": ""})()
+        if command.startswith("python3 -c 'import json, ro_client"):   # the seat's name (seat_session.SEAT_COMMAND)
+            return type("R", (), {"stdout": json.dumps({"seat": "A"}) + "\n"})()
         if command.startswith(("game status", "stat -c", "cat ", "tail -c")):   # (+ the adapter's END_STREAM)
             out = subprocess.run(["bash", "-c", command], env=self.seat.env, capture_output=True, text=True).stdout
             return type("R", (), {"stdout": out})()
@@ -217,20 +219,22 @@ def test_the_wake_loop_drives_the_stub_end_to_end():
 
 
 def test_the_preparation_wake_drives_the_stub_end_to_end():
-    """the stub's first session ends abnormally in the preparation (crash: exit code 3; blocked: exit code
-    0 and a provider-block `result` in its stream), run_seat wakes it once on its session with the preparation prompt,
-    the woken stub deploys and the match kicks off; recorded as a "prepare" wake."""
+    """the stub's first session ends in the preparation before it deploys (crash: exit code 3; blocked: exit code
+    0 and a provider-block `result` in its stream; idle: a normal end, no `game start` sent), run_seat wakes it once on
+    its session with the preparation prompt, the woken stub deploys and the match kicks off; recorded as a "prepare"
+    wake."""
     import threading  # noqa: PLC0415
     os.environ.update(RO_SEAT_GRACE_S="0.1", RO_SEAT_POLL_S="0.1")
     spec = importlib.util.spec_from_file_location("ro_seat_session", HERE / "seat_session.py")
     ss = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ss)
-    for end in ("crash", "blocked"):
+    for end in ("crash", "blocked", "idle"):
         s = Seat()
-        s.set(phase="prepare", step=0)
+        s.set(phase="prepare", step=0, deadlines={"prepare_left_s": 1800.0})
         stream = s.root / "stub_stream.jsonl"
         s.env.update(STUB_PREP_END=end, STUB_STREAM=str(stream))
         a = LocalSeat(s, [{"why": "over", "seat": "A"}])
+        a._wake["prep_min_gap_s"] = 0
         a.END_STREAM = (str(stream), "antigravity", True)
         stop = threading.Event()
 
@@ -257,19 +261,22 @@ def test_the_preparation_wake_drives_the_stub_end_to_end():
                 raise RuntimeError("stub harness exit 3")
         try:
             asyncio.run(asyncio.wait_for(ss.run_seat(a, None, harness(), rerun=rerun), 60))
-            assert end == "blocked", "the crash's error was swallowed"
+            assert end in ("blocked", "idle"), "the crash's error was swallowed"
         except RuntimeError as e:
             assert end == "crash" and "exit 3" in str(e), e
         finally:
             stop.set()
             t.join()
-        assert len(prompts) == 1 and "ended unexpectedly during the preparation" in prompts[0], prompts
+        assert len(prompts) == 1 and "Your session ended during the preparation" in prompts[0], prompts
+        assert "has not sent `game start` yet" in prompts[0] and "About 30 minutes" in prompts[0], prompts
         assert [r["why"] for r in a.records] == ["prepare"], a.records
-        want = "exit:RuntimeError" if end == "crash" else "antigravity provider block"
+        want = {"crash": "exit:RuntimeError", "blocked": "antigravity provider block",
+                "idle": ss.NORMAL_BEFORE_START}[end]
         assert str(a.records[0]["reason"]).startswith(want), a.records
         st = json.load(open(s.state))
         assert [t["mode"] for t in st["turns"]] == ["start", "wake"], st
-        assert "abnormally" in st["turns"][0]["did"] and st["turns"][1]["did"].startswith("prep wake: deployed"), st
+        assert ("before its start" if end == "idle" else "abnormally") in st["turns"][0]["did"], st
+        assert st["turns"][1]["did"].startswith("prep wake: deployed"), st
         assert (s.root / "out" / "played").exists()
 
 

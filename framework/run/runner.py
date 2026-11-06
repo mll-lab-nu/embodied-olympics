@@ -465,6 +465,8 @@ class Runner:
         self._record(rec, fixture, task, ents, plan, collected, delivered)
         if plan is not None and plan.video_wait_s and _provisioned(rec):
             self._series_video(rec)
+        if plan is not None and _provisioned(rec):
+            self._video_record(rec, plan)
         rec.to("sealing")
         ev = evidence.seal(run_dir, rec.run_id, fixture["fixture_id"], fixture["task"]["release"],
                            missing=collected.get("missing"), seats=list(ents), carry=persistent)
@@ -502,6 +504,27 @@ class Runner:
             self.log(f"{rec.run_id}: ERROR: SERIES VIDEO MISSING: {c['why']}. The series step is invalid: the line's "
                      "next match will not start until this match's complete video is in world/ (platform/"
                      "series_video.json)")
+
+    def _video_record(self, rec: RunRecord, plan) -> None:
+        """platform/video.json (framework/run/video.py, sealed with the Run): the match's video, or why it has none and
+        the render job that draws it (a fresh match: by design only the StateLog, no video on the match machine).
+        Never fails the Run."""
+        from . import video  # noqa: PLC0415
+        try:
+            v = video.record(rec.dir, persistent=plan.fixture.get("continuity") == "persistent",
+                             series_video=bool(plan.video_wait_s),
+                             statelog=plan.world_env.get("RCB_RENDER_VIDEO") == "live", task_dir=plan.task.path,
+                             sport=(plan.task.taskspec or {}).get("sport") or plan.task.sport,
+                             run=rec.data, fixture=plan.fixture)
+        except Exception as e:  # noqa: BLE001
+            self.log(f"{rec.run_id}: video record failed: {type(e).__name__}: {e}")
+            return
+        if v.get("video") == "recorded" and v.get("complete"):
+            return
+        self.log(f"{rec.run_id}: video: none ({v.get('reason') or v.get('why')}), "
+                 + ("render job available (platform/video.json; python3 -m framework.run.video "
+                    f"{rec.dir} --command docker --out DIR)" if v.get("render_job") else "NO render job: "
+                    + str(v.get("why"))))
 
     def _post_match(self, rec: RunRecord, task, ents) -> None:
         """The post-match step's check (framework/ckpt/postmatch.py, decided 10-24), after the verdict: each model

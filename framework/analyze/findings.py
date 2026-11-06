@@ -126,7 +126,19 @@ def _seat_candidates(a: dict, seat: str, x: dict, multi: bool) -> list:
             + f", {api.get('errors') or 0} errors")
     ex = (a["platform"]["harness_exits"] or {}).get(seat)
     if ex and ex["vs_match_end_s"] is not None and ex["vs_match_end_s"] < -30:
-        add(76, "early_exit", f"the agent process exited {_s(-ex['vs_match_end_s'])} s before the match ended; the program played on")
+        if (a.get("outcome") or {}).get("kicked_off") is False:     # a no-show: there was no match to play on
+            add(76, "early_exit", f"the agent process exited in the preparation, {_s(-ex['vs_match_end_s'])} s "
+                "before the preparation deadline; the match never kicked off")
+        else:
+            add(76, "early_exit", f"the agent process exited {_s(-ex['vs_match_end_s'])} s before the match ended; "
+                "the program played on")
+    ses = (a["platform"].get("sessions") or {}).get(seat) or {}
+    if ses.get("provider_blocks"):
+        at = [f"{t / 60:.0f}" for t in ses.get("block_t_s") or [] if t is not None]
+        add(77, "provider_block", f"the model provider blocked {ses['provider_blocks']} replies "
+            "(content / safety filter)"
+            + (f" at minute {', '.join(at)} after t0" if at else "")
+            + (f"; the seat was woken again {ses['woken']} time(s)" if ses.get("woken") else ""))
     cr = [c for c in a["platform"].get("crash_artifacts") or [] if c.get("seat") == seat]
     if cr:
         gb = sum(c.get("bytes") or 0 for c in cr) / 1e9
@@ -154,9 +166,16 @@ def findings(a: dict) -> list:
         cands.append({"salience": 72, "kind": "core_dump", "seat": None,
                       "text": f"a crash of a World or platform process left {len(world_cr)} core dump(s) (not collected): "
                       + ", ".join(str(c.get("path", "?")) for c in world_cr[:3])})
+    if a.get("outcome_text"):
+        cands.append({"salience": 98, "kind": "forfeit", "seat": None, "text": a["outcome_text"]})
     multi = len(a["seats"]) > 1
     if len(a["seats"]) > 2 and a.get("ranking"):
         who = {s: x["entry"] for s, x in a["seats"].items()}
+        for side, sv in (a.get("sides") or {}).items():          # a team's side: its seats' entries
+            if side not in who and sv.get("entries"):
+                es = sv["entries"]
+                who[side] = es[0] + (f" ×{len(es)}" if len(set(es)) == 1 and len(es) > 1 else "") \
+                    if len(set(es)) == 1 else "+".join(es)
         cands.append({"salience": 86, "kind": "ranking", "seat": None,
                       "text": "ranking: " + ", ".join(f"{r} ({who.get(r, '?')})" for r in a["ranking"])})
     for seat, x in a["seats"].items():

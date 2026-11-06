@@ -12,7 +12,8 @@ Run directory layout (relative paths in the items):
                 think_raw_<seat>.jsonl.zst and the practice journal practice_<seat>.jsonl (fullsave, 11-05)
     seats/<S>/  output/ (the seat's /app/output), agent/ (the harness's logs, e.g. oracle.txt), fs_capture/ (its /tmp
                 and home: framework/run/fscapture.py)
-    platform/   events.jsonl (backend events), delivered.json (resources actually delivered), backend files
+    platform/   events.jsonl (backend events), delivered.json (resources actually delivered), video.json (the match's
+                video, or why it has none and its render job: framework/run/video.py), backend files
     carry/      <seat>.in.json / <seat>.out.json (+ the snapshot manifests) of a persistent match
     series/     <seat>/ prev/ (video.mp4, events.jsonl, you.jsonl.gz, stats.*), library/ + feed.json: each seat's feed (a
                 persistent match from the second on; framework/run/series_feed.py)
