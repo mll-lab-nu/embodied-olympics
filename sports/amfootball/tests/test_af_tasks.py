@@ -28,10 +28,13 @@ except ModuleNotFoundError:                     # python 3.10
     import tomli as tomllib
 
 DECL = tomllib.loads((HERE / "sport.toml").read_text())
+
+
 def task_dir(t: dict) -> str:
-    """A [[tasks]] entry's directory name (framework/task/spec.py task_dir, as tools/generate.py writes it)."""
-    from framework.task import spec
-    return spec.task_dir("amfootball", t["format"], t["track"], t.get("continuity") or "fresh")
+    """A [[tasks]] entry's directory name, as tools/generate.py writes it: <sport>-<format>-<track>[-persistent]-
+    standard."""
+    return "-".join(["amfootball", t["format"], t["track"]] + (["persistent"] if t.get("continuity") == "persistent"
+                                                                else []) + ["standard"])
 
 
 RELEASE = ("amfootball-duel-engineer-standard",
