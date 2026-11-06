@@ -76,6 +76,25 @@ class Verdicts(unittest.TestCase):
         run.final["t0"]["source"] = "barrier_timeout"
         self.assertFalse(run.barrier_check()["pass"])
 
+    def test_wait_new_act(self):
+        """deploy: after the swap the run waits for the new process's first act (badminton (G1) at skill level acts
+        once per shot, 11-06 P0: no act within the fixed 30 s)."""
+        run = fake_run(self.root, seats=("A",), after_swap=0.0, after_swap_max=12.0)
+        run.svc, run.new_pid = {"A": "player"}, 482
+        reads = iter(["", json.dumps({"ep": "act", "pid": 58, "t0": 2e9}) + "\n",
+                      json.dumps({"ep": "act", "pid": 482, "t0": 2e9}) + "\n"])
+        run.stack = types.SimpleNamespace(read=lambda svc, path: next(reads, ""))
+        slept = []
+        orig = C.time.sleep
+        C.time.sleep = lambda s: slept.append(s)
+        try:
+            run.wait_new_act(1e9)                # t_swap long ago: end = t_swap + 12 s is past -> no wait at all
+            self.assertEqual(slept, [])
+            run.wait_new_act(C.time.time())
+        finally:
+            C.time.sleep = orig
+        self.assertEqual(len(slept), 2)          # two reads without the new pid's act, the third has it
+
     def test_rate(self):
         run = fake_run(self.root, seats=("A",))
         mode = {"acts": 3000, "requests_per_s": 50.0, "n429": 0, "measured": 3000, "within_share": 0.995}
