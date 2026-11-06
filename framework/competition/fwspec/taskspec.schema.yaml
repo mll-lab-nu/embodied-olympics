@@ -255,7 +255,8 @@ definitions:
           required: [id, rate_hz, width, height, latency_steps]
           properties:
             id: {type: string, description: "Camera name."}
-            rate_hz: {type: number, exclusiveMinimum: 0, description: "Frame rate (simulated time)."}
+            rate_hz: {type: [number, "null"], exclusiveMinimum: 0, description: "Frame rate (simulated time); null for a per_turn camera."}
+            rate: {enum: [per_turn], description: "A turn-based sport's camera (sport.toml [observation] camera_rate): one image of the world as it stands for each observation; the world waits for the act, so rate_hz is null and latency_steps 0."}
             width: {type: integer, minimum: 1, description: "Width (pixels)."}
             height: {type: integer, minimum: 1, description: "Height (pixels)."}
             latency_steps: {type: integer, minimum: 0, description: "A frame taken at step c is delivered at step c + latency_steps; rendering runs in parallel during that time, the world does not wait for it."}
