@@ -1,4 +1,4 @@
-"""The Fixture contract (fw_pattern_1020.md §3.2; fwspec fixture.schema.yaml, eo-fixture/1).
+"""The Fixture contract (fwspec fixture.schema.yaml, eo-fixture/1).
 
 A Fixture binds one match's inputs: the Task release, an Entry per entrant seat (the Task declares the slots, the
 Fixture only fills them), the anonymous code of every seat's entrant, the seed reference, the first-moving side, the
@@ -11,11 +11,11 @@ Two kinds:
   adhoc     made by `eo run` / the SDK; the seed is a PUBLIC dev seed of the Task (TaskSpec seeds.dev; a gen-1 task:
             its tests/contract.json official.seeds), results are unofficial, and the hidden pool is never touched.
 
-Draws (core 0.5.2; Chi 10-28 / 10-30): `draws: true` lets a level match end as a draw (a football round-robin
+Draws (core 0.5.2): `draws: true` lets a level match end as a draw (a football round-robin
 fixture); only for a Task with a draw point (TaskSpec scoring.draws.after). Absent (the default): the match is decided
 (a playoff, the open board: the shoot-out). The Runner passes it to the world as RO_DRAWS=1.
 
-Extension beyond the draft schema (noted in the IMPL-RUN handoff): `overrides`, run-time variables of a gen-1 task that
+Extension beyond the draft schema: `overrides`, run-time variables of a gen-1 task that
 the Task does not fix yet (RCB_LEVEL of a format with levels, RCB_SLOWDOWN). They are part of the Fixture, so every Run of
 it uses the same ones, and they make the result unofficial (verdict blocker runtime_override). An eo-taskspec/1 Task
 fixes its level and slowdown, so its fixtures have none.
@@ -202,7 +202,8 @@ def seating_problems(fx: dict, task) -> list[str]:
     pseudonym, every seat of the side the same system; any seat resigns for the side); in an official fixture opposing
     sides are never the same Entry and a side never mixes Entries (self-play and mixed sides: ad-hoc fixtures only,
     unofficial); a persistent fixture needs one seat per side (persistent v1; a coach match, one seat commanding all
-    of its side's robots, is one seat)."""
+    of its side's robots, is one seat), unless the Task's side carries one line per seat position (TaskSpec slots
+    side persistent_lines per_entrant_seat; TEAMDUEL 11-04): then every seat names its own line."""
     bad = []
     seats = fx.get("seats") or {}
     side_of = dict(task.sides or {})
@@ -214,6 +215,15 @@ def seating_problems(fx: dict, task) -> list[str]:
         sides_of.setdefault((ref or {}).get("entry"), set()).add(side)
     if fx.get("continuity") == "persistent":
         multi = {side: ss for side, ss in by_side.items() if len(ss) > 1}
+        per_seat = {sd.get("id") for sd in (((getattr(task, "taskspec", None) or {}).get("slots") or {}).get("sides")
+                                            or []) if sd.get("persistent_lines") == "per_entrant_seat"}
+        if multi and set(multi) <= per_seat:     # TEAMDUEL 11-04: a team format, one line per seat position
+            ci = fx.get("carry_in") or {}
+            lines = [(ci.get(s) or {}).get("line") if isinstance(ci.get(s), dict) else None for s in seats]
+            if None in lines or len(set(lines)) != len(lines):
+                bad.append(f"task {task.key}: a persistent team fixture carries one line per seat (each seat its own "
+                           f"line; got {lines})")
+            multi = {}
         if multi:
             bad.append(f"persistent v1 is only for formats with one seat per side: task {task.key} seats "
                        + ", ".join(f"side {k}: {v}" for k, v in sorted(multi.items()))

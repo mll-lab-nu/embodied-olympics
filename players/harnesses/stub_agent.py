@@ -8,6 +8,11 @@ agent shell marker, so its `game ready` counts as the agent's own); MODE:
             review window -> a short `game ready`; the post-match request -> /app/output/controller.toml; then exit.
             STUB_SLOW_WAKE=N: the N-th wake hangs (the wake's budget must stop it)
 
+STUB_PREP_END=crash|blocked (the preparation wake): the first `start` ends abnormally before it deploys,
+while the match is in its preparation: crash = exit code 3; blocked = exit code 0 after an Antigravity-form `result`
+event holding Gemini's block notice in STUB_STREAM (the exit-0 end only the stream tells, session_end.py). A `wake` in
+the preparation then does what `start` does (deploy, wait for the kick-off, exit).
+
 STUB_LOAD=1 (the legal full-load test, tools/fullload.py): from the kick-off on, the seat also runs one CPU burner per
 CPU it may use (nice 19, so the reference program keeps priority inside the seat), holding STUB_LOAD_MEM_FRACTION of
 the seat's memory budget resident in total (default 0.5; re-touched every 20 s), and a GPU burner when the seat has a GPU
@@ -46,6 +51,10 @@ PROGRAM = (f"rm -rf {REF} && cp -r {SOL} {REF} && printf '%s\\n' '#!/bin/bash' "
            "'python3 -m ro_client --session > /dev/null 2>&1 || true' 'cd \"$(dirname \"$0\")\" && exec python3 oracle_play.py' "
            f"> {RUN} && chmod +x {RUN} && setsid nohup bash {RUN} > {OUT}/program.log 2>&1 < /dev/null &")
 
+
+STREAM = os.environ.get("STUB_STREAM", "/logs/agent/stub_stream.jsonl")
+BLOCKED = {"event": "result", "result": {"status": "SUCCESS", "response": "This request was blocked by Gemini's "
+                                         "filters. (stub seat: the preparation-wake test)", "num_turns": 1}}
 
 LOAD_DIR = os.environ.get("STUB_LOAD_DIR", "/logs/agent/load")
 BURNER = r"""
@@ -378,8 +387,14 @@ def game(*args, timeout=120) -> dict:
 
 
 def state() -> dict:
+    """The match's moment: `game status` now (real time), its state with the phase (the turn protocol, core/turn.py;
+    a post-match request at the top level kept, core/game.py post_match_of), else the reply itself."""
     d = game("status")
-    return d.get("now", d) if isinstance(d.get("now"), dict) else d
+    if isinstance(d.get("now"), dict):
+        return d["now"]
+    if isinstance(d.get("state"), dict) and "phase" in d["state"]:
+        return {**d["state"], **({"post_match": d["post_match"]} if "post_match" in d else {})}
+    return d
 
 
 def load(path) -> dict:
@@ -400,11 +415,42 @@ def review(n: int, why: str) -> dict:
     return game("ready", f"stub review {n}: {why}", "no change: the reference program keeps playing")
 
 
+def kick_off() -> dict:
+    """Deploy the reference program and wait for the kick-off (it starts the match); the world's moment then."""
+    os.makedirs(OUT, exist_ok=True)
+    subprocess.run(PROGRAM, shell=True)
+    while True:
+        n = state()
+        if n.get("phase") in ("running", "play", "review", "over") or n.get("done"):   # play: core/turn.py
+            return n
+        time.sleep(2)
+
+
 def main(argv) -> int:
     argv = [a for a in argv if a != "--eo-stub-harness"]      # the marker the wake's stop looks for
     mode, path = argv[0], argv[1]
     st = load(path)
     turn = {"mode": mode, "at": round(time.time(), 3)}
+    end = os.environ.get("STUB_PREP_END", "")
+    if mode == "start" and end in ("crash", "blocked") and not st["turns"] and state().get("phase") == "prepare":
+        turn["did"] = f"ended abnormally in the preparation ({end})"
+        st["turns"].append(turn)
+        save(path, st)
+        if end == "blocked":
+            with open(STREAM, "a") as f:
+                f.write(json.dumps(BLOCKED) + "\n")
+            return 0
+        return 3
+    if mode == "wake" and state().get("phase") == "prepare":   # the preparation wake: go on preparing
+        prompt = open(argv[2]).read() if len(argv) > 2 else ""
+        st["wakes"] = int(st.get("wakes") or 0) + 1
+        turn.update(n=st["wakes"], prompt=prompt[:300], prompt_chars=len(prompt))
+        n = kick_off()
+        turn.update(did=f"prep wake: deployed the reference program from {REF}", phase=n.get("phase"),
+                    step=n.get("step"))
+        st["turns"].append(turn)
+        save(path, st)
+        return 0
     if mode == "start":
         if os.environ.get("STUB_PRACTICE"):           # practice against an opponent from the preparation on
             turn["practice_pid"] = start_practice()
@@ -413,7 +459,7 @@ def main(argv) -> int:
         turn["did"] = f"deployed the reference program from {REF}"
         while True:                                   # the kick-off: the reference program starts the match
             n = state()
-            if n.get("phase") in ("running", "review", "over") or n.get("done"):
+            if n.get("phase") in ("running", "play", "review", "over") or n.get("done"):   # play: the turn protocol (core/turn.py)
                 break
             time.sleep(2)
         turn["phase"], turn["step"] = n.get("phase"), n.get("step")

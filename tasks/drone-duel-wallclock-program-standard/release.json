@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "drone-duel-athlete/bbd6d3fa330e",
+  "class": "drone-duel-athlete/b81dec42b978",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
-  "instruction": "sha256:5754ebef949ca02c1ddc5fad554a082d0c3aadf9040c81639ba772b30e1d1ae9",
-  "lock": "sha256:c1da981a1f30f41b7235ef9d214b18706a4f25ea41c3647fcf9beec9cc7cf77e",
-  "taskspec": "sha256:642cc96052fabcf5a9e63875cb9cb5a6fb1462b07d4837dcbea2325a442f7ab8"
+  "instruction": "sha256:581c438c917dbe09d10e1093f3e376f6b2b3b717a9cdac3245114ab65775b928",
+  "lock": "sha256:731075e144bba1e90bb0a97eed12ec0c969208d3bc3774f8b4840b2cf11926d9",
+  "taskspec": "sha256:5b5ecfbb02ebf7b131721fbdff12f6c6d0bb2b6b77228ca0475af194038acfdd"
  },
- "release": "sha256:bbd6d3fa330ee21b2139dd0787cb00e1375a87af4f5e5730bcc41363738c4a10",
+ "release": "sha256:b81dec42b978a7e811d2e143bd48514e58fa85e62c0a16d74d0c25b9b19731be",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,

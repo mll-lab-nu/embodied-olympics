@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:5c34121ca163df09c288d85bf589102ca063abd4dd817801d88790edf0ea59a0",
+   "digest": "sha256:a166cf3126b8df34f0aac279f9eedd1f81b65bb5fa7c6c0feaadf85a8d55c60b",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.26"
+   "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:cf7abde7c8c51bb93e0cedf7a30d0db03b54335cf64c1bc6461965006100707d",
-   "ref": "soccer_hsl-judge@soccer-rc-26+core-0.2"
+   "digest": "sha256:49e9d9077fa5daa88599622cfaae90fe6d9f4e9cb7597b8b87f16ff08a451a91",
+   "ref": "soccer_hsl-judge@soccer-rc-29+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
@@ -19,33 +19,33 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.26"
+   "ref": "renderers@0.5.37"
   },
   "robot_assets": {
-   "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
+   "digest": "sha256:63870a60623b110b9c01a7a2432dc80654485c1b0c12158ba9ae9f840fc4e7a6",
    "in": "official_runtime",
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:82a79ab756ee8176802aac9b959ca3891ffc554d6ab048d63124845862df3575",
+   "digest": "sha256:d776cf52e1c0800d410b3c2dfb28dcc41d9f43a4133c7d3e6fc1abc2cdf15be8",
    "in": "seat_runtime",
    "ref": "soccer-hsl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:66c86b7d63f4bd04df61cc61ee22cdc64bafcde106f5846b22b249807e6dd366",
+   "digest": "sha256:5ca7d79cde4932911a4c3f217614476a9ef993144769124bea4100d17e66729d",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:789a95f168c2f5ef83c4aaa0298facc461076bb6e9a383d4b6d0534026890859",
+   "digest": "sha256:ce97ce2a5b94b1fb81d4d4d8196eca0c3f7cb8e53aa0eda5326b4b50b7367ed9",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world-decl@soccer-rc-26+core-0.2"
+   "ref": "soccer_hsl-world-decl@soccer-rc-29+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:79e3cf4f1159b15db23e5dd4ff29acc890f45f67a4ed70105b82ff9ab1c5cf56",
+   "digest": "sha256:455e3e1367f576b4ac4145d41718124aca11555647f9b521cf01d25f8846d27c",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world@soccer-rc-26+core-0.2"
+   "ref": "soccer_hsl-world@soccer-rc-29+core-0.2"
   }
  },
  "compat": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:554ed3b7f4e0065537ccd1ef2194c75ce5a893cf17b7340b0ab54e2457ab826d",
+  "digest": "sha256:034ea3c6f7ee28f4c465a237d1eb78a5b0d0ed19b01ac6b4f51af60626da6dd3",
   "path": "instruction.md"
  },
  "private": {
@@ -62,15 +62,15 @@
    "commitment": {
     "cell": "duel",
     "count": 20,
-    "published": "sha256:02ac7b93407d6c3d20a816cc14a726c4916f1536639349dacb894b6f042c3f46",
+    "published": "sha256:f9a454fa410302ed2382d349080e7c1918a609efdfd261a44b3170fc4005275c",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:68928c5bca869359ed3d45ca813b8b4235ef3b8d344a838f5d3185e56876f609",
+   "digest": "sha256:3187038d725984052c979dbee2e4add9b5957fad83f05d0abc7774d44177f5fc",
    "ref": "private://soccer_hsl/hidden-seeds"
   }
  },
  "provenance": {
-  "core": "0.5.26",
+  "core": "0.5.37",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
@@ -85,7 +85,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/soccer_hsl/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/soccer_hsl/fullload.json)"
    },
    {
     "path": "practice",
@@ -103,16 +103,16 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:cce77ea4ed7cb99aaa6d4549cb118eca94297bf6889466d6ec2db30ed65265d8",
-   "stale": null
+   "source": "sha256:baecb59a5c0704e1b9dff843f43aba437ef64d43e8409b9ceba2c72f4386276d",
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "soccer-rc-26+core-0.2"
+  "sport_revision": "soccer-rc-29+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-duel-athlete-persistent",
  "taskspec": {
-  "digest": "sha256:645ad51d3247d63b23082101f55e7cef829a1ccc2adb1eeebab816197abcb3e0",
+  "digest": "sha256:5c1fba152e9fc25180ad770c82e928f29f6384a5e5329484408602190b7bd2bc",
   "path": "taskspec.json"
  }
 }

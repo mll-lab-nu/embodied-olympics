@@ -111,9 +111,9 @@ def retest_level(cfg) -> bool:
 
 def side_modes(cfg, duel: bool, practice: dict) -> tuple:
     """Each side's control (world.MODES): the Engineer track's seats (the joint layer) "joint": every joint the
-    program's, no walking policy (Chi 10-30, "nothing given"); the Athlete track's seats, the platform's reference G1
+    program's, no walking policy (10-30, "nothing given"); the Athlete track's seats, the platform's reference G1
     and the practice player "falcon" (FALCON on the legs); robot B of the practice machine (opponent none) at the joint
-    layer "frozen" (a prop); the practice opponent none: robot B is off the field ("absent": not built, Chi 10-30;
+    layer "frozen" (a prop); the practice opponent none: robot B is off the field ("absent": not built, 10-30;
     the machine plays the shuttle), on either track."""
     if practice.get("opponent") == "none":
         return ("joint" if cfg.action_level == "low" else "falcon", "absent")
@@ -479,7 +479,7 @@ class Machine:
         self.params = dict(self.PRESETS[preset])
         self.balls = None if balls is None else int(balls)
         self.launches = []
-        self.scenes = []                           # G1FIX (Chi 11-02): /set's queued scenes, one per point
+        self.scenes = []                           # G1FIX (11-02): /set's queued scenes, one per point
         self.cur = None                            # the scene of the point being played
         if scenes:
             self.load(scenes)
@@ -501,7 +501,7 @@ class Machine:
             xy = g.receive_spot(0, bool(self.cur["right"]))   # a serve scene: the receiver's chosen stance (G1RECV)
             g.worlds[0].place(0, float(xy[0]), float(xy[1]), W.FACE)
 
-    # ---- /set (G1FIX, Chi 11-02): scenes for receive drills without whole points
+    # ---- /set (G1FIX, 11-02): scenes for receive drills without whole points
     KINDS = {                               # the opponent's serve kinds: launch angles tried (deg, in this order), the
         "high": ((70, 66, 62, 58, 54, 50), "deep"),     # default landing (your frame: the depth of your service court)
         "flick": ((44, 40, 36, 48, 52), "deep"),        # (the flattest angle that clears the net by 15 cm for
@@ -763,7 +763,7 @@ class SkillLayer:
 class PlanCtx:
     """The seat's plan worker: its own World (restored from each act's snapshot) and the planner's kinematics, built
     on the first stroke it plans (the skill layer's): a joint-layer seat never plans one, so its worker never builds
-    FALCON's robot and an Engineer seat's practice sandbox needs no walking weights (weights isolation, Chi 10-30)."""
+    FALCON's robot and an Engineer seat's practice sandbox needs no walking weights (weights isolation, 10-30)."""
 
     def __init__(self):
         self.w = self.body = None
@@ -786,7 +786,7 @@ class PlanCtx:
 
 
 class JointLayer:
-    """The joint layer (Engineer; Chi 10-30 "nothing given"): plan rows for any of the robot's 29 joints (groups legs,
+    """The joint layer (Engineer; 10-30 "nothing given"): plan rows for any of the robot's 29 joints (groups legs,
     waist, arms), toss, none, at the next control step (no planning on the platform's side; your program's computing
     time counts). No walking policy, walking service or hold service: walk, walk_to and release are not commands here."""
     level = "low"
@@ -1100,7 +1100,7 @@ class BadmintonG1Sport:
                       f"{' and self' if len(cfg.seats) > 1 else ''}")
 
     def practice_set(self, m, seat, body):
-        """/set (G1FIX, Chi 11-02): queue receive scenes for the shuttle machine (opponent none): the opponent's serve of
+        """/set (G1FIX, 11-02): queue receive scenes for the shuttle machine (opponent none): the opponent's serve of
         a kind (high, flick, drive, short) to your service court or a landing you choose, or any shuttle state
         (a mid-rally shot), with your robot at a stance. One scene per point, in order; a scene set while a point
         waits for its feed starts that point. The reply holds no shuttle state."""

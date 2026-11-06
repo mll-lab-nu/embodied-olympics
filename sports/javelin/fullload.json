@@ -1,0 +1,175 @@
+{
+ "about": "the legal full-load test per Task (tools/fullload.py): a match with every entrant seat at full load on one official machine slot of the class; a passing row closes integrity.tolerance",
+ "rows": [
+  {
+   "backend_id": "compose-ro-jvn2",
+   "code_note": "8997226b4 + core-1104's players/harnesses/stub_agent.py and core/tests/test_lend.py: the javelin, throwing kit and core code are the same as addedb448",
+   "code_sha": "8997226b4",
+   "gpus_per_seat": 1,
+   "integrity": {
+    "acts": 24,
+    "late_acts": 0,
+    "late_step_max_s": 0.01040488099988579,
+    "late_step_p99_s": 0.0023226710500580325,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.0,
+    "world_lag_max_s": 0.0033,
+    "world_lag_p99_s": 0.0001
+   },
+   "judged_at": "2026-11-04T20:10:40Z",
+   "limits": "eo --backend compose (Harbor gives the solution directory only to the oracle seat, so the stub-load seat cannot start there); the post-match playable-check run is not part of the row",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 14.97,
+     "cpu_s": 8090.6,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 160130,
+      "wall_s": 540.11
+     },
+     "mem_rss_mb": 14504.5,
+     "mem_rss_peak_mb": 14504.5,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14895.8,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 14932.4,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 540.4
+    }
+   },
+   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:4afa68be3b1e3fddb938b7af3e8455854f92a44c49fa7d1354f8c3efdc7afbd9",
+   "report": "ADHOC-20261104T185520-50bac7/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45) at 8997226b4 (stub-load seat, dev seed 1, eo --backend compose)",
+   "result": "pass",
+   "run_id": "ADHOC-20261104T185520-50bac7/run-1",
+   "seats": 1,
+   "slowdown": 1.0,
+   "sport": "javelin",
+   "task_key": "javelin-solo-engineer",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  },
+  {
+   "backend_id": "compose-ro-jvn2",
+   "code_note": "addedb448; eo run --persistent (the plain run refuses a persistent-only task)",
+   "code_sha": "addedb448",
+   "gpus_per_seat": 1,
+   "integrity": {
+    "acts": 24,
+    "late_acts": 0,
+    "late_step_max_s": 0.010263312999995833,
+    "late_step_p99_s": 0.0023012590498183265,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.0,
+    "world_lag_max_s": 0.0029,
+    "world_lag_p99_s": 0.0001
+   },
+   "judged_at": "2026-11-04T20:10:40Z",
+   "limits": "eo --backend compose (Harbor gives the solution directory only to the oracle seat, so the stub-load seat cannot start there); the post-match playable-check run is not part of the row",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 14.96,
+     "cpu_s": 13477.6,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 266900,
+      "wall_s": 900.14
+     },
+     "mem_rss_mb": 14504.2,
+     "mem_rss_peak_mb": 14504.2,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14881.4,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 14926.9,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 900.7
+    }
+   },
+   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:277e85441d004c211d3b306da148852b715cc47de95ac14579a34c3fa096c212",
+   "report": "ADHOC-20261104T194949-9f2605/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45) at addedb448 (stub-load seat, dev seed 1, eo --backend compose)",
+   "result": "pass",
+   "run_id": "ADHOC-20261104T194949-9f2605/run-1",
+   "seats": 1,
+   "slowdown": 1.0,
+   "sport": "javelin",
+   "task_key": "javelin-solo-engineer-persistent",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  }
+ ],
+ "schema": "eo-fullload/1",
+ "sport": "javelin"
+}

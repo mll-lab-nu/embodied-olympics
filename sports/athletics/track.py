@@ -9,7 +9,7 @@ lane, hurdles, falls, finish times) are deterministic functions of the simulator
 
 Robot: the robot library's Unitree G1 (bodies/unitree_g1: MuJoCo Menagerie's G1, 29 joints, its real limits and motor
 torque-speed curves) driven through the library's joint-group arbiter (bodies/control/arbiter.py), the one trusted
-limit / servo path (docs/framework_zh.md §9, robot and mode rule 1). Two action levels (sport.toml [modes]):
+limit / servo path (docs/ARCHITECTURE.md §6, robot and mode rule 1). Two action levels (sport.toml [modes]):
   low   (Agent as Robotics Engineer) plans of joint targets for the leg / waist / arm groups (the arbiter's `plan`:
         rows of 10 ms, the robot's PD, the joints' ranges and speed limits); no walking policy: standing, the start,
         the stride, steering in the lane and clearing a hurdle are the player's own skill
@@ -67,7 +67,7 @@ BODY = load_body("unitree_g1")
 
 class _StandIn:
     """The library rig's walker where Unitree's walking policy is withheld (an Engineer seat's practice sandbox,
-    tools/gen_package.py: no walker's code or parameters, Chi 10-30). This world never walks the G1 (its legs are
+    tools/gen_package.py: no walker's code or parameters, 10-30). This world never walks the G1 (its legs are
     held, planned or run by the running policy), so the rig only reads the walker's default leg angles and gains and
     hashes its memory: the stance and PD of body.toml [legs] (the same numbers as unitree_walk.toml's) and the memory
     of a policy that never stepped (LSTM 64 + 64, last action 12: the same state digest)."""
@@ -375,8 +375,8 @@ def camera_scene_xml(event: str, lanes: tuple[int, ...], lod: str = CAMERA_LOD) 
     seven-segment digits, the lane numbers, the other lanes' hurdles, the finish posts; not the track's surface and
     lines, KEEP_DRAWN) becomes part of one mesh per colour (a capsule segment as the box around it), each hurdle's
     boxes one mesh per colour on the hurdle's body, and the robots are drawn at the library's players' level of detail
-    (CAMERA_LOD), so that a head-camera frame costs ~20 draw calls of scenery instead of ~460 (docs/release/
-    athletics_zh.md). The same bodies and joints (nq): the renderer draws the match's qpos; the same picture up to the
+    (CAMERA_LOD), so that a head-camera frame costs ~20 draw calls of scenery instead of ~460 (the release
+    card). The same bodies and joints (nq): the renderer draws the match's qpos; the same picture up to the
     digits' rounded ends and the meshes' level of detail."""
     xml = scene_xml(event, lanes, lod)
     m = mujoco.MjModel.from_xml_string(xml)

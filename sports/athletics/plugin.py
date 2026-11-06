@@ -1,4 +1,4 @@
-"""athletics: the straight sprints for humanoid robots (docs/framework_zh.md §4.2, §6.3, §8). Two events on one world
+"""athletics: the straight sprints for humanoid robots (docs/ARCHITECTURE.md §2, §4, §7). Two events on one world
 (track.World), chosen by the format: `100m` / `110mh` (one seat alone against the success line) and `100m-duel` /
 `110mh-duel` (two seats in lanes 4 and 5). A single meeting is three attempts (races; the mean time counts, a failed race at its time limit), a duel meeting three races; each race is
 one unit, reviewed by every seat.

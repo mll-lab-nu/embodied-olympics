@@ -1,5 +1,5 @@
-"""Basketball 3x3: the screening hooks (tools/screen/README.md; docs/construction_zh.md step 4;
-docs/screening/basketball3x3.md §6). Not part of the simulator (tools/sportlib.py leaves sports/<sport>/screen/ out).
+"""Basketball 3x3: the screening hooks (tools/screen/README.md; docs/ARCHITECTURE.md §7 step 4;
+the internal screening notes). Not part of the simulator (tools/sportlib.py leaves sports/<sport>/screen/ out).
 
 The format is the team format (six seats, no scripted opponent): every variant plays team A against the unchanged
 reference (team B) on the same seeds with both first possessions (batch.py --format team --opp-variant reference
@@ -253,7 +253,7 @@ def wants_images(player, m, seat):
 
 
 def summary(result, players):
-    """point_share and won for gates.py, and the team totals of docs/screening/basketball3x3.md §6 (A, B)."""
+    """point_share and won for gates.py, and the team totals of the internal screening notes (A, B)."""
     sc = result.get("scores") or {}
     a, b = sc.get("A", 0), sc.get("B", 0)
     su = (result.get("final_fields") or {}).get("summary") or {}

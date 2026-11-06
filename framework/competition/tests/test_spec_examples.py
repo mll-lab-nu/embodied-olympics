@@ -128,12 +128,12 @@ class SpecExamples(unittest.TestCase):
             clock = Clock("2026-10-27T00:00:00Z")
             d = Driver.create(self.comp(cid), Path(tmp) / cid, self.cat, clock=clock)
             d.plan(codes=codes)
-            self.assertEqual(sorted(d.state.rows)[:2], ["TTL1-F0001", "TTL1-F0002"])
+            self.assertEqual(sorted(d.state.rows)[:2], ["BGL1-F0001", "BGL1-F0002"])
             clock.now = "2026-11-02T00:00:05Z"
             d.ledger.append("alias", entrant=name, code=codes[name])   # the example's draw
             out = d.admit(name, ref, at=late["joined"])
-            self.assertEqual(out["made"], [f"TTL1-F010{i}" for i in range(1, 6)])
-            mine, theirs = d.fixture("TTL1-F0103"), self.fixtures["TTL1-F0103"]
+            self.assertEqual(out["made"], [f"BGL1-F010{i}" for i in range(1, 6)])
+            mine, theirs = d.fixture("BGL1-F0103"), self.fixtures["BGL1-F0103"]
             self.assertEqual(mine, dict(theirs, fixture_digest=mine["fixture_digest"]))
             self.assertTrue(mine["fixture_digest"].startswith(theirs["fixture_digest"]))
             # a second version of an entrant on the same seed set is refused (decision 12)

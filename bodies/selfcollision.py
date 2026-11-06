@@ -1,4 +1,4 @@
-"""Self-collision (bodies/README.md "自碰撞"; real limits B0): a real arm cannot pass through its own body, so the
+"""Self-collision (bodies/README.md "Self-collision"; real limits B0): a real arm cannot pass through its own body, so the
 simulated one cannot either. One declaration per robot (body.toml [self_collision]) says which parts of the robot
 touch which; this module turns it into MuJoCo contact pairs, counts the contacts during play, and checks the
 declaration against the model.

@@ -128,7 +128,7 @@ def test_wall_contact_holds_with_suction_and_not_without():
     run, z0 = _on_vertical_wall(True)
     dz_fan = float(run.d.qpos[2]) - z0
     # 11-01: the rear-drive car (Tesla's layout) creeps down the wall (~1 m in 2 s: the replica's wall controller is
-    # not retuned for two driven wheels; screening/stuntx1_1101_zh.md open items); it stays on it with suction
+    # not retuned for two driven wheels; internal design notes open items); it stays on it with suction
     assert dz_fan > -1.5 and all(run.contacts()[0]) and run.crash is None
     assert run.air_used == 0.0                                          # the wall needs no jets
     run, z0 = _on_vertical_wall(False)
@@ -184,14 +184,14 @@ def test_references_fly_the_stunts():
     mt = RP.metrics(run, plat, st, "S3")
     assert mt["crash"] is None and mt["airtime_s"] > 3.6 and abs(abs(mt["roll_deg"]) - 360) < 30
     # 11-01: the replica scripts are not retuned for the Tesla-data car (rear drive, the CG off the centreline,
-    # nitrogen): S3's slow hop now runs its flight tank dry before touchdown (sink ~7 m/s; screening/stuntx1_1101_zh.md,
+    # nitrogen): S3's slow hop now runs its flight tank dry before touchdown (sink ~7 m/s; internal design notes,
     # open items); the internal replica page only, no format uses it
     assert mt["crash"] is None
     assert abs(mt["y_touchdown"]) <= 0.5 and abs(mt["heading_touchdown_deg"]) <= 5.0       # on the line, nose along it
     run, plat, st = RP.fly("S1", 1)
     mt = RP.metrics(run, plat, st, "S1")
     # 11-01: S1 (the wall loop on the fan's suction) does not climb with the rear-drive car (its script drives all
-    # four wheels; open item of screening/stuntx1_1101_zh.md): only that it does not crash and uses no jets
+    # four wheels; open item of internal design notes): only that it does not crash and uses no jets
     assert mt["crash"] is None and mt["air_used_kg"] == 0.0
 
 

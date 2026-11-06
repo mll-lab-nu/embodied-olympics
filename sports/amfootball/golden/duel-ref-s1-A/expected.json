@@ -1,0 +1,12 @@
+{
+ "expect": {
+  "state_sha": "77dd67fd8f37d54c7b3e01c8011de1ca2a8370c5037b06982f185925de747790",
+  "scores": {
+   "A": 0,
+   "B": 7
+  },
+  "winner": "B",
+  "k": 11109
+ },
+ "source": "core/local.py, players {'A': 'reference', 'B': 'reference'}, cfg {'sport': 'amfootball', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None, 'params': {'half_time_s': 60}}"
+}

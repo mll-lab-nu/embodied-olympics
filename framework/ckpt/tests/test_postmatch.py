@@ -300,7 +300,7 @@ PERSISTENT_TASK = {"deliverables": task_spec.deliverables("post_match", persiste
 
 
 class Diagnosis(Shape):
-    """Mechanism B (PERSISTIMPL 11-02, Chi): a persistent seat's post-match request also asks for DIAGNOSIS.md in its
+    """Mechanism B: a persistent seat's post-match request also asks for DIAGNOSIS.md in its
     workspace, in the same bounded window; the file is recorded, carried with the workspace, and never changes the
     program the post-match check restarts (the one fielded in the match)."""
 
@@ -308,7 +308,7 @@ class Diagnosis(Shape):
         fresh = task_spec.deliverables("post_match")["post_match"]
         pm = PERSISTENT_TASK["deliverables"]["post_match"]
         self.assertEqual(pm["diagnosis_file"], "/app/output/DIAGNOSIS.md")
-        self.assertEqual(pm["window_s"], 600.0)                     # Chi 11-02: 10 minutes, time only
+        self.assertEqual(pm["window_s"], 600.0)                     # 10 minutes, time only
         self.assertNotIn("token_budget", pm)
         self.assertEqual(fresh["window_s"], 240.0)                  # a fresh Task's step is unchanged
         t = pm["text"]
@@ -412,7 +412,7 @@ class RunnerHook(unittest.TestCase):
         os.environ["RCB_POOL_LEDGER"] = str(self.tmp / "ledger.json")
         os.environ["EO_MAX_LOAD"] = "1000000"
         os.environ["EO_OFFICIAL_HOSTS"] = ""
-        self.tv = tasks.view(shapes.single())
+        self.tv = tasks.view(shapes.solo())
         real = tasks.resolve
         self.patches.append(mock.patch.object(tasks, "resolve", lambda ref: self.tv if str(ref).split("@", 1)[0]
                                               == self.tv.key else real(ref)))

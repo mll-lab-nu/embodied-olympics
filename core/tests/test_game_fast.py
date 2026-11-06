@@ -139,7 +139,7 @@ POST_MATCH = {"text": "Write controller.toml with your final program (never scor
               "window_s": 300, "left_s": 212.5, "affects_result": False}
 STATE = {"phase": "match", "world": "running", "step": 1204, "t": 24.08, "score": {"A": 1, "B": 0},
          "you": {"robots": {"e0": {"pos": [0.125, -3.5e-07, 1e16], "vel": [-0.0, 2.5, 1e-300]},
-                            "e1": {"pos": [1.0, 2.0, 0.0], "label": "gardien é → 中"}}},
+                            "e1": {"pos": [1.0, 2.0, 0.0], "label": "gardien é → 中"}}},  # public-clean: allow (Unicode round trip)
          "events": [], "team": [], "team_seq": 0, "big": 12345678901234567890, "nested": [[1, [2, {}]], {"x": []}]}
 SPEC = {"protocol": "eai-standard-realtime/1", "your_robots": ["e0", "e1"], "timing": {"period_s": 0.02},
         "request_limits": {"rate_per_s": 198, "open_requests": 8}, "actions": {"move": {"v": [-1, 1]}}}
@@ -228,7 +228,7 @@ def program_dir() -> Path:
     return d
 
 
-def run_cases(cmd: list, views: str) -> dict:
+def run_cases(cmd: list, views: str, cases: list | None = None) -> dict:
     stub, prog = Stub(), program_dir()
     rules = prog / "RULES.md"
     rules.write_text("# Rules\n\n- first to 5 goals — or 20 minutes\n")
@@ -238,7 +238,7 @@ def run_cases(cmd: list, views: str) -> dict:
         env.pop(k, None)
     out = {}
     try:
-        for name, argv, script in CASES:
+        for name, argv, script in (CASES if cases is None else cases):
             stub.run([(s, json.loads(json.dumps(r).replace("@PROG@", str(prog))) if isinstance(r, dict) else r)
                       for s, r in script])
             p = subprocess.run(cmd + argv, capture_output=True, text=True, timeout=120, env=env, cwd=prog)
@@ -257,7 +257,7 @@ def test_json_helpers_equal_the_json_package():
     exec(compile((d / "ro_game.py").read_text(), "ro_game", "exec"), g)
     rng = random.Random(7)
     atoms = [0, -1, 2 ** 70, 1.5, -0.0, 1e-7, 1e16, 1e300, 0.1 + 0.2, float("nan"), float("inf"), float("-inf"), True,
-             False, None, "", "a\"b\\c\n\t\x01", "é→中\U0001f600", "\ud800"]
+             False, None, "", "a\"b\\c\n\t\x01", "é→中\U0001f600", "\ud800"]  # public-clean: allow (Unicode round trip)
 
     def value(depth):
         if depth == 0 or rng.random() < 0.3:
@@ -386,6 +386,36 @@ def test_outputs_equal_the_golden_text_of_core_050():
     assert not bad and set(got) == set(want), bad
 
 
+def test_ready_unit_flag():
+    """core 0.5.32 (REVIEWUNIT): `game ready --unit N WHY PLAN` (also --unit=N, or after the texts) sends unit N with
+    the texts; a refusal (409 review_wrong_unit) is shown; a unit that is not a number is refused by the
+    command itself, before any request. (A refusal prints the reply with its http_status, as every refused call.)"""
+    views = tempfile.mkdtemp(prefix="game-views-")
+    _, cmd = seat_new(views)
+    wrong = {"error": "the review window of point 15 has closed", "code": "review_wrong_unit", "review_unit": 16}
+    ok = (200, {"accepted": "ready"})
+    got = run_cases(cmd, views, [
+        ("unit_first", ["ready", "--unit", "15", "why", "plan"], [ok]),
+        ("unit_eq", ["ready", "--unit=7", "why", "plan"], [ok]),
+        ("unit_last", ["ready", "why", "plan", "--unit", "3"], [ok]),
+        ("no_unit", ["ready", "why", "plan"], [ok]),
+        ("refused", ["ready", "--unit", "15", "late", "text"], [(409, wrong)]),
+        ("not_a_number", ["ready", "--unit", "x", "why", "plan"], []),
+        ("three_texts", ["ready", "--unit", "1", "a", "b", "c"], []),
+    ])
+    bodies = {n: [r["body"] for r in g["requests"]] for n, g in got.items()}
+    assert bodies["unit_first"] == [{"why": "why", "plan": "plan", "unit": 15}], bodies
+    assert bodies["unit_eq"] == [{"why": "why", "plan": "plan", "unit": 7}], bodies
+    assert bodies["unit_last"] == [{"why": "why", "plan": "plan", "unit": 3}], bodies
+    assert bodies["no_unit"] == [{"why": "why", "plan": "plan"}], bodies
+    assert all(got[n]["code"] == 0 for n in ("unit_first", "unit_eq", "unit_last", "no_unit")), got
+    out = json.loads(got["refused"]["stdout"])
+    assert out["code"] == "review_wrong_unit" and out["http_status"] == 409, got["refused"]
+    assert got["not_a_number"]["code"] == 1 and bodies["not_a_number"] == [], got["not_a_number"]
+    assert "--unit takes the unit's number" in got["not_a_number"]["stderr"], got["not_a_number"]
+    assert got["three_texts"]["code"] == 1 and bodies["three_texts"] == [], got["three_texts"]
+
+
 def test_bare_429_and_drops_resend_the_same_act():
     views = tempfile.mkdtemp(prefix="game-views-")
     _, cmd = seat_new(views)
@@ -455,13 +485,16 @@ def test_timing_per_call_and_a_shell_loop():
         srv.shutdown()
 
 
-# ------------------------------------------------------------------ `game time` (core 0.5.14, Chi 11-02)
+# ------------------------------------------------------------------ `game time` (core 0.5.14)
 RT = {"phase": "prepare", "world": "frozen", "step": 0, "done": False, "ready": {"A": False, "B": False}}
 DL = {"prepare_left_s": 1442.7, "review_left_s": None, "match_left_s": None, "wall_cap_left_s": 29180.2}
 TB = {"seat": "A", "phase": "play", "turn": "you", "your_turn": True, "awaiting_review": False, "done": False,
       "clock_left_s": 812.4, "opponent_clock_left_s": 790.0}
 TIME_CASES = [   # name, the status reply (code, body), exit code, the line (stdout) or a piece of stderr
     ("rt_prepare", (200, {**RT, "deadlines": DL}), 0, "phase=prepare left=1442s wall_cap_left=29180s"),
+    ("rt_prepare_given_back", (200, {**RT, "deadlines": {**DL, "prepare_left_s": 1593.2,     # core 0.5.34
+                                                       "prepare_given_back_s": 150.5}}), 0,
+     "phase=prepare left=1593s given_back=150s wall_cap_left=29180s"),
     ("rt_prepare_unopened", (200, {**RT, "deadlines": {**DL, "prepare_left_s": None}}), 0,
      "phase=prepare left=not_started wall_cap_left=29180s"),
     ("rt_running", (200, {**RT, "phase": "running", "world": "running",
@@ -478,6 +511,9 @@ TIME_CASES = [   # name, the status reply (code, body), exit code, the line (std
     ("tb_prepare", (200, {"state": {**TB, "phase": "prepare", "turn": "start", "your_turn": False},
                           "deadlines": {**DL, "prepare_left_s": 290.0}}), 0,
      "phase=prepare left=290s wall_cap_left=29180s"),
+    ("tb_prepare_given_back", (200, {"state": {**TB, "phase": "prepare", "turn": "start", "your_turn": False},
+                                     "deadlines": {**DL, "prepare_left_s": 290.0, "prepare_given_back_s": 61.0}}), 0,
+     "phase=prepare left=290s given_back=61s wall_cap_left=29180s"),
     ("tb_your_turn", (200, {"state": TB, "deadlines": {**DL, "prepare_left_s": None}}), 0,
      "phase=play left=none turn=you clock_left=812s opponent_clock_left=790s wall_cap_left=29180s"),
     ("tb_review", (200, {"state": {**TB, "turn": "review", "awaiting_review": True},

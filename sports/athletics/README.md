@@ -1,6 +1,6 @@
 # athletics
 
-The straight sprints for humanoid robots on the v0.2 framework (docs/framework_zh.md §4.2, §6.3, §8): **100 m** and
+The straight sprints for humanoid robots on the v0.2 framework (docs/ARCHITECTURE.md §2, §4, §7): **100 m** and
 **110 m hurdles** under the World Athletics Competition and Technical Rules (TR 16-22), with the deviations D1-D10 of
 `sport.toml`. The athlete is the robot library's **Unitree G1** (`bodies/unitree_g1`: Menagerie's G1, 29 joints, the
 real joint and motor limits), driven through the library's joint-group arbiter (`bodies/control/arbiter.py`, the one
@@ -31,7 +31,7 @@ The skill API is one skill, **`run(vx, vy, wz)`** (`skill_api.py`: ranges 0 <= v
 
 The owner asked to set the 110 m hurdles' height from what the G1 can really do (the official height scaled by the
 G1's leg length or stature; if that is out of reach, the highest height a realistic gait clears with margin). It stays
-0.08 m (sport.toml D3; the derivation in docs/screening/athletics.md section 8.3):
+0.08 m (sport.toml D3; the derivation in the internal screening notes section 8.3):
 
 - **Scaled:** 1.067 m (TR 22, men) x 0.689 / 0.977 (the G1's hip joint above the sole, standing straight / a male
   hurdler's lower-limb length, Iskra & Walaszczyk 2003) = **0.75 m**; by stature 1.067 x 1.32 / 1.843 = 0.76 m. That is
@@ -146,7 +146,7 @@ G1's leg length or stature; if that is out of reach, the highest height a realis
   answered in 99.7 % (max 2), the high-level Reference's 452 acts (the same player, 100m-race on athletics-heats) all
   at 0. A step is 200 ms of wall time, so a program answers within the step it saw; D = 0 is also what an undeclared
   sport had, so nothing in a match changes (the goldens replay identically) and stage 1 no longer warns.
-- The screening report is `docs/screening/athletics.md`.
+- The screening report is `the internal screening notes`.
 
 ### Revision athletics-6 (2026-10-10): the library G1 g1-4
 
@@ -166,7 +166,7 @@ re-recorded: platform 54/54, competition 4/4; our reference 51/54 (0.94), 4/4; b
 - **Race time limits 120 s (100 m) and 150 s (110 m hurdles)** (were 240 / 300 s): at slowdown 20 a race at the limit
   takes 40-50 minutes of wall time; the running policy runs the 100 m in about 27 s.
 - **Three attempts alone, the mean time counts** (athletics-9, 2026-10-31: the competition format's single-player
-  event, docs/screening/athletics.md §8.2): the result is the mean time of the three races, an attempt without a valid
+  event, the internal screening notes §8.2): the result is the mean time of the three races, an attempt without a valid
   finish (DNF within the time limit, DQ, false start, withdrawn, not run) counting the race's time limit (120 s / 150
   s), the worst result (owner 2026-10-31), so the mean is always finite; the score is the distance / the mean time
   (m/s); equal means go to the better best attempt, then the second-best (count-back), then a seeded lot. The

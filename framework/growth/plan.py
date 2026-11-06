@@ -16,6 +16,14 @@ Jobs (JSONL, one per re-test match), each with the fields runjob.py reads:
     solo   checkpoint x unit x seed                                  kind replay, env = the unit's env
            + the reference program on every unit x seed (once)       kind reference
     drill  checkpoint x drill x case x drill seed                    kind drill, env = the drill's env + case
+    team   match x checkpoint x seed (retest.toml [retest.team], config.team_view(): the duel's seeds)   kind team
+
+A TEAM format (several entrant seats per side, one program each) has one line per SIDE: {"id", "label",
+"side", "seats": [the side's seats], "matches"}. Its re-test (the duel re-test as template) plays, after each
+checkpoint's match, each side's seats' frozen programs as one team against the other side's frozen programs from
+the same match, on the team re-test task (the same seat ids). One job per (match, checkpoint, seed) covers both
+sides: `sides` {side: {line, label, cp, match, seats: {seat: {run, seat, which}}}}; a side that is no line (a
+built-in) keeps its match entry ({seat: {entry}}). collect.py turns each job into one row per side line.
 """
 from __future__ import annotations
 
@@ -70,6 +78,96 @@ def checkpoints(spec: list, matches: list, seat: str) -> list[dict]:
     return out
 
 
+def sides_of_run(run_dir: Path) -> dict:
+    """{side: [seats]} of the Run's Task (the Run's own copy task/taskspec.json, slots.sides); without it every seat of
+    the fixture is a side of its own."""
+    run_dir = Path(run_dir)
+    try:
+        ts = json.loads((run_dir / "task" / "taskspec.json").read_text())
+        sides = {sd["id"]: [x["id"] for x in sd.get("seats") or []] for sd in (ts.get("slots") or {}).get("sides") or []
+                 if sd.get("seats")}
+        if sides:
+            return sides
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    try:
+        seats = (json.loads((run_dir / "fixture.json").read_text()).get("seats") or {})
+    except (OSError, ValueError):
+        seats = {}
+    return {s: [s] for s in sorted(seats)}
+
+
+def team_checkpoints(spec: list, matches: list, seats: list) -> list[dict]:
+    """checkpoints() for a side line: [{cp, match, run, which: {seat: final | deploy:N}}] (kickoff: each seat's own
+    first deploy of the match)."""
+    out, seen = [], set()
+    n = len(matches)
+    for c in spec:
+        kind, _, k = str(c).partition(":")
+        ks = list(range(1, n + 1)) if k == "*" else [n if k == "last" else int(k)]
+        for m in ks:
+            if not 1 <= m <= n:
+                continue
+            run = str(matches[m - 1])
+            which = {}
+            for s in seats:
+                dep = kickoff_deploy(Path(run), s) if kind == "kickoff" else None
+                which[s] = f"deploy:{dep}" if dep else "final"
+            key = (run, json.dumps(which, sort_keys=True))
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append({"cp": f"{kind}:{m}", "match": m, "run": run, "which": which})
+    return out
+
+
+def _entrant_seats(run_dir: Path) -> dict:
+    """{seat: entry} of the Run's fixture."""
+    try:
+        f = json.loads((Path(run_dir) / "fixture.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    return {s: str((e or {}).get("entry") or "") for s, e in (f.get("seats") or {}).items()}
+
+
+def plan_team(lines: dict, cfg: dict, *, seeds=None, seat=None) -> list[dict]:
+    """The team re-test's jobs (the module text) of the side lines of `lines` under the sport's team view."""
+    tc = C.team_view(cfg)
+    if tc is None:
+        raise ValueError(f"{cfg.get('sport')}: no [retest.team] in {cfg.get('_path')} (the team format's re-test)")
+    r = tc["retest"]
+    seat = dict(r.get("seat") or {}, **(seat or {}))
+    base = {"sport": cfg["sport"], "task": r["task"], "plays_as": None, "tree": lines["tree"], "format": "team",
+            "seat_cpus": seat.get("cpus", 8), "seat_mem_gb": seat.get("memory_gb"),
+            "world_cpus": r.get("world_cpus"), "platform_cpus": None, "state": "fresh",
+            "render_miss_ok": r.get("render_miss_ok", 0.05)}
+    sd = list(seeds or r["seeds"])
+    matches: dict = {}                              # (run, cp kind) -> {side: side spec}
+    for ln in lines["lines"]:
+        if not ln.get("seats"):
+            continue
+        for cp in team_checkpoints(r["checkpoints"], ln["matches"], ln["seats"]):
+            key = (cp["run"], cp["cp"].partition(":")[0])
+            side = ln.get("side") or ln["seats"][0]
+            matches.setdefault(key, {})[side] = {
+                "line": ln["id"], "label": ln.get("label", ln["id"]), "cp": cp["cp"], "match": cp["match"],
+                "seats": {s: {"run": cp["run"], "seat": s, "which": cp["which"][s]} for s in ln["seats"]}}
+    jobs = []
+    for (run, ck), sides in matches.items():
+        ents = _entrant_seats(Path(run))
+        for side, seats in sides_of_run(Path(run)).items():
+            if side not in sides:                   # not a line (a built-in side): its match entry plays again
+                sides[side] = {"line": None, "label": side, "cp": None, "match": None,
+                               "seats": {s: {"entry": ents.get(s) or "oracle"} for s in seats}}
+        first = next(iter(sorted(sides.items(), key=lambda kv: kv[0])))[1]
+        for s in sd:
+            jobs.append(dict(base, id=_id(cfg["sport"], "team", Path(run).parent.name, Path(run).name, ck, s),
+                             kind="team", run=run, line=first["line"], label=first["label"], cp=first["cp"],
+                             match=first["match"], which=ck, seat=None, sides=sides, opponent=None, tier=C.PEER,
+                             level=None, env={}, seed=s, unit=None))
+    return jobs
+
+
 def _id(*parts) -> str:
     return re.sub(r"[^A-Za-z0-9_.:=-]+", "_", ".".join(str(p) for p in parts))
 
@@ -79,6 +177,8 @@ def plan(lines: dict, cfg: dict, *, tiers=None, seeds=None, drills=True, drill_c
     """The jobs of every line of `lines` under `cfg` (retest.toml). tiers / seeds / units / drill_cases narrow the
     plan (the smoke test: one tier, 2 seeds, each drill once)."""
     r = cfg["retest"]
+    if any(ln.get("seats") for ln in lines["lines"]):      # side lines of a team format: the team re-test
+        return plan_team(lines, cfg, seeds=seeds, seat=seat)
     seat = dict(r.get("seat") or {}, **(seat or {}))
     base = {"sport": cfg["sport"], "task": r["task"], "plays_as": r.get("plays_as", "A"), "tree": lines["tree"],
             "seat_cpus": seat.get("cpus", 8), "seat_mem_gb": seat.get("memory_gb"),
@@ -143,7 +243,8 @@ def plan(lines: dict, cfg: dict, *, tiers=None, seeds=None, drills=True, drill_c
 def discover(cells: list, sport: str, tree: str, labels: dict | None = None) -> dict:
     """A LINES dict from collected series cells (<runs>/<cell>/<fixture ...M<k>>/run-N): the fixtures of a cell in
     match order (the M<k> suffix, else the creation time), the last run-N with a final.json of each; one line per
-    entrant seat (a seat whose entry is a model player, not a built-in)."""
+    entrant seat (a seat whose entry is a model player, not a built-in); a team format (a side of several entrant
+    seats, the Run's Task says so) one line per side (side_lines())."""
     lines = []
     labels = labels or {}
     for cell in cells:
@@ -162,6 +263,10 @@ def discover(cells: list, sport: str, tree: str, labels: dict | None = None) -> 
         if not fx:
             continue
         f0 = json.loads((fx[0][2] / "fixture.json").read_text())
+        team = side_lines(cell.name, fx[0][2], [str(x[2]) for x in fx], labels)
+        if team is not None:
+            lines += team
+            continue
         for s, e in sorted((f0.get("seats") or {}).items()):
             ent = str((e or {}).get("entry") or "")
             if ent.split("@")[0] in ("oracle", "nop", "reference"):
@@ -169,4 +274,36 @@ def discover(cells: list, sport: str, tree: str, labels: dict | None = None) -> 
             name = ent.split("@")[0]
             lines.append({"id": f"{cell.name}-{s}", "label": labels.get(name, labels.get(f"{cell.name}-{s}", name)),
                           "entrant": name, "seat": s, "cell": cell.name, "matches": [str(x[2]) for x in fx]})
+    return {"schema": "eo-growth-lines/1", "sport": sport, "tree": str(Path(tree).resolve()), "lines": lines}
+
+
+def side_lines(name: str, run0: Path, matches: list, labels: dict | None = None) -> list | None:
+    """The side lines of a team format (None: no side has more than one entrant seat): one per side whose seats are
+    model players, id <name>-<side>, the side's seats in order."""
+    labels = labels or {}
+    ents = _entrant_seats(Path(run0))
+    out = []
+    multi = False
+    for side, seats in sorted(sides_of_run(Path(run0)).items()):
+        mine = [s for s in seats if s in ents and ents[s].split("@")[0] not in ("oracle", "nop", "reference")]
+        multi |= len(mine) > 1
+        if not mine:
+            continue
+        name_ = ents[mine[0]].split("@")[0]
+        out.append({"id": f"{name}-{side}", "label": labels.get(name_, labels.get(f"{name}-{side}", name_)),
+                    "entrant": name_, "side": side, "seats": mine, "seat": mine[0], "cell": name,
+                    "matches": list(matches)})
+    return out if multi else None
+
+
+def runs_lines(runs: list, sport: str, tree: str, labels: dict | None = None) -> dict:
+    """A LINES dict of single team matches (Fresh: every match its own Run, re-tested after it): each Run's side
+    lines, line ids <fixture>-<side>."""
+    lines = []
+    for rd in runs:
+        rd = Path(rd)
+        got = side_lines(rd.parent.name, rd, [str(rd)], labels)
+        if got is None:
+            raise ValueError(f"{rd}: no side with several entrant seats (not a team format)")
+        lines += got
     return {"schema": "eo-growth-lines/1", "sport": sport, "tree": str(Path(tree).resolve()), "lines": lines}

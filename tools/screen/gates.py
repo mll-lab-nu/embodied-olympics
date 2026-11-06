@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The model-free screening gates (docs/construction_zh.md step 4) over a batch of tools/screen matches.
+"""The model-free screening gates (the model-free verification step, docs/ARCHITECTURE.md §7) over a batch of tools/screen matches.
 
     python3 tools/screen/gates.py SPORT --data DIR [--out report.md] [--json gates.json] [--boot 10000]
 
@@ -108,7 +108,7 @@ def main(argv=None):
     ap.add_argument("--json", default=None)
     ap.add_argument("--boot", type=int, default=10000)
     ap.add_argument("--necessity-max", type=float, default=0.05)
-    ap.add_argument("--min-seeds", type=int, default=20, help="seeds per level a baseline cell needs (user rule: 20)")
+    ap.add_argument("--min-seeds", type=int, default=20, help="seeds per level a baseline cell needs (rule: 20)")
     ap.add_argument("--keep-min", type=int, default=None)
     ap.add_argument("--levels", default=None, help="comma list (default: the hooks' LEVELS)")
     a = ap.parse_args(argv)
@@ -160,7 +160,7 @@ def main(argv=None):
     truth_of = H.get("TRUTH_OF", {})           # baseline -> its truth-perception variant (baselines that perceive)
     min_seeds = a.min_seeds
     top = max(levels) if levels and levels[0] is not None else None
-    w("\n## Simple baselines (the user's rule of 2026-10-11: each baseline with true perception first, >= %d seeds per "
+    w("\n## Simple baselines (rule of 2026-10-11: each baseline with true perception first, >= %d seeds per "
       "level; it passes a level when it loses the majority there; a baseline that wins a level with true perception is "
       "re-run with the camera for that level and passes if it loses with the camera (\"this level mainly tests "
       "perception\"); at the highest formal level (L%s) it must lose with true perception)\n\n| baseline | "

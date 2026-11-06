@@ -1,4 +1,4 @@
-"""Contract ② (docs/framework_zh.md §4.2): the one interface between the core and a sport (sports/<sport>/).
+"""Contract ②: the one interface between the core and a sport (sports/<sport>/).
 
 A sport's plugin module exports SPORT. The core calls only the functions below and never names a sport; a sport never
 imports another sport. A sport answers four questions, one group of functions each (10 required):
@@ -18,7 +18,7 @@ Optional hooks have defaults in MatchBase; none of them is required by every spo
 sport. Stage-0 hooks (all optional): sides != seats (MatchConfig.sides, Match.entities: one act in flight per entity),
 N sides with a classification (Match.ranking) and in-match retirement (Match.retire), a delayed effect
 (ActionLayer.delay_steps), observation parameters (the `query` of observe/cameras), a team channel (core/channel.py,
-declared in sport.toml) and a scored single format without an opponent (tiebreaks() == []).
+declared in sport.toml) and a scored solo format without an opponent (tiebreaks() == []).
 
 Reply images (core 0.2.8, optional): Match.reply_views(seat, cmd, info) names the cameras (and optionally a short
 strip of frames) that show the result of an action; the core snapshots them under the lock right after the action
@@ -48,7 +48,7 @@ as command rows (the replay applies them and never plans); wait=True where there
 command due at k: deterministic), False in real time (return what is ready; a late command carries "late_steps", which
 the Host counts as a plan miss).
 
-Platform seats (core 0.5.6, Chi 10-31; core/platform_seat.py): a platform opponent plays as a player seat. A sport
+Platform seats (core 0.5.6; core/platform_seat.py): a platform opponent plays as a player seat. A sport
 that declares sport.toml [platform_seat] gets MatchConfig.platform_seat; its Match names the sides (platform_seats())
 and gives each side's observation of every step (platform_observe(side, k), under the lock); its Sport builds the
 side's program in a process of its own (platform_program(side, cfg).decide(job)), pinned to the seat budget of the
@@ -75,7 +75,7 @@ from typing import Any, Callable, Protocol
 @dataclass(frozen=True)
 class MatchConfig:
     sport: str
-    format: str                       # single | duel | team | multi (the sport declares which it supports)
+    format: str                       # solo | duel | team | multi (the sport declares which it supports)
     seats: tuple[str, ...]            # e.g. ("A", "B"); the HTTP addresses /<seat>/<endpoint>
     seed: int
     first: str | None = None          # the side that starts (serves / throws first; the rules say what that means)
@@ -101,7 +101,7 @@ class MatchConfig:
     # and a match level after it is a draw. None (the default): every match is decided. Set by the Host from the
     # fixture (outcome.with_draws), recorded in the episode header, so a replay builds the same world
     draws: str | None = None
-    # core 0.5.6 (core/platform_seat.py, Chi 10-31): the platform side plays as a player seat ({cpus, mode}): its
+    # core 0.5.6 (core/platform_seat.py): the platform side plays as a player seat ({cpus, mode}): its
     # program in its own process, its observation through Match.platform_observe, its commands through the act path.
     # Set by the Host from sport.toml [platform_seat] before it builds the match, recorded in the episode header, so a
     # replay builds the same match (it decides nothing inline; the recorded commands are applied). None: as before

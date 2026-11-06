@@ -21,6 +21,7 @@ from players import credentials  # noqa: E402
 from players.harnesses import native_think  # noqa: E402
 
 PROXY = "http://sim:18090"
+SEAT_HOME = "/home/seat"          # the fake seat's $HOME (FakeEnv: what `printf %s "$HOME"` prints)
 REAL_LOOKING = ("sk-", "xai-", "AIza", "ya29.", "eyJ")
 
 
@@ -40,7 +41,7 @@ class FakeEnv:
     async def exec(self, command, user=None, env=None, cwd=None, timeout_sec=None):
         self.cmds.append((command, dict(env or {})))
         if 'printf %s "$HOME' in command:
-            return R("/home/seat" + ("/.kimi-code" if ".kimi-code" in command else ""))
+            return R(SEAT_HOME + ("/.kimi-code" if ".kimi-code" in command else ""))
         return R("")
 
     async def upload_file(self, src, dst):
@@ -116,6 +117,22 @@ def test_antigravity_api_key():
     assert "--model gemini-4-argon" in t and "--effort medium" in t and "--continue" not in t
 
 
+def test_antigravity_harness_mark():
+    """GEMNUDGE 11-05: agy's command line carries a harness mark of the re-wake (wake.py STOP: the budget stop of a
+    woken session; wake_watch.py programs(): the wake prompt's "your programs running", which lists command lines
+    holding /app/output, as agy's task text does), on a fresh run and on a resumed one (the wake)."""
+    from players.harnesses import wake, wake_watch
+    from players.harnesses.antigravity_think import AntigravityThink
+    a = make(AntigravityThink, "google/gemini-4-argon", reasoning_effort="high")
+    for resume in (False, True):
+        a._resume = resume
+        line = a._command("Write /app/output/controller.toml for the program you fielded last.")
+        assert any(m in line for m in wake.HARNESS_MARKS), line
+        assert any(m in line for m in wake_watch.HARNESS_MARKS), line
+        assert "/app/output" in line and ("--continue" in line) == resume
+    a._resume = False
+
+
 def test_antigravity_subscription_in_seat():
     from players.harnesses.antigravity_think import AntigravityThink
     login = Path(tempfile.mkdtemp())
@@ -126,7 +143,7 @@ def test_antigravity_subscription_in_seat():
              login_dir=str(login), login_files=".gemini/antigravity-cli/antigravity-oauth-token,.gemini/missing")
     env = FakeEnv()
     asyncio.run(a.install_login(env))
-    assert env.uploads == [(str(tok), "/home/seat/.gemini/antigravity-cli/antigravity-oauth-token")], env.uploads
+    assert env.uploads == [(str(tok), f"{SEAT_HOME}/.gemini/antigravity-cli/antigravity-oauth-token")], env.uploads
     assert any("chmod -R go-rwx" in c for c, _ in env.cmds)
     t = run(a, FakeEnv())
     assert f"CLOUD_CODE_URL={PROXY}" in t and f"HTTPS_PROXY={PROXY}" in t
@@ -183,12 +200,12 @@ def test_players_rows_bind_no_account():
     os.environ["EO_CREDENTIALS"] = "/nonexistent/credentials.toml"
     args = pl.seat_args(rows["gemini"], "A")
     assert "A:auth_mode=api_key" in args and not any("login_dir" in x for x in args), args
-    assert pl.vendor_route(rows["gemini"]) == "gemini;effort=high;side=gemini-3.1-flash-lite-preview"
+    assert pl.vendor_route(rows["gemini"]) == "gemini;effort=high;side=gemini-3.1-flash-lite-preview|gemini-3.5-flash-lite"
     assert pl.think_model(rows["deepseek"]) == "deepseek-flash"
 
 
 def test_every_player_asks_for_high_effort():
-    """Chi 11-03: reasoning effort high for every model player, never max; Claude Code takes it as --effort."""
+    """reasoning effort high for every model player, never max; Claude Code takes it as --effort."""
     from players import players as pl
     for p in pl.load():
         if p.get("harness") in ("builtin", "testseat"):
@@ -200,6 +217,35 @@ def test_every_player_asks_for_high_effort():
     a = ClaudeThink(logs_dir=Path(tempfile.mkdtemp()), model_name=opus["model"], think_proxy_url=f"{PROXY}/v1",
                     **opus["agent_kwargs"])
     assert a.options.reasoning_effort == "high", a.options
+
+
+def test_selfhost_context_and_compaction():
+    """SELFHOST 11-05: both self-hosted entrants know the real 1,048,576-token window and compact by 700k."""
+    from players import players as pl
+    from players.harnesses.claude_think import ClaudeThink
+    from players.harnesses.dsh_think import overlay_yaml
+    rows = {p["id"]: p for p in pl.load()}
+    glm, ds = rows["glm-flash-sh"], rows["deepseek-flash-sh"]
+    a = ClaudeThink(logs_dir=Path(tempfile.mkdtemp()), model_name=glm["model"], think_proxy_url=f"{PROXY}/v1",
+                    **glm["agent_kwargs"])
+    env = a._resolve_auth_env()
+    assert env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] == "1048576" and env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] == "700000", env
+    assert "CLAUDE_CODE_OAUTH_TOKEN" not in env and env["ANTHROPIC_AUTH_TOKEN"] == native_think.PLACEHOLDER, env
+    kw = ds["agent_kwargs"]
+    y = overlay_yaml("high", "deepseek-v4.1-flash", int(kw["context_window"]), int(kw["auto_compact_window"]))
+    assert "defaultContextWindow: 1048576" in y and "thresholdRatio: 0.667572021484375" in y, y
+    assert 0.667572021484375 * 1048576 == 700000
+    try:
+        overlay_yaml("high", "m", 1048576, 800000)            # above W - max_tokens - headroom: DSH would reject
+        raise AssertionError("compact_at above the pressure budget accepted")
+    except ValueError:
+        pass
+    opus = rows["opus"]                                       # the Anthropic entrant is unchanged
+    b = ClaudeThink(logs_dir=Path(tempfile.mkdtemp()), model_name=opus["model"], think_proxy_url=f"{PROXY}/v1",
+                    **opus["agent_kwargs"])
+    e2 = b._resolve_auth_env()
+    assert "CLAUDE_CODE_MAX_CONTEXT_TOKENS" not in e2 and "CLAUDE_CODE_AUTO_COMPACT_WINDOW" not in e2
+    assert "CLAUDE_CODE_OAUTH_TOKEN" in e2 and "ANTHROPIC_AUTH_TOKEN" not in e2
 
 
 def main() -> int:

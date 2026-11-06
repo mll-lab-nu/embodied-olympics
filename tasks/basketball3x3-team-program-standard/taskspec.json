@@ -29,7 +29,8 @@
    "late_step_p99_s": 0.05,
    "model_access_lost": {
     "match_fraction": 0.05,
-    "min_s": 120
+    "min_s": 300,
+    "prep_giveback_max_s": 600
    },
    "plan_miss_floor": 2,
    "plan_miss_fraction": 0.01,
@@ -40,7 +41,7 @@
   }
  },
  "machine": {
-  "note": "not set (untuned): an Engineer team format with one seat per robot; no such match has been tuned, so it has no machine and no GPU yet (Chi 10-31). Team play today is the coach format (one seat per team)",
+  "note": "not set (untuned): an Engineer team format with one seat per robot; no such match has been tuned, so it has no machine and no GPU yet. Team play today is the coach format (one seat per team)",
   "status": "not_set"
  },
  "practice": {

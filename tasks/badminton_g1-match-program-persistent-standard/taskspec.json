@@ -21,7 +21,7 @@
    "window_s": 600.0
   }
  },
- "format": "single",
+ "format": "match",
  "integrity": {
   "abort": "at_breach",
   "on_exceed": "platform_fault",
@@ -29,7 +29,8 @@
    "late_step_p99_s": 0.05,
    "model_access_lost": {
     "match_fraction": 0.05,
-    "min_s": 120
+    "min_s": 300,
+    "prep_giveback_max_s": 600
    },
    "plan_miss_floor": 2,
    "plan_miss_fraction": 0.01,
@@ -52,7 +53,7 @@
    "vcpu": null
   },
   "platform_seat": {
-   "basis": "measured: PLATSEAT 11-01 (review-notes/screening/platseat_1101_zh.md): the two planning processes pinned to 1, 2, 4, 8 and 16 vCPU of their own (L1, two seeds, x20): a plan 1.7-1.8 s on average (p99 4.1-4.3 s, single-threaded, CPU / wall 0.995) at every size, the same scores at every size",
+   "basis": "measured: PLATSEAT 11-01 (internal design notes): the two planning processes pinned to 1, 2, 4, 8 and 16 vCPU of their own (L1, two seeds, x20): a plan 1.7-1.8 s on average (p99 4.1-4.3 s, single-threaded, CPU / wall 0.995) at every size, the same scores at every size",
    "vcpu": 2
   },
   "practice_players": {

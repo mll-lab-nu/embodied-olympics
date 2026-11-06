@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hidden official seeds of a sport (core 0.2.14, core/seeds.py; docs/framework_zh.md §6.4; CONTRIBUTING.md "Freeze a
+"""Hidden official seeds of a sport (core 0.2.14, core/seeds.py; docs/ARCHITECTURE.md §3; CONTRIBUTING.md "Freeze a
 sport"). The set is partitioned into cells, one per format x level (cells(): "<format>/L<level>" for a format with
 levels, else "<format>"), each with its own seeds.
 

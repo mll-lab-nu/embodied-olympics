@@ -1,4 +1,4 @@
-"""The rules of a Task for the seat (instruction_design_1020.md §7 item 4): RULES.md, the complete rules and every
+"""The rules of a Task for the seat: RULES.md, the complete rules and every
 deviation from the rulebook, generated from sport.toml and placed in the seat (`game rules` prints it; it is the
 lock's `rules` artifact and so counts in the release digest; Part A of `game rules`), and rule bullets (no longer in the instruction since 10-30; kept for the sport checks) of the Rules
 section, extracted automatically from the same text (rule_bullets; the sports whose extraction is poor are listed by
@@ -9,6 +9,7 @@ quality() for the sport migration to rewrite by hand).
     unit_noun(d) -> str | None       the scoring unit the sport names in its own text ("after each point the world
                                      freezes"), None when it names none
     quality(bullets) -> list         why an extraction needs a hand-written replacement ([] = fine)
+    format_decl(d, fmt) -> dict      the declaration as one format sees it (its own rule texts and deviations)
 """
 from __future__ import annotations
 
@@ -62,6 +63,44 @@ def _texts(x):
             yield from _texts(v)
 
 
+def format_decl(d: dict, fmt: str) -> dict:
+    """The declaration as one format sees it, for a sport whose formats have rules of their own: `[formats.<f>] spec`
+    (rule texts that replace [spec] texts of the same key for this format; an empty text removes one), `[formats.<f>]
+    tiebreaks_text` (replaces [tiebreaks] text), `tiebreaks_order` (replaces [tiebreaks] order: the format's own
+    tiebreak names, core/outcome.tiebreak_order), `score_text` (replaces [score] text: what the continuous score means
+    in this format; its name and range stay the sport's), `summary` (replaces [sport] summary), `rulebook` (a table
+    that replaces [rulebook]) and only the deviations that apply (`[[deviations]] formats`: absent = every format); a
+    format with any of these keys also gets its [termination.<f>] typical_sim_s / typical_units at the top level. A
+    sport that declares none of these gets `d` itself."""
+    f = (d.get("formats") or {}).get(fmt) or {}
+    own = {k: f[k] for k in ("spec", "tiebreaks_text", "tiebreaks_order", "score_text", "summary", "rulebook")
+           if f.get(k) is not None}
+    devs = d.get("deviations") or []
+    if not own and not any(x.get("formats") for x in devs):
+        return d
+    out = dict(d)
+    if isinstance(own.get("spec"), dict):
+        sp = {**(d.get("spec") or {}), **own["spec"]}
+        out["spec"] = {k: v for k, v in sp.items() if not (isinstance(v, str) and not v.strip())}
+    if "tiebreaks_text" in own:
+        out["tiebreaks"] = {**(d.get("tiebreaks") or {}), "text": own["tiebreaks_text"]}
+    if "tiebreaks_order" in own:
+        out["tiebreaks"] = {**(out.get("tiebreaks") or d.get("tiebreaks") or {}),
+                            "order": [str(x) for x in own["tiebreaks_order"]]}
+    if "score_text" in own and d.get("score"):
+        out["score"] = {**d["score"], "text": own["score_text"]}
+    if "summary" in own:
+        out["sport"] = {**d["sport"], "summary": own["summary"]}
+    if isinstance(own.get("rulebook"), dict):
+        out["rulebook"] = dict(own["rulebook"])
+    out["deviations"] = [x for x in devs if not x.get("formats") or fmt in x["formats"]]
+    term = d.get("termination") or {}
+    if own and isinstance(term.get(fmt), dict):     # a format with rules of its own states its own typical length (the
+        keep = {k: term[fmt][k] for k in ("typical_sim_s", "typical_units") if k in term[fmt]}   # instruction reads the
+        out["termination"] = {**term, **keep}       # top level for a TaskSpec format such as "multi")
+    return out
+
+
 def _spec_rule_texts(d: dict, keys=RULE_KEYS) -> list[tuple[str, str]]:
     sp = d.get("spec") or {}
     out = []
@@ -80,6 +119,7 @@ def rule_bullets(d: dict, t: dict, ts: dict) -> list[str]:
     """Up to MAX_BULLETS short rule statements: the format's own line (game_format / tiebreaks / success), the
     sentences of the sport's [spec] rule texts (RULE_KEYS, or the format's own list `[formats.<f>] rule_keys` when its
     rules differ from the sport's other formats), then the deviations that change the result, shortest first."""
+    d = format_decl(d, t["format"])
     out: list[str] = []
     seen: set = {cap(ts["termination"]["rule"]["text"]).lower()[:60]}     # the Goal states it already
 
@@ -133,6 +173,7 @@ def rules_md(d: dict, t: dict, ts: dict) -> str:
     rule texts and constants ([spec]), how the winner is decided, the continuous score and every deviation from the
     rulebook. This is Part A of `game rules`; a competition's own rules (the round-robin standings and their tiebreaks of
     season.py among them) are its Part B, added at fixture time (framework/competition/brief.py)."""
+    d = format_decl(d, t["format"])
     sp, rb = d.get("spec") or {}, d.get("rulebook") or {}
     level = d.get(f"spec_{t.get('action_level', 'high')}")
     if isinstance(level, dict):          # [spec_<level>]: the texts an action level replaces (what its /spec says)
@@ -185,7 +226,7 @@ def rules_md(d: dict, t: dict, ts: dict) -> str:
         lines.append("None declared.")
     if (d.get("parity") or {}).get("checked") and (f.get("opponent") or any(
             sd.get("kind") == "platform" for sd in (ts.get("slots") or {}).get("sides") or [])):
-        # core 0.4.7 (core/parity.py; Chi 10-24): the platform opponent plays under the player's timing and
+        # core 0.4.7 (core/parity.py): the platform opponent plays under the player's timing and
         # information; the sport's declared exceptions (sport.toml [[asymmetry]]) for this format and track
         lines += ["", "## The platform opponent's timing and information", "",
                   "The opponent the platform runs plays under your timing and your information. Its action timing "
@@ -208,4 +249,4 @@ def rules_md(d: dict, t: dict, ts: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-__all__ = ["rules_md", "rule_bullets", "unit_noun", "quality", "sentences"]
+__all__ = ["rules_md", "rule_bullets", "unit_noun", "quality", "sentences", "format_decl"]

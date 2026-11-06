@@ -178,6 +178,52 @@ def test_placement_success_and_free_kick_at_once():
     assert math.hypot(w.ball.pos[0] - 3.05, w.ball.pos[1] - 1.02) < 0.01
 
 
+def test_ball_moved_after_a_robot_placement_is_placed_again():
+    """soccer_ssl-13 (FIX705B 11-05; GC ballPlacementRequired before continuing from STOP): TSS-F02 1210-1229 s, a
+    placing robot carried the ball away while leaving, it rolled over the goal line and the free kick still started
+    (out at once, no toucher: the kicking team lost its free kick). Now the ball the robots left is checked before
+    the restart like a referee's: off its spot by more than 0.15 m or out of the field, the robots place it again
+    (once per stop, the same team), then the referee puts it on the point by hand; the free kick starts from there."""
+    setup()
+    w = world()
+    sideline(w, keep=(B2,))
+    place(w, B2, -3.0, -3.0)
+    ball(w, 2.0, -3.0)
+    _placing(w, "blue", (3.0, 1.0))
+    ball(w, 3.05, 1.02)
+    assert run_until(w, lambda w: bool(events(w, "PLACEMENT_SUCCEEDED")), 3.0)
+    ball(w, 6.3, -2.5)                                    # carried off and over the goal line during the stop
+    assert not run_until(w, lambda w: w.referee.state == "FREE_KICK", 1.0)
+    moved = events(w, "BALL_MOVED_AFTER_PLACEMENT")
+    assert len(moved) == 1 and moved[0]["placed_at"] == [3.05, 1.02], moved
+    assert w.referee.state == "BALL_PLACEMENT" and w.referee.placement_team == "blue"
+    assert not events(w, "BALL_LEFT_FIELD_GOAL_LINE")
+    ball(w, 2.98, 0.97)                                   # placed again
+    assert run_until(w, lambda w: len(events(w, "PLACEMENT_SUCCEEDED")) == 2, 3.0)
+    ball(w, 3.5, 1.0)                                     # moved again (0.52 m, in the field): the referee places it
+    assert run_until(w, lambda w: w.referee.state == "FREE_KICK", 1.0)
+    assert len(events(w, "BALL_MOVED_AFTER_PLACEMENT")) == 2 and len(events(w, "BALL_PLACEMENT")) == 2
+    assert w.referee.for_team == "blue"
+    assert math.hypot(w.ball.pos[0] - 3.0, w.ball.pos[1] - 1.0) < 0.01
+
+
+def test_ball_still_on_its_spot_after_a_robot_placement_is_not_touched():
+    """soccer_ssl-13: a ball that stays within 0.15 m of where the robots left it goes on as before (no new
+    placement, not moved by the referee)."""
+    setup()
+    w = world()
+    sideline(w, keep=(B2,))
+    place(w, B2, -3.0, -3.0)
+    ball(w, 2.0, -3.0)
+    _placing(w, "blue", (3.0, 1.0))
+    ball(w, 3.05, 1.02)
+    assert run_until(w, lambda w: bool(events(w, "PLACEMENT_SUCCEEDED")), 3.0)
+    ball(w, 3.12, 1.02)
+    assert run_until(w, lambda w: w.referee.state == "FREE_KICK", 1.0)
+    assert not events(w, "BALL_MOVED_AFTER_PLACEMENT")
+    assert math.hypot(w.ball.pos[0] - 3.12, w.ball.pos[1] - 1.02) < 0.01
+
+
 def test_placement_needs_robots_away():
     """§5.2: a robot within 0.05 m (own free kick) of the ball keeps the placement from succeeding."""
     setup()
@@ -234,7 +280,7 @@ def test_placement_interference_adds_10_s_and_one_foul():
 
 
 def test_placement_interference_is_timed_over_the_team():
-    """soccer_ssl-11 (Chi 11-02): the 2 s of interference run over the whole non-placing team: two robots taking turns
+    """soccer_ssl-11 (11-02): the 2 s of interference run over the whole non-placing team: two robots taking turns
     inside the stadium (each under 2 s) are called once the team's time has run out."""
     setup()
     w = world()
@@ -254,7 +300,7 @@ def test_placement_interference_is_timed_over_the_team():
 
 
 def test_interfered_placement_that_fails_is_placed_by_the_referee():
-    """soccer_ssl-11 (Chi 11-02; §8.4.3.4 NOTE: the human referee may place the ball himself): a placement that runs
+    """soccer_ssl-11 (11-02; §8.4.3.4 NOTE: the human referee may place the ball himself): a placement that runs
     out after the other team was called for interfering is no failure of the placing team; the referee places the
     ball and the original command (blue's free kick) follows."""
     setup()

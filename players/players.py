@@ -34,7 +34,7 @@ HARNESSES = ("claude-code", "codex", "kimi-code", "grok-build", "deepseek-harnes
              "minish", "testseat", "builtin")   # minish: the minimal shell agent (FWTEST2 test
 # branch); testseat: the re-wake's platform test seat (players/harnesses/stub_wake.py, no model)
 ADAPTERS = HERE / "adapters.toml"      # per harness: shell_markers, adapters (core 0.3.0; the core names no harness)
-# The tools a seat must never have (framework_arch_zh.md "资源与计量": no web search, no web fetch, and nothing that wakes
+# The tools a seat must never have (resources and metering: no web search, no web fetch, and nothing that wakes
 # a headless session later or from outside: a session that ends is a seat that ends), per harness, and how its adapter
 # takes the list (agent_kwargs). validate() checks every player against it, so every run script's seats carry the ban.
 REQUIRED_DISABLED = {"claude-code": ("WebSearch", "WebFetch", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList",
@@ -68,6 +68,8 @@ GATEWAY_CREDENTIALS = {
     "meta": ("META_API_KEY",), "gemini": ("GEMINI_API_KEY",),
     # subscriptions whose login the seat holds (auth=seat): the proxy needs no key
     "cloudcode": (), "kimi_code": (),
+    # the self-hosted models (SELFHOST 11-05): one shared key, Bearer, each route to its own host:port
+    "selfhost_glm": ("SELFHOST_API_KEY",), "selfhost_deepseek": ("SELFHOST_API_KEY",),
     "none": (),
 }
 SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{16,}|sk-ant-|ghp_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{20,}|/home/|/data/|/Users/)")

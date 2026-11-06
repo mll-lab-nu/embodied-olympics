@@ -1,4 +1,4 @@
-"""athletics' skill API (docs/framework_zh.md §6.3; framework/skilleval/README.md): one skill, `run`, the same in both modes.
+"""athletics' skill API (docs/ARCHITECTURE.md §4; framework/skilleval/README.md): one skill, `run`, the same in both modes.
 
   high  Agent as Athlete: the act {type: run, vx, vy, wz} IS the skill; the platform implements it (run_policy.py: a
         G1 running policy stepped every 20 ms in the simulator, its targets through the arbiter's plans)

@@ -26,9 +26,12 @@ import stunt as S  # noqa: E402
 
 W, H = 1280, 720
 FONT = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
-TITLES = {"S1": "S1 浪形墙：吸附爬墙、倒挂、退回（不喷气）", "S2": "S2 浪形墙：顶端脱离、翻正、动力缓降",
-          "S3": "S3 越过一台大车：慢速起跳、横滚一圈、动力软着陆", "S3b": "S3b 对照：同一越车，短推弹道飞行",
-          "S4": "S4 原地弹起横滚、动力软着陆", "S5": "S5 后喷弹射：0–60 mph 直线加速", "S6": "S6 后喷助推远跳：越过大车和两辆轿车"}
+TITLES = {"S1": "S1 wave wall: suction climb, upside down, back down (no jets)",
+          "S2": "S2 wave wall: release at the top, turn upright, powered descent",
+          "S3": "S3 over a truck: slow take-off, one roll, powered soft landing",
+          "S3b": "S3b control: the same truck jump, short-burst ballistic flight",
+          "S4": "S4 hop in place, roll, powered soft landing", "S5": "S5 rear-jet launch: 0-60 mph straight line",
+          "S6": "S6 rear-jet boosted long jump: over a truck and two cars"}
 
 
 def font(sz):
@@ -71,14 +74,14 @@ def hud(img, stunt, t, row, nozzle_on, air0):
     d = ImageDraw.Draw(img, "RGBA")
     d.rectangle([0, 0, W, 46], fill=(0, 0, 0, 150))
     d.text((18, 8), TITLES.get(stunt, stunt), font=font(24), fill=(255, 255, 255, 255))
-    d.text((W - 300, 10), "内部 · 粗预览（MuJoCo 自带渲染）", font=font(18), fill=(255, 210, 120, 255))
+    d.text((W - 300, 10), "rough preview (MuJoCo renderer)", font=font(18), fill=(255, 210, 120, 255))
     x0, y0 = 18, H - 150
     d.rounded_rectangle([x0 - 8, y0 - 8, x0 + 430, H - 14], 8, fill=(0, 0, 0, 150))
     f = font(19)
-    lines = [f"t {t:5.2f} s     高度 {row['h']:5.2f} m  ({row['h'] / 0.3048:4.1f} ft)",
-             f"G {row['g']:4.2f}      速度 {row['v']:5.2f} m/s  {row['v'] * 2.237:5.1f} mph",
-             f"吸附 {row['D']:5.0f} kg   风扇 {row['P']:5.1f} kW",
-             f"用气 {air0 - row['air']:5.1f} kg   飞行罐余 {row['airf']:5.1f} kg"]
+    lines = [f"t {t:5.2f} s     height {row['h']:5.2f} m  ({row['h'] / 0.3048:4.1f} ft)",
+             f"G {row['g']:4.2f}      speed {row['v']:5.2f} m/s  {row['v'] * 2.237:5.1f} mph",
+             f"suction {row['D']:5.0f} kg   fans {row['P']:5.1f} kW",
+             f"gas used {air0 - row['air']:5.1f} kg   flight tank {row['airf']:5.1f} kg"]
     for i, s in enumerate(lines):
         d.text((x0, y0 + i * 31), s, font=f, fill=(235, 240, 245, 255))
     # nozzle map (top view, nose up): 4 corner circles, 2 front side dots, 4 rear dots
@@ -98,7 +101,7 @@ def hud(img, stunt, t, row, nozzle_on, air0):
             sx = -1 if nm == "yaw_l" else 1
             d.polygon([(cx + px, cy + py), (cx + px + sx * 30, cy + py - 10), (cx + px + sx * 30, cy + py + 10)],
                       fill=(90, 200, 255, int(80 + 150 * on)))
-    d.text((cx - 56, H - 32), "喷口（亮=点火）", font=font(14), fill=(220, 220, 225, 255))
+    d.text((cx - 56, H - 32), "nozzles (lit=on)", font=font(14), fill=(220, 220, 225, 255))
 
 
 def cams_for(stunt, P):

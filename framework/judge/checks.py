@@ -1,5 +1,5 @@
-"""The judge's input checks (fwspec verdict.schema.yaml `checks`; fw_pattern_1020.md §3.8 "Task 锁定要求，Run 记录实际
-交付，Judge 核对"). Each check is pass, fail or n/a (the evidence has nothing to check); a failed check is a fault
+"""The judge's input checks (fwspec verdict.schema.yaml `checks`: the Task locks the requirements, the Run records what
+was actually delivered, the Judge checks one against the other). Each check is pass, fail or n/a (the evidence has nothing to check); a failed check is a fault
 (rules.py says which class), n/a never is.
 
   fixture_matches        the Fixture record's digest (recomputed) is the one the Run executed
@@ -35,7 +35,7 @@ _UNIT = {"KiB": 1 << 10, "MiB": 1 << 20, "GiB": 1 << 30, "TiB": 1 << 40}
 # tolerance keys that are not a world reading's limit: the per-seat outages (judged per seat by the model access rule,
 # verdict.gateway_faults; the gateway / provider seconds of older TaskSpecs), the miss fractions' count floors
 PER_SEAT_TOLERANCE = ("gateway_outage_max_s", "provider_outage_max_s", "model_access_lost")
-# a miss fraction breaches only when the late items are more than its floor too (MAINPORT 10-21: with ~65 acts a
+# a miss fraction breaches only when the late items are more than its floor too (with ~65 acts a
 # match, one late act was 1.5 % and voided a duel): late > max(fraction x total, floor); default floor 2
 MISS_FLOORS = {"render_miss_fraction": "render_miss_floor", "plan_miss_fraction": "plan_miss_floor"}
 DEFAULT_MISS_FLOOR = 2
@@ -66,6 +66,20 @@ def miss_counts(meas: dict, key: str) -> tuple[int, int] | None:
 
 def _number(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+TIMING_NA = "n/a"            # framework/task/defaults.toml [integrity] turn_based_timing
+
+
+def timing_not_applicable(ts: dict | None) -> bool:
+    """True for a turn-based Task: its TaskSpec protocol is not realtime, or its integrity tolerance records
+    the timing items (world lag, late steps, render and plan misses) as n/a. Only model access lost applies to it."""
+    if not isinstance(ts, dict):
+        return False
+    if ts.get("protocol") not in (None, "realtime"):
+        return True
+    tol = (ts.get("integrity") or {}).get("tolerance") or {}
+    return any(v == TIMING_NA for v in tol.values())
 
 
 def size_bytes(s) -> float | None:
@@ -199,7 +213,7 @@ def run_checks(ev, facts) -> Result:
     fp = run.get("execution_fingerprint") or {}
     arts = (lock or {}).get("artifacts") or {}
     if fp.get("images") and arts:
-        # B6 (FWTEST2 10-21): an image the Run never started has no identity to compare (a Run that never reached the
+        # An image the Run never started has no identity to compare (a Run that never reached the
         # start records null): nothing to check, never a mismatch. Once play began, an image the Run did not record
         # cannot be shown to be the lock's
         have = fp.get("images") or {}
@@ -214,7 +228,7 @@ def run_checks(ev, facts) -> Result:
         elif len(unrecorded) < len(locked):
             res.set("images_match_lock", True)
     # delivered resources. CPUs: the TaskSpec's `cpus` against the logical CPUs of the seat's whole cores (the size of
-    # its cpuset). The unit is the vCPU, one hardware thread (Chi 10-31; fwspec taskspec.schema.yaml): the Runner's
+    # its cpuset). The unit is the vCPU, one hardware thread (fwspec taskspec.schema.yaml): the Runner's
     # pool hands out whole cores by logical CPU (8 = 4 cores with their two threads), and the judge counts logical CPUs.
     need = (ts or {}).get("seat_resources") if task.get("kind") == "eo-taskspec/1" else None
     got = ((run.get("delivered") or {}).get("seats")) or {}
@@ -246,9 +260,15 @@ def run_checks(ev, facts) -> Result:
     # with more late items than its floor too (MISS_FLOORS). The per-seat model access is the model access rule's
     # (verdict.gateway_faults). A declared tolerance without a reading (render misses when the task declares no camera
     # latency, a core before 0.4.0) is listed in diagnostics.integrity_unmeasured; no reading at all: n/a.
+    # A turn-based Task (protocol not realtime, its timing tolerances recorded as "n/a") has no timing
+    # threshold at all, even where an older lock still carries numbers: its world waits for each act, so the world's
+    # readings are recorded only (diagnostics.integrity_not_applicable) and the check stays n/a; model access lost
+    # stays the model access rule's.
     tol = ((ts or {}).get("integrity") or {}).get("tolerance") if task.get("kind") == "eo-taskspec/1" else None
     meas = facts.integrity
-    if tol and meas:
+    if tol and timing_not_applicable(ts):
+        res.notes["integrity_not_applicable"] = sorted(k for k in tol if k not in PER_SEAT_TOLERANCE)
+    elif tol and meas:
         limits = sorted(k for k, v in tol.items() if _number(v) and k not in PER_SEAT_TOLERANCE
                         and k not in MISS_FLOORS.values())
         measured = [k for k in limits if _number(meas.get(k))]

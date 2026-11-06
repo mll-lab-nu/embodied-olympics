@@ -1,4 +1,4 @@
-"""Equivalence certificates between two releases of one Task (fw_pattern_1020.md 3.8, decided 10-20: results of two
+"""Equivalence certificates between two releases of one Task (decided 10-20: results of two
 releases are merged only when the new release replays every golden case bit-identically and passes the conformance
 tests; otherwise it is a new evaluation version and the boards are kept apart).
 

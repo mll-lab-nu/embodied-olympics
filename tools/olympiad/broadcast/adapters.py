@@ -308,7 +308,7 @@ class BaseballDuel(BaseballSingle):
     """tasks/baseball-duel-*: the same field and rig (bbduel uses bb's scene); the seats take turns batting."""
 
 
-# ---------------------------------------------------------------- soccer (RoboOlympics 2 v 2, Booster T1)
+# ---------------------------------------------------------------- soccer (Embodied Olympics 2 v 2, Booster T1)
 class Soccer(Adapter):
     """tasks/soccer-{match,duel,team}-*: four Booster T1 humanoids (A1, A2 attack +x; B1, B2) and the ball, all free
     joints in one scene (soccer_scene.build_model(), T1 meshes from the task image's /opt/sai_t1). A frame's "q" is the

@@ -20,6 +20,7 @@ import tomllib
 import numpy as np
 
 import car as C
+import grandprix as GP
 import world as WD
 from core import parity  # core 0.4.7: the platform opponent under the seat's timing
 from core.sport import FINISHED, PLAYING, UNIT_OVER, LowLayer, MatchBase, Phase, Refused, check_command
@@ -52,15 +53,34 @@ INS_NOISE = dict(pos_m=0.02, vel_m_s=0.03, yaw_rad=0.002, yaw_rate_rad_s=0.003, 
 
 def config_of(cfg) -> dict:
     seats = tuple(cfg.seats)
-    if seats != ("A",):
-        raise ValueError("racing_full: one seat A (time_trial; passing against the scripted defender)")
     fmt = cfg.format or "time_trial"
+    if fmt == "race":                                 # racing-full-5: six cars, one world (grandprix.py)
+        if seats != GP.SEATS:
+            raise ValueError(f"racing_full race: seats {', '.join(GP.SEATS)}")
+        params = getattr(cfg, "params", None) or {}
+        laps = int(params.get("laps", GP.RACE_LAPS))
+        if not 1 <= laps <= GP.RACE_LAPS:
+            raise ValueError(f"race laps 1-{GP.RACE_LAPS}")
+        pr = params.get("practice") or {}            # a practice world (practice_config): who drives, which cars run
+        field = tuple(pr.get("field") or GP.SEATS)
+        return dict(seed=int(cfg.seed), fmt=fmt, level=0, grid=GP.grid_order(params), laps=laps, field=field,
+                    practice=dict(pr) if pr else None)
+    pr = ((getattr(cfg, "params", None) or {}).get("practice") or None) if fmt in ("time_trial", "passing") else None
+    if pr:                                            # B13 (11-04): a practice world (practice_config): car A alone,
+        if seats not in (("A",), ("A", "B")):         # or A and car B (the practice player's or yours)
+            raise ValueError("racing_full practice world: seats A, or A and B")
+    elif seats != ("A",):
+        raise ValueError("racing_full: one seat A (time_trial; passing against the scripted defender), six for race")
     if fmt not in ("time_trial", "passing"):
-        raise ValueError("racing_full formats: time_trial, passing")
+        raise ValueError("racing_full formats: time_trial, passing, race")
     level = int(cfg.level or 1)
     if level not in (1, 2, 3, 4):
         raise ValueError("level must be 1-4")
-    return dict(seed=int(cfg.seed), fmt=fmt, level=level)
+    out = dict(seed=int(cfg.seed), fmt=fmt, level=level)
+    if pr:
+        out["field"] = seats
+        out["practice"] = dict(pr)
+    return out
 
 
 def camera_of(query) -> str:
@@ -80,8 +100,19 @@ def mount_camera(w, seat, name):
     rot = np.asarray(w.data.xmat[c.bid]).reshape(3, 3)
     pos = np.asarray(w.data.xpos[c.bid]) + rot @ off
     fovy = C.CHASE_CAM["fovy"] if name == "chase" else WD.CAM_FOVY
+    # D1.2 (core 0.5.14 / 0.5.15 service.spec_cameras): the camera moves with the car, so it declares its mount and
+    # /spec never shows its world pose (that pose is the car's true one, which the observation gives only as a noisy
+    # INS fix); the renderer still gets pos / lookat / up
     return {"name": name, "pos": pos.tolist(), "lookat": (pos + rot @ fwd).tolist(), "up": (rot @ y).tolist(),
-            "fovy_deg": fovy, "width": WD.CAM_W, "height": WD.CAM_H}
+            "fovy_deg": fovy, "width": WD.CAM_W, "height": WD.CAM_H, "mount": mount_of(name)}
+
+
+def mount_of(name) -> dict:
+    """Where camera `name` sits on the car (the same numbers as /spec camera.mounts)."""
+    pos, right, up = MOUNTS[name]
+    return {"body": "your car", "position_m": [float(v) for v in pos], "image_right": [float(v) for v in right],
+            "image_up": [float(v) for v in up],
+            "frame": "the car's body frame: origin at the centre of gravity, x forward, y left, z up"}
 
 
 def public_result(r):
@@ -91,19 +122,46 @@ def public_result(r):
 class RacingFullMatch(MatchBase):
     def __init__(self, cfg):
         self.cfg = cfg
-        self.seats = ("A",)
         self.config = config_of(cfg)
-        self.w = WD.World(**self.config)
+        if self.config["fmt"] == "race":              # racing-full-5: the six-car race (RaceMatch)
+            raise TypeError("build the race with RaceMatch")
+        self.seats = ("A",)
+        timing = parity.seat_timing(cfg, DECL)
+        # racing-full-4 (core 0.5.6, framework v0.1 rule 1.4): with MatchConfig.platform_seat the defender plays as a
+        # player seat: its program (WD.Defender) in a process of its own, its view after every step (platform_observe:
+        # its own car now, yours as the camera shows it, L steps late), its commands received like your acts
+        self.practice = self.config.get("practice")   # B13 (11-04): a practice world (car B, if any, is driven by
+                                                      # the practice player or by you: its commands come as a seat's)
+        self.seat_mode = (self.config["fmt"] == "passing" and bool(getattr(cfg, "platform_seat", None))
+                          and not self.practice)
+        self.w = WD.World(**{k: v for k, v in self.config.items() if k != "practice"},
+                          seat_mode=self.seat_mode or bool(self.practice), view_lag=int(timing.camera or 0))
+        self.seats = self.w.seats if self.practice else ("A",)
         self.dt = WD.DT
-        # core 0.4.7 (Chi 10-24, core/parity.py): the defender's commands take effect L steps after the state it
-        # answers, as the attacker's (core 0.5.0: no reaction delay D, so L = 0: at once; before: 3, then 1 step)
-        if self.w.passing:
-            self.w.platform_link = parity.PlatformLink(parity.seat_timing(cfg, DECL), "B")
+        # core 0.4.7 (10-24, core/parity.py): without a platform seat the defender decides inside the world and its
+        # commands take effect L steps after the state it answers, as the attacker's (core 0.5.0: L = 0)
+        if self.w.passing and not self.seat_mode and not self.practice:
+            self.w.platform_link = parity.PlatformLink(timing, "B")
 
     def platform_report(self):
-        """core 0.4.7: the defender's measured timing (core/parity.py)."""
+        """core 0.4.7: the defender's measured timing (core/parity.py) when it decides inside the world; as a platform
+        seat the core's queue measures it."""
         link = getattr(self.w, "platform_link", None)
         return {"B": link.report()} if link is not None else {}
+
+    def platform_seats(self):
+        """core 0.5.6: the defender plays as a player seat (passing, MatchConfig.platform_seat)."""
+        return [OPP] if self.seat_mode else []
+
+    def platform_observe(self, side, k):
+        """core 0.5.6, under the lock after step k: the defender's view of step k (WD.World.defender_view: plain data),
+        with the steps of the information it answers (its own state now; your car L steps late, the declared RFP1)."""
+        w = self.w
+        if side != OPP or not self.seat_mode or w.done or w.awaiting_review:
+            return None
+        view = w.defender_view(int(k))
+        att = view.get("att")
+        return {"view": view, "info_steps": {"state": int(k), "truth": int(att["k"] if att else k)}}
 
     @property
     def k(self):
@@ -124,6 +182,16 @@ class RacingFullMatch(MatchBase):
         w = self.w
         if w.done or w.awaiting_review:
             return {"rejected": "the world is frozen"}
+        if self.practice and seat == "B":             # a practice world's car B (the practice player's or yours)
+            if cmd["type"] == "none":
+                cmd = dict(type="drive", throttle=0.0, brake=1.0, steer=0.0, gear=int(w.commands["B"]["gear"]))
+            w.set_command({k: cmd[k] for k in ("throttle", "brake", "steer", "gear")}, "B")
+            return {}
+        if seat == OPP:                    # core 0.5.6: the defender's command (its platform seat, received by the core)
+            if not self.seat_mode:
+                return {"rejected": "no platform seat in this match"}
+            w.set_command({k: cmd[k] for k in ("throttle", "brake", "steer", "gear")}, "B")
+            return {}
         if cmd["type"] == "none":
             g = int(w.commands["A"]["gear"])
             w.set_command(dict(throttle=0.0, brake=1.0, steer=0.0, gear=g))
@@ -149,6 +217,8 @@ class RacingFullMatch(MatchBase):
 
     def scores(self):
         sc = self.w.scores()
+        if self.practice:                             # a practice world's sides are its seats
+            return {s: sc.get(s, 0) for s in self.seats}
         return {("A" if s == "A" else OPP): v for s, v in sc.items()}
 
     def tiebreaks(self):
@@ -157,25 +227,218 @@ class RacingFullMatch(MatchBase):
         if not self.w.passing:
             return []
 
+        other = "B" if self.practice else OPP
+
         def passing(m):
             w = m.w
             if not (w.done and w.passing):
                 return None
-            return "A" if w.passed() else OPP
+            if w.passed():
+                return "A"
+            return other if other == OPP or other in m.seats else None   # a practice world without car B: no winner
         return [("pass", passing)]
 
     def continuous_score(self):
         v = self.w.continuous()
         out = {"A": v}
-        if self.w.passing:
+        if self.w.passing and not self.practice:
             out[OPP] = round(1.0 - v, 6)
+        elif self.practice and "B" in self.seats:
+            out["B"] = round(1.0 - v, 6) if self.w.passing else 0.0
         return out
 
     # observation
     def ins(self, seat):
         w, c = self.w, self.w.cars[seat]
         d = w.data
-        rng = np.random.Generator(np.random.PCG64([w.seed, w.k, 0x1E5]))
+        rng = np.random.Generator(np.random.PCG64([w.seed, w.k, 0x1E5] + ([1] if seat == "B" else [])))
+        R = np.asarray(d.xmat[c.bid]).reshape(3, 3)
+        yaw = math.atan2(R[1, 0], R[0, 0])
+        v = np.asarray(d.qvel[c.vadr:c.vadr + 3])
+        acc = np.asarray(d.qacc[c.vadr:c.vadr + 3])
+        n = INS_NOISE
+        g = rng.standard_normal(9)
+        r6 = lambda x: round(float(x), 6)
+        return dict(x_m=r6(d.xpos[c.bid, 0] + n["pos_m"] * g[0]), y_m=r6(d.xpos[c.bid, 1] + n["pos_m"] * g[1]),
+                    yaw_rad=r6(yaw + n["yaw_rad"] * g[2]), vx_m_s=r6(v[0] + n["vel_m_s"] * g[3]),
+                    vy_m_s=r6(v[1] + n["vel_m_s"] * g[4]), yaw_rate_rad_s=r6(d.qvel[c.vadr + 5] + n["yaw_rate_rad_s"] * g[5]),
+                    ax_m_s2=r6(acc @ R[:, 0] + n["acc_m_s2"] * g[6]), ay_m_s2=r6(acc @ R[:, 1] + n["acc_m_s2"] * g[7]))
+
+    def car_of(self, seat):
+        """The car a seat drives: A, or a practice world's car B."""
+        return "B" if self.practice and seat == "B" else "A"
+
+    def practice_player_seat(self, seat):
+        """A practice world's car that the practice player drives (not the practising seat's, not opponent self)."""
+        pr = self.practice or {}
+        return pr.get("opponent") == PP_NAME and seat != pr.get("seat")
+
+    def truth_world(self, seat):
+        """The practice racer's declared truth (sport.toml [devworld.practice_player] truth_state; practice worlds only,
+        a practice player's car only, never a practising seat's observation): the other cars' true centre-line s,
+        lateral offset and speed now."""
+        w, L = self.w, self.w.tr.length
+        d = w.data
+        return dict(cars=[dict(seat=s, s_m=round(float(w.st[s]["prog"] % L), 3), lat_m=round(float(w.st[s]["lat"]), 3),
+                               v_m_s=round(float(np.linalg.norm(d.qvel[w.cars[s].vadr:w.cars[s].vadr + 2])), 3))
+                          for s in w.seats if s != seat and not w.st[s]["dnf"]])
+
+    def observe(self, seat, query=None):
+        camera_of(query)
+        w = self.w
+        car = self.car_of(seat)
+        c = w.cars[car]
+        st = w.st[car]
+        t = round(w.unit_k * WD.DT, 2)
+        rc = dict(flag="red" if st["dnf"] else w.flag, yellow=None)
+        if not w.passing and w.unit == 1 and not w.done:
+            rc["yellow"] = dict(start_s_m=round(w.yellow[0], 1), length_m=WD.YELLOW_LEN, limit_kmh=WD.YELLOW_KMH)
+        own = dict(ins=self.ins(car), wheel_speeds_m_s=[round(float(x), 4) for x in c.omega * c.p["r_wheel"]],
+                   rpm=round(float(c.rpm), 1), gear=int(c.gear), shifting=bool(c.shift_left > 0),
+                   applied=dict(throttle=round(c.cmd["throttle"], 6), brake=round(float(c.brake), 4),
+                                steer=round(float(c.delta), 5)),
+                   command=dict(w.commands[car]),
+                   lap=st["laps"] + (1 if st["lap_start"] is not None else 0),
+                   lap_time_s=round(t - st["lap_start"], 2) if st["lap_start"] is not None else None,
+                   laps=list(st["lap_times"]), current_lap_valid=bool(st["lap_valid"] and not st["yellow_viol"]),
+                   track_limits=st["limits"], dnf=st["dnf"])
+        out = dict(format=w.fmt, unit=w.unit + (0 if w.done else 1), unit_kind="attempt" if w.passing else "run",
+                   units=w.max_units, unit_time_s=t, awaiting_review=w.awaiting_review, race_control=rc,
+                   own=own, calls=list(w.calls) if car == "A" else [], results=[public_result(r) for r in w.results],
+                   match_over=w.done)
+        if w.passing:
+            out["passing"] = dict(pass_complete=w.pass_k is not None, passed=w.passed(),
+                                  level=None if self.practice else w.level)
+        if self.practice_player_seat(seat):
+            out["truth_world"] = self.truth_world(car)
+        return out
+
+    def cameras(self, seat, query=None):
+        if self.practice_player_seat(seat):
+            return []                                # the practice racer drives from truth_world: no image drawn
+        return [mount_camera(self.w, self.car_of(seat), camera_of(query))]
+
+    def render_state(self):
+        return self.w.render_state()
+
+    def final_fields(self):
+        w = self.w
+        return dict(config=self.config, level=w.level, results=w.results, t_plan_s=round(w.t_plan, 3),
+                    circuit_length_m=round(w.tr.length, 2), continuous=w.continuous(), passed=w.passed() if w.passing else None,
+                    race_scores=w.scores())
+
+
+class RaceMatch(MatchBase):
+    """racing-full-5: format race, six cars (seats A-F) on one circuit in one world (grandprix.RaceWorld): one unit,
+    the race; no review inside it (a persistent series carries each seat's work from race to race)."""
+
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.config = config_of(cfg)
+        self.seats = GP.SEATS
+        self.w = GP.RaceWorld(self.config["seed"], grid=self.config["grid"], laps=self.config["laps"],
+                              field=self.config["field"])
+        self.dt = WD.DT
+        self.left = set()
+
+    @property
+    def k(self):
+        return self.w.k
+
+    def step(self):
+        return [dict(e) for e in self.w.step()]
+
+    def state_digest(self):
+        return self.w.digest()
+
+    def schema(self, seat):
+        return SCHEMA
+
+    def apply(self, seat, cmd):
+        w = self.w
+        if w.done:
+            return {"rejected": "the world is frozen"}
+        if seat not in self.seats:
+            return {"rejected": "no such car"}
+        if cmd.get("type") == "park":                # the safe exit of a side that left (Match.failsafe)
+            w.retire(seat, "left the race")
+            return {"parked": True}
+        if w.st[seat]["status"] != "running":
+            return {"ignored": f"your car is out of the race ({w.st[seat]['status']})"}
+        if cmd["type"] == "none":
+            g = int(w.commands[seat]["gear"])
+            w.set_command(dict(throttle=0.0, brake=1.0, steer=0.0, gear=g), seat)
+        else:
+            w.set_command({k: cmd[k] for k in ("throttle", "brake", "steer", "gear")}, seat)
+        return {}
+
+    def failsafe(self, seat, mode="park"):
+        """sport.toml [safe_action] on_exit = park: a side that left a race that goes on has its car taken off the
+        course at once (retired)."""
+        return {"type": "park"} if self.w.st[seat]["status"] == "running" else None
+
+    def retire(self, side, why):
+        """N sides (core 0.4.0): a seat that never started or left retires; the others race on."""
+        if self.w.done:
+            return False
+        self.left.add(side)
+        self.w.retire(side, f"retired by the platform: {why}")
+        return True
+
+    def phase(self):
+        return Phase(FINISHED, reason="match_over") if self.w.done else Phase(PLAYING)
+
+    def resume(self):
+        pass
+
+    def unit(self):
+        return len(self.w.results)
+
+    def scores(self):
+        return {s: self.w.scores().get(s, 0) for s in self.seats}
+
+    def ranking(self):
+        cls = self.w.classification()                # a practice world's absent cars after the field
+        return cls + [s for s in self.seats if s not in cls]
+
+    def tiebreaks(self):
+        """sport.toml [formats.race] tiebreaks_order (decided by the owner 11-04; core 0.5.31 per-format order): a
+        race of six sides is decided by its classification (core/outcome.py: Match.ranking), and the names say how a
+        series of races ranks (framework/competition/aggregate.py points_total+last_race@1): the points, then the last
+        race's order, then count-back. Within one race all three come down to the classification: the most points
+        (25 to the winner, unique once a car is classified), the race's own order, the most wins (the winner)."""
+        def points(m):
+            sc = m.scores()
+            top = max(sc.values(), default=0)
+            best = [s for s, v in sc.items() if v == top]
+            return best[0] if top > 0 and len(best) == 1 else None
+
+        def last_race(m):
+            r = m.ranking()
+            return r[0] if r else None
+
+        return [("points", points), ("last_race", last_race), ("count_back", last_race)]
+
+    def continuous_score(self):
+        return {s: self.w.continuous().get(s, 0.0) for s in self.seats}
+
+    def practice_player_seat(self, seat):
+        """A practice world's car that the practice player drives (not the practising seat's, not opponent self)."""
+        pr = self.config.get("practice") or {}
+        return pr.get("opponent") == PP_NAME and seat != pr.get("seat")
+
+    def truth_world(self, seat):
+        """The practice racer's declared truth (sport.toml [devworld.practice_player] truth_state; practice worlds only,
+        a practice player's car only, never a practising seat's observation): the other running cars' true centre-line
+        s, lateral offset and speed now."""
+        w, L = self.w, self.w.tr.length
+        return dict(cars=[dict(seat=s, s_m=round(float(w.st[s]["prog"] % L), 3), lat_m=round(float(w.st[s]["lat"]), 3),
+                               v_m_s=round(w.speed(s), 3)) for s in w.running() if s != seat])
+
+    def ins(self, seat):
+        w, c = self.w, self.w.cars[seat]
+        d = w.data
+        rng = np.random.Generator(np.random.PCG64([w.seed, w.k, 0x1E5, GP.SEATS.index(seat)]))
         R = np.asarray(d.xmat[c.bid]).reshape(3, 3)
         yaw = math.atan2(R[1, 0], R[0, 0])
         v = np.asarray(d.qvel[c.vadr:c.vadr + 3])
@@ -191,39 +454,48 @@ class RacingFullMatch(MatchBase):
     def observe(self, seat, query=None):
         camera_of(query)
         w = self.w
-        c = w.cars["A"]
-        st = w.st["A"]
-        t = round(w.unit_k * WD.DT, 2)
-        rc = dict(flag="red" if st["dnf"] else w.flag, yellow=None)
-        if not w.passing and w.unit == 1 and not w.done:
-            rc["yellow"] = dict(start_s_m=round(w.yellow[0], 1), length_m=WD.YELLOW_LEN, limit_kmh=WD.YELLOW_KMH)
-        own = dict(ins=self.ins("A"), wheel_speeds_m_s=[round(float(x), 4) for x in c.omega * c.p["r_wheel"]],
+        st = w.st[seat]
+        c = w.cars[seat]
+        t = w.t()
+        running = st["status"] == "running"
+        rc = dict(flag=("red" if st["status"] in ("retired", "dsq") else w.flag), yellow=None,
+                  max_velocity_kmh=GP.FORM_KMH if w.flag == "formation" else None,
+                  blue=bool(st["blue"]) and running, black_white=bool(st["bw"]), penalties_s=w.penalty_s(seat),
+                  grid_slot=st["slot"], laps_total=w.laps_total, yellow_sectors=w.yellow_sectors(),
+                  race_time_s=round(t - w.t_green, 2) if w.t_green is not None else None, timing=w.tower())
+        own = dict(ins=self.ins(seat) if running else None,
+                   wheel_speeds_m_s=[round(float(x), 4) for x in c.omega * c.p["r_wheel"]],
                    rpm=round(float(c.rpm), 1), gear=int(c.gear), shifting=bool(c.shift_left > 0),
                    applied=dict(throttle=round(c.cmd["throttle"], 6), brake=round(float(c.brake), 4),
                                 steer=round(float(c.delta), 5)),
-                   command=dict(w.commands["A"]),
-                   lap=st["laps"] + (1 if st["lap_start"] is not None else 0),
-                   lap_time_s=round(t - st["lap_start"], 2) if st["lap_start"] is not None else None,
-                   laps=list(st["lap_times"]), current_lap_valid=bool(st["lap_valid"] and not st["yellow_viol"]),
-                   track_limits=st["limits"], dnf=st["dnf"])
-        out = dict(format=w.fmt, unit=w.unit + (0 if w.done else 1), unit_kind="attempt" if w.passing else "run",
-                   units=w.max_units, unit_time_s=t, awaiting_review=w.awaiting_review, race_control=rc,
-                   own=own, calls=list(w.calls), results=[public_result(r) for r in w.results], match_over=w.done)
-        if w.passing:
-            out["passing"] = dict(pass_complete=w.pass_k is not None, passed=w.passed(), level=w.level)
+                   command=dict(w.commands[seat]), car=seat, number=C.SEAT_NUMBERS[seat], status=st["status"],
+                   lap=len(st["lap_times"]) + (1 if st["lap_start"] is not None and running else 0),
+                   lap_time_s=round(t - st["lap_start"], 2) if st["lap_start"] is not None and running else None,
+                   laps=[dict(time_s=x) for x in st["lap_times"]], track_limits=st["limits"],
+                   at_fault_contacts=st["at_fault"], dnf=st["status"] in ("retired", "dsq"))
+        mine = [e for e in w.calls if seat in (e.get("car"), e.get("other"))]
+        out = dict(format="race", unit=1, unit_kind="race", units=1, unit_time_s=t, awaiting_review=False,
+                   race_control=rc, own=own, calls=mine, results=list(w.results), match_over=w.done)
+        if self.practice_player_seat(seat):
+            out["truth_world"] = self.truth_world(seat)
         return out
 
     def cameras(self, seat, query=None):
-        return [mount_camera(self.w, "A", camera_of(query))]
+        if self.practice_player_seat(seat):
+            return []                                # the practice racer drives from truth_world: no image drawn
+        # a car out of the race (finished, retired, disqualified) keeps its camera, parked off the course with it (an
+        # empty view, cheap to draw): with no camera the every-step stream took no frame and each of the seat's later
+        # observations counted as a render miss (11-04 VM runs: 85 % misses after five cars retired, the run void)
+        return [mount_camera(self.w, seat, camera_of(query))]
 
     def render_state(self):
         return self.w.render_state()
 
     def final_fields(self):
         w = self.w
-        return dict(config=self.config, level=w.level, results=w.results, t_plan_s=round(w.t_plan, 3),
-                    circuit_length_m=round(w.tr.length, 2), continuous=w.continuous(), passed=w.passed() if w.passing else None,
-                    race_scores=w.scores())
+        return dict(config=dict(self.config, grid=list(self.config["grid"])), level=0, results=w.results,
+                    t_plan_s=round(w.t_plan, 3), circuit_length_m=round(w.tr.length, 2), continuous=w.continuous(),
+                    race_scores=w.scores(), classification=w.classification_rows(), passed=None)
 
 
 class DriveLayer(LowLayer):
@@ -237,6 +509,19 @@ class DriveLayer(LowLayer):
         return cmd
 
 
+class DefenderSeat:
+    """core 0.5.6 (core/platform_seat.py): the defender's program in its platform seat's process: WD.Defender of the
+    match's level, fed every view of the match in order (a new unit starts it afresh)."""
+
+    def __init__(self, cfg):
+        c = config_of(cfg)
+        self.d = WD.Defender(WD.T.circuit(c["seed"]), c["level"])
+
+    def decide(self, job):
+        obs = job["obs"]
+        return {"commands": [self.d.decide(obs["view"], job.get("unit"))], "info_steps": obs.get("info_steps")}
+
+
 class RacingFull:
     name = "racing_full"
     protocol = "realtime"
@@ -245,7 +530,11 @@ class RacingFull:
     workers = ("render",)
 
     def build(self, cfg):
-        return RacingFullMatch(cfg)
+        return RaceMatch(cfg) if (cfg.format or "time_trial") == "race" else RacingFullMatch(cfg)
+
+    def platform_program(self, side, cfg):
+        """core 0.5.6: the defender's program (DefenderSeat), built in the platform seat's process."""
+        return DefenderSeat(cfg)
 
     def action_layer(self, level):
         return DriveLayer()
@@ -254,19 +543,16 @@ class RacingFull:
         from renderers.base import Scene
 
         c = config_of(cfg)
-        seats = WD.SEATS if c["fmt"] == "passing" else ("A",)
+        if c["fmt"] == "race":
+            return Scene(xml=GP.scene_xml(c["seed"], c["grid"], look="formula"), assets=WD.scene_assets())
+        seats = c.get("field") or (WD.SEATS if c["fmt"] == "passing" else ("A",))
         return Scene(xml=WD.scene_xml(c["seed"], seats, look="formula"), assets=WD.scene_assets())
 
-    def spec(self, cfg, seat, match):
-        w = match.w
-        tr = w.tr
-        geo = tr.summary()
-        out = dict(
-            config=dict(format=w.fmt, level=w.level, units=w.max_units,
-                        opponent="the scripted defender (side 'opponent')" if w.passing else None),
-            race_timing=dict(control_dt=WD.DT, physics_dt=WD.PHYSICS_DT,
-                             run_laps=2 if not w.passing else None,
-                             start=f"at rest {WD.START_BACK} m before the timing line (centreline[0])"),
+    @staticmethod
+    def car_spec(w):
+        """The /spec parts every format shares: the action, the cameras, the INS noise, the circuit and the car."""
+        geo = w.tr.summary()
+        return dict(
             action=dict(type="drive", fields=["throttle", "brake", "steer", "gear"],
                         hold="until replaced; none = no throttle, full brake, straight wheels, same gear"),
             camera=dict(width=WD.CAM_W, height=WD.CAM_H, fovy_deg=WD.CAM_FOVY, chase_fovy_deg=C.CHASE_CAM["fovy"],
@@ -287,27 +573,185 @@ class RacingFull:
                          tyres=dict(kind="slicks, Magic Formula, combined slip", peak_mu_front=P["mu_f"], peak_mu_rear=P["mu_r"],
                                     nominal_load_n=P["Fz0"], load_sensitivity=P["load_sens"],
                                     note="peak friction falls by load_sensitivity per nominal load above Fz0"),
-                         assists="none: no traction control, no ABS, no automatic gearbox"),
+                         assists="none: no traction control, no ABS, no automatic gearbox"))
+
+    @staticmethod
+    def slipstream_spec():
+        return dict(max_m=WD.DRAFT_MAX, min_m=WD.DRAFT_MIN, lateral_m=WD.DRAFT_LAT, drag_cut=WD.DRAFT_DRAG,
+                    downforce_cut=WD.DRAFT_DOWN)
+
+    def spec(self, cfg, seat, match):
+        w = match.w
+        if w.fmt == "race":
+            return self.race_spec(cfg, seat, match)
+        out = dict(
+            config=dict(format=w.fmt, level=None if match.practice else w.level, units=w.max_units,
+                        opponent=self.practice_opponent(match) if match.practice else
+                        "the scripted defender (side 'opponent')" if w.passing else None),
+            race_timing=dict(control_dt=WD.DT, physics_dt=WD.PHYSICS_DT,
+                             run_laps=2 if not w.passing else None,
+                             start=f"at rest {WD.START_BACK} m before the timing line (centreline[0])"),
+            **self.car_spec(w),
             referee=dict(track_limits_lateral_m=round(WD.LIMIT_LAT, 3), barrier_lateral_m=round(WD.BARRIER_LAT, 3),
                          track_limit_rearm_s=WD.LIMIT_REARM_S, yellow=dict(length_m=WD.YELLOW_LEN, limit_kmh=WD.YELLOW_KMH,
                          when="run 2 of time_trial; announced in race_control"),
-                         slipstream=dict(max_m=WD.DRAFT_MAX, min_m=WD.DRAFT_MIN, lateral_m=WD.DRAFT_LAT,
-                                         drag_cut=WD.DRAFT_DRAG, downforce_cut=WD.DRAFT_DOWN),
+                         slipstream=self.slipstream_spec(),
                          reference_lap_s=round(w.t_plan, 3)),
         )
         if w.passing:
+            pr = match.practice or {}
             out["defender"] = dict(
-                car="the scripted car #23 (blue paint), same car as yours",
+                car="the scripted car #23 (blue paint), same car as yours" if not pr else
+                "car #23 (blue paint), same car as yours: " + ("not on the course (practice opponent none)" if
+                                                              "B" not in w.cars else self.practice_opponent(match)),
                 start_gap_m=WD.DEF_AHEAD, start=f"{WD.DEF_AHEAD} m ahead of you, at rest, on its line",
-                behaviour="drives its own racing line at a fixed share of a reference pace that rises with the level; never blocks; brakes to keep its distance to a car ahead in its lane; its line and speeds are not published: find it with your cameras",
+                behaviour="drives its own racing line at a fixed share of a reference pace that rises with the level; never blocks; brakes to keep its distance to a car ahead in its lane; its line and speeds are not published: find it with your cameras"
+                if not pr else "a practice world: see the practice service's opponents (GET /)",
                 pass_lead_m=WD.PASS_LEAD, attempt_laps=WD.DEF_LAPS, pass_clean_s=WD.PASS_CLEAN_S,
                 max_track_limit_calls=WD.MAX_LIMITS, alongside_m=WD.ALONGSIDE_M)
         return out
+
+    def race_spec(self, cfg, seat, match):
+        """/spec of format race: the shared car and circuit parts, the start, the race and every referee number."""
+        w = match.w
+        own = DECL["formats"]["race"]                 # the race's own rule texts over the sport's [spec] ones (core's
+        texts = {k: (v or None) for k, v in own["spec"].items() if k != "referee"}   # public_spec puts [spec] first;
+                                                      # this overrides it; the referee's text goes with its numbers
+        return dict(
+            **texts, tiebreaks=own["tiebreaks_text"],
+            config=dict(format="race", level=None, units=1, cars=len(GP.SEATS), opponent=None,
+                        your_car=dict(seat=seat, number=C.SEAT_NUMBERS[seat], paint_rgba=WD.COLORS[seat],
+                                      grid_slot=w.st[seat]["slot"]),
+                        field=[dict(seat=s, number=C.SEAT_NUMBERS[s], paint_rgba=WD.COLORS[s], grid_slot=w.st[s]["slot"])
+                               for s in GP.SEATS]),
+            race_timing=dict(control_dt=WD.DT, physics_dt=WD.PHYSICS_DT, laps=w.laps_total,
+                             start=dict(kind="rolling start from a staggered single file", grid="the seat order (A on "
+                                        "pole) unless the fixture gives another", pole_before_line_m=GP.GRID_POLE_M,
+                                        gap_m=GP.GRID_GAP_M, stagger_m=GP.GRID_STAGGER_M,
+                                        formation_max_kmh=GP.FORM_KMH, formation_tolerance_kmh=GP.FORM_TOL_KMH,
+                                        green="when the first car crosses the timing line, at the latest %.0f s after "
+                                              "the start" % GP.FORM_MAX_S, delayed_below_m_s=GP.FORM_DELAYED_M_S),
+                             finish="the chequered flag when the leader completes the laps; every other car finishes "
+                                    "at its next crossing of the timing line and leaves the circuit",
+                             finish_grace_s=round(w.finish_grace(), 2), time_limit_s=round(w.time_limit(), 2)),
+            **self.car_spec(w),
+            referee=dict(rules=own["spec"]["referee"],
+                         track_limits_lateral_m=round(WD.LIMIT_LAT, 3), barrier_lateral_m=round(WD.BARRIER_LAT, 3),
+                         track_limit_rearm_s=WD.LIMIT_REARM_S, track_limits_free=GP.LIMIT_FREE,
+                         time_penalty_s=GP.PEN_S, contact_disqualify_at=GP.CONTACT_DSQ, victim_retire_s=GP.VICTIM_S,
+                         car_length_m=GP.CAR_LEN, overlap_m=GP.OVERLAP_M, cut_in=dict(window_s=GP.WINDOW_S, moved_m=GP.CUT_M,
+                                                             other_kept_m=GP.KEEP_M, clear_m=GP.CLEAR_M),
+                         squeeze_m=GP.SQUEEZE_M, rejoin_s=GP.REJOIN_S, reverse_m=GP.REVERSE_M, wrong_way_m=GP.WRONG_WAY_M,
+                         brake_test=dict(window_s=GP.BRAKE_WINDOW_S, decel_m_s2=GP.BRAKE_DECEL,
+                                         plan_faster_m_s=GP.BRAKE_SLACK),
+                         weaving=dict(move_m=GP.WEAVE_M, changes=GP.WEAVE_N, within_s=GP.WEAVE_S,
+                                      defended_within_m=GP.DEFEND_M, attacking_within_m=GP.ATTACK_M,
+                                      straight_curvature_below=GP.STRAIGHT_K,
+                                      line="changes of direction of the car's lateral offset from the referee's plan "
+                                           "line (the minimum-curvature line within the white lines less 1.8 m), on "
+                                           "straights only, while a car is close behind and none close ahead"),
+                         contact_rearm_s=GP.CONTACT_REARM_S,
+                         blue_flag=dict(behind_m=GP.BLUE_M, let_by_s=GP.BLUE_S),
+                         stopped=dict(below_m_s=GP.STOP_V, for_s=GP.STOP_S),
+                         stopped_on_road=dict(below_m_s=GP.SLOW_V, for_s=GP.SLOW_S),
+                         local_yellow_m=GP.YELLOW_BACK_M, slipstream=self.slipstream_spec(),
+                         reference_lap_s=round(w.t_plan, 3)),
+            result=dict(points=list(GP.POINTS), classified_share=GP.CLASSIFIED_SHARE,
+                        order="finished cars by laps, then race time + time penalties; then the cars still running; "
+                              "then the retired; the disqualified last"),
+        )
+
+
+    # ------------------------------------------------------------------ development world (D1, core/practice.py)
+    def practice_config(self, cfg, seat, opponent, seed, scene):
+        """The practice worlds (sport.toml [devworld]): format race (race_practice_config, #649), formats
+        time_trial and passing (car_practice_config, B13 11-04)."""
+        if (cfg.format or "time_trial") == "race":
+            return self.race_practice_config(cfg, seat, opponent, seed, scene)
+        return self.car_practice_config(cfg, seat, opponent, seed, scene)
+
+    def race_practice_config(self, cfg, seat, opponent, seed, scene):
+        """The practice world of format race (sport.toml [devworld]: format race only), on the circuit of world seed
+        1 000 000 + S (the practice seeds, never a match's). Opponents:
+
+          none            your car alone on the circuit (the other five are not on the course), from your grid slot
+          practice_player the race's six-car world: you drive your seat's car, the practice racer (the platform's
+                          strongest race program, practice_player/racer.py, its own container) the other five
+          self            the race's six-car world, every car yours (acts {"A": [...], ..., "F": [...]})
+
+        scene {"laps": 1-10 (default 10), "grid_slot": 1-6 (your car's slot; default your seat's, the seat order)}."""
+        from dataclasses import replace
+        kind = "none" if opponent in (None, "none") else opponent
+        if kind not in ("none", PP_NAME, "self"):
+            raise Refused(f"racing_full race practice opponents: none, {PP_NAME}, self")
+        scene = dict(scene or {})
+        bad = sorted(set(scene) - {"laps", "grid_slot"})
+        if bad:
+            raise Refused(f"scene: unknown keys {bad} (only laps, grid_slot)")
+        laps = scene.get("laps", GP.RACE_LAPS)
+        if type(laps) is not int or not 1 <= laps <= GP.RACE_LAPS:
+            raise Refused(f"scene laps must be an integer 1-{GP.RACE_LAPS}")
+        me = seat if seat in GP.SEATS else "A"
+        slot = scene.get("grid_slot", GP.SEATS.index(me) + 1)
+        if type(slot) is not int or not 1 <= slot <= len(GP.SEATS):
+            raise Refused(f"scene grid_slot must be an integer 1-{len(GP.SEATS)}")
+        rest = [x for x in GP.SEATS if x != me]
+        grid = rest[:slot - 1] + [me] + rest[slot - 1:]
+        pr = {"opponent": kind, "seat": me}
+        if kind == "none":
+            pr["field"] = [me]
+        return replace(cfg, seats=GP.SEATS, sides=None, level=None, seed=1_000_000 + int(seed),
+                       params={**(cfg.params or {}), "laps": laps, "grid": grid, "practice": pr})
+
+    def car_practice_config(self, cfg, seat, opponent, seed, scene):
+        """B13 (11-04): the practice world of formats time_trial and passing (sport.toml [devworld]), on the circuit
+        of world seed 1 000 000 + S (the practice seeds, never a match's). Opponents:
+
+          none            your car alone on the circuit: time_trial its two runs; passing two attempts without a
+                          defender (an attempt ends after your two laps)
+          practice_player your car and car B (#23, blue), which starts 25 m ahead on its line: the practice racer (the
+                          platform's strongest driving program, practice_player/racer.py, its own container) drives
+                          it at its full pace; passing: you attack it under the passing rules; time_trial: the run's
+                          rules for your car, car B a car on the circuit to follow (contacts are reported as calls)
+          self            the same two-car world, both cars yours (acts {"A": [...], "B": [...]})
+
+        No scene keys. The levels of the official defender are never offered (the practice racer is not it)."""
+        from dataclasses import replace
+        fmt = cfg.format or "time_trial"
+        if fmt not in ("time_trial", "passing"):
+            raise Refused("racing_full practice worlds: formats time_trial and passing")
+        kind = "none" if opponent in (None, "none") else opponent
+        if kind not in ("none", PP_NAME, "self"):
+            raise Refused(f"racing_full practice opponents: none, {PP_NAME}, self")
+        if scene:
+            raise Refused("racing_full practice worlds take no scene")
+        field = ("A",) if kind == "none" else ("A", "B")
+        pr = {"opponent": kind, "seat": "A"}
+        return replace(cfg, seats=field, sides=None, level=None, platform_seat=None, seed=1_000_000 + int(seed),
+                       params={**(cfg.params or {}), "practice": pr})
+
+    def practice_seats(self, cfg_practice, seat):
+        """The cars the practising seat drives: its own; opponent self every car of the world."""
+        pr = (cfg_practice.params or {}).get("practice") or {}
+        if pr.get("opponent") == "self":
+            return tuple(cfg_practice.seats)
+        return (pr.get("seat") or seat,)
+
+    @staticmethod
+    def practice_opponent(match):
+        kind = (match.practice or {}).get("opponent")
+        return {PP_NAME: "the practice racer on car B (#23)", "self": "car B (#23) is yours too"}.get(kind)
+
+    def practice_scene(self, match, seat, scene):
+        """/new scene: already applied by practice_config (laps and the grid are the world's config)."""
+        return None
 
     def players(self):
         import builtin_players as bp
 
         return {"reference": bp.Reference, "random": bp.Random}
 
+
+PP_NAME = "practice_player"                  # sport.toml [devworld.practice_player]: the practice racer
 
 SPORT = RacingFull()

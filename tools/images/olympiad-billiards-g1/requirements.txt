@@ -1,0 +1,25 @@
+# eai-olympiad-billiards-g1: the billiards_g1 sim service's Python stack (pinned). Exactly the packages of
+# eai-olympiad-billiards:0.1.0 (pooltool 0.6.0, numpy 2.3.5, ...) plus MuJoCo 3.3.7 and the headless render stack of
+# eai-olympiad:0.1.0 (PyOpenGL; MuJoCo's closure pinned as that image resolved it). numpy: 2.3.5 (the billiards image's
+# pin, so pooltool's numba kernels stay as they are; MuJoCo 3.3.7 takes any numpy 2.x; eai-olympiad has 2.2.6).
+# panda3d's dev build comes from https://archive.panda3d.org/ (pooltool 0.6.0 requires it).
+pooltool-billiards==0.6.0
+panda3d==1.11.0.dev3702
+numpy==2.3.5
+numba==0.62.1
+llvmlite==0.45.1
+scipy==1.18.1
+attrs==26.1.0
+cattrs==26.2.1
+numpy-quaternion==2024.0.13
+pillow==12.3.0
+imageio==2.37.0
+imageio-ffmpeg==0.6.0
+mujoco==3.3.7
+PyOpenGL==3.1.10
+absl-py==2.5.0
+etils==1.14.0
+fsspec==2026.9.0
+glfw==2.10.2
+typing_extensions==4.16.0
+zipp==4.1.0

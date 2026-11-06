@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The model-API error rule has two copies that stay byte-identical (rule I2 of docs/benchmarks/roboolympics-rules.md):
+# The model-API error rule has two copies that stay byte-identical (rule I2 of the competition rules):
 # core/metering/api_errors.py (copied into every task) = tools/olympiad/api_errors.py (regrade_transient.py). The
 # generator, the players list and the capabilities check themselves. (The legacy reference copies of think_clock.py
 # and think_proxy.py under tools/olympiad/tabletennis/ were removed on 2026-10-10: core/metering/think_clock.py and

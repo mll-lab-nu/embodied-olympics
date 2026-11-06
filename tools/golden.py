@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Golden replays (docs/framework_zh.md §10; core rule 4): every sport keeps recorded matches whose replay through the
+"""Golden replays (docs/ARCHITECTURE.md §3; core rule 4): every sport keeps recorded matches whose replay through the
 CURRENT core and sport code must reproduce the recorded result exactly (state hash, scores, winner, steps).
 
     python3 tools/golden.py replay SPORT [--external DIR]    replay sports/SPORT/golden/*/ (+ converted episodes of

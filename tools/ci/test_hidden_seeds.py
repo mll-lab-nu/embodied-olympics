@@ -1,4 +1,4 @@
-"""check-hidden-seeds.sh catches a private seed set of any schema version (reported by Changhe: the check looked for
+"""check-hidden-seeds.sh catches a private seed set of any schema version (found in review: the check looked for
 "ro-hidden-seeds-private/1" while core/seeds.py writes "/2", so a committed private set passed). Every set here is made
 up (fake seed numbers, fake salts) in a temporary git work tree; no real seed is read or written.
     python3 tools/ci/test_hidden_seeds.py"""
@@ -44,7 +44,7 @@ def main():
     spec = importlib.util.spec_from_file_location("tools_seeds", REPO / "tools/seeds.py")
     tools_seeds = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tools_seeds)
-    for bad in ({"duel": [1, 2, 3]}, {"duel": [123456], "single/L1": [9101]}, {"duel": [1000002]}):
+    for bad in ({"duel": [1, 2, 3]}, {"duel": [123456], "solo/L1": [9101]}, {"duel": [1000002]}):
         why = tools_seeds.given_problem(bad)
         assert why and "hidden seeds are in" in why, (bad, why)
         assert not any(str(x) in why for v in bad.values() for x in v if x > 99), "never echo a seed"

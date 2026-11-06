@@ -99,18 +99,18 @@ def seat_items(seat_dir):
             if p.get("type") == "message" and p.get("role") == "assistant":
                 txt = " ".join(c.get("text", "") for c in p.get("content") or [] if c.get("type") == "output_text")
                 if txt.strip():
-                    out.append((ts, "说", txt))
+                    out.append((ts, "says", txt))
             elif p.get("type") == "custom_tool_call":
                 inp = p.get("input") or ""
                 m = re.search(r'tools\.exec_command\(\{\s*cmd:\s*"((?:[^"\\]|\\.)*)"', inp)
                 if m:
-                    out.append((ts, "运行命令", json.loads('"' + m.group(1) + '"')))
+                    out.append((ts, "run command", json.loads('"' + m.group(1) + '"')))
                 elif "tools.apply_patch" in inp:
                     files = re.findall(r"\*\*\* (?:Update|Add|Delete) File: (\S+)", inp)
-                    out.append((ts, "修改文件", ", ".join(files) or "patch"))
+                    out.append((ts, "edit files", ", ".join(files) or "patch"))
                 elif "tools.view_image" in inp:
                     m = re.search(r'path:\s*"([^"]+)"', inp)
-                    out.append((ts, "调用 view_image", m.group(1) if m else "image"))
+                    out.append((ts, "call view_image", m.group(1) if m else "image"))
     for f in sorted(glob.glob(str(seat_dir / "sessions" / "projects" / "**" / "*.jsonl"), recursive=True)):  # Claude
         for ln in open(f, errors="replace"):
             try:

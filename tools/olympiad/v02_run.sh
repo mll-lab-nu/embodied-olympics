@@ -1,4 +1,4 @@
-# Sourced by run_single.sh, run_duel.sh, run_team.sh, run_race.sh: what a v0.2 task (tools/generate.py; the sim runs
+# Sourced by run_solo.sh, run_duel.sh, run_team.sh, run_race.sh: what a v0.2 task (tools/generate.py; the sim runs
 # core/launch.py) needs beyond a legacy one. Since IMPL-RUN (10-20) the four scripts are thin wrappers of the framework
 # Runner (framework/run/legacy.py, via eo_legacy below): the Runner makes the Fixture and the Run record, reserves the
 # whole cores (tools/pool_alloc.py), runs Harbor through HarborBackend and reruns void matches itself. The scripts keep
@@ -32,7 +32,7 @@
 #                          for any other player the three CODEX_* / THINK_CHATGPT_MODEL variables are cleared, so a duel's
 #                          other seat never gets them.
 #   harbor_guard           stop the run (exit 2) unless $HARBOR is the pinned multi-seat Harbor fork
-#                          CHIGUI0/harbor@$RO_HARBOR_PIN. Upstream PyPI harbor 0.23.0 has no --seat, task.toml
+#                          $RO_HARBOR_REPO@$RO_HARBOR_PIN. Upstream PyPI harbor 0.23.0 has no --seat, task.toml
 #                          [[seats]] or per-seat setup_networks: it would run the agent in the `main` service on the
 #                          default network, with internet. Checked: the installed `harbor` distribution of $HARBOR's
 #                          interpreter (its #! line) records the pinned commit (pip/uv direct_url.json: a git install at
@@ -81,10 +81,12 @@ seat_opus_token() {
   export "CLAUDE_CODE_OAUTH_TOKEN_$s=$v"
 }
 _v02_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-RO_HARBOR_PIN=3fc74678123a2eb1845938b099e9d7856f2c6f6d     # docs/benchmarks/olympiad.md, README.md "Requirements"
+RO_HARBOR_PIN=3fc74678123a2eb1845938b099e9d7856f2c6f6d     # README.md "Requirements"
+# the GitHub repository of the multi-seat Harbor fork (OWNER/NAME); override with the environment variable
+RO_HARBOR_REPO=${RO_HARBOR_REPO:-CHIGUI0/harbor}   # public-clean: allow (org pending D3)
 harbor_guard() {
   local exe line py why help
-  local fix="install it: uv tool install git+https://github.com/CHIGUI0/harbor@$RO_HARBOR_PIN (or set HARBOR=<that harbor>)"
+  local fix="install it: uv tool install git+https://github.com/$RO_HARBOR_REPO@$RO_HARBOR_PIN (or set HARBOR=<that harbor>)"
   exe=$(command -v -- "${HARBOR:-harbor}") || { echo "harbor: '${HARBOR:-harbor}' not found; $fix" >&2; exit 2; }
   IFS= read -r line < "$exe" || line=
   read -r -a py <<< "${line#\#!}"
@@ -114,7 +116,7 @@ if not commit and "dir_info" in d and url.startswith("file:"):     # a local che
 if commit != pin:
     sys.exit(f"harbor {dist.version} from {url or 'PyPI'} at {commit or 'no recorded commit'}")
 PY
-) || { echo "harbor: $exe is not the pinned multi-seat fork CHIGUI0/harbor@${RO_HARBOR_PIN:0:7} ($why)." \
+) || { echo "harbor: $exe is not the pinned multi-seat fork $RO_HARBOR_REPO@${RO_HARBOR_PIN:0:7} ($why)." \
             "Upstream harbor has no --seat / [[seats]] / setup_networks and would run the agent with internet; $fix" >&2; exit 2; }
   help=$("$exe" run --help 2>&1) || true
   case $help in *--seat*) ;; *) echo "harbor: $exe run --help lists no --seat (not the multi-seat fork); $fix" >&2; exit 2;; esac

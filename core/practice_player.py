@@ -18,14 +18,21 @@ A sport declares it in sport.toml; the framework builds and runs it (tools/gener
     player = "module:Class"         # in sports/<sport>/practice_player/ (core/local.py's player interface:
                                     # Class(spec, seat, seed).act(view) -> an act body or None)
     level = "high"                  # its action level (default the task's)
-    every = 5                       # it observes every N control steps when it has no act in flight
+    every = 5                       # it observes every N control steps when it has no act in flight (real time)
+    looks = 16                      # turn sports: at most N extra views a turn (its act may be {"observe": [query, ...]}:
+                                    # it is asked again with those head-camera views in view["observations"])
+    timeout_s = 10                  # the deadline of one call (default PRACTICE_PLAYER_TIMEOUT_S)
     resources = {cpus = 1, memory = "1g", pids = 64}   # its container
     files = ["perception.py"]       # optional: public files of the sport its container also gets (/srv/<path>)
+    toolkit = true                  # optional: the seat's toolkit at its level too ([seat.<level>] files under /opt/robot/,
+                                    # the seat image's copies), as /srv/robot/<path>
     needs = ["rl/skills"]           # optional: the learned skills its robots run in the practice world ([package]
                                     # learned; the sidecar's practice world has them all, an Engineer seat only what
                                     # its toolkit declares)
     strength = "..."                # how its strength was measured (screening)
-    [devworld.practice_player.variants.<name>]   # optional (core 0.5.17, Chi 11-02): more practice players of the sport
+    images_every = 4                # optional (X1RT 11-03): control steps between the observations that carry the
+                                    # images (default: every observation; 0: never; the others: the state only)
+    [devworld.practice_player.variants.<name>]   # optional (core 0.5.17): more practice players of the sport
     player = "module:Class"         # served by the same container (same directory, network and isolation), each its own
     level = "low"                   # practice opponent <name>; a variant's keys override
     every = 2                       # the practice player's (player, level, every, begin_timeout_s, strength); the
@@ -45,10 +52,11 @@ Its opponent name and its directory are always practice_player. The container (i
   GET  /                                          -> {"practice_player": PRACTICE_PLAYER_CLASS, "worlds": n}
 
 The practice service's side: Client(url) (PRACTICE_PLAYER_URL, set by the generator) and, for tests and in-process
-use, Local(player_class or {name: class}). Every call has a deadline (PRACTICE_PLAYER_TIMEOUT_S, default 10 s; /begin:
-the player's begin_timeout_s when it declares one, e.g. a program that starts a JVM); a practice player that fails or
-times out acts nothing for that call (the practice world goes on; the reply's `practice_player` field reports it); a
-/begin that fails refuses the practice world (/new: 409 with the reason).
+use, Local(player_class or {name: class}). Every call has a deadline ([devworld.practice_player] timeout_s, else
+PRACTICE_PLAYER_TIMEOUT_S, default 10 s; /begin: the player's begin_timeout_s when it declares one, e.g. a program that
+starts a JVM); a practice player that fails or times out acts nothing for that call (a real-time practice world goes
+on; a turn sport's waits for it, asked again at the seat's next /step; the reply's `practice_player` field reports
+it); a /begin that fails refuses the practice world (/new: 409 with the reason).
 """
 from __future__ import annotations
 
@@ -124,12 +132,12 @@ class Client:
         return self._post("/end", {"world": world})
 
 
-def connect(url: str | None = None, player: str | None = None):
+def connect(url: str | None = None, player: str | None = None, timeout: float | None = None):
     """The practice player the practice service talks to: PRACTICE_PLAYER_URL (its container), else None (no practice player in this task).
     PRACTICE_PLAYER_LOCAL / `player` (module:Class importable here) gives a Local one instead: tests and checks only."""
     url = url if url is not None else taskspec.setting("PRACTICE_PLAYER_URL")
     if url:
-        return Client(url)
+        return Client(url, timeout)
     player = player or taskspec.setting("PRACTICE_PLAYER_LOCAL")
     if player:                                     # module:Class, or JSON {name: module:Class} with the variants
         if player.lstrip().startswith("{"):

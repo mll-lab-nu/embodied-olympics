@@ -11,7 +11,7 @@ api_case(case, skill)         one hidden request: the player's first trial of a 
                               level's parse and apply; measured at the release (the event's contract, skill_api.py)
 competition_match(skill, s)   our fixed reference strategy (builtin_players.Reference at the high level: the library's
                               throw of its standing technique, its aim corrected by the heading it measured last), each
-                              request delivered by the skill: the single-format final against the level-3 scripted
+                              request delivered by the skill: the solo-format final against the level-3 scripted
                               robots, seed s
 make_reference()              lowlevel/reference/data.json: the techniques and their releases for the reference skill
 make_cases()                  lowlevel/cases/: the API-test requests (hidden, public)
@@ -84,8 +84,8 @@ class Evaluation:
         spec.loader.exec_module(self.bp)
 
     def cfg(self, seed: int, level: str = "low", field: int = 1) -> MatchConfig:
-        """The single format (the throwing events have no other): seat A against the scripted robots of `field`."""
-        return MatchConfig(sport=self.name, format="single", seats=("A",), seed=seed, first="A", action_level=level,
+        """The solo format (the throwing events have no other): seat A against the scripted robots of `field`."""
+        return MatchConfig(sport=self.name, format="solo", seats=("A",), seed=seed, first="A", action_level=level,
                            level=field)
 
     # ------------------------------------------------------------------ the hooks
@@ -104,7 +104,7 @@ class Evaluation:
         return self.measure(case["request"], m.W.out, refused)
 
     def competition_match(self, skill, seed: int) -> dict:
-        """The single-format final against the level-3 scripted robots: our reference strategy picks each request,
+        """The solo-format final against the level-3 scripted robots: our reference strategy picks each request,
         the skill delivers it."""
         m = self.sport.build(self.cfg(seed, "low", COMPETITION_LEVEL))
         refused = self.play(m, skill, seed)
@@ -140,7 +140,7 @@ class Evaluation:
         return refused
 
     def play(self, m, skill, seed: int) -> int:
-        """A single-format match of seat A: our reference strategy's requests, delivered by the skill."""
+        """A solo-format match of seat A: our reference strategy's requests, delivered by the skill."""
         ref = self.bp.Reference(local.seat_spec(self.sport, self.cfg(seed, "high", m.cfg.level), "A",
                                                 plugin=self.plugin), "A", seed)
         refused, requests = 0, []
@@ -190,7 +190,7 @@ class Evaluation:
         return len(entries)
 
     def make_cases(self, share: float = 0.3) -> tuple[int, int]:
-        """Requests from our reference player's own matches (CASE_SEEDS, single format, high level): every library
+        """Requests from our reference player's own matches (CASE_SEEDS, solo format, high level): every library
         throw at CASE_HEADINGS of the headings the reference asked for. Kept if feasible under the real limits: the
         platform delivers it within the contract's tolerances."""
         headings = []

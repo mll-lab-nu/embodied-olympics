@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Keep the pinned sim images of tools/images/digests.json on this CI host, safe from the shared docker daemon's
-# cleanups (10-26: an unused-image prune on host-1 removed billiards and sim3d; golden.sh then failed every job
-# that landed on eo-host-1 with "No such image" for three days, while eo-host-2 / -3 passed).
+# cleanups (an unused-image prune on one shared host once removed two sim images; golden.sh then failed every job that
+# landed on that host's runner with "No such image" for days, while the other runners passed).
 #
 # For each pin (an image ID, the config digest the tools run by):
 #   missing    pull its registry digest (repo_digests) and check that the image ID matches; a registry that no longer

@@ -6,7 +6,7 @@ drawn from sha256(fixture_digest | attempt).
 
 The stand-ins are declared kind `agent` with model null and harness `reference-player`: the draft allows built-in
 players only in ad-hoc fixtures and has no fixture kind for an unofficial competition, so an official dry run needs
-entrants of kind agent (see the IMPL-COMP handoff, differences from the draft).
+entrants of kind agent.
 
     python3 -m framework.competition.dryrun OUT_DIR [--check]     # the whole scenario, exported (and checked)
 """
@@ -165,10 +165,10 @@ def demo_tasks() -> dict:
                       sides=[_side(s, f"r{i}") for i, s in enumerate("ABCDEF", 1)]
                       + [_side("S1", "r7", platform=_level("L1")), _side("S2", "r8", platform=_level("L2"))],
                       first=list("ABCDEF"), cell="field-demo", units=6),
-        demo_taskspec("solo-demo-athlete-l1", fmt="single", track="athlete",
+        demo_taskspec("solo-demo-athlete-l1", fmt="match", track="athlete",
                       sides=[_side("A", "r1"), _side("B", "r2", platform=_level("L1"))], first=["A"],
                       cell="solo-l1"),
-        demo_taskspec("solo-demo-athlete-l2", fmt="single", track="athlete",
+        demo_taskspec("solo-demo-athlete-l2", fmt="match", track="athlete",
                       sides=[_side("A", "r1"), _side("B", "r2", platform=_level("L2"))], first=["A"],
                       cell="solo-l2"),
         demo_taskspec("trial-demo-engineer-persistent", fmt="trial", result="score", sides=[_side("A", "r1")],

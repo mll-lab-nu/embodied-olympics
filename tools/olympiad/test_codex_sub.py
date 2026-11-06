@@ -45,12 +45,12 @@ def test_player_row_matches_the_runners():
     assert 'model = "openai/gpt-6-astra"' in sub and 'account_scope = "seat"' in sub
     assert 'agent_import_path = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink"' in sub
     assert 'account_env = ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"]' in sub
-    for key in ("harness_version", "agent_kwargs", "disabled_tools"):   # same as astra, effort high included (Chi 11-03)
+    for key in ("harness_version", "agent_kwargs", "disabled_tools"):   # same as astra, effort high included
         row = lambda b: re.search(key + r" = .*", b).group(0)
         assert row(sub) == row(astra), key
     assert 'reasoning_effort = "high"' in sub and 'route = "chatgpt"' in sub
     seat = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink@"
-    single = (REPO / "tools" / "olympiad" / "run_single.sh").read_text()
+    single = (REPO / "tools" / "olympiad" / "run_solo.sh").read_text()
     duel = (REPO / "tools" / "olympiad" / "run_duel.sh").read_text()
     # IMPL-RUN: the runners are wrappers of the framework Runner, whose seat arguments are players.toml's (players.py
     # seat_args through framework/run/entries.py); the scripts keep the ChatGPT subscription's credentials
@@ -81,7 +81,7 @@ def test_player_row_matches_the_runners():
 
 def test_generated_compose_passes_codex_per_seat_only():
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run([sys.executable, str(REPO / "tools" / "generate.py"), "--out", tmp, "curling"], check=True,
+        subprocess.run([sys.executable, str(REPO / "tools" / "generate.py"), "--out", tmp, "curling_g1"], check=True,
                        capture_output=True)
         composes = {p.parent.parent.name: p.read_text() for p in Path(tmp).glob("*/environment/docker-compose.yaml")}
     assert composes and any("duel" in t for t in composes), list(composes)
@@ -301,7 +301,11 @@ def test_harness_gives_the_agent_placeholders_only():
         assert cfg["model_provider"] == "chatgpt_think" and "openai_base_url" not in cfg
         assert cfg["model_providers"]["chatgpt_think"]["base_url"] == "http://sim:18091/backend-api/codex"
         assert cfg["model_providers"]["chatgpt_think"]["requires_openai_auth"] is True
+        assert cfg["model_providers"]["chatgpt_think"]["stream_idle_timeout_ms"] == 150000   # VOIDHSL: not 300 s
         assert cfg["web_search"] == "disabled" and cfg["features"]["apps"] is False
+        os.environ["RCB_CODEX_STREAM_IDLE_S"] = "0"                      # 0: Codex's own default (no key)
+        assert "stream_idle_timeout_ms" not in agent._build_effective_config(None)["model_providers"]["chatgpt_think"]
+        os.environ.pop("RCB_CODEX_STREAM_IDLE_S")
         text = agent._resolve_auth_json_path().read_text()
         auth = json.loads(text)
         assert TOKEN not in text and "host-openai-key" not in text and auth["OPENAI_API_KEY"] is None
@@ -310,7 +314,25 @@ def test_harness_gives_the_agent_placeholders_only():
         assert claims["https://api.openai.com/auth"]["chatgpt_account_id"] == mod.PLACEHOLDER_ACCOUNT
         assert claims["exp"] > claims["iat"] + 7 * 86400                       # no refresh during a match
     finally:
-        for k in ("OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_ACCESS_TOKEN"):
+        for k in ("OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_ACCESS_TOKEN", "RCB_CODEX_STREAM_IDLE_S"):
+            os.environ.pop(k, None)
+
+
+def test_azure_harness_cuts_stalled_streams_too():
+    """VOIDHSL 11-04: the metered Azure Codex adapter (codex_azure_think.py) gets the same 150 s stream idle timeout."""
+    harness_module()                                     # Harbor stubbed when it is not installed (CI)
+    mc = sys.modules["harbor.agents.model_connection"]
+    if not hasattr(mc, "ModelConnectionSpec"):
+        mc.ModelConnectionSpec = lambda **kw: types.SimpleNamespace(**kw)
+    mod = importlib.import_module("players.harnesses.codex_azure_think")
+    os.environ.update(RCB_THINK_PROXY_URL="http://sim:18090/v1", THINK_OPENAI_ROUTE="azure")
+    try:
+        agent = mod.CodexAzureThink(logs_dir=Path(tempfile.mkdtemp()), model_name="azure/gpt-6-astra",
+                                    version="0.158.0")
+        provider = agent._build_effective_config()["model_providers"]["azure"]
+        assert provider["stream_idle_timeout_ms"] == 150000 and provider["wire_api"] == "responses", provider
+    finally:
+        for k in ("RCB_THINK_PROXY_URL", "THINK_OPENAI_ROUTE"):
             os.environ.pop(k, None)
 
 

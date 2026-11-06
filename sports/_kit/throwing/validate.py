@@ -1,5 +1,5 @@
-"""Model-free validation of a throwing event (docs/construction_zh.md step 4): the reference player, simple baselines
-and the reference with one capability weakened (two strengths each), in single-format matches against each level,
+"""Model-free validation of a throwing event (docs/ARCHITECTURE.md §7 step 4): the reference player, simple baselines
+and the reference with one capability weakened (two strengths each), in solo-format matches against each level,
 over 20 seeds per level (construction v2: baselines per level, capability
 sensitivity paired on the seed: the paired difference and its 95 % interval). Every match is the sport's own (core/local.py play, the low level, no images); a player is the
 sport's built-in Reference wrapped by what it changes.
@@ -16,6 +16,7 @@ sport's built-in Reference wrapped by what it changes.
   noise:SIGMA    perception (a1): the measured release heading it aims by has SIGMA deg of noise
   offset:DEG     the rules (b1): it aims DEG off the sector's middle
   late:STEPS     real time (a4): each plan after the first reaches the simulator STEPS control steps late
+  release:MS     the release's timing (a2): every plan's release_s MS ms later (negative: earlier); nothing else changes
   waist:F        the whole body (a3): its waist moves F of the technique's way from the stand
   skill          the engineer's reference program: the reference strategy picks each request (as the competition
                  test), the reference skill (lowlevel/reference/throw.py) delivers it
@@ -84,6 +85,8 @@ class Wrapped:
             qd = np.asarray(cmd["qd"], float)
             qd[:, self.waist] *= self.x
             cmd = {**cmd, "rows": np.round(rows, 4).tolist(), "qd": np.round(qd, 3).tolist()}
+        if self.kind == "release" and cmd["type"] == "plan" and cmd.get("release_s", -1.0) >= 0:
+            cmd = {**cmd, "release_s": round(max(0.0, cmd["release_s"] + self.x / 1000.0), 4)}
         if self.kind == "late" and cmd["type"] == "plan" and cmd.get("k0", 0) > int(st.get("step", 0)) + 20:
             self.queue.append((cmd["k0"] + int(self.x), cmd))        # a later part: it arrives late
             return self.due(st)
@@ -190,7 +193,7 @@ def one(args):
     from core.local import play, seat_spec
     from core.sport import MatchConfig
     sport = load_plugin(plugin)
-    cfg = MatchConfig(sport=sport.name, format="single", seats=("A",), seed=seed, first="A", action_level=action,
+    cfg = MatchConfig(sport=sport.name, format="solo", seats=("A",), seed=seed, first="A", action_level=action,
                       level=level)
     player = make_player(config, seat_spec(sport, cfg, "A", plugin=plugin), seed, plugin)
     r = play(sport, cfg, {"A": player}, render=False, plugin=plugin)
@@ -199,13 +202,16 @@ def one(args):
     marks = [t["mark"] for t in f.get("trials", []) if t["bib"] == me and t["mark"] is not None]
     best = max(marks) if marks else 0.0
     ref = f.get("reference_m") or 0.0
+    field = [t for t in f.get("trials", []) if t["bib"] != me]          # the scripted athletes' trials
     return {"config": ("high:" if action == "high" else "") + config, "level": level, "seed": seed, "won": r.get("winner") == "A", "best_m": best,
-            "score": round(best / ref, 4) if ref else 0.0, "valid": len(marks)}
+            "score": round(best / ref, 4) if ref else 0.0, "valid": len(marks),
+            "field_best_m": max((t["mark"] or 0.0 for t in field), default=0.0),
+            "field_valid": round(sum(t["mark"] is not None for t in field) / max(len(field), 1), 3)}
 
 
-def reference_match(plugin: str, format: str = "single", level: int | None = None, seed: int = 1,
+def reference_match(plugin: str, format: str = "solo", level: int | None = None, seed: int = 1,
                     perception: str = "truth") -> dict:
-    """sport.toml [reference] match (tools/check stage 5, docs/screening/README.md "Reference check"): one final of the
+    """sport.toml [reference] match (tools/check stage 5, CONTRIBUTING.md "The reference check"): one final of the
     sport's [players] reference at the low level (the only one offered: its standing technique's plans) against the
     scripted athletes at `level`. The reference reads no image (it aims by its measured release heading and does not see the wind), so its truth and
     camera versions are the same player; "camera" only draws the images it is offered. Report: its valid trials and
@@ -254,7 +260,7 @@ def write_screen(rows: list[dict], data: str, batch: str) -> int:
         d = os.path.join(data, "runs", v, f"L{r['level']}_s{r['seed']}")
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "result.json"), "w") as f:
-            json.dump({"variant": v, "format": "single", "level": r["level"], "seed": r["seed"], "first": None,
+            json.dump({"variant": v, "format": "solo", "level": r["level"], "seed": r["seed"], "first": None,
                        "action_level": "high" if b == "high" else "low", "batch": b,
                        "winner": "A" if r["won"] else None,
                        "summary": {"won": r["won"], "point_share": r["score"], "best_m": r["best_m"],

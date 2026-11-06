@@ -12,7 +12,7 @@ import fullload  # noqa: E402
 
 
 def run_dir(root: Path, integrity="pass", busy=8.0, cpus=8, valid=True, gpus=0, gpu_ok=True, mem_mb=1600, held=1.0,
-            mem_error=None, oom=0) -> Path:
+            mem_error=None, oom=0, protocol="realtime") -> Path:
     d = root / "R" / "run-1"
     (d / "world").mkdir(parents=True)
     (d / "task").mkdir()
@@ -21,9 +21,11 @@ def run_dir(root: Path, integrity="pass", busy=8.0, cpus=8, valid=True, gpus=0, 
                                                 "checks": {"integrity": integrity}}))
     (d / "world" / "final.json").write_text(json.dumps({"sport": "soccer_ssl", "integrity": {
         "world_lag_p99_s": 0.02, "world_lag_max_s": 0.05, "late_step_p99_s": 0.02}}))
+    tol = {"world_lag_p99_s": 0.5} if protocol == "realtime" else {"world_lag_p99_s": "n/a"}
     (d / "task" / "taskspec.json").write_text(json.dumps({"task_key": "t-duel", "sport": "soccer_ssl",
+                                                          "protocol": protocol,
                                                           "timing": {"slowdown": 1}, "seat_resources": {"gpus": gpus},
-                                                          "integrity": {"tolerance": {"world_lag_p99_s": 0.5}}}))
+                                                          "integrity": {"tolerance": tol}}))
     (d / "fixture.json").write_text(json.dumps({"seats": {"A": {}, "B": {}}, "task": {"key": "t-duel",
                                                                                        "release": "sha256:ab"}}))
     for s in ("A", "B"):
@@ -70,6 +72,20 @@ class FullLoad(unittest.TestCase):
                 r = fullload.judge(run_dir(Path(t), **kw), "m")
                 self.assertEqual(r["result"], "fail")
                 self.assertTrue(any(word in w for w in r["why"]), r["why"])
+
+    def test_turn_based_integrity_na(self):
+        """a turn-based Task's timing tolerances are n/a, so its integrity check n/a is no failure (the
+        load criteria still are); a realtime Task's integrity check n/a still fails the row."""
+        with tempfile.TemporaryDirectory() as t:
+            r = fullload.judge(run_dir(Path(t), integrity="n/a", protocol="turn"), "m")
+            self.assertEqual(r["result"], "pass", r["why"])
+        with tempfile.TemporaryDirectory() as t:
+            r = fullload.judge(run_dir(Path(t), integrity="n/a", protocol="turn", busy=4.0), "m")
+            self.assertEqual(r["result"], "fail")
+            self.assertFalse(any("integrity" in w for w in r["why"]), r["why"])
+        with tempfile.TemporaryDirectory() as t:
+            r = fullload.judge(run_dir(Path(t), integrity="n/a"), "m")
+            self.assertIn("integrity check n/a", r["why"])
 
 
 if __name__ == "__main__":

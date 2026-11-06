@@ -122,8 +122,10 @@ def test_realtime_program_refused_agent_accepted_and_the_counts():
     assert fin["reason"] == "match_over" and fin["deterministic"], (fin["reason"], fin["errors"])   # (model seats
     # without a metered session: not a valid trial, which this test does not need)
     rc = fin["review_counts"]
-    assert rc["A"] == {"due": 2, "written": 2, "missing": 0, "refused_program": 1, "mode": "model"}, rc["A"]
-    assert rc["B"] == {"due": 2, "written": 1, "missing": 1, "refused_program": 0, "mode": "model"}, rc["B"]
+    assert rc["A"] == {"due": 2, "written": 2, "missing": 0, "refused_program": 1, "refused_unit": 0,
+                       "mode": "model"}, rc["A"]
+    assert rc["B"] == {"due": 2, "written": 1, "missing": 1, "refused_program": 0, "refused_unit": 0,
+                       "mode": "model"}, rc["B"]
     for s in "AB":
         st = fin["seats"][s]
         assert (st["reviews_written"], st["reviews_missing"], st["reviews_refused_program"]) == \
@@ -135,6 +137,76 @@ def test_realtime_program_refused_agent_accepted_and_the_counts():
     assert all(r["source"] == "agent" for r in fin["reviews"]), fin["reviews"]
     rule = svc.spec("A")[1]["ready"]["review_rule"]
     assert "you write it yourself" in rule and "refused (403)" in rule and "never loses" in rule, rule
+
+
+def test_realtime_review_unit_accepted_only_in_its_window():
+    """core 0.5.32 (REVIEWUNIT; TGB-F02: B's review of point 15, sent after its window, was filed as point 16):
+    `game ready --unit N` (body unit) is taken only while the window of unit N is open; a late one is refused
+    (409 review_wrong_unit, nothing recorded as a review), the open window's unit is in `now.review_unit`; a ready
+    without unit still goes to the open window."""
+    with env(READY_TIMEOUT_S="2"):
+        svc, post = tc.service(["A", "B"], fmt="duel")
+    model(svc, "A", "B")
+
+    def ready(seat, unit, why="w"):
+        deploys.bind(AGENT)
+        try:
+            return post["ready"](seat, {"why": why, "plan": "p", **({"unit": unit} if unit is not None else {})})
+        finally:
+            deploys.bind(None)
+    for s in "AB":
+        post["start"](s, {})
+    until(lambda: svc.phase == "review")
+    u1 = svc.m.unit()                     # the unit just ended (a sport counts its units; this fixture from 0)
+    assert svc.state("A")["review_unit"] == u1 and svc.status("A")[1]["review_unit"] == u1
+    for bad in (-1, True, "1", 1.0):
+        code, out = ready("A", bad)
+        assert code == 400 and out["code"] == "bad_request", (bad, code, out)
+    code, out = ready("A", u1 + 1)                                      # not played yet
+    assert code == 409 and out["code"] == "review_wrong_unit" and out["review_unit"] == u1, out
+    assert "has not been played yet" in out["error"], out
+    assert not svc.seats["A"].ready
+    assert ready("A", u1, "A on unit 1")[0] == 200                     # its own window: accepted
+    until(lambda: svc.phase != "review", 8)                             # B silent: the window resumes, B missing
+    with svc.cond:                         # (an RLock: the world thread waits, the unit cannot end meanwhile)
+        assert svc.phase == "running"
+        code, out = ready("B", u1)                                      # the world runs: no window open
+    assert code == 409 and out["code"] == "review_wrong_unit" and out["review_unit"] is None, out
+    assert "no review window is open now" in out["error"], out
+    assert "review_unit" not in svc.state("B")
+    until(lambda: svc.phase == "review", 10)
+    u2 = u1 + 1
+    assert svc.state("B")["review_unit"] == u2
+    code, out = ready("B", u1, "B late on unit 1")                      # late: never filed under the next unit
+    assert code == 409 and out["code"] == "review_wrong_unit" and out["named_unit"] == u1, out
+    assert "has closed" in out["error"] and f"--unit {u2}" in out["error"], out
+    assert not svc.seats["B"].ready and svc.phase == "review"
+    assert ready("B", u2, "B on unit 2")[0] == 200
+    assert ready("A", None, "A on unit 2, no unit")[0] == 200          # without unit: the open window (as before)
+    stop = threading.Event()
+
+    def answer():
+        while not stop.is_set() and svc.phase != "over":
+            if svc.phase == "review":
+                for s in "AB":
+                    if s in svc.due() and not svc.seats[s].ready:
+                        ready(s, svc.m.unit())
+            time.sleep(0.005)
+    threading.Thread(target=answer, daemon=True).start()
+    fin = tc.finish(svc)
+    stop.set()
+    rows = read_rows(svc.data / "episode.jsonl")
+    filed = {(r["seat"], r["unit"]): r["why"] for r in rows if r["ev"] == "ready" and r.get("why") != ""}
+    assert filed[("A", u1)] == "A on unit 1" and filed[("B", u2)] == "B on unit 2", filed
+    assert filed[("A", u2)] == "A on unit 2, no unit" and ("B", u1) not in filed, filed
+    assert "B late on unit 1" not in filed.values()
+    refused = [(r["seat"], r["reason"], r["named"], r["open_unit"]) for r in rows if r["ev"] == "ready_refused"]
+    assert refused == [("A", "unit", u2, u1), ("B", "unit", u1, None), ("B", "unit", u1, u2)], refused
+    rc = fin["review_counts"]
+    assert (rc["A"]["refused_unit"], rc["B"]["refused_unit"]) == (1, 2), rc
+    assert [x["seat"] for x in fin["review_missing"]] == ["B"], fin["review_missing"]
+    rule = svc.spec("A")[1]["ready"]["unit"]
+    assert "review_wrong_unit" in rule and "review_unit" in rule, rule
 
 
 def test_builtin_players_are_never_refused():
@@ -185,6 +257,12 @@ def test_turn_reviews_follow_the_same_rule():
             deploys.bind(None)
         code, out = send(post, "A", "w", "p", PROGRAM)
         assert code == 403 and out["code"] == "review_from_program" and "think about the action" in out["error"], out
+        deploys.bind(AGENT)
+        try:                                                             # core 0.5.32: --unit is real time only
+            code, out = post["ready"]("A", {"why": "w", "plan": "p", "unit": 1})
+        finally:
+            deploys.bind(None)
+        assert code == 400 and "without --unit" in out["error"], out
         assert svc.review_due == "A"
         assert send(post, "A", "w", "p", AGENT)[0] == 200
         until(lambda: svc.on_turn == "B")

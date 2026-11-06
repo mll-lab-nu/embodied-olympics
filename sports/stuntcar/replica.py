@@ -1,6 +1,6 @@
 """stuntcar: the reference-video stunts replicated in the simulation (10-18; user-approved steps A and B). Physics,
 course elements, platform skills, and a scripted reference for each stunt. No rules or scoring yet (paused by the user).
-Sources: review-notes handoff/stunt_refvideo_zh.md and the internal page :8042/stuntcar/refvideo/ (the launch-stream
+Sources: internal design notes and the internal page :8042/stuntcar/refvideo/ (the launch-stream
 telemetry: masses, g loads, heights, airtimes, the wall's shape, the fan's size).
 
 Stunts (the video's numbering)

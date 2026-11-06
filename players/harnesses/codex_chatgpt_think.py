@@ -10,7 +10,7 @@ file passes them to that seat's proxy only), forwards to https://chatgpt.com and
 The proxy URL is the seat's `think_proxy_url` (task.toml [[seats]] agent_kwargs, e.g. http://sim:18090/v1; a trailing
 /v1 is dropped), else RCB_THINK_PROXY_URL. Through the run scripts:
 
-    tools/olympiad/run_single.sh --task curling-match-program-standard --agent astra-sub
+    tools/olympiad/run_solo.sh --task curling_g1-match-program-lowlevel-standard --agent astra-sub
 """
 from __future__ import annotations
 
@@ -26,12 +26,12 @@ from harbor.agents.installed.codex import Codex
 from harbor.agents.model_connection import ResolvedModelConnection
 
 try:                                       # the guard against hung model requests (model_guard.py)
-    from .model_guard import GuardedModelRequests
+    from .model_guard import GuardedModelRequests, codex_stream_settings
     from .persistence import CODEX_MERGE, CODEX_SESSION, open_session, pop_policy
     from .seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
     from .wake import pop_kwargs as pop_wake
 except ImportError:                        # loaded outside the package
-    from model_guard import GuardedModelRequests
+    from model_guard import GuardedModelRequests, codex_stream_settings
     from persistence import CODEX_MERGE, CODEX_SESSION, open_session, pop_policy
     from seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
     from wake import pop_kwargs as pop_wake
@@ -76,6 +76,9 @@ def placeholder_auth(now: float | None = None) -> dict:
 
 
 class CodexChatGPTThink(GuardedModelRequests, Codex):
+    # how a session ended (session_end.py; the preparation wake): `codex exec --json`, tee'd per run
+    END_STREAM = ("/logs/agent/codex.txt", "codex", False)
+
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):
         self._carry = carry_kwargs(kwargs)        # the persistent format's kwargs (HarborBackend)
         self._wake = pop_wake(kwargs)             # the re-wake settings (wake.py; the TaskSpec's review.wake)
@@ -112,6 +115,7 @@ class CodexChatGPTThink(GuardedModelRequests, Codex):
             "wire_api": "responses",
             "requires_openai_auth": True,
             "supports_websockets": False,
+            **codex_stream_settings(),            # a stalled stream is cut at 150 s, not Codex's 300 s (model_guard.py)
         }
         return config
 

@@ -580,7 +580,7 @@ def check_single_no_show(svc, fin):
 def test_no_show_single_player_valid_loss():
     """One side: the window opens at the service start; not started when it closes = a valid loss (no_show, success
     0). A session that ends before the window closes is the same valid loss, decided at the collect (core 0.2.7)."""
-    for make in (lambda: service(["A"], fmt="single"), lambda: turn_service(["A"], fmt="single")):
+    for make in (lambda: service(["A"], fmt="solo"), lambda: turn_service(["A"], fmt="solo")):
         with start_window(1):
             svc, post = make()
             fin = finish(svc)
@@ -594,10 +594,10 @@ def collect_rows(svc):
 
 
 def test_prestart_single_collect_is_an_event_then_no_show():
-    """The single side's session ends inside the start window without a start: core 0.4.0 (fw_pattern §7 decision
-    3) records it only; the side is a no_show when the window closes (a valid loss), not at the collect (cores
+    """The single side's session ends inside the start window without a start: core 0.4.0 records it
+    only; the side is a no_show when the window closes (a valid loss), not at the collect (cores
     0.2.7-0.3.0 decided it at once)."""
-    for make in (lambda: service(["A"], fmt="single"), lambda: turn_service(["A"], fmt="single")):
+    for make in (lambda: service(["A"], fmt="solo"), lambda: turn_service(["A"], fmt="solo")):
         with start_window(1.5):
             svc, post = make()
         time.sleep(0.3)
@@ -637,7 +637,7 @@ def test_prestart_no_show_check_accepts_a_forfeit_hook_that_ends_the_world():
     from core import testkit
     cfg = MatchConfig(sport="fixture_turn", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
     game = type(SPORT_TURN.build(cfg))
-    decl = {"formats": {"single": {"seats": ["A"]}, "duel": {"seats": ["A", "B"], "first": ["A", "B"]}},
+    decl = {"formats": {"solo": {"seats": ["A"]}, "duel": {"seats": ["A", "B"], "first": ["A", "B"]}},
             "modes": {"action_levels": ["low"]}}
     plain = testkit.t_prestart_no_show(SPORT_TURN, PLUGIN_TURN, decl)
     phase = game.phase
@@ -653,7 +653,7 @@ def test_prestart_no_show_check_accepts_a_forfeit_hook_that_ends_the_world():
         del game.forfeit
         game.phase = phase
     for rows, finished in ((plain, False), (ended, True)):
-        assert [r["name"] for r in rows] == ["prestart_no_show:single", "prestart_no_show:duel"], rows
+        assert [r["name"] for r in rows] == ["prestart_no_show:solo", "prestart_no_show:duel"], rows
         assert all(r["ok"] for r in rows), rows
         assert all(json.loads(r["detail"])["finished"] is finished for r in rows), rows
 
@@ -794,9 +794,9 @@ def test_grading_success_rules():
             "match_winner": None, "commands_sha": "c", "source_sha": "x", "steps": 5, "reason": "match_over",
             "valid_trial": True, "finalized": True, "errors": [], "meter_error": {}, "proxy_error": {}, "solo": True,
             "transient_api_errors": {}, "unrecovered_api_errors": {}, "player_modes": {"A": "oracle"},
-            "format": "single", "play": "program"}
+            "format": "solo", "play": "program"}
     rc = {"state_sha": "s", "scores": {"A": 31}, "winner": None, "commands_sha": "c", "source_sha": "x", "k": 5}
-    contract = {"formats": {"single": {"success": {"score_at_least": 30}}}}
+    contract = {"formats": {"solo": {"success": {"score_at_least": 30}}}}
     assert grade(base, rc, contract, lambda d: {})["success"] == 1
     low = dict(base, scores={"A": 20})
     assert grade(low, dict(rc, scores={"A": 20}), contract, lambda d: {})["success"] == 0
@@ -868,9 +868,9 @@ def test_api_errors_reach_the_grade():
         base = {"cfg": {"seats": ["A"]}, "sides": {"A": "A"}, "deterministic": True, "state_sha": "s",
                 "scores": {"A": 31}, "match_winner": None, "commands_sha": "c", "source_sha": "x", "steps": 5,
                 "reason": "match_over", "valid_trial": True, "finalized": True, "errors": [], "meter_error": {},
-                "solo": True, "player_modes": {"A": "model"}, "format": "single", "play": "program"}
+                "solo": True, "player_modes": {"A": "model"}, "format": "solo", "play": "program"}
         rc = {"state_sha": "s", "scores": {"A": 31}, "winner": None, "commands_sha": "c", "source_sha": "x", "k": 5}
-        contract = {"formats": {"single": {"success": {"score_at_least": 30}}}}
+        contract = {"formats": {"solo": {"success": {"score_at_least": 30}}}}
         for name, pattern, valid in (("ok", "oxoxoroxoxoxoo", True), ("bad", "ooxoxx", False)):
             usage = tmp / name / "think_usage_A.json"
             usage.parent.mkdir()
@@ -939,7 +939,7 @@ def test_spectator_scene_is_the_presentation_scene_and_players_keep_the_match_sc
         def scene(self, cfg):
             return Scene(xml=_ARM)
 
-    cfg = MatchConfig(sport="x", format="single", seats=("A",), seed=1)
+    cfg = MatchConfig(sport="x", format="solo", seats=("A",), seed=1)
     with tempfile.TemporaryDirectory() as tmp:
         plugin = Path(tmp) / "plugin.py"
         sc, what = spectator_scene(Sport(), str(plugin), cfg)          # no presentation/: the match scene
@@ -993,6 +993,37 @@ def test_camera_worker_tile_pool_is_pixel_identical():
     assert many.pool is None
 
 
+def test_png_is_lossless_with_either_deflate():
+    """core/observe.png: the IDAT inflates to the image's rows (filter 0) at every level, with ISA-L's deflate when the
+    sim has it and with zlib's; both decode to the same bytes."""
+    import struct as st
+    import zlib
+    import numpy as np
+    from core import observe
+    rng = np.random.default_rng(3)
+    img = np.concatenate([rng.integers(0, 256, (40, 64, 3)), np.tile(np.arange(64), (20, 3, 1)).transpose(0, 2, 1)])
+    img = img.astype(np.uint8)
+    rows = b"".join(b"\x00" + img[y].tobytes() for y in range(img.shape[0]))
+
+    def idat(data: bytes) -> bytes:
+        i, out = 8, b""
+        while i < len(data):
+            (n,), tag = st.unpack(">I", data[i:i + 4]), data[i + 4:i + 8]
+            if tag == b"IDAT":
+                out += data[i + 8:i + 8 + n]
+            i += 12 + n
+        return zlib.decompress(out)
+
+    for level in (0, 1, 3, 6, 9):
+        assert idat(observe.png(img, level)) == rows
+    keep = observe._deflate, observe.DEFLATE_MAX
+    try:
+        observe._deflate, observe.DEFLATE_MAX = zlib, 9
+        assert idat(observe.png(img, 1)) == rows
+    finally:
+        observe._deflate, observe.DEFLATE_MAX = keep
+
+
 def test_players_scene_is_the_presentation_scene_only_when_declared():
     """core 0.2.9, renderer rule 6: a presentation.toml with `players` = the players' images use it (CameraWorker
     accepts it, the same kinematics checked); without, the match scene."""
@@ -1005,7 +1036,7 @@ def test_players_scene_is_the_presentation_scene_only_when_declared():
         def scene(self, cfg):
             return Scene(xml=_ARM)
 
-    cfg = MatchConfig(sport="x", format="single", seats=("A",), seed=1)
+    cfg = MatchConfig(sport="x", format="solo", seats=("A",), seed=1)
     cam = CameraDef("c", pos=(1.2, -1.2, 0.8), lookat=(0, 0, 0.2), width=64, height=48).to_dict()
     with tempfile.TemporaryDirectory() as tmp:
         plugin = Path(tmp) / "plugin.py"
@@ -1039,10 +1070,10 @@ def test_players_scene_is_the_presentation_scene_only_when_declared():
 # ---- core 0.2.14: hidden official seeds (core/seeds.py) and the continuous score (core/score.py) ---------------
 def test_hidden_seed_commitments():
     from core import seeds
-    priv = seeds.new("fixture_turn", {"duel": 3, "single/L1": 2, "single/L2": 2}, avoid=[1, 2, 3])
+    priv = seeds.new("fixture_turn", {"duel": 3, "solo/L1": 2, "solo/L2": 2}, avoid=[1, 2, 3])
     pub = seeds.public(priv)
     flat = [e["seed"] for v in priv["cells"].values() for e in v]
-    assert pub["counts"] == {"duel": 3, "single/L1": 2, "single/L2": 2} and len(set(flat)) == 7   # no shared seeds
+    assert pub["counts"] == {"duel": 3, "solo/L1": 2, "solo/L2": 2} and len(set(flat)) == 7   # no shared seeds
     assert all(seeds.SEED_RANGE[0] <= x <= seeds.SEED_RANGE[1] for x in flat)
     assert not any(str(x) in json.dumps(pub) for x in flat)                         # the public part names no seed
     for cell, entries in priv["cells"].items():
@@ -1051,17 +1082,17 @@ def test_hidden_seed_commitments():
             c = seeds.commitment("fixture_turn", e["seed"], e["salt"])
             assert seeds.index("fixture_turn", fmt, int(lv) if lv else None, c, pub) == i
             assert seeds.resolve(priv, cell, i, pub) == (e["seed"], e["salt"])
-    e = priv["cells"]["single/L1"][0]
+    e = priv["cells"]["solo/L1"][0]
     c = seeds.commitment("fixture_turn", e["seed"], e["salt"])
-    assert seeds.index("fixture_turn", "single", 2, c, pub) is None                 # another cell (level)
+    assert seeds.index("fixture_turn", "solo", 2, c, pub) is None                 # another cell (level)
     assert seeds.index("fixture_turn", "duel", None, c, pub) is None                # another cell (format)
-    assert seeds.index("fixture_turn", "single", 1, seeds.commitment("fixture_turn", e["seed"], "0" * 32), pub) is None
-    assert seeds.index("fixture_turn", "single", 1, None, pub) is None              # no proof
+    assert seeds.index("fixture_turn", "solo", 1, seeds.commitment("fixture_turn", e["seed"], "0" * 32), pub) is None
+    assert seeds.index("fixture_turn", "solo", 1, None, pub) is None              # no proof
     assert seeds.cell_of("duel", 2, pub["cells"]) == "duel"                          # a fixed level the sim reports
     forged = dict(pub, cells=dict(pub["cells"], duel=pub["cells"]["duel"][:-1] + ["ab" * 32]))
     assert seeds.index("fixture_turn", "duel", None, "ab" * 32, forged) is None      # not the registered list
     try:
-        seeds.resolve(seeds.new("fixture_turn", {"duel": 3, "single/L1": 2, "single/L2": 2}), "duel", 0, pub)
+        seeds.resolve(seeds.new("fixture_turn", {"duel": 3, "solo/L1": 2, "solo/L2": 2}), "duel", 0, pub)
         raise AssertionError("a different private set resolved against the registration")
     except ValueError:
         pass
@@ -1095,7 +1126,7 @@ def hidden_turn_duel(seed, salt, index=None):
 def test_hidden_seed_official_only_when_registered():
     """The verifier counts a match as official only when its commitment is in the registered cell (core 0.2.14)."""
     from core import seeds
-    priv = seeds.new("fixture_turn", {"duel": 3, "single": 2})
+    priv = seeds.new("fixture_turn", {"duel": 3, "solo": 2})
     reg = seeds.public(priv)
     e = priv["cells"]["duel"][1]
     svc, fin = hidden_turn_duel(e["seed"], e["salt"], 1)
@@ -1110,11 +1141,11 @@ def test_hidden_seed_official_only_when_registered():
     bad = dict(fin, seed_proof={"commitment": seeds.commitment("fixture_turn", e["seed"], "0" * 32)})
     out = grade(bad, dict(rc, seed_commitment=bad["seed_proof"]["commitment"]), contract, lambda d: {})
     assert out["official_config"] == 0 and out["hidden_seed"] == 0 and out["hidden_seed_index"] == -1
-    out = grade(dict(fin, format="single"), rc, contract, lambda d: {})               # another cell
+    out = grade(dict(fin, format="solo"), rc, contract, lambda d: {})               # another cell
     assert out["hidden_seed"] == 0
     out = grade(dict(fin, seed_proof=None), rc, contract, lambda d: {})               # a public seed is not enough
     assert out["official_config"] == 0 and out["hidden_seed"] == 0
-    other = seeds.public(seeds.new("fixture_turn", {"duel": 3, "single": 2}))         # an unregistered set
+    other = seeds.public(seeds.new("fixture_turn", {"duel": 3, "solo": 2}))         # an unregistered set
     out = grade(fin, rc, dict(contract, official=dict(contract["official"], hidden_seeds=other)), lambda d: {})
     assert out["official_config"] == 0
     out = grade(fin, dict(rc, seed_commitment="ab" * 32), contract, lambda d: {})      # the replay must agree
@@ -1130,7 +1161,7 @@ def test_hidden_seeds_override_the_sports_official_rule():
     tests/sport_grade.py) cannot make a match official: only a registered hidden seed of the match's cell counts, and
     the sport's rule can only lower it."""
     from core import seeds
-    priv = seeds.new("fixture_turn", {"duel": 3, "single": 2})
+    priv = seeds.new("fixture_turn", {"duel": 3, "solo": 2})
     reg = seeds.public(priv)
     e = priv["cells"]["duel"][0]
     svc, fin = hidden_turn_duel(e["seed"], e["salt"], 0)
@@ -1146,7 +1177,7 @@ def test_hidden_seeds_override_the_sports_official_rule():
     rc2 = json.loads((svc2.data / "replay_check.json").read_text())
     assert pub["seed_proof"] is None
     assert grade(pub, rc2, contract, legacy)["official_config"] == 0
-    out = grade(dict(fin, format="single"), rc, contract, legacy)     # a commitment of another cell
+    out = grade(dict(fin, format="solo"), rc, contract, legacy)     # a commitment of another cell
     assert out["official_config"] == 0 and out["hidden_seed"] == 0
     assert grade(pub, rc2, {"sport": "fixture_turn", "official": {}}, legacy)["official_config"] == 1   # not frozen
 
@@ -1371,11 +1402,11 @@ def test_team_channel_switch_off():
 
 # ------------------------------------------------------------ a session that ends mid-match (core 0.2.6, core rule 6)
 def test_solo_quit_realtime_single_mid_match_plays_on():
-    """Core 0.4.0 (fw_pattern §7 decision 3): a single side's session ending mid-match is only an event: the seat
+    """Core 0.4.0: a single side's session ending mid-match is only an event: the seat
     stays in the match, the world runs on (its reviews time out and play resumes) to the end by the rules; a valid
     match, never "abandoned"."""
     for when in ("running", "review"):
-        svc, post = service(["A"], fmt="single")
+        svc, post = service(["A"], fmt="solo")
         threading.Thread(target=post["start"], args=("A", {}), daemon=True).start()   # never reviews
         t = time.time()
         while svc.phase != when and time.time() - t < 10:
@@ -1394,7 +1425,7 @@ def test_solo_quit_turn_single_on_and_off_turn_plays_on():
         old = os.environ.get("CLOCK_S")
         os.environ["CLOCK_S"] = "1"
         try:
-            svc, post = turn_service(["A"], fmt="single")
+            svc, post = turn_service(["A"], fmt="solo")
         finally:
             os.environ["CLOCK_S"] = old if old is not None else "3600"
         post["start"]("A", {})
@@ -1797,7 +1828,7 @@ def test_replay_video_appears_only_when_complete():
 def test_video_live_frames_parallel_and_budget():
     """core 0.5.24 (SERIESFEED): with the video on, StateLog records the video's frames during the match and
     render_video draws them without a replay (source live, the same frames as the replay path, the record removed once
-    drawn); RO_VIDEO_PROCS spawned processes draw contiguous parts joined in order. Core 0.5.25 (Chi 11-04: always the
+    drawn); RO_VIDEO_PROCS spawned processes draw contiguous parts joined in order. Core 0.5.25 (always the
     whole match): every frame or no video; a bounded render out of budget, before or while drawing, leaves no
     replay.mp4 (never the start of a match, never every n-th frame); the kept file is checked (frame count, first and
     last step) and its sha256 recorded; RO_VIDEO_COMPLETE=1 has no budget of its own; a check that fails keeps
@@ -1887,6 +1918,35 @@ def test_video_live_frames_parallel_and_budget():
         spectator.count_frames = count
 
 
+def test_video_default_fps_25_and_held_frames_drawn_once():
+    """core 0.5.35 (11-05): the video's (and the StateLog's) default frame rate is 25 (RO_VIDEO_FPS, else
+    sport.toml [broadcast] fps, else VIDEO_FPS); [broadcast] render passes only plane_grid and cull to the video's
+    renderer; a held frame (a turn's same state again) is drawn once and written as many times as it is held."""
+    import numpy as np
+    from core import spectator
+    assert spectator.VIDEO_FPS == 25 and spectator.video_fps({}, {}) == 25.0
+    assert spectator.video_fps({"broadcast": {"fps": 12}}, {}) == 12.0
+    assert spectator.video_fps({"broadcast": {"fps": 12}}, {"RO_VIDEO_FPS": "10"}) == 10.0
+    assert spectator.video_render_opts({"broadcast": {"render": {"plane_grid": {"floor": 0.5}, "cull": True, "msaa": 0}}}) \
+        == {"plane_grid": {"floor": 0.5}, "cull": True} and spectator.video_render_opts({}) == {}
+
+    class R:
+        n = 0
+
+        def render(self, st, cams):
+            R.n += 1
+            return [np.full((16, 16, 3), 40 * st["q"], np.uint8)]
+    a, b = {"q": 1}, {"q": 2}
+    out = Path(tempfile.mkdtemp(prefix="core-test-held-")) / "seg.mp4"
+    spectator._W.clear()
+    spectator._W.update(R=R(), cd=None, tag=None, fps=25)
+    try:
+        spectator._draw_segment((0, [a] * 25 + [b] * 25 + [dict(a)], out))
+    finally:
+        spectator._W.clear()
+    assert R.n == 3 and spectator.count_frames(out) == 51, R.n
+
+
 def test_video_render_processes_fit_the_pids_limit():
     """core 0.5.26 (TEST1104): the render processes fit the world's pids limit: llvmpipe's threads per process =
     CPUs / processes, ffmpeg found once before they start (IMAGEIO_FFMPEG_EXE), the processes capped by pids.max -
@@ -1953,6 +2013,59 @@ def test_state_log_records_the_services_forced_end():
     head, rows = spectator.read_states(data / spectator.STATES)
     ks = [k for k, kind, _ in rows if kind == "frame"]
     assert ks[-1] == 383 and ks[-2] == 380, ks[-3:]
+
+
+def test_state_log_header_carries_the_scene():
+    """core 0.5.28 (LIVEPROD): the StateLog header carries the spectator scene, the broadcast camera at the video's
+    size and the renderer, so a render host draws the frames without the seed (scene_from_header gives back the same
+    scene; assets over the inline limit come back by content from a checkout, or nothing); RCB_RENDER_VIDEO=live
+    records the StateLog without a video; a scene that cannot be made only drops its key."""
+    from core import spectator
+    from renderers.base import Scene
+    sport = load_plugin(PLUGIN_IMG)
+    decl = __import__("core.spec", fromlist=["load"]).load(PLUGIN_IMG)
+    cfg = MatchConfig(sport="fixture_images", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+    m = sport.build(cfg)
+    want, what = spectator.spectator_scene(sport, PLUGIN_IMG, cfg)
+    data = Path(tempfile.mkdtemp(prefix="core-test-"))
+    env = {"RCB_RENDER_VIDEO": "live", "RCB_DATA": str(data), "RO_VIDEO_SIZE": "320x240"}
+    log = spectator.StateLog(sport, cfg, m, decl, environ=env, plugin=PLUGIN_IMG)
+    log.frame()
+    log.close()
+    head, rows = spectator.read_states(data / spectator.STATES)
+    assert rows and head["camera"]["name"] == "broadcast" and (head["camera"]["width"], head["camera"]["height"]) == \
+        (320, 240), head.get("camera")
+    assert head["renderer"] and head["scene"]["what"] == what, head
+    got, got_what = spectator.scene_from_header(head)
+    assert (got.xml, got.assets, got.engine, got_what) == (want.xml, dict(want.assets), want.engine, what)
+    assert spectator.scene_from_header({"schema": spectator.STATES_SCHEMA}) is None
+    # assets over the inline limit: digests, found by content in a checkout (else no scene)
+    sc = Scene(xml="<mujoco/>", assets={"meshes/a.stl": b"solid a", "b.png": b"png"},
+               match=Scene(xml="<mujoco model='m'/>", assets={"b.png": b"png"}))
+    rec = spectator.scene_record(sc, "presentation", inline_max=0)
+    assert "assets" not in rec and rec["asset_digests"]["meshes/a.stl"].startswith("sha256:"), rec
+    root = Path(tempfile.mkdtemp(prefix="core-test-root-"))
+    assert spectator.scene_from_header({"scene": rec}, root) is None          # not in the checkout: no scene
+    sport_dir = root / spectator.ASSET_DIRS[1] / "x" / "mesh"     # a sport's directory of the fake checkout (not
+    sport_dir.mkdir(parents=True)                                  # named as a literal: tools/ci/testmap.py)
+    (sport_dir / "a.stl").write_bytes(b"solid a")
+    (root / "bodies").mkdir()
+    (root / "bodies" / "b.png").write_bytes(b"png")
+    back, w = spectator.scene_from_header({"scene": rec}, root)
+    assert (back.assets, back.match.assets, back.match.xml, w) == (sc.assets, sc.match.assets, sc.match.xml,
+                                                                    "presentation")
+    assert spectator.scene_record(sc, "x")["assets"] == sc.assets                # small: inline
+    # off: no StateLog; a scene that cannot be made: the StateLog without the key
+
+    class Broken(type(sport)):
+        def scene(self, cfg):
+            raise RuntimeError("no scene")
+    data2 = Path(tempfile.mkdtemp(prefix="core-test-"))
+    assert spectator.StateLog(sport, cfg, m, decl, environ={"RCB_DATA": str(data2)}, plugin=PLUGIN_IMG).f is None
+    log = spectator.StateLog(Broken(), cfg, m, decl, environ={**env, "RCB_DATA": str(data2)}, plugin=PLUGIN_IMG)
+    log.close()
+    head2, _ = spectator.read_states(data2 / spectator.STATES)
+    assert "scene" not in head2 and head2["camera"]["name"] == "broadcast", head2
 
 
 def test_video_needs_a_broadcast_camera():
@@ -2351,7 +2464,7 @@ def test_sport_spectator_scene_and_state_draw_the_video_only():
         info = spectator.render_video(str(plugin), data)
         assert info["video"] and info["scene"] == "spectator" and info["label"] is None, info
         n = len(log.read_text().splitlines())         # one spectator state per drawn frame (held 1 s: turn protocol)
-        assert n > 0 and info["frames"] == n * 10, (info, n)
+        assert n > 0 and info["frames"] == n * spectator.VIDEO_FPS, (info, n)     # core 0.5.35: 25 a second
         rep = replay(sport, read_rows(data / "episode.jsonl"))
         assert rep["state_sha"] == r["digest"], (rep, r)
     finally:
@@ -2583,6 +2696,384 @@ def test_one_failed_meter_read_is_no_lost_meter():
     v = validity_fields(seats, lambda st: True)
     assert clock.last_good["requests"] == 3 and v["meter_error"] == {"A": False, "B": True}, v
     shutil.rmtree(d, ignore_errors=True)
+
+
+def _scan_channel_reads(ch, seat, k, dt, since):
+    """The team channel's reads by a scan of the whole log (the rule as written before core 0.5.20's indexes)."""
+    side = ch.cfg.side_of(seat)
+    log = [m for m in ch.log if m["side"] == side and m["k"] <= k]
+    top = log[-1]["seq"] if log else 0
+    mates = [m for m in log if m["seat"] != seat]
+    if since is None:
+        lo = k - (ch.recent_s / dt if dt else 0)
+        out = [m for m in mates if m["k"] >= lo][-ch.recent_max:]
+    else:
+        out = [m for m in mates if m["seq"] > since][:ch.page_max]
+    page = [m for m in mates if m["seq"] > (since or 0)]
+    return ([ch._row(m) for m in out], top), {"messages": [ch._row(m) for m in page[:ch.page_max]],
+                                              "team_seq": top, "more": len(page) > ch.page_max}
+
+
+def test_team_channel_indexed_reads_equal_the_scan():
+    """core 0.5.20 (TEAMFIX): the channel's reads come from per-side and per-reader indexes; on random 3v3 traffic
+    (sends refused and accepted, reads at the current and earlier steps, with and without a read mark, small pages)
+    every read equals the scan of the whole log, the limits of say are unchanged, and a read costs O(log n + the
+    messages returned): with 24 000 messages in the log (each of six seats sent 4000) a read takes well under 0.1 ms."""
+    import random
+    from core.channel import TeamChannel
+    seats = ("A1", "A2", "A3", "B1", "B2", "B3")
+    cfg = MatchConfig(sport="fixture", format="team", seats=seats, seed=1, sides={s: s[0] for s in seats})
+    rng = random.Random(7)
+    for trial in range(60):
+        ch = TeamChannel(cfg, {"max_bytes": 16, "min_interval_s": rng.choice([0.0, 0.02, 0.2]),
+                               "max_messages": rng.choice([1, 5, 400]), "recent_s": rng.choice([0.0, 0.5, 2.0]),
+                               "recent_max": rng.choice([0, 1, 20])}, switched_off=False)
+        ch.page_max = rng.choice([500, 2, 0])
+        dt, k, sent = rng.choice([0.02, 0.0]), 0, 0
+        for _ in range(rng.randint(20, 300)):
+            k += rng.choice([0, 1, 1, 3])
+            for _ in range(rng.randint(0, 6)):
+                s = rng.choice(seats)
+                if rng.random() < 0.4:
+                    code, out = ch.say(s, rng.choice(["go", "", "x" * 20]), k, dt)
+                    sent += code == 200
+                    continue
+                kk, since = k - rng.choice([0, 0, 2, 40]), rng.choice([None, 0, rng.randint(0, 50)])
+                want, want_page = _scan_channel_reads(ch, s, kk, dt, since)
+                assert ch.messages(s, kk, dt, since) == want, (trial, s, kk, since)
+                assert ch.page(s, kk, since) == (200, want_page), (trial, s, kk, since)
+        assert len(ch.log) == sent and sum(ch.seq.values()) == sent
+    ch = TeamChannel(cfg, {"max_bytes": 512, "min_interval_s": 0.2, "max_messages": 4000}, switched_off=False)
+    for i in range(4000):
+        for s in seats:
+            assert ch.say(s, f"{s} {i}", 10 * i, 0.02)[0] == 200
+    assert ch.say("A1", "one more", 50_000, 0.02)[0] == 429                     # 4000 per seat, as before
+    t = time.perf_counter()
+    for i in range(600):
+        s = seats[i % 6]
+        ch.messages(s, 40_000, 0.02)
+        ch.messages(s, 40_000, 0.02, since=7990)
+    per_read = (time.perf_counter() - t) / 1200
+    assert per_read < 1e-4, f"{per_read * 1e3:.3f} ms per read with 24 000 messages in the log"
+
+
+def _message_heavy_3v3_lag():
+    """core 0.5.20 (TEAMFIX): a 3v3 at x1 whose six seats each observe about twice a step (half with a read mark,
+    half without) and send a message every 0.2 game s, with a log that already holds 24 000 messages (each seat sent
+    4000, as late in a 20-minute HSL match): the world's lag p99 and max (final.json integrity)."""
+    plugin = fixture_with_timing()
+    d = Path(plugin).parent
+    (d / "plugin.py").write_text((d / "plugin.py").read_text().replace("UNIT, UNITS, ENTITIES = 30, 3,",
+                                                                       "UNIT, UNITS, ENTITIES = 400, 1,"))
+    (d / "sport.toml").write_text((d / "sport.toml").read_text().replace("max_messages = 50", "max_messages = 9000")
+                                  .replace("max_bytes = 40", "max_bytes = 512"))
+    seats = ("A1", "A2", "A3", "B1", "B2", "B3")
+    sides = {s: s[0] for s in seats}
+    for s in seats:
+        os.environ[f"PLAYER_MODE_{s}"] = "oracle"
+    cfg = MatchConfig(sport="fixture", format="team", seats=seats, seed=1, slowdown=1.0, sides=sides)
+    svc = RealtimeService(load_plugin(plugin), plugin, cfg, Path(tempfile.mkdtemp(prefix="core-test-")))
+    ch = svc.channel
+    ch.declared = ch.enabled = True
+    for i in range(4000):                               # the log of the match so far (steps before the start)
+        for s in seats:
+            assert ch.say(s, f"{s} pose 1.25 -0.50 ball 0.10 0.20 t {i}", -80_000 + 20 * i, svc.m.dt)[0] == 200
+    threading.Thread(target=svc.loop, daemon=True).start()
+    post = svc.routes(True)
+    mark = dict.fromkeys(seats, 0)
+
+    def talker(seat, p):
+        for i in range(2):
+            body = {"team_since": mark[seat]} if (i + seats.index(seat)) % 2 else {}
+            code, ob = p["observe"](seat, body)
+            if code == 200 and ob.get("team_seq"):
+                mark[seat] = ob["team_seq"]
+        p["say"](seat, {"text": f"{seat} pose 1.25 -0.50 ball 0.10 0.20"})
+    th = [threading.Thread(target=play, args=(svc, post, s), kwargs={"act": talker}, daemon=True) for s in seats]
+    for t in th:
+        t.start()
+    fin = finish(svc, timeout=120)
+    assert fin["valid_trial"], {k: fin.get(k) for k in ("reason", "errors")}
+    assert len(ch.log) > 24_000, len(ch.log)
+    return {k: fin["integrity"].get(k) for k in ("world_lag_p99_s", "world_lag_max_s")}
+
+
+def test_team_channel_message_heavy_3v3_keeps_x1():
+    """core 0.5.20 (TEAMFIX): a 3v3 at x1 whose six seats each observe about twice a step (half with a read mark,
+    half without) and send a message every 0.2 game s, with a log that already holds 24 000 messages (each seat sent
+    4000, as late in a 20-minute HSL match), keeps the world on its schedule: lag p99 < 10 ms (3-8 ms measured; 39 ms
+    before core 0.5.20, when every read scanned the whole log under the world lock: 0.9 ms at 24 000 messages, and a
+    3v3 at x1 fell 230 s behind). A loaded host may push one run over (17 ms seen on a busy host): a second run decides."""
+    runs = []
+    for _ in range(2):
+        runs.append(_message_heavy_3v3_lag())
+        if runs[-1]["world_lag_p99_s"] < 0.010:
+            return
+    raise AssertionError(runs)
+
+
+def test_team_channel_frozen_world_rule_and_side_budget():
+    """core 0.5.30 (TEAMHSL): with freeze_min_interval_s declared, a frozen world's messages (preparation, a review)
+    follow the wall-clock rule (one per interval, freeze_max_messages per seat and freeze), outside the match's
+    budget; without it one per seat per freeze (game time); side_max_messages caps a side's messages in play."""
+    from core.channel import TeamChannel
+    seats = ("A1", "A2", "A3")
+    cfg = MatchConfig(sport="fixture", format="team_match", seats=seats, seed=1, sides={s: "A" for s in seats})
+    ch = TeamChannel(cfg, {"max_bytes": 64, "min_interval_s": 0.2, "max_messages": 3, "side_max_messages": 4,
+                           "freeze_min_interval_s": 1.0, "freeze_max_messages": 3}, switched_off=False)
+    assert ch.say("A1", "hi", 0, 0.02, frozen="prepare", now=10.0)[0] == 200
+    assert ch.say("A1", "again", 0, 0.02, frozen="prepare", now=10.5)[0] == 429          # 1 s of wall time
+    assert ch.say("A1", "again", 0, 0.02, frozen="prepare", now=11.0)[0] == 200
+    assert ch.say("A1", "third", 0, 0.02, frozen="prepare", now=12.0)[0] == 200
+    assert ch.say("A1", "fourth", 0, 0.02, frozen="prepare", now=13.0)[0] == 429         # 3 per freeze
+    assert ch.say("A2", "me", 0, 0.02, frozen="prepare", now=13.0)[1]["sent"]["frozen"]
+    msgs, top = ch.messages("A3", 0, 0.02)
+    assert [m["text"] for m in msgs] == ["hi", "again", "third", "me"] and top == 4
+    assert ch.budget("A1") == {"seat_left": 3, "side_left": 4}                            # outside the budget
+    assert ch.say("A1", "play", 1, 0.02)[0] == 200                                        # play: game-time rule
+    assert ch.say("A1", "play", 5, 0.02)[0] == 429
+    assert ch.say("A1", "review", 5, 0.02, frozen="review@5", now=20.0)[0] == 200         # a new freeze
+    for k, s in ((20, "A2"), (40, "A3"), (60, "A2")):
+        assert ch.say(s, "x", k, 0.02)[0] == 200
+    assert ch.say("A3", "x", 80, 0.02)[0] == 429                                          # 4 per side in play
+    assert ch.budget("A3")["side_left"] == 0
+    old = TeamChannel(cfg, {"max_bytes": 64, "min_interval_s": 0.2, "max_messages": 3}, switched_off=False)
+    assert old.say("A1", "one", 0, 0.02, frozen="prepare", now=1.0)[0] == 200
+    assert old.say("A1", "two", 0, 0.02, frozen="prepare", now=100.0)[0] == 429           # undeclared: as before
+
+
+def test_team_space_syncs_until_the_kick_off_then_each_copy_is_its_own():
+    """core 0.5.30 (TEAMHSL): core/teamspace.py syncs the seats' copies of a side (create, change, delete, folders,
+    symlinks copied as links and never followed, the other side never), freezes at the kick-off (copies read-only,
+    manifests in team_space.json, identical), and shares nothing after it."""
+    from core import teamspace
+    root = Path(tempfile.mkdtemp(prefix="core-test-ts-"))
+    data = root / "data"
+    data.mkdir()
+    secret = root / "world_secret.txt"
+    secret.write_text("never copied")
+    sides = {"A": ["A1", "A2", "A3"], "B": ["B1", "B2", "B3"]}
+    ts = teamspace.TeamSpace(root / "ts", sides, data=data, period_s=0.05).prepare()
+    a1, a2, a3, b1 = (root / "ts" / s for s in ("A1", "A2", "A3", "B1"))
+    (a1 / "ctrl").mkdir()
+    (a1 / "ctrl" / "gait.py").write_text("v1")
+    (a2 / "notes.md").write_text("plan")
+    os.symlink(str(secret), a3 / "link")                  # a link into the world's files: copied as a link only
+    ts.sync_once()
+    assert (a2 / "ctrl" / "gait.py").read_text() == "v1" and (a3 / "notes.md").read_text() == "plan"
+    assert os.readlink(a1 / "link") == str(secret) and not (b1 / "notes.md").exists()
+    time.sleep(0.02)
+    (a3 / "ctrl" / "gait.py").write_text("v2-longer")
+    (a2 / "notes.md").unlink()
+    ts.sync_once()
+    assert (a1 / "ctrl" / "gait.py").read_text() == "v2-longer" and not (a1 / "notes.md").exists()
+    import shutil as _sh
+    _sh.rmtree(a1 / "ctrl")
+    ts.sync_once()
+    assert not (a2 / "ctrl").exists() and not (a3 / "ctrl").exists()
+    (a2 / "w.bin").write_bytes(os.urandom(3000))
+    ts.sync_once()
+    ts.thread = threading.Thread(target=ts._loop, daemon=True)
+    ts.thread.start()
+    ts.freeze()
+    res = ts.wait(10)
+    assert res["sides"]["A"]["identical"], res
+    assert json.loads((data / "team_space.json").read_text())["sides"]["A"]["seats"]["A1"]["files"] == 2
+    assert not os.access(a1, os.W_OK) or os.geteuid() == 0              # read-only (root ignores the bits)
+    assert not (os.stat(a1 / "w.bin").st_mode & 0o222)
+    os.chmod(a1, 0o755)                                                   # after the kick-off nothing is shared
+    (a1 / "late.txt").write_text("x")
+    ts.sync_once()
+    assert not (a2 / "late.txt").exists()
+    assert secret.read_text() == "never copied"
+    ts.release()                                                          # after the match: removable again
+    _sh.rmtree(root)
+    assert not root.exists()
+
+
+
+def _ts_until(pred, timeout=10.0):
+    t = time.time()
+    while time.time() - t < timeout:
+        if pred():
+            return True
+        time.sleep(0.01)
+    raise AssertionError("timed out")
+
+
+def test_team_space_shared_again_in_review_windows_only():
+    """core 0.5.33: the team workspace syncs in the preparation, stops at the kick-off (read-only; a change
+    made in a copy anyway stays its own while the world runs), syncs again in a review window (the copies writable,
+    the newer change wins), stops at the resume (read-only again, a manifest row); a window that closes in the middle
+    of a copy leaves the old file and no temporary, and the next window brings the new one; team_space.json records
+    every stop and window; the other side never."""
+    from core import teamspace
+    root = Path(tempfile.mkdtemp(prefix="core-test-tsw-"))
+    data = root / "data"
+    data.mkdir()
+    sides = {"A": ["A1", "A2", "A3"], "B": ["B1", "B2"]}
+    ts = teamspace.TeamSpace(root / "ts", sides, data=data, period_s=0.05).prepare()
+    a1, a2, a3, b1 = (root / "ts" / s for s in ("A1", "A2", "A3", "B1"))
+
+    def phase(d):
+        return json.loads((d / teamspace.STATUS_DIR / "status.json").read_text())["phase"]
+
+    def read_only(d):
+        return not (os.stat(d).st_mode & 0o222) and all(
+            not (os.lstat(os.path.join(dp, n)).st_mode & 0o222) for dp, dn, fn in os.walk(d) for n in dn + fn
+            if not os.path.islink(os.path.join(dp, n)))
+
+    # preparation: shared
+    (a1 / "plan.md").write_text("prep")
+    ts.sync_once()
+    assert (a2 / "plan.md").read_text() == "prep" == (a3 / "plan.md").read_text() and phase(a1) == "preparation"
+    assert not ts.open_window("review@0")                  # before the kick-off there is no window (the sync runs)
+    # kick-off: not shared, read-only
+    ts.freeze()
+    ts.sync_once()
+    assert phase(a1) == "play" and read_only(a1) and read_only(a2), oct(os.stat(a1).st_mode)
+    if os.geteuid() != 0:                                  # root ignores the bits (the world gives them to root)
+        try:
+            (a1 / "during_play.txt").write_text("x")
+            raise AssertionError("a copy is writable while the world runs")
+        except PermissionError:
+            pass
+    os.chmod(a1, 0o755)                                    # a change made anyway (the world's own user can)
+    (a1 / "during_play.txt").write_text("own")
+    ts.sync_once()
+    assert not (a2 / "during_play.txt").exists() and not (a3 / "during_play.txt").exists()
+    # a review window: shared again, writable
+    assert ts.open_window("review@500")
+    ts.sync_once()
+    assert phase(a2) == "review" and os.access(a2, os.W_OK) and os.stat(a2 / "plan.md").st_mode & 0o200
+    assert (a2 / "during_play.txt").read_text() == "own"   # whatever differs from the last pass is a change
+    (a2 / "gait.py").write_text("from A2")
+    (a3 / "gait.py").write_text("from A3, newer")
+    os.utime(a2 / "gait.py", ns=(1_000_000_000, 1_000_000_000))
+    os.utime(a3 / "gait.py", ns=(2_000_000_000, 2_000_000_000))
+    (a2 / "plan.md").write_text("plan B")                  # an edit of a synced file
+    ts.sync_once()
+    assert all((d / "gait.py").read_text() == "from A3, newer" for d in (a1, a2, a3)), "the newer change wins"
+    assert (a1 / "plan.md").read_text() == "plan B" == (a3 / "plan.md").read_text() and ts.stats["conflicts"] >= 1
+    assert not (b1 / "gait.py").exists() and not (b1 / "plan.md").exists()       # the other side never
+    old, new = os.urandom(96 * 1024), os.urandom(96 * 1024)
+    (a1 / "policy.bin").write_bytes(old)
+    ts.sync_once()
+    assert (a2 / "policy.bin").read_bytes() == old
+    time.sleep(0.01)
+    (a1 / "policy.bin").write_bytes(new)
+    # the window closes (the world resumes) in the middle of copying policy.bin
+    chunk, check, copy, n = teamspace.CHUNK, ts._check, ts._copy, {"copying": False, "chunks": 0}
+
+    def copying(*a, **k):
+        n["copying"] = True
+        return copy(*a, **k)
+
+    def checked():
+        if n["copying"]:
+            n["chunks"] += 1
+            if n["chunks"] == 4:
+                ts.freeze()
+        check()
+    teamspace.CHUNK, ts._check, ts._copy = 4096, checked, copying
+    try:
+        ts.sync_once()
+    finally:
+        teamspace.CHUNK, ts._check, ts._copy = chunk, check, copy
+    assert n["chunks"] == 4 and ts.frozen.is_set()
+    assert (a2 / "policy.bin").read_bytes() == old == (a3 / "policy.bin").read_bytes(), "the old file stays"
+    assert not [x for d in (a2, a3) for x in os.listdir(d) if x.startswith(teamspace.TMP_PREFIX)]
+    ts.sync_once()                                         # the seal of the resume
+    assert phase(a1) == "play" and read_only(a1) and read_only(a2) and read_only(a3)
+    doc = json.loads((data / "team_space.json").read_text())
+    assert [f["why"] for f in doc["freezes"]] == ["kick_off", "resume"], doc["freezes"]
+    assert doc["freezes"][1]["after"] == "review@500" and not doc["freezes"][1]["identical"]["A"]
+    w = doc["windows"]
+    assert len(w) == 1 and w[0]["label"] == "review@500" and w[0]["closed_at"] and w[0]["copied"] >= 5, w
+    assert w[0]["open_stats"]["copied"] == doc["freezes"][0]["stats"]["copied"]      # nothing copied in play
+    # the next window brings the new file; the end seals for good
+    assert ts.open_window("review@900")
+    ts.sync_once()
+    assert (a2 / "policy.bin").read_bytes() == new == (a3 / "policy.bin").read_bytes()
+    ts.end()
+    assert not ts.open_window("review@901")                # after the end: never again
+    ts.sync_once()
+    assert ts.done() and read_only(a2) and ts.result["sides"]["A"]["identical"], ts.result
+    doc = json.loads((data / "team_space.json").read_text())
+    assert [f["why"] for f in doc["freezes"]] == ["kick_off", "resume", "end"] and len(doc["windows"]) == 2
+    assert doc["freezes"][2]["identical"] == {"A": True, "B": True}
+    ts.release()
+    shutil.rmtree(root)
+
+
+def test_team_space_thread_follows_the_world_and_the_service_opens_windows_in_reviews():
+    """core 0.5.33: the sync thread seals every stop and reopens the copies for every window (a change of state
+    within a pass abandons it), and ends after the end; the realtime service opens a window in each review and
+    stops the sync at the kick-off and at every resume (final.json team_space counts them)."""
+    from core import taskspec, teamspace
+    root = Path(tempfile.mkdtemp(prefix="core-test-tst-"))
+    ts = teamspace.TeamSpace(root / "ts", {"A": ["A1", "A2"]}, period_s=0.05).start()
+    a1, a2 = root / "ts" / "A1", root / "ts" / "A2"
+    (a1 / "x.txt").write_text("1")
+    _ts_until(lambda: (a2 / "x.txt").exists())
+    ts.freeze()
+    ts.wait(5)
+    assert not (os.stat(a2 / "x.txt").st_mode & 0o222) and ts.result["sides"]["A"]["identical"]
+    assert ts.open_window("review@1")
+    _ts_until(lambda: os.stat(a2).st_mode & 0o200 and ts.unsealed == 1)
+    (a2 / "y.txt").write_text("2")
+    _ts_until(lambda: (a1 / "y.txt").exists())
+    ts.freeze()                                            # a resume, then at once the next window: sealed in order
+    assert ts.open_window("review@2")
+    _ts_until(lambda: ts.sealed == 2 and ts.unsealed == 2)
+    (a1 / "z.txt").write_text("3")
+    _ts_until(lambda: (a2 / "z.txt").exists())
+    ts.end()
+    ts.thread.join(5)
+    assert not ts.thread.is_alive() and ts.done() and not (os.stat(a1 / "z.txt").st_mode & 0o222)
+    whys = [f["why"] for f in ts.freezes]               # the quick resume + window: sealed once or twice
+    assert whys[0] == "kick_off" and whys[-1] == "end" and set(whys[1:-1]) == {"resume"}, ts.freezes
+    shutil.rmtree(root, ignore_errors=True)
+    # the service: one window per review, a stop at the kick-off and at every resume
+    sides = {"A1": "home", "A2": "home", "B1": "away", "B2": "away"}
+    space = Path(tempfile.mkdtemp(prefix="core-test-tss-"))
+    os.environ["RO_TEAM_SPACE"] = str(space)
+    taskspec.reset()
+    try:
+        svc, post = service(list(sides), sides)
+    finally:
+        os.environ.pop("RO_TEAM_SPACE", None)
+        taskspec.reset()
+    t = svc.teamspace
+    assert t is not None and sorted(t.sides) == ["away", "home"]
+    (space / "A1" / "prep.txt").write_text("p")
+    _ts_until(lambda: (space / "A2" / "prep.txt").exists())
+    for s in sides:
+        post["start"](s, {})
+    _ts_until(lambda: svc.phase == "review")
+    assert t.closes == 1 and t.opens == 1 and not t.frozen.is_set() and t.windows[0]["label"].startswith("review@")
+    _ts_until(lambda: t.unsealed == 1)
+    (space / "B2" / "review.txt").write_text("r")
+    _ts_until(lambda: (space / "B1" / "review.txt").exists())
+    assert not (space / "A1" / "review.txt").exists()
+    for s in sides:
+        post["ready"](s, {"why": "w", "plan": "p"})
+    _ts_until(lambda: svc.phase == "running")
+    assert t.frozen.is_set() and t.closes == 2
+    _ts_until(lambda: t.sealed == 2)
+    assert not (os.stat(space / "B1" / "review.txt").st_mode & 0o222)
+    stop = threading.Event()
+    th = [threading.Thread(target=play, args=(svc, post, s), daemon=True) for s in sides]
+    for x in th:
+        x.start()
+    fin = finish(svc)
+    stop.set()
+    tsf = fin["team_space"]
+    assert tsf["frozen"] and tsf["windows"] == t.opens >= 1 and tsf["stops"] >= 2, tsf
+    t.wait(5)
+    assert t.done()
+    shutil.rmtree(space, ignore_errors=True)
+
 
 if __name__ == "__main__":
     sys.exit(main())

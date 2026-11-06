@@ -1,4 +1,4 @@
-"""Real-robot arm limits for RoboOlympics bodies (numpy only; shared by every sport with a robot arm).
+"""Real-robot arm limits for Embodied Olympics bodies (numpy only; shared by every sport with a robot arm).
 
 A body's limits are data: `bodies/<body>/body.toml [limits.arm]` holds the manufacturer's numbers with their sources
 (Franka Panda / FER and Franka Research 3: Franka "Control Interface Specification and Robot Limits"; KUKA LBR iiwa 14

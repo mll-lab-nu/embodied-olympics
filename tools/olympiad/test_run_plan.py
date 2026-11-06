@@ -37,7 +37,7 @@ import plan  # noqa: E402
 import run_round  # noqa: E402
 
 ROOT = HERE.parents[1]
-SCRIPT = {"single": "run_single.sh", "duel": "run_duel.sh", "team": "run_team.sh", "race": "run_race.sh"}
+SCRIPT = {"solo": "run_solo.sh", "duel": "run_duel.sh", "team": "run_team.sh", "race": "run_race.sh"}
 
 
 def arg(cmd, name):
@@ -80,7 +80,7 @@ def check_match(sport, r, m, d, errors):
         errors.append(f"{where}: seed {m['seed']} not in [official] seeds {off.get('seeds')}")
     fmt = d["formats"][t["format"]]
     levels = fmt.get("levels") or (off.get("levels") if len(fmt["seats"]) == 1 and fmt.get("opponent") else None)
-    if m["kind"] == "single" and (m["level"] not in levels if levels else m["level"] is not None):
+    if m["kind"] == "solo" and (m["level"] not in levels if levels else m["level"] is not None):
         errors.append(f"{where}: level {m['level']}, the format's levels are {levels}")
     rt = d["sport"]["protocol"] == "realtime"
     want = None
@@ -95,7 +95,7 @@ def check_match(sport, r, m, d, errors):
     if not rt and var:
         errors.append(f"{where}: a turn-based task with RO_SLOWDOWN")
     seed_var = compose_default(tdir, "RO_SEED")[0]
-    if seed_var != ("RCB_SEED" if m["kind"] == "single" else "DUEL_SEED"):
+    if seed_var != ("RCB_SEED" if m["kind"] == "solo" else "DUEL_SEED"):
         errors.append(f"{where}: tasks/{t['id']} takes the seed from {seed_var}, {SCRIPT[m['kind']]} sets another")
     if task_seats(tdir) != list(fmt["seats"]):
         errors.append(f"{where}: tasks/{t['id']} seats {task_seats(tdir)} != the format's {fmt['seats']}")
@@ -205,12 +205,12 @@ def warmup_levels(errors):
     got = seedtool.cells({"formats": {"match": fmt, "duel": {"seats": ["A", "B"]}}, "official": {"levels": [2, 3]}})
     if got != want:
         errors.append(f"warm-up: tools/seeds.py cells {got} != {want}")
-    sport = next((s for s in plan.sports() if (plan.task(s, "single") or {}).get("levels", [None])[0] is not None
-                  and len(plan.task(s, "single")["levels"]) >= 2 and not plan.hidden(s)), None)
+    sport = next((s for s in plan.sports() if (plan.task(s, "solo") or {}).get("levels", [None])[0] is not None
+                  and len(plan.task(s, "solo")["levels"]) >= 2 and not plan.hidden(s)), None)
     if sport is None:
         return
     real = plan.decl(sport)
-    t = plan.task(sport, "single")
+    t = plan.task(sport, "solo")
     full = list(t["levels"])
     d = copy.deepcopy(real)
     d["formats"][t["format"]]["levels"] = full
@@ -222,7 +222,7 @@ def warmup_levels(errors):
         after = run_round.matches(1, sport, None, ["nop"])
     finally:
         plan.decl = old
-    lv = sorted({m["level"] for m in after if m["kind"] == "single"})
+    lv = sorted({m["level"] for m in after if m["kind"] == "solo"})
     if lv != full[1:]:
         errors.append(f"warm-up: {sport} with [official] levels {full[1:]} plans levels {lv}")
     if [m for m in before if m.get("level") != full[0]] != after:
@@ -234,7 +234,7 @@ def preview_formats(errors):
     needs no official seed: a sport whose every format is a preview (fencing, D12) plans nothing; one preview format
     leaves the sport's other formats' plan as it was. Played on a published sport made to declare its formats preview."""
     import copy
-    sport = next((s for s in plan.sports() if plan.task(s, "single") and plan.task(s, "duel") and not plan.hidden(s)),
+    sport = next((s for s in plan.sports() if plan.task(s, "solo") and plan.task(s, "duel") and not plan.hidden(s)),
                  None)
     if sport is None:
         return
@@ -272,7 +272,7 @@ def team_only(errors):
     import copy
     for s in plan.sports():
         kinds = {t["kind"] for t in plan.tasks(s) if not plan.preview(t)}
-        want = "single" if kinds <= {"single"} else "duel" if "duel" in kinds else "team" if "team" in kinds else "duel"
+        want = "solo" if kinds <= {"solo"} else "duel" if "duel" in kinds else "team" if "team" in kinds else "duel"
         if monitor.head_kind(s) != want:
             errors.append(f"team-only: monitor plans {monitor.head_kind(s)} matches of {s} (formats {sorted(kinds)})")
     sport = next((s for s in plan.sports() if plan.task(s, "team") and not plan.preview(plan.task(s, "team"))), None)
@@ -352,9 +352,9 @@ def main():
     preview_formats(errors)
     team_only(errors)
     # built-in players need no account lane
-    oracle = run_round.matches(1, "darts", None, ["oracle"])
+    oracle = run_round.matches(1, "curling_g1", None, ["oracle"])
     assert oracle and all(m["lane"] == "builtin" for m in oracle), oracle
-    assert run_round.matches(1, "darts", None, ["oracle", "oracle"])[-1]["kind"] == "duel"
+    assert run_round.matches(1, "curling_g1", None, ["oracle", "oracle"])[-1]["kind"] == "duel"
     for e in errors:
         print("FAIL", e)
     if errors:

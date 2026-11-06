@@ -1,4 +1,4 @@
-"""Offline tests of the seat lifecycle (players/harnesses/seat_session.py run_seat; fw_pattern_1020.md §7 decision 3):
+"""Offline tests of the seat lifecycle (players/harnesses/seat_session.py run_seat; the start barrier):
   * a harness that exits early is an event: the seat stays until the world reports the match over, then the grace;
   * a harness still running when the match is over is reclaimed after the grace period;
   * a harness that failed keeps its failure (re-raised after the hold), so Harbor's record shows it;
@@ -222,6 +222,15 @@ def test_the_prompt_is_the_same_text_for_every_harness():
     assert w.wake_prompt(REVIEW, s) == w.wake_prompt(dict(REVIEW), dict(s))      # a function of the world's report
 
 
+def test_the_review_prompt_names_the_unit():
+    """core 0.5.32 (REVIEWUNIT): the watch reports the window's review_unit; the prompt asks for `game ready --unit N`
+    (without it, as before)."""
+    w = sys.modules["ro_wake"] if "ro_wake" in sys.modules else ss.wake_mod
+    s = dict(w.DEFAULTS)
+    assert '`game ready --unit 15 "WHY" "PLAN"`' in w.wake_prompt(dict(REVIEW, review_unit=15), s)
+    assert '`game ready "WHY" "PLAN"`' in w.wake_prompt(REVIEW, s) and "--unit" not in w.wake_prompt(REVIEW, s)
+
+
 def test_a_wake_that_spends_its_calls_is_stopped():
     a, prompts = _wake_run([REVIEW], wake={"max_calls": 3}, rerun_s=5.0, per_check=1)
     assert len(prompts) == 1 and a.stops >= 1, (prompts, a.stops)
@@ -342,7 +351,7 @@ def test_the_seat_watch_reports_a_due_review_its_events_and_skips_a_woken_window
 
 
 def test_the_seat_watch_waits_while_the_series_video_is_drawn():
-    """core 0.5.25 (Chi 11-04): after a persistent match the world draws the broadcast video before the post-match
+    """core 0.5.25: after a persistent match the world draws the broadcast video before the post-match
     step opens; its replies carry post_match {"pending": "video"} without text. The watch keeps waiting (no full-time
     wake on a notice) and reports `over` with the request once it opens; the adapter never wakes on a pending one."""
     import tempfile
@@ -457,7 +466,7 @@ def test_carry_in_clears_unpacks_and_reads_back_without_credentials():
 
 def test_carry_in_makes_and_reads_back_only_the_roots_the_snapshot_holds():
     """A declared root the seat did not have at the snapshot (Codex's /tmp/codex-home/sessions after a session that
-    ended on its own) is neither made nor read back, so the loaded state can equal the snapshot (host-3, 10-21: the
+    ended on its own) is neither made nor read back, so the loaded state can equal the snapshot (a lab host, 10-21: the
     second match of a Codex line was refused, the empty dir made at the carry-in changed the read-back digest)."""
     import io  # noqa: PLC0415
     import tarfile  # noqa: PLC0415

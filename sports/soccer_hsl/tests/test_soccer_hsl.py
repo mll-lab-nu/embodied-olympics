@@ -633,7 +633,7 @@ def test_exploit_no_draw_shootout():
 
 
 def test_round_robin_draw_and_playoff_shootout():
-    """core 0.5.2 (Chi 10-28 / 10-30): the fixture decides. Draws allowed (MatchConfig.draws = the declared draw point,
+    """core 0.5.2 (10-28 / 10-30): the fixture decides. Draws allowed (MatchConfig.draws = the declared draw point,
     a Championship round-robin fixture): a level full time ends the world with no winner and the core calls it a draw
     (the observation's result: winner None, how draw); a decided full time keeps its winner. Not allowed (a playoff,
     the open board): the same level full time stops for the shoot-out (HSL Law 14)."""
@@ -1081,7 +1081,7 @@ def test_scripted_keeper_walks_off_the_post():
 def test_scripted_keeper_holds_its_line_at_a_penalty_kick():
     """HSL Law 14.1: the defending keeper has both feet on its goal line from the ready state and stays on it (and on
     its feet) until the striker's touch; else a goal for the kickers (the world: trunk within KEEPER_LINE_M = 0.30 m).
-    The L1-L3 keeper (coach.keep_line, Chi 10-29) holds its line by small corrective steps. B (L2) defends a penalty
+    The L1-L3 keeper (coach.keep_line, 10-29) holds its line by small corrective steps. B (L2) defends a penalty
     kick of A that nobody takes (A's robots do not play): ready 30 s, set 2 s, the kick's 60 s. Before keep_line the L2
     keeper left its line (a goal for A) from both start spots here on both bodies (it stood 0.15 m out and drifted
     off); with it it stays on its line for the whole kick. Each body in a fresh process (SOCCER_BODY)."""
@@ -1547,7 +1547,7 @@ def test_termination_bounds_follow_the_rules():
     while w.state == "ready":
         w.advance()
     assert abs((w.k - k0) * S.CONTROL_DT - S.READY_S) < 0.05 and abs(w.clock() - c0 - S.READY_S) < 0.05
-    m = P.SPORT.build(cfg("duel"))                    # reviews (Chi 2026-10-22): every stoppage but a shoot-out kick
+    m = P.SPORT.build(cfg("duel"))                    # reviews (2026-10-22): every stoppage but a shoot-out kick
     m.w.stopped = dict(kind="pso_kick")
     assert m.phase().state == "unit_over" and m.phase().review == ()
     m.w.stopped = dict(kind="goal")
@@ -1610,7 +1610,7 @@ def test_exploit_practice_offers_no_official_opponent():
     tr = P.SPORT.practice_truth(m, "A")["truth"]
     assert abs(tr["ball"][0] - 0.5) < 1e-3
     assert "truth" not in m.observe("A")
-    # opponent none: team B is off the field (Chi 10-30): out of the world, without contacts, in no state
+    # opponent none: team B is off the field (10-30): out of the world, without contacts, in no state
     assert m.w.absent == set(S.TEAM_ROBOTS["B"]) and all(m.w.on_bench(r) for r in S.TEAM_ROBOTS["B"])
     assert not any(k.startswith("them") for k in tr["robots"]) and len(tr["robots"]) == len(S.TEAM_ROBOTS["A"])
     for r in S.TEAM_ROBOTS["B"]:
@@ -1646,7 +1646,7 @@ def test_exploit_practice_offers_no_official_opponent():
 
 
 def test_practice_player_reads_the_true_state_declared():
-    """soccer-rc-14 (PRACTICEMAX, Chi 11-02; declared, sport.toml [devworld.practice_player] truth_state): in a practice
+    """soccer-rc-14 (PRACTICEMAX, 11-02; declared, sport.toml [devworld.practice_player] truth_state): in a practice
     world against the practice player its team (B) reads the true state (referee.practice_truth: the ball and every
     robot in its frame); the practising seat (A) never does, whatever its match seat; the mode (scene
     practice_player: strong by default, camera) reaches the practice player's /spec only; the strong practice player
@@ -1814,7 +1814,7 @@ def test_practice_player_tactic2_mode():
 
 
 def test_exploit_decentralized_observation_has_no_pose():
-    """E28 (Chi 2026-10-22, HSL Law 3.8): in the one-seat-per-robot formats (team, team_match; both tracks)
+    """E28 (2026-10-22, HSL Law 3.8): in the one-seat-per-robot formats (team, team_match; both tracks)
     a seat sees its own robot only, without the simulator's pose: no pose, velocity, heading, trunk velocity or truth,
     the attitude without its yaw, and a leg-odometry estimate that follows the robot's own motion with a small error
     and is blind to a referee's placement; the coach formats keep the exact pose (D14)."""
@@ -2638,7 +2638,7 @@ def test_reference_tiles_in_worker_processes():
 
 
 def test_engineer_worlds_need_no_skill_code():
-    """Chi 10-30: an Engineer seat holds nothing of the platform's skills its toolkit does not declare, so the worlds
+    """10-30: an Engineer seat holds nothing of the platform's skills its toolkit does not declare, so the worlds
     its practice sandbox builds (opponent none: team B off the field; self: both teams at the joint level) run with
     the skill library unimportable; only robots on the skill layer load skills."""
     real, real_mod = sys.modules.get("skills"), S._SKL
@@ -2666,13 +2666,18 @@ def test_engineer_worlds_need_no_skill_code():
 
 
 def _traj_rows_before(q):
-    """plugin.JointLayer.parse's row check as it was up to 11-01 (verbatim): the reference of the equivalence test."""
+    """plugin.JointLayer.parse's row check number by number (up to 11-01 the only path; soccer-rc-28: a finite value is
+    taken whatever its size, the world clips it): the reference of the equivalence test."""
     rows = []
     for i, r in enumerate(q):
         row = []
         for j, x in enumerate(r):
-            if isinstance(x, bool) or not isinstance(x, (int, float)) or not np.isfinite(x) or abs(x) > 3.3:
-                raise Refused(f"traj.q[{i}][{j}] must be a finite number in [-3.3, 3.3]")
+            try:
+                ok = not isinstance(x, bool) and isinstance(x, (int, float)) and math.isfinite(float(x))
+            except OverflowError:
+                ok = False
+            if not ok:
+                raise Refused(f"traj.q[{i}][{j}] must be a finite number")
             row.append(round(float(x), 5))
         rows.append(row)
     return rows
@@ -2680,7 +2685,8 @@ def _traj_rows_before(q):
 
 def test_traj_batch_check_equals_number_by_number():
     """LATEACT 11-01: plugin.traj_rows checks a traj's rows as one array; on 20 000 random batches (valid values,
-    ints, values at and past +-3.3, NaN, inf, bools, None, strings, NumPy scalars, huge ints; 1-50 rows) it returns
+    ints, values at and past +-3.3 (taken since soccer-rc-28), NaN, inf, bools, None, strings, NumPy scalars, huge
+    ints; 1-50 rows) it returns
     the same rows (bit for bit, same types) or raises the same refusal as the number-by-number check it replaces, and
     JointLayer.parse gives the same command."""
     import random
@@ -2716,6 +2722,61 @@ def test_traj_batch_check_equals_number_by_number():
     assert got == {"type": "traj", "k0": 3, "q": _traj_rows_before(q), "entity": "1"}
 
 
+def test_joint_rows_beyond_the_ranges_are_clipped_not_refused():
+    """soccer-rc-28 (FIX705B, 11-05, review1105soccer Q1 option A): a joints / traj row with values outside the
+    joint ranges (the THS-F01 get-up rows: a shoulder at -3.4 rad) is taken and clipped to the ranges, as D13, the
+    interface text, robot_sim and the GPU twin say (up to soccer-rc-27: HTTP 400 for |value| > 3.3); a non-finite value
+    still refuses the whole command; the match's limiter, robot_sim.limit_row and the kit's CPU chain (the GPU twin's
+    reference, bodies/gpu/chain.py CpuChain.limit) give the same row."""
+    robot_sim, _ = _seat_lib()
+    if os.path.join(HERE, "seat") not in sys.path:
+        sys.path.insert(0, os.path.join(HERE, "seat"))
+    from bodies.gpu.chain import Chain, CpuChain
+    import make_robot_only as MRO
+    m = P.SPORT.build(jcfg("duel"))
+    jl = P.SPORT.action_layer("low")
+    w = m.w
+    lo, hi = w._jlo["A1"], w._jhi["A1"]
+    assert float(np.abs(np.r_[lo, hi]).max()) < 3.3          # the T1's ranges: inside the old +-3.3 gate
+    row = np.array(w.rest_q, float)
+    row[::3] = -3.4
+    row[1::5] = 7.5
+    row[2] = 1e6
+    cmd = jl.parse("A", dict(entity="1", type="joints", q=row.tolist()), m, {})
+    assert cmd["q"] == [round(float(x), 5) for x in row]
+    m.apply("A", cmd)
+    w.advance()
+    assert np.allclose(w.jrow["A1"], np.clip(row, lo, hi)) and m.refused.get("A", 0) == 0
+    tcmd = jl.parse("A", dict(entity="1", type="traj", k0=w.k, q=[row.tolist(), (-row).tolist()]), m, {})
+    m.apply("A", tcmd)
+    w.advance()
+    assert np.allclose(w.jrow["A1"], np.clip(row, lo, hi))
+    w.advance()
+    assert np.allclose(w.jrow["A1"], np.clip(-row, lo, hi))
+    for bad in (float("nan"), float("inf"), -float("inf")):
+        q = row.tolist()
+        q[4] = bad
+        refused(jl, m, "A", dict(entity="1", type="joints", q=q))
+        refused(jl, m, "A", dict(entity="1", type="traj", q=[row.tolist(), q]))
+    # one row limiter: the world's, robot_sim's and the CPU chain's (the GPU twin's numpy reference)
+    sim = robot_sim.RobotSim(S.BODY_NAME)
+    sim.reset()
+    cc = CpuChain(sim.m, Chain.from_json(MRO.chain_path(S.BODY_NAME)))
+    cc.reset()
+    prev = np.array(sim.row, float)
+    w.jrow["A1"] = prev.copy()
+    odd = row.copy()
+    odd[5], odd[9] = float("nan"), float("inf")
+    w.jplan["A1"] = (w.k, odd.reshape(1, -1))
+    got_world = w._joint_targets("A1")
+    got_sim = sim.limit_row(odd)
+    cc.row = prev.copy()
+    got_chain = cc.limit(odd)[0]
+    assert np.array_equal(got_world, got_sim), (got_world - got_sim)
+    assert np.array_equal(got_sim, got_chain), (got_sim - got_chain)
+    assert got_sim[5] == prev[5] and got_sim[9] == prev[9]
+
+
 # ------------------------------------------------------------------------------------------------ soccer-rc-13 (HSLFIX)
 def _down(w, name, x=-3.0, y=0.0):
     """robot `name` on its back at (x, y), no referee's hand on it; one step later the referee has its fall"""
@@ -2728,7 +2789,7 @@ def _down(w, name, x=-3.0, y=0.0):
 
 
 def test_removed_while_fallen_lies_at_its_spot():
-    """Fix A (Chi 11-02): a robot removed while fallen lies at its penalty spot supine along the touchline, the whole
+    """Fix A (11-02): a robot removed while fallen lies at its penalty spot supine along the touchline, the whole
     robot outside the field, spots BENCH_SPACING_M (1.6 m) apart; not held: the skill layer's get-up runs; standing
     UP_HOLD_S there it is held standing and released at its time; one that never gets up stays penalized past its time;
     a robot removed standing is placed standing as before; the joint level's rows act on its lying robot only."""
@@ -2808,7 +2869,7 @@ def test_removed_while_fallen_lies_at_its_spot():
 
 
 def test_handler_stands_up_a_robot_lying_past_its_penalty():
-    """soccer-rc-25 (Chi 11-04, option B; D10): a robot still lying at its penalty spot HANDLER_ASSIST_S (20 s) after
+    """soccer-rc-25 (11-04, option B; D10): a robot still lying at its penalty spot HANDLER_ASSIST_S (20 s) after
     its penalty time ran out is stood up there by its handler (event handler_assist) and serves HANDLER_EXTRA_S (30 s)
     more off the field, then re-enters as any removed robot (up to soccer-rc-22 it lay there until the half's end)."""
     dt = S.CONTROL_DT
@@ -2867,7 +2928,7 @@ def test_lying_robot_cleared_at_half_time():
 
 
 def test_quick_rise_and_fall_is_one_attempt():
-    """Fix C (Chi 11-02): a re-rise within ATTEMPT_MERGE_S of a sink-back is the same attempt; lying ATTEMPT_MERGE_S
+    """Fix C (11-02): a re-rise within ATTEMPT_MERGE_S of a sink-back is the same attempt; lying ATTEMPT_MERGE_S
     after it fails it."""
     w = _alone(x=-3.0)
     _down(w, "A1")
@@ -2915,7 +2976,7 @@ def test_fallen_robot_against_the_goal_is_not_leaving_the_field():
 
 
 def test_pushed_over_call_needs_contact_force():
-    """Chi 11-02: a pushed-over call needs PUSH_IMPULSE_NS (60 N s) of contact between the two in the last
+    """11-02: a pushed-over call needs PUSH_IMPULSE_NS (60 N s) of contact between the two in the last
     PUSH_WINDOW_S; the opponent's approach speed alone is not enough."""
     from collections import deque
     for imp, called in ((S.PUSH_IMPULSE_NS - 1.0, False), (S.PUSH_IMPULSE_NS + 1.0, True)):
@@ -2954,7 +3015,7 @@ def test_contact_impulse_is_measured():
 
 
 def test_no_review_after_a_dropped_ball():
-    """Chi 11-02: a dropped ball (global game stuck) gives no review (the play goes on at once); goals, half time and
+    """11-02: a dropped ball (global game stuck) gives no review (the play goes on at once); goals, half time and
     full time keep theirs."""
     m = P.SPORT.build(cfg("duel"))
     w = m.w
@@ -2969,6 +3030,101 @@ def test_no_review_after_a_dropped_ball():
     m.resume()
     w._stop("half_time", "half")
     assert tuple(m.phase().review) == tuple(m.cfg.seats)
+
+
+def test_team_reference_tracks_every_teammate_and_calibrates_its_odometry():
+    """soccer-rc-16 (TEAMFIX 11-02): in the team formats the camera reference (one robot per seat) keeps every
+    teammate's latest message (3 v 3: two; up to soccer-rc-15 only the latest speaker), takes their reported distances to
+    the ball for the striker choice, prefers its own fresh ball sighting to a teammate's, drops a detection on its own
+    body, and takes the gyro bias it measures while standing off its dead-reckoned heading."""
+    import builtin_players as bp
+    m = P.SPORT.build(jcfg("team", seed=5))
+    ref = bp.Reference(P.SPORT.spec(m.cfg, "A2", m), "A2")
+    assert ref.team_fmt and ref.robots == ["2"] and ref.self_reject
+    now = {"t_sim": 10.0, "step": 500, "referee": {"state": "play"}, "team_messages": [
+        {"from": "A1", "k": 495, "text": json.dumps({"r": "1", "p": [-6.5, 0.0, 0.0], "f": 0, "b": None, "bt": None,
+                                                    "s": 0, "t": 9.9, "d": None})},
+        {"from": "A3", "k": 498, "text": json.dumps({"r": "3", "p": [1.0, 1.0, 0.0], "f": 0, "b": [1.5, 1.0],
+                                                    "bt": 9.95, "s": 0, "t": 9.96, "d": 0.5})}]}
+    ref.own = (np.array([2.0, 0.0]), 9.9)                    # its own sighting 0.1 s old
+    ref.ball = ref.own
+    ref._perceive_apply(now, now, 500, 10.0, [], [])
+    assert set(ref.mates) == {"1", "3"} and set(ref.mate_pos(now)) == {"1", "3"}
+    assert np.allclose(ref.ball[0], [2.0, 0.0])              # the own fresh sighting is kept
+    ref.own = ref.ball = (np.array([2.0, 0.0]), 9.0)         # 1 s old: the teammate's newer one is taken
+    ref._perceive_apply(now, now, 500, 10.0, [], [])
+    assert np.allclose(ref.ball[0], [1.5, 1.0]) and ref.ball_v is None
+    mine = {"2": np.array([-1.0, 0.0]), "3": np.array([1.0, 1.0])}
+    assert ref.role("2", mine, np.array([0.0, 0.0]), None) == "support"   # "3" reports 0.5 m, robot 2 is 1 m off
+    assert not ref.i_strike
+    # the own body: a ground point within SELF_BODY_M of the robot is never the ball
+    st = dict(m.observe("A2")["robots"]["2"], pose={"x": -1.0, "y": 0.0, "yaw": 0.0})
+    st["imu"] = dict(st["imu"], yaw=0.0)
+    assert bp.SELF_BODY_M == 0.22
+    # dead reckoning: a robot standing 30 s whose odometry turns by a gyro bias of 0.01 rad/s, then walking 30 s
+    ref = bp.Reference(P.SPORT.spec(m.cfg, "A2", m), "A2")
+    n = len(m.observe("A2")["robots"]["2"]["joint_pos"])
+    assert len(ref.leg_idx) == 12, ref.leg_idx                # the T1's legs: 2 x 6 joints
+    bias, x, y = 0.01, 0.0, 0.0
+    for k in range(3000):
+        t = k * 0.02
+        walk = k >= 1500 or 200 <= k < 400                    # straight ahead: the odometry along its own heading
+        if walk:
+            x, y = x + 0.5 * 0.02 * math.cos(bias * t), y + 0.5 * 0.02 * math.sin(bias * t)
+        q = [0.2 * math.sin(0.3 * k) if walk else 0.0] * n    # walking: the legs move; at rest: still
+        st = {"odometry": {"x": x, "y": y, "yaw": bias * t}, "fallen": False, "penalized": None, "imu": {},
+              "joint_pos": q}
+        out = ref.localize({"t_sim": t, "step": k, "referee": {"period": 1, "state": "ready"}, "robots": {"2": st}})
+    yaw = out["robots"]["2"]["pose"]["yaw"]
+    start = ref.START_SPOT(2)
+    assert abs(ref.bias_rate("2") - bias) < 1e-3, ref.bias_rate("2")
+    assert abs(bp.wrap(yaw - start[2])) < 0.03, yaw              # uncorrected: 0.6 rad off
+    assert abs(out["robots"]["2"]["pose"]["y"] - (start[1] + 17.0)) < 0.5   # walked 2 + 15 m along the start heading
+    # with the state's gyro (the joint level): the bias against the gyro's rate, also while the robot turns and walks
+    ref = bp.Reference(P.SPORT.spec(m.cfg, "A2", m), "A2")
+    rate, oyaw = 0.3, 0.0
+    for k in range(3000):
+        t = k * 0.02
+        oyaw += (rate + bias) * 0.02
+        st = {"odometry": {"x": 0.01 * k, "y": 0.0, "yaw": oyaw}, "fallen": False, "penalized": None, "imu": {},
+              "joint_pos": [0.2 * math.sin(0.3 * k)] * n, "gyro": [0.0, 0.0, rate], "trunk_quat": [1.0, 0.0, 0.0, 0.0]}
+        out = ref.localize({"t_sim": t, "step": k, "referee": {"period": 1, "state": "ready"}, "robots": {"2": st}})
+    assert abs(ref.bias_rate("2") - bias) < 1e-3, ref.bias_rate("2")
+    yaw = out["robots"]["2"]["pose"]["yaw"]
+    assert abs(bp.wrap(yaw - (start[2] + rate * 2999 * 0.02))) < 0.03, yaw        # uncorrected: 0.6 rad off
+    assert ref.BENCH_SPOT(3)[0] - ref.BENCH_SPOT(2)[0] == min(1.6, (bp.HALF_L - bp.PEN_MARK - 0.2) / 2)
+    # down: the heading follows the attitude turned by the gyro (a turn about the vertical; lying on the back, the body's
+    # x axis points up: a body rate about it turns the heading, where the heading's rate formula is singular)
+    one = (1.0, 0.0, 0.0, 0.0)
+    assert abs(bp.gyro_heading(0.3, one, (0, 0, 1.0), one, (0, 0, 1.0), 0.1) - 0.4) < 1e-9
+    back = (math.cos(math.pi / 4), 0.0, -math.sin(math.pi / 4), 0.0)          # pitched -90 deg: lying on its back
+    assert abs(bp.gyro_heading(0.3, back, (1.0, 0, 0), back, (1.0, 0, 0), 0.1) - 0.4) < 1e-6
+
+
+def test_team_match_engineer_seat_practices_with_all_three_robots():
+    """TEAMHSL 11-04 (soccer-rc-24): a seat of the Engineer team_match (one robot) gets practice worlds as the coach
+    formats: opponent none / practice_player / self, team A's three robots in team A's frame; the official levels are
+    still refused; the 6-seat team format too (TEAMDUEL 11-04), a side B seat in team A's frame."""
+    seats = ("A1", "A2", "A3")
+    tcfg = MatchConfig(sport="soccer_hsl", format="team_match", seats=seats, seed=1, first="A", level=2,
+                       action_level="low", sides={s: "A" for s in seats})
+    for opp in ("L2", "reference"):
+        try:
+            P.SPORT.practice_config(tcfg, "A2", opp, 0, None)
+            raise AssertionError(f"practice opponent {opp} must be refused")
+        except Refused:
+            pass
+    c_none = P.SPORT.practice_config(tcfg, "A2", "none", 5, None)
+    assert c_none.format == "match" and c_none.seats == ("A",) and c_none.seed == P.SPORT.PRACTICE_SEED_BASE + 5
+    m = P.SPORT.build(c_none)
+    assert m.no_opponent and set(m.w.joint) == set(S.TEAM_ROBOTS["A"])
+    c_self = P.SPORT.practice_config(tcfg, "A3", "self", 5, None)
+    assert c_self.format == "duel" and P.SPORT.practice_seats(c_self, "A3") == ("A", "B")
+    six = MatchConfig(sport="soccer_hsl", format="team", seats=seats + ("B1", "B2", "B3"), seed=1, first="A",
+                      action_level="low", sides={**{s: "A" for s in seats}, "B1": "B", "B2": "B", "B3": "B"})
+    c_b2 = P.SPORT.practice_config(six, "B2", "none", 0, None)    # TEAMDUEL 11-04 (soccer-rc-27): the 6-seat team
+    assert c_b2.format == "match" and c_b2.seats == ("A",)          # duel's seats practise as team A too, any side
+    assert P.SPORT.practice_seats(P.SPORT.practice_config(six, "B1", "self", 0, None), "B1") == ("A", "B")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""SSLS14 (Chi 11-04): the own robots' state (sport.toml [own_state]; plugin.own_state_mode; S14).
+"""SSLS14 (11-04): the own robots' state (sport.toml [own_state]; plugin.own_state_mode; S14).
 
   exact   (soccer_ssl-11d and before; since soccer_ssl-12 a match option for experiments): the observation's robots
           carry pose and velocity, exact and without delay; /spec serves [own_state.exact]'s texts

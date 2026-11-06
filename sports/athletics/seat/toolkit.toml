@@ -1,5 +1,5 @@
 # Toolkit manifest: athletics x the Unitree G1 (bodies/unitree_g1 + arbiter), LOW level ("Agent as Robotics Engineer",
-# docs/framework_zh.md §6.3.5, §9 robot and mode rules 3-5, 10; schema: framework/skilleval/toolkit.py). Everything the
+# docs/ARCHITECTURE.md §4, §6 robot and mode rules 3-5, 10; schema: framework/skilleval/toolkit.py). Everything the
 # low-level seat gets is listed here, the same for every player; the platform's run (run_policy.py and its weights
 # policy/) is not. The seat has this file as /opt/robot/toolkit.toml. Changing it changes the task: bump [toolkit]
 # version and the sport's revision, refresh the sha256 (python3 -m skilleval.toolkit check
@@ -7,11 +7,11 @@
 
 [toolkit]
 id = "athletics-g1-low"
-version = "3.1.1"                     # 3.1.1 (C4, Chi 11-03, #609): the GPU kit's rl.py with no training example or training script, gpu_rl lists the environment only; 3.1.0 (athletics-10, 11-01): the execution chain and the GPU kit on implicit PD damping (g1-7, #489: seat/make_twin.py re-run, bodies/gpu sha256s); 3.0.0 (athletics-9, 10-31): the GPU training kit (/opt/train, bodies/gpu, the G1's twin model and execution chain: sport.toml [seat.low.train_kit], Kangrui 10-31 decision (a)); 2.2.0 (athletics-9): the robot model regenerated (g1-5: Unitree's armature per motor, #403), at /opt/robot/g1_robot_only.xml (the generator's robot-model name; was g1_robot.xml)
+version = "3.1.1"                     # 3.1.1 (C4, 11-03, #609): the GPU kit's rl.py with no training example or training script, gpu_rl lists the environment only; 3.1.0 (athletics-10, 11-01): the execution chain and the GPU kit on implicit PD damping (g1-7, #489: seat/make_twin.py re-run, bodies/gpu sha256s); 3.0.0 (athletics-9, 10-31): the GPU training kit (/opt/train, bodies/gpu, the G1's twin model and execution chain: sport.toml [seat.low.train_kit], 10-31 decision (a)); 2.2.0 (athletics-9): the robot model regenerated (g1-5: Unitree's armature per motor, #403), at /opt/robot/g1_robot_only.xml (the generator's robot-model name; was g1_robot.xml)
 sport = "athletics"
 level = "low"
 configuration = "unitree_g1@g1-4+bare+arbiter (bodies/assembly.py: the library's G1, no hand, the joint-group arbiter)"
-definition = "RoboOlympics two-mode definition, 2026-10-08 (docs/framework_zh.md §6.3)"
+definition = "Embodied Olympics two-mode definition, 2026-10-08 (docs/ARCHITECTURE.md §4)"
 
 [[tools]]
 name = "robot_model"

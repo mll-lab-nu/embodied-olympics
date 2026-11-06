@@ -1,4 +1,4 @@
-# athletics (docs/framework_zh.md §4.2, §6.3, §8): the straight sprints for humanoid robots, 100 m and 110 m hurdles,
+# athletics (docs/ARCHITECTURE.md §2, §4, §7): the straight sprints for humanoid robots, 100 m and 110 m hurdles,
 # under the World Athletics Competition and Technical Rules. One world (track.py), two events chosen by the format. The
 # robot is the robot library's Unitree G1 (bodies/unitree_g1) through the library's joint-group arbiter. Two action
 # levels: low (Agent as Robotics Engineer: joint-target plans, no walking policy) and high (Agent as Athlete: Unitree's
@@ -90,10 +90,10 @@ first_meaning = "the first player runs in lane 4 in race 1 (the heat); the lanes
 seats = ["A", "B"]
 first = ["A", "B"]
 first_meaning = "the first player runs in lane 4 in race 1 (the heat); the lanes swap in race 2 and are drawn by the seed for race 3"
-# The Athlete track's 100 m (the high level) is a practice task, not official (owner 2026-10-27, docs/screening/athletics.md
+# The Athlete track's 100 m (the high level) is a practice task, not official (2026-10-27, the internal screening notes
 # section 6.1): a camera-free program that runs at 4 m/s on the platform's running policy and holds its IMU heading
-# finishes 11 of 20 seeds as fast as the Reference (the simple-baseline gate fails; docs/construction_zh.md "不适合设高层
-# 的情况": the platform skill does the sport). The same race as 100m / 100m-duel under its own format names, so that
+# finishes 11 of 20 seeds as fast as the Reference (the simple-baseline gate fails; docs/ARCHITECTURE.md §7, when a high level
+# does not fit: the platform skill does the sport). The same race as 100m / 100m-duel under its own format names, so that
 # `preview` (core 0.2.21: official_config = 0; tools/seeds.py: no hidden-seed cell) takes them out of the release only.
 [formats.100m-practice]
 seats = ["A"]
@@ -112,7 +112,7 @@ preview = true
 athlete = "high"
 engineer = "low"
 
-[modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
+[modes]                               # the two modes (docs/ARCHITECTURE.md §4; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # high = Agent as Athlete: run on the platform's running policy, plus the
                                       # player's own joint plans taking groups over (100 m only: the platform's run
                                       # has no hurdle skill, README); low = Agent as Robotics Engineer: joint-target plans, no
@@ -166,7 +166,7 @@ run = ["python -c \"import mujoco; m = mujoco.MjModel.from_xml_path('/opt/robot/
 note = "Your robot's own model is /opt/robot/g1_robot_only.xml (MJCF, meshes in /opt/robot/meshes: the G1 on a flat floor with its foot contact spheres, self-collision pairs, IMU sensors and head camera, the match's physics options, actuators as torque motors: ctrl = joint torque, so apply the PD law yourself; nothing of the track, hurdles or referee), with MuJoCo at the simulator's version; no walking or running policy. For training on many robots at once, the GPU training kit (`/opt/train`, `/opt/robot/lib/bodies/gpu`) with the same robot as one self-contained file (`/opt/robot/g1_twin.xml`) and the match's execution chain of your plan rows (`/opt/robot/g1_chain.json`). The toolkit manifest is /opt/robot/toolkit.toml; practice requests for your run skill: /opt/robot/practice.jsonl"
 
 [seat.low.train_kit]                  # the GPU training kit (docs/gpu_training_kit.md; tools/generate.py train_kit): /opt/train and
-                                      # bodies/gpu in every Engineer seat, both tiers (Kangrui 10-31 decision (a): the same kit
+                                      # bodies/gpu in every Engineer seat, both tiers (10-31 decision (a): the same kit
                                       # image in the CPU and the GPU tier; the tiers differ in resources). seat/make_twin.py
 twins = [{ name = "the Unitree G1", model = "/opt/robot/g1_twin.xml", chain = "/opt/robot/g1_chain.json" }]
 notes = ["The twin's rows command all 29 joints (legs, waist, arms; Unitree's order) through the robot library's arbiter as the match's plan does: one row per 10 ms held over the 1 ms physics steps, the joint ranges and speed limits (saturated in the twin; the match refuses such a plan), your kp / kd up to the simulator's stability bound (a plan without them: the legs the body's walking PD gains, the waist and arms Unitree's deployment gains, as the match), feed-forward torques, Unitree's torque-speed curves and URDF torques; no action latency (the camera's 20 ms is the observation's, not the twin's).",
@@ -178,7 +178,7 @@ slowdown = 1                          # real time (framework v0.1 rule 1.2, athl
                                       # of wall time. Up to athletics-9: 20 (owner 2026-10-10: the platform's running policy
                                       # as a live low-level player over HTTP finished 3/3 races at 20, 1/3 at 10; that player
                                       # sent its plans from a 30 ms-old frame; the reference's own loop keeps up at x1:
-                                      # docs/release/athletics_zh.md)
+                                      # the release card)
 start_timeout_s = 1800
 ready_timeout_s = 300                 # each review (between races), as the other real-time sports (owner 2026-10-10)
 
@@ -191,7 +191,7 @@ camera_model = "stream"               # core 0.5.4 (framework v0.1 rule 1.2, ath
                                       # frame taken latency_steps before (core/stream.py; TaskSpec sensors.delivery =
                                       # every_step). Up to athletics-9: drawn on request
 latency_steps = 2                     # L = 2 (rule 1.2): the frame of step c is delivered at step c + 2 (20 ms; a RealSense
-                                      # D435i's frame is 33 ms). Measured at x1 in a 12-vCPU world: docs/release/athletics_zh.md.
+                                      # D435i's frame is 33 ms). Measured at x1 in a 12-vCPU world: the release card.
                                       # athletics-9: 3 (30 ms)
 render_workers = 3                    # frames of a seat drawn at once (RO_CAMERA_WORKERS): 100 frames per second at x1
 render_threads = 2                    # llvmpipe threads per render process (LP_NUM_THREADS)
@@ -296,12 +296,12 @@ reference_class = "reference_player:Reference"   # = builtin_players.py + the sk
 module = "reference_player"
 check = []                            # no extra policy: every in-process meeting runs its races to the time limit
 
-[reference]                            # the reference check (docs/screening/README.md, rule of 2026-10-11): these formats
+[reference]                            # the reference check (CONTRIBUTING.md "The reference check", rule of 2026-10-11): these formats
                                        # have no scripted opponent and no levels, so tools/check stage 5 keeps their success
                                        # line (reference -> success 1, nop -> 0) and the duels' playability; the hook plays the
                                        # Reference with camera or true perception (screen/hooks.py: 100 m high level,
                                        # screen/hooks_110mh.py: 110 m hurdles low level, a plan every 20 ms) for the step-4
-                                       # truth / camera numbers (tools/screen/batch.py, docs/screening/athletics.md section 6)
+                                       # truth / camera numbers (tools/screen/batch.py, the internal screening notes section 6)
 match = "screen.reference:match"
 seeds = 20
 camera_seeds = 20
@@ -401,7 +401,7 @@ format = "100m"
 action_level = "low"
 agent_timeout_s = 10000                # 2 h 47 min at x1: 2 h of preparation + three races (at most 124.3 s each) + three reviews
 timing = { start_timeout_s = 7200 }   # 2 h of preparation (the Engineer standard, as soccer_hsl; the 1 / 2 / 4 h sweep is open:
-                                      # docs/release/athletics_zh.md). Up to athletics-9: 1800 s
+                                      # the release card). Up to athletics-9: 1800 s
 pool = { gpus = 1 }   # framework v0.1: the seat's vCPUs (the track's budget) + half an
                                       # RTX PRO 6000 (defaults.toml [seat.gpu]) for the agent's own training
 [[tasks]]
@@ -504,13 +504,13 @@ min_world_vcpu = { "100m" = 4, "110mh" = 4, default = "VCPUMIN" }   # 11-01, ath
                                       # in 2596 (0.039 %), late acts 0, world lag p99 0.7 ms, replay identical; on
                                       # a workstation (Ryzen 7950X, 4 vCPU = 2 cores with SMT, host load 11-12): 1 / 1997
                                       # (0.050 %), lag max 4.8 ms. 6 and 12 the same or better. The duels and the
-                                      # Athlete practice tasks not measured. docs/release/athletics_zh.md
+                                      # Athlete practice tasks not measured. the release card
 min_render = { "100m" = { workers = 3, procs = 1, threads = 2 }, "110mh" = { workers = 3, procs = 1, threads = 2 } }
 [broadcast]                           # spectators: the broadcast log every 5 control steps, the replay video's camera
 every = 5
 camera = { name = "broadcast", pos = [-3.0, -6.5, 2.2], lookat = [3.0, 0.0, 0.6], fovy_deg = 50, width = 640, height = 360 }
 
-[capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
+[capabilities]                        # docs/capabilities.md: 2 primary, 1 secondary, 0 none
 a1 = 2                                # where am I: lane lines, distance boards and hurdles only from the head camera
 a2 = 2                                # whole-body dynamics: balance, ground contact, momentum, the stride
 a3 = 2                                # low: every motion of the robot is the player's own controller; high: start, pace, steering

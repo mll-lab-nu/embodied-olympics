@@ -7,6 +7,11 @@ Reference  the reference driver. It computes its own minimum-curvature line from
            sector race control announces. Passing: it finds the blue defender in the front camera image (lowest blue
            pixels projected to the road), predicts it between sightings from its published target speeds, follows in
            its slipstream, and overtakes on a straight long enough to get clear before the next braking zone.
+           Race (racing-full-5): the same line and plan; it finds the other five cars in the front camera image by
+           their paint (one hue each, /spec config.field), tracks them along the track between sightings, keeps the
+           formation speed and order, follows a car ahead in its lane, passes it on a straight in a free lane when it
+           is faster there (RaceCraft), never moves sideways towards a car it last saw beside it, and gives way on
+           blue flags.
 Random     random pedals, steering and gears (a check policy).
 """
 from __future__ import annotations
@@ -203,6 +208,275 @@ def decode(view):
     return np.asarray(im, dtype=np.int16)
 
 
+def paint_hue(rgba):
+    """The hue (degrees) of a paint given as an "r g b a" string (/spec config.field paint_rgba)."""
+    r, g, b = (float(x) for x in str(rgba).split()[:3])
+    mx, mn = max(r, g, b), min(r, g, b)
+    if mx - mn < 1e-9:
+        return 0.0
+    if mx == r:
+        h = ((g - b) / (mx - mn)) % 6
+    elif mx == g:
+        h = (b - r) / (mx - mn) + 2
+    else:
+        h = (r - g) / (mx - mn) + 4
+    return 60.0 * h
+
+
+def hue_image(img):
+    """(hue in degrees, saturation, value) arrays of an RGB image (int)."""
+    f = img.astype(np.float32) / 255.0
+    r, g, b = f[..., 0], f[..., 1], f[..., 2]
+    mx, mn = f.max(axis=2), f.min(axis=2)
+    c = mx - mn
+    cs = np.maximum(c, 1e-6)
+    h = np.where(mx == r, ((g - b) / cs) % 6, np.where(mx == g, (b - r) / cs + 2, (r - g) / cs + 4)) * 60.0
+    return h, c / np.maximum(mx, 1e-6), mx
+
+
+def detect_cars(img, ins, ref, hues, tol=11.0):
+    """The cars in the front image by paint hue: {seat: (centre-line s of its lower painted edge, lateral, distance)}.
+    For each hue, the saturated pixels of that hue (outside the own car's body at the bottom of the frame) are grouped
+    by column; a group is projected to the road through its lowest pixel (the paint's lower edge about 0.25 m up)
+    and kept when it lies on the road and its width fits a car at that distance (kerbs and barriers do not)."""
+    h, sat, val = hue_image(img)
+    H = img.shape[0]
+    base = (sat > 0.55) & (val > 0.25)
+    base[int(0.62 * H):, :] = False                    # the own car's bodywork and halo
+    out = {}
+    x0, y0, yaw = ins['x_m'], ins['y_m'], ins['yaw_rad']
+    pos, right, up = (np.asarray(ref.cam_mount[k], float) for k in ('pos_m', 'image_right', 'image_up'))
+    fwd = -np.cross(right, up)
+    cyaw, syaw = math.cos(yaw), math.sin(yaw)
+    Rz = np.array([[cyaw, -syaw, 0], [syaw, cyaw, 0], [0, 0, 1.0]])
+    cam_w = np.array([x0, y0, ref.h_cg]) + Rz @ pos
+    i0 = ref.centre.nearest(np.array([x0, y0]))
+    for sid, hue in hues.items():
+        dh = np.abs((h - hue + 180.0) % 360.0 - 180.0)
+        mask = base & (dh < tol)
+        if mask.sum() < 4:
+            continue
+        cols = np.nonzero(mask.any(axis=0))[0]
+        top = np.argmax(mask[:, cols], axis=0)
+        bot = H - 1 - np.argmax(mask[::-1, cols], axis=0)
+        sc = scenery_cols(ref, cam_w, Rz, fwd, right, up, cols, top, bot, i0)
+        if sc.any():
+            mask[:, cols[sc]] = False
+            cols = cols[~sc]
+            if mask.sum() < 4 or not len(cols):
+                continue
+        groups = np.split(cols, np.nonzero(np.diff(cols) > 3)[0] + 1)
+        best = None
+        for gcols in groups:
+            if len(gcols) < 2:
+                continue
+            sub = mask[:, gcols[0]:gcols[-1] + 1]
+            rows = np.nonzero(sub.any(axis=1))[0]
+            if sub.sum() < 6:
+                continue
+            v_px = rows.max() + 0.5; u_px = 0.5 * (gcols[0] + gcols[-1]) + 0.5
+            w_px, h_px = gcols[-1] - gcols[0] + 1, rows.max() - rows.min() + 1
+            d_cam = fwd + ((u_px - ref.cam_w / 2) / ref.cam_f) * right - ((v_px - ref.cam_h / 2) / ref.cam_f) * up
+            d = Rz @ d_cam
+            if d[2] >= -1e-4:
+                continue
+            tt = (0.25 - cam_w[2]) / d[2]
+            p = cam_w[:2] + tt * d[:2]
+            i = ref.centre.nearest(p)
+            lat = float((p - ref.centre.xy[i]) @ ref.centre.normal[i])
+            if abs(lat) > ref.W / 2 + 3 or tt > 150:
+                continue
+            w_exp = ref.cam_f * 1.9 / max(tt, 1.0)
+            if not (0.25 * w_exp < w_px < 3.0 * w_exp) or h_px < 0.2 * ref.cam_f * 0.8 / max(tt, 1.0):
+                continue
+            if best is None or tt < best[2]:                 # s between the centre-line points (no 2 m steps)
+                best = ((i * ref.centre.ds + float((p - ref.centre.xy[i]) @ ref.centre.tangent[i])) % ref.centre.length,
+                        lat, tt)
+        if best is not None:
+            out[sid] = best
+    return out
+
+
+def scenery_cols(ref, cam_w, Rz, fwd, right, up, cols, top, bot, i0):
+    """The image columns whose painted pixels are scenery, not a car (racing-full-5.1, 11-04): a column whose top and
+    bottom pixels, both put on the road surface, land on a kerb (the white line to the kerb's outer edge, +-0.6 m: a
+    red kerb lies flat, car A's hue), or whose bottom pixel put on the ground lands at the barrier (+-1.5 m: the blue
+    barrier panels, car B's hue). A car's paint stands up (about 0.25-0.9 m, below the camera), so its top pixel lands
+    far beyond its bottom one. Taken for cars standing still, the kerbs stopped the other reference cars (11-04)."""
+    win = (i0 + np.arange(-15, 160)) % ref.centre.n
+    C, Nn = ref.centre.xy[win], ref.centre.normal[win]
+    u = (cols + 0.5 - ref.cam_w / 2) / ref.cam_f
+
+    def lateral(v, z):
+        vv = (v + 0.5 - ref.cam_h / 2) / ref.cam_f
+        D = (fwd[None, :] + u[:, None] * right[None, :] - vv[:, None] * up[None, :]) @ Rz.T
+        ok = D[:, 2] < -1e-4
+        t = (z - cam_w[2]) / np.where(ok, D[:, 2], -1.0)
+        P = cam_w[None, :2] + t[:, None] * D[:, :2]
+        j = np.argmin(((P[:, None, :] - C[None, :, :]) ** 2).sum(-1), axis=1)
+        return ok, np.abs(((P - C[j]) * Nn[j]).sum(-1))
+    lo, hi = ref.W / 2 - 0.6, ref.W / 2 + ref.kerb + 0.6
+    ok_t, lat_t = lateral(top, 0.012)
+    ok_b, lat_b = lateral(bot, 0.012)
+    kerb = ok_t & ok_b & (lat_t >= lo) & (lat_t <= hi) & (lat_b >= lo) & (lat_b <= hi)
+    ok_w, lat_w = lateral(bot, 0.0)
+    wall = ok_w & (np.abs(lat_w - ref.barrier) <= 1.5)
+    return kerb | wall
+
+
+SLOW_PASS_V = 8.0                        # a car ahead measured below 8 m/s on a straight: passed there
+FOLLOW_M, FOLLOW_S = 8.0, 0.3            # the follow gap: 8 m + 0.3 s of the own speed
+FOLLOW_DECEL = 12.0                      # the braking it plans with behind a car [m/s^2] (it can brake about twice that)
+NO_PASS_S = 40.0                         # no pass in the first 40 s after the green flag (the field sorts out)
+
+
+class RaceCraft:
+    """Racecraft of a six-car race on the reference line (the reference driver's and the test drivers'): the other
+    cars come as {id: (centre-line s, lateral, speed, age_s)}. Lanes are lateral offsets from the centre line.
+    Follow a car ahead in its lane (its speed + 0.5 x (gap - (8 m + 0.3 s)), and never faster than lets it brake to that car's speed at 12 m/s^2 with 7 m left); pass it on a straight
+    with room to finish before the braking point, in the free lane 4.2 m beside it (the inside of the next corner
+    first), then move back to the line once 10 m clear; never move sideways towards a car within 7 m along the
+    track on that side, nor back onto the line before 10 m clear of the car it passed (2 m more per second it has
+    not been seen: it is beside or behind, out of the front camera's view); a car ahead below 8 m/s is passed
+    on any straight (its speed measured; never in a corner, where a car off the line loses its grip); a stopped car is
+    retired and leaves the circuit before the car behind it would (the referee's slow-car rule); no pass in the first
+    40 s after the green flag; a car counts as ahead in its path where the own path runs at that car's
+    position (the line's lateral there), not at the own position; give up a pass that cannot be finished
+    and the line regained (3 m/s sideways) before the braking point; formation: race control's speed limit and no passing; blue flag: 3.5 m off the line and 8 %
+    slower on straights."""
+
+    def __init__(self, centre, line, line_cs, vplan, width):
+        self.c, self.line, self.line_cs, self.vplan, self.W = centre, line, line_cs, vplan, width
+        L = centre.length
+        self.L = L
+        self.line_lat = np.array([float((line.xy[j] - centre.xy[centre.nearest(line.xy[j])]) @
+                                        centre.normal[centre.nearest(line.xy[j])]) for j in range(line.n)])
+        straight = np.abs(line.kappa) < 0.003
+        left = np.zeros(line.n)                             # metres of straight left ahead of each line point
+        run = 0.0
+        for k in range(2 * line.n - 1, -1, -1):
+            j = k % line.n
+            run = run + line.ds if straight[j] else 0.0
+            if k < line.n:
+                left[j] = run
+        self.left = left
+        o = np.argsort(line_cs)                             # the line's lateral by centre-line s (lat_at)
+        self.cs_sorted, self.lat_sorted = np.asarray(line_cs, float)[o], self.line_lat[o]
+        self.reset()
+
+    def lat_at(self, s):
+        """The line's lateral at centre-line s: where the own path (line + offset) runs when it gets there."""
+        k = int(np.searchsorted(self.cs_sorted, s % self.L)) % len(self.cs_sorted)
+        return float(self.lat_sorted[k])
+
+    def reset(self):
+        self.mode, self.lane, self.target, self.off = 'line', 0.0, None, 0.0
+        self.held = 0.0
+        self.slow = False
+        self.green_s = 0.0
+        self.j = None
+        self.grid_lat = None                                # the lane it starts in (the staggered grid)
+
+    def gap(self, s_other, s_me):
+        return (s_other - s_me + self.L / 2) % self.L - self.L / 2
+
+    def decide(self, p, v, others, rc, dt):
+        c, line = self.c, self.line
+        self.j = j = line.nearest(p, self.j)
+        i = c.nearest(p)
+        s_me = (i * c.ds + float((p - c.xy[i]) @ c.tangent[i])) % self.L
+        lat_me = float((p - c.xy[i]) @ c.normal[i])
+        lat_line = float(self.line_lat[j])
+        form = rc.get('flag') == 'formation'
+        if self.grid_lat is None:                           # start in the grid lane (no swerve onto the line)
+            self.grid_lat = lat_me
+            self.off = lat_me - lat_line
+        cars = [(k, self.gap(o[0], s_me), o[1], o[2]) for k, o in others.items()]
+        age = {k: (o[3] if len(o) > 3 else 0.0) for k, o in others.items()}
+        meas = {k: (o[4] if len(o) > 4 else True) for k, o in others.items()}
+        v_lim = None                                         # a car ahead in the own path where that car is
+        ahead = [x for x in cars if 0.0 < x[1] < 80.0 and abs(x[2] - (self.lat_at(s_me + x[1]) + self.off)) < 2.8]
+        near = min(ahead, key=lambda x: x[1]) if ahead else None
+        if near is not None:                                 # follow at a time gap: 8 m + 0.3 s (18 m in formation)
+            _, g, _, vb = near
+            v_lim = max(5.0, vb + 0.5 * (g - (18.0 if form else FOLLOW_M + FOLLOW_S * v)))
+            # and never faster than lets it brake to the other's speed within the gap (FOLLOW_DECEL, 7 m kept)
+            v_lim = min(v_lim, math.sqrt(max(0.0, vb * vb + 2.0 * FOLLOW_DECEL * (g - 7.0))))
+            self.held = self.held + dt if g < 30.0 else 0.0
+        else:
+            self.held = 0.0
+        if form:
+            mx = rc.get('max_velocity_kmh')
+            if mx:
+                v_lim = min(v_lim if v_lim is not None else 1e9, mx / 3.6 - 1.5)
+            self.mode = 'line'                               # formation: keep the grid lane (single file)
+            self.off = self._move(self.off, self.grid_lat - lat_line, cars, lat_line, dt)
+            return self.off, v_lim
+        plan_here = float(self.vplan[j])
+        slow = (near is not None and near[1] < 40.0 and near[3] < SLOW_PASS_V and meas.get(near[0], True)
+                and plan_here > 25.0 and self.left[j] > 120.0)  # a slow or stopped car (measured), on a straight
+        self.green_s = self.green_s + dt if not form else 0.0
+        if self.mode == 'line' and near is not None and ((near[1] < 45.0 and self.left[j] > 220.0 and v > 25.0
+                                                          and self.green_s > NO_PASS_S
+                                                          and (plan_here > near[3] + 1.5 or self.held > 2.0)) or slow):
+            lane = self._free_lane(near, cars, j)
+            if lane is not None:
+                self.mode, self.lane, self.target, self.slow = 'pass', lane, near[0], slow
+        if self.mode == 'pass':
+            tgt = next((x for x in cars if x[0] == self.target), None)
+            brake_d = (v * v - float(self.vplan[(j + int(self.left[j] / line.ds)) % line.n]) ** 2) / (2 * 30.0)
+            clear = 10.0 + 2.0 * age.get(self.target, 0.0)      # clear of it: 10 m, more the longer it is unseen
+            if tgt is None or tgt[1] < -clear:
+                self.mode = 'rejoin'
+            elif not self.slow and self.left[j] < brake_d + v * (0.8 + abs(self.off) / 3.0) and tgt[1] > -4.0:
+                self.mode = 'rejoin'                     # no room to finish (and to move back): drop back behind it
+                v_lim = min(v_lim if v_lim is not None else 1e9, max(5.0, tgt[3] - 4.0))
+            else:
+                want = self.lane - lat_line
+                self.off = self._move(self.off, want, cars, lat_line, dt)
+                lane_cars = [x for x in cars if 0.0 < x[1] < 60.0
+                             and abs(x[2] - (self.lat_at(s_me + x[1]) + self.off)) < 2.6]
+                v_lim = None
+                if lane_cars:
+                    _, g, _, vb = min(lane_cars, key=lambda x: x[1])
+                    v_lim = min(max(5.0, vb + 0.5 * (g - (FOLLOW_M + FOLLOW_S * v))),
+                                math.sqrt(max(0.0, vb * vb + 2.0 * FOLLOW_DECEL * (g - 7.0))))
+                return self.off, v_lim
+        if rc.get('blue') and self.left[j] > 100.0:
+            room = self.W / 2 - 1.6
+            want = float(np.clip(lat_line + 3.5 if lat_line < 0 else lat_line - 3.5, -room, room)) - lat_line
+            self.off = self._move(self.off, want, cars, lat_line, dt)
+            v_lim = min(v_lim if v_lim is not None else 1e9, 0.92 * plan_here)
+            return self.off, v_lim
+        if self.mode == 'rejoin' and abs(self.off) < 0.2:
+            self.mode = 'line'
+        self.off = self._move(self.off, 0.0, cars, lat_line, dt, rate=1.0 if self.mode == 'line' else 3.0)
+        return self.off, v_lim
+
+    def _move(self, off, want, cars, lat_line, dt, rate=3.0):
+        """Move the lane offset towards `want` at most `rate` m/s sideways (3; back onto the line 1), never towards a
+        car within 7 m along the track on that side."""
+        step = float(np.clip(want - off, -rate * dt, rate * dt))
+        if abs(step) < 1e-9:
+            return off
+        me = lat_line + off
+        for _, g, lat, _ in cars:
+            if abs(g) < 7.0 and (lat - me) * step > 0 and abs(lat - me) < 3.2:
+                return off
+        return off + step
+
+    def _free_lane(self, near, cars, j):
+        room = self.W / 2 - 1.4
+        n = self.line.n
+        k_next = float(np.mean(self.line.kappa[(j + int(self.left[j] / self.line.ds) + np.arange(5, 30)) % n]))
+        cands = [x for x in (near[2] + 4.2, near[2] - 4.2) if abs(x) <= room]
+        cands.sort(key=lambda x: -x * np.sign(k_next))       # the inside of the next corner first
+        for lane in cands:
+            if all(not (-12.0 < g < 30.0 and abs(lat - lane) < 2.6) for k, g, lat, _ in cars if k != near[0]):
+                return lane
+        return None
+
+
 class Reference:
     def __init__(self, spec, seat, seed=0):
         self.spec, self.seat = spec, seat
@@ -211,6 +485,8 @@ class Reference:
         cl = np.asarray(geo['centreline'], float)
         self.centre = Path(cl, ds=2.0)
         self.W = geo['width_m']
+        self.kerb = float(geo.get('kerb_m', 1.2))
+        self.barrier = float(geo.get('barrier_offset_m', self.W / 2 + self.kerb + 12.0))
         # the act's lead (core 0.5.0, e = r + L): game spec action.layer_delay_steps (+ the layer's effect delay), 0
         # for the driving layer; it was the declared reaction delay D = 3, now removed
         act, tm = spec.get('action') or {}, spec.get('timing') or {}
@@ -218,6 +494,7 @@ class Reference:
         self.dt = spec['race_timing']['control_dt']
         self.delay = lead * self.dt
         self.passing = spec['config']['format'] == 'passing'
+        self.race = spec['config']['format'] == 'race'
         c4 = self.centre.xy[::2]; n4 = self.centre.normal[::2]           # its own minimum-curvature line
         off = min_curvature_offsets(c4, n4, self.W / 2 - 1.8)
         self.line = Path(c4 + off[:, None] * n4, ds=2.0)
@@ -251,6 +528,10 @@ class Reference:
         self.k_copy = False                                       # follow its speed profile at your position (narrow play)
         self.k_window, self.k_start, self.k_decel, self.k_bmargin = 45.0, 0.4, 34.0, 0.8   # when to attack, when to give up
         self.v_scale = 1.0
+        if self.race:
+            self.craft = RaceCraft(self.centre, self.line, self.line_cs, self.v0, self.W)
+            me = spec['config']['your_car']
+            self.hues = {f['seat']: paint_hue(f['paint_rgba']) for f in spec['config']['field'] if f['seat'] != me['seat']}
         self.reset()
 
     def reset(self):
@@ -315,6 +596,8 @@ class Reference:
     def act(self, view):
         st = view.get("state") or {}
         own = st.get("own") or {}
+        if self.race:
+            return self.race_act(view, st, own)
         if st.get("match_over") or st.get("awaiting_review") or own.get("dnf"):
             return None
         if st.get("unit") != self.unit:
@@ -450,6 +733,77 @@ class Reference:
                 self.off_hold *= math.exp(-dt / 1.0)
             return self.off_hold, max(5.0, min(vb - 6.0, 0.85 * float(self.vprof[j])))
         return 0.0, None                                         # rejoin: back on the line, ahead of the defender
+
+    # ---------------------------------------------------------------- the race (racing-full-5)
+    def race_others(self, view, ins, t):
+        """The other cars as {seat: (centre-line s, lateral, speed, age_s)}: the camera's sightings (by paint hue)
+        with each car tracked along the track between them. Its speed is the slope of a line through its sightings of
+        the last 0.5 s (at least 3 over 0.15 s); before that 0.6 x the own speed (a car first seen is taken as slow,
+        never as fast). A sighting behind the own car (a projection onto another part of the circuit) or 15 m off the
+        track's prediction starts the track afresh. A car not seen for 3 s is dropped, one last seen within 25 m (it
+        left the view beside the car: being passed or passing) after 12 s, and at once when its prediction puts it in
+        the camera's view (6-70 m ahead) unseen for 0.3 s, or 40 m behind."""
+        img = decode(view)
+        seen = detect_cars(img, ins, self, self.hues) if img is not None else {}
+        L = self.centre.length
+        p = np.array([ins['x_m'], ins['y_m']])
+        i = self.centre.nearest(p)
+        s_me = i * self.centre.ds + float((p - self.centre.xy[i]) @ self.centre.tangent[i])
+        lat_me = float((p - self.centre.xy[i]) @ self.centre.normal[i])
+        tr = getattr(self, 'tracks', {})
+        for sid, (s_rear, lat, dist) in seen.items():
+            s_c = (s_rear + 2.6) % L
+            if (s_c - s_me + L / 2) % L - L / 2 < -2.0:              # behind the front camera: not this car
+                continue
+            old = tr.get(sid)
+            hist = []
+            if old:
+                s_pred = old['s'] + (old['v'] or 0.0) * max(0.0, t - old['t'])
+                if abs((s_c - s_pred + L / 2) % L - L / 2) < 15.0:
+                    hist = [h for h in old['hist'] if t - h[0] <= 0.5]
+            su = s_c if not hist else hist[-1][1] + (s_c - hist[-1][1] + L / 2) % L - L / 2
+            hist.append((t, su))
+            v = 0.6 * self._v_now
+            if len(hist) >= 3 and hist[-1][0] - hist[0][0] >= 0.15:
+                tt_, ss_ = np.array(hist).T
+                v = float(np.clip(np.polyfit(tt_ - tt_[-1], ss_, 1)[0], 0.0, 100.0))
+            elif old and hist[:-1]:
+                v = min(old['v'], 0.6 * self._v_now) if old['v'] is not None else v
+            tr[sid] = dict(s=s_c, lat=lat, v=v, t=t, seen=t, dist=dist, hist=hist)
+        for sid, o in list(tr.items()):
+            if o['seen'] == t:
+                continue
+            if t - o['seen'] > (12.0 if o.get('dist', 99.0) < 25.0 else 3.0):
+                del tr[sid]
+                continue
+            o['s'] = (o['s'] + (o['v'] or 0.0) * max(0.0, t - o['t'])) % L
+            o['t'] = t
+            g = (o['s'] - s_me + L / 2) % L - L / 2
+            if (6.0 < g < 70.0 and abs(o['lat'] - lat_me) < 0.9 * g and t - o['seen'] > 0.3) or g < -40.0:
+                del tr[sid]                                  # where the camera would see it, unseen: not there
+        self.tracks = tr
+        return {sid: (o['s'], o['lat'], o['v'] or 0.0, t - o['seen'], len(o.get('hist') or []) >= 3)
+                for sid, o in tr.items()}
+
+    def race_act(self, view, st, own):
+        if st.get("match_over") or own.get("status", "running") != "running":
+            return None
+        ins = own.get("ins")
+        if not ins:
+            return None
+        t = float(st.get("unit_time_s") or 0.0)
+        dt = max(0.0, t - self.t); self.t = t
+        if 0 < dt < 0.5:
+            self.obs_dt = 0.9 * self.obs_dt + 0.1 * dt
+        self.drv.delay = self.delay + 0.5 * self.obs_dt
+        rc = st.get("race_control") or {}
+        v = math.hypot(ins['vx_m_s'], ins['vy_m_s'])
+        self._v_now = v
+        others = self.race_others(view, ins, t)
+        offset, v_limit = self.craft.decide(np.array([ins['x_m'], ins['y_m']]), v, others, rc, max(dt, self.dt))
+        wheel = own.get('wheel_speeds_m_s') or [0, 0, 0, 0]
+        return self.drv.act(self.line, self.vprof, self.aprof, ins, wheel, own.get('rpm', 3500), int(own.get('gear', 1)),
+                            offset, v_limit)
 
     def review(self, reply):
         return ("The unit ended.", "Same plan: the reference line, the speed plan, and for passing the slipstream pass.")

@@ -13,14 +13,14 @@ status = "filled"
 # the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents); the record
 # nodes pool sports/athletics/retest_metrics.py's counts over the checkpoint's re-test matches (6 seeds x 3 races)
 node = [
-  { id = "starts", layer = 1, zh = "起跑不摔", en = "starts without falling", card = ["a3"], source = "record", pool = true, num = "starts", den = "races", min_n = 6, op = ">=", value = 0.9, crit_zh = "跑过 5 m、没抢跑的趟 ≥ 90 %", crit_en = "races past 5 m without a false start >= 90 %" },
-  { id = "upright", layer = 1, zh = "全程不摔", en = "stays upright", card = ["a3", "a2"], source = "record", pool = true, num = "upright", den = "races", min_n = 6, op = ">=", value = 0.8, crit_zh = "全程没倒地的趟 ≥ 80 %", crit_en = "races without a fall >= 80 %" },
-  { id = "finishes", layer = 2, zh = "跑完", en = "finishes", card = ["a2", "a1"], source = "record", pool = true, num = "finished", den = "races", min_n = 6, op = ">=", value = 0.8, crit_zh = "跑完的趟 ≥ 80 %", crit_en = "races finished >= 80 %" },
-  { id = "no_foul", layer = 2, zh = "无犯规", en = "no foul", card = ["b1"], source = "record", pool = true, num = "no_foul", den = "races", min_n = 6, op = ">=", value = 0.9, crit_zh = "没抢跑、没出道的趟 ≥ 90 %", crit_en = "races without a false start or a lane foul >= 90 %" },
-  { id = "speed_12", layer = 3, zh = "成绩 ≤ 参考 1.2 倍", en = "within 1.2 x the reference", card = ["a2", "a4"], source = "score", op = ">=", value = 0.83, crit_zh = "对参考程序的平均比值 ≥ 0.83", crit_en = "mean ratio to the reference >= 0.83" },
-  { id = "consistent", layer = 3, zh = "三次稳定", en = "consistent attempts", card = ["a4"], source = "record", metric = "cv", op = "<=", value = 0.05, crit_zh = "三趟都跑完、用时变异 ≤ 5 % 的比赛 ≥ 2/3", crit_en = "matches with all 3 races finished and a CV of the times <= 5 % >= 2/3" },
-  { id = "near_reference", layer = 4, zh = "接近参考程序", en = "near the reference", card = ["a2", "a3"], source = "score", op = ">=", value = 0.9, crit_zh = "对参考程序的平均比值 ≥ 0.9", crit_en = "mean ratio to the reference >= 0.9" },
-  { id = "beats_reference", layer = 4, zh = "超过参考程序", en = "beats the reference", card = ["a2", "a3"], source = "score", op = ">=", value = 1.0, crit_zh = "对参考程序的平均比值 ≥ 1.0", crit_en = "mean ratio to the reference >= 1.0" },
+  { id = "starts", layer = 1, en = "starts without falling", card = ["a3"], source = "record", pool = true, num = "starts", den = "races", min_n = 6, op = ">=", value = 0.9, crit_en = "races past 5 m without a false start >= 90 %" },
+  { id = "upright", layer = 1, en = "stays upright", card = ["a3", "a2"], source = "record", pool = true, num = "upright", den = "races", min_n = 6, op = ">=", value = 0.8, crit_en = "races without a fall >= 80 %" },
+  { id = "finishes", layer = 2, en = "finishes", card = ["a2", "a1"], source = "record", pool = true, num = "finished", den = "races", min_n = 6, op = ">=", value = 0.8, crit_en = "races finished >= 80 %" },
+  { id = "no_foul", layer = 2, en = "no foul", card = ["b1"], source = "record", pool = true, num = "no_foul", den = "races", min_n = 6, op = ">=", value = 0.9, crit_en = "races without a false start or a lane foul >= 90 %" },
+  { id = "speed_12", layer = 3, en = "within 1.2 x the reference", card = ["a2", "a4"], source = "score", op = ">=", value = 0.83, crit_en = "mean ratio to the reference >= 0.83" },
+  { id = "consistent", layer = 3, en = "consistent attempts", card = ["a4"], source = "record", metric = "cv", op = "<=", value = 0.05, crit_en = "matches with all 3 races finished and a CV of the times <= 5 % >= 2/3" },
+  { id = "near_reference", layer = 4, en = "near the reference", card = ["a2", "a3"], source = "score", op = ">=", value = 0.9, crit_en = "mean ratio to the reference >= 0.9" },
+  { id = "beats_reference", layer = 4, en = "beats the reference", card = ["a2", "a3"], source = "score", op = ">=", value = 1.0, crit_en = "mean ratio to the reference >= 1.0" },
 ]
 
 [retest]

@@ -10,7 +10,7 @@ Formats (sport.toml [formats]):
   trick       (gen-2, flat ground) the trick show: a flat-ground take-off (no kicker) over a seeded row of parked
               vehicles (levels 1-2: 2-5 cars crosswise; level 3: a 3.5-4.5 m truck with 0-2 sedans in front), a flat
               landing deck; every run filled to the rated 690 bar
-  trickopen   (gen-2 variant of trick, 10-22) the same courses; 2 practice + 3 scored runs (Chi 11-01, the FIS Big Air
+  trickopen   (gen-2 variant of trick, 10-22) the same courses; 2 practice + 3 scored runs (11-01, the FIS Big Air
               rule); the total = the best two scored jumps of different tricks, judged by novelty (the full rules are
               stated; the objective is open: score as high as possible). Task A since 10-23
   distanceflight (gen-2, flat ground) the distance flight: a take-off line on the flat floor, a seeded row beyond it,
@@ -53,7 +53,7 @@ FLAT_LEVEL = {
             row_gap=(6.0, 8.0)),
 }
 FLAT_FORMATS = ("trick", "distanceflight", "trickopen")
-FILL_BAR = 690.0                     # flat formats (Chi 11-01, final): every run is filled to the rated 690 bar (10,000 psi, the
+FILL_BAR = 690.0                     # flat formats (11-01, final): every run is filled to the rated 690 bar (10,000 psi, the
                                      # official tank rating; ~321-333 kg of nitrogen at 273-303 K); the unveiling's demo used
                                      # about 250 kg, a full fill keeps the trick space (the flips need ~190 kg of gas)
 # the course draw's stream label per format: trickopen flies the trick show's courses; the distance flight keeps the

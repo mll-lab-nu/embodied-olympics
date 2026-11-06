@@ -1,10 +1,10 @@
 # framework/task/defaults.toml: every value the Task framework assumes for an item that is not decided yet (the
-# decision list review-notes/handoff/fwspec_decisions_1020.md, reader ?doc=fwspecdec) or that no sport declares
+# framework decisions) or that no sport declares
 # yet, in one place (framework/task/defaults.py reads it). A TaskSpec built on one of these names it in the lock's
 # provenance (`gaps`: the freeze tool refuses a lock with gaps); changing a value here changes the TaskSpecs and with
 # them the releases.
 
-[safety_cap]                       # decision 1 (option A, the lead 10-21): the platform safety cap (wall clock from t0;
+[safety_cap]                       # decision 1 (option A): the platform safety cap (wall clock from t0;
 rule = "worst_case"                # hitting it voids the match) = ceil(1.05 x the worst-case legal duration) from the
                                    # sport's sport.toml [termination] bounds; a sport without them: the task's Harbor
                                    # agent time limit ([[tasks]] agent_timeout_s, default 7200 s), a gap: no freeze
@@ -12,7 +12,7 @@ rule = "worst_case"                # hitting it voids the match) = ceil(1.05 x t
 [continuity]                       # decision 6: fresh and persistent are two releases
 persistent_key_suffix = "persistent"
 
-[action]                           # decision 3 and fw_pattern §7 decision 4
+[action]                           # decisions 3 and 4
 layer_delay = "action_layer"       # L = the action layer's delay_steps (plugin facts; 0 for every sport today)
 in_flight = "L+1"                  # actions in flight per robot (core 0.5.0: e = r + L, so L + 1 open at most)
 
@@ -23,11 +23,23 @@ world_lag_max_s = 2.0              # and a single spike (s), an abort at once. U
 late_step_p99_s = 0.05             # (the legal full-load test) these are the decided defaults
 render_miss_fraction = 0.01
 render_miss_floor = 2              # a miss fraction breaches only above this many late items too (MAINPORT 10-21, the
-plan_miss_fraction = 0.01          # decided by the lead 10-21; 1 late act of 65 had voided a duel): late >
+plan_miss_fraction = 0.01          # decided 10-21; 1 late act of 65 had voided a duel): late >
 plan_miss_floor = 2                # max(fraction x total, floor), i.e. at least 3 late and over 1 %
-model_access_min_s = 120           # model access lost (10-21): a seat may lose up to max(min_s, match_fraction x the
-model_access_match_fraction = 0.05 # session's duration: preparation + match, Chi 10-21) to model-service failures
-                                   # (gateway and provider alike; the lost time counts the whole session too)
+model_access_min_s = 300           # model access lost (floor 300 s): a seat may
+model_access_match_fraction = 0.05 # lose up to max(min_s, match_fraction x the session's duration: preparation +
+                                   # match) to model-service failures (gateway and provider alike), not
+                                   # counting the preparation outage given back (below); play and reviews count
+model_access_prep_giveback_max_s = 600   # model access a seat lost in the preparation (t0 to
+                                   # the kick-off) is given back to that seat up to this cap: its own preparation
+                                   # deadline moves later by it (core/phases.py; the world waits in the preparation
+                                   # anyway) and those seconds do not count. 600 s: a whole stream stall with its
+                                   # reconnect (~150 s) four times over, or a 10-minute provider incident; the
+                                   # kick-off and the wall cap move at most 10 min (the Runner's outer bounds add
+                                   # it); a longer preparation outage counts its rest toward the floor above
+turn_based_timing = "n/a"          # a turn-based Task (sport.toml [sport] protocol = "turn": the world
+                                   # waits for each act) keeps only the model access lost tolerance above; its world
+                                   # lag, late steps, render and plan misses (and their floors) are recorded as this
+                                   # value, never left blank, and the Judge applies no timing threshold to it
 
 [practice]                         # decision 2 and design review D5
 sidecar_mount = "public"           # what a practice sidecar mounts: only the public list (the practice tree), so it
@@ -56,7 +68,7 @@ file = "/app/output/controller.toml"   # window_s fits inside timing.grace_s (sp
                                    # tokens the request names (not enforced; the record counts the calls after the end)
 diagnosis_file = "/app/output/DIAGNOSIS.md"   # a persistent Task only (PERSISTIMPL 11-02, mechanism B): in the
                                    # post-match window the seat reviews the whole match into this file; it carries over
-persistent_window_s = 600          # Chi 11-02: a persistent Task's post-match window (controller.toml + DIAGNOSIS.md),
+persistent_window_s = 600          # a persistent Task's post-match window (controller.toml + DIAGNOSIS.md),
                                    # time only: no token budget is named
 persistent_grace_s = 660           # a persistent Task's timing.grace_s: the window + POST_MATCH_MARGIN_S (30 s) + 30 s
 
@@ -72,49 +84,54 @@ game_loop_calls_per_s = 70         # a shell loop of `game status` + `game act`:
                                    # 0 = not stated
 client_doc = "python3 -m pydoc ro_client"   # where the seat reads the client library's documentation
 
-[seat.cpus]                        # Chi 10-31 (SEATCPU option B): the seat's CPU budget, the same for every sport: one
+[seat.cpus]                        # the seat's CPU budget, the same for every sport: one
 athlete = 16                       # whole L3 cache domain of the official machine (8 cores / 16 threads; core/machine.py
 engineer = 16                      # VCPU_PER_L3_DOMAIN). The unit is the vCPU: one hardware thread (a logical CPU; a
                                    # physical core with SMT has two). All of a seat's containers (player, practice service, skill) share these
                                    # vCPUs as one cpuset; sport.toml [pool] declares no cpus. A platform seat (core
                                    # 0.5.6, core/platform_seat.py TRACK_CPUS) is a player seat's size until its sport
-                                   # declares a measured one ([platform_seat] cpus + measured, Chi 11-01); the world
+                                   # declares a measured one ([platform_seat] cpus + measured); the world
                                    # container and the machine: core/machine.py
 
-[seat.memory]                      # Chi 11-01 (SEATRES): an Engineer seat's memory, the same for every sport: the
+[seat.memory]                      # an Engineer seat's memory, the same for every sport: the
 engineer = "32g"                   # seat's one pool (player + its practice service + its skill container; every
                                    # Engineer seat has a pool, with or without a sport.toml [pool]). A sport's or a
                                    # task's [pool] memory may raise it, never lower it (tools/generate.py refuses).
                                    # Athlete seats have no framework value: the sport's [pool] (16g when it names
                                    # none), else the player container's own 4g
 
-[seat.pids]                        # Chi 11-01 (SEATRES): the pids limit of an Engineer seat's player container, the
+[seat.pids]                        # the pids limit of an Engineer seat's player container, the
 engineer = 8192                    # same for every sport (raise only, as memory); the practice service and the skill
                                    # container keep their own (256 / 64). Athlete: the sport's [pool] pids (512 when
                                    # it names none), else 128
 
-[seat.min_cpus]                    # the minimum stable seat for outside users (SEATCPU, Chi 10-31): informational,
+[seat.min_cpus]                    # the minimum stable seat for outside users (SEATCPU): informational,
 athlete = 4                        # never the official seat (TaskSpec machine.min_seat, the task README); a sport may
 engineer = 8                       # declare its own: sport.toml [machine] min_seat_vcpu (a number or a table by
                                    # "<track>", "<format>.<track>", default)
 
-[seat.gpu]                         # Chi 10-31: the official seat GPU (a task whose seats get one: [pool] gpus = 1) is
+[seat.gpu]                         # the official seat GPU (a task whose seats get one: [pool] gpus = 1) is
 class = "rtxpro6000/mig-2g.48gb+gfx"   # half an NVIDIA RTX PRO 6000 Blackwell, one MIG 2g.48gb+gfx instance. `class`
 model = "NVIDIA RTX PRO 6000 Blackwell"   # is the TaskSpec's seat_resources.gpu_class ("<model>/mig-<profile>":
 mig_profile = "2g.48gb+gfx"        # framework/backends/base.py gpu_class_matches; a whole card is not of the class)
 memory_gb = 48                     # the instance's GPU memory
-equivalent = "about 1.1 × an RTX 4090"   # the documented equivalence (Chi 10-31; the class before was "rtx4090",
+equivalent = "about 1.1 × an RTX 4090"   # the documented equivalence (the class before was "rtx4090",
                                    # one whole RTX 4090 with 24 GB per seat)
 
-[machine.multi]                    # Chi 11-02: formats with more than 2 player seats use one 96-vCPU machine (the
+[machine.multi]                    # formats with more than 2 player seats use one 96-vCPU machine (the
 seats_over = 2                     # c4d-highcpu-96 class: 6 L3 domains x 16 vCPU); every seat keeps its 16 vCPU (one
 vcpu = 96                          # whole domain), the world its 12; duels and single-seat formats stay on the 48-vCPU
 class = "c4d-highcpu-96"           # machine (core/machine.py). tools/generate.py machine(): a task with more than
 l3_domains = 6                     # seats_over player seats gets machine_vcpu = vcpu, machine_class = class, and fits
+gpu_class = "g4-standard-96"       # TEAMHSL 11-04: such a task with GPU seats: 96 vCPU + 2 RTX PRO 6000
+gpu_halves = 4                     # = 4 MIG 2g.48gb halves (one per seat; the team_match's 3 fit)
+gpu_class_large = "g4-standard-192"  # TEAMDUEL 11-04: GPU seats beyond gpu_halves (the team duel's 6): 192 vCPU
+gpu_halves_large = 8               # + 4 RTX PRO 6000 = 8 MIG halves, the whole machine for one match
+vcpu_large = 192
                                    # against it; its compose has no default cpusets (tools/pool_alloc.py places the
                                    # seats on the host's L3 domains)
 
-[machine.layout]                   # the official machine's CPUs (g4-standard-48, Chi 10-31): L3 domain d = cores 8d to
+[machine.layout]                   # the official machine's CPUs (g4-standard-48): L3 domain d = cores 8d to
 system = "0,24"                    # 8d + 7, the two threads of core c are c and c + 24. The compose defaults when no
 world = "1-6,25-30"                # allocator runs: the system on core 0, the world's 12 vCPU on cores 1-6 (domain 0,
 domains = ["8-15,32-39", "16-23,40-47"]   # core 0's), then one whole domain per player seat and per platform seat in
@@ -122,15 +139,15 @@ domains = ["8-15,32-39", "16-23,40-47"]   # core 0's), then one whole domain per
                                    # no default (compose stops: run tools/pool_alloc.py). The allocator places the
                                    # same layout on any host from its sysfs L3 domains
 
-[safe_action]                      # fw_pattern 3.9 item 4: no sport declares its safe action yet (always a gap)
+[safe_action]                      # no sport declares its safe action yet (always a gap)
 realtime_on_silence = "hold_last"  # the core applies nothing new; the plugin keeps the last command in force
 turn_on_silence = "stop"           # nothing moves while nobody acts
 on_exit = "stop"
 
-[review]                           # decided (fw_pattern §7 decision 3); the numbers are the core's
+[review]                           # decided; the numbers are the core's
 text_max_chars = 2000
 diagnostics = ["missing", "empty", "template"]
-wake_on = ["review", "full_time"]  # decided 10-24 (sol_early_exit_1024_zh.md): an exited seat is woken on its own
+wake_on = ["review", "full_time"]  # decided 10-24: an exited seat is woken on its own
 wake_max = 16                      # session at each review window due from it and once at full time (the post-match
 wake_calls = 24                    # request); at most wake_max review wakes per match, each ending after wake_calls
 wake_after_window_s = 120          # model calls, or wake_after_window_s after the review window closes (at most

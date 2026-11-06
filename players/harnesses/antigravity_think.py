@@ -2,8 +2,11 @@
 
   install       the pinned release tarball (RELEASES: the official updater manifest's URL and sha512), checked before it
                 is unpacked to $HOME/.local/bin/agy; no auto-update
-  run           `agy -p <task> --output-format stream-json --model <m> --effort <e> --dangerously-skip-permissions
-                --add-dir $PWD` (`--continue` on a resume); stream-json carries per-step token usage
+  run           `agy --prompt=<task> --output-format=stream-json --model <m> --effort <e> --dangerously-skip-permissions
+                --add-dir $PWD` (`--continue` on a resume); stream-json carries per-step token usage. The `=` form of
+                --output-format (agy parses Go-style flags: the same option) is the seat's harness mark
+                (wake.HARNESS_MARKS, wake_watch.HARNESS_MARKS): the re-wake's budget stop finds agy, and the wake
+                prompt's "your programs running" leaves it out (its command line holds the task text, /app/output)
   api_key       settings modelProvider = "gemini", GEMINI_API_KEY=<placeholder>, GOOGLE_GEMINI_BASE_URL=<proxy>: the
                 native Gemini API (POST /v1beta/models/<m>:streamGenerateContent); the proxy's route `gemini` adds the
                 user's GEMINI_API_KEY. agy's side model (gemini-3.1-flash-lite-preview: titles, checkpoints) is sent
@@ -13,7 +16,7 @@
                 `cloudcode` with the seat's own bearer; the OAuth refresh tunnels to the Google auth hosts only
                 (HTTPS_PROXY=<proxy>); verified 11-03 with a fake upstream: loadCodeAssist / listExperiments arrive at
                 the URL CLOUD_CODE_URL names
-  effort        gemini-4-argon: low | medium | high: `medium` (thinkingLevel MEDIUM; the proxy caps it too)
+  effort        gemini-4-argon: low | medium | high: `high` (players.toml, 11-03; thinkingLevel HIGH; the proxy caps it too)
   web           settings permissions deny read_url(*) and execute_url(*) (web pages, the browser subagent); the proxy
                 strips Search grounding / URL context from every request and refuses URL-fetched content
 Transcripts: Harbor's collection (brain/.../transcript_full.jsonl, the conversation db) into /logs/agent.
@@ -55,6 +58,9 @@ def settings(api_key_mode: bool, model: str | None) -> dict:
 
 class AntigravityThink(SeatThink, AntigravityCli):
     SESSION_PROBE = "ls -t $HOME/.gemini/antigravity-cli/conversations/*.db 2>/dev/null | head -1; true"
+    # how a session ended (session_end.py; the preparation wake): agy exits 0 when Gemini's filter blocks a
+    # reply (GEMRERUN 11-05), so its stream's `result` event tells; appended over the runs (`tee -a`)
+    END_STREAM = ("/logs/agent/antigravity.jsonl", "antigravity", True)
 
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):
         kwargs = self._seat_init(kwargs, think_proxy_url)
@@ -69,6 +75,12 @@ class AntigravityThink(SeatThink, AntigravityCli):
             raise ValueError(f"antigravity: no pinned release for version {self._version!r} "
                              f"(players/harnesses/antigravity_think.py RELEASES: {', '.join(RELEASES)})")
         url, sha512 = RELEASES[self._version]
+        # an installed seat image (apptainer_harness.installed_image) already holds the pinned binary in the seat
+        # user's home, and the match seat has no egress: keep it (GEMVM 11-05: the re-install failed "Could not
+        # resolve host" under --backend apptainer)
+        have = await self.exec_as_agent(environment, command=f"{AGY} --version 2>/dev/null || true")
+        if self._version in str(getattr(have, "stdout", "") or ""):
+            return
         await self.ensure_system_dependencies(environment, ("curl", "ca_certificates", "coreutils"))
         await self.exec_as_agent(environment, command=(
             "set -euo pipefail; d=$(mktemp -d); "
@@ -92,7 +104,7 @@ class AntigravityThink(SeatThink, AntigravityCli):
 
     def _command(self, instruction: str) -> str:
         model = bare(self.model_name)
-        parts = [AGY, "--dangerously-skip-permissions", "--output-format stream-json", '--add-dir "$PWD"',
+        parts = [AGY, "--dangerously-skip-permissions", "--output-format=stream-json", '--add-dir "$PWD"',
                  f"--model {shlex.quote(model)}" if model else "",
                  f"--effort {shlex.quote(self._effort)}" if self._effort else "",
                  "--continue" if self._resume else "",

@@ -414,7 +414,7 @@ def test_exploit_no_draw_tiebreaks():
 
 
 def test_round_robin_draw_and_playoff_shootout():
-    """core 0.5.2 (Chi 10-28 / 10-30): the fixture decides. Draws allowed (MatchConfig.draws = the declared draw
+    """core 0.5.2 (10-28 / 10-30): the fixture decides. Draws allowed (MatchConfig.draws = the declared draw
     point, a round-robin fixture): a level full time ends the match, the core calls it a draw (no winner), the
     observation's result has winner None. Not allowed (a playoff, the open board): the same level full time starts
     the shoot-out."""
@@ -641,7 +641,7 @@ def _fouls(w, kinds=None):
 
 
 def test_move_default_is_full_speed():
-    """soccer_ssl-5 (Chi 10-25: play has no speed limit): a move without max_speed runs at the robot's full 3 m/s,
+    """soccer_ssl-5 (10-25: play has no speed limit): a move without max_speed runs at the robot's full 3 m/s,
     as the built-in teams do; in a stop that is the referee's BOT_TOO_FAST_IN_STOP (1.5 m/s after a 2 s grace,
     rulebook §8.4.3.2; tests/test_rules.py test_stop_speed), and the same move with max_speed 1.4 is legal."""
     assert not hasattr(K, "DEFAULT_SPEED")
@@ -784,8 +784,29 @@ def test_practice_worlds_call_fouls_and_cards():
         assert not [e for e in clean if e["type"].startswith("BOT_CRASH")], (opponent, clean)
 
 
+def test_practice_first_with_every_opponent():
+    """REVSOC 11-05: a practice world's "first" (you / opponent / A / B) decides the kick-off with opponent self and
+    none too (it was dropped there: seat B's "first": "you" gave blue the kick-off); none refuses the absent team."""
+    f = DECL["formats"][FORMAT_OF["duel"]]
+    cfg = MatchConfig(sport="soccer_ssl", format=FORMAT_OF["duel"], seats=tuple(f["seats"]), seed=3, first="A",
+                      level=None, action_level="high", sides=f.get("sides"))
+    for seat, first, want in (("B", "you", "B"), ("B", "opponent", "A"), ("A", "opponent", "B"), ("A", "B", "B"),
+                              ("B", None, "A")):
+        cfg_p = P.SPORT.practice_config(cfg, seat, "self", 3, None, first=first)
+        assert cfg_p.first == want, (seat, first, cfg_p.first)
+    assert P.SPORT.practice_config(cfg, "B", "none", 3, None, first="you").first == "B"
+    assert P.SPORT.build(P.SPORT.practice_config(cfg, "B", "none", 3, None, first="you")).first_team == "yellow"
+    for bad in ("opponent", "X"):
+        try:
+            P.SPORT.practice_config(cfg, "B", "none", 3, None, first=bad)
+        except Refused:
+            pass
+        else:
+            raise AssertionError(f"none with first {bad} must be refused")
+
+
 def test_practice_none_takes_the_other_team_off_the_field():
-    """Practice opponent none (Chi 10-30): the other team is OFF THE FIELD: its robots are not built (not in the world,
+    """Practice opponent none (10-30): the other team is OFF THE FIELD: its robots are not built (not in the world,
     the MuJoCo model, the render scene, the SSL-Vision packets, the tracker or the truth), /set refuses "opponents"
     (409), the referee runs with one team (a goal, the other team's kick-off goes into play by its timeout, the other
     team never places the ball), and the match (both teams) is unchanged. A seat B of a duel keeps yellow only."""
@@ -840,6 +861,52 @@ def test_practice_none_takes_the_other_team_off_the_field():
         assert ref._placing_team() == "blue"
         ref.placement_failed = ["blue"]
         assert ref._placing_team() is None
+
+
+def test_spectator_scene_numbers_only_for_spectators():
+    """11-05 (spectator_view.py): the replay video's scene is the match scene with each robot's top pattern
+    replaced by a team-coloured cover with its number printed on it (on the robot's body: it turns with the robot,
+    within TOP_TEXT_R and behind the front chord) and its number on its sides: the same bodies and joints (the video
+    draws render_state()), nothing that collides or weighs; the players' scene (scene()) keeps every vision pattern
+    geom and has no number. The video is 1280 x 720 ([broadcast] camera and video_size)."""
+    import spectator_view as SV
+
+    m, _layer = build("duel")
+    cfg = m.cfg
+    match_xml = P.SPORT.scene(cfg).xml
+    match = mujoco.MjModel.from_xml_string(match_xml)
+    spec = mujoco.MjModel.from_xml_string(P.SPORT.spectator_scene(cfg).xml)
+    assert (spec.nq, spec.njnt, spec.nbody, spec.nmocap) == (match.nq, match.njnt, match.nbody, 0)
+    assert [spec.joint(j).name for j in range(spec.njnt)] == [match.joint(j).name for j in range(match.njnt)]
+    assert not hasattr(m, "spectator_state")                       # the video draws render_state()
+    names = lambda mdl: {mdl.geom(g).name for g in range(mdl.ngeom)}  # noqa: E731
+    pattern = {n for n in names(match) if "pattern" in n}
+    assert len(pattern) == 5 * len(m.w.ids)                       # the players' scene: every pattern geom
+    assert not {n for n in names(spec) if "pattern" in n}           # the spectators': none
+    extra = names(spec) - names(match)
+    assert extra and all("_num_" in n for n in extra), sorted(extra)[:5]
+    for g in range(spec.ngeom):
+        if spec.geom(g).name in extra:
+            assert spec.geom_contype[g] == 0 and spec.geom_conaffinity[g] == 0
+    assert "_num_" not in match_xml
+    geo = P._robot_geometry(m.w.body)
+    d = mujoco.MjData(spec)
+    mujoco.mj_forward(spec, d)
+    for t, n in m.w.ids:                                            # printed on the robot's top, inside its outline
+        g = spec.geom(f"{t}{n}_num_top")
+        assert spec.body(spec.geom_bodyid[g.id]).name == f"{t}{n}_robot"
+        mid = spec.geom_dataid[g.id]
+        v = spec.mesh_vert[spec.mesh_vertadr[mid]:spec.mesh_vertadr[mid] + spec.mesh_vertnum[mid]]
+        b = spec.geom_bodyid[g.id]
+        local = (v @ d.geom_xmat[g.id].reshape(3, 3).T + d.geom_xpos[g.id] - d.xpos[b]) @ d.xmat[b].reshape(3, 3)
+        assert np.all(local[:, 2] > geo["height"]) and np.all(local[:, 2] < geo["height"] + 0.003)
+        assert np.all(np.hypot(local[:, 0], local[:, 1]) <= SV.TOP_TEXT_R + 1e-6)
+        assert np.all(local[:, 0] <= geo["front"] - SV.TOP_FRONT_GAP + 1e-6)
+    for n in range(P.N):                                            # every number large on the top
+        size, _zc = SV.top_size(n, geo["front"])
+        assert size["half_h"] > 0.035, (n, size)
+    cam = DECL["broadcast"]["camera"]
+    assert (cam["width"], cam["height"], DECL["broadcast"]["video_size"]) == (1280, 720, "1280x720")
 
 
 # ------------------------------------------------------------------------------------------------ runner

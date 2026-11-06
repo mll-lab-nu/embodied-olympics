@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What a change can affect, so fw CI runs only that (.github/workflows/fw-ci.yml, job `scope`; Chi 10-30).
+"""What a change can affect, so fw CI runs only that (.github/workflows/fw-ci.yml, job `scope`).
 
     python3 tools/ci/scope.py BASE HEAD [--github-output FILE]
 

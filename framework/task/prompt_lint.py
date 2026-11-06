@@ -22,7 +22,7 @@ Checks (each problem names what is wrong):
   fixture       the winner line is the fixture's: a Task with a draw point says "ends as a draw" (and names no
                 shoot-out, penalty, sudden death or coin toss, nor "no draws") exactly in a fixture that allows a draw;
                 every other fixture keeps the tiebreaks
-  policies      Chi 10-31: chapter 5 has one "Platform policy" line per id of the TaskSpec's tools.policies (the
+  policies      chapter 5 has one "Platform policy" line per id of the TaskSpec's tools.policies (the
                 catalog sentence of bodies/policies.toml, in the list's order) and none for an empty list
   10-30 lines   each only where it applies, from config and `game spec`: the movable camera (Engineer, the sport's
                 robot camera on a link actuated joints move; those joints named), the Engineer's command names (the
@@ -49,7 +49,7 @@ REPO = Path(__file__).resolve().parents[2]
 def banned_words() -> set:
     """Names a seat instruction never contains: the registry's harnesses and the words of its model ids
     (players/players.toml) and players/prompt_banned_words.txt. ("natural" is allowed since 10-30 evening: the gait
-    score's sentence says how natural (human-like) the walking is, Chi.)"""
+    score's sentence says how natural (human-like) the walking is.)"""
     words = set()
     try:
         reg = (REPO / "players" / "players.toml").read_text()
@@ -65,8 +65,8 @@ def banned_words() -> set:
     except OSError:
         extra = []
     words |= {x.strip() for x in extra if x.strip() and not x.startswith("#")}
-    # parts of harness / model names that are ordinary words of the seat text ("build" of grok-build, "pro" of
-    # kimi-k3.1-pro: "RTX PRO 6000", "build a program"); the whole names stay banned
+    # parts of harness / model names that are ordinary words of the seat text ("build" of a "<name>-build" harness,
+    # "pro" of a "<model>-pro" model: "RTX PRO 6000", "build a program"); the whole names stay banned
     return {w.lower() for w in words if w.lower() not in ("code", "the", "build", "pro")}
 
 
@@ -116,10 +116,22 @@ def _expected(ts, f) -> dict:
             out["speed"] = f"1/{tm['slowdown']:g} of real speed"
         if tm.get("control_dt_s"):
             out["step"] = f"Control step: {ins.ms(tm['control_dt_s'])} of game time"
-        out["review"] = f"freezes for up to {ts['review']['window_s']:g} s"
+        if f["one_unit"]:                          # a match of one unit: no review window inside it
+            out["review"] = "the world never freezes for a review during it"
+        else:
+            out["review"] = f"freezes for up to {ts['review']['window_s']:g} s"
         for r, w in sorted(((ts.get("review") or {}).get("windows_s") or {}).items()):
             out[f"review_{r}"] = f"at {str(r).replace('_', ' ')}, up to {float(w):g} s"
-        if f["camera_latency_steps"] and tm.get("control_dt_s") and (ts.get("sensors") or {}).get("delivery") == "every_step":
+        if f["camera_latency_steps"] and tm.get("control_dt_s") and (ts.get("sensors") or {}).get("delivery") == "every_step" \
+                and int(f.get("camera_period_steps") or 1) > 1:          # core 0.5.37: a frame every N steps
+            N = int(f["camera_period_steps"])
+            out["camera_rate"] = (f"every camera takes a frame every {ins.plural(N, 'control step')} "
+                                  f"({ins.ms(N * tm['control_dt_s'])} of game time, {1 / (N * tm['control_dt_s']):g} "
+                                  "frames per second)")
+            out["camera"] = (f"returns at once the newest frame taken at least "
+                             f"{ins.plural(f['camera_latency_steps'], 'control step')} "
+                             f"({ins.ms(f['camera_latency_steps'] * tm['control_dt_s'])} of game time) before")
+        elif f["camera_latency_steps"] and tm.get("control_dt_s") and (ts.get("sensors") or {}).get("delivery") == "every_step":
             out["camera"] = (f"returns at once the frame taken {ins.plural(f['camera_latency_steps'], 'control step')} "
                              f"({ins.ms(f['camera_latency_steps'] * tm['control_dt_s'])} of game time) before")
         elif f["camera_latency_steps"] and tm.get("control_dt_s"):
@@ -131,11 +143,11 @@ def _expected(ts, f) -> dict:
         out["clock"] = f"your chess clock ({ins.minutes(tm['clock_s'])})"
     if tm.get("wall_cap_s"):
         out["cap"] = f"a wall-clock cap of {ins.hm(tm['wall_cap_s'])}"
-    if f["review_chars"]:
+    if f["review_chars"] and not f["one_unit"]:
         out["chars"] = f"up to {f['review_chars']} characters each"
     if f["gpus"]:
         out["gpus"] = f"{ins.plural(f['gpus'], 'GPU')}"
-        if res.get("gpu_slice"):                   # Chi 10-31: the official seat GPU and its equivalence
+        if res.get("gpu_slice"):                   # the official seat GPU and its equivalence
             out["gpu_slice"] = ins.gpu_text(res["gpu_slice"])
     if f["track"] == "engineer" and f["joints"]:
         out["joints"] = f"with {f['joint_text']}"
@@ -170,6 +182,9 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
     allowed = STATIC_NUMBERS | _numbers(_sources(ts, d, t, ctx, f, competition)) | _numbers(" ".join(_expected(ts, f).values()))
     allowed |= _numbers(" ".join(str(x) for x in (f["review_window_s"], f["cpus"], f["gpus"], f["warn_at_pct"],
                                                   f["snapshot_cap"], f["n_robots"], f["layer_delay_steps"] + 1)))
+    kib = ins.request_kib(d)                    # core 0.5.20 (REQLIMIT): a declared request limit's line
+    if kib is not None:
+        allowed |= _numbers(str(kib))
     tm = ts["timing"]
     if f["realtime"] and tm.get("control_dt_s") and tm.get("slowdown"):
         dt, S = tm["control_dt_s"], tm["slowdown"]
@@ -200,6 +215,8 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
     allowed_paths |= seat                     # every file the seat image carries (exp/preptime2: robot_sim*.py)
     if f["pkg_open"]:
         allowed_paths |= {"/opt/practice", "/opt/practice/README.md"}
+    if f.get("team_space"):                    # core 0.5.30: the team workspace (the seat's own mount, TaskSpec side)
+        allowed_paths.add(f["team_space"])
     if "This is a persistent series" in text:     # the previous match's feed (framework/run/series_feed.py)
         allowed_paths |= {"/app/series/prev/", "/app/series/library/"}
     for p in (ctx.get("toolkit_path"), ctx.get("robot_model")):
@@ -258,9 +275,9 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
         bad.append("no-internet line missing")
     if "Do not stop programs with `pkill -f` or `killall`" not in text:
         bad.append("pkill warning missing")
-    if f["realtime"] and f"why the {f['unit']} went as it did" not in text:
+    if f["realtime"] and not f["one_unit"] and f"why the {f['unit']} went as it did" not in text:
         bad.append("review wording 'why the <unit> went as it did' missing")
-    if "write the review yourself" not in text.lower():
+    if not f["one_unit"] and "write the review yourself" not in text.lower():
         bad.append("'write the review yourself' missing")
     gpu_line = "Make full use of your resources, including your GPU" in text
     if gpu_line != bool(f["gpus"]):
@@ -296,7 +313,7 @@ TIEBREAK_WORDS = re.compile(r"shoot-?out|penalt|sudden|coin toss|no draws", re.I
 
 
 def lint_1030(text: str, ts: dict, d: dict, t: dict, ctx: dict, f: dict, competition: dict | None) -> list[str]:
-    """The follow-ups of 10-30 (ChatGPT review, approved by Chi): each sentence only where it applies."""
+    """The follow-ups of 10-30 (design review): each sentence only where it applies."""
     from framework.competition import brief as brief_mod  # noqa: PLC0415
     bad: list[str] = []
     lines = text.splitlines()
@@ -383,7 +400,7 @@ def lint_1030(text: str, ts: dict, d: dict, t: dict, ctx: dict, f: dict, competi
         ids = [x for x in ctx.get("toolkit") or [] if "_" in x and x != "joint_interface" and kit and x in kit[0]]
         if ids:
             bad.append(f"tool ids in the toolkit line: {ids}")
-    # the preset platform policies (Chi 10-31): exactly one line per listed policy, the catalog's sentence, in the
+    # the preset platform policies: exactly one line per listed policy, the catalog's sentence, in the
     # list's order; none for an empty list or an Athlete task (state only what is there)
     pol = [x for x in lines if x.startswith(ins.POLICY_LEAD)]
     want_pol = ins.policy_lines(ctx) if f["track"] == "engineer" else []
@@ -393,9 +410,9 @@ def lint_1030(text: str, ts: dict, d: dict, t: dict, ctx: dict, f: dict, competi
                    f"([seat.low] policies {listed})")
     if f["track"] == "engineer" and len(want_pol) != len(listed):
         bad.append(f"the TaskSpec lists {len(listed)} platform policies but the instruction has {len(want_pol)} lines")
-    # the learned-skills ban stays off (Chi 10-30: no skill weights or code in Engineer seats)
+    # the learned-skills ban stays off (no skill weights or code in Engineer seats)
     if "Running the platform's learned skills" in text:
-        bad.append("the learned-skills ban is rendered (Chi 10-30: off)")
+        bad.append("the learned-skills ban is rendered (off)")
     return bad
 
 

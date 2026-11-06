@@ -20,8 +20,8 @@ Continuous score (core 0.2.14, core/score.py): final.json continuous.by_side (th
 <seat>_continuous_score per seat and, for a single-side format, continuous_score; larger is better.
 
 success: duel / team / multi -> the trial is valid (who won is in <seat>_won / <seat>_place);
-         single against a scripted opponent -> valid and the seat's side won;
-         single without an opponent (solo) -> valid, complete and the score reaches the success line.
+         one side against a scripted opponent -> valid and the seat's side won;
+         one side without an opponent (solo) -> valid, complete and the score reaches the success line.
 
 Verdict (core 0.3.0, fw-v1): reward.json holds numbers only; the verifier's reading of the trial goes to verdict.json
     {"status": "decided" | "void", "valid_trial", "failure": {"class": "none" | "agent" | "infrastructure" |

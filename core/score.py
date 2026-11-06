@@ -1,4 +1,4 @@
-"""The continuous score (core 0.2.14, docs/framework_zh.md §4.3): one number per side, LARGER IS BETTER, that the
+"""The continuous score (core 0.2.14): one number per side, LARGER IS BETTER, that the
 leaderboards and statistics read next to the win (final.json `continuous`, reward.json `<seat>_continuous_score` and,
 for a single-side format, `continuous_score`). The sport defines it in sport.toml [score]:
 
@@ -6,7 +6,7 @@ for a single-side format, `continuous_score`). The sport defines it in sport.tom
   text     the definition in one sentence (README, site)
   from     share   own score / the sum of every side's score in Match.scores() (0.5 when nothing was scored)
            margin  own score - the best other score in Match.scores()
-           own     own score (a single format scored against a line)
+           own     own score (a solo format scored against a line)
            hook    Match.continuous_score() -> {side: number} (anything else, e.g. a mean per throw)
   forfeit  the value of a side that forfeited (no_show, abandoned, clock, review time) or retired: a side cannot
            keep a good number by walking away; it should be the worst value the definition allows

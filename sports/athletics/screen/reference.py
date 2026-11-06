@@ -1,8 +1,8 @@
-"""athletics' [reference] match (docs/screening/README.md "Reference check"; tools/screen/reference_hook.py): the
+"""athletics' [reference] match (CONTRIBUTING.md "The reference check"; tools/screen/reference_hook.py): the
 Reference with camera or true perception, one meeting alone. 100 m: the high level (hooks.py, an act every 5 control
 steps); 110 m hurdles: the low level (hooks_110mh.py, a plan every 2 control steps, as the service). These formats have
 no scripted opponent and no levels, so tools/check stage 5 keeps their success line and does not call this hook; it
-gives the step-4 truth / camera numbers (tools/screen/batch.py with the same hooks) in docs/screening/athletics.md."""
+gives the step-4 truth / camera numbers (tools/screen/batch.py with the same hooks) in the internal screening notes."""
 from reference_hook import hook
 
 _high = hook("hooks.py", camera="reference", truth="reference_truth", action_level="high")

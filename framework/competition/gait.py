@@ -1,4 +1,4 @@
-"""The gait score of the round-robin standings (Chi 10-30; decision "自然度（改 10-29）"): `gaitnat12-match@1`.
+"""The gait score of the round-robin standings (the naturalness decision): `gaitnat12-match@1`.
 
 Only the Engineer track's legged events use it (framework/task/season.py: gait_tiebreak), and only as the last
 tiebreak before lots in the round-robin standings (framework/competition/league.py). It never decides a match and is

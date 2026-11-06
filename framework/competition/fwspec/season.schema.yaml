@@ -1,27 +1,27 @@
-# eo-season/1：一届 Embodied Olympics（Season / Games），只是多个 Competition 的分组，不算跨运动总分。
+# eo-season/1: one Embodied Olympics Season (Games), only a grouping of Competitions; no cross-sport total.
 $schema: "http://json-schema.org/draft-07/schema#"
 $id: "https://eo.example/fwspec/season.schema.yaml"
 title: "eo-season/1"
-description: "Season：Competition 的分组。"
+description: "Season: a grouping of Competitions."
 type: object
 additionalProperties: false
 required: [schema, season_id, title, competitions, totals]
 properties:
   schema:
     const: "eo-season/1"
-    description: "记录类型和版本。"
+    description: "Record type and version."
   season_id:
     type: string
     pattern: "^[a-z0-9][a-z0-9-]{2,63}$"
-    description: "Season 标识。"
+    description: "Season id."
   title:
     type: string
-    description: "名字，例如第 1 届邀请赛。"
+    description: "Name, e.g. Invitational 1."
   competitions:
     type: array
     minItems: 1
     items: {$ref: "common.schema.yaml#/definitions/CompetitionId"}
-    description: "包含的 Competition；每个各出各的成绩。"
+    description: "The Competitions it contains; each has its own results."
   totals:
     const: none
-    description: "不算跨运动总分。"
+    description: "No cross-sport total."

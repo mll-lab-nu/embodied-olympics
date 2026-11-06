@@ -1,5 +1,4 @@
-"""The Task's instruction for the agent (instruction.md): the unified seat instruction of 10-30 (coord-home inbox
-gpt_prompt_design_1030.md, the integrated version; review-notes ARCHIVE 10-30 "统一提示词" and "统一提示词（补）").
+"""The Task's instruction for the agent (instruction.md): the unified seat instruction.
 One template for every sport, format and track, in eight chapters:
 
     1 Goal   2 Rules & Scoring   3 Match Setup & Procedure (this match, timing, preparation, live match, reviews,
@@ -121,7 +120,7 @@ def opponent_kind(ts) -> str | None:
 
 
 def parity_sentence(ts, ctx) -> str:
-    """Core 0.4.7 (core/parity.py; Chi 10-24): a platform opponent plays under the seat's timing and information; the
+    """Core 0.4.7 (core/parity.py): a platform opponent plays under the seat's timing and information; the
     sport's declared exceptions for this format and track (sport.toml [[asymmetry]]), by level."""
     act, tm, sens = ts["action"], ts["timing"], ts["sensors"]
     if ts["protocol"] == "realtime":
@@ -299,11 +298,11 @@ def verify_where(ctx, realtime: bool) -> str:
         where.append("in short scenes you set up")
     if "self" in [*sb, *sc]:
         where.append("against your own programs")
-    return " " + (", or ".join(where) if len(where) > 2 else listing(where, "or"))   # Chi 11-03: "…, or …, or …"
+    return " " + (", or ".join(where) if len(where) > 2 else listing(where, "or"))   # "…, or …, or …"
 
 
 def improvement_line(ctx) -> str:
-    """What counts as an improvement (PERSISTBRIEF, Chi 11-03, option B as edited): the practice player clause only where this
+    """What counts as an improvement (PERSISTBRIEF, option B as edited): the practice player clause only where this
     Task's practice offers it (sandbox or sidecar opponents name practice_player)."""
     sb, sc = ctx.get("sandbox_opponents") or [], ctx.get("sidecar_opponents") or []
     pp = bool(ctx.get("pkg_open") or sc) and "practice_player" in [*sb, *sc]
@@ -313,7 +312,7 @@ def improvement_line(ctx) -> str:
 
 
 def scene_line(ctx, opponents: list, realtime: bool) -> str | None:
-    """The short-scene hint (Chi 11-02): only for a practice world that takes /set (sport.toml [devworld] set, the
+    """The short-scene hint: only for a practice world that takes /set (sport.toml [devworld] set, the
     plugin's practice_set; core/practice.py). [devworld] set_scene names what /set places (a short phrase);
     set_opponents lists the practice opponents /set works with (default: every one)."""
     dw = (ctx.get("decl") or {}).get("devworld") or {}
@@ -475,7 +474,7 @@ def interface_names(tools, kinds: dict | None = None) -> list[str]:
 
 
 def skill_ban_line(d: dict, t: dict) -> str | None:
-    """The Engineer seat's ban on the platform's learned skills (Chi 10-30: kept until the weights leak is closed,
+    """The Engineer seat's ban on the platform's learned skills (kept until the weights leak is closed,
     then dropped per task): one block, rendered only when the track's mode declares it (sport.toml
     [modes.<level>.learned_skills] = {what, where}) and the task does not switch it off ([[tasks]] learned_skills =
     false). Never claims a check the platform does not run."""
@@ -506,7 +505,7 @@ def not_allowed_lines(d: dict, t: dict, ts: dict | None = None) -> list[str]:
 
 
 def cpu_text(n: int, l3_domain: bool = False) -> str:
-    """Chapter 5's CPU budget (Chi 10-31: the unit is the vCPU, one hardware thread; a seat of one whole L3 cache
+    """Chapter 5's CPU budget (the unit is the vCPU, one hardware thread; a seat of one whole L3 cache
     domain says so: TaskSpec machine.seats.l3_domain)."""
     return f"{int(n)} vCPU{'' if int(n) == 1 else 's'} (hardware threads)" + (" in one L3 cache domain" if l3_domain
                                                                              else "")
@@ -518,7 +517,7 @@ def seat_l3(ts: dict) -> bool:
 
 
 def gpu_text(g: dict) -> str:
-    """Chapter 5's GPU line (TaskSpec seat_resources.gpu_slice; Chi 10-31: half an RTX PRO 6000 per seat)."""
+    """Chapter 5's GPU line (TaskSpec seat_resources.gpu_slice; half an RTX PRO 6000 per seat)."""
     return (f"Your GPU is half an {g['model']}: one MIG {g['mig_profile']} instance with {g['memory'].replace('GB', ' GB')} "
             f"of GPU memory, {g['equivalent']}.")
 
@@ -537,7 +536,7 @@ def kit_lines(kit: dict, gpus: int, practice: bool) -> list[str]:
     out.append("- Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab`; another order can end "
                f"the process with a segmentation fault. The kit's modules (`bodies.gpu.*` in `{lib}`) import in this "
                "order.")
-    out += [f"- {x}" for x in kit.get("world") or []]   # the sport's match-world twin first (Chi 11-03: the default)
+    out += [f"- {x}" for x in kit.get("world") or []]   # the sport's match-world twin first (the default)
     if kit["twins"]:
         calls = listing(f"`GpuTwin(\"{tw['model']}\", \"{tw['chain']}\", num_envs={kit['num_envs']})`"
                         + (f" ({tw['name']})" if tw.get("name") else "") for tw in kit["twins"])
@@ -567,6 +566,7 @@ def kit_lines(kit: dict, gpus: int, practice: bool) -> list[str]:
 def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
     """Every value the instruction states, from the TaskSpec, the declaration, the robot library and the task
     context (prompt_lint.py checks the text against these)."""
+    d = rules_mod.format_decl(d, t["format"])       # a format's own rule texts (rules.format_decl)
     sides, entrants, platform = _sides(ts)
     my_side = entrants[0]
     seat0 = my_side["seats"][0]
@@ -583,6 +583,7 @@ def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
     return {
         "realtime": realtime, "persistent": ts["continuity"] == "persistent", "track": ts["track"],
         "n_robots": len(seat0["robots"]), "team": len(my_side["seats"]) > 1, "n_seats": len(seats),
+        "team_space": (my_side.get("team_space") or {}).get("path"),
         "teammates": len(my_side["seats"]) - 1, "seat": seat0["id"], "opponent": opponent_kind(ts),
         "platform": bool(platform), "bodies": bodies, "body": body, "body_text": ctx.get("body_text"),
         "joints": len(joint_names) or None, "joint_text": bodyfacts.joint_text(joint_names),
@@ -595,8 +596,11 @@ def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
         "review_window_s": review.get("window_s"), "review_chars": review.get("why_max_chars"),
         "review_submitter": review.get("submitter"), "wake_on": list((review.get("wake") or {}).get("on") or []),
         "unit": rules_mod.unit_noun(d) or "scoring unit",
+        # a realtime match of one unit (a race format: the whole race) has no review window inside it
+        "one_unit": realtime and int((ts.get("termination") or {}).get("max_units") or 0) == 1,
         "layer_delay_steps": int(act.get("layer_delay_steps") or 0), "in_flight": act.get("in_flight_per_robot"),
         "cameras": [str(c["id"]) for c in cams], "camera_latency_steps": lat,
+        "camera_period_steps": max([int(c.get("period_steps") or 1) for c in cams] or [1]),
         "cpus": res["cpus"], "memory": str(res["memory"]).replace("GiB", " GB").replace("MiB", " MB"),
         "gpus": int(res.get("gpus") or 0), "snapshot_cap": str(res.get("disk")).replace("GiB", " GB"),
         "warn_at_pct": int(round(WARN_AT * 100)),
@@ -615,6 +619,7 @@ def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
 
 # ------------------------------------------------------------------ the template
 def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
+    d = rules_mod.format_decl(d, t["format"])
     f = facts(ts, d, t, ctx)
     sides, entrants, platform = _sides(ts)
     realtime, persistent, team = f["realtime"], f["persistent"], f["team"]
@@ -684,6 +689,24 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                      "- Your opponent's pseudonym for this match is in `game spec`.")
     if team:
         setup.append("- Talk to your teammates with `game say` (read with `game team`); only your side can read it.")
+        tc = d.get("team_channel") or {}
+        if tc.get("freeze_min_interval_s") is not None:      # core 0.5.30: the frozen world's chat rule
+            setup.append(f"- While the world stands still (preparation and review windows) each seat may send one "
+                         f"message every {float(tc['freeze_min_interval_s']):g} s of real time, at most "
+                         f"{int(tc.get('freeze_max_messages', 600))} per seat in each such period, outside the "
+                         "match's message budget; during play the budget and limits in `game spec` "
+                         "(`team_channel`) apply.")
+        if f["team_space"]:
+            p = f["team_space"]
+            setup.append(f"- Team workspace `{p}`: while the world stands still (preparation and every review "
+                         f"window) it is shared with your teammates (a file any seat writes, changes or deletes there "
+                         f"appears the same way in the others' `{p}` within about a second; when two seats change "
+                         "the same file, the newer change wins). While the world runs each seat keeps its own "
+                         f"read-only copy of `{p}` as it was when play started or resumed; nothing is shared between "
+                         "seats then and the team channel is the only link to your teammates. A change still being "
+                         "copied when play resumes is not shared until the next review window. Programs may be "
+                         f"redeployed from `{p}` at any time. Everything outside it (your other files, programs, "
+                         "GPU) is your seat's own.")
     lv = platform and ((platform[0].get("controller") or {}).get("params") or {}).get("levels")
     setup.append("- `game spec` gives this match's details (your side and your robots"
                  + (", the opponent's level" if lv else "") + ").")
@@ -696,7 +719,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         if S:
             timing.append(f"- Speed: during play the world runs at 1/{S:g} of real speed (one second of game time "
                           f"takes {S:g} s of real time) and never waits for your computation; it stands still during "
-                          "preparation and in review windows.")
+                          + ("preparation." if f["one_unit"] else "preparation and in review windows."))
         else:
             timing.append("- During play the world runs on its own clock and never waits for your computation.")
     else:
@@ -704,11 +727,13 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                       "turn. Nothing moves while you think.")
     if tm.get("wall_cap_s"):
         timing.append(f"- Safety cap: a wall-clock cap of {hm(tm['wall_cap_s'])} counts from the start of "
-                      "preparation over the whole match (preparation, play and reviews). It only stops a match that "
+                      "preparation over the whole match (preparation" + (" and play" if f["one_unit"] else ", play and reviews")
+                      + "). It only stops a match that "
                       "hangs: reaching it voids the match with no result for either side. It never decides the winner "
                       "and is no extra time.")
     timing.append("- `game time` shows the current phase and the time left in it, in one line with the other clocks "
-                  "that count (" + ("preparation, review window, match time where it has a limit, safety cap"
+                  "that count (" + (("preparation, match time where it has a limit, safety cap" if f["one_unit"] else
+                                     "preparation, review window, match time where it has a limit, safety cap")
                                     if realtime else "preparation, your review window, both chess clocks, safety cap")
                   + "); `game status` carries the same numbers under `deadlines`"
                   + ("." if realtime else " (your chess clock as `clock_left_s`)."))
@@ -719,6 +744,12 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
             + f" If you have not started when preparation ends, {you_lose} (no-show).",
             f"- Preparation time you do not use is not given back: your {robot_s} {v('play')} from the start with whatever "
             "you have deployed then."]
+    gb = (((ts.get("integrity") or {}).get("tolerance") or {}).get("model_access_lost") or {}).get(
+        "prep_giveback_max_s")
+    if isinstance(gb, (int, float)) and gb > 0:   # lost model access in preparation is given back
+        prep.append(f"- If your model service cannot be reached during preparation, the time you lost is added to "
+                    f"your own preparation deadline, up to {minutes(gb)} in all (the safety cap moves with it); "
+                    "`game time` then shows it as `given_back`.")
     live = []
     if realtime:
         live.append(f"- The world runs continuously: your {robot_s} {v('do')} what your programs (or you) command, and "
@@ -732,7 +763,10 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                     f"model {them} is up to you.")
     agent_only = f["review_submitter"] == "agent"
     chars = f["review_chars"]
-    if realtime:
+    if f["one_unit"]:
+        reviews = ["- The match is one unit: the world never freezes for a review during it, so there is no review "
+                   "window and no `game ready`."]
+    elif realtime:
         every = "you have" if one_seat else ("both seats have" if f["n_seats"] == 2 else "every seat has")
         by_reason = (ts.get("review") or {}).get("windows_s") or {}          # core 0.5.2: windows by reason
         other = "".join(f"; at {str(r).replace('_', ' ')}, up to {float(w):g} s" for r, w in sorted(by_reason.items()))
@@ -740,10 +774,12 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                    f"- Use the window to look back: why the {unit} went as it did, what worked and what failed"
                    + ("" if solo else f", what your {opp_word} did") + ", and what you will change. You may inspect "
                    "logs, train, test and redeploy programs during the window.",
-                   f"- Write the review yourself with `game ready \"WHY\" \"PLAN\"` (WHY: why the {unit} went as it "
-                   f"did; PLAN: what you will change{f'; up to {chars} characters each' if chars else ''}). "
+                   f"- Write the review yourself with `game ready --unit N \"WHY\" \"PLAN\"` (N: the {unit} you "
+                   f"review, `review_unit` in `game status` during the window; WHY: why the {unit} went as it did; "
+                   f"PLAN: what you will change{f'; up to {chars} characters each' if chars else ''}). "
                    + ("A review sent by a program is refused, and a" if agent_only else "A")
-                   + " review you do not send is recorded as missed; neither changes the score.",
+                   + " review you do not send is recorded as missed; neither changes the score. A review whose "
+                   f"window has closed is refused (it is never filed under a later {unit}).",
                    f"- The world resumes when {every} sent it, or at the deadline."]
     else:
         reviews = ["- After each of your actions, think about why it went as it did and write the review yourself with "
@@ -803,7 +839,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                          f"skills your {robot_s} have).")
     else:
         acts = f["commands"]
-        build = " How you prepare and what you build is up to you."   # what the seat has, never what to build (Chi 10-30)
+        build = " How you prepare and what you build is up to you."   # what the seat has, never what to build
         what = listing(["fields", "units"] + (["the joint order"] if f["joints"] else []))
         cmds = (f": {listing([f'`{a}`' for a in acts])} (`game spec` gives each command's {what})"
                 if acts else f" (`game spec` lists them with their {what})")
@@ -840,11 +876,21 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     lat = f["camera_latency_steps"]
     if realtime and lat and tm.get("control_dt_s") and (ts.get("sensors") or {}).get("delivery") == "every_step":
         # core 0.5.4: the every-step camera (core/stream.py)
-        obs.append(f"- Camera latency: every camera takes a frame at every control step; an `observe` call returns at "
-                   f"once the frame taken {plural(lat, 'control step')} ({ms(lat * tm['control_dt_s'])} of game time) "
-                   "before, one frame per call (the newest you can have; at the start of play and after each placement "
-                   f"the first image comes {plural(lat, 'step')} later): an image shows the world as it was, so use its "
-                   "step stamp to account for the delay.")
+        N = int(f.get("camera_period_steps") or 1)
+        if N > 1:                           # core 0.5.37: a frame every N control steps
+            obs.append(f"- Camera latency: every camera takes a frame every {plural(N, 'control step')} "
+                       f"({ms(N * tm['control_dt_s'])} of game time, {1 / (N * tm['control_dt_s']):g} frames per "
+                       f"second); an `observe` call returns at once the newest frame taken at least "
+                       f"{plural(lat, 'control step')} ({ms(lat * tm['control_dt_s'])} of game time) before, one frame per "
+                       "call (the newest you can have; at the start of play and after each placement the first image "
+                       f"comes {plural(lat, 'step')} later): an image shows the world as it was, so use its step stamp to "
+                       "account for the delay.")
+        else:
+            obs.append(f"- Camera latency: every camera takes a frame at every control step; an `observe` call returns "
+                       f"at once the frame taken {plural(lat, 'control step')} ({ms(lat * tm['control_dt_s'])} of game "
+                       "time) before, one frame per call (the newest you can have; at the start of play and after each "
+                       f"placement the first image comes {plural(lat, 'step')} later): an image shows the world as it "
+                       "was, so use its step stamp to account for the delay.")
     elif realtime and lat and tm.get("control_dt_s"):
         line = (f"- Camera latency: an `observe` call takes its image at the control step it arrives and returns it "
                 f"{plural(lat, 'control step')} ({ms(lat * tm['control_dt_s'])} of game time) later")
@@ -966,7 +1012,12 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
            "- Do not stop programs with `pkill -f` or `killall`: the pattern can match your own shell and end your "
            "session."]
     wake_on = f["wake_on"]
-    if realtime:
+    if f["one_unit"]:
+        life = ["- Stay in your session until full time: your programs keep playing whether or not you watch."
+                + (" If your session ends before full time, the platform wakes it once at full time." if
+                   "full_time" in wake_on and f["post_match"] else ""),
+                "- Your seat and the programs you started in sessions of their own stay in the match either way."]
+    elif realtime:
         life = ["- Stay in your session until full time: only you can write a review"
                 + (" (a review sent by a program is refused)" if agent_only else "")
                 + ", and a review you do not send is recorded as missed."
@@ -991,7 +1042,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                   + (" (ground truth in your practice worlds is yours to use)." if ctx.get("pkg_open") or sc_opp
                      else "."),
                   f"- Interfering with the match service, the referee, the scoring, the clock, {other} or the platform."]
-    if agent_only:
+    if agent_only and not f["one_unit"]:
         notallowed.append("- Having a program write or send your reviews.")
     if team:
         notallowed.append("- Controlling a teammate's robot: each robot is controlled only by its own seat.")
@@ -1041,7 +1092,7 @@ POLICY_LEAD = "- Platform policy: "
 
 
 def policy_lines(ctx: dict) -> list[str]:
-    """Chapter 5's preset platform policies (Chi 10-31): one line per policy the sport lists ([seat.low] policies), the
+    """Chapter 5's preset platform policies: one line per policy the sport lists ([seat.low] policies), the
     catalog's sentence (bodies/policies.toml prompt: what is there and how to use it); nothing for an empty list."""
     return [POLICY_LEAD + str(x) for x in ctx.get("policy_prompts") or []]
 
@@ -1115,12 +1166,12 @@ def compose(text: str, brief: dict | None) -> str:
 
 
 def post_match_text(pm: dict) -> str:
-    """The post-match request (decided 10-24, review-notes/screening/packaging_ab_1024_zh.md): the TaskSpec's
+    """The post-match request (decided 10-24): the TaskSpec's
     deliverables.post_match.text, which the world shows in its replies only after the final whistle (core 0.4.9), so
     nothing about it reaches the agent during the match. pm: {file, window_s, token_budget (absent: time only)[,
     diagnosis_file]}.
 
-    diagnosis_file (a persistent Task; PERSISTIMPL 11-02, Chi: mechanism B): a second step in the same window, the
+    diagnosis_file (a persistent Task): a second step in the same window, the
     seat's review of the whole match written to a file in its workspace, which carries to its next match (the carry-out
     is taken when the seat is stopped, after this window). What to look at and what to write down, never how to fix
     it; the program fielded in the match stays as it played (the post-match check restarts that one)."""

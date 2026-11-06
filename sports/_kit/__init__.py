@@ -1,4 +1,4 @@
-"""kit: the shared physics toolbox of the sports (docs/framework_zh.md §9, sport rule 10).
+"""kit: the shared physics toolbox of the sports (docs/ARCHITECTURE.md §6, sport rule 10).
 
 Physics that several sports use lives here; a sport imports it from here, never from another sport. Like core/, sports/_kit/
 changes in its own pull request, with a version bump and the golden replays of every sport that uses it passing
@@ -14,4 +14,6 @@ only what the throws use.
             Plan, one robot's rows and the straight line between them
   throwing  the throwing events (shot put, discus, hammer, javelin) as one configurable sport
 """
-VERSION = "0.2.0"
+VERSION = "0.3.3"                    # 0.3.3: throwing power over the cap a foul, the arm's angle over the shoulder (opt-in)
+                                     # 0.3.2: throwing implement free of the robot once let go (opt-in)
+                                     # 0.3.1: throwing robot cameras may carry a mount; venue cameras opt-out

@@ -349,7 +349,7 @@ class CameraLoop:
     before: the every-step camera) and turns the image into the run command (Reference.steer: PNG decoding, the lane
     lines, HurdleSight's fix), which the control loop reads (player.cmd) for its next plan. At x20 the plan loop drew and
     decoded the image itself every third plan; at x1 those 10-20 ms put 3-4 control steps between its plans (the gait
-    wants 2) and the robot left its lane (docs/release/athletics_zh.md). `over` once the race is over for this robot."""
+    wants 2) and the robot left its lane (the release card). `over` once the race is over for this robot."""
 
     def __init__(self, client, player):
         import threading
