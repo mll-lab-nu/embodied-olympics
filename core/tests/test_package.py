@@ -177,17 +177,14 @@ def test_sandbox_cut():
             raise AssertionError(f"accepted {bad!r}")
         except ValueError:
             pass
-    n = 0
-    for sport_dir, decl in packaged():                 # every transitional cut of the repository's sports
-        for f in gp.load_manifest(sport_dir, decl)["cut"]:
-            text = (sport_dir / f).read_text()
+    for sport_dir, decl in packaged():                 # every transitional cut of the repository's sports (none
+        for f in gp.load_manifest(sport_dir, decl)["cut"]:   # since billiards_g1-11 split its opponent out; the
+            text = (sport_dir / f).read_text()        # mechanism stays, checked on the fixture above)
             out = gp.sandbox_cut(text)
             compile(out, f, "exec")                   # still a module: the cut leaves stand-ins
             kept = {x.strip() for x in out.splitlines()}
             gone = [x for x in gp.cut_lines(text) if len(x) >= 16 and x not in kept]
             assert gone and len(gone) > len(gp.cut_lines(text)) // 2, (f, len(gone))
-            n += 1
-    assert n >= 1
 
 
 # ---------------------------------------------------------------------------------------------- the sandbox tree
