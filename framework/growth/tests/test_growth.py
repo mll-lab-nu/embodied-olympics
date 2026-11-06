@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from framework.growth import captree, collect, config as C, plan as P, score as S  # noqa: E402
+from framework.growth import captree, collect, config as C, plan as P, queue as Q, score as S  # noqa: E402
 
 
 def test_share_and_ratio():
@@ -143,6 +143,34 @@ def test_solo_ratio():
     sm = collect.summarise(rows, cfg)
     assert abs(sm["scores"]["L"]["final:1"]["overall"]["mean"] - 0.8) < 1e-9
 
+
+def test_res_write_is_atomic():
+    """A reader of res/<id>.json (eo growth status / collect while the queue runs) never sees a partial file."""
+    import threading  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "j1.json"
+        Q.write_res(f, {"tries": 0, "pad": "x" * 200_000})
+        stop, bad = threading.Event(), []
+
+        def writer():
+            n = 0
+            while not stop.is_set():
+                n += 1
+                Q.write_res(f, {"tries": n, "pad": "x" * 200_000})
+
+        t = threading.Thread(target=writer)
+        t.start()
+        try:
+            for _ in range(300):
+                try:
+                    json.loads(f.read_text())
+                except ValueError as e:
+                    bad.append(str(e))
+        finally:
+            stop.set()
+            t.join()
+        assert not bad, bad[:3]
+        assert [p.name for p in Path(d).iterdir()] == ["j1.json"]          # no tmp file left behind
 
 if __name__ == "__main__":
     for k, f in list(globals().items()):
