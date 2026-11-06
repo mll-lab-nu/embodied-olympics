@@ -402,7 +402,7 @@
   "max_unit_sim_s": 1800,
   "max_units": 40,
   "rule": {
-   "ref": "amfootball/match@amfootball-1+core-0.2",
+   "ref": "amfootball/match@amfootball-2+core-0.2",
    "text": "The winner: more points after two halves wins; if level, in a fixture that allows a draw the match is a draw, otherwise overtime: one series each from the opponents' 25-yard line, then rounds of 2-point tries, at most 3; then (last resort, not from the rulebook) a coin toss drawn from the seed; a match ends as a draw only in a fixture that allows one (game spec result.draws); every other match is decided."
   },
   "wall_bound_s": 17880.2

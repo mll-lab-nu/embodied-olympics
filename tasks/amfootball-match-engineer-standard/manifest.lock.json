@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e80c711d01de1ddcd0cb4ffa5c480dfbff30aec8aacdbfc3b0c872b44ac0c3dd",
+   "digest": "sha256:bca0c69a4ba7dd7794fb5f6a8fede080684ec27bd8eb6a3f21823ca45c64b568",
    "in": "official_runtime",
    "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:2fde67602ec988d58ab66328070a0b1f99c84d768241a64e5d8f30d1e559c141",
-   "ref": "amfootball-judge@amfootball-1+core-0.2"
+   "digest": "sha256:014a2318e1c552519ee89a2689a5233f6b66a0d152fbb99103c3e131de339a0f",
+   "ref": "amfootball-judge@amfootball-2+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:5479f1c07b3a3fa8896c9f5d5b7a6dbc47db0fb73d859b032c24d078767ed918",
+   "digest": "sha256:2761695f0074e58d84588b493751c0acd0c8de221da1aa86c016f9fbd71f03f9",
    "in": "seat_runtime",
-   "ref": "amfootball-practice@amfootball-1+core-0.2"
+   "ref": "amfootball-practice@amfootball-2+core-0.2"
   },
   "practice_player": {
-   "digest": "sha256:8c82d7e22cb25544c30727f98797d65b9dd6e1751bc21e3ffe84179d3708c448",
+   "digest": "sha256:5b1e2169f27c1da2fa4b6d4cb80f3b508f12f55dfc591a78474eb95a87274447",
    "in": "official_runtime",
-   "ref": "amfootball-practice-player@amfootball-1+core-0.2"
+   "ref": "amfootball-practice-player@amfootball-2+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:f0a2075444fd55826270104a4a293ff6196c686dc1abf8ddda87a74ed1f1ec33",
+   "digest": "sha256:6d5c18ff7ab7a56bb74fae26b10d71e1fbd163c811be2de4d1d4d0a8b65e0f15",
    "in": "official_runtime",
-   "ref": "amfootball-practice-world@amfootball-1+core-0.2"
+   "ref": "amfootball-practice-world@amfootball-2+core-0.2"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
@@ -39,28 +39,28 @@
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:2ab3ec456d209eb4c05de06eebfa715fe243034807af5aab5187578331de81ef",
+   "digest": "sha256:cb872d52a186d6aeb4dca7b27d4c7310d012b025330be2683bf5985b12663b79",
    "in": "seat_runtime",
    "ref": "amfootball-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e75f4b11ab833f8254df3240a3cb28b076a16dbcbbce7a853cd7095ef5fe30bb",
+   "digest": "sha256:bbb8a09d50f562afc9246f848cb7571424b40728ce34ffcb982457db26a96bc1",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:883c28f55b7823d710662b0c8a70871236baf9e9d869d8107b95d33161b39b8d",
+   "digest": "sha256:7dc74bdb219508176c50d486262b2d1a782d700990db9544ea476ff31c462206",
    "in": "seat_runtime",
-   "ref": "amfootball-toolkit@amfootball-1+core-0.2"
+   "ref": "amfootball-toolkit@amfootball-2+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:2c80380f1544bc5fb8c8ba9307519fc3916df96785bf787706f5acd0167f29d3",
+   "digest": "sha256:6d5fe98142f4f4052c55d4a0f30b7a2294482339dc252f3ab53b407e0d4da25d",
    "in": "official_runtime",
-   "ref": "amfootball-world-decl@amfootball-1+core-0.2"
+   "ref": "amfootball-world-decl@amfootball-2+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:b2d565dc88456cea52059e717921febade9a31486e236ecf0a3cd5777da4f3d2",
+   "digest": "sha256:1b4a59e0cca12114588d4e06a81bec4efcf849a2c3618154c06767f3e7bc02ce",
    "in": "official_runtime",
-   "ref": "amfootball-world@amfootball-1+core-0.2"
+   "ref": "amfootball-world@amfootball-2+core-0.2"
   }
  },
  "compat": {
@@ -118,16 +118,16 @@
   },
   "legacy_task_id": "amfootball-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:5023e8977befc9d2ed282bc66b407f9119a44fc79740fa757851a6c09b40102b",
+   "source": "sha256:298a74a6b3388ec78eadea5a5e327c2b86e173680c5740e7431ff9d3dc946a5f",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "amfootball-1+core-0.2"
+  "sport_revision": "amfootball-2+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "amfootball-match-engineer",
  "taskspec": {
-  "digest": "sha256:09f8b49afd43981eaade555880a776cf6759d1f12589b7827b04816906aa5acc",
+  "digest": "sha256:acf4f45b0f16d74681c736ca37c9cdad93854ba82541717ddb31251313faba5c",
   "path": "taskspec.json"
  }
 }
