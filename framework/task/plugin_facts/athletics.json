@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:aaf5c6fd74db0b86a4c933a322d3b010956352aba18315b4e6e653e48890e550",
+ "source": "sha256:4e855f2b9e7777e05f3272321df7b9f417b38d40b8ad045705def850d791c9e2",
  "sport": "athletics",
  "tasks": {
   "athletics-100m-duel-engineer-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "athletics-10",
+   "revision": "athletics-11",
    "seats": {
     "A": {
      "actions": [
@@ -134,7 +134,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "athletics-10",
+   "revision": "athletics-11",
    "seats": {
     "A": {
      "actions": [
@@ -257,7 +257,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "athletics-10",
+   "revision": "athletics-11",
    "seats": {
     "A": {
      "actions": [
@@ -324,7 +324,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "athletics-10",
+   "revision": "athletics-11",
    "seats": {
     "A": {
      "actions": [
@@ -391,7 +391,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "athletics-10",
+   "revision": "athletics-11",
    "seats": {
     "A": {
      "actions": [
@@ -458,7 +458,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "athletics-10",
+   "revision": "athletics-11",
    "seats": {
     "A": {
      "actions": [
@@ -581,7 +581,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "athletics-10",
+   "revision": "athletics-11",
    "seats": {
     "A": {
      "actions": [
@@ -648,7 +648,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "athletics-10",
+   "revision": "athletics-11",
    "seats": {
     "A": {
      "actions": [

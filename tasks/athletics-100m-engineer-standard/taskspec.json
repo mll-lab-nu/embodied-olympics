@@ -230,7 +230,7 @@
   "max_unit_sim_s": 124.3,
   "max_units": 3,
   "rule": {
-   "ref": "athletics/100m@athletics-10",
+   "ref": "athletics/100m@athletics-11",
    "text": "You play alone; your objective is to score as high as possible: maximize your total score; there is no target to stop at."
   },
   "wall_bound_s": 8473.1

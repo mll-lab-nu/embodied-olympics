@@ -228,7 +228,7 @@ def test_exploit_not_running_does_not_finish():
     assert m.phase().state == "unit_over"
     res = w.results[0]["A"]
     assert res["status"] == "dnf" and res["time"] is None, res
-    assert m.scores() == {"A": round(100 / 120, 6)}         # every attempt at the time limit so far
+    assert m.scores()["A"] < 0.01                 # no finish so far: the mean distance covered (about none) / the limit
     m.resume()                                    # race 2: lying down for 10 s does not finish either
     run_to(m, m.w.gun_k + 10)
     limp(m)
@@ -239,7 +239,9 @@ def test_exploit_not_running_does_not_finish():
     assert act(m, "A", {"type": "withdraw"}) == {"withdrawn": True}
     m.step()                                      # (race 3 of three alone: the meeting ends)
     assert m.phase().state == "finished" and m.w.results[-1]["A"]["reason"] == "withdrew"
-    assert m.w.results[-1]["A"]["status"] != "finished" and m.scores() == {"A": round(100 / 120, 6)}
+    assert m.w.results[-1]["A"]["status"] != "finished"
+    prog = m.attempt_progress("A")
+    assert m.scores() == {"A": round(sum(prog) / 3 / 120, 6)} and m.scores()["A"] < 100 / 120
     assert m.final_fields()["attempt_times_s"] == {"A": [120.0, 120.0, 120.0]}
 
 
@@ -593,12 +595,14 @@ def test_reference_meetings_end_without_running_to_the_time_limit():
     """The built-in Reference's in-process meetings (the generic tests play every format at both levels) end when its
     races do: at the 110 m hurdles' high level (no hurdle skill, not offered) its placeholder's withdraw is accepted, so
     each race ends 1 s after the gun (it ran every race to the 150 s limit when the withdraw was refused). Alone it
-    runs all three attempts (the mean counts, athletics-9)."""
+    runs all three attempts (the mean counts, athletics-9); without a finish it scores its mean distance / 150 s
+    (athletics-11)."""
     from core import local
     c = cfg("110mh", level="high")
     r = local.play(SPORT, c, local.make_players(SPORT, c, {"A": "reference"}, plugin=PLUGIN), render=False,
                    plugin=PLUGIN)
-    assert r["finished"] and r["k"] < 6 * 600 and r["scores"] == {"A": round(110 / 150, 6)}, r["k"]
+    # no finish: the mean distance covered / 150 s (athletics-11), well below the floor of a finisher
+    assert r["finished"] and r["k"] < 6 * 600 and r["scores"]["A"] < 0.05, (r["k"], r["scores"])
 
 
 
@@ -715,3 +719,46 @@ def test_practice_player_runs_over_the_hurdles_in_the_next_lane():
     st = status(m, c.side_of("B"))
     assert refused == 0 and acts > 200, (refused, acts)
     assert st["status"] == "running" and st["cleared"] >= 2, st
+
+
+def test_solo_without_a_finish_is_placed_by_the_distance_covered():
+    """Proposal (2026-11-06): a meeting alone without any valid finish scores the mean distance covered over the
+    race's time limit (a DQ keeps the progress up to the infringement, a false start and a race not run count 0), so
+    every meeting with a finish scores more and meetings without one are still told apart."""
+    m = SPORT.build(cfg())
+    m.w.results = [{"A": {"status": "dnf", "time": None, "progress_m": 15.8, "reason": "down for 10 s"}},
+                   {"A": {"status": "dq", "time": None, "progress_m": 18.6, "reason": "TR17.3.1: left lane 4"}},
+                   {"A": {"status": "dq", "time": None, "progress_m": 0.3, "reason": "TR16.8: false start"}}]
+    assert m.attempt_progress("A") == [15.8, 18.6, 0.3]          # a fouled attempt keeps its distance up to the foul
+    assert m.scores() == {"A": round((15.8 + 18.6 + 0.3) / 3 / 120, 6)} and m.continuous_score() == m.scores()
+    assert m.final_fields()["countback_progress_m"] == {"A": [18.6, 15.8, 0.3]}
+    assert m.final_fields()["attempt_progress_m"] == {"A": [15.8, 18.6, 0.3]}
+    m.w.results = m.w.results[:1]                 # races not run count 0
+    assert m.attempt_progress("A") == [15.8, 0.0, 0.0]
+    best_without = round(99.99 / 120, 6)          # the best a meeting without a finish can reach ...
+    with_one = round(100 / ((119.99 + 240) / 3), 6)   # ... stays below the worst meeting with one finish
+    assert best_without < 100 / 120 < with_one
+    import plugin as P                            # ... and below the success line, which a single finish reaches
+    assert best_without < P.DECL["formats"]["100m"]["success"]["score_at_least"] <= round(100 / ((119.9 + 240) / 3), 6)
+    # a finish anywhere in the meeting: the mean time as before (the other attempts' distances do not count)
+    m.w.results = [{"A": {"status": "finished", "time": 40.0, "progress_m": 100.0}},
+                   {"A": {"status": "dq", "time": None, "progress_m": 60.0, "reason": "TR17.3.1: left lane 4"}},
+                   {"A": {"status": "dnf", "time": None, "progress_m": 30.0, "reason": "down for 10 s"}}]
+    assert m.scores() == {"A": round(100 / ((40 + 240) / 3), 6)}
+
+
+def test_hurdles_without_a_finish_is_placed_by_the_distance_covered():
+    """The same rule over the 110 m hurdles (time limit 150 s): the Opus runs of 11-04/05 (all at the floor 0.733 before
+    athletics-11) are told apart by how far they got."""
+    m = SPORT.build(cfg("110mh"))
+    lim = T.EVENTS["110mh"]["limit_s"]
+    runs = {"1 h": [1.1, 1.1, 15.8], "2 h": [1.8, 2.4, 3.0], "4 h": [18.6, 0.05, 15.1]}
+    got = {}
+    for k, ps in runs.items():
+        m.w.results = [{"A": {"status": "dq" if k == "4 h" else "dnf", "time": None, "progress_m": p,
+                              "reason": "TR17.3.1: left lane 4" if k == "4 h" else "down for 10 s"}} for p in ps]
+        got[k] = m.scores()["A"]
+        assert got[k] == round(sum(ps) / 3 / lim, 6)
+    assert got["4 h"] > got["1 h"] > got["2 h"] > 0
+    import plugin as P
+    assert max(got.values()) < 110 / lim < P.DECL["formats"]["110mh"]["success"]["score_at_least"]
