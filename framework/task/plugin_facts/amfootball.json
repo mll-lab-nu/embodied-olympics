@@ -1,7 +1,7 @@
 {
  "image": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:4685545642deb95ab74de123026f8f9c9e051ab0b82a6404268d5c2bdd483ccf",
+ "source": "sha256:dab576008241e154ef55fcbc3ce51654f7feee76bacd93f769cd59c84a539cc8",
  "sport": "amfootball",
  "tasks": {
   "amfootball-duel-engineer-persistent-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "amfootball-2+core-0.2",
+   "revision": "amfootball-3+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -242,7 +242,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "amfootball-2+core-0.2",
+   "revision": "amfootball-3+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -473,7 +473,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "amfootball-2+core-0.2",
+   "revision": "amfootball-3+core-0.2",
    "seats": {
     "A": {
      "actions": [

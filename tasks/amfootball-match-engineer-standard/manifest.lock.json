@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:4f8419c311d26799ab081f34086fb81edb7397ecad0450d69cdc92bea326eea8",
+   "digest": "sha256:568269ec412df63b5f6c4dda028e69cc811949dd9e7b66240b94ecef266121ce",
    "in": "official_runtime",
    "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:eb4e519873a10f53874645df11307eb7fa069dcad8f0ca297f04ad57e821f1d0",
-   "ref": "amfootball-judge@amfootball-2+core-0.2"
+   "digest": "sha256:6616f80ecb2e9f86244ff17e03f8cca553a1b96db39ab316d4aca0880ad91ef4",
+   "ref": "amfootball-judge@amfootball-3+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:b7e39cc46e559bc8816fbbdacee5019eef807e883f9c43e708bad74d498c28c3",
+   "digest": "sha256:72be46cf72d003df8ddfbff4f2fd4f3954a9e8d7723050b28a4bef0517bdbd17",
    "in": "seat_runtime",
-   "ref": "amfootball-practice@amfootball-2+core-0.2"
+   "ref": "amfootball-practice@amfootball-3+core-0.2"
   },
   "practice_player": {
-   "digest": "sha256:191a931be8033807fa1a737a7e2b3f05c963febae1c9a9f0c5b2992db4b2fe3d",
+   "digest": "sha256:229a44e47e8e9da3729487ee9deee0aa27ab6d4f6c21a6e42b5b4bd859be6f5f",
    "in": "official_runtime",
-   "ref": "amfootball-practice-player@amfootball-2+core-0.2"
+   "ref": "amfootball-practice-player@amfootball-3+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:ca9423a426ccd5ebd6e1e2f5e9c094df7bc420534bae0c5fef4350fcc08e4f83",
+   "digest": "sha256:2ac7e0c34d57269bdadb3368e92f9cc37b25b76127d65be2c9cc3b1d2e414491",
    "in": "official_runtime",
-   "ref": "amfootball-practice-world@amfootball-2+core-0.2"
+   "ref": "amfootball-practice-world@amfootball-3+core-0.2"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
@@ -39,28 +39,28 @@
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:77a1c5fa8fea17c91bc0acfebfc20f54ecc83397b9bf926a4a179197bec88eb7",
+   "digest": "sha256:4cc2980de2e8f9053b045e8eff87a428572fb10b5cd9c704e5411d258ccbf94a",
    "in": "seat_runtime",
    "ref": "amfootball-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a0912ace448a2a510f8ca66d2ec2e2cf4e96580f3b565f144f4be4573ad001b9",
+   "digest": "sha256:9e38c88cedc62a415a77f499e5aea70375e4e45e2ac36c8c533a0dec388f87ae",
    "ref": "build:environment"
   },
   "toolkit": {
    "digest": "sha256:fe85cb7777aecc992b1df2c25ee0f7cf0e2a99adc2b254d8c6a781af2866677b",
    "in": "seat_runtime",
-   "ref": "amfootball-toolkit@amfootball-2+core-0.2"
+   "ref": "amfootball-toolkit@amfootball-3+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:78d523bf96b23ebbb2398279620e903cc55a866beed626b7a5ecd774b2e77004",
+   "digest": "sha256:9ce4d7c47bd0194ab3e8909540c67efc6592c770fd494032bb40336af18f0a4a",
    "in": "official_runtime",
-   "ref": "amfootball-world-decl@amfootball-2+core-0.2"
+   "ref": "amfootball-world-decl@amfootball-3+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:de9c30a9ea6c2b89f08bd5b89e3550a3436ccc7d65ffd9403d6bdf88989b0939",
+   "digest": "sha256:d1e2348cd6a0fccb603e774f57fef01c5630643c714e4dcccc1755a692fe49db",
    "in": "official_runtime",
-   "ref": "amfootball-world@amfootball-2+core-0.2"
+   "ref": "amfootball-world@amfootball-3+core-0.2"
   }
  },
  "compat": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d250525b4ce5e1a25bd1f08e176bdd70878c0aa984b35063347f452794f15c97",
+  "digest": "sha256:d2b9609a202b0fecbad397b8e92c307e35e44bc3202a964e90d312f1248fd1c8",
   "path": "instruction.md"
  },
  "private": {
@@ -124,16 +124,16 @@
   },
   "legacy_task_id": "amfootball-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:4685545642deb95ab74de123026f8f9c9e051ab0b82a6404268d5c2bdd483ccf",
+   "source": "sha256:dab576008241e154ef55fcbc3ce51654f7feee76bacd93f769cd59c84a539cc8",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "amfootball-2+core-0.2"
+  "sport_revision": "amfootball-3+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "amfootball-match-engineer",
  "taskspec": {
-  "digest": "sha256:7d2735aa629cd077ba78319feb6fcea8b641f44a5323c11264c399869e27b866",
+  "digest": "sha256:a362428188629636448c3aeb19b3f099dcb25418bdd94b450577fcb0eff9e03c",
   "path": "taskspec.json"
  }
 }
