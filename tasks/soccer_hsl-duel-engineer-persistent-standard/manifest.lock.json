@@ -1,9 +1,9 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b409bcca76f6aab6518037023ecfd447189b24bd523aea51f220092a0ec3fdd1",
+   "digest": "sha256:c287c4dcc72f08290673e6aa10a00c04fb61fa935f999f2dfc677f2d6ff3445e",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
    "digest": "sha256:772f95a9da19554b6dd624fd3f573b53d28dda28a647c46a335376384e9dd941",
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:b03e66289921aa3c3645262f46491bd6c788d79871c69b9db44a7e18f3a0bc20",
+   "digest": "sha256:a4be54b85da65901b59bf2909137263b82acfe5cbd9f14cabfad758d77eada4c",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-29+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-29+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:8a04f5177394089237a008d693cd3c5acfffbf4150b7de6371dd7ae2bef48e75",
+   "digest": "sha256:511c33f48521688b4c27637dc46ac1061598665bfcf1116950237490fec2abab",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-29+core-0.2"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
    "digest": "sha256:63870a60623b110b9c01a7a2432dc80654485c1b0c12158ba9ae9f840fc4e7a6",
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9c7ff2c357e875270e18c809735f8d9486ed4c466c641eecd6b23cfffd366aac",
+   "digest": "sha256:392b22ac50c8cf16219afe04d452de641cb169122015bdf09a8ae3fbb9885a93",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.36",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

@@ -1,9 +1,9 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1c204bb703b8f95c394c774630e95cd967533124e85d3afb429830e8981b7dbe",
+   "digest": "sha256:82035dfec2848a4067340c73e80f270d9f6378ce3ed2dee371f2417a6b22679e",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
    "digest": "sha256:dd226c89ac70129f1ec5b6e5e2f43efd218ecd3de6ea6ab7cd54c867f3e21518",
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:dd10fb219b86c298be10e8c1e9066bd37b74a6bfc4e0186c636cbe9eb7d33d25",
+   "digest": "sha256:9e3adfecad3aae80c654331c6b5b576bc84cbaf9b80aeb54f250482fe8dee6f1",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -24,14 +24,14 @@
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:51812136fd220afaf9ec670b6598106aa66cfb059b8cafe331820c88840b651c",
+   "digest": "sha256:ca419bda628b51cefa92201a3bb98720c560eb4a84f26978d9f250311d3c5729",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-12+core-0.4"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
    "digest": "sha256:da3166171235b61a79d49147ad1536a56db729210c792d4adfb1a6a813ce684c",
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:209c441d017dfc8257a79dc338c763e608ae7f07827a99150463e36958e9f281",
+   "digest": "sha256:50ed24b4bd466474f76395731b7aced687f93e71513ac5fc4698d7daed98d64d",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.36",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

@@ -1,9 +1,9 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ac29566d849c20a56810107beb24fcb1ffc92eafb0fbcf2ca6d9819bb7699141",
+   "digest": "sha256:138141dde4375e63796bbbb2c38052b54bcb740f9a6c9c0a0c148ae8f30d5c16",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
    "digest": "sha256:bf25ed4a4ac1e2cff8f0e404dbb8aa1cbacee8013d95f3a7c3756cd8434d96a5",
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:071c7e3dc5194d8964cdbe71b877f5699f9b5ff5ca3e42c6fd7201b1adde150c",
+   "digest": "sha256:d253f61820df060d39c384f166851e3bf7b547edf690c568bfe3b2bc80c4fac4",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-22+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-22+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:306abf7179ab87ddcdbb1e352cad981a86e53dcb8b3e4c1f61da789733ccb149",
+   "digest": "sha256:429b718567f721e80fd84808557cf9589ca174042797f41e2944c98a61d00466",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-22+core-0.2"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "drone-race-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:91104520df8b234f78c7ea513dc01e712b1cbef32297b79986ada59ef8578b4d",
+   "digest": "sha256:64660ebd374f8cf2274a73e9c753b1bf3df9a89f1b6bc69661e867dd897f1b39",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.36",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

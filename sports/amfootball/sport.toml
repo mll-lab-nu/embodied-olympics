@@ -372,7 +372,6 @@ episodes = "golden"
 
 [[tasks]]                             # the release row: the Engineer track only (11-03); 8 v 8 coach duel, as flagfootball
 track = "engineer"
-id = "amfootball-duel-wallclock-program-lowlevel-standard"
 format = "duel"
 action_level = "low"
 agent_timeout_s = 18000
@@ -381,7 +380,6 @@ sim = { memory = "24g", pids = 1024 }   # X1 11-05: the 8g default world was kil
 pool = { memory = "40g", gpus = 1, split = { practice = "16g" } }   # WS5 11-05 practice_check --realtime (16 CPUs, 120 s): one 8 v 8 camera-on self world peaks at 7.5 GB (practice player 4.0, none 4.0): two self worlds at once fit 16g; the player keeps 24g (flagfootball: 36g / 12g)
 [[tasks]]                             # the Engineer duel's persistent release (the Olympics Championship carries each entrant's work)
 track = "engineer"
-id = "amfootball-duel-wallclock-program-lowlevel-persistent-standard"
 format = "duel"
 action_level = "low"
 continuity = "persistent"
@@ -391,7 +389,6 @@ sim = { memory = "24g", pids = 1024 }   # as the fresh duel
 pool = { memory = "40g", gpus = 1, split = { practice = "16g" } }
 [[tasks]]                             # the coach match against the scripted levels L1-L3 (calibration, the growth re-test)
 track = "engineer"
-id = "amfootball-match-wallclock-program-lowlevel-standard"
 format = "match"
 action_level = "low"
 agent_timeout_s = 18000

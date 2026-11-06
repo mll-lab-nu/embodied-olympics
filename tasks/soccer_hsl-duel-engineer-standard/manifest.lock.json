@@ -1,9 +1,9 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:095bb13114a0cd1439cf99e4c6bcfc9cc5f3b4af0ff8dc7911728084a990f892",
+   "digest": "sha256:72364e36a5db7fe3fd1996a8649cd856d77afc90e1e5d99999ae69ca2ccb3e19",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
    "digest": "sha256:89bdf8477b74ef25d286265f50f063ff58963016aef3aea7159fe48ba61abab3",
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:f3f0c54c99f9e83005d56e83bef3bbd9417600457c335b78adda88ea5126a4ab",
+   "digest": "sha256:433dbc2b10b28ec20945adfe4c077cb888cbd952916cd583fa87ee9b54305837",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-29+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-29+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:b4c82baccd8727c267129f9db03268a4dbaafef3b13ca6d95d133efcf0c7d396",
+   "digest": "sha256:97ee7c26b2ebe2884cf4011cc767c0208072a94253d7df087284453fc74e5e8c",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-29+core-0.2"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
    "digest": "sha256:63870a60623b110b9c01a7a2432dc80654485c1b0c12158ba9ae9f840fc4e7a6",
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2a38ba2b70362c918d7a7f046ab63a809269f72bad1d1525440304fef882d52d",
+   "digest": "sha256:714a26fd04acf60a9ab4a204ce8f114cec5ed15b2598e1ed99f6b6c5fac58354",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.36",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

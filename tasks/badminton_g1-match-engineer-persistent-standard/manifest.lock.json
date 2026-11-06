@@ -1,9 +1,9 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:d7d3f4ddde5a099ce0bae1d806f2a2b5b8971c5d262420e9ff0300c0ec6edfd6",
+   "digest": "sha256:35849c5f99972b251dec786c479ec31d2408f7cd5ad2306e096aa596a58c37dc",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
    "digest": "sha256:51b02adcd735a7c96b2a1870e024e91f51b92d6329636b1397d825dd00d316e1",
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6567fb2e9f03bfe8dce3573c831c6c0ac699e980fdc508f73e8f5dcafa5aee47",
+   "digest": "sha256:d526169b2e344da64ac3da9226fe69ae75e9a87291db890bcb84b6fab2311794",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -24,14 +24,14 @@
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:87d24723b9d7c53f00796a9f26af9ac13c744adb488b7ba529715d6a1e674898",
+   "digest": "sha256:648352aab5e87c62d7159f29e61fad1d6ca3285c57ebd46bda22edabd583accb",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-12+core-0.4"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
    "digest": "sha256:da3166171235b61a79d49147ad1536a56db729210c792d4adfb1a6a813ce684c",
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a6d35c5d813085d78ef7972e65b03a04ddb3a59bf20ebdf63cdfb5d72ee931d4",
+   "digest": "sha256:f5623859dccf1668a383160065b11d791ae066caad8b3b05b3729ead9598e8a4",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.36",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",

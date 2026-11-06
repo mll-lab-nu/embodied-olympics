@@ -1,9 +1,9 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:8106ba4bcefdaef1929a5e44e479fee665153a5eba8877b74143d1945d6b7fa6",
+   "digest": "sha256:ff0228e125ae88127a726153b0e6dba738b1d6f2e859155c7c6bf445077589d5",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
    "digest": "sha256:8a4fa1ca326c4b778677fe9abc504153519f1ce7b3017518fd1d498365199439",
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:563268c8669a9d01e9b7d769d5df301d837ffa25444468ef4f615824b46e57b9",
+   "digest": "sha256:73ebc80888c2214a3e0cab157fe169f8775285f2bffa72bc0d8381d9d82cc136",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-22+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-22+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:e1a0d70fbeba3691e03c7972026d7b62e7ad61cedee3bb27e514b5866af90f79",
+   "digest": "sha256:f0c2ff3533f26144f0b7c93f9a3e97d5aba27ad8646e4f586edd433e2ee3692b",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-22+core-0.2"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "drone-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ad02955c3738bdeec41461ac89254d4f589c77c3e3571805c3542a708074d5fb",
+   "digest": "sha256:0909fc4827345452620b4471a1f85d0d953da41c325acd0c4ea4376c8eb7a0a0",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.36",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

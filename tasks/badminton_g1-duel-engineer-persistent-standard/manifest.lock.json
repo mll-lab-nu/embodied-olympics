@@ -1,9 +1,9 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c51c97533e848561fd6442d243a7d50d16e21594dbf29eff0c8918401eb341f0",
+   "digest": "sha256:f44f1d82508250e711156d03bde9255d23ef15f2c495fc435c19fc3a4c9339d0",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.36"
   },
   "judge": {
    "digest": "sha256:eec7d2de5d0a0371a527afa4ebd67acb3254435a8a553eb0a3b8b6d5a2961557",
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:725c0cc4f8ef529220b8bf055e251ea5b77009c46b8933422b6b9d616cf53ba9",
+   "digest": "sha256:4221b189e17a8f2de8b4311ba2b1bf1269c9286205d09f12331454f002969d17",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -24,14 +24,14 @@
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:42a3027065f765f16d36d089aabb1982bd6b04a3155681312e64ad08e4a163f1",
+   "digest": "sha256:32f3914e88ef2537d1fad684608584628e4343787ada23a8198e1e49fa02bf4b",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-12+core-0.4"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.36"
   },
   "robot_assets": {
    "digest": "sha256:da3166171235b61a79d49147ad1536a56db729210c792d4adfb1a6a813ce684c",
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:fd4049314f6ebabc1d6098ef79e7ab77ee225ad57a50be08e576d57ff242e87f",
+   "digest": "sha256:a17e1800512d571f06d740bd879646c240a1f047133c846843b14367a9310ca3",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.36",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

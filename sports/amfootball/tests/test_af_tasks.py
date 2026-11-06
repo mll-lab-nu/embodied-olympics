@@ -28,9 +28,15 @@ except ModuleNotFoundError:                     # python 3.10
     import tomli as tomllib
 
 DECL = tomllib.loads((HERE / "sport.toml").read_text())
-RELEASE = ("amfootball-duel-wallclock-program-lowlevel-standard",
-           "amfootball-duel-wallclock-program-lowlevel-persistent-standard",
-           "amfootball-match-wallclock-program-lowlevel-standard")
+def task_dir(t: dict) -> str:
+    """A [[tasks]] entry's directory name (framework/task/spec.py task_dir, as tools/generate.py writes it)."""
+    from framework.task import spec
+    return spec.task_dir("amfootball", t["format"], t["track"], t.get("continuity") or "fresh")
+
+
+RELEASE = ("amfootball-duel-engineer-standard",
+           "amfootball-duel-engineer-persistent-standard",
+           "amfootball-match-engineer-standard")
 
 
 def _mujoco():
@@ -62,11 +68,11 @@ class Tasks(unittest.TestCase):
         """11-03: the release is the Engineer track only; the duel (fresh and persistent) and the match vs the
         scripted levels, each with the seat's GPU half and 2 h of preparation (a humanoid Engineer seat, STANDARDS C1)."""
         tasks = DECL["tasks"]
-        self.assertEqual(tuple(t["id"] for t in tasks), RELEASE)
+        self.assertEqual(tuple(task_dir(t) for t in tasks), RELEASE)
         for t in tasks:
-            self.assertEqual((t["track"], t["action_level"]), ("engineer", "low"), t["id"])
-            self.assertEqual(t["pool"]["gpus"], 1, t["id"])
-            self.assertEqual(t["timing"]["start_timeout_s"], 7200, t["id"])
+            self.assertEqual((t["track"], t["action_level"]), ("engineer", "low"), task_dir(t))
+            self.assertEqual(t["pool"]["gpus"], 1, task_dir(t))
+            self.assertEqual(t["timing"]["start_timeout_s"], 7200, task_dir(t))
         self.assertEqual([t.get("continuity") for t in tasks], [None, "persistent", None])
         self.assertEqual(DECL["seat"]["low"]["policies"], [])
         self.assertEqual(DECL["formats"]["match"]["levels"], [1, 2, 3])
