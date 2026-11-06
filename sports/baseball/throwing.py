@@ -251,7 +251,7 @@ def aim_pitch(speed: float, target, pitcher_xy, facing: float, band: float = 0.5
     """The calibrated hand throw nearest `target` (y, z at the zone's plane) among those within `band` of `speed`
     that reach the plane in the air, thrown by a pitcher at pitcher_xy facing `facing` (each release's flight:
     _crossings, cached by pose): (elevation, azimuth (rad), cell, miss (m)): a request plan() makes exactly. A speed
-    no such release has within `band` (faster than the table's: levels 3-4 ask 10.5 m/s) takes the band about the
+    no such release has within `band` (faster than the table's: level 3 asks 10.5 m/s) takes the band about the
     nearest speed one has (before: the first release of all, or one landing before the plate, each pitch alike).
     T: the pitcher's table (hand(); the platform's by default)."""
     T = T or TABLES["hand"]

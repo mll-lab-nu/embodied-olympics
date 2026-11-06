@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6bdd03dc4290d2f6ccc024a1d4a3105f09045ccf8c852838cceb8f026e4e7728",
+   "digest": "sha256:d31a64bab16185c04d0c721b4f4a6235ab3ad169fc7d27cf5ebae204b58510d5",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-15+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "baseball-practice-player@baseball-g1-15+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:b1e7646e2086410fc0883021a9d15481fd863a2076ec27674a16b03513e99973",
+   "digest": "sha256:e7d1da48736a6217ac83a65409ed815544d5bf75291a09e54dec6dc710355cd4",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-15+core-0.5"
   },
@@ -39,12 +39,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:bf58fe5c6b5b43343db462848449f5a9fe85244bbfece4dbe923e1fc02452509",
+   "digest": "sha256:b0485aefe6b28befb6560651f2ecc91446818565f4c6d6b307adbdc515158c84",
    "in": "seat_runtime",
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4ba55be0af39dab73b9c88fdc62ac1fa406eacdc092b7620d8074fcafeead8e5",
+   "digest": "sha256:61c8d8a2deadb33fb7830b6f0bba414c6ebbba1acf50de4119b7391a9b55c05c",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "baseball-toolkit@baseball-g1-15+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:dcff056162d46f5abb583e551ddeaf7cddafa9a6857e99055b6d5b63e3ace9c5",
+   "digest": "sha256:a56b22c1154c096d059bb58e69aff68769c143fd163f44fd808aa54590334638",
    "in": "official_runtime",
    "ref": "baseball-world-decl@baseball-g1-15+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:6a8dc6cf2bcd15a5d40287a06859b08d1d24b8223677542b4e4383e4e2634ce3",
+   "digest": "sha256:f19bad1891477214bed175cdb28749d3f533845385539ee39048970cd260e60f",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-15+core-0.5"
   }
@@ -110,7 +110,7 @@
   },
   "legacy_task_id": "baseball-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:0efadcb419e8671a6317961cd4d2204e76fee7fb031070674c2a2fce6d3e82d2",
+   "source": "sha256:49cd81b46807470c60afb5d81d62fe915822598c767e0d29e70d67c39ab6aa02",
    "stale": null
   },
   "resolver": "framework.task.lock",

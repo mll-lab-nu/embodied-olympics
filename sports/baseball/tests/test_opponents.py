@@ -92,7 +92,7 @@ def test_peers_get_no_truth():
     assert team and set(team) == {("scripted.py", "PeerTeam.act")}, sorted(set(team))
     assert not theirs, theirs
     # the sight is the cameras': a pitch's look near the truth, none behind the broadcast camera
-    S = scripted.Sight(2, np.random.default_rng(0))   # the camera reference's noise (L2's)
+    S = scripted.Sight("reference", np.random.default_rng(0))   # the camera reference's noise
     S.record(np.array([3.0, 0.0, 1.0]))
     got = [S.look(True) for _ in range(200)]
     seen = [g for g in got if g is not None]

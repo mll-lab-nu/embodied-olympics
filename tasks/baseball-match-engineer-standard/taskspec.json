@@ -53,7 +53,7 @@
    "vcpu": null
   },
   "platform_seat": {
-   "basis": "measured: SPEEDW 11-02 (_out/speed-world.md; Xeon cluster node, no SMT): the program (scripted.Program in core's platform-seat process) pinned to 1, 2 and 4 vCPU of its own, g1-14's levels 1-4 (now 1, -, 2, 3), two seeds each, 20 000 control steps against the reference program (no clock, the same 24 matches at every size: equal state digests): per observation p50 0.6-2.9 ms, p99 2.3-10.2 ms, max 93-132 ms at every size",
+   "basis": "measured: SPEEDW 11-02 (_out/speed-world.md; Xeon cluster node, no SMT): the program (scripted.Program in core's platform-seat process) pinned to 1, 2 and 4 vCPU of its own, g1-14's levels 1-4 (now 1, 2, -, 3), two seeds each, 20 000 control steps against the reference program (no clock, the same 24 matches at every size: equal state digests): per observation p50 0.6-2.9 ms, p99 2.3-10.2 ms, max 93-132 ms at every size",
    "vcpu": 2
   },
   "practice_players": {

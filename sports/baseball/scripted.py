@@ -9,7 +9,7 @@ logged, as every scripted opponent); make() builds it by level:
             cancelled).
 The rest of this text is Team's play.
 
-Pitching: after a delay into the pitch timer, a speed and a spot (SPOTS: level 1 the zone's quadrants, levels 2-3 its
+Pitching: after a delay into the pitch timer, a speed and a spot (SPOTS: levels 1-2 the zone's quadrants, level 3 its
 edges and corners and, ahead in the count, low and away below it), missed by the level's spread, aimed with the
 throw's calibration (throwing.aim_pitch); levels 2 and 3 remember how the batters did against each speed and go where
 they did worst half the time.
@@ -100,22 +100,22 @@ LEVELS = {   # the pitcher's delay into the clock (s), speeds (from the 6.5 m ru
     #          fielder's throw (throw: quick, throwing.quick_throw; table, the calibrated side-arm throw.py plan)
     1: {"delay": 2.0, "speeds": (8.0, 9.0), "spots": "quadrants", "chase": 0.0, "spread": 0.12, "dt": 0.06, "dh": 0.06,
         "swing": (0.6, 0.4), "learn": 0, "extra": False, "throw": "table"},   # the lowest level: wild, late
-    2: {"delay": 1.0, "speeds": (8.5, 9.5, 10.5), "spots": "edges", "chase": 0.5, "spread": 0.04, "dt": 0.003,
-        "dh": 0.006, "swing": (0.95, 0.05), "learn": 1, "extra": True, "throw": "quick"},
+    2: {"delay": 1.5, "speeds": (8.0, 9.5), "spots": "quadrants", "chase": 0.0, "spread": 0.06, "dt": 0.005,
+        "dh": 0.01, "swing": (0.95, 0.1), "learn": 1, "extra": True, "throw": "quick"},
     3: {"delay": 1.0, "speeds": (8.5, 9.5, 10.5), "spots": "edges", "chase": 0.6, "spread": 0.0, "dt": 0.0,
         "dh": 0.0, "swing": (1.0, 0.0), "learn": 1, "extra": True, "throw": "quick"},
-    #          3: the top level (Privileged): no error of its own; its scatter cancelled, it pitches level 2's speeds
-    #          each exactly on its spot and learns as level 2 does (the speed the batters did worst against; shade).
+    #          3: the top level (Privileged): no error of its own; its scatter cancelled, it pitches 8.5, 9.5 and 10.5
+    #          m/s, each exactly on its spot, and learns as level 2 does (the speed the batters did worst against; shade).
     #          The coordinator's change of 2026-10-25: at 10.5 m/s alone the truth reference's fair balls repeated (19
     #          of 23 the same 16.1 m/s liner at 22 degrees, landing 27.6 m out: a hit each time). baseball-g1-15
-    #          (the unified level rule, 11-06): three official levels; the old level 2 (delay 1.5 s, speeds 8.0 / 9.5
-    #          m/s in the quadrants, spread 0.06 m, swing errors 0.005 s / 0.01 m, swings at 0.95 / 0.1, run 1.5 m/s,
-    #          sight 1.8, 4 looks) dropped; the old levels 3 and 4 are levels 2 and 3 (README.md, the ladder)
+    #          (the unified level rule, 11-06): three official levels; g1-14's level 3 (delay 1.0 s, speeds 8.5 / 9.5 /
+    #          10.5 m/s at the edges, chase 0.5, spread 0.04 m, swing errors 0.003 s / 0.006 m, swings at 0.95 / 0.05,
+    #          run 2.0 m/s, sight 1.0, 3 looks) dropped; g1-14's level 4 is level 3 (README.md, the ladder)
 }
 RUNNER_POLICY = "runner.runner"                 # the official opponent's running policy: the module with Runner, install
                                                 # and CAP (runner/runner.py: v2, beach volleyball's iteration 4000, a
                                                 # pelvis height command; the coordinator's switch of 2026-10-23)
-RUNNER = {1: (1.0, 0.5, 1.0), 2: (2.0, 0.9, 2.0), 3: (2.5, 1.0, 2.3)}
+RUNNER = {1: (1.0, 0.5, 1.0), 2: (1.5, 0.7, 1.5), 3: (2.5, 1.0, 2.3)}
 # the running speeds by level (the user's decision 2026-10-22): forward and sideways (m/s), turning (rad/s); level 3
 # the top level's (Privileged). Levels differ only in their decisions (UPDATE v0.1 section 2; the coordinator's 10-31): every
 # level's legs are the same platform runner (runner_legs: RUNNER_LEGS's caps, within the policy's validated envelope
@@ -124,6 +124,8 @@ RUNNER = {1: (1.0, 0.5, 1.0), 2: (2.0, 0.9, 2.0), 3: (2.5, 1.0, 2.3)}
 # longer a level's (a goal carries one speed: the runner's caps bound them)
 TOP = 3                                         # the top official level: privileged (Privileged, D14)
 RUNNER_LEGS = TOP                               # the level whose caps the platform runner has for every level
+TOOLS_RUNNER = (2.0, 0.9, 2.0)                  # the runner's caps the calibrations, B9 and their tests use (g1-14's
+                                                # level 3, dropped from the levels at g1-15: runner_caps takes them)
 FIELD_V = 2.0                                   # m/s: a fielder's forward speed at every level at least (task 54,
                                                 # 11-03: chasing the ball at a level's own 1.0-1.5 m/s, the two lowest had
                                                 # the ball 20 s after the bat); its runners keep their level's (RUNNER)
@@ -145,7 +147,7 @@ def runner_caps(level: int = RUNNER_LEGS) -> tuple:
     validated envelope (runner.CAP; backwards at most 1.5 m/s and the forward cap); default: the platform runner's
     for every level (RUNNER_LEGS)."""
     import importlib
-    f, side, turn = RUNNER[level]
+    f, side, turn = level if isinstance(level, tuple) else RUNNER[level]
     cap = (f, min(f, 1.5), side, turn)
     env = getattr(importlib.import_module(RUNNER_POLICY), "CAP", None)
     return cap if env is None else tuple(min(a, b) for a, b in zip(cap, env))
@@ -170,7 +172,8 @@ def runner_legs(level: int | None = None) -> tuple:
         import importlib
         mod = importlib.import_module(RUNNER_POLICY)
         mod.install(arb, shared_runner(mod), cap=cap, accel=RUNNER_ACCEL)
-    return f"{RUNNER_POLICY}-{'platform' if level is None else f'L{level}'}", install, walking
+    name = "platform" if level is None else "tools" if isinstance(level, tuple) else f"L{level}"
+    return f"{RUNNER_POLICY}-{name}", install, walking
 
 
 _RUNNER_WEIGHTS: dict = {}                      # policy module -> a Runner never stepped, its weights read-only
@@ -1746,13 +1749,15 @@ CATCHER_FIELDS = 6.0                            # m: the catcher chases a batted
 LOOK = max(1, simplify.steps(0.05))   # control steps between looks (50 ms: the camera reference's view rate, VIEW_S)
 LAT = max(1, simplify.steps(0.03))    # control steps a look of a Sight alone is old (30 ms) (PeerTeam's: your images' age, the seat's
                                 # camera latency: camera_latency; up to g1-10 3, your frames then 9 steps old)
-SIGMA_PX = 0.6                  # px: an image point's error at L2 (fitted: screen/fit_sight.py)
+SIGMA_PX = 0.6                  # px: an image point's error at a scale of 1.0, the camera reference's (fitted: screen/fit_sight.py)
 MISS = 0.12                     # a camera's look missed by chance (fitted: the reference saw 77 % of a pitch's looks)
 Z_BIAS = 0.013                  # m: a look's centre this high (fitted: the reference's spot is the ball's lit top)
 OUTLIER, OUTLIER_M = 0.01, 0.5  # a look's chance of a gross error (another white spot) and its size per axis (m)
 MIN_PX = 1.6                    # px: a ball smaller across than this is not seen (full-size camera reference: 2 px)
-SIGHT = {1: 3.0, 2: 1.0}                # the noise's scale by level (L2: the camera reference's)
-NEED = {1: 5, 2: 3}                     # looks of a pitch before its swing or catch is decided (fewer when late)
+SIGHT = {1: 3.0, 2: 1.8}                # the noise's scale by level (REF_SIGHT: the camera reference's)
+REF_SIGHT = 1.0                         # the camera reference's own scale (Sight("reference"): the fit, the tests;
+                                        # g1-14's level 3, dropped at g1-15)
+NEED = {1: 5, 2: 4}                     # looks of a pitch before its swing or catch is decided (fewer when late)
 SWING_LATE = 0.50               # s: a pitch this near its contact is decided on what has been seen (2 looks at least)
 RUNNER_GUESS = BP.RUNNER_GUESS  # m/s: the other side's runners' speed it assumes (shared with the reference)
 JUMP = 0.25                     # m: a look this far off the ball's fitted way starts a new one (a bounce, a catch,
@@ -1804,9 +1809,9 @@ class Sight:
     """The peer levels' looks at the ball (PeerTeam): the only reader of the ball's true state. record() each control
     step (the world's ball); look() its look now at the ball LAT steps before."""
 
-    def __init__(self, level: int, rng):
+    def __init__(self, level, rng):
         self.cams = [(camera(c), c["width"], c["height"]) for c in (BROADCAST, CENTREFIELD)]
-        self.scale, self.rng = SIGHT[level], rng
+        self.scale, self.rng = (REF_SIGHT if level == "reference" else SIGHT[level]), rng
         self.lat = LAT                          # control steps its ring holds the ball back (PeerTeam: the looks' age)
         self.ring: list = []                    # the ball's true centre over the last lat + 1 control steps
         self.rays: list = []                    # the last look's rays: (camera centre, unit direction to the spot,
@@ -2343,8 +2348,8 @@ class Privileged(Team):
                  that run on past it and turn the waist SWING_YAW are a committed swing, and it then throws its chase
                  pitch (CHASE: low and away, under the zone), except at three balls; after FALSE_READS such reads
                  whose pitch your batter did not swing at, it no longer believes the read (a pitcher fooled twice);
-      execution  its release scatter (D9) drawn from its stream and cancelled (do: exact): its pitches at level 2's
-                 speeds, each exactly on its spot, and level 2's memory of the batters (LEVELS[3] learn); its batter
+      execution  its release scatter (D9) drawn from its stream and cancelled (do: exact): its pitches at 8.5-10.5
+                 m/s, each exactly on its spot, and level 2's memory of the batters (LEVELS[3] learn); its batter
                  without timing or height error, swinging at every strike it reads and at no ball (LEVELS[3]);
       legs       its moves at RUNNER[3]'s 2.5 m/s on the platform's runner (every level's; its caps RUNNER_LEGS's);
       skills     the platform's (its glove's reach by the platform's IK, FALCON squaring), unchecked by the players'

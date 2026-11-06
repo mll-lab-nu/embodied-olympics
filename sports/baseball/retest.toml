@@ -38,7 +38,7 @@ wall_min = 20                       # g4 x1 single matches of 11-04: 445-1000 s 
 tier = "middle"
 id = "L2"
 level = 2
-en = "the platform team L2"                 # baseball-g1-15: L2 is g1-14's L3 (the old L2 dropped)
+en = "the platform team L2"
 
 [[retest.opponent]]
 tier = "strong"

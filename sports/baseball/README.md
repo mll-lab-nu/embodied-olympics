@@ -47,33 +47,44 @@ Stage 5's camera evidence is a registered model win (GPT-6.1 Sol, L1 3:1); the c
 
 Every sport with a platform opponent has exactly three official levels L1 < L2 < L3, no warm-up level, the hardest kept
 as L3 and never the practice player (which stays a separate, non-official tier). Baseball had four (g1-14: L1-L3 the
-peers, L4 privileged). g1-15 keeps the programs and renumbers them; nothing a level does changed:
+peers, L4 privileged). g1-15 drops g1-14's L3 and renumbers L4 as L3; no program changed:
 
 | g1-15 | g1-14 | program (scripted.py) |
 |---|---|---|
 | L1 | L1 | PeerTeam, the lowest level (sight 3.0, 5 looks, 1.0 m/s) |
-| L2 | L3 | PeerTeam (the camera reference's sight, 3 looks, 2.0 m/s) |
+| L2 | L2 | PeerTeam (sight 1.8, 4 looks, 1.5 m/s) |
 | L3 | L4 | Privileged: the true state and your commands (D14) |
-| (dropped) | L2 | PeerTeam (sight 1.8, 4 looks, 1.5 m/s) |
+| (dropped) | L3 | PeerTeam (the camera reference's sight 1.0, 3 looks, 2.0 m/s; `REF_SIGHT`, `TOOLS_RUNNER` keep its sight and caps for the fit, the calibrations and B9) |
 
-Why g1-14's L2 went: the reference with the ball's true state won 24/40 against L1 and 0/40 against each of L2, L3
-and L4 (precheck 11-06, seeds 1-40, g1-13 code, the same programs: the golden case replays identically), its share of
-the runs 0.57, 0.42, 0.37 and 0.00; L2 and L3 were the two levels it could not tell apart (0.42 against 0.37, no
-interval). The model evidence sits at g1-14's L3: Opus 5.5 lost 0:5, 11:12 and 5:6 to it (one match each at 1, 2 and 4
-hours of preparation, 11-05), and GPT-6.1 Sol beat L1 3:1 (an earlier revision). Keeping L1 (a level a strong
-program wins about half the time), g1-14's L3 (where the models now lose by a run or two) and the privileged top
-level as the ceiling spreads the current models over the three; dropping L2 removes the one pair the reference could
-not separate.
+The ladder (screen/ladder.py, 11-06, in process on an HPC cluster, portable float mode: the official opponent as the
+platform seat, a peer level on seat A at the low level with no seat program; fresh seeds 9001-9024 (the practice player 9101-9120), the two levels'
+seats and the batting order alternated; the top level plays only the opponent's side, the batting order alternated;
+g1-14 numbering in the run, g1-15 here; Wilson 95 % on the wins, a match bootstrap on the share of runs):
 
-The truth reference against the new levels (precheck 11-06, seeds 1-40, reference bats first; g1-13 code, the same
-programs): L1 24/40 (Wilson 95 % [0.45, 0.74], run share 0.57), L2 0/40 ([0, 0.09], 0.37), L3 0/40 ([0, 0.09], 0.00):
-its wins fall with the level (L1 > L2 by wins, L2 > L3 by the share of runs). The practice player (mode strong) against
-L3 (g1-14's L4): 76/80 (11-04, seeds 1-40, both batting orders; README "The practice player").
+| pairing (g1-15) | g1-14 | matches | wins of the first | Wilson 95 % | run share of the first | bootstrap 95 % |
+|---|---|---|---|---|---|---|
+| L2 vs L1 | L2 vs L1 | 24 | 22 | [0.74, 0.98] | 0.66 | [0.61, 0.73] |
+| L3 vs L2 | L4 vs L2 | 24 | 24 | [0.86, 1.00] | 0.56 | [0.54, 0.58] |
+| (dropped) g1-14 L3 vs L1 | L3 vs L1 | 24 | 24 | [0.86, 1.00] | 0.72 | [0.67, 0.77] |
+| (dropped) L3 vs g1-14 L3 | L4 vs L3 | 24 | 21 | [0.69, 0.96] | 0.53 | [0.51, 0.55] |
+| practice player vs L1 | pp vs L1 | 20 | 20 | [0.84, 1.00] | 0.92 | [0.86, 0.97] |
+| practice player vs L2 | pp vs L2 | 20 | 20 | [0.84, 1.00] | 0.65 | [0.60, 0.72] |
+| (dropped) practice player vs g1-14 L3 | pp vs L3 | 20 | 20 | [0.84, 1.00] | 0.56 | [0.55, 0.59] |
+| practice player vs L3 | pp vs L4 | 80 | 76 | [0.88, 0.98] | — | — |
 
-The ladder (screen/ladder.py; in process, the official opponent as the platform seat, a peer level on seat A at the
-low level, seeds 9001-9024 fresh, seats and batting order alternated; old numbering in the run, renumbered here):
+The last row is the practice player's measurement of 11-04 (g1-13, seeds 1-40, both batting orders; the same
+program). The truth reference against the g1-15 levels (precheck 11-06, seeds 1-40, the reference bats first; g1-13
+code, the same programs: the golden replays were identical up to g1-14): L1 24/40 (Wilson [0.45, 0.74], run share
+0.57), L2 0/40 ([0, 0.09], 0.42), L3 0/40 ([0, 0.09], 0.00): its wins fall with the level (L1 above L2 by wins, L2
+above L3 by the share of runs). The practice player (mode strong) beats every level.
 
-LADDER_TABLE
+Why g1-14's L3 went (of L2 and L3, the hardest level L4 kept as the ceiling, L1 kept as the one level a strong
+program beats about half the time): both three-level sets pass the ladder, but with L2 the steps are more even
+(L2 vs L1 0.66, L3 vs L2 0.56 of the runs) than with g1-14's L3 (0.72, then 0.53 [0.51, 0.55], three lost matches,
+the narrowest pair of the four); the models' evidence sits at g1-14's L3 (Opus 5.5 lost 0:5, 11:12 and 5:6 to it,
+11-05, one match each at 1, 2 and 4 hours of preparation; 6 of the 11:12 match's runs were obstruction awards against
+L3's fielders), so the middle level sits a step below where Opus 5.5 now loses by a run or two and the top level a step
+above it; the reference also tells L2 from the top level (run share 0.42 against 0.00).
 
 ## Not in the seats' files: the official opponent and the practice player (BLACKBOX, 11-04)
 
@@ -84,11 +95,13 @@ LADDER_TABLE
 ```toml
 [formats.match.level_params]         # the parameter table (scripted.py SIGHT, NEED, LEVELS, run_speed_m_s: RUNNER's forward speed, the speed of its moves; every level's legs the same runner)
 L1 = { sight_noise_px = 1.8, pitch_looks = 5, pitch_delay_s = 2.0, pitch_speeds_m_s = [8.0, 9.0], spots = "quadrants", chase = 0.0, aim_spread_m = 0.12, release_scatter = "D9", swing_time_err_s = 0.06, swing_height_err_m = 0.06, swings_at = [0.6, 0.4], learns = false, extra_bases = false, run_speed_m_s = 1.0, throw = "table" }
-L2 = { sight_noise_px = 0.6, pitch_looks = 3, pitch_delay_s = 1.0, pitch_speeds_m_s = [8.5, 9.5, 10.5], spots = "edges", chase = 0.5, aim_spread_m = 0.04, release_scatter = "D9", swing_time_err_s = 0.003, swing_height_err_m = 0.006, swings_at = [0.95, 0.05], learns = true, extra_bases = true, run_speed_m_s = 2.0, throw = "quick" }
+L2 = { sight_noise_px = 1.08, pitch_looks = 4, pitch_delay_s = 1.5, pitch_speeds_m_s = [8.0, 9.5], spots = "quadrants", chase = 0.0, aim_spread_m = 0.06, release_scatter = "D9", swing_time_err_s = 0.005, swing_height_err_m = 0.01, swings_at = [0.95, 0.1], learns = true, extra_bases = true, run_speed_m_s = 1.5, throw = "quick" }
 L3 = { sight = "truth", pitch_delay_s = 1.0, pitch_speeds_m_s = [8.5, 9.5, 10.5], spots = "edges", chase = 0.6, aim_spread_m = 0.0, release_scatter = "cancelled", swing_time_err_s = 0.0, swing_height_err_m = 0.0, swings_at = [1.0, 0.0], learns = true, extra_bases = true, run_speed_m_s = 2.5, reads_commands = true , throw = "quick" }
 ```
 
 ### Before 11-04: the seat-visible texts that described decisions
+
+(Their level numbers are g1-14's: level 4, then called the BOSS, is level 3 since g1-15; g1-14's level 3 is gone.)
 
 - D13: levels 1-3 of the official opponent are peers of a player (scripted.py PeerTeam), played as a platform seat ([platform_seat]: a program in a process of its own, sent the world after every step): they see what the camera reference sees and act through your interface. Sight: no image is drawn (the frame budget); a look every 50 ms at the ball as it was 20 ms before (as old as your images: 2 control steps, the camera latency; BP1): the ball's centre projected into the broadcast and centre-field cameras (their /spec poses and intrinsics), each image point moved by Gaussian noise of s x 0.6 px (s = 3.0, 1.8, 1.0 for levels 1, 2, 3), lost outside the image, when the ball is under 1.6 px across, or by chance (12 % per camera), then triangulated as the camera reference does (two rays that pass within 5 cm of each other in a pitch's flight, 15 cm after it; else, after the pitch, the broadcast ray's point on the ground), 1.3 cm high (the spot is the ball's lit top), 1 % of the looks off by N(0, 0.5 m) per axis; fitted to the camera reference's looks at pitches (6 matches, 1655 looks: seen 77 %, median error 1.0 / 0.3 / 1.5 cm; the model 78 %, 1.1 / 0.5 / 1.3 cm; screen/fit_sight.py); each level fits the ball's flight from its own looks. It reads the referee's information and its own robots' state, never your robots: a runner is where the referee's bases put it, the batter-runner assumed at 0.8 m/s along the line from the contact. Interface: every command through the players' low-level interface (the same schema and checks, taking effect at the next control step: D = 0), its robots on the players' open-control arbiter (gains within the caps, feed-forward torques); its glove's reach by its own inverse kinematics, sent as plans; its pitches, swings, catches and throws are the platform's calibrated motions computed in its own program (a player can compute its own with the toolkit's robot model and simulator). Its legs go to its walker by the open-control arbiter's walk, your path (at once: no blend, no stability gate), once the robot is steady: its pelvis tilted under 0.30 rad and turning slower than 1.0 rad/s for 3 control steps running (at most 1 s after it asked), bounds just above the runner's own standing posture (12 matches' 40 000 steps: tilt 0.21 rad median, 0.27 p95; turning 0.04 rad/s median, 0.79 p99; screen/handoff.py: the hand-offs waited 0.15 s median, 0.4 s p90). Exceptions (the user's decisions of 2026-10-22): its legs walk on the platform's runner (D6, the same for every level; the players have FALCON only), the runner's pelvis lowered to 0.55 m before a scoop's crouch (the runner's height input), and its batter, pitcher and catcher are placed with their legs held at their angles at the caps (no static torques fed forward: the stance its motions were calibrated in). The levels differ in sight (s), in the looks of a pitch they wait for before a swing or a catch (5, 4, 3, fewer when the pitch is near), in pitching (speeds, spots, aim spread), batting (timing and height errors, the share of strikes and of balls they swing at), base running, the fielders' throw (level 1 the calibrated side-arm throw; levels 2 and 3 the quick throw: a glove sling whose release and waist aim are chosen for a catch in the air or on one hop, the aim closed at the drive) and the speed their program moves its robots at ([formats.match] level_params; the legs are the same runner at every level)
 - D14: level 4, the BOSS, is the strongest level and privileged, not a peer (scripted.py Boss), played as a platform seat as the levels are ([platform_seat]): it knows the ball's true state (position, velocity, spin) and every robot's, yours too, 2 control steps old as your images are (the camera latency); it reads your commands 2 control steps after they take effect: when your batter's latest joint rows, sent before its pitch, run on past it and turn the waist by 0.5 rad or more (a committed swing), it throws its chase pitch (low and away, under the zone), except at three balls, and after 2 such reads your batter did not swing at it no longer believes the read; its release scatter (D9) is drawn from its stream and cancelled, so its pitches and throws leave as aimed; its batter has no timing or height error and swings at every strike it reads and at no ball; it throws the quick throw; its legs walk on the platform's runner at 2.5 m/s forwards, 1.0 m/s sideways and 1.57 rad/s turning; it uses the platform's skills (its glove's reach by the platform's inverse kinematics, the runner's pelvis lowered before a scoop) unchecked by your interface, on the same open-control arbiter as yours (its legs handed to the runner as the levels' are, D13). Its physics are the levels': the same G1 model, limits and servo, the same power audit; no GPU-trained part in this release
