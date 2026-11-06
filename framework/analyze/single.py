@@ -47,7 +47,8 @@ def _r(x, n=1):
 class _Clock:
     """Epoch timestamps -> seconds since t0 / since the match start; phases of the match (prep, play, review, post)."""
 
-    def __init__(self, rows):
+    def __init__(self, rows, kicked_off=None):
+        self.kicked_off = kicked_off     # False: the match never kicked off (a no-show), so no time is match time
         first = {}
         for r in rows:
             first.setdefault(r.get("ev"), r)
@@ -79,6 +80,8 @@ class _Clock:
     def phase(self, ts) -> str:
         if ts is None:
             return "unknown"
+        if self.start is None and self.kicked_off is False:
+            return "post" if self.end is not None and ts > self.end else "prep"
         if self.start is not None and ts < self.start:
             return "prep"
         if self.end is not None and ts > self.end:
@@ -199,6 +202,81 @@ def _sides(d: RunData, raw) -> _Sides:
     if hints and len(hinted) == 1:
         return _Sides(seats, hinted[0], ("final score + " if by_score else "") + " + ".join(h[0] for h in hints))
     return _Sides(seats, dict(zip(labels, targets)), "side order (unverified)")
+
+
+def _seat_sides(d: RunData) -> dict:
+    """Seat -> the side it plays for (a team match: A1, A2, A3 -> A), from the Verdict's sides (their entries), else
+    final.json / the header's cfg `sides`; a seat that is its own side maps to itself."""
+    out = {}
+    for side, sv in (d.verdict.get("sides") or {}).items():
+        for seat in (sv or {}).get("entries") or {}:
+            out[seat] = side
+    for src in (d.final.get("sides"), (d.final.get("cfg") or {}).get("sides"), (d.header.get("cfg") or {}).get("sides")):
+        if isinstance(src, dict):
+            for seat, side in src.items():
+                if isinstance(side, str) and side:
+                    out.setdefault(seat, side)
+    return {s: out.get(s, s) for s in d.seats}
+
+
+# the World's forfeit reasons (core/phases.py FORFEIT_REASONS) and what each means for the side that forfeited
+FORFEIT_WORDS = {"no_show": "no-show: did not send start by the preparation deadline",
+                 "ready_timeout": "did not get ready in time", "abandoned": "abandoned the match",
+                 "resigned": "resigned", "clock": "ran out of its clock"}
+
+
+def _kicked_off(d: RunData, rows) -> bool | None:
+    """Did the match start? True with a match_start / start row, False when the World ended it before the start (a
+    no-show: start_timeout, or a forfeit at step 0 with no step played), None when the record cannot tell."""
+    if any(r.get("ev") in ("match_start", "start") for r in rows):
+        return True
+    if any(r.get("ev") == "start_timeout" for r in rows) or d.verdict.get("termination") == "no_show":
+        return False
+    if d.final.get("steps") == 0 and d.final.get("reason") in FORFEIT_WORDS:
+        return False
+    return None
+
+
+def _outcome(d: RunData, side_of: dict, kicked_off) -> dict:
+    """How the match was decided, from the Verdict (termination, winner, side exits) and final.json (decided_by,
+    forfeiting): a forfeit names the side that forfeited, its seats and entries, why, and who wins by it."""
+    v, fin = d.verdict, d.final or {}
+    sides = v.get("sides") or {}
+    gone = fin.get("forfeiting")
+    reason = fin.get("reason") if fin.get("reason") in FORFEIT_WORDS else None
+    if gone is None:
+        gone = next((s for s, sv in sides.items() if isinstance(sv, dict) and sv.get("exit") in FORFEIT_WORDS), None)
+        reason = (sides.get(gone) or {}).get("exit") if gone else None
+    if gone is None and v.get("termination") == "no_show":
+        f = next((f for f in v.get("faults") or [] if f.get("code") == "no_show"), {})
+        gone, reason = f.get("side") or f.get("seat"), "no_show"
+    gone = side_of.get(gone, gone) if gone else None
+    seats_of = lambda side: [s for s in d.seats if side_of.get(s, s) == side]  # noqa: E731
+    forfeit = None
+    if gone is not None:
+        forfeit = {"side": gone, "seats": seats_of(gone), "entries": sorted({d.entry(s) for s in seats_of(gone)}),
+                   "reason": reason or "forfeit", "why": FORFEIT_WORDS.get(reason, "forfeited"),
+                   "winner": v.get("winner"),
+                   "winner_entries": sorted({d.entry(s) for s in seats_of(v.get("winner"))}) if v.get("winner") else []}
+    return {"termination": v.get("termination"), "decided_by": fin.get("decided_by"), "winner": v.get("winner"),
+            "kicked_off": kicked_off, "steps": fin.get("steps"), "forfeit": forfeit}
+
+
+def outcome_text(o: dict | None) -> str | None:
+    """One line for a forfeit: 'no-show: B (beta@v2) did not send start by the preparation deadline; A (alpha@v5)
+    wins by forfeit; the match never kicked off'. None for a match decided by play."""
+    f = (o or {}).get("forfeit")
+    if not f:
+        return None
+    who = f"{f['side']} ({', '.join(f['entries'])})" if f.get("entries") else str(f["side"])
+    head = f"no-show: {who} did not send start by the preparation deadline" if f["reason"] == "no_show" else \
+        f"forfeit: {who} {f['why']}"
+    w = f.get("winner")
+    if w:
+        head += f"; {w}" + (f" ({', '.join(f['winner_entries'])})" if f.get("winner_entries") else "") + " wins by forfeit"
+    if o.get("kicked_off") is False:
+        head += "; the match never kicked off (0 steps)"
+    return head
 
 
 def _dt(rows) -> float | None:
@@ -464,9 +542,13 @@ def _score_view(seq, seat, clock: _Clock):
             "decided_at_unit": decided_at}
 
 
-def _result(d: RunData, seat, view) -> str:
+def _result(d: RunData, seat, view, side=None, outcome=None) -> str:
+    side = side or seat
+    f = (outcome or {}).get("forfeit")
+    if f and f.get("winner") is not None:
+        return "won" if f["winner"] == side else "lost"
     sides = d.verdict.get("sides") or {}
-    me = sides.get(seat) or {}
+    me = sides.get(seat) or sides.get(side) or {}
     ranks = [x.get("rank") for x in sides.values() if isinstance(x, dict) and x.get("rank") is not None]
     if me.get("rank") is not None and ranks:
         if len(ranks) > 2:
@@ -476,7 +558,7 @@ def _result(d: RunData, seat, view) -> str:
         return "won" if me["rank"] == min(ranks) else "lost"
     w = d.verdict.get("winner")
     if w is not None:
-        return "won" if w == seat else "lost"
+        return "won" if w in (seat, side) else "lost"
     if view and view["units"]:
         return "won" if view["for"] > view["against"] else "lost" if view["for"] < view["against"] else "draw"
     return "unknown"
@@ -607,6 +689,11 @@ def _prep(d: RunData, seat, clock: _Clock, deploys) -> dict:
             joined[ph] += 1
     u = d.usage.get(seat) or {}
     prep_s = (clock.start - clock.t0) if clock.start and clock.t0 else None
+    if prep_s is None and clock.kicked_off is False and clock.end and clock.t0:
+        # never kicked off: the seat's own preparation ends at its first ready (start), else at the World's end
+        rd = [r.get("ts") for r in d.rows if r.get("ev") == "ready" and r.get("seat") == seat
+              and r.get("unit") in (0, None) and r.get("ts") is not None]
+        prep_s = (min(rd) if rd else clock.end) - clock.t0
     limit = ((d.taskspec.get("timing") or {}).get("prepare_s"))
     ci = (d.fixture.get("carry_in") or {}).get(seat)
     carry = None
@@ -754,16 +841,24 @@ def _scorer(u) -> str:
     return f"{u['by']} (own goal)" if u.get("own_goal") else u["by"]
 
 
-def _owner(x, sides: _Sides, seat):
+def _owner(x, sides: _Sides, seat, side_of=None):
+    side_of = side_of or {}
+    mine = side_of.get(seat, seat)
     for key in ("seat", "at_fault", "loser", "robot", "team", "car", "player", "side"):
         v = x.get(key)
         if isinstance(v, str) and v:
             c = sides.canon(v)
-            return "self" if c == seat else "other"
+            if c == seat:
+                return "self"
+            if mine != seat:                    # a team match: the seat's own side, a teammate or its robot
+                m = re.fullmatch(r"([A-Za-z]+)_?\d+", str(c))
+                if c == mine or side_of.get(c) == mine or (m and m.group(1) == mine):
+                    return "self"
+            return "other"
     return None
 
 
-def _incidents(d: RunData, seat, sides: _Sides) -> list:
+def _incidents(d: RunData, seat, sides: _Sides, side_of=None) -> list:
     c = {}
     for r in d.rows:
         if r.get("ev") != "event":
@@ -772,7 +867,7 @@ def _incidents(d: RunData, seat, sides: _Sides) -> list:
             if not isinstance(x, dict) or x.get("score") is not None:
                 continue
             name = x.get("ev") or x.get("kind") or x.get("type")
-            who = _owner(x, sides, seat)
+            who = _owner(x, sides, seat, side_of)
             if not name or who is None:
                 continue
             c.setdefault(name, Counter())[who] += 1
@@ -819,6 +914,7 @@ def _platform(d: RunData, clock: _Clock) -> dict:
             "integrity": readings, "late_acts": integ.get("late_acts"),
             "late_observations": integ.get("late_observations"), "model_api": api, "harness_exits": exits,
             "crash_artifacts": [{k: c.get(k) for k in ("seat", "path", "bytes", "kind")} for c in d.crashes],
+            "video": _video(d),
             "paused_in_reviews_s": _r(clock.paused_s()),
             "match_wall_s": _r((clock.end - clock.start) if clock.end and clock.start else None)}
 
@@ -835,6 +931,15 @@ def _sessions(exits: list, clock: _Clock) -> dict:
             "woken": sum(1 for e in exits if e.get("woken")),
             "provider_blocks": len(blocks),
             "block_t_s": [_r(clock.rel(b["at"])) if isinstance(b.get("at"), (int, float)) else None for b in blocks]}
+
+
+def _video(d: RunData) -> dict | None:
+    """The Run's video record (platform/video.json, framework/run/video.py): a video, or none with the render job."""
+    v = _read_json(Path(d.path) / "platform" / "video.json")
+    if not isinstance(v, dict):
+        return None
+    return {"video": v.get("video"), "reason": v.get("reason"), "complete": v.get("complete"),
+            "render_job": bool(v.get("render_job")), "why": v.get("why")}
 
 
 def _world_exit(d: RunData, seat) -> float | None:
@@ -868,21 +973,31 @@ def _score_name(d: RunData) -> dict | None:
 
 def analyze(d: RunData) -> dict:
     from .findings import findings  # noqa: PLC0415
-    clock = _Clock(d.rows)
+    kicked_off = _kicked_off(d, d.rows)
+    clock = _Clock(d.rows, kicked_off)
+    side_of = _seat_sides(d)
+    outcome = _outcome(d, side_of, kicked_off)
     sides = _sides(d, _score_events(d) or _final_units(d))
     dt = _dt(d.rows)
     seq, score_src = _units(d, sides, clock, dt)
     seq, goal_attribution = _attribute_goals(seq, d)
     finals = ((d.verdict.get("diagnostics") or {}).get("world_end") or {}).get("scores") or d.final.get("scores")
     seats = {}
+    labels = {k for u in seq for k in u["scores"]}
     for s in d.seats:
-        view = _score_view(seq, s, clock) if seq and len({k for u in seq for k in u["scores"]}) <= 2 else None
+        # the score is kept per side: a team seat (A1) reads its side's (A) score unless the World scores seats
+        key = s if s in labels or side_of.get(s, s) not in labels else side_of[s]
+        view = _score_view(seq, key, clock) if seq and len(labels) <= 2 else None
         dep = _deploys(d, s, clock, dt, view)
         dep["controllers"] = _controllers(d, s, clock)
         dep["post_match"] = _post_match(d, s)
-        seats[s] = {"entry": d.entry(s), "result": _result(d, s, view), "score": view,
+        f = outcome.get("forfeit") or {}
+        seats[s] = {"entry": d.entry(s), "side": side_of.get(s, s),
+                    "forfeit": ("won" if f.get("winner") == side_of.get(s, s) else
+                                "forfeited" if f.get("side") == side_of.get(s, s) else None) if f else None,
+                    "result": _result(d, s, view, side_of.get(s, s), outcome), "score": view,
                     "programs": dep, "prep": _prep(d, s, clock, dep), "reviews": _reviews(d, s, clock, dep),
-                    "losses": _losses(view) if view else None, "incidents": _incidents(d, s, sides),
+                    "losses": _losses(view) if view else None, "incidents": _incidents(d, s, sides, side_of),
                     "outputs": {"files": len(d.outputs.get(s) or []),
                                 "bytes": sum(f["bytes"] for f in d.outputs.get(s) or [])}}
     task = (d.fixture.get("task") or {})
@@ -894,6 +1009,10 @@ def analyze(d: RunData) -> dict:
            "continuity": d.fixture.get("continuity"), "label": (d.fixture.get("labels") or {}).get("tag"),
            "started": (d.run.get("timeline") or {}).get("match_start"),
            "final_scores": finals, "ranking": d.verdict.get("ranking"), "score_source": score_src, "sim_dt_s": dt,
+           "outcome": outcome, "outcome_text": outcome_text(outcome),
+           "sides": {side: {"seats": [s for s in d.seats if side_of.get(s, s) == side],
+                            "entries": [d.entry(s) for s in d.seats if side_of.get(s, s) == side]}
+                     for side in dict.fromkeys(side_of.get(s, s) for s in d.seats)},
            "score_name": _score_name(d),
            "goal_attribution": goal_attribution,
            "score_labels": {"map": sides.labels, "source": sides.source} if sides.labels else None,
