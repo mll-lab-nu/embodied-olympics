@@ -10,6 +10,31 @@ an IK library, a practice simulator), the GPU training kit and the twin, on half
 (`/app/output/skill/throw.py`) is optional: if present it is evaluated after the match as a diagnostic, reported
 separately, never scored.
 
+## low-19 (a release guard: a down defender's contact with the holder is a foul, D25)
+
+Revision `basketball3x3-low-19+core-0.5.37`: one referee rule (D25, below); no physics change (the throw data's world
+marker moved to low-19: the low-12 table, walk-in data and B9 throws carry over), the levels and the reference as in
+low-18.
+
+* **Why** (agent NB, 11-06): a seat that sends nothing beat the official levels. With the referee's plain hold alone a
+  placed G1 sinks and falls in about 1.1-1.3 s (D24); the holder's defender, placed 1.1 m in front of the check spot,
+  fell forward onto the held ball about 1.1 s after the placement, before the holder's play had started (the reference's
+  and the levels' check-ball programs start 1.0 s after it), and knocked it loose; when its falling body hit the holder
+  first, D6's holder contact replayed the check ball and the same happened again. Under D6 a falling or lying body
+  comes towards nobody. The levels and the reference made 0 baskets in 10 games each against an idle seat (format
+  match against L1, L2 and L3; the reference in the duel), 8 of 10 games ended 0 : 0, and the idle seat won the coin
+  toss in 7 of 8.
+* **D25** (world.World._contact_down): a robot of the team without the ball that is down (fallen, D20) or not upright
+  (rule D's test: the pelvis below 0.60 m, the trunk more than 34 degrees from vertical, or a body link on the floor)
+  and touches the ball's holder or the held ball, in a world step that starts with the ball held, fouls the holder
+  whatever its approach: the referee's event `contact_down` (robot, fouled, on: ball or holder), then D6's
+  holder-contact path with rule `contact_down` (the holder's team's check ball replayed; team fouls, from the 7th a
+  point). It is judged after the rest of the step's referee, only while play is still live. A loose or flying ball
+  that hits a lying robot, a lying robot that touches nobody and the holder's own lying mate are no foul. Tests: E45,
+  E46 (`test_exploit_down_defender_*`).
+* **Not in the GPU twin** (`seat/lib/basketball_twin_gpu.py`): its referee calls D6 only; a seat that trains on the twin
+  does not see D25 (a falling or lying defender on the holder) called.
+
 ## low-18 (the owner 11-05 / 11-06: the levels' robots play off the ball)
 
 Revision `basketball3x3-low-18+core-0.5.37`: no physics change (the throw data's world marker moved to low-18: the
