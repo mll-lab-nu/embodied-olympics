@@ -73,6 +73,8 @@ def cmd_lines(a) -> int:
     Path(a.out).write_text(json.dumps(d, indent=1))
     for ln in d["lines"]:
         who = f"side {ln['side']} seats {','.join(ln['seats'])}" if ln.get("seats") else f"seat {ln['seat']}"
+        if ln.get("seat") is None and ln["matches"] and isinstance(ln["matches"][0], dict):
+            who = "seats " + ",".join(str(m.get("seat") or m.get("side")) for m in ln["matches"])
         print(f"{ln['id']}: {ln['label']} {who}, {len(ln['matches'])} match(es)")
     return 0 if d["lines"] else 1
 

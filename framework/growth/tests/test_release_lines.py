@@ -86,6 +86,16 @@ def test_competition_lines_follow_the_entrant():
         assert all(j["plays_as"] == "A" for j in jobs)
 
 
+def test_fresh_fixtures_order_by_labels():
+    with tempfile.TemporaryDirectory() as td:
+        comp = Path(td) / "rel-x-arena"
+        _run(comp, "F02", 1, {"A": "b@v1", "B": "a@v1"}, {"A": "none", "B": "none"}, {"order": 2})
+        _run(comp, "F01", 1, {"A": "a@v1", "B": "b@v1"}, {"A": "none", "B": "none"}, {"order": 1})
+        d = P.competition_lines(comp, "x", td)
+        a = next(ln for ln in d["lines"] if ln["entrant"] == "a")
+        assert [(Path(m["run"]).parent.name, m["seat"]) for m in a["matches"]] == [("F01", "A"), ("F02", "B")]
+
+
 def test_team_competition_lines():
     with tempfile.TemporaryDirectory() as td:
         comp = Path(td) / "rel-team-champ"

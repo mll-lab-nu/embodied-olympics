@@ -363,7 +363,7 @@ def fixture_runs(comp: Path) -> dict:
             except (OSError, ValueError):
                 continue
             for c in ci.values():
-                fr = str((c or {}).get("from_run") or "")
+                fr = str(c.get("from_run") or "") if isinstance(c, dict) else ""   # a Fresh fixture: "none"
                 if "/" in fr:
                     taken[fr.split("/")[0]] = fr.split("/")[1]
     out = {}
@@ -379,8 +379,8 @@ def competition_lines(comp, sport: str, tree: str, labels: dict | None = None) -
     strategy: round robin + knock-out, heats + final, grand prix, open board): one line per ENTRANT, its matches in
     its Persistent line's order (fixture.json carry_in.<seat>: line, position), each with the seat it sat in that
     match ({run, seat}); in a team format (several seats of one entrant on a side) one line per entrant with
-    {run, side, seats} per match. Built-in seats (oracle, nop, reference) are no line. A fixture without carry_in
-    (a Fresh one) orders by labels.round, then the fixture name."""
+    {run, side, seats} per match. Built-in seats (oracle, nop, reference) are no line. A fixture without a carry_in
+    line (a Fresh one) orders by labels round / order / seed_index, then the fixture name."""
     labels = labels or {}
     comp = Path(comp)
     per: dict = {}                                  # entrant -> [(order key, match entry)]
@@ -398,8 +398,9 @@ def competition_lines(comp, sport: str, tree: str, labels: dict | None = None) -
                 continue
             by_ent.setdefault(ent, []).append(s)
         for ent, seats in by_ent.items():
-            c = ci.get(seats[0]) or {}
-            key = (int(c["position"]) if c.get("position") is not None else int(lab.get("round") or 0), name)
+            c = ci.get(seats[0]) if isinstance(ci.get(seats[0]), dict) else {}
+            key = (int(c["position"]) if c.get("position") is not None else
+                   int(lab.get("round") or lab.get("order") or lab.get("seed_index") or 0), name)
             if len(seats) > 1:
                 team = True
                 m = {"run": str(rd), "side": side_of.get(seats[0], seats[0]), "seats": seats}
