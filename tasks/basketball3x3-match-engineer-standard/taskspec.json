@@ -291,7 +291,7 @@
   "max_unit_sim_s": 480,
   "max_units": 41,
   "rule": {
-   "ref": "basketball3x3/match@basketball3x3-low-19+core-0.5.37",
+   "ref": "basketball3x3/match@basketball3x3-low-19+core-0.5.40",
    "text": "16 check balls decide the game, 8 for each team in turn, the first team's first (game spec match.first_possession): more points after the 16th wins, and a match that reaches 480 s of world time first ends there by the same rule; if level, in a fixture that allows a draw (a round-robin match: game spec result.draws) the match is a draw, otherwise (the last resort, not from the rulebook) a seeded fair coin toss decides it, also at 0 : 0."
   },
   "wall_bound_s": 12600.2
