@@ -222,7 +222,7 @@ name = "af_twin_gpu"
 kind = "library"
 file = "/opt/robot/lib/af_twin_gpu.py"
 source = "seat/lib/af_twin_gpu.py"
-sha256 = "feaaf07fd51c8666efafc82c803b93e9c5af3b470d9a22944d131989d4d75791"
+sha256 = "6e93e7f0b8c1a847be67f16339f8fd3b673e61badbf8bf0ec3c6a2228b6befe1"
 version = "1.0.0"
 api = ["AmFootballTwin(body='booster_t1_23dof', team_a=8, team_b=8, num_envs=1024, device='cuda:0'): defaults to the match: 8 v 8; robots per team can be set (team_a, team_b 0-8, at least one robot)", "AmFootballTwin.reset(env_ids=None, offense='A') -> state (torch tensors: num_envs first, robots second): the match's formation with the offence at its own 25-yard line, the ball at its spot", "AmFootballTwin.place_robots(env_ids, robots, x, y, yaw, q=None, hold_s=1.0), AmFootballTwin.place_ball(env_ids, pos, vel=None, ang_vel=None, quat=None, in_flight=None, loose=False) -> state (world frame; loose: a live loose ball)", "AmFootballTwin.step(rows, n=1) -> state: rows (num_envs, robots, n_joints), one row per robot of both teams for one 20 ms control step through the match's execution chain; state['events']: ball_contact, ball_impulse, ball_ground, robot_impulse, head_impulse, touch, runner_contact, progress_m, progress_stopped, cover, down, fell, got_up, catch_zone, caught, fumble, fumble_hold, released, ball_zone_entered; state: holder, hold_side, hold_kind (af_twin_gpu.KINDS: one_arm, two_hands, tuck), in_flight, loose, thrower, grip, grip_opening", "AmFootballTwin.snap(env_ids, snapper, to), .handoff(env_ids, frm, to), .release(env_ids, robot) -> the worlds where it took effect (the act fields snap / handoff / release: the holding hand opens, the ball goes 0.05 s later); .grip_hands(env_ids, robot, left=None, right=None) ('close' | 'open': the act fields grip_left / grip_right); .give_ball(env_ids, robot, side='right') -> state; AmFootballTwin(..., jitter=True): the opening jitter (the twin's own seeded stream); .grip_force() -> the grip the hold takes now (N); .hold_kind() -> the hold's kind now", "AmFootballTwin.robots (A1.., B1..), AmFootballTwin.team, AmFootballTwin.catch_points(), AmFootballTwin.overflow(), throughput(twin), bench(): environment steps per second on this GPU"]
 module = "af_twin_gpu"
@@ -257,7 +257,7 @@ name = "af_twin_rules"
 kind = "data"
 file = "/opt/robot/af_twin_rules.json"
 source = "seat/af_twin_rules.json"
-sha256 = "05eefa45c976bb53af1ca62a84b3c5dd2a6f33d7348673402d9965989bf8713a"
+sha256 = "24664b5834a914a8cfa028f82a9912b2e93cb0bc27f3e459a227c56cbc78fbeb"
 api = ["the match world's numbers the twin reads (af_world.py, af_scene.py, afconst.py): the field and its lines (the 25-yard kickoff spot, the field-goal range, the punt, the 2-point try), the ball (shape, mass, drag), the fall rule, the referee's hold after a placement, the head and covering links, the catch and the hold (AF-D9), the grip (slip, the hand's opening), the contact thresholds (AF-D5) and the forward-progress reading (AF-D4), the formations; written by seat/make_af_twin.py"]
 license = "the repository's"
 

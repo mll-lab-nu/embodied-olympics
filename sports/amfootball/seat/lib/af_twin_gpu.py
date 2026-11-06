@@ -267,6 +267,7 @@ class AmFootballTwin(T.GpuTwin):
         self.catch_vrel = Cr["vrel_max"]
         B = RULES["ball"]
         self.drag_k = 0.5 * B["air_density"] * B["drag_cd"] * math.pi * B["drag_diameter"] ** 2 / 4
+        self.w_max = float(B.get("w_max", float("inf")))   # the match's spin hold (AF-D15)
         FD = RULES["field"]
         self.half_l, self.end_x, self.half_w = FD["half_l"], FD["end_x"], FD["half_w"]
         # the hold: HOLD_POS / HOLD_QUAT in the hand link, the weld's stiffness, the settling
@@ -393,11 +394,15 @@ class AmFootballTwin(T.GpuTwin):
 
     # ------------------------------------------------------------------ the physics step (the match's tick)
     def _ball_load(self):
-        """The ball's air drag for the next physics step (kit.aero.Ball: -0.5 rho cd A |v| v at the centre of mass)."""
+        """The ball's air drag for the next physics step (kit.aero.Ball: -0.5 rho cd A |v| v at the centre of mass)
+        and its spin held to w_max (AF-D15), as af_world.World._physics_tick before every physics step."""
         v = self.qvel[:, self.b_v6[:3]].float()
         f = -self.drag_k * torch.linalg.norm(v, dim=-1, keepdim=True) * v * (self.in_flight | self.loose)[:, None]
         self.xfrc[:, self.ball_body, :] = 0.0
         self.xfrc[:, self.ball_body, :3] = f.to(self.xfrc.dtype)
+        w = self.qvel[:, self.b_v6[3:]]                               # AF-D15: the ball's spin held to w_max
+        sw = torch.linalg.norm(w.float(), dim=-1, keepdim=True)
+        self.qvel[:, self.b_v6[3:]] = (w.float() * torch.clamp(self.w_max / sw.clamp_min(1e-9), max=1.0)).to(w.dtype)
 
     def _phys(self):
         self._hand_events()

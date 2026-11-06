@@ -764,14 +764,21 @@ class Football:
                                    "runner's forward progress stopped (in contact with an opponent and less than %g m "
                                    "forward over the last %g s: dead at its most forward point), the runner out of "
                                    "bounds (a foot on or beyond a side or end line), a forward pass that touches the "
-                                   "ground (incomplete: back to the scrimmage line), a score, a recovery by a downed "
-                                   "robot" % (FC.PROGRESS_M, FC.PROGRESS_S),
+                                   "ground (incomplete: back to the previous spot), a score, a recovery by a downed "
+                                   "robot. A dead ball keeps rolling %g s out of play (it touches no robot: nobody can "
+                                   "kick, carry or catch it), then the officials spot it at the next scrimmage line: "
+                                   "laterally where it died if that is between the hash marks (y = +-%g), else on the "
+                                   "nearer hash mark (also after out of bounds); after an incomplete pass, a replayed "
+                                   "down or a penalty from the previous spot at the previous spot; after a kick, a "
+                                   "touchback or a score in the middle" % (FC.PROGRESS_M, FC.PROGRESS_S,
+                                                                          FC.DEAD_ROLL_S, round(FC.HASH_Y, 3)),
                       "fumbles": "a ball that slips out of a robot's hold, and a backward pass that touches the ground, "
                                  "is loose and live: a closed arm of an upright robot takes it as a catch (either team; "
                                  "it may run on), a downed robot touching it recovers it there (dead); out of bounds the "
                                  "team that last had it keeps it (never ahead of where it was fumbled); loose for %g s: "
                                  "dead, the team that last had it, never ahead of the fumble" % FC.LOOSE_MAX_S,
-                      "snap": "the ball is spotted midway between the side lines; once ready for play your team has "
+                      "snap": "the ball is spotted between the hash marks (dead_ball; ball_spot in the referee's "
+                              "information); once ready for play your team has "
                               "%g s to snap (else delay of game: %g m back; a third delay in one down also costs the "
                               "down); at the snap every trunk centre at least %g m behind (offence) or beyond (defence) "
                               "the scrimmage line, at least %d offensive robots within %g m behind it, every offensive "
@@ -793,17 +800,26 @@ class Football:
                                % (F.CATCH_R, F.CRADLE[0], F.CRADLE_HANDS_M, round(math.degrees(F.CATCH_FACING)),
                                   F.CATCH_VREL, F.CATCH_Z, F.GRIP_LIMIT_N["tuck"], F.GRIP_LIMIT_N["two_hands"],
                                   F.GRIP_LIMIT_N["one_arm"], F.HAND_OPEN_S),
-                      "contact": "tackling and blocking are allowed (any body contact); fouls by contact impulse between "
-                                 "two opponents, against the robot that moved into the other: head contact (%g N s on "
-                                 "the head within %g s: %g m, and a first down against the defence), pass interference "
-                                 "(%g N s between a defender and the pass's target while a forward pass beyond the line "
-                                 "is in the air: the defence at the spot of the foul and a first down, the offence %g m), "
-                                 "roughing the passer (%g N s on the passer from %g s after the pass: %g m and a first "
-                                 "down), roughness on a downed robot and late hits (%g N s from %g s after the ball is "
-                                 "dead: %g m); fouls during the play are flagged, the play goes on and the other team "
-                                 "gets the better of the play's result and the penalty"
-                                 % (FC.HEAD_NS, FC.CONTACT_WINDOW_S, FC.PEN15, FC.PI_NS, FC.PEN10, FC.LATE_NS,
-                                    FC.LATE_S, FC.PEN15, FC.LATE_NS, FC.LATE_S, FC.PEN15),
+                      "contact": "tackling and blocking are allowed (any body contact, the head included: robots run "
+                                 "no injury risk, so head contact, roughing the passer and unnecessary roughness are not "
+                                 "called); two contact fouls, each by the contact impulse between two opponents against "
+                                 "the robot that moved into the other: pass interference (from the release of a forward "
+                                 "pass until any robot but the passer touches the ball: %g N s or more within %g s between "
+                                 "the pass's target beyond the scrimmage line and an opponent, by the robot not playing the "
+                                 "ball; a robot plays the ball while it is no more than %g m farther than the other from "
+                                 "where the pass comes down to %g m and closes on that point at %g m/s or more or stands "
+                                 "within %g m of it; the defence's is called only if the pass is not completed: the "
+                                 "offence gets the ball at the spot of the foul, at least 1 yard beyond the line, and a "
+                                 "first down; the offence's costs %g m) and the late hit (a new contact after the whistle that "
+                                 "knocks the opponent down: two opponents not touching at the dead moment nor in the "
+                                 "%g s after it, a robot on its feet moving into the other (closing at %g m/s or more) "
+                                 "until %g s after it, %g N s or more over the contact's first %g s, the other on its "
+                                 "feet then and down within %g s: %g m from the next spot; contact continuing from the "
+                                 "play, with a robot already down or knocking nobody down is no foul); fouls during the play are flagged, the play goes on and the other team gets "
+                                 "the better of the play's result and the penalty"
+                                 % (FC.PI_NS, FC.CONTACT_WINDOW_S, FC.PI_SIDE_M, FC.CATCH_Z, FC.PI_PLAY_V, FC.PI_PLAY_R, FC.PEN10,
+                                    FC.LATE_S, AR.LATE_V, AR.LATE_WIN_S, FC.LATE_NS, FC.CONTACT_WINDOW_S, FC.LATE_FALL_S,
+                                    FC.PEN15),
                       "piles": "%g s after the ball is dead the referee lifts robots still down and touching another "
                                "robot and places them upright at least %g m apart" % (FC.UNPILE_S, FC.UNPILE_GAP),
                       "clock": "running; it stops from a score to the next snap and, in the last %g s of a half, also "
