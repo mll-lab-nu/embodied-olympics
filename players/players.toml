@@ -466,9 +466,9 @@ config_version = "2"
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Self-hosted open-weight models (release entrants). Two models served by a lab partner
-# behind Anthropic-Messages fronts (one shared key, Bearer): each plays in its vendor's own coding agent where a
-# first-party headless one exists (DeepSeek: DeepSeek Harness), else in Claude Code (GLM: Z.ai's only first-party agent,
-# ZCode, is a desktop app with no headless CLI or base-URL setting; Z.ai points its Coding Plan users at Claude Code).
+# behind Anthropic-Messages fronts (one shared key, Bearer): each plays in its vendor's own coding agent (GLM: Z.ai's
+# ZCode, whose Agent CLI runs a prompt headless and takes a custom Anthropic-Messages base URL; DeepSeek: DeepSeek
+# Harness). glm-flash-sh-cc keeps GLM in Claude Code (the entrant before 11-06) as a fallback row.
 #   route        selfhost_glm / selfhost_deepseek (players/metering/think_proxy.py VENDOR_ROUTES): the seat's proxy
 #                forwards the Messages paths only, to that one host:port, with SELFHOST_API_KEY (seat-scoped; the seat
 #                holds a placeholder), and repairs each server's one dialect gap (`thinking`, see VENDOR_ROUTES)
@@ -477,15 +477,34 @@ config_version = "2"
 #                from each response's `usage` like every route
 #   context      both serve max_model_len 1048576; needle retrieval (50 % depth) worked at ~370k / 556k / 704k real
 #                tokens and failed at ~963k (11-05). Each harness is told the real window (context_window) and compacts
-#                by 700k (auto_compact_window): Claude Code at ~667k reported tokens (its effective window 680k), DeepSeek
-#                Harness at 700,000 (thresholdRatio = 700000/1048576); defaults would be 167k / 678k. The proxy's
-#                context guard (950,000) is the backstop: Claude Code (anthropic dialect) and DeepSeek Harness (dsh
-#                dialect) both compact and retry on it (recorded 11-06)
+#                by 700k (auto_compact_window): ZCode at 700,000 (its window is set to 734,000: it compacts at window - 34k),
+#                Claude Code at ~667k reported tokens (its effective window 680k), DeepSeek Harness at 700,000
+#                (thresholdRatio = 700000/1048576); defaults would be 966k / 167k / 678k. The proxy's context guard
+#                (950,000) is the backstop: Claude Code (anthropic dialect) and DeepSeek Harness (dsh dialect) both
+#                compact and retry on it (recorded 11-06)
 #   concurrency  0 errors up to 48 parallel requests per server (11-05); the eval config seats at most 16 per server
-# GLM-5.3 Flash (SGLang, max_model_len 1048576) in Claude Code 2.1.318, API-key mode (gateway_auth = "api_key":
-# ANTHROPIC_AUTH_TOKEN placeholder; no Claude subscription flags). Its reasoning is always on.
+# GLM-5.3 Flash (SGLang, max_model_len 1048576) in ZCode 3.17.2 (its Agent CLI 0.17.1, from the official Linux AppImage,
+# sha256 pinned in players/harnesses/zcode_think.py). Efforts low | high | max (ZCode's catalog for glm-5.3): high.
+# Its reasoning is always on (the proxy sends ZCode's budget-less thinking as adaptive).
 [[player]]
 id = "glm-flash-sh"
+model = "selfhost/glm-5.3-flash"
+harness = "zcode"
+harness_version = "3.17.2"
+agent_import_path = "players.harnesses.zcode_think:ZCodeThink"
+play = ["program"]
+effort = "high"
+agent_kwargs = { version = "3.17.2", reasoning_effort = "high", context_window = "1048576", auto_compact_window = "700000" }
+disabled_tools = ["WebSearch", "WebFetch", "CronCreate", "CronDelete", "CronList", "CronUpdate", "CronPauseSelf", "OffPeakCreate", "OffPeakList", "ReplyToChannel"]
+account_env = ["SELFHOST_API_KEY"]
+account_scope = "seat"
+route = "selfhost_glm"
+config_version = "2"
+
+# The fallback row: GLM-5.3 Flash in Claude Code 2.1.318, API-key mode (gateway_auth = "api_key":
+# ANTHROPIC_AUTH_TOKEN placeholder; no Claude subscription flags); the GLM entrant until 11-06.
+[[player]]
+id = "glm-flash-sh-cc"
 model = "selfhost/glm-5.3-flash"
 harness = "claude-code"
 harness_version = "2.1.318"

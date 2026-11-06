@@ -24,6 +24,8 @@ Per harness (the stream's terminal events, checked on the pinned versions' real 
                agent_response step whose text is the notice
   dsh          DeepSeek Harness --json: the run's last {"type": "status", "phase": "turn_end"} with a reason kind other
                than "completed" (dsh exits 1 then too), or a {"type": "error"} line
+  zcode        ZCode --output-format=stream-json: the run's last turn event, a {"type": "turn.failed"} (zcode exits 1 then
+               too; its payload.error names the provider's refusal or the API error) or another end than turn.completed
 Where no stream is declared (Kimi Code, Grok Build, Muse Code, the stub seats without a stream) only the exit counts: an
 exit code 0 is a normal end (the conservative choice: no re-wake without clear evidence).
 """
@@ -159,7 +161,20 @@ def dsh(text: str) -> str | None:
     return None
 
 
-STREAMS = {"claude-code": claude_code, "codex": codex, "antigravity": antigravity, "dsh": dsh}
+def zcode(text: str) -> str | None:
+    last = None
+    for d in _events(text):
+        if str(d.get("type") or "").startswith("turn.") and d.get("type") != "turn.started":
+            last = d
+    if last is None or last.get("type") == "turn.completed":
+        return None
+    p = last.get("payload") if isinstance(last.get("payload"), dict) else {}
+    e = p.get("error") if isinstance(p.get("error"), dict) else {}
+    return f"zcode {last.get('type')}: {_cut(' '.join(str(x) for x in (e.get('code'), e.get('message')) if x))}" \
+        .rstrip(": ")
+
+
+STREAMS = {"claude-code": claude_code, "codex": codex, "antigravity": antigravity, "dsh": dsh, "zcode": zcode}
 # the streams whose provider block notices are known (the steps that show one); the others report none
 BLOCKS = {"antigravity": antigravity_blocks}
 # where a harness keeps the steps' wall times (an adapter's STEP_TIMES: (seat path, kind)): when each block happened

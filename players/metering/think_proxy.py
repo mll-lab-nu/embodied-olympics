@@ -155,7 +155,8 @@ VENDOR_ROUTES = {
     # is fine (the provider offers no TLS). Their Messages dialects
     # differ from Anthropic's in one place each, repaired here before forwarding (`thinking`, rec["thinking_repair"]):
     #   always_on  GLM's reasoning parser cannot be switched off: thinking {"type":"disabled"} is answered 400, so it
-    #              is dropped (the model reasons as it always does)
+    #              is dropped (the model reasons as it always does); like `budget`, a {"type":"enabled"} without
+    #              budget_tokens (ZCode 3.17.2 sends one with output_config.effort; SGLang answers 400) goes as adaptive
     #   budget     vLLM requires budget_tokens with thinking {"type":"enabled"} (DeepSeek Harness sends none: 400);
     #              such a request is sent as {"type":"adaptive"} (its output_config.effort kept)
     # `thinking_display`: the thinking.display values the server takes; another is dropped (Claude Code 2.1.318 sends
@@ -518,7 +519,7 @@ def repair_thinking(payload: dict, rule: str | None, rec: dict, display: tuple |
     if rule == "always_on" and th.get("type") == "disabled":
         payload.pop("thinking")
         rec["thinking_repair"] = "disabled->dropped"
-    elif rule == "budget" and th.get("type") == "enabled" and not isinstance(th.get("budget_tokens"), int):
+    elif rule in ("budget", "always_on") and th.get("type") == "enabled" and not isinstance(th.get("budget_tokens"), int):
         payload["thinking"] = {"type": "adaptive"}
         rec["thinking_repair"] = "enabled_no_budget->adaptive"
 
