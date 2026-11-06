@@ -22,17 +22,15 @@ Platform side only: screen/ is never in the sim, a seat or the practice player's
             --prune: only the techniques it would throw somewhere (first screened on a coarse grid)
   fine      a search in one wind around a technique's exact key poses, `--insert` key poses more around the release
             (Fine: the kit's search space and CMA-ES): its way, as the kit's optimize --way writes it
-  strength  the practice player as the player of the official solo format against level L's scripted robots (core/local.py
-            play with its images drawn: it reads the wind), seeds 1..N: its wins, its best marks, the field's best,
-            each scripted robot's best and how many of the robots it out-threw (a final of two in practice is the
-            practice player against one athlete)
+  strength  the practice player as the player of the official solo format (core/local.py play with its images drawn:
+            it reads the wind), seeds 1..N: its best marks and its valid trials
 
     python3 sports/javelin/screen/practice_player.py make [--workers 32] [--out DIR]       (regenerates practice_player/technique.json)
     python3 sports/javelin/screen/practice_player.py pick --out DIR                                    (again from DIR's ways)
     python3 sports/javelin/screen/practice_player.py table far=FILE:KEY safe=FILE:KEY [--workers 32]
     python3 sports/javelin/screen/practice_player.py strong NAME=FILE:KEY ... [--prune] [--workers 64]
     python3 sports/javelin/screen/practice_player.py fine --wind WX WY --start FILE:KEY [--insert 1] --hours H --way OUT
-    python3 sports/javelin/screen/practice_player.py strength [--level 1] [--seeds 10] [--workers 4]
+    python3 sports/javelin/screen/practice_player.py strength [--seeds 10] [--workers 4]
 PYTHONPATH: the repository, framework/, sports/javelin and a directory holding kit -> sports/_kit (as the sim has
 them) and kit_offline -> sports/_kit_offline (the search; sports/_kit_offline/__init__.py). `make` is about 40
 core-hours (an hour or two on 32 cluster cores per search; run them apart with --only, then pick); `pick` and `table` 1-2
@@ -73,7 +71,7 @@ STRONG_WY = tuple(x / 2 for x in range(-10, 11))  # ... and across it (the sport
 STRONG = os.path.join(SPORT, "practice_player", "strong.json")
 SEARCHES = {"far": {"seed": 37, "sigma": 0.35, "tail": 0.0, "gens": 1500, "until": FAR_M},   # (10-21: seeds 11, 44,
             "safe": {"seed": 23, "sigma": 0.35, "tail": 2.5, "gens": 601}}   # 51, 58 were slower to get there; 10-22: 11, 44, 51)
-STRENGTH_SEED0 = 1                # strength: official single finals of seeds 1.. (never practice seeds)
+STRENGTH_SEED0 = 1                # strength: official solo finals of seeds 1.. (never practice seeds)
 
 
 # --------------------------------------------------------------------------------------------------------- search
@@ -542,46 +540,33 @@ def pick(out: str, workers: int) -> dict:
 
 
 # ------------------------------------------------------------------------------------------------------- strength
-def one_final(args) -> dict:
-    """One official single final (seed, level) with the practice player on seat A, its images drawn."""
-    seed, level = args
+def one_final(seed: int) -> dict:
+    """One official solo final (seed) with the practice player on seat A, its images drawn."""
     sys.path.insert(0, os.path.join(SPORT, "practice_player"))
     import partner
     from core.episode import load_plugin
     from core.local import play, seat_spec
     from core.sport import MatchConfig
     sport = load_plugin(PLUGIN)
-    cfg = MatchConfig(sport=sport.name, format="solo", seats=("A",), seed=seed, first="A", action_level="low",
-                      level=level)
+    cfg = MatchConfig(sport=sport.name, format="solo", seats=("A",), seed=seed, first="A", action_level="low")
     p = partner.Partner(seat_spec(sport, cfg, "A", plugin=PLUGIN), "A", seed)
     r = play(sport, cfg, {"A": p}, render=True, plugin=PLUGIN)
     f = r["final_fields"]
-    me = f["bibs"]["A"]
-    best = {}
-    for t in f["trials"]:
-        best[t["bib"]] = max(best.get(t["bib"], 0.0), t["mark"] or 0.0)
-    mine = [t for t in f["trials"] if t["bib"] == me]
+    mine = f["trials"]
     winds = [[round(x, 2) for x in w] for w in f["winds"]]
-    return {"seed": seed, "level": level, "won": r["winner"] == "A", "best": best[me],
-            "field_best": max(v for b, v in best.items() if b != me),
-            "robots": sorted(v for b, v in best.items() if b != me),          # each scripted robot's best mark
+    return {"seed": seed, "best": max((t["mark"] or 0.0 for t in mine), default=0.0),
             "marks": [t["mark"] for t in mine], "fouls": [t["foul"] for t in mine if t["foul"]],
             "picks": [x["pick"] for x in p.log], "read": [x["wind"] for x in p.log], "winds": winds}
 
 
-def strength(level: int, seeds: int, workers: int) -> dict:
-    jobs = [(STRENGTH_SEED0 + i, level) for i in range(seeds)]
+def strength(seeds: int, workers: int) -> dict:
+    jobs = [STRENGTH_SEED0 + i for i in range(seeds)]
     with mp.get_context("spawn").Pool(workers) as pool:
         rows = pool.map(one_final, jobs)
     for r in rows:
         print(json.dumps(r), flush=True)
-    won = sum(r["won"] for r in rows)
-    out = {"level": level, "finals": len(rows), "won": won,
+    out = {"finals": len(rows),
            "best_mean": round(float(np.mean([r["best"] for r in rows])), 2),
-           "field_best_mean": round(float(np.mean([r["field_best"] for r in rows])), 2),
-           "robot_best_mean": round(float(np.mean([x for r in rows for x in r["robots"]])), 2),
-           "robots_beaten": f"{sum(sum(x < r['best'] for x in r['robots']) for r in rows)}/"
-                            f"{sum(len(r['robots']) for r in rows)}",
            "valid": f"{sum(len([m for m in r['marks'] if m is not None]) for r in rows)}/"
                     f"{sum(len(r['marks']) for r in rows)}"}
     print("strength:", json.dumps(out))
@@ -606,11 +591,10 @@ def main():
     ap.add_argument("--hours", type=float, default=1.0, help="fine: wall clock")
     ap.add_argument("--way", help="fine: its way (a techniques.json-form file)")
     ap.add_argument("--prune", action="store_true", help="strong: keep only the techniques it would throw somewhere")
-    ap.add_argument("--level", type=int, default=1)
     ap.add_argument("--seeds", type=int, default=10)
     a = ap.parse_args()
     if a.cmd == "strength":
-        return strength(a.level, a.seeds, a.workers)
+        return strength(a.seeds, a.workers)
     if a.cmd == "strong":
         return strong(a.techs, a.workers, a.prune)
     if a.cmd == "table":
