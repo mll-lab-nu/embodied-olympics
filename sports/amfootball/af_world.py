@@ -145,10 +145,7 @@ HAND_OPEN_S = FC.HAND_OPEN_S          # an opening hand lets the ball go this lo
 RELEASE_JITTER_S = FC.RELEASE_JITTER_S   # that latency varies by N(0, this) per opening, each team its own seeded stream
                                       # (framework rule 11: the first team's 1, the other's 2; ESTIMATE)
 AIR_MAX_S = 4.0                       # a ball in flight longer than this is dead (incomplete)
-ROLL_W_MAX = 50.0                     # rad/s: a dead ball's spin while it rolls on out of play (amfootball-2) is held to
-                                      # this: the ellipsoid tumbling end over end faster than ~90 rad/s diverges under
-                                      # the implicitfast integrator at 5 ms (probe 11-06: 60 rad/s stays, 90 grows, 120
-                                      # explodes within 2 s; an L3 v L3 game reset its world from a 166 rad/s pass)
+BALL_W_MAX = FC.BALL_W_MAX            # rad/s: the ball's spin is held to this in every state (AF-D15, afconst.py)
 TACKLE_SLOW_M = 1.2                   # the scripted tackle (no af_skills tackle): within this of its target the tackler
 TACKLE_SLOW_V = 0.8                   # slows to this (m/s) with both arms forward (the AMFOOTBALL spike's WRAP)
 # the reach pose (both arms forward and down: the hands about 0.3 m ahead of the trunk at hip-flag height): overlaid
@@ -1143,11 +1140,10 @@ class World(Referee):
             self._hand_events()
             if self.ball_state in ("air", "loose") or self.roll_k is not None:
                 self._aero.apply(m, d, self._bb, self._ball_aero, np.zeros(3))
-            if self.roll_k is not None:                   # the rolling dead ball's spin held (ROLL_W_MAX)
-                wb = d.qvel[self._bv + 3:self._bv + 6]
-                sw = float(np.linalg.norm(wb))
-                if sw > ROLL_W_MAX:
-                    wb *= ROLL_W_MAX / sw
+            wb = d.qvel[self._bv + 3:self._bv + 6]        # AF-D15: the ball's spin held to BALL_W_MAX (in flight,
+            sw = float(np.linalg.norm(wb))                # loose, held, rolling dead): a faster tumble diverges
+            if sw > BALL_W_MAX:
+                wb *= BALL_W_MAX / sw
             else:
                 d.xfrc_applied[self._bb] = 0.0
             mujoco.mj_step(m, d)

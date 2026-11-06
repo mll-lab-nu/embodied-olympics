@@ -57,13 +57,14 @@ NEUTRAL = 0.265                     # the neutral zone: the ball's length
 # scratch afr/calib.py): PI: from the release until the ball is touched, the window impulse of each pass target -
 # opponent contact (per pass and opponent, n = 137 from 324 forward passes): p50 8 N s, p90 51, max 337; the contacts
 # of at most 3 control steps (incidental brushes, n = 53) at most 17 N s but for one 188 N s hit: PI_NS 20 N s,
-# PROVISIONAL (few coverage samples: the levels throw ~12 forward passes a match). Late hit: per dead ball and
-# opponent pair, the most window impulse from LATE_S after the dead moment by a robot on its feet closing at
-# af_referee.LATE_V or more (n = 247): p50 12 N s, p90 73, p99 663, p99.9 1333, max 1513 (a robot standing on a downed
-# one in a pile; the walking skills pressing into each other in piles and while lining up): LATE_NS 1550 N s, just
-# above clean play's p99.9. NB a deliberate late tackle with the platform's tackle skill measured 344 N s (ram.py; it
-# closes at 0.5-0.7 m/s, like the pile pressure; 8 of the 247 clean samples reach that): at this threshold the late hit
-# is called only for a far harder hit
+# PROVISIONAL (few coverage samples: the levels throw ~12 forward passes a match). Late hit (af_referee._late_hits): a NEW
+# contact after the whistle that knocks the opponent down. Clean L3 v L3 (10 games, the late hit not called): 1.9 new
+# contacts a match after LATE_S by a robot on its feet closing at 0.5 m/s or more (the levels walking back to the
+# formation through opponents), their impulse over the first 0.5 s 2-110 N s, closing 0.2-1.6 m/s, approach 0-1.2 s:
+# no different from a deliberate post-whistle tackle with the platform's tackle skill (ram2.py: 12-74 N s, closing
+# 0.6-1.0 m/s); only the effect differs: 1 of the 19 clean contacts was followed by its victim's fall within 2 s, 3 of
+# 5 deliberate tackles on a standing robot knocked it down (1.2-1.4 s after the contact began). Contact with a robot
+# already down cannot be told from a pile squeeze (clean 13-43 N s, deliberate 13-65): not called
 CONTACT_WINDOW_S = 0.5
 PI_NS = 20.0                        # pass interference (NFL 8-5): N s between the pass's target (beyond the line) and an
                                     # opponent from the release of a forward pass until a robot touches the ball, by the
@@ -73,8 +74,19 @@ PI_PLAY_V = 0.3                     # a robot plays the ball (af_referee._playin
 PI_PLAY_R = 0.6                     # farther than the other robot from the point P where the pass comes down to
 PI_SIDE_M = 0.2                     # CATCH_Z and closes on P at PI_PLAY_V m/s or more or stands within PI_PLAY_R of it
                                     # (contact from farther away goes through the opponent: NFL 8-5-3)
-LATE_NS = 1550.0                    # N s by an upright robot closing at least af_referee.LATE_V from LATE_S after the
-LATE_S = 0.5                        # ball is dead (the late hit: on the downed runner, into a pile, after the whistle)
+LATE_S = 0.5                        # the late hit: a contact begun from LATE_S after the dead moment (to
+                                    # af_referee.LATE_WIN_S) between opponents not in contact before, by a robot on its
+LATE_NS = 10.0                      # feet closing at af_referee.LATE_V or more, LATE_NS or more over its first
+LATE_FALL_S = 2.0                   # CONTACT_WINDOW_S (brushes 2-8 N s), the opponent (on its feet) down within
+                                    # LATE_FALL_S of the contact's start
+BALL_W_MAX = 70.0                   # rad/s, AF-D15: the ball's spin is held to this in every state (in flight, loose,
+                                    # held, rolling dead): under the implicitfast integrator at 5 ms physics steps the
+                                    # ellipsoid's end-over-end tumble grows without bound, the faster the sooner, and
+                                    # MuJoCo then resets the whole world (probe 11-06, no gravity, unheld: 30 rad/s stays
+                                    # over 8 s; 45 grows to 600 in 8 s; 63 diverges at 7.4 s; 120 within 2 s; an L3 v L3
+                                    # game's 166 rad/s pass reset every robot to the origin; held, 166 stays at 70 with
+                                    # no warning). A thrown spiral spins about 600 rpm = 63 rad/s (W. J. Rae, "Flight
+                                    # dynamics of an American football in a forward pass", 2003): real throws stay below
 DEAD_ROLL_S = 2.0                   # a dead ball keeps rolling this long, out of play (no robot touches it), then the
                                     # officials spot it (the next snap's timing counts from the dead moment as before)
 # pile un-stacking (AF-D8)

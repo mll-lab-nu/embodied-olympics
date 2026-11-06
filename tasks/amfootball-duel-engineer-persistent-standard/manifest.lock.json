@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:3dc756f59adf73e0074a19b5712d995bd57b31051f10c16890b4c073ed7ce736",
+   "digest": "sha256:1aa35e5fba2cafdedacfc60128a0af709ee41660dca34251d944e85b8ec88333",
    "in": "seat_runtime",
    "ref": "amfootball-practice@amfootball-2+core-0.2"
   },
   "practice_player": {
-   "digest": "sha256:5b1e2169f27c1da2fa4b6d4cb80f3b508f12f55dfc591a78474eb95a87274447",
+   "digest": "sha256:e48b8c5d1f7428060de3282ce886c07dad92b3739f090763a45a3765f8662b89",
    "in": "official_runtime",
    "ref": "amfootball-practice-player@amfootball-2+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:201d3b9d431e45ead58ce984baf6fbde384f4251add39cd3a47660b912431471",
+   "digest": "sha256:48212a4bc6ce51604dde155bd56a7f6378d2e1ff487fe74f20f5a90a91b04897",
    "in": "official_runtime",
    "ref": "amfootball-practice-world@amfootball-2+core-0.2"
   },
@@ -39,26 +39,26 @@
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:e9b98f73e7574b082176b5cc99e5bae9cdff5c2d7fbcde1404f4b86be7784d7d",
+   "digest": "sha256:e1aa7a28623fcb7d17f9db17df94f0a81a111f9756baae13bcae8d102703e356",
    "in": "seat_runtime",
    "ref": "amfootball-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:367a24d43dc8f000444447ba191355e26d72569f2a25d8e785fdf936680ed097",
+   "digest": "sha256:c2e572bd1b0331f5623ea78668577f9815c092f052b36c602d8abddbc16e57ad",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:32f65dabaa7a7856605bf9b7d29b77de3fad570548f6e31c77e764227eaefdfc",
+   "digest": "sha256:3c124b98ca4ee0cd65d09cf3a89cdfa0ca89ee8af300f6b62c5f3213e620d532",
    "in": "seat_runtime",
    "ref": "amfootball-toolkit@amfootball-2+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:baef6d9d87d59f7035cce2181062ee785cf818f4f2736adf4c702a6e0f0f84bc",
+   "digest": "sha256:0c3a9a0da01293597e30e2d1aafeef489ea3114ee791db22ab13192ad9c6df36",
    "in": "official_runtime",
    "ref": "amfootball-world-decl@amfootball-2+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:1b4a59e0cca12114588d4e06a81bec4efcf849a2c3618154c06767f3e7bc02ce",
+   "digest": "sha256:7fd34d9d26c3cfefb13be84d16a9f298285bb6b333b4f8f3048ea92f77bc8922",
    "in": "official_runtime",
    "ref": "amfootball-world@amfootball-2+core-0.2"
   }
@@ -109,7 +109,7 @@
   },
   "legacy_task_id": "amfootball-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:298a74a6b3388ec78eadea5a5e327c2b86e173680c5740e7431ff9d3dc946a5f",
+   "source": "sha256:328d21e15e834c1f23b657f20d5d53fe192f5f85463e798738ea96cad7bfe4de",
    "stale": null
   },
   "resolver": "framework.task.lock",

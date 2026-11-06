@@ -562,8 +562,9 @@ def test_live_foul_gives_the_better_result():
 
 
 def test_late_hit_is_a_dead_ball_foul():
-    """the late hit stays a game-order rule (amfootball-2): an upright robot ramming an opponent after the whistle is
-    flagged, 15 yd from the next spot (the ball still rolling out of play)"""
+    """the late hit stays a game-order rule (amfootball-2): a NEW contact after the whistle, begun by an upright robot
+    ramming an opponent it was not touching at the dead moment, that knocks it down is flagged, 15 yd from the next
+    spot (the ball still rolling out of play)"""
     w = F.World(seed=10)
     _clear(w, ("A2", "B1"))
     _play_state(w, "A2", "A", -2.0)
@@ -575,9 +576,109 @@ def test_late_hit_is_a_dead_ball_foul():
     _ref(w, int(FC.LATE_S / FC.CONTROL_DT) + 2)
     imp = FC.LATE_NS / 10 + 1.0                         # 12 steps of this exceed LATE_NS
     _ref(w, 12, opp_imp=lambda: {("A2", "B1"): imp}, touch=lambda: {"A2": {"B1"}, "B1": {"A2"}})
+    assert not any(e["ev"] == "foul" for e in w.events)  # nobody down yet
+    w.fallen["A2"] = w.k                                # A2 knocked down
+    _ref(w, 1)
     fl = [e for e in w.events if e["ev"] == "foul" and e["why"] == "late_hit"]
     assert fl and fl[-1]["robot"] == "B1" and fl[-1]["enforced"]
     assert abs(w.los - (los + FC.PEN15)) < 1e-6 and w.down == 1
+
+
+def test_late_hit_ignores_piles_and_brushes():
+    """amfootball-2: contact that continues from the play (a pile, robots pressing while lining up) is never a late
+    hit, whatever its impulse; nor a new contact below LATE_NS (a brush), nor one that knocks nobody down, nor one with
+    a robot already down"""
+    big = FC.LATE_NS                                    # per step: 25 x the floor
+    w = F.World(seed=10)
+    _clear(w, ("A2", "B1"))
+    _play_state(w, "A2", "A", -2.0)
+    w.place("B1", w.rob["A2"].xy(w.d)[0] + 0.5, 0.0, math.pi)
+    w.d.qvel[w.rob["B1"].rv] = -1.5
+    con = dict(opp_imp=lambda: {("A2", "B1"): big}, touch=lambda: {"A2": {"B1"}, "B1": {"A2"}})
+    _ref(w, 1, ground_bad={"A2"}, **con)                # B1 on the runner as the ball becomes dead
+    assert w.state == "dead"
+    _ref(w, int(AR.LATE_WIN_S / FC.CONTROL_DT), **con)
+    assert not any(e["ev"] == "foul" for e in w.events)
+    w = F.World(seed=10)
+    _clear(w, ("A2", "B1"))
+    _play_state(w, "A2", "A", -2.0)
+    _ref(w, 1, ground_bad={"A2"})
+    w.place("B1", w.rob["A2"].xy(w.d)[0] + 0.5, 0.0, math.pi)
+    w.d.qvel[w.rob["B1"].rv] = -1.5
+    _ref(w, int(FC.LATE_S / FC.CONTROL_DT) + 2)
+    small = 0.9 * FC.LATE_NS / int(round(FC.CONTACT_WINDOW_S / FC.CONTROL_DT))
+    _ref(w, int(round(1.0 / FC.CONTROL_DT)), opp_imp=lambda: {("A2", "B1"): small},
+         touch=lambda: {"A2": {"B1"}, "B1": {"A2"}})    # below the floor over its first 0.5 s, then the window closes
+    w.fallen["A2"] = w.k
+    _ref(w, 1)
+    assert not any(e["ev"] == "foul" for e in w.events)
+    for down in (False, True):                          # a hard new contact: nobody knocked down / on a robot down
+        w = F.World(seed=10)
+        _clear(w, ("A2", "B1"))
+        _play_state(w, "A2", "A", -2.0)
+        _ref(w, 1, ground_bad={"A2"})
+        w.place("B1", w.rob["A2"].xy(w.d)[0] + 0.5, 0.0, math.pi)
+        w.d.qvel[w.rob["B1"].rv] = -1.5
+        w._standing = lambda r: False
+        if down:
+            w.fallen["A2"] = w.k
+        _ref(w, int(FC.LATE_S / FC.CONTROL_DT) + 2)
+        _ref(w, int(round(FC.LATE_FALL_S / FC.CONTROL_DT)) + 2, opp_imp=lambda: {("A2", "B1"): big},
+             touch=lambda: {"A2": {"B1"}, "B1": {"A2"}})
+        if not down:
+            w.fallen["A2"] = w.k                        # down only after LATE_FALL_S: not this contact's doing
+        _ref(w, 1)
+        assert not any(e["ev"] == "foul" for e in w.events), down
+
+
+def test_late_tackle_after_the_whistle_is_flagged():
+    """the late hit by the platform's tackle skill (real physics): after the whistle B1 tackles the runner A2 from
+    0.8 m (the new contact begins 0.76 s after the dead ball, 74 N s over its first 0.5 s, A2 down 1.36 s later):
+    flagged against B1, 15 yd"""
+    w = F.World(seed=31)
+    _clear(w, ("A2", "B1"))
+    _play_state(w, "A2", "A", -2.0)
+    los = w.los_world()
+    w.place("A2", los + 1.0, 0.0, 0.0)
+    _play_state(w, "A2", "A", -2.0)
+    w.place("B1", los + 1.8, 0.0, math.pi)
+    _steps(w, 10)
+    w._end(w._spot_result("A2", float(F.to_team("A", w.ball_pos()[:2])[0]), "down"))
+    los0 = w.los
+    for _ in range(int(round(3.0 / FC.CONTROL_DT))):
+        if w.fallen["B1"] is None:
+            w._set_prog("B1", {"type": "tackle", "to": [float(x) for x in F.to_team("B", w.rob["A2"].xy(w.d))],
+                               "tv": [0.0, 0.0]})
+        _steps(w, 1)
+    fl = [e for e in w.events if e["ev"] == "foul" and e["why"] == "late_hit"]
+    assert fl and fl[0]["robot"] == "B1" and fl[0]["enforced"], w.late_new
+    assert abs(w.los - (los0 + FC.PEN15)) < 1e-6
+
+
+def test_ball_spin_is_held():
+    """AF-D15: the football tumbling end over end at 166 rad/s (it diverged under implicitfast at 5 ms and reset an
+    L3 v L3 world) is held to BALL_W_MAX in flight, loose and rolling dead; nothing diverges (no robot moves)"""
+    import mujoco
+    for state in ("air", "loose", "dead"):
+        w = F.World(seed=19)
+        _clear(w, ("A2",))
+        _play_state(w, "A2", "A", -2.0)
+        w.place("A2", w.los_world() - 1.0, 0.0, 0.0)
+        _play_state(w, "A2", "A", -2.0)
+        w._release("A2", np.array([4.5, 1.8, 5.0]))
+        if state == "loose":
+            w._make_loose("A2", "A", w.los)
+        elif state == "dead":
+            w._end(dict(why="incomplete", team="A", x=w.los, incomplete=True))
+        w.d.qvel[w._bv + 3:w._bv + 6] = [-166.0, 0.01, 0.01]
+        xy0 = {r: w.rob[r].xy(w.d).copy() for r in F.ROBOTS if r != "A2"}
+        top = 0.0
+        for _ in range(int(round(1.6 / FC.CONTROL_DT))):
+            _steps(w, 1)
+            top = max(top, float(np.linalg.norm(w.d.qvel[w._bv + 3:w._bv + 6])))
+        assert top < 1.5 * FC.BALL_W_MAX, (state, top)
+        assert w.d.warning[mujoco.mjtWarning.mjWARN_BADQACC].number == 0, state
+        assert all(np.allclose(w.rob[r].xy(w.d), p, atol=0.3) for r, p in xy0.items()), state   # (a reset: ~30 m)
 
 
 def test_no_safety_fouls_in_play():
@@ -696,20 +797,6 @@ def test_dead_ball_rolls_out_of_play_then_spotted():
     assert w.roll_k is None and np.allclose(w.ball_pos()[:2], spot, atol=1e-9)
     _steps(w, w.ready_k - w.k)
     assert w.state == "ready" and w.k == k0 + int(round(AR.SPOT_S / FC.CONTROL_DT))
-    # a dead pass tumbling end over end at 166 rad/s (it diverged and reset an L3 v L3 world): its spin is held
-    w2 = F.World(seed=19)
-    _clear(w2, ("A2",))
-    _play_state(w2, "A2", "A", -2.0)
-    w2.place("A2", w2.los_world() - 1.0, 0.0, 0.0)
-    _play_state(w2, "A2", "A", -2.0)
-    w2._release("A2", np.array([4.5, 1.8, 3.0]))
-    w2._end(dict(why="incomplete", team="A", x=w2.los, incomplete=True))
-    w2.d.qvel[w2._bv + 3:w2._bv + 6] = [-166.0, 0.01, 0.01]
-    top = 0.0
-    for _ in range(int(round(FC.DEAD_ROLL_S / FC.CONTROL_DT))):
-        _steps(w2, 1)
-        top = max(top, float(np.linalg.norm(w2.d.qvel[w2._bv + 3:w2._bv + 6])))
-    assert top < 1.5 * F.ROLL_W_MAX and np.allclose(w2.ball_pos()[:2], w2.ball_spot)   # (held before each physics step)
 
 
 def test_dead_ball_lateral_spot():

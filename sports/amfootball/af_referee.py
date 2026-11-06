@@ -64,7 +64,7 @@ ENCROACH_NS = 10.0                    # contact impulse between opponents in the
                                       # the neutral zone or beyond: encroachment (L3 v L3: lining-up bumps p50 7 N s)
 SET_WIN_S = 0.24                      # false start: the trunk's mean speed over this (the gait's sway averages out:
                                       # standing robots' instantaneous trunk speed p99 0.29 m/s, max 0.33)
-LATE_WIN_S = 3.0                      # late hits: contact from LATE_S to LATE_WIN_S after the ball is dead (later, the
+LATE_WIN_S = 3.0                      # late hits: a new contact from LATE_S to LATE_WIN_S after the ball is dead (later, the
                                       # teams line up: contact then is encroachment's business at the ready)
 LATE_V = 0.5                          # m/s: ... by a robot closing on the other at least this fast
 UNPILE_NEAR_M = 1.0                   # ... and robots down within this of an opponent (their get-up next to it would be
@@ -102,6 +102,8 @@ class Referee:
         self.dead_k = 0
         self.unpiled = True
         self.late_seen = set()
+        self.late_pre = set()                 # opponent pairs in contact at the dead moment or within LATE_S after it
+        self.late_new = {}                    # pair -> the new contact after LATE_S: dict(k0, who)
         self.last_play = None
         self.try_team = None                  # the team that scored the touchdown whose try is pending / in play
         self.try_pts = None                   # 2 while the 2-point try is in play
@@ -256,6 +258,8 @@ class Referee:
         self.dead_k = self.k
         self.unpiled = False
         self.late_seen = set()
+        self.late_pre = {key for key, v in self.contacts.opp_imp.items() if v > 0.0}
+        self.late_new = {}
         for r in W.ROBOTS:
             if r not in self.joint and self.prog[r]["type"] in ("throw", "tackle"):
                 self.prog[r] = dict(type="stand")
@@ -699,20 +703,45 @@ class Referee:
         return dist <= FC.PI_PLAY_R or float(self.rob[r].vel(d) @ ((P - xy) / max(1e-6, dist))) >= FC.PI_PLAY_V
 
     def _late_hits(self):
-        """dead-ball fouls: contact by an opponent from LATE_S after the ball is dead on"""
-        since = self.dead_k + _n(FC.LATE_S)
-        if self.k <= since or self.k > self.dead_k + _n(LATE_WIN_S):
-            return
+        """dead-ball fouls (amfootball-2): a late hit is a NEW contact after the whistle that knocks the opponent down:
+        two opponents not in contact at the dead moment nor within LATE_S after it touch between LATE_S and LATE_WIN_S
+        after it, the robot that moved into the other (on its feet, closing at LATE_V or more when the contact begins)
+        the hitter, the other on its feet then; the contact's impulse over its first CONTACT_WINDOW_S reaches LATE_NS (a
+        floor that ignores brushes) and the other falls within LATE_FALL_S of the contact's start. Contacts that
+        continue from the play (piles, robots pressing while lining up), contacts nobody began, contact with a robot
+        already down and a bump that knocks nobody down never count (calibration: afconst.py)."""
         c = self.contacts
-        for key in sorted(self.contact):
-            if key in self.late_seen or c.opp_imp.get(key, 0.0) <= 0.0:
+        for key, nc in sorted(self.late_new.items()):        # a hit pending: is its victim knocked down?
+            if not nc["hit"] or key in self.late_seen:
                 continue
-            if self._win(self.contact[key], since) >= FC.LATE_NS:
-                who = self._mover(*key, vmin=LATE_V)
-                if who is None or self.fallen[who] is not None:   # a robot falling onto a pile hits nobody late
-                    continue
+            v = nc["victim"]
+            if self.fallen[v] is not None and self.fallen[v] >= nc["k0"]:
                 self.late_seen.add(key)
-                self._deadball_foul(who[0], "late_hit", who, key[0] if key[1] == who else key[1])
+                self._deadball_foul(nc["who"][0], "late_hit", nc["who"], v)
+            elif self.k - nc["k0"] > _n(FC.LATE_FALL_S):
+                nc["hit"] = False
+        t = self.k - self.dead_k
+        touching = sorted(key for key, v in c.opp_imp.items() if v > 0.0)
+        if t <= _n(FC.LATE_S):
+            self.late_pre.update(touching)
+            return
+        if t > _n(LATE_WIN_S):
+            return
+        for key in touching:
+            if key in self.late_pre or key in self.late_seen:
+                continue
+            nc = self.late_new.get(key)
+            if nc is None:
+                who = self._mover(*key, vmin=LATE_V)
+                other = None if who is None else (key[0] if key[1] == who else key[1])
+                if who is None or self.fallen[who] is not None or self.fallen[other] is not None:
+                    self.late_pre.add(key)                    # nobody's contact, a falling hitter, a robot down
+                    continue
+                nc = self.late_new[key] = dict(k0=self.k, who=who, victim=other, hit=False)
+            if nc["hit"] or self.k - nc["k0"] >= _n(FC.CONTACT_WINDOW_S):   # the hit: its first CONTACT_WINDOW_S
+                continue
+            if self._win(self.contact[key], nc["k0"] - 1) >= FC.LATE_NS:     # from the contact's first step on
+                nc["hit"] = True
 
     def _deadball_foul(self, team, why, robot, other):
         self.team_stats[team]["penalties"] += 1

@@ -810,12 +810,16 @@ class Football:
                                  "where the pass comes down to %g m and closes on that point at %g m/s or more or stands "
                                  "within %g m of it; the defence's is called only if the pass is not completed: the "
                                  "offence gets the ball at the spot of the foul, at least 1 yard beyond the line, and a "
-                                 "first down; the offence's costs %g m) and the late hit (%g N s or more within %g s, from %g s "
-                                 "after the ball is dead by a robot on its feet closing at %g m/s or more: %g m from the next "
-                                 "spot); fouls during the play are flagged, the play goes on and the other team gets "
+                                 "first down; the offence's costs %g m) and the late hit (a new contact after the whistle that "
+                                 "knocks the opponent down: two opponents not touching at the dead moment nor in the "
+                                 "%g s after it, a robot on its feet moving into the other (closing at %g m/s or more) "
+                                 "until %g s after it, %g N s or more over the contact's first %g s, the other on its "
+                                 "feet then and down within %g s: %g m from the next spot; contact continuing from the "
+                                 "play, with a robot already down or knocking nobody down is no foul); fouls during the play are flagged, the play goes on and the other team gets "
                                  "the better of the play's result and the penalty"
                                  % (FC.PI_NS, FC.CONTACT_WINDOW_S, FC.PI_SIDE_M, FC.CATCH_Z, FC.PI_PLAY_V, FC.PI_PLAY_R, FC.PEN10,
-                                    FC.LATE_NS, FC.CONTACT_WINDOW_S, FC.LATE_S, AR.LATE_V, FC.PEN15),
+                                    FC.LATE_S, AR.LATE_V, AR.LATE_WIN_S, FC.LATE_NS, FC.CONTACT_WINDOW_S, FC.LATE_FALL_S,
+                                    FC.PEN15),
                       "piles": "%g s after the ball is dead the referee lifts robots still down and touching another "
                                "robot and places them upright at least %g m apart" % (FC.UNPILE_S, FC.UNPILE_GAP),
                       "clock": "running; it stops from a score to the next snap and, in the last %g s of a half, also "

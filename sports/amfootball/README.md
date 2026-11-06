@@ -45,12 +45,17 @@ All deviations, each with its reason, are in `sport.toml [[deviations]]` (AF-D1 
 - **amfootball-1** (11-05): the first version (from flagfootball rc-14).
 - **amfootball-2** (11-06; the user's items A-C of 11-06): changes play, so earlier results do not carry over.
   - Fouls: head contact, roughing the passer and unnecessary roughness are no longer called (they protect players from
-    injury; robots run none). The late hit stays (a game-order rule: contact after the ball is dead by a robot on its
-    feet closing on the other), its threshold re-measured on 29 L3 v L3 games: clean play's dead-ball contact by such a
-    robot per dead ball and pair (n = 247) p99 663 N s, p99.9 1333, max 1513 (piles; the walking skills pressing into
-    each other), so LATE_NS = 1550 N s (it was 310, called 0.3 a match in clean play); a deliberate late tackle with the platform's
-    tackle skill measures about 344 N s and is no longer called (the rule now catches only far harder hits; the window
-    impulse cannot tell a late tackle from pile pressure at the T1's speeds). Pass interference
+    injury; robots run none). The late hit stays as a game-order rule against ramming after the whistle, redefined as a NEW
+    contact that knocks the opponent down: two opponents not in contact at the dead moment nor within LATE_S (0.5 s)
+    after it touch before LATE_WIN_S (3 s), the robot that moved into the other (on its feet, closing at 0.5 m/s or
+    more) the hitter, the other on its feet then, LATE_NS = 10 N s or more over the contact's first 0.5 s (brushes 2-8
+    N s) and the other down within LATE_FALL_S = 2 s. Contact continuing from the play (piles, pressing while lining
+    up) never counts (as a window impulse it reached 1513 N s in clean play, more than a deliberate tackle). Why the
+    knockdown: in 10 clean L3 v L3 games the levels made 1.9 new contacts a match walking back through opponents
+    (2-110 N s, closing 0.2-1.6 m/s), the same as deliberate post-whistle tackles with the platform's tackle skill
+    (12-74 N s, closing 0.6-1.0 m/s); only the effect differs (1 of 19 clean contacts followed by a fall within 2 s,
+    3 of 5 tackles on a standing robot knocked it down). Contact with a robot already down cannot be told from a pile
+    squeeze and is not called. Pass interference
     follows the real rule (NFL 8-5): from the release of a forward pass until a robot touches the ball, the robot that
     initiated the contact with the pass's target (or the target with a defender) while not playing the ball
     (`af_referee._playing_ball`: farther than the other robot from where the pass comes down, by more than 0.2 m, or
@@ -65,8 +70,9 @@ All deviations, each with its reason, are in `sport.toml [[deviations]]` (AF-D1 
     nearer hash mark (out of bounds too); an incomplete pass, a replayed down or a penalty from the previous spot
     returns to the previous spot; kicks, touchbacks, scores, tries and overtime series start in the middle. The
     formation after kicks stands at the lateral spot. The next snap's timing (SPOT_S from the dead moment) unchanged.
-    The rolling ball's spin is held to 50 rad/s (ROLL_W_MAX): the ellipsoid tumbling end over end faster than ~90 rad/s
-    diverges under the implicitfast integrator at 5 ms (an L3 v L3 game's 166 rad/s pass reset the whole world).
+  - The ball's spin is held to 70 rad/s in every state (BALL_W_MAX, AF-D15; the GPU twin too): the ellipsoid tumbling
+    end over end faster than ~90 rad/s diverges under the implicitfast integrator at 5 ms and MuJoCo resets the whole
+    world (an L3 v L3 game's 166 rad/s pass did); a thrown spiral spins about 600 rpm = 63 rad/s.
   - The skill layer's throw cap THROW_VMAX 4.7 -> 6.0 m/s. Evidence (11-06, handoff amfb_pass_1106: jswing.py,
     vmax.py): a joint-level swing of the T1's right arm in this world (builtin_players' THROW_SWING with the shoulder
     pitch driven through to -3.2 rad, its range ending at -3.276, the hand opened 0.10-0.14 s into the forward swing)
@@ -78,6 +84,7 @@ All deviations, each with its reason, are in `sport.toml [[deviations]]` (AF-D1 
     least 0.95 x 6.0 m/s at the joint level.
   - Fouls in L3 v L3 (10 games each, seeds 201-210, per match): amfootball-1 12.3 (delay of game 5.6, offside 3.0,
     false start 2.8, formation 0.4, late hit 0.3, pass interference 0.2; head contact / roughing / unnecessary
-    roughness 0); amfootball-2 12.1 (delay 5.7, offside 2.7, false start 2.0, formation 0.9, pass interference 0.8:
-    4 settled, 2 plays with offsetting fouls; late hit 0). The faster throw: completions 1.5 -> 3.0 a match,
-    touchdowns 0.7 -> 1.3, points 7.6 -> 11.5.
+    roughness 0); amfootball-2 11.8 (delay 5.4, offside 3.5, false start 2.0, formation 0.5, pass interference 0.2,
+    late hit 0.1, illegal forward pass 0.1; an earlier run of the same rules but the late hit: pass interference 0.8).
+    The deliberate post-whistle tackles of ram2.py that knock the runner down are flagged (3 of 3), those that do not
+    are not (2). The faster throw: completions 1.5 -> 2.3-3.0 a match.

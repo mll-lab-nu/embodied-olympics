@@ -1,7 +1,7 @@
 {
  "image": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:298a74a6b3388ec78eadea5a5e327c2b86e173680c5740e7431ff9d3dc946a5f",
+ "source": "sha256:328d21e15e834c1f23b657f20d5d53fe192f5f85463e798738ea96cad7bfe4de",
  "sport": "amfootball",
  "tasks": {
   "amfootball-duel-engineer-persistent-standard": {
