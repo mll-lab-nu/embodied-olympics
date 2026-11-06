@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:de5287bae7bd29d85029511087cf9425a34c1ceaec7f332e0489228a446eee8c",
+   "digest": "sha256:8fff13d5eb9ee84830a8dd231dfbe451377363e6083be44d8d9defd192edb3e8",
    "in": "official_runtime",
    "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:2e41187d9ad11b723a2823d9f83e18cbeb80b03cd9c3b071e5e4e20bd72ac3c2",
-   "ref": "baseball-judge@baseball-g1-14+core-0.5"
+   "digest": "sha256:f24d027062fd1dd3dd0cc0acb1d0606a0b241454e1a2e07046c3a7cf807635ef",
+   "ref": "baseball-judge@baseball-g1-15+core-0.5"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:8e95f83adc53a2b34407a7cceeb279fabad9bc17766861dbbd6e8497ae74029b",
+   "digest": "sha256:4f9371e60c6e032ddb3e5c5a34783fac50b44e1073c0b4cdc8046e24db9a3441",
    "in": "seat_runtime",
-   "ref": "baseball-practice@baseball-g1-14+core-0.5"
+   "ref": "baseball-practice@baseball-g1-15+core-0.5"
   },
   "practice_player": {
-   "digest": "sha256:c3dc9a4ab0d37f09eaae56e46e739b32ba9847b081765ae1e0dffb04c02518bd",
+   "digest": "sha256:12639288a5b4a4bfd3b967cbc716ae211cf7d582d09f9fc3d7ab5f89a6576b61",
    "in": "official_runtime",
-   "ref": "baseball-practice-player@baseball-g1-14+core-0.5"
+   "ref": "baseball-practice-player@baseball-g1-15+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:602dd1a5f8756fd69091b86085aa7f34bd540ccd1b70b7e1b4f636b44a5cbff1",
+   "digest": "sha256:5d7098c0d3ea778c6fa1125a605a81030dbacc7ffb4d1ad2d2af11d7bfb8808b",
    "in": "official_runtime",
-   "ref": "baseball-practice-world@baseball-g1-14+core-0.5"
+   "ref": "baseball-practice-world@baseball-g1-15+core-0.5"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
@@ -39,28 +39,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:3be399dc77a10f6d8014df93703a8361fa66cc8103f4613ba88dafd454f9aaa5",
+   "digest": "sha256:76c79e7cfc4c6d534bf32cae56dd00b9fcb167529e195fbccf7c4ecacece089d",
    "in": "seat_runtime",
    "ref": "baseball-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d4753d8c9254fdf4cade9137a57b35310f463bf06c7bd9d8fd5954047d5a28ed",
+   "digest": "sha256:13bb17a28136ec659e802dbbb17b3b479c97574f299e2f3f93d0739843278bd6",
    "ref": "build:environment"
   },
   "toolkit": {
    "digest": "sha256:daa119a462745fe4f074007c420417a560914c85df0d1c1f93af12e89cb4e505",
    "in": "seat_runtime",
-   "ref": "baseball-toolkit@baseball-g1-14+core-0.5"
+   "ref": "baseball-toolkit@baseball-g1-15+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:00a74aea931285802dc022b5a82fcfb0f99e7d8bc70d116db2fd7a6ec48f4d8a",
+   "digest": "sha256:64a813b849692fd34f9a64c4c62e5e3b197b834dcdcbcd71470c9c4f93ee74e5",
    "in": "official_runtime",
-   "ref": "baseball-world-decl@baseball-g1-14+core-0.5"
+   "ref": "baseball-world-decl@baseball-g1-15+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:0996c73427189d717840cee8a2791486ede933a839b7c7d6a33bb1c2ac9b68d9",
+   "digest": "sha256:6a8dc6cf2bcd15a5d40287a06859b08d1d24b8223677542b4e4383e4e2634ce3",
    "in": "official_runtime",
-   "ref": "baseball-world@baseball-g1-14+core-0.5"
+   "ref": "baseball-world@baseball-g1-15+core-0.5"
   }
  },
  "compat": {
@@ -69,12 +69,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:2c03a5e3617caa5fa145b242bb5021b233479309b04eba9800880a8df5c496ce",
+  "digest": "sha256:565307b109f612899857abf0fd6cb15221fc1bcdf88f91c6be3e0a8b5c45bac0",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:d01d99af79b11fb892d42e379e5e5dfcf9b4be52f7334266e9dc831e6d2a58df",
+   "digest": "sha256:f1afa1fec014b649e52259ab42a10c3c0e37597f7e9cdcb96dcfce2f2a454965",
    "ref": "private://baseball/opponent"
   }
  },
@@ -100,7 +100,7 @@
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
-    "why": "one task holds levels [1, 2, 3, 4] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
+    "why": "one task holds levels [1, 2, 3] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
    },
    {
     "path": "private.seed_pool",
@@ -119,16 +119,16 @@
   },
   "legacy_task_id": "baseball-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:118dd633212e0dbaeb182c1e3d0b8de54c09ee39c4497c23db585d12062eb761",
+   "source": "sha256:0efadcb419e8671a6317961cd4d2204e76fee7fb031070674c2a2fce6d3e82d2",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "baseball-g1-14+core-0.5"
+  "sport_revision": "baseball-g1-15+core-0.5"
  },
  "schema": "eo-task-lock/1",
  "task_key": "baseball-match-engineer",
  "taskspec": {
-  "digest": "sha256:6d5765bf5ee995c448965e6c575c9cede0ecbdbc0614395a6aae655ebcd27743",
+  "digest": "sha256:7c1f018c4f010f62154ba1d2aadbcc2c72e4219a401476b7f4c555d806c3552c",
   "path": "taskspec.json"
  }
 }

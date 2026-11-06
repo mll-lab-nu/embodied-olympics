@@ -53,7 +53,7 @@
    "vcpu": null
   },
   "platform_seat": {
-   "basis": "measured: SPEEDW 11-02 (_out/speed-world.md; Xeon cluster node, no SMT): the program (scripted.Program in core's platform-seat process) pinned to 1, 2 and 4 vCPU of its own, levels 1-4, two seeds each, 20 000 control steps against the reference program (no clock, the same 24 matches at every size: equal state digests): per observation p50 0.6-2.9 ms, p99 2.3-10.2 ms, max 93-132 ms at every size",
+   "basis": "measured: SPEEDW 11-02 (_out/speed-world.md; Xeon cluster node, no SMT): the program (scripted.Program in core's platform-seat process) pinned to 1, 2 and 4 vCPU of its own, g1-14's levels 1-4 (now 1, -, 2, 3), two seeds each, 20 000 control steps against the reference program (no clock, the same 24 matches at every size: equal state digests): per observation p50 0.6-2.9 ms, p99 2.3-10.2 ms, max 93-132 ms at every size",
    "vcpu": 2
   },
   "practice_players": {
@@ -285,8 +285,7 @@
       "levels": [
        "L1",
        "L2",
-       "L3",
-       "L4"
+       "L3"
       ]
      },
      "ref": "opponent"
@@ -310,7 +309,7 @@
   "max_unit_sim_s": 745.0,
   "max_units": 8,
   "rule": {
-   "ref": "baseball/match@baseball-g1-14+core-0.5",
+   "ref": "baseball/match@baseball-g1-15+core-0.5",
    "text": "The winner: more runs; level after the two innings, up to 2 extra innings, each half begun with the batter due last in that half on second (Little League's tournament tie-breaker); still level after them (not from the rulebook): more hits; then fewer walks issued; then (last resort) a drawing of lots made from the match seed; there are no draws."
   },
   "wall_bound_s": 14120.2

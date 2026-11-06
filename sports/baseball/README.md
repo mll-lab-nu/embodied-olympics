@@ -43,6 +43,38 @@ the skill-necessity gate (fielders at their stations catch line drives passively
 not kept (0/3, 1/3, 0/3 levels).
 Stage 5's camera evidence is a registered model win (GPT-6.1 Sol, L1 3:1); the camera reference itself wins L1 2/5.
 
+## The official levels and their ladder (baseball-g1-15, the unified level rule of 11-06)
+
+Every sport with a platform opponent has exactly three official levels L1 < L2 < L3, no warm-up level, the hardest kept
+as L3 and never the practice player (which stays a separate, non-official tier). Baseball had four (g1-14: L1-L3 the
+peers, L4 privileged). g1-15 keeps the programs and renumbers them; nothing a level does changed:
+
+| g1-15 | g1-14 | program (scripted.py) |
+|---|---|---|
+| L1 | L1 | PeerTeam, the lowest level (sight 3.0, 5 looks, 1.0 m/s) |
+| L2 | L3 | PeerTeam (the camera reference's sight, 3 looks, 2.0 m/s) |
+| L3 | L4 | Privileged: the true state and your commands (D14) |
+| (dropped) | L2 | PeerTeam (sight 1.8, 4 looks, 1.5 m/s) |
+
+Why g1-14's L2 went: the reference with the ball's true state won 24/40 against L1 and 0/40 against each of L2, L3
+and L4 (precheck 11-06, seeds 1-40, g1-13 code, the same programs: the golden case replays identically), its share of
+the runs 0.57, 0.42, 0.37 and 0.00; L2 and L3 were the two levels it could not tell apart (0.42 against 0.37, no
+interval). The model evidence sits at g1-14's L3: Opus 5.5 lost 0:5, 11:12 and 5:6 to it (one match each at 1, 2 and 4
+hours of preparation, 11-05), and GPT-6.1 Sol beat L1 3:1 (an earlier revision). Keeping L1 (a level a strong
+program wins about half the time), g1-14's L3 (where the models now lose by a run or two) and the privileged top
+level as the ceiling spreads the current models over the three; dropping L2 removes the one pair the reference could
+not separate.
+
+The truth reference against the new levels (precheck 11-06, seeds 1-40, reference bats first; g1-13 code, the same
+programs): L1 24/40 (Wilson 95 % [0.45, 0.74], run share 0.57), L2 0/40 ([0, 0.09], 0.37), L3 0/40 ([0, 0.09], 0.00):
+its wins fall with the level (L1 > L2 by wins, L2 > L3 by the share of runs). The practice player (mode strong) against
+L3 (g1-14's L4): 76/80 (11-04, seeds 1-40, both batting orders; README "The practice player").
+
+The ladder (screen/ladder.py; in process, the official opponent as the platform seat, a peer level on seat A at the
+low level, seeds 9001-9024 fresh, seats and batting order alternated; old numbering in the run, renumbered here):
+
+LADDER_TABLE
+
 ## Not in the seats' files: the official opponent and the practice player (BLACKBOX, 11-04)
 
 `sport.toml` is in every seat's practice tree, so it says only what the platform's players see, how they act and their level (D13, D14, `[spec] opponent`). How they decide is here (README.md is never in the sim, the seat image or the practice tree: tools/sportlib.py NOT_IN_SIM).
