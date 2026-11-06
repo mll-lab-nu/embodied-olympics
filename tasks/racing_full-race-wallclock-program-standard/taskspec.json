@@ -43,7 +43,8 @@
  "machine": {
   "fits": true,
   "format_size": {
-   "decided": "11-05: the six-car race with 8-vCPU seats and a 16-vCPU world on one 96-vCPU machine (6 x 8 + 16 + 2 = 66)",
+   "decided": "11-05: the six-car race with 8-vCPU seats, 28 GiB seats and a 16-vCPU world on one c4d-highcpu-96 (6 x 8 + 16 + 2 = 66 of 96 vCPU; 6 x 28 + 8 = 176 of 180 GB); the persistent series needs at least 200 GB of disk",
+   "seat_memory": "28g",
    "seat_vcpu": 8,
    "world_vcpu": 16
   },
@@ -162,7 +163,7 @@
   "gpu_class": null,
   "gpu_slice": null,
   "gpus": 0,
-  "memory": "32GiB",
+  "memory": "28GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
@@ -205,7 +206,7 @@
    "choices": [
     "A"
    ],
-   "meaning": "the car on pole: the grid is the seat order, seat A on pole, F last"
+   "meaning": "nothing to choose: the grid is drawn by lot from the match seed (in races 2 and 3 of the persistent series: the previous race's finishing order); game spec config.field gives every car's grid slot"
   },
   "robots": [
    {
@@ -339,7 +340,7 @@
   "max_unit_sim_s": 1300,
   "max_units": 1,
   "rule": {
-   "ref": "racing_full/race@racing-full-5.1+core-0.5",
+   "ref": "racing_full/race@racing-full-5.2+core-0.5",
    "text": "Race: the classification decides every place: the finished cars by laps, then race time plus time penalties; then the cars still running at the end, by laps and distance; then the retired cars; the disqualified last. Points by place to the classified cars (at least 90 % of the winner's laps, not disqualified): 25, 18, 15, 12, 10, 8."
   },
   "wall_bound_s": 5200.2

@@ -10,7 +10,7 @@ Run it with the kit's Python (/opt/train/bin/python):
     import field_gpu as FG                       # torch first (the kit's import-order rule)
     tw = FG.FieldTwin(num_envs=256)              # the model and the two role chains next to this file (/opt/ro)
     tw.place()                                   # every world placed as the match places a pitch (FG.placing)
-    st = tw.step(rows)                           # rows (N, 9, 29) or (N, 261): one 10 ms control step of all robots
+    st = tw.step(rows)                           # rows (N, 9, 29) or (N, 261): one 20 ms control step of all robots
     tw.ev[:, FG.EV["fall"]], tw.fallen           # what happened in that control step, per world
 
 What runs as in the match (sports/baseball/world.py World.step), per world and per 2 ms physics step:
@@ -19,7 +19,9 @@ What runs as in the match (sports/baseball/world.py World.step), per world and p
   * parked offence slots (World.park: not in the game) frozen, off the field; they touch nothing (the match parks
     them under the ground with their contacts off; MuJoCo Warp cannot change contact bits at run time, so the twin
     parks them in the air off the field instead);
-  * falls (World.down: the pelvis below robots.FALL_Z or tilted beyond robots.FALL_TILT; World._falls): the fallen
+  * falls (World.down: the pelvis below robots.FALL_Z or tilted beyond robots.FALL_TILT, or a part other than the feet
+    and the glove bearing weight on the ground, its ground forces averaging more than robots.SUPPORT_N over the last
+    robots.SUPPORT_S, 50 physics steps; World._falls): the fallen
     robot's motors in the damping state (sport.toml [falls]: kp 0, kd 8 on all 29 motors) until it is stood up
     where it is, GETUP_S later.
 Hooks for the sport's other physics (subclasses or mixins; each is a no-op here):
@@ -74,8 +76,9 @@ CHAINS = {"batter": os.path.join(SEAT, "g1_batter_chain.json"), "fielder": os.pa
 NR = RM.N                                            # robots per world (9)
 NJ = 29                                              # joints per robot (Unitree's order)
 ROLE = ["batter" if RM.role(i) == RM.BATTER else "fielder" for i in range(NR)]
-CONTROL_DT = 0.01
+CONTROL_DT = 0.02
 FALL_Z, FALL_TILT = 0.20, math.radians(60)           # robots.FALL_Z, FALL_TILT (robots.py: World.down)
+SUPPORT_N, SUPPORT_S = 0.25 * 9.81 * 33.3, 0.1       # N, s: robots.SUPPORT_N, SUPPORT_S (World.down)
 GETUP_S = 3.0                                        # world.GETUP_S
 DAMP_KD = 8.0                                        # sport.toml [falls] kd_n_m_s_rad
 PARK = (-40.0, -20.0, 3.0, 3.0)                      # m: parked slot k at (x, y0 + k dy), z above its stand height
@@ -345,6 +348,22 @@ class FieldTwin(T.GpuTwin):
         self.ev_who = torch.zeros(N, NEV, dtype=L, device=dev)
         self.bit = 1 << torch.arange(NR, device=dev, dtype=L)                  # robot i's bit in ev_who
         self.cos_tilt = math.cos(FALL_TILT)
+        # the support rule (World.down, World._ground_support): per geom the robot whose part other than its feet and
+        # its glove it is (World.kind_nf), else -1; the ground forces on those parts per control step, 0.1 s of them
+        foot = torch.zeros(m.nbody, dtype=torch.bool, device=dev)
+        for i in range(NR):
+            for s in ("left", "right"):
+                foot[m.body(f"{RM.prefix(i)}{s}_ankle_roll_link").id] = True
+        nf = self.robot_of_geom.clone()
+        nf[foot[torch.as_tensor(m.geom_bodyid, device=dev, dtype=L)]] = -1
+        nf[torch.as_tensor(m.geom_contype, device=dev) == 0] = -1
+        nf[self.hand_side == 0] = -1                  # the glove's; the throwing hand counts
+        self.not_feet_of = nf
+        self.ground = m.geom("ground").id
+        self.con_geom, self.con_wid = t(self.wd.contact.geom).view(-1, 2), t(self.wd.contact.worldid)
+        self.con_efc, self.efc_force, self.nacon = t(self.wd.contact.efc_address), t(self.wd.efc.force), t(self.wd.nacon)
+        self.support_acc = z9(torch.float32)          # this control step's sum over its physics steps
+        self.support = torch.zeros(N, NR, int(round(SUPPORT_S / self.c.control_dt)), device=dev)  # the mean of each step
         self._setup_physics()
         if graph:
             self._capture()
@@ -433,6 +452,7 @@ class FieldTwin(T.GpuTwin):
         super()._phys()
         with self._in():
             self.n_phys += 1
+            self._ground_support()
             self._freeze()
             self._post_physics()
             self.sub_i += 1
@@ -444,13 +464,29 @@ class FieldTwin(T.GpuTwin):
             self.qpos[:, self.robot_qs] = torch.where(p, self.park_pose, self.qpos[:, self.robot_qs])
             self.qvel[:, self.robot_dofs] = torch.where(p, 0.0, self.qvel[:, self.robot_dofs])
 
+    def _ground_support(self):
+        """World._ground_support: this physics step's ground forces (the contacts' normal forces: the first row of the
+        elliptic cone's) on each robot's parts other than its feet and its glove, added to support_acc."""
+        n = min(int(self.nacon[0]), self.con_geom.shape[0])
+        g = self.con_geom[:n].long()
+        other = torch.where(g[:, 0] == self.ground, g[:, 1], torch.where(g[:, 1] == self.ground, g[:, 0], -1))
+        who = self.not_feet_of[other.clamp_min(0)]
+        adr = self.con_efc[:n, 0].long()
+        hit = (other >= 0) & (who >= 0) & (adr >= 0)              # adr -1: a contact outside its margin, no force
+        if bool(hit.any()):
+            w = self.con_wid[:n][hit].long()
+            self.support_acc.index_put_((w, who[hit]), self.efc_force[w, adr[hit]].float().abs(), accumulate=True)
+
     def _falls(self):
-        """World._falls: a robot down has fallen (event fall; its motors damped from the next control step), stood up
-        where it is GETUP_S later (event up)."""
+        """World._falls: a robot down (World.down) has fallen (event fall; its motors damped from the next control step),
+        stood up where it is GETUP_S later (event up)."""
         pz = self.xpos[:, self.pelvis, 2].float()
         qw = self.xquat[:, self.pelvis].float()
         up = 1 - 2 * (qw[..., 1] ** 2 + qw[..., 2] ** 2)                       # the pelvis's z axis, its z
-        down = ((pz < FALL_Z) | (up < self.cos_tilt)) & ~self.parked
+        self.support = self.support.roll(1, dims=-1)
+        self.support[..., 0] = self.support_acc / self.sub
+        self.support_acc.zero_()
+        down = ((pz < FALL_Z) | (up < self.cos_tilt) | (self.support.mean(-1) > SUPPORT_N)) & ~self.parked
         new = down & ~self.fallen
         if bool(new.any()):
             self.fell_at = torch.where(new, self.n_phys[:, None], self.fell_at)
@@ -468,6 +504,7 @@ class FieldTwin(T.GpuTwin):
                 yaw = torch.atan2(2 * (qw[:, 0] * qw[:, 3] + qw[:, 1] * qw[:, 2]), 1 - 2 * (qw[:, 2] ** 2 + qw[:, 3] ** 2))
                 self._put(torch.tensor([w], device=self.dev), rs, rp[None, :, :2], yaw[None], None)
                 self.fallen[w, rs] = False
+                self.support[w, rs] = 0.0
                 for i in rs.tolist():
                     self.emit("up", torch.arange(self.n_envs, device=self.dev) == w,
                               torch.full_like(self.n_phys, i))
@@ -536,6 +573,7 @@ class FieldTwin(T.GpuTwin):
             self.park_pose[ids] = self.qpos[ids][:, self.robot_qs]
             self.fallen[ids] = False
             self.fell_at[ids] = 0
+            self.support[ids], self.support_acc[ids] = 0.0, 0.0
             self.held_until[ids] = self.k[ids]
             self.n_phys[ids] = 0
             self.ev[ids] = False
@@ -582,6 +620,7 @@ class FieldTwin(T.GpuTwin):
             self.park_pose[ids] = self.qpos[ids][:, self.robot_qs]
             self.fallen[ids] = False
             self.fell_at[ids] = 0
+            self.support[ids], self.support_acc[ids] = 0.0, 0.0
             self.n_phys[ids] = 0
             self.ev[ids], self.ev_n[ids], self.ev_who[ids] = False, -1, 0
             with wp.ScopedDevice(self.wp_device):

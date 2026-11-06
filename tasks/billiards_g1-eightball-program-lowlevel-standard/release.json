@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "billiards-g1-eightball-engineer/f7032fc20d75",
+  "class": "billiards-g1-eightball-engineer/cfbeb735f60f",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
-  "instruction": "sha256:b530ac0b2f994db3e9626b2fae88fb73a09ce6e05b8faaaa5ae1987c2d8a70fb",
-  "lock": "sha256:cca8098ef3733bd67f7297cad5c79b0f25358ce23b641cff73816b325d318c56",
-  "taskspec": "sha256:a2bb9102831b6ebe4eb28b4f1b26dfcccb7f4d258f98897efd323886140d302b"
+  "instruction": "sha256:3245f606303887377031d6021f682a26ddd81573506957922b1a97ffdbf48b37",
+  "lock": "sha256:688853586ebae1e7928691c702bd7d6490712e4a6f0206c2b072092658d240ea",
+  "taskspec": "sha256:0a8675924d32d33f8c17d306010b8321a6f41c4e8006498ed1dbdfaed49e4173"
  },
- "release": "sha256:f7032fc20d75743bec8012560c98eec015c6ce4f0d15848d7a874c08f9a8540b",
+ "release": "sha256:cfbeb735f60f212797fcf1ae10634411c6f31cd17e0c96c06a4d9a39b0d426a1",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,

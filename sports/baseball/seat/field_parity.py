@@ -12,6 +12,9 @@ LANDING_GAP_S without it, a contact of two of its own parts, or a touch of anoth
            0.05 rad sines (bodies/gpu/parity.open_rows), the roots free, the joint sensing off on both sides;
   closed   the kit's closed loop (row = q_ref + 0.5 (q_ref - q)) on every robot, the same placing;
   falls    the open loop over the whole trial: which robots fall (World.down / FieldTwin._falls) and when;
+  support  one robot put down kneeling, upright, its pelvis well above FALL_Z, its knees just on the ground, every robot
+           holding its pose: the support rule (World.down, FieldTwin._falls) calls its fall on both sides within
+           SUPPORT_TOL control steps, the pelvis still up;
   geometry the umpire's tests on random points (touching a base, fair, in the zone, in the play area) equal referee.py's
            and field.py's; the tag's distance (umpire_gpu._tagged) against mj_geomDistance (referee._fielders) on
            placed pairs of a fielder and a runner that do not overlap (a holding box deep inside the runner's mesh,
@@ -45,6 +48,7 @@ GROUPS = ("legs", "waist", "arms")                   # make_twin.GROUPS
 
 RATE_FRAC = 0.95                                     # of the speed limits (rows_of)
 PLAN_STEPS = 2                                       # sport.toml [lowlevel] min_plan_interval_steps: one plan per 20 ms
+SUPPORT_TOL = 2                                      # control steps: the support trial's falls
 
 
 def rows_of(trial: str, chain, k: int, q, prev) -> np.ndarray:
@@ -53,7 +57,9 @@ def rows_of(trial: str, chain, k: int, q, prev) -> np.ndarray:
     from the row before (prev: the last row planned), so the match's arbiter takes the plan as it is (it refuses a
     plan past them; the twin saturates it)."""
     from bodies.gpu import parity as P
-    if trial in ("open", "falls"):
+    if trial == "support":
+        rows = [np.asarray(chain.rest_q)] * PLAN_STEPS
+    elif trial in ("open", "falls"):
         rows = [P.open_rows(chain, k + j) for j in range(PLAN_STEPS)]
     else:
         rows = [P.outer(chain, k + j, q) for j in range(PLAN_STEPS)]
@@ -84,6 +90,29 @@ def placing_cpu():
     return sorted(out)
 
 
+def kneel(W, r: int):
+    """Robot r of the placed world W down on its knees (legs straight above them, the shins back), upright, its knees
+    just on the ground (the highest pelvis at which a part other than its feet and glove touches it)."""
+    import mujoco
+    m, d = W.model, W.data
+    a, fq = W.team.arbs[r], W.team.rigs[r].fqadr
+    q = d.qpos[a.qadr].copy()
+    q[:12] = 0.0
+    q[[3, 9]] = 2.0                                   # the knees (Unitree's order: hip 3, knee, ankle 2; per leg)
+    d.qpos[a.qadr] = q
+    a.q_a[:] = a.q_b[:] = q                           # its targets (a plan continues from them)
+    d.qpos[fq + 3:fq + 7] = (1.0, 0.0, 0.0, 0.0)
+    d.qvel[:] = 0.0
+    for z in np.arange(0.7, 0.2, -0.002):
+        d.qpos[fq + 2] = z
+        mujoco.mj_forward(m, d)
+        for j in range(d.ncon):
+            g = {int(d.contact[j].geom1), int(d.contact[j].geom2)}
+            if W.ground in g and W.kind_nf[(g - {W.ground}).pop()] == r and d.contact[j].dist <= 0.0:
+                return
+    raise ValueError("kneel: no height touches")
+
+
 # ------------------------------------------------------------------------------------------------ the CPU side
 def cpu_side(trial: str, seconds: float) -> dict:
     """The match's World: every robot under open control, placed (placing_cpu), sensing off; the rows of the trial
@@ -101,6 +130,8 @@ def cpu_side(trial: str, seconds: float) -> dict:
     m, d = W.model, W.data
     for a in W.team.arbs:
         a.sense = None
+    if trial == "support":
+        kneel(W, RM.FIELDERS[0])
     mujoco.mj_forward(m, d)
     chains = [CH.Chain.from_json(os.path.join(HERE, f"g1_{'batter' if RM.role(i) == RM.BATTER else 'fielder'}"
                                               "_chain.json")) for i in range(RM.N)]
@@ -242,7 +273,7 @@ def compare(cpu: dict, gpu: dict) -> dict:
         k = cpu["impact"][i]
         dj = np.abs(jc[:, i] - jg[:, i]).max(-1)
         dr = np.linalg.norm(rc[:, i, :3] - rg[:, i, :3], axis=-1)
-        out["robots"].append({"robot": i, "strict_s": round(k * 0.01, 2),
+        out["robots"].append({"robot": i, "strict_s": round(k * 0.02, 2),
                               "strict_joints_rad": float(dj[:k].max()) if k else 0.0,
                               "strict_root_m": float(dr[:k].max()) if k else 0.0,
                               "whole_joints_rad": float(dj.max()), "whole_root_m": float(dr.max())})
@@ -288,6 +319,26 @@ def geometry_gpu(cpu: dict, device: str = "cuda:0") -> dict:
     return out
 
 
+def support_trial(rep: dict, device: str) -> dict:
+    """The support trial (module docstring): the kneeling robot's first fall on each side; failures into rep."""
+    import field_gpu as FG
+    import robot_model as RM
+    cpu = _cpu("support", 0.4)
+    gpu = gpu_trial("support", cpu, device)
+    r = RM.FIELDERS[0]
+    kc = next((k for k, i in cpu["falls"] if i == r), None)
+    kg = next((k for k, i in gpu["falls"] if i == r), None)
+    out = {"robot": r, "cpu_step": kc, "gpu_step": kg}
+    if kc is None or kg is None or abs(kc - kg) > SUPPORT_TOL:
+        rep["failures"].append(f"support: robot {r} falls at control step {kc} (CPU), {kg} (GPU)")
+    else:
+        out["cpu_pelvis_z"] = float(np.array(cpu["root"])[kc, r, 2])
+        out["gpu_pelvis_z"] = float(gpu["root"][kg, r, 2])
+        if min(out["cpu_pelvis_z"], out["gpu_pelvis_z"]) <= FG.FALL_Z:
+            rep["failures"].append(f"support: the pelvis was down already ({out})")
+    return out
+
+
 def run(seconds: float = 2.0, device: str = "cuda:0") -> dict:
     rep = {"trials": {}, "failures": []}
     for trial, s in (("open", seconds), ("closed", min(seconds, 1.0)), ("falls", 2 * seconds)):
@@ -303,6 +354,7 @@ def run(seconds: float = 2.0, device: str = "cuda:0") -> dict:
                 if c[key] > tol:
                     rep["failures"].append(f"{trial}: {key} {c[key]:.3g} > {tol}")
         rep["trials"][trial] = c
+    rep["trials"]["support"] = support_trial(rep, device)
     g = geometry_gpu(_cpu("geometry", 0.0), device)
     rep["trials"]["geometry"] = g
     for k in ("touch_diff", "fair_diff", "play_diff", "zone_diff"):

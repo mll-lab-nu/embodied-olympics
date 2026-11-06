@@ -454,6 +454,20 @@ class Instruction(unittest.TestCase):
         self.assertEqual(instruction.cpu_text(4), "4 vCPUs (hardware threads)")
         self.assertEqual(instruction.cpu_text(16, True), "16 vCPUs (hardware threads) in one L3 cache domain")
 
+    def test_live_note_is_rendered_and_linted(self):
+        """A sport's [timing] live_note (a realtime task's facts line on the live loop, e.g. the seat's request limit)
+        is one bullet of the control chapter, and the lint takes its numbers as the Task's own: the line lints clean,
+        a number changed in it does not."""
+        d, t, ctx, ts, _ = built()
+        dd = copy.deepcopy(d)
+        note = "Request limit: your seat may make at most 135 requests a second; more are refused (HTTP 429)."
+        dd.setdefault("timing", {})["live_note"] = note
+        text = instruction.render(ts, dd, t, ctx)
+        self.assertIn("- " + note, text)
+        self.assertNotIn(note, instruction.render(ts, d, t, ctx))
+        self.assertEqual(prompt_lint.lint(text, ts, dd, t, ctx), [])
+        self.assertTrue(prompt_lint.lint(text.replace("at most 135", "at most 136"), ts, dd, t, ctx))
+
     def test_lint_catches(self):
         """The lint fails a stale number, a wrong command or path, a model name, gait wording, a GPU
         line without a GPU and a missing ad-hoc line."""
