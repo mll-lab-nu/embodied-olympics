@@ -22,7 +22,8 @@ What it does:
      the seats' readiness, the Host's heartbeat judged here on the node's clock: Beat), status/events.jsonl as
      things happen, the platform's commands from RUN_DIR/ctlq/
      (kill_world, stall_world:<s>, reclaim, stop), the end of the job's time
-  5. the end: every step stopped (seats first, then the world), status/done
+  5. the end: every step stopped (seats first, then the world), with whatever it started in the background
+     (Step.reap: its scope or process group SIGTERM, then SIGKILL), status/done
 
 Standard library only, Python >= 3.6 (a cluster node's system Python).
 """
@@ -94,6 +95,7 @@ class Step(object):
         self.code = None
         self.step_id = None
         self.oom = False
+        self.residual = None                      # after stop(): the step's processes still alive (None: not stopped)
         self.log = os.path.join(R, "status", "step_%s.log" % self.name)
 
     def argv(self):
@@ -113,7 +115,7 @@ class Step(object):
             return a + list(PLAN.get("srun_extra") or []) + ["bash", script]
         a = []
         if PLAN.get("local_limits") == "systemd":
-            a = ["systemd-run", "--user", "--scope", "--quiet", "--unit", self.unit(),
+            a = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--unit", self.unit(),
                  "-p", "MemoryMax=%dM" % self.spec["mem_mb"], "-p", "MemorySwapMax=0"]
             if self.spec.get("pids"):
                 a += ["-p", "TasksMax=%d" % self.spec["pids"]]
@@ -169,6 +171,54 @@ class Step(object):
                 self.step_id = parts[0]
         return self.step_id
 
+    def lingering(self):
+        """Locally: whether any process of the step is still alive (its systemd scope still active, or a member of its
+        process group left), whether or not the step's own process ended. A step's script starts members in the
+        background (a seat's practice service before the seat's own container, apptainer_plan._script); when
+        the step's process ends first, they live on in the scope or the group (MIGLOAD 11-05: a seat's practice
+        container, an "Apptainer runtime parent" and its container, outlived every stopped seat step). Slurm: the
+        step's cgroup ends with the step (proctrack), nothing to look at here."""
+        if self.proc is None or PLAN["scheduler"] == "slurm":
+            return False
+        if PLAN.get("local_limits") == "systemd":
+            rc, out = sh(["systemctl", "--user", "is-active", self.unit() + ".scope"], timeout=30)
+            if out.strip() in ("active", "activating", "deactivating", "reloading"):
+                return True
+        try:
+            os.killpg(self.proc.pid, 0)               # the group's id is the step's pid (start_new_session): it
+            return True                               # stays taken while any member lives
+        except OSError:
+            return False
+
+    def _signal_rest(self, sig):
+        """A signal to every process of the step that is left (its scope, else its process group)."""
+        if PLAN.get("local_limits") == "systemd":
+            rc, _ = sh(["systemctl", "--user", "kill", "--signal=" + sig, self.unit() + ".scope"], timeout=60)
+        try:
+            os.killpg(self.proc.pid, getattr(signal, "SIG" + sig))
+        except OSError:
+            pass
+
+    def reap(self, wait_s=10.0):
+        """After the step's process ended: whatever of the step is left gets SIGTERM, then SIGKILL; the scope is
+        stopped. Returns whether anything is still alive."""
+        if not self.lingering():
+            return False
+        event("step_lingering", step=self.name, kind=self.spec.get("kind"), seat=self.spec.get("seat"))
+        for sig, wait in (("TERM", wait_s), ("KILL", 30.0)):
+            self._signal_rest(sig)
+            t = time.time()
+            while self.lingering() and time.time() - t < wait:
+                time.sleep(0.5)
+            if not self.lingering():
+                break
+        if PLAN.get("local_limits") == "systemd":
+            sh(["systemctl", "--user", "stop", self.unit() + ".scope"], timeout=120)
+            sh(["systemctl", "--user", "reset-failed", self.unit() + ".scope"], timeout=30)
+        left = self.lingering()
+        event("step_reaped", step=self.name, left=left)
+        return left
+
     def signal(self, sig):
         """Deliver a signal to every process of the step (Slurm: the step's cgroup; local: its scope or group)."""
         if not self.alive():
@@ -189,7 +239,11 @@ class Step(object):
             return False
 
     def stop(self, wait_s=20.0):
+        if self.proc is None:
+            return
         if not self.alive():
+            self.poll()
+            self.residual = self.reap(wait_s=wait_s)
             return
         self.signal("TERM")
         t = time.time()
@@ -208,10 +262,12 @@ class Step(object):
             except OSError:
                 pass
         self.poll()
+        self.residual = self.reap(wait_s=5.0)         # the step's own process is gone; its background members too
+                                                      # (they had the step's SIGTERM already: a short grace)
 
     def view(self):
         return {"alive": self.alive(), "code": self.code, "started": self.started, "ended": self.ended,
-                "oom": self.oom, "step_id": self.step_id}
+                "oom": self.oom, "step_id": self.step_id, "lingering": bool(self.residual)}
 
 
 STOPPING = threading.Event()
