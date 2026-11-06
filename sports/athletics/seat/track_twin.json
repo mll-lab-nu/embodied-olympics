@@ -1,7 +1,7 @@
 {
  "schema": "eo-athletics-twin/1",
  "revision": "athletics-7",
- "sport_revision": "athletics-11",
+ "sport_revision": "athletics-12",
  "source": "written by sports/athletics/seat/make_twin.py from track.py, plugin.py and sport.toml",
  "control_dt": 0.01,
  "physics_dt": 0.001,
