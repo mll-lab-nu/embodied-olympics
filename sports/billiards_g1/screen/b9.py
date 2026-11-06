@@ -1,7 +1,7 @@
 """B9 for billiards_g1 (feasibility A: every turn has at least one playable stroke). Over the turns of real racks, the
 share of turns in which the robot has a stroke whose first contact is legal for the player at the table.
 
-The racks: both sides the scripted planner (eightball.plan_decision, level LEVEL, the true positions) with
+The racks: both sides the scripted planner (eightball_opponent.plan_decision, level LEVEL, the true positions) with
 eightball.REACH = skill.reachable and the speed top at the robot's fastest stroke, as plugin.py sets them; each stroke
 by the cue machine (the request at the contact, no robot physics) at the speed skill.max_speed allows for the first
 bridge that reaches it (plugin.execute's order), so a stroke neither bridge reaches is a foul. Fixed seeds, the
@@ -53,6 +53,7 @@ os.environ.setdefault("NUMBA_CACHE_DIR", os.path.join(os.environ.get("TMPDIR", "
 import numpy as np  # noqa: E402
 
 import eightball as E8  # noqa: E402
+import eightball_opponent as EO  # noqa: E402
 import skill as SK  # noqa: E402
 
 RECORD = SPORT / "tests" / "b9_record.json"
@@ -201,7 +202,7 @@ def placements(g: E8.Game, targets: list) -> list:
 
 def planned(g: E8.Game) -> dict:
     """The scripted planner's decision for the player at the table (play() shoots it)."""
-    return E8.opponent_decision(g, g.turn, LEVEL, np.random.default_rng([g.seed, 104729, g.k]))
+    return EO.opponent_decision(g, g.turn, LEVEL, np.random.default_rng([g.seed, 104729, g.k]))
 
 
 def verdict(g: E8.Game, dec: dict | None = None) -> dict:

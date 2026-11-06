@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:5398433b28919659088ac60079aa5ebed501d8e1b42d89ff7d9971e19658efb1",
+   "digest": "sha256:54f83448a49fc7b0792c776ea856a41cc08fdd321bb691394cdd49c274d02d28",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:b036a39aa8d5bfa8b63144fd1b97812dfd0dc79619bd736879995cc6d87a4c43",
+   "digest": "sha256:c25fe474cfaea232968e455bb66874fbbd76b9af2f8fb117f0af5728799b5dea",
    "ref": "basketball3x3-judge@basketball3x3-low-18+core-0.5.37"
   },
   "official_runtime": {
@@ -14,22 +14,22 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:c5df288558b01a4f7ab15f58c8946cf14e7ebda301b16c822c4838e879852953",
+   "digest": "sha256:ad3360366c217480afba2ca5e6fed19d0532f4c3d46989eee88ea7e58fa2f511",
    "in": "seat_runtime",
    "ref": "basketball3x3-practice@basketball3x3-low-18+core-0.5.37"
   },
   "practice_player": {
-   "digest": "sha256:63369b8cf1640a885e05beddaa0433b7eaef8660e4b3382a9a0de06950f271d2",
+   "digest": "sha256:9cc8415273d2a32b140a1668bbc4322ae4b80d731e617935a29e811a72d51068",
    "in": "official_runtime",
    "ref": "basketball3x3-practice-player@basketball3x3-low-18+core-0.5.37"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
-   "digest": "sha256:da3166171235b61a79d49147ad1536a56db729210c792d4adfb1a6a813ce684c",
+   "digest": "sha256:b96f2ba1183eaa46de3837f1720945c96acb91ab45ca0d4003d42a220cc97291",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -39,21 +39,21 @@
    "ref": "basketball3x3-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:bc866f540d278572a8cf0721c074d8d03d6e830b3321cd40a98ae3c06f05ee03",
+   "digest": "sha256:b195dcc5a9f6f635e1d0735266e3e15108df81d01c4f2209b90fd51a21a824a7",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:72af28458a0a0420b45404e734e0fea3f381ff7f56ecd39e0c905a8eeeaf4ae4",
+   "digest": "sha256:dac0b80a20836c724a9c4e28c7f37d6f890365b16415b747bebcdced28695fa9",
    "in": "seat_runtime",
    "ref": "basketball3x3-toolkit@basketball3x3-low-18+core-0.5.37"
   },
   "world_decl": {
-   "digest": "sha256:5a137606771beeac9474198c47e645326b6fc496e7feca18173c8a8981076ea3",
+   "digest": "sha256:d8aab7ca16119eadc66ff571ac920b6ac68ce9f94a9711828da3b9d7a8c6e185",
    "in": "official_runtime",
    "ref": "basketball3x3-world-decl@basketball3x3-low-18+core-0.5.37"
   },
   "world_plugin": {
-   "digest": "sha256:69e160282264b6f9d437f2718e4b76c8abee5cd5af2a39bde001b8a7252309aa",
+   "digest": "sha256:3a00ff5fa3611adad1f7e47a5f1b4de2d94b1ba219b612b046074e3c65ef43bb",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-18+core-0.5.37"
   }
@@ -75,16 +75,16 @@
   "seed_pool": {
    "commitment": {
     "cell": "match",
-    "count": 1,
-    "published": "sha256:7c073b3191272189cad86112cd3024bff61819fdfdb59ad86eb686a6c23c254e",
+    "count": 60,
+    "published": "sha256:2b4cada9f7824b8d681c7f87e7466498a4a59cf1dd68a4d68f93d1492aae3f83",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:51a0d3d8fab46e552747319cd8000b7aa93ec94c5e390f39cf6f52da5e263fe3",
+   "digest": "sha256:e50bded241a693ed4ad9aaa982a3cb0a922e2df5701f3afeb7b10c58fe1256e4",
    "ref": "private://basketball3x3/hidden-seeds"
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -123,7 +123,7 @@
   },
   "legacy_task_id": "basketball3x3-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:a18fb824ab50470d526eda47dda3e1cb474cfaa3b3003900929399ab97f21ac6",
+   "source": "sha256:6da34c6ab54c622f932ef95c35244566b79818259a18d4d749a8ec9d60263cb4",
    "stale": null
   },
   "resolver": "framework.task.lock",

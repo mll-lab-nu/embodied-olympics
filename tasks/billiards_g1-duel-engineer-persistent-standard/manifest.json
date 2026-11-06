@@ -96,6 +96,7 @@
   ],
   "deny": [
    "sports/billiards_g1/builtin_players.py",
+   "sports/billiards_g1/eightball_opponent.py",
    "sports/billiards_g1/grade.py",
    "sports/billiards_g1/lowlevel/boundary/stroke.py",
    "sports/billiards_g1/lowlevel/cases/hidden.jsonl",

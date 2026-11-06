@@ -295,6 +295,143 @@ def test_practice_player_images_every():
                 taskspec.reset()
 
 
+class _PairPP:
+    """A practice player for the fixture that drives both of its entities with one batch {"acts": [...]} at every call."""
+    second = {"type": "move", "v": -0.5, "entity": "e1"}
+
+    def __init__(self, spec, seat, seed):
+        pass
+
+    def act(self, view):
+        return {"acts": [{"type": "move", "v": -1, "entity": "e0"}, dict(self.second)]}
+
+
+class _PairOutOfRangePP(_PairPP):
+    second = {"type": "move", "v": 5, "entity": "e1"}          # the layer refuses this act alone
+
+
+class _PairTwicePP(_PairPP):
+    second = {"type": "move", "v": -0.5, "entity": "e0"}       # e0 twice: the whole batch is refused
+
+
+def test_practice_player_batch_in_a_stepped_world():
+    """core 0.5.40: in a stepped (/step) world the practice player may answer with a batch {"acts": [...]} (one act per
+    entity), taken as in-process play and the match take it (core/local.py receive): its acts queued together, an
+    act the layer refuses refused alone, a malformed batch refused whole. Counts are per act. Before, pp_step parsed
+    the body as one act and refused every batch."""
+    from core import taskspec
+    # every = 2: it decides at steps 0 and 2; n = 4 steps of e0 at -1 and e1 at -0.5 from step 0
+    for cls, acts, refused, b in (("_PairPP", 4, 0, -6.0), ("_PairOutOfRangePP", 2, 2, -4.0),
+                                  ("_PairTwicePP", 0, 2, 0.0)):
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin = _pp_fixture(Path(tmp))
+            os.environ["PRACTICE_PLAYER_LOCAL"] = f"test_practice:{cls}"
+            taskspec.reset()
+            try:
+                w = practice.PracticeWorld(plugin, rt_cfg(("A", "B"), fmt="duel"), "A", "practice_player", 0)
+                got = w.step({"acts": [], "n": 4})["practice_player"]
+                assert (got["acts"], got["refused"], got["faults"]) == (acts, refused, 0), (cls, got)
+                assert w.m.scores()["B"] == b, (cls, w.m.scores())
+                w.close()
+            finally:
+                os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
+                taskspec.reset()
+
+
+def test_practice_player_images_follow_realtime_images():
+    """core 0.5.39 (PRACFIX 11-06): a stepped world honours realtime_images / realtime_images_scene as a realtime world
+    does: a practice player that reads no images gets none (images_every defaults to 0); a mode that reads them (the
+    scene names it) gets them at every observation; an explicit images_every still decides."""
+    from core import taskspec
+    assert practice.pp_realtime_images({"realtime_images": False, "realtime_images_scene": {"practice_player": ["l1"]}},
+                                       {"practice_player": "l1"})
+    assert not practice.pp_realtime_images({"realtime_images": False, "realtime_images_scene": {"practice_player": ["l1"]}},
+                                           {"practice_player": "strong"})
+    for extra, drawn_at in (("realtime_images = false\n", []), ("realtime_images = true\n", [0, 2, 4, 6]),
+                            ("realtime_images = false\nimages_every = 4\n", [0, 4])):
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin = _pp_fixture(Path(tmp), extra)
+            os.environ["PRACTICE_PLAYER_LOCAL"] = "test_practice:_Mirror"
+            taskspec.reset()
+            try:
+                w = practice.PracticeWorld(plugin, rt_cfg(("A", "B"), fmt="duel"), "A", "practice_player", 0)
+                seen, observe = [], w.observe_seat
+                w.observe_seat = lambda seat, body: (seen.append(int(w.m.k)), observe(seat, body))[1]
+                r = w.step({"acts": [], "n": 8})
+                assert r["practice_player"]["acts"] == 4, r
+                assert seen == drawn_at, (extra, seen)
+                w.close()
+            finally:
+                os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
+                taskspec.reset()
+
+
+
+
+def test_practice_player_seats_answered_in_one_call():
+    """core 0.5.39 (PRACFIX 11-06): the practice player's seats due at one boundary are asked in one call (act_many),
+    in seat order, each from its own view; the world plays exactly as with one call a seat; a seat whose answer fails
+    is a fault of that seat only; the container's server answers /act_many the same way."""
+    from core import practice_player as pp_mod, practice_player_server as srv, taskspec
+    calls = []
+
+    class Spy(pp_mod.Local):
+        def act(self, world, seat, view):
+            calls.append(("act", seat))
+            return super().act(world, seat, view)
+
+        def act_many(self, world, seat_views):
+            calls.append(("act_many", tuple(s for s, _ in seat_views)))
+            return {"acts": [pp_mod.Local.act(self, world, s, v) for s, v in seat_views]}
+
+    def play(pp):
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin = _pp_fixture(Path(tmp))
+            os.environ["PRACTICE_PLAYER_LOCAL"] = "test_practice:_Mirror"
+            taskspec.reset()
+            try:
+                w = practice.PracticeWorld(plugin, rt_cfg(("A", "B", "C"), sides={"A": "A", "B": "B", "C": "B"}),
+                                           "A", "practice_player", 0)
+                assert w.pp_seats == ("B", "C"), w.pp_seats
+                if pp is not None:
+                    w.pp = pp
+                    for s in w.pp_seats:
+                        pp.begin(w.pp_world, s, 0, {})
+                r = w.step({"acts": [], "n": 8})
+                out = (r["practice_player"]["acts"], r["practice_player"]["faults"], dict(w.m.pos), w.m.scores())
+                w.close()
+                return out
+            finally:
+                os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
+                taskspec.reset()
+
+    spy = Spy(_Mirror)
+    batched = play(spy)
+    assert calls and all(c == ("act_many", ("B", "C")) for c in calls), calls     # one call a boundary, both seats
+    assert batched[:2] == (8, 0), batched
+
+    class OneByOne(pp_mod.Local):                   # the former path: one /act a seat
+        def act_many(self, world, seat_views):
+            raise AttributeError
+    one = play(OneByOne(_Mirror))
+    assert one[0] == 0 and one[1] == 8                # (a failed call faults every seat of it)
+    assert play(None)[2:] == batched[2:]              # PRACTICE_PLAYER_LOCAL: the same play as the spy's
+
+    class Half(pp_mod.Local):                       # seat C fails: only its answers are faults
+        def act(self, world, seat, view):
+            if seat == "C":
+                raise RuntimeError("down")
+            return super().act(world, seat, view)
+    assert play(Half(_Mirror))[:2] == (4, 4)
+
+    loc = srv.Local(_Mirror)                        # the container's server: /act_many in order, a failing seat apart
+    loc.begin("w", "B", 0, {})
+    out = loc.act_many("w", [{"seat": "B", "view": {}}, {"seat": "X", "view": {}}])["acts"]
+    assert out[0] == {"act": {"type": "move", "v": -1}} and out[1] == {"act": None}, out
+    out = loc.act_many("w", [{"seat": "B"}])["acts"]
+    assert "error" in out[0], out
+
+
 _CAM_PLUGIN = '''
 
 class CamWorld(World):

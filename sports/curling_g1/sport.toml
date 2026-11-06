@@ -10,7 +10,7 @@ name = "curling_g1"
 title = "Curling (G1)"
 summary = "two teams slide granite stones down a sheet of ice towards the house, 4 ends of 5 stones per team; you skip one team and a Unitree G1 robot delivers every one of its stones, sliding from the hack and letting go of it before the near hog line: at the high level you choose each release (speed, direction, spin) and the platform's skill makes the robot deliver it, at the low level you program the robot's delivery (the push out of the hack and the upper body's joint targets, gains and torques); in the `match` format the other team is a scripted computer team, in the `duel` format another player"
 protocol = "turn"
-revision = "curling_g1-14"            # plugin.REVISION; legacy: turn-2 (match), duel-turn-2 (duel)
+revision = "curling_g1-15"            # plugin.REVISION; legacy: turn-2 (match), duel-turn-2 (duel)
 physics = "the Unitree G1's slide delivery in MuJoCo (1 ms steps; the ice's Coulomb friction applied by the sport) up to the release, then the curling ice model (DigitalCurling FCV1, pure Python, 1 ms steps) with impulse collisions; MuJoCo renders the cameras"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -280,6 +280,8 @@ fields = ["score", "your_colour", "regulation_ends", "ends_so_far", "throws_sinc
                                       # opponent practice_player (its mode, its truth: [devworld.practice_player]
                                       # truth_state); never a practising seat's, never a match's
 renderer = "mujoco"
+camera_rate = "per_turn"              # curling_g1-15: a turn-based sport's cameras (framework/task/spec.py): one image
+                                      # of the world as it stands for each observation, no frame rate
 frame_budget_ms = 1500                # curling_g1-11: house 600 x 1000 + head 640 x 360 (the hack camera no longer: 1.36 -> 0.83 Mpx); before, measured ~110 ms in the hall (scenery.py), osmesa, load ~8: house 600 x 1000 (30 ms) + hack 1024 x 576 (32 ms) + head 480 x 360 (44 ms); curling_g1-7 without the head ~150 ms on a loaded host
 reply_images = "the reply to each of your throws shows the house camera (600 x 1000) right after your stone and every stone it moved came to rest, before the next stone (in the match format the scripted team's reply follows inside your action, so this is the only image of where your stone stopped if the reply moves it)"
 columns = 2                           # one row: house, head (curling_g1-11: the hack camera only in the replay videos)
@@ -522,7 +524,7 @@ levels = [2, 3, 4]                    # level 1 is a warm-up level (curling-4): 
 first_any = true
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "62615d7e9d1e9aebaa6572137f03e966e855fcbbb8237f9667998b00b18fcf83"
+sha256 = "5404dfa69584ee04d578e4751b98427b4a9b1a0c993a7947217d700d61ae10a6"
 counts = { "duel" = 20, "match/L2" = 20, "match/L3" = 20, "match/L4" = 20 }
 
 [check]

@@ -4,6 +4,7 @@ copies. The physical ladder (L2 > L1, L3 > L2 in the world) is a batch, not a te
 from __future__ import annotations
 
 import itertools
+import math
 import sys
 from pathlib import Path
 
@@ -113,7 +114,8 @@ def test_practice_player_copies_in_step():
 
 
 def test_practice_player_acts():
-    """the practice player (level 3 on practice_truth) answers one act per call for its own robots"""
+    """the practice player (level 4 on practice_truth) answers one batch per call for its own robots (every robot whose
+    command changed)"""
     sys.path.insert(0, str(SPORT / "practice_player"))
     import team as T
     p = T.Practice({"your_robots": list(range(1, PB.TEAM_SIZE + 1))}, "A", 7)
@@ -125,11 +127,14 @@ def test_practice_player_acts():
     ref = dict(score={"us": 0, "them": 0}, period=1, clock_left_s=600.0, state="ready", possession="us", down=1,
                scrimmage_x=-7.62, distance_m=3.05, to_gain_x=-4.57, play_clock_s=24.0, ball_spot=[-7.62, 0.0],
                try_points=None, try_options=[], kick_options=["punt"], practice_truth=truth)
-    acts = [p.act({"state": {"step": k, "robots": robots, "referee": ref}}) for k in range(0, 40)]
-    acts = [a for a in acts if a]
+    bodies = [p.act({"state": {"step": k, "robots": robots, "referee": ref}}) for k in range(0, 40, 5)]
+    bodies = [b for b in bodies if b]
+    acts = [a for b in bodies for a in (b["acts"] if "acts" in b else [b])]
     assert acts and all(a["entity"] in robots for a in acts)
+    assert any("acts" in b and len(b["acts"]) >= 5 for b in bodies)   # amfootball-2: one batch, every robot
+    assert all(len({a["entity"] for a in b["acts"]}) == len(b["acts"]) for b in bodies if "acts" in b)
     assert len({a["entity"] for a in acts}) >= min(PB.TEAM_SIZE, 5)
-    assert p.stats["truth"] == 40
+    assert p.stats["truth"] == 8 and T.LEVEL == 4
 
 
 def test_stillness_history_one_call_per_step():
@@ -160,3 +165,91 @@ def test_untracked_holder_is_unknown():
     pb.k0, pb.t = 0, 1.0
     out = pb._in_play(10, tr, ref)
     assert out and all(c["type"] in ("walk", "stand", "tackle", "block") for c in out.values())
+
+
+def _quick_scene(opp_xy, q_xy=(-1.8, 0.9), t=1.0, yaw_off=0.0):
+    """level 4's quick pass after the snap: team A attacks +x from the line at x = 0; the quarterback holds the
+    ball; the receivers sit at their spots facing it; the defenders at opp_xy"""
+    pb = PB.Playbook("A", 4)
+    roles = ("C", "Q", "GS", "GW", "TE", "SE", "RB", "WR")
+    spots = {ro: np.array([PB.SPOTS4[ro][0], PB.SPOTS4[ro][1]]) for ro in roles}
+    spots["Q"] = np.array(q_xy, float)
+    spots.update(C=np.array([-0.45, -0.3]), GS=np.array([-0.6, -1.0]), GW=np.array([-0.6, -1.7]),
+                 RB=np.array([-2.0, -0.6]))     # the line to the weak side: the strong side's lanes clear
+    rob = {}
+    for i, ro in enumerate(roles):
+        p = spots[ro]
+        yaw = 0.0
+        if ro in PB.Q4_SIT:
+            yaw = PB._q4_face(p, q_xy) + yaw_off
+        rob[f"A{i + 1}"] = dict(xy=p, yaw=yaw, v=np.zeros(2), fallen=False, injured=False)
+    for j, xy in enumerate(opp_xy):
+        rob[f"B{j + 1}"] = dict(xy=np.array(xy, float), yaw=math.pi, v=np.zeros(2), fallen=False, injured=False)
+    tr = {"robots": rob, "holder": "A2", "ball": np.array([q_xy[0], q_xy[1]]), "ball_z": 0.9, "ball_v": np.zeros(2),
+          "ball_vz": 0.0, "ball_state": "held"}
+    ref = dict(score={"us": 0, "them": 0}, period=1, clock_left_s=500.0, state="play", possession="us", down=1,
+               scrimmage_x=0.0, distance_m=3.05, play_clock_s=None, ball_spot=[0.0, 0.0], try_options=[],
+               kick_options=[])
+    pb.roles = [f"A{i + 1}" for i in range(len(roles))]
+    pb.play = dict(kind="pass", side=1.0, concept="quick", tight=False)
+    pb.k0, pb.t = 0, t
+    return pb, tr, ref
+
+
+def test_level4_quick_pass_to_an_open_receiver():
+    """level 4 (the practice player's): a receiver sitting in reach, facing the quarterback, its lane clear and no
+    defender near: the quarterback throws to its cradle at THROW_VMAX"""
+    pb, tr, ref = _quick_scene([(3.0, 0.0), (4.0, 5.0), (4.0, -5.0)])
+    out = pb._pass4(tr, ref)
+    q = out["A2"]
+    assert q["type"] == "throw" and q["speed"] == round(PB.THROW_VMAX, 3), q
+    tgt = pb.target
+    assert tgt in ("A5", "A6", "A8")
+    me = tr["robots"][tgt]
+    cradle = me["xy"] + PB.CRADLE_AHEAD * np.array([math.cos(me["yaw"]), math.sin(me["yaw"])])
+    assert float(np.hypot(*(np.array(q["to"]) - cradle))) < 0.05
+
+
+def test_level4_no_throw_into_coverage_or_a_blocked_lane():
+    """a defender at every receiver's catch point (in front of it), or a robot under every low lane: no throw; under
+    pressure the quarterback runs instead of a blind throw-away (level 4 has none)"""
+    cover = []
+    for ro in PB.Q4_SIT:
+        p = np.array(PB.SPOTS4[ro], float)
+        q = np.array([-1.8, 0.9])
+        cover.append(tuple(p + 0.45 * (q - p) / np.hypot(*(q - p))))
+    pb, tr, ref = _quick_scene(cover)
+    out = pb._pass4(tr, ref)
+    assert out["A2"]["type"] != "throw" and not pb.thrown
+    pb, tr, ref = _quick_scene(cover + [(-1.3, 0.9)], t=1.5)        # a rusher on the quarterback
+    out = pb._pass4(tr, ref)
+    assert out["A2"]["type"] == "walk" and pb.handed and not pb.thrown   # a scramble
+    assert PB.LEVELS[4]["throw_away"] is False
+
+
+def test_level4_receiver_facing_away_is_not_thrown_to():
+    """a receiver turned away from the passer (beyond CATCH_FACING) cannot catch: no throw to it"""
+    pb, tr, ref = _quick_scene([(3.0, 0.0)], yaw_off=math.pi)
+    out = pb._pass4(tr, ref)
+    assert out["A2"]["type"] != "throw"
+
+
+def test_levels_1_to_3_have_no_quick_game():
+    """the quick game is level 4's only (the official levels' decisions are unchanged)"""
+    for lv in (1, 2, 3):
+        assert not PB.LEVELS[lv].get("p4") and "quick" not in PB.LEVELS[lv]["concepts"]
+
+
+def test_reference_pass_share_is_read():
+    """builtin_players' PASS_RATE reaches the playbook (lv["pass_share"]; up to amfootball-1 it wrote a key the
+    playbook never read): with 0 every scrimmage call is a run"""
+    pb = PB.Playbook("A", 3)
+    pb.lv.update(pass_share=0.0, pass_base=0.0, box_read=False)
+    tr = {"robots": {}}
+    kinds = set()
+    for k in range(60):
+        ref = dict(score={"us": 0, "them": 0}, period=1, clock_left_s=500.0, possession="us", down=1 + k % 3,
+                   scrimmage_x=-5.0, distance_m=3.0 if k % 2 else 0.5, ball_spot=[-5.0, 0.0], try_options=[],
+                   kick_options=[])
+        kinds.add(pb._call(k, tr, ref)["kind"])
+    assert kinds == {"run"}

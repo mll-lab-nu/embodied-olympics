@@ -237,6 +237,31 @@ class Pool(unittest.TestCase):
             with self.assertRaises(ValueError, msg=b):
                 g.format_size(with_size({**fs, "seat_memory": b}), t)
 
+    def test_format_size_solo_half(self):
+        """SOLOCARD 11-06: a single-seat GPU format may run its world below the cap, down to its measured
+        minimum stable world, so that seat + world + system fit one MIG half's slot (generate.half_slot_vcpu,
+        two solos per card); below that minimum, or a duel below the cap, is refused."""
+        from core import machine as cm
+        d0 = sportlib.decl("javelin")
+        tid, t = next((tid, t) for tid, t in g.tasks_of("javelin") if t["format"] == "solo")
+        size = {"seat_vcpu": 16, "world_vcpu": 6, "decided": "11-06 (test)"}
+        pp = d0["devworld"]["practice_player"]
+        d = {**d0, "machine": {**d0["machine"], "min_world_vcpu": 6, "format_size": {"solo": size}},
+             "devworld": {**d0["devworld"], "practice_player": {**pp, "resources": {**pp.get("resources", {}),
+                                                                                       "cpuset": "seat"}}}}
+        m = g.machine(d, t)
+        self.assertEqual((m["seats"]["vcpu_each"], m["world"]["vcpu"], m["practice_players"]["vcpu_each"]), (16, 6, 0))
+        self.assertEqual((m["total_vcpu"], m["mig_half_slot"]["vcpu"], m["mig_half_slot"]["fits"]), (24, 24, True))
+        self.assertEqual(2 * g.half_slot_vcpu(), cm.MACHINE_VCPU)            # two halves = one card's machine
+        for w in (4, 2):                                                       # below the measured minimum (6)
+            with self.assertRaises(ValueError, msg=w):
+                g.machine({**d, "machine": {**d["machine"], "format_size": {"solo": {**size, "world_vcpu": w}}}}, t)
+        bed = sportlib.decl("badminton_g1")                                   # a duel keeps the cap as its floor
+        _, dt = next((x, y) for x, y in g.tasks_of("badminton_g1") if y["format"] == "duel")
+        with self.assertRaises(ValueError):
+            g.machine({**bed, "machine": {**bed["machine"], "format_size": {"duel": {
+                "seat_vcpu": 16, "world_vcpu": 10, "decided": "test"}}}}, dt)
+
     def test_format_size_duel(self):
         """X1 11-05 (amfootball): a duel may declare its own size on the 48-vCPU machine: 12-vCPU seats and a 20-vCPU
         world fit (12 + 12 + 20 + 2 system + the practice players); a world beyond the machine does not fit; a world

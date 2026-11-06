@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:137c4ca444353898fbac7598b808d1c16ea4b3e432d655965376aaf5f83a7dcb",
+ "source": "sha256:d85236bb2271392e7eec3d158c27223db5a3265940d92362d94b9a144b8e3194",
  "sport": "stuntcar",
  "tasks": {
   "stuntcar-trickopen-engineer-persistent-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "stuntcar-23+core-0.4",
+   "revision": "stuntcar-24+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -75,7 +75,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "stuntcar-23+core-0.4",
+   "revision": "stuntcar-24+core-0.4",
    "seats": {
     "A": {
      "actions": [

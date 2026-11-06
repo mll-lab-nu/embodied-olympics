@@ -482,6 +482,10 @@ seeds = [1, 2, 3]                     # public development seeds (official only 
 first_any = true
 levels = [1, 2, 3, 4]                 # 4: the BOSS (D14), the strongest official level
 
+[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
+sha256 = "71bec810a9ec1ec4f919194f5269851faaa31385d84934ea2d0c30c950b71f41"
+counts = { "duel" = 20, "match/L1" = 20, "match/L2" = 20, "match/L3" = 20, "match/L4" = 20 }
+
 [score]                               # the continuous score (core 0.2.14, core/score.py): larger is better
 name = "run_margin"
 text = "the side's runs less the other side's (at most 5 a half-inning, two innings; an extra inning only from a tie)"
@@ -512,7 +516,7 @@ measured = "SPEEDW 11-02 (_out/speed-world.md; Xeon cluster node, no SMT): the p
 
 [devworld]                            # the practice world (practice service, core/practice.py; devworld.py)
 opponents = ["none", "self", "practice_player"]   # none = the other side's robots placed and idle (nobody commands them; the pitching machine pitches while you bat); self = format duel only: both sides yours; practice_player = the black-box practice player ([devworld.practice_player]). The scripted team (format match's opponent, any level) is never offered (decided 10-21)
-opponents_by_format = { single = ["none", "practice_player"], duel = ["none", "self", "practice_player"] }   # the single seat is never offered self (as table tennis' match seat)
+opponents_by_format = { match = ["none", "practice_player"], duel = ["none", "self", "practice_player"] }   # the match seat is never offered self (as table tennis' match seat)
 formats = ["match", "duel"]
 levels = ["low"]                      # the Engineer tasks (the high level's skills are private_official: [package])
 max_worlds = 4

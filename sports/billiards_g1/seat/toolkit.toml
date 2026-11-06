@@ -10,7 +10,7 @@
 
 [toolkit]
 id = "billiards-g1-low"
-version = "1.1.1"   # 1.1.1 (2026-11-05, no GPU in the seat): stroke_gpu.StrokeTwin takes the CPU when the machine has no GPU; 1.1.0 (2026-11-03, standard C4 layer 2): the stroke twin (stroke_gpu.py: cue, bridge, table, balls; events up to the tip-ball contact), the table batch (table_batch.py, the rules copy eightball.py, the table's Python /opt/table); 1.0.7 (2026-11-03, standard C4, 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only)
+version = "1.1.2"   # 1.1.2 (2026-11-06, billiards_g1-11): the rules copy eightball.py has the single-player Match (its scripted opponent, eightball_opponent.py, stays private); 1.1.1 (2026-11-05, no GPU in the seat): stroke_gpu.StrokeTwin takes the CPU when the machine has no GPU; 1.1.0 (2026-11-03, standard C4 layer 2): the stroke twin (stroke_gpu.py: cue, bridge, table, balls; events up to the tip-ball contact), the table batch (table_batch.py, the rules copy eightball.py, the table's Python /opt/table); 1.0.7 (2026-11-03, standard C4, 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only)
 sport = "billiards_g1"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controllers arbiter, kinematics): the cue in the right hand (welded while carried, a pivot at the grip point once it lies in the bridge's V: stage.PIVOT), the bridge (the hand's V-guide or the rest) in the left"
@@ -134,7 +134,7 @@ name = "servo"
 kind = "controller"
 file = "/opt/robot/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "6144b642ed6bfa671c6eaca30846ab536b184ddd001c62f047835e6b05362125"
+sha256 = "4cf60343e295469bf2d32ea7e5e17cada88846e2007c35ddb4fb9422140d3e0e"
 version = "g1-4"
 api = ["the one servo path of the robot library: the motors' torque-speed curves and peak torques (Actuators); every motor torque of the match goes through it"]
 
@@ -324,11 +324,11 @@ license = "the repository's"
 [[tools]]
 name = "table_rules"
 kind = "library"
-version = "billiards_g1-5"
+version = "billiards_g1-11"
 file = "/opt/robot/eightball.py"
 source = "seat/eightball.py"
-sha256 = "de9cba65bacbba4e33c9c8c726d6fd5c66154490c9c374ff2fc4947c5cc49388"
-api = ["the match's table and eight-ball rules (sports/billiards_g1/eightball.py) as the practice sandbox has them, the scripted opponent cut out (seat/make_twin.py): Game (check, shoot, execute), rack, simulate (pooltool), stroke_fault, placement_error, the table's geometry and the rule constants"]
+sha256 = "f562b7f4e0e801e4a01c6884598468709e48cb01b274f3a5d573435a1b80527f"
+api = ["the match's table and eight-ball rules (sports/billiards_g1/eightball.py) as the practice sandbox has them, without the scripted opponent (eightball_opponent.py, private; seat/make_twin.py): Game (check, shoot, execute), rack, simulate (pooltool), stroke_fault, placement_error, the table's geometry and the rule constants"]
 module = "eightball"
 needs = ["/opt/table/bin/python"]
 license = "the repository's"

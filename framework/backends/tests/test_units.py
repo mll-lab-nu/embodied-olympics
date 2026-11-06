@@ -98,8 +98,11 @@ class NetworkPool(unittest.TestCase):
 class SeatGroups(unittest.TestCase):
     def test_practice_sidecar_joins_its_seat(self):
         tv = tt_view()
-        self.assertEqual(compose._seat_group(tv, "A"), ["seat_a", "practice_a"])
-        self.assertEqual(compose._seat_group(tv, "B"), ["seat_b", "practice_b"])
+        svc = tasks.load_yaml_compose(tv.path / "environment" / "docker-compose.yaml").get("services") or {}
+        for s in ("a", "b"):          # all its practice services (sidecar, NPC, player) join it; no network does
+            want = [f"seat_{s}"] + [n for n in svc if n.startswith("practice") and n.endswith(f"_{s}")]
+            self.assertIn(f"practice_{s}", want)
+            self.assertEqual(compose._seat_group(tv, s.upper()), want)
 
     def test_inspect_reading(self):
         c = {"HostConfig": {"CpusetCpus": "3-5,19-21", "NanoCpus": 6_000_000_000, "Memory": 12 << 30,
@@ -162,7 +165,10 @@ class PreStartCheck(unittest.TestCase):
         ents = {s: entries.resolve("oracle") for s in tv.seats}
         b = self.be()
         need = b.networks_needed(tv.requirements(), ents, task=tv)
-        self.assertEqual(need, len(tv.seats))
+        nets = tasks.load_yaml_compose(tv.path / "environment" / "docker-compose.yaml").get("networks") or {}
+        lean = [n for n in nets if n != "default" and not n.startswith("egress")]   # a seat's, a practice NPC's
+        self.assertEqual(need, len(lean))
+        self.assertGreaterEqual(need, len(tv.seats))
         self.assertLess(need, tv.requirements()["networks"])
         b.free_networks = lambda: need
         self.assertEqual(b.check("ADHOC-x/run-1", tv.requirements(), ents, task=tv, mode="dev",

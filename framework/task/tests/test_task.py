@@ -110,6 +110,42 @@ class TaskSpec(unittest.TestCase):
         self.assertEqual(ts["review"]["submitter"], "agent")          # the lead 10-21 (rule 3)
         self.assertNotIn("track", [x["path"] for x in gaps])           # declared (decided 10-21): never a gap
 
+    def test_turn_based_camera_per_turn(self):
+        """A turn-based sport's cameras: undeclared, rate_hz null and a gap (the freeze refuses it); declared
+        (sport.toml [observation] camera_rate = "per_turn"), rate "per_turn", rate_hz null, latency 0, a declared
+        dependency of the lock and no gap; the schema-side rules hold (validate); a realtime sport cannot declare it."""
+        tid = "hello-duel-engineer-standard"
+        d, t, ctx, ts, gaps = built(tid, "hello")
+        cams = ts["sensors"]["cameras"]
+        self.assertTrue(cams)
+        rate_gaps = [x for x in gaps if x["path"].endswith(".rate_hz")]
+        self.assertEqual([x["path"] for x in rate_gaps if "declared" not in x],
+                         [f"sensors.cameras[{c['id']}].rate_hz" for c in cams])     # undeclared: a gap per camera
+        self.assertTrue(any("rate_hz" in e for e in spec.validate(ts, [])[0]))      # and an error without the gap
+        decl = copy.deepcopy(ctx["decl"])
+        decl["observation"]["camera_rate"] = "per_turn"
+        ts2, gaps2 = spec.build(dict(ctx, decl=decl))
+        self.assertEqual([(c["rate"], c["rate_hz"], c["latency_steps"]) for c in ts2["sensors"]["cameras"]],
+                         [("per_turn", None, 0)] * len(cams))
+        real, declared = spec.gap_list(gaps2)
+        self.assertFalse([x for x in real if "sensors.cameras" in x["path"]])
+        self.assertEqual(sorted(x["path"] for x in declared if x["path"].endswith(".rate_hz")),
+                         sorted(f"sensors.cameras[{c['id']}].rate_hz" for c in cams))
+        self.assertEqual(spec.validate(ts2, gaps2)[0], [])
+        self.assertEqual(spec.validate(ts2, [])[0], [])                      # needs no gap to be valid
+        bad = copy.deepcopy(ts2)
+        bad["sensors"]["cameras"][0]["latency_steps"] = 2
+        self.assertTrue(any("per_turn" in e for e in spec.validate(bad, [])[0]))
+        bad = copy.deepcopy(ts2)
+        bad["protocol"] = "realtime"
+        self.assertTrue(any("turn-based task only" in e for e in spec.validate(bad, [])[0]))
+        with self.assertRaises(ValueError):                                  # an unknown value
+            spec.camera_rate_of({"sport": {"protocol": "turn"}, "observation": {"camera_rate": "10hz"}})
+        with self.assertRaises(ValueError):                                  # a realtime sport
+            spec.camera_rate_of({"sport": {"protocol": "realtime"}, "observation": {"camera_rate": "per_turn"}})
+        _, _, _, rts, _ = built()                                            # the realtime test bed: unchanged
+        self.assertFalse([c for c in rts["sensors"]["cameras"] if "rate" in c or c["rate_hz"] is None])
+
     def test_sport_declared_safe_action(self):
         """sport.toml [safe_action] (flat or per track) becomes action.safe_action with no gap; an invalid value is an
         error; no declaration keeps the defaults and the gap."""
@@ -254,10 +290,10 @@ class TaskSpec(unittest.TestCase):
         self.assertEqual((ts["format"], ts["scoring"]["result"]), ("match", "winner"))
         _, _, _, ts, _ = built("curling_g1-match-engineer-standard", "curling_g1")         # a level ladder
         self.assertEqual(ts["slots"]["sides"][1]["controller"]["params"]["levels"], ["L1", "L2", "L3", "L4"])
-        _, _, _, ts, _ = built("beachvolleyball-team-athlete-standard", "beachvolleyball")
+        _, _, _, ts, _ = built("soccer_hsl-team-athlete-standard", "soccer_hsl")
         self.assertEqual(ts["format"], "team")
-        self.assertEqual([len(s["robots"]) for s in ts["slots"]["sides"]], [2, 2])
-        _, _, _, ts, _ = built("beachvolleyball-duel-athlete-standard", "beachvolleyball")
+        self.assertEqual([len(s["robots"]) for s in ts["slots"]["sides"]], [3, 3])
+        _, _, _, ts, _ = built("beachvolleyball-duel-engineer-standard", "beachvolleyball")
         self.assertEqual([[len(x["robots"]) for x in s["seats"]] for s in ts["slots"]["sides"]], [[2], [2]])
         _, _, _, ts, gaps = built("racing_full-race-engineer-standard", "racing_full")
         self.assertEqual((ts["format"], ts["scoring"]["result"], len(ts["slots"]["sides"])), ("multi", "ranking", 6))
@@ -442,8 +478,8 @@ class Instruction(unittest.TestCase):
         self.assertTrue(instruction.opponent_kind(ts).startswith("a scripted player built into the world"))
         _, _, _, ts, _ = built("drone-racing-athlete-standard", "drone")       # alone on the course
         self.assertIsNone(instruction.opponent_kind(ts))
-        _, _, _, ts, _ = built("beachvolleyball-team-athlete-standard", "beachvolleyball")  # a team format: one seat
-        self.assertEqual(instruction.opponent_kind(ts), "a team of two AI agents, one per robot")    # per player
+        _, _, _, ts, _ = built("soccer_hsl-team-athlete-standard", "soccer_hsl")  # a team format: one seat
+        self.assertEqual(instruction.opponent_kind(ts), "a team of three AI agents, one per robot")    # per player
 
     def test_seat_gpu_and_cpu_text(self):
         """Chapter 5 states the vCPU unit and the official seat GPU (half an RTX PRO 6000, its equivalence)."""

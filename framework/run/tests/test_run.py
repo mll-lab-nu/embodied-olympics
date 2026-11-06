@@ -28,7 +28,7 @@ from framework.run import (canon, carry, entries, evidence, fixture as fx, ids, 
 from framework.run.tests import shapes  # noqa: E402
 
 TT = shapes.duel()          # a two-seat duel of this tree (the framework names no sport)
-TEAM = shapes.team()        # a 2 v 2 team match
+TEAM = shapes.team()        # a team match: two or more seats a side
 SOLO = shapes.solo()    # one seat against a scripted side
 
 
@@ -107,7 +107,7 @@ class TaskAndFixture(Base):
             self.assertTrue(tv.lock.get("stub"))
         self.assertEqual(tasks.view(TT).release, tv.release)  # stable
         team = tasks.view(TEAM)
-        self.assertEqual(team.sides, {"A1": "A", "A2": "A", "B1": "B", "B2": "B"})
+        self.assertEqual(team.sides, {s: s[0] for s in team.seats})
         self.assertEqual(team.side_ids, ["A", "B"])
 
     def test_lock_images_for_a_seat_image_built_from_its_locked_context(self):
@@ -148,8 +148,7 @@ class TaskAndFixture(Base):
 
     def test_codes_one_per_entrant(self):
         tv = tasks.view(TEAM)
-        f = fx.make(tv, {"A1": entries.resolve("oracle"), "A2": entries.resolve("oracle"),
-                         "B1": entries.resolve("nop"), "B2": entries.resolve("nop")})
+        f = fx.make(tv, {s: entries.resolve("oracle" if tv.sides[s] == "A" else "nop") for s in tv.seats})
         self.assertEqual(f["codes"]["A1"], f["codes"]["A2"])
         self.assertNotEqual(f["codes"]["A1"], f["codes"]["B1"])
 
@@ -159,12 +158,12 @@ class TaskAndFixture(Base):
         tv = tasks.view(TEAM)
         o, n = entries.resolve("oracle"), entries.resolve("nop")
         hidden = {"kind": "hidden", "ref": f"hidden-pool/{tv.seed_cell or 'team'}/1"}
-        f = fx.make(tv, {"A1": o, "A2": o, "B1": n, "B2": n}, kind="official", seed=hidden, competition="C-x",
-                    fixture_id="TST-R1-F001")
+        f = fx.make(tv, {s: o if tv.sides[s] == "A" else n for s in tv.seats}, kind="official", seed=hidden,
+                    competition="C-x", fixture_id="TST-R1-F001")
         self.assertEqual(fx.validate(f, tv), [])
         self.assertEqual(f["codes"]["A1"], f["codes"]["A2"])                     # one entrant, one pseudonym
-        for seats, why in (({"A1": o, "A2": o, "B1": o, "B2": o}, "never the same Entry"),
-                           ({"A1": o, "A2": n, "B1": n, "B2": n}, "mixes Entries")):
+        for seats, why in (({s: o for s in tv.seats}, "never the same Entry"),
+                           ({s: o if s == "A1" else n for s in tv.seats}, "mixes Entries")):
             with self.assertRaises(fx.FixtureError) as cm:
                 fx.make(tv, seats, kind="official", seed=hidden, competition="C-x", fixture_id="TST-R1-F002")
             self.assertIn(why, str(cm.exception))
@@ -577,14 +576,16 @@ class IntegrityMonitor(Base):
         self.assertEqual(runs[1]["rerun_reason"], "platform/world_lag_max")
 
     def test_model_access_lost_aborts_only_at_a_certain_breach(self):
-        """The certain-breach threshold uses the Task's worst-case session duration, preparation + match (no declared bounds: its safety cap wall_cap_s), so a match the Runner aborts is void by the verdict's
-        threshold too."""
+        """The certain-breach threshold uses the Task's worst-case session duration, preparation + match (declared
+        bounds: termination.wall_bound_s; none: its safety cap wall_cap_s), so a match the Runner aborts is void by the
+        verdict's threshold too."""
         tv, f = self.fixture()
-        cap = tv.taskspec["timing"]["wall_cap_s"]
+        bound = (tv.taskspec.get("termination") or {}).get("wall_bound_s")
+        worst = float(bound or tv.taskspec["timing"]["wall_cap_s"])
         tol = monitor.model_access_limit(tv.taskspec)            # + the preparation give-back cap
         gb = float(tol.get("prep_giveback_max_s") or 0)
-        limit = round(max(float(tol["min_s"]), float(tol["match_fraction"]) * (cap + gb)) + gb, 1)
-        self.assertEqual(monitor.worst_session_s(tv.taskspec), cap)
+        limit = round(max(float(tol["min_s"]), float(tol["match_fraction"]) * (worst + gb)) + gb, 1)
+        self.assertEqual(monitor.worst_session_s(tv.taskspec), worst)
         lost = {"lost_s": limit + 1, "gateway_s": 0.0, "provider_s": limit + 1, "unknown_s": 0.0}
         under = dict(lost, lost_s=limit - 1, provider_s=limit - 1)
         be = FakeBackend(live={1: [{"model_access": {"A": under}}] * 3 + [{"model_access": {"A": lost}}]})
@@ -1579,9 +1580,12 @@ class Cli(unittest.TestCase):
         one = cli._assign(team, ["oracle"], entries)
         self.assertEqual({s: e.entry_id for s, e in one.items()}, {s: "oracle@v1" for s in team.seats})
         by_side = cli._assign(team, ["oracle", "nop"], entries)
-        self.assertEqual([by_side[s].entry_id for s in team.seats], ["oracle@v1", "oracle@v1", "nop@v1", "nop@v1"])
-        named = cli._assign(team, ["A=nop", "B1=oracle", "B2=nop"], entries)
-        self.assertEqual([named[s].entry_id for s in team.seats], ["nop@v1", "nop@v1", "oracle@v1", "nop@v1"])
+        self.assertEqual([by_side[s].entry_id for s in team.seats],
+                         ["oracle@v1" if team.sides[s] == "A" else "nop@v1" for s in team.seats])
+        b = [s for s in team.seats if team.sides[s] == "B"]
+        named = cli._assign(team, ["A=nop", "B1=oracle"] + [f"{s}=nop" for s in b[1:]], entries)
+        self.assertEqual([named[s].entry_id for s in team.seats],
+                         ["oracle@v1" if s == "B1" else "nop@v1" for s in team.seats])
         with self.assertRaises(SystemExit):
             cli._assign(team, ["oracle", "nop", "oracle"], entries)
 

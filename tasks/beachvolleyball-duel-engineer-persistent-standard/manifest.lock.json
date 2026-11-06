@@ -1,0 +1,131 @@
+{
+ "artifacts": {
+  "host_runtime": {
+   "digest": "sha256:b32f480513bf263f550d9993a31a0c5803ce4304b89ad22c4fba7702fe3457d6",
+   "in": "official_runtime",
+   "ref": "eo-host@0.5.40"
+  },
+  "judge": {
+   "digest": "sha256:5977f4666736071574b401221bc123949847a4b79124460bd3323e5a8440d880",
+   "ref": "beachvolleyball-judge@beachvolleyball-34"
+  },
+  "official_runtime": {
+   "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
+  },
+  "practice": {
+   "digest": "sha256:54efc8e9c969122820aec058cff0d043dad6deca70fc59bd66401c586ead7b6f",
+   "in": "seat_runtime",
+   "ref": "beachvolleyball-practice@beachvolleyball-34"
+  },
+  "practice_player": {
+   "digest": "sha256:53a0540ccaccb474eb9b05e170b5218f79ff10bd9f5774e7d246f620e25eee2c",
+   "in": "official_runtime",
+   "ref": "beachvolleyball-practice-player@beachvolleyball-34"
+  },
+  "practice_world": {
+   "digest": "sha256:2e065ec31d9f504c3b4f0f0060cd1b8d3f683608edd0dc6d8ed29c3ce84cd40a",
+   "in": "official_runtime",
+   "ref": "beachvolleyball-practice-world@beachvolleyball-34"
+  },
+  "renderer": {
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
+   "in": "official_runtime",
+   "ref": "renderers@0.5.40"
+  },
+  "robot_assets": {
+   "digest": "sha256:36ca12eb9c9afca10e64748cc2f544978fb95b5fa7ff91af9a3bfe82014e9446",
+   "in": "official_runtime",
+   "ref": "unitree_g1"
+  },
+  "rules": {
+   "digest": "sha256:593b216ae5096e2cdf93dcb057abb772a0ceacb6adad0a81286a2cf5e44db648",
+   "in": "seat_runtime",
+   "ref": "beachvolleyball-duel-engineer-persistent-rules"
+  },
+  "seat_runtime": {
+   "digest": "sha256:f43464dcf409cd178920747b39c8b438f64c8d1ee1c3399dc1f7e7bd092da9ca",
+   "ref": "build:environment/seat"
+  },
+  "toolkit": {
+   "digest": "sha256:bd0b55291a4a3fd1ee7baa6aa8ecc1cdf1e441d3741b440cda52428cb2701d54",
+   "in": "seat_runtime",
+   "ref": "beachvolleyball-toolkit@beachvolleyball-34"
+  },
+  "world_decl": {
+   "digest": "sha256:b3139d7f8eec6eecd35d77d1d9bf17ac64245c0c16303df760d9f718e382a0e2",
+   "in": "official_runtime",
+   "ref": "beachvolleyball-world-decl@beachvolleyball-34"
+  },
+  "world_plugin": {
+   "digest": "sha256:f40fe6a31be71f173afca59356f2a2cd6941c4677c58eb9de00b7d52f50b8c5b",
+   "in": "official_runtime",
+   "ref": "beachvolleyball-world@beachvolleyball-34"
+  }
+ },
+ "compat": {
+  "seat_protocol": "eo-seat/1",
+  "snapshot_format": "eo-snapshot/1",
+  "world_interface": "eo-world/1"
+ },
+ "instruction": {
+  "digest": "sha256:46012a626b2ffc8dd8fdc908a280df1ccb465ccbde1462e0165611fd9baa2b3c",
+  "path": "instruction.md"
+ },
+ "private": {
+  "seed_pool": {
+   "commitment": {
+    "cell": "duel",
+    "count": 20,
+    "published": "sha256:b5539b27f429c1af1edd6f98ce209764051cf76f22fdd44452cf1776208f68d9",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:46c413dbb138d45ad2ac210bd7cbfac3c3f19fa22c167a8816c180949ebca5f3",
+   "ref": "private://beachvolleyball/hidden-seeds"
+  }
+ },
+ "provenance": {
+  "core": "0.5.40",
+  "declared": [
+   {
+    "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
+    "path": "integrity.tolerance",
+    "source": "sports/beachvolleyball/fullload.json: ADHOC-20261104T191657-f1df82/run-1 on g4-standard-48"
+   },
+   {
+    "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   },
+   {
+    "declared": "split per container (player + practice), each cap enforced, their sum the seat's memory: never more than the declared memory in total",
+    "path": "seat_resources.memory",
+    "source": "sport.toml [pool] memory_mib; release rule 11-03"
+   }
+  ],
+  "gaps": [],
+  "generator": "gen-2",
+  "images": {
+   "official_runtime": {
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7",
+     "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
+    ],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+   }
+  },
+  "legacy_task_id": "beachvolleyball-duel-engineer-persistent-standard",
+  "plugin_facts": {
+   "source": "sha256:6ad705895cd8606cf8fce2ba418c8c5c0ffdb3a07bd256947e74ae36fccfd7d3",
+   "stale": null
+  },
+  "resolver": "framework.task.lock",
+  "sport_revision": "beachvolleyball-34"
+ },
+ "schema": "eo-task-lock/1",
+ "task_key": "beachvolleyball-duel-engineer-persistent",
+ "taskspec": {
+  "digest": "sha256:eccbf0fb5a8bbf7e3dd64a4c4fed4b5c66e02235493574f9dfd96d1f77b113ce",
+  "path": "taskspec.json"
+ }
+}

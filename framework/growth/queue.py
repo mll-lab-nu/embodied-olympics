@@ -70,6 +70,14 @@ def ok(r: dict) -> bool:
         (r.get("job", {}).get("kind") == "reference" or bool(r.get("program_acted")))
 
 
+def write_res(f: Path, r: dict, **dumps) -> None:
+    """Write a job's result res/<id>.json through a tmp file + rename: `eo growth status` / `collect` may read res/
+    while the queue still runs, and must never see a truncated file (runjob.py writes its result the same way)."""
+    tmp = f.with_name(f.name + ".tmp")
+    tmp.write_text(json.dumps(r, indent=1, sort_keys=True, **dumps))
+    os.replace(tmp, f)
+
+
 def status(work: Path, j: dict) -> tuple[str, int]:
     f = work / "res" / f"{j['id']}.json"
     if not f.is_file():
@@ -149,7 +157,7 @@ def run(files, work, sites_file, python=None, poll_s=30, start_gap_s=10, log=pri
             if f.is_file():
                 r = json.loads(f.read_text())
                 r["tries"], r["site"] = tries, site
-                f.write_text(json.dumps(r, indent=1, sort_keys=True))
+                write_res(f, r)
                 log(f"done {jid} on {site}: ok {ok(r)} scores {r.get('wscores')} faults {r.get('faults')} "
                     f"gateway_cut_ok {r.get('gateway_cut_ok')} err {(r.get('error') or '')[:160]}")
             else:

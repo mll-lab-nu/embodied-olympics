@@ -158,6 +158,294 @@
    "why": []
   },
   {
+   "backend_id": "apptainer-gcp-gpu-vm-whole-local",
+   "code_sha": "27849fea7a8c54921884ee86cdb81ecc66f945eb",
+   "gpus_per_seat": 1,
+   "integrity": {
+    "acts": 167733,
+    "late_acts": 0,
+    "late_step_max_s": 0.03588533300001018,
+    "late_step_p99_s": 0.005701230409814574,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.0,
+    "world_lag_max_s": 0.0277,
+    "world_lag_p99_s": 0.0017
+   },
+   "judged_at": "2026-11-06T15:50:06Z",
+   "load": {
+    "A1": {
+     "burners": 16,
+     "busy_cores": 14.88,
+     "cpu_s": 35741.9,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 645753,
+      "wall_s": 2400.32
+     },
+     "mem_rss_mb": 18601.6,
+     "mem_rss_peak_mb": 18601.6,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 18432,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/eo-ADHOC-20261106T145235-e4a82f_run-1-seat_A1.scope",
+       "cgroup_mb": 36864,
+       "declared_mb": 36864,
+       "mb": 36864,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 36864
+     },
+     "seat_cgroup": {
+      "memory.current": 20487.9,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 36864.0,
+      "memory.peak": 20555.8,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 2401.7
+    },
+    "A2": {
+     "burners": 16,
+     "busy_cores": 14.86,
+     "cpu_s": 35691.7,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 644843,
+      "wall_s": 2400.33
+     },
+     "mem_rss_mb": 18601.6,
+     "mem_rss_peak_mb": 18601.6,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 18432,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/eo-ADHOC-20261106T145235-e4a82f_run-1-seat_A2.scope",
+       "cgroup_mb": 36864,
+       "declared_mb": 36864,
+       "mb": 36864,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 36864
+     },
+     "seat_cgroup": {
+      "memory.current": 20483.8,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 36864.0,
+      "memory.peak": 20553.5,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 2401.5
+    },
+    "A3": {
+     "burners": 16,
+     "busy_cores": 14.91,
+     "cpu_s": 35796.2,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 639342,
+      "wall_s": 2400.3
+     },
+     "mem_rss_mb": 18601.5,
+     "mem_rss_peak_mb": 18601.5,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 18432,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/eo-ADHOC-20261106T145235-e4a82f_run-1-seat_A3.scope",
+       "cgroup_mb": 36864,
+       "declared_mb": 36864,
+       "mb": 36864,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 36864
+     },
+     "seat_cgroup": {
+      "memory.current": 20477.5,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 36864.0,
+      "memory.peak": 20544.9,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 2401.5
+    },
+    "B1": {
+     "burners": 16,
+     "busy_cores": 14.88,
+     "cpu_s": 35739.6,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 638340,
+      "wall_s": 2400.33
+     },
+     "mem_rss_mb": 18601.5,
+     "mem_rss_peak_mb": 18601.5,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 18432,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/eo-ADHOC-20261106T145235-e4a82f_run-1-seat_B1.scope",
+       "cgroup_mb": 36864,
+       "declared_mb": 36864,
+       "mb": 36864,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 36864
+     },
+     "seat_cgroup": {
+      "memory.current": 20489.9,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 36864.0,
+      "memory.peak": 20557.6,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 2401.6
+    },
+    "B2": {
+     "burners": 16,
+     "busy_cores": 14.9,
+     "cpu_s": 35778.3,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 640349,
+      "wall_s": 2400.32
+     },
+     "mem_rss_mb": 18601.6,
+     "mem_rss_peak_mb": 18601.6,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 18432,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/eo-ADHOC-20261106T145235-e4a82f_run-1-seat_B2.scope",
+       "cgroup_mb": 36864,
+       "declared_mb": 36864,
+       "mb": 36864,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 36864
+     },
+     "seat_cgroup": {
+      "memory.current": 20479.1,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 36864.0,
+      "memory.peak": 20546.8,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 2401.6
+    },
+    "B3": {
+     "burners": 16,
+     "busy_cores": 14.89,
+     "cpu_s": 35750.9,
+     "gpu": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
+      "matmuls": 639127,
+      "wall_s": 2400.33
+     },
+     "mem_rss_mb": 18601.6,
+     "mem_rss_peak_mb": 18601.6,
+     "plan": {
+      "cpus": 16,
+      "gpu": true,
+      "mem_fraction": 0.5,
+      "mem_mb": 18432,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/eo-ADHOC-20261106T145235-e4a82f_run-1-seat_B3.scope",
+       "cgroup_mb": 36864,
+       "declared_mb": 36864,
+       "mb": 36864,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 36864
+     },
+     "seat_cgroup": {
+      "memory.current": 20479.8,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 36864.0,
+      "memory.peak": 20547.0,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 2401.5
+    }
+   },
+   "machine_class": "gcp g4-standard-192 cards 0-2 slot (144 vCPU = 9 L3 domains, 6 of the 8 MIG 2g.48gb halves; 4 RTX PRO 6000, AMD EPYC 9B45), card 3 running a 2-seat duel at full load at the same time (combo 1)",
+   "release": "sha256:3cb09e99199c89e4f108e16f24106695c795aae5966382b17335de4e8ecc9f19",
+   "report": "ADHOC-20261106T145235-e4a82f/run-1 on gcp g4-standard-192 cards 0-2 slot (144 vCPU = 9 L3 domains, 6 of the 8 MIG 2g.48gb halves; 4 RTX PRO 6000, AMD EPYC 9B45), card 3 running a 2-seat duel at full load at the same time (combo 1) at 27849fea7a8c (CERT1106 g192/HSTF, stub-load seats, dev seed 1)",
+   "result": "pass",
+   "run_id": "ADHOC-20261106T145235-e4a82f/run-1",
+   "seats": 6,
+   "slowdown": 1.0,
+   "sport": "soccer_hsl",
+   "task_key": "soccer-hsl-team-engineer",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 300,
+     "prep_giveback_max_s": 600
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  },
+  {
    "backend_certification": "eo-contract/apptainer/g4-standard-192/20261104 (TEAMTEST, a 4-GPU cloud VM, whole machine: slot doms:0-11, a whole-machine site file)",
    "backend_id": "apptainer-gcp-4gpu-whole-local",
    "code_note": "#687 at 414cbd43f (core 0.5.27, soccer-rc-27; the team world 24g / pids 1024); match 1 of a 2-match persistent stub-load line (match 2 carried all six snapshots in, stopped after the kick-off)",

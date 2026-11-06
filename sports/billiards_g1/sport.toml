@@ -10,7 +10,7 @@ name = "billiards_g1"
 title = "Billiards (G1)"
 summary = "a Unitree G1 humanoid plays one rack of American 8-ball on a real 7-ft pool table, with a closed bridge on the cloth or on the rail (its left hand) or a mechanical bridge (rest): break, then call every shot (a ball and a pocket, or safety), clear your group (solids or stripes) and pot the 8 into the pocket you call; you shoot by cue direction, cue speed and tip offset, and place the cue ball when you have ball in hand; in the `eightball` format the opponent is a scripted computer player, in the `duel` format another player"
 protocol = "turn"
-revision = "billiards_g1-10"          # plugin.REVISION; the revision history is in README.md
+revision = "billiards_g1-11"          # plugin.REVISION; the revision history is in README.md
 physics = "the stroke: MuJoCo 3.3.7 (1 ms steps, 10 ms control), the robot library's Unitree G1 (bodies/unitree_g1, 29 DOF, Unitree's motor torque-speed curves through the library's servo and joint arbiter) with the cue (1.47 m, 0.567 kg) welded in its right hand, the bridge, the table's rails and the balls as obstacles; the table: pooltool 0.6.0 (event-based billiards physics with spin, cushions and pockets, float64, CPU) from the cue's state at contact; the players' camera: the G1's head camera, drawn by MuJoCo in the stroke stage's world dressed as a light arena (headcam.py, visual only)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1:0.1.0"
 status = "sport"
@@ -276,6 +276,8 @@ fields = ["shot_number", "balls_on_table", "cue_ball_on_table", "breaker", "your
           "practice_player"]          # practice_player: the practice player's own seat only, in a practice world with
                                       # opponent practice_player (its mode, its truth: [devworld.practice_player]
                                       # truth_state); never a practising seat's, never a match's
+camera_rate = "per_turn"              # billiards_g1-11: a turn-based sport's camera (framework/task/spec.py): one image of
+                                      # the world as it stands for each observation, no frame rate
 renderer = "mujoco"                   # the sport draws its own images with MuJoCo (headcam.py via Match.camera_job ->
                                       # worker_call): the stroke stage's world dressed as a light arena, a model of its own
 frame_budget_ms = 1000                # one 1280 x 720 head image: MuJoCo (OSMesa) 0.22-0.24 s + PNG 0.19-0.23 s, one cluster core
@@ -397,7 +399,16 @@ opponents_by_format = { eightball = ["none", "practice_player"], duel = ["self",
                                       # fields: tools/practice_check.py)
 set = "opponent none: set the table: {\"balls\": {\"cue\"?: [x, y], \"1\".. \"15\": [x, y]} (with the 8; each on the cloth, clear of the pockets and of the others), \"groups\"?: {\"you\": \"solids\" | \"stripes\"}}; the table becomes exactly these balls, the break is over and it is your shot (no cue ball: ball in hand anywhere; with groups the table is closed). The reply is {ok} and the match-shaped state: no coordinates (look with /observe, as in the match). /new also takes them as scene, plus first: you (opponent none: you always break) | opponent | A | B (opponent self: who breaks; default you), practice_player: strong (the default: the strongest practice player we have, it reads its own true table) | l1 (about level 1, from its head camera) (opponent practice_player)"
 max_worlds = 2
+sandbox_python = "/opt/table/bin/python"   # billiards_g1-11: the seat's practice sandbox runs in the table's Python
+                                      # ([seat.low] run builds it: the simulator's stack, pooltool 0.6.0 with numpy 2.3.5,
+                                      # which the seat's own Python cannot hold under the client pins; tools/generate.py)
 note = "a practice world is the match's world (the same G1 stroke in MuJoCo, table, rules, execution scatter and cameras, at your task's action level) on a seed of its own (1 000 000 + S): its rack is drawn like a match's from that seed, never the match's. Opponent none (the eightball tasks): a one-seat world whose opponent never shoots (its turns pass), so you break and every act is a shot of yours; a foul of yours leaves you ball in hand. Opponent self (the duel tasks): a duel world, seats A and B both yours (acts {\"A\": [...]} or {\"B\": [...]}, the seat on turn). Opponent practice_player (every task): a duel world, your seat yours and the other seat the practice player's, our black-box player program in its own container (practice_player/), at the joint level (whole strokes of joint rows, as yours); mode strong (the default) reads its own seat's true table and its own stroke's scatter, mode l1 (scene practice_player: l1, about level 1's strength) sees the table only in its head camera's looks; it thinks up to 60 s a turn on one core, or scene think_s: T (20-600 s): more is slower and stronger; it plays its turns inside your /new and /step (first: you | opponent: who breaks). The platform's opponent (any level, the BOSS included) is not available in practice. Your toolkit's stroke stage (/opt/robot/stage.py) runs a stroke alone, without the table's rules"
+
+[devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
+seed = 3
+calls = [{ op = "set", body = { balls = { cue = [0.4953, 0.3], "1" = [0.3, 1.2], "8" = [0.62, 1.55], "9" = [0.75, 0.9] } } }]
+                                      # a table of three object balls and the cue ball (a whole stroke is too long to
+                                      # write here: tools/practice_check.py --probe FILE takes one)
 
 [devworld.practice_player]             # the black-box practice player (core/practice_player.py): our own player program, not an official level
 official = false                      # its own code (practice_player/; what it does: README.md); framework/task/practice.py
@@ -423,12 +434,9 @@ truth_state = true                    # C3 11-02: mode strong, in a practice wor
 strength = "measured 11-03 on a cluster, one core a game (screen/practice_player_strength.py, turn-based games; mode strong): at its default, 60 s a turn at most (11-05: practice 2.4 x faster), it beats the BOSS 13 of 40 (the reference: 2 of 40), its turn mean 43 s, at most 68 s; with think_s 600 the reference beats it 5 of 40 (seeds 1-40), it beats level 3 34 of 40 and the BOSS 54 of 100 (seeds 1-100), its turn mean 104 s, at most 603 s, a game against the BOSS about an hour. Mode l1 (11-02): the reference beats it 20 of 37; it beats levels 1-3 20, 18 and 15 of 39"
 
 [options]                             # this sport's TaskSpec option defaults (core/taskspec.py)
-practice_package = "api"              # the practice service only (the world on the platform side), not package 1: the
-                                      # sandbox's world needs pooltool 0.6.0, which the seat cannot install under the
-                                      # client pins (numpy 2.5.3: every numba that takes it needs llvmlite >= 0.46,
-                                      # pooltool needs < 0.46; and its panda3d 1.11.0.dev3702 comes only from
-                                      # archive.panda3d.org). The import boundary below holds (tools/gen_package.py
-                                      # check), so "open" needs only a seat with the sim image's stack
+practice_package = "open"             # billiards_g1-11: package 1, the fully open practice: the import boundary holds
+                                      # since the split of eightball_opponent.py (the scripted opponent, levels 1-4) out
+                                      # of eightball.py; the sandbox runs in the seat's table Python ([devworld] sandbox_python)
 
 [package]                             # the public module manifest (tools/gen_package.py): what a seat's practice sandbox holds; paths relative to this directory
 shared_physics = ["plugin.py", "sport.toml", "eightball.py", "duel_core.py", "stage.py", "stroke_codec.py", "headcam.py",
@@ -436,7 +444,7 @@ shared_physics = ["plugin.py", "sport.toml", "eightball.py", "duel_core.py", "st
                                       # players' head camera (headcam.py), the shot's fields and the platform skill's public
                                       # facts (the bridges, their speed caps and reach); render.py: the spectators' top view
 public_practice = ["seat", "lowlevel/cases/public.jsonl"]   # the low level's toolkit and its public requests
-private_official = ["skill.py", "reach_cloth.npz", "reach_hand.npz", "reach_rest.npz", "reach_table.npz", "stroke_calibration.json",
+private_official = ["eightball_opponent.py", "skill.py", "reach_cloth.npz", "reach_hand.npz", "reach_rest.npz", "reach_table.npz", "stroke_calibration.json",
                     "builtin_players.py", "grade.py", "refcheck.py", "lowlevel/evaluator.py",
                     "lowlevel/reference", "lowlevel/boundary", "lowlevel/reference_results.json",
                     "lowlevel/cases/hidden.jsonl", "practice_player"]   # the platform's stroke skill (its reach models and calibration),
@@ -444,10 +452,11 @@ private_official = ["skill.py", "reach_cloth.npz", "reach_hand.npz", "reach_rest
                                       # diagnostic's evaluator, references and hidden requests; the practice player's files
                                       # (practice_player/: in its own container, the oracle's solution/ and, with
                                       # platform_levels, the official world's simulator directory, never a seat or its sandbox)
-lazy_private = ["plugin.py:skill", "plugin.py:builtin_players"]   # the platform's strokes (the high level, the scripted
-                                      # opponent), the peers' perception and Sport.players()
-transitional_cut = ["eightball.py"]   # the scripted opponent (its planner and levels) cut from the sandbox's copy; split
-                                      # it out of eightball.py (as curling_g1's curling_opponent.py), then empty this
+lazy_private = ["plugin.py:skill", "plugin.py:builtin_players", "plugin.py:eightball_opponent",
+                "eightball.py:eightball_opponent", "seat/eightball.py:eightball_opponent"]   # the platform's strokes (the high level, the scripted opponent), the
+                                      # peers' perception and Sport.players(); the scripted opponent (built only for a
+                                      # match with a level: eightball.Match, plugin.py opponent_levels; the seat's rules copy has the same Match)
+transitional_cut = []
 
 [players]
 reference = "reference"
@@ -468,14 +477,13 @@ mirror = "exact"                      # swapping seats and the first order gives
 seeds = [1, 2, 3, 4, 7, 8, 9, 11]     # duel: 1, 3, 4 (both first orders); eightball: every level, the seed's coin toss
                                       # breaks: the player for 1, 2, 3, 4, the scripted opponent for 7, 8, 9, 11 (4 + 4;
                                       # the toss stream is keyed on the sport name, so billiards_g1 has other tosses than billiards)
-levels = [1, 2, 3, 4]                 # 1-3 peers, 4 the BOSS (eightball.LEVELS); billiards: the three passed the step-4 gates; the default
+levels = [1, 2, 3, 4]                 # 1-3 peers, 4 the BOSS (eightball_opponent.LEVELS); billiards: the three passed the step-4 gates; the default
                                       # (RCB_LEVEL unset) is level 1, the lowest official level
 first_any = true
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "ca4388f56dc91fe521e93837709a0b5a466a64b8fc530691d9280cb6773f435c"
+sha256 = "7576f56ac838416ba873b7c6ca336f26f4f660a8285b79dced4f60595ea8e500"
 counts = { "duel" = 20, "eightball/L1" = 20, "eightball/L2" = 20, "eightball/L3" = 20, "eightball/L4" = 20 }
-
 
 [score]                               # the continuous score (core/score.py): larger is better
 name = "ball_share"

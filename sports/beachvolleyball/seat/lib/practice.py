@@ -1,16 +1,18 @@
-"""The practice service's client (toolkit: /opt/ro/lib/practice.py). Since 2026-10-18 (the development world, D1)
-the match's world with the ball is not in your container: practice worlds run in the practice service next to it
-(http://practice:8100/, the same simulator and physics as your match: the same robots, arbiters, walker, ball, wind
+"""The practice service's client (toolkit: /opt/ro/lib/practice.py). Two practice routes: /opt/practice (the full world in your
+container, with ground truth) and this client: practice worlds in the practice service next to your container
+(http://practice:8100/, the same simulator and physics as your match: the same robots, arbiters, ball, wind
 and referee, other seeds). What you get back is what a match gives you: the observation (`now`, as game status) and
 the images (as game observe); no ball or palm coordinates, no wind.
 
     from practice import Practice
-    sim = Practice(seed=0, opponent="none")      # a new practice world: opponent "none" (a ball launcher) or "L1"
-                                                 # (the public scripted pair, a black box)
-    sim.serve()                                  # opponent "none": a legal service at your side, from the public
-                                                 # distribution (depth=[lo, hi], apex=[lo, hi], seed=n optional)
-    sim.launch(p, v)                             # opponent "none": a ball in flight from p (their side) at v
+    sim = Practice(seed=0, opponent="none")      # a new practice world: opponent "none" (a ball launcher), "practice_player"
+                                                 # (the practice partner: a program of its own, not the official
+                                                 # scripted pair; first="you" | "opponent") or, in format duel,
+                                                 # "self" (both sides yours; first="A" | "B")
+    sim.launch(p, v)                             # opponent "none": a ball in flight from p (their side) at v (a
+                                                 # service too: work out its p and v from /spec flight)
     sim.act({"type": "joints", "entity": "1", "q": [...]})   # your match's low-level actions, sent with the next step
+                                                             # (opponent self: sim.act(cmd, seat="B"))
     got = sim.step(n)                            # n control steps (1..50): now, results (one per act), stoppages, done
     sim.now, sim.state("1")                      # the latest observation; your robot 1 in it (+ t)
     sim.observe()                                # the observation with the images (image_png_b64, tiles)
@@ -41,9 +43,11 @@ def call(path: str, body: dict | None = None, url: str = URL, timeout: float = 1
 
 
 class Practice:
-    def __init__(self, seed: int = 0, opponent: str = "none", scene: dict | None = None, url: str = URL):
+    def __init__(self, seed: int = 0, opponent: str = "none", scene: dict | None = None, url: str = URL,
+                 first: str | None = None):
         self.url, self.queue = url, []
-        got = call("/new", {"seed": int(seed), "opponent": opponent, **({"scene": scene} if scene else {})}, url)
+        got = call("/new", {"seed": int(seed), "opponent": opponent, **({"scene": scene} if scene else {}),
+                            **({"first": first} if first else {})}, url)
         self.id, self.seats, self.now = got["id"], got.get("seats"), got.get("now")
 
     def _set(self, **body) -> dict:
@@ -51,18 +55,21 @@ class Practice:
         self.now = got.get("now", self.now)
         return got
 
-    def serve(self, **kw) -> dict:
-        return self._set(serve=kw)
-
     def launch(self, p, v) -> dict:
         return self._set(launch={"p": [float(x) for x in p], "v": [float(x) for x in v]})
 
-    def act(self, cmd: dict) -> None:
-        """A low-level action of your match (walk, plan, walk_plan, release, joints, toss), sent with the next step."""
-        self.queue.append(cmd)
+    def act(self, cmd: dict, seat: str | None = None) -> None:
+        """A low-level action of your match (joints, plan, walk_plan), sent with the next step; seat:
+        which side's (opponent self only)."""
+        self.queue.append((seat, cmd))
 
     def step(self, n: int = 1) -> dict:
-        acts, self.queue = self.queue, []
+        queued, self.queue = self.queue, []
+        acts = [c for _, c in queued]
+        if any(s is not None for s, _ in queued):            # opponent self: {SEAT: [acts]}
+            acts = {}
+            for s, c in queued:
+                acts.setdefault(s or self.seats[0], []).append(c)
         got = call("/step", {"id": self.id, "acts": acts, "n": int(n)}, self.url)
         self.now = got.get("now", self.now)
         return got

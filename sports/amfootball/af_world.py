@@ -145,6 +145,7 @@ HAND_OPEN_S = FC.HAND_OPEN_S          # an opening hand lets the ball go this lo
 RELEASE_JITTER_S = FC.RELEASE_JITTER_S   # that latency varies by N(0, this) per opening, each team its own seeded stream
                                       # (framework rule 11: the first team's 1, the other's 2; ESTIMATE)
 AIR_MAX_S = 4.0                       # a ball in flight longer than this is dead (incomplete)
+BALL_W_MAX = FC.BALL_W_MAX            # rad/s: the ball's spin is held to this in every state (AF-D15, afconst.py)
 TACKLE_SLOW_M = 1.2                   # the scripted tackle (no af_skills tackle): within this of its target the tackler
 TACKLE_SLOW_V = 0.8                   # slows to this (m/s) with both arms forward (the AMFOOTBALL spike's WRAP)
 # the reach pose (both arms forward and down: the hands about 0.3 m ahead of the trunk at hip-flag height): overlaid
@@ -527,6 +528,7 @@ class World(Referee):
 
     def spot_ball(self, x, y=0.0):
         """The ball dead on the ground at (x, y) (world), lying along x; nobody holds it."""
+        self.roll_k = None
         self._unhold()
         d = self.d
         q = np.zeros(4)
@@ -535,6 +537,22 @@ class World(Referee):
         d.qvel[self._bv:self._bv + 6] = 0.0
         self.ball_spot = np.array([x, y], float)
         self._set_ball_affinity(exclude=ROBOTS)          # a dead ball: the officials' (no robot moves it)
+
+    def roll_ball(self, x, y, until_k):
+        """A dead ball out of a play (AF-D4, amfootball-2): it keeps its motion (a held ball leaves the hand with the
+        hand's velocity) under gravity and drag but out of play: it touches only the turf (no robot moves, kicks or
+        holds it) until control step until_k, then the officials spot it at (x, y) (world)."""
+        self._unhold()
+        self.ball_spot = np.array([x, y], float)
+        self.roll_k = int(until_k)
+        self._set_ball_affinity(exclude=ROBOTS)
+
+    def respot_ball(self, x, y):
+        """the dead ball's spot changed (a dead-ball foul): moved there now, or when its roll ends"""
+        if getattr(self, "roll_k", None) is not None:
+            self.ball_spot = np.array([x, y], float)
+        else:
+            self.spot_ball(x, y)
 
     def _unhold(self):
         d = self.d
@@ -1120,8 +1138,12 @@ class World(Referee):
                 for r in ROBOTS:
                     self.pd[r].write(d, self.tgt[r])
             self._hand_events()
-            if self.ball_state in ("air", "loose"):
+            if self.ball_state in ("air", "loose") or self.roll_k is not None:
                 self._aero.apply(m, d, self._bb, self._ball_aero, np.zeros(3))
+            wb = d.qvel[self._bv + 3:self._bv + 6]        # AF-D15: the ball's spin held to BALL_W_MAX (in flight,
+            sw = float(np.linalg.norm(wb))                # loose, held, rolling dead): a faster tumble diverges
+            if sw > BALL_W_MAX:
+                wb *= BALL_W_MAX / sw
             else:
                 d.xfrc_applied[self._bb] = 0.0
             mujoco.mj_step(m, d)
@@ -1138,7 +1160,7 @@ class World(Referee):
             for rb in held:
                 d.qpos[rb.rq:rb.rq + 7] = self.held_pose[rb.name]
                 d.qvel[rb.rv:rb.rv + 6] = 0.0
-            if self.ball_state == "dead":                # the officials hold the dead ball at its spot
+            if self.ball_state == "dead" and self.roll_k is None:    # the officials hold the dead ball at its spot
                 d.qpos[self._bq:self._bq + 7] = [self.ball_spot[0], self.ball_spot[1], BALL_R, 1, 0, 0, 0]
                 d.qvel[self._bv:self._bv + 6] = 0.0
         self.contacts = dg.finish()

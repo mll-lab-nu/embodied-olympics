@@ -161,6 +161,26 @@ def test_block_notices_are_counted_with_their_times():
     assert se.times_of(A()) == A.STEP_TIMES and se.times_of(object()) is None
 
 
+ZCODE_OK = "\n".join([
+    '{"type":"turn.started","payload":{"turnNumber":0},"sessionId":"sess_4ba3"}',
+    '{"type":"model.streaming","payload":{},"sessionId":"sess_4ba3"}',
+    '{"type":"turn.completed","payload":{"response":"ready"},"sessionId":"sess_4ba3"}',
+    '{"type":"result","sessionId":"sess_4ba3","response":"ready"}'])
+# ZCode 3.17.2 on the self-hosted GLM before the proxy's enabled_no_budget repair (11-06 smoke): exit 1
+ZCODE_FAIL = "\n".join([
+    '{"type":"turn.started","payload":{"turnNumber":0},"sessionId":"sess_c949"}',
+    '{"type":"turn.failed","payload":{"error":{"type":"unknown_error","code":"invalid_model_request",'
+    '"message":"Provider rejected the model request."}},"sessionId":"sess_c949"}'])
+
+
+def test_zcode_ends():
+    assert se.classify("zcode", ZCODE_OK) is None
+    assert se.classify("zcode", ZCODE_FAIL) == ("zcode turn.failed: invalid_model_request Provider rejected the model "
+                                                "request.")
+    assert se.classify("zcode", ZCODE_FAIL + "\n" + ZCODE_OK) is None          # a later turn completed (resume)
+    assert se.classify("zcode", '{"type":"turn.started"}') is None             # cut off: the exit decides
+
+
 def test_dsh_ends():
     assert se.classify("dsh", DSH_OK) is None
     assert se.classify("dsh", DSH_FAIL) == ("dsh turn_end error: MALFORMED_RESPONSE DeepSeek Messages stream: invalid "
@@ -492,11 +512,11 @@ def test_adapters_declare_their_streams():
         return
     sys.path.insert(0, str(HERE.parent.parent))
     from players.harnesses import (antigravity_think, claude_think, codex_azure_think, codex_chatgpt_think,  # noqa: PLC0415
-                                   codex_openrouter, dsh_think, stub_wake)
+                                   codex_openrouter, dsh_think, stub_wake, zcode_think)
     want = {claude_think.ClaudeThink: ("claude-code", False), codex_chatgpt_think.CodexChatGPTThink: ("codex", False),
             codex_openrouter.CodexOpenRouter: ("codex", False), codex_azure_think.CodexAzureThink: ("codex", False),
             antigravity_think.AntigravityThink: ("antigravity", True), dsh_think.DshThink: ("dsh", True),
-            stub_wake.StubWake: ("antigravity", True)}
+            stub_wake.StubWake: ("antigravity", True), zcode_think.ZCodeThink: ("zcode", True)}
     for cls, (kind, appended) in want.items():
         st = se.stream_of(cls)
         assert st is not None and st[1:] == (kind, appended) and st[0].startswith("/logs/agent/"), (cls, st)
@@ -512,6 +532,7 @@ def test_adapters_declare_their_streams():
     # appended streams are appended by the adapters' own commands (`tee -a`): this run's part starts at the offset
     assert "tee -a /logs/agent/antigravity.jsonl" in (HERE / "antigravity_think.py").read_text()
     assert "| tee -a {OUTPUT}" in (HERE / "dsh_think.py").read_text()
+    assert "| tee -a {OUTPUT}" in (HERE / "zcode_think.py").read_text()
 
 
 if __name__ == "__main__":
