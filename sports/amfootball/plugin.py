@@ -370,7 +370,7 @@ class FootballMatch(MatchBase):
     def tiebreaks(self):
         def by(*hows):
             return lambda m: m.side_of_team(m.w.winner) if m.w.done and m.w.end_reason in hows and m.w.winner else None
-        return [("points", by("regulation")), ("overtime", by("overtime", "overtime_tries")),
+        return [("points", by("regulation", "refusal_to_play")), ("overtime", by("overtime", "overtime_tries")),
                 ("coin_toss", lambda m: m.side_of_team(m.w.winner) if m.w.done and m.w.winner else None)]
 
     def rname(self, team, robot):
@@ -780,11 +780,12 @@ class Football:
                       "snap": "the ball is spotted between the hash marks (dead_ball; ball_spot in the referee's "
                               "information); once ready for play your team has "
                               "%g s to snap (else delay of game: %g m back; a third delay in one down also costs the "
-                              "down); at the snap every trunk centre at least %g m behind (offence) or beyond (defence) "
+                              "down; %d delays of game in a row by your offence without a snap are a refusal to play: "
+                              "the match ends and your team loses by %d points, a forfeit); at the snap every trunk centre at least %g m behind (offence) or beyond (defence) "
                               "the scrimmage line, at least %d offensive robots within %g m behind it, every offensive "
                               "robot set (its trunk under %g m/s over the last %g s; one robot moving sideways or "
                               "backwards excepted), no contact with an opponent in the last second before the snap from the neutral zone or beyond; each a %g m foul"
-                              % (FC.PLAY_CLOCK_S, FC.PEN5, round(FC.NEUTRAL / 2 + AR.LINE_MARGIN - 0.12, 3),
+                              % (FC.PLAY_CLOCK_S, FC.PEN5, FC.REFUSAL_DELAYS, FC.FORFEIT_MARGIN, round(FC.NEUTRAL / 2 + AR.LINE_MARGIN - 0.12, 3),
                                  FC.LINE_MIN, FC.LINE_DEPTH, FC.SET_V, FC.SET_S, FC.PEN5),
                       "passes": "one forward pass per down, from behind the scrimmage line; backward passes and "
                                 "hand-offs anywhere behind the line; the quarterback may run",

@@ -27,6 +27,9 @@ PEN = PEN5
 CONTROL_DT = 0.02
 HALF_S = 600.0                      # AF-D6: two halves of 10 minutes
 PLAY_CLOCK_S = 25.0
+REFUSAL_DELAYS = 12                 # AF-D16: a team whose offence commits this many delays of game in a row without a
+                                    # snap refuses to play (NFL 17-1): it forfeits, the match ends and it loses by
+FORFEIT_MARGIN = 60                 # this many points (sport.toml [score] forfeit; the NFL records a forfeit 2-0)
 KICK_CLOCK_S = 5.0                  # a declared punt or field goal runs this much game clock
 CATCH_Z = 0.70                      # the height a pass is aimed at: the receiving cradle (as flagfootball FF-D5)
 THROW_VMAX = 6.0                    # m/s: the skill layer's throw cap (amfootball-2; flagfootball B9's 4.7 was one fixed

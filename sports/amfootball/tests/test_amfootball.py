@@ -829,6 +829,39 @@ def test_dead_ball_lateral_spot():
     assert abs(float(w.rob["A1"].xy(w.d)[1]) - 0.7) < 1e-6
 
 
+def test_refusal_to_play_forfeits():
+    """AF-D16 / E21: an offence that never snaps commits a delay of game every play clock; REFUSAL_DELAYS of them in a
+    row are a refusal to play: the match ends and that team loses by FORFEIT_MARGIN ([score] forfeit); a snap resets
+    the count (a delay before it no longer counts)"""
+    import tomllib
+    decl = tomllib.loads((HERE / "sport.toml").read_text())
+    assert -float(FC.FORFEIT_MARGIN) == float(decl["score"]["forfeit"])
+    w = F.World(seed=22)
+    w.score["A"] = 3
+    for i in range(FC.REFUSAL_DELAYS):
+        assert not w.done
+        while w.state != "ready":
+            _ref(w, 1)
+        _ref(w, int(round(FC.PLAY_CLOCK_S / FC.CONTROL_DT)) + 1)     # the play clock runs out: delay of game
+        if i == 0:
+            off0 = w.offense
+    assert w.done and w.end_reason == "refusal_to_play" and w.winner == F.OTHER[off0]
+    assert w.score[F.OTHER[off0]] - w.score[off0] == FC.FORFEIT_MARGIN
+    assert sum(1 for e in w.events if e["ev"] == "foul" and e["why"] == "delay_of_game") == FC.REFUSAL_DELAYS
+    m = SPORT.build(MatchConfig(sport="amfootball", format="duel", seats=("A", "B"), seed=22, first="A",
+                                action_level="high"))
+    m.w = w
+    assert m.phase().state == "finished"
+    w2 = F.World(seed=22)                               # a snap in between resets the count
+    w2.refusing[w2.offense] = FC.REFUSAL_DELAYS - 1
+    while w2.state != "ready":
+        _ref(w2, 1)
+    w2.formation()
+    _steps(w2, 60)
+    w2._snap("A1" if w2.offense == "A" else "B1", 2)
+    assert w2.state == "play" and w2.refusing[w2.offense] == 0
+
+
 def test_unpile_lifts_robots_in_a_pile():
     w = F.World(seed=11)
     _clear(w, ("A2", "B1", "B2"))
