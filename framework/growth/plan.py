@@ -152,6 +152,7 @@ def plan_team(lines: dict, cfg: dict, *, seeds=None, seat=None) -> list[dict]:
     seat = dict(r.get("seat") or {}, **(seat or {}))
     base = {"sport": cfg["sport"], "task": r["task"], "plays_as": None, "tree": lines["tree"], "format": "team",
             "seat_cpus": seat.get("cpus", 8), "seat_mem_gb": seat.get("memory_gb"),
+            "seat_gpus": int(seat.get("gpus") or 0),
             "world_cpus": r.get("world_cpus"), "platform_cpus": None, "state": "fresh",
             "render_miss_ok": r.get("render_miss_ok", 0.05)}
     sd = list(seeds or r["seeds"])
@@ -205,6 +206,7 @@ def plan(lines: dict, cfg: dict, *, tiers=None, seeds=None, drills=True, drill_c
     seat = dict(r.get("seat") or {}, **(seat or {}))
     base = {"sport": cfg["sport"], "task": r["task"], "plays_as": r.get("plays_as", "A"), "tree": lines["tree"],
             "seat_cpus": seat.get("cpus", 8), "seat_mem_gb": seat.get("memory_gb"),
+            "seat_gpus": int(seat.get("gpus") or 0),
             "world_cpus": r.get("world_cpus"), "platform_cpus": r.get("platform_cpus"), "state": "fresh",
             "render_miss_ok": r.get("render_miss_ok", 0.05)}
     sd = list(seeds or r["seeds"])

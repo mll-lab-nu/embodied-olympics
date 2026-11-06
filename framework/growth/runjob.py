@@ -9,7 +9,8 @@ an older tree. It adapts the tree's machinery for a CPU-only cluster re-test wit
 
   * the snapshot store: the one controllers/summary.json records when it exists here, else the collected copy next to
     the runs (<line>/_controllers);
-  * the seats: no GPU, --seat-cpus CPUs (and --seat-mem-gb); the world / platform seat sizes when given; the platform
+  * the seats: no GPU (unless the job's seat_gpus: retest.toml seat.gpus > 0 keeps the task's GPU seats, on a site
+    with a [gpu] table), --seat-cpus CPUs (and --seat-mem-gb); the world / platform seat sizes when given; the platform
     seat's CPUs reach the world as RCB_PLATFORM_CPUS=last:N (a Slurm cgroup's CPU list is renumbered inside the world
     container);
   * concurrency between jobs sharing one entries directory: snapshot builds, SIF conversions and SIF verifications are
@@ -122,7 +123,8 @@ def adapt(a, rec: dict, job: dict | None = None) -> None:
                     return again
         return st
     asite.Scheduler.state = state_held
-    aplan.gpus_of = lambda svc: (0, "")
+    if not a.seat_gpus:                         # a CPU re-test (the default); seat_gpus > 0: the task's GPU seats stay
+        aplan.gpus_of = lambda svc: (0, "")
     # the job's own world variables (a drill: RCB_DRILL / RCB_DRILL_CASE) reach the world even where the task's compose
     # file does not declare them (the apptainer plan passes the world only its compose environment, substituted)
     extra = sorted(k for k in ((job or {}).get("env") or {}) if k not in ("RCB_LEVEL",))
@@ -148,10 +150,11 @@ def adapt(a, rec: dict, job: dict | None = None) -> None:
 
     def resolve_cpu(ref, *k, **kw):
         t = _resolve(ref, *k, **kw)
-        t.per_seat = dict(t.per_seat, gpus=0, cpus=a.seat_cpus)
+        t.per_seat = dict(t.per_seat, gpus=min(int(t.per_seat.get("gpus") or 0), a.seat_gpus), cpus=a.seat_cpus)
         if a.seat_mem_gb:
             t.per_seat["memory"] = int(a.seat_mem_gb * 2 ** 30)
-        t.gpu_seats = []
+        if not a.seat_gpus:
+            t.gpu_seats = []
         if a.platform_cpus:
             m = (t.taskspec or {}).get("machine") or {}
             if (m.get("platform_seat") or {}).get("vcpu"):
@@ -443,6 +446,7 @@ def main(argv=None) -> int:
     for k in ("seat_cpus", "seat_mem_gb", "world_cpus", "platform_cpus"):
         setattr(a, k, job.get(k))
     a.seat_cpus = int(a.seat_cpus or 8)
+    a.seat_gpus = int(job.get("seat_gpus") or 0)     # retest.toml seat.gpus: the re-test keeps the seat's GPU
     for k in ("runs_dir", "entries_dir", "out", "site") + (("docker_map",) if a.docker_map else ()):
         setattr(a, k, str(Path(getattr(a, k)).resolve()))
     if a.ledger:

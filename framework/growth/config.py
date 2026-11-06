@@ -176,7 +176,8 @@ def for_tree(name: str, tree, explicit=None, fixes=None) -> tuple[dict, list[str
     """The configuration a line that ran on TREE is re-tested with: `explicit` (a path) when given, else TREE's own
     file of `name` (its levels and tasks are the ones the matches had), else a corrected file FIXES/<name>.toml (a
     directory of the operator's: --config-dir or $EO_GROWTH_CONFIG_DIR, e.g. a template whose task id a later tree
-    renamed), else this tool's own sports/ file; the first that fits TREE (check_tree). Returns (cfg, notes); raises ValueError when none fits (the notes say why)."""
+    renamed), else this tool's own sports/ file; the first that fits TREE (check_tree). Returns (cfg, notes); raises
+    ValueError when none fits (the notes say why)."""
     notes = []
     fixes = fixes or os.environ.get(FIXES_ENV)
     fixed = Path(fixes) / f"{name}.toml" if fixes else None
