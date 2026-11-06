@@ -291,8 +291,15 @@ def test_l0_k1_one_act_per_step_under_load():
     """L = 0, K = 1 (the default for a joint layer): a program that sends one act per robot per control step without
     waiting for the replies (ro_client wait=False), on a host kept busy by CPU-bound threads, never meets 429 in_flight
     and is never late: the act is queued under the admission's lock, so no world step passes between its receipt and
-    its queueing (two requests that arrive within one step still share their effect step: 409, rare)."""
+    its queueing. Checked per step, whatever the load does to the arrival times: every admitted act takes effect once,
+    at the step it was received at, and no two at the same step; two requests that reach the service within one step
+    (transport jitter, the program's side, more often the busier the host) share their effect step, and the second is
+    refused (409 effect_step_conflict) only for a step an act of the robot that took effect holds. How many acts take
+    effect depends on the host's load (on a busy host a request takes several steps and arrivals bunch), so the test
+    asserts these rules for every act and step, never a count beyond a few."""
+    import re
     import socket
+    from collections import Counter
     from core import client
     from core.http import make_server
     svc, post = service(plugin_with(), seats=("A",), slowdown=5.0)            # 50 ms per step, K = 1
@@ -312,38 +319,63 @@ def test_l0_k1_one_act_per_step_under_load():
         threading.Thread(target=burn, daemon=True).start()
     try:
         seat = client.Seat(f"http://127.0.0.1:{port}", "A", timeout=30)
-        outs, k_last = [], None
-        t_end = time.monotonic() + 20.0
-        while time.monotonic() < t_end and len(outs) < 60:
+        seat.senders()                      # the seat's limits (one /spec call) and its sender threads, before the loop
+        sent, k_last = [], None                                                 # (v, future): v names the act
+        t_end = time.monotonic() + 60.0
+        while time.monotonic() < t_end and svc.phase != "over":                # the fixture's match: 90 steps
             k = svc.m.k
             if svc.phase != "running" or k == k_last or k % 30 in (0, 28, 29):   # (the fixture's units: 30 steps)
                 time.sleep(0.002)
                 continue
             k_last = k
-            outs.append(seat.act(mv(v=0.1 + 0.001 * len(outs)), wait=False))
+            v = round(0.1 + 0.001 * len(sent), 6)
+            sent.append((v, seat.act(mv(v=v), wait=False)))
         replies = []
-        for f in outs:
+        for v, f in sent:
             try:
-                replies.append(f.result(timeout=30))
-            except Exception as exc:  # noqa: BLE001  (a refusal raises in ro_client)
-                replies.append({"error": repr(exc)})
-        ok = [o for o in replies if "took_effect" in o]
-        other = [o for o in replies if "took_effect" not in o]
-        assert len(ok) >= 15, (len(ok), other[:3])
-        # an act sent just before a unit's end may meet the review freeze (409 not_running / unit_ended); two acts
-        # whose requests reach the service within one step (transport jitter: the program's side) share the effect
-        # step: 409 effect_step_conflict, the rule at any L; never 429 in_flight at K = 1
-        # (and the fixture's short match may end under the last ones: match_over)
+                replies.append((v, f.result(timeout=30)))
+            except Exception as exc:  # noqa: BLE001  (a timeout, a dropped connection: no code, fails below)
+                replies.append((v, {"error": repr(exc)}))
+        seat.close()
+        ok = [(v, o) for v, o in replies if "took_effect" in o]
+        other = [o for _, o in replies if "took_effect" not in o]
+        conflicts = [o for o in other if o.get("code") == "effect_step_conflict"]
+        held = Counter(o["effect_step"] for _, o in ok)                         # step -> acts in effect at it
+        print(f"  {len(sent)} acts sent: {len(ok)} in effect ({sum(e + 1 in held for e in held)} at the step after "
+              f"another's), {len(conflicts)} effect_step_conflict, {len(other) - len(conflicts)} at a unit's end",
+              flush=True)
+        # an act sent just before a unit's end may meet the review freeze (409 not_running / unit_ended), the match's
+        # end the last ones (match_over); two acts in one step: effect_step_conflict, the rule at any L; never 429
+        # in_flight at K = 1, never a timeout or a technical failure
         assert all(o.get("code") in ("not_running", "unit_ended", "match_over", "effect_step_conflict")
                    for o in other), sorted((o.get("code"), o.get("error", "")[:80]) for o in other)
-        conflicts = sum(o.get("code") == "effect_step_conflict" for o in other)
-        assert conflicts < len(ok), (conflicts, len(ok))
-        assert all(o["effect_step"] == o["received_step"] for o in ok), ok[:5]
-        assert not any(o["took_effect"].get("late_steps") for o in ok), [o for o in ok if "late_steps" in
-                                                                          o["took_effect"]][:3]
+        # every act in effect: at the boundary of its receive step (e = r + 0), never late
+        assert all(o["effect_step"] == o["received_step"] == o["took_effect"]["step"] for _, o in ok), ok[:5]
+        assert not any(o["took_effect"].get("late_steps") for _, o in ok), [o for _, o in ok if "late_steps" in
+                                                                            o["took_effect"]][:3]
+        # one act per robot per step: no two acts in effect at the same step
+        assert all(n == 1 for n in held.values()), sorted(e for e, n in held.items() if n > 1)
+        # a conflict is refused only for a step an act in effect holds (received in that same step): a valid act is
+        # never refused
+        for o in conflicts:
+            m = re.search(r"at step (\d+) \(received at step (\d+)\)", o["error"])
+            assert m and int(m.group(1)) == int(m.group(2)) and int(m.group(1)) in held, (o, sorted(held))
         st = svc.seats["A"].stats
         assert not st.get("act_busy") and not st.get("late_acts"), st
-        seat.close()
+        assert st.get("refused_conflict", 0) == len(conflicts), (st, len(conflicts))
+        # the episode: every admitted act took effect exactly once, at its effect step, with its own command, and
+        # no refused act did (each act's v is its name)
+        rows = list(read_rows(svc.data / "episode.jsonl"))
+        admitted = Counter((r["effect_step"], r["decision"]["v"]) for r in rows
+                           if r["ev"] == "act_received" and r["seat"] == "A")
+        applied = Counter((r["k"], r["cmd"]["v"]) for r in rows
+                          if r["ev"] == "cmd" and r["seat"] == "A" and r.get("received_step") is not None)
+        replied = Counter((o["effect_step"], v) for v, o in ok)
+        assert admitted == applied == replied, (sorted(admitted - replied), sorted(applied - replied),
+                                                sorted(replied - applied))
+        # not vacuous: some acts took effect (how many is the host's load: on a busy host one act's request takes
+        # several steps and arrivals bunch; the rules above hold for each of them)
+        assert len(ok) >= 5, (len(ok), sorted(held), Counter(o.get("code") for o in other))
     finally:
         stop.set()
         srv.shutdown()
