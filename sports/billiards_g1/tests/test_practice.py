@@ -13,7 +13,8 @@ DECL = tomllib.loads((HERE / "sport.toml").read_text())
 
 
 def cut_names() -> list:
-    """The names eightball.py defines inside its `# >>> sandbox-cut` regions (the practice sandbox's copy has none)."""
+    """The names eightball.py defines inside its `# >>> sandbox-cut` regions (none since billiards_g1-11: the scripted
+    opponent is eightball_opponent.py)."""
     out, cut = [], False
     for line in (HERE / "eightball.py").read_text().splitlines():
         if line.startswith("# >>> sandbox-cut"):
@@ -40,10 +41,12 @@ def test_exploit_practice_world_public_only():
     dw, pk = DECL["devworld"], DECL["package"]
     assert dw["opponents"] == ["none", "practice_player", "self"] and dw["practice_player"]["official"] is False
     assert dw["opponents_by_format"] == {"eightball": ["none", "practice_player"], "duel": ["self", "practice_player"]}
-    for f in ("skill.py", "reach_hand.npz", "reach_rest.npz", "stroke_calibration.json", "builtin_players.py",
+    for f in ("eightball_opponent.py", "skill.py", "reach_hand.npz", "reach_rest.npz", "stroke_calibration.json", "builtin_players.py",
               "lowlevel/reference", "lowlevel/cases/hidden.jsonl"):
         assert f in pk["private_official"] and f not in pk["shared_physics"] + pk["public_practice"], f
-    assert pk["transitional_cut"] == ["eightball.py"] and {"LEVELS", "Match", "opponent_decision"} <= set(cut_names())
+    assert pk["transitional_cut"] == [] and cut_names() == []          # billiards_g1-11: the opponent's own module
+    import eightball_opponent as EO                          # (the plugin's directory is on sys.path now)
+    assert {"LEVELS", "opponent_decision", "boss_decision"} <= set(vars(EO))
     facts = {"bridges": list(skill.BRIDGES), "speed_cap_m_s": {b: skill.speed_cap(b) for b in skill.BRIDGES},
              "break": {"bridge": "cloth", "speed_cap_m_s": skill.BREAK_V}, "reach": skill.reach_table()}
     assert json.loads(json.dumps(facts)) == json.loads((HERE / "robot_facts.json").read_text()), \
@@ -62,13 +65,15 @@ def test_exploit_practice_world_public_only():
             raise AssertionError(f"accepted {seed, opp}")
         except Refused:
             pass
-    # a practice world plays without the private files: a fresh process, eightball.py's cut names removed
+    # a practice world plays without the private files: a fresh process where the scripted opponent's module
+    # (eightball_opponent.py, private since billiards_g1-11) cannot be imported, as in the practice sandbox
     import stage
     hold = {"type": "stroke", "stance": [-0.8, 1.0, 0.0], "bridge": "rest",
             "rows": [[round(float(q), 6) for q in stage.carry("rest")]]}          # held: a shot-clock foul
     code = ("import json, sys; sys.path[:0] = %r\n"
+            "sys.modules['eightball_opponent'] = None\n"
             "import eightball\n"
-            "for n in %r: delattr(eightball, n)\n"
+            "assert not %r, 'eightball.py has sandbox-cut regions again'\n"
             "from core.episode import load_plugin\nfrom core.sport import MatchConfig\n"
             "S = load_plugin(%r)\n"
             "c = MatchConfig(sport='billiards_g1', format='eightball', seats=('A',), seed=4021, first='A', "
@@ -83,7 +88,7 @@ def test_exploit_practice_world_public_only():
             "    out[opp] = [s, m.to_move(), info['rec']['foul'] is not None, [('pass' in r) for r in info['opp']],\n"
             "                m.observe(m.to_move())['ball_in_hand'], lay.reply(s, cmd, info, m).get('opponent_shots')]\n"
             "print(json.dumps(out))\n"
-            "print(sorted(x for x in sys.modules if x in ('skill', 'builtin_players')))\n"
+            "print(sorted(x for x in sys.modules if x in ('skill', 'builtin_players') or (x == 'eightball_opponent' and sys.modules[x] is not None)))\n"
             % ([str(HERE.parents[1]), str(HERE)], cut_names(), PLUGIN, hold))
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=600)
     assert r.returncode == 0 and r.stdout.strip().splitlines()[-1] == "[]", (r.stdout[-800:], r.stderr[-2000:])

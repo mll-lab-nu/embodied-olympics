@@ -1,4 +1,4 @@
-"""The BOSS (eightball.LEVELS[4]: candidate trials, eightball.boss_decision) measured.
+"""The BOSS (eightball_opponent.LEVELS[4]: candidate trials, eightball_opponent.boss_decision) measured.
 
     python3 screen/boss_eval.py cost N OUT.json [0] # in the sport's image: N positions from play (racks broken and
                                                     # played a few shots by the level-2 planner on the cue machine);
@@ -40,9 +40,10 @@ def cost(n: int, out: str, rehearse: bool = True) -> None:
     from core.sport import MatchConfig
     sport = load_plugin(str(SPORT / "plugin.py"))
     import eightball as E8
+    import eightball_opponent as EO
     m = sport.build(MatchConfig(sport="billiards_g1", format="eightball", seats=("A",), seed=1, first="A",
                                 action_level="low", level=4))
-    lv = dict(E8.LEVELS[4], rehearse=rehearse)
+    lv = dict(EO.LEVELS[4], rehearse=rehearse)
     rows, seed = [], 0
     while len(rows) < n:
         seed += 1
@@ -50,13 +51,13 @@ def cost(n: int, out: str, rehearse: bool = True) -> None:
         for _ in range(4):
             if g.done:
                 break
-            g.shoot(g.turn, E8.opponent_decision(g, g.turn, 2, np.random.default_rng([seed, 5, g.k])))
+            g.shoot(g.turn, EO.opponent_decision(g, g.turn, 2, np.random.default_rng([seed, 5, g.k])))
         if g.done or not g.break_done:
             continue
         g.execute = m.execute                           # the BOSS's turn: its trials with the platform's stroke
-        cands = E8.boss_candidates(g, g.turn, lv, np.random.default_rng([seed, 104729, g.k]))[:lv["trials"]]
+        cands = EO.boss_candidates(g, g.turn, lv, np.random.default_rng([seed, 104729, g.k]))[:lv["trials"]]
         t0 = time.perf_counter()
-        vals = [E8.trial_value(g, g.turn, d, lv) for d in cands]
+        vals = [EO.trial_value(g, g.turn, d, lv) for d in cands]
         dt = time.perf_counter() - t0
         dec = cands[int(np.argmax(vals))]
         rows.append({"seed": seed, "k": g.k, "in_hand": g.ball_in_hand, "candidates": len(cands), "s": round(dt, 1),
